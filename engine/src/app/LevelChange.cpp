@@ -161,7 +161,7 @@ void LevelChange::Commit()
     LoadedLevel& level = Host.Level();
     const std::optional<LevelReference> leaving = level.Loaded();
     level.Unload(Forgets(request, leaving) ? UnloadedState::Forgotten : UnloadedState::Captured);
-    ForgetFor(world, request, leaving);
+    ForgetFor(world, request);
     world.SetResource(LevelArrival{ .Name = request.Arrival(), .Spawning = Released, .Kept = std::move(kept) });
     if (RestoredBodies* restored = world.TryGetResource<RestoredBodies>())
         *restored = RestoredBodies{};
@@ -297,23 +297,15 @@ bool LevelChange::Forgets(const LevelChangeRequest& request, const std::optional
     return false;
 }
 
-void LevelChange::ForgetFor(World& world, const LevelChangeRequest& request,
-                            const std::optional<LevelReference>& leaving)
+void LevelChange::ForgetFor(World& world, const LevelChangeRequest& request)
 {
     ZoneStateStore* memory = world.TryGetResource<ZoneStateStore>();
-    const auto levelOf = [memory](const LevelReference& level) {
-        return memory != nullptr ? memory->Level(level) : ZoneStateLevelId{};
-    };
-    if (leaving.has_value())
-        SetAsideHeldRecords(world, levelOf(*leaving));
     switch (request.Kind())
     {
     case LevelChangeKind::Travel:
-        if (request.Memory() == LevelMemory::Remembered)
-            return ResumeHeldRecords(world, levelOf(request.Level()));
-        if (memory != nullptr)
+        if (request.Memory() == LevelMemory::Authored && memory != nullptr)
             memory->ForgetLevel(request.Level());
-        return DestroySetAsideHeldRecords(world, levelOf(request.Level()));
+        return;
     case LevelChangeKind::NewGame:
         if (memory != nullptr)
             memory->Clear();

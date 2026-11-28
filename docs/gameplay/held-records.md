@@ -145,26 +145,26 @@ differs from its content, and is kept with it:
   is not taken: the zone makes it again. A holder its zone forgets at detach
   (`ZoneStateLifetime` until detach) keeps nothing, and neither does a kept
   holder in a game that keeps no level state, since nothing would bring it
-  back. A world scene's entities are parked the same way, under the world
-  scene's scope, when `LoadedLevel::Unload` destroys them, so a chest in a
+  back. The records of an authored holder are kept whether or not the game
+  keeps level state: what a chest holds is part of the world, not of a save.
+  A world scene's entities are parked the same way, under the world scene's
+  scope, when `LoadedLevel::Unload` destroys them, so a chest in a
   world scene keeps its contents across a level change that remembers the
   level. `ParkHeldRecords` takes the holders to look at, not a partition: a
   zone passes every identified entity of its partition, the world scene the
   entities it imported into the persistent partition.
-- **Away, in a game that keeps level state** (`SavedGames::KeepLevelState()`):
-  each record and what it holds, to the nesting bound, is written in scene form
-  (its persistent id and its entity record, `world/held/HeldRecordForms.h`)
-  into the zone store under the holder's level and zone, and destroyed. A chest
-  away costs its bytes in the zone's record, not entities, so a session's live
-  records are those of the zones loaded. The records of a kept holder its zone
-  forgets at a restore are written apart and never into a save.
-- **Away, in a game that does not**, a record is listed as awaiting its
-  holder's id under the zone's state scope and moved to the persistent
-  partition, what it holds following it: a live entity, anchored to nothing,
-  reaching no peer and doing no work. The index can set a level's waiting
-  records aside (`HeldRecordIndex::SetAside`): they are in no lookup while
-  another level is loaded, so an id two levels share (a copied level file)
-  never finds the other level's holder, and `Resume` puts them back.
+- **Away**: each record and what it holds, to the nesting bound, is written in
+  scene form (its persistent id and its entity record,
+  `world/held/HeldRecordForms.h`) into the zone store under the holder's level
+  and zone, and destroyed. The serializers come from `ZoneStateSerialization`,
+  which `LoadedLevel` installs whether or not the game keeps level state. A
+  chest away costs its bytes in the zone's record, not entities, so a session's
+  live records are those of the zones loaded, and an id two levels share (a
+  copied level file) never finds the other level's chest, since the store keys
+  its records by level. The records of a kept holder its zone forgets at a
+  restore are written apart and never into a save. A world with no
+  `ZoneStateSerialization` (an editor document, a bare test world) has nothing
+  to write with, and the records go with their partition.
 - **Import.** Inside the zone's hidden import, once its authored entities and
   what it gained exist, each record the store holds for the zone is made in the
   zone's partition with its id and components, and the store forgets it; its
@@ -177,14 +177,13 @@ differs from its content, and is kept with it:
   spawn service publishes it (`docs/gameplay/saves.md`, "What a zone gained"),
   and the record is listed under it then. If its spawn fails, the record is
   dropped and logged the same way; if the zone detaches first, the waiting
-  record is written back into the zone's `held` list with the member. A live
-  waiting record is listed under its holder when the holder's identity arrives.
+  record is written back into the zone's `held` list with the member.
 - **A cancelled import** parks what its hidden partition holds before the
   partition goes (`RuntimeWorld::CancelZoneImport`), as a detach does, so a
   record the import made, or one that moved under a holder in it, is written
-  back or waits again rather than being destroyed with it.
-- **Saves** write runtime records of resident authored and kept holders, and
-  live waiting ones, in the `held` list of the holder's level and zone
+  back rather than being destroyed with it.
+- **Saves** write runtime records of resident authored and kept holders in the
+  `held` list of the holder's level and zone
   (`docs/gameplay/saves.md`, "Held records"); what the store holds for an
   absent zone is that list already, and a write copies it. A restore installs
   every zone's `held` list into the store, and each is made when its zone

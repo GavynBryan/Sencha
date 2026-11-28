@@ -25,6 +25,7 @@
 #include <zone/KeptWithZone.h>
 #include <zone/ZoneCaptureImage.h>
 #include <zone/ZoneStateLifetime.h>
+#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include <algorithm>
@@ -309,9 +310,8 @@ struct LevelEntityPatches
 LevelEntityPatches KeptLevelState(World& world, ZoneStateStore* store, ZoneStateScope scope,
                                   const ComponentSerializerRegistry* serializers, SceneSerializationContext* context)
 {
-    const ZoneStateSerialization* kept = world.TryGetResource<ZoneStateSerialization>();
-    if (store == nullptr || serializers == nullptr || context == nullptr || kept == nullptr
-        || kept->Serializers == nullptr || !IsSimulationAuthority(world))
+    if (store == nullptr || serializers == nullptr || context == nullptr || !KeepsLevelState(world)
+        || !IsSimulationAuthority(world))
         return {};
     return LevelEntityPatches{ store, serializers, context, scope };
 }

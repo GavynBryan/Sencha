@@ -68,7 +68,7 @@ namespace
             (void)world.GetResource<GameplayTagRegistry>().RegisterTag("bench.door");
             (void)world.GetResource<AttributeRegistry>().RegisterAttribute("Health");
             (void)world.GetResource<AttributeRegistry>().RegisterAttribute("Armor");
-            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = true });
             Scope = world.GetResource<ZoneStateStore>().Scope(kLevel, kZone);
         }
 
@@ -361,11 +361,11 @@ namespace
             store.Install(remembered);
             withPatches.push_back(bench.Import(package));
             bench.Detach();
-            bench.Runtime.Entities().SetResource(ZoneStateSerialization{});
+            bench.Runtime.Entities().SetResource(ZoneStateSerialization{ .Serializers = &bench.Serializers, .Context = &bench.Context });
             store.Install({});
             unkept.push_back(bench.Import(package));
             bench.Detach();
-            bench.Runtime.Entities().SetResource(ZoneStateSerialization{ .Serializers = &bench.Serializers, .Context = &bench.Context });
+            bench.Runtime.Entities().SetResource(ZoneStateSerialization{ .Serializers = &bench.Serializers, .Context = &bench.Context, .KeepsLevelState = true });
         }
         const double plainMs = Bench::Median(plain);
         const double patchedMs = Bench::Median(withPatches);

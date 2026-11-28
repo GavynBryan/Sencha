@@ -111,7 +111,7 @@ public:
     SavedGames(const SavedGames&) = delete;
     SavedGames& operator=(const SavedGames&) = delete;
 
-    // Without it a game keeps destroyed sets only: docs/gameplay/saves.md, "Level entities".
+    // Without it a zone keeps destroyed sets and its authored holders' records: docs/gameplay/saves.md, "Level entities".
     void KeepLevelState();
 
     void SetSummary(SavedGameSummaryDefinition definition);

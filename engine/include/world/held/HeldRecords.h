@@ -33,9 +33,4 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
 // Destroys the records waiting for `holder`, which will not arrive; answers how many.
 std::size_t DropRecordsAwaiting(World& world, PersistentEntityId holder);
 
-// A level's waiting records leave every lookup while another level is loaded.
-void SetAsideHeldRecords(World& world, ZoneStateLevelId level);
-void ResumeHeldRecords(World& world, ZoneStateLevelId level);
-void DestroySetAsideHeldRecords(World& world, ZoneStateLevelId level);
-
 void DestroyHeldRecords(World& world);

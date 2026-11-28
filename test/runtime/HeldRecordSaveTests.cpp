@@ -267,12 +267,8 @@ TEST(HeldRecordSaves, WhatALevelEntityHoldsIsSavedUnderItsZoneAndWhatWaitsForABo
     const EntityId inAuthored = world.HeldBy(authored);
     const EntityId waiting = world.Entities.CreateEntity();
     world.Entities.AddComponent<Held>(waiting, Held{ .Holder = { .Entity = {}, .Target = PersistentEntityId{ PersistentEntityIdRuntimeBit | 0x99 } } });
-    const EntityId parked = world.Entities.CreateEntity();
-    world.Entities.AddComponent<Held>(parked, Held{ .Holder = { .Entity = {}, .Target = PersistentEntityId{ 0xB0C5 } } });
     SettleHeldRecords(world.Entities);
     const ZoneStateScope cellar{ .Level = ZoneStateLevelId{ 1 }, .Zone = ZoneId{ 0x51 } };
-    const ZoneStateScope attic{ .Level = ZoneStateLevelId{ 2 }, .Zone = ZoneId{ 0x52 } };
-    world.Entities.GetResource<HeldRecordIndex>().Await(parked, PersistentEntityId{ 0xB0C5 }, attic);
 
     const auto idsOf = [&](std::span<const ZoneListEntity> records) {
         std::vector<std::string> ids;
@@ -283,14 +279,12 @@ TEST(HeldRecordSaves, WhatALevelEntityHoldsIsSavedUnderItsZoneAndWhatWaitsForABo
     };
     const std::vector<ScopedHeldRecords> scoped = CaptureLevelHeldRecords(
         world.Entities, [&](EntityId) { return cellar; }, world.Serializers, world.Context);
-    ASSERT_EQ(scoped.size(), 2u);
+    ASSERT_EQ(scoped.size(), 1u);
     EXPECT_EQ(scoped[0].Scope, cellar);
     std::vector<std::string> expected{ PersistentEntityIdToString(world.IdOf(deposit)),
                                        PersistentEntityIdToString(world.IdOf(inAuthored)) };
     std::ranges::sort(expected);
     EXPECT_EQ(idsOf(scoped[0].Records), expected) << "the authored record comes back with its zone, not from the save";
-    EXPECT_EQ(scoped[1].Scope, attic);
-    EXPECT_EQ(idsOf(scoped[1].Records), std::vector{ PersistentEntityIdToString(world.IdOf(parked)) });
 
     const JsonValue saved = CaptureHeldRecords(world.Entities, {}, world.Serializers, world.Context);
     std::vector<std::string> beside;

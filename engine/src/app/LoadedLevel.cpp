@@ -23,6 +23,7 @@
 #include <physics/ZoneCollisionLoader.h>
 #include <render/ProbeVolumeSet.h>
 #include <render/ZonePresentation.h>
+#include <runtime/spawn/SceneSpawnOverlay.h>
 #include <world/RuntimeWorld.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/held/HeldRecords.h>
@@ -78,6 +79,15 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
         const RuntimeZoneRecord* record = zone.IsValid() ? Host.World().FindZone(zone) : nullptr;
         return record != nullptr ? std::optional<StoragePartitionId>(record->Partition) : std::nullopt;
     };
+    engine.World().Entities().SetResource(ZoneStateSerialization{
+        .Serializers = &engine.SceneSerializers(),
+        .Context = &content.SceneContext(),
+        .SourcePackage = [this](AssetId source) {
+            RuntimeAssets& assets = Content.Assets();
+            return SpawnSourcePackage(assets.Assets, assets.Scenes, Host.SceneSerializers(), source);
+        },
+        .KeepsLevelState = false,
+    });
     engine.World().Entities().SetResource(ZonePlacement{
         .PartitionAt = [this, partitionOf](const Vec3d& point) { return partitionOf(ZoneAt(point)); },
         .PartitionOf =
@@ -88,6 +98,7 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
 LoadedLevel::~LoadedLevel()
 {
     Host.World().Entities().SetResource(ZonePlacement{});
+    Host.World().Entities().SetResource(ZoneStateSerialization{});
 }
 
 std::string LoadedLevel::WorldManifestPath(std::string_view worldName) const

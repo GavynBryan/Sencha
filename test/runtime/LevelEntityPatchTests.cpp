@@ -111,7 +111,7 @@ namespace
             Unsealed = *world.GetResource<GameplayTagRegistry>().RegisterTag("door.unsealed");
             Health = world.GetResource<AttributeRegistry>().RegisterAttribute("Health");
             Armor = world.GetResource<AttributeRegistry>().RegisterAttribute("Armor");
-            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = true });
         }
 
         World& Entities() { return Runtime.Entities(); }
@@ -367,7 +367,7 @@ TEST_F(LevelEntityPatch, AClientImportsAsAuthoredAndItsDetachRecordsNoPatch)
 
 TEST_F(LevelEntityPatch, AGameThatKeepsNoLevelStateRemembersOnlyWhatWasDestroyed)
 {
-    Entities().SetResource(ZoneStateSerialization{});
+    Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
     Import(Vault());
     (void)GrantBaselineTag(Entities(), Resolve(kDoor), Unsealed);
     Entities().DestroyEntity(Resolve(kCrate));
@@ -411,14 +411,11 @@ TEST_F(LevelEntityPatch, TwoLevelsSharingAuthoredIdsKeepSeparateDoorsAndChestCon
     SettleHeldRecords(Entities());
     const PersistentEntityId record = Entities().TryGet<PersistentIdComponent>(placed)->Id;
     Detach();
-    SetAsideHeldRecords(Entities(), Scope().Level);
 
     ImportUnder(copy, Vault());
     EXPECT_FALSE(IsUnsealed(kDoor)) << "the copy's door is its own";
     EXPECT_TRUE(HeldBy(kGuard).empty()) << "the first level's chest contents did not move into the copy";
     Detach();
-    SetAsideHeldRecords(Entities(), copy.Level);
-    ResumeHeldRecords(Entities(), Scope().Level);
 
     Import(Vault());
     EXPECT_TRUE(IsUnsealed(kDoor));

@@ -1426,30 +1426,6 @@ TEST_F(InventoryTest, AZoneThatForgetsMakesItsEntryAgainBesideTheTakenOne)
     EXPECT_EQ(Held(Hero), std::vector{ taken });
 }
 
-TEST_F(InventoryTest, WhatADepositIntoAnAuthoredChestHoldsSurvivesItsZonesRoundTrip)
-{
-    const Cellar cellar;
-    Import(cellar.Zone, cellar.Package());
-    Inventory inventory(Entities(), FixedSimTime{});
-    const EntityId bag = BagIn(Resolve(Cellar::kChest));
-    const EntityId arrows = inventory.Give(bag, Arrows, 9).Entry;
-    const PersistentEntityId bagId = IdOf(bag);
-
-    Detach(cellar.Zone);
-    ASSERT_TRUE(Entities().IsAlive(bag));
-    EXPECT_EQ(Index().AwaitedHolderOf(bag), Cellar::kChest);
-    EXPECT_EQ(Entities().GetEntityPartition(arrows), PersistentStoragePartition);
-    EXPECT_FALSE(Entities().TryGet<NetRelevanceAnchor>(bag)->Anchor.IsValid()) << "it reaches nobody while it waits";
-
-    Import(cellar.Zone, cellar.Package());
-    const EntityId chest = Resolve(Cellar::kChest);
-    EXPECT_EQ(Held(chest), std::vector{ bag });
-    EXPECT_EQ(IdOf(bag), bagId);
-    EXPECT_EQ(Held(bag), std::vector{ arrows });
-    EXPECT_EQ(Entities().GetEntityPartition(arrows), Entities().GetEntityPartition(chest));
-    EXPECT_EQ(Entities().TryGet<NetRelevanceAnchor>(bag)->Anchor, chest);
-}
-
 TEST_F(InventoryTest, AChestForgottenAtDetachKeepsNothingPutInIt)
 {
     Cellar cellar;

@@ -34,7 +34,7 @@ what a save keeps is decided per entity by its zone state lifetime
   authored entities changed for good ("Level entities"); `gained`, the
   run-time entities the zone keeps, such as a dropped item ("What a zone
   gained"); `held`, the runtime records whose holder is an entity of that
-  zone, resident or waiting ("Held records"); `occupied`, what was inside each
+  zone, resident or away ("Held records"); `occupied`, what was inside each
   of the zone's sensors (`docs/physics/sensor-overlaps.md`, "Across a load").
   Only what is never forgotten is written; `at_restore` state stays
   in the session and `at_detach` state goes when its zone unloads. A list this
@@ -430,7 +430,8 @@ response. A patch that no longer fits a retuned level does not refuse the zone,
 which has to load: what a retune set aside is a warning and the scene decides; a
 member that no longer fits follows content, is logged as an error naming the
 entity and component, and leaves the store. A game that does not keep level
-state keeps destroyed sets only, records no baseline and diffs nothing.
+state keeps destroyed sets and what its authored holders hold
+(`docs/gameplay/held-records.md`), records no baseline and diffs nothing.
 
 An entity forgotten at detach (`at_detach`) records no baseline and is not
 diffed: nothing about it outlives its zone, and a patch is only ever composed
@@ -630,15 +631,16 @@ participant's body; the members are the records made at run time that the
 held-record index lists under a root or as waiting for a holder that is no
 level entity, then what those records hold, to the nesting bound
 (`docs/gameplay/held-records.md`). What a level entity or a gained entity holds (a placed
-chest's contents, a dropped item's entry), resident or waiting for its zone, is
+chest's contents, a dropped item's entry), resident or away with its zone, is
 the same closure from that holder, written in the `held` list of the holder's
-level and zone (`CaptureLevelHeldRecords` for resident holders and live waiting
-records; the zone store's own list for an absent zone, `docs/gameplay/held-records.md`,
-"Records of authored holders"). A restore installs every zone's `held` list
+level and zone (`CaptureLevelHeldRecords` for resident holders; the zone
+store's own list for an absent zone, `docs/gameplay/held-records.md`, "Records
+of authored holders"). A restore installs every zone's `held` list
 into the zone store with the rest of the save's levels, and each zone's
 records are made when it imports. Counters and inventory are kept this way. A
-record content authored is not saved, since its zone makes it again; a record
-that stopped being what content authored took a runtime id when it changed.
+record content authored is not saved, since its zone makes it again (its
+zone's patch keeps a change); a record that left its zone took a runtime id
+when it left.
 
 Each record is kept whole, not as a patch: its persistent id, and its entity
 record (`WriteEntityRecord` for `Authored` and `Saved` components, so every
@@ -816,7 +818,7 @@ payload. No record refers to bytes outside itself, so an unchanged zone's
 bytes are copied from one save into the next without decoding: the zone store
 holds a zone that is not loaded as that encoded blob (`EncodedZoneLists`) and
 parses it only when the zone imports, and a write copies the pointer; the
-records its entities held, in a game that keeps level state, are a second blob,
+records its entities held are a second blob,
 the zone's `held` list, copied the same way. A zone holding `at_restore` state
 stays parsed while it is away, since that state is not in the blob. The known lists, at version 1:
 

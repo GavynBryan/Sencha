@@ -77,7 +77,7 @@ namespace
         {
             RegisterAbilityKit(Entities());
             if (keepsLevelState)
-                Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+                Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = true });
         }
 
         World& Entities() { return Runtime.Entities(); }

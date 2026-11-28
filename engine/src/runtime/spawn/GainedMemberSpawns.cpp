@@ -11,6 +11,7 @@
 #include <zone/GainedSpawnRequests.h>
 #include <zone/KeptWithZone.h>
 #include <zone/ZoneCaptureImage.h>
+#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include <algorithm>
@@ -103,8 +104,7 @@ void GainedMemberSpawns::Settle()
             placed->Value = spawning.Root;
         RequestTransformHistorySnap(world, root);
         const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
-        if (ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
-            store != nullptr && serialization != nullptr && serialization->Serializers != nullptr)
+        if (ZoneStateStore* store = world.TryGetResource<ZoneStateStore>(); store != nullptr && KeepsLevelState(world))
             store->RecordGainedImage(spawning.Scope, spawning.Id,
                                      ZoneCaptureImager(world, *serialization->Serializers).Gained(root));
     }

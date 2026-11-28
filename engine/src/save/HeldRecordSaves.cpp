@@ -39,14 +39,6 @@ namespace
         return std::vector<EntityId>(index.RecordsOf(holder).begin(), index.RecordsOf(holder).end());
     }
 
-    std::vector<EntityId> Waiting(const HeldRecordIndex& index)
-    {
-        std::vector<EntityId> records = index.AwaitingRecords();
-        const std::vector<EntityId> aside = index.SetAsideRecords();
-        records.insert(records.end(), aside.begin(), aside.end());
-        return records;
-    }
-
     struct ScopeOrder
     {
         bool operator()(ZoneStateScope a, ZoneStateScope b) const
@@ -63,10 +55,7 @@ JsonValue CaptureHeldRecords(const World& world, std::span<const EntityId> roots
     const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
     if (index == nullptr || !world.IsRegistered<Held>())
         return JsonValue(JsonValue::Object{ { "records", JsonValue(std::move(saved)) } });
-    std::vector<EntityId> records;
-    for (const EntityId record : index->AwaitingRecords())
-        if (!index->AwaitingScopeOf(record).IsValid())
-            records.push_back(record);
+    std::vector<EntityId> records = index->AwaitingRecords();
     const auto take = [&](EntityId holder) {
         const std::vector<EntityId> held = HeldBy(*index, holder);
         records.insert(records.end(), held.begin(), held.end());
@@ -109,7 +98,6 @@ std::vector<ScopedHeldRecords> CaptureLevelHeldRecords(const World& world,
     const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
     if (index == nullptr || !world.IsRegistered<Held>())
         return scoped;
-    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
     std::map<ZoneStateScope, std::vector<EntityId>, ScopeOrder> roots;
     for (const EntityId holder : index->Holders())
         if (HasAuthoredPersistentId(world, holder)
@@ -119,14 +107,6 @@ std::vector<ScopedHeldRecords> CaptureLevelHeldRecords(const World& world,
                 const std::vector<EntityId> held = HeldBy(*index, holder);
                 roots[scope].insert(roots[scope].end(), held.begin(), held.end());
             }
-    for (const EntityId record : Waiting(*index))
-        if (const ZoneStateScope scope = index->AwaitingScopeOf(record); scope.IsValid())
-        {
-            const PersistentEntityId holder = index->AwaitedHolderOf(record);
-            if (IsAuthoredPersistentEntityId(holder) || store == nullptr
-                || store->ForgettingOf(scope, holder) == ZoneStateForgetting::Never)
-                roots[scope].push_back(record);
-        }
     for (auto& [scope, records] : roots)
     {
         std::vector<ZoneListEntity> saved = SavedRecords(world, *index, std::move(records), serializers, context);

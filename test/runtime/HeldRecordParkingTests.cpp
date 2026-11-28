@@ -94,8 +94,8 @@ namespace
             Arrows = world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
                                                               ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
             Bag = world.GetResource<ItemRegistry>().Define("asset://items/bag.sdata", ItemDefinition{ .Name = "Bag" });
-            if (keepsLevelState)
-                world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.SetResource(
+                ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = keepsLevelState });
         }
 
         World& Entities() { return Runtime.Entities(); }
@@ -338,12 +338,10 @@ TEST_F(HeldRecordParking, AChestsContentsComeBackAfterLeavingAndReenteringItsLev
     Import(LevelNamed("cellar"));
     const ChestContents stocked = Stock(*this);
     Detach();
-    SetAsideHeldRecords(Entities(), ScopeIn(LevelNamed("cellar")).Level);
 
     Import(LevelNamed("attic"));
     EXPECT_TRUE(HeldIds(Resolve(kChest)).empty()) << "a level sharing the chest's id has its own chest";
     Detach();
-    ResumeHeldRecords(Entities(), ScopeIn(LevelNamed("cellar")).Level);
 
     Import(LevelNamed("cellar"));
     ExpectContents(*this, stocked);
@@ -412,13 +410,25 @@ TEST_F(HeldRecordParking, ACancelledImportLosesNothing)
     ExpectContents(*this, stocked);
 }
 
-TEST(HeldRecordParkingAlive, ACancelledImportLosesNothingInAGameThatKeepsNoLevelState)
+TEST(HeldRecordParkingWithoutLevelState, AChestsContentsAreBytesWhileItsZoneIsAwayAndComeBackWithIt)
 {
     ParkingWorld world(false);
     world.Import();
     const ChestContents stocked = Stock(world);
     world.Detach();
-    ASSERT_EQ(world.LiveRecords(), 5u) << "without kept level state a chest away keeps live records";
+    EXPECT_EQ(world.LiveRecords(), 0u) << "a chest away holds bytes in its zone's record whether or not level state is kept";
+    EXPECT_EQ(world.Index().Count(), 0u);
+
+    world.Import();
+    ExpectContents(world, stocked);
+}
+
+TEST(HeldRecordParkingWithoutLevelState, ACancelledImportLosesNothing)
+{
+    ParkingWorld world(false);
+    world.Import();
+    const ChestContents stocked = Stock(world);
+    world.Detach();
 
     ZoneImportError error;
     ASSERT_TRUE(ImportZonePackageHidden(world.Runtime, world.Schema, kCellar, ParkingWorld::Cellar(), world.Serializers,
@@ -427,10 +437,24 @@ TEST(HeldRecordParkingAlive, ACancelledImportLosesNothingInAGameThatKeepsNoLevel
     world.Finish();
     ASSERT_TRUE(world.Runtime.CancelZoneImport(kCellar));
     world.Finish();
-    EXPECT_EQ(world.LiveRecords(), 5u) << "a cancelled import keeps what it was given";
+    EXPECT_EQ(world.LiveRecords(), 0u) << "a cancelled import writes back what it was given";
 
     world.Import();
     ExpectContents(world, stocked);
+}
+
+TEST(HeldRecordParkingWithoutLevelState, AChestsContentsComeBackInAFreshWorldFromASave)
+{
+    ParkingWorld world(false);
+    world.Import();
+    const ChestContents stocked = Stock(world);
+    world.Detach();
+    const std::vector<DurableLevelState> saved = world.Store().ExportDurable();
+
+    ParkingWorld fresh(false);
+    fresh.Store().Install(saved);
+    fresh.Import();
+    ExpectContents(fresh, stocked);
 }
 
 TEST_F(HeldRecordParking, RecordsWhoseHolderDoesNotArriveAreDroppedNotLeftWaiting)

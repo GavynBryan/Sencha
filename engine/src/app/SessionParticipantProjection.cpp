@@ -11,6 +11,7 @@
 #include <participant/LocalControl.h>
 #include <participant/ParticipantControl.h>
 #include <world/identity/PersistentIdMint.h>
+#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include <vector>
@@ -166,7 +167,7 @@ void SessionParticipantProjection::ProjectBody(
 {
     if (change.Status != ParticipantBodyStatus::Assigned)
         return;
-    if (world.HasResource<ZoneStateSerialization>())
+    if (KeepsLevelState(world))
         (void)EnsurePersistentId(world, change.Body);
 
     const std::uint32_t peer = PeerOf(world, change.Participant);

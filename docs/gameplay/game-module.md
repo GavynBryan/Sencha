@@ -235,20 +235,18 @@ hosting, since the announcement is refreshed every frame. Carrying it out:
    still instead;
 2. unloads, so the game's residency systems see their content leave and each
    zone's state is captured;
-3. sets the left level's waiting held records aside, so they are in no lookup
-   while another level is loaded (`docs/gameplay/held-records.md`);
-4. applies the request's kind: a `Travel` into a level `Remembered` puts that
-   level's set-aside records back, one into a level `Authored` forgets that
-   level and destroys its set-aside records; a `NewGame` forgets every level and
-   destroys every runtime held record; a `Restore` installs the save's level
-   state and destroys every runtime held record, which the save's sections and
-   level lists bring back;
-5. records the arrival name and the kept bodies (`LevelArrival`,
+3. applies the request's kind: a `Travel` into a level `Remembered` keeps
+   what the zone store holds for it, one into a level `Authored` forgets that
+   level, the records its holders held with it; a `NewGame` forgets every level
+   and destroys every runtime held record; a `Restore` installs the save's
+   level state and destroys every runtime held record, which the save's
+   sections and level lists bring back;
+4. records the arrival name and the kept bodies (`LevelArrival`,
    `participant_spawn/LevelArrival.h`) and drops a restored body no spawn has
    taken (`RestoredBodies`), so only the restore that is under way can give one
    out;
-6. clears the active camera if it went with the level;
-7. loads the requested level.
+5. clears the active camera if it went with the level;
+6. loads the requested level.
 
 The game provides bodies when the level arrives, as for any load. `Status()`
 moves through `Pending`, `Loading`, `Resident` and `BodiesRestored` (every

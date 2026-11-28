@@ -12,6 +12,7 @@
 #include <world/identity/PersistentIdMint.h>
 #include <world/scene/SceneInstance.h>
 #include <zone/KeptWithZone.h>
+#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include <vector>
@@ -241,12 +242,12 @@ void SettleHeldRecords(World& world)
 void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityId> holders)
 {
     HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
-    if (index == nullptr || !IsSimulationAuthority(world))
-        return;
     ZoneStateStore* memory = world.TryGetResource<ZoneStateStore>();
-    const ZoneStateSerialization* kept = world.TryGetResource<ZoneStateSerialization>();
-    const bool keepsGained = kept != nullptr && kept->Serializers != nullptr;
-    const bool writes = keepsGained && kept->Context != nullptr && memory != nullptr && scope.IsValid();
+    const ZoneStateSerialization* encoding = world.TryGetResource<ZoneStateSerialization>();
+    if (index == nullptr || memory == nullptr || encoding == nullptr || encoding->Serializers == nullptr
+        || encoding->Context == nullptr || !scope.IsValid() || !IsSimulationAuthority(world))
+        return;
+    const bool keepsGained = KeepsLevelState(world);
     std::vector<EntityId> durable;
     std::vector<EntityId> session;
     std::vector<EntityId> records;
@@ -258,8 +259,7 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
             continue;
         if (const PersistentEntityId awaited = index->AwaitedHolderOf(holder); awaited.IsValid())
         {
-            const ZoneStateForgetting forgotten =
-                writes ? memory->ForgettingOf(scope, awaited) : ZoneStateForgetting::AtDetach;
+            const ZoneStateForgetting forgotten = memory->ForgettingOf(scope, awaited);
             if (forgotten != ZoneStateForgetting::AtDetach && !HasAuthoredPersistentId(world, holder))
                 (forgotten == ZoneStateForgetting::Never ? durable : session).push_back(holder);
             continue;
@@ -269,34 +269,23 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
         const bool authored = IsAuthoredPersistentEntityId(id);
         if (held.empty() || (!authored && !(keepsGained && IsKeptWithZone(world, holder))))
             continue;
-        const ZoneStateForgetting forgotten = !authored ? ForgettingOfKept(world, holder)
-            : memory != nullptr                         ? memory->ForgettingOf(scope, id)
-                                                        : ZoneStateForgetting::Never;
+        const ZoneStateForgetting forgotten = authored ? memory->ForgettingOf(scope, id) : ForgettingOfKept(world, holder);
         if (forgotten == ZoneStateForgetting::AtDetach)
             continue;
         records.assign(held.begin(), held.end());
         std::erase_if(records, [&](EntityId record) { return HasAuthoredPersistentId(world, record); });
-        if (writes)
-        {
-            std::vector<EntityId>& into = authored || forgotten == ZoneStateForgetting::Never ? durable : session;
-            into.insert(into.end(), records.begin(), records.end());
-            continue;
-        }
-        for (const EntityId record : records)
-        {
-            index->Await(record, id, scope);
-            (void)world.MoveEntityToPartition(record, PersistentStoragePartition);
-        }
+        std::vector<EntityId>& into = authored || forgotten == ZoneStateForgetting::Never ? durable : session;
+        into.insert(into.end(), records.begin(), records.end());
     }
-    if (!writes || (durable.empty() && session.empty()))
+    if (durable.empty() && session.empty())
         return;
     const std::vector<EntityId> durableClosure = HeldRecordClosure(world, *index, std::move(durable));
     const std::vector<EntityId> sessionClosure = HeldRecordClosure(world, *index, std::move(session));
     for (const std::vector<EntityId>* closure : { &durableClosure, &sessionClosure })
         for (const EntityId record : *closure)
             (void)EnsurePersistentId(world, record);
-    memory->RecordHeld(scope, WriteHeldRecords(world, durableClosure, *kept->Serializers, *kept->Context),
-                       WriteHeldRecords(world, sessionClosure, *kept->Serializers, *kept->Context));
+    memory->RecordHeld(scope, WriteHeldRecords(world, durableClosure, *encoding->Serializers, *encoding->Context),
+                       WriteHeldRecords(world, sessionClosure, *encoding->Serializers, *encoding->Context));
     for (const std::vector<EntityId>* closure : { &durableClosure, &sessionClosure })
         for (auto record = closure->rbegin(); record != closure->rend(); ++record)
             if (world.IsAlive(*record))
@@ -316,28 +305,6 @@ std::size_t DropRecordsAwaiting(World& world, PersistentEntityId holder)
             ++dropped;
         }
     return dropped;
-}
-
-void SetAsideHeldRecords(World& world, ZoneStateLevelId level)
-{
-    if (HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>())
-        index->SetAside(level);
-}
-
-void ResumeHeldRecords(World& world, ZoneStateLevelId level)
-{
-    if (HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>())
-        index->Resume(level);
-}
-
-void DestroySetAsideHeldRecords(World& world, ZoneStateLevelId level)
-{
-    HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
-    if (index == nullptr || !IsSimulationAuthority(world))
-        return;
-    for (const EntityId record : index->SetAsideRecords(level))
-        if (world.IsAlive(record))
-            world.DestroyEntity(record);
 }
 
 void DestroyHeldRecords(World& world)
