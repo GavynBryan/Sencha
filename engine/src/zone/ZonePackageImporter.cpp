@@ -645,11 +645,19 @@ bool ImportPackageIntoPartitionImpl(
 
     // Every member's handle exists before any component is read, so references between members resolve.
     std::vector<PackageMember> members;
+    const PersistentEntityIndex* identities =
+        zoneState != nullptr ? world.TryGetResource<PersistentEntityIndex>() : nullptr;
     for (const PackageEntity& packageEntity : package.Entities())
     {
-        const bool skipped = authorityOnly[entities.size()]
-            || (zoneState != nullptr && packageEntity.PersistentId.IsValid()
-                && zoneState->IsRecordedDestroyed(stateScope, packageEntity.PersistentId));
+        const bool identified = zoneState != nullptr && packageEntity.PersistentId.IsValid();
+        const bool alreadyLive =
+            identified && identities != nullptr && world.IsAlive(identities->TryResolve(packageEntity.PersistentId));
+        if (alreadyLive && sceneContext != nullptr && sceneContext->Logging != nullptr)
+            sceneContext->Logging->GetLogger<ZonePackageImport>().Warn(
+                "zone state: {} is not made again; a live entity already has its id",
+                PersistentEntityIdToString(packageEntity.PersistentId));
+        const bool skipped = authorityOnly[entities.size()] || alreadyLive
+            || (identified && zoneState->IsRecordedDestroyed(stateScope, packageEntity.PersistentId));
         entities.push_back(skipped ? EntityId{} : world.CreateEntity(partition));
         if (packageEntity.MemberId.IsValid())
             members.push_back({ packageEntity.MemberId, entities.back(), packageEntity.PersistentId });

@@ -434,6 +434,14 @@ entity and component, and leaves the store. A game that does not keep level
 state keeps destroyed sets and what its authored holders hold
 (`docs/gameplay/held-records.md`), records no baseline and diffs nothing.
 
+A zone's import never makes an authored entity whose persistent id a live
+entity already has: one persistent id names at most one live entity. An
+authored entity can still be alive outside its zone when the zone returns (an
+`at_detach` entity an attachment moved onto a body in the persistent
+partition is not recorded destroyed when its zone leaves); the import skips it
+and logs a warning naming it, as the makers of held records and gained members
+already do.
+
 An entity forgotten at detach (`at_detach`) records no baseline and is not
 diffed: nothing about it outlives its zone, and a patch is only ever composed
 when the zone imports again. A level change that forgets the level it leaves

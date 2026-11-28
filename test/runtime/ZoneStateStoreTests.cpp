@@ -5,11 +5,15 @@
 // package importer. RestreamedZoneMatchesAFreshAttach pins the complement: a
 // zone with no recorded deviation restreams verbatim.
 
+#include <core/logging/ILogSink.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/WorldComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/build/EntityBuildPackage.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/SceneSerializationContext.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZoneStateLifetime.h>
@@ -28,6 +32,7 @@
 #include <optional>
 #include <initializer_list>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace
@@ -349,6 +354,62 @@ TEST(ZoneStateMemory, AChildTakesItsParentsLifetimeAndIsForgottenAtRestore)
     ASSERT_EQ(durable.size(), 1u);
     ASSERT_EQ(durable[0].Zones.size(), 1u);
     EXPECT_EQ(DestroyedIn(durable[0].Zones[0]), std::vector{ gate }) << "only the gate is never forgotten";
+}
+
+TEST(ZoneStateMemory, AnAuthoredEntityStillLiveElsewhereIsNotMadeAgainWhenItsZoneReturns)
+{
+    WorldComponentSchema schema;
+    schema.Add<PersistentIdComponent>();
+    schema.Add<ZoneStateLifetime>();
+    schema.Seal();
+    RuntimeWorld runtime(schema);
+    struct Warnings final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+        std::vector<std::string> Lines;
+    };
+    LoggingProvider logging;
+    Warnings& warnings = logging.AddSink<Warnings>();
+    SceneSerializationContext context{ logging };
+    const ComponentSerializerRegistry serializers;
+
+    const ZoneId zone{ 46 };
+    const PersistentEntityId lantern{ 0x700 };
+    EntityBuildPackage package;
+    const PackageEntityId root = package.CreateEntity();
+    ASSERT_TRUE(package.AddComponent<PersistentIdComponent>(root, { lantern }));
+    ASSERT_TRUE(package.SetPersistentId(root, lantern));
+    ASSERT_TRUE(package.AddComponent<ZoneStateLifetime>(root, { ZoneStateForgetting::AtDetach }));
+    const auto import = [&] {
+        ZoneImportError error;
+        ASSERT_TRUE(ImportZonePackage(runtime, schema, zone, package, serializers, context, LogicOnly(), &error,
+                                      ScopeOf(runtime, zone)))
+            << error.Message;
+        FinishResidency(runtime);
+    };
+    import();
+    auto& index = runtime.Entities().GetResource<PersistentEntityIndex>();
+    const EntityId carried = index.TryResolve(lantern);
+    ASSERT_TRUE(carried.IsValid());
+    ASSERT_TRUE(runtime.Entities().MoveEntityToPartition(carried, PersistentStoragePartition))
+        << "as an attachment to a body in the persistent partition moves it";
+
+    ASSERT_TRUE(runtime.RequestDetach(zone));
+    runtime.FlushLifecycleRequests();
+    FinishResidency(runtime);
+    ASSERT_TRUE(runtime.Entities().IsAlive(carried));
+    import();
+
+    EXPECT_EQ(index.TryResolve(lantern), carried) << "one live entity per persistent id";
+    EXPECT_EQ(index.CollisionCount(), 0u);
+    EXPECT_EQ(AliveCount(runtime.Entities()), 1u);
+    EXPECT_TRUE(std::ranges::any_of(warnings.Lines, [](const std::string& line) {
+        return line.find("already has its id") != std::string::npos;
+    })) << "the skip is reported";
 }
 
 TEST(ZoneStateMemory, DestroyedEntityStaysDestroyedAcrossRestream)
