@@ -2509,3 +2509,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   `MakeSchema`) declaring the shape of conditions and arguments. Then
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
+## The zone of a dropper no focus follows
+
+- **What:** `inventory.drop` puts its pickup in its holder's zone. For a holder
+  in the persistent partition that answer comes from the streaming focus the
+  holder drives (`LoadedLevel::FocusZoneOf`); a holder there that drives none
+  (a world-scene entity, an NPC in the persistent partition) falls back to the
+  zone whose bounds hold the drop point, which ordinary movement must not
+  decide.
+- **Where:** `InventoryOperations::DropPartition`
+  (`engine/src/inventory/InventoryVocabulary.cpp`), `ZonePlacement`.
+- **Consumer:** entity zone membership (Track C,
+  `docs/plans/zone-membership-and-hardening.md` section 5), which gives every
+  traversing entity its current zone.
+- **Trigger:** Track C landing; the fallback then asks the holder's membership.

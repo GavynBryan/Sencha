@@ -5,6 +5,8 @@
 #include <inventory/InventoryComponents.h>
 #include <inventory/ItemDefinitionData.h>
 #include <time/SimClock.h>
+#include <world/RuntimeWorld.h>
+#include <world/transform/TransformComponents.h>
 #include <zone/KeptWithZone.h>
 #include <zone/ZonePlacement.h>
 
@@ -59,20 +61,34 @@ VerbRefusal<InventoryRefusal> InventoryOperations::Transfer(const VerbInvocation
 VerbRefusal<InventoryRefusal> InventoryOperations::Drop(const VerbInvocation& invocation, EntityId entry,
                                                         std::optional<Vec3d> at, bool force, bool keep)
 {
+    const EntityId holder = ItemHolder(*Entities, entry);
+    const bool held = Entities->IsAlive(holder);
     Transform3f where = Transform3f::Identity();
     if (at.has_value())
         where.Position = *at;
-    const EntityId holder = ItemHolder(*Entities, entry);
-    StoragePartitionId partition =
-        Entities->IsAlive(holder) ? Entities->GetEntityPartition(holder) : StoragePartitionId::Default();
-    if (const ZonePlacement* zones = Entities->TryGetResource<ZonePlacement>(); zones != nullptr && zones->PartitionAt)
-        if (const std::optional<StoragePartitionId> landed = zones->PartitionAt(where.Position))
-            partition = *landed;
+    else if (const WorldTransform* placed = held ? Entities->TryGet<WorldTransform>(holder) : nullptr)
+        where.Position = placed->Value.Position;
+    const StoragePartitionId partition = DropPartition(holder, where.Position);
     const InventoryResult dropped = Inventory(*Entities, Clock->TimeOfTick(invocation.Tick))
                                         .Drop(entry, where, partition, ItemChangeOf(force));
     if (dropped.Refusal == InventoryRefusal::None && keep)
         (void)KeepWithZone(*Entities, dropped.Entry);
     return dropped.Refusal;
+}
+
+StoragePartitionId InventoryOperations::DropPartition(EntityId holder, const Vec3d& at) const
+{
+    const ZonePlacement* zones = Entities->TryGetResource<ZonePlacement>();
+    const bool held = Entities->IsAlive(holder);
+    if (held && Entities->GetEntityPartition(holder) != PersistentStoragePartition)
+        return Entities->GetEntityPartition(holder);
+    if (held && zones != nullptr && zones->PartitionOf)
+        if (const std::optional<StoragePartitionId> stood = zones->PartitionOf(holder))
+            return *stood;
+    if (zones != nullptr && zones->PartitionAt)
+        if (const std::optional<StoragePartitionId> landed = zones->PartitionAt(at))
+            return *landed;
+    return held ? Entities->GetEntityPartition(holder) : PersistentStoragePartition;
 }
 
 VerbRefusal<InventoryRefusal> InventoryOperations::Use(const VerbInvocation& invocation, EntityId entry,

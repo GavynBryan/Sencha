@@ -256,7 +256,7 @@ change to that function alone (`docs/deferred.md`, "Shared containers").
 | `inventory.take` | `pickup`, `into` | `Take`; answers the entry it went into, absent for an item that is not kept |
 | `inventory.give` | `into`, `definition`, `count` (1) | `Give`; answers the entry the units went into |
 | `inventory.transfer` | `entry`, `into`, `count` (0: all), `force` | `Transfer` |
-| `inventory.drop` | `entry`, `at`, `force`, `keep` (true) | `Drop`, into the zone where it lands; a kept pickup stays with that zone |
+| `inventory.drop` | `entry`, `at` (where its holder stands), `force`, `keep` (true) | `Drop`, into its holder's zone; a kept pickup stays with that zone |
 | `inventory.use` | `entry`, `user` (its holder) | `Use` |
 | `inventory.count` (query, int) | `container`, `definition?`, `tag?`, `within` (false) | Units held, spent entries not counted, of that definition and carrying that tag; `within` counts what entries hold too |
 | `inventory.property` (query, number) | `entry`, `property` | The number the entry's item states for the property (`ItemNumberOf`); unavailable when it states none or a value that is not a number |
@@ -311,14 +311,20 @@ keeps level state, and a live entity waiting in the persistent partition in one
 that does not; a save keeps it either way (`docs/gameplay/held-records.md`,
 "Records of authored holders").
 
-**Where a drop lands.** `inventory.drop` puts its pickup in the zone at `at`,
-not in the partition of whoever held the entry: the play zone of a scene
-level; in a world, the innermost resident zone whose manifest bounds hold the
-point, else the focus zone (`LoadedLevel::ZoneAt`, answered to the verb through
-the `ZonePlacement` World resource). With no level loaded (an editor preview, a
-test world) it lands beside its holder. So a drop by a body in the persistent
-partition goes with its zone when the level is left and never follows the
-player into the next one. With `keep` (the default) the pickup is marked
+**Where a drop lands.** `inventory.drop` puts its pickup at `at`, or, with no
+`at`, where the entry's holder stands (its `WorldTransform`, the outermost
+holder when the entry is in a bag). The pickup joins its holder's zone: the
+holder's own partition when that is a zone's; for a holder in the persistent
+partition, the resident zone it streams around (`LoadedLevel::FocusZoneOf`: a
+peer's body by its own focus source, this machine's local body by the play
+zone), answered to the verb through the `ZonePlacement` World resource. Only a
+holder that is neither (a world-scene entity, a body no focus follows), or a
+drop with no holder, falls back to the zone at `at` (`LoadedLevel::ZoneAt`: the
+innermost resident zone whose manifest bounds hold the point, else the focus
+zone); answering those needs entity zone membership, which the engine does not
+have yet. With no level loaded (an editor preview, a test world) it lands
+beside its holder. So a drop by a body goes with the zone the body stood in
+when the level is left and never follows the player into the next one. With `keep` (the default) the pickup is marked
 `KeptWithZone`: it stays where it fell across its zone's unload and in saves,
 with its entry and count, until it is taken (`docs/gameplay/saves.md`, "What a
 zone gained"). With `keep: false` it is a passing thing, destroyed with its

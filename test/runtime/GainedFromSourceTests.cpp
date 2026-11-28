@@ -192,7 +192,8 @@ namespace
             world.SetResource(ZonePlacement{ .PartitionAt = [this](const Vec3d&) -> std::optional<StoragePartitionId> {
                 const RuntimeZoneRecord* record = Runtime.FindZone(kRoom);
                 return record != nullptr ? std::optional(record->Partition) : std::nullopt;
-            } });
+            },
+                                             .PartitionOf = {} });
             System = std::make_unique<ProjectileSystem>(
                 world, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &Prefabs, .Logging = &Logging });
         }

@@ -78,11 +78,12 @@ public:
     SENCHA_VERB("inventory.drop")
     SENCHA_LABEL("Drop item")
     SENCHA_CATEGORY("Inventory")
-    SENCHA_DESCRIPTION("Takes an entry out of its container into a pickup, in the zone where it lands.")
+    SENCHA_DESCRIPTION("Takes an entry out of its container into a pickup, in the zone its holder is in.")
     VerbRefusal<InventoryRefusal> Drop(
         const VerbInvocation& invocation,
         SENCHA_TARGET("entry", ItemEntry) SENCHA_LABEL("Entry") SENCHA_DESCRIPTION("What is dropped.") EntityId entry,
-        SENCHA_ARG("at") SENCHA_LABEL("At") SENCHA_DESCRIPTION("Where it lands.") std::optional<Vec3d> at = std::nullopt,
+        SENCHA_ARG("at") SENCHA_LABEL("At") SENCHA_DESCRIPTION("Where it lands; where its holder stands when absent.")
+            std::optional<Vec3d> at = std::nullopt,
         SENCHA_ARG("force") SENCHA_LABEL("Force")
             SENCHA_DESCRIPTION("What the World decides (a death's loot): no layer above can refuse it.")
                 bool force = false,
@@ -162,6 +163,9 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
+    // The dropper's partition; for one in the persistent partition, the zone it streams around.
+    [[nodiscard]] StoragePartitionId DropPartition(EntityId holder, const Vec3d& at) const;
+
     World* Entities;
     const FixedSimulationLoop* Clock;
 };
