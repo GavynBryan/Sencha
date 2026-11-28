@@ -1013,18 +1013,25 @@ bool WorldDocument::RenameGraph(GraphId graph, std::string name)
     return false;
 }
 
-bool WorldDocument::SetGraphHopCount(GraphId graph, std::optional<int32_t> hopCount)
+template <typename Value>
+bool WorldDocument::SetGraphStreaming(GraphId graph, std::optional<Value> GraphStreamingConfig::*field,
+                                      std::optional<Value> value)
 {
     for (GraphRecord& record : Manifest_.Graphs)
     {
         if (record.Id != graph)
             continue;
-        record.Streaming.HopCount = hopCount;
+        record.Streaming.*field = value;
         MarkManifestEdited();
         RunValidation();
         return true;
     }
     return false;
+}
+
+bool WorldDocument::SetGraphHopCount(GraphId graph, std::optional<int32_t> hopCount)
+{
+    return SetGraphStreaming(graph, &GraphStreamingConfig::HopCount, hopCount);
 }
 
 bool WorldDocument::SetWorldPresentation(PresentationSettingsLayer presentation)
@@ -1053,30 +1060,17 @@ bool WorldDocument::SetGraphPresentation(GraphId graph, PresentationSettingsLaye
 
 bool WorldDocument::SetGraphRadius(GraphId graph, std::optional<double> radius)
 {
-    for (GraphRecord& record : Manifest_.Graphs)
-    {
-        if (record.Id != graph)
-            continue;
-        record.Streaming.Radius = radius;
-        MarkManifestEdited();
-        RunValidation();
-        return true;
-    }
-    return false;
+    return SetGraphStreaming(graph, &GraphStreamingConfig::Radius, radius);
 }
 
 bool WorldDocument::SetGraphResidentCap(GraphId graph, std::optional<int32_t> cap)
 {
-    for (GraphRecord& record : Manifest_.Graphs)
-    {
-        if (record.Id != graph)
-            continue;
-        record.Streaming.ResidentZoneCap = cap;
-        MarkManifestEdited();
-        RunValidation();
-        return true;
-    }
-    return false;
+    return SetGraphStreaming(graph, &GraphStreamingConfig::ResidentZoneCap, cap);
+}
+
+bool WorldDocument::SetGraphNeighborLogicHops(GraphId graph, std::optional<int32_t> hops)
+{
+    return SetGraphStreaming(graph, &GraphStreamingConfig::NeighborLogicHops, hops);
 }
 
 

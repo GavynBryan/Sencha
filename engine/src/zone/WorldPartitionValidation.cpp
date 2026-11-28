@@ -145,6 +145,9 @@ ValidateWorldPartitionManifest(const WorldPartitionManifest& manifest,
             if (streaming.ResidentZoneCap && *streaming.ResidentZoneCap < 1)
                 add(std::format("graph {} streaming resident zone cap {} is below 1",
                                 GraphDisplayName(manifest, graph.Id), *streaming.ResidentZoneCap));
+            if (streaming.NeighborLogicHops && *streaming.NeighborLogicHops < 0)
+                add(std::format("graph {} streaming neighbour logic hops {} is negative",
+                                GraphDisplayName(manifest, graph.Id), *streaming.NeighborLogicHops));
         }
         AppendSortedBySourceId(records, std::move(rule));
     }

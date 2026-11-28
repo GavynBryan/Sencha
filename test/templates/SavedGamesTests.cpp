@@ -4545,7 +4545,7 @@ namespace
     }
 }
 
-TEST(SavedGames, DISABLED_AMonsterInTheZoneBehindThePlayerSeesAndHearsThePlayerThroughTheDoorway)
+TEST(SavedGames, AMonsterInTheZoneBehindThePlayerSeesAndHearsThePlayerThroughTheDoorway)
 {
     const std::filesystem::path root = RootFor("scenario_monster_perceives");
     EntityId monster;
@@ -4599,7 +4599,7 @@ TEST(SavedGames, DISABLED_AMonsterInTheZoneBehindThePlayerSeesAndHearsThePlayerT
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, DISABLED_AMonsterInTheZoneBehindThePlayerStrikesThePlayerThroughTheDoorway)
+TEST(SavedGames, AMonsterInTheZoneBehindThePlayerStrikesThePlayerThroughTheDoorway)
 {
     const std::filesystem::path root = RootFor("scenario_monster_strikes");
     EntityId monster;

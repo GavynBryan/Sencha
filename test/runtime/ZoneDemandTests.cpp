@@ -97,7 +97,7 @@ TEST(ZoneDemand, FocusAloneIsFullParticipation)
     EXPECT_EQ(records[0].Reasons[0].Reason, ZoneDemandReason::Focus);
 }
 
-TEST(ZoneDemand, NeighborsPreloadVisibleByDefault)
+TEST(ZoneDemand, NeighborsPreloadVisibleAndOnlyTheNearestThinkByDefault)
 {
     const auto records = Demand(ChainManifest(), ZoneId{ 0xa1 }, {},
                                 WorldPartitionStreamingConfig{ .HopCount = 2 });
@@ -108,14 +108,48 @@ TEST(ZoneDemand, NeighborsPreloadVisibleByDefault)
     {
         const ZoneDemandRecord* record = FindRecord(records, id);
         ASSERT_NE(record, nullptr);
-        // Render preload: visible with static collision, no logic or audio.
         EXPECT_TRUE(record->Desired.Visible);
         EXPECT_TRUE(record->Desired.Physics);
-        EXPECT_FALSE(record->Desired.Logic);
         EXPECT_FALSE(record->Desired.Audio);
         ASSERT_EQ(record->Reasons.size(), 1u);
         EXPECT_EQ(record->Reasons[0].Reason, ZoneDemandReason::SameGraphHop);
     }
+    EXPECT_TRUE(FindRecord(records, 0xa2)->Desired.Logic) << "the zone one hop away does not think";
+    EXPECT_FALSE(FindRecord(records, 0xa3)->Desired.Logic) << "the zone two hops away thinks";
+}
+
+TEST(ZoneDemand, NoNeighborLogicHopsLeavesOnlyTheFocusThinking)
+{
+    const auto records = Demand(ChainManifest(), ZoneId{ 0xa1 }, {},
+                                WorldPartitionStreamingConfig{ .HopCount = 2, .NeighborLogicHops = 0 });
+
+    ASSERT_EQ(records.size(), 3u);
+    EXPECT_TRUE(FindRecord(records, 0xa1)->Desired.Logic);
+    EXPECT_EQ(FindRecord(records, 0xa2)->Desired, (ZoneParticipation{ .Visible = true, .Physics = true }));
+    EXPECT_EQ(FindRecord(records, 0xa3)->Desired, (ZoneParticipation{ .Visible = true, .Physics = true }));
+}
+
+TEST(ZoneDemand, NeighborLogicHopsReachesAsFarAsItSays)
+{
+    const auto records = Demand(ChainManifest(), ZoneId{ 0xa1 }, {},
+                                WorldPartitionStreamingConfig{ .HopCount = 3, .NeighborLogicHops = 2 });
+
+    EXPECT_TRUE(FindRecord(records, 0xa2)->Desired.Logic);
+    EXPECT_TRUE(FindRecord(records, 0xa3)->Desired.Logic);
+    EXPECT_FALSE(FindRecord(records, 0xa4)->Desired.Logic);
+}
+
+TEST(ZoneDemand, AGraphOverridesNeighborLogicHops)
+{
+    WorldPartitionManifest manifest = ChainManifest();
+    manifest.Graphs.push_back(GraphRecord{ .Id = GraphId{ 0xb1 }, .Name = "Hub" });
+    manifest.Graphs[0].Streaming.NeighborLogicHops = 0;
+    for (ZoneHeader& zone : manifest.Zones)
+        zone.Graph = GraphId{ 0xb1 };
+
+    EXPECT_EQ(ResolveGraphStreamingConfig(manifest, ZoneId{ 0xa1 }, {}).NeighborLogicHops, 0);
+    const auto records = Demand(manifest, ZoneId{ 0xa1 }, {}, WorldPartitionStreamingConfig{});
+    EXPECT_FALSE(FindRecord(records, 0xa2)->Desired.Logic) << "the graph's override did not apply";
 }
 
 TEST(ZoneDemand, NeighborConfigOffKeepsDormant)
@@ -124,7 +158,8 @@ TEST(ZoneDemand, NeighborConfigOffKeepsDormant)
                                 WorldPartitionStreamingConfig{
                                     .HopCount = 1,
                                     .NeighborVisible = false,
-                                    .NeighborPhysics = false });
+                                    .NeighborPhysics = false,
+                                    .NeighborLogicHops = 0 });
 
     const ZoneDemandRecord* neighbor = FindRecord(records, 0xa2);
     ASSERT_NE(neighbor, nullptr);
@@ -346,6 +381,22 @@ TEST(ZoneDemand, ZonesWithinRadiusJoinDemand)
     records = ComputeZoneDemand(manifest, index, ZoneId{ 0xa1 }, {},
                                 WorldPartitionStreamingConfig{ .Radius = 8.0 });
     ASSERT_EQ(records.size(), 1u);
+}
+
+TEST(ZoneDemand, AZoneDemandedOnlyByRadiusDoesNotThink)
+{
+    const WorldPartitionManifest manifest = StripManifest();
+    const WorldPartitionIndex index = WorldPartitionIndex::Build(manifest);
+    const Vec3d position{ 5, 1, 5 };
+
+    const auto records = ComputeZoneDemand(
+        manifest, index, ZoneId{ 0xa1 }, {},
+        WorldPartitionStreamingConfig{ .NeighborLogicHops = 8, .Radius = 8.0 }, &position);
+
+    const ZoneDemandRecord* nearZone = FindRecord(records, 0xa2);
+    ASSERT_NE(nearZone, nullptr);
+    EXPECT_TRUE(nearZone->Desired.Visible);
+    EXPECT_FALSE(nearZone->Desired.Logic) << "radius demand made a zone think";
 }
 
 TEST(ZoneDemand, SpatialEvictsAfterGraphNeighbors)
@@ -653,4 +704,18 @@ TEST(ZoneDemandSources, AnUnresolvedSourceDoesNotSilenceTheOthers)
 
     EXPECT_NE(FindRecord(records, 0xa1), nullptr)
         << "one source with nothing to say silenced a source that had something";
+}
+
+TEST(ZoneDemandSources, AZoneThinksWhenItIsOneHopFromAnySource)
+{
+    const WorldPartitionManifest manifest = LongChainManifest();
+    WorldPartitionStreamingConfig config;
+    config.HopCount = 4;
+
+    const std::array<ZoneFocusSource, 2> sources{ At(1, 0xa1), At(2, 0xa5) };
+    const std::vector<ZoneDemandRecord> records = DemandFor(manifest, sources, config);
+
+    EXPECT_TRUE(FindRecord(records, 0xa2)->Desired.Logic);
+    EXPECT_TRUE(FindRecord(records, 0xa4)->Desired.Logic) << "one hop from the second source, three from the first";
+    EXPECT_FALSE(FindRecord(records, 0xa3)->Desired.Logic) << "two hops from both sources";
 }

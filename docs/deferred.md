@@ -2488,11 +2488,11 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Entity zone membership
 
 - **What:** an entity that crosses a dock keeps its origin zone's storage
-  partition, and a zone one hop from the player does not think. Four
-  mechanisms are missing: Logic for the zones one hop from a focus; membership
-  itself (a crossing moves the entity, and what follows it, into the entered
-  zone's partition, and a home-bound character is put back on its side);
-  navigation through docks; and the cross-zone residency record that
+  partition. Logic one hop from a focus (`NeighborLogicHops`) has landed; three
+  mechanisms are still missing: membership itself (a crossing moves the entity,
+  and what follows it, into the entered zone's partition, and a home-bound
+  character is put back on its side); navigation through docks; and the
+  cross-zone residency record that
   `docs/plans/runtime-stable-identity.md` section 4 defers ("Cross-zone
   residency transfer": `MoveEntityToPartition` plus a residency record in the
   store), without which a moved authored entity is captured by no list: its
@@ -2505,19 +2505,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Tests waiting on it**, all in `test/templates/SavedGamesTests.cpp`, each
   with the mechanism it needs, its enabling stage, and where it first fails
   today under `--gtest_also_run_disabled_tests`:
-  - `DISABLED_AMonsterInTheZoneBehindThePlayerSeesAndHears...` (M,
-    perception): Logic one hop out, stage 2. "the monster in the zone behind
-    the player did not see the player through the doorway" (and did not hear).
-  - `DISABLED_AMonsterInTheZoneBehindThePlayerStrikes...` (M, attack): Logic
-    one hop out, stage 2. "the monster's strike did not reach the player
-    through the doorway".
   - `DISABLED_AMonsterDrivenAtTheDoorwayStays...` (M, threshold): membership
     with the home-bound refusal, stage 3. "the monster walked through the dock
     into the next zone's space" (it reaches x = 11.75).
   - `DISABLED_AMonsterOrderedToThePlayerInTheNextZone...` (M, navigation):
-    Logic one hop out and the shared zone rule in `NavAgentSystem`, stage 4.
-    "the monster's order to the player in the next zone never ended" (it stays
-    Planning while its zone does not think).
+    the shared zone rule in `NavAgentSystem`, stage 4. Its order ends
+    `DestinationOffNavigation`, not `DestinationInOtherZone`: the player in
+    partition 0 has no zone, so the zone check is skipped.
   - `DISABLED_AMonsterHeldAtTheDoorwayIsInItsZoneOnce...` (M, save): the
     refusal and the residency record, stage 5. First fails at the threshold
     step above; its restore half then finds the monster at x = 11.75.
@@ -2532,13 +2526,12 @@ described in `docs/navigation/runtime.md`, "Agents".
     (stage 5). A, "the crate crossed the dock but still belongs to the zone
     that authored it"; F, after each outward crossing (1, 3 and 5) "the crate
     belongs to the wrong zone".
-  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B): Logic one hop out
-    (stage 2), membership with `CrossesZones` on its NPC (stage 3, which adds
-    the tag), dock navigation (stage 4) and the residency record (stage 5).
-    "the npc did not follow the player through the dock" (a following
-    `NavAgent` stops at x = 4.1, short of the dock at x = 8).
+  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B): membership with
+    `CrossesZones` on its NPC (stage 3, which adds the tag), dock navigation
+    (stage 4) and the residency record (stage 5). "the npc did not follow the
+    player through the dock" (its `NavAgent` stays short of the dock at x = 8).
 - **Consumer:** the plan's stages; in content, a pushed crate, a following
-  companion, a stalker, and a monster awake behind a doorway.
+  companion, a stalker, and a monster held at its doorway.
 - **Trigger:** each stage landing. Enable that stage's tests as it lands, and
   delete this entry with stage 5.
 

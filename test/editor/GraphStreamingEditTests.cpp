@@ -32,11 +32,13 @@ TEST_F(GraphStreamingEditTest, VerbsRewriteAndRevalidate)
     ASSERT_TRUE(World.SetGraphHopCount(Graph, 2));
     ASSERT_TRUE(World.SetGraphRadius(Graph, 250.0));
     ASSERT_TRUE(World.SetGraphResidentCap(Graph, 12));
+    ASSERT_TRUE(World.SetGraphNeighborLogicHops(Graph, 0));
 
     const GraphStreamingConfig& streaming = World.Manifest().Graphs[0].Streaming;
     EXPECT_EQ(streaming.HopCount, 2);
     EXPECT_EQ(streaming.Radius, 250.0);
     EXPECT_EQ(streaming.ResidentZoneCap, 12);
+    EXPECT_EQ(streaming.NeighborLogicHops, 0);
     EXPECT_TRUE(World.IsDirty());
 
     // An invalid value lands in the manifest and validation reports it; the
@@ -53,10 +55,12 @@ TEST_F(GraphStreamingEditTest, ClearingReturnsFieldsToInherited)
     ASSERT_TRUE(World.SetGraphHopCount(Graph, 2));
     ASSERT_TRUE(World.SetGraphRadius(Graph, 250.0));
     ASSERT_TRUE(World.SetGraphResidentCap(Graph, 12));
+    ASSERT_TRUE(World.SetGraphNeighborLogicHops(Graph, 2));
 
     ASSERT_TRUE(World.SetGraphHopCount(Graph, std::nullopt));
     ASSERT_TRUE(World.SetGraphRadius(Graph, std::nullopt));
     ASSERT_TRUE(World.SetGraphResidentCap(Graph, std::nullopt));
+    ASSERT_TRUE(World.SetGraphNeighborLogicHops(Graph, std::nullopt));
 
     EXPECT_EQ(World.Manifest().Graphs[0].Streaming, GraphStreamingConfig{});
 }
@@ -66,4 +70,14 @@ TEST_F(GraphStreamingEditTest, VerbsRefuseUnknownGraph)
     EXPECT_FALSE(World.SetGraphHopCount(GraphId{ 0xdead }, 1));
     EXPECT_FALSE(World.SetGraphRadius(GraphId{ 0xdead }, 1.0));
     EXPECT_FALSE(World.SetGraphResidentCap(GraphId{ 0xdead }, 1));
+    EXPECT_FALSE(World.SetGraphNeighborLogicHops(GraphId{ 0xdead }, 1));
+}
+
+TEST_F(GraphStreamingEditTest, NegativeNeighborLogicHopsIsReported)
+{
+    ASSERT_TRUE(World.SetGraphNeighborLogicHops(Graph, -1));
+    bool reported = false;
+    for (const ContentRiskRecord& record : World.ValidationRecords())
+        reported |= record.RuleId == "partition.graph.streaming_invalid";
+    EXPECT_TRUE(reported);
 }

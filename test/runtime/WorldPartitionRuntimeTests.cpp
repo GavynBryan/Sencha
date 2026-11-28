@@ -248,7 +248,7 @@ TEST_F(WorldPartitionRuntimeTest, FocusAndNeighborAttachHiddenThenConvergePartic
     ASSERT_NE(Zone(kHallway), nullptr);
     EXPECT_TRUE(Zone(kHallway)->Participation.Visible);
     EXPECT_TRUE(Zone(kHallway)->Participation.Physics);
-    EXPECT_FALSE(Zone(kHallway)->Participation.Logic);
+    EXPECT_TRUE(Zone(kHallway)->Participation.Logic) << "a zone one hop from the focus does not think";
     EXPECT_FALSE(Zone(kHallway)->Participation.Audio);
 }
 
@@ -267,7 +267,7 @@ TEST_F(WorldPartitionRuntimeTest, FocusChangePromotesNewFocusAndDemotesOldFocus)
     ASSERT_NE(Zone(kHub), nullptr);
     EXPECT_TRUE(Zone(kHub)->Participation.Visible);
     EXPECT_TRUE(Zone(kHub)->Participation.Physics);
-    EXPECT_FALSE(Zone(kHub)->Participation.Logic);
+    EXPECT_TRUE(Zone(kHub)->Participation.Logic);
     EXPECT_FALSE(Zone(kHub)->Participation.Audio);
 }
 
@@ -339,6 +339,45 @@ TEST_F(WorldPartitionRuntimeTest, CrossingRecordsTraversalGraceReason)
     EXPECT_TRUE(std::any_of(source->Reasons.begin(), source->Reasons.end(),
                             [](const ZoneDemandReasonRecord& reason)
                             { return reason.Reason == ZoneDemandReason::TraversalGrace; }));
+}
+
+TEST_F(WorldPartitionRuntimeTest, TheZoneJustLeftThinksThroughItsGraceAndSleepsWhileItLingers)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0, .LingerSeconds = 2.0 });
+    Partition.PinZone(kHallway, ZoneParticipation{ .Physics = true });
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    Step();
+    Step();
+
+    Partition.SetFocus(Vec3d{ 10, 1, 0 });
+    Step(0.1);
+    ASSERT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::Crossed);
+    Step(0.1);
+    ASSERT_NE(Zone(kHub), nullptr);
+    EXPECT_TRUE(Zone(kHub)->Participation.Logic) << "the zone just left stopped thinking at once";
+
+    Step(1.0);
+    Step(1.0);
+    Step();
+    ASSERT_NE(Zone(kHub), nullptr) << "the zone left behind went before it lingered";
+    EXPECT_FALSE(Zone(kHub)->Participation.Any()) << "a lingering zone still takes part";
+}
+
+TEST_F(WorldPartitionRuntimeTest, NoNeighborLogicHopsLeavesTheGraceRecordWithoutLogic)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0, .LingerSeconds = 2.0, .NeighborLogicHops = 0 });
+    Partition.PinZone(kHallway, ZoneParticipation{ .Physics = true });
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    Step();
+    Step();
+
+    Partition.SetFocus(Vec3d{ 10, 1, 0 });
+    Step(0.1);
+    ASSERT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::Crossed);
+    Step(0.1);
+    ASSERT_NE(Zone(kHub), nullptr);
+    EXPECT_TRUE(Zone(kHub)->Participation.Physics);
+    EXPECT_FALSE(Zone(kHub)->Participation.Logic);
 }
 
 TEST_F(WorldPartitionRuntimeTest, LingerExpiresThroughQueuedFinalDetach)

@@ -594,6 +594,7 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
             record.Desired = ZoneParticipation{
                 .Visible = Config_.NeighborVisible,
                 .Physics = Config_.NeighborPhysics,
+                .Logic = ResolveGraphStreamingConfig(Manifest_, held.Focus, Config_).NeighborLogicHops >= 1,
             };
             demand.push_back(std::move(record));
             previous = &demand.back();

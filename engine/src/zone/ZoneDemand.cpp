@@ -74,6 +74,8 @@ ResolveGraphStreamingConfig(const WorldPartitionManifest& manifest, ZoneId focus
             resolved.Radius = *graph.Streaming.Radius;
         if (graph.Streaming.ResidentZoneCap)
             resolved.ResidentZoneCap = *graph.Streaming.ResidentZoneCap;
+        if (graph.Streaming.NeighborLogicHops)
+            resolved.NeighborLogicHops = *graph.Streaming.NeighborLogicHops;
         break;
     }
     return resolved;
@@ -286,6 +288,12 @@ namespace
 
     const ZoneParticipation preload{ .Visible = config.NeighborVisible,
                                      .Physics = config.NeighborPhysics };
+    const auto preloadAt = [&](int32_t hop)
+    {
+        ZoneParticipation desired = preload;
+        desired.Logic = hop <= focusConfig.NeighborLogicHops;
+        return desired;
+    };
 
     std::vector<DemandEntry> entries;
     entries.reserve(ranks.size());
@@ -302,7 +310,7 @@ namespace
         }
         else
         {
-            entry.Desired = preload;
+            entry.Desired = preloadAt(rank.Hop);
             AddReason(entry.Reasons, { rank.Reason, rank.SourceZone,
                                        rank.SourceEndpoint, rank.Hop, {} });
         }

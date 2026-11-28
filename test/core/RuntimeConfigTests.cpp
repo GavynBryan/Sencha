@@ -185,21 +185,30 @@ TEST(RuntimeConfig, StreamingPreloadFieldsParseAndValidate)
     ASSERT_TRUE(defaults.has_value());
     EXPECT_TRUE(defaults->StreamingNeighborVisible);
     EXPECT_TRUE(defaults->StreamingNeighborPhysics);
+    EXPECT_EQ(defaults->StreamingNeighborLogicHops, 1);
     EXPECT_DOUBLE_EQ(defaults->StreamingRadius, 0.0);
 
     const auto parsed = Parse(R"({
         "streaming_neighbor_visible": false,
         "streaming_neighbor_physics": false,
+        "streaming_neighbor_logic_hops": 0,
         "streaming_radius": 64.0
     })");
     ASSERT_TRUE(parsed.has_value());
     EXPECT_FALSE(parsed->StreamingNeighborVisible);
     EXPECT_FALSE(parsed->StreamingNeighborPhysics);
+    EXPECT_EQ(parsed->StreamingNeighborLogicHops, 0);
     EXPECT_DOUBLE_EQ(parsed->StreamingRadius, 64.0);
+
+    const auto camel = Parse(R"({"streamingNeighborLogicHops": 2})");
+    ASSERT_TRUE(camel.has_value());
+    EXPECT_EQ(camel->StreamingNeighborLogicHops, 2);
 
     RuntimeConfigError error;
     EXPECT_FALSE(Parse(R"({"streaming_radius": -1.0})", &error).has_value());
     EXPECT_NE(error.Message.find("streamingRadius"), std::string::npos);
+    EXPECT_FALSE(Parse(R"({"streaming_neighbor_logic_hops": -1})", &error).has_value());
+    EXPECT_NE(error.Message.find("streamingNeighborLogicHops"), std::string::npos);
 }
 
 TEST(RuntimeConfig, ReadsContentRootsInEitherSpelling)

@@ -2329,3 +2329,16 @@ it before range, cone and ray. `SightSensor`'s layout and schema fingerprint
 move, so cooked scenes holding it are recooked; an absent `looks_for` reads as
 none, which looks for every target as before. The save format, the replication
 table hash and the net protocol do not change, and the scene format stays 3.
+
+## v96
+
+A demanded zone within `NeighborLogicHops` hops of a focus also gets Logic, so
+what stands one room from the player sees, hears, moves and acts.
+`WorldPartitionStreamingConfig` gains `NeighborLogicHops` (default 1; 0 keeps
+only the focus thinking) and `GraphStreamingConfig` its per-graph override,
+so both layouts move. `RuntimeConfig` gains `StreamingNeighborLogicHops`, read
+as `streamingNeighborLogicHops` or `streaming_neighbor_logic_hops`; a world
+manifest's graph `streaming` object gains the optional `neighbor_logic_hops`.
+Zones demanded by radius alone, and lingering zones, still do not think. The
+world manifest format stays 4, the scene format 3, the save format 2 and the
+net protocol 12.

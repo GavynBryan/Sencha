@@ -431,6 +431,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
             .ResidentZoneCap = runtimeConfig.StreamingResidentZoneCap,
             .NeighborVisible = runtimeConfig.StreamingNeighborVisible,
             .NeighborPhysics = runtimeConfig.StreamingNeighborPhysics,
+            .NeighborLogicHops = runtimeConfig.StreamingNeighborLogicHops,
             .Radius = runtimeConfig.StreamingRadius,
         });
 

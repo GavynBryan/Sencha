@@ -254,6 +254,7 @@ public:
     bool SetGraphHopCount(GraphId graph, std::optional<int32_t> hopCount);
     bool SetGraphRadius(GraphId graph, std::optional<double> radius);
     bool SetGraphResidentCap(GraphId graph, std::optional<int32_t> cap);
+    bool SetGraphNeighborLogicHops(GraphId graph, std::optional<int32_t> hops);
 
     // The world's and a graph's presentation layers; false when nothing changed.
     bool SetWorldPresentation(PresentationSettingsLayer presentation);
@@ -325,6 +326,9 @@ private:
 
     [[nodiscard]] uint64_t MintRawId();
     void MarkManifestEdited();
+    template <typename Value>
+    bool SetGraphStreaming(GraphId graph, std::optional<Value> GraphStreamingConfig::*field,
+                           std::optional<Value> value);
     void AssignSceneRefsForNewZones();
     void RunValidation();
     // Recomputes each non-overridden coarse AABB from open Zone content.

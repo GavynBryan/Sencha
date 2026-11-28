@@ -51,10 +51,12 @@ struct EngineRuntimeConfig
     int    StreamingResidentZoneCap = 8;
     // Preloaded (non-focus) zones render and carry static collision so a
     // doorway reads as real space and the threshold crossing lands on resident
-    // colliders; logic and audio stay off until entry. Radius adds
+    // colliders. Those within NeighborLogicHops of the focus also think (0 =
+    // only the focus); audio stays off until entry. Radius adds
     // proximity-based demand from the focus position (0 = graph hops only).
     bool   StreamingNeighborVisible = true;
     bool   StreamingNeighborPhysics = true;
+    int    StreamingNeighborLogicHops = 1;
     double StreamingRadius = 0.0;
 
     // Rebuild the transform propagation order every sweep instead of only when

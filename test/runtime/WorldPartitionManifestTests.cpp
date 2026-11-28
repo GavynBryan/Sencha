@@ -358,6 +358,7 @@ TEST(WorldPartitionManifest, GraphStreamingRoundTripsPresentSubset)
     manifest.Transitions.clear();
     manifest.Graphs[0].Streaming.HopCount = 2;
     manifest.Graphs[0].Streaming.Radius = 250.0;
+    manifest.Graphs[0].Streaming.NeighborLogicHops = 0;
 
     const JsonValue written = WriteWorldPartitionManifest(manifest);
     std::string error;
@@ -365,6 +366,7 @@ TEST(WorldPartitionManifest, GraphStreamingRoundTripsPresentSubset)
     ASSERT_TRUE(reread.has_value()) << error;
     EXPECT_EQ(reread->Graphs[0].Streaming.HopCount, 2);
     EXPECT_EQ(reread->Graphs[0].Streaming.Radius, 250.0);
+    EXPECT_EQ(reread->Graphs[0].Streaming.NeighborLogicHops, 0);
     EXPECT_FALSE(reread->Graphs[0].Streaming.ResidentZoneCap.has_value());
     EXPECT_EQ(*reread, manifest);
 }

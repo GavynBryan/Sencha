@@ -78,6 +78,10 @@ struct WorldPartitionStreamingConfig
     // real space and threshold crossings land on resident colliders.
     bool    NeighborVisible = true;
     bool    NeighborPhysics = true;
+    // Demanded zones within this many hops of a focus also get Logic, so what
+    // stands one room away can see, hear and act through the doorway. 0 = only
+    // the focus thinks. Zones demanded by Radius alone never do.
+    int32_t NeighborLogicHops = 1;
     // Proximity demand: zones whose bounds lie within this distance of the
     // focus position join the demand set. 0 = graph hops only.
     double  Radius = 0.0;
@@ -177,8 +181,9 @@ struct ZoneFocusSource
 
 // Pure. The demand set for one focus: the focus zone at full participation,
 // its graph neighbors within HopCount hops at the config's preload
-// participation, zones within Radius of the focus position likewise (when a
-// position is supplied), plus pins at their minimum. Linger is runtime state
+// participation (with Logic within NeighborLogicHops), zones within Radius of
+// the focus position at preload without Logic (when a position is supplied),
+// plus pins at their minimum. Linger is runtime state
 // and is layered on by WorldPartitionRuntime::Update, never computed here.
 // Deterministic: records ascend by zone id value.
 [[nodiscard]] std::vector<ZoneDemandRecord>

@@ -30,6 +30,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 ## 5. Invariants
 
+- A zone within `NeighborLogicHops` (default 1) of a focus thinks; farther, radius-only and lingering zones do not: `ZoneDemand.NeighborsPreloadVisibleAndOnlyTheNearestThinkByDefault`, `ZoneDemand.AZoneDemandedOnlyByRadiusDoesNotThink` (`test/runtime/ZoneDemandTests.cpp`), `WorldPartitionRuntimeTest.TheZoneJustLeftThinksThroughItsGraceAndSleepsWhileItLingers` (`test/runtime/WorldPartitionRuntimeTests.cpp`).
 - The cap evicts by hop, then derived cost, then id: `ZoneDemand.CapEvictsByHopThenDerivedCostThenId` (`test/runtime/ZoneDemandTests.cpp`).
 - A failed finalize cancels without publication: `AsyncZoneLoad.FailedFinalizeCancelsWithoutPublication` (`test/runtime/AsyncZoneLoadTests.cpp`).
 - A destroyed entity stays destroyed across a restream: `ZoneStateMemory.DestroyedEntityStaysDestroyedAcrossRestream` (`test/runtime/ZoneStateStoreTests.cpp`).
