@@ -10,12 +10,11 @@
 // Where a body stands and what it keeps over its prefab when it comes back.
 struct RestoredBody
 {
-    Transform3f Root = Transform3f::Identity();
+    // Where the body stood; none when the save names an arrival, or a place this build cannot read.
+    std::optional<Transform3f> Root;
     SceneSpawnOverlay Overlay;
-    // The arrival point the body stands at instead of Root.
+    // The arrival point the body stands at instead.
     PersistentEntityId Arrival;
-    // The arrival point's name, as a save of body section version 1 kept it.
-    std::string ArrivalName;
 };
 
 // World resource: the local participant's next body, taken by its next spawn.

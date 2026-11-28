@@ -377,7 +377,8 @@ derives it again (`docs/gameplay/equipment.md`, "Records").
 
 On restore the section fills `RestoredBodies`; the local participant's next body
 spawn (`ParticipantBodySpawns`) takes it: the spawn stands at the save's
-arrival point, found by its persistent id, or where the body stood when the save names none,
+arrival point, found by its persistent id, or where the body stood when the save names none
+(the game's spawn when the save names neither in a form this build reads),
 the patch is composed over the prefab's root before import, and the root gets
 its saved id once published. Every level change clears `RestoredBodies` before
 the restore's sections run, and a failed change clears it again, so a body a
@@ -710,16 +711,17 @@ in a neighbouring one; an arrival point no longer loaded when the save is captur
 logged, the focus stays the player's zone, and the restore falls back to the
 game's spawn if the arrival point is not loaded around it either. The id is read
 back into `RestoredBody::Arrival` and resolved through the
-`PersistentEntityIndex`. Body section version 1 kept an arrival point's name instead;
-such a save reads it into `RestoredBody::ArrivalName` and the restore looks it
-up by name, the lowest persistent id winning as it did then.
+`PersistentEntityIndex`. Body section version 1 kept an arrival point's name
+instead and no transform. Nothing resolves an arrival point by name, so such a
+save's body, and one whose arrival id does not parse, arrives at the game's
+spawn, with a warning; the rest of the save restores as written.
 
 A write captures only a level that stands whole: resident, with no level
 change under way or one that has given every participant its body back. A
 request made while a level change is pending or loading, or before its bodies
 arrive, is accepted and held `Pending` until then, so a save asked for during
-a transition is a save of where the transition arrives; if the change fails
-the write fails with that reason. A request with nothing loaded and no change
+a change is a save of the level it brings in; if the change fails the write
+fails with that reason. A request with nothing loaded and no change
 under way is refused (`NothingLoaded`).
 
 A write needs the local participant's body. When a local participant exists

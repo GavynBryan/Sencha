@@ -1,6 +1,5 @@
 #include <app/EngineVocabularyBindings.h>
 
-#include <app/LevelChangeVocabulary.h>
 
 #include <abilities/AbilityVerbs.h>
 #include <anim/AnimRequestVerbs.h>
@@ -78,12 +77,6 @@ void EngineVocabularyBindings::BindSavedGames(SavedGames& saves, VerbDispatcher&
 {
     Saves = std::make_unique<SavedGameOperations>(saves);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Saves));
-}
-
-void EngineVocabularyBindings::BindLevelChanges(LevelChange& changes, VerbDispatcher& verbs)
-{
-    LevelChanges = std::make_unique<LevelChangeOperations>(changes);
-    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *LevelChanges));
 }
 
 void EngineVocabularyBindings::BindCounters(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries, Logger& log,

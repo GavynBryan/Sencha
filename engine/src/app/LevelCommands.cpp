@@ -30,7 +30,7 @@ namespace
     const std::string name = level.Name;
     const LevelChangeAdmission admission =
         engine.LevelChanges().Request(
-            LevelChangeRequest::Travel(std::move(level), LevelMemory::Authored, LevelChangeBodies::Fresh));
+            LevelChangeRequest::Travel(std::move(level), LevelMemory::Authored));
     if (admission == LevelChangeAdmission::Accepted)
         result.Info("loading '" + name + "'");
     else

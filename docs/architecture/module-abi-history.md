@@ -2238,10 +2238,9 @@ arrival as an `EntityId` and `WritingArrival` answers a `PersistentEntityId`,
 so `SavedGames`' layout moves; `SaveAdmission` gains `NoArrival` as its last
 value. `save.write`'s `arrival` is an entity, resolved by
 `FindLevelLandmarkOf` (new, beside a `FindLevelLandmark` overload by
-persistent id). `RestoredBody::Arrival` is a `PersistentEntityId` and gains
-`ArrivalName`. The `sencha.bodies` section goes to version 2, whose arrival is
-the landmark's persistent id; a version 1 section's name is still read and
-resolved by name. The save format stays 2.
+persistent id). `RestoredBody::Arrival` is a `PersistentEntityId`. The
+`sencha.bodies` section goes to version 2, whose arrival is the landmark's
+persistent id. The save format stays 2.
 
 `LevelLandmark` is renamed `ArrivalPoint` (`world/ArrivalPoint.h`), with its
 component identity (`sencha.arrival_point`), scene key (`ArrivalPoint`), chunk
@@ -2275,6 +2274,23 @@ installs. `HeldRecordIndex` loses `Await`,
 layout moves; `SetAsideHeldRecords`, `ResumeHeldRecords` and
 `DestroySetAsideHeldRecords` go. The save format stays 2: a zone's `held` list
 is the one it already wrote.
+
+Level transitions go; the level change stays for what replaces a whole level
+(a death restart, the `map` and `world` commands, a restore, a new game). The
+`level.change` verb (`app/LevelChangeVocabulary.h`, `LevelChangeOperations`)
+and `EngineVocabularyBindings::BindLevelChanges` are removed, so
+`EngineVocabularyBindings`' layout moves. `LevelChangeBodies` goes and
+`LevelChangeRequest::Travel` takes only the level and its memory; `At` and the
+arrival name go, so `LevelChangeRequest`'s layout moves. `LevelChangeAdmission`
+loses `BodyInZone`, its last value. `participant_spawn/LevelArrival.h`
+(`LevelArrival`, `KeptArrival`) goes, and `LevelChange` and
+`ParticipantBodySpawns` lose their kept-body and named-arrival members.
+`ArrivalPoint` loses `Name` and is a tag, so its layout moves; the level-wide
+`FindArrivalPoint` by name goes. `RestoredBody` loses `ArrivalName` and its
+`Root` is optional, so its layout moves: a `sencha.bodies` version 1 section's
+arrival name is no longer resolved, and its body, like one whose version 2
+arrival id does not parse, arrives at the game's spawn. The save format stays
+2 and the scene format 3.
 
 `ReplicationLayout::Add<T>` again refuses any component that declares
 lifecycle hooks, named members or not; `ComponentHasNamedIdField` goes.

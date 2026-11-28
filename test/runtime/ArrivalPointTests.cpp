@@ -39,7 +39,7 @@ namespace
             place.Position = at;
             world.AddComponent<LocalTransform>(entity, LocalTransform{ place });
             if (point)
-                world.AddComponent<ArrivalPoint>(entity, ArrivalPoint{ .Name = InlineString<64>("station") });
+                world.AddComponent<ArrivalPoint>(entity);
             return entity;
         }
 
@@ -66,10 +66,6 @@ TEST(ArrivalPoint, EachPlacedStationArrivesAtItsOwnArrivalPointWhicheverHasTheLo
     EXPECT_EQ(first->Entity, firstArrival);
     EXPECT_EQ(second->Entity, secondArrival) << "the station with the higher ids arrived at the other's arrival point";
     EXPECT_NEAR(second->Place.Position.X, 10.0, 1e-6);
-
-    const std::optional<ArrivalPointPlace> byName = FindArrivalPoint(world, "station");
-    ASSERT_TRUE(byName.has_value());
-    EXPECT_EQ(byName->Entity, firstArrival) << "a name is shared, so it cannot tell the stations apart";
 
     const std::optional<ArrivalPointPlace> byId = FindArrivalPoint(world, PersistentEntityId{ 0x211 });
     ASSERT_TRUE(byId.has_value());

@@ -1881,7 +1881,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** two level files copied from one share authored ids. Waiting held
   records are scoped by level, so they never cross, but a bare `PersistableRef`
-  from an entity that outlives a level (a kept body, a world record) to a level
+  from an entity that outlives a level (a body, a world record) to a level
   entity resolves by id against whatever is live and could find the twin.
   Nothing holds such a reference today, and no cook pass sees every level.
 - **Where:** `editor/level_editor/src/document/WorldCook.cpp` (the world cook
@@ -1905,34 +1905,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   one not yet visited.
 - **Where:** `engine/src/zone/ZoneStateStore.cpp`, `engine/src/save/SavedGame.cpp`.
 - **Trigger:** a shipped game that renames levels between releases.
-
-## Keeping a body that lives in a zone's partition
-
-- **What:** a `Travel` that keeps its bodies is refused (`BodyInZone`) when a
-  body lives in a zone's partition rather than the persistent one; the change
-  does not move it there with its spawn group, because a partition move carries
-  held records and attachments but not a spawn group's other entities.
-- **Where:** `engine/src/app/LevelChange.cpp` (`Request`, `HoldKeptBodies`);
-  the group is `SceneSpawnService::Entities`.
-- **Trigger:** a game that spawns its bodies in a zone's partition and keeps
-  them across a level change. Then move the group with the body at the commit,
-  and refuse only a group that cannot be moved.
-
-## Finding an arrival in a zone that is not loaded
-
-- **What:** a level change's arrival name is resolved against the loaded
-  arrival points when the body is placed, once the play zone is resident. A level
-  change into a world focuses its start zone (or the zone `Focused` names) and
-  finds only an arrival point in that zone's neighbourhood or the world scene. (A
-  save names its arrival point by persistent id, which must be loaded when the write
-  is requested, and focuses the zone it stands in.) An index of each zone's
-  arrival point names in the cooked world manifest, which the world cook would fill
-  as it fills docks and links, would let a level change focus the right zone
-  first.
-- **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`
-  (`ArrivalRoot`), `editor/level_editor/src/document/WorldCook.cpp`.
-- **Trigger:** a game of separate worlds joined by `level.change` whose doors
-  arrive outside the start zone's neighbourhood.
 
 ## A sequence branching on a command's refusal reason
 

@@ -31,9 +31,7 @@
             ]
           }
         },
-        "ArrivalPoint": {
-          "name": "bumper_station"
-        }
+        "ArrivalPoint": {}
       }
     },
     {
@@ -62,9 +60,7 @@
             ]
           }
         },
-        "ArrivalPoint": {
-          "name": "bumper_station"
-        }
+        "ArrivalPoint": {}
       }
     },
     {

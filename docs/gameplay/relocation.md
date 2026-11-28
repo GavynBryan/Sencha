@@ -212,16 +212,16 @@ saved: a load is a discontinuity of its own.
 It is the one discontinuity signal: nothing else counts jumps.
 
 A move that places an entity rather than carrying it through a mapping (a
-spawn's placement, `CharacterMoverPool::SetPosition` for a debug, dock-clamp or
-level-change placement, a level change placing a body) snaps the history.
+spawn's placement, `CharacterMoverPool::SetPosition` for a debug or dock-clamp
+placement) snaps the history.
 `RequestTransformHistorySnap` is where every such snap is asked for, and it
 advances the serial there, so a new caller gets it without asking. It records
 nothing in `FrameRelocations`, since there is no mapping to carry anything
 through. It advances once per capture: a request on a history already waiting
 to snap, including a new history's first snap, which has nothing drawn before
 it, adds nothing. A frame-wide temporal discontinuity snaps every history and
-advances nothing; it moves no entity. A relocation followed by a snap, as level
-carry does, advances it twice.
+advances nothing; it moves no entity. A relocation followed by a snap advances
+it twice.
 
 Only the simulation authority advances it on a snap (`IsSimulationAuthority`).
 A client mirrors the authority's serial, and a snap a client asks for is its own

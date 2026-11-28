@@ -1,17 +1,16 @@
 #pragma once
 
 #include <core/identity/Id.h>
-#include <core/text/InlineString.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
 
 #include <optional>
-#include <string_view>
+#include <type_traits>
 
 class World;
 
-// A named place in a level where a body arrives: docs/gameplay/game-module.md, "Arrivals".
+// A place in a level where a restored body arrives: docs/gameplay/game-module.md, "Arrivals".
 struct SENCHA_COMPONENT("sencha.arrival_point")
        SENCHA_SCHEMA("ArrivalPoint")
        SENCHA_SCENE_CHUNK("ARVP")
@@ -19,10 +18,9 @@ struct SENCHA_COMPONENT("sencha.arrival_point")
        SENCHA_PLACE_ICON("flag")
 ArrivalPoint
 {
-    SENCHA_FIELD("name")
-    SENCHA_TOOLTIP("What a level change names to bring a body here.")
-    InlineString<64> Name;
 };
+
+static_assert(std::is_empty_v<ArrivalPoint>, "ArrivalPoint is a tag: where it stands is its whole meaning");
 
 struct ArrivalPointPlace
 {
@@ -31,8 +29,6 @@ struct ArrivalPointPlace
     Transform3f Place = Transform3f::Identity();
 };
 
-// The loaded arrival point of that name; of two, the one with the lowest persistent id.
-[[nodiscard]] std::optional<ArrivalPointPlace> FindArrivalPoint(const World& world, std::string_view name);
 // The loaded arrival point with that persistent id.
 [[nodiscard]] std::optional<ArrivalPointPlace> FindArrivalPoint(const World& world, PersistentEntityId id);
 // The entity's own arrival point, else the only one its placed scene authors.

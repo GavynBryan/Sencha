@@ -5,7 +5,6 @@
 #include <app/ShellVerbs.h>
 #include "vocabulary/VocabularyCatalog.h"
 
-#include <app/LevelChangeVocabulary.h>
 #include <movement/LinkCrossedEvent.h>
 #include <save/SavedGameVocabulary.h>
 
@@ -92,7 +91,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     VocabularyCatalog catalog;
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 59u);
+    ASSERT_EQ(verbs.size(), 58u);
     EXPECT_EQ(verbs[0].Name, AuthoredApiDefinition<RuntimeResumeOperation>::Name_Resume);
     EXPECT_EQ(verbs[0].Provider, "engine");
     EXPECT_EQ(verbs[1].Name, AuthoredApiDefinition<ApplicationQuitOperation>::Name_Quit);
@@ -136,18 +135,17 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[43].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Restore);
     EXPECT_EQ(verbs[44].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Delete);
     EXPECT_EQ(verbs[45].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Copy);
-    EXPECT_EQ(verbs[46].Name, AuthoredApiDefinition<LevelChangeOperations>::Name_Change);
-    EXPECT_EQ(verbs[47].Name, AuthoredApiDefinition<CounterOperations>::Name_Set);
-    EXPECT_EQ(verbs[48].Name, AuthoredApiDefinition<CounterOperations>::Name_Add);
-    EXPECT_EQ(verbs[49].Name, AuthoredApiDefinition<InventoryOperations>::Name_Take);
-    EXPECT_EQ(verbs[50].Name, AuthoredApiDefinition<InventoryOperations>::Name_Give);
-    EXPECT_EQ(verbs[51].Name, AuthoredApiDefinition<InventoryOperations>::Name_Transfer);
-    EXPECT_EQ(verbs[52].Name, AuthoredApiDefinition<InventoryOperations>::Name_Drop);
-    EXPECT_EQ(verbs[53].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
-    EXPECT_EQ(verbs[54].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
-    EXPECT_EQ(verbs[56].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
-    EXPECT_EQ(verbs[57].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
-    EXPECT_EQ(verbs[58].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
+    EXPECT_EQ(verbs[46].Name, AuthoredApiDefinition<CounterOperations>::Name_Set);
+    EXPECT_EQ(verbs[47].Name, AuthoredApiDefinition<CounterOperations>::Name_Add);
+    EXPECT_EQ(verbs[48].Name, AuthoredApiDefinition<InventoryOperations>::Name_Take);
+    EXPECT_EQ(verbs[49].Name, AuthoredApiDefinition<InventoryOperations>::Name_Give);
+    EXPECT_EQ(verbs[50].Name, AuthoredApiDefinition<InventoryOperations>::Name_Transfer);
+    EXPECT_EQ(verbs[51].Name, AuthoredApiDefinition<InventoryOperations>::Name_Drop);
+    EXPECT_EQ(verbs[52].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
+    EXPECT_EQ(verbs[53].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
+    EXPECT_EQ(verbs[55].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
+    EXPECT_EQ(verbs[56].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
+    EXPECT_EQ(verbs[57].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     ASSERT_EQ(queries.size(), 33u);
     EXPECT_EQ(queries[5].Name, AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace);
@@ -200,10 +198,10 @@ TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRunti
     EXPECT_TRUE(catalog.Errors().empty());
 
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 60u);
-    EXPECT_EQ(verbs[59].Name, kModuleVerb);
-    EXPECT_EQ(verbs[59].Provider, "spike");
-    EXPECT_EQ(verbs[59].ArgumentCount, 1u);
+    ASSERT_EQ(verbs.size(), 59u);
+    EXPECT_EQ(verbs[58].Name, kModuleVerb);
+    EXPECT_EQ(verbs[58].Provider, "spike");
+    EXPECT_EQ(verbs[58].ArgumentCount, 1u);
 }
 
 TEST(VocabularyCatalog, ARecordIsReportedResolvedOrNotAndNeverLost)
@@ -243,7 +241,7 @@ TEST(VocabularyCatalog, AModulesRefusedDeclarationIsReportedNotHidden)
     ASSERT_FALSE(catalog.Errors().empty());
     EXPECT_NE(catalog.Errors().front().find("spike..broken"), std::string::npos);
     // The whole batch was refused: the good name did not land either.
-    EXPECT_EQ(catalog.ListVerbs().size(), 59u);
+    EXPECT_EQ(catalog.ListVerbs().size(), 58u);
 }
 
 TEST(VocabularyCatalog, TwoCatalogsAreTwoWorlds)

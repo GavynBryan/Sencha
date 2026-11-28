@@ -31,9 +31,7 @@
             ]
           }
         },
-        "ArrivalPoint": {
-          "name": "room_2_east"
-        }
+        "ArrivalPoint": {}
       }
     },
     {

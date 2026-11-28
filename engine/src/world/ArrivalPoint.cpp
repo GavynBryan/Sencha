@@ -2,19 +2,12 @@
 
 #include <ecs/World.h>
 #include <world/identity/PersistentEntityIndex.h>
-#include <world/identity/PersistentIdComponent.h>
 #include <world/scene/SceneInstance.h>
 #include <world/scene/SceneInstanceIndex.h>
 #include <world/transform/DerivedTransform.h>
 
 namespace
 {
-    [[nodiscard]] std::uint64_t OrderOf(const World& world, EntityId entity)
-    {
-        const PersistentIdComponent* id = world.TryGet<PersistentIdComponent>(entity);
-        return id != nullptr ? id->Id.Value : ~std::uint64_t{ 0 };
-    }
-
     [[nodiscard]] ArrivalPointPlace PlaceOf(const World& world, EntityId entity)
     {
         const Transform3f place = ComposeWorldTransform(world, entity);
@@ -28,20 +21,6 @@ namespace
     {
         return world.IsAlive(entity) && world.HasComponent<ArrivalPoint>(entity);
     }
-}
-
-std::optional<ArrivalPointPlace> FindArrivalPoint(const World& world, std::string_view name)
-{
-    if (name.empty() || !world.IsRegistered<ArrivalPoint>())
-        return std::nullopt;
-    EntityId found;
-    world.ForEachComponent<ArrivalPoint>([&](EntityId entity, const ArrivalPoint& point) {
-        if (point.Name.View() == name && (!found.IsValid() || OrderOf(world, entity) < OrderOf(world, found)))
-            found = entity;
-    });
-    if (!found.IsValid())
-        return std::nullopt;
-    return PlaceOf(world, found);
 }
 
 std::optional<ArrivalPointPlace> FindArrivalPoint(const World& world, PersistentEntityId id)

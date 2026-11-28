@@ -221,16 +221,11 @@ namespace
 
     constexpr PersistentEntityId kWestArrival{ 0x6f2b1c0d9e8a7bffull };
     constexpr PersistentEntityId kEastArrival{ 0x6f2b1c0d9e8a7cffull };
+    constexpr PersistentEntityId kRoomTwoArrival{ 0x2feaeaa63f3279ffull };
 
     EntityId ArrivalPointWithId(const World& world, PersistentEntityId id)
     {
         const std::optional<ArrivalPointPlace> point = FindArrivalPoint(world, id);
-        return point.has_value() ? point->Entity : EntityId{};
-    }
-
-    EntityId ArrivalPointNamed(const World& world, std::string_view name)
-    {
-        const std::optional<ArrivalPointPlace> point = FindArrivalPoint(world, name);
         return point.has_value() ? point->Entity : EntityId{};
     }
 
@@ -457,8 +452,7 @@ TEST(SavedGames, AWriteRequestedDuringALevelChangeKeepsTheBody)
         if (stage == 0 && HasBody(world))
         {
             EXPECT_EQ(engine.LevelChanges().Request(
-                          LevelChangeRequest::Travel({ .Kind = LevelKind::Scene, .Name = "levels/room_2" }, LevelMemory::Authored,
-                                                     LevelChangeBodies::Fresh)),
+                          LevelChangeRequest::Travel({ .Kind = LevelKind::Scene, .Name = "levels/room_2" }, LevelMemory::Authored)),
                       LevelChangeAdmission::Accepted);
             stage = 1;
         }
@@ -571,7 +565,7 @@ TEST(SavedGames, SectionsNothingRegisteredTravelOnlyWithTheGameTheyCameFrom)
         EXPECT_EQ(engine.LevelChanges().Request(
                       kind == LevelChangeKind::NewGame
                           ? LevelChangeRequest::NewGame(bumper)
-                          : LevelChangeRequest::Travel(bumper, LevelMemory::Authored, LevelChangeBodies::Fresh)),
+                          : LevelChangeRequest::Travel(bumper, LevelMemory::Authored)),
                   LevelChangeAdmission::Accepted);
     };
     int stage = 0;
@@ -632,7 +626,7 @@ TEST(SavedGames, ALevelChangeThatDiscardsRuntimeStateStartsWithoutTheWorldsCount
             EXPECT_EQ(engine.LevelChanges().Request(
                           kind == LevelChangeKind::NewGame
                               ? LevelChangeRequest::NewGame(room)
-                              : LevelChangeRequest::Travel(room, LevelMemory::Authored, LevelChangeBodies::Fresh)),
+                              : LevelChangeRequest::Travel(room, LevelMemory::Authored)),
                       LevelChangeAdmission::Accepted);
         };
         if (stage == 0 && HasBody(world))
@@ -958,13 +952,13 @@ TEST(SavedGames, ARestoredBodyNobodyTookIsNotGivenToTheNextLevelChange)
         if (stage == 0 && HasBody(world))
         {
             RestoredBody stale;
-            stale.Root.Position = kStale;
+            stale.Root = Transform3f::Identity();
+            stale.Root->Position = kStale;
             if (!world.HasResource<RestoredBodies>())
                 world.AddResource<RestoredBodies>();
             world.GetResource<RestoredBodies>().Local = stale;
             EXPECT_EQ(engine.LevelChanges().Request(
-                          LevelChangeRequest::Travel({ .Kind = LevelKind::Scene, .Name = "levels/room_2" }, LevelMemory::Authored,
-                                                     LevelChangeBodies::Fresh)),
+                          LevelChangeRequest::Travel({ .Kind = LevelKind::Scene, .Name = "levels/room_2" }, LevelMemory::Authored)),
                       LevelChangeAdmission::Accepted);
             stage = 1;
         }
@@ -1410,18 +1404,9 @@ TEST(SavedGames, ASaveNamingAnArrivalHoldsNoTransformAndARestoreStandsTheBodyAtI
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, OfTwoArrivalPointsSharingANameARestoreStandsTheBodyAtTheOneTheSaveUsedThoughItsIdIsHigher)
+TEST(SavedGames, OfTwoArrivalPointsInALevelARestoreStandsTheBodyAtTheOneTheSaveUsedThoughItsIdIsHigher)
 {
     const std::filesystem::path root = RootFor("arrival_two_points");
-    std::string sharedName;
-    RunFps("levels/bumper", 60, root, [&](Engine&, World& world, int) {
-        const EntityId west = ArrivalPointWithId(world, kWestArrival);
-        const EntityId east = ArrivalPointWithId(world, kEastArrival);
-        if (sharedName.empty() && west.IsValid() && east.IsValid()
-            && world.TryGet<ArrivalPoint>(west)->Name.View() == world.TryGet<ArrivalPoint>(east)->Name.View())
-            sharedName = std::string(world.TryGet<ArrivalPoint>(west)->Name.View());
-    });
-    ASSERT_FALSE(sharedName.empty()) << "the level does not author two arrival points of one name";
     ASSERT_LT(kWestArrival.Value, kEastArrival.Value);
 
     WriteArrivingAt(root, kEastArrival);
@@ -1430,14 +1415,29 @@ TEST(SavedGames, OfTwoArrivalPointsSharingANameARestoreStandsTheBodyAtTheOneTheS
     EXPECT_EQ(LocalBodyIn(*saved)->Find("arrival")->AsString(), PersistentEntityIdToString(kEastArrival));
 
     const ArrivedBody arrived = RestoreAndStand(root);
-    EXPECT_NEAR(arrived.Stood.X, 6.0f, 0.05f) << "the body came back at the arrival point with the lower id";
+    EXPECT_NEAR(arrived.Stood.X, 6.0f, 0.05f) << "the body came back at the other arrival point";
     EXPECT_NEAR(arrived.Stood.Z, 6.0f, 0.05f);
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheArrivalPointOfThatName)
+namespace
+{
+    Vec3d WhereTheGameSpawnsIn(std::string_view level, const std::filesystem::path& root)
+    {
+        std::optional<Vec3d> spawned;
+        RunFps(std::string(level), 60, root, [&](Engine&, World& world, int) {
+            if (!spawned.has_value() && HasBody(world))
+                spawned = world.TryGet<LocalTransform>(LocalControlSubjectOf(world))->Value.Position;
+        });
+        EXPECT_TRUE(spawned.has_value());
+        return spawned.value_or(Vec3d::Zero());
+    }
+}
+
+TEST(SavedGames, ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn)
 {
     const std::filesystem::path root = RootFor("arrival_by_name");
+    const Vec3d spawn = WhereTheGameSpawnsIn("levels/bumper", root);
     WriteArrivingAt(root, kWestArrival);
     const std::filesystem::path file = SlotFile(root, "default");
     std::optional<SavedGame> saved = ReadSave(file);
@@ -1455,8 +1455,8 @@ TEST(SavedGames, ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheArrival
     ASSERT_TRUE(WriteSave(file, *saved));
 
     const ArrivedBody arrived = RestoreAndStand(root);
-    EXPECT_NEAR(arrived.Stood.X, -6.0f, 0.05f) << "a version 1 arrival is a name, and its lowest id wins";
-    EXPECT_NEAR(arrived.Stood.Z, 6.0f, 0.05f);
+    EXPECT_NEAR(arrived.Stood.X, spawn.X, 0.05f) << "a version 1 arrival names no arrival point; nothing resolves a name";
+    EXPECT_NEAR(arrived.Stood.Z, spawn.Z, 0.05f);
     std::filesystem::remove_all(root);
 }
 
@@ -1657,7 +1657,7 @@ namespace
 
     void Travel(Engine& engine, const LevelReference& level, LevelMemory memory)
     {
-        EXPECT_EQ(engine.LevelChanges().Request(LevelChangeRequest::Travel(level, memory, LevelChangeBodies::Fresh)),
+        EXPECT_EQ(engine.LevelChanges().Request(LevelChangeRequest::Travel(level, memory)),
                   LevelChangeAdmission::Accepted);
     }
 
@@ -1906,31 +1906,6 @@ TEST(SavedGames, ANewGameResetsEveryLevel)
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, AChangeCarriesItsArrivalName)
-{
-    const std::filesystem::path root = RootFor("arrival_name");
-    std::string arrival;
-    int stage = 0;
-    RunFps(kFirst.Name, 600, root, [&](Engine& engine, World& world, int) {
-        if (stage == 0 && HasBody(world))
-        {
-            EXPECT_EQ(engine.LevelChanges().Request(
-                          LevelChangeRequest::Travel(kSecond, LevelMemory::Remembered, LevelChangeBodies::Fresh)
-                              .At("west_door")),
-                      LevelChangeAdmission::Accepted);
-            stage = 1;
-        }
-        else if (stage == 1 && Arrived(engine))
-        {
-            arrival = world.GetResource<LevelArrival>().Name;
-            stage = 2;
-        }
-    });
-    ASSERT_EQ(stage, 2);
-    EXPECT_EQ(arrival, "west_door");
-    std::filesystem::remove_all(root);
-}
-
 namespace
 {
     const LevelReference kWorld{ .Kind = LevelKind::World, .Name = "traversal3" };
@@ -1993,7 +1968,7 @@ TEST(SavedGames, AWorldScenesChestKeepsWhatItHoldsAcrossAJourneyThereAndBack)
 
 namespace
 {
-    struct KeptBody
+    struct LeftBody
     {
         EntityId Body;
         EntityId Effect;
@@ -2022,85 +1997,13 @@ namespace
             Position = world.TryGet<LocalTransform>(Body)->Value.Position;
             return true;
         }
-
-        [[nodiscard]] bool StoodStill(const World& world) const
-        {
-            const ActiveEffect* effect = world.IsAlive(Effect) ? world.TryGet<ActiveEffect>(Effect) : nullptr;
-            const LocalTransform* placed = world.TryGet<LocalTransform>(Body);
-            return effect != nullptr && effect->RemainingTicks == Remaining && placed != nullptr
-                && placed->Value.Position.X == Position.X && placed->Value.Position.Y == Position.Y
-                && placed->Value.Position.Z == Position.Z;
-        }
     };
-
-    bool Changing(const Engine& engine)
-    {
-        const LevelChangeStatus status = engine.LevelChanges().Status();
-        return status == LevelChangeStatus::Pending || status == LevelChangeStatus::Loading
-            || status == LevelChangeStatus::Resident;
-    }
-}
-
-TEST(SavedGames, ABodyKeptAcrossATravelIsTheSameBodyHeldStillThroughTheGapAndPlacedOnArrival)
-{
-    const std::filesystem::path root = RootFor("kept_body");
-    KeptBody kept;
-    int gapFrames = 0;
-    std::uint64_t departedAt = 0;
-    std::uint64_t gapTicks = 0;
-    bool stoodStill = true;
-    bool sameBody = false;
-    std::uint32_t remaining = 0;
-    std::int32_t counter = 0;
-    bool holding = false;
-    Vec3d arrived;
-    int stage = 0;
-    RunFps(kFirst.Name, 900, root, [&](Engine& engine, World& world, int) {
-        const std::uint64_t tick = engine.Runtime().GetSimulationClock().GetTickIndex();
-        if (stage == 0 && HasBody(world) && kept.Make(engine, world))
-        {
-            EXPECT_EQ(engine.LevelChanges().Request(
-                          LevelChangeRequest::Travel(kSecond, LevelMemory::Remembered, LevelChangeBodies::Kept)),
-                      LevelChangeAdmission::Accepted);
-            departedAt = tick;
-            stage = 1;
-        }
-        else if (stage == 1 && Changing(engine))
-        {
-            ++gapFrames;
-            gapTicks = tick - departedAt;
-            stoodStill = stoodStill && kept.StoodStill(world);
-        }
-        else if (stage == 1 && Arrived(engine))
-        {
-            sameBody = LocalControlSubjectOf(world) == kept.Body;
-            if (const ActiveEffect* effect = world.IsAlive(kept.Effect) ? world.TryGet<ActiveEffect>(kept.Effect) : nullptr)
-                remaining = effect->RemainingTicks;
-            counter = CounterValue(world, kept.Counter, kept.Body);
-            const HeldRecordIndex& index = *world.TryGetResource<HeldRecordIndex>();
-            holding = std::ranges::find(index.RecordsOf(kept.Body), kept.Record) != index.RecordsOf(kept.Body).end();
-            arrived = world.TryGet<LocalTransform>(kept.Body)->Value.Position;
-            stage = 2;
-        }
-    }, 2000.0);
-    ASSERT_EQ(stage, 2);
-    EXPECT_TRUE(sameBody) << "the body that crossed is not the one that left";
-    EXPECT_GT(gapFrames, 0);
-    EXPECT_GT(gapTicks, 0u) << "no tick ran while no level stood, so standing still was not tested";
-    EXPECT_TRUE(stoodStill) << "the kept body moved or aged while no level stood";
-    EXPECT_LE(kept.Remaining - remaining, 8u) << "the timed effect lost " << kept.Remaining - remaining << " ticks";
-    EXPECT_GT(remaining, 0u);
-    EXPECT_EQ(counter, 3);
-    EXPECT_TRUE(holding) << "what the body held did not cross with it";
-    EXPECT_NEAR(arrived.X, 0.0f, 0.05f) << "the kept body was not placed where the game spawns";
-    EXPECT_NEAR(arrived.Z, 0.0f, 0.05f);
-    std::filesystem::remove_all(root);
 }
 
 TEST(SavedGames, AFreshTravelGivesThePrefabBodyAndDoesNotCarryTheOldOne)
 {
     const std::filesystem::path root = RootFor("fresh_body");
-    KeptBody old;
+    LeftBody old;
     bool newBody = false;
     bool oldGone = false;
     bool effectGone = false;
@@ -2133,59 +2036,6 @@ namespace
     {
         return world.TryGet<LocalTransform>(LocalControlSubjectOf(world))->Value.Position;
     }
-
-    void TravelTo(Engine& engine, const LevelReference& level, LevelChangeBodies bodies, std::string arrival)
-    {
-        EXPECT_EQ(engine.LevelChanges().Request(
-                      LevelChangeRequest::Travel(level, LevelMemory::Remembered, bodies).At(std::move(arrival))),
-                  LevelChangeAdmission::Accepted);
-    }
-
-    Vec3d ArrivalOf(const LevelReference& level, LevelChangeBodies bodies, std::string arrival, std::string_view name)
-    {
-        const std::filesystem::path root = RootFor(name);
-        Vec3d arrived{ 100.0f, 100.0f, 100.0f };
-        int stage = 0;
-        RunFps(kFirst.Name, 900, root, [&](Engine& engine, World& world, int) {
-            if (stage == 0 && HasBody(world))
-            {
-                TravelTo(engine, level, bodies, arrival);
-                stage = 1;
-            }
-            else if (stage == 1 && Arrived(engine))
-            {
-                arrived = BodyPosition(world);
-                stage = 2;
-            }
-        });
-        EXPECT_EQ(stage, 2);
-        std::filesystem::remove_all(root);
-        return arrived;
-    }
-}
-
-TEST(SavedGames, ALevelChangeNamingAnArrivalStandsTheNewBodyAtItsArrivalPoint)
-{
-    const Vec3d arrived = ArrivalOf(kSecond, LevelChangeBodies::Fresh, "room_2_east", "arrival_fresh");
-    EXPECT_NEAR(arrived.X, 16.0f, 0.05f);
-    EXPECT_NEAR(arrived.Z, 3.0f, 0.05f);
-}
-
-TEST(SavedGames, AKeptBodyArrivesAtTheArrivalPointItsChangeNames)
-{
-    const Vec3d arrived = ArrivalOf(kSecond, LevelChangeBodies::Kept, "room_2_east", "arrival_kept");
-    EXPECT_NEAR(arrived.X, 16.0f, 0.05f);
-    EXPECT_NEAR(arrived.Z, 3.0f, 0.05f);
-}
-
-TEST(SavedGames, AnArrivalNoArrivalPointAnswersFallsBackToTheGamesSpawn)
-{
-    const Vec3d fresh = ArrivalOf(kSecond, LevelChangeBodies::Fresh, "nowhere", "arrival_unknown_fresh");
-    EXPECT_NEAR(fresh.X, 0.0f, 0.05f);
-    EXPECT_NEAR(fresh.Z, 0.0f, 0.05f);
-    const Vec3d kept = ArrivalOf(kSecond, LevelChangeBodies::Kept, "nowhere", "arrival_unknown_kept");
-    EXPECT_NEAR(kept.X, 0.0f, 0.05f);
-    EXPECT_NEAR(kept.Z, 0.0f, 0.05f);
 }
 
 TEST(SavedGames, ARestoreInAWorldBringsInTheZoneOfItsArrivalAndStandsTheBodyThere)
@@ -2206,7 +2056,7 @@ TEST(SavedGames, ARestoreInAWorldBringsInTheZoneOfItsArrivalAndStandsTheBodyTher
                  && neighbour->State == RuntimeZoneLoadState::Resident)
         {
             focusAtWrite = engine.Level().PlayZone();
-            EXPECT_EQ(engine.Saves().RequestWrite("default", ArrivalPointNamed(world, "room_2_east")),
+            EXPECT_EQ(engine.Saves().RequestWrite("default", ArrivalPointWithId(world, kRoomTwoArrival)),
                       SaveAdmission::Accepted);
             stage = 2;
         }
@@ -2264,40 +2114,6 @@ namespace
     }
 }
 
-TEST(SavedGames, TheLevelChangeVerbTravelsKeepingTheBodyToItsArrivalAndNamesWhyItRefuses)
-{
-    const std::filesystem::path root = RootFor("level_change_verb");
-    std::string refused;
-    std::string accepted;
-    EntityId before;
-    bool sameBody = false;
-    Vec3d arrived;
-    int stage = 0;
-    RunFps(kFirst.Name, 900, root, [&](Engine& engine, World& world, int) {
-        if (stage == 0 && HasBody(world))
-        {
-            refused = TextOf(RunVerb(engine, { "level.change", "level=levels/nowhere", "kind=scene",
-                                               "memory=authored", "bodies=fresh" }));
-            before = LocalControlSubjectOf(world);
-            accepted = TextOf(RunVerb(engine, { "level.change", "level=levels/room_2", "kind=scene",
-                                                "memory=remembered", "bodies=kept", "arrival=room_2_east" }));
-            stage = 1;
-        }
-        else if (stage == 1 && Arrived(engine))
-        {
-            sameBody = LocalControlSubjectOf(world) == before;
-            arrived = BodyPosition(world);
-            stage = 2;
-        }
-    });
-    ASSERT_EQ(stage, 2) << accepted;
-    EXPECT_NE(refused.find("not_cooked"), std::string::npos) << refused;
-    EXPECT_NE(accepted.find("accepted"), std::string::npos) << accepted;
-    EXPECT_TRUE(sameBody);
-    EXPECT_NEAR(arrived.X, 16.0f, 0.05f);
-    EXPECT_NEAR(arrived.Z, 3.0f, 0.05f);
-    std::filesystem::remove_all(root);
-}
 namespace
 {
     constexpr std::string_view kArrows = "asset://items/arrow.sdata";

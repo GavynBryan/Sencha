@@ -33,7 +33,7 @@
 namespace
 {
     constexpr std::uint32_t kBodiesVersion = 2;
-    constexpr std::uint32_t kBodiesArrivalByName = 1;
+    constexpr std::uint32_t kBodiesArrivalById = 2;
     constexpr std::uint32_t kHeldVersion = 1;
 
     EntityId LocalBodyOf(const World& world) { return LivingBodyOf(world, LocalParticipantOf(world)); }
@@ -146,18 +146,15 @@ namespace
         }
         RestoredBody restored;
         if (const JsonValue* root = local->Find("root"))
-            (void)FromJson(*root, restored.Root);
+            if (Transform3f stood = Transform3f::Identity(); FromJson(*root, stood))
+                restored.Root = stood;
         if (const JsonValue* patch = local->Find("patch"); patch != nullptr && patch->IsObject())
             restored.Overlay.RootPatch = *patch;
         if (const JsonValue* id = local->Find("id"); id != nullptr && id->IsString())
             restored.Overlay.RootId = PersistentEntityIdFromString(id->AsString()).value_or(PersistentEntityId{});
-        if (const JsonValue* arrival = local->Find("arrival"); arrival != nullptr && arrival->IsString())
-        {
-            if (version <= kBodiesArrivalByName)
-                restored.ArrivalName = arrival->AsString();
-            else
-                restored.Arrival = PersistentEntityIdFromString(arrival->AsString()).value_or(PersistentEntityId{});
-        }
+        if (const JsonValue* arrival = local->Find("arrival");
+            arrival != nullptr && arrival->IsString() && version >= kBodiesArrivalById)
+            restored.Arrival = PersistentEntityIdFromString(arrival->AsString()).value_or(PersistentEntityId{});
         if (existing != nullptr)
             existing->Local = std::move(restored);
         else

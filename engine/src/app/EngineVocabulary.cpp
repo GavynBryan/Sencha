@@ -1,5 +1,4 @@
 #include <app/EngineVocabulary.h>
-#include <app/LevelChangeVocabulary.h>
 #include <app/ShellVerbs.h>
 #include <movement/LinkCrossedEvent.h>
 
@@ -64,7 +63,6 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<ContactLineSystem>(&scope, &queryScope);
     DeclareInteractUseVocabulary(scope, eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
-    DeclareAuthoredApi<LevelChangeOperations>(&scope, nullptr);
     DeclareLinkCrossedEvent(eventScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);

@@ -172,36 +172,32 @@ fails to compile rather than meaning something else:
 
 ```cpp
 const LevelChangeAdmission admission = engine.LevelChanges().Request(
-    LevelChangeRequest::Travel(*engine.Level().Loaded(), LevelMemory::Authored, LevelChangeBodies::Fresh));
+    LevelChangeRequest::Travel(*engine.Level().Loaded(), LevelMemory::Authored));
 ```
 
-- `Travel(level, memory, bodies)`: the game goes on, in another level or this
-  one again. `LevelMemory::Remembered` enters the level as the game left it:
-  what its zones remember applies. `LevelMemory::Authored` enters it as content
-  made it: what was remembered of that level, and the records waiting in it,
-  are forgotten first; every other level's memory stays. `LevelChangeBodies::Fresh`
-  releases the bodies and the game's prefab spawns in the new level.
-  `LevelChangeBodies::Kept` carries the same bodies across: see "A body across a
-  level change" below.
+- `Travel(level, memory)`: the game goes on, in another level or this one
+  again: a death restart, or the `map` console command. `LevelMemory::Remembered`
+  enters the level as the game left it: what its zones remember applies.
+  `LevelMemory::Authored` enters it as content made it: what was remembered of
+  that level, and the records waiting in it, are forgotten first; every other
+  level's memory stays. The bodies are released and the game's prefab spawns in
+  the new level.
 - `NewGame(level)`: every level's memory, every runtime held record and every
   section a restored save carried that nothing registered go.
 - `Restore(level, remembered)`: what every level remembers is replaced by a
   save's; bodies come from the save. `SavedGames` makes this one.
 
-`At(arrival)` names the arrival point a body arrives at ("Arrivals" below) and
-`Focused(zone)` a world's starting zone. `LevelChange::Kind()` says which kind
-the latest accepted request was.
+`Focused(zone)` names a world's starting zone. `LevelChange::Kind()` says which
+kind the latest accepted request was. A refusal answers the
+`LevelChangeAdmission` reason (`busy`, `not_cooked`, `not_authority`,
+`in_session`).
 
-Level data asks for a `Travel` with the `level.change` verb:
-`{ level, kind = scene, memory, bodies, arrival = "" }`, where `kind` is
-`scene` or `world`, `memory` is `remembered` or `authored` and `bodies` is
-`kept` or `fresh`, both with no default, as the constructor has none. A refusal
-answers the `LevelChangeAdmission` reason (`busy`, `not_cooked`,
-`not_authority`, `in_session`, `body_in_zone`). An autosave at a transition is
-`level.change` followed by `save.write` in one sequence: a write requested
-while a change is under way waits until the bodies have arrived, so the save is
-of the arrival. A game whose areas are zones of one world never needs the verb:
-moving between zones is streaming, and the body is untouched.
+A level change is not how a game moves the player between its areas. Areas are
+zones of one world, and moving between them is streaming: the body is
+untouched, what each zone holds stays with it, and nothing is carried. Level
+data therefore has no verb that changes level, and there is no named arrival
+across a change: a change replaces the whole level, and the new one's bodies
+spawn where the game's `Select` puts them.
 
 How the request and an entity's `ZoneStateLifetime` meet:
 
@@ -218,7 +214,7 @@ Anything permanent inside a level entered `Authored` (a course a player re-enter
 from the start) must be a counter, since entering it that way forgets its
 `never` state too.
 
-The `map` and `world` console commands are `Travel(level, Authored, Fresh)`, so
+The `map` and `world` console commands are `Travel(level, Authored)`, so
 the first load and every later one take the same path. `LoadedLevel::Loaded()` is a
 `LevelReference` (`world/LevelReference.h`): a scene or a world, and the name it
 was given. The request is checked when it is made (the level is cooked, no
@@ -231,8 +227,7 @@ hosting, since the announcement is refreshed every frame. Carrying it out:
 
 1. on the authority, lets every participant's body go
    (`Engine::ReleaseParticipantBody`, through the game's `ReapBody` policy);
-   the participants stay. A `Travel` that keeps its bodies holds each one
-   still instead;
+   the participants stay;
 2. unloads, so the game's residency systems see their content leave and each
    zone's state is captured;
 3. applies the request's kind: a `Travel` into a level `Remembered` keeps
@@ -241,17 +236,14 @@ hosting, since the announcement is refreshed every frame. Carrying it out:
    and destroys every runtime held record; a `Restore` installs the save's
    level state and destroys every runtime held record, which the save's
    sections and level lists bring back;
-4. records the arrival name and the kept bodies (`LevelArrival`,
-   `participant_spawn/LevelArrival.h`) and drops a restored body no spawn has
-   taken (`RestoredBodies`), so only the restore that is under way can give one
-   out;
+4. drops a restored body no spawn has taken (`RestoredBodies`), so only the
+   restore that is under way can give one out;
 5. clears the active camera if it went with the level;
 6. loads the requested level.
 
 The game provides bodies when the level arrives, as for any load. `Status()`
 moves through `Pending`, `Loading`, `Resident` and `BodiesRestored` (every
-participant whose body was let go has one again, and every kept body stands in
-the new level), or ends at `Failed` with
+participant whose body was let go has one again), or ends at `Failed` with
 `Failure()` saying why. `Serial()` counts accepted requests, so a caller that
 holds a screen up while it waits can tell its own change from a later one.
 Hiding the change is the game's: a fade, a door, a dialogue box.
@@ -259,69 +251,30 @@ Hiding the change is the game's: a fade, a door, a dialogue box.
 Changing level inside a network session is refused: peers are told which map
 to load only when they are admitted.
 
-### A body across a level change
-
-`LevelChangeBodies::Kept` keeps each participant's body alive across the change:
-the same entity, with its lasting effects, cooldowns, abilities in progress,
-leases, counters and held records, because nothing happens to them. Bodies live
-in the persistent partition, which an unload does not touch; a request that
-would keep a body living in a zone's partition is refused (`BodyInZone`).
-
-Two things are owed in return, and the engine pays both:
-
-- **Standing still while no level stands.** At the commit each kept body that
-  has an actor clock takes a time-scale lease of zero, a hold
-  (`docs/core-systems-map.md`, actor time), so its movement, effects, cooldowns
-  and phases do not advance while there is nothing to stand on. A body whose
-  leases are all in use is not held, and that is logged. An effect authored in
-  `simulation` time keeps the simulation's clock and does age.
-- **Arriving.** `LevelArrival::Kept` lists the bodies waiting for a place. The
-  game's `ParticipantBodySpawns::Update` asks its `Select` for each, as it would
-  for a new body, and records the root it answers once there is content to
-  stand in; the level change then moves the body there through its character
-  mover (a teleport), stops it, and lets go of its hold. A game that provides
-  bodies itself fills `KeptArrival::Place` the same way.
-
-A kept body arrives at rest and keeps its movement mode. When the change names
-an arrival, the root `Update` records is that arrival point's ("Arrivals"). What it referred to in
-the old level (a target, a tether to geometry) is gone on arrival, as when a
-zone unloads under a body in a world; generational ids make those references
-fail safe, and ending abilities that depended on them is the game's. A failed
-change lets go of its holds where the bodies stand.
-
 ### Arrivals
 
-A level authors a place where a body arrives with an `ArrivalPoint`
-(`world/ArrivalPoint.h`): an entity with a transform and an optional `name`,
-placed like any other component in a scene or in Kyusu (Place, "Arrival
-Point"). It is opt-in and on no entity by default. A level change's
-`At(name)` names one by its name, since the level it enters is not loaded yet;
-a save's `arrival` (`docs/gameplay/saves.md`, "Writing") names one by identity:
-the entity it is given, or the one arrival point placed in the same scene instance
-as that entity (`FindArrivalPointOf`), recorded as the arrival point's persistent
-id. A body arriving through either stands at it: at the arrival point's position and
-facing in the world, at rest, from its prefab's default movement mode when it
-is a new body.
+A level authors a place where a restored body arrives with an `ArrivalPoint`
+(`world/ArrivalPoint.h`): a tag on an entity with a transform, placed like any
+other component in a scene or in Kyusu (Place, "Arrival Point"). It has no
+name. It is opt-in and on no entity by default. A save's `arrival`
+(`docs/gameplay/saves.md`, "Writing") names one by identity: the entity it is
+given, or the one arrival point placed in the same scene instance as that
+entity (`FindArrivalPointOf`), recorded as the arrival point's persistent id.
+A body a save restores stands at it: at the arrival point's position and
+facing in the world, at rest, from its prefab's default movement mode.
 
-One resolution serves every arrival, in `ParticipantBodySpawns`: a body the
-change let go is spawned at the arrival point (`LevelArrival::Spawning` lists the
-participants whose next body arrives), a body a save restores is spawned at the
-arrival point whose persistent id its save holds, and a kept body is moved there.
-The game's `Select` still decides which prefab and supplies the fallback: when
-no loaded arrival point answers, the body arrives where `Select` says, and the spawn
-logs it once. A later respawn with no level change between is the game's, as
-before.
+`ParticipantBodySpawns` resolves it when it spawns the restored body. The
+game's `Select` still decides which prefab and supplies the fallback: when no
+loaded arrival point has the saved id, or the save names no place this build
+can read (a body section of version 1, whose arrival was a name, or a
+malformed id), the body arrives where `Select` says, and the spawn logs it
+once. A later respawn with no level change between is the game's, as before.
 
 The arrival point is looked for when the body is placed, which is once the level's
 play zone is resident: in a scene level anywhere in it; in a world among the
 zones resident then and the world scene. A save names the zone its arrival
 stands in as its focus, so a restore streams that zone in first, whichever zone
-the player stood in when it was written. A level change into a world focuses
-its start zone, or the zone `Focused` names, so an arrival there must be in
-that zone's neighbourhood or the world scene ("Finding an arrival in a zone
-that is not loaded" in `docs/deferred.md`). A level change's name is the only
-lookup by name: two arrival points of one name in the level it enters are an
-authoring mistake, and the one with the lowest persistent id wins.
+the player stood in when it was written.
 
 ## Bodies from prefabs
 
@@ -338,9 +291,7 @@ the engine's `AssignParticipantBody`, and an optional step that runs on the
 landed root before assignment. Its `StartSpawn` is the lifecycle's
 `ProvideBody`, answering no body now. The game's spawn system calls `Update`
 each frame; a landed spawn is prepared and assigned, a spawn whose
-participant left or found a body some other way is withdrawn, and a body a
-level change kept is given the root `Select` answers ("A body across a level
-change"). `CancelAllPending`
+participant left or found a body some other way is withdrawn. `CancelAllPending`
 is the game's call when the content a request was made for goes away, and
 `Close` runs at the start of `OnShutdown`, before anything the callbacks
 captured.
