@@ -1460,6 +1460,30 @@ TEST(SavedGames, ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSp
     std::filesystem::remove_all(root);
 }
 
+TEST(SavedGames, ASaveWhoseArrivalIdDoesNotParseRestoresTheBodyAtTheGamesSpawnNotTheWorldOrigin)
+{
+    const std::filesystem::path root = RootFor("arrival_malformed");
+    const Vec3d spawn = WhereTheGameSpawnsIn("levels/bumper", root);
+    ASSERT_GT(spawn.Magnitude(), 0.5) << "the game's spawn must be told apart from the world origin";
+    WriteArrivingAt(root, kWestArrival);
+    const std::filesystem::path file = SlotFile(root, "default");
+    std::optional<SavedGame> saved = ReadSave(file);
+    ASSERT_TRUE(saved.has_value());
+    for (SavedGameSection& section : saved->Sections)
+        if (section.Name == "sencha.bodies")
+            for (auto& [key, value] : section.Data.AsObject())
+                if (key == "local")
+                    for (auto& [member, field] : value.AsObject())
+                        if (member == "arrival")
+                            field = JsonValue(std::string("not-an-id"));
+    ASSERT_TRUE(WriteSave(file, *saved));
+
+    const ArrivedBody arrived = RestoreAndStand(root);
+    EXPECT_NEAR(arrived.Stood.X, spawn.X, 0.05f);
+    EXPECT_NEAR(arrived.Stood.Z, spawn.Z, 0.05f);
+    std::filesystem::remove_all(root);
+}
+
 TEST(SavedGames, AWriteWhoseArrivalNamesNoArrivalPointIsRefused)
 {
     const std::filesystem::path root = RootFor("arrival_refused");
