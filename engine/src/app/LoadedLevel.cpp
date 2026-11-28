@@ -15,9 +15,6 @@
 #include <core/json/JsonParser.h>
 #include <core/logging/Logger.h>
 #include <navigation/NavigationFile.h>
-#include <net/NetReplicationComponents.h>
-#include <net/NetZoneStreaming.h>
-#include <participant/LocalControl.h>
 #include <navigation/ZoneNavigation.h>
 #include <ecs/World.h>
 #include <physics/ZoneCollisionLoader.h>
@@ -91,7 +88,7 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
     engine.World().Entities().SetResource(ZonePlacement{
         .PartitionAt = [this, partitionOf](const Vec3d& point) { return partitionOf(ZoneAt(point)); },
         .PartitionOf =
-            [this, partitionOf](EntityId entity) { return partitionOf(FocusZoneOf(Host.World().Entities(), entity)); },
+            [this, partitionOf](FocusSourceId source) { return partitionOf(FocusZoneOf(source)); },
     });
 }
 
@@ -181,19 +178,13 @@ ZoneId LoadedLevel::ZoneAt(const Vec3d& point) const
     return resident(focus) ? focus : ZoneId{};
 }
 
-ZoneId LoadedLevel::FocusZoneOf(const World& world, EntityId entity) const
+ZoneId LoadedLevel::FocusZoneOf(FocusSourceId source) const
 {
-    const RuntimeWorld& runtime = Host.World();
-    const auto resident = [&](ZoneId zone) {
-        const RuntimeZoneRecord* record = zone.IsValid() ? runtime.FindZone(zone) : nullptr;
-        return record != nullptr && record->State == RuntimeZoneLoadState::Resident ? zone : ZoneId{};
-    };
-    if (!world.IsAlive(entity))
-        return ZoneId{};
-    const NetOwner* owner = world.IsRegistered<NetOwner>() ? world.TryGet<NetOwner>(entity) : nullptr;
-    if (owner != nullptr && owner->Peer != kNetAuthorityPeer && Partition.has_value() && Partition->HasManifest())
-        return resident(Partition->FocusZone(NetZoneStreaming::SourceFor(entity)));
-    return entity == LocalControlSubjectOf(world) ? resident(PlayZone()) : ZoneId{};
+    const ZoneId zone = source == kPrimaryFocusSource                        ? PlayZone()
+                      : Partition.has_value() && Partition->HasManifest() ? Partition->FocusZone(source)
+                                                                          : ZoneId{};
+    const RuntimeZoneRecord* record = zone.IsValid() ? Host.World().FindZone(zone) : nullptr;
+    return record != nullptr && record->State == RuntimeZoneLoadState::Resident ? zone : ZoneId{};
 }
 
 ZoneId LoadedLevel::PlayZone() const

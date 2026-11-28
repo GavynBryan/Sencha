@@ -314,9 +314,10 @@ the game keeps level state, and a save keeps it (`docs/gameplay/held-records.md`
 `at`, where the entry's holder stands (its `WorldTransform`, the outermost
 holder when the entry is in a bag). The pickup joins its holder's zone: the
 holder's own partition when that is a zone's; for a holder in the persistent
-partition, the resident zone it streams around (`LoadedLevel::FocusZoneOf`: a
-peer's body by its own focus source, this machine's local body by the play
-zone), answered to the verb through the `ZonePlacement` World resource. Only a
+partition, the resident zone it streams around: a peer's body by its own focus
+source (`NetZoneStreaming::SourceFor`), this machine's local body by the
+primary one, whose zone is the play zone (`LoadedLevel::FocusZoneOf`, answered
+to the verb through the `ZonePlacement` World resource). Only a
 holder that is neither (a world-scene entity, a body no focus follows), or a
 drop with no holder, falls back to the zone at `at` (`LoadedLevel::ZoneAt`: the
 innermost resident zone whose manifest bounds hold the point, else the focus

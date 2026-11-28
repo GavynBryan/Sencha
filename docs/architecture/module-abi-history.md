@@ -2254,8 +2254,8 @@ does. The scene format stays 3, since its structure is unchanged, and the save
 format 2, since a save holds an arrival point's persistent id, not its
 component.
 
-`ZonePlacement` gains `PartitionOf`, so its layout moves, and `LoadedLevel`
-gains `FocusZoneOf`: `inventory.drop` puts its pickup in its holder's zone and,
+`ZonePlacement` gains `PartitionOf` (by focus source), so its layout moves,
+and `LoadedLevel` gains `FocusZoneOf`: `inventory.drop` puts its pickup in its holder's zone and,
 with no `at`, where its holder stands.
 
 A zone keeps what its authored holders hold one way. `ZoneStateSerialization`

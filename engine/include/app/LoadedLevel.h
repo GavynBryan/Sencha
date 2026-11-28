@@ -21,7 +21,6 @@ class Engine;
 class Logger;
 class RuntimeContent;
 class RuntimeWorld;
-class World;
 struct ProbeVolumeFile;
 struct StagedSceneContent;
 struct RuntimeZoneRecord;
@@ -113,9 +112,8 @@ public:
     // Where a run-time entity at `point` belongs: docs/gameplay/inventory.md, "Where a drop lands".
     [[nodiscard]] ZoneId ZoneAt(const Vec3d& point) const;
 
-    // The resident zone a body streams around: a peer's by its own focus source, this
-    // machine's local body by the play zone. Invalid for any other entity.
-    [[nodiscard]] ZoneId FocusZoneOf(const World& world, EntityId entity) const;
+    // The resident zone a focus source stands in; the play zone for the primary source.
+    [[nodiscard]] ZoneId FocusZoneOf(FocusSourceId source) const;
 
     // The loaded world's manifest; null for a single scene or nothing loaded.
     [[nodiscard]] const WorldPartitionManifest* Manifest() const;

@@ -55,6 +55,7 @@
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZoneStateLifetime.h>
 #include <zone/KeptWithZone.h>
+#include <net/NetZoneStreaming.h>
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateStore.h>
 
@@ -995,7 +996,9 @@ TEST_F(InventoryVocabularyTest, ADropLandsInItsDroppersZoneAndIsKeptThereUnlessT
     DropPlacement placement{ .Bounds = hall, .Focus = room };
     Entities().SetResource(ZonePlacement{
         .PartitionAt = [&placement](const Vec3d&) { return std::optional<StoragePartitionId>(placement.Bounds); },
-        .PartitionOf = [&placement](EntityId) { return placement.Focus; },
+        .PartitionOf = [&](FocusSourceId source) {
+            return source == NetZoneStreaming::SourceFor(Hero) ? placement.Focus : std::nullopt;
+        },
     });
     const auto drop = [&](EntityId dropper, std::optional<bool> keep) {
         const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(dropper, Cloak, 1).Entry;

@@ -2513,7 +2513,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** `inventory.drop` puts its pickup in its holder's zone. For a holder
   in the persistent partition that answer comes from the streaming focus the
-  holder drives (`LoadedLevel::FocusZoneOf`); a holder there that drives none
+  holder drives (`LoadedLevel::FocusZoneOf` of its source); a holder there that drives none
   (a world-scene entity, an NPC in the persistent partition) falls back to the
   zone whose bounds hold the drop point, which ordinary movement must not
   decide.

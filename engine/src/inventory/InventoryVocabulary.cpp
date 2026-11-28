@@ -4,6 +4,9 @@
 #include <ecs/World.h>
 #include <inventory/InventoryComponents.h>
 #include <inventory/ItemDefinitionData.h>
+#include <net/NetReplicationComponents.h>
+#include <net/NetZoneStreaming.h>
+#include <participant/LocalControl.h>
 #include <time/SimClock.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/TransformComponents.h>
@@ -14,6 +17,15 @@
 
 namespace
 {
+    // A peer's body streams under its own source; this machine's local body under the primary one.
+    std::optional<FocusSourceId> FocusSourceOf(const World& world, EntityId body)
+    {
+        const NetOwner* owner = world.IsRegistered<NetOwner>() ? world.TryGet<NetOwner>(body) : nullptr;
+        if (owner != nullptr && owner->Peer != kNetAuthorityPeer)
+            return NetZoneStreaming::SourceFor(body);
+        return body == LocalControlSubjectOf(world) ? std::optional<FocusSourceId>(kPrimaryFocusSource) : std::nullopt;
+    }
+
     VerbResult<std::optional<EntityId>, InventoryRefusal> Answered(const InventoryResult& result)
     {
         if (result.Refusal != InventoryRefusal::None)
@@ -82,8 +94,9 @@ StoragePartitionId InventoryOperations::DropPartition(EntityId holder, const Vec
     const bool held = Entities->IsAlive(holder);
     if (held && Entities->GetEntityPartition(holder) != PersistentStoragePartition)
         return Entities->GetEntityPartition(holder);
-    if (held && zones != nullptr && zones->PartitionOf)
-        if (const std::optional<StoragePartitionId> stood = zones->PartitionOf(holder))
+    if (const std::optional<FocusSourceId> source = held ? FocusSourceOf(*Entities, holder) : std::nullopt;
+        source.has_value() && zones != nullptr && zones->PartitionOf)
+        if (const std::optional<StoragePartitionId> stood = zones->PartitionOf(*source))
             return *stood;
     if (zones != nullptr && zones->PartitionAt)
         if (const std::optional<StoragePartitionId> landed = zones->PartitionAt(at))
