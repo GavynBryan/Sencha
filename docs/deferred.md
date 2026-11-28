@@ -2506,6 +2506,12 @@ described in `docs/navigation/runtime.md`, "Agents".
   - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B) needs membership and
     also Logic in the zone behind the player, since a neighbour zone gets
     none, so an NPC there does not move.
+  Run with `--gtest_also_run_disabled_tests`, each fails first where its
+  crossing is checked: A, "the crate crossed the dock but still belongs to the
+  zone that authored it"; B, "the npc did not follow the player through the
+  dock" (a following `NavAgent` stops at x = 4.1, short of the dock at x = 8);
+  F, after each outward crossing (1, 3 and 5) "the crate belongs to the wrong
+  zone".
 - **Consumer:** the first design need that moves an authored entity between
   zones at run time: a pushed crate, a following companion, a stalker.
 - **Trigger:** that design need, or approval of the membership spec. Then

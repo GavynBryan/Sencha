@@ -25,7 +25,11 @@
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/MotionChannels.h>
+#include <attributes/AttributeSet.h>
+#include <movement/MovementDefs.h>
 #include <navigation/NavAgent.h>
+#include <navigation/NavAgentRequests.h>
+#include <physics/components/CharacterController.h>
 #include <participant/LocalControl.h>
 #include <participant/ParticipantControl.h>
 #include <participant/ParticipantLifecycle.h>
@@ -3916,9 +3920,11 @@ TEST(SavedGames, DISABLED_ACratePushedThroughADockBelongsToTheZoneItEnteredAndIs
     bool crossed = false;
     std::size_t whileAway = 0;
     bool keptInRoomTwo = false;
+    std::size_t afterReturning = 0;
+    bool stillInRoomTwo = false;
     int stage = 0;
     RunFps(
-        kFirst.Name, 6000, root,
+        kFirst.Name, 8000, root,
         [&](Engine& engine, World& world, int) {
             if (stage == 0 && HasBody(world))
             {
@@ -3950,14 +3956,22 @@ TEST(SavedGames, DISABLED_ACratePushedThroughADockBelongsToTheZoneItEnteredAndIs
             {
                 stage = 6;
             }
+            else if (stage == 6 && WalkTowards(engine, world, 0.0f) && Resident(engine, kStartZone))
+            {
+                afterReturning = LiveWithId(world, kZoneCrate);
+                stillInRoomTwo = InZone(engine, world, kZoneCrate, kRoomTwo);
+                stage = 7;
+            }
         },
         60.0f, StreamBriskly);
-    ASSERT_EQ(stage, 6) << "the crate was not pushed through the dock and its first zone not left";
+    ASSERT_EQ(stage, 7) << "the crate was not pushed through the dock, its first zone not left and entered again";
     ASSERT_TRUE(left.has_value());
     EXPECT_GT(left->At.X, 8.0f) << "the push did not carry the crate through the dock";
     EXPECT_TRUE(crossed) << "the crate crossed the dock but still belongs to the zone that authored it";
     EXPECT_EQ(whileAway, 1u) << "the crate went when the zone it left unloaded";
     EXPECT_TRUE(keptInRoomTwo);
+    EXPECT_EQ(afterReturning, 1u) << "walking back into the zone the crate left made it again beside the one that crossed";
+    EXPECT_TRUE(stillInRoomTwo);
 
     std::size_t restored = 0;
     std::optional<CrateState> back;
@@ -3988,26 +4002,59 @@ TEST(SavedGames, DISABLED_ACratePushedThroughADockBelongsToTheZoneItEnteredAndIs
     std::filesystem::remove_all(root);
 }
 
+namespace
+{
+    constexpr float kCapsuleCentre = 0.95f;
+
+    EntityId SpawnFollower(World& world, StoragePartitionId partition, Vec3d feet)
+    {
+        const EntityId agent = world.CreateEntity(partition);
+        Transform3f pose = Transform3f::Identity();
+        pose.Position = feet + Vec3d(0.0f, kCapsuleCentre, 0.0f);
+        world.AddComponent<LocalTransform>(agent, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(agent, WorldTransform{ pose });
+        world.AddComponent<CharacterController>(agent, CharacterController{});
+        world.AddComponent<CharacterMovement>(
+            agent, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
+        AttributeSet attributes;
+        attributes.Add(world.GetResource<MovementDefs>().MoveSpeed, 6.0f);
+        world.AddComponent<AttributeSet>(agent, attributes);
+        world.AddComponent<GameplayTagContainer>(agent, GameplayTagContainer{});
+        NavAgent config;
+        config.Profile = "navigation.profile.humanoid";
+        world.AddComponent<NavAgent>(agent, config);
+        return agent;
+    }
+
+    float Distance(const World& world, EntityId a, EntityId b)
+    {
+        const WorldTransform* from = world.IsAlive(a) ? world.TryGet<WorldTransform>(a) : nullptr;
+        const WorldTransform* to = world.IsAlive(b) ? world.TryGet<WorldTransform>(b) : nullptr;
+        return from != nullptr && to != nullptr ? Apart(from->Value.Position, to->Value.Position) : 1e9f;
+    }
+}
+
 TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityItsStateAndWhomItFollowsAfterTheZoneItLeftUnloads)
 {
     const std::filesystem::path root = RootFor("scenario_npc_through_dock");
     EntityId npc;
     PersistentEntityId npcId;
     GameplayTagId trust;
+    NavRequestId order;
+    bool ordered = false;
+    float reachedX = -1e9f;
     bool crossed = false;
     bool alive = false;
     std::size_t copies = 0;
     std::int32_t kept = 0;
-    bool follows = false;
+    bool stillOrdered = false;
+    float behind = 1e9f;
+    int waited = 0;
     int stage = 0;
     RunFps(
-        kFirst.Name, 6000, root,
+        kFirst.Name, 8000, root,
         [&](Engine& engine, World& world, int) {
             const EntityId body = LocalControlSubjectOf(world);
-            const auto follow = [&] {
-                if (LocalTransform* placed = world.IsAlive(npc) ? world.TryGet<LocalTransform>(npc) : nullptr)
-                    placed->Value.Position = BodyPosition(world) - Vec3d{ 1.5f, 0.0f, 0.0f };
-            };
             if (stage == 0 && HasBody(world))
             {
                 Travel(engine, kWorld, LevelMemory::Authored);
@@ -4015,60 +4062,66 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
             }
             else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
             {
-                ASSERT_TRUE(world.IsRegistered<NavAgentRequest>());
-                npc = world.CreateEntity(engine.World().FindZone(kStartZone)->Partition);
-                Transform3f at = Transform3f::Identity();
-                at.Position = BodyPosition(world) - Vec3d{ 1.5f, 0.0f, 0.0f };
-                world.AddComponent<LocalTransform>(npc, LocalTransform{ at });
-                world.AddComponent<WorldTransform>(npc, WorldTransform{ at });
-                NavAgentRequest following;
-                following.Kind = NavDestinationKind::Entity;
-                following.Follow = true;
-                following.Target = body;
-                world.AddComponent<NavAgentRequest>(npc, following);
+                npc = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
+                                    Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, 0.0f });
                 ASSERT_TRUE(KeepWithZone(world, npc));
                 npcId = world.TryGet<PersistentIdComponent>(npc)->Id;
                 trust = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.trust");
                 (void)WriteCounter(world, trust, npc, 3);
+                order = RequestNavigation(world, npc, NavDestination::AtEntity(body, true));
+                ordered = order.IsValid();
                 stage = 2;
             }
-            else if (stage == 2)
+            else if (stage == 2 && WalkTowards(engine, world, kPastTheFirstDock + 4.0f))
             {
-                follow();
-                if (WalkTowards(engine, world, kPastTheFirstDock + 4.0f))
-                {
-                    crossed = InZone(engine, world, npcId, kRoomTwo);
-                    stage = 3;
-                }
+                stage = 3;
             }
-            else if (stage == 3)
+            else if (stage == 3 && (Distance(world, npc, body) < 3.0f || ++waited == 900))
             {
-                follow();
-                if (WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
-                {
-                    alive = world.IsAlive(npc);
-                    copies = LiveWithId(world, npcId);
-                    kept = alive ? CounterValue(world, trust, npc) : 0;
-                    const NavAgentRequest* request = alive ? world.TryGet<NavAgentRequest>(npc) : nullptr;
-                    follows = request != nullptr && request->Target == LocalControlSubjectOf(world);
-                    stage = 4;
-                }
+                if (const WorldTransform* at = world.IsAlive(npc) ? world.TryGet<WorldTransform>(npc) : nullptr)
+                    reachedX = at->Value.Position.X;
+                crossed = InZone(engine, world, npcId, kRoomTwo);
+                waited = 0;
+                stage = 4;
+            }
+            else if (stage == 4 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                stage = 5;
+            }
+            else if (stage == 5 && ++waited == 300)
+            {
+                alive = world.IsAlive(npc);
+                copies = LiveWithId(world, npcId);
+                kept = alive ? CounterValue(world, trust, npc) : 0;
+                stillOrdered = alive && ReadNavigation(world, npc, order).Standing == NavRequestStanding::Current;
+                behind = Distance(world, npc, body);
+                stage = 6;
             }
         },
         60.0f, StreamBriskly);
-    ASSERT_EQ(stage, 4) << "the player and the npc did not walk through the dock and on";
+    ASSERT_EQ(stage, 6) << "the player did not walk through the dock and on";
+    ASSERT_TRUE(ordered) << "the npc took no order to follow";
+    EXPECT_GT(reachedX, 8.0f) << "the npc did not follow the player through the dock";
     EXPECT_TRUE(crossed) << "the npc walked through the dock but still belongs to the zone it started in";
     EXPECT_TRUE(alive) << "the npc went when the zone it had left unloaded";
     EXPECT_EQ(copies, 1u);
     EXPECT_EQ(kept, 3) << "the npc lost what it held";
-    EXPECT_TRUE(follows) << "the npc no longer follows the player";
+    EXPECT_TRUE(stillOrdered) << "the npc no longer has its order to follow";
+    EXPECT_LT(behind, 6.0f) << "the npc stopped following the player";
     std::filesystem::remove_all(root);
+}
+
+namespace
+{
+    const LevelReference kOverlapWorld{ .Kind = LevelKind::World, .Name = "traversal3_overlap" };
+    constexpr float kInTheOverlap = 7.0f;
 }
 
 TEST(SavedGames, AnItemDroppedWhereThePlayerStandsLiesThereOnceAcrossItsZoneUnloadingAndASaveRestoring)
 {
     const std::filesystem::path root = RootFor("scenario_drop_here");
     DroppedItem dropped;
+    ZoneId boundsPick;
     bool inStartZone = false;
     std::size_t whileAway = 1;
     bool back = false;
@@ -4079,11 +4132,13 @@ TEST(SavedGames, AnItemDroppedWhereThePlayerStandsLiesThereOnceAcrossItsZoneUnlo
         [&](Engine& engine, World& world, int) {
             if (stage == 0 && HasBody(world))
             {
-                Travel(engine, kWorld, LevelMemory::Authored);
+                Travel(engine, kOverlapWorld, LevelMemory::Authored);
                 stage = 1;
             }
-            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone) && Resident(engine, kRoomTwo)
+                     && WalkTowards(engine, world, kInTheOverlap))
             {
+                boundsPick = engine.Level().ZoneAt(BodyPosition(world));
                 dropped.DropHere(engine, world, 4);
                 inStartZone = InZone(engine, world, dropped.Pickup, kStartZone);
                 stage = 2;
@@ -4108,7 +4163,8 @@ TEST(SavedGames, AnItemDroppedWhereThePlayerStandsLiesThereOnceAcrossItsZoneUnlo
         },
         60.0f, StreamBriskly);
     ASSERT_EQ(stage, 5) << "the item was not dropped and its zone not left and entered again";
-    EXPECT_TRUE(inStartZone) << "the item did not land in the zone the player stood in";
+    EXPECT_EQ(boundsPick, kRoomTwo) << "the overlap does not make the zone bounds pick differ from the player's zone";
+    EXPECT_TRUE(inStartZone) << "the item did not land in the zone the player stood in, but in the one the bounds pick";
     EXPECT_EQ(whileAway, 0u) << "the item stayed loaded while its zone was away";
     EXPECT_TRUE(back) << "the item did not come back where it was dropped";
     EXPECT_EQ(pickupsBack, 1u);
@@ -4238,16 +4294,52 @@ TEST(SavedGames, ALevelLeftAndEnteredAgainIsAsTheGameLeftItAndNothingOfItIsCarri
     std::filesystem::remove_all(root);
 }
 
+namespace
+{
+    std::vector<ZoneId> ZonesRecording(const SavedGame& saved, const LevelReference& level, PersistentEntityId id)
+    {
+        std::vector<ZoneId> zones;
+        const DurableLevelState* state = LevelIn(saved, level);
+        if (state == nullptr)
+            return zones;
+        for (const DurableZoneState& zone : state->Zones)
+        {
+            bool records = false;
+            for (const ZoneListEntity& entity : ZoneEntities(zone.Lists, kChangedZoneList))
+                records = records || entity.Id == id;
+            if (zone.Lists != nullptr)
+                for (const ZoneStateList& list : DecodeZoneLists(*zone.Lists).value_or(std::vector<ZoneStateList>{}))
+                {
+                    if (list.Name == kDestroyedZoneList)
+                        for (const PersistentEntityId destroyed :
+                             DecodeIdList(list.Payload).value_or(std::vector<PersistentEntityId>{}))
+                            records = records || destroyed == id;
+                    if (list.Name == kGainedZoneList)
+                        for (const GainedZoneMember& member :
+                             DecodeGainedList(list.Payload).value_or(std::vector<GainedZoneMember>{}))
+                            if (const std::optional<ZoneListEntity> gained = DecodeGainedMember(member.Payload))
+                                records = records || gained->Id == id;
+                }
+            if (records)
+                zones.push_back(zone.Zone);
+        }
+        return zones;
+    }
+}
+
 TEST(SavedGames, DISABLED_ACratePushedBackAndForthThroughADockKeepsOneIdentityInTheZoneItIsInAndOneRecord)
 {
     const std::filesystem::path root = RootFor("scenario_crate_back_and_forth");
     constexpr int kCrossings = 5;
     std::vector<bool> inTheRightZone;
     std::vector<std::size_t> copies;
+    std::size_t whileAway = 0;
+    std::size_t afterReturning = 0;
+    bool returnedInRoomTwo = false;
     int crossing = 0;
     int stage = 0;
     RunFps(
-        kFirst.Name, 40000, root,
+        kFirst.Name, 48000, root,
         [&](Engine& engine, World& world, int) {
             if (stage == 0 && HasBody(world))
             {
@@ -4267,24 +4359,41 @@ TEST(SavedGames, DISABLED_ACratePushedBackAndForthThroughADockKeepsOneIdentityIn
                     inTheRightZone.push_back(InZone(engine, world, kZoneCrate, outward ? kRoomTwo : kStartZone));
                     copies.push_back(LiveWithId(world, kZoneCrate));
                     if (++crossing == kCrossings)
-                    {
-                        EXPECT_EQ(engine.Saves().RequestWrite("crossed"), SaveAdmission::Accepted);
                         stage = 3;
-                    }
                 }
             }
-            else if (stage == 3 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            else if (stage == 3 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
             {
+                whileAway = LiveWithId(world, kZoneCrate);
                 stage = 4;
+            }
+            else if (stage == 4 && WalkTowards(engine, world, 0.0f) && Resident(engine, kStartZone)
+                     && Resident(engine, kRoomTwo))
+            {
+                afterReturning = LiveWithId(world, kZoneCrate);
+                returnedInRoomTwo = InZone(engine, world, kZoneCrate, kRoomTwo);
+                EXPECT_EQ(engine.Saves().RequestWrite("crossed"), SaveAdmission::Accepted);
+                stage = 5;
+            }
+            else if (stage == 5 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            {
+                stage = 6;
             }
         },
         60.0f, StreamBriskly);
-    ASSERT_EQ(stage, 4) << "the crate was pushed through the dock " << crossing << " times of " << kCrossings;
+    ASSERT_EQ(stage, 6) << "the crate was pushed through the dock " << crossing << " times of " << kCrossings;
     for (int i = 0; i < kCrossings; ++i)
     {
         EXPECT_TRUE(inTheRightZone[i]) << "after crossing " << i + 1 << " the crate belongs to the wrong zone";
         EXPECT_EQ(copies[i], 1u) << "after crossing " << i + 1;
     }
+    EXPECT_EQ(whileAway, 1u) << "the crate went when the zone it was last pushed out of unloaded";
+    EXPECT_EQ(afterReturning, 1u) << "that zone made the crate again when it loaded";
+    EXPECT_TRUE(returnedInRoomTwo);
+    const std::optional<SavedGame> saved = ReadSave(SlotFile(root, "crossed"));
+    ASSERT_TRUE(saved.has_value());
+    EXPECT_EQ(ZonesRecording(*saved, kWorld, kZoneCrate), std::vector{ kRoomTwo })
+        << "the crate is recorded by exactly the zone it is in";
 
     std::size_t restored = 0;
     bool restoredInRoomTwo = false;
