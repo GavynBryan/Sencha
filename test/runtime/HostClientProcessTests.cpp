@@ -531,7 +531,7 @@ TEST_F(HostClientProcess, ADedicatedHostLoadsItsMap)
     ASSERT_TRUE(host.Started());
 
     std::string log;
-    ASSERT_TRUE(host.WaitForLog("loading map", &log)) << log;
+    ASSERT_TRUE(host.WaitForLog("loading '" + std::string(kHostMap) + "'", &log)) << log;
 
     // The load is asynchronous, so give it frames to finish and then read what
     // it reported. A zone that failed says so on the way through.
