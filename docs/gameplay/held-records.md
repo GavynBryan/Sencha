@@ -173,9 +173,10 @@ differs from its content, and is kept with it:
   live records are those of the zones loaded, and an id two levels share (a
   copied level file) never finds the other level's chest, since the store keys
   its records by level. The records of a kept holder its zone forgets at a
-  restore are written apart and never into a save. A world with no
-  `ZoneStateSerialization` (an editor document, a bare test world) has nothing
-  to write with, and the records go with their partition.
+  restore are written apart and never into a save. A world that detaches a
+  zone whose holders hold records with no `ZoneStateSerialization` installed
+  would lose them, so `ParkHeldRecords` asserts; a zone whose holders hold
+  nothing needs none.
 - **Import.** Inside the zone's hidden import, once its authored entities and
   what it gained exist, each record the store holds for the zone is made in the
   zone's partition with its id and components, and the store forgets it; its

@@ -457,6 +457,32 @@ TEST(HeldRecordParkingWithoutLevelState, AChestsContentsComeBackInAFreshWorldFro
     ExpectContents(fresh, stocked);
 }
 
+TEST(HeldRecordParkingWithoutAnEncoder, AZoneWhoseChestHoldsRecordsRefusesToDetachSilently)
+{
+#ifdef NDEBUG
+    GTEST_SKIP() << "The missing encoder is asserted in debug builds.";
+#else
+    EXPECT_DEATH(
+        {
+            ParkingWorld world(false);
+            world.Import();
+            (void)Stock(world);
+            world.Entities().SetResource(ZoneStateSerialization{});
+            world.Detach();
+        },
+        "no ZoneStateSerialization can write them");
+#endif
+}
+
+TEST(HeldRecordParkingWithoutAnEncoder, AZoneWhoseChestsHoldNothingDetachesWithoutOne)
+{
+    ParkingWorld world(false);
+    world.Import();
+    world.Entities().SetResource(ZoneStateSerialization{});
+    world.Detach();
+    EXPECT_EQ(world.LiveRecords(), 0u);
+}
+
 TEST_F(HeldRecordParking, RecordsWhoseHolderDoesNotArriveAreDroppedNotLeftWaiting)
 {
     Import();

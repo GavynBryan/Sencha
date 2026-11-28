@@ -15,6 +15,7 @@
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
+#include <cassert>
 #include <vector>
 
 namespace
@@ -248,9 +249,7 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
 {
     HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
     ZoneStateStore* memory = world.TryGetResource<ZoneStateStore>();
-    const ZoneStateSerialization* encoding = world.TryGetResource<ZoneStateSerialization>();
-    if (index == nullptr || memory == nullptr || encoding == nullptr || encoding->Serializers == nullptr
-        || encoding->Context == nullptr || !scope.IsValid() || !IsSimulationAuthority(world))
+    if (index == nullptr || memory == nullptr || !scope.IsValid() || !IsSimulationAuthority(world))
         return;
     const bool keepsGained = KeepsLevelState(world);
     std::vector<EntityId> durable;
@@ -283,6 +282,11 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
         into.insert(into.end(), records.begin(), records.end());
     }
     if (durable.empty() && session.empty())
+        return;
+    const ZoneStateSerialization* encoding = world.TryGetResource<ZoneStateSerialization>();
+    const bool encodes = encoding != nullptr && encoding->Serializers != nullptr && encoding->Context != nullptr;
+    assert(encodes && "ParkHeldRecords: a zone's holders hold records but no ZoneStateSerialization can write them");
+    if (!encodes)
         return;
     const std::vector<EntityId> durableClosure = HeldRecordClosure(world, *index, std::move(durable));
     const std::vector<EntityId> sessionClosure = HeldRecordClosure(world, *index, std::move(session));
