@@ -2232,3 +2232,13 @@ zone record of the level again. A gained member naming any authored id is
 refused again, not only one its zone authored. The save format stays 2: a
 `departed` list in an older save is now a list this build does not read, kept
 and written back. The net protocol stays 13 and the scene format 3.
+
+A save names its arrival by identity. `SavedGames::RequestWrite` takes the
+arrival as an `EntityId` and `WritingArrival` answers a `PersistentEntityId`,
+so `SavedGames`' layout moves; `SaveAdmission` gains `NoArrival` as its last
+value. `save.write`'s `arrival` is an entity, resolved by
+`FindLevelLandmarkOf` (new, beside a `FindLevelLandmark` overload by
+persistent id). `RestoredBody::Arrival` is a `PersistentEntityId` and gains
+`ArrivalName`. The `sencha.bodies` section goes to version 2, whose arrival is
+the landmark's persistent id; a version 1 section's name is still read and
+resolved by name. The save format stays 2.

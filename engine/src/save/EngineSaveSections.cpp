@@ -32,7 +32,8 @@
 
 namespace
 {
-    constexpr std::uint32_t kBodiesVersion = 1;
+    constexpr std::uint32_t kBodiesVersion = 2;
+    constexpr std::uint32_t kBodiesArrivalByName = 1;
     constexpr std::uint32_t kHeldVersion = 1;
 
     EntityId LocalBodyOf(const World& world) { return LivingBodyOf(world, LocalParticipantOf(world)); }
@@ -69,11 +70,11 @@ namespace
         }
         SceneSpawnOverlay overlay =
             CaptureSpawnOverlay(world, body, *prefab, engine.SceneSerializers(), engine.Content().SceneContext());
-        const std::string& arrival = engine.Saves().WritingArrival();
-        if (!arrival.empty())
+        const PersistentEntityId arrival = engine.Saves().WritingArrival();
+        if (arrival.IsValid())
             LeaveOutMotion(overlay.RootPatch);
         JsonValue::Object local;
-        if (arrival.empty())
+        if (!arrival.IsValid())
         {
             const LocalTransform* placed = world.TryGet<LocalTransform>(body);
             local.emplace_back("root", ToJson(placed != nullptr ? placed->Value : Transform3f::Identity()));
@@ -81,8 +82,8 @@ namespace
         local.emplace_back("patch", overlay.RootPatch);
         if (overlay.RootId.IsValid())
             local.emplace_back("id", JsonValue(PersistentEntityIdToString(overlay.RootId)));
-        if (!arrival.empty())
-            local.emplace_back("arrival", JsonValue(arrival));
+        if (arrival.IsValid())
+            local.emplace_back("arrival", JsonValue(PersistentEntityIdToString(arrival)));
         return JsonValue(JsonValue::Object{ { "local", JsonValue(std::move(local)) } });
     }
 
@@ -133,7 +134,7 @@ namespace
         return persistence == ComponentPersistence::Identity ? "beside the record" : "in the record";
     }
 
-    void RestoreBodies(World& world, std::uint32_t, const JsonValue& data)
+    void RestoreBodies(World& world, std::uint32_t version, const JsonValue& data)
     {
         RestoredBodies* existing = world.TryGetResource<RestoredBodies>();
         const JsonValue* local = data.Find("local");
@@ -151,7 +152,12 @@ namespace
         if (const JsonValue* id = local->Find("id"); id != nullptr && id->IsString())
             restored.Overlay.RootId = PersistentEntityIdFromString(id->AsString()).value_or(PersistentEntityId{});
         if (const JsonValue* arrival = local->Find("arrival"); arrival != nullptr && arrival->IsString())
-            restored.Arrival = arrival->AsString();
+        {
+            if (version <= kBodiesArrivalByName)
+                restored.ArrivalName = arrival->AsString();
+            else
+                restored.Arrival = PersistentEntityIdFromString(arrival->AsString()).value_or(PersistentEntityId{});
+        }
         if (existing != nullptr)
             existing->Local = std::move(restored);
         else

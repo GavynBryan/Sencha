@@ -32,7 +32,38 @@
           }
         },
         "LevelLandmark": {
-          "name": "bumper_west"
+          "name": "bumper_station"
+        }
+      }
+    },
+    {
+      "id": "6f2b1c0d9e8a7cff",
+      "components": {
+        "name": {
+          "value": "East Landmark"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              6,
+              1,
+              6
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "LevelLandmark": {
+          "name": "bumper_station"
         }
       }
     },

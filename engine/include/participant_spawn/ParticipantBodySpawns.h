@@ -12,6 +12,7 @@
 
 class Logger;
 class World;
+struct RestoredBody;
 
 struct ParticipantBodySpawnRequest
 {
@@ -71,6 +72,7 @@ private:
     bool NeedsBody(EntityId participant) const;
     void PlaceKeptBodies();
     [[nodiscard]] Transform3f ArrivalRoot(std::string_view arrival, const Transform3f& fallback) const;
+    [[nodiscard]] Transform3f RestoredRoot(const RestoredBody& restored, const Transform3f& fallback) const;
     bool MatchesPending(EntityId participant, SceneSpawnId spawn) const;
     void Settle(const Attempt& attempt);
 

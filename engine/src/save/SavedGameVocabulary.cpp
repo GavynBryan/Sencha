@@ -32,8 +32,11 @@ namespace
 
     VerbAnswer SaveAnswer(SaveAdmission admission)
     {
-        return admission == SaveAdmission::BadSlot ? VerbArgumentAnswer(VerbAdmission::InvalidArguments, 0)
-                                                   : VerbAnswerOf(admission);
+        if (admission == SaveAdmission::BadSlot)
+            return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 0);
+        if (admission == SaveAdmission::NoArrival)
+            return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 1);
+        return VerbAnswerOf(admission);
     }
 
     EntityId EntityNamed(const World& world, std::string_view text)
@@ -59,9 +62,9 @@ namespace
     }
 }
 
-VerbRefusal<SaveAdmission> SavedGameOperations::Write(std::string_view slot, std::string_view arrival)
+VerbRefusal<SaveAdmission> SavedGameOperations::Write(std::string_view slot, std::optional<EntityId> arrival)
 {
-    return SaveAnswer(Saves->RequestWrite(SlotOrDefault(slot), std::string(arrival)));
+    return SaveAnswer(Saves->RequestWrite(SlotOrDefault(slot), arrival.value_or(EntityId{})));
 }
 
 VerbRefusal<SaveAdmission> SavedGameOperations::Restore(std::string_view slot)
@@ -91,7 +94,7 @@ void RegisterSavedGameCommands(ConsoleService& console, Engine& engine)
         .Name = std::string(AuthoredApiDefinition<SavedGameOperations>::Name_Write),
         .Owner = "engine",
         .Usage = "save.write [slot] [arrival]",
-        .Help = "verb save.write slot=<slot> arrival=<arrival>: write a save, naming where its body comes back.",
+        .Help = "verb save.write slot=<slot> arrival=<entity>: write a save, naming the landmark its body comes back to.",
         .Flags = ConsoleCommandFlags::AuthorityOnly,
         .RequiredPhase = ConsolePhase::GameLoaded,
         .Callback = [&engine](ConsoleExecutionContext&, std::span<const std::string> args) {

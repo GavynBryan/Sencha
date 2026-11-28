@@ -1920,21 +1920,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Finding an arrival in a zone that is not loaded
 
-- **What:** an arrival name is resolved against the loaded landmarks when the
-  body is placed, once the play zone is resident. A save in a world records the
-  zone its landmark stands in as its focus, so a restore streams it in; a level
+- **What:** a level change's arrival name is resolved against the loaded
+  landmarks when the body is placed, once the play zone is resident. A level
   change into a world focuses its start zone (or the zone `Focused` names) and
-  finds only a landmark in that zone's neighbourhood or the world scene, and a
-  save whose landmark was not loaded when it was written cannot find its zone.
-  An index of each zone's landmark names in the cooked world manifest, which
-  the world cook would fill as it fills docks and links, would let either
-  focus the right zone first.
+  finds only a landmark in that zone's neighbourhood or the world scene. (A
+  save names its landmark by persistent id, which must be loaded when the write
+  is requested, and focuses the zone it stands in.) An index of each zone's
+  landmark names in the cooked world manifest, which the world cook would fill
+  as it fills docks and links, would let a level change focus the right zone
+  first.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`
-  (`ArrivalRoot`), `engine/src/save/SavedGames.cpp` (the focus of a save with an arrival),
-  `editor/level_editor/src/document/WorldCook.cpp`.
+  (`ArrivalRoot`), `editor/level_editor/src/document/WorldCook.cpp`.
 - **Trigger:** a game of separate worlds joined by `level.change` whose doors
-  arrive outside the start zone's neighbourhood, or a save naming an arrival
-  far from where it is written.
+  arrive outside the start zone's neighbourhood.
 
 ## A sequence branching on a command's refusal reason
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/identity/Id.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 
@@ -11,8 +12,10 @@ struct RestoredBody
 {
     Transform3f Root = Transform3f::Identity();
     SceneSpawnOverlay Overlay;
-    // Carried, not resolved: the body stands at Root.
-    std::string Arrival;
+    // The landmark the body stands at instead of Root.
+    PersistentEntityId Arrival;
+    // The landmark's name, as a save of body section version 1 kept it.
+    std::string ArrivalName;
 };
 
 // World resource: the local participant's next body, taken by its next spawn.

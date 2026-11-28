@@ -293,21 +293,26 @@ change lets go of its holds where the bodies stand.
 
 ### Arrivals
 
-A level authors a named place with a `LevelLandmark` (`world/LevelLandmark.h`):
-an entity with a transform and a `name`, placed like any other component in a
-scene or in Kyusu (Place, "Level Landmark"). It is opt-in and on no entity by
-default. A level change's `At(name)` and a save's `arrival`
-(`docs/gameplay/saves.md`, "Writing") name one, and a body arriving through
-either stands at it: at the landmark's position and facing in the world, at
-rest, from its prefab's default movement mode when it is a new body.
+A level authors a place where a body arrives with a `LevelLandmark`
+(`world/LevelLandmark.h`): an entity with a transform and an optional `name`,
+placed like any other component in a scene or in Kyusu (Place, "Level
+Landmark"). It is opt-in and on no entity by default. A level change's
+`At(name)` names one by its name, since the level it enters is not loaded yet;
+a save's `arrival` (`docs/gameplay/saves.md`, "Writing") names one by identity:
+the entity it is given, or the one landmark placed in the same scene instance
+as that entity (`FindLevelLandmarkOf`), recorded as the landmark's persistent
+id. A body arriving through either stands at it: at the landmark's position and
+facing in the world, at rest, from its prefab's default movement mode when it
+is a new body.
 
 One resolution serves every arrival, in `ParticipantBodySpawns`: a body the
 change let go is spawned at the landmark (`LevelArrival::Spawning` lists the
 participants whose next body arrives), a body a save restores is spawned at the
-landmark its save names, and a kept body is moved there. The game's `Select`
-still decides which prefab and supplies the fallback: when no loaded landmark
-has the name, the body arrives where `Select` says, and the spawn logs it once.
-A later respawn with no level change between is the game's, as before.
+landmark whose persistent id its save holds, and a kept body is moved there.
+The game's `Select` still decides which prefab and supplies the fallback: when
+no loaded landmark answers, the body arrives where `Select` says, and the spawn
+logs it once. A later respawn with no level change between is the game's, as
+before.
 
 The landmark is looked for when the body is placed, which is once the level's
 play zone is resident: in a scene level anywhere in it; in a world among the
@@ -316,8 +321,9 @@ stands in as its focus, so a restore streams that zone in first, whichever zone
 the player stood in when it was written. A level change into a world focuses
 its start zone, or the zone `Focused` names, so an arrival there must be in
 that zone's neighbourhood or the world scene ("Finding an arrival in a zone
-that is not loaded" in `docs/deferred.md`). Two landmarks of one name in a
-level are an authoring mistake; the one with the lowest persistent id wins.
+that is not loaded" in `docs/deferred.md`). A level change's name is the only
+lookup by name: two landmarks of one name in the level it enters are an
+authoring mistake, and the one with the lowest persistent id wins.
 
 ## Bodies from prefabs
 

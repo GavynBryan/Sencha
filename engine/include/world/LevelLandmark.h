@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/identity/Id.h>
 #include <core/text/InlineString.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
@@ -19,7 +20,7 @@ struct SENCHA_COMPONENT("sencha.level_landmark")
 LevelLandmark
 {
     SENCHA_FIELD("name")
-    SENCHA_TOOLTIP("What a level change or a save names to bring a body here.")
+    SENCHA_TOOLTIP("What a level change names to bring a body here.")
     InlineString<64> Name;
 };
 
@@ -32,6 +33,10 @@ struct LevelLandmarkPlace
 
 // The loaded landmark of that name; of two, the one with the lowest persistent id.
 [[nodiscard]] std::optional<LevelLandmarkPlace> FindLevelLandmark(const World& world, std::string_view name);
+// The loaded landmark with that persistent id.
+[[nodiscard]] std::optional<LevelLandmarkPlace> FindLevelLandmark(const World& world, PersistentEntityId id);
+// The entity's own landmark, else the only one its placed scene authors.
+[[nodiscard]] std::optional<LevelLandmarkPlace> FindLevelLandmarkOf(const World& world, EntityId entity);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <world/LevelLandmark.sencha.h>

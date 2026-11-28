@@ -55,8 +55,7 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     if (RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
         restored != nullptr && restored->Local.has_value() && participant == LocalParticipantOf(Entities))
     {
-        root = restored->Local->Arrival.empty() ? restored->Local->Root
-                                                : ArrivalRoot(restored->Local->Arrival, selected->Root);
+        root = RestoredRoot(*restored->Local, selected->Root);
         overlay = std::move(restored->Local->Overlay);
         restored->Local.reset();
         fromRestore = true;
@@ -111,6 +110,19 @@ Transform3f ParticipantBodySpawns::ArrivalRoot(std::string_view arrival, const T
     if (const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(Entities, arrival))
         return landmark->Place;
     Log.Warn("Participant arrival '{}' names no loaded landmark; the body arrives at the game's spawn", arrival);
+    return fallback;
+}
+
+Transform3f ParticipantBodySpawns::RestoredRoot(const RestoredBody& restored, const Transform3f& fallback) const
+{
+    if (!restored.ArrivalName.empty())
+        return ArrivalRoot(restored.ArrivalName, fallback);
+    if (!restored.Arrival.IsValid())
+        return restored.Root;
+    if (const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(Entities, restored.Arrival))
+        return landmark->Place;
+    Log.Warn("The saved arrival {} is no loaded landmark; the body arrives at the game's spawn",
+             PersistentEntityIdToString(restored.Arrival));
     return fallback;
 }
 

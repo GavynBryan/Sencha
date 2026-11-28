@@ -1,7 +1,9 @@
 #pragma once
 
+#include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
 #include <core/metadata/EnumSchema.h>
+#include <ecs/EntityId.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <save/SaveSlotFiles.h>
 #include <save/SaveSlotListing.h>
@@ -55,6 +57,7 @@ enum class SaveAdmission : std::uint8_t
     NothingLoaded,
     NotAuthority,
     InSession,
+    NoArrival,
 };
 
 template<>
@@ -68,6 +71,7 @@ struct EnumSchema<SaveAdmission>
         EnumValue{ SaveAdmission::NotAuthority, "not_authority", "Not the authority",
                    "this machine is not the authority" },
         EnumValue{ SaveAdmission::InSession, "in_session", "In a session", "a network session is running" },
+        EnumValue{ SaveAdmission::NoArrival, "no_arrival", "No arrival", "the arrival names no landmark" },
     };
 };
 
@@ -117,9 +121,8 @@ public:
     [[nodiscard]] bool RegisterSection(SavedGameSectionDefinition section);
     void UnregisterSection(std::string_view name);
 
-    // `arrival` names where the saved body comes back; the body section writes it.
-    [[nodiscard]] SaveAdmission RequestWrite(std::string slot = std::string(kDefaultSaveSlot),
-                                             std::string arrival = {});
+    // `arrival` is where the saved body comes back: the landmark FindLevelLandmarkOf finds for it.
+    [[nodiscard]] SaveAdmission RequestWrite(std::string slot = std::string(kDefaultSaveSlot), EntityId arrival = {});
     [[nodiscard]] SaveAdmission RequestRestore(std::string slot = std::string(kDefaultSaveSlot));
 
     [[nodiscard]] SaveStatus WriteStatus() const { return Writing; }
@@ -143,8 +146,8 @@ public:
     [[nodiscard]] bool Holds(std::string_view slot) const;
     // This session wrote or restored the slot; a file from an earlier run alone is not remembered.
     [[nodiscard]] bool Remembers(std::string_view slot) const { return Touched.contains(slot); }
-    // The arrival of the write being captured; empty outside one.
-    [[nodiscard]] const std::string& WritingArrival() const { return CapturingArrival; }
+    // The landmark the write being captured arrives at; none outside one.
+    [[nodiscard]] PersistentEntityId WritingArrival() const { return CapturingArrival; }
 
     void Commit();
     // After the level change commits: a restore's sections are put back.
@@ -173,7 +176,7 @@ private:
     // Why a settled level cannot be captured; nothing when it can.
     [[nodiscard]] std::optional<std::string> WriteRefusal() const;
     // Null when there is nothing to write to disk.
-    [[nodiscard]] std::shared_ptr<const SavedGame> Capture(const std::string& slot, const std::string& arrival);
+    [[nodiscard]] std::shared_ptr<const SavedGame> Capture(const std::string& slot, PersistentEntityId arrival);
     [[nodiscard]] bool WritesTo(std::string_view slot) const;
     [[nodiscard]] bool RestoresFrom(std::string_view slot) const;
     [[nodiscard]] bool DeletedSince(std::size_t deletedBefore, std::string_view slot) const;
@@ -197,8 +200,8 @@ private:
     std::vector<SavedGameSection> Unclaimed;
     std::vector<SavedGameChunk> UnclaimedChunks;
     std::optional<std::string> WriteWaiting;
-    std::string ArrivalWaiting;
-    std::string CapturingArrival;
+    PersistentEntityId ArrivalWaiting;
+    PersistentEntityId CapturingArrival;
     std::optional<std::string> RestoreWaiting;
     std::shared_ptr<const SavedGame> SectionsWaiting;
     SaveStatus Writing = SaveStatus::Idle;

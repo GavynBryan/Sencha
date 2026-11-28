@@ -6,6 +6,9 @@
 #include <authored/VerbResult.h>
 #include <save/SavedGames.h>
 
+#include <ecs/EntityId.h>
+
+#include <optional>
 #include <string_view>
 
 class ConsoleService;
@@ -26,8 +29,9 @@ public:
     VerbRefusal<SaveAdmission> Write(
         SENCHA_ARG("slot") SENCHA_LABEL("Slot") SENCHA_DESCRIPTION("Letters, digits, '-' and '_'; the default slot when empty.")
             std::string_view slot = "",
-        SENCHA_ARG("arrival") SENCHA_LABEL("Arrival") SENCHA_DESCRIPTION("Where the saved body comes back; written with the save.")
-            std::string_view arrival = "");
+        SENCHA_ARG("arrival") SENCHA_LABEL("Arrival")
+            SENCHA_DESCRIPTION("Where the saved body comes back: this landmark, or the one placed with this entity.")
+                std::optional<EntityId> arrival = std::nullopt);
 
     SENCHA_VERB("save.restore")
     SENCHA_LABEL("Restore")
