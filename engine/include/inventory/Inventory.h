@@ -28,6 +28,7 @@ enum class InventoryRefusal : std::uint8_t
     TooDeep,
     NotPermitted,
     Withheld,
+    NoZone,
 };
 
 template <>
@@ -42,6 +43,7 @@ struct EnumSchema<InventoryRefusal>
         EnumValue{ InventoryRefusal::TooDeep, "too_deep" },
         EnumValue{ InventoryRefusal::NotPermitted, "not_permitted" },
         EnumValue{ InventoryRefusal::Withheld, "withheld" },
+        EnumValue{ InventoryRefusal::NoZone, "no_zone" },
     };
 };
 

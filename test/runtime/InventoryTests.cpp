@@ -57,7 +57,6 @@
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZoneStateLifetime.h>
 #include <zone/KeptWithZone.h>
-#include <net/NetZoneStreaming.h>
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateStore.h>
 
@@ -953,7 +952,8 @@ TEST_F(InventoryVocabularyTest, TheVerbsChangeWhatTheCountSays)
               VerbAdmission::Accepted);
     EXPECT_EQ(CountIn(Hero, arrows), 25);
 
-    const EntityId chest = Container();
+    const EntityId chest = Entities().CreateEntity(Runtime.AttachZone(ZoneId{ 40 }).Partition);
+    Entities().AddComponent<ItemContainer>(chest, ItemContainer{});
     EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Transfer, { { "entry", Held(Hero)[0] }, { "into", chest } }, { Count(4) }),
               VerbAdmission::Accepted);
     EXPECT_EQ(CountIn(Hero, arrows), 21);
@@ -1006,9 +1006,7 @@ TEST_F(InventoryVocabularyTest, ADropLandsInItsDroppersZoneAndIsKeptThereUnlessT
     DropPlacement placement{ .Bounds = hall, .Focus = room };
     Entities().SetResource(ZonePlacement{
         .PartitionAt = [&placement](const Vec3d&) { return std::optional<StoragePartitionId>(placement.Bounds); },
-        .PartitionOf = [&](FocusSourceId source) {
-            return source == NetZoneStreaming::SourceFor(Hero) ? placement.Focus : std::nullopt;
-        },
+        .PartitionFollowing = [&](EntityId subject) { return subject == Hero ? placement.Focus : std::nullopt; },
     });
     const auto drop = [&](EntityId dropper, std::optional<bool> keep) {
         const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(dropper, Cloak, 1).Entry;
@@ -1046,8 +1044,24 @@ TEST_F(InventoryVocabularyTest, ADropLandsInItsDroppersZoneAndIsKeptThereUnlessT
         << "with no focus that answers for the dropper, the zone whose bounds hold the point";
 }
 
+TEST_F(InventoryVocabularyTest, ADropNoZoneAnswersForIsRefusedRatherThanLeftInThePersistentPartition)
+{
+    Entities().SetResource(ZonePlacement{
+        .PartitionAt = [](const Vec3d&) { return std::optional<StoragePartitionId>{}; },
+        .PartitionFollowing = [](EntityId) { return std::optional<StoragePartitionId>{}; },
+    });
+    const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(Hero, Cloak, 1).Entry;
+
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Drop, { { "entry", entry } }), VerbAdmission::Refused);
+    EXPECT_EQ(LastAnswer(), "refused: no_zone");
+    EXPECT_EQ(Index().HolderOf(entry), Hero);
+}
+
 TEST_F(InventoryVocabularyTest, ADropWithNoPlaceLandsWhereItsHolderStands)
 {
+    const StoragePartitionId room = Runtime.AttachZone(ZoneId{ 43 }).Partition;
+    Entities().SetResource(ZonePlacement{ .PartitionAt = [room](const Vec3d&) { return std::optional(room); },
+                                          .PartitionFollowing = {} });
     Transform3f stands = Transform3f::Identity();
     stands.Position = Vec3d{ 4.0f, 1.0f, -2.0f };
     Entities().AddComponent<WorldTransform>(Hero, WorldTransform{ stands });

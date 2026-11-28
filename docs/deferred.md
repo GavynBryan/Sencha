@@ -2187,8 +2187,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   the type that owns joining participant and session state) states that the
   primary focus source follows this machine's local control subject and a peer's
   source follows that peer's entity (`PeerFocusSource`, `net/NetZoneStreaming.h`).
-  `PawnStreaming` and link traversal read it; the primary half is fixed, not
-  declared by the game.
+  `PawnStreaming`, link traversal and run-time spawn placement
+  (`ZonePlacement::PartitionFollowing`, answered by `LoadedLevel`) read it; the
+  primary half is fixed, not declared by the game.
 - **Where:** `engine/src/app/SessionParticipantProjection.cpp`.
 - **Trigger:** a game whose primary focus follows something other than its
   controlled entity (a spectator target, a camera rig). Make the followed entity
@@ -2509,17 +2510,19 @@ described in `docs/navigation/runtime.md`, "Agents".
   `MakeSchema`) declaring the shape of conditions and arguments. Then
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
-## The zone of a dropper no focus follows
 
-- **What:** `inventory.drop` puts its pickup in its holder's zone. For a holder
-  in the persistent partition that answer comes from the streaming focus the
-  holder drives (`LoadedLevel::FocusZoneOf` of its source); a holder there that drives none
-  (a world-scene entity, an NPC in the persistent partition) falls back to the
-  zone whose bounds hold the drop point, which ordinary movement must not
-  decide.
-- **Where:** `InventoryOperations::DropPartition`
-  (`engine/src/inventory/InventoryVocabulary.cpp`), `ZonePlacement`.
-- **Consumer:** entity zone membership (Track C,
-  `docs/plans/zone-membership-and-hardening.md` section 5), which gives every
-  traversing entity its current zone.
-- **Trigger:** Track C landing; the fallback then asks the holder's membership.
+## A spawner's zone is its storage partition
+
+- **What:** `SpawnPartition` (`engine/src/zone/ZonePlacement.cpp`), the one rule
+  `inventory.drop` and kept projectiles use, takes a spawner's zone from its
+  storage partition first. That is its current zone only while entities never
+  change partition on their own: an authored NPC that has walked through a dock
+  still sits in its origin partition, so what it drops or fires joins the
+  origin zone and leaves with it. The zone-bounds step for a spawner with no
+  zone (a world-scene entity, a body no focus follows, no spawner) is the
+  contract's placement rule for such entities, not a stand-in, and stays.
+- **Where:** `SpawnPartition`; nothing in it changes when the trigger lands.
+- **Consumer:** entity zone membership (the "Entity zone membership" entry),
+  which keeps every crossing entity's partition equal to its current zone.
+- **Trigger:** zone membership landing. Then add a regression test that an NPC
+  which walked into the next zone drops into that zone, and delete this entry.

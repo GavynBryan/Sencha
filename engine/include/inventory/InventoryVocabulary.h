@@ -163,9 +163,6 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    // The dropper's partition; for one in the persistent partition, the zone it streams around.
-    [[nodiscard]] StoragePartitionId DropPartition(EntityId holder, const Vec3d& at) const;
-
     World* Entities;
     const FixedSimulationLoop* Clock;
 };

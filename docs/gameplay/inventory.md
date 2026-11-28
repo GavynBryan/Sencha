@@ -194,7 +194,9 @@ a refusal leaves the World as it was.
 
 **Refusals.** `Missing` (something named is gone or is not what the operation
 needs), `NotAccepted` (the container does not accept it, or it would go inside
-itself), `ContainerFull`, `TooDeep`, `NotPermitted` and `Withheld`.
+itself), `ContainerFull`, `TooDeep`, `NotPermitted` and `Withheld`; the
+`inventory.drop` verb also refuses `NoZone` when no zone answers for its pickup
+("Where a drop lands").
 
 **Requested or forced.** A transfer or drop is `ItemChangeClass::Requested`
 unless the World decides it (`Forced`, a verb's `force`). Only a requested one
@@ -314,19 +316,34 @@ the game keeps level state, and a save keeps it (`docs/gameplay/held-records.md`
 
 **Where a drop lands.** `inventory.drop` puts its pickup at `at`, or, with no
 `at`, where the entry's holder stands (its `WorldTransform`, the outermost
-holder when the entry is in a bag). The pickup joins its holder's zone: the
-holder's own partition when that is a zone's; for a holder in the persistent
-partition, the resident zone it streams around: a peer's body by its own focus
-source (`NetZoneStreaming::SourceFor`), this machine's local body by the
-primary one, whose zone is the play zone (`LoadedLevel::FocusZoneOf`, answered
-to the verb through the `ZonePlacement` World resource). Only a
-holder that is neither (a world-scene entity, a body no focus follows), or a
-drop with no holder, falls back to the zone at `at` (`LoadedLevel::ZoneAt`: the
-innermost resident zone whose manifest bounds hold the point, else the focus
-zone); answering those needs entity zone membership, which the engine does not
-have yet. With no level loaded (an editor preview, a test world) it lands
-beside its holder. So a drop by a body goes with the zone the body stood in
-when the level is left and never follows the player into the next one. With `keep` (the default) the pickup is marked
+holder when the entry is in a bag). The pickup joins a zone by the one rule
+every run-time entity a spawner makes follows, `SpawnPartition`
+(`zone/ZonePlacement.h`), which a kept projectile follows too with its
+instigator as the spawner:
+
+1. the spawner's own partition, when that is a zone's;
+2. for a spawner in the persistent partition, the resident zone of the
+   streaming focus that follows it (`FocusSourceFollowing`,
+   `app/SessionParticipantProjection.h`: the primary source for the local
+   control subject, a peer's source for that peer's body). The rule asks
+   `LoadedLevel` through the `ZonePlacement` World resource and never knows how
+   bodies map to sources;
+3. otherwise the zone at the point (`LoadedLevel::ZoneAt`: the innermost
+   resident zone whose manifest bounds hold it, else the focus zone; the scene
+   level's zone when a scene is loaded).
+
+The third step is the placement rule for an entity that has no zone of its
+own: a world-scene entity, a body no focus follows, a drop with no holder. It is
+the contract's rule for them, not a stand-in for something later. When no step
+answers (no level loaded, or no zone resident), the drop is refused with
+`no_zone`: a pickup in the persistent partition would belong to no zone's
+capture, be lost at a save and outlive the level. So a drop by a body goes with
+the zone the body stood in when the level is left and never follows the player
+into the next one. The first step reads the spawner's storage partition, which
+is its current zone only while entities never change partition on their own; an
+authored NPC that has walked through a dock still sits in its origin partition
+and drops into that zone (`docs/deferred.md`, "Entity zone membership"). With
+`keep` (the default) the pickup is marked
 `KeptWithZone`: it stays where it fell across its zone's unload and in saves,
 with its entry and count, until it is taken (`docs/gameplay/saves.md`, "What a
 zone gained"). With `keep: false` it is a passing thing, destroyed with its

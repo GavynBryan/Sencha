@@ -7,6 +7,7 @@
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <app/RuntimeContent.h>
+#include <app/SessionParticipantProjection.h>
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetLease.h>
@@ -86,8 +87,12 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
     });
     engine.World().Entities().SetResource(ZonePlacement{
         .PartitionAt = [this, partitionOf](const Vec3d& point) { return partitionOf(ZoneAt(point)); },
-        .PartitionOf =
-            [this, partitionOf](FocusSourceId source) { return partitionOf(FocusZoneOf(source)); },
+        .PartitionFollowing =
+            [this, partitionOf](EntityId subject) -> std::optional<StoragePartitionId> {
+            const std::optional<FocusSourceId> source =
+                FocusSourceFollowing(std::as_const(Host.World().Entities()), subject);
+            return source.has_value() ? partitionOf(FocusZoneOf(*source)) : std::nullopt;
+        },
     });
 }
 

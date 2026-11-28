@@ -193,7 +193,7 @@ namespace
                 const RuntimeZoneRecord* record = Runtime.FindZone(kRoom);
                 return record != nullptr ? std::optional(record->Partition) : std::nullopt;
             },
-                                             .PartitionOf = {} });
+                                             .PartitionFollowing = {} });
             System = std::make_unique<ProjectileSystem>(
                 world, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &Prefabs, .Logging = &Logging });
         }
@@ -333,11 +333,12 @@ namespace
             }
         }
 
-        EntityId Launch(AssetId prefab)
+        EntityId Launch(AssetId prefab, EntityId instigator = {})
         {
             ProjectileLaunchResult result = ProjectileLaunchResult::Refused;
             const EntityId shot = System->Launch(ProjectileLaunch{ .Prefab = prefab,
-                                                                   .Instigator = Shooter(),
+                                                                   .Instigator = instigator.IsValid() ? instigator
+                                                                                                      : Shooter(),
                                                                    .Origin = Vec3d::Zero(),
                                                                    .Direction = Vec3d(1.0f, 0.0f, 0.0f),
                                                                    .Tick = Tick + 1 },
@@ -609,6 +610,23 @@ TEST(KeptProjectile, AProjectileWhosePrefabDoesNotSayKeptIsNeverMarkedAndGetsNoI
     world.Fly(2);
     world.Detach();
     EXPECT_TRUE(world.Members().empty());
+}
+
+TEST(KeptProjectile, AKeptProjectileFromABodyInThePersistentPartitionFliesInTheZoneItsFocusStandsIn)
+{
+    SourceWorld world;
+    world.Import();
+    const StoragePartitionId hall = world.Runtime.AttachZone(ZoneId{ 0x4A11 }).Partition;
+    const EntityId body = world.Entities().CreateEntity();
+    world.Entities().GetResource<ZonePlacement>().PartitionFollowing = [&](EntityId subject) {
+        return subject == body ? std::optional<StoragePartitionId>(hall) : std::nullopt;
+    };
+
+    const EntityId shot = world.Launch(kGrenade, body);
+
+    EXPECT_EQ(world.Entities().GetEntityPartition(shot), hall)
+        << "the zone its instigator streams around, not the one whose bounds hold its origin";
+    EXPECT_TRUE(world.Entities().HasComponent<KeptWithZone>(shot));
 }
 
 TEST(KeptProjectile, AKeptProjectileInAGameThatKeepsNoLevelStateIsNeverMarked)

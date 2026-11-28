@@ -2254,9 +2254,15 @@ does. The scene format stays 3, since its structure is unchanged, and the save
 format 2, since a save holds an arrival point's persistent id, not its
 component.
 
-`ZonePlacement` gains `PartitionOf` (by focus source), so its layout moves,
-and `LoadedLevel` gains `FocusZoneOf`: `inventory.drop` puts its pickup in its holder's zone and,
-with no `at`, where its holder stands.
+Run-time spawns join a zone by one rule, `SpawnPartition` (new,
+`zone/ZonePlacement.h`), which `inventory.drop` and a kept projectile both
+use: the spawner's zone partition, else the zone of the streaming focus that
+follows it, else the zone whose bounds hold the point. `ZonePlacement` gains
+`PartitionFollowing` (by entity), so its layout moves; `LoadedLevel` answers it
+with `FocusSourceFollowing` and gains `FocusZoneOf`.
+`InventoryRefusal` gains `NoZone` (`no_zone`) as its last value: a drop no zone
+answers for is refused rather than left in the persistent partition. With no
+`at`, a drop lands where its holder stands.
 
 A zone keeps what its authored holders hold one way. `LoadedLevel` installs
 `ZoneStateSerialization` with the serializers whether or not the game keeps
