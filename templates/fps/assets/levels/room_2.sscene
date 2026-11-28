@@ -9,7 +9,7 @@
       "id": "2feaeaa63f3279ff",
       "components": {
         "name": {
-          "value": "East Landmark"
+          "value": "East Arrival"
         },
         "Transform": {
           "local": {
@@ -31,7 +31,7 @@
             ]
           }
         },
-        "LevelLandmark": {
+        "ArrivalPoint": {
           "name": "room_2_east"
         }
       }

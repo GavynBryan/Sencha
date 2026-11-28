@@ -94,7 +94,7 @@ void RegisterSavedGameCommands(ConsoleService& console, Engine& engine)
         .Name = std::string(AuthoredApiDefinition<SavedGameOperations>::Name_Write),
         .Owner = "engine",
         .Usage = "save.write [slot] [arrival]",
-        .Help = "verb save.write slot=<slot> arrival=<entity>: write a save, naming the landmark its body comes back to.",
+        .Help = "verb save.write slot=<slot> arrival=<entity>: write a save, naming the arrival point its body comes back to.",
         .Flags = ConsoleCommandFlags::AuthorityOnly,
         .RequiredPhase = ConsolePhase::GameLoaded,
         .Callback = [&engine](ConsoleExecutionContext&, std::span<const std::string> args) {

@@ -377,7 +377,7 @@ derives it again (`docs/gameplay/equipment.md`, "Records").
 
 On restore the section fills `RestoredBodies`; the local participant's next body
 spawn (`ParticipantBodySpawns`) takes it: the spawn stands at the save's
-arrival landmark, found by its persistent id, or where the body stood when the save names none,
+arrival point, found by its persistent id, or where the body stood when the save names none,
 the patch is composed over the prefab's root before import, and the root gets
 its saved id once published. Every level change clears `RestoredBodies` before
 the restore's sections run, and a failed change clears it again, so a body a
@@ -682,25 +682,25 @@ memory only until it is on disk. `WriteStatus()` moves from `Pending` through
 `Working` to `Done` or `Failed`.
 
 `RequestWrite(slot, arrival)` and `save.write`'s optional `arrival` entity say
-where the saved body comes back: the `LevelLandmark` that entity is, or else the
-one landmark placed in the same scene instance as it
-(`FindLevelLandmarkOf`; `docs/gameplay/game-module.md`, "Arrivals"). A station
+where the saved body comes back: the `ArrivalPoint` that entity is, or else the
+one arrival point placed in the same scene instance as it
+(`FindArrivalPointOf`; `docs/gameplay/game-module.md`, "Arrivals"). A station
 prefab passes its own entity (`{"port": "self"}`), so each placed station names
-its own landmark however many share a level. An entity that resolves to no
-landmark with a persistent id, or to two in its placement, is refused
+its own arrival point however many share a level. An entity that resolves to no
+arrival point with a persistent id, or to two in its placement, is refused
 (`SaveAdmission::NoArrival`; the verb answers `InvalidArguments` naming
-`arrival`). With an arrival, the body's record holds the landmark's persistent
+`arrival`). With an arrival, the body's record holds the arrival point's persistent
 id and no transform, and its patch keeps no motion: the `KinematicState` and
 `CharacterMovement` members are left out, so the body comes back at the
-landmark at rest in its prefab's mode, never mid-fall or crouched. Without one
+arrival point at rest in its prefab's mode, never mid-fall or crouched. Without one
 (a quicksave), the record holds where the body stood and how it was moving. A
-write with an arrival in a world sets the save's focus to the zone the landmark
+write with an arrival in a world sets the save's focus to the zone the arrival point
 stands in, so a restore streams that zone in first even when the player stood
-in a neighbouring one; a landmark no longer loaded when the save is captured is
+in a neighbouring one; an arrival point no longer loaded when the save is captured is
 logged, the focus stays the player's zone, and the restore falls back to the
-game's spawn if the landmark is not loaded around it either. The id is read
+game's spawn if the arrival point is not loaded around it either. The id is read
 back into `RestoredBody::Arrival` and resolved through the
-`PersistentEntityIndex`. Body section version 1 kept a landmark's name instead;
+`PersistentEntityIndex`. Body section version 1 kept an arrival point's name instead;
 such a save reads it into `RestoredBody::ArrivalName` and the restore looks it
 up by name, the lowest persistent id winning as it did then.
 

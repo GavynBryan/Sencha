@@ -36,7 +36,7 @@
 #include <physics/SensorOverlaps.h>
 #include <save/SavedGame.h>
 #include <save/SavedGames.h>
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 #include <world/held/Held.h>
 #include <zone/WorldPartitionRuntime.h>
 #include <world/held/HeldRecordIndex.h>
@@ -218,19 +218,19 @@ namespace
         return bodies != nullptr ? bodies->Data.Find("local") : nullptr;
     }
 
-    constexpr PersistentEntityId kWestLandmark{ 0x6f2b1c0d9e8a7bffull };
-    constexpr PersistentEntityId kEastLandmark{ 0x6f2b1c0d9e8a7cffull };
+    constexpr PersistentEntityId kWestArrival{ 0x6f2b1c0d9e8a7bffull };
+    constexpr PersistentEntityId kEastArrival{ 0x6f2b1c0d9e8a7cffull };
 
-    EntityId LandmarkWithId(const World& world, PersistentEntityId id)
+    EntityId ArrivalPointWithId(const World& world, PersistentEntityId id)
     {
-        const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(world, id);
-        return landmark.has_value() ? landmark->Entity : EntityId{};
+        const std::optional<ArrivalPointPlace> point = FindArrivalPoint(world, id);
+        return point.has_value() ? point->Entity : EntityId{};
     }
 
-    EntityId LandmarkNamed(const World& world, std::string_view name)
+    EntityId ArrivalPointNamed(const World& world, std::string_view name)
     {
-        const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(world, name);
-        return landmark.has_value() ? landmark->Entity : EntityId{};
+        const std::optional<ArrivalPointPlace> point = FindArrivalPoint(world, name);
+        return point.has_value() ? point->Entity : EntityId{};
     }
 
     struct TwoSaves
@@ -1370,13 +1370,13 @@ namespace
         return arrived;
     }
 
-    void WriteArrivingAt(const std::filesystem::path& root, PersistentEntityId landmark)
+    void WriteArrivingAt(const std::filesystem::path& root, PersistentEntityId point)
     {
         int stage = 0;
         RunFps("levels/bumper", 300, root, [&](Engine& engine, World& world, int) {
             if (stage == 0 && HasBody(world))
             {
-                EXPECT_EQ(engine.Saves().RequestWrite("default", LandmarkWithId(world, landmark)),
+                EXPECT_EQ(engine.Saves().RequestWrite("default", ArrivalPointWithId(world, point)),
                           SaveAdmission::Accepted);
                 stage = 1;
             }
@@ -1389,55 +1389,55 @@ namespace
     }
 }
 
-TEST(SavedGames, ASaveNamingAnArrivalHoldsNoTransformAndARestoreStandsTheBodyAtItsLandmark)
+TEST(SavedGames, ASaveNamingAnArrivalHoldsNoTransformAndARestoreStandsTheBodyAtItsArrivalPoint)
 {
     const std::filesystem::path root = RootFor("arrival");
-    WriteArrivingAt(root, kWestLandmark);
+    WriteArrivingAt(root, kWestArrival);
     const std::optional<SavedGame> saved = ReadSave(SlotFile(root, "default"));
     ASSERT_TRUE(saved.has_value());
     const JsonValue* local = LocalBodyIn(*saved);
     ASSERT_NE(local, nullptr);
     ASSERT_NE(local->Find("arrival"), nullptr);
-    EXPECT_EQ(local->Find("arrival")->AsString(), PersistentEntityIdToString(kWestLandmark));
+    EXPECT_EQ(local->Find("arrival")->AsString(), PersistentEntityIdToString(kWestArrival));
     EXPECT_EQ(local->Find("root"), nullptr) << "a save that names an arrival records no transform for the body";
 
     const ArrivedBody arrived = RestoreAndStand(root);
-    EXPECT_NEAR(arrived.Stood.X, -6.0f, 0.05f) << "the restored body does not stand at the save's landmark";
+    EXPECT_NEAR(arrived.Stood.X, -6.0f, 0.05f) << "the restored body does not stand at the save's arrival point";
     EXPECT_NEAR(arrived.Stood.Z, 6.0f, 0.05f);
     EXPECT_NEAR(arrived.Moving.X, 0.0f, 0.01f);
     EXPECT_NEAR(arrived.Moving.Z, 0.0f, 0.01f);
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, OfTwoLandmarksSharingANameARestoreStandsTheBodyAtTheOneTheSaveUsedThoughItsIdIsHigher)
+TEST(SavedGames, OfTwoArrivalPointsSharingANameARestoreStandsTheBodyAtTheOneTheSaveUsedThoughItsIdIsHigher)
 {
-    const std::filesystem::path root = RootFor("arrival_two_landmarks");
+    const std::filesystem::path root = RootFor("arrival_two_points");
     std::string sharedName;
     RunFps("levels/bumper", 60, root, [&](Engine&, World& world, int) {
-        const EntityId west = LandmarkWithId(world, kWestLandmark);
-        const EntityId east = LandmarkWithId(world, kEastLandmark);
+        const EntityId west = ArrivalPointWithId(world, kWestArrival);
+        const EntityId east = ArrivalPointWithId(world, kEastArrival);
         if (sharedName.empty() && west.IsValid() && east.IsValid()
-            && world.TryGet<LevelLandmark>(west)->Name.View() == world.TryGet<LevelLandmark>(east)->Name.View())
-            sharedName = std::string(world.TryGet<LevelLandmark>(west)->Name.View());
+            && world.TryGet<ArrivalPoint>(west)->Name.View() == world.TryGet<ArrivalPoint>(east)->Name.View())
+            sharedName = std::string(world.TryGet<ArrivalPoint>(west)->Name.View());
     });
-    ASSERT_FALSE(sharedName.empty()) << "the level does not author two landmarks of one name";
-    ASSERT_LT(kWestLandmark.Value, kEastLandmark.Value);
+    ASSERT_FALSE(sharedName.empty()) << "the level does not author two arrival points of one name";
+    ASSERT_LT(kWestArrival.Value, kEastArrival.Value);
 
-    WriteArrivingAt(root, kEastLandmark);
+    WriteArrivingAt(root, kEastArrival);
     const std::optional<SavedGame> saved = ReadSave(SlotFile(root, "default"));
     ASSERT_TRUE(saved.has_value());
-    EXPECT_EQ(LocalBodyIn(*saved)->Find("arrival")->AsString(), PersistentEntityIdToString(kEastLandmark));
+    EXPECT_EQ(LocalBodyIn(*saved)->Find("arrival")->AsString(), PersistentEntityIdToString(kEastArrival));
 
     const ArrivedBody arrived = RestoreAndStand(root);
-    EXPECT_NEAR(arrived.Stood.X, 6.0f, 0.05f) << "the body came back at the landmark with the lower id";
+    EXPECT_NEAR(arrived.Stood.X, 6.0f, 0.05f) << "the body came back at the arrival point with the lower id";
     EXPECT_NEAR(arrived.Stood.Z, 6.0f, 0.05f);
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheLandmarkOfThatName)
+TEST(SavedGames, ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheArrivalPointOfThatName)
 {
     const std::filesystem::path root = RootFor("arrival_by_name");
-    WriteArrivingAt(root, kWestLandmark);
+    WriteArrivingAt(root, kWestArrival);
     const std::filesystem::path file = SlotFile(root, "default");
     std::optional<SavedGame> saved = ReadSave(file);
     ASSERT_TRUE(saved.has_value());
@@ -1459,7 +1459,7 @@ TEST(SavedGames, ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheLandmar
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, AWriteWhoseArrivalNamesNoLandmarkIsRefused)
+TEST(SavedGames, AWriteWhoseArrivalNamesNoArrivalPointIsRefused)
 {
     const std::filesystem::path root = RootFor("arrival_refused");
     SaveAdmission refused = SaveAdmission::Accepted;
@@ -1537,7 +1537,7 @@ TEST(SavedGames, ASaveNamingAnArrivalKeepsNoMotionAndAQuicksaveKeepsBoth)
         }
         if (stage == 1)
         {
-            EXPECT_EQ(engine.Saves().RequestWrite("arrived", LandmarkWithId(world, kWestLandmark)),
+            EXPECT_EQ(engine.Saves().RequestWrite("arrived", ArrivalPointWithId(world, kWestArrival)),
                       SaveAdmission::Accepted);
             stage = 2;
         }
@@ -2163,21 +2163,21 @@ namespace
     }
 }
 
-TEST(SavedGames, ALevelChangeNamingAnArrivalStandsTheNewBodyAtItsLandmark)
+TEST(SavedGames, ALevelChangeNamingAnArrivalStandsTheNewBodyAtItsArrivalPoint)
 {
     const Vec3d arrived = ArrivalOf(kSecond, LevelChangeBodies::Fresh, "room_2_east", "arrival_fresh");
     EXPECT_NEAR(arrived.X, 16.0f, 0.05f);
     EXPECT_NEAR(arrived.Z, 3.0f, 0.05f);
 }
 
-TEST(SavedGames, AKeptBodyArrivesAtTheLandmarkItsChangeNames)
+TEST(SavedGames, AKeptBodyArrivesAtTheArrivalPointItsChangeNames)
 {
     const Vec3d arrived = ArrivalOf(kSecond, LevelChangeBodies::Kept, "room_2_east", "arrival_kept");
     EXPECT_NEAR(arrived.X, 16.0f, 0.05f);
     EXPECT_NEAR(arrived.Z, 3.0f, 0.05f);
 }
 
-TEST(SavedGames, AnArrivalNoLandmarkAnswersFallsBackToTheGamesSpawn)
+TEST(SavedGames, AnArrivalNoArrivalPointAnswersFallsBackToTheGamesSpawn)
 {
     const Vec3d fresh = ArrivalOf(kSecond, LevelChangeBodies::Fresh, "nowhere", "arrival_unknown_fresh");
     EXPECT_NEAR(fresh.X, 0.0f, 0.05f);
@@ -2205,7 +2205,7 @@ TEST(SavedGames, ARestoreInAWorldBringsInTheZoneOfItsArrivalAndStandsTheBodyTher
                  && neighbour->State == RuntimeZoneLoadState::Resident)
         {
             focusAtWrite = engine.Level().PlayZone();
-            EXPECT_EQ(engine.Saves().RequestWrite("default", LandmarkNamed(world, "room_2_east")),
+            EXPECT_EQ(engine.Saves().RequestWrite("default", ArrivalPointNamed(world, "room_2_east")),
                       SaveAdmission::Accepted);
             stage = 2;
         }
@@ -2215,7 +2215,7 @@ TEST(SavedGames, ARestoreInAWorldBringsInTheZoneOfItsArrivalAndStandsTheBodyTher
         }
     });
     ASSERT_EQ(stage, 3);
-    EXPECT_EQ(focusAtWrite, start) << "the landmark's zone must not be the focus when the save is written";
+    EXPECT_EQ(focusAtWrite, start) << "the arrival point's zone must not be the focus when the save is written";
     const std::optional<SavedGame> saved = ReadSave(SlotFile(root, "default"));
     ASSERT_TRUE(saved.has_value());
     ASSERT_TRUE(saved->Summary.Focus.has_value());
@@ -2239,7 +2239,7 @@ TEST(SavedGames, ARestoreInAWorldBringsInTheZoneOfItsArrivalAndStandsTheBodyTher
     });
     ASSERT_EQ(stage, 2);
     EXPECT_EQ(focusAtRestore, east);
-    EXPECT_NEAR(stood.X, 16.0f, 0.05f) << "the restored body does not stand at the landmark in the streamed zone";
+    EXPECT_NEAR(stood.X, 16.0f, 0.05f) << "the restored body does not stand at the arrival point in the streamed zone";
     EXPECT_NEAR(stood.Z, 3.0f, 0.05f);
     std::filesystem::remove_all(root);
 }
@@ -3968,7 +3968,7 @@ TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOn
         }
         else if (stage == 1 && WorldCount(world, "test.pressed") == 1)
         {
-            EXPECT_EQ(engine.Saves().RequestWrite("arrival", LandmarkWithId(world, kWestLandmark)),
+            EXPECT_EQ(engine.Saves().RequestWrite("arrival", ArrivalPointWithId(world, kWestArrival)),
                       SaveAdmission::Accepted);
             stage = 2;
         }
@@ -4002,7 +4002,7 @@ TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOn
         }
     });
     ASSERT_EQ(stage, 3);
-    EXPECT_EQ(arrived, 1) << "a body that arrived at the landmark pressed the plate";
+    EXPECT_EQ(arrived, 1) << "a body that arrived at the arrival point pressed the plate";
     EXPECT_EQ(pressedAgain, 2) << "stepping on the plate after the load did not press it";
     std::filesystem::remove_all(root);
 }

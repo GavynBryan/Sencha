@@ -63,7 +63,7 @@ first sample that finds a seeded pair occupied establishes it and publishes
 Stay instead of Enter; from then on it is an ordinary pair, so leaving it
 publishes Exit. A seeded pair whose two ends were both sampled without
 overlapping is dropped, so a later real entry fires Enter, as it does for a
-body a save brings back at an arrival landmark away from the plate. A seed
+body a save brings back at an arrival point away from the plate. A seed
 whose occupant never arrives is dropped at its zone's next capture, and every
 awaited seed is dropped when a level unloads.
 

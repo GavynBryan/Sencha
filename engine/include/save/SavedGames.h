@@ -71,7 +71,7 @@ struct EnumSchema<SaveAdmission>
         EnumValue{ SaveAdmission::NotAuthority, "not_authority", "Not the authority",
                    "this machine is not the authority" },
         EnumValue{ SaveAdmission::InSession, "in_session", "In a session", "a network session is running" },
-        EnumValue{ SaveAdmission::NoArrival, "no_arrival", "No arrival", "the arrival names no landmark" },
+        EnumValue{ SaveAdmission::NoArrival, "no_arrival", "No arrival", "the arrival names no arrival point" },
     };
 };
 
@@ -121,7 +121,7 @@ public:
     [[nodiscard]] bool RegisterSection(SavedGameSectionDefinition section);
     void UnregisterSection(std::string_view name);
 
-    // `arrival` is where the saved body comes back: the landmark FindLevelLandmarkOf finds for it.
+    // `arrival` is where the saved body comes back: the arrival point FindArrivalPointOf finds for it.
     [[nodiscard]] SaveAdmission RequestWrite(std::string slot = std::string(kDefaultSaveSlot), EntityId arrival = {});
     [[nodiscard]] SaveAdmission RequestRestore(std::string slot = std::string(kDefaultSaveSlot));
 
@@ -146,7 +146,7 @@ public:
     [[nodiscard]] bool Holds(std::string_view slot) const;
     // This session wrote or restored the slot; a file from an earlier run alone is not remembered.
     [[nodiscard]] bool Remembers(std::string_view slot) const { return Touched.contains(slot); }
-    // The landmark the write being captured arrives at; none outside one.
+    // The arrival point the write being captured arrives at; none outside one.
     [[nodiscard]] PersistentEntityId WritingArrival() const { return CapturingArrival; }
 
     void Commit();

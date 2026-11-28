@@ -1,4 +1,4 @@
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 
 #include <ecs/World.h>
 #include <world/identity/PersistentEntityIndex.h>
@@ -15,28 +15,28 @@ namespace
         return id != nullptr ? id->Id.Value : ~std::uint64_t{ 0 };
     }
 
-    [[nodiscard]] LevelLandmarkPlace PlaceOf(const World& world, EntityId entity)
+    [[nodiscard]] ArrivalPointPlace PlaceOf(const World& world, EntityId entity)
     {
         const Transform3f place = ComposeWorldTransform(world, entity);
-        LevelLandmarkPlace landmark{ .Entity = entity };
-        landmark.Place.Position = place.Position;
-        landmark.Place.Rotation = place.Rotation;
-        return landmark;
+        ArrivalPointPlace point{ .Entity = entity };
+        point.Place.Position = place.Position;
+        point.Place.Rotation = place.Rotation;
+        return point;
     }
 
-    [[nodiscard]] bool IsLandmark(const World& world, EntityId entity)
+    [[nodiscard]] bool IsArrivalPoint(const World& world, EntityId entity)
     {
-        return world.IsAlive(entity) && world.HasComponent<LevelLandmark>(entity);
+        return world.IsAlive(entity) && world.HasComponent<ArrivalPoint>(entity);
     }
 }
 
-std::optional<LevelLandmarkPlace> FindLevelLandmark(const World& world, std::string_view name)
+std::optional<ArrivalPointPlace> FindArrivalPoint(const World& world, std::string_view name)
 {
-    if (name.empty() || !world.IsRegistered<LevelLandmark>())
+    if (name.empty() || !world.IsRegistered<ArrivalPoint>())
         return std::nullopt;
     EntityId found;
-    world.ForEachComponent<LevelLandmark>([&](EntityId entity, const LevelLandmark& landmark) {
-        if (landmark.Name.View() == name && (!found.IsValid() || OrderOf(world, entity) < OrderOf(world, found)))
+    world.ForEachComponent<ArrivalPoint>([&](EntityId entity, const ArrivalPoint& point) {
+        if (point.Name.View() == name && (!found.IsValid() || OrderOf(world, entity) < OrderOf(world, found)))
             found = entity;
     });
     if (!found.IsValid())
@@ -44,20 +44,20 @@ std::optional<LevelLandmarkPlace> FindLevelLandmark(const World& world, std::str
     return PlaceOf(world, found);
 }
 
-std::optional<LevelLandmarkPlace> FindLevelLandmark(const World& world, PersistentEntityId id)
+std::optional<ArrivalPointPlace> FindArrivalPoint(const World& world, PersistentEntityId id)
 {
     const PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
-    if (!id.IsValid() || index == nullptr || !world.IsRegistered<LevelLandmark>())
+    if (!id.IsValid() || index == nullptr || !world.IsRegistered<ArrivalPoint>())
         return std::nullopt;
     const EntityId entity = index->TryResolve(id);
-    return IsLandmark(world, entity) ? std::optional<LevelLandmarkPlace>(PlaceOf(world, entity)) : std::nullopt;
+    return IsArrivalPoint(world, entity) ? std::optional<ArrivalPointPlace>(PlaceOf(world, entity)) : std::nullopt;
 }
 
-std::optional<LevelLandmarkPlace> FindLevelLandmarkOf(const World& world, EntityId entity)
+std::optional<ArrivalPointPlace> FindArrivalPointOf(const World& world, EntityId entity)
 {
-    if (!world.IsRegistered<LevelLandmark>() || !world.IsAlive(entity))
+    if (!world.IsRegistered<ArrivalPoint>() || !world.IsAlive(entity))
         return std::nullopt;
-    if (IsLandmark(world, entity))
+    if (IsArrivalPoint(world, entity))
         return PlaceOf(world, entity);
     const SceneInstance* instance = world.IsRegistered<SceneInstance>() ? world.TryGet<SceneInstance>(entity) : nullptr;
     const SceneInstanceIndex* groups = world.TryGetResource<SceneInstanceIndex>();
@@ -65,11 +65,11 @@ std::optional<LevelLandmarkPlace> FindLevelLandmarkOf(const World& world, Entity
         return std::nullopt;
     EntityId found;
     for (const EntityId member : groups->Entities(instance->Id))
-        if (IsLandmark(world, member))
+        if (IsArrivalPoint(world, member))
         {
             if (found.IsValid())
                 return std::nullopt;
             found = member;
         }
-    return found.IsValid() ? std::optional<LevelLandmarkPlace>(PlaceOf(world, found)) : std::nullopt;
+    return found.IsValid() ? std::optional<ArrivalPointPlace>(PlaceOf(world, found)) : std::nullopt;
 }

@@ -4,7 +4,7 @@
 #include <participant_spawn/LevelArrival.h>
 #include <participant_spawn/RestoredBodies.h>
 #include <ecs/World.h>
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 
 #include <algorithm>
 #include <cassert>
@@ -107,9 +107,9 @@ Transform3f ParticipantBodySpawns::ArrivalRoot(std::string_view arrival, const T
 {
     if (arrival.empty())
         return fallback;
-    if (const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(Entities, arrival))
-        return landmark->Place;
-    Log.Warn("Participant arrival '{}' names no loaded landmark; the body arrives at the game's spawn", arrival);
+    if (const std::optional<ArrivalPointPlace> point = FindArrivalPoint(Entities, arrival))
+        return point->Place;
+    Log.Warn("Participant arrival '{}' names no loaded arrival point; the body arrives at the game's spawn", arrival);
     return fallback;
 }
 
@@ -119,9 +119,9 @@ Transform3f ParticipantBodySpawns::RestoredRoot(const RestoredBody& restored, co
         return ArrivalRoot(restored.ArrivalName, fallback);
     if (!restored.Arrival.IsValid())
         return restored.Root;
-    if (const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(Entities, restored.Arrival))
-        return landmark->Place;
-    Log.Warn("The saved arrival {} is no loaded landmark; the body arrives at the game's spawn",
+    if (const std::optional<ArrivalPointPlace> point = FindArrivalPoint(Entities, restored.Arrival))
+        return point->Place;
+    Log.Warn("The saved arrival {} is no loaded arrival point; the body arrives at the game's spawn",
              PersistentEntityIdToString(restored.Arrival));
     return fallback;
 }

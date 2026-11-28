@@ -2242,3 +2242,14 @@ persistent id). `RestoredBody::Arrival` is a `PersistentEntityId` and gains
 `ArrivalName`. The `sencha.bodies` section goes to version 2, whose arrival is
 the landmark's persistent id; a version 1 section's name is still read and
 resolved by name. The save format stays 2.
+
+`LevelLandmark` is renamed `ArrivalPoint` (`world/ArrivalPoint.h`), with its
+component identity (`sencha.arrival_point`), scene key (`ArrivalPoint`), chunk
+(`ARVP`) and placeable name ("Arrival Point"); `LevelLandmarkPlace`,
+`FindLevelLandmark` and `FindLevelLandmarkOf` become `ArrivalPointPlace`,
+`FindArrivalPoint` and `FindArrivalPointOf`. No alias reads the old key: every
+scene in the engine's templates and in Loss Function was rewritten, and a
+scene still naming `LevelLandmark` fails to load as any unregistered component
+does. The scene format stays 3, since its structure is unchanged, and the save
+format 2, since a save holds an arrival point's persistent id, not its
+component.

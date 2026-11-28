@@ -2,7 +2,7 @@
 
 #include <world/ComponentRegistrar.h>
 #include <world/held/Held.h>
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -37,7 +37,7 @@ using WorldComponents = ComponentSet<
     SceneInstance,
     ZoneStateLifetime,
     // Where a body arrives when a level change or a save names it.
-    LevelLandmark,
+    ArrivalPoint,
     // A run-time entity its zone keeps: docs/gameplay/saves.md.
     KeptWithZone,
     // How often it was moved discontinuously, and how each recent move turned it:

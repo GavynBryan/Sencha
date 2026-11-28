@@ -1,5 +1,5 @@
 #include <ecs/WorldComponentSchema.h>
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/scene/SceneInstance.h>
@@ -11,9 +11,9 @@
 
 namespace
 {
-    struct LandmarkWorld
+    struct ArrivalPointWorld
     {
-        LandmarkWorld()
+        ArrivalPointWorld()
             : Schema([] {
                 WorldComponentSchema schema;
                 schema.Add<LocalTransform>();
@@ -21,7 +21,7 @@ namespace
                 schema.Add<Parent>();
                 schema.Add<SceneInstance>();
                 schema.Add<PersistentIdComponent>();
-                schema.Add<LevelLandmark>();
+                schema.Add<ArrivalPoint>();
                 schema.Seal();
                 return schema;
             }())
@@ -29,7 +29,7 @@ namespace
         {
         }
 
-        EntityId Member(SceneInstanceId placement, std::uint64_t id, Vec3d at, bool landmark)
+        EntityId Member(SceneInstanceId placement, std::uint64_t id, Vec3d at, bool point)
         {
             World& world = Runtime.Entities();
             const EntityId entity = world.CreateEntity();
@@ -38,8 +38,8 @@ namespace
             Transform3f place = Transform3f::Identity();
             place.Position = at;
             world.AddComponent<LocalTransform>(entity, LocalTransform{ place });
-            if (landmark)
-                world.AddComponent<LevelLandmark>(entity, LevelLandmark{ .Name = InlineString<64>("station") });
+            if (point)
+                world.AddComponent<ArrivalPoint>(entity, ArrivalPoint{ .Name = InlineString<64>("station") });
             return entity;
         }
 
@@ -51,44 +51,44 @@ namespace
     constexpr SceneInstanceId kSecondStation{ 0x200 };
 }
 
-TEST(LevelLandmark, EachPlacedStationArrivesAtItsOwnLandmarkWhicheverHasTheLowerId)
+TEST(ArrivalPoint, EachPlacedStationArrivesAtItsOwnArrivalPointWhicheverHasTheLowerId)
 {
-    LandmarkWorld w;
+    ArrivalPointWorld w;
     const World& world = w.Runtime.Entities();
     const EntityId firstStation = w.Member(kFirstStation, 0x110, Vec3d(0.0, 0.0, 0.0), false);
-    const EntityId firstLandmark = w.Member(kFirstStation, 0x111, Vec3d(0.0, 1.0, 1.5), true);
+    const EntityId firstArrival = w.Member(kFirstStation, 0x111, Vec3d(0.0, 1.0, 1.5), true);
     const EntityId secondStation = w.Member(kSecondStation, 0x210, Vec3d(10.0, 0.0, 0.0), false);
-    const EntityId secondLandmark = w.Member(kSecondStation, 0x211, Vec3d(10.0, 1.0, 1.5), true);
+    const EntityId secondArrival = w.Member(kSecondStation, 0x211, Vec3d(10.0, 1.0, 1.5), true);
 
-    const std::optional<LevelLandmarkPlace> first = FindLevelLandmarkOf(world, firstStation);
-    const std::optional<LevelLandmarkPlace> second = FindLevelLandmarkOf(world, secondStation);
+    const std::optional<ArrivalPointPlace> first = FindArrivalPointOf(world, firstStation);
+    const std::optional<ArrivalPointPlace> second = FindArrivalPointOf(world, secondStation);
     ASSERT_TRUE(first.has_value() && second.has_value());
-    EXPECT_EQ(first->Entity, firstLandmark);
-    EXPECT_EQ(second->Entity, secondLandmark) << "the station with the higher ids arrived at the other's landmark";
+    EXPECT_EQ(first->Entity, firstArrival);
+    EXPECT_EQ(second->Entity, secondArrival) << "the station with the higher ids arrived at the other's arrival point";
     EXPECT_NEAR(second->Place.Position.X, 10.0, 1e-6);
 
-    const std::optional<LevelLandmarkPlace> byName = FindLevelLandmark(world, "station");
+    const std::optional<ArrivalPointPlace> byName = FindArrivalPoint(world, "station");
     ASSERT_TRUE(byName.has_value());
-    EXPECT_EQ(byName->Entity, firstLandmark) << "a name is shared, so it cannot tell the stations apart";
+    EXPECT_EQ(byName->Entity, firstArrival) << "a name is shared, so it cannot tell the stations apart";
 
-    const std::optional<LevelLandmarkPlace> byId = FindLevelLandmark(world, PersistentEntityId{ 0x211 });
+    const std::optional<ArrivalPointPlace> byId = FindArrivalPoint(world, PersistentEntityId{ 0x211 });
     ASSERT_TRUE(byId.has_value());
-    EXPECT_EQ(byId->Entity, secondLandmark);
-    EXPECT_FALSE(FindLevelLandmark(world, PersistentEntityId{ 0x210 }).has_value()) << "the station is no landmark";
+    EXPECT_EQ(byId->Entity, secondArrival);
+    EXPECT_FALSE(FindArrivalPoint(world, PersistentEntityId{ 0x210 }).has_value()) << "the station is no arrival point";
 }
 
-TEST(LevelLandmark, AnEntityNamesItsOwnLandmarkAndAPlacementWithTwoNamesNone)
+TEST(ArrivalPoint, AnEntityNamesItsOwnArrivalPointAndAPlacementWithTwoNamesNone)
 {
-    LandmarkWorld w;
+    ArrivalPointWorld w;
     World& world = w.Runtime.Entities();
     const EntityId alone = w.Member(kFirstStation, 0x110, Vec3d(0.0, 0.0, 0.0), true);
-    EXPECT_EQ(FindLevelLandmarkOf(world, alone)->Entity, alone);
+    EXPECT_EQ(FindArrivalPointOf(world, alone)->Entity, alone);
 
     const EntityId station = w.Member(kSecondStation, 0x210, Vec3d(0.0, 0.0, 0.0), false);
     (void)w.Member(kSecondStation, 0x211, Vec3d(0.0, 0.0, 1.0), true);
     (void)w.Member(kSecondStation, 0x212, Vec3d(0.0, 0.0, 2.0), true);
-    EXPECT_FALSE(FindLevelLandmarkOf(world, station).has_value()) << "two landmarks in one placement chose one";
+    EXPECT_FALSE(FindArrivalPointOf(world, station).has_value()) << "two arrival points in one placement chose one";
 
     const EntityId unplaced = world.CreateEntity();
-    EXPECT_FALSE(FindLevelLandmarkOf(world, unplaced).has_value());
+    EXPECT_FALSE(FindArrivalPointOf(world, unplaced).has_value());
 }

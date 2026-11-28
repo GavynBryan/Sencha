@@ -1921,12 +1921,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Finding an arrival in a zone that is not loaded
 
 - **What:** a level change's arrival name is resolved against the loaded
-  landmarks when the body is placed, once the play zone is resident. A level
+  arrival points when the body is placed, once the play zone is resident. A level
   change into a world focuses its start zone (or the zone `Focused` names) and
-  finds only a landmark in that zone's neighbourhood or the world scene. (A
-  save names its landmark by persistent id, which must be loaded when the write
+  finds only an arrival point in that zone's neighbourhood or the world scene. (A
+  save names its arrival point by persistent id, which must be loaded when the write
   is requested, and focuses the zone it stands in.) An index of each zone's
-  landmark names in the cooked world manifest, which the world cook would fill
+  arrival point names in the cooked world manifest, which the world cook would fill
   as it fills docks and links, would let a level change focus the right zone
   first.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`

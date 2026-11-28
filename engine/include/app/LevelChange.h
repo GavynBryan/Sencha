@@ -111,7 +111,7 @@ public:
     [[nodiscard]] static LevelChangeRequest NewGame(LevelReference level);
     [[nodiscard]] static LevelChangeRequest Restore(LevelReference level, std::vector<DurableLevelState> remembered);
 
-    // The landmark bodies arrive at: docs/gameplay/game-module.md, "Arrivals".
+    // The arrival point bodies arrive at: docs/gameplay/game-module.md, "Arrivals".
     LevelChangeRequest& At(std::string arrival);
     // A world's starting zone; the manifest's start zone when absent or unknown.
     LevelChangeRequest& Focused(ZoneId zone);

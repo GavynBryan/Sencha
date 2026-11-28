@@ -30,7 +30,7 @@ public:
         SENCHA_ARG("slot") SENCHA_LABEL("Slot") SENCHA_DESCRIPTION("Letters, digits, '-' and '_'; the default slot when empty.")
             std::string_view slot = "",
         SENCHA_ARG("arrival") SENCHA_LABEL("Arrival")
-            SENCHA_DESCRIPTION("Where the saved body comes back: this landmark, or the one placed with this entity.")
+            SENCHA_DESCRIPTION("Where the saved body comes back: this arrival point, or the one placed with this entity.")
                 std::optional<EntityId> arrival = std::nullopt);
 
     SENCHA_VERB("save.restore")

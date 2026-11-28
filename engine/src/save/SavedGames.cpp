@@ -16,7 +16,7 @@
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <save/HeldRecordSaves.h>
 #include <world/RuntimeWorld.h>
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 #include <world/SimulationAuthority.h>
 #include <world/held/HeldRecordIndex.h>
 #include <world/held/HeldRecords.h>
@@ -192,15 +192,15 @@ namespace
         if (!arrival.IsValid())
             return std::nullopt;
         const World& world = engine.World().Entities();
-        const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(world, arrival);
-        if (!landmark.has_value())
+        const std::optional<ArrivalPointPlace> point = FindArrivalPoint(world, arrival);
+        if (!point.has_value())
         {
             engine.Logging().GetLogger<SavedGames>().Warn(
-                "save: landmark {} is no longer loaded; a restore looks for it once its level arrives",
+                "save: arrival point {} is no longer loaded; a restore looks for it once its level arrives",
                 PersistentEntityIdToString(arrival));
             return std::nullopt;
         }
-        const RuntimeZoneRecord* zone = engine.World().FindPartition(world.GetEntityPartition(landmark->Entity));
+        const RuntimeZoneRecord* zone = engine.World().FindPartition(world.GetEntityPartition(point->Entity));
         return zone != nullptr ? std::optional<ZoneId>(zone->Id) : std::nullopt;
     }
 }
@@ -257,17 +257,17 @@ SaveAdmission SavedGames::RequestWrite(std::string slot, EntityId arrival)
         return SaveAdmission::NotAuthority;
     if (!Host.Level().Loaded().has_value() && !LevelChanging(Host.LevelChanges().Status()))
         return SaveAdmission::NothingLoaded;
-    PersistentEntityId landmark;
+    PersistentEntityId point;
     if (arrival.IsValid())
     {
-        const std::optional<LevelLandmarkPlace> found = FindLevelLandmarkOf(world, arrival);
+        const std::optional<ArrivalPointPlace> found = FindArrivalPointOf(world, arrival);
         const PersistentIdComponent* id = found.has_value() ? world.TryGet<PersistentIdComponent>(found->Entity) : nullptr;
         if (id == nullptr || !id->Id.IsValid())
             return SaveAdmission::NoArrival;
-        landmark = id->Id;
+        point = id->Id;
     }
     WriteWaiting = std::move(slot);
-    ArrivalWaiting = landmark;
+    ArrivalWaiting = point;
     Writing = SaveStatus::Pending;
     return SaveAdmission::Accepted;
 }

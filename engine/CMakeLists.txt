@@ -98,7 +98,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTime.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeLeases.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/held/Held.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/world/LevelLandmark.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/ArrivalPoint.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/identity/PersistentIdComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/relocation/RelocationSerial.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/relocation/RelocationTurns.h"

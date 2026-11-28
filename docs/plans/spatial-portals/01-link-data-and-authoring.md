@@ -41,7 +41,7 @@ The frame is the entity's transform. The component holds nothing else: no partne
 id, matrix, zone, render target, physics handle, crossing state or enabled flag.
 
 It is an engine component, cooked into the zone that holds it, and follows the
-`LevelLandmark` pattern (`engine/include/world/LevelLandmark.h`): the header, one line
+`ArrivalPoint` pattern (`engine/include/world/ArrivalPoint.h`): the header, one line
 in `SENCHA_ENGINE_COMPONENT_HEADERS`, one line in a `ComponentSet`. Defaults are member
 initializers. The identity string is frozen once content exists.
 

@@ -34,7 +34,7 @@ public:
         SENCHA_ARG("kind") SENCHA_LABEL("Kind") SENCHA_DESCRIPTION("A single scene, or a partitioned world.")
             LevelKind kind = LevelKind::Scene,
         SENCHA_ARG("arrival") SENCHA_LABEL("Arrival")
-            SENCHA_DESCRIPTION("The landmark bodies arrive at; the game's spawn when empty.") std::string_view arrival = "");
+            SENCHA_DESCRIPTION("The arrival point bodies arrive at; the game's spawn when empty.") std::string_view arrival = "");
 
 private:
     LevelChange* Changes;

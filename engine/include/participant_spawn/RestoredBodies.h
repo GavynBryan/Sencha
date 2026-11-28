@@ -12,9 +12,9 @@ struct RestoredBody
 {
     Transform3f Root = Transform3f::Identity();
     SceneSpawnOverlay Overlay;
-    // The landmark the body stands at instead of Root.
+    // The arrival point the body stands at instead of Root.
     PersistentEntityId Arrival;
-    // The landmark's name, as a save of body section version 1 kept it.
+    // The arrival point's name, as a save of body section version 1 kept it.
     std::string ArrivalName;
 };
 

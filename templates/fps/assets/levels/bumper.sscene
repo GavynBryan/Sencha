@@ -9,7 +9,7 @@
       "id": "6f2b1c0d9e8a7bff",
       "components": {
         "name": {
-          "value": "West Landmark"
+          "value": "West Arrival"
         },
         "Transform": {
           "local": {
@@ -31,7 +31,7 @@
             ]
           }
         },
-        "LevelLandmark": {
+        "ArrivalPoint": {
           "name": "bumper_station"
         }
       }
@@ -40,7 +40,7 @@
       "id": "6f2b1c0d9e8a7cff",
       "components": {
         "name": {
-          "value": "East Landmark"
+          "value": "East Arrival"
         },
         "Transform": {
           "local": {
@@ -62,7 +62,7 @@
             ]
           }
         },
-        "LevelLandmark": {
+        "ArrivalPoint": {
           "name": "bumper_station"
         }
       }
