@@ -2266,3 +2266,10 @@ the serializers whether or not the game keeps level state, and
 layout moves; `SetAsideHeldRecords`, `ResumeHeldRecords` and
 `DestroySetAsideHeldRecords` go. The save format stays 2: a zone's `held` list
 is the one it already wrote.
+
+`ReplicationLayout::Add<T>` again refuses any component that declares
+lifecycle hooks, named members or not; `ComponentHasNamedIdField` goes.
+`Counter` travels through a `ReplicationCodec` (`logic/CounterWire.h`,
+`CounterWire`) instead of as its bytes, so it is no longer
+`SENCHA_REPLICATED`. Its wire image and the replication table hash are the
+pinned ones, so the net protocol stays 12.

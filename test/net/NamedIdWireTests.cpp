@@ -102,6 +102,36 @@ TEST(NamedIdWire, ANamedLeafIsDescribedAsANameAndNoLongerReadOnly)
     EXPECT_EQ(fields[2].Names, nullptr);
 }
 
+TEST(NamedIdWire, ACounterHasHooksSoItTravelsThroughItsCodecByItsName)
+{
+    static_assert(ComponentHasOnAdd<Counter> && ComponentHasReplicationCodec<Counter> && !ComponentIsReplicated<Counter>,
+                  "a component with lifecycle hooks travels through a codec, never as its bytes");
+    ReplicationLayout layout;
+    ComponentRegistrar registrar(nullptr, nullptr, &layout);
+    registrar.Add<Counter>();
+    layout.Seal();
+    ASSERT_EQ(layout.Error(), ReplicationLayoutError::None) << layout.ErrorDetail();
+    const ReplicatedComponent* component = layout.Find(ResolveComponentTypeId<Counter>());
+    ASSERT_NE(component, nullptr);
+
+    Machine sender({ "boss.warden.defeated", "quest.lighthouse.stage" }, {});
+    Machine receiver({ "quest.lighthouse.stage", "boss.warden.defeated" }, {});
+    ASSERT_NE(sender.Tag("boss.warden.defeated"), receiver.Tag("boss.warden.defeated"));
+
+    const Counter sent{ .Name = sender.Tag("boss.warden.defeated"), .Value = 3 };
+    ReplicationImage image(*component);
+    ReplicationWireContext sending;
+    sending.Entities = &sender.Entities;
+    component->ToWire(sending, std::as_bytes(std::span(&sent, 1)), image);
+
+    Counter arrived{};
+    ReplicationWireContext receiving;
+    receiving.Entities = &receiver.Entities;
+    component->FromWire(receiving, image, std::as_writable_bytes(std::span(&arrived, 1)));
+    EXPECT_EQ(arrived.Name, receiver.Tag("boss.warden.defeated"));
+    EXPECT_EQ(arrived.Value, 3);
+}
+
 TEST(NamedIdWire, CountersAndEntriesKeepTheirWireLayout)
 {
     ReplicationLayout layout;

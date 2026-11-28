@@ -111,8 +111,9 @@ in `HeldRecordIndex`.
 ## Replication
 
 A world counter reaches every peer; a body's counter reaches the body's owner
-alone. Both follow from the held record's relevance. `Counter` travels as its
-own layout, its name as the tag's wire key; its hooks see the receiver's id.
+alone. Both follow from the held record's relevance. `Counter` travels through
+its `ReplicationCodec` (`logic/CounterWire.h`), its name as the tag's wire key,
+so its hooks see the receiver's id.
 
 ## Not yet
 

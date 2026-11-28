@@ -10,7 +10,6 @@
 struct SENCHA_COMPONENT("sencha.counter")
        SENCHA_SCHEMA("Counter")
        SENCHA_SCENE_CHUNK("CNTR")
-       SENCHA_REPLICATED
        SENCHA_AUTHORITY_MATERIALIZED
        SENCHA_SAVED
 Counter
@@ -39,4 +38,5 @@ struct ComponentTraits<Counter>
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/Counter.sencha.h>
+#  include <logic/CounterWire.h>
 #endif

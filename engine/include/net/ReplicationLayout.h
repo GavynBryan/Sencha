@@ -127,27 +127,6 @@ concept ComponentHasReplicationCodec = requires { typename ReplicationCodec<T>::
 template <typename T>
 concept ComponentCodecHasLists = ComponentHasReplicationCodec<T> && requires { typename ReplicationCodec<T>::Lists; };
 
-// A component member that is a named id: it travels as its name's wire key.
-template <typename T, typename Fields>
-struct ComponentNamedIdMembers : std::false_type
-{
-};
-
-template <typename T, typename... FieldTs>
-struct ComponentNamedIdMembers<T, std::tuple<FieldTs...>>
-    : std::bool_constant<(IsNamedIdField<std::remove_cvref_t<decltype(std::declval<const T&>().*(std::declval<FieldTs>().Ptr))>> || ...)>
-{
-};
-
-template <typename T>
-inline constexpr bool ComponentHasNamedIdField = []
-{
-    if constexpr (HasTypeSchema<T>)
-        return ComponentNamedIdMembers<T, decltype(TypeSchema<T>::Fields())>::value;
-    else
-        return false;
-}();
-
 // The leaves of a component that travel as wire keys, at their offsets in its own image.
 struct ReplicatedNamedLeaf
 {
@@ -246,7 +225,7 @@ public:
         static_assert(HasTypeSchema<T>,
                       "A replicated component needs a TypeSchema: the schema is "
                       "what says which of its bytes travel.");
-        static_assert((!ComponentHasOnAdd<T> && !ComponentHasOnRemove<T>) || ComponentHasNamedIdField<T>,
+        static_assert(!ComponentHasOnAdd<T> && !ComponentHasOnRemove<T>,
                       "A component replicated as its bytes must not declare ComponentTraits "
                       "lifecycle hooks: they would be handed another machine's handles and "
                       "entities. Give it a ReplicationCodec, which translates what arrives "
