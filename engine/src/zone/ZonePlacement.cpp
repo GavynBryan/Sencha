@@ -11,8 +11,8 @@ std::optional<StoragePartitionId> SpawnPartition(const World& world, EntityId sp
     const ZonePlacement* zones = world.TryGetResource<ZonePlacement>();
     if (zones == nullptr)
         return std::nullopt;
-    if (spawned && zones->PartitionFollowing)
-        if (const std::optional<StoragePartitionId> followed = zones->PartitionFollowing(spawner))
+    if (spawned && zones->PartitionOfFocusFollowing)
+        if (const std::optional<StoragePartitionId> followed = zones->PartitionOfFocusFollowing(spawner))
             return followed;
     return zones->PartitionAt ? zones->PartitionAt(at) : std::nullopt;
 }

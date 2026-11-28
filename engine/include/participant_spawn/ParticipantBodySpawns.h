@@ -48,7 +48,6 @@ public:
 
     // For a participant with no living body and no attempt in flight.
     void StartSpawn(EntityId participant);
-    // Settles landed spawns.
     void Update();
 
     // A published group still awaiting assignment is destroyed at the next pump.

@@ -4,14 +4,15 @@
 #include <cassert>
 #include <format>
 
-std::vector<VerbRefusalReason> VerbRefusalsNamed(std::vector<VerbRefusalReason> reasons, std::string_view names)
+std::vector<VerbRefusalReason> VerbRefusalsNamed(std::vector<VerbRefusalReason> reasons,
+                                                 std::string_view commaSeparatedNames)
 {
     std::vector<std::string_view> wanted;
-    for (std::size_t start = 0; start <= names.size();)
+    for (std::size_t start = 0; start <= commaSeparatedNames.size();)
     {
-        const std::size_t comma = std::min(names.find(',', start), names.size());
+        const std::size_t comma = std::min(commaSeparatedNames.find(',', start), commaSeparatedNames.size());
         if (comma > start)
-            wanted.push_back(names.substr(start, comma - start));
+            wanted.push_back(commaSeparatedNames.substr(start, comma - start));
         start = comma + 1;
     }
     for ([[maybe_unused]] const std::string_view name : wanted)

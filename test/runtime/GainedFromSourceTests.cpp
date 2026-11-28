@@ -193,7 +193,7 @@ namespace
                 const RuntimeZoneRecord* record = Runtime.FindZone(kRoom);
                 return record != nullptr ? std::optional(record->Partition) : std::nullopt;
             },
-                                             .PartitionFollowing = {} });
+                                             .PartitionOfFocusFollowing = {} });
             System = std::make_unique<ProjectileSystem>(
                 world, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &Prefabs, .Logging = &Logging });
         }
@@ -618,7 +618,7 @@ TEST(KeptProjectile, AKeptProjectileFromABodyInThePersistentPartitionFliesInTheZ
     world.Import();
     const StoragePartitionId hall = world.Runtime.AttachZone(ZoneId{ 0x4A11 }).Partition;
     const EntityId body = world.Entities().CreateEntity();
-    world.Entities().GetResource<ZonePlacement>().PartitionFollowing = [&](EntityId subject) {
+    world.Entities().GetResource<ZonePlacement>().PartitionOfFocusFollowing = [&](EntityId subject) {
         return subject == body ? std::optional<StoragePartitionId>(hall) : std::nullopt;
     };
 

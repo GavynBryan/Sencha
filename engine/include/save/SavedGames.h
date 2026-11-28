@@ -111,7 +111,6 @@ public:
     SavedGames(const SavedGames&) = delete;
     SavedGames& operator=(const SavedGames&) = delete;
 
-    // Without it a zone keeps destroyed sets and its authored holders' records: docs/gameplay/saves.md, "Level entities".
     void KeepLevelState();
 
     void SetSummary(SavedGameSummaryDefinition definition);
@@ -121,7 +120,7 @@ public:
     [[nodiscard]] bool RegisterSection(SavedGameSectionDefinition section);
     void UnregisterSection(std::string_view name);
 
-    // `arrival` is where the saved body comes back: the arrival point FindArrivalPointOf finds for it.
+    // `arrival` resolves through FindArrivalPointOf.
     [[nodiscard]] SaveAdmission RequestWrite(std::string slot = std::string(kDefaultSaveSlot), EntityId arrival = {});
     [[nodiscard]] SaveAdmission RequestRestore(std::string slot = std::string(kDefaultSaveSlot));
 
@@ -146,7 +145,6 @@ public:
     [[nodiscard]] bool Holds(std::string_view slot) const;
     // This session wrote or restored the slot; a file from an earlier run alone is not remembered.
     [[nodiscard]] bool Remembers(std::string_view slot) const { return Touched.contains(slot); }
-    // The arrival point the write being captured arrives at; none outside one.
     [[nodiscard]] PersistentEntityId WritingArrival() const { return CapturingArrival; }
 
     void Commit();

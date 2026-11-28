@@ -87,7 +87,7 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
     });
     engine.World().Entities().SetResource(ZonePlacement{
         .PartitionAt = [this, partitionOf](const Vec3d& point) { return partitionOf(ZoneAt(point)); },
-        .PartitionFollowing =
+        .PartitionOfFocusFollowing =
             [this, partitionOf](EntityId subject) -> std::optional<StoragePartitionId> {
             const std::optional<FocusSourceId> source =
                 FocusSourceFollowing(std::as_const(Host.World().Entities()), subject);

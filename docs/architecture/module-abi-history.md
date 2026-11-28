@@ -2257,8 +2257,8 @@ Run-time spawns join a zone by one rule, `SpawnPartition` (new,
 `zone/ZonePlacement.h`), which `inventory.drop` and a kept projectile both
 use: the spawner's zone partition, else the zone of the streaming focus that
 follows it, else the zone whose bounds hold the point. `ZonePlacement` gains
-`PartitionFollowing` (by entity), so its layout moves; `LoadedLevel` answers it
-with `FocusSourceFollowing` and gains `FocusZoneOf`.
+`PartitionOfFocusFollowing` (by entity), so its layout moves; `LoadedLevel`
+answers it with `FocusSourceFollowing` and gains `FocusZoneOf`.
 `InventoryRefusal` gains `NoZone` (`no_zone`) as its last value: a drop no zone
 answers for is refused rather than left in the persistent partition. With no
 `at`, a drop lands where its holder stands.

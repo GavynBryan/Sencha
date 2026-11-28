@@ -112,7 +112,7 @@ public:
     // Where a run-time entity at `point` belongs: docs/gameplay/inventory.md, "Where a drop lands".
     [[nodiscard]] ZoneId ZoneAt(const Vec3d& point) const;
 
-    // The resident zone a focus source stands in; the play zone for the primary source.
+    // PlayZone for the primary source; invalid when not resident.
     [[nodiscard]] ZoneId FocusZoneOf(FocusSourceId source) const;
 
     // The loaded world's manifest; null for a single scene or nothing loaded.

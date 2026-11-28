@@ -2160,7 +2160,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   primary focus source follows this machine's local control subject and a peer's
   source follows that peer's entity (`PeerFocusSource`, `net/NetZoneStreaming.h`).
   `PawnStreaming`, link traversal and run-time spawn placement
-  (`ZonePlacement::PartitionFollowing`, answered by `LoadedLevel`) read it; the
+  (`ZonePlacement::PartitionOfFocusFollowing`, answered by `LoadedLevel`) read it; the
   primary half is fixed, not declared by the game.
 - **Where:** `engine/src/app/SessionParticipantProjection.cpp`.
 - **Trigger:** a game whose primary focus follows something other than its

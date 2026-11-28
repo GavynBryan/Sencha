@@ -10,10 +10,9 @@
 // Where a body stands and what it keeps over its prefab when it comes back.
 struct RestoredBody
 {
-    // Where the body stood; none when the save names an arrival, or a place this build cannot read.
+    // None when the body stands at Arrival instead, or its saved place did not read.
     std::optional<Transform3f> Root;
     SceneSpawnOverlay Overlay;
-    // The arrival point the body stands at instead.
     PersistentEntityId Arrival;
 };
 

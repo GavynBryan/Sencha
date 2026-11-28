@@ -20,8 +20,7 @@
 // An AuthoredPrediction enumerator: SENCHA_PREDICTION(Simulation).
 #define SENCHA_PREDICTION(prediction) SENCHA_ANNOTATE("sencha.prediction=" #prediction)
 #define SENCHA_COMPLETES             SENCHA_ANNOTATE("sencha.completes")
-// The reasons of its return type a verb answers, comma-separated: SENCHA_REFUSES("busy,in_session").
-#define SENCHA_REFUSES(names)        SENCHA_ANNOTATE("sencha.refuses=" names)
+#define SENCHA_REFUSES(commaSeparatedNames) SENCHA_ANNOTATE("sencha.refuses=" commaSeparatedNames)
 #define SENCHA_RESULT_1(key)         SENCHA_ANNOTATE("sencha.result=" key)
 #define SENCHA_RESULT_2(key, type)                                             \
     SENCHA_ANNOTATE("sencha.result=" key)                                      \

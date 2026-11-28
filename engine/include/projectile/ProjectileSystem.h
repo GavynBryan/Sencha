@@ -219,7 +219,6 @@ private:
     };
 
     std::optional<std::uint32_t> Resolve(AssetId prefab, EntityId root);
-    // A kept projectile flies in its instigator's zone, so that zone's capture keeps it.
     void KeepInZoneOf(EntityId root, EntityId instigator, const Vec3d& origin);
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);

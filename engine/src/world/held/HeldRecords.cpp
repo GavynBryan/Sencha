@@ -53,7 +53,6 @@ namespace
             current->Anchor = *anchor;
     }
 
-    // Only its zone's patch carries a change to an authored record, so it keeps its id only where that patch is kept.
     [[nodiscard]] bool KeepsAuthoredId(const World& world, EntityId record, EntityId holder)
     {
         return KeepsLevelState(world) && holder.IsValid() && HasAuthoredPersistentId(world, holder)

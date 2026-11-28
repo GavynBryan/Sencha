@@ -68,7 +68,7 @@ struct ResidentEntityState
     ZoneCaptureImage* Image = nullptr;
 };
 
-// World resource LoadedLevel installs, with which a zone writes what its holders hold while it is away.
+// World resource LoadedLevel installs.
 struct ZoneStateSerialization
 {
     const ComponentSerializerRegistry* Serializers = nullptr;
@@ -91,7 +91,7 @@ enum class ZoneCapture : std::uint8_t
 class ZoneStateStore
 {
 public:
-    // SavedGames::KeepLevelState; without it a zone keeps only destroyed sets and its authored holders' records.
+    // Set through SavedGames::KeepLevelState.
     void KeepLevelState(bool keeps = true) { KeepsLevelState_ = keeps; }
     [[nodiscard]] bool KeepsLevelState() const { return KeepsLevelState_; }
 
