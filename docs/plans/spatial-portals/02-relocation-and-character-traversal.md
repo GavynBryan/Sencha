@@ -52,8 +52,10 @@ carried across. Link traversal needs the same operation with a different mapping
 
 Stage 2 extracted it, with no dependency on links. The owner then removed landmark
 carry (2026-11-28): a level change moves bodies only, and moving through the world is
-zone streaming. The operation and its rules stay. Until Stage 3 it has no caller and is
-covered by its own tests.
+zone streaming. The operation and its rules stay. It has no caller and is covered by its
+own tests. Zone membership Stage 3 gives it its first caller, placing a refused
+character back on its side, and removes its partition move (section 2.2); link
+traversal (Stage 3 here) is next (`zone-membership-execution.md` §5).
 
 ### 2.2 Shape
 
@@ -68,9 +70,13 @@ struct RigidRelocation
 RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
-The caller supplies the destination partition. A link gets it from the link's
-destination zone. The
-operation never infers a zone from a position (D1).
+The operation never infers a zone from a position (D1). As merged,
+`RigidRelocation::Partition` moves the whole group into the given partition and
+dispatches its followers. That is a second way to change zone, and zone membership
+Stage 3 removes it with the group move (`zone-membership-execution.md` §5). A caller
+that also changes the entity's zone then calls the membership transfer,
+`RuntimeWorld::MoveEntitiesToZones`, after relocating; a link takes the destination
+zone from the link (§3.3 there).
 
 ### 2.3 What it transforms
 
@@ -96,15 +102,18 @@ Entries Stage 2 registers, from the state the character stack holds today:
 | navigation order | reissue with its point carried through |
 | `WorldTransformHistory` | section 2.5 |
 
-Attachments and held records follow through `DispatchPartitionMoves`, which already
-exists. They carry no history of their own.
+Attachments and held records follow a zone change through `DispatchPartitionMoves`
+when the membership transfer moves the root (`zone-membership-execution.md` §3.3). They
+carry no history of their own.
 
 Verify at stage start: that the list is complete. Search for every component with a
 `Vec3` or `Quat` member whose meaning is a world position or direction. An entity
 holding one with no entry is refused by name, not relocated silently wrong.
 
 A caller's own refusals (which entities it is willing to move at all) stay with the
-caller. They are policy, not part of the operation.
+caller. They are policy, not part of the operation. Who may change zone is the
+membership rule, and the membership transfer refuses parented entities and held records
+itself (`zone-membership-execution.md` §3.3, §3.4).
 
 ### 2.4 `RelocationSerial`
 
@@ -128,7 +137,7 @@ exists today and nothing publishes it.
 This resolves `docs/deferred.md`, "Presentation consumers observing a teleport". That
 entry asks for a transform-history contract change, not a workaround in one consumer;
 the serial and the next section are that change. The particle plan's second phase waits
-on the same entry. Whichever effort reaches it first lands Stage 2.
+on the same entry. Stage 2 resolved it when it merged.
 
 ### 2.5 Presenting a relocation
 
@@ -156,6 +165,15 @@ This is the only place where "which side is it drawn on this frame" is decided.
 
 - `RelocationTests`: every registered entry, an unregistered world-space component
   refuses, serial advances once, partition move carries attachments and held records.
+  When zone membership Stage 3 removes the partition move, that case moves to the
+  transfer's tests and these assert the storage partition is unchanged.
+- The regression gate for zone change is the zone membership scenarios in
+  `test/templates/SavedGamesTests.cpp`, `DISABLED_` until their stage passes: A, a
+  crate pushed through a dock (`DISABLED_ACratePushedThroughADock...`); B, an NPC
+  following the player through a dock (`DISABLED_AnNpcFollowingThePlayer...`); F, a
+  crate pushed back and forth through a dock (`DISABLED_ACratePushedBackAndForth...`).
+  Their in-session halves gate zone membership Stage 3; zone membership Stage 5
+  enables them (`zone-membership-execution.md` §6).
 - A classification test fails until every engine component either has a rule or is
   listed as holding no world-space state.
 - `TransformHistoryRelocationTests`: presented pose at alpha below, at and above the
@@ -219,9 +237,10 @@ An aperture is traversable for a character when:
 
 Otherwise the aperture is solid for that character: the crossing is refused, counted by
 reason, and the character is held at the plane the way the existing dock clamp holds a
-pawn at a dock whose zone is not ready (`templates/fps/src/PawnStreaming.cpp`). Lift
-that clamp into the engine in this stage if both callers can share it; otherwise say why
-not in the handoff.
+pawn at a dock whose zone is not ready (`templates/fps/src/PawnStreaming.cpp`). Zone
+membership Stage 3 lifts that clamp into the engine as the placement operation beside
+`RelocateEntity` (`zone-membership-execution.md` §3.4); a refused link crossing uses it
+rather than a fourth copy.
 
 ### 3.5 Straddling
 
@@ -231,9 +250,9 @@ not in the handoff.
 - The crossing commits when the swept centre passes from front to back through the
   rectangle reduced by the capsule radius, so the centre cannot pass where the capsule
   would clip the rim. Authored geometry handles sliding along the rim.
-- On commit, `RelocateEntity` runs with the mapping, the destination zone's partition
-  when the character is zone-owned, and the crossing fraction. The remainder of the
-  tick's displacement is carried through and applied.
+- On commit, `RelocateEntity` runs with the mapping and the crossing fraction; a
+  zone-owned character crossing into another zone then changes zone (section 3.8). The
+  remainder of the tick's displacement is carried through and applied.
 - The capsule is placed a named separation in front of the exit plane.
 - The phase stays `Committed` until the capsule clears the exit plane by a hysteresis
   distance. Reverse traversal is possible only after that.
@@ -283,17 +302,18 @@ Until the lease is honoured the aperture is not traversable for that entity.
 ### 3.8 Zone ownership
 
 - A pawn in the persistent partition: relocate, no partition move.
-- A runtime-spawned zone-owned character: relocate with the destination partition,
-  then keep it with the destination zone through `KeepWithZone`, as projectiles and
-  inventory drops do.
-- An authored zone-owned character: not traversable in v0.1. Removing landmark carry
-  removed `KeepArrivedWithZone` and the `departed` zone list, so nothing records an
-  authored entity leaving its zone; it would reappear in its old zone on reload.
-  `docs/plans/runtime-stable-identity.md` names "the first design need that moves an
-  authored entity between zones at runtime" as the trigger for a residency record.
-  Stage 7 builds it, together with the zone-membership work in
-  `docs/plans/zone-membership-and-hardening.md`, rather than reviving the removed list.
-  Until then the aperture is solid for such an entity, refused with its own reason.
+- A zone-owned character crossing into another zone: relocate, then change zone
+  through the membership transfer with the destination zone from the link
+  (`zone-membership-execution.md` §2, "One mechanism or two"; §3.3). It may cross only if it
+  carries `CrossesZones` (§3.4 there); otherwise the aperture is solid for it
+  (section 3.4 here).
+
+The move survives unload, reload and save through the spec's saved record for moved
+entities (§3.6 there), the same record a dock crossing writes. That record is the
+residency record `docs/plans/runtime-stable-identity.md` §4 defers; it is not the
+`departed` list removed with landmark carry. This step waits on zone membership Stage 3
+(transfer and crossing rule) and Stage 5 (saves for moved entities); until they land,
+v0.1 limits traversal into another zone to persistent pawns.
 
 ### 3.9 Forced teardown
 
@@ -334,4 +354,5 @@ Headless, at the layer that owns each rule:
 - the same input at two render rates gives the same ticks;
 - a time-dilated character crosses on the same tick as an undilated one given the same
   scaled input;
-- zone-owned character keeps its `EntityId` and mover, and belongs to the far zone.
+- zone-owned character with `CrossesZones` keeps its `EntityId` and mover, and belongs
+  to the far zone; one without it is refused.

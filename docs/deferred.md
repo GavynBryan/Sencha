@@ -2496,8 +2496,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   origin records it destroyed, the zone it entered has no baseline for it and
   refuses an authored id as a gained member.
 - **Where:** `RuntimeWorld`, `ZoneStateStore`, `ZonePackageImporter`; the
-  proposal is `~/.claude/plans/save-correction/zone-membership-spec.md` (not
-  approved).
+  proposal is `docs/plans/zone-membership-execution.md` (not approved).
 - **Tests waiting on it:** in `test/templates/SavedGamesTests.cpp`,
   - `DISABLED_ACratePushedThroughADock...` (A) and
     `DISABLED_ACratePushedBackAndForthThroughADock...` (F) need membership to

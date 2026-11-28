@@ -1,6 +1,9 @@
 # Zone Membership and Runtime Hardening
 
-Status: proposed, 2026-07-25. Not started.
+Status: proposed, 2026-07-25. Checked against the tree at `5ecbd609` (2026-11-28):
+Track A items A1 and A3 and Track B have landed, and Track D's durable identity shipped
+with saves (`docs/plans/runtime-stable-identity.md`). Track C is not built; its
+execution specification is now `zone-membership-execution.md` (section 5).
 
 Scope: give streamed entities a zone-membership mechanism so games do not hand-roll
 migration, and close the runtime defects and leftovers found in the ECS/zone
@@ -8,12 +11,12 @@ architectural pass of the same date.
 
 This plan depends on the zone ontology defined in
 `docs/plans/world-partition/11-zone-runtime-model.md` and `12-spatial-compilation.md`.
-Those two files exist only on `agent/world-graphs-and-docks`, not on this branch —
-they arrive with Track B. Until then, read them with
-`git show agent/world-graphs-and-docks:docs/plans/world-partition/11-zone-runtime-model.md`.
+Both arrived with Track B and are in this tree.
 
-Nothing in Track C may be built before Track B lands: building membership on AABB
-containment would violate ontology invariant 3 and would be rewritten.
+Track C builds on Track B, which has landed: `DockCrossing`, graph demand and
+`ResolveZoneAt` in `ZoneDemand`, and focus crossing through `AdvanceZoneFocus` in
+`WorldPartitionRuntime`. Building membership on AABB containment would still violate
+ontology invariant 3.
 
 ## 1. Invariants this plan must not break
 
@@ -200,6 +203,9 @@ belongs, so the apparent gap is not rediscovered.
 
 ## 4. Track B — integrate the dock ontology with the unified runtime world
 
+Landed. The ontology files B1 names, `AdvanceZoneFocus` and `LateTraversalCount` in
+`WorldPartitionRuntime`, and plans 11 and 12 are in the tree.
+
 Goal: `feature/unified-runtime-container` carries the zone ontology of plans 11
 and 12, expressed over one `World` with storage partitions.
 
@@ -243,6 +249,25 @@ failure mode.
 ## 5. Track C — entity zone membership
 
 The mechanism games should not have to write. Depends on B.
+
+Execution specification: `zone-membership-execution.md` (proposed
+2026-11-28, awaiting owner approval). Where it and this section
+differ, the spec holds:
+
+- No stored current zone. Membership is the storage partition, answered by
+  `RuntimeWorld::ZoneOf`; there is no `ZoneTraversalState.Current` and no component
+  holding a zone (spec §3.3). Crossings are detected from a per-tick table, not
+  per-entity state (§3.4).
+- No `Persistent` rule. Partition 0 has no collision, so nothing migrates there on
+  detach (§4).
+- Not everything traverses. Dynamic bodies and in-flight projectiles cross; characters
+  stay in their zone unless they carry the authored `CrossesZones` tag (§3.4).
+- Zones one hop from a focus also get Logic, through the streaming setting
+  `NeighborLogicHops` (§3.2).
+
+It also covers what this section leaves to others: saves for moved entities (§3.6),
+link crossings through the same transfer (§2), navigation through docks (§3.5) and
+client sync (§3.7).
 
 ### The shape
 
@@ -432,15 +457,16 @@ Additionally, by change kind:
 
 ## 8. Open decisions
 
-1. **Is `agent/world-graphs-and-docks` final?** Track B should not start against a
-   moving target, and Track C cannot start before B.
+1. **Is `agent/world-graphs-and-docks` final?** Resolved: Track B landed.
 2. **Default membership rule.** Recommended: absent `ZoneMembership` means
    `Traverse`, so authors write nothing for the common case and one component for
    the exception. The alternative — membership only for annotated entities — is
    more predictable for existing content but reintroduces "remember to annotate
-   every enemy."
+   every enemy." Superseded by `zone-membership-execution.md` §3.4: characters opt in
+   with `CrossesZones`.
 3. **Whether to add `CommandBuffer::MoveToPartition`**, so game code can request a
    migration from inside a query the way it requests any other structural change.
    Recommended: yes; its absence is what made per-entity migration awkward to
-   write by hand.
+   write by hand. `zone-membership-execution.md` §3.3 defers the `CommandBuffer` form
+   until a game consumer needs it from inside a query.
 4. **Track D scope**, per section 6.

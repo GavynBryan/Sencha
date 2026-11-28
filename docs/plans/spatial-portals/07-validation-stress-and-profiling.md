@@ -109,7 +109,8 @@ straight after clear, oscillation.
 ### 4.3 Character
 
 1. Persistent pawn crosses with no partition move.
-2. Zone-owned character crosses, keeps its id and mover, belongs to the far zone.
+2. Zone-owned character with `CrossesZones` crosses, keeps its id and mover, belongs to
+   the far zone; one without it is refused.
 3. Stop with the centre short of the plane.
 4. Stop with the centre exactly on the plane.
 5. Back out after several ticks.
@@ -289,7 +290,8 @@ Before v0.1, v0.2 or v1.0 is called complete:
 
 - [ ] `CLAUDE.md` reread against the final diff.
 - [ ] One mapping, read from `ResolvedLinks`, by every consumer.
-- [ ] One relocation operation; every discontinuous move calls it.
+- [ ] One relocation operation; every discontinuous move calls it, and a link crossing
+      changes zone only through the zone membership transfer.
 - [ ] No space id, dimension or second world.
 - [ ] No runtime id or partition id persisted.
 - [ ] No engine identifier named for a genre or a game.
