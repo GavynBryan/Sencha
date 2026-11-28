@@ -204,7 +204,8 @@ namespace
             Door = *tags.RegisterTag("filter.door");
             Opened = *tags.RegisterTag("filter.opened");
             Health = world.GetResource<AttributeRegistry>().RegisterAttribute("Health");
-            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = true });
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.GetResource<ZoneStateStore>().KeepLevelState();
             Scope = Store().Scope(kLevel, kHall);
         }
 

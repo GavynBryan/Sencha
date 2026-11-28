@@ -203,8 +203,8 @@ namespace
             Entities().SetResource(ZoneStateSerialization{
                 .Serializers = &Serializers, .Context = &Context, .SourcePackage = [this](AssetId source) {
                     return SpawnSourcePackage(Assets, Scenes, Serializers, source);
-                },
-                .KeepsLevelState = true });
+                } });
+            Entities().GetResource<ZoneStateStore>().KeepLevelState();
         }
 
         World& Entities() { return Runtime.Entities(); }
@@ -614,7 +614,7 @@ TEST(KeptProjectile, AProjectileWhosePrefabDoesNotSayKeptIsNeverMarkedAndGetsNoI
 TEST(KeptProjectile, AKeptProjectileInAGameThatKeepsNoLevelStateIsNeverMarked)
 {
     SourceWorld world;
-    world.Entities().SetResource(ZoneStateSerialization{ .Serializers = &world.Serializers, .Context = &world.Context });
+    world.Entities().GetResource<ZoneStateStore>().KeepLevelState(false);
     world.Import();
     const EntityId shot = world.Launch(kGrenade);
     EXPECT_FALSE(world.Entities().HasComponent<KeptWithZone>(shot));

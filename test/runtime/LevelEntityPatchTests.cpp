@@ -111,7 +111,8 @@ namespace
             Unsealed = *world.GetResource<GameplayTagRegistry>().RegisterTag("door.unsealed");
             Health = world.GetResource<AttributeRegistry>().RegisterAttribute("Health");
             Armor = world.GetResource<AttributeRegistry>().RegisterAttribute("Armor");
-            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = true });
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.GetResource<ZoneStateStore>().KeepLevelState();
         }
 
         World& Entities() { return Runtime.Entities(); }
@@ -368,6 +369,7 @@ TEST_F(LevelEntityPatch, AClientImportsAsAuthoredAndItsDetachRecordsNoPatch)
 TEST_F(LevelEntityPatch, AGameThatKeepsNoLevelStateRemembersOnlyWhatWasDestroyed)
 {
     Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+    Entities().GetResource<ZoneStateStore>().KeepLevelState(false);
     Import(Vault());
     (void)GrantBaselineTag(Entities(), Resolve(kDoor), Unsealed);
     Entities().DestroyEntity(Resolve(kCrate));

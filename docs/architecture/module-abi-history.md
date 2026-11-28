@@ -2258,10 +2258,13 @@ component.
 and `LoadedLevel` gains `FocusZoneOf`: `inventory.drop` puts its pickup in its holder's zone and,
 with no `at`, where its holder stands.
 
-A zone keeps what its authored holders hold one way. `ZoneStateSerialization`
-gains `KeepsLevelState`, so its layout moves: `LoadedLevel` installs it with
-the serializers whether or not the game keeps level state, and
-`SavedGames::KeepLevelState` sets the flag. `HeldRecordIndex` loses `Await`,
+A zone keeps what its authored holders hold one way. `LoadedLevel` installs
+`ZoneStateSerialization` with the serializers whether or not the game keeps
+level state; its layout is unchanged. Whether level state is kept is policy of
+the store it decides: `ZoneStateStore` gains `KeepLevelState` and
+`KeepsLevelState` and a member, so its layout moves, and
+`SavedGames::KeepLevelState` sets it on the store `RuntimeWorld` always
+installs. `HeldRecordIndex` loses `Await`,
 `SetAside`, `Resume`, both `SetAsideRecords` and `AwaitingScopeOf`, so its
 layout moves; `SetAsideHeldRecords`, `ResumeHeldRecords` and
 `DestroySetAsideHeldRecords` go. The save format stays 2: a zone's `held` list

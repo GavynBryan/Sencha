@@ -220,8 +220,7 @@ SavedGames::~SavedGames()
 
 void SavedGames::KeepLevelState()
 {
-    if (ZoneStateSerialization* serialization = Host.World().Entities().TryGetResource<ZoneStateSerialization>())
-        serialization->KeepsLevelState = true;
+    Host.World().Entities().GetResource<ZoneStateStore>().KeepLevelState();
 }
 
 bool SavedGames::RegisterSection(SavedGameSectionDefinition section)

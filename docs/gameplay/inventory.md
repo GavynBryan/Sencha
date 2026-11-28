@@ -298,10 +298,12 @@ runs; an ability's `query` op stores the same answer in a local.
 
 ## Authored entries and zones
 
-An entry authored in a zone keeps its authored id while an authored holder of
-its zone holds it: a count spent down or a move to another chest of the zone is
-a change its zone's patch keeps. Taken by anything else, the player above all,
-it gets a runtime id (`docs/gameplay/held-records.md`, "Authored records"), so
+In a game that keeps level state, an entry authored in a zone keeps its
+authored id while an authored holder of its zone holds it: a count spent down or
+a move to another chest of the zone is a change its zone's patch keeps. In a
+game that does not, any change to its count and any move give it a runtime id,
+since nothing else would keep the change. Taken by anything else, the player
+above all, it gets a runtime id in either kind of game (`docs/gameplay/held-records.md`, "Authored records"), so
 the zone records the authored one gone and never makes it again beside the one
 the player carries.
 

@@ -75,8 +75,6 @@ struct ZoneStateSerialization
     SceneSerializationContext* Context = nullptr;
     // What a spawn of the scene builds, for a gained member saved from its source; nothing when it does not resolve.
     std::function<std::optional<EntityBuildPackage>(AssetId)> SourcePackage = {};
-    // SavedGames::KeepLevelState sets it; without it a zone keeps destroyed sets and its authored holders' records.
-    bool KeepsLevelState = false;
 };
 
 enum class ZoneCapture : std::uint8_t
@@ -93,6 +91,10 @@ enum class ZoneCapture : std::uint8_t
 class ZoneStateStore
 {
 public:
+    // SavedGames::KeepLevelState; without it a zone keeps only destroyed sets and its authored holders' records.
+    void KeepLevelState(bool keeps = true) { KeepsLevelState_ = keeps; }
+    [[nodiscard]] bool KeepsLevelState() const { return KeepsLevelState_; }
+
     [[nodiscard]] ZoneStateScope Scope(const LevelReference& level, ZoneId zone);
     [[nodiscard]] ZoneStateLevelId Level(const LevelReference& level);
 
@@ -209,4 +211,5 @@ private:
 
     std::vector<LevelReference> Levels_;
     mutable std::unordered_map<ScopeKey, ZoneRecord, ScopeKeyHash> Zones_;
+    bool KeepsLevelState_ = false;
 };

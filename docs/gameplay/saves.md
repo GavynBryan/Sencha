@@ -420,7 +420,8 @@ effects").
 
 A level entity is kept the way a body is, as an entity patch against what the
 level authored, when the game asks (`SavedGames::KeepLevelState()`, which the
-fps template and Loss Function call): its baseline is the cooked records of its
+fps template and Loss Function call, and which sets the policy on the world's
+`ZoneStateStore`): its baseline is the cooked records of its
 `Saved` components, recorded at import, and the patch is taken whenever its zone
 is captured, at detach and for a save, on the authority only
 (`docs/plans/runtime-stable-identity.md`, "Zone state memory"). An entity with

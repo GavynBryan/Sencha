@@ -52,16 +52,17 @@ namespace
             current->Anchor = *anchor;
     }
 
-    // A record is what its zone authored while an authored entity of its own partition holds it.
-    [[nodiscard]] bool LeavesItsZone(const World& world, EntityId record, EntityId holder)
+    // Only its zone's patch carries a change to an authored record, so it keeps its id only where that patch is kept.
+    [[nodiscard]] bool KeepsAuthoredId(const World& world, EntityId record, EntityId holder)
     {
-        return !holder.IsValid() || !HasAuthoredPersistentId(world, holder)
-            || world.GetEntityPartition(holder) != world.GetEntityPartition(record);
+        return KeepsLevelState(world) && holder.IsValid() && HasAuthoredPersistentId(world, holder)
+            && world.GetEntityPartition(holder) == world.GetEntityPartition(record);
     }
 
     enum class Leaving : std::uint8_t
     {
         Group,
+        Identity,
         GroupAndIdentity,
     };
 
@@ -69,10 +70,10 @@ namespace
     {
         if (depth >= kHeldDeepestNesting)
             return;
-        if (world.IsRegistered<SceneInstance>() && world.HasComponent<SceneInstance>(record))
+        if (leaving != Leaving::Identity && world.IsRegistered<SceneInstance>() && world.HasComponent<SceneInstance>(record))
             world.RemoveComponent<SceneInstance>(record);
         PersistentEntityId identity;
-        if (leaving == Leaving::GroupAndIdentity && HasAuthoredPersistentId(world, record))
+        if (leaving != Leaving::Group && HasAuthoredPersistentId(world, record))
         {
             identity = MintRuntimePersistentId(world);
             if (identity.IsValid())
@@ -152,7 +153,7 @@ void HoldRecord(World& world, EntityId record, EntityId holder, std::optional<st
     HeldRecordIndex& index = InstallHeldRecords(world);
     if (index.Lists(record) && (index.HolderOf(record) != holder || index.AwaitedHolderOf(record).IsValid()))
         LeaveAuthoredSelf(world, index, record,
-                          LeavesItsZone(world, record, holder) ? Leaving::GroupAndIdentity : Leaving::Group, 0);
+                          KeepsAuthoredId(world, record, holder) ? Leaving::Group : Leaving::GroupAndIdentity, 0);
     const Held held{ .Holder = MakePersistableRef(world, holder),
                      .Position = position.has_value() ? *position : PositionAfterLast(world, index, holder) };
     if (world.HasComponent<Held>(record))
@@ -206,8 +207,12 @@ void NameHeldHolder(World& world, EntityId record)
 void NoteHeldRecordChanged(World& world, EntityId record)
 {
     HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
-    if (index != nullptr)
-        index->NoteChanged(record);
+    if (index == nullptr)
+        return;
+    if (IsSimulationAuthority(world) && world.IsAlive(record) && HasAuthoredPersistentId(world, record)
+        && !KeepsAuthoredId(world, record, index->HolderOf(record)))
+        LeaveAuthoredSelf(world, *index, record, Leaving::Identity, 0);
+    index->NoteChanged(record);
 }
 
 void SettleHeldRecords(World& world)

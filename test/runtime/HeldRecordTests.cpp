@@ -10,6 +10,8 @@
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+#include <zone/ZoneStateStore.h>
 
 #include <gtest/gtest.h>
 
@@ -55,6 +57,12 @@ namespace
 
         PersistentEntityId IdOf(EntityId entity) const { return Entities.TryGet<PersistentIdComponent>(entity)->Id; }
 
+        void KeepLevelState()
+        {
+            Entities.AddResource<ZoneStateStore>().KeepLevelState();
+            Entities.SetResource(ZoneStateSerialization{ .Serializers = &Serializers });
+        }
+
         std::vector<EntityId> RecordsOf(EntityId holder) const
         {
             const std::span<const EntityId> records = Index->RecordsOf(holder);
@@ -62,6 +70,7 @@ namespace
         }
 
         WorldComponentSchema Schema;
+        ComponentSerializerRegistry Serializers;
         World Entities;
         HeldRecordIndex* Index = nullptr;
     };
@@ -295,8 +304,24 @@ TEST_F(HeldRecordTest, AnAuthoredRecordThatChangesHolderTakesARuntimeIdAndSoDoes
     EXPECT_EQ(RecordsOf(purse), std::vector{ coin });
 }
 
-TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordKeepsItsAuthoredId)
+TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordGivesItARuntimeId)
 {
+    const EntityId chest = Holder();
+    const EntityId stack = Entities.CreateEntity();
+    Entities.AddComponent<PersistentIdComponent>(stack, PersistentIdComponent{ PersistentEntityId{ 0xA770 } });
+    HoldRecord(Entities, stack, chest);
+    const std::uint32_t before = Index->Revision(chest);
+
+    NoteHeldRecordChanged(Entities, stack);
+
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(Entities.TryGet<PersistentIdComponent>(stack)->Id));
+    EXPECT_NE(Index->Revision(chest), before);
+    EXPECT_EQ(RecordsOf(chest), std::vector{ stack });
+}
+
+TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordInAGameThatKeepsLevelStateKeepsItsAuthoredId)
+{
+    KeepLevelState();
     const StoragePartitionId zone{ 3 };
     const EntityId chest = Authored(zone, 0xC4E5);
     const EntityId stack = Authored(zone, 0xA770);
@@ -312,6 +337,7 @@ TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordKeepsItsAuthoredId)
 
 TEST_F(HeldRecordTest, AnAuthoredRecordMovedToAnotherAuthoredHolderOfItsZoneKeepsItsIdAndSoDoesWhatItHolds)
 {
+    KeepLevelState();
     const StoragePartitionId zone{ 3 };
     const EntityId chest = Authored(zone, 0xC4E5);
     const EntityId shelf = Authored(zone, 0x5E1F);
@@ -332,6 +358,7 @@ TEST_F(HeldRecordTest, AnAuthoredRecordMovedToAnotherAuthoredHolderOfItsZoneKeep
 
 TEST_F(HeldRecordTest, AnAuthoredRecordTakesARuntimeIdWhenWhatTakesItIsNotAnAuthoredHolderOfItsZone)
 {
+    KeepLevelState();
     const StoragePartitionId zone{ 3 };
     struct Case
     {

@@ -203,8 +203,9 @@ namespace
 
 bool KeepsLevelState(const World& world)
 {
+    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
     const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
-    return serialization != nullptr && serialization->Serializers != nullptr && serialization->KeepsLevelState;
+    return store != nullptr && store->KeepsLevelState() && serialization != nullptr && serialization->Serializers != nullptr;
 }
 
 std::vector<EntityId> IdentifiedEntitiesIn(World& world, StoragePartitionId partition)

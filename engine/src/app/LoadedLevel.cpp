@@ -83,7 +83,6 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
             RuntimeAssets& assets = Content.Assets();
             return SpawnSourcePackage(assets.Assets, assets.Scenes, Host.SceneSerializers(), source);
         },
-        .KeepsLevelState = false,
     });
     engine.World().Entities().SetResource(ZonePlacement{
         .PartitionAt = [this, partitionOf](const Vec3d& point) { return partitionOf(ZoneAt(point)); },

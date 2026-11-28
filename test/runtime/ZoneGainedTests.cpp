@@ -92,7 +92,8 @@ namespace
             InstallInventoryVocabulary(world);
             Arrows = world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
                                                               ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
-            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = true });
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.GetResource<ZoneStateStore>().KeepLevelState();
             Hero = world.CreateEntity();
             world.AddComponent<ItemContainer>(Hero, ItemContainer{});
         }
@@ -297,6 +298,7 @@ TEST_F(ZoneGained, APickupDroppedWithoutBeingKeptIsNotKept)
 TEST_F(ZoneGained, AGameThatKeepsNoLevelStateKeepsNothingAZoneGained)
 {
     Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+    Entities().GetResource<ZoneStateStore>().KeepLevelState(false);
     Import();
     const EntityId pickup = Drop(3, kSpot);
     const PersistentEntityId id = IdOf(pickup);

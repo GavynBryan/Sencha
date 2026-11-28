@@ -33,6 +33,8 @@
 #include <inventory/InventoryVocabulary.h>
 #include <inventory/ItemCostProvider.h>
 #include <inventory/ItemDefinitionData.h>
+#include <logic/Counter.h>
+#include <logic/CounterVocabulary.h>
 #include <net/NetReplicationComponents.h>
 #include <save/HeldRecordSaves.h>
 #include <time/ActorTimeSystem.h>
@@ -284,6 +286,10 @@ struct InventoryWorld
         world.AddComponent<NetOwner>(Hero, NetOwner{ .Peer = 1 });
         world.AddComponent<AttributeSet>(Hero);
         world.TryGet<AttributeSet>(Hero)->Add(Ammo, 0.0f);
+
+        ComponentRegistrar registrar(nullptr, &Serializers, nullptr);
+        RegisterEngineComponents(registrar);
+        world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
     }
 
     World& Entities() { return Runtime.Entities(); }
@@ -337,12 +343,16 @@ struct InventoryWorld
     void Import(ZoneId zone, const EntityBuildPackage& package)
     {
         ZoneImportError error;
-        ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kLogic, &error, ScopeOf(zone))) << error.Message;
+        ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, Serializers, Context, kLogic, &error, ScopeOf(zone)))
+            << error.Message;
         FinishResidency();
     }
 
     WorldComponentSchema Schema;
     RuntimeWorld Runtime;
+    ComponentSerializerRegistry Serializers;
+    LoggingProvider Logging;
+    SceneSerializationContext Context{ Logging };
     GameplayTagId Wearable;
     AttributeId Ammo;
     ItemId Arrows;
@@ -1427,6 +1437,71 @@ TEST_F(InventoryTest, AZoneThatForgetsMakesItsEntryAgainBesideTheTakenOne)
     EXPECT_NE(again, taken);
     EXPECT_EQ(Entities().GetResource<PersistentEntityIndex>().CollisionCount(), 0u);
     EXPECT_EQ(Held(Hero), std::vector{ taken });
+}
+
+TEST_F(InventoryTest, SplittingAnAuthoredStackKeepsTheRemainderAcrossItsZonesRoundTrip)
+{
+    Cellar cellar;
+    cellar.Sword = Arrows;
+    cellar.Count = 12;
+    Import(cellar.Zone, cellar.Package());
+    const EntityId stack = Resolve(Cellar::kSword);
+    ASSERT_EQ(Inventory(Entities(), FixedSimTime{}).Transfer(stack, Hero, 5).Refusal, InventoryRefusal::None);
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(stack)));
+
+    Detach(cellar.Zone);
+    Import(cellar.Zone, cellar.Package());
+
+    const std::vector<EntityId> left = Held(Resolve(Cellar::kChest));
+    ASSERT_EQ(left.size(), 1u) << "the authored stack is not made again beside the remainder";
+    EXPECT_EQ(CountOf(left[0]), 7u);
+}
+
+TEST_F(InventoryTest, ADepositMergedIntoAnAuthoredStackIsKeptAcrossItsZonesRoundTrip)
+{
+    Cellar cellar;
+    cellar.Sword = Arrows;
+    cellar.Count = 12;
+    Import(cellar.Zone, cellar.Package());
+    Inventory inventory(Entities(), FixedSimTime{});
+    const EntityId carried = inventory.Give(Hero, Arrows, 5).Entry;
+    ASSERT_EQ(inventory.Transfer(carried, Resolve(Cellar::kChest), 0).Refusal, InventoryRefusal::None);
+    const std::vector<EntityId> merged = Held(Resolve(Cellar::kChest));
+    ASSERT_EQ(merged.size(), 1u);
+    EXPECT_EQ(CountOf(merged[0]), 17u);
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(merged[0])));
+
+    Detach(cellar.Zone);
+    Import(cellar.Zone, cellar.Package());
+
+    const std::vector<EntityId> back = Held(Resolve(Cellar::kChest));
+    ASSERT_EQ(back.size(), 1u) << "the authored stack is not made again in place of the merged one";
+    EXPECT_EQ(CountOf(back[0]), 17u) << "the deposit is not lost";
+}
+
+TEST_F(InventoryTest, AnAuthoredCounterChangedInPlaceKeepsItsValueAcrossItsZonesRoundTrip)
+{
+    const GameplayTagId visits = *Entities().GetResource<GameplayTagRegistry>().RegisterTag("cellar.visits");
+    const Cellar cellar;
+    EntityBuildPackage package = cellar.Package();
+    const PackageEntityId tally = package.CreateEntity();
+    constexpr PersistentEntityId kTally{ 0x7A11 };
+    ASSERT_TRUE(package.AddComponent<PersistentIdComponent>(tally, { kTally }));
+    ASSERT_TRUE(package.SetPersistentId(tally, kTally));
+    ASSERT_TRUE(package.AddComponent<Counter>(tally, Counter{ .Name = visits, .Value = 3 }));
+    ASSERT_TRUE(package.AddComponent<::Held>(tally, ::Held{ .Holder = { .Entity = {}, .Target = Cellar::kChest } }));
+    Import(cellar.Zone, package);
+    ASSERT_EQ(CounterValue(Entities(), visits, Resolve(Cellar::kChest)), 3);
+
+    ASSERT_TRUE(WriteCounter(Entities(), visits, Resolve(Cellar::kChest), 7).Changed);
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(FindCounter(Entities(), visits, Resolve(Cellar::kChest)))));
+
+    Detach(cellar.Zone);
+    Import(cellar.Zone, package);
+
+    const EntityId chest = Resolve(Cellar::kChest);
+    EXPECT_EQ(Index().RecordsOf(chest).size(), 1u) << "the authored counter is not made again beside the changed one";
+    EXPECT_EQ(CounterValue(Entities(), visits, chest), 7) << "the change is not reset";
 }
 
 TEST_F(InventoryTest, AChestForgottenAtDetachKeepsNothingPutInIt)

@@ -94,8 +94,8 @@ namespace
             Arrows = world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
                                                               ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
             Bag = world.GetResource<ItemRegistry>().Define("asset://items/bag.sdata", ItemDefinition{ .Name = "Bag" });
-            world.SetResource(
-                ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context, .KeepsLevelState = keepsLevelState });
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            Store().KeepLevelState(keepsLevelState);
         }
 
         World& Entities() { return Runtime.Entities(); }

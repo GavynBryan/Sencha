@@ -112,26 +112,37 @@ what those hold on the next round.
 ## Authored records
 
 A record a scene authored carries an authored persistent id, which its zone
-uses to tell what it made from what is gone. It stays the zone's content while
-an authored entity of its own storage partition holds it: spent down in place,
-or moved to another authored holder of its zone (a sword carried from one
-chest to another), it keeps its id, and its zone's patch keeps the change when
-the game keeps level state (`docs/gameplay/saves.md`, "Level entities"); in a
-game that does not, the change is forgotten when the zone unloads, as every
-authored entity's is. Once anything else takes it (a body, a holder in another
-zone, a run-time holder such as a dropped pickup, or the world) the record has
-left its zone and must not keep that id, or the zone would make the authored
-one again beside it (after a rest, or the zone streaming back in):
+uses to tell what it made from what is gone. A record that keeps that id is
+made again from content whenever its zone imports, so it may keep it only while
+something carries what changed about it. Only its zone's patch can, and only in
+a game that keeps level state (`docs/gameplay/saves.md`, "Level entities"):
 
-- `HoldRecord` moving a record to such a holder gives a record carrying an
-  authored id a runtime one from the mint, and so for what it holds, whose
-  `Held` follows the new id;
+- **Level state kept.** While an authored entity of its own storage partition
+  holds it, the record stays the zone's content: spent down in place, or moved
+  to another authored holder of its zone (a sword carried from one chest to
+  another), it keeps its id, and the zone's patch keeps its count and its
+  holder.
+- **Level state not kept.** No patch is recorded, so a change in place
+  (`NoteHeldRecordChanged`: a stack split or merged, a counter set) and any move
+  to another holder give the record a runtime id. Otherwise the zone would make
+  the authored stack again beside the 5 arrows a player took from it, or in
+  place of the 5 a player put into it.
+
+Once anything else takes it (a body, a holder in another zone, a run-time holder
+such as a dropped pickup, or the world) the record has left its zone and must
+not keep that id in either kind of game, or the zone would make the authored one
+again beside it (after a rest, or the zone streaming back in):
+
+- `HoldRecord` moving a record to such a holder, and a change to a record that
+  may not keep its id, give a record carrying an authored id a runtime one from
+  the mint, and so for what it holds, whose `Held` follows the new id;
 - moving to any other holder takes the record and what it holds out of the
   spawn group they were placed with, so a guard despawning does not take a
   purse a thief now holds.
 
 The zone then records the authored id destroyed at its next capture, and the
-record is a runtime record from then on.
+record is a runtime record from then on, parked with its holder's other records
+below.
 
 ## Records of authored holders
 
