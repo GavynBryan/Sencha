@@ -699,8 +699,7 @@ one arrival point placed in the same scene instance as it
 prefab passes its own entity (`{"port": "self"}`), so each placed station names
 its own arrival point however many share a level. An entity that resolves to no
 arrival point with a persistent id, or to two in its placement, is refused
-(`SaveAdmission::NoArrival`; the verb answers `InvalidArguments` naming
-`arrival`). With an arrival, the body's record holds the arrival point's persistent
+(`SaveAdmission::NoArrival`, which the verb answers as `no_arrival`). With an arrival, the body's record holds the arrival point's persistent
 id and no transform, and its patch keeps no motion: the `KinematicState` and
 `CharacterMovement` members are left out, so the body comes back at the
 arrival point at rest in its prefab's mode, never mid-fall or crouched. Without one
@@ -722,7 +721,8 @@ request made while a level change is pending or loading, or before its bodies
 arrive, is accepted and held `Pending` until then, so a save asked for during
 a change is a save of the level it brings in; if the change fails the write
 fails with that reason. A request with nothing loaded and no change
-under way is refused (`NothingLoaded`).
+under way is refused (`NothingLoaded`), and so is one inside a network session
+(`InSession`), as a restore is: peers would not share what it captured.
 
 A write needs the local participant's body. When a local participant exists
 and has no body on a settled level (it died, or its body was released and not

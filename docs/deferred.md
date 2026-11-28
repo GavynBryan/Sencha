@@ -2483,6 +2483,34 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
 
+## Entity zone membership
+
+- **What:** an entity that crosses a dock keeps its origin zone's storage
+  partition: nothing moves it into the zone it entered, so it leaves with its
+  origin zone and is rebuilt there. Two mechanisms are missing. Membership
+  itself (a crossing moves the entity, and what follows it, into the entered
+  zone's partition) and the cross-zone residency record that
+  `docs/plans/runtime-stable-identity.md` section 4 defers ("Cross-zone
+  residency transfer": `MoveEntityToPartition` plus a residency record in the
+  store), without which a moved authored entity is captured by no list: its
+  origin records it destroyed, the zone it entered has no baseline for it and
+  refuses an authored id as a gained member.
+- **Where:** `RuntimeWorld`, `ZoneStateStore`, `ZonePackageImporter`; the
+  proposal is `~/.claude/plans/save-correction/zone-membership-spec.md` (not
+  approved).
+- **Tests waiting on it:** in `test/templates/SavedGamesTests.cpp`,
+  - `DISABLED_ACratePushedThroughADock...` (A) and
+    `DISABLED_ACratePushedBackAndForthThroughADock...` (F) need membership to
+    pass their crossing steps, and their restore halves need the residency
+    record as well;
+  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B) needs membership and
+    also Logic in the zone behind the player, since a neighbour zone gets
+    none, so an NPC there does not move.
+- **Consumer:** the first design need that moves an authored entity between
+  zones at run time: a pushed crate, a following companion, a stalker.
+- **Trigger:** that design need, or approval of the membership spec. Then
+  enable the three tests and delete this entry.
+
 ## A spawner's zone is its storage partition
 
 - **What:** `SpawnPartition` (`engine/src/zone/ZonePlacement.cpp`), the one rule

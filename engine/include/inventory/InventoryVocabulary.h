@@ -39,6 +39,7 @@ public:
     SENCHA_VERB("inventory.take")
     SENCHA_LABEL("Take item")
     SENCHA_CATEGORY("Inventory")
+    SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Takes a pickup into a container; the pickup goes.")
     SENCHA_RESULT("entry", ItemEntry)
     VerbResult<std::optional<EntityId>, InventoryRefusal> Take(
@@ -50,6 +51,7 @@ public:
     SENCHA_VERB("inventory.give")
     SENCHA_LABEL("Give item")
     SENCHA_CATEGORY("Inventory")
+    SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Puts units of an item into a container, all or none of them.")
     SENCHA_RESULT("entry", ItemEntry)
     VerbResult<std::optional<EntityId>, InventoryRefusal> Give(
@@ -63,6 +65,7 @@ public:
     SENCHA_VERB("inventory.transfer")
     SENCHA_LABEL("Move item")
     SENCHA_CATEGORY("Inventory")
+    SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Moves an entry, or part of a stack, into a container.")
     VerbRefusal<InventoryRefusal> Transfer(
         const VerbInvocation& invocation,
@@ -94,6 +97,7 @@ public:
     SENCHA_VERB("inventory.use")
     SENCHA_LABEL("Use item")
     SENCHA_CATEGORY("Inventory")
+    SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Runs the item's use, with the entry as its source, in the next ability pass.")
     VerbRefusal<InventoryRefusal> Use(
         const VerbInvocation& invocation,

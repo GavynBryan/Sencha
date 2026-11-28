@@ -34,8 +34,6 @@ namespace
     {
         if (admission == SaveAdmission::BadSlot)
             return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 0);
-        if (admission == SaveAdmission::NoArrival)
-            return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 1);
         return VerbAnswerOf(admission);
     }
 

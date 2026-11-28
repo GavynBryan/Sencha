@@ -2292,6 +2292,30 @@ arrival name is no longer resolved, and its body, like one whose version 2
 arrival id does not parse, arrives at the game's spawn. The save format stays
 2 and the scene format 3.
 
+The exported `HoldRecord` and `NoteHeldRecordChanged` change what they do to an
+authored held record. In a game that keeps level state, a record changed in
+place, or moved to another authored holder of its own storage partition, keeps
+its authored id, since the zone's patch carries the change; only a move to any
+other holder (a body, a holder in another zone, a run-time holder, the world)
+gives it and what it holds a runtime id. In a game that does not keep level
+state, a change in place and any move give it a runtime id, as before.
+`NoteHeldRecordChanged` no longer checks for the authority itself when nothing
+is re-minted. `KeepingOfHeld` and `HeldRecordKeeping` (new,
+`world/held/HeldRecords.h`) are the one rule both a zone's detach and a save use
+for how long a holder's records are kept: they follow the holder's lifetime, so
+an `at_restore` authored holder's records are no longer written into its zone's
+`held` list.
+
+A zone's import skips an authored package entity whose persistent id a live
+entity already has, and logs it. `SavedGames::RequestWrite` refuses
+`InSession` inside a network session, and `save.write` answers `no_arrival`
+rather than `invalid_arguments`. A verb may declare the subset of its reason
+enum it answers with `SENCHA_REFUSES` (`authored/AuthoredAnnotations.h`;
+`VerbRefusalsNamed`, new in `authored/VerbRegistry.h`): the save verbs name
+theirs, so none lists `bad_slot`, only `save.write` lists `no_arrival` and
+`nothing_loaded`, and only `inventory.drop` lists `no_zone`. Codes are
+unchanged.
+
 `ReplicationLayout::Add<T>` again refuses any component that declares
 lifecycle hooks, named members or not; `ComponentHasNamedIdField` goes.
 `Counter` travels through a `ReplicationCodec` (`logic/CounterWire.h`,

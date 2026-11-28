@@ -626,6 +626,18 @@ struct EnumSchema<TestTakeRefusal>
     };
 };
 
+TEST(VerbRefusals, AVerbDeclaresOnlyTheReasonsItNamesInTheirSchemasOrder)
+{
+    const std::vector<VerbRefusalReason> named = VerbRefusalsNamed(VerbRefusalsOf<TestTakeRefusal>(), "missing,container_full");
+    ASSERT_EQ(named.size(), 2u);
+    EXPECT_EQ(named[0].Name, "container_full");
+    EXPECT_EQ(named[1].Name, "missing");
+
+    const std::vector<VerbRefusalReason> one = VerbRefusalsNamed(VerbRefusalsOf<TestTakeRefusal>(), "missing");
+    ASSERT_EQ(one.size(), 1u);
+    EXPECT_EQ(one[0].Code, static_cast<std::uint16_t>(TestTakeRefusal::Missing)) << "a reason keeps its code";
+}
+
 namespace
 {
 bool DeclareDefinition(VerbRegistry& registry, VerbDefinition definition)

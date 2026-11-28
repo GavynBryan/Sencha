@@ -192,6 +192,7 @@ struct MethodFacts
     std::string ResultKey;
     std::string ResultComponent;
     std::string Prediction;
+    std::string Refuses;
     bool Cosmetic = false;
     bool Completes = false;
     bool TakesInvocation = false;
@@ -712,6 +713,7 @@ private:
                 else if (Split(text, "sencha.prediction=", value))       { facts.Prediction = value; hasPrediction = true; }
                 else if (Split(text, "sencha.result=", value))           facts.ResultKey = value;
                 else if (Split(text, "sencha.result_component=", value)) facts.ResultComponent = value;
+                else if (Split(text, "sencha.refuses=", value))          facts.Refuses = value;
                 else if (text == "sencha.cosmetic")                      facts.Cosmetic = true;
                 else if (text == "sencha.completes")                     facts.Completes = true;
                 else Error(method->getLocation(), "unknown method annotation '" + text.str() + "'");
@@ -928,6 +930,12 @@ private:
         {
             Error(method->getLocation(),
                   what + ": '" + facts.Method + "' names a result with SENCHA_RESULT but returns no VerbResult");
+            return false;
+        }
+        if (!facts.Refuses.empty() && facts.Returns != VerbReturn::Refusal && facts.Returns != VerbReturn::Result)
+        {
+            Error(method->getLocation(),
+                  what + ": '" + facts.Method + "' names its refusals with SENCHA_REFUSES but returns no reason");
             return false;
         }
         return true;
@@ -1604,8 +1612,11 @@ void EmitClassification(std::ostream& out, const MethodFacts& method)
 
 void EmitVerbAnswer(std::ostream& out, const MethodFacts& method)
 {
-    if (method.Returns == VerbReturn::Refusal || method.Returns == VerbReturn::Result)
+    if ((method.Returns == VerbReturn::Refusal || method.Returns == VerbReturn::Result) && method.Refuses.empty())
         out << "        definition.Refusals = AuthoredVerbReturn<" << method.ReturnType << ">::Refusals();\n";
+    else if (method.Returns == VerbReturn::Refusal || method.Returns == VerbReturn::Result)
+        out << "        definition.Refusals = VerbRefusalsNamed(AuthoredVerbReturn<" << method.ReturnType
+            << ">::Refusals(), " << Literal(method.Refuses) << ");\n";
     if (method.Returns != VerbReturn::Result)
         return;
     out << "        {\n"

@@ -247,6 +247,8 @@ SaveAdmission SavedGames::RequestWrite(std::string slot, EntityId arrival)
     const World& world = Host.World().Entities();
     if (!IsSimulationAuthority(world))
         return SaveAdmission::NotAuthority;
+    if (const NetSession* session = Host.TryNet(); session != nullptr && session->Role() != NetSessionRole::Standalone)
+        return SaveAdmission::InSession;
     if (!Host.Level().Loaded().has_value() && !LevelChanging(Host.LevelChanges().Status()))
         return SaveAdmission::NothingLoaded;
     PersistentEntityId point;
