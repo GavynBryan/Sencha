@@ -66,7 +66,7 @@ bool IsMadeGainedForm(std::string_view form)
 bool IsKnownZoneList(std::string_view name)
 {
     return name == kDestroyedZoneList || name == kChangedZoneList || name == kHeldZoneList || name == kGainedZoneList
-        || name == kOccupiedZoneList || name == kDepartedZoneList;
+        || name == kOccupiedZoneList;
 }
 
 EncodedZoneLists EncodeZoneLists(std::span<const ZoneStateList> lists)

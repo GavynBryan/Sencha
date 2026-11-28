@@ -89,7 +89,7 @@ void GainedMemberSpawns::Settle()
         if (requests != nullptr)
             requests->Remove(spawning.Scope, spawning.Id);
         const EntityId root = status == SceneSpawnStatus::Live ? Spawns.Root(spawning.Spawn) : EntityId{};
-        if (!root.IsValid() || !KeepArrivedWithZone(world, root))
+        if (!root.IsValid() || !KeepWithZone(world, root))
         {
             if (status == SceneSpawnStatus::Live)
                 (void)Spawns.RequestDespawn(spawning.Spawn);

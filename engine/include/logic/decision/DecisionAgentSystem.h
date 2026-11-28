@@ -174,5 +174,5 @@ private:
 };
 
 // Lets go of what `agent` held in the world it was in -- its claim, its target, where its option sent it,
-// what it last knew of a contact -- so it chooses again from nothing, as after a level change carried it.
+// what it last knew of a contact -- so it chooses again from nothing, as after a relocation.
 void ForgetDecisionPlace(World& world, EntityId agent);

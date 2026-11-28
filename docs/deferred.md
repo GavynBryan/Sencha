@@ -1928,13 +1928,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   save whose landmark was not loaded when it was written cannot find its zone.
   An index of each zone's landmark names in the cooked world manifest, which
   the world cook would fill as it fills docks and links, would let either
-  focus the right zone first. A carry's landmark is found the same way, and
-  what a level change carries is lost, with an error, when its landmark is not
-  loaded once the level is resident (`docs/gameplay/game-module.md`,
-  "Carrying").
+  focus the right zone first.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`
-  (`ArrivalRoot`), `engine/src/app/LevelCarry.cpp` (`LevelCarry::Arrive`),
-  `engine/src/save/SavedGames.cpp` (the focus of a save with an arrival),
+  (`ArrivalRoot`), `engine/src/save/SavedGames.cpp` (the focus of a save with an arrival),
   `editor/level_editor/src/document/WorldCook.cpp`.
 - **Trigger:** a game of separate worlds joined by `level.change` whose doors
   arrive outside the start zone's neighbourhood, or a save naming an arrival

@@ -82,7 +82,7 @@ void EngineVocabularyBindings::BindSavedGames(SavedGames& saves, VerbDispatcher&
 
 void EngineVocabularyBindings::BindLevelChanges(LevelChange& changes, VerbDispatcher& verbs)
 {
-    LevelChanges = std::make_unique<LevelChangeOperations>(changes, Entities);
+    LevelChanges = std::make_unique<LevelChangeOperations>(changes);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *LevelChanges));
 }
 

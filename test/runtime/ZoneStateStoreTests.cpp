@@ -420,6 +420,38 @@ TEST(ZoneStateMemory, AListThisBuildDoesNotReadSurvivesTheZonesRoundTripByteForB
     EXPECT_EQ(DestroyedIn(durable[0].Zones[0]), std::vector{ ids[0] });
 }
 
+TEST(ZoneStateMemory, ADepartedListInASaveIsCarriedUnreadAndHidesNothingItNames)
+{
+    const WorldComponentSchema schema = IdentityOnlySchema();
+    RuntimeWorld runtime(schema);
+    const ZoneId zone{ 46 };
+    const std::array ids{ PersistentEntityId{ 0x710 }, PersistentEntityId{ 0x711 } };
+    const ZoneStateList destroyed{ "destroyed", 1, EncodeIdList(std::span(&ids[0], 1)) };
+    const ZoneStateList departed{ "departed", 1, EncodeIdList(std::span(&ids[1], 1)) };
+    const std::array lists{ destroyed, departed };
+    ZoneStateStore& store = runtime.Entities().GetResource<ZoneStateStore>();
+    store.Install(std::vector{ DurableLevelState{ kGarden, { DurableZoneState{ zone, EncodeZoneLists(lists), nullptr } } } });
+
+    ZoneImportError error;
+    ASSERT_TRUE(ImportZonePackage(runtime, schema, zone, MakeIdentifiedPackage(ids), LogicOnly(), &error,
+                                  ScopeOf(runtime, zone)))
+        << error.Message;
+    FinishResidency(runtime);
+    const PersistentEntityIndex& index = runtime.Entities().GetResource<PersistentEntityIndex>();
+    EXPECT_FALSE(index.TryResolve(ids[0]).IsValid()) << "the destroyed list still applies";
+    EXPECT_TRUE(index.TryResolve(ids[1]).IsValid()) << "the departed list hid an entity";
+    ASSERT_TRUE(runtime.RequestDetach(zone));
+    runtime.FlushLifecycleRequests();
+    FinishResidency(runtime);
+
+    const std::vector<DurableLevelState> durable = store.ExportDurable();
+    ASSERT_EQ(durable.size(), 1u);
+    const std::optional<std::vector<ZoneStateList>> written = DecodeZoneLists(*durable[0].Zones[0].Lists);
+    ASSERT_TRUE(written.has_value());
+    EXPECT_EQ(std::ranges::count(*written, departed), 1) << "carried as read";
+    EXPECT_EQ(DestroyedIn(durable[0].Zones[0]), std::vector{ ids[0] });
+}
+
 TEST(ZoneStateMemory, UntouchedZoneRestreamsVerbatim)
 {
     const WorldComponentSchema schema = IdentityOnlySchema();

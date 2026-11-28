@@ -2210,3 +2210,25 @@ registers that kind's tag and executor. `NavigationCookInput` gains
 `RelocationSerial`. A relocation gives a point order again with its point
 unmapped. Save format, scene format, cooked formats and net protocol are
 unchanged.
+
+## v103
+
+Carrying entities other than a body across a level change is removed.
+`app/LevelCarry.h` goes (`LevelCarry`, `CarryRefusal`, `RefuseCarrying`), and
+with it `LevelChangeRequest::Carrying`, `Carried` and `CarryLandmark` and the
+`LevelChange` member that held them, so both layouts move.
+`LevelChangeAdmission` loses `NoLandmark` and `NotCarriable`, its last two
+values; the others keep theirs. `level.change` loses `landmark` and
+`carry_within` and the refusals `no_landmark` and `not_carriable`;
+`LevelChangeOperations` takes only the `LevelChange`, so its layout moves. The
+`level.arrived` event (`LevelArrived`, `kLevelArrivedEvent`) and
+`DeclareLevelChangeEvents` go. `RuntimeWorld::HoldingPartition` goes, so
+`RuntimeWorld`'s layout moves. `KeepArrivedWithZone`,
+`LoadedLevel::ScopeOfEntity`, `ZoneStateStore::RecordDeparted` and
+`IsRecordedDeparted`, and `kDepartedZoneList` go; `RelocateEntity` stays, called by
+link traversal, and `ForgetDecisionPlace` stays as the
+`DecisionAgent` relocation rule; `ForgetLevel` forgets every
+zone record of the level again. A gained member naming any authored id is
+refused again, not only one its zone authored. The save format stays 2: a
+`departed` list in an older save is now a list this build does not read, kept
+and written back. The net protocol stays 13 and the scene format 3.

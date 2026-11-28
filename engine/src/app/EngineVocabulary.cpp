@@ -65,7 +65,6 @@ bool InstallEngineVocabulary(World& world)
     DeclareInteractUseVocabulary(scope, eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
     DeclareAuthoredApi<LevelChangeOperations>(&scope, nullptr);
-    DeclareLevelChangeEvents(eventScope);
     DeclareLinkCrossedEvent(eventScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
