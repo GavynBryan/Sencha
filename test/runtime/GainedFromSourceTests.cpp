@@ -429,6 +429,23 @@ TEST(GainedFromSource, AMarkedPrefabSpawnReturnsWithItsChildrenAfterItsZonesRoun
     ExpectCrateBack(fresh, id, 10.0f);
 }
 
+TEST(GainedFromSource, AMemberFromItsSourceReadsItsSavedPlaceAsItsWorldTransformTheFrameItLands)
+{
+    SourceWorld world;
+    world.Import();
+    const PersistentEntityId id = world.IdOf(world.SpawnCrate(Vec3d{ 2.0, 0.0, 3.0 }));
+    world.Entities().TryGet<LocalTransform>(world.Resolve(id))->Value.Position = kLeftAt;
+    world.Detach();
+
+    world.Import();
+    world.Drain();
+    const EntityId crate = world.Resolve(id);
+    ASSERT_TRUE(crate.IsValid());
+    const WorldTransform* placed = world.Entities().TryGet<WorldTransform>(crate);
+    ASSERT_NE(placed, nullptr);
+    EXPECT_EQ(placed->Value.Position, kLeftAt) << "a consumer before the next propagation reads a stale place";
+}
+
 TEST(GainedFromSource, ARetunedPrefabReachesIt)
 {
     SourceWorld world;

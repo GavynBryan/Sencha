@@ -364,6 +364,20 @@ TEST(SavedGame, AListAndAChunkThisBuildDoesNotKnowAreCarriedByteForByte)
     EXPECT_EQ(decoded.Saved->Carried.size(), 2u);
 }
 
+TEST(SavedGame, AZoneListNamedDepartedIsCarriedByteForByteBesideTheListsThisBuildReads)
+{
+    SavedGame saved = Example();
+    std::vector<ZoneStateList> lists = DecodeZoneLists(*saved.Levels[0].Zones[0].Lists).value();
+    lists.push_back({ "departed", 1, EncodeIdList(std::vector{ PersistentEntityId{ 0x42 } }) });
+    saved.Levels[0].Zones[0].Lists = Lists(lists);
+    const std::vector<std::byte> bytes = EncodeSavedGame(saved);
+    const DecodedSavedGame decoded = DecodeSavedGame(bytes);
+    ASSERT_TRUE(decoded.Saved.has_value()) << decoded.Error;
+    EXPECT_FALSE(decoded.Newer);
+    EXPECT_EQ(EncodeSavedGame(*decoded.Saved), bytes);
+    EXPECT_TRUE(SameLists(decoded.Saved->Levels[0].Zones[0].Lists, saved.Levels[0].Zones[0].Lists));
+}
+
 TEST(SavedGame, ACorruptOrCutShortFileIsRefused)
 {
     std::vector<std::byte> bytes = EncodeSavedGame(Example());
