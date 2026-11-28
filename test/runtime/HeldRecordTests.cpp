@@ -46,6 +46,15 @@ namespace
             return record;
         }
 
+        EntityId Authored(StoragePartitionId partition, std::uint64_t id)
+        {
+            const EntityId entity = Entities.CreateEntity(partition);
+            Entities.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ PersistentEntityId{ id } });
+            return entity;
+        }
+
+        PersistentEntityId IdOf(EntityId entity) const { return Entities.TryGet<PersistentIdComponent>(entity)->Id; }
+
         std::vector<EntityId> RecordsOf(EntityId holder) const
         {
             const std::span<const EntityId> records = Index->RecordsOf(holder);
@@ -286,19 +295,67 @@ TEST_F(HeldRecordTest, AnAuthoredRecordThatChangesHolderTakesARuntimeIdAndSoDoes
     EXPECT_EQ(RecordsOf(purse), std::vector{ coin });
 }
 
-TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordGivesItARuntimeId)
+TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordKeepsItsAuthoredId)
 {
-    const EntityId chest = Holder();
-    const EntityId stack = Entities.CreateEntity();
-    Entities.AddComponent<PersistentIdComponent>(stack, PersistentIdComponent{ PersistentEntityId{ 0xA770 } });
+    const StoragePartitionId zone{ 3 };
+    const EntityId chest = Authored(zone, 0xC4E5);
+    const EntityId stack = Authored(zone, 0xA770);
     HoldRecord(Entities, stack, chest);
     const std::uint32_t before = Index->Revision(chest);
 
     NoteHeldRecordChanged(Entities, stack);
 
-    EXPECT_FALSE(IsAuthoredPersistentEntityId(Entities.TryGet<PersistentIdComponent>(stack)->Id));
+    EXPECT_EQ(IdOf(stack), PersistentEntityId{ 0xA770 }) << "its zone patches a change; only leaving the zone re-mints";
     EXPECT_NE(Index->Revision(chest), before);
     EXPECT_EQ(RecordsOf(chest), std::vector{ stack });
+}
+
+TEST_F(HeldRecordTest, AnAuthoredRecordMovedToAnotherAuthoredHolderOfItsZoneKeepsItsIdAndSoDoesWhatItHolds)
+{
+    const StoragePartitionId zone{ 3 };
+    const EntityId chest = Authored(zone, 0xC4E5);
+    const EntityId shelf = Authored(zone, 0x5E1F);
+    const EntityId purse = Authored(zone, 0x9E5E);
+    HoldRecord(Entities, purse, chest);
+    const EntityId coin = Authored(zone, 0xC014);
+    HoldRecord(Entities, coin, purse);
+
+    HoldRecord(Entities, purse, shelf);
+
+    EXPECT_EQ(IdOf(purse), PersistentEntityId{ 0x9E5E });
+    EXPECT_EQ(IdOf(coin), PersistentEntityId{ 0xC014 });
+    EXPECT_EQ(Entities.TryGet<Held>(purse)->Holder.Target, PersistentEntityId{ 0x5E1F });
+    EXPECT_EQ(RecordsOf(shelf), std::vector{ purse });
+    EXPECT_TRUE(RecordsOf(chest).empty());
+    EXPECT_EQ(Entities.GetResource<PersistentEntityIndex>().TryResolve(PersistentEntityId{ 0x9E5E }), purse);
+}
+
+TEST_F(HeldRecordTest, AnAuthoredRecordTakesARuntimeIdWhenWhatTakesItIsNotAnAuthoredHolderOfItsZone)
+{
+    const StoragePartitionId zone{ 3 };
+    struct Case
+    {
+        const char* Name;
+        EntityId Taker;
+    };
+    const Case cases[] = {
+        { "an authored holder of another zone", Authored(StoragePartitionId{ 4 }, 0x0715) },
+        { "a run-time holder of its own zone", Holder(zone) },
+        { "the world", EntityId{} },
+    };
+    std::uint64_t next = 0x100;
+    for (const Case& c : cases)
+    {
+        const EntityId chest = Authored(zone, ++next);
+        const EntityId stack = Authored(zone, ++next);
+        HoldRecord(Entities, stack, chest);
+
+        HoldRecord(Entities, stack, c.Taker);
+
+        EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(stack))) << c.Name;
+        EXPECT_FALSE(Entities.GetResource<PersistentEntityIndex>().TryResolve(PersistentEntityId{ next }).IsValid())
+            << c.Name;
+    }
 }
 
 TEST_F(HeldRecordTest, DestroyingTheRecordsLeavesWhatContentAuthored)

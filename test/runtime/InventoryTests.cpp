@@ -1387,24 +1387,6 @@ TEST_F(InventoryTest, AZoneThatForgetsMakesItsEntryAgainBesideTheTakenOne)
     EXPECT_EQ(Held(Hero), std::vector{ taken });
 }
 
-TEST_F(InventoryTest, SplittingAnAuthoredStackKeepsTheRemainderAcrossItsZonesRoundTrip)
-{
-    Cellar cellar;
-    cellar.Sword = Arrows;
-    cellar.Count = 12;
-    Import(cellar.Zone, cellar.Package());
-    const EntityId stack = Resolve(Cellar::kSword);
-    ASSERT_EQ(Inventory(Entities(), FixedSimTime{}).Transfer(stack, Hero, 5).Refusal, InventoryRefusal::None);
-    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(stack)));
-
-    Detach(cellar.Zone);
-    Import(cellar.Zone, cellar.Package());
-
-    const std::vector<EntityId> left = Held(Resolve(Cellar::kChest));
-    ASSERT_EQ(left.size(), 1u) << "the authored stack is not made again beside the remainder";
-    EXPECT_EQ(CountOf(left[0]), 7u);
-}
-
 TEST_F(InventoryTest, WhatADepositIntoAnAuthoredChestHoldsSurvivesItsZonesRoundTrip)
 {
     const Cellar cellar;

@@ -112,14 +112,21 @@ what those hold on the next round.
 ## Authored records
 
 A record a scene authored carries an authored persistent id, which its zone
-uses to tell what it made from what is gone. Once the record is no longer what
-the scene authored, it must not keep that id, or the zone would make the
-authored one again beside it (after a rest, or the zone streaming back in):
+uses to tell what it made from what is gone. It stays the zone's content while
+an authored entity of its own storage partition holds it: spent down in place,
+or moved to another authored holder of its zone (a sword carried from one
+chest to another), it keeps its id, and its zone's patch keeps the change when
+the game keeps level state (`docs/gameplay/saves.md`, "Level entities"); in a
+game that does not, the change is forgotten when the zone unloads, as every
+authored entity's is. Once anything else takes it (a body, a holder in another
+zone, a run-time holder such as a dropped pickup, or the world) the record has
+left its zone and must not keep that id, or the zone would make the authored
+one again beside it (after a rest, or the zone streaming back in):
 
-- `HoldRecord` moving a record to another holder, and `NoteHeldRecordChanged`,
-  give a record carrying an authored id a runtime one from the mint, and so
-  for what it holds, whose `Held` follows the new id;
-- moving to another holder also takes the record and what it holds out of the
+- `HoldRecord` moving a record to such a holder gives a record carrying an
+  authored id a runtime one from the mint, and so for what it holds, whose
+  `Held` follows the new id;
+- moving to any other holder takes the record and what it holds out of the
   spawn group they were placed with, so a guard despawning does not take a
   purse a thief now holds.
 
