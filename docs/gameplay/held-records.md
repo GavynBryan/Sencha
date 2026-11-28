@@ -151,13 +151,17 @@ by a run-time entity its zone keeps (`KeptWithZone`, such as a dropped pickup:
 `docs/gameplay/saves.md`, "What a zone gained"), is part of how the zone
 differs from its content, and is kept with it:
 
+- **How long.** A holder's records follow the holder's lifetime, by one rule
+  that detach and a save both ask (`KeepingOfHeld`): a holder never forgotten
+  keeps them for good, a holder forgotten at a restore (`ZoneStateLifetime`
+  until restore) keeps them only while the session lasts, and a holder
+  forgotten at detach keeps nothing. A kept holder in a game that keeps no
+  level state keeps nothing either, since nothing would bring it back. The
+  records of an authored holder are kept whether or not the game keeps level
+  state: what a chest holds is part of the world, not of a save.
 - **Detach.** Before a zone's partition is destroyed, `ParkHeldRecords` takes
   each runtime record held by such a holder there. A record the zone authored
-  is not taken: the zone makes it again. A holder its zone forgets at detach
-  (`ZoneStateLifetime` until detach) keeps nothing, and neither does a kept
-  holder in a game that keeps no level state, since nothing would bring it
-  back. The records of an authored holder are kept whether or not the game
-  keeps level state: what a chest holds is part of the world, not of a save.
+  is not taken: the zone makes it again.
   A world scene's entities are parked the same way, under the world scene's
   scope, when `LoadedLevel::Unload` destroys them, so a chest in a
   world scene keeps its contents across a level change that remembers the
@@ -172,8 +176,8 @@ differs from its content, and is kept with it:
   chest away costs its bytes in the zone's record, not entities, so a session's
   live records are those of the zones loaded, and an id two levels share (a
   copied level file) never finds the other level's chest, since the store keys
-  its records by level. The records of a kept holder its zone forgets at a
-  restore are written apart and never into a save. A world that detaches a
+  its records by level. The records of a holder its zone forgets at a restore
+  are written apart and never into a save. A world that detaches a
   zone whose holders hold records with no `ZoneStateSerialization` installed
   would lose them, so `ParkHeldRecords` asserts; a zone whose holders hold
   nothing needs none.
@@ -194,8 +198,10 @@ differs from its content, and is kept with it:
   partition goes (`RuntimeWorld::CancelZoneImport`), as a detach does, so a
   record the import made, or one that moved under a holder in it, is written
   back rather than being destroyed with it.
-- **Saves** write runtime records of resident authored and kept holders in the
-  `held` list of the holder's level and zone
+- **Saves** write the runtime records of resident holders that keep them for
+  good, by the same rule as detach, in the `held` list of the holder's level
+  and zone, so what a save holds does not depend on whether the zone was
+  resident when it was written
   (`docs/gameplay/saves.md`, "Held records"); what the store holds for an
   absent zone is that list already, and a write copies it. A restore installs
   every zone's `held` list into the store, and each is made when its zone

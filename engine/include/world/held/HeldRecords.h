@@ -13,6 +13,7 @@
 
 class HeldRecordIndex;
 class World;
+class ZoneStateStore;
 
 HeldRecordIndex& InstallHeldRecords(World& world);
 
@@ -28,6 +29,19 @@ void NoteHeldRecordChanged(World& world, EntityId record);
 
 // Owner thread, outside any query.
 void SettleHeldRecords(World& world);
+
+// How long what a holder of `scope`'s zone holds is kept beside the zone: docs/gameplay/held-records.md,
+// "Records of authored holders". Detach and a save both ask it.
+enum class HeldRecordKeeping : std::uint8_t
+{
+    None,
+    // Kept while the zone is away, never saved.
+    Session,
+    Durable,
+};
+
+[[nodiscard]] HeldRecordKeeping KeepingOfHeld(const World& world, const ZoneStateStore& store, ZoneStateScope scope,
+                                              EntityId holder);
 
 void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityId> holders);
 // Destroys the records waiting for `holder`, which will not arrive; answers how many.

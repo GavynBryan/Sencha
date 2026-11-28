@@ -29,6 +29,7 @@
 #include <world/transform/TransformComponents.h>
 #include <zone/KeptWithZone.h>
 #include <zone/ZonePackageImporter.h>
+#include <zone/ZoneStateLifetime.h>
 #include <zone/ZoneStateLists.h>
 #include <zone/ZoneStateStore.h>
 
@@ -378,6 +379,63 @@ TEST_F(HeldRecordParking, WhatAResidentChestHoldsIsSavedBesideItsZoneAndComesBac
         LevelNamed("cellar"), { DurableZoneState{ kCellar, nullptr, EncodeZoneLists(std::span(&held, 1)) } } } });
     fresh.Import();
     ExpectContents(fresh, stocked);
+}
+
+namespace
+{
+    EntityBuildPackage CellarWhoseChestIsForgotten(ZoneStateForgetting forgotten)
+    {
+        EntityBuildPackage package = ParkingWorld::Cellar();
+        EXPECT_TRUE(package.AddComponent<ZoneStateLifetime>(PackageEntityId{ 0 }, ZoneStateLifetime{ .Forgotten = forgotten }));
+        return package;
+    }
+
+    std::vector<ScopedHeldRecords> SaveCellar(ParkingWorld& world)
+    {
+        return CaptureLevelHeldRecords(
+            world.Entities(), [&](EntityId) { return world.ScopeIn(LevelNamed("cellar")); }, world.Serializers,
+            world.Context);
+    }
+}
+
+TEST_F(HeldRecordParking, WhatAChestForgottenAtDetachHoldsIsLeftOutOfASaveAsItIsLeftBehindAtDetach)
+{
+    ImportPackage(CellarWhoseChestIsForgotten(ZoneStateForgetting::AtDetach));
+    (void)Stock(*this);
+
+    EXPECT_TRUE(SaveCellar(*this).empty()) << "a save written while the zone is resident keeps what its detach would not";
+    Detach();
+    EXPECT_EQ(LiveRecords(), 0u);
+}
+
+TEST_F(HeldRecordParking, WhatAChestForgottenAtARestHoldsIsKeptWhileItsZoneIsAwayButNeverSaved)
+{
+    ImportPackage(CellarWhoseChestIsForgotten(ZoneStateForgetting::AtRestore));
+    const ChestContents stocked = Stock(*this);
+
+    EXPECT_TRUE(SaveCellar(*this).empty()) << "a save keeps what follows its holder's lifetime";
+    Detach();
+    for (const DurableLevelState& level : Store().ExportDurable())
+        for (const DurableZoneState& zone : level.Zones)
+            EXPECT_EQ(zone.Held, nullptr) << "nor is it written into the zone's held list";
+    ImportPackage(CellarWhoseChestIsForgotten(ZoneStateForgetting::AtRestore));
+    ExpectContents(*this, stocked);
+}
+
+TEST(HeldRecordParkingWithoutLevelState, ASaveLeavesOutWhatADroppedPickupHoldsAsItLeavesOutThePickup)
+{
+    ParkingWorld world(false);
+    world.Import();
+    const EntityId body = world.Body();
+    const EntityId entry = world.Items().Give(body, world.Arrows, 4).Entry;
+    const InventoryResult dropped =
+        world.Items().Drop(entry, Transform3f::Identity(), world.Runtime.FindZone(kCellar)->Partition);
+    ASSERT_EQ(dropped.Refusal, InventoryRefusal::None);
+    ASSERT_TRUE(KeepWithZone(world.Entities(), dropped.Entry));
+    world.Finish();
+
+    EXPECT_TRUE(SaveCellar(world).empty())
+        << "without kept level state the pickup is not saved, so its entry would wait for it on every restore";
 }
 
 TEST_F(HeldRecordParking, ForgettingALevelDropsWhatItsChestsHeld)

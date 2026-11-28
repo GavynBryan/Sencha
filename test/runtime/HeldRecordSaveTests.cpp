@@ -21,6 +21,8 @@
 #include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/SceneSerializationContext.h>
 
+#include <zone/ZoneStateStore.h>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -130,6 +132,7 @@ namespace
             Schema.Seal();
             Schema.Apply(Entities);
             Entities.AddResource<PersistentEntityIndex>();
+            Entities.AddResource<ZoneStateStore>();
             Index = &InstallHeldRecords(Entities);
         }
 

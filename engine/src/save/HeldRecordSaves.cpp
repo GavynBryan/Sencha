@@ -98,15 +98,17 @@ std::vector<ScopedHeldRecords> CaptureLevelHeldRecords(const World& world,
     const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
     if (index == nullptr || !world.IsRegistered<Held>())
         return scoped;
+    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
+    if (store == nullptr)
+        return scoped;
     std::map<ZoneStateScope, std::vector<EntityId>, ScopeOrder> roots;
     for (const EntityId holder : index->Holders())
-        if (HasAuthoredPersistentId(world, holder)
-            || (IsKeptWithZone(world, holder) && ForgettingOfKept(world, holder) == ZoneStateForgetting::Never))
-            if (const ZoneStateScope scope = scopeOf(holder); scope.IsValid())
-            {
-                const std::vector<EntityId> held = HeldBy(*index, holder);
-                roots[scope].insert(roots[scope].end(), held.begin(), held.end());
-            }
+        if (const ZoneStateScope scope = scopeOf(holder);
+            scope.IsValid() && KeepingOfHeld(world, *store, scope, holder) == HeldRecordKeeping::Durable)
+        {
+            const std::vector<EntityId> held = HeldBy(*index, holder);
+            roots[scope].insert(roots[scope].end(), held.begin(), held.end());
+        }
     for (auto& [scope, records] : roots)
     {
         std::vector<ZoneListEntity> saved = SavedRecords(world, *index, std::move(records), serializers, context);
