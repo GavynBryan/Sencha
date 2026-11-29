@@ -24,7 +24,7 @@ Transform3f Facing(Vec3d at, float yawRadians)
 
 ContentRiskRecord Record(LinkId link, ContentRiskSeverity severity, std::string rule)
 {
-    return { .Severity = severity, .Kind = ContentRiskSourceKind::Link, .SourceId = link.Value, .RuleId = std::move(rule) };
+    return { .Severity = severity, .Kind = ContentRiskSourceKind::Link, .SourceId = link.Value, .RuleId = std::move(rule), .Message = {} };
 }
 } // namespace
 

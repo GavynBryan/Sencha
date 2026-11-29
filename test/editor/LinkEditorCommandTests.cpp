@@ -70,6 +70,13 @@ protected:
         Stack.Clear();
     }
 
+    // The workspace clears the history on every focus change; this fixture has no workspace.
+    void Focus(ZoneId zone)
+    {
+        ASSERT_TRUE(World.SetFocusZone(zone));
+        Stack.Clear();
+    }
+
     [[nodiscard]] EditorDocument& Zone(ZoneId zone) { return *World.ZoneDocument(zone); }
     [[nodiscard]] EditorDocument& WorldScene() { return World.WorldSceneDocument(); }
 
@@ -299,7 +306,7 @@ TEST_F(LinkEditorCommandTest, ResizingOneApertureResizesItsPartnerAndKeepsTheMap
 TEST_F(LinkEditorCommandTest, TheRectangleHandlePreviewsBothEndsAndCommitsOnce)
 {
     const PlacedLink placed = PlacePair();
-    ASSERT_TRUE(World.SetFocusZone(Room));
+    Focus(Room);
     const EntityId aperture = EntityIn(Room, placed.ApertureA);
     const std::unique_ptr<IEditorComponentAdapter> adapter = MakeLinkApertureEditorAdapter();
     ViewportAffordanceOutput output;
@@ -475,7 +482,7 @@ TEST_F(LinkEditorCommandTest, MovingAnApertureToAnotherZoneRewritesTheLinksZone)
 {
     const PlacedLink placed = PlacePair();
     // A cross-zone move leaves the focused zone, so that zone is focused.
-    ASSERT_TRUE(World.SetFocusZone(Hall));
+    Focus(Hall);
     const EntityId moving = EntityIn(Hall, placed.ApertureB);
     Stack.Execute(MakeMoveEntitiesToZoneCommand(std::span(&moving, 1), World, Cellar, Selection));
 

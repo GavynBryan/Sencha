@@ -210,6 +210,8 @@ void ApplyApertureEdits(std::span<const ApertureEdit> edits, bool after)
         sized.HalfExtents = value.HalfExtents;
         scene.SetComponent(entity, sized);
         scene.SetWorldTransform(entity, value.Frame);
+        // Validation and the other end read world transforms next.
+        scene.RefreshDerivedTransforms();
     }
 }
 
