@@ -832,6 +832,7 @@ void Engine::RegisterSimulationFramePhases()
             .Time = ctx.CurrentTick,
             .Entities = entities,
             .Partitions = zones.Physics,
+            .Logic = &zones.Logic,
         };
         engine.Schedule().RunPhysics(physics);
 

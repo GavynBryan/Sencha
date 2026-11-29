@@ -135,6 +135,26 @@ TEST(NavAgentWalk, ADormantZoneFreezesItsAgentsAndTheyCarryOn)
     EXPECT_EQ(harness.Progress(agent).Repaths, frozen.Repaths) << "the route was still good";
 }
 
+TEST(NavAgentWalk, AZoneThatKeepsPhysicsButStopsThinkingHoldsItsWalkingAgentsStill)
+{
+    NavAgentHarness harness(LongHall());
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f));
+    (void)harness.GoTo(agent, Vec3d(38.0f, 0.0f, 5.0f));
+    for (int i = 0; i < 30; ++i)
+        harness.Step();
+    const Vec3d before = harness.Position(agent);
+
+    harness.SetParticipation(ZoneParticipation{ .Visible = true, .Physics = true });
+    for (int i = 0; i < 120; ++i)
+        harness.Step();
+    EXPECT_LT(std::abs(harness.Position(agent).X - before.X), 0.01f)
+        << "the agent walked on with nothing deciding where it goes";
+
+    harness.SetParticipation(ZoneParticipation{ .Visible = true, .Physics = true, .Logic = true, .Audio = true });
+    ASSERT_TRUE(harness.StepUntil([&] { return harness.HasEnded(agent); }, 60 * 20));
+    EXPECT_EQ(harness.Progress(agent).Phase, NavAgentPhase::Arrived);
+}
+
 TEST(NavAgentWalk, TakingControlEndsTheOrder)
 {
     NavAgentHarness harness(LongHall());

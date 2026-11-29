@@ -304,7 +304,7 @@ protected:
 
     const SensorOverlaps& Tick()
     {
-        PhysicsContext context{ Config, Runtime, { 1.0 / 60.0, ++TickIndex }, Entities, Partitions };
+        PhysicsContext context{ Config, Runtime, { 1.0 / 60.0, ++TickIndex }, Entities, Partitions, nullptr };
         Schedule.RunPhysics(context);
         return Entities.GetResource<SensorOverlaps>();
     }

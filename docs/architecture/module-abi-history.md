@@ -2369,3 +2369,8 @@ or projectile component. `InstallPhysicsZoneCrossing`,
 `InstallMovementZoneCrossing` and `InstallProjectileZoneCrossing` (new) register
 the engine's three; `Engine` installs the first two and `ProjectileSystem` the
 third. A game that builds its own World and runs the step installs them itself.
+
+`PhysicsContext` gains `Logic`, the partitions where characters move
+themselves, so its layout moves; the engine passes its frame's Logic set. A
+character in a zone with Physics and no Logic now holds still instead of
+moving on with the last motion its logic composed.
