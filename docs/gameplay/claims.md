@@ -25,5 +25,9 @@ tokens and an "in position" signal are three claims.
   releases places on the `ClaimBoard` directly, with the same capacity rule
   (`ClaimCapacity`, `CountGroupMembers`). `CollectGroupMembersWithin` finds the
   members near a point in identity order, for a squad that weighs its neighbours.
+  Code that asks many times while no group tag can change keeps a `GroupRoster`,
+  which walks the World once per group until cleared, and filters its list with
+  the overload of `CollectGroupMembersWithin` that takes members; the decision
+  pass keeps one and lends it to its hooks.
 - **Authority.** Taking a place is refused off the authority; counts read
   whatever the World holds.

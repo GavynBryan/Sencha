@@ -338,6 +338,11 @@ TEST(DecisionAgents, APassCountsItsGroupOnceHoweverManyOfItsAgentsDecide)
     EXPECT_GT(stats.Decisions, 4 * stats.Ticks);
     EXPECT_LE(stats.GroupCounts, stats.Ticks);
     EXPECT_EQ(Acting(world, agents), 8);
+
+    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
+    const std::uint64_t walked = world.Agents->Stats().GroupCounts;
+    EXPECT_TRUE(std::ranges::equal(world.Agents->GroupMembers(world.Entities, squad), agents));
+    EXPECT_EQ(world.Agents->Stats().GroupCounts, walked) << "the last pass's list is lent, not walked again";
 }
 
 TEST(DecisionAgents, AClaimSharedByTheGroupGrowsWithItFromOnePassToTheNext)

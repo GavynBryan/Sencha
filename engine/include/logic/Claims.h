@@ -6,6 +6,7 @@
 #include <math/Vec.h>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 class GameplayTagRegistry;
@@ -48,9 +49,40 @@ private:
 [[nodiscard]] std::uint32_t CountGroupMembers(const World& world, GameplayTagId group,
                                               const GameplayTagRegistry& tags);
 
+// Those same members, in identity order: one walk of the World.
+void CollectGroupMembers(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
+                         std::vector<EntityId>& out);
+
 // Those same members within `radius` of `centre`, in identity order.
 void CollectGroupMembersWithin(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
                                const Vec3d& centre, float radius, std::vector<EntityId>& out);
+
+// The entries of `members`, an identity-ordered list, standing within `radius` of `centre`.
+void CollectGroupMembersWithin(const World& world, std::span<const EntityId> members, const Vec3d& centre,
+                               float radius, std::vector<EntityId>& out);
+
+// Each group's members walked out of the World once and read until Clear, for a
+// span in which no group tag changes, such as one decision pass.
+class GroupRoster
+{
+public:
+    // CollectGroupMembers for `group`, walking only the first time it is asked; valid until Clear.
+    [[nodiscard]] std::span<const EntityId> Members(const World& world, GameplayTagId group,
+                                                    const GameplayTagRegistry& tags);
+    void Clear() { Used = 0; }
+    [[nodiscard]] std::uint64_t Walks() const { return WalkCount; }
+
+private:
+    struct Entry
+    {
+        GameplayTagId Group;
+        std::vector<EntityId> Members;
+    };
+
+    std::vector<Entry> Entries;
+    std::size_t Used = 0;
+    std::uint64_t WalkCount = 0;
+};
 
 // A claim's capacity in a group of `members`: `count`, or `share` of the
 // members rounded down if that is more.

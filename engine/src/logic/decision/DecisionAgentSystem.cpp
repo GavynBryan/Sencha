@@ -229,8 +229,8 @@ struct DecisionAgents::State
     double Now = 0.0;
     std::uint32_t RunsThisTick = 0;
     bool WasDrawing = false;
-    // Each group's member count, taken once a pass.
-    std::vector<std::pair<GameplayTagId, std::uint32_t>> GroupSizes;
+    // Each group's members, walked once a pass.
+    GroupRoster Roster;
     DecisionRunStats Spent;
 
     DecisionRecord& RecordFor(EntityId agent)
@@ -549,16 +549,20 @@ struct DecisionAgents::State
         return option.ClaimTag;
     }
 
+    std::span<const EntityId> MembersOf(const World& world, GameplayTagId group)
+    {
+        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+        if (tags == nullptr)
+            return {};
+        const std::uint64_t walked = Roster.Walks();
+        const std::span<const EntityId> members = Roster.Members(world, group, *tags);
+        Spent.GroupCounts += Roster.Walks() - walked;
+        return members;
+    }
+
     std::uint32_t GroupSize(const World& world)
     {
-        const auto found = std::ranges::find(GroupSizes, Group, &std::pair<GameplayTagId, std::uint32_t>::first);
-        if (found != GroupSizes.end())
-            return found->second;
-        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-        const std::uint32_t members = tags != nullptr ? CountGroupMembers(world, Group, *tags) : 0;
-        GroupSizes.emplace_back(Group, members);
-        ++Spent.GroupCounts;
-        return members;
+        return static_cast<std::uint32_t>(MembersOf(world, Group).size());
     }
 
     std::uint32_t ClaimCapacityFor(const World& world, const DecisionOptionPlan& plan)
@@ -977,7 +981,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     state.Now += elapsed;
     state.RunsThisTick = 0;
     state.Drawing = settings.Drawing;
-    state.GroupSizes.clear();
+    state.Roster.Clear();
 
     state.SeenNow.clear();
     state.Agents->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
@@ -1026,6 +1030,11 @@ std::string_view DecisionAgents::OptionName(const World& world, const DecisionPr
     const SelectionTable* table = runtime != nullptr ? runtime->Table.Table() : nullptr;
     return table != nullptr && option < table->Options().size() ? std::string_view(table->Options()[option].Name)
                                                                 : std::string_view{};
+}
+
+std::span<const EntityId> DecisionAgents::GroupMembers(const World& world, GameplayTagId group)
+{
+    return Impl->MembersOf(world, group);
 }
 
 GameplayTagId DecisionAgents::GroupOf(const World& world, EntityId agent)

@@ -25,9 +25,11 @@ The engine owns:
 - **Binding the table.** Inputs are bound by the names the game registers.
 - **Running an option.** This covers claims within the agent's group, ruling
   out an option that has no ability or whose claim is full, and cancelling the
-  old ability and activating the new one. A pass counts each group's members
-  once, when its first agent needs a claim's capacity, so a crowd deciding on
-  one tick walks the World once per group, not once per agent and option.
+  old ability and activating the new one. A pass walks the World for each group's
+  members once, when something first asks, so a crowd deciding on one tick
+  walks it once per group, not once per agent and option. Hooks read the same
+  list through `GroupMembers`; nothing that changes group tags runs inside a
+  pass, so it holds for the whole pass.
 - **Choosing a place.** Slots are filled by registered providers, a stale place
   is chosen again, and a group remembers the places its members have visited.
 - **The record.** The last decision is kept for `Describe`, debug drawing and

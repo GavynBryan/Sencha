@@ -179,6 +179,9 @@ public:
     [[nodiscard]] std::string_view OptionName(const World& world, const DecisionProfile& profile, std::uint32_t option);
     // The group an agent decides with: its ObservationSharing group.
     [[nodiscard]] static GameplayTagId GroupOf(const World& world, EntityId agent);
+    // The group's members in identity order as this pass found them, walking the
+    // World only the first time a pass asks; valid until the next pass begins.
+    [[nodiscard]] std::span<const EntityId> GroupMembers(const World& world, GameplayTagId group);
 
     [[nodiscard]] std::string Describe(EntityId agent) const;
     [[nodiscard]] DecisionRunStats Stats() const;
