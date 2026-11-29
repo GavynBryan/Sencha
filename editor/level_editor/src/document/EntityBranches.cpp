@@ -68,10 +68,10 @@ std::vector<EntityId> CollectDeletableBranches(const EditorDocument& document, s
     return members;
 }
 
-BranchCopy CaptureBranchCopy(const EditorDocument& document, std::span<const EntityId> sources,
+BranchCopy CaptureBranchCopy(EditorDocument& document, std::span<const EntityId> sources,
                              DuplicateBranchPolicy branch, const SnapshotRemap& remap)
 {
-    const EditorScene& scene = document.GetScene();
+    EditorScene& scene = document.GetScene();
     std::vector<EntityId> expanded;
     if (branch == DuplicateBranchPolicy::Subtree)
         expanded = CollectBranches(scene, sources);
@@ -96,6 +96,11 @@ BranchCopy CaptureBranchCopy(const EditorDocument& document, std::span<const Ent
     if (remap)
         remap(copy.Snapshots);
     ClaimNames(scene, copy.Snapshots);
+    for (EntitySnapshot& snapshot : copy.Snapshots)
+    {
+        copy.CopyIds.push_back(scene.MintPersistentId());
+        SetSnapshotIdentity(snapshot, copy.CopyIds.back());
+    }
     return copy;
 }
 

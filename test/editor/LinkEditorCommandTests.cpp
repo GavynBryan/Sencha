@@ -7,8 +7,10 @@
 #include "authoring/EditorComponentAdapter.h"
 #include "authoring/EntityReferences.h"
 #include "authoring/LinkEditorAdapters.h"
+#include "authoring/OpeningEditorAdapter.h"
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
+#include "document/EditorEntityRecipe.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/EntityBranches.h"
@@ -20,6 +22,7 @@
 #include "document/commands/DuplicateEntitiesCommand.h"
 #include "document/commands/LinkPairCommands.h"
 #include "document/commands/MoveEntitiesToZoneCommand.h"
+#include "document/commands/PlaceEntityCommand.h"
 #include "operations/EditorOperations.h"
 #include "operations/LevelOperations.h"
 #include "operations/LevelTarget.h"
@@ -375,9 +378,13 @@ TEST_F(LinkEditorCommandTest, DuplicatingAPairMakesFreshIdentitiesAndAFreshLinkI
     ASSERT_NE(ApertureIn(Hall, copy->EndpointB.Target), nullptr);
     EXPECT_TRUE(LinkRules(copy->Id).empty());
     EXPECT_TRUE(LinkRules(original).empty()) << "no aperture is claimed twice";
-    EXPECT_EQ(Selection.GetPrimarySelection().Entity,
-              WorldScene().GetScene().EntityWithPersistentId(WorldScene().GetScene().PersistentIdOf(
-                  Selection.GetPrimarySelection().Entity)));
+    const SelectableRef selected = Selection.GetPrimarySelection();
+    EXPECT_EQ(selected.Registry, WorldScene().GetRegistry().Id) << "with the world scene focused";
+    EXPECT_EQ(selected.Entity, WorldScene().GetScene().EntityWithPersistentId(
+                                   WorldScene().GetScene().PersistentIdOf(selected.Entity)));
+    ASSERT_NE(WorldScene().GetScene().GetRegistry().Components.TryGet<WorldLink>(selected.Entity), nullptr);
+    EXPECT_EQ(WorldScene().GetScene().GetRegistry().Components.TryGet<WorldLink>(selected.Entity)->Id, copy->Id)
+        << "the copied link is selected";
     const PersistentEntityId copiedA = copy->EndpointA.Target;
     const LinkId copiedId = copy->Id;
 
@@ -406,8 +413,8 @@ TEST_F(LinkEditorCommandTest, DuplicatingAnApertureCopiesItAndMakesNoLink)
     EXPECT_EQ(AperturesIn(Room), 2u);
     EXPECT_EQ(Links().size(), 1u);
     const EntityId copy = Selection.GetPrimarySelection().Entity;
-    EXPECT_TRUE(ClaimsOn(World, Zone(Room).GetScene().PersistentIdOf(copy)).empty());
-    EXPECT_EQ(StateOfAperture(ClaimsOn(World, Zone(Room).GetScene().PersistentIdOf(copy)), World.ValidationRecords()),
+    EXPECT_TRUE(World.ApertureClaims(Zone(Room).GetScene().PersistentIdOf(copy)).empty());
+    EXPECT_EQ(StateOfAperture(World.ApertureClaims(Zone(Room).GetScene().PersistentIdOf(copy)), World.ValidationRecords()),
               ApertureState::Unlinked);
 }
 
@@ -415,7 +422,7 @@ TEST_F(LinkEditorCommandTest, DuplicatingALinkAloneIsRefused)
 {
     const PlacedLink placed = PlacePair();
     const EntityId link = WorldScene().GetScene().EntityWithPersistentId(placed.Link);
-    EXPECT_TRUE(CopiesClaimApertures(WorldScene().GetScene(), std::span(&link, 1)));
+    EXPECT_TRUE(WorldConnectionCopyRefusal(WorldScene().GetScene(), std::span(&link, 1)).has_value());
 
     WorldLink demand;
     demand.Id = World.MintLinkId();
@@ -423,7 +430,7 @@ TEST_F(LinkEditorCommandTest, DuplicatingALinkAloneIsRefused)
     demand.ZoneB = Cellar;
     const EntityId edge = WorldScene().GetScene().CreateEntity(Vec3d::Zero());
     WorldScene().GetScene().GetRegistry().Components.AddComponent(edge, demand);
-    EXPECT_FALSE(CopiesClaimApertures(WorldScene().GetScene(), std::span(&edge, 1)))
+    EXPECT_FALSE(WorldConnectionCopyRefusal(WorldScene().GetScene(), std::span(&edge, 1)).has_value())
         << "a demand-only link names no aperture";
 
     LevelTarget level{ World, Stack };
@@ -457,6 +464,40 @@ TEST_F(LinkEditorCommandTest, DeletingAPairRemovesAllThreeAsOneStep)
     Stack.Undo();
     Stack.Undo();
     EXPECT_FALSE(Stack.CanUndo());
+}
+
+TEST_F(LinkEditorCommandTest, UndoingAPairAfterUndoingItsDeleteRemovesItAgain)
+{
+    const PlacedLink placed = PlacePair();
+    Stack.Execute(MakeDeleteLinkPairCommand(World, placed.Link, Selection));
+    Stack.Undo();
+    Stack.Undo();
+    EXPECT_TRUE(Links().empty()) << "the pair's undo finds the entities the delete's undo restored";
+    EXPECT_EQ(AperturesIn(Room), 0u);
+    EXPECT_EQ(AperturesIn(Hall), 0u);
+
+    Stack.Redo();
+    Stack.Redo();
+    EXPECT_TRUE(Links().empty()) << "the delete's redo finds the entities the pair's redo restored";
+    Stack.Undo();
+    ASSERT_EQ(Links().size(), 1u);
+    EXPECT_EQ(AperturesIn(Room), 1u);
+    EXPECT_TRUE(LinkRules(LinkKnownBy(placed.Link)->Id).empty());
+}
+
+TEST_F(LinkEditorCommandTest, UndoingADuplicatePairAfterUndoingTheCopysDeleteRemovesTheCopy)
+{
+    const PlacedLink placed = PlacePair();
+    Stack.Execute(MakeDuplicateLinkPairCommand(World, placed.Link, Selection));
+    const EntityId copied = Selection.GetPrimarySelection().Entity;
+    const PersistentEntityId copy = WorldScene().GetScene().PersistentIdOf(copied);
+    ASSERT_NE(copy, placed.Link);
+    Stack.Execute(MakeDeleteLinkPairCommand(World, copy, Selection));
+    Stack.Undo();
+    Stack.Undo();
+    EXPECT_EQ(Links().size(), 1u);
+    EXPECT_EQ(AperturesIn(Room), 1u);
+    EXPECT_EQ(AperturesIn(Hall), 1u);
 }
 
 TEST_F(LinkEditorCommandTest, DeletingAnApertureLeavesTheLinkInvalidAndRepairable)
@@ -561,12 +602,12 @@ TEST_F(LinkEditorCommandTest, TheLinkDrawsBothEndsAndEitherPicksIt)
     EXPECT_NEAR(output.PickProxies[1].LocalToWorld.Position.X, 10.0f, kNear);
 }
 
-TEST_F(LinkEditorCommandTest, LinkToOpeningFocusesTheWorldSceneAndMakesThePair)
+TEST_F(LinkEditorCommandTest, LinkToOpeningMakesThePairWithTheZoneFocused)
 {
-    ASSERT_TRUE(World.SetFocusZone(Room));
+    Focus(Room);
     const EntityId door = AddOpening(Room, { -10, 0, 0 }, 1.0f, 2.2f);
     const EntityId arch = AddOpening(Hall, { 10, 0, 0 }, 1.6f, 2.0f);
-    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeOpeningLinkEditorAdapter();
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeOpeningEditorAdapter();
     EditorComponentInspectorContext context = Inspect(Zone(Room), door);
     const std::optional<EntityReferenceFilter> filter = adapter->ReferenceFilter(context, "link_to");
     ASSERT_TRUE(filter.has_value());
@@ -576,7 +617,7 @@ TEST_F(LinkEditorCommandTest, LinkToOpeningFocusesTheWorldSceneAndMakesThePair)
 
     ASSERT_EQ(adapter->SetInspectorValue(context, "link_to", PersistentEntityIdToString(archId)),
               PropertyEditResult::Applied);
-    EXPECT_TRUE(World.IsWorldSceneFocused());
+    EXPECT_EQ(World.FocusZone(), Room) << "the focus does not move";
     ASSERT_EQ(Links().size(), 1u);
     const WorldLink link = *Links().front();
     EXPECT_EQ(link.ZoneA, Room);
@@ -584,13 +625,14 @@ TEST_F(LinkEditorCommandTest, LinkToOpeningFocusesTheWorldSceneAndMakesThePair)
     EXPECT_EQ(ApertureIn(Room, link.EndpointA.Target)->HalfExtents, (Vec2d{ 0.5f, 1.0f }))
         << "as wide and tall as the smaller opening";
     EXPECT_NEAR(FrameIn(Room, link.EndpointA.Target).Position.Y, 1.0f, kNear) << "standing on the sill";
-    EXPECT_EQ(Selection.GetPrimarySelection().Entity,
-              WorldScene().GetScene().EntityWithPersistentId(
-                  WorldScene().GetScene().PersistentIdOf(Selection.GetPrimarySelection().Entity)));
+    const SelectableRef selected = Selection.GetPrimarySelection();
+    EXPECT_EQ(selected.Registry, Zone(Room).GetRegistry().Id);
+    EXPECT_EQ(selected.Entity, EntityIn(Room, link.EndpointA.Target)) << "this opening's aperture is selected";
 
     Stack.Undo();
     EXPECT_TRUE(Links().empty());
     EXPECT_EQ(AperturesIn(Room), 0u);
+    EXPECT_EQ(AperturesIn(Hall), 0u);
     EXPECT_FALSE(Stack.CanUndo());
 }
 
@@ -606,12 +648,23 @@ TEST_F(LinkEditorCommandTest, PlaceAtFitsAnApertureToEachOpening)
     const std::string near = PersistentEntityIdToString(
         Zone(Room).GetScene().PersistentIdOf(Zone(Room).GetScene().GetAllEntities().front()));
 
-    const JsonValue answer = operations.Invoke(
-        "link.place_at",
-        *JsonParse(R"({"opening_a": ")" + near + R"(", "opening_b": ")" + farId + R"(", "directions": "a_to_b"})"));
+    const std::string arguments =
+        R"({"opening_a": ")" + near + R"(", "opening_b": ")" + farId + R"(", "directions": "a_to_b"})";
+    ASSERT_EQ(operations.Invoke("draft.begin", *JsonParse(R"({"label": "A portal"})")).Find("status")->AsString(), "ok");
+    const JsonValue drafted = operations.Invoke("link.place_at", *JsonParse(arguments));
+    EXPECT_EQ(drafted.Find("code")->AsString(), "draft.single_document") << JsonStringify(drafted);
+    EXPECT_TRUE(Links().empty()) << "refused before anything was made";
+    ASSERT_EQ(operations.Invoke("draft.write", *JsonParse("{}")).Find("status")->AsString(), "ok");
+
+    // History made before the link survives it.
+    Stack.Execute(std::make_unique<PlaceEntityCommand>("", Transform3f::Identity(), WorldScene(), Selection));
+    const JsonValue answer = operations.Invoke("link.place_at", *JsonParse(arguments));
     ASSERT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
     const JsonValue& data = *answer.Find("data");
     EXPECT_TRUE(data.Find("problems")->AsArray().empty()) << JsonStringify(answer);
+    EXPECT_EQ(data.Find("created")->AsArray().size(), 3u) << "answered as every mutation is";
+    EXPECT_NE(data.Find("revision"), nullptr);
+    EXPECT_TRUE(World.IsWorldSceneFocused());
     ASSERT_EQ(Links().size(), 1u);
     const WorldLink link = *Links().front();
     EXPECT_EQ(link.Directions, DockDirectionAToB);
@@ -620,6 +673,8 @@ TEST_F(LinkEditorCommandTest, PlaceAtFitsAnApertureToEachOpening)
 
     Stack.Undo();
     EXPECT_TRUE(Links().empty());
+    ASSERT_TRUE(Stack.CanUndo());
+    Stack.Undo();
     EXPECT_FALSE(Stack.CanUndo());
 
     ASSERT_TRUE(World.SetFocusZone(Room));

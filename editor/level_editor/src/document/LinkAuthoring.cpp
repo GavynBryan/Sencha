@@ -2,18 +2,18 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
-#include "document/EntityBranches.h"
+#include "document/SpaceComponents.h"
 #include "document/WorldDockAuthoring.h"
 #include "document/WorldDocument.h"
 #include "editmodes/AffordanceHandleMath.h"
+
+#include <zone/WorldLinkValidation.h>
 
 #include <algorithm>
 #include <utility>
 
 namespace
 {
-constexpr std::string_view kNotUprightRule = "partition.link.not_upright";
-
 bool NamesApertures(const WorldLink& link)
 {
     return link.EndpointA.Target.IsValid() || link.EndpointB.Target.IsValid();
@@ -33,6 +33,15 @@ ApertureFit FitApertureToOpening(const Transform3f& opening, Vec2d halfExtents)
     fit.Frame.Scale = Vec3d(1.0f, 1.0f, 1.0f);
     fit.Frame.Position += opening.Up() * halfExtents.Y;
     return fit;
+}
+
+std::optional<OpeningShape> OpeningShapeOf(const EditorScene& scene, EntityId entity)
+{
+    const Opening* opening = entity.IsValid() ? scene.GetRegistry().Components.TryGet<Opening>(entity) : nullptr;
+    const Transform3f* frame = scene.TryGetWorldTransform(entity);
+    if (opening == nullptr || frame == nullptr)
+        return std::nullopt;
+    return OpeningShape{ *frame, opening->Width, opening->Height };
 }
 
 std::array<ApertureFit, 2> FitLinkToOpenings(const OpeningShape& a, const OpeningShape& b)
@@ -56,31 +65,11 @@ LinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> 
             continue;
         if (record.Severity == ContentRiskSeverity::Error)
             return LinkState::Invalid;
-        tipsOver = tipsOver || record.RuleId == kNotUprightRule;
+        tipsOver = tipsOver || record.RuleId == LinkRule::NotUpright;
     }
     if (!NamesApertures(link))
         return LinkState::DemandOnly;
     return tipsOver ? LinkState::NotUpright : LinkState::Linked;
-}
-
-std::vector<ApertureClaim> ClaimsOn(WorldDocument& world, PersistentEntityId aperture)
-{
-    std::vector<ApertureClaim> claims;
-    if (!world.IsWorld() || !aperture.IsValid())
-        return claims;
-    const EditorScene& scene = world.WorldSceneDocument().GetScene();
-    const World& components = scene.GetRegistry().Components;
-    for (const EntityId entity : scene.GetAllEntities())
-    {
-        const WorldLink* link = components.TryGet<WorldLink>(entity);
-        if (link == nullptr)
-            continue;
-        if (link->EndpointA.Target == aperture)
-            claims.push_back({ .Link = entity, .Value = *link, .IsEndB = false });
-        else if (link->EndpointB.Target == aperture)
-            claims.push_back({ .Link = entity, .Value = *link, .IsEndB = true });
-    }
-    return claims;
 }
 
 ApertureState StateOfAperture(std::span<const ApertureClaim> claims, std::span<const ContentRiskRecord> records)
@@ -99,15 +88,6 @@ ApertureState StateOfAperture(std::span<const ApertureClaim> claims, std::span<c
     return ApertureState::Invalid;
 }
 
-bool IsApertureClaimed(const EditorScene& worldScene, PersistentEntityId aperture)
-{
-    const World& components = worldScene.GetRegistry().Components;
-    return std::ranges::any_of(worldScene.GetAllEntities(), [&](EntityId entity) {
-        const WorldLink* link = components.TryGet<WorldLink>(entity);
-        return link != nullptr && (link->EndpointA.Target == aperture || link->EndpointB.Target == aperture);
-    });
-}
-
 LinkEnd FindLinkEnd(WorldDocument& world, ZoneId zone, PersistentEntityId aperture)
 {
     LinkEnd end{ .Zone = zone, .Document = nullptr, .Entity = {} };
@@ -121,23 +101,4 @@ LinkEnd FindLinkEnd(WorldDocument& world, ZoneId zone, PersistentEntityId apertu
     if (entity.IsValid() && scene.GetRegistry().Components.HasComponent<LinkAperture>(entity))
         end.Entity = entity;
     return end;
-}
-
-ZoneId ZoneHolding(WorldDocument& world, const EditorDocument& document)
-{
-    ZoneId holding;
-    world.VisitOpenZones([&](ZoneId zone, EditorDocument& open, const ZoneViewState&) {
-        if (&open == &document)
-            holding = zone;
-    });
-    return holding;
-}
-
-bool CopiesClaimApertures(const EditorScene& scene, std::span<const EntityId> sources)
-{
-    const World& components = scene.GetRegistry().Components;
-    return std::ranges::any_of(CollectBranches(scene, sources), [&](EntityId entity) {
-        const WorldLink* link = components.TryGet<WorldLink>(entity);
-        return link != nullptr && NamesApertures(*link);
-    });
 }

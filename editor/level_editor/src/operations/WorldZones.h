@@ -1,11 +1,11 @@
 #pragma once
 
+#include "document/LinkAuthoring.h"
 #include "operations/EditorOperations.h"
 
 #include <core/metadata/DataSchema.h>
 
 #include <ecs/EntityId.h>
-#include <math/geometry/3d/Transform3d.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <optional>
@@ -30,10 +30,7 @@ struct ZoneOpening
     ZoneId Zone;
     EditorDocument* Document = nullptr;
     EntityId Entity;
-    // Origin mid-sill, +Y up, +Z out of the opening's space.
-    Transform3f Frame;
-    float Width = 0.0f;
-    float Height = 0.0f;
+    OpeningShape Shape;
 };
 
 // The opening `subject` names in the first open zone, in manifest order, where

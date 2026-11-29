@@ -15,7 +15,7 @@
 #include "document/commands/RawComponentAddCommand.h"
 #include "document/commands/SeparateFacesCommand.h"
 #include "document/DocumentSerialization.h"
-#include "document/LinkAuthoring.h"
+#include "document/EditorEntityRecipe.h"
 
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/IComponentSerializer.h>
@@ -75,11 +75,10 @@ void SelectionActions::ExecuteAsOneStep(std::vector<std::unique_ptr<ICommand>> c
 
 bool SelectionActions::RefusesCopying(const EditorScene& scene, std::span<const EntityId> sources) const
 {
-    if (!CopiesClaimApertures(scene, sources))
-        return false;
-    World.Logging().GetLogger<SelectionActions>().Warn(
-        "duplicate: a copy of a link would name its apertures twice; use Duplicate Pair on the link");
-    return true;
+    const std::optional<std::string> refusal = WorldConnectionCopyRefusal(scene, sources);
+    if (refusal.has_value())
+        World.Logging().GetLogger<SelectionActions>().Warn("duplicate: {}", *refusal);
+    return refusal.has_value();
 }
 
 void SelectionActions::Duplicate(bool asInstance)

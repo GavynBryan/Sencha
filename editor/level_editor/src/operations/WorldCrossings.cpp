@@ -279,8 +279,9 @@ namespace
         const std::optional<ZoneOpening> opening = OpeningInOpenZones(world, subject, refusal);
         if (!opening)
             return std::nullopt;
-        return DockFrame{ opening->Frame.Position, opening->Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }), opening->Width,
-                          opening->Height };
+        const OpeningShape& shape = opening->Shape;
+        return DockFrame{ shape.Frame.Position, shape.Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }), shape.Width,
+                          shape.Height };
     }
 
     EditorOperationEntry PlaceDock(LevelTarget& level)

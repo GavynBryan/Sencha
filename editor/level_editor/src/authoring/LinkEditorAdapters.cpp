@@ -8,7 +8,6 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
-#include "document/SpaceComponents.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
 #include "properties/SettingProperties.h"
@@ -22,7 +21,6 @@
 #include <array>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 
 namespace
 {
@@ -30,7 +28,6 @@ constexpr std::string_view kDuplicatePair = "duplicate_pair";
 constexpr std::string_view kDeletePair = "delete_pair";
 constexpr std::string_view kEndA = "endpoint_a";
 constexpr std::string_view kEndB = "endpoint_b";
-constexpr std::string_view kLinkTo = "link_to";
 constexpr float kSmallestHalfExtent = 0.025f;
 // Metres the front arrow reaches out of an aperture.
 constexpr float kFrontArrow = 1.0f;
@@ -206,7 +203,7 @@ public:
         if (aperture == nullptr)
             return;
         const PersistentEntityId id = context.Scene.PersistentIdOf(context.Entity);
-        const std::vector<ApertureClaim> claims = ClaimsOn(context.World, id);
+        const std::span<const ApertureClaim> claims = context.World.ApertureClaims(id);
         const ApertureState state = StateOfAperture(claims, context.World.ValidationRecords());
         const Vec4 colour = StrokeColour(state, context.Selected);
         AppendAperture(output, context.Transform, aperture->HalfExtents, colour, FillFor(context.Selected));
@@ -256,7 +253,7 @@ public:
         if (aperture == nullptr)
             return {};
         const PersistentEntityId id = context.Scene.PersistentIdOf(context.Entity);
-        const std::vector<ApertureClaim> claims = ClaimsOn(context.World, id);
+        const std::span<const ApertureClaim> claims = context.World.ApertureClaims(id);
         const std::span<const ContentRiskRecord> records = context.World.ValidationRecords();
 
         PropertyNode group = GroupProperty("aperture", "Aperture");
@@ -267,10 +264,7 @@ public:
             "half_extents", "Half Extents", half,
             "Half the opening's width and height, in metres. The aperture at the other end resizes with it."));
         group.Children.push_back(ReadOnlyReference("linked_to", "Linked To",
-                                                   claims.empty() ? PersistentEntityId{}
-                                                                  : context.World.WorldSceneDocument()
-                                                                        .GetScene()
-                                                                        .PersistentIdOf(claims.front().Link),
+                                                   claims.empty() ? PersistentEntityId{} : claims.front().Link,
                                                    "No link", "The link in the world scene that names this aperture."));
         if (claims.size() == 1)
         {
@@ -311,7 +305,8 @@ public:
             return PropertyEditResult::Unchanged;
         std::vector<ApertureEdit> edits =
             LinkedApertures(context.World, context.Document, context.Scene.PersistentIdOf(context.Entity));
-        ResizeLinkedApertures(edits, Vec2d{ 0.0f, 0.0f }, sized);
+        // The bottom edge stays where it stands, as a pair fitted to openings stands on their sills.
+        ResizeLinkedApertures(edits, Vec2d{ 0.0f, sized.Y - aperture->HalfExtents.Y }, sized);
         return Run(context.Commands, MakeSetAperturesCommand(std::move(edits)));
     }
 
@@ -320,11 +315,10 @@ public:
     {
         if (key != "aperture")
             return PropertyEditResult::Gone;
-        const std::vector<ApertureClaim> claims = ClaimsOn(context.World, context.Scene.PersistentIdOf(context.Entity));
+        const std::span<const ApertureClaim> claims = context.World.ApertureClaims(context.Scene.PersistentIdOf(context.Entity));
         if (claims.size() != 1)
             return PropertyEditResult::Refused;
-        const PersistentEntityId link = context.World.WorldSceneDocument().GetScene().PersistentIdOf(claims.front().Link);
-        return ActOnPair(context, link, verb);
+        return ActOnPair(context, claims.front().Link, verb);
     }
 };
 
@@ -434,7 +428,7 @@ public:
                 const std::optional<EntityReferenceSubject> aperture =
                     target.has_value() ? AdmittedEntityReference(context.World, Unclaimed(context.World, current), *target)
                                        : std::nullopt;
-                const ZoneId zone = aperture.has_value() ? ZoneHolding(context.World, aperture->Document) : ZoneId{};
+                const ZoneId zone = aperture.has_value() ? aperture->Document.GetRegistry().Zone : ZoneId{};
                 if (!zone.IsValid())
                     return PropertyEditResult::Refused;
                 end.Target = *target;
@@ -483,22 +477,14 @@ private:
     // picking it again is not refused.
     static EntityReferenceFilter Unclaimed(WorldDocument& world, PersistentEntityId current)
     {
-        std::unordered_set<std::uint64_t> claimed;
-        const EditorScene& scene = world.WorldSceneDocument().GetScene();
-        for (const EntityId entity : scene.GetAllEntities())
-            if (const WorldLink* link = scene.GetRegistry().Components.TryGet<WorldLink>(entity))
-            {
-                claimed.insert(link->EndpointA.Target.Value);
-                claimed.insert(link->EndpointB.Target.Value);
-            }
         return EntityReferenceFilter{
             .Within = nullptr,
-            .Admits = [&world, claimed = std::move(claimed), current](const EntityReferenceSubject& subject) {
-                if (&subject.Document == &world.WorldSceneDocument()
+            .Admits = [&world, current](const EntityReferenceSubject& subject) {
+                if (!subject.Document.GetRegistry().Zone.IsValid()
                     || !subject.Components.HasComponent<LinkAperture>(subject.Entity))
                     return false;
                 const PersistentEntityId id = subject.Document.GetScene().PersistentIdOf(subject.Entity);
-                return id == current || !claimed.contains(id.Value);
+                return id == current || world.ApertureClaims(id).empty();
             },
         };
     }
@@ -523,80 +509,6 @@ private:
     }
 };
 
-class OpeningLinkEditorAdapter final : public IEditorComponentAdapter
-{
-public:
-    ComponentTypeId Type() const override { return ResolveComponentTypeId<Opening>(); }
-    bool AuthorsInspectorRows() const override { return true; }
-    bool InspectorRowsFollowFields() const override { return true; }
-
-    std::vector<PropertyNode> InspectorNodes(const EditorComponentInspectorContext& context) const override
-    {
-        if (!context.World.IsWorld() || !ZoneHolding(context.World, context.Document).IsValid())
-            return {};
-        return { EntityReferenceProperty(std::string(kLinkTo), "Link To Opening", {}, "Choose an opening",
-                                         "Joins this opening to another in any open zone with a world link: an "
-                                         "aperture stands in each, and the link is selected in the world scene.") };
-    }
-
-    std::optional<EntityReferenceFilter> ReferenceFilter(const EditorComponentInspectorContext& context,
-                                                         std::string_view key) const override
-    {
-        if (key != kLinkTo || !context.World.IsWorld())
-            return std::nullopt;
-        return OtherOpenings(context);
-    }
-
-    PropertyEditResult SetInspectorValue(EditorComponentInspectorContext& context, std::string_view key,
-                                         std::string_view value) const override
-    {
-        if (key != kLinkTo)
-            return PropertyEditResult::Gone;
-        const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
-        const std::optional<EntityReferenceSubject> other =
-            target.has_value() ? AdmittedEntityReference(context.World, OtherOpenings(context), *target) : std::nullopt;
-        if (!other.has_value())
-            return PropertyEditResult::Refused;
-        const std::optional<OpeningShape> from = ShapeOf(context.Document, context.Entity);
-        const std::optional<OpeningShape> to = ShapeOf(other->Document, other->Entity);
-        const ZoneId fromZone = ZoneHolding(context.World, context.Document);
-        const ZoneId toZone = ZoneHolding(context.World, other->Document);
-        if (!from.has_value() || !to.has_value() || !fromZone.IsValid() || !toZone.IsValid())
-            return PropertyEditResult::Refused;
-
-        const std::array<ApertureFit, 2> fits = FitLinkToOpenings(*from, *to);
-        // Focusing clears the undo history, so it comes first and the link is
-        // the step undo takes back.
-        if (!context.World.FocusWorldScene())
-            return PropertyEditResult::Refused;
-        PlacedLink placed = MakePlaceLinkCommand(context.World, { fromZone, fits[0].Frame, fits[0].HalfExtents },
-                                                 { toZone, fits[1].Frame, fits[1].HalfExtents }, DockDirectionBoth,
-                                                 &context.Selection);
-        return Run(context.Commands, std::move(placed.Command));
-    }
-
-private:
-    static EntityReferenceFilter OtherOpenings(const EditorComponentInspectorContext& context)
-    {
-        return EntityReferenceFilter{
-            .Within = nullptr,
-            .Admits = [&self = context.Document, entity = context.Entity](const EntityReferenceSubject& subject) {
-                return subject.Components.HasComponent<Opening>(subject.Entity)
-                    && (&subject.Document != &self || subject.Entity != entity);
-            },
-        };
-    }
-
-    static std::optional<OpeningShape> ShapeOf(const EditorDocument& document, EntityId entity)
-    {
-        const EditorScene& scene = document.GetScene();
-        const Opening* opening = scene.GetRegistry().Components.TryGet<Opening>(entity);
-        const Transform3f* frame = scene.TryGetWorldTransform(entity);
-        if (opening == nullptr || frame == nullptr)
-            return std::nullopt;
-        return OpeningShape{ *frame, opening->Width, opening->Height };
-    }
-};
 } // namespace
 
 std::unique_ptr<IEditorComponentAdapter> MakeLinkApertureEditorAdapter()
@@ -607,9 +519,4 @@ std::unique_ptr<IEditorComponentAdapter> MakeLinkApertureEditorAdapter()
 std::unique_ptr<IEditorComponentAdapter> MakeWorldLinkEditorAdapter()
 {
     return std::make_unique<WorldLinkEditorAdapter>();
-}
-
-std::unique_ptr<IEditorComponentAdapter> MakeOpeningLinkEditorAdapter()
-{
-    return std::make_unique<OpeningLinkEditorAdapter>();
 }

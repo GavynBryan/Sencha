@@ -1,6 +1,8 @@
 #include "EditorEntityRecipe.h"
 
 #include "document/WorldDockAuthoring.h"
+#include "document/EditorScene.h"
+#include "document/EntityBranches.h"
 #include "document/EntityNameComponent.h"
 #include "document/WorldDocument.h"
 
@@ -19,8 +21,6 @@
 
 namespace
 {
-
-constexpr std::string_view kIdentityKey = "persistent_id";
 
 Quatf RotationFromLocalZ(Vec3d normal)
 {
@@ -173,15 +173,14 @@ void RemapWorldConnectionDuplicateSnapshots(
     }
 }
 
-void SetSnapshotIdentity(EntitySnapshot& snapshot, PersistentEntityId identity)
+std::optional<std::string> WorldConnectionCopyRefusal(const EditorScene& scene, std::span<const EntityId> sources)
 {
-    if (!snapshot.Components.IsObject())
-        return;
-    JsonValue value{ JsonValue::Object{ { "id", JsonValue{ PersistentEntityIdToString(identity) } } } };
-    if (JsonValue* existing = MutableFind(snapshot.Components, kIdentityKey))
-        *existing = std::move(value);
-    else
-        snapshot.Components.AsObject().emplace_back(std::string(kIdentityKey), std::move(value));
+    const World& components = scene.GetRegistry().Components;
+    for (const EntityId entity : CollectBranches(scene, sources))
+        if (const WorldLink* link = components.TryGet<WorldLink>(entity);
+            link != nullptr && (link->EndpointA.Target.IsValid() || link->EndpointB.Target.IsValid()))
+            return "a copy of a link would name its apertures a second time; use Duplicate Pair on the link";
+    return std::nullopt;
 }
 
 EntitySnapshot LinkApertureSnapshot(WorldDocument& world, const Transform3f& frame, Vec2d halfExtents,

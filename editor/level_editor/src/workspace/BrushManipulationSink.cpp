@@ -2,7 +2,8 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
-#include "document/LinkAuthoring.h"
+#include "document/EditorEntityRecipe.h"
+#include "document/WorldDocument.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
 #include "document/commands/ValueCommand.h"
 #include "commands/CommandStack.h"
@@ -10,6 +11,8 @@
 #include "operations/LevelTarget.h"
 #include "operations/SpaceEdits.h"
 #include "selection/SelectionService.h"
+
+#include <core/logging/LoggingProvider.h>
 
 #include <algorithm>
 #include <functional>
@@ -160,8 +163,22 @@ void BrushManipulationSink::SelectElements(std::span<const SelectableRef> refs)
     Selection.SetSelection(std::vector<SelectableRef>(refs.begin(), refs.end()));
 }
 
+bool BrushManipulationSink::RefusesCopying(std::span<const EntityId> sources)
+{
+    const std::optional<std::string> refusal = WorldConnectionCopyRefusal(Scene, sources);
+    if (!refusal.has_value())
+        return false;
+    // A drag asks again every move; it is told once.
+    if (!std::ranges::equal(Refused, sources))
+        Level.LevelWorld().Logging().GetLogger<BrushManipulationSink>().Warn("duplicate: {}", *refusal);
+    Refused.assign(sources.begin(), sources.end());
+    return true;
+}
+
 std::vector<EntityId> BrushManipulationSink::CreatePreviewDuplicates(std::span<const EntityId> sources)
 {
+    if (RefusesCopying(sources))
+        return {};
     // A source means its branch. Copy each subtree parent-before-child, rebind
     // the interior parent links onto the copies, and hand back only the root
     // copies: the drag moves those, and the children follow through
@@ -201,9 +218,9 @@ void BrushManipulationSink::DestroyPreviewEntities(std::span<const EntityId> ent
 void BrushManipulationSink::CommitDuplicate(std::span<const EntityId> sources,
                                             std::span<const Transform3f> transforms)
 {
-    // A copy of a link would name its apertures twice.
-    if (sources.empty() || CopiesClaimApertures(Scene, sources))
+    if (sources.empty() || RefusesCopying(sources))
         return;
+    Refused.clear();
     // Offset before executing: the command leaves the sources untouched, but
     // reading them first keeps the observer independent of command internals.
     std::optional<Vec3d> offset;

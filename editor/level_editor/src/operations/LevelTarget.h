@@ -1,5 +1,6 @@
 #pragma once
 
+#include "commands/ICommand.h"
 #include "document/EntityChangeSet.h"
 #include "operations/EditorOperations.h"
 
@@ -9,10 +10,10 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class CommandStack;
-class ICommand;
 class EditorDocument;
 class WorldDocument;
 
@@ -89,9 +90,17 @@ public:
     // The same for a tool's edit: always the level itself, whatever draft an
     // operation client is writing, and never a step of one.
     [[nodiscard]] EditorOperationOutcome MutateLevel(const Edit& edit);
-    // An edit writing several documents of the world, as one undo step. A
-    // draft copies one document, so it is refused while one is being written.
-    [[nodiscard]] EditorOperationOutcome RunAcrossDocuments(std::unique_ptr<ICommand> command);
+    // An edit writing several documents of the world, as one undo step, and
+    // what it made, by document and identity, for its answer.
+    struct CrossDocumentEdit
+    {
+        std::unique_ptr<ICommand> Command;
+        std::vector<std::pair<EditorDocument*, PersistentEntityId>> Made;
+    };
+    // Builds the edit and runs it, answering as Mutate does with the focus
+    // level's revisions. A draft copies one document, so this is refused,
+    // before anything is built, while one is being written.
+    [[nodiscard]] EditorOperationOutcome RunAcrossDocuments(const std::function<CrossDocumentEdit()>& build);
 
     // Copies the focus level into a new draft and writes to it. Null, with
     // `error` set, when the copy did not load.

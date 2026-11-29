@@ -102,16 +102,39 @@ EditorOperationOutcome LevelTarget::MutateLevel(const Edit& edit)
     return Run(nullptr, {}, JsonValue{}, edit);
 }
 
-EditorOperationOutcome LevelTarget::RunAcrossDocuments(std::unique_ptr<ICommand> command)
+EditorOperationOutcome LevelTarget::RunAcrossDocuments(const std::function<CrossDocumentEdit()>& build)
 {
     if (Writing != nullptr)
         return EditorOperationOutcome::Refused(
             "draft.single_document", "draft " + Writing->Id + " copies one document and this edit writes several; "
                                      "draft.write with no draft first");
-    if (command == nullptr)
+    CrossDocumentEdit edit = build();
+    if (edit.Command == nullptr)
         return EditorOperationOutcome::Refused("operation.not_applicable", "there is nothing to edit");
-    Commands.Execute(std::move(command));
-    return EditorOperationOutcome::Ok(JsonValue(JsonValue::Object{}));
+
+    EditorDocument& focus = World.FocusDocument();
+    focus.GetScene().RefreshDerivedTransforms();
+    const std::uint64_t before = focus.Revision();
+    Commands.Execute(std::move(edit.Command));
+
+    EntityChangeSet changes;
+    std::vector<EditorDocument*> documents;
+    for (const auto& [document, id] : edit.Made)
+        if (std::ranges::find(documents, document) == documents.end())
+            documents.push_back(document);
+    for (EditorDocument* document : documents)
+    {
+        document->GetScene().RefreshDerivedTransforms();
+        EntityChangeRecorder recorder(*document);
+        for (const auto& [made, id] : edit.Made)
+            if (made == document)
+                recorder.Created(document->GetScene().EntityWithPersistentId(id));
+        AppendChangeSet(changes, recorder.Finish());
+    }
+    focus.GetScene().RefreshDerivedTransforms();
+    JsonValue data;
+    AddSummary(data, ChangeSummary(changes), before, focus.Revision());
+    return EditorOperationOutcome::Ok(std::move(data));
 }
 
 EditorOperationOutcome LevelTarget::Run(LevelDraft* draft, std::string_view operation, const JsonValue& arguments,

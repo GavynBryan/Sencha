@@ -18,27 +18,27 @@ MoveEntitiesToZoneCommand::MoveEntitiesToZoneCommand(std::span<const EntityId> e
                                                      EditorDocument& target)
     : Source(source)
     , Target(target)
-    , CurrentIds(entities.begin(), entities.end())
 {
+    for (const EntityId entity : entities)
+        Ids.push_back(source.GetScene().PersistentIdOf(entity));
 }
 
 void MoveEntitiesToZoneCommand::Execute()
 {
-    // Capture once: snapshots are id-independent, so they stay valid across
-    // undo/redo even though every restore mints fresh entity ids.
+    // Capture once: a snapshot carries the entity's identity, so every restore
+    // is the same entity and each side finds it again by that identity.
     if (!Captured)
     {
-        Snapshots.reserve(CurrentIds.size());
-        for (EntityId entity : CurrentIds)
-            Snapshots.push_back(Source.CaptureEntity(entity));
+        Snapshots.reserve(Ids.size());
+        for (const PersistentEntityId id : Ids)
+            Snapshots.push_back(Source.CaptureEntity(Source.GetScene().EntityWithPersistentId(id)));
         Captured = true;
     }
 
-    for (EntityId entity : CurrentIds)
-        Source.GetScene().DestroyEntity(entity);
-    CurrentIds.clear();
+    for (const PersistentEntityId id : Ids)
+        Source.GetScene().DestroyEntity(Source.GetScene().EntityWithPersistentId(id));
     for (const EntitySnapshot& snapshot : Snapshots)
-        CurrentIds.push_back(Target.RestoreEntity(snapshot, /*freshMesh*/ true));
+        (void)Target.RestoreEntity(snapshot, /*freshMesh*/ true);
 
     Source.MarkDirty();
     Target.MarkDirty();
@@ -46,14 +46,13 @@ void MoveEntitiesToZoneCommand::Execute()
 
 void MoveEntitiesToZoneCommand::Undo()
 {
-    for (EntityId entity : CurrentIds)
-        Target.GetScene().DestroyEntity(entity);
-    CurrentIds.clear();
+    for (const PersistentEntityId id : Ids)
+        Target.GetScene().DestroyEntity(Target.GetScene().EntityWithPersistentId(id));
     // freshMesh false re-seats the original BrushId, free again because
     // Execute's destroy released it (or still live for an instanced source,
     // which the restore then rejoins).
     for (const EntitySnapshot& snapshot : Snapshots)
-        CurrentIds.push_back(Source.RestoreEntity(snapshot, /*freshMesh*/ false));
+        (void)Source.RestoreEntity(snapshot, /*freshMesh*/ false);
 
     Source.MarkDirty();
     Target.MarkDirty();

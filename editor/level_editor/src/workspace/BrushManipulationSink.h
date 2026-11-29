@@ -62,6 +62,9 @@ public:
                                                             BrushMesh after) override;
 
 private:
+    // Whether copying `sources` is refused, said once per refused selection.
+    [[nodiscard]] bool RefusesCopying(std::span<const EntityId> sources);
+
     EditorScene& Scene;
     EditorDocument& Document;
     CommandStack& Commands;
@@ -69,4 +72,5 @@ private:
     SelectionService& Selection;
     std::function<void(Vec3d)> DuplicateObserver;
     std::function<void(std::vector<EntitySnapshot>&)> DuplicateRemap;
+    std::vector<EntityId> Refused;
 };

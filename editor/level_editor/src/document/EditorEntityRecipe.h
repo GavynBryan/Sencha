@@ -10,11 +10,13 @@
 #include <zone/WorldPartitionIds.h>
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 
+class EditorScene;
 class WorldDocument;
 
 // An entity copied outside the batch being remapped, by the identity its copy
@@ -33,9 +35,10 @@ void RemapWorldConnectionDuplicateSnapshots(
     WorldDocument& world, std::vector<EntitySnapshot>& snapshots,
     std::span<const CopiedIdentity> copied = {});
 
-// The identity a restore of `snapshot` takes, chosen before the entity is made
-// so that every restore of it is the entity a reference names.
-void SetSnapshotIdentity(EntitySnapshot& snapshot, PersistentEntityId identity);
+// Why copying `sources`, each with its branch, is refused, or nothing when it
+// may go ahead. Every duplicate route asks before it copies anything.
+[[nodiscard]] std::optional<std::string> WorldConnectionCopyRefusal(const EditorScene& scene,
+                                                                    std::span<const EntityId> sources);
 
 // A new aperture or link, named and identified up front for the same reason.
 [[nodiscard]] EntitySnapshot LinkApertureSnapshot(WorldDocument& world, const Transform3f& frame,

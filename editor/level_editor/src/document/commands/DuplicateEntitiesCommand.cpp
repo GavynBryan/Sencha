@@ -52,8 +52,8 @@ void DuplicateEntitiesCommand::Undo()
 {
     // Leaf-up: destroying a parent copy first would trigger the scene's
     // orphan adoption on children that are about to die anyway.
-    for (auto it = Created.rbegin(); it != Created.rend(); ++it)
-        Scene.DestroyEntity(*it);
+    for (auto it = Copy.CopyIds.rbegin(); it != Copy.CopyIds.rend(); ++it)
+        Scene.DestroyEntity(Scene.EntityWithPersistentId(*it));
     Created.clear();
     Selection.ApplySnapshot(PreviousSelection);
     Document.MarkDirty();

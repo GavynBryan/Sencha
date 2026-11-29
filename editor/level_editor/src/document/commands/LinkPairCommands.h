@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/ICommand.h"
+#include "document/LinkAuthoring.h"
 
 #include <core/identity/Id.h>
 #include <math/Vec.h>
@@ -37,12 +38,24 @@ struct PlacedLink
     PersistentEntityId ApertureB;
 };
 
-// An aperture at each site and the link joining them, end A at `a`, with the
-// link selected when `selection` is given. No command outside a world, or when
-// a site's zone is not open.
+// An aperture at each site and the link joining them, end A at `a`. Given a
+// selection, what is placed in the focused document is selected: the link with
+// the world scene focused, an aperture with its zone focused. No command
+// outside a world, or when a site's zone is not open.
 [[nodiscard]] PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
                                               const LinkApertureSite& b, std::uint32_t directions,
                                               SelectionService* selection);
+
+struct ZoneOpeningShape
+{
+    ZoneId Zone;
+    OpeningShape Shape;
+};
+
+// A link between two openings, an aperture fitted to each (FitLinkToOpenings).
+[[nodiscard]] PlacedLink MakeLinkBetweenOpenings(WorldDocument& world, const ZoneOpeningShape& a,
+                                                 const ZoneOpeningShape& b, std::uint32_t directions,
+                                                 SelectionService* selection);
 
 [[nodiscard]] std::unique_ptr<ICommand> MakeSetWorldLinkCommand(WorldDocument& world, PersistentEntityId link,
                                                                 WorldLink before, WorldLink after);

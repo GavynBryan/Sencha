@@ -14,6 +14,7 @@
 #include "selection/SelectionService.h"
 #include "selection/commands/SelectCommand.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <string>
@@ -62,20 +63,54 @@ std::optional<ApertureValue> ApertureValueOf(const EditorScene& scene, EntityId 
     return ApertureValue{ *frame, aperture->HalfExtents };
 }
 
-// Copies of `entities`, all of one document, each alone and under its own
-// identity, named together as a duplicate's copies are.
-std::vector<EntitySnapshot> CopiesUnder(const EditorDocument& document, std::span<const EntityId> entities,
-                                        std::span<const PersistentEntityId> identities, const SnapshotRemap& remap = {})
+// The placements of one pair edit. The last one added in the focused document
+// takes the selection and goes last, so nothing placed after it is selected in
+// a document the selection does not address.
+class PairPlacements
 {
-    BranchCopy copy = CaptureBranchCopy(document, entities, DuplicateBranchPolicy::EntityOnly,
-                                        [&](std::vector<EntitySnapshot>& snapshots) {
-                                            if (remap)
-                                                remap(snapshots);
-                                            for (std::size_t i = 0; i < snapshots.size(); ++i)
-                                                SetSnapshotIdentity(snapshots[i], identities[i]);
-                                        });
-    return std::move(copy.Snapshots);
-}
+public:
+    PairPlacements(WorldDocument& world, SelectionService* selection)
+        : Focus(world.FocusDocument())
+        , Selection(selection)
+    {
+    }
+
+    void Add(EntitySnapshot snapshot, EditorDocument& document)
+    {
+        Placements.push_back({ std::move(snapshot), &document });
+    }
+
+    [[nodiscard]] std::unique_ptr<ICommand> Command()
+    {
+        std::size_t selected = Placements.size();
+        for (std::size_t i = 0; i < Placements.size(); ++i)
+            if (Placements[i].Document == &Focus)
+                selected = i;
+        std::vector<std::unique_ptr<ICommand>> commands;
+        for (std::size_t i = 0; i < Placements.size(); ++i)
+            if (i != selected)
+                commands.push_back(Place(Placements[i], nullptr));
+        if (selected < Placements.size())
+            commands.push_back(Place(Placements[selected], Selection));
+        return std::make_unique<CompositeCommand>(std::move(commands));
+    }
+
+private:
+    struct Placement
+    {
+        EntitySnapshot Snapshot;
+        EditorDocument* Document = nullptr;
+    };
+
+    static std::unique_ptr<ICommand> Place(Placement& placement, SelectionService* selection)
+    {
+        return std::make_unique<PlaceEntityCommand>(std::move(placement.Snapshot), *placement.Document, selection);
+    }
+
+    EditorDocument& Focus;
+    SelectionService* Selection = nullptr;
+    std::vector<Placement> Placements;
+};
 
 class SetAperturesCommand final : public ICommand
 {
@@ -135,16 +170,21 @@ PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
     link.EndpointA.Target = placed.ApertureA;
     link.EndpointB.Target = placed.ApertureB;
 
-    std::vector<std::unique_ptr<ICommand>> commands;
-    commands.push_back(std::make_unique<PlaceEntityCommand>(
-        LinkApertureSnapshot(world, a.Frame, a.HalfExtents, placed.ApertureA, nameA), *documentA, nullptr));
-    commands.push_back(std::make_unique<PlaceEntityCommand>(
-        LinkApertureSnapshot(world, b.Frame, b.HalfExtents, placed.ApertureB, nameB), *documentB, nullptr));
-    commands.push_back(std::make_unique<PlaceEntityCommand>(
-        WorldLinkSnapshot(world, link, placed.Link, worldScene.GetScene().NextEntityName(kLinkName)), worldScene,
-        selection));
-    placed.Command = Composite(std::move(commands));
+    PairPlacements placements(world, selection);
+    placements.Add(WorldLinkSnapshot(world, link, placed.Link, worldScene.GetScene().NextEntityName(kLinkName)),
+                   worldScene);
+    placements.Add(LinkApertureSnapshot(world, b.Frame, b.HalfExtents, placed.ApertureB, nameB), *documentB);
+    placements.Add(LinkApertureSnapshot(world, a.Frame, a.HalfExtents, placed.ApertureA, nameA), *documentA);
+    placed.Command = placements.Command();
     return placed;
+}
+
+PlacedLink MakeLinkBetweenOpenings(WorldDocument& world, const ZoneOpeningShape& a, const ZoneOpeningShape& b,
+                                   std::uint32_t directions, SelectionService* selection)
+{
+    const std::array<ApertureFit, 2> fits = FitLinkToOpenings(a.Shape, b.Shape);
+    return MakePlaceLinkCommand(world, { a.Zone, fits[0].Frame, fits[0].HalfExtents },
+                                { b.Zone, fits[1].Frame, fits[1].HalfExtents }, directions, selection);
 }
 
 std::unique_ptr<ICommand> MakeSetWorldLinkCommand(WorldDocument& world, PersistentEntityId link, WorldLink before,
@@ -171,7 +211,7 @@ std::vector<ApertureEdit> LinkedApertures(WorldDocument& world, EditorDocument& 
     std::vector<ApertureEdit> edits{
         ApertureEdit{ .Document = &document, .Aperture = aperture, .Before = *value, .After = *value } };
 
-    const std::vector<ApertureClaim> claims = ClaimsOn(world, aperture);
+    const std::span<const ApertureClaim> claims = world.ApertureClaims(aperture);
     if (claims.size() != 1)
         return edits;
     const LinkEnd partner = OpenLinkEnd(world, claims.front().PartnerZone(), claims.front().Partner());
@@ -210,9 +250,11 @@ void ApplyApertureEdits(std::span<const ApertureEdit> edits, bool after)
         sized.HalfExtents = value.HalfExtents;
         scene.SetComponent(entity, sized);
         scene.SetWorldTransform(entity, value.Frame);
-        // Validation and the other end read world transforms next.
-        scene.RefreshDerivedTransforms();
     }
+    // Validation and the other end read world transforms next.
+    for (std::size_t i = 0; i < edits.size(); ++i)
+        if (i == 0 || edits[i].Document != edits[0].Document)
+            edits[i].Document->GetScene().RefreshDerivedTransforms();
 }
 
 std::unique_ptr<ICommand> MakeSetAperturesCommand(std::vector<ApertureEdit> edits)
@@ -233,40 +275,42 @@ std::unique_ptr<ICommand> MakeDuplicateLinkPairCommand(WorldDocument& world, Per
     if (!endA.Loaded() || !endB.Loaded() || (endA.Document == endB.Document && endA.Entity == endB.Entity))
         return nullptr;
 
-    EditorDocument& worldScene = world.WorldSceneDocument();
-    const CopiedIdentity copyA{ found->Value.EndpointA.Target, endA.Document->GetScene().MintPersistentId() };
-    const CopiedIdentity copyB{ found->Value.EndpointB.Target, endB.Document->GetScene().MintPersistentId() };
-    const std::array copied{ copyA, copyB };
-    std::vector<EntitySnapshot> linkCopy =
-        CopiesUnder(worldScene, std::span(&found->Entity, 1),
-                    std::array{ worldScene.GetScene().MintPersistentId() },
-                    [&world, &copied](std::vector<EntitySnapshot>& snapshots) {
-                        RemapWorldConnectionDuplicateSnapshots(world, snapshots, copied);
-                    });
-    std::vector<EntitySnapshot> apertureCopies;
+    // Copies take their identities at capture, so the link's copy can name
+    // the apertures' copies before any of them is made.
+    std::vector<BranchCopy> apertureCopies;
+    std::vector<CopiedIdentity> copied;
+    const auto capture = [&](const LinkEnd& end, std::span<const EntityId> entities) {
+        BranchCopy copy = CaptureBranchCopy(*end.Document, entities, DuplicateBranchPolicy::EntityOnly, {});
+        for (std::size_t i = 0; i < copy.CopyIds.size(); ++i)
+            copied.push_back({ copy.SourceIds[i], copy.CopyIds[i] });
+        apertureCopies.push_back(std::move(copy));
+    };
     if (endA.Document == endB.Document)
-        apertureCopies = CopiesUnder(*endA.Document, std::array{ endA.Entity, endB.Entity },
-                                     std::array{ copyA.Copy, copyB.Copy });
+        capture(endA, std::array{ endA.Entity, endB.Entity });
     else
     {
-        apertureCopies = CopiesUnder(*endA.Document, std::span(&endA.Entity, 1), std::array{ copyA.Copy });
-        apertureCopies.push_back(
-            std::move(CopiesUnder(*endB.Document, std::span(&endB.Entity, 1), std::array{ copyB.Copy }).front()));
+        capture(endA, std::span(&endA.Entity, 1));
+        capture(endB, std::span(&endB.Entity, 1));
     }
+    EditorDocument& worldScene = world.WorldSceneDocument();
+    BranchCopy linkCopy = CaptureBranchCopy(worldScene, std::span(&found->Entity, 1), DuplicateBranchPolicy::EntityOnly,
+                                            [&world, &copied](std::vector<EntitySnapshot>& snapshots) {
+                                                RemapWorldConnectionDuplicateSnapshots(world, snapshots, copied);
+                                            });
 
-    // The copy the selection takes is placed last, so nothing placed after it
-    // can be selected in a document the selection does not address.
-    EditorDocument& focus = world.FocusDocument();
-    const bool selectA = endA.Document == &focus;
-    const bool selectB = !selectA && endB.Document == &focus;
-    std::vector<std::unique_ptr<ICommand>> commands;
-    commands.push_back(std::make_unique<PlaceEntityCommand>(std::move(linkCopy.front()), worldScene,
-                                                            &worldScene == &focus ? &selection : nullptr));
-    commands.push_back(std::make_unique<PlaceEntityCommand>(std::move(apertureCopies[1]), *endB.Document,
-                                                            selectB ? &selection : nullptr));
-    commands.push_back(std::make_unique<PlaceEntityCommand>(std::move(apertureCopies[0]), *endA.Document,
-                                                            selectA ? &selection : nullptr));
-    return Composite(std::move(commands));
+    PairPlacements placements(world, &selection);
+    placements.Add(std::move(linkCopy.Snapshots.front()), worldScene);
+    if (endA.Document == endB.Document)
+    {
+        placements.Add(std::move(apertureCopies[0].Snapshots[1]), *endB.Document);
+        placements.Add(std::move(apertureCopies[0].Snapshots[0]), *endA.Document);
+    }
+    else
+    {
+        placements.Add(std::move(apertureCopies[1].Snapshots.front()), *endB.Document);
+        placements.Add(std::move(apertureCopies[0].Snapshots.front()), *endA.Document);
+    }
+    return placements.Command();
 }
 
 std::unique_ptr<ICommand> MakeDeleteLinkPairCommand(WorldDocument& world, PersistentEntityId link,
@@ -277,40 +321,47 @@ std::unique_ptr<ICommand> MakeDeleteLinkPairCommand(WorldDocument& world, Persis
         return nullptr;
     EditorDocument& worldScene = world.WorldSceneDocument();
     std::vector<std::unique_ptr<ICommand>> commands;
-    commands.push_back(std::make_unique<SelectCommand>(selection, SelectableRef{}));
-    commands.push_back(std::make_unique<DeleteEntityCommand>(found->Entity, worldScene.GetScene(), worldScene));
+    commands.push_back(
+        MakeDeleteEntitiesCommand(std::span(&found->Entity, 1), worldScene.GetScene(), worldScene, selection));
     const LinkEnd endA = OpenLinkEnd(world, found->Value.ZoneA, found->Value.EndpointA.Target);
     const LinkEnd endB = OpenLinkEnd(world, found->Value.ZoneB, found->Value.EndpointB.Target);
+    std::vector<EntityId> fromA;
     if (endA.Loaded())
-        commands.push_back(std::make_unique<DeleteEntityCommand>(endA.Entity, endA.Document->GetScene(), *endA.Document));
-    if (endB.Loaded() && (endB.Document != endA.Document || endB.Entity != endA.Entity))
-        commands.push_back(std::make_unique<DeleteEntityCommand>(endB.Entity, endB.Document->GetScene(), *endB.Document));
+        fromA.push_back(endA.Entity);
+    if (endB.Loaded() && endB.Document == endA.Document && endB.Entity != endA.Entity)
+        fromA.push_back(endB.Entity);
+    if (!fromA.empty())
+        commands.push_back(MakeDeleteEntitiesCommand(fromA, endA.Document->GetScene(), *endA.Document, selection));
+    if (endB.Loaded() && endB.Document != endA.Document)
+        commands.push_back(
+            MakeDeleteEntitiesCommand(std::span(&endB.Entity, 1), endB.Document->GetScene(), *endB.Document, selection));
     return Composite(std::move(commands));
 }
 
 std::unique_ptr<ICommand> MakeLinkZonesFollowCommand(WorldDocument& world, std::span<const PersistentEntityId> moved,
                                                      ZoneId target)
 {
+    std::vector<PersistentEntityId> links;
+    for (const PersistentEntityId aperture : moved)
+        for (const ApertureClaim& claim : world.ApertureClaims(aperture))
+            if (std::ranges::find(links, claim.Link) == links.end())
+                links.push_back(claim.Link);
+
     std::vector<std::unique_ptr<ICommand>> commands;
-    if (!world.IsWorld())
-        return nullptr;
-    const EditorScene& scene = world.WorldSceneDocument().GetScene();
-    const World& components = scene.GetRegistry().Components;
-    for (const EntityId entity : scene.GetAllEntities())
+    for (const PersistentEntityId link : links)
     {
-        const WorldLink* link = components.TryGet<WorldLink>(entity);
-        if (link == nullptr)
+        const std::optional<FoundLink> found = FindWorldLink(world, link);
+        if (!found.has_value())
             continue;
-        WorldLink after = *link;
+        WorldLink after = found->Value;
         for (const PersistentEntityId aperture : moved)
         {
-            if (link->EndpointA.Target == aperture)
+            if (after.EndpointA.Target == aperture)
                 after.ZoneA = target;
-            if (link->EndpointB.Target == aperture)
+            if (after.EndpointB.Target == aperture)
                 after.ZoneB = target;
         }
-        if (after.ZoneA != link->ZoneA || after.ZoneB != link->ZoneB)
-            commands.push_back(MakeSetWorldLinkCommand(world, scene.PersistentIdOf(entity), *link, after));
+        commands.push_back(MakeSetWorldLinkCommand(world, link, found->Value, after));
     }
     if (commands.empty())
         return nullptr;

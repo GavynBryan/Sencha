@@ -89,25 +89,32 @@ Kyusu makes and edits a link through the one link in the world scene and the
 two apertures in their zones. Every edit below is one undo step, however many
 documents it writes, and finds its entities by persistent id when it runs, so a
 step still lands after another step's undo restored them under new handles.
-The kernels are `document/LinkAuthoring.h`; the commands are
-`document/commands/LinkPairCommands.h`; the sheets and views are
-`authoring/LinkEditorAdapters.cpp`.
+The commands it is built from do the same: a placement, a delete, a duplicate
+(whose copies take their identities when captured) and a cross-zone move each
+find their entities by identity. The kernels are `document/LinkAuthoring.h`;
+the commands are `document/commands/LinkPairCommands.h`; the sheets and views
+are `authoring/LinkEditorAdapters.cpp` and `authoring/OpeningEditorAdapter.cpp`.
+Which links name an aperture is indexed by `WorldDocument::ApertureClaims`,
+rebuilt with the world's validation.
 
 ### Making a link
 
-A focus change clears the undo history, so a link is made with the world scene
-focused and nothing changes focus partway. `MakePlaceLinkCommand` places an
+The commands write each document directly, as the cross-zone move does, so a
+link is made from whatever document is focused and the focus never changes; a
+focus change would clear the undo history. `MakePlaceLinkCommand` places an
 aperture in each named zone and the `WorldLink` naming both, with `ZoneA` and
 `ZoneB` written from where the apertures are. Each new entity carries an
 identity chosen before it is made, so a redo restores the same apertures the
-link names. Two ways in:
+link names. Two ways in, both through `MakeLinkBetweenOpenings`:
 
 - `link.place_at` (a level operation, World category) joins two openings named
   by id or `@name` in any open zone. It is refused unless the world scene is
-  focused, and while a draft is written, since a draft copies one document.
+  focused, and, before anything is made, while a draft is written, since a
+  draft copies one document. It answers as every mutation does.
 - **Link To Opening** on an opening's sheet picks the other opening from every
-  open zone through the entity-reference picker, focuses the world scene and
-  makes the link, which it selects.
+  open zone through the entity-reference picker and makes the link with the
+  opening's zone still focused, selecting this opening's aperture; its
+  **Linked To** row leads to the link.
 
 Both fit the apertures with `FitLinkToOpenings`: each stands in its opening
 with its bottom edge on the sill and its front facing into the opening's space
@@ -131,20 +138,23 @@ the sheet or by the rectangle's edge handles (`RectEditTarget`, as a dock's),
 resizes the aperture at its other end in the same step, opening that zone if it
 is closed. An edge drag moves the dragged aperture's centre and moves the other
 end's by the mirror of that offset (`ShiftLinkedApertures`), so the mapping
-between the two does not change and what lies beyond stays where it was.
+between the two does not change and what lies beyond stays where it was. A
+height typed on the sheet keeps both bottom edges where they stand.
 
 ### Copying, deleting and moving
 
 - Copying an aperture makes an unlinked aperture.
-- Copying a link that names apertures is refused, by Kyusu's duplicate and the
-  gizmo's Shift-drag alike (`CopiesClaimApertures`) and by `entity.duplicate`
-  (`link.copied_alone`): the copy would claim the same apertures.
+- Copying a link that names apertures is refused, the same way by Kyusu's
+  duplicate, the gizmo's Shift-drag (before it previews a copy) and
+  `entity.duplicate` (`link.copied_alone`): `WorldConnectionCopyRefusal` says
+  why, and the copy would claim the same apertures.
 - **Duplicate Pair**, on either sheet, copies both apertures and the link under
   fresh identities and a fresh link id. The copied link's ends are remapped to
   the copies by `RemapWorldConnectionDuplicateSnapshots`.
 - Deleting an aperture leaves its link invalid
   (`partition.link.endpoint_not_aperture`) and repairable by picking another
-  end. **Delete Pair** removes the link and both apertures.
+  end. **Delete Pair** removes the link and both apertures, each with its
+  branch.
 - Moving an aperture to another zone rewrites that end's zone on every link
   naming it, in the move's own step. The reference does not change.
 

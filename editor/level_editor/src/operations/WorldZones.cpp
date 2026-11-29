@@ -4,7 +4,6 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
-#include "document/SpaceComponents.h"
 #include "document/WorldDocument.h"
 
 #include <core/metadata/DataSchemaFields.h>
@@ -37,15 +36,13 @@ std::optional<ZoneOpening> OpeningInOpenZones(WorldDocument& world, std::string_
         if (found || !resolved.Resolved())
             return;
         const EntityId entity = resolved.Entities.front();
-        const EditorScene& scene = document.GetScene();
-        const Opening* cut = scene.GetRegistry().Components.TryGet<Opening>(entity);
-        const Transform3f* frame = scene.TryGetWorldTransform(entity);
-        if (cut == nullptr || frame == nullptr)
+        const std::optional<OpeningShape> shape = OpeningShapeOf(document.GetScene(), entity);
+        if (!shape)
         {
             refusal = EditorOperationOutcome::Refused("opening.not_opening", "it is not an opening");
             return;
         }
-        found = ZoneOpening{ zone, &document, entity, *frame, cut->Width, cut->Height };
+        found = ZoneOpening{ zone, &document, entity, *shape };
     });
     return found;
 }

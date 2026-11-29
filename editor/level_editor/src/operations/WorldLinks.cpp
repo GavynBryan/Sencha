@@ -50,7 +50,7 @@ namespace
                             { { "both", "Both", {} }, { "a_to_b", "A to B", {} }, { "b_to_a", "B to A", {} } },
                             false),
         });
-        entry.Definition.Result = DataField::Record({}, {}, {}, {
+        entry.Definition.Result = MutationResultSchema({
             EntityNameSchema("link", "the link, in the world scene"),
             EntityNameSchema("aperture_a", "the aperture in opening_a"),
             EntityNameSchema("aperture_b", "the aperture in opening_b"),
@@ -71,29 +71,35 @@ namespace
             if (a->Document == b->Document && a->Entity == b->Entity)
                 return EditorOperationOutcome::Refused("link.same_opening", "a link joins two different openings");
 
-            const std::array<ApertureFit, 2> fits = FitLinkToOpenings({ a->Frame, a->Width, a->Height },
-                                                                      { b->Frame, b->Width, b->Height });
             const JsonValue* directions = arguments.Find("directions");
-            PlacedLink placed = MakePlaceLinkCommand(
-                world, { a->Zone, fits[0].Frame, fits[0].HalfExtents }, { b->Zone, fits[1].Frame, fits[1].HalfExtents },
-                DirectionsNamed(directions != nullptr ? directions->AsString() : std::string()), nullptr);
-            EditorOperationOutcome outcome = level.RunAcrossDocuments(std::move(placed.Command));
+            PersistentEntityId link, apertureA, apertureB;
+            EditorDocument& worldScene = world.WorldSceneDocument();
+            EditorOperationOutcome outcome = level.RunAcrossDocuments([&] {
+                PlacedLink placed = MakeLinkBetweenOpenings(
+                    world, { a->Zone, a->Shape }, { b->Zone, b->Shape },
+                    DirectionsNamed(directions != nullptr ? directions->AsString() : std::string()), nullptr);
+                link = placed.Link;
+                apertureA = placed.ApertureA;
+                apertureB = placed.ApertureB;
+                return LevelTarget::CrossDocumentEdit{ std::move(placed.Command),
+                                                       { { &worldScene, link }, { a->Document, apertureA },
+                                                         { b->Document, apertureB } } };
+            });
             if (outcome.Status != EditorOperationStatus::Ok)
                 return outcome;
 
-            const EditorDocument& worldScene = world.WorldSceneDocument();
-            const EntityId link = worldScene.GetScene().EntityWithPersistentId(placed.Link);
+            const EntityId made = worldScene.GetScene().EntityWithPersistentId(link);
             std::vector<ContentRiskRecord> problems;
-            if (const WorldLink* made = worldScene.GetRegistry().Components.TryGet<WorldLink>(link))
+            if (const WorldLink* value = worldScene.GetRegistry().Components.TryGet<WorldLink>(made))
                 for (const ContentRiskRecord& record : world.ValidationRecords())
-                    if (record.Kind == ContentRiskSourceKind::Link && record.SourceId == made->Id.Value)
+                    if (record.Kind == ContentRiskSourceKind::Link && record.SourceId == value->Id.Value)
                         problems.push_back(record);
-            return EditorOperationOutcome::Ok(JsonValue(JsonValue::Object{
-                { "link", EntityNameJson(worldScene, link) },
-                { "aperture_a", EndJson(world, a->Zone, placed.ApertureA) },
-                { "aperture_b", EndJson(world, b->Zone, placed.ApertureB) },
-                { "problems", ContentRiskRecordsJson(problems) },
-            }));
+            JsonValue::Object& answer = outcome.Data.AsObject();
+            answer.emplace_back("link", EntityNameJson(worldScene, made));
+            answer.emplace_back("aperture_a", EndJson(world, a->Zone, apertureA));
+            answer.emplace_back("aperture_b", EndJson(world, b->Zone, apertureB));
+            answer.emplace_back("problems", ContentRiskRecordsJson(problems));
+            return outcome;
         };
         return entry;
     }

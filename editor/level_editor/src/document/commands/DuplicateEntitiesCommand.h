@@ -23,9 +23,9 @@ class SelectionService;
 // Inverse of DeleteEntityCommand: creates deep copies of a set of source
 // entities at given transforms and leaves the copies selected (originals
 // untouched). Captures each source's full state once on first Execute (reused
-// across redo, like the delete command), so the snapshots stay valid even though
-// each Execute mints fresh ids. Undo destroys the copies and restores the prior
-// selection. By default RestoreEntity copies the brush sidecar mesh into a fresh
+// across redo, like the delete command), each copy under an identity chosen
+// then, so a redo restores the same copies. Undo destroys the copies, found by
+// identity, and restores the prior selection. By default RestoreEntity copies the brush sidecar mesh into a fresh
 // BrushId, so the copies are independent of their sources. With asInstance the
 // copies SHARE the source's BrushId: editing any instance edits them all, and
 // baking them produces placements of one shared mesh asset. The Shift-drag
@@ -51,7 +51,7 @@ private:
     std::vector<EntityId>       Sources;
     std::vector<Transform3f>    Transforms;
     BranchCopy                  Copy;
-    std::vector<EntityId>       Created; // the copies, for Undo to destroy
+    std::vector<EntityId>       Created; // the copies, in record order
     SelectionSnapshot           PreviousSelection;
     DuplicateBranchPolicy       Branch = DuplicateBranchPolicy::Subtree;
     bool                        AsInstance = false;

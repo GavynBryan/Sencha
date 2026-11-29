@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include "document/LinkAuthoring.h"
+#include "document/WorldDocument.h"
 
 #include <math/geometry/3d/ApertureFrame.h>
 
@@ -95,7 +96,7 @@ TEST(LinkAuthoring, StatesReadFromTheValidationRecords)
     EXPECT_EQ(StateOfLink(link, broken), LinkState::Invalid);
 
     EXPECT_EQ(StateOfAperture({}, {}), ApertureState::Unlinked);
-    const std::vector<ApertureClaim> one{ { .Link = {}, .Value = link, .IsEndB = false } };
+    const std::vector<ApertureClaim> one{ { .Link = PersistentEntityId{ 1 }, .Value = link, .IsEndB = false } };
     EXPECT_EQ(StateOfAperture(one, tipped), ApertureState::NotUpright);
     const std::vector<ApertureClaim> two{ one.front(), one.front() };
     EXPECT_EQ(StateOfAperture(two, {}), ApertureState::Invalid) << "two links naming one aperture";
