@@ -2,7 +2,6 @@
 
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <gameplay_tags/GameplayTagQuery.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <world/transform/TransformComponents.h>
 
@@ -65,11 +64,9 @@ std::uint32_t CountGroupMembers(const World& world, GameplayTagId group, const G
 {
     if (!group.IsValid() || !world.IsRegistered<GameplayTagContainer>())
         return 0;
-    GameplayTagQuery query;
-    query.AddAll(group, GameplayTagMatchMode::Hierarchical);
     std::uint32_t members = 0;
     world.ForEachComponent<GameplayTagContainer>([&](EntityId, const GameplayTagContainer& held) {
-        if (query.Matches(held, tags))
+        if (held.HasDescendantOf(tags, group))
             ++members;
     });
     return members;
@@ -81,11 +78,9 @@ void CollectGroupMembersWithin(const World& world, GameplayTagId group, const Ga
     out.clear();
     if (!group.IsValid() || !world.IsRegistered<GameplayTagContainer>())
         return;
-    GameplayTagQuery query;
-    query.AddAll(group, GameplayTagMatchMode::Hierarchical);
     world.ForEachComponent<GameplayTagContainer>([&](EntityId member, const GameplayTagContainer& held) {
         const WorldTransform* pose = world.TryGet<WorldTransform>(member);
-        if (pose != nullptr && (pose->Value.Position - centre).Magnitude() <= radius && query.Matches(held, tags))
+        if (pose != nullptr && (pose->Value.Position - centre).Magnitude() <= radius && held.HasDescendantOf(tags, group))
             out.push_back(member);
     });
     std::ranges::sort(out);

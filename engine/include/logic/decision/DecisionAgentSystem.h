@@ -112,6 +112,19 @@ struct DecisionHooks
     std::function<void(World&, EntityId)> Stopped{};
 };
 
+// What the passes have done since the agents were made, counted so a test can bound the work without a clock.
+struct DecisionRunStats
+{
+    std::uint64_t Ticks = 0;
+    std::uint64_t Decisions = 0;
+    // Decisions that found the tick's place runs spent, and so ask again next tick.
+    std::uint64_t PlaceWaits = 0;
+    // Walks of the World for a group's members.
+    std::uint64_t GroupCounts = 0;
+    double Seconds = 0.0;
+    double WorstSeconds = 0.0;
+};
+
 struct DecisionRunSettings
 {
     bool Frozen = false;
@@ -166,6 +179,7 @@ public:
     [[nodiscard]] static GameplayTagId GroupOf(const World& world, EntityId agent);
 
     [[nodiscard]] std::string Describe(EntityId agent) const;
+    [[nodiscard]] DecisionRunStats Stats() const;
     [[nodiscard]] std::string DescribeCost() const;
 
 private:

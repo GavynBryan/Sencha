@@ -204,9 +204,9 @@ struct DecisionAgents::State
     double Now = 0.0;
     std::uint32_t RunsThisTick = 0;
     bool WasDrawing = false;
-    std::uint64_t CostTicks = 0;
-    double CostSeconds = 0.0;
-    double WorstCostSeconds = 0.0;
+    // Each group's member count, taken once a pass.
+    std::vector<std::pair<GameplayTagId, std::uint32_t>> GroupSizes;
+    DecisionRunStats Spent;
 
     DecisionRecord& RecordFor(EntityId agent)
     {
@@ -524,11 +524,21 @@ struct DecisionAgents::State
         return option.ClaimTag;
     }
 
-    std::uint32_t ClaimCapacityFor(const World& world, const DecisionOptionPlan& plan) const
+    std::uint32_t GroupSize(const World& world)
     {
+        const auto found = std::ranges::find(GroupSizes, Group, &std::pair<GameplayTagId, std::uint32_t>::first);
+        if (found != GroupSizes.end())
+            return found->second;
         const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
         const std::uint32_t members = tags != nullptr ? CountGroupMembers(world, Group, *tags) : 0;
-        return ClaimCapacity(plan.ClaimCount, plan.ClaimShare, members);
+        GroupSizes.emplace_back(Group, members);
+        ++Spent.GroupCounts;
+        return members;
+    }
+
+    std::uint32_t ClaimCapacityFor(const World& world, const DecisionOptionPlan& plan)
+    {
+        return ClaimCapacity(plan.ClaimCount, plan.ClaimShare, GroupSize(world));
     }
 
     void ReleaseClaim(World& world, EntityId self, DecisionAgent& agent)
@@ -652,6 +662,7 @@ struct DecisionAgents::State
         const DecisionOptionPlan& plan = *runtime.Options[index].Plan;
         if (RunsThisTick >= budget)
         {
+            ++Spent.PlaceWaits;
             agent.UntilDecision = 0.0f;
             record.Note = "waiting for a position run";
             return false;
@@ -745,6 +756,7 @@ struct DecisionAgents::State
         DecisionRecord& record = RecordFor(self);
         record.Table = std::string(table.Name());
         ++agent.Decisions;
+        ++Spent.Decisions;
 
         const ObservationMemoryEntry* target = ChooseTarget(world, *runtime, *due.Memory, due.Position);
         Track(world, self, agent, *runtime, target, due.Position);
@@ -874,6 +886,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     state.Now += elapsed;
     state.RunsThisTick = 0;
     state.Drawing = settings.Drawing;
+    state.GroupSizes.clear();
 
     state.DueNow.clear();
     state.Agents->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
@@ -898,9 +911,9 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     state.WasDrawing = settings.Drawing;
 
     const double cost = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    ++state.CostTicks;
-    state.CostSeconds += cost;
-    state.WorstCostSeconds = std::max(state.WorstCostSeconds, cost);
+    ++state.Spent.Ticks;
+    state.Spent.Seconds += cost;
+    state.Spent.WorstSeconds = std::max(state.Spent.WorstSeconds, cost);
 }
 
 bool DecisionAgents::HasBound(const DecisionProfile& profile) const
@@ -938,12 +951,20 @@ std::string DecisionAgents::Describe(EntityId agent) const
     return text;
 }
 
+DecisionRunStats DecisionAgents::Stats() const
+{
+    return Impl->Spent;
+}
+
 std::string DecisionAgents::DescribeCost() const
 {
-    const State& state = *Impl;
-    const double mean = state.CostTicks > 0 ? state.CostSeconds / static_cast<double>(state.CostTicks) : 0.0;
-    return std::format("decision cost: mean {:.4f} ms, worst {:.4f} ms a tick over {} ticks", mean * 1000.0,
-                       state.WorstCostSeconds * 1000.0, state.CostTicks);
+    const DecisionRunStats& spent = Impl->Spent;
+    const double ticks = static_cast<double>(std::max<std::uint64_t>(spent.Ticks, 1));
+    return std::format("decision cost: mean {:.4f} ms, worst {:.4f} ms a tick over {} ticks; {:.2f} decisions, {:.2f} "
+                       "waits for a place run and {:.2f} group counts a tick",
+                       spent.Seconds / ticks * 1000.0, spent.WorstSeconds * 1000.0, spent.Ticks,
+                       static_cast<double>(spent.Decisions) / ticks, static_cast<double>(spent.PlaceWaits) / ticks,
+                       static_cast<double>(spent.GroupCounts) / ticks);
 }
 
 void ForgetDecisionPlace(World& world, EntityId agent)

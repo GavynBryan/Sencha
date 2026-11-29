@@ -6,6 +6,13 @@
 
 namespace
 {
+    // Inlined into the hierarchy walk, which a call through the exported IsKnown would slow per step.
+    template <typename Records>
+    bool Indexes(const Records& records, GameplayTagId id)
+    {
+        return id.IsValid() && id.Value < records.size();
+    }
+
     bool IsValidSegmentCharacter(char c)
     {
         const unsigned char ch = static_cast<unsigned char>(c);
@@ -113,10 +120,10 @@ GameplayTagId GameplayTagRegistry::GetParent(GameplayTagId id) const
 
 bool GameplayTagRegistry::IsDescendantOf(GameplayTagId child, GameplayTagId ancestor) const
 {
-    if (!IsKnown(child) || !IsKnown(ancestor))
+    if (!Indexes(Tags, child) || !Indexes(Tags, ancestor))
         return false;
 
-    for (GameplayTagId current = child; current.IsValid(); current = GetParent(current))
+    for (GameplayTagId current = child; current.IsValid(); current = Tags[current.Value].Parent)
     {
         if (current == ancestor)
             return true;
@@ -140,7 +147,7 @@ std::size_t GameplayTagRegistry::Size() const
 
 bool GameplayTagRegistry::IsKnown(GameplayTagId id) const
 {
-    return id.IsValid() && id.Value < Tags.size();
+    return Indexes(Tags, id);
 }
 
 std::optional<GameplayTagId> GameplayTagRegistry::EnsureSegmentPath(std::string_view canonicalName,

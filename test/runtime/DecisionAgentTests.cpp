@@ -13,9 +13,11 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <gameplay_tags/GameplayTagContainer.h>
+#include <logic/Claims.h>
 #include <logic/decision/DecisionAgentSystem.h>
 #include <logic/selection/SelectionTableData.h>
 #include <perception/ObservationMemory.h>
+#include <perception/ObservationSharing.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -23,9 +25,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -70,6 +76,7 @@ namespace
             Entities.RegisterComponent<ObservationMemory>();
             Entities.RegisterComponent<WorldTransform>();
             Entities.RegisterComponent<GameplayTagContainer>();
+            Entities.RegisterComponent<ObservationSharing>();
             Partitions.Add(StoragePartitionId::Default());
             AbilityRegistry& abilities = Entities.AddResource<AbilityRegistry>();
             Act = abilities.Define(kAct, AbilityDefinition{});
@@ -229,4 +236,73 @@ TEST(DecisionAgents, AnAgentIdleWhenSavedIsIdleAfterALoad)
     const DecisionAgent& state = *world.Entities.TryGet<DecisionAgent>(agent);
     EXPECT_FALSE(state.Engaged);
     EXPECT_FALSE(state.HasDestination) << world.Agents->Describe(agent);
+}
+
+namespace
+{
+    constexpr std::string_view kSquad = "test.squad";
+
+    // "act" holds a place in a claim sized to `share` of the squad.
+    void ClaimAct(AgentWorld& world, float share)
+    {
+        GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
+        (void)tags.RegisterTag(kSquad);
+        (void)tags.RegisterTag("test.claim.act");
+        world.Entities.AddResource<ClaimBoard>();
+        world.Profile.Options[0].Claim = "test.claim.act";
+        world.Profile.Options[0].ClaimCount = 0;
+        world.Profile.Options[0].ClaimShare = share;
+    }
+
+    void JoinSquad(AgentWorld& world, EntityId entity)
+    {
+        GameplayTagContainer held{};
+        (void)held.Grant(world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad));
+        world.Entities.AddComponent<GameplayTagContainer>(entity, held);
+    }
+
+    std::vector<EntityId> SquadAgents(AgentWorld& world, int count)
+    {
+        std::vector<EntityId> agents;
+        for (int i = 0; i < count; ++i)
+        {
+            const EntityId agent = agents.emplace_back(world.Agent());
+            JoinSquad(world, agent);
+            world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{ .Group = kSquad });
+        }
+        return agents;
+    }
+
+    int Acting(AgentWorld& world, std::span<const EntityId> agents)
+    {
+        return static_cast<int>(std::ranges::count_if(agents, [&](EntityId agent) {
+            return std::as_const(world.Entities).TryGet<DecisionAgent>(agent)->Option == 0u;
+        }));
+    }
+}
+
+TEST(DecisionAgents, APassCountsItsGroupOnceHoweverManyOfItsAgentsDecide)
+{
+    AgentWorld world;
+    world.Profile.DecisionSeconds = 0.0f;
+    ClaimAct(world, 0.5f);
+    const std::vector<EntityId> agents = SquadAgents(world, 16);
+    world.Step(30);
+    const DecisionRunStats stats = world.Agents->Stats();
+    EXPECT_GT(stats.Decisions, 4 * stats.Ticks);
+    EXPECT_LE(stats.GroupCounts, stats.Ticks);
+    EXPECT_EQ(Acting(world, agents), 8);
+}
+
+TEST(DecisionAgents, AClaimSharedByTheGroupGrowsWithItFromOnePassToTheNext)
+{
+    AgentWorld world;
+    ClaimAct(world, 0.5f);
+    const std::vector<EntityId> agents = SquadAgents(world, 2);
+    world.Step(30);
+    ASSERT_EQ(Acting(world, agents), 1) << world.Agents->Describe(agents[1]);
+    for (int i = 0; i < 2; ++i)
+        JoinSquad(world, world.Entities.CreateEntity());
+    world.Step(30);
+    EXPECT_EQ(Acting(world, agents), 2) << world.Agents->Describe(agents[1]);
 }
