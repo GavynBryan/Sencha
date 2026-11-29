@@ -2,10 +2,12 @@
 
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
+#include <zone/ZoneAccount.h>
 #include <zone/ZoneId.h>
 #include <zone/ZoneParticipation.h>
 #include <zone/ZoneStateScope.h>
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -99,3 +101,15 @@ struct ZoneImportError
     ZoneParticipation participation = {},
     ZoneImportError* error = nullptr,
     ZoneStateScope stateScope = {});
+
+struct ZoneAccountOutcome
+{
+    std::size_t Removed = 0;
+    std::size_t Made = 0;
+};
+
+// Brings a resident zone a client imported into line with the authority's account of it: removes what
+// it lists absent and, given serializers and a context, makes its members. docs/zone/membership.md.
+ZoneAccountOutcome ApplyZoneAccount(World& world, StoragePartitionId partition, const ZoneAccount& account,
+                                    const ComponentSerializerRegistry* serializers,
+                                    SceneSerializationContext* sceneContext);

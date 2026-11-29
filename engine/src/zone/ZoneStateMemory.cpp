@@ -276,7 +276,8 @@ std::vector<EntityId> IdentifiedEntitiesIn(World& world, StoragePartitionId part
 void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const EntityId> identified, ZoneCapture capture)
 {
     ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
-    if (store == nullptr || !scope.IsValid() || !world.IsRegistered<PersistentIdComponent>())
+    if (store == nullptr || !scope.IsValid() || !world.IsRegistered<PersistentIdComponent>()
+        || !IsSimulationAuthority(world))
         return;
 
     std::vector<std::pair<EntityId, PersistentEntityId>> alive;
@@ -292,7 +293,7 @@ void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const Entity
         }
 
     if (const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
-        KeepsLevelState(world) && serialization->Context != nullptr && IsSimulationAuthority(world))
+        KeepsLevelState(world) && serialization->Context != nullptr)
     {
         ZoneCaptureImager imager(world, *serialization->Serializers);
         RecordPatches(world, *store, *serialization, imager, scope, alive);
@@ -303,4 +304,42 @@ void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const Entity
     if (GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>();
         spawning != nullptr && capture == ZoneCapture::Detach)
         spawning->ForgetZone(scope);
+}
+
+ZoneAccount AccountZone(World& world, ZoneStateScope scope, StoragePartitionId partition)
+{
+    ZoneAccount account;
+    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
+    if (store == nullptr || !scope.IsValid())
+        return account;
+    std::vector<PersistentEntityId> live;
+    for (const EntityId entity : IdentifiedEntitiesIn(world, partition))
+        live.push_back(world.TryGet<PersistentIdComponent>(entity)->Id);
+    account.Absent = store->AbsentAuthored(scope, live);
+    account.Moved = MovedMemberPayloads(world, scope, store->MovedMembersOf(scope));
+    return account;
+}
+
+std::vector<std::vector<std::byte>> MovedMemberPayloads(const World& world, ZoneStateScope scope,
+                                                        std::span<const PersistentEntityId> members)
+{
+    std::vector<std::vector<std::byte>> payloads;
+    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
+    const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
+    const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+    if (store == nullptr || identities == nullptr || serialization == nullptr || serialization->Serializers == nullptr
+        || serialization->Context == nullptr)
+        return payloads;
+    std::vector<std::string> failed;
+    for (const PersistentEntityId id : members)
+    {
+        const EntityId entity = identities->TryResolve(id);
+        const std::optional<MovedMemberState> moved = store->MovedMemberOf(scope, id);
+        if (world.IsAlive(entity) && moved.has_value())
+            payloads.push_back(Moved(world, entity, id, moved->Origin, *serialization, failed).Payload);
+    }
+    for (const std::string& key : failed)
+        serialization->Context->Logging->GetLogger<ZoneStateCapture>().Error(
+            "zone state: a member another zone authored is sent without its '{}', which could not be written", key);
+    return payloads;
 }

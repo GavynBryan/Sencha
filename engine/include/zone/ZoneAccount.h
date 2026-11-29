@@ -1,0 +1,18 @@
+#pragma once
+
+#include <core/identity/Id.h>
+
+#include <cstddef>
+#include <vector>
+
+// What a machine that imports zones as authored is told a zone's import must do differently from its
+// cooked scene, by the authority: docs/zone/membership.md, "Client sync".
+struct ZoneAccount
+{
+    // Authored by the zone and absent from it on the authority: destroyed, or held elsewhere. Ascending.
+    std::vector<PersistentEntityId> Absent;
+    // Authored by another zone and held by this one, each a `moved` gained member's payload.
+    std::vector<std::vector<std::byte>> Moved;
+
+    friend bool operator==(const ZoneAccount&, const ZoneAccount&) = default;
+};

@@ -392,6 +392,16 @@ std::optional<MovedMemberState> ZoneStateStore::MovedMemberOf(ZoneStateScope hol
     return found != record->Holding.end() ? std::optional(found->second) : std::nullopt;
 }
 
+std::vector<PersistentEntityId> ZoneStateStore::MovedMembersOf(ZoneStateScope holder) const
+{
+    std::vector<PersistentEntityId> members;
+    if (const ZoneRecord* record = Find(holder))
+        for (const auto& [id, member] : record->Holding)
+            members.push_back(PersistentEntityId{ id });
+    std::ranges::sort(members, {}, &PersistentEntityId::Value);
+    return members;
+}
+
 void ZoneStateStore::RecordPatch(ZoneStateScope scope, PersistentEntityId id, JsonValue patch)
 {
     if (!scope.IsValid() || !id.IsValid())
@@ -543,6 +553,62 @@ std::vector<SensorSeed> ZoneStateStore::OccupiedOf(ZoneStateScope scope) const
     return pairs;
 }
 
+std::vector<PersistentEntityId> ZoneStateStore::AbsentAuthored(ZoneStateScope scope,
+                                                               std::span<const PersistentEntityId> live) const
+{
+    std::vector<PersistentEntityId> absent;
+    const ZoneRecord* record = Find(scope);
+    if (record == nullptr)
+        return absent;
+    if (!record->Authored.empty())
+    {
+        std::unordered_set<std::uint64_t> alive;
+        for (const PersistentEntityId id : live)
+            alive.insert(id.Value);
+        for (const auto& [id, entity] : record->Authored)
+            if (!alive.contains(id))
+                absent.push_back(PersistentEntityId{ id });
+    }
+    else
+    {
+        for (const auto& [id, forgotten] : record->Destroyed)
+            absent.push_back(PersistentEntityId{ id });
+        for (const auto& [id, moved] : record->Moved)
+            absent.push_back(PersistentEntityId{ id });
+    }
+    std::ranges::sort(absent, {}, &PersistentEntityId::Value);
+    absent.erase(std::unique(absent.begin(), absent.end()), absent.end());
+    return absent;
+}
+
+void ZoneStateStore::RecordAccount(ZoneId zone, ZoneAccount account)
+{
+    if (zone.IsValid())
+        Accounts_.insert_or_assign(zone.Value, std::move(account));
+}
+
+void ZoneStateStore::ExtendAccount(ZoneId zone, const ZoneAccount& added)
+{
+    if (!zone.IsValid())
+        return;
+    ZoneAccount& account = Accounts_[zone.Value];
+    account.Absent.insert(account.Absent.end(), added.Absent.begin(), added.Absent.end());
+    std::ranges::sort(account.Absent, {}, &PersistentEntityId::Value);
+    account.Absent.erase(std::unique(account.Absent.begin(), account.Absent.end()), account.Absent.end());
+    account.Moved.insert(account.Moved.end(), added.Moved.begin(), added.Moved.end());
+}
+
+void ZoneStateStore::ForgetAccount(ZoneId zone)
+{
+    Accounts_.erase(zone.Value);
+}
+
+const ZoneAccount* ZoneStateStore::AccountOf(ZoneId zone) const
+{
+    const auto found = Accounts_.find(zone.Value);
+    return found != Accounts_.end() ? &found->second : nullptr;
+}
+
 bool ZoneStateStore::IsRecordedDestroyed(ZoneStateScope scope, PersistentEntityId id) const
 {
     const ZoneRecord* record = Find(scope);
@@ -645,6 +711,7 @@ std::vector<DurableLevelState> ZoneStateStore::ExportDurable() const
 void ZoneStateStore::Install(std::span<const DurableLevelState> durable)
 {
     Zones_.clear();
+    Accounts_.clear();
     for (const DurableLevelState& level : durable)
         for (const DurableZoneState& zone : level.Zones)
             if (zone.Lists != nullptr || zone.Held != nullptr)

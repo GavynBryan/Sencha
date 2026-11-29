@@ -374,6 +374,67 @@ struct MovedMemberParent
     PersistentEntityId Parent;
 };
 
+// A `moved` member as written: docs/gameplay/saves.md, "What moved".
+struct MovedMemberRecord
+{
+    PersistentEntityId Id;
+    ZoneId Origin;
+    Transform3f Place = Transform3f::Identity();
+    const JsonValue* Record = nullptr;
+    std::optional<PersistentEntityId> Parent;
+};
+
+std::optional<MovedMemberRecord> ReadMovedMember(const std::optional<ZoneListEntity>& saved)
+{
+    if (!saved.has_value() || !IsAuthoredPersistentEntityId(saved->Id))
+        return std::nullopt;
+    const JsonValue* origin = saved->Value.Find("origin");
+    const JsonValue* place = saved->Value.Find("place");
+    const JsonValue* record = saved->Value.Find("record");
+    const JsonValue* parent = saved->Value.Find("parent");
+    const std::optional<ZoneId> home = origin != nullptr && origin->IsString() ? ZoneIdFromString(origin->AsString())
+                                                                              : std::nullopt;
+    MovedMemberRecord member;
+    member.Id = saved->Id;
+    member.Record = record;
+    if (parent != nullptr)
+    {
+        member.Parent = parent->IsString() ? PersistentEntityIdFromString(parent->AsString()) : std::nullopt;
+        if (!member.Parent.has_value())
+            return std::nullopt;
+    }
+    if (!home.has_value() || place == nullptr || !FromJson(*place, member.Place) || record == nullptr
+        || !record->IsObject())
+        return std::nullopt;
+    member.Origin = *home;
+    return member;
+}
+
+// Invalid, naming the component in `failed`, when its record does not read.
+EntityId MakeMovedEntity(World& world, StoragePartitionId partition, const MovedMemberRecord& member,
+                         const ComponentSerializerRegistry& serializers, SceneSerializationContext& context,
+                         std::string& failed)
+{
+    const EntityId entity = world.CreateEntity(partition);
+    world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ member.Id });
+    if (!ReadEntityRecord(world, entity, *member.Record, serializers, context, &failed))
+    {
+        world.DestroyEntity(entity);
+        return {};
+    }
+    if (LocalTransform* local = world.TryGet<LocalTransform>(entity))
+        local->Value = member.Place;
+    else
+        world.AddComponent<LocalTransform>(entity, LocalTransform{ member.Place });
+    return entity;
+}
+
+bool HasLiveHolderOf(const World& world, PersistentEntityId id)
+{
+    const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+    return identities != nullptr && world.IsAlive(identities->TryResolve(id));
+}
+
 // Made only where its origin's pointer says it is, and only while no live entity has its id.
 void MakeMovedMember(World& world, StoragePartitionId partition, const LevelEntityPatches& patches,
                      bool worldHasTransforms, const GainedEntityState& member,
@@ -386,46 +447,29 @@ void MakeMovedMember(World& world, StoragePartitionId partition, const LevelEnti
         log.Error("zone state: {}, which another zone authored, is not made here: {}", named, why);
         patches.Store->ForgetGained(patches.Scope, member.Id);
     };
-    const JsonValue* origin = saved.has_value() ? saved->Value.Find("origin") : nullptr;
-    const JsonValue* place = saved.has_value() ? saved->Value.Find("place") : nullptr;
-    const JsonValue* record = saved.has_value() ? saved->Value.Find("record") : nullptr;
-    const JsonValue* parent = saved.has_value() ? saved->Value.Find("parent") : nullptr;
-    const std::optional<ZoneId> home = origin != nullptr && origin->IsString() ? ZoneIdFromString(origin->AsString())
-                                                                              : std::nullopt;
-    Transform3f at = Transform3f::Identity();
-    const std::optional<PersistentEntityId> parentId = parent != nullptr && parent->IsString()
-        ? PersistentEntityIdFromString(parent->AsString())
-        : std::nullopt;
-    if (!saved.has_value() || !IsAuthoredPersistentEntityId(saved->Id) || !home.has_value() || place == nullptr
-        || !FromJson(*place, at) || record == nullptr || !record->IsObject() || (parent != nullptr && !parentId.has_value()))
+    const std::optional<MovedMemberRecord> moved = ReadMovedMember(saved);
+    if (!moved.has_value())
         return drop("it is not an authored entity written moved");
-    if (patches.Store->MovedHolderOf(ZoneStateScope{ patches.Scope.Level, *home }, saved->Id) != patches.Scope.Zone)
+    if (patches.Store->MovedHolderOf(ZoneStateScope{ patches.Scope.Level, moved->Origin }, moved->Id)
+        != patches.Scope.Zone)
         return drop("the zone that authored it does not say this zone holds it");
-    if (const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
-        identities != nullptr && world.IsAlive(identities->TryResolve(saved->Id)))
+    if (HasLiveHolderOf(world, moved->Id))
         return drop("a live entity already has its id");
 
-    const EntityId entity = world.CreateEntity(partition);
-    world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ saved->Id });
-    if (std::string failed; !ReadEntityRecord(world, entity, *record, *patches.Serializers, *patches.Context, &failed))
-    {
-        world.DestroyEntity(entity);
+    std::string failed;
+    const EntityId entity = MakeMovedEntity(world, partition, *moved, *patches.Serializers, *patches.Context, failed);
+    if (!entity.IsValid())
         return drop("its '" + failed + "' does not read");
-    }
-    if (LocalTransform* local = world.TryGet<LocalTransform>(entity))
-        local->Value = at;
-    else
-        world.AddComponent<LocalTransform>(entity, LocalTransform{ at });
-    patches.Store->RecordMovedMemberMade(patches.Scope, saved->Id, MovedMemberState{ *home, member.Forgotten });
+    patches.Store->RecordMovedMemberMade(patches.Scope, moved->Id, MovedMemberState{ moved->Origin, member.Forgotten });
     patches.Store->RecordGainedImage(patches.Scope, member.Id, imager.Gained(entity));
-    if (parentId.has_value())
-        parents.push_back(MovedMemberParent{ entity, *parentId });
+    if (moved->Parent.has_value())
+        parents.push_back(MovedMemberParent{ entity, *moved->Parent });
     else
         SeedDerivedTransform(world, entity, worldHasTransforms);
     made.push_back(entity);
 }
 
-void WireMovedParents(World& world, const LevelEntityPatches& patches, std::span<const MovedMemberParent> parents,
+void WireMovedParents(World& world, SceneSerializationContext& context, std::span<const MovedMemberParent> parents,
                       bool worldHasTransforms)
 {
     const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
@@ -436,13 +480,62 @@ void WireMovedParents(World& world, const LevelEntityPatches& patches, std::span
             && world.IsRegistered<Parent>())
             world.AddComponent<Parent>(edge.Child, Parent{ parent });
         else
-            patches.Context->Logging->GetLogger<ZonePackageImport>().Warn(
+            context.Logging->GetLogger<ZonePackageImport>().Warn(
                 "zone state: {} is made without its parent {}, which is not here",
                 PersistentEntityIdToString(world.TryGet<PersistentIdComponent>(edge.Child)->Id),
                 PersistentEntityIdToString(edge.Parent));
     }
     for (const MovedMemberParent& edge : parents)
         SeedDerivedTransform(world, edge.Child, worldHasTransforms);
+}
+
+// The authority's word for what another zone authored and this one holds, made where no live entity
+// has its id: docs/zone/membership.md, "Client sync".
+std::size_t MakeAccountedMembers(World& world, StoragePartitionId partition, const ZoneAccount& account,
+                                 const ComponentSerializerRegistry& serializers, SceneSerializationContext& context,
+                                 std::vector<EntityId>* made)
+{
+    if (account.Moved.empty() || !world.IsRegistered<PersistentIdComponent>())
+        return 0;
+    const bool worldHasTransforms = world.IsRegistered<LocalTransform>() && world.IsRegistered<WorldTransform>();
+    Logger& log = context.Logging->GetLogger<ZonePackageImport>();
+    std::vector<MovedMemberParent> parents;
+    std::size_t count = 0;
+    for (const std::vector<std::byte>& payload : account.Moved)
+    {
+        const std::optional<ZoneListEntity> saved = DecodeGainedMember(payload);
+        const std::optional<MovedMemberRecord> moved = ReadMovedMember(saved);
+        if (!moved.has_value())
+        {
+            log.Error("zone state: the authority sent a member another zone authored that is not written moved");
+            continue;
+        }
+        if (HasLiveHolderOf(world, moved->Id))
+            continue;
+        std::string failed;
+        const EntityId entity = MakeMovedEntity(world, partition, *moved, serializers, context, failed);
+        if (!entity.IsValid())
+        {
+            log.Error("zone state: {}, which the authority says this zone holds, is not made: its '{}' does not read",
+                      PersistentEntityIdToString(moved->Id), failed);
+            continue;
+        }
+        if (moved->Parent.has_value())
+            parents.push_back(MovedMemberParent{ entity, *moved->Parent });
+        else
+            SeedDerivedTransform(world, entity, worldHasTransforms);
+        if (made != nullptr)
+            made->push_back(entity);
+        ++count;
+    }
+    WireMovedParents(world, context, parents, worldHasTransforms);
+    return count;
+}
+
+bool IsListedAbsent(const ZoneAccount* account, PersistentEntityId id)
+{
+    return account != nullptr
+        && std::ranges::binary_search(account->Absent, id.Value, {}, &PersistentEntityId::Value);
 }
 
 void MakeGainedMembers(World& world, StoragePartitionId partition, const LevelEntityPatches& patches,
@@ -508,7 +601,7 @@ void MakeGainedMembers(World& world, StoragePartitionId partition, const LevelEn
         patches.Store->RecordGainedImage(patches.Scope, member.Id, imager.Gained(entity));
         made.push_back(entity);
     }
-    WireMovedParents(world, patches, parents, worldHasTransforms);
+    WireMovedParents(world, *patches.Context, parents, worldHasTransforms);
 }
 
 void MakeHeldRecords(World& world, StoragePartitionId partition, ZoneStateStore& store, ZoneStateScope scope,
@@ -702,9 +795,14 @@ bool ImportPackageIntoPartitionImpl(
     // residency to have destroyed anything.
     ZoneStateStore* zoneState =
         stateScope.IsValid() ? world.TryGetResource<ZoneStateStore>() : nullptr;
+    // A machine that is not the authority keeps no record of its own; what its import does differently
+    // is the authority's account of the zone.
+    const bool authority = IsSimulationAuthority(world);
+    ZoneStateStore* records = authority ? zoneState : nullptr;
+    const ZoneAccount* account = !authority && zoneState != nullptr ? zoneState->AccountOf(stateScope.Zone) : nullptr;
     const LevelEntityPatches patches = KeptLevelState(world, zoneState, stateScope, serializers, sceneContext);
-    if (zoneState != nullptr)
-        ReportCarriedMembers(*zoneState, stateScope, sceneContext);
+    if (records != nullptr)
+        ReportCarriedMembers(*records, stateScope, sceneContext);
 
     // Which entities are parented has to be known before any row is built, so
     // Parent joins the initial signature instead of costing a later archetype
@@ -745,8 +843,10 @@ bool ImportPackageIntoPartitionImpl(
                 "zone state: {} is not made again; a live entity already has its id",
                 PersistentEntityIdToString(packageEntity.PersistentId));
         const bool skipped = authorityOnly[entities.size()] || alreadyLive
-            || (identified && zoneState->IsRecordedDestroyed(stateScope, packageEntity.PersistentId))
-            || (identified && zoneState->MovedHolderOf(stateScope, packageEntity.PersistentId).IsValid());
+            || (identified && records != nullptr && records->IsRecordedDestroyed(stateScope, packageEntity.PersistentId))
+            || (identified && records != nullptr
+                && records->MovedHolderOf(stateScope, packageEntity.PersistentId).IsValid())
+            || (identified && IsListedAbsent(account, packageEntity.PersistentId));
         entities.push_back(skipped ? EntityId{} : world.CreateEntity(partition));
         if (packageEntity.MemberId.IsValid())
             members.push_back({ packageEntity.MemberId, entities.back(), packageEntity.PersistentId });
@@ -851,16 +951,18 @@ bool ImportPackageIntoPartitionImpl(
     // Successful import records what the cooked scene authored, so the detach
     // capture can diff live state against it. Scopeless imports record nothing:
     // there is no residency for a later detach to diff.
-    if (zoneState != nullptr)
+    if (records != nullptr)
     {
         std::vector<AuthoredEntityState> authored =
-            AuthoredStates(world, schema, package, entities, authorityOnly, *zoneState, stateScope, patches);
+            AuthoredStates(world, schema, package, entities, authorityOnly, *records, stateScope, patches);
         if (!authored.empty())
-            zoneState->RecordAuthoredSet(stateScope, std::move(authored));
+            records->RecordAuthoredSet(stateScope, std::move(authored));
     }
     std::vector<EntityId> gained;
     if (patches.Store != nullptr)
         MakeGainedMembers(world, partition, patches, worldHasTransforms, gained);
+    if (account != nullptr && serializers != nullptr && sceneContext != nullptr)
+        (void)MakeAccountedMembers(world, partition, *account, *serializers, *sceneContext, &gained);
     if (zoneState != nullptr && serializers != nullptr && sceneContext != nullptr && IsSimulationAuthority(world))
         MakeHeldRecords(world, partition, *zoneState, stateScope, *serializers, *sceneContext);
     if (patches.Store != nullptr)
@@ -1087,4 +1189,23 @@ bool IsAuthorityMaterialized(const WorldComponentSchema& schema, const PackageEn
         const WorldComponentSchema::Entry* entry = schema.Find(component.Type);
         return entry != nullptr && entry->AuthorityMaterialized;
     });
+}
+
+ZoneAccountOutcome ApplyZoneAccount(World& world, StoragePartitionId partition, const ZoneAccount& account,
+                                    const ComponentSerializerRegistry* serializers,
+                                    SceneSerializationContext* sceneContext)
+{
+    ZoneAccountOutcome outcome;
+    const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+    if (identities != nullptr)
+        for (const PersistentEntityId id : account.Absent)
+            if (const EntityId entity = identities->TryResolve(id);
+                world.IsAlive(entity) && world.GetEntityPartition(entity) == partition)
+            {
+                world.DestroyEntity(entity);
+                ++outcome.Removed;
+            }
+    if (serializers != nullptr && sceneContext != nullptr)
+        outcome.Made = MakeAccountedMembers(world, partition, account, *serializers, *sceneContext, nullptr);
+    return outcome;
 }

@@ -311,9 +311,10 @@ bool RuntimeWorld::MoveEntityToZone(EntityId entity, ZoneId destination)
 
 bool RuntimeWorld::MoveEntityToPersistent(EntityId entity)
 {
-    return Entities_.MoveEntityToPartition(
-        entity,
-        PersistentStoragePartition);
+    if (!Entities_.MoveEntityToPartition(entity, PersistentStoragePartition))
+        return false;
+    (void)DispatchPartitionMoves(Entities_);
+    return true;
 }
 
 bool RuntimeWorld::RequestParticipation(

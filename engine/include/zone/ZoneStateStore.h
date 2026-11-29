@@ -7,6 +7,7 @@
 #include <world/LevelReference.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/serialization/EntityPatch.h>
+#include <zone/ZoneAccount.h>
 #include <zone/ZoneCaptureImage.h>
 #include <zone/ZoneId.h>
 #include <zone/ZoneStateLifetime.h>
@@ -140,10 +141,24 @@ public:
     void RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member);
     // Nullopt for an entity the zone authored or keeps.
     [[nodiscard]] std::optional<MovedMemberState> MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const;
+    // Ascending: what other zones authored and the resident `holder` holds.
+    [[nodiscard]] std::vector<PersistentEntityId> MovedMembersOf(ZoneStateScope holder) const;
 
     // The zone's sensors and what was inside each at a capture; each pair is forgotten with its sensor.
     void RecordOccupied(ZoneStateScope scope, std::vector<SensorSeed> pairs);
     [[nodiscard]] std::vector<SensorSeed> OccupiedOf(ZoneStateScope scope) const;
+
+    // Ascending: authored minus `live` while the zone is resident, else what it records destroyed or pointed.
+    [[nodiscard]] std::vector<PersistentEntityId> AbsentAuthored(ZoneStateScope scope,
+                                                                 std::span<const PersistentEntityId> live) const;
+
+    // On a machine that is not the authority, what the authority said of a zone of the world it serves.
+    void RecordAccount(ZoneId zone, ZoneAccount account);
+    // Adds what the authority added to a zone's account.
+    void ExtendAccount(ZoneId zone, const ZoneAccount& added);
+    void ForgetAccount(ZoneId zone);
+    // Null for a zone with no account.
+    [[nodiscard]] const ZoneAccount* AccountOf(ZoneId zone) const;
 
     [[nodiscard]] bool IsRecordedDestroyed(ZoneStateScope scope, PersistentEntityId id) const;
     [[nodiscard]] std::size_t RecordedDestroyedCount(ZoneStateScope scope) const;
@@ -157,7 +172,11 @@ public:
     [[nodiscard]] const LevelReference* LevelOf(ZoneStateLevelId level) const;
 
     void ForgetLevel(const LevelReference& level);
-    void Clear() { Zones_.clear(); }
+    void Clear()
+    {
+        Zones_.clear();
+        Accounts_.clear();
+    }
 
     // Sorted by level, then zone; a zone unchanged since the last export is the same blob.
     [[nodiscard]] std::vector<DurableLevelState> ExportDurable() const;
@@ -246,5 +265,6 @@ private:
 
     std::vector<LevelReference> Levels_;
     mutable std::unordered_map<ScopeKey, ZoneRecord, ScopeKeyHash> Zones_;
+    std::unordered_map<std::uint64_t, ZoneAccount> Accounts_;
     bool KeepsLevelState_ = false;
 };
