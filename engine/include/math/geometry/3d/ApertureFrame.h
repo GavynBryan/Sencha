@@ -113,4 +113,3 @@ struct ApertureCrossing
 // a linear or angular velocity with Rotation.RotateVector, an orientation by
 // composing Rotation on its left.
 [[nodiscard]] Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exit);
-
