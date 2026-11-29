@@ -653,11 +653,12 @@ do the work and delete the entry.
   roadmap's hierarchical cross-zone planner (`docs/plans/engine-roadmap.md`,
   Track A item 6) will own. Its design is not settled, so the analysis does
   not wait for it.
-- **Where:** `WorldReachability.cpp` (`Walk`, `Mouth`, `Landing`).
+- **Where:** `WorldReachability.cpp` (`Walk`, `Mouth`, `Landing`, `LinkCrossing`).
 - **Trigger:** the cross-zone planner lands. The analysis then asks it rather
   than walking docks itself, keeping its sure and possible scenarios, gate
-  assumptions and one-way drops; world links get positions through the same
-  work (`navigation-core.md`, section 7) and stop being unconsidered.
+  assumptions and one-way drops. Spatial world links are already walked like
+  docks (`docs/zone/links.md`, "Reachability"); the planner takes them over
+  with the docks.
 
 ## Navigation agents
 
@@ -745,17 +746,48 @@ described in `docs/navigation/runtime.md`, "Agents".
   belongs on the sensor occurrence, as a vector field of the `sensor.*`
   events' payload, which a response then reads as a port.
 
-## Response inspector: query sources and picking entities
+## Response inspector: query sources and picking entities in the view
 
 - **What:** a sequence argument may be a query's answer (or one member of it),
   and an entity named by identity; both run and are tested. The inspector
-  offers constants, ports and a typed identity, but no query source and no
-  picking an entity in the view.
+  offers constants, ports, results and an entity picked by name from every
+  loaded zone (the entity-reference property), but no query source, and an
+  entity cannot be picked by clicking it in a view.
 - **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
-  sources) and `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`.
-- **Trigger:** a designer authoring a query-driven argument or pointing a
-  command at another placed entity -- a switch that opens a remote door is the
-  first -- or the owner's walkthrough of response authoring.
+  sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
+  for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
+  (the filter a view pick would be checked against).
+- **Trigger:** a designer authoring a query-driven argument, or asking to aim a
+  command at an entity by clicking it, or the owner's walkthrough of response
+  authoring.
+
+## Component fields holding an entity reference
+
+- **What:** an entity reference is edited only where an adapter lays out its
+  row (`Held`, an equipment slot, a response command's argument). A
+  `PersistableRef` or `EntityId` field the generic inspector walks still shows
+  as unsupported: a flattened `RuntimeField` does not say that its leaf is a
+  reference, and nothing writes one through the byte path.
+- **Where:** `KindOf` in
+  `editor/level_editor/src/authoring/ComponentPropertySource.cpp`;
+  `RuntimeField` in `engine/include/core/metadata/RuntimeSchema.h`.
+- **Trigger:** the first component whose reference field a designer must edit
+  and that has no adapter of its own. The link endpoints of the spatial portals
+  plan are adapter rows (a filter of unclaimed apertures, zones written with
+  them), so they do not trigger it.
+
+## Which closed zone holds a reference's target
+
+- **What:** a reference whose target is in no loaded document names the zone it
+  is in only when its holder records one (`ReadEntityReference`'s `expected`);
+  otherwise it reads "Not in a loaded zone" with the identity. The editor keeps
+  no index of the identities in zones it has not loaded.
+- **Where:** `ReadEntityReference` in
+  `editor/level_editor/src/authoring/EntityReferences.cpp`.
+- **Trigger:** a designer needing to find a reference's target in a closed zone
+  when its holder records no zone -- a response command aimed at an entity in
+  another zone is the first likely one. A world link passes its recorded zones
+  as `expected` and does not need it.
 
 ## Turning a trigger's direction in the view
 
@@ -2042,3 +2074,45 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Consumer:** character traversal through a link.
 - **Trigger:** Stage 3 of the spatial portal suite, character traversal through
   a link.
+
+## Opening and closing a world link at run time
+
+- **What:** a spatial link is active whenever both apertures are resident and
+  valid; nothing can shut one. `DockGateBinding` gates a dock, and nothing gates
+  a link.
+- **Where:** `ResolvedLinks::Rebuild` (`engine/src/zone/ResolvedLinks.cpp`),
+  `DockGateBinding` (`engine/include/zone/WorldConnectionComponents.h`).
+- **Trigger:** the first content that gates a link. Generalise
+  `DockGateBinding` to name a link as well, with a link closed while its gate
+  is shut, rather than adding a second gate.
+
+## Recess depth behind a link aperture
+
+- **What:** a character's capsule centre must pass an aperture's plane, so the
+  aperture needs free volume behind it at least one capsule radius deep plus a
+  margin. Nothing checks this. The world cook has no registered character
+  profiles to take a radius from and no collision query over a zone's cooked
+  geometry. `ValidateAuthoredLinks` therefore checks no recess.
+- **Where:** `engine/src/zone/WorldLinkValidation.cpp`;
+  `docs/plans/spatial-portals/01-link-data-and-authoring.md`, section 4.2;
+  `00-execution-overview.md`, decision D6.
+- **Trigger:** character traversal through links (spatial portals Stage 3).
+  It needs the profiles' capsule radii at cook time and a static-geometry
+  overlap query against the zone's collision. The same query also serves the
+  editor's recess indicator (`01` section 5.5).
+
+## Dock focus crossings on the aperture kernel
+
+- **What:** `AdvanceZoneFocus` (`engine/src/zone/DockCrossing.cpp`) tests a
+  swept position against a dock's rectangle with its own side and rectangle
+  arithmetic, while `math/geometry/3d/ApertureFrame.h` (`CrossAperture`,
+  `ApertureSignedDistance`, `InsideApertureRectangle`) answers the same
+  questions for links. Two implementations of one crossing. Moving dock focus
+  onto the kernel now would change focus behaviour: dock focus keeps a
+  side epsilon, a plane-departure rule and hysteresis that the kernel's
+  half-open crossing does not have.
+- **Where:** `engine/src/zone/DockCrossing.cpp`; `engine/src/math/geometry/3d/ApertureFrame.cpp`.
+- **Trigger:** character traversal through links (spatial portals Stage 3),
+  which needs the same crossing math beside dock focus and brings the
+  hysteresis tolerances to the kernel. Fold dock focus onto those primitives
+  there, with its focus tests as the guard.
