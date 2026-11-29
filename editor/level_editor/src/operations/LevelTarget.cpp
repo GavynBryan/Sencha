@@ -102,6 +102,18 @@ EditorOperationOutcome LevelTarget::MutateLevel(const Edit& edit)
     return Run(nullptr, {}, JsonValue{}, edit);
 }
 
+EditorOperationOutcome LevelTarget::RunAcrossDocuments(std::unique_ptr<ICommand> command)
+{
+    if (Writing != nullptr)
+        return EditorOperationOutcome::Refused(
+            "draft.single_document", "draft " + Writing->Id + " copies one document and this edit writes several; "
+                                     "draft.write with no draft first");
+    if (command == nullptr)
+        return EditorOperationOutcome::Refused("operation.not_applicable", "there is nothing to edit");
+    Commands.Execute(std::move(command));
+    return EditorOperationOutcome::Ok(JsonValue(JsonValue::Object{}));
+}
+
 EditorOperationOutcome LevelTarget::Run(LevelDraft* draft, std::string_view operation, const JsonValue& arguments,
                                         const Edit& edit)
 {

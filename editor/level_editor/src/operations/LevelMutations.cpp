@@ -11,6 +11,7 @@
 #include "document/EntityBranches.h"
 #include "document/EntityChangeSet.h"
 #include "document/EntityNameComponent.h"
+#include "document/LinkAuthoring.h"
 #include "document/SpaceComponents.h"
 #include "document/commands/RenameEntityCommand.h"
 #include "document/commands/ReparentEntitiesCommand.h"
@@ -100,6 +101,9 @@ namespace
                 const SubjectResolution subjects = ResolveEntitySubjects(document, *arguments.Find("subjects"));
                 if (!subjects.Resolved())
                     return SubjectRefusal(subjects);
+                if (CopiesClaimApertures(document.GetScene(), subjects.Entities))
+                    return EditorOperationOutcome::Refused(
+                        "link.copied_alone", "a copy of a link would name its apertures twice; copy the pair");
                 const JsonValue* given = arguments.Find("offset");
                 const Vec3d offset = given != nullptr ? PointFromJson(*given) : Vec3d{ 0, 0, 0 };
                 std::vector<Transform3f> placements;

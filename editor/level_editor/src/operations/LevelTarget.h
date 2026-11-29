@@ -12,6 +12,7 @@
 #include <vector>
 
 class CommandStack;
+class ICommand;
 class EditorDocument;
 class WorldDocument;
 
@@ -88,6 +89,9 @@ public:
     // The same for a tool's edit: always the level itself, whatever draft an
     // operation client is writing, and never a step of one.
     [[nodiscard]] EditorOperationOutcome MutateLevel(const Edit& edit);
+    // An edit writing several documents of the world, as one undo step. A
+    // draft copies one document, so it is refused while one is being written.
+    [[nodiscard]] EditorOperationOutcome RunAcrossDocuments(std::unique_ptr<ICommand> command);
 
     // Copies the focus level into a new draft and writes to it. Null, with
     // `error` set, when the copy did not load.

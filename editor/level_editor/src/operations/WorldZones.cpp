@@ -1,5 +1,10 @@
 #include "WorldZones.h"
 
+#include "LevelSubjects.h"
+
+#include "document/EditorDocument.h"
+#include "document/EditorScene.h"
+#include "document/SpaceComponents.h"
 #include "document/WorldDocument.h"
 
 #include <core/metadata/DataSchemaFields.h>
@@ -20,6 +25,29 @@ JsonValue ZoneJson(const WorldPartitionManifest& manifest, ZoneId zone)
 {
     return JsonValue(JsonValue::Object{ { "id", JsonValue(ZoneIdToString(zone)) },
                                         { "name", JsonValue(ZoneDisplayName(manifest, zone)) } });
+}
+
+std::optional<ZoneOpening> OpeningInOpenZones(WorldDocument& world, std::string_view subject,
+                                              EditorOperationOutcome& refusal)
+{
+    std::optional<ZoneOpening> found;
+    refusal = EditorOperationOutcome::Refused("subject.not_found", "no open zone holds that opening");
+    world.VisitOpenZones([&](ZoneId zone, EditorDocument& document, auto&) {
+        const SubjectResolution resolved = ResolveEntitySubject(document, subject);
+        if (found || !resolved.Resolved())
+            return;
+        const EntityId entity = resolved.Entities.front();
+        const EditorScene& scene = document.GetScene();
+        const Opening* cut = scene.GetRegistry().Components.TryGet<Opening>(entity);
+        const Transform3f* frame = scene.TryGetWorldTransform(entity);
+        if (cut == nullptr || frame == nullptr)
+        {
+            refusal = EditorOperationOutcome::Refused("opening.not_opening", "it is not an opening");
+            return;
+        }
+        found = ZoneOpening{ zone, &document, entity, *frame, cut->Width, cut->Height };
+    });
+    return found;
 }
 
 DataFieldSchema ZoneSchema(std::string key)

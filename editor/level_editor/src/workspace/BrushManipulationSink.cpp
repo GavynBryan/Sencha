@@ -2,6 +2,7 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/LinkAuthoring.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
 #include "document/commands/ValueCommand.h"
 #include "commands/CommandStack.h"
@@ -200,7 +201,8 @@ void BrushManipulationSink::DestroyPreviewEntities(std::span<const EntityId> ent
 void BrushManipulationSink::CommitDuplicate(std::span<const EntityId> sources,
                                             std::span<const Transform3f> transforms)
 {
-    if (sources.empty())
+    // A copy of a link would name its apertures twice.
+    if (sources.empty() || CopiesClaimApertures(Scene, sources))
         return;
     // Offset before executing: the command leaves the sources untouched, but
     // reading them first keeps the observer independent of command internals.

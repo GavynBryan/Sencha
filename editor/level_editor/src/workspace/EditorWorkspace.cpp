@@ -19,6 +19,7 @@
 
 #include "authoring/ColliderEditorAdapter.h"
 #include "authoring/ResponsesEditorAdapter.h"
+#include "authoring/LinkEditorAdapters.h"
 #include "authoring/WorldDockEditorAdapter.h"
 #include "brush/BrushBounds.h"
 #include "document/EditorScene.h"
@@ -219,6 +220,9 @@ void EditorWorkspace::Build()
     Affordances = std::make_unique<EditorAffordanceService>(
         World, Selection, Commands, Grid);
     Affordances->Registry().Register(MakeWorldDockEditorAdapter());
+    Affordances->Registry().Register(MakeWorldLinkEditorAdapter());
+    Affordances->Registry().Register(MakeLinkApertureEditorAdapter());
+    Affordances->Registry().Register(MakeOpeningLinkEditorAdapter());
     Affordances->Registry().Register(MakeBrushModifierEditorAdapter());
     Affordances->Registry().Register(MakeGameplayTagEditorAdapter());
     Affordances->Registry().Register(MakeAttributeSetEditorAdapter());

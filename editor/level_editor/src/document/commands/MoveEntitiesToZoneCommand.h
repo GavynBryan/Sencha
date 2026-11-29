@@ -42,8 +42,9 @@ private:
     bool Captured = false;
 };
 
-// The user-facing assembly: SelectCommand(clear) first, then the move, as one
-// CompositeCommand (the MakeDeleteEntitiesCommand pattern). Returns nullptr and
+// The user-facing assembly: SelectCommand(clear) first, then the move, then
+// the zone of every link end that moved, as one CompositeCommand (the
+// MakeDeleteEntitiesCommand pattern). Returns nullptr and
 // logs when the move is refused:
 //   - the document is not in world mode,
 //   - target names no open zone (loading it as context is an explicit prior step),

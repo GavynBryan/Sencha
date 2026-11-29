@@ -15,6 +15,7 @@
 #include "document/commands/RawComponentAddCommand.h"
 #include "document/commands/SeparateFacesCommand.h"
 #include "document/DocumentSerialization.h"
+#include "document/LinkAuthoring.h"
 
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/IComponentSerializer.h>
@@ -23,6 +24,8 @@
 #include "selection/SelectionService.h"
 
 #include <assets/runtime/RuntimeAssets.h>
+
+#include <core/logging/LoggingProvider.h>
 
 #include <filesystem>
 #include <utility>
@@ -70,6 +73,15 @@ void SelectionActions::ExecuteAsOneStep(std::vector<std::unique_ptr<ICommand>> c
         Commands.Execute(std::make_unique<CompositeCommand>(std::move(commands)));
 }
 
+bool SelectionActions::RefusesCopying(const EditorScene& scene, std::span<const EntityId> sources) const
+{
+    if (!CopiesClaimApertures(scene, sources))
+        return false;
+    World.Logging().GetLogger<SelectionActions>().Warn(
+        "duplicate: a copy of a link would name its apertures twice; use Duplicate Pair on the link");
+    return true;
+}
+
 void SelectionActions::Duplicate(bool asInstance)
 {
     EditorDocument& document = World.FocusDocument();
@@ -82,7 +94,7 @@ void SelectionActions::Duplicate(bool asInstance)
         const Transform3f* transform = scene.TryGetWorldTransform(entity);
         transforms.push_back(transform != nullptr ? *transform : Transform3f::Identity());
     }
-    if (sources.empty())
+    if (sources.empty() || RefusesCopying(scene, sources))
         return;
 
     Commands.Execute(std::make_unique<DuplicateEntitiesCommand>(
@@ -104,7 +116,7 @@ void SelectionActions::DuplicateWithOffset(Vec3d offset)
         placed.Position += offset;
         transforms.push_back(placed);
     }
-    if (sources.empty())
+    if (sources.empty() || RefusesCopying(scene, sources))
         return;
 
     Commands.Execute(std::make_unique<DuplicateEntitiesCommand>(

@@ -103,9 +103,12 @@ surface and proposes unshelled spaces for them. It is a heuristic: look at
    `denied=[...]` for a scenario); `measure.clearance` in corridors;
    `deps subject=@Name`; the plan again. In a world, `world.crossings` lists
    floor that runs into the next zone with no dock; `world.focus target=world`
-   and `dock.place_at` (in a draft) propose one. `world.reachable` and
-   `world.bypasses` ask across zones: a zone is left only through a dock (a
-   dock in a floor is a drop), and gates stay shut unless `open_gates` says.
+   and `dock.place_at` (in a draft) propose one. `link.place_at` joins two
+   openings that do not touch (a portal), in one zone or two; it writes three
+   documents, so it runs on the world scene itself, never in a draft.
+   `world.reachable` and `world.bypasses` ask across zones: a zone is left
+   only through a dock or a link (a dock in a floor is a drop), and gates stay
+   shut unless `open_gates` says.
 5. Hand it over. Live: tell the designer what the draft proposes; they accept
    in Kyusu (Ctrl+Enter in the Proposals tray) or ask you to `draft.accept`.
    Before accepting, `changes.since mark=<mark>` says what they changed

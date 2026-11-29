@@ -2,6 +2,7 @@
 
 #include "document/EditorDocument.h"
 #include "document/WorldDocument.h"
+#include "document/commands/LinkPairCommands.h"
 
 #include "commands/CompositeCommand.h"
 #include "selection/SelectableRef.h"
@@ -87,12 +88,17 @@ std::unique_ptr<ICommand> MakeMoveEntitiesToZoneCommand(std::span<const EntityId
         return nullptr;
     }
 
+    std::vector<PersistentEntityId> moved;
+    for (const EntityId entity : entities)
+        moved.push_back(world.FocusDocument().GetScene().PersistentIdOf(entity));
+
     std::vector<std::unique_ptr<ICommand>> commands;
-    commands.reserve(2);
     // Clear selection first: the moved entities land in a non-focus document,
     // where they cannot stay selected. Undo restores the prior selection last.
     commands.push_back(std::make_unique<SelectCommand>(selection, SelectableRef{}));
     commands.push_back(std::make_unique<MoveEntitiesToZoneCommand>(
         entities, world.FocusDocument(), *targetDocument));
+    if (std::unique_ptr<ICommand> follow = MakeLinkZonesFollowCommand(world, moved, target))
+        commands.push_back(std::move(follow));
     return std::make_unique<CompositeCommand>(std::move(commands));
 }
