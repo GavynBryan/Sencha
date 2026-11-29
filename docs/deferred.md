@@ -595,7 +595,9 @@ do the work and delete the entry.
 
 - **What:** a spatial candidate query for sight. Every sensor is tested
   against every target for range and cone each tick, O(sensors x targets)
-  before any ray; the per-observer ray cap bounds rays, not this.
+  before any ray; the per-observer ray cap bounds rays, not this. In a
+  crowd of 64 observers that are also targets, these tests are about 5% of
+  sight time; the rest is rays, which stop growing per observer at the cap.
 - **Where:** `SightScan::Run` in `engine/src/perception/SightScan.cpp`, which
   gathers targets once per tick in id order.
 - **Trigger:** `SightStats::Candidates` in a representative encounter putting

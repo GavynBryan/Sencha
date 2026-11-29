@@ -161,6 +161,28 @@ TEST(SightPerception, TheCapIsPerObserverSoNoObserverStarves)
         EXPECT_EQ(harness.Frame().ScansOf(eye)[0].Count, 1u) << "observer " << eye.Index;
 }
 
+TEST(SightPerception, ACrowdThatSeesItselfCastsTheBudgetPerObserverWhateverItsSize)
+{
+    constexpr std::uint32_t kBudget = 4;
+    for (const std::uint32_t size : { 8u, 32u, 128u })
+    {
+        PerceptionHarness harness;
+        harness.SetCVar("perception.sight.rays_per_observer", CVarValue{ std::int64_t{ kBudget } });
+        for (std::uint32_t index = 0; index < size; ++index)
+        {
+            const EntityId member = harness.Observer(Vec3d(static_cast<float>(index % 8), 0, -static_cast<float>(index / 8)),
+                                                     50.0f, kHalfTurn);
+            harness.Entities.AddComponent<SightTarget>(member, SightTarget{ .SampleOffset = Vec3d::Zero() });
+        }
+
+        harness.Step();
+        const SightStats& stats = harness.System.LastSightStats();
+        EXPECT_EQ(stats.Raycasts, size * kBudget) << size << " members";
+        EXPECT_EQ(stats.Seen, size * kBudget) << size << " members";
+        EXPECT_EQ(stats.PartialScans, size) << size << " members";
+    }
+}
+
 TEST(SightPerception, ADestroyedTargetLeavesNoObservation)
 {
     PerceptionHarness harness;

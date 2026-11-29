@@ -202,6 +202,7 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext&)
         GameplayTagId Group;
         Vec3d Position;
         const ObservationSharing* Sharing;
+        ObservationMemory* Memory = nullptr;
     };
     std::vector<Member> members;
     const World& view = world;
@@ -216,9 +217,8 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext&)
 
     // Members already know where the group is; only what lies outside it is passed on.
     const auto inGroup = [&](EntityId subject, GameplayTagId group) {
-        return std::ranges::any_of(members, [&](const Member& other) {
-            return other.Entity == subject && other.Group == group;
-        });
+        const auto found = std::ranges::lower_bound(members, subject, {}, &Member::Entity);
+        return found != members.end() && found->Entity == subject && found->Group == group;
     };
     for (const Member& member : members)
         for (const SenseScan& scan : frame.ScansOf(member.Entity))
@@ -246,18 +246,17 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext&)
     {
         Observation passed = arrival.Seen;
         passed.Sense = shared;
-        for (const Member& member : members)
+        for (Member& member : members)
         {
             if (member.Group != arrival.Group || member.Entity == arrival.From)
                 continue;
             if (arrival.Radius > 0.0f
                 && (member.Position - arrival.FromPosition).SqrMagnitude() > arrival.Radius * arrival.Radius)
                 continue;
-            if (ObservationMemory* memory = world.TryGet<ObservationMemory>(member.Entity))
-            {
-                passed.Observer = member.Entity;
-                Remember(*memory, Preferences, passed, arrival.Facing, world);
-            }
+            if (member.Memory == nullptr)
+                member.Memory = world.TryGet<ObservationMemory>(member.Entity);
+            passed.Observer = member.Entity;
+            Remember(*member.Memory, Preferences, passed, arrival.Facing, world);
         }
     }
 }
