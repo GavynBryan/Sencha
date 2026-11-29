@@ -206,7 +206,11 @@ other member's memory after `delay_seconds`, if that member stands within
 Sightings of the group's own members are not passed on: the group already
 knows where its members are. A member's own sight in the same tick is never
 overwritten by what it is told, so a reader that asks whether a subject is in view still checks for
-sight. Members are visited in entity order, so sharing is deterministic. A
+sight. Only members in the tick's thinking partitions (`FixedLogicContext::Partitions`,
+which hold the persistent partition) send or receive; a member in a zone that
+does not think is told nothing, just as its memory neither ages nor forgets
+there. Sightings of a member are kept back wherever it stands. Members are visited in
+entity order, so sharing is deterministic. A
 squad's radio is a radius and half a second; a hive is zero and zero.
 
 They answer `Unavailable` off the authority or for an observer with no

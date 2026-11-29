@@ -5,6 +5,8 @@
 #include <gameplay_tags/GameplayTagId.h>
 #include <perception/Observation.h>
 #include <perception/ObservationMemory.h>
+#include <perception/ObservationSharing.h>
+#include <world/transform/TransformComponents.h>
 
 #include <cstdint>
 #include <optional>
@@ -36,7 +38,8 @@ private:
 // Folds each tick's PerceptionFrame into every observer's ObservationMemory,
 // with the facing of each subject as it was observed, ages what was not
 // observed, and passes observations between members of an ObservationSharing
-// group. Authority only; runs after PerceptionSystem.
+// group. Authority only; runs after PerceptionSystem. Only members in the
+// tick's thinking partitions send or receive.
 class ObservationMemorySystem
 {
 public:
@@ -59,6 +62,7 @@ private:
 
     const World* QueriedWorld = nullptr;
     std::optional<Query<Write<ObservationMemory>>> Memories;
+    std::optional<Query<Read<ObservationSharing>, Read<ObservationMemory>, Read<WorldTransform>>> Sharers;
     double Now = 0.0;
     ObservationPreference Preferences;
     std::vector<SharedObservation> InFlight;

@@ -4,9 +4,9 @@
 #include <ecs/ComponentAnnotations.h>
 
 // Puts an observer in a group whose members share what they sense: each
-// observation a member makes reaches every other member's ObservationMemory,
-// under the shared sense, after a delay and within a radius of the member
-// that made it. A radio net, a pack, a hive. Authority only.
+// observation a member makes reaches every other member's ObservationMemory
+// in a zone that thinks, under the shared sense, after a delay and within a
+// radius of the member that made it. A radio net, a pack, a hive. Authority only.
 struct SENCHA_COMPONENT("sencha.observation_sharing")
        SENCHA_SCHEMA("ObservationSharing")
        SENCHA_SCENE_CHUNK("OBSS")
