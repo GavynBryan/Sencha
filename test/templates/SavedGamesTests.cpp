@@ -62,6 +62,7 @@
 #include <world/identity/PersistentIdComponent.h>
 #include <world/identity/PersistentIdMint.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CrossesZones.h>
 #include <zone/KeptWithZone.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZoneStateLists.h>
@@ -4077,6 +4078,7 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
             {
                 npc = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
                                     Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, 0.0f });
+                world.AddComponent<CrossesZones>(npc);
                 ASSERT_TRUE(KeepWithZone(world, npc));
                 npcId = world.TryGet<PersistentIdComponent>(npc)->Id;
                 trust = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.trust");
@@ -4648,7 +4650,7 @@ TEST(SavedGames, AMonsterInTheZoneBehindThePlayerStrikesThePlayerThroughTheDoorw
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, DISABLED_AMonsterDrivenAtTheDoorwayStaysOnItsSideOfTheDockAndInItsZone)
+TEST(SavedGames, AMonsterDrivenAtTheDoorwayStaysOnItsSideOfTheDockAndInItsZone)
 {
     const std::filesystem::path root = RootFor("scenario_monster_threshold");
     EntityId monster;
@@ -4849,6 +4851,7 @@ TEST(SavedGames, DISABLED_AStalkerThatMayCrossZonesFollowsThroughADockAndIsThere
             {
                 stalker = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
                                         Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, kBesideThePath });
+                world.AddComponent<CrossesZones>(stalker);
                 ASSERT_TRUE(KeepWithZone(world, stalker));
                 stalkerId = world.TryGet<PersistentIdComponent>(stalker)->Id;
                 hunger = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.hunger");

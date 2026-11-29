@@ -20,6 +20,8 @@
 //   propagate_*  sweep cost with every local transform dirty, with none dirty,
 //                over a hierarchy, and for the first sweep after a zone attaches
 //                (the streaming-hitch number).
+//   membership_* the per-tick zone membership step over a moving population:
+//                does it scale with the movers and ignore what stands still?
 //   traversal_*  a focus walking a chain of zones and back through the real
 //                streaming path, with frame work every step: the worst owner-thread
 //                frame a streaming event costs, which is criterion 5.
@@ -40,7 +42,12 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformPropagation.h>
 #include <world/build/EntityBuildPackage.h>
+#include <physics/components/RigidBody.h>
+#include <zone/WorldPartitionIndex.h>
+#include <zone/ZoneMembership.h>
 #include <zone/ZonePackageImporter.h>
+
+#include "ZoneDockFixture.h"
 
 #include <algorithm>
 #include <chrono>
@@ -545,6 +552,71 @@ void MeasureTraversal()
 // It earns its place: two measurements during this harness's own development
 // looked like large regressions and were the machine. A run whose control moved
 // is a run whose millisecond numbers cannot be compared raw.
+// Movers in zone A, each moving every tick; `crossing` sends every one through
+// the A | B dock and back on alternate ticks. Statics stand in A untouched.
+void MeasureMembership(int movers, int statics, bool crossing, int reps)
+{
+    const WorldComponentSchema schema = RuntimeSchema();
+    RuntimeWorld runtime(schema);
+    WorldPartitionManifest manifest;
+    for (const std::uint64_t zone : { 1u, 2u })
+    {
+        ZoneHeader header;
+        header.Id = ZoneId{ zone };
+        manifest.Zones.push_back(header);
+    }
+    AddFixtureDockPair(manifest, 0x101, ZoneId{ 1 }, ZoneId{ 2 }, Vec3d{ 0, 0, 0 });
+    const WorldPartitionIndex index = WorldPartitionIndex::Build(manifest);
+    const ZoneParticipation live{ .Visible = true, .Physics = true, .Logic = true };
+    const StoragePartitionId home = runtime.AttachZone(ZoneId{ 1 }, live).Partition;
+    (void)runtime.AttachZone(ZoneId{ 2 }, live);
+    (void)runtime.BeginResidencyProcessing();
+    runtime.FinalizeResidencyProcessing();
+
+    World& world = runtime.Entities();
+    const auto spawn = [&](float x, float y, BodyMotion motion) {
+        const EntityId entity = world.CreateEntity(home);
+        Transform3f pose = Transform3f::Identity();
+        pose.Position = Vec3d{ x, y, 0 };
+        world.AddComponent<LocalTransform>(entity, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
+        world.AddComponent<RigidBody>(entity, RigidBody{ .Motion = motion });
+        return entity;
+    };
+    std::vector<EntityId> moving;
+    for (int i = 0; i < movers; ++i)
+        moving.push_back(spawn(-1.0f, static_cast<float>(i % 7), BodyMotion::Dynamic));
+    for (int i = 0; i < statics; ++i)
+        (void)spawn(-2.0f, static_cast<float>(i % 7), BodyMotion::Static);
+
+    ZoneTraversalTable& table = EnsureZoneTraversalTable(world);
+    std::vector<double> samples;
+    std::uint64_t planeTests = 0;
+    for (int rep = 0; rep <= reps; ++rep)
+    {
+        const float x = crossing ? (rep % 2 == 0 ? -1.0f : 1.0f) : (rep % 2 == 0 ? -1.0f : -1.5f);
+        for (const EntityId entity : moving)
+        {
+            world.TryGet<LocalTransform>(entity)->Value.Position.X = x;
+            world.TryGet<WorldTransform>(entity)->Value.Position.X = x;
+        }
+        const FrameZoneView& view = runtime.BuildFrameView();
+        const auto start = Clock::now();
+        table.Advance(runtime, index, view);
+        const double elapsed = MillisecondsSince(start);
+        runtime.EndFrameView();
+        if (rep == 0)
+            continue;
+        samples.push_back(elapsed);
+        planeTests += table.LastTick().PlaneTests;
+    }
+    const std::string label = std::to_string(movers) + "_movers_" + std::to_string(statics) + "_static"
+        + (crossing ? "_crossing" : "_in_zone");
+    Record("membership_" + label + "_ms", "ms", Median(samples));
+    Record("membership_" + label + "_plane_tests_per_tick", "count",
+           static_cast<double>(planeTests) / static_cast<double>(std::max(1, reps)));
+}
+
 void MeasureControl(int reps)
 {
     constexpr std::size_t kElements = 20u * 1024u * 1024u / sizeof(std::uint32_t);
@@ -611,6 +683,11 @@ TEST(StreamingBench, Generate)
     // Depth 4: shallow enough to be representative of props and mounts rather
     // than of a skeleton, and deep enough that dirtiness has to travel.
     MeasureHierarchyPropagation(20000, 4, propagationReps);
+
+    for (const int movers : { 256, 1024, 4096 })
+        MeasureMembership(movers, 20000, false, streamingReps);
+    MeasureMembership(1024, 20000, true, streamingReps);
+    MeasureMembership(0, 20000, false, streamingReps);
 
     MeasureTraversal();
 

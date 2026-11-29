@@ -25,6 +25,7 @@
 #include <world/relocation/Relocation.h>
 #include <zone/AsyncZoneLoader.h>
 #include <zone/WorldPartitionRuntime.h>
+#include <zone/ZoneMembership.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
 #include <movement/FreeLocomotionSystem.h>
@@ -848,6 +849,15 @@ void Engine::RegisterSimulationFramePhases()
             .Partitions = zones.Logic,
         };
         engine.Schedule().RunPostFixed(postFixed);
+
+        // After every movement source of the tick, before its pose is captured.
+        if (const WorldPartitionRuntime* partition = engine.WorldStreaming();
+            partition != nullptr && partition->HasManifest())
+        {
+            EnsureZoneTraversalTable(entities).Advance(
+                engine.World(), partition->Index(), zones,
+                &engine.Logging().GetLogger<ZoneTraversalTable>());
+        }
 
         // Last thing in the tick, so the captured pose is the one this tick
         // finished with. A frame-wide discontinuity has no meaningful previous
