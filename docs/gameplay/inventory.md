@@ -340,9 +340,8 @@ answers (no level loaded, or no zone resident), the drop is refused with
 capture, be lost at a save and outlive the level. So a drop by a body goes with
 the zone the body stood in when the level is left and never follows the player
 into the next one. The first step reads the spawner's storage partition, which
-is its current zone only while entities never change partition on their own; an
-authored NPC that has walked through a dock still sits in its origin partition
-and drops into that zone (`docs/deferred.md`, "Entity zone membership"). With
+is its current zone: an entity that goes through a dock changes partition
+(`docs/zone/membership.md`). With
 `keep` (the default) the pickup is marked
 `KeptWithZone`: it stays where it fell across its zone's unload and in saves,
 with its entry and count, until it is taken (`docs/gameplay/saves.md`, "What a

@@ -2492,37 +2492,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
 
-## Entity zone membership
-
-- **What:** membership and navigation through docks have landed
-  (`docs/zone/membership.md`; `docs/navigation/runtime.md`, "Through docks").
-  The cross-zone residency record that `docs/plans/runtime-stable-identity.md`
-  section 4 defers is still missing. Without it a moved authored entity is
-  captured by no list: its origin records it destroyed, and the zone it
-  entered has no baseline for it and refuses an authored id as a gained
-  member. So membership must not ship without stage 5.
-- **Where:** `ZoneStateStore`, `ZonePackageImporter`; the approved plan is
-  `docs/plans/zone-membership-execution.md`, whose stage table names the stage
-  that enables each test.
-- **Tests waiting on it**, all in `test/templates/SavedGamesTests.cpp`, each
-  with where it first fails under `--gtest_also_run_disabled_tests`:
-  - `DISABLED_ACratePushedThroughADock...` (A): its in-session steps pass; its
-    restore half finds no crate ("the restore did not bring the crate back
-    once"), stage 5.
-  - `DISABLED_ACratePushedBackAndForthThroughADock...` (F): its crossings pass;
-    the save records the crate in the start zone, not room two ("the crate is
-    recorded by exactly the zone it is in"), stage 5.
-- **Enabled:** M's order (`AMonsterOrderedToThePlayerInTheNextZone...`), M's
-  save, S (following by its own navigation) and B
-  (`AnNpcFollowingThePlayerThroughADock...`, with its `NeighborLogicHops = 0`
-  counterpart `AnNpcFollowingThePlayerIsLeftBehindAtTheDock...`). S, M and B's
-  characters are kept run-time entities, which `gained` already captures by
-  partition, so none needs the residency record.
-- **Consumer:** the plan's stages; in content, a pushed crate, a following
-  companion, a stalker, and a monster held at its doorway.
-- **Trigger:** each stage landing. Enable that stage's tests as it lands, and
-  delete this entry with stage 5.
-
 ## Dock crossings on the aperture kernel
 
 - **What:** `AdvanceZoneTraversal` (`engine/src/zone/DockCrossing.cpp`) keeps
@@ -2592,7 +2561,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   body there (a player's pawn, anything spawned into partition 0) belongs to no
   zone wherever it walks; only its focus follows the docks.
 - **Where:** `ZoneTraversalTable::Advance`.
-- **Consumer:** the residency record (plan stage 5), which records nothing for
-  moves into or out of partition 0.
+- **Consumer:** the residency record (`docs/zone/membership.md`, "Saves"),
+  which records nothing for moves into or out of partition 0.
 - **Trigger:** a game that wants a persistent-partition entity to join a zone,
   or a zone entity to leave for partition 0, through a dock.

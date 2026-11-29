@@ -567,6 +567,38 @@ source a patch against a prefab package built once per source per capture. A
 whole member costs one read per attach, a member from its source one spawn
 (`docs/plans/evidence/level-state/results.md`).
 
+## What moved
+
+An authored entity that changes zone (a crate pushed through a dock, a lid on
+it) stays one entity with its authored id (`docs/zone/membership.md`, "Saves").
+Its origin's record holds a `moved` list: each entry its persistent id and the
+zone holding it. The holding zone's `gained` list holds it as a member of form
+`moved`: its id, then JSON text naming its origin (`origin`), its parent's
+persistent id when it has one (`parent`), where it stands in its parent's frame
+(`place`, kept apart from the record so it can change without the record being
+read) and its record (`record`, written as a `whole` member's is, without its
+`LocalTransform`).
+
+- **Capture.** On the authority, at every capture of the holding zone and only
+  when the game keeps level state, a member alive there is written; one whose
+  rows have not changed keeps its last result. Its lifetime is the one it had
+  in its origin: `at_restore` is kept across unloads and never saved, and
+  `at_detach` is not written, so the holder's detach forgets it and its origin
+  makes it afresh.
+- **Destroyed.** A member that is gone at the holder's capture was destroyed
+  there; its origin records it destroyed, as if it had been destroyed at home.
+- **Restore.** The origin's import does not make a pointed entity. The holder's
+  import makes a member only while its origin's pointer names the holder and no
+  live entity has its id; otherwise it is dropped and logged as an error naming
+  it. Members are made with the zone's gained members and get their parents by
+  id before its held records are made, so an authored container that moved
+  gets back what it holds, with the same ids.
+- **Without level state.** The pointer holds for the session and is not saved,
+  so a restore makes the entity at home as authored.
+
+The container format stays 2: the list and the member form are additive, and
+an older build carries both unread.
+
 ## Capture at scale
 
 A zone's capture skips what has not changed since the last one. Beside each

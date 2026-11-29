@@ -166,7 +166,37 @@ point. From the next tick, the membership step owns its zone.
 
 ## Saves
 
-Not yet. A moved authored entity is captured by no list: its origin records it
-destroyed. Stage 5 of the plan adds the residency record; until then this
-mechanism must not ship without it (`docs/deferred.md`, "Entity zone
-membership").
+A zone's record says what its import must do differently from its cooked
+scene (`ZoneStateStore`, `docs/gameplay/saves.md`, "What moved"). For an
+authored entity that changes zone:
+- the zone that authored it (its origin) keeps a `moved` pointer naming the
+  zone that holds it, which means "do not make it";
+- the holder writes it in its `gained` list as a `moved` member: its origin,
+  its parent's persistent id, its place (its `LocalTransform`, in its parent's
+  frame) and its record, which means "make it".
+
+A partition follower installed by `RuntimeWorld` (`RecordZoneTransfers`) sees
+every move between two zone partitions and tells the store
+(`ZoneStateStore::RecordTransfer`), on the authority, for an identified
+authored entity that is not a held record. A child moved by the `Parent`
+follower is recorded like its root. A move back into the origin, while the
+origin's residency made the entity, erases the pointer and the origin keeps the
+entity as a change again. Moves into or out of the persistent partition record
+nothing.
+
+At a capture:
+- the origin records it destroyed only while no pointer names a holder;
+- a member alive in the holder is written; one gone while the pointer names
+  the holder was destroyed there, and its origin records it destroyed;
+- at the holder's detach, a member not written (`at_detach`, or a game that
+  keeps no level state) is forgotten: the pointer goes and the origin makes the
+  entity afresh at its next import.
+
+At an import the origin skips a pointed entity, and the holder makes its member
+only while the origin's pointer names it and no live entity has its id; then it
+wires each member's parent by id, before the zone's held records are made. So
+an authored id is at most one of a live entity or a member of the absent zone
+its pointer names.
+
+In a game that keeps no level state a pointer holds for the session and is not
+saved, since no member is written: a restore makes the entity at home.

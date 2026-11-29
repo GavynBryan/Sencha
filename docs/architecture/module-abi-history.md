@@ -2386,3 +2386,12 @@ routed through the docks.
 themselves, so its layout moves; the engine passes its frame's Logic set. A
 character in a zone with Physics and no Logic now holds still instead of
 moving on with the last motion its logic composed.
+
+An authored entity that changes zone is saved where it went
+(`docs/zone/membership.md`, "Saves"). `ZoneStateStore` gains `RecordTransfer`,
+`MovedHolderOf`, `RecordMovedMemberMade` and `MovedMemberOf`, with
+`MovedMemberState` (new); `AuthoredEntityState` gains `Made`, so its layout
+moves. `ZoneStateLists.h` gains the `moved` list (`kMovedZoneList`,
+`MovedZonePointer`, `EncodeMovedList`, `DecodeMovedList`) and the `moved`
+gained form (`kMovedGainedForm`). The save container stays format 2: the list
+and the form are additive, and an older build carries both unread.
