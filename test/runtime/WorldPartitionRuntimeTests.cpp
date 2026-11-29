@@ -428,6 +428,28 @@ TEST_F(WorldPartitionRuntimeTest, RedemandResetsLingerClock)
     EXPECT_EQ(Zone(kHallway), nullptr);
 }
 
+TEST_F(WorldPartitionRuntimeTest, AZoneDemandedWhileItDetachesIsLoadedAgainOnceItHasGone)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0 });
+    Partition.SetFocus(kHub);
+    Partition.PinZone(kHallway, ZoneParticipation{});
+    Step();
+    ASSERT_NE(Zone(kHallway), nullptr);
+
+    ASSERT_TRUE(RuntimeWorldState.RequestDetach(kHallway));
+    RuntimeWorldState.FlushLifecycleRequests();
+    ASSERT_EQ(Zone(kHallway)->State, RuntimeZoneLoadState::Detaching);
+    Partition.Update(0.0, Loader, RuntimeWorldState);
+    EXPECT_FALSE(Loader.IsLoading(kHallway)) << "a load began for a zone still in the world";
+
+    ProcessResidency();
+    ASSERT_EQ(Zone(kHallway), nullptr);
+    Step();
+    Step();
+    ASSERT_NE(Zone(kHallway), nullptr);
+    EXPECT_EQ(Zone(kHallway)->State, RuntimeZoneLoadState::Resident);
+}
+
 TEST_F(WorldPartitionRuntimeTest, UndemandedQueuedLoadCancelsBeforePackageBuild)
 {
     LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0 });

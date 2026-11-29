@@ -630,12 +630,12 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         return nullptr;
     };
 
-    // Load: desired zones neither loaded nor in flight, closest policy rank
-    // first into the single task queue. Pinned zones beyond
-    // hop range have no rank and sort last among equals.
+    // Load: desired zones absent from the world (a detaching one loads once it
+    // has gone) and not in flight, closest policy rank first into the single
+    // task queue. Pinned zones beyond hop range have no rank and sort last.
     std::vector<const ZoneDemandRecord*> toLoad;
     for (const ZoneDemandRecord& record : demand)
-        if (!world.IsZoneResident(record.Zone) && !loader.IsLoading(record.Zone)
+        if (world.FindZone(record.Zone) == nullptr && !loader.IsLoading(record.Zone)
             && !IsZoneLoadSuppressed(record.Zone))
             toLoad.push_back(&record);
     std::sort(toLoad.begin(), toLoad.end(),
