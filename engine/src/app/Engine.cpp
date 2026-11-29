@@ -17,6 +17,7 @@
 #include <movement/FreeLocomotionSystem.h>
 #include <abilities/AbilityKit.h>
 #include <anim/AnimFactProviders.h>
+#include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
 #include <line/ContactLineSystem.h>
 #include <projectile/ProjectileSystem.h>
@@ -1665,7 +1666,11 @@ int Engine::Run(Game& game)
     // exist when these are added.
     ContentState->RegisterSystems(EngineSystems);
     if (PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>())
+    {
         physics->SetLog(&LoggingState.GetLogger<PhysicsStepSystem>());
+        InstallPhysicsPlacement(RuntimeWorldState->Entities(), physics->GetSimulation(),
+                                physics->GetCharacterMovers());
+    }
     EngineSystems.Init();
     console.AdvancePhase(ConsolePhase::SystemsRegistered);
 

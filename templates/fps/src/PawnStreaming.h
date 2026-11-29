@@ -4,7 +4,6 @@
 
 #include <optional>
 
-class CharacterMoverPool;
 class Engine;
 class World;
 class WorldPartitionRuntime;
@@ -34,9 +33,6 @@ void FocusStreamingOnLocalPawn(const World& world, WorldPartitionRuntime& partit
 struct PawnStreaming
 {
     Engine* Owner = nullptr;
-    // Owned by the physics step, which is where characters live. Null in a
-    // configuration with no physics, where the transform is all there is.
-    CharacterMoverPool* Movers = nullptr;
 
     void ZoneResidency(ZoneResidencyContext& ctx);
     void FrameUpdate(FrameUpdateContext& ctx);

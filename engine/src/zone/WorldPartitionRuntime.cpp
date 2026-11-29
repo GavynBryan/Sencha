@@ -235,7 +235,12 @@ void WorldPartitionRuntime::RelocateFocus(FocusSourceId source, Vec3d position)
 {
     if (!HasManifest_ || !source.IsValid())
         return;
-    RestartSource(SourceFor(source), ResolveFocusZone(Manifest_, position, {}), position);
+    FocusSource& held = SourceFor(source);
+    // Where a held-back crossing already left it: the wait for that zone stands.
+    if (held.Focus.IsValid() && held.HasPosition && held.SweepPosition == position
+        && ResolveFocusZone(Manifest_, position, held.Focus) == held.Focus)
+        return;
+    RestartSource(held, ResolveFocusZone(Manifest_, position, held.Focus), position);
 }
 
 bool WorldPartitionRuntime::RelocateFocus(FocusSourceId source, ZoneId zone, Vec3d position)

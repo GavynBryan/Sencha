@@ -1007,6 +1007,7 @@ TEST_F(InventoryVocabularyTest, ADropLandsInItsDroppersZoneAndIsKeptThereUnlessT
     Entities().SetResource(ZonePlacement{
         .PartitionAt = [&placement](const Vec3d&) { return std::optional<StoragePartitionId>(placement.Bounds); },
         .PartitionOfFocusFollowing = [&](EntityId subject) { return subject == Hero ? placement.Focus : std::nullopt; },
+        .RelocateFocusFollowing = {},
     });
     const auto drop = [&](EntityId dropper, std::optional<bool> keep) {
         const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(dropper, Cloak, 1).Entry;
@@ -1049,6 +1050,7 @@ TEST_F(InventoryVocabularyTest, ADropNoZoneAnswersForIsRefusedRatherThanLeftInTh
     Entities().SetResource(ZonePlacement{
         .PartitionAt = [](const Vec3d&) { return std::optional<StoragePartitionId>{}; },
         .PartitionOfFocusFollowing = [](EntityId) { return std::optional<StoragePartitionId>{}; },
+        .RelocateFocusFollowing = {},
     });
     const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(Hero, Cloak, 1).Entry;
 
@@ -1061,7 +1063,8 @@ TEST_F(InventoryVocabularyTest, ADropWithNoPlaceLandsWhereItsHolderStands)
 {
     const StoragePartitionId room = Runtime.AttachZone(ZoneId{ 43 }).Partition;
     Entities().SetResource(ZonePlacement{ .PartitionAt = [room](const Vec3d&) { return std::optional(room); },
-                                          .PartitionOfFocusFollowing = {} });
+                                          .PartitionOfFocusFollowing = {},
+                                          .RelocateFocusFollowing = {} });
     Transform3f stands = Transform3f::Identity();
     stands.Position = Vec3d{ 4.0f, 1.0f, -2.0f };
     Entities().AddComponent<WorldTransform>(Hero, WorldTransform{ stands });

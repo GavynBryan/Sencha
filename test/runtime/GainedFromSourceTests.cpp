@@ -193,7 +193,8 @@ namespace
                 const RuntimeZoneRecord* record = Runtime.FindZone(kRoom);
                 return record != nullptr ? std::optional(record->Partition) : std::nullopt;
             },
-                                             .PartitionOfFocusFollowing = {} });
+                                             .PartitionOfFocusFollowing = {},
+                                             .RelocateFocusFollowing = {} });
             System = std::make_unique<ProjectileSystem>(
                 world, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &Prefabs, .Logging = &Logging });
         }

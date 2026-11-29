@@ -51,3 +51,6 @@ void RegisterPhysicsComponents(World& world);
 void RegisterPhysicsRelocation(World& world);
 // `simulation` and `movers` must outlive every relocation in `world`.
 void InstallPhysicsBackendRelocation(World& world, PhysicsWorld& simulation, CharacterMoverPool& movers);
+// Registers the body and mover mirrors PlaceEntity tells about a placement.
+// Once per World, by whoever owns the physics step.
+void InstallPhysicsPlacement(World& world, PhysicsWorld& simulation, CharacterMoverPool& movers);

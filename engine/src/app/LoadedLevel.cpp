@@ -93,6 +93,14 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
                 FocusSourceFollowing(std::as_const(Host.World().Entities()), subject);
             return source.has_value() ? partitionOf(FocusZoneOf(*source)) : std::nullopt;
         },
+        .RelocateFocusFollowing =
+            [this](EntityId subject, const Vec3d& position) {
+                if (!Partition.has_value())
+                    return;
+                if (const std::optional<FocusSourceId> source =
+                        FocusSourceFollowing(std::as_const(Host.World().Entities()), subject))
+                    Partition->RelocateFocus(*source, position);
+            },
     });
 }
 

@@ -10,6 +10,9 @@
 #include <world/serialization/SceneSerializationContext.h>
 #include <zone/AsyncZoneLoader.h>
 #include <zone/WorldPartitionRuntime.h>
+#include <zone/ZonePlacement.h>
+#include <world/relocation/EntityPlacement.h>
+#include <world/transform/TransformComponents.h>
 #include <world/build/EntityBuildPackage.h>
 
 #include "ZoneDockFixture.h"
@@ -851,6 +854,44 @@ TEST_F(WorldPartitionRuntimeTest, EveryPlayersOwnZoneIsSimulated)
         EXPECT_TRUE(record->Participation.Logic)
             << "zone " << zone.Value << " has a player in it and is not simulated";
     }
+}
+
+// The hook LoadedLevel installs, against this fixture's partition, with the player as the followed entity.
+TEST_F(WorldPartitionRuntimeTest, PuttingTheFollowedEntityInAnotherZoneWithoutCrossingADockMovesItsFocusThere)
+{
+    LoadFixture({});
+    World entities;
+    entities.RegisterComponent<LocalTransform>();
+    entities.RegisterComponent<WorldTransform>();
+    entities.RegisterComponent<Parent>();
+    const EntityId player = entities.CreateEntity();
+    entities.AddComponent<LocalTransform>(player, LocalTransform{});
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    entities.SetResource(ZonePlacement{
+        .PartitionAt = {},
+        .PartitionOfFocusFollowing = {},
+        .RelocateFocusFollowing =
+            [this, player](EntityId subject, const Vec3d& position) {
+                if (subject == player)
+                    Partition.RelocateFocus(kPrimaryFocusSource, position);
+            },
+    });
+    ASSERT_EQ(Partition.FocusZone(), kHub);
+
+    ASSERT_EQ(PlaceEntity(entities, player, Vec3d{ 30, 1, 0 }), PlacementOutcome::Placed);
+
+    EXPECT_EQ(Partition.FocusZone(), kArena);
+}
+
+TEST_F(WorldPartitionRuntimeTest, RelocatingAFocusWhereItsBoundsStillHoldItKeepsItsZone)
+{
+    WorldPartitionManifest manifest = FixtureManifest();
+    manifest.Zones[1].Bounds = Aabb3d::FromMinMax(Vec3d{ 7, 0, -2 }, Vec3d{ 20, 4, 2 });
+    std::string error;
+    ASSERT_TRUE(Partition.LoadManifest(std::move(manifest), &error)) << error;
+    Partition.SetFocus(kHub);
+    Partition.RelocateFocus(Vec3d{ 7.5, 1, 0 });
+    EXPECT_EQ(Partition.FocusZone(), kHub) << "in both zones' bounds, the focus stays where it was, not in the smaller";
 }
 
 // A player leaving releases what they alone were holding -- through linger,

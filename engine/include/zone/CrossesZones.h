@@ -1,0 +1,20 @@
+#pragma once
+
+#include <ecs/ComponentAnnotations.h>
+
+#include <type_traits>
+
+// Lets a character change zone through a dock: docs/zone/membership.md, "Who
+// may cross". A character without it is put back on its side of the plane.
+struct SENCHA_COMPONENT("sencha.crosses_zones")
+       SENCHA_SCHEMA("CrossesZones")
+       SENCHA_SCENE_CHUNK("XZON")
+CrossesZones
+{
+};
+
+static_assert(std::is_empty_v<CrossesZones>, "CrossesZones is a tag: presence is its whole meaning");
+
+#if !defined(SENCHA_CODEGEN)
+#  include <zone/CrossesZones.sencha.h>
+#endif

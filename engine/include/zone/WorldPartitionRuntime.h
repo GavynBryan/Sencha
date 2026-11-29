@@ -111,7 +111,8 @@ public:
     }
     void SetFocusCapsule(FocusSourceId source, float radius, float height);
     // Explicit placement/recovery path for teleports, save restore, and
-    // out-of-world fallback. Resolves coarse AABBs instead of sweeping docks.
+    // out-of-world fallback. Resolves coarse AABBs instead of sweeping docks,
+    // keeping the current zone while its bounds still hold the position.
     void RelocateFocus(Vec3d position)
     {
         RelocateFocus(kPrimaryFocusSource, position);
@@ -135,6 +136,7 @@ public:
     [[nodiscard]] ZoneId FocusZone() const { return FocusZone(kPrimaryFocusSource); }
     [[nodiscard]] ZoneId FocusZone(FocusSourceId source) const;
     [[nodiscard]] std::size_t FocusSourceCount() const { return Sources_.size(); }
+    [[nodiscard]] const WorldPartitionIndex& Index() const { return Index_; }
     [[nodiscard]] std::span<const DockEndpoint> DocksFrom(ZoneId zone) const;
     [[nodiscard]] std::span<const LinkEndpoint> LinksFrom(ZoneId zone) const;
     [[nodiscard]] const GraphRecord* FindGraph(GraphId graph) const;
