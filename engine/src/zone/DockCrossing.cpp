@@ -38,41 +38,25 @@ float CapsulePlaneSupport(const DockEndpoint& endpoint,
             * std::abs(endpoint.Frame.Normal.Dot(Vec3d::Up()));
 }
 
-} // namespace
-
-DockTraversalResult
-AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
-                  Vec3d position, DockCrossingOptions options)
+struct PlaneCrossing
 {
-    if (!state.Current.IsValid() || !state.PreviousPosition.has_value())
-    {
-        state.PreviousPosition = position;
-        return {};
-    }
-    const Vec3d previous = *state.PreviousPosition;
+    const DockEndpoint* Endpoint = nullptr;
+    Vec3d Intersection;
+};
 
-    bool suppressedDockStillNear = false;
-    for (const DockEndpoint& endpoint : index.DocksFrom(state.Current))
-    {
-        if (endpoint.Id != state.SuppressedDock)
-            continue;
-        const float side = ApertureSignedDistance(endpoint.Frame, position);
-        suppressedDockStillNear = std::abs(side) < HysteresisDistance;
-        break;
-    }
-    if (state.SuppressedDock.IsValid() && !suppressedDockStillNear)
-        state.SuppressedDock = {};
-
-    const DockEndpoint* best = nullptr;
+// The earliest of `docks` the segment passes through; ties go to the lowest id.
+PlaneCrossing FirstCrossing(std::span<const DockEndpoint> docks, DockId suppressed,
+                            Vec3d from, Vec3d to)
+{
+    PlaneCrossing best;
     float bestT = 2.0f;
-    Vec3d bestIntersection;
-    for (const DockEndpoint& endpoint : index.DocksFrom(state.Current))
+    for (const DockEndpoint& endpoint : docks)
     {
-        if (!AllowsOutgoing(endpoint) || endpoint.Id == state.SuppressedDock)
+        if (!AllowsOutgoing(endpoint) || endpoint.Id == suppressed)
             continue;
-        const float previousSide = ApertureSignedDistance(endpoint.Frame, previous);
-        const float currentSide = ApertureSignedDistance(endpoint.Frame, position);
-        const float normalMotion = (position - previous).Dot(endpoint.Frame.Normal);
+        const float previousSide = ApertureSignedDistance(endpoint.Frame, from);
+        const float currentSide = ApertureSignedDistance(endpoint.Frame, to);
+        const float normalMotion = (to - from).Dot(endpoint.Frame.Normal);
         const bool sweptAcross = previousSide < -SideEpsilon
             && currentSide > SideEpsilon;
         // A fixed-step sample can land exactly on the plane. Preserve that
@@ -89,48 +73,85 @@ AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
         if (t < 0.0f || t > 1.0f)
             continue;
         const Vec3d intersection = departedPlane
-            ? previous - endpoint.Frame.Normal * previousSide
-            : previous + (position - previous) * t;
+            ? from - endpoint.Frame.Normal * previousSide
+            : from + (to - from) * t;
         if (!InsideApertureRectangle(endpoint.Frame, ApertureCoordinates(endpoint.Frame, intersection), 0.0f))
             continue;
-        if (t < bestT || (t == bestT && best != nullptr
-                          && endpoint.Id.Value < best->Id.Value))
+        if (t < bestT || (t == bestT && best.Endpoint != nullptr
+                          && endpoint.Id.Value < best.Endpoint->Id.Value))
         {
-            best = &endpoint;
+            best = { &endpoint, intersection };
             bestT = t;
-            bestIntersection = intersection;
         }
     }
+    return best;
+}
 
-    if (best == nullptr)
+} // namespace
+
+DockTraversalResult
+AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
+                     const WorldPartitionIndex& index, Vec3d position,
+                     DockCrossingOptions options)
+{
+    DockTraversalResult result;
+    if (!current.IsValid() || !state.From.has_value())
     {
-        state.PreviousPosition = position;
-        return {};
-    }
-
-    const float support = CapsulePlaneSupport(*best, options);
-    const Vec3d safe = bestIntersection
-        - best->Frame.Normal * (support + HysteresisDistance);
-    DockTraversalResult result{
-        .Status = DockTraversalStatus::Crossed,
-        .Dock = best->Id,
-        .From = state.Current,
-        .To = best->OtherZone,
-        .CrossingPoint = bestIntersection,
-        .SafeSourcePosition = safe,
-        .PlaneNormal = best->Frame.Normal,
-    };
-
-    if (!DestinationResident(best->OtherZone, options))
-    {
-        result.Status = DockTraversalStatus::BlockedDestinationNotReady;
-        state.PreviousPosition = safe;
+        state.From = position;
         return result;
     }
 
-    state.Previous = state.Current;
-    state.Current = best->OtherZone;
-    state.SuppressedDock = best->Id;
-    state.PreviousPosition = position;
+    bool suppressedDockStillNear = false;
+    for (const DockEndpoint& endpoint : index.DocksFrom(current))
+    {
+        if (endpoint.Id != state.Suppressed)
+            continue;
+        const float side = ApertureSignedDistance(endpoint.Frame, position);
+        suppressedDockStillNear = std::abs(side) < HysteresisDistance;
+        break;
+    }
+    if (state.Suppressed.IsValid() && !suppressedDockStillNear)
+        state.Suppressed = {};
+
+    ZoneId zone = current;
+    Vec3d from = *state.From;
+    for (;;)
+    {
+        const std::span<const DockEndpoint> docks = index.DocksFrom(zone);
+        result.PlaneTests += static_cast<std::uint32_t>(docks.size());
+        const PlaneCrossing crossing = FirstCrossing(docks, state.Suppressed, from, position);
+        if (crossing.Endpoint == nullptr)
+            break;
+        if (result.Crossings >= options.MaxCrossings)
+        {
+            result.CapReached = true;
+            break;
+        }
+
+        const DockEndpoint& endpoint = *crossing.Endpoint;
+        const float support = CapsulePlaneSupport(endpoint, options);
+        result.Dock = endpoint.Id;
+        result.From = zone;
+        result.To = endpoint.OtherZone;
+        result.CrossingPoint = crossing.Intersection;
+        result.SafeSourcePosition = crossing.Intersection
+            - endpoint.Frame.Normal * (support + HysteresisDistance);
+        result.PlaneNormal = endpoint.Frame.Normal;
+
+        if (!DestinationResident(endpoint.OtherZone, options))
+        {
+            result.Status = DockTraversalStatus::BlockedDestinationNotReady;
+            state.From = result.SafeSourcePosition;
+            return result;
+        }
+
+        result.Status = DockTraversalStatus::Crossed;
+        ++result.Crossings;
+        zone = endpoint.OtherZone;
+        state.Suppressed = endpoint.Id;
+        from = crossing.Intersection;
+    }
+
+    state.From = position;
     return result;
 }

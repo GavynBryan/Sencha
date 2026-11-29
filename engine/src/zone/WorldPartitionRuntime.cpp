@@ -479,10 +479,9 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         if (!HasManifest_ || !held.Focus.IsValid() || !held.HasPendingPosition)
             continue;
 
-        ZoneFocusState state{ held.Focus, {}, held.SuppressedDock,
-                              held.SweepPosition };
-        held.LastTraversal = AdvanceZoneFocus(
-            state, Index_, held.PendingPosition,
+        ZoneTraversalState state{ held.SweepPosition, held.SuppressedDock };
+        held.LastTraversal = AdvanceZoneTraversal(
+            held.Focus, state, Index_, held.PendingPosition,
             DockCrossingOptions{
                 .CapsuleRadius = held.CapsuleRadius,
                 .CapsuleHalfHeight = held.CapsuleCylinderHalfHeight,
@@ -499,9 +498,9 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         {
             held.Entering = {};
         }
-        held.Focus = state.Current;
-        held.SuppressedDock = state.SuppressedDock;
-        held.SweepPosition = state.PreviousPosition;
+        held.Focus = ZoneReached(held.Focus, held.LastTraversal);
+        held.SuppressedDock = state.Suppressed;
+        held.SweepPosition = state.From;
         held.Position = held.LastTraversal.Status
                 == DockTraversalStatus::BlockedDestinationNotReady
             ? held.LastTraversal.SafeSourcePosition : held.PendingPosition;
