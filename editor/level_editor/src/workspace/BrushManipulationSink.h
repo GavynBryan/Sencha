@@ -62,7 +62,7 @@ public:
                                                             BrushMesh after) override;
 
 private:
-    // Whether copying `sources` is refused, said once per refused selection.
+    // Whether copying `sources` is refused, said once per drag.
     [[nodiscard]] bool RefusesCopying(std::span<const EntityId> sources);
 
     EditorScene& Scene;

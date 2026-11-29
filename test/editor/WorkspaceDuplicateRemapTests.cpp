@@ -1,6 +1,9 @@
 #include "WorkspaceFixture.h"
 
 #include "document/EditorEntityRecipe.h"
+#include "workspace/BrushManipulationSink.h"
+
+#include <core/logging/ILogSink.h>
 
 #include <zone/WorldConnectionComponents.h>
 
@@ -54,6 +57,18 @@ protected:
     }
 };
 
+class WarningCount final : public ILogSink
+{
+public:
+    void Write(LogLevel level, std::string_view, std::string_view message) override
+    {
+        if (level == LogLevel::Warning && message.find("Duplicate Pair") != std::string_view::npos)
+            ++Count;
+    }
+
+    int Count = 0;
+};
+
 TEST_F(WorkspaceDuplicateRemapTest, DuplicatingADockMintsANewId)
 {
     const EntityId dock = CreateDock();
@@ -84,6 +99,30 @@ TEST_F(WorkspaceDuplicateRemapTest, RepeatingADuplicateAlsoMintsANewId)
     ASSERT_TRUE(copy.IsValid());
     EXPECT_TRUE(DockIdOf(copy).IsValid());
     EXPECT_NE(DockIdOf(copy), original);
+}
+
+TEST_F(WorkspaceDuplicateRemapTest, AGizmoCopyOfALinkIsRefusedAndSaidOncePerDrag)
+{
+    WarningCount& warnings = Logging.AddSink<WarningCount>();
+    WorldLink authored;
+    authored.EndpointA.Target = PersistentEntityId{ 0xA1 };
+    authored.EndpointB.Target = PersistentEntityId{ 0xB2 };
+    const EntityId link = Workspace.ActiveDocument().RestoreEntity(
+        WorldLinkSnapshot(Workspace.World, authored, PersistentEntityId{ 0x11 }, "Link"));
+    ASSERT_TRUE(link.IsValid());
+    const std::size_t entities = Scene().GetEntityCount();
+    const std::vector<EntityId> sources{ link };
+    BrushManipulationSink& sink = *Workspace.Interaction.Sink;
+
+    for (int drag = 1; drag <= 2; ++drag)
+    {
+        EXPECT_TRUE(sink.CreatePreviewDuplicates(sources).empty());
+        EXPECT_TRUE(sink.CreatePreviewDuplicates(sources).empty()) << "a drag asks again every move";
+        sink.DestroyPreviewEntities({});
+        sink.CommitDuplicate(sources, std::vector<Transform3f>{ Transform3f::Identity() });
+        EXPECT_EQ(warnings.Count, drag) << "each drag is told once, the next drag too";
+    }
+    EXPECT_EQ(Scene().GetEntityCount(), entities) << "nothing was copied";
 }
 
 }

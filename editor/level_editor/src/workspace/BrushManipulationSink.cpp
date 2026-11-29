@@ -213,14 +213,14 @@ void BrushManipulationSink::DestroyPreviewEntities(std::span<const EntityId> ent
     // hand the copied children to the scene as orphans.
     for (EntityId entity : entities)
         Scene.DestroySubtree(entity);
+    Refused.clear();
 }
 
 void BrushManipulationSink::CommitDuplicate(std::span<const EntityId> sources,
                                             std::span<const Transform3f> transforms)
 {
-    if (sources.empty() || RefusesCopying(sources))
+    if (sources.empty() || WorldConnectionCopyRefusal(Scene, sources).has_value())
         return;
-    Refused.clear();
     // Offset before executing: the command leaves the sources untouched, but
     // reading them first keeps the observer independent of command internals.
     std::optional<Vec3d> offset;
