@@ -61,7 +61,10 @@ When the zone imports, its list is handed to `SensorOverlaps::Await` as
 body is frames after the zone, and then becomes an entity seed (`Seed`). The
 first sample that finds a seeded pair occupied establishes it and publishes
 Stay instead of Enter; from then on it is an ordinary pair, so leaving it
-publishes Exit. A seeded pair whose two ends were both sampled without
+publishes Exit. An entity seed waits while its zone is not yet in the frame's
+physics, which a zone can be for its first ticks after it attaches; the
+per-tick prune of pairs whose ends are not sampled leaves seeds alone
+(`ForgetPairsIf`). A seeded pair whose two ends were both sampled without
 overlapping is dropped, so a later real entry fires Enter, as it does for a
 body a save brings back at an arrival point away from the plate. A seed
 whose occupant never arrives is dropped at its zone's next capture, and every

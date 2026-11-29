@@ -40,7 +40,7 @@ void SensorOverlapSystem::Physics(PhysicsContext& context)
         const bool character = world.IsRegistered<CharacterMoverLink>() && world.HasComponent<CharacterMoverLink>(pair.Activator);
         return sensed && (body || character);
     };
-    overlaps->ForgetIf([&](SensorPair pair) { return !sampled(pair); });
+    overlaps->ForgetPairsIf([&](SensorPair pair) { return !sampled(pair); });
     if (overlaps->Commit(context.Time.TickIndex))
         overlaps->ForgetSeedsIf([&](SensorPair pair) {
             return sampled(pair) || !world.IsAlive(pair.Sensor) || !world.IsAlive(pair.Activator);

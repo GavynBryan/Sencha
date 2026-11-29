@@ -356,6 +356,25 @@ TEST_F(SensorScheduleTest, DepartingZoneIsForgottenAndReturnBeginsWithEnter)
     EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Enter);
 }
 
+// A load seeds what was inside a sensor as soon as both ends are alive, which can be before their zone
+// joins the frame's physics; the seed waits for the first sample that can see the pair.
+TEST_F(SensorScheduleTest, ASeedWaitsForItsZoneToJoinPhysicsAndIsThenEstablishedWithoutAnEnter)
+{
+    const auto sensor = Spawn(true, StoragePartitionId{ 1 });
+    const auto actor = Spawn(false, StoragePartitionId{ 1 });
+    Entities.AddResource<SensorOverlaps>().Seed(SensorPair{ sensor, actor });
+    Partitions.Remove(StoragePartitionId{ 1 });
+    EXPECT_TRUE(Tick().Occurrences().empty());
+    EXPECT_EQ(Entities.GetResource<SensorOverlaps>().Seeds().size(), 1u) << "the seed went before its zone had physics";
+
+    Partitions.Add(StoragePartitionId{ 1 });
+    const auto& overlaps = Tick();
+    ASSERT_EQ(overlaps.Occurrences().size(), 1u);
+    EXPECT_EQ(overlaps.Occurrences()[0].Pair, (SensorPair{ sensor, actor }));
+    EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Stay);
+    EXPECT_TRUE(overlaps.Seeds().empty());
+}
+
 TEST_F(SensorScheduleTest, StaticSensorRelocationFollowsAuthoredTransform)
 {
     const auto sensor = Spawn(true);
