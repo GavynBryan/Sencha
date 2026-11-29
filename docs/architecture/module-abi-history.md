@@ -1975,3 +1975,30 @@ endpoint without frame keys reads as one with no aperture; a cooked scene
 carrying `WLNK` is refused by the new schema fingerprint and recooked. The
 replication table and the net protocol do not change: neither component is
 replicated. docs/zone/links.md.
+
+## v96
+
+One relocation operation (`world/relocation/Relocation.h`,
+`docs/gameplay/relocation.md`): `RelocateEntity`, `RigidRelocation` (its
+`TickFraction` defaults to zero), `RelocationResult`, the `FrameRelocations`
+World resource with its high-water mark, and `ClearFrameRelocations`; the
+`RelocationRules` World resource with `SetRelocationRule`, `RefuseRelocation`
+and `RelocateValue`, and `RelocationFrame` carrying the moved group; each
+feature's `Register*Relocation` beside its component registration,
+`RegisterEngineRelocation` (`world/RuntimeComponentSchema.h`),
+`InstallPhysicsBackendRelocation` and `RetractContactLinesOf`. The replicated
+`RelocationSerial` component joins `WorldComponents` last, so the replication
+table hash moves and every component after it takes the next dense index; the
+net protocol is unchanged. `WorldTransformHistory` replaces `Snap` with one
+lifecycle enum, `State` (`HistoryState`), gains `CrossingRotation`,
+`CrossingTranslation` and `CrossedAt`, and owes `RelocationSerial` through its
+`DerivedComponents`; `CarryWorldTransformHistory` is new. `LevelCarry`
+relocates its arrivals and drops its per-entity offset.
+`RootAndDescendants` (`world/transform/TransformHierarchy.h`) and
+`RigidMapping.h` are new and hold the general rigid-mapping rules:
+`IsUprightMapping` moves there from `ApertureFrame.h`, which includes it, the
+aperture frame's unit-scale check is `IsRigidMapping`, `ApertureTolerance`'s
+`UnitScale` and `Upright` name its tolerances, and `ResolvedLinks` derives
+`BToA` with `InverseRigidMapping`. Save and scene formats are unchanged:
+`RelocationSerial` is neither saved nor authored, and the history is
+runtime-only.

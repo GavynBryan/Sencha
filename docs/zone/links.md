@@ -37,8 +37,8 @@ reads as a demand-only link.
   about the aperture's up axis: entering A's front, your right becomes your left
   relative to B's axes, and up stays up.
 - A valid aperture has a finite position and rotation, a rotation that
-  normalizes, every scale axis within `ApertureTolerance::UnitScale` of one, and
-  finite positive half extents.
+  normalizes, unit scale (`IsRigidMapping`, `math/geometry/3d/RigidMapping.h`),
+  and finite positive half extents.
 - A link is *upright* when its mapping turns world up onto world up within
   `ApertureTolerance::Upright`. Only upright links can carry characters (their
   facing is yaw and pitch about world up). Any valid link can carry everything
@@ -64,15 +64,16 @@ They touch no ECS, renderer, physics or cvar.
 | `ApertureCoordinates`, `InsideApertureRectangle` | where a point falls in the rectangle, with an explicit edge tolerance |
 | `SphereSupportInterval`, `CapsuleSupportInterval` | the nearest and farthest signed distance a shape reaches |
 | `CrossAperture` | where a segment passes through the rectangle, and which way |
-| `ApertureMapping`, `IsUprightMapping` | the rigid transform between two frames, and whether it keeps up |
+| `ApertureMapping` | the rigid transform between two frames; `IsUprightMapping` (`math/geometry/3d/RigidMapping.h`) says whether it keeps up |
 
 The plane belongs to the front for crossings. A segment that ends on the plane
 has not crossed, and one that starts on it and goes behind crosses at fraction
 zero, so consecutive segments count each crossing exactly once.
 
 Tolerances are named, one per purpose, in `ApertureTolerance`: `PlaneSide`,
-`RectangleEdge`, `UnitScale`, `Upright` (a cosine shortfall, the measure the
-relocation work's `KeepsWorldUp` uses), `MatchingExtents`, `Orthonormal`. The tolerances that
+`RectangleEdge`, `UnitScale` and `Upright` (the general rigid-mapping
+tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
+names), `MatchingExtents`, `Orthonormal`. The tolerances that
 only character traversal uses (capsule fit, exit separation, clear hysteresis)
 arrive with traversal.
 
