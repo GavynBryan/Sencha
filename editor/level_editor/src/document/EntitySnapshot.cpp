@@ -83,4 +83,3 @@ void SetSnapshotIdentity(EntitySnapshot& snapshot, PersistentEntityId identity)
     else
         snapshot.Components.AsObject().emplace_back(std::string(serializer.JsonKey()), archive.TakeValue());
 }
-
