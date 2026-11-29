@@ -360,6 +360,51 @@ TEST_F(LinkEditorCommandTest, ResizingFromTheSheetOpensAClosedPartnerZone)
     std::filesystem::remove_all(root, ignored);
 }
 
+TEST_F(LinkEditorCommandTest, AHeightTypedOnTheSheetKeepsBothBottomEdges)
+{
+    const PlacedLink placed = PlacePair();
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeLinkApertureEditorAdapter();
+    EditorComponentInspectorContext context = Inspect(Zone(Room), EntityIn(Room, placed.ApertureA));
+    ASSERT_EQ(adapter->SetInspectorValue(context, "half_extents", "1, 1.5"), PropertyEditResult::Applied);
+    EXPECT_NEAR(FrameIn(Room, placed.ApertureA).Position.Y - 1.5f, 0.0f, kNear) << "the bottom stays at 0";
+    EXPECT_NEAR(FrameIn(Hall, placed.ApertureB).Position.Y - 1.5f, 0.0f, kNear);
+    EXPECT_EQ(ApertureIn(Hall, placed.ApertureB)->HalfExtents, (Vec2d{ 1.0f, 1.5f }));
+}
+
+TEST_F(LinkEditorCommandTest, UnloadingThePartnerZoneLetsALiveDragCancelIntoIt)
+{
+    const PlacedLink placed = PlacePair();
+    Focus(Room);
+    const std::filesystem::path root = std::filesystem::temp_directory_path()
+        / ("sencha_link_unload_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+    std::filesystem::create_directories(root);
+    ASSERT_TRUE(World.SaveWorldAs((root / "links.sworld").string()));
+
+    ViewportAffordanceOutput output;
+    MakeLinkApertureEditorAdapter()->BuildViewport({ .World = World,
+                                                     .Document = Zone(Room),
+                                                     .Scene = Zone(Room).GetScene(),
+                                                     .Commands = Stack,
+                                                     .Entity = EntityIn(Room, placed.ApertureA),
+                                                     .Transform = FrameIn(Room, placed.ApertureA),
+                                                     .Selected = true },
+                                                   output);
+    ASSERT_EQ(output.Rectangles.size(), 1u);
+    auto transaction = output.Rectangles.front().BeginEdit();
+    transaction->Preview({ .CenterOffset = { 0.0f, 0.25f }, .HalfExtents = { 1.0f, 2.25f } });
+    bool partnerAlive = false;
+    World.OnZoneUnloaded = [&](ZoneId zone) {
+        partnerAlive = World.ZoneDocument(zone) != nullptr;
+        transaction->Cancel();
+    };
+    ASSERT_TRUE(World.UnloadZone(Hall));
+    EXPECT_TRUE(partnerAlive) << "the observer runs before the document goes";
+    EXPECT_EQ(ApertureIn(Room, placed.ApertureA)->HalfExtents, (Vec2d{ 1.0f, 2.0f }));
+    World.OnZoneUnloaded = {};
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+}
+
 TEST_F(LinkEditorCommandTest, DuplicatingAPairMakesFreshIdentitiesAndAFreshLinkId)
 {
     const PlacedLink placed = PlacePair();
