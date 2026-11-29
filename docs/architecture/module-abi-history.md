@@ -2345,7 +2345,8 @@ net protocol 12.
 
 An entity that moves through a dock now changes zone (`docs/zone/membership.md`).
 `AdvanceZoneFocus` and `ZoneFocusState` become `AdvanceZoneTraversal` and
-`ZoneTraversalState`; the zone is passed in, and the sweep continues through up
+`ZoneTraversalState` (`From`, still optional, and `Suppressed`); the zone is
+passed in, and the sweep continues through up
 to `kMaxDockCrossingsPerSweep` docks. `DockTraversalResult` gains `Crossings`,
 `PlaneTests` and `CapReached`, and `DockCrossingOptions` gains `MaxCrossings`,
 so both layouts move; `DockTraversalStatus` and `SafeSourcePosition` keep their
