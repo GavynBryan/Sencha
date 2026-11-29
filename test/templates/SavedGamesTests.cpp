@@ -1549,6 +1549,8 @@ namespace
             {
                 restored.Stance = Stance(world);
                 restored.Free = world.GetResource<LocomotionModeRegistry>().FreeMode();
+                // No tick may move the body between its restore and the read below.
+                engine.Runtime().SetSimulationTimescale(0.0f);
                 EXPECT_EQ(engine.Saves().RequestRestore(std::string(slot)), SaveAdmission::Accepted);
                 stage = 1;
             }
