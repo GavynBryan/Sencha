@@ -139,7 +139,7 @@ namespace
     }
 
     // Its place is its LocalTransform, in its parent's frame, kept beside the record rather than in it.
-    GainedZoneMember Moved(const World& world, EntityId entity, PersistentEntityId id, ZoneId origin,
+    GainedZoneMember Moved(const World& world, EntityId entity, PersistentEntityId id, std::optional<ZoneId> origin,
                            const ZoneStateSerialization& serialization, std::vector<std::string>& failed)
     {
         JsonValue record = WriteEntityRecord(world, entity, *serialization.Serializers, *serialization.Context,
@@ -155,7 +155,8 @@ namespace
             ? world.TryGet<PersistentIdComponent>(parent->Entity)
             : nullptr;
         JsonValue::Object member;
-        member.emplace_back("origin", JsonValue(ZoneIdToString(origin)));
+        if (origin.has_value())
+            member.emplace_back("origin", JsonValue(ZoneIdToString(*origin)));
         if (parentId != nullptr && parentId->Id.IsValid())
             member.emplace_back("parent", JsonValue(PersistentEntityIdToString(parentId->Id)));
         member.emplace_back("place", ToJson(placed != nullptr ? placed->Value : Transform3f::Identity()));
@@ -310,13 +311,18 @@ ZoneAccountIds AccountIdsOf(World& world, ZoneStateScope scope, StoragePartition
 {
     ZoneAccountIds ids;
     const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
-    if (store == nullptr || !scope.IsValid())
+    if (store == nullptr)
         return ids;
     std::vector<PersistentEntityId> live;
     for (const EntityId entity : IdentifiedEntitiesIn(world, partition))
         live.push_back(world.TryGet<PersistentIdComponent>(entity)->Id);
-    ids.Absent = store->AbsentAuthored(scope, live);
-    ids.Moved = store->MovedMembersOf(scope);
+    // Anything authored that the scope did not author was carried in, whether or not a move recorded it.
+    for (const PersistentEntityId id : live)
+        if (IsAuthoredPersistentEntityId(id) && !store->IsAuthoredBy(scope, id))
+            ids.Moved.push_back(id);
+    std::ranges::sort(ids.Moved, {}, &PersistentEntityId::Value);
+    if (scope.IsValid())
+        ids.Absent = store->AbsentAuthored(scope, live);
     return ids;
 }
 
@@ -343,9 +349,12 @@ std::vector<std::vector<std::byte>> MovedMemberPayloads(const World& world, Zone
     for (const PersistentEntityId id : members)
     {
         const EntityId entity = identities->TryResolve(id);
+        if (!world.IsAlive(entity))
+            continue;
         const std::optional<MovedMemberState> moved = store->MovedMemberOf(scope, id);
-        if (world.IsAlive(entity) && moved.has_value())
-            payloads.push_back(Moved(world, entity, id, moved->Origin, *serialization, failed).Payload);
+        payloads.push_back(Moved(world, entity, id, moved.has_value() ? std::optional(moved->Origin) : std::nullopt,
+                                 *serialization, failed)
+                               .Payload);
     }
     for (const std::string& key : failed)
         serialization->Context->Logging->GetLogger<ZoneStateCapture>().Error(

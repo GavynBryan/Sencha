@@ -374,11 +374,12 @@ struct MovedMemberParent
     PersistentEntityId Parent;
 };
 
-// A `moved` member as written: docs/gameplay/saves.md, "What moved".
+// A `moved` member as written: docs/gameplay/saves.md, "What moved". An authority's account leaves out the
+// origin of one carried into the persistent partition, where no move is recorded.
 struct MovedMemberRecord
 {
     PersistentEntityId Id;
-    ZoneId Origin;
+    std::optional<ZoneId> Origin;
     Transform3f Place = Transform3f::Identity();
     const JsonValue* Record = nullptr;
     std::optional<PersistentEntityId> Parent;
@@ -403,10 +404,10 @@ std::optional<MovedMemberRecord> ReadMovedMember(const std::optional<ZoneListEnt
         if (!member.Parent.has_value())
             return std::nullopt;
     }
-    if (!home.has_value() || place == nullptr || !FromJson(*place, member.Place) || record == nullptr
-        || !record->IsObject())
+    if ((origin != nullptr && !home.has_value()) || place == nullptr || !FromJson(*place, member.Place)
+        || record == nullptr || !record->IsObject())
         return std::nullopt;
-    member.Origin = *home;
+    member.Origin = home;
     return member;
 }
 
@@ -448,9 +449,9 @@ void MakeMovedMember(World& world, StoragePartitionId partition, const LevelEnti
         patches.Store->ForgetGained(patches.Scope, member.Id);
     };
     const std::optional<MovedMemberRecord> moved = ReadMovedMember(saved);
-    if (!moved.has_value())
+    if (!moved.has_value() || !moved->Origin.has_value())
         return drop("it is not an authored entity written moved");
-    if (patches.Store->MovedHolderOf(ZoneStateScope{ patches.Scope.Level, moved->Origin }, moved->Id)
+    if (patches.Store->MovedHolderOf(ZoneStateScope{ patches.Scope.Level, *moved->Origin }, moved->Id)
         != patches.Scope.Zone)
         return drop("the zone that authored it does not say this zone holds it");
     if (HasLiveHolderOf(world, moved->Id))
@@ -460,7 +461,7 @@ void MakeMovedMember(World& world, StoragePartitionId partition, const LevelEnti
     const EntityId entity = MakeMovedEntity(world, partition, *moved, *patches.Serializers, *patches.Context, failed);
     if (!entity.IsValid())
         return drop("its '" + failed + "' does not read");
-    patches.Store->RecordMovedMemberMade(patches.Scope, moved->Id, MovedMemberState{ moved->Origin, member.Forgotten });
+    patches.Store->RecordMovedMemberMade(patches.Scope, moved->Id, MovedMemberState{ *moved->Origin, member.Forgotten });
     patches.Store->RecordGainedImage(patches.Scope, member.Id, imager.Gained(entity));
     if (moved->Parent.has_value())
         parents.push_back(MovedMemberParent{ entity, *moved->Parent });

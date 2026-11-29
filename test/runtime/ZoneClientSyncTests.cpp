@@ -177,6 +177,7 @@ namespace
             ASSERT_TRUE(ImportPackageIntoPartition(Entities(), Schema, WorldScene(), PersistentStoragePartition, scope,
                                                    Serializers, Context, &error))
                 << error.Message;
+            Runtime.SetPersistentStateScope(scope);
         }
 
         void Detach(ZoneId zone)
@@ -514,6 +515,40 @@ TEST_F(ZoneClientSyncTest, AnAuthoredEntityDestroyedBeforeItWasEverSentIsNotKept
     EXPECT_EQ(Client.Live(kCrate), 1u);
 }
 
+TEST_F(ZoneClientSyncTest, AWorldSceneEntityDestroyedOnTheAuthorityIsRemovedFromTheClient)
+{
+    Offer({ kHall });
+    Settle();
+    ASSERT_EQ(Client.Live(kLamp), 1u);
+
+    Authority.Entities().DestroyEntity(Authority.Resolve(kLamp));
+    Settle();
+
+    EXPECT_EQ(Client.Live(kLamp), 0u) << "the client keeps a lamp of the level the authority destroyed";
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kStatue)), Client.Resolve(kStatue));
+}
+
+// Carried out of a room this client does not hold into the persistent partition, as an attachment to a body
+// carries it, so no zone's account names it.
+TEST_F(ZoneClientSyncTest, AnAuthoredEntityMovedIntoThePersistentPartitionReachesAClientThatLacksIt)
+{
+    Offer({ kHall });
+    Settle();
+    ASSERT_EQ(Client.Live(kCrate), 0u);
+
+    const EntityId crate = Authority.Resolve(kCrate);
+    ASSERT_TRUE(Authority.Runtime.MoveEntityToPersistent(crate));
+    Settle();
+
+    const EntityId copy = Client.Resolve(kCrate);
+    ASSERT_TRUE(Client.Entities().IsAlive(copy)) << "the crate never reached the client";
+    EXPECT_EQ(Client.Entities().GetEntityPartition(copy), PersistentStoragePartition);
+    EXPECT_EQ(MirrorOf(crate), copy);
+    EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the crate is named before the client can hold it";
+}
+
+// The room stays loaded here for the client's own reasons while the authority no longer grants it. Granted
+// again, what is in it answers to the authority once more.
 TEST_F(ZoneClientSyncTest, AStalkerCrossingReplicates)
 {
     Offer({ kRoom, kHall });

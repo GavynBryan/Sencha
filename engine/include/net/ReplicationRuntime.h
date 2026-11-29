@@ -179,10 +179,10 @@ public:
                                     std::span<const NetPeerZoneInterest> interest,
                                     RuntimeWorld* zones = nullptr);
 
-    // Keeps what each peer was told of each zone's account current, sending an
-    // account verb where it changed: an authored entity destroyed or carried
-    // away, or one another zone authored carried in, after the grant. Cheap when
-    // no identified entity was made, destroyed or moved since the last call.
+    // Keeps what each peer was told of each account current, sending an account
+    // verb where it changed: for every granted zone, and for what no grant gates
+    // (the persistent partition and zones outside scope control). Cheap when no
+    // identified entity was made, destroyed or moved and no peer joined.
     ZoneScopeStats PublishZoneAccounts(NetSession& session, RuntimeWorld& zones);
 
     // Which zones scope control applies to: everything the streaming manifest
@@ -373,6 +373,9 @@ private:
     // change could not be sent then.
     std::uint64_t AccountChurn = 0;
     bool AccountsOwed = false;
+    // The peers that pass served, since a peer joining is owed every ungated
+    // account however quiet the world is.
+    std::vector<PeerId> AccountedPeers;
     ReplicationClientIdentity ClientMap;
     SnapshotApplyResult Applied;
     std::uint64_t AppliedTick = 0;

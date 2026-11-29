@@ -136,6 +136,13 @@ public:
     [[nodiscard]] std::optional<ZoneId> ZoneOf(EntityId entity) const;
 
     [[nodiscard]] bool IsZoneResident(ZoneId zone) const;
+    // Appends every resident zone.
+    void AppendResidentZones(std::vector<ZoneId>& out) const;
+
+    // The zone store scope of what the level imported into the persistent
+    // partition (its world scene), or invalid when it imported nothing there.
+    void SetPersistentStateScope(ZoneStateScope scope) { PersistentStateScope_ = scope; }
+    [[nodiscard]] ZoneStateScope PersistentStateScope() const { return PersistentStateScope_; }
     [[nodiscard]] std::size_t ZoneCount() const;
 
     // Owner thread, outside any query. Each moved root keeps its generational id
@@ -195,6 +202,7 @@ private:
     // contains a RuntimeZoneRecord.
     std::unordered_map<ZoneId, StoragePartitionId> PartitionByZone_;
     std::vector<std::unique_ptr<RuntimeZoneRecord>> ZonesByPartition_;
+    ZoneStateScope PersistentStateScope_;
     std::vector<std::uint16_t> FreePartitions_;
 
     std::vector<ParticipationRequest> ParticipationRequests_;

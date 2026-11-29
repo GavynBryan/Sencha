@@ -323,6 +323,13 @@ bool RuntimeWorld::MoveEntityToZone(EntityId entity, ZoneId destination)
     return outcome == ZoneTransferOutcome::Moved;
 }
 
+void RuntimeWorld::AppendResidentZones(std::vector<ZoneId>& out) const
+{
+    for (const std::unique_ptr<RuntimeZoneRecord>& record : ZonesByPartition_)
+        if (record != nullptr && record->State == RuntimeZoneLoadState::Resident)
+            out.push_back(record->Id);
+}
+
 bool RuntimeWorld::MoveEntityToPersistent(EntityId entity)
 {
     if (!Entities_.MoveEntityToPartition(entity, PersistentStoragePartition))

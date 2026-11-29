@@ -141,8 +141,8 @@ public:
     void RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member);
     // Nullopt for an entity the zone authored or keeps.
     [[nodiscard]] std::optional<MovedMemberState> MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const;
-    // Ascending: what other zones authored and the resident `holder` holds.
-    [[nodiscard]] std::vector<PersistentEntityId> MovedMembersOf(ZoneStateScope holder) const;
+    // While the zone is resident.
+    [[nodiscard]] bool IsAuthoredBy(ZoneStateScope scope, PersistentEntityId id) const;
 
     // The zone's sensors and what was inside each at a capture; each pair is forgotten with its sensor.
     void RecordOccupied(ZoneStateScope scope, std::vector<SensorSeed> pairs);

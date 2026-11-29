@@ -485,6 +485,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
         }
 
         WorldSceneScope = StateScopeOf(Host.World(), level, kWorldSceneZone);
+        Host.World().SetPersistentStateScope(WorldSceneScope);
         ZoneImportError importError;
         if (!ImportPackageIntoPartition(
                 Host.World().Entities(),
@@ -666,6 +667,7 @@ void LoadedLevel::Unload(UnloadedState state)
     }
     WorldSceneEntities.clear();
     WorldSceneScope = {};
+    runtime.SetPersistentStateScope({});
     if (SensorOverlaps* overlaps = runtime.Entities().TryGetResource<SensorOverlaps>())
         overlaps->ForgetAwaitedIf([](const SensorSeed&) { return true; });
 

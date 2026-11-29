@@ -226,6 +226,26 @@ void NetZoneScope::SetAccounted(ZoneId zone, ZoneAccountIds told)
         held->Accounted = std::move(told);
 }
 
+const ZoneAccountIds* NetZoneScope::UnscopedAccountedOf(ZoneId zone) const
+{
+    const auto found = std::ranges::find(Unscoped_, zone, &Entry::Zone);
+    return found == Unscoped_.end() ? nullptr : &found->Accounted;
+}
+
+void NetZoneScope::SetUnscopedAccounted(ZoneId zone, ZoneAccountIds told)
+{
+    const auto found = std::ranges::find(Unscoped_, zone, &Entry::Zone);
+    if (found != Unscoped_.end())
+        found->Accounted = std::move(told);
+    else
+        Unscoped_.push_back(Entry{ .Zone = zone, .State = NetZoneScopeState::Acked, .Accounted = std::move(told) });
+}
+
+void NetZoneScope::RetainUnscoped(std::span<const ZoneId> zones)
+{
+    std::erase_if(Unscoped_, [&](const Entry& entry) { return std::ranges::find(zones, entry.Zone) == zones.end(); });
+}
+
 NetZoneScopeState NetZoneScope::StateOf(ZoneId zone) const
 {
     const Entry* held = Find(zone);

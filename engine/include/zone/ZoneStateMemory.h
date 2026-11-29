@@ -25,9 +25,11 @@ void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const Entity
 // as authored is sent: docs/zone/membership.md, "Client sync".
 [[nodiscard]] ZoneAccount AccountZone(World& world, ZoneStateScope scope, StoragePartitionId partition);
 
-// The ids that account names, without writing a member.
+// The ids that account names, without writing a member. An invalid scope authored nothing, which is the
+// persistent partition of a level that imported nothing there.
 [[nodiscard]] ZoneAccountIds AccountIdsOf(World& world, ZoneStateScope scope, StoragePartitionId partition);
 
-// The `moved` gained payloads of `members`, which `scope`'s resident zone holds and another zone authored.
+// The `moved` gained payloads of `members`, authored entities `scope` did not author and its partition holds;
+// one whose move no record names is written without an origin.
 [[nodiscard]] std::vector<std::vector<std::byte>> MovedMemberPayloads(const World& world, ZoneStateScope scope,
                                                                       std::span<const PersistentEntityId> members);

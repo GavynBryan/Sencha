@@ -195,7 +195,7 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
         // Once per chunk. Zone residency is expressed as storage partitions and
         // a chunk lives in exactly one, so every row here shares an answer.
         ZoneId chunkZone;
-        ZoneStateScope chunkScope;
+        ZoneStateScope chunkScope = zones != nullptr ? zones->PersistentStateScope() : ZoneStateScope{};
         if (zones != nullptr && view.Partition() != PersistentStoragePartition)
         {
             if (const RuntimeZoneRecord* record =
@@ -230,8 +230,7 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
             if (firstSight)
             {
                 const bool away = IsAuthoredPersistentEntityId(state.Persistent)
-                    ? zoneStates != nullptr && chunkScope.IsValid()
-                          && zoneStates->MovedMemberOf(chunkScope, state.Persistent).has_value()
+                    ? zones != nullptr && zoneStates != nullptr && !zoneStates->IsAuthoredBy(chunkScope, state.Persistent)
                     : chunkZone.IsValid();
                 state.ZoneChangedAt = away ? generation : 0;
             }

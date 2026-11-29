@@ -238,6 +238,17 @@ in, and its imports follow the authority's account of each zone (net protocol
   destroyed or moved away, nor lacks an authored entity that a late join, a
   return to the holding zone, or a push from a room it does not hold puts
   there.
+- **What no grant gates.** The persistent partition and any resident zone
+  outside scope control (a scene level loaded whole) are held by every peer for
+  the session, and are accounted the same way from the moment a peer joins:
+  the persistent partition under `kWorldSceneZone` with the world scene's
+  scope (`RuntimeWorld::PersistentStateScope`, which `LoadedLevel` sets), so a
+  world scene's destroyed entities are absent and an authored entity carried
+  into the partition (by an attachment) is a member. A member is any authored
+  entity the partition holds that its scope did not author, so a move no record
+  names is still one; its payload then has no origin. The client's world-scene
+  or scene-level import reads the account under that zone, and an update is
+  applied to the partition at once.
 - **Only the authority captures.** A client records no destroyed set of its
   own: it cannot tell an entity destroyed from one it stopped being told about.
   The account is its only word on what is absent.
@@ -249,8 +260,7 @@ in, and its imports follow the authority's account of each zone (net protocol
   (`ZoneScopeStats`, `NetZoneStreaming::AccountsLeftOut`), and the peer's
   import makes those entities. That takes more than four thousand destroyed or
   departed entities in one zone.
-- **Not covered** (`docs/deferred.md`, "Absences a client is not told of"). An
-  authored entity in the persistent partition, moved there by an attachment, is
-  in no zone's account. A zone revoked and granted again while the client still
+- **Not covered** (`docs/deferred.md`, "Absences a client is not told of"). A
+  zone revoked and granted again while the client still
   holds it has lost the entities revoking destroyed for that peer, and their
   records cannot bind.

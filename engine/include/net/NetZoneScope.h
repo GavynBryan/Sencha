@@ -131,6 +131,14 @@ public:
     [[nodiscard]] const ZoneAccountIds* AccountedOf(ZoneId zone) const;
     void SetAccounted(ZoneId zone, ZoneAccountIds told);
 
+    // Authority side: the same for what no grant gates, which every peer holds
+    // with the session: the persistent partition (as kWorldSceneZone) and any
+    // resident zone outside scope control. Null for one not yet told.
+    [[nodiscard]] const ZoneAccountIds* UnscopedAccountedOf(ZoneId zone) const;
+    void SetUnscopedAccounted(ZoneId zone, ZoneAccountIds told);
+    // Forgets every ungated zone not in `zones`.
+    void RetainUnscoped(std::span<const ZoneId> zones);
+
     // The flow-control question, and the only one the snapshot writer asks.
     //
     // An invalid zone is the persistent partition, which every peer has by
@@ -143,7 +151,11 @@ public:
     [[nodiscard]] std::span<const Entry> Entries() const { return Zones_; }
     [[nodiscard]] std::size_t Size() const { return Zones_.size(); }
 
-    void Clear() { Zones_.clear(); }
+    void Clear()
+    {
+        Zones_.clear();
+        Unscoped_.clear();
+    }
 
 private:
     [[nodiscard]] Entry* Find(ZoneId zone);
@@ -153,4 +165,6 @@ private:
     // bounded by the streaming cap -- so this is a scan over a cache line or
     // two rather than a hash probe, and it makes the order a contract.
     std::vector<Entry> Zones_;
+    // Unordered and few: one per ungated zone.
+    std::vector<Entry> Unscoped_;
 };
