@@ -33,6 +33,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.presentation_offset",
     "sencha.inherits_presentation_offset",
     "sencha.level_landmark",
+    "sencha.link_aperture",
     "IrradianceVolume",
     "World Dock",
     "sencha.aim_origin",

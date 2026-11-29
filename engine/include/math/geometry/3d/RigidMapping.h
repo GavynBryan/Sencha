@@ -25,9 +25,9 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return Transform3f{ back.RotateVector(-mapping.Position), back, Vec3d::One() };
 }
 
-[[nodiscard]] inline bool KeepsWorldUp(const Quatf& rotation)
+[[nodiscard]] inline bool IsUprightMapping(const Transform3f& mapping, float tolerance = kUprightCosineTolerance)
 {
-    return 1.0f - rotation.RotateVector(Vec3d::Up()).Dot(Vec3d::Up()) <= kUprightCosineTolerance;
+    return 1.0f - mapping.Rotation.RotateVector(Vec3d::Up()).Dot(Vec3d::Up()) <= tolerance;
 }
 
 // Radians about +Y: 0 facing -Z, positive turning towards -X, as FromAxisAngle(Up, yaw) turns.

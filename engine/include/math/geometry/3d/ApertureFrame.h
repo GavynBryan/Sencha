@@ -2,6 +2,7 @@
 
 #include <math/Quat.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <math/geometry/3d/Transform3d.h>
 
 #include <cstdint>
@@ -26,11 +27,8 @@ namespace ApertureTolerance
     inline constexpr float PlaneSide = 1.0e-4f;
     // Metres past the rectangle's edge that still count as inside it.
     inline constexpr float RectangleEdge = 1.0e-4f;
-    // How far each axis of an aperture's scale may stray from one.
-    inline constexpr float UnitScale = 1.0e-4f;
-    // How far below one the cosine between world up and its image under a
-    // mapping may fall for the mapping to keep up (about a quarter of a degree).
-    inline constexpr float Upright = 1.0e-5f;
+    inline constexpr float UnitScale = kRigidScaleTolerance;
+    inline constexpr float Upright = kUprightCosineTolerance;
     // Half extents of two linked apertures may differ by this many metres.
     inline constexpr float MatchingExtents = 1.0e-3f;
     // How far a stored frame's axes may stray from unit length and from square.
@@ -116,4 +114,3 @@ struct ApertureCrossing
 // composing Rotation on its left.
 [[nodiscard]] Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exit);
 
-[[nodiscard]] bool IsUprightMapping(const Transform3f& mapping, float tolerance = ApertureTolerance::Upright);

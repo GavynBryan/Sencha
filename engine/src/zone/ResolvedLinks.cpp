@@ -329,7 +329,7 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
                 resolved.FrameA = a.Frame;
                 resolved.FrameB = b.Frame;
                 resolved.AToB = ApertureMapping(a.Frame, b.Frame);
-                resolved.BToA = ApertureMapping(b.Frame, a.Frame);
+                resolved.BToA = InverseRigidMapping(resolved.AToB);
                 resolved.Directions = value.Directions;
                 resolved.Upright = IsUprightMapping(resolved.AToB);
             }

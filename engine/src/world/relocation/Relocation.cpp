@@ -93,7 +93,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     if (relocation.Partition.has_value())
         MoveToPartition(world, group, *relocation.Partition);
 
-    const bool upright = KeepsWorldUp(relocation.Mapping.Rotation);
+    const bool upright = IsUprightMapping(relocation.Mapping);
     const RelocationFrame frame{ .Mapping = relocation.Mapping,
                                  .Yaw = upright ? YawAboutWorldUp(relocation.Mapping.Rotation) : 0.0f,
                                  .Upright = upright,

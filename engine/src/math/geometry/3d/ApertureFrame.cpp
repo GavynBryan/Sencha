@@ -42,9 +42,8 @@ ApertureFrameFault CheckApertureFrame(const Transform3f& world, Vec2d halfExtent
         return ApertureFrameFault::NonFiniteTransform;
     if (!(world.Rotation.Length() > kSmallestRotationLength))
         return ApertureFrameFault::DegenerateRotation;
-    for (int axis = 0; axis < 3; ++axis)
-        if (!(std::abs(world.Scale[axis] - 1.0f) <= ApertureTolerance::UnitScale))
-            return ApertureFrameFault::ScaleNotUnit;
+    if (!IsRigidMapping(world))
+        return ApertureFrameFault::ScaleNotUnit;
     if (!std::isfinite(halfExtents.X) || !std::isfinite(halfExtents.Y) || !(halfExtents.X > 0.0f)
         || !(halfExtents.Y > 0.0f))
         return ApertureFrameFault::InvalidExtents;
@@ -149,9 +148,4 @@ Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exi
     const Quatf halfTurnAboutUp{ 0.0f, 1.0f, 0.0f, 0.0f };
     const Quatf rotation = (BasisRotation(exit) * halfTurnAboutUp * BasisRotation(entry).Conjugate()).Normalized();
     return Transform3f{ exit.Origin - rotation.RotateVector(entry.Origin), rotation, Vec3d::One() };
-}
-
-bool IsUprightMapping(const Transform3f& mapping, float tolerance)
-{
-    return 1.0f - mapping.Rotation.RotateVector(Vec3d::Up()).Dot(Vec3d::Up()) <= tolerance;
 }

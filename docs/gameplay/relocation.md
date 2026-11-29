@@ -10,9 +10,12 @@ reset or ended. It advances each moved entity's `RelocationSerial`, records the
 mapping for the frame, and carries the transform history across so the move is
 drawn without a streak or a hitch.
 
-A level change's carried entities arrive through it (`app/LevelCarry.h`,
-`docs/gameplay/game-module.md`, "Carrying"). Link traversal and any later
-teleport call it as well; none of them writes its own transfer.
+Link traversal is its first planned caller
+(`docs/plans/spatial-portals/02-relocation-and-character-traversal.md`), and
+any later teleport calls it too; none of them writes its own transfer. Until
+landmark carry is removed, which the owner has ruled, a level change's carried
+entities arrive through it (`app/LevelCarry.h`, `docs/gameplay/game-module.md`,
+"Carrying"); that caller is slated for removal, and the rules it relied on stay.
 
 ## The operation
 
@@ -27,9 +30,9 @@ struct RigidRelocation
 RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
-The caller supplies the destination partition. A level change takes it from
-`ZonePlacement::PartitionAt`; a link will take it from the link's destination
-zone. The operation never infers a zone from a position.
+The caller supplies the destination partition. A link will take it from the
+link's destination zone; level carry, while it exists, takes it from
+`ZonePlacement::PartitionAt`. The operation never infers a zone from a position.
 
 What moves is the root and its descendants through `Parent`
 (`RootAndDescendants`, `world/transform/TransformHierarchy.h`). An attachment is
@@ -60,7 +63,9 @@ rules times members: a one-off for an event, never a per-frame walk.
 ### Policy stays with the caller
 
 The operation decides what a relocation does to state. Who may be relocated and
-where to is the caller's. A level change refuses bodies, held records, parented
+where to is the caller's. Link traversal will refuse what it cannot carry
+through a link. Level carry, the current caller until its removal, refuses
+bodies, held records, parented
 entities and childed entities that are not scene instance roots, takes a runtime
 id when the level it enters holds the same one, keeps the arrival with its zone,
 delivers `level.arrived`, and snaps the history of every member of the group
@@ -158,7 +163,7 @@ holds no world-space state at all:
 - offsets in the entity's own frame: `PresentationOffset`, `Attachment` offsets,
   `AimOrigin`, `HearingSensor.EarOffset`, `SightSensor.EyeOffset`,
   `SightTarget.SampleOffset`, `NavLink` offsets (authoring only);
-- extents: `IrradianceVolume`, `WorldDock`;
+- extents: `IrradianceVolume`, `WorldDock`, `LinkAperture`;
 - records of something that happened where it happened, which stays there:
   `AbilityCueLog` entries and `ActiveAbilities.LastPoint`;
 - `NavAgentProgress`: it describes the order the reissue supersedes, and the

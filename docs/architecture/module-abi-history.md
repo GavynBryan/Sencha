@@ -1995,6 +1995,10 @@ lifecycle enum, `State` (`HistoryState`), gains `CrossingRotation`,
 `DerivedComponents`; `CarryWorldTransformHistory` is new. `LevelCarry`
 relocates its arrivals and drops its per-entity offset.
 `RootAndDescendants` (`world/transform/TransformHierarchy.h`) and
-`RigidMapping.h` are new. Save and scene formats are unchanged:
+`RigidMapping.h` are new and hold the general rigid-mapping rules:
+`IsUprightMapping` moves there from `ApertureFrame.h`, which includes it, the
+aperture frame's unit-scale check is `IsRigidMapping`, `ApertureTolerance`'s
+`UnitScale` and `Upright` name its tolerances, and `ResolvedLinks` derives
+`BToA` with `InverseRigidMapping`. Save and scene formats are unchanged:
 `RelocationSerial` is neither saved nor authored, and the history is
 runtime-only.
