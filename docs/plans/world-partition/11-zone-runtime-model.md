@@ -121,6 +121,14 @@ volume/id tie breaks. The previous Zone survives only when no valid AABB exists.
 This deterministic lookup is for placement and recovery. It is not an ordinary
 transition path and does not claim spatial ownership.
 
+A focus source's first position is placed by this lookup, preferring the zone
+it was already focused on. So is the first position after a focus set by zone
+alone (a world load's start zone, a scripted warp), because a zone carries no
+sample to sweep from; and every `RelocateFocus`. Only a position that follows a
+real sample is swept through docks (§5). `ZoneFocusState` holds the previous
+sample as an optional for the same reason: without one there is nothing to
+sweep.
+
 ## 4. Graph-driven residency
 
 `ComputeZoneDemand` merges these independent reasons:

@@ -198,19 +198,13 @@ void WorldPartitionRuntime::SetFocus(FocusSourceId source, Vec3d position)
     if (!HasManifest_ || !source.IsValid())
         return;
     FocusSource& held = SourceFor(source);
-    if (!held.Focus.IsValid())
+    if (!held.SweepPosition.has_value())
     {
-        held.Focus = ResolveFocusZone(Manifest_, position, {});
-        held.Position = position;
-        held.SweepPosition = position;
-        held.HasPosition = true;
-        held.HasPendingPosition = false;
+        RestartSource(held, ResolveFocusZone(Manifest_, position, held.Focus), position);
+        return;
     }
-    else
-    {
-        held.PendingPosition = position;
-        held.HasPendingPosition = true;
-    }
+    held.PendingPosition = position;
+    held.HasPendingPosition = true;
 }
 
 void WorldPartitionRuntime::SetFocusCapsule(FocusSourceId source, float radius,
@@ -268,11 +262,11 @@ void WorldPartitionRuntime::SetFocus(FocusSourceId source, ZoneId zone)
     held.Entering = {};
     held.Grace = {};
     held.HasPendingPosition = false;
+    held.SweepPosition.reset();
     if (const ZoneHeader* header = FindHeader(zone); header != nullptr
         && header->Bounds.IsValid())
     {
         held.Position = header->Bounds.Center();
-        held.SweepPosition = held.Position;
         held.HasPosition = true;
     }
 }

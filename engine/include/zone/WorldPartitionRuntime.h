@@ -96,9 +96,10 @@ public:
     // case, not a conflict.
     //-------------------------------------------------------------------------
 
-    // The one policy input. The first position resolves against coarse Zone
-    // AABBs. Later movement is swept through authored dock planes during
-    // Update, where destination physics residency can be verified.
+    // The one policy input. The first position, and the first after a focus set
+    // by zone, resolves against coarse Zone AABBs. Later movement is swept
+    // through authored dock planes during Update, where destination physics
+    // residency can be verified.
     void SetFocus(Vec3d position) { SetFocus(kPrimaryFocusSource, position); }
     void SetFocus(FocusSourceId source, Vec3d position);
     // Optional runtime-only focus shape for conservative late-residency
@@ -262,8 +263,9 @@ private:
         // Where the dock sweep last ran from, which is not the same as the
         // focus position: a crossing held back for an unready destination
         // leaves the focus at a safe point while the sweep remembers where it
-        // actually got to.
-        Vec3d SweepPosition{};
+        // actually got to. Empty while the source has no real sample to sweep
+        // from, so its next position is placed instead.
+        std::optional<Vec3d> SweepPosition{};
         Vec3d PendingPosition{};
         bool HasPendingPosition = false;
         float CapsuleRadius = 0.0f;

@@ -44,11 +44,12 @@ DockTraversalResult
 AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
                   Vec3d position, DockCrossingOptions options)
 {
-    if (!state.Current.IsValid())
+    if (!state.Current.IsValid() || !state.PreviousPosition.has_value())
     {
         state.PreviousPosition = position;
         return {};
     }
+    const Vec3d previous = *state.PreviousPosition;
 
     bool suppressedDockStillNear = false;
     for (const DockEndpoint& endpoint : index.DocksFrom(state.Current))
@@ -69,9 +70,9 @@ AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
     {
         if (!AllowsOutgoing(endpoint) || endpoint.Id == state.SuppressedDock)
             continue;
-        const float previousSide = ApertureSignedDistance(endpoint.Frame, state.PreviousPosition);
+        const float previousSide = ApertureSignedDistance(endpoint.Frame, previous);
         const float currentSide = ApertureSignedDistance(endpoint.Frame, position);
-        const float normalMotion = (position - state.PreviousPosition).Dot(endpoint.Frame.Normal);
+        const float normalMotion = (position - previous).Dot(endpoint.Frame.Normal);
         const bool sweptAcross = previousSide < -SideEpsilon
             && currentSide > SideEpsilon;
         // A fixed-step sample can land exactly on the plane. Preserve that
@@ -88,8 +89,8 @@ AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
         if (t < 0.0f || t > 1.0f)
             continue;
         const Vec3d intersection = departedPlane
-            ? state.PreviousPosition - endpoint.Frame.Normal * previousSide
-            : state.PreviousPosition + (position - state.PreviousPosition) * t;
+            ? previous - endpoint.Frame.Normal * previousSide
+            : previous + (position - previous) * t;
         if (!InsideApertureRectangle(endpoint.Frame, ApertureCoordinates(endpoint.Frame, intersection), 0.0f))
             continue;
         if (t < bestT || (t == bestT && best != nullptr

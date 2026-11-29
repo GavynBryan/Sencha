@@ -295,6 +295,31 @@ TEST_F(WorldPartitionRuntimeTest, DockCrossingWaitsForDestinationPhysicsResidenc
     EXPECT_EQ(Partition.FocusZone(), kHallway);
 }
 
+// A world load focuses its start zone before any pawn exists. The pawn's first
+// position is placed, not swept from that zone's centre: the line from the
+// Arena's centre to the Hub crosses the Arena-Hallway dock and would strand
+// the focus in the Hallway.
+TEST_F(WorldPartitionRuntimeTest, FirstPositionAfterAZoneFocusIsPlacedNotSwept)
+{
+    LoadFixture();
+    Partition.SetFocus(kArena);
+    Step();
+    Step();
+    ASSERT_TRUE(Zone(kHallway) != nullptr && Zone(kHallway)->Participation.Physics);
+
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    Step();
+    EXPECT_EQ(Partition.FocusZone(), kHub);
+    EXPECT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::None);
+
+    // From here movement is continuous and sweeps docks as usual.
+    Step();
+    Partition.SetFocus(Vec3d{ 10, 1, 0 });
+    Step();
+    EXPECT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::Crossed);
+    EXPECT_EQ(Partition.FocusZone(), kHallway);
+}
+
 TEST_F(WorldPartitionRuntimeTest, CrossingRecordsTraversalGraceReason)
 {
     LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 1, .LingerSeconds = 2.0 });

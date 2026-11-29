@@ -11,7 +11,8 @@ struct ZoneFocusState
     ZoneId Current{};
     ZoneId Previous{};
     DockId SuppressedDock{};
-    Vec3d PreviousPosition{};
+    // Empty until a real sample: a sweep needs somewhere it actually came from.
+    std::optional<Vec3d> PreviousPosition{};
 };
 
 enum class DockTraversalStatus : uint8_t
