@@ -36,6 +36,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 - A destroyed entity stays destroyed across a restream: `ZoneStateMemory.DestroyedEntityStaysDestroyedAcrossRestream` (`test/runtime/ZoneStateStoreTests.cpp`).
 - A self-loop in the manifest is reported: `WorldPartitionValidation.SelfLoopFires` (`test/runtime/WorldPartitionValidationTests.cpp`).
 - A swept dock crossing survives fast movement: `DockCrossing.SweptCrossingHandlesFastMovement` (`test/runtime/DockCrossingTests.cpp`).
+- An entity that goes through a dock belongs to the zone it entered, a character without `CrossesZones` is put back at the plane, and a child stays in its parent's partition (`docs/zone/membership.md`): `ZoneMembership.*` (`test/runtime/ZoneMembershipTests.cpp`).
 
 ### Unchecked
 

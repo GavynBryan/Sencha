@@ -2342,3 +2342,22 @@ manifest's graph `streaming` object gains the optional `neighbor_logic_hops`.
 Zones demanded by radius alone, and lingering zones, still do not think. The
 world manifest format stays 4, the scene format 3, the save format 2 and the
 net protocol 12.
+
+An entity that moves through a dock now changes zone (`docs/zone/membership.md`).
+`AdvanceZoneFocus` and `ZoneFocusState` become `AdvanceZoneTraversal` and
+`ZoneTraversalState`; the zone is passed in, and the sweep continues through up
+to `kMaxDockCrossingsPerSweep` docks. `DockTraversalResult` gains `Crossings`,
+`PlaneTests` and `CapReached`, and `DockCrossingOptions` gains `MaxCrossings`,
+so both layouts move; `DockTraversalStatus` and `SafeSourcePosition` keep their
+names. `RuntimeWorld` gains `MoveEntitiesToZones` with `ZoneTransfer` and
+`ZoneTransferOutcome`, and `MoveEntityToZone` now dispatches partition
+followers. `WorldPartitionRuntime` gains `Index()`, and `RelocateFocus` keeps
+the current zone while its bounds hold the position. `ZonePlacement` gains
+`RelocateFocusFollowing`. New: `PlaceEntity` and `PlacementMirrors`
+(`world/relocation/EntityPlacement.h`), `InstallPhysicsPlacement`,
+`AppendDescendants` and `InstallParentFollower`
+(`world/transform/TransformHierarchy.h`), and the membership step
+`ZoneTraversalTable` (`zone/ZoneMembership.h`). New authored component:
+`CrossesZones` (`sencha.crosses_zones`, chunk `XZON`), additive to scene
+format 3. `ProjectileSystem::KeepInZoneOf` goes: a projectile spawns in the
+spawn rule's partition.

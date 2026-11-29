@@ -1,0 +1,160 @@
+# Entity zone membership
+
+Which zone a live entity belongs to, how it changes, and who may change it.
+The approved design is `docs/plans/zone-membership-execution.md`; this page
+describes what is built.
+
+## Membership is the storage partition
+
+A live entity belongs to the zone whose storage partition holds it.
+`RuntimeWorld::ZoneOf` answers the question; no component stores a zone. The
+persistent partition belongs to no zone.
+
+## The transfer
+
+`RuntimeWorld::MoveEntitiesToZones(span<const ZoneTransfer>, span<ZoneTransferOutcome>)`
+is the one way a live entity changes zone. `MoveEntityToZone` is its one-entry
+form. It runs on the owner thread, outside any query.
+
+- Each entry is refused with a reason (`ZoneTransferOutcome`): a dead entity
+  (`Gone`), a child (`Parented`, a child's zone is its parent's), a held record
+  (`Held`, its zone is its holder's), or a destination that is not resident.
+- Each accepted root moves with `World::MoveEntityToPartition`, keeping its
+  generational id and signature; then `DispatchPartitionMoves` runs once.
+- What moves with a root is exactly what the registered `PartitionFollowers`
+  move:
+  - attachments (`attach/Attachment.cpp`);
+  - held records (`world/held/HeldRecords.cpp`);
+  - `Parent` descendants (`world/transform/TransformHierarchy.cpp`). The
+    follower builds one child map from a single `Parent` scan per dispatch
+    round that has moves (`AppendDescendants`).
+- Scene-instance groups are not followers: an unparented member moves on its
+  own.
+- An authored held record that follows its holder into another partition first
+  leaves its authored identity (`LeaveAuthoredSelf`, group and identity), with
+  everything it holds. The origin then records the authored id destroyed and
+  never remakes it. So an authored held record is always in its authoring
+  zone's partition.
+
+Invariant, checked by tests: a child is in its parent's partition.
+
+## The membership step
+
+`ZoneTraversalTable` (a World resource, `zone/ZoneMembership.h`) is the step
+that changes membership as entities move through docks.
+
+When it runs:
+- in `FramePhase::Simulate`, once per fixed tick, after `RunPostFixed` and
+  before the tick's pose is captured;
+- only while a world manifest is loaded, and only on the authority; clients
+  never sweep;
+- on the serial path, in (archetype, chunk, row) order.
+
+Candidates are roots (no `Parent`, no `Held`) with a `WorldTransform`, in the
+frame's Physics and Logic zone partitions; the persistent partition is never
+swept. A chunk with none of the components below is skipped whole, so a static
+population costs a chunk visit and no plane tests.
+
+The table holds one entry per candidate, `{entity, position, suppressed dock}`,
+sorted by entity and rebuilt every tick with retained capacity. For each
+candidate:
+- it looks up the previous entry (or a seed);
+- if the position changed, it runs `AdvanceZoneTraversal` from the previous
+  position to the current one, against the docks of the entity's own zone;
+- it writes the new entry.
+
+An entity with no previous entry and no seed is entered where it stands and
+crosses nothing that tick (`ZoneMembershipCounts::Unseeded` counts these). A
+creator that knows where an entity started seeds it with `SeedZoneTraversal`;
+a projectile's launch seeds its origin. Entities that stop being candidates
+drop out on the rebuild.
+
+Physics-only partitions get their `WorldTransform` at the head of the next
+physics step, so they are swept one tick late. This is deterministic.
+
+## Who may cross
+
+| Root in a zone partition | Rule |
+|---|---|
+| Dynamic `RigidBody` | crosses |
+| In-flight projectile (`ProjectileFlight`, `EndTick == 0`) | crosses |
+| Character (`CharacterMovement`) with `CrossesZones` | crosses |
+| Character without `CrossesZones` | stays: put back at the plane |
+| Anything else with `CrossesZones` | crosses |
+| Kinematic or static `RigidBody`, an ended projectile, anything else | never swept |
+
+`CrossesZones` (`zone/CrossesZones.h`, `sencha.crosses_zones`) is an authored,
+zero-size tag. Nothing else in an entity's state says whether a character may
+leave its zone, and that is a per-entity design choice.
+
+## Outcomes
+
+- **Crossed and allowed:** a transfer to the zone reached is queued. Transfers
+  apply after the loop in one `MoveEntitiesToZones`.
+- **Crossed by a character that may not cross:** membership is unchanged and
+  the character is placed at the crossing's `SafeSourcePosition`, clear of the
+  plane by its capsule (`CharacterController` radius, and half-height on a
+  sloped plane).
+- **Destination not ready** (its zone has no Physics):
+  `BlockedDestinationNotReady`. The entity is placed at `SafeSourcePosition`.
+  If it had already crossed an earlier dock that tick, it is transferred to
+  the zone it reached. It crosses on the first tick after the destination
+  gains Physics. No lease is taken.
+- **More docks than the cap** (`kMaxDockCrossingsPerSweep = 4` per entity per
+  tick): the entity stays in the last zone it reached. `CapReached` is
+  counted, and one warning is logged at each end of an overload period.
+
+Gates block physically and never change membership: a gate's body holds an
+entity short of the plane, and a body through the plane is in the next zone,
+gate or not. One-way docks apply to entities exactly as to a focus.
+
+## The kernel
+
+`AdvanceZoneTraversal(ZoneId current, ZoneTraversalState&, index, position, options)`
+(`zone/DockCrossing.h`) is the bounded-plane test both the focus and the
+membership step use (`docs/plans/world-partition/11-zone-runtime-model.md`
+§5). The zone is the caller's: a focus records it, and an entity's partition
+is it.
+
+The kernel continues through further docks after a crossing, from the
+crossing point, up to `options.MaxCrossings`. The membership step passes 1 for
+a character that may not cross, so its refusal is placed against the first
+plane it met. `DockTraversalResult::PlaneTests` counts the endpoints it
+examined.
+
+## Placement
+
+`PlaceEntity(World&, EntityId root, Vec3d)` (`world/relocation/EntityPlacement.h`)
+puts a root somewhere without crossing what lies between.
+- It writes `LocalTransform` and `WorldTransform` and collapses the
+  presentation history.
+- It tells every registered `PlacementMirrors` entry. Physics registers the
+  body teleport and the mover position (`InstallPhysicsPlacement`), so the
+  next physics step cannot restore the old position.
+- It re-resolves the focus that follows the entity, if one does
+  (`ZonePlacement::RelocateFocusFollowing`, installed by `LoadedLevel` from
+  the subject each focus owner records with `SetFocusSubject`).
+
+`RelocateFocus` resolves by bounds and keeps the current zone while its bounds
+still hold the position. Relocating a focus to where its sweep already stands
+changes nothing, so a placement that confirms a held-back crossing keeps the
+wait for the zone it is entering.
+
+Contract: a game that teleports by writing transforms directly bypasses this
+and keeps a stale focus. Discontinuous moves go through `PlaceEntity`.
+
+The fps template's threshold clamp for its pawn is a `PlaceEntity` call.
+
+## Spawns
+
+A projectile gets its partition at spawn from the shared spawn rule
+(`SpawnPartition`, `zone/ZonePlacement.h`): the spawner's zone partition, else
+the zone of the focus that follows it, else the zone whose bounds hold the
+point. From the next tick, the membership step owns its zone.
+
+## Saves
+
+Not yet. A moved authored entity is captured by no list: its origin records it
+destroyed. Stage 5 of the plan adds the residency record; until then this
+mechanism must not ship without it (`docs/deferred.md`, "Entity zone
+membership").

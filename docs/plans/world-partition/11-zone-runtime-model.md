@@ -157,8 +157,10 @@ The supported reason vocabulary is `Focus`, `SameGraphHop`, `SpatialRadius`,
 
 ## 5. Bounded-plane crossing
 
-`AdvanceZoneFocus` consumes previous/current focus positions and the current
-Zone's endpoint views. A candidate succeeds only when:
+`AdvanceZoneTraversal` consumes previous/current positions and the current
+Zone's endpoint views. The focus and the entity membership step
+(`docs/zone/membership.md`) both call it; the Zone is the caller's. A candidate
+succeeds only when:
 
 1. directionality permits movement from the endpoint side;
 2. signed plane distance moves from the owner side to the destination side;
@@ -170,7 +172,10 @@ Zone's endpoint views. A candidate succeeds only when:
 The implementation uses a fixed side epsilon and fixed hysteresis distance.
 After a crossing, the same `DockId` is suppressed until the actor clears the
 hysteresis band, preventing threshold jitter while allowing a later reversal.
-Horizontal, diagonal, and vertical planes use the same basis math.
+Horizontal, diagonal, and vertical planes use the same basis math. After a
+crossing the sweep continues from the crossing point through the reached Zone's
+endpoints, up to `kMaxDockCrossingsPerSweep` (4) docks; past that it stops in
+the last Zone reached and reports `CapReached`.
 
 Capsule support is runtime-only: radius plus cylinder half-height projected on
 the plane normal determines a safe source-center clamp. It is not serialized,
@@ -187,9 +192,9 @@ V1 selects a threshold clamp:
    `BlockedDestinationNotReady`, keeps focus on the source, and supplies a
    capsule-aware `SafeSourcePosition`;
 3. `WorldPartitionRuntime` increments `LateTraversalCount` for telemetry;
-4. the game integration moves both `LocalTransform` and the underlying
-   `CharacterMover` to that safe position, so the next physics tick cannot
-   restore the invalid destination-side position;
+4. the game integration places the body there with `PlaceEntity`, which moves
+   `LocalTransform`, the physics body and the `CharacterMover` together, so the
+   next physics tick cannot restore the invalid destination-side position;
 5. the same sweep retries when residency becomes ready.
 
 Clamping preserves coherent movement without requiring every Dock to have a

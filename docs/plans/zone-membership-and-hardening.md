@@ -250,9 +250,9 @@ failure mode.
 
 The mechanism games should not have to write. Depends on B.
 
-Execution specification: `zone-membership-execution.md` (proposed
-2026-11-28, awaiting owner approval). Where it and this section
-differ, the spec holds:
+Execution specification: `zone-membership-execution.md` (approved
+2026-11-28). What it has built is described in `docs/zone/membership.md`.
+Where it and this section differ, the spec holds:
 
 - No stored current zone. Membership is the storage partition, answered by
   `RuntimeWorld::ZoneOf`; there is no `ZoneTraversalState.Current` and no component

@@ -52,9 +52,10 @@ carried across. Link traversal needs the same operation with a different mapping
 
 Stage 2 extracted it, with no dependency on links. The owner then removed landmark
 carry (2026-11-28): a level change carries nothing across, and moving through the world
-is zone streaming. The operation and its rules stay. Link traversal (Stage 3 here) is
-its caller. Zone membership Stage 3 adds placing a refused character back on its side
-and removes its partition move (section 2.2, `zone-membership-execution.md` §5).
+is zone streaming. The operation and its rules stay, without the partition move (section
+2.2). Zone membership's `PlaceEntity` is its placement without a mapping, sharing its
+backend mirrors (`docs/zone/membership.md`, "Placement"); link traversal (Stage 3 here)
+is its caller with a mapping.
 
 ### 2.2 Shape
 
@@ -236,10 +237,9 @@ An aperture is traversable for a character when:
 
 Otherwise the aperture is solid for that character: the crossing is refused, counted by
 reason, and the character is held at the plane the way the existing dock clamp holds a
-pawn at a dock whose zone is not ready (`templates/fps/src/PawnStreaming.cpp`). Zone
-membership Stage 3 lifts that clamp into the engine as the placement operation beside
-`RelocateEntity` (`zone-membership-execution.md` §3.4); a refused link crossing uses it
-rather than a fourth copy.
+pawn at a dock whose zone is not ready. That clamp is the engine's `PlaceEntity`
+(`docs/zone/membership.md`, "Placement"), which the fps template's pawn and the
+membership step's refusals both call; a refused link crossing uses it too.
 
 ### 3.5 Straddling
 

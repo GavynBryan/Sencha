@@ -308,8 +308,9 @@ It is opt-in per call site. Sensor sweeps and the character mover do not use it.
 
 ### 5.2 Projectiles
 
-`ProjectileSystem` flies each projectile with its own per-tick sweep and already moves
-a projectile into its zone (`KeepInZoneOf`). The flight's sweep uses the wrapper. When
+`ProjectileSystem` flies each projectile with its own per-tick sweep. A projectile spawns
+in the spawn rule's zone, and the membership step moves it between zones through docks
+(`docs/zone/membership.md`). The flight's sweep uses the wrapper. When
 it passes through an aperture, the projectile's position and velocity are carried by
 `RelocateEntity`, so its serial advances and remote clients do not see it blend across.
 

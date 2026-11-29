@@ -190,13 +190,13 @@ records. Neither is an entity.
 ### D10. One relocation operation
 
 Link traversal does not get its own transfer code. The relocation operation in `02`
-owns it. It was extracted from landmark carry, which the owner has since removed; link
-traversal (Stage 3 here) is its caller. Zone membership Stage 3 adds placing a refused
-character back on its side and removes `RigidRelocation::Partition`, through which the
-operation can still move a group's storage partition (`zone-membership-execution.md`
-§5). Each component that holds world-space state
-registers how it relocates, so a later component adds an entry instead of editing the
-operation.
+owns it. It was extracted from landmark carry, which the owner has since removed, and it
+never changes a storage partition: zone membership removed `RigidRelocation::Partition`,
+so a zone changes only through `MoveEntitiesToZones`. Zone membership's `PlaceEntity` is
+the same operation without a mapping and runs the same backend mirrors
+(`docs/zone/membership.md`, "Placement"); link traversal (Stage 3 here) is its caller
+with a mapping. Each component that holds world-space state registers how it relocates,
+so a later component adds an entry instead of editing the operation.
 
 ### D11. Each side lights its own half
 

@@ -2487,66 +2487,115 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Entity zone membership
 
-- **What:** an entity that crosses a dock keeps its origin zone's storage
-  partition. Logic one hop from a focus (`NeighborLogicHops`) has landed; three
-  mechanisms are still missing: membership itself (a crossing moves the entity,
-  and what follows it, into the entered zone's partition, and a home-bound
-  character is put back on its side); navigation through docks; and the
-  cross-zone residency record that
-  `docs/plans/runtime-stable-identity.md` section 4 defers ("Cross-zone
-  residency transfer": `MoveEntityToPartition` plus a residency record in the
-  store), without which a moved authored entity is captured by no list: its
-  origin records it destroyed, the zone it entered has no baseline for it and
-  refuses an authored id as a gained member.
-- **Where:** `ZoneDemand`, `WorldPartitionRuntime`, `RuntimeWorld`,
-  `NavAgentSystem`, `ZoneStateStore`, `ZonePackageImporter`; the approved plan
-  is `docs/plans/zone-membership-execution.md`, whose stage table names the
-  stage that enables each test.
+- **What:** membership has landed (`docs/zone/membership.md`): a crossing
+  moves the entity, and what follows it, into the entered zone's partition, and
+  a character without `CrossesZones` is put back on its side. Two mechanisms
+  are still missing: navigation through docks, and the cross-zone residency
+  record that `docs/plans/runtime-stable-identity.md` section 4 defers. Without
+  the record a moved authored entity is captured by no list: its origin records
+  it destroyed, and the zone it entered has no baseline for it and refuses an
+  authored id as a gained member. So membership must not ship without stage 5.
+- **Where:** `NavAgentSystem`, `ZoneStateStore`, `ZonePackageImporter`; the
+  approved plan is `docs/plans/zone-membership-execution.md`, whose stage table
+  names the stage that enables each test.
 - **Tests waiting on it**, all in `test/templates/SavedGamesTests.cpp`, each
-  with the mechanism it needs, its enabling stage, and where it first fails
-  today under `--gtest_also_run_disabled_tests`:
-  - `DISABLED_AMonsterDrivenAtTheDoorwayStays...` (M, threshold): membership
-    with the home-bound refusal, stage 3. "the monster walked through the dock
-    into the next zone's space" (it reaches x = 11.75).
+  with what it still needs and where it first fails under
+  `--gtest_also_run_disabled_tests`:
   - `DISABLED_AMonsterOrderedToThePlayerInTheNextZone...` (M, navigation):
     the shared zone rule in `NavAgentSystem`, stage 4. Its order ends
     `DestinationOffNavigation`, not `DestinationInOtherZone`: the player in
     partition 0 has no zone, so the zone check is skipped.
-  - `DISABLED_AMonsterHeldAtTheDoorwayIsInItsZoneOnce...` (M, save): the
-    refusal and the residency record, stage 5. First fails at the threshold
-    step above; its restore half then finds the monster at x = 11.75.
-  - `DISABLED_AStalkerThatMayCrossZonesFollows...` (S): the `CrossesZones` tag
-    and membership (stage 3; the test adds the tag then), its own navigation
-    (stage 4), and the residency record for its restore half (stage 5). "the
-    stalker walked through the dock but still belongs to the zone it started
-    in".
-  - `DISABLED_ACratePushedThroughADock...` (A) and
-    `DISABLED_ACratePushedBackAndForthThroughADock...` (F): membership for their
-    crossing steps (stage 3) and the residency record for their restore halves
-    (stage 5). A, "the crate crossed the dock but still belongs to the zone
-    that authored it"; F, after each outward crossing (1, 3 and 5) "the crate
-    belongs to the wrong zone".
-  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B): membership with
-    `CrossesZones` on its NPC (stage 3, which adds the tag), dock navigation
-    (stage 4) and the residency record (stage 5). "the npc did not follow the
-    player through the dock" (its `NavAgent` stays short of the dock at x = 8).
+  - `DISABLED_AMonsterHeldAtTheDoorwayIsInItsZoneOnce...` (M, save): passes
+    whole; kept disabled because its restore half is a stage 5 gate.
+  - `DISABLED_AStalkerThatMayCrossZonesFollows...` (S): passes whole with its
+    scripted motion (the stalker is a kept run-time entity, which `gained`
+    already captures by partition); stage 4 drops the scripted motion for its
+    own navigation, and stage 5 enables it.
+  - `DISABLED_ACratePushedThroughADock...` (A): its in-session steps pass; its
+    restore half finds no crate ("the restore did not bring the crate back
+    once"), stage 5.
+  - `DISABLED_ACratePushedBackAndForthThroughADock...` (F): its crossings pass;
+    the save records the crate in the start zone, not room two ("the crate is
+    recorded by exactly the zone it is in"), stage 5.
+  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B): the NPC carries
+    `CrossesZones`; it needs dock navigation (stage 4): "the npc did not follow
+    the player through the dock" (it stays where it spawned, x = 0.06), and the residency
+    record (stage 5).
 - **Consumer:** the plan's stages; in content, a pushed crate, a following
   companion, a stalker, and a monster held at its doorway.
 - **Trigger:** each stage landing. Enable that stage's tests as it lands, and
   delete this entry with stage 5.
 
-## A spawner's zone is its storage partition
+## Dock crossings on the aperture kernel
 
-- **What:** `SpawnPartition` (`engine/src/zone/ZonePlacement.cpp`), the one rule
-  `inventory.drop` and kept projectiles use, takes a spawner's zone from its
-  storage partition first. That is its current zone only while entities never
-  change partition on their own: an authored NPC that has walked through a dock
-  still sits in its origin partition, so what it drops or fires joins the
-  origin zone and leaves with it. The zone-bounds step for a spawner with no
-  zone (a world-scene entity, a body no focus follows, no spawner) is the
-  contract's placement rule for such entities, not a stand-in, and stays.
-- **Where:** `SpawnPartition`; nothing in it changes when the trigger lands.
-- **Consumer:** entity zone membership (the "Entity zone membership" entry),
-  which keeps every crossing entity's partition equal to its current zone.
-- **Trigger:** zone membership landing. Then add a regression test that an NPC
-  which walked into the next zone drops into that zone, and delete this entry.
+- **What:** `AdvanceZoneTraversal` (`engine/src/zone/DockCrossing.cpp`) keeps
+  its own bounded-plane math. The link-aperture work (PR #230,
+  `ApertureFrame` and `CrossAperture`) carries the same plane test for links;
+  two copies of one mechanism once both are in the tree.
+- **Where:** `FirstCrossing` in `DockCrossing.cpp`.
+- **Consumer:** link crossing (spatial portals stage 3), which also changes
+  membership through the transfer.
+- **Trigger:** PR #230 landing. Then build `AdvanceZoneTraversal` on
+  `ApertureFrame`, keeping its continuation and cap, and resolve that PR's own
+  entry "Dock focus crossings on the aperture kernel".
+
+## Placement shared with relocation
+
+- **What:** `PlaceEntity` (`engine/src/world/relocation/EntityPlacement.cpp`)
+  and its `PlacementMirrors` (body teleport and mover position,
+  `engine/src/physics/PhysicsPlacement.cpp`) are the one discontinuous-move
+  operation without a mapping. PR #229's `RelocateEntity` carries its own
+  mirror rules for the same two backends (`MirrorBody`, `MirrorMover`) and does
+  not yet re-resolve a followed focus.
+- **Where:** `PlaceEntity`, `PlacementMirrors`, `InstallPhysicsPlacement`.
+- **Consumer:** PR #229 reworked (its partition move removed), and link
+  traversal after it.
+- **Trigger:** PR #229 landing on top of this. Then `RelocateEntity`'s backend
+  mirrors become `PlacementMirrors` entries (or the reverse, one table either
+  way), `RelocateEntity` ends by calling `ZonePlacement::RelocateFocusFollowing`
+  as `PlaceEntity` does, its `RootAndDescendants` becomes `AppendDescendants`,
+  and whether a placement advances `RelocationSerial` is settled there (its
+  entry "Discontinuous moves without a mapping").
+
+## A zone transfer from inside a query
+
+- **What:** `RuntimeWorld::MoveEntitiesToZones` runs on the owner thread
+  outside any query. There is no `CommandBuffer` form.
+- **Where:** `RuntimeWorld::MoveEntitiesToZones`.
+- **Consumer:** none yet; the membership step queues its transfers and applies
+  them after its loop.
+- **Trigger:** a game system that must change an entity's zone from inside a
+  query.
+
+## A children index for the Parent follower
+
+- **What:** the `Parent` partition follower and `AppendDescendants` scan every
+  `Parent` once per dispatch round that has moves.
+- **Where:** `engine/src/world/transform/TransformHierarchy.cpp`.
+- **Consumer:** every zone transfer.
+- **Trigger:** a profile where that scan shows in a tick with transfers, for
+  example a crowded zone with many parented entities while things cross. Then
+  keep a parent-to-children index in `Parent`'s hooks.
+
+## An opt-out from crossing for dynamic props
+
+- **What:** every dynamic rigid body in a zone partition changes zone when it
+  goes through a dock. Nothing authored keeps one at home.
+- **Where:** the rule table in `ZoneTraversalTable::Advance`
+  (`engine/src/zone/ZoneMembership.cpp`); `docs/zone/membership.md`, "Who may
+  cross".
+- **Consumer:** none yet.
+- **Trigger:** content that needs a pushable prop to stay in its room. Then
+  add an authored tag that refuses the crossing and places the body back, as
+  for a character without `CrossesZones`.
+
+## Entities in the persistent partition never change zone
+
+- **What:** the membership step never sweeps the persistent partition, so a
+  body there (a player's pawn, anything spawned into partition 0) belongs to no
+  zone wherever it walks; only its focus follows the docks.
+- **Where:** `ZoneTraversalTable::Advance`.
+- **Consumer:** the residency record (plan stage 5), which records nothing for
+  moves into or out of partition 0.
+- **Trigger:** a game that wants a persistent-partition entity to join a zone,
+  or a zone entity to leave for partition 0, through a dock.
