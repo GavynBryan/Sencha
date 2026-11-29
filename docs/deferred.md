@@ -2505,12 +2505,11 @@ described in `docs/navigation/runtime.md`, "Agents".
     the shared zone rule in `NavAgentSystem`, stage 4. Its order ends
     `DestinationOffNavigation`, not `DestinationInOtherZone`: the player in
     partition 0 has no zone, so the zone check is skipped.
-  - `DISABLED_AMonsterHeldAtTheDoorwayIsInItsZoneOnce...` (M, save): passes
-    whole; kept disabled because its restore half is a stage 5 gate.
-  - `DISABLED_AStalkerThatMayCrossZonesFollows...` (S): passes whole with its
-    scripted motion (the stalker is a kept run-time entity, which `gained`
-    already captures by partition); stage 4 drops the scripted motion for its
-    own navigation, and stage 5 enables it.
+  - `AMonsterHeldAtTheDoorwayIsInItsZoneOnce...` (M, save) and
+    `AStalkerThatMayCrossZonesFollows...` (S) are enabled: both characters
+    are kept run-time entities, which `gained` already captures by partition,
+    so their restore halves need no residency record. Stage 4 drops S's
+    scripted motion for its own navigation.
   - `DISABLED_ACratePushedThroughADock...` (A): its in-session steps pass; its
     restore half finds no crate ("the restore did not bring the crate back
     once"), stage 5.

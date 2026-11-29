@@ -4738,7 +4738,7 @@ TEST(SavedGames, DISABLED_AMonsterOrderedToThePlayerInTheNextZoneIsToldTheDestin
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, DISABLED_AMonsterHeldAtTheDoorwayIsInItsZoneOnceWithItsCounterAfterASaveRestores)
+TEST(SavedGames, AMonsterHeldAtTheDoorwayIsInItsZoneOnceWithItsCounterAfterASaveRestores)
 {
     const std::filesystem::path root = RootFor("scenario_monster_saved");
     EntityId monster;
@@ -4825,8 +4825,7 @@ TEST(SavedGames, DISABLED_AMonsterHeldAtTheDoorwayIsInItsZoneOnceWithItsCounterA
     std::filesystem::remove_all(root);
 }
 
-// Waits on the authored CrossesZones tag, which the stalker must carry once it exists.
-TEST(SavedGames, DISABLED_AStalkerThatMayCrossZonesFollowsThroughADockAndIsThereOnceWithItsCounterAfterItsFirstZoneUnloadsAndASaveRestores)
+TEST(SavedGames, AStalkerThatMayCrossZonesFollowsThroughADockAndIsThereOnceWithItsCounterAfterItsFirstZoneUnloadsAndASaveRestores)
 {
     const std::filesystem::path root = RootFor("scenario_stalker_through_dock");
     EntityId stalker;
