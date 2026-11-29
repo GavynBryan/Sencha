@@ -11,6 +11,7 @@
 #include <world/scene/SceneInstanceGroup.h>
 #include <world/scene/SceneInstanceIndex.h>
 #include <world/scene/SmapFormat.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ZonePackageImporter.h>
 
@@ -345,8 +346,9 @@ void SceneSpawnService::Instantiate(Request& request)
     }
     else
     {
-        // Compose the placement onto the scene's roots; frame propagation
-        // derives the world transforms from here.
+        // Compose the placement onto the scene's roots and re-seed their world
+        // pose, which import seeded from the unplaced local; propagation
+        // derives the children from here.
         World& world = WorldState.Entities();
         if (const auto* index = world.TryGetResource<SceneInstanceIndex>())
         {
@@ -355,7 +357,10 @@ void SceneSpawnService::Instantiate(Request& request)
                 if (world.TryGet<Parent>(entity) != nullptr)
                     continue;
                 if (auto* local = world.TryGet<LocalTransform>(entity))
+                {
                     local->Value = request.Root * local->Value;
+                    SeedDerivedWorldTransform(world, entity);
+                }
             }
         }
         request.RootEntity = SingleRoot(world, Entities(request.Id));
