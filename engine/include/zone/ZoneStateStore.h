@@ -59,6 +59,15 @@ struct AuthoredEntityState
     std::vector<AuthoredComponent> Baseline;
     // Its rows as they match its kept patch; none when unknown.
     ZoneCaptureImage Image;
+    // False for one this import did not make (destroyed, held elsewhere, or alive already).
+    bool Made = false;
+};
+
+// An authored entity another zone of the level made, as the zone holding it knows it.
+struct MovedMemberState
+{
+    ZoneId Origin;
+    ZoneStateForgetting Forgotten = ZoneStateForgetting::Never;
 };
 
 // A resident authored entity as a capture reads it; both null when the store has no baseline for it.
@@ -123,6 +132,15 @@ public:
     void RecordHeld(ZoneStateScope scope, std::vector<ZoneListEntity> durable, std::vector<ZoneListEntity> session);
     [[nodiscard]] std::vector<ZoneListEntity> TakeHeld(ZoneStateScope scope);
 
+    // A live authored entity moved between two zones of one level: docs/zone/membership.md, "Saves".
+    void RecordTransfer(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id);
+    // The zone that holds `id` instead of `origin`, which authored it; invalid while it is at home.
+    [[nodiscard]] ZoneId MovedHolderOf(ZoneStateScope origin, PersistentEntityId id) const;
+    // At import, for each member the holder made.
+    void RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member);
+    // Nullopt for an entity the zone authored or keeps.
+    [[nodiscard]] std::optional<MovedMemberState> MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const;
+
     // The zone's sensors and what was inside each at a capture; each pair is forgotten with its sensor.
     void RecordOccupied(ZoneStateScope scope, std::vector<SensorSeed> pairs);
     [[nodiscard]] std::vector<SensorSeed> OccupiedOf(ZoneStateScope scope) const;
@@ -167,6 +185,17 @@ private:
         ZoneStateForgetting Forgotten = ZoneStateForgetting::Never;
         std::vector<AuthoredComponent> Baseline;
         ZoneCaptureImage Image;
+        bool Made = false;
+    };
+
+    struct MovedRecord
+    {
+        ZoneId Holder;
+        // The entity's own lifetime, which a record of its destruction keeps.
+        ZoneStateForgetting Forgotten = ZoneStateForgetting::Never;
+        // The pointer's: session-only in a game that keeps no level state, since no member is written.
+        ZoneStateForgetting Kept = ZoneStateForgetting::Never;
+        friend bool operator==(const MovedRecord&, const MovedRecord&) = default;
     };
 
     struct PatchRecord
@@ -192,6 +221,10 @@ private:
         std::vector<GainedEntityState> Gained;
         std::unordered_map<std::uint64_t, ZoneCaptureImage> GainedImages;
         std::vector<OccupiedRecord> Occupied;
+        // Authored here, held by another zone.
+        std::unordered_map<std::uint64_t, MovedRecord> Moved;
+        // While resident: alive here, authored by another zone.
+        std::unordered_map<std::uint64_t, MovedMemberState> Holding;
         std::vector<ZoneStateList> Carried;
         // The never-forgotten part as a save holds it; null when stale or empty.
         EncodedZoneLists Encoded;
@@ -205,6 +238,8 @@ private:
     [[nodiscard]] ZoneRecord* Find(ZoneStateScope scope) const;
     [[nodiscard]] ZoneRecord& Open(ZoneStateScope scope);
     static void RecordDestroyed(ZoneRecord& record, std::span<const PersistentEntityId> live, bool detaching);
+    void SettleHolding(ZoneRecord& record, ZoneStateScope scope, std::span<const PersistentEntityId> live,
+                       bool detaching);
     static void Parse(ZoneRecord& record);
     [[nodiscard]] static EncodedZoneLists Encode(const ZoneRecord& record);
     static void Close(ZoneRecord& record);

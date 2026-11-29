@@ -3,6 +3,7 @@
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
 #include <physics/SensorOverlaps.h>
+#include <zone/ZoneId.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +33,7 @@ inline constexpr std::string_view kChangedZoneList = "changed";
 inline constexpr std::string_view kHeldZoneList = "held";
 inline constexpr std::string_view kGainedZoneList = "gained";
 inline constexpr std::string_view kOccupiedZoneList = "occupied";
+inline constexpr std::string_view kMovedZoneList = "moved";
 // The newest version of each known list this build reads, and the one it writes.
 inline constexpr std::uint32_t kZoneListVersion = 1;
 
@@ -57,6 +59,18 @@ struct ZoneListEntity
 [[nodiscard]] std::vector<std::byte> EncodeOccupiedList(std::span<const SensorSeed> pairs);
 [[nodiscard]] std::optional<std::vector<SensorSeed>> DecodeOccupiedList(std::span<const std::byte> payload);
 
+// `moved`: each authored entity of the zone that another zone holds, and that zone.
+struct MovedZonePointer
+{
+    PersistentEntityId Id;
+    ZoneId Holder;
+
+    friend bool operator==(const MovedZonePointer&, const MovedZonePointer&) = default;
+};
+
+[[nodiscard]] std::vector<std::byte> EncodeMovedList(std::span<const MovedZonePointer> pointers);
+[[nodiscard]] std::optional<std::vector<MovedZonePointer>> DecodeMovedList(std::span<const std::byte> payload);
+
 struct GainedZoneMember
 {
     std::string Form;
@@ -68,10 +82,12 @@ struct GainedZoneMember
 [[nodiscard]] std::vector<std::byte> EncodeGainedList(std::span<const GainedZoneMember> members);
 [[nodiscard]] std::optional<std::vector<GainedZoneMember>> DecodeGainedList(std::span<const std::byte> payload);
 
-// Each form's payload is the member's runtime persistent id, then JSON text: its entity record for `whole`,
-// its source, root transform and patch against the source's root for `from_source`.
+// Each form's payload is the member's persistent id, then JSON text: its entity record for `whole`; its
+// source, root transform and patch against the source's root for `from_source`; for `moved`, an authored
+// entity another zone made, that zone, its parent's id, its place in its parent's frame and its record.
 inline constexpr std::string_view kWholeGainedForm = "whole";
 inline constexpr std::string_view kSourceGainedForm = "from_source";
+inline constexpr std::string_view kMovedGainedForm = "moved";
 
 [[nodiscard]] bool IsMadeGainedForm(std::string_view form);
 

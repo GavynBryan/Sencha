@@ -81,6 +81,35 @@ namespace
         return saved;
     }
 
+    constexpr ZoneId kGallery{ 0x0badc0ffee000001 };
+
+    // A crate the courtyard authored that the gallery holds: the courtyard's pointer and the gallery's member.
+    SavedGame ExampleWithMoved()
+    {
+        SavedGame saved;
+        saved.Summary.Level = LevelReference{ .Kind = LevelKind::World, .Name = "garden" };
+        saved.Summary.Focus = kGallery;
+        saved.Summary.SavedAtUnixSeconds = 1'764'000'000;
+        saved.Summary.Game = JsonValue(JsonValue::Object{});
+        const MovedZonePointer pointer{ PersistentEntityId{ 0x50 }, kGallery };
+        const GainedZoneMember member{
+            std::string(kMovedGainedForm),
+            EncodeGainedMember({ PersistentEntityId{ 0x50 },
+                                 *JsonParse(R"({"origin":"1234abcd5678ef00","place":{"position":[9,0,2]},"record":{}})") })
+        };
+        saved.Levels.push_back(DurableLevelState{
+            saved.Summary.Level,
+            { DurableZoneState{ .Zone = kCourtyard,
+                                .Lists = Lists({ { std::string(kMovedZoneList), kZoneListVersion,
+                                                   EncodeMovedList(std::span(&pointer, 1)) } }),
+                                .Held = nullptr },
+              DurableZoneState{ .Zone = kGallery,
+                                .Lists = Lists({ { std::string(kGainedZoneList), kZoneListVersion,
+                                                   EncodeGainedList(std::span(&member, 1)) } }),
+                                .Held = nullptr } } });
+        return saved;
+    }
+
     bool SameLists(const EncodedZoneLists& a, const EncodedZoneLists& b)
     {
         return (a == nullptr && b == nullptr) || (a != nullptr && b != nullptr && *a == *b);
@@ -231,6 +260,7 @@ namespace
     const std::vector<std::byte> kNoSections = JsonPayload("[]");
 
     const std::filesystem::path kFixture = SENCHA_REPO_ROOT "/test/fixtures/saves/example.v2.ssav";
+    const std::filesystem::path kMovedFixture = SENCHA_REPO_ROOT "/test/fixtures/saves/moved.v2.ssav";
 }
 
 TEST(SavedGame, WhatIsEncodedDecodesTheSame)
@@ -252,6 +282,28 @@ TEST(SavedGame, TheSecondFormatsFixtureReadsAndIsWhatTheEncoderWrites)
     ASSERT_EQ(kSavedGameFormatVersion, 2u) << "a new format keeps this fixture and checks in its own";
     EXPECT_EQ(EncodeSavedGame(Example()), bytes) << "format 2's writer drifted from its checked-in bytes";
     EXPECT_EQ(EncodeSavedGame(*decoded.Saved), bytes) << "what was read is written back byte for byte";
+}
+
+TEST(SavedGame, TheMovedFixtureReadsInTheSecondFormatAndIsWhatTheEncoderWrites)
+{
+    std::vector<std::byte> bytes;
+    ASSERT_TRUE(ReadFileBytes(kMovedFixture, bytes)) << kMovedFixture;
+    const DecodedSavedGame decoded = DecodeSavedGame(bytes);
+    ASSERT_TRUE(decoded.Saved.has_value()) << decoded.Error;
+    ExpectSame(*decoded.Saved, ExampleWithMoved());
+    EXPECT_EQ(EncodeSavedGame(ExampleWithMoved()), bytes);
+    const std::vector<ZoneStateList> courtyard = *DecodeZoneLists(*decoded.Saved->Levels.at(0).Zones.at(0).Lists);
+    ASSERT_EQ(courtyard.size(), 1u);
+    EXPECT_EQ(DecodeMovedList(courtyard[0].Payload),
+              (std::vector{ MovedZonePointer{ PersistentEntityId{ 0x50 }, kGallery } }));
+}
+
+TEST(SavedGame, AMalformedMovedListFailsTheRead)
+{
+    SavedGame saved = ExampleWithMoved();
+    saved.Levels[0].Zones[0].Lists = Lists({ { std::string(kMovedZoneList), kZoneListVersion, Bytes({ 1, 0, 0, 0, 7 }) } });
+    const DecodedSavedGame decoded = DecodeSavedGame(EncodeSavedGame(saved));
+    EXPECT_FALSE(decoded.Saved.has_value());
 }
 
 TEST(SavedGame, AFirstFormatFileIsRefusedByItsVersion)

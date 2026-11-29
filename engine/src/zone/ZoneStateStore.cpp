@@ -108,6 +108,15 @@ void ZoneStateStore::Parse(ZoneRecord& record)
                 continue;
             }
         }
+        else if (list.Name == kMovedZoneList && list.Version <= kZoneListVersion)
+        {
+            if (const std::optional<std::vector<MovedZonePointer>> pointers = DecodeMovedList(list.Payload))
+            {
+                for (const MovedZonePointer& pointer : *pointers)
+                    record.Moved.insert_or_assign(pointer.Id.Value, MovedRecord{ pointer.Holder });
+                continue;
+            }
+        }
         else if (list.Name == kGainedZoneList && list.Version <= kZoneListVersion)
         {
             if (std::optional<std::vector<GainedZoneMember>> members = DecodeGainedList(list.Payload))
@@ -145,8 +154,14 @@ EncodedZoneLists ZoneStateStore::Encode(const ZoneRecord& record)
     for (const OccupiedRecord& entry : record.Occupied)
         if (entry.Forgotten == ZoneStateForgetting::Never)
             occupied.push_back(entry.Pair);
-    if (destroyed.empty() && changed.empty() && gained.empty() && occupied.empty() && record.Carried.empty())
+    std::vector<MovedZonePointer> moved;
+    for (const auto& [id, pointer] : record.Moved)
+        if (pointer.Kept == ZoneStateForgetting::Never)
+            moved.push_back(MovedZonePointer{ PersistentEntityId{ id }, pointer.Holder });
+    if (destroyed.empty() && changed.empty() && gained.empty() && occupied.empty() && moved.empty()
+        && record.Carried.empty())
         return nullptr;
+    std::ranges::sort(moved, {}, [](const MovedZonePointer& pointer) { return pointer.Id.Value; });
     std::ranges::sort(destroyed, {}, &PersistentEntityId::Value);
     std::ranges::sort(changed, {}, [](const ZoneListEntity& entity) { return entity.Id.Value; });
     std::vector<ZoneStateList> lists;
@@ -158,6 +173,8 @@ EncodedZoneLists ZoneStateStore::Encode(const ZoneRecord& record)
         lists.push_back({ std::string(kGainedZoneList), kZoneListVersion, EncodeGainedList(gained) });
     if (!occupied.empty())
         lists.push_back({ std::string(kOccupiedZoneList), kZoneListVersion, EncodeOccupiedList(occupied) });
+    if (!moved.empty())
+        lists.push_back({ std::string(kMovedZoneList), kZoneListVersion, EncodeMovedList(moved) });
     lists.insert(lists.end(), record.Carried.begin(), record.Carried.end());
     return EncodeZoneLists(lists);
 }
@@ -171,7 +188,9 @@ void ZoneStateStore::Close(ZoneRecord& record)
         || std::ranges::any_of(record.Gained,
                                [](const GainedEntityState& member) { return member.Forgotten != ZoneStateForgetting::Never; })
         || std::ranges::any_of(record.Occupied,
-                               [](const OccupiedRecord& entry) { return entry.Forgotten != ZoneStateForgetting::Never; });
+                               [](const OccupiedRecord& entry) { return entry.Forgotten != ZoneStateForgetting::Never; })
+        || std::ranges::any_of(record.Moved,
+                               [](const auto& entry) { return entry.second.Kept != ZoneStateForgetting::Never; });
     if (sessionOnly)
         return;
     if (record.Encoded == nullptr)
@@ -180,6 +199,7 @@ void ZoneStateStore::Close(ZoneRecord& record)
     record.Patches.clear();
     record.Gained.clear();
     record.Occupied.clear();
+    record.Moved.clear();
     record.Carried.clear();
     record.Parsed = false;
 }
@@ -210,7 +230,8 @@ void ZoneStateStore::RecordAuthoredSet(ZoneStateScope scope, std::vector<Authore
     for (AuthoredEntityState& entity : authored)
         if (entity.Id.IsValid())
             record.Authored.insert_or_assign(
-                entity.Id.Value, AuthoredRecord{ entity.Forgotten, std::move(entity.Baseline), std::move(entity.Image) });
+                entity.Id.Value,
+                AuthoredRecord{ entity.Forgotten, std::move(entity.Baseline), std::move(entity.Image), entity.Made });
 }
 
 void ZoneStateStore::RecordDestroyed(ZoneRecord& record, std::span<const PersistentEntityId> live, bool detaching)
@@ -227,7 +248,8 @@ void ZoneStateStore::RecordDestroyed(ZoneRecord& record, std::span<const Persist
         for (const PersistentEntityId id : live)
             liveSet.insert(id.Value);
         for (const auto& [authored, entity] : record.Authored)
-            if (!liveSet.contains(authored) && !(detaching && entity.Forgotten == ZoneStateForgetting::AtDetach))
+            if (!liveSet.contains(authored) && !record.Moved.contains(authored)
+                && !(detaching && entity.Forgotten == ZoneStateForgetting::AtDetach))
                 destroyed.emplace(authored, entity.Forgotten);
     }
     if (destroyed != record.Destroyed)
@@ -251,6 +273,8 @@ void ZoneStateStore::RecordCapture(ZoneStateScope scope, std::span<const Persist
         return;
     ZoneRecord& record = *found;
     const bool detaching = capture == ZoneCapture::Detach;
+    if (!record.Holding.empty())
+        SettleHolding(record, scope, live, detaching);
     if (!record.Authored.empty())
         RecordDestroyed(record, live, detaching);
     if (detaching
@@ -266,6 +290,106 @@ void ZoneStateStore::RecordCapture(ZoneStateScope scope, std::span<const Persist
         if (!record.Parsed && record.Encoded == nullptr && record.Held == nullptr && record.SessionHeld == nullptr)
             Zones_.erase(KeyOf(scope));
     }
+}
+
+void ZoneStateStore::SettleHolding(ZoneRecord& record, ZoneStateScope scope, std::span<const PersistentEntityId> live,
+                                   bool detaching)
+{
+    std::unordered_set<std::uint64_t> liveSet;
+    liveSet.reserve(live.size());
+    for (const PersistentEntityId id : live)
+        liveSet.insert(id.Value);
+    for (auto held = record.Holding.begin(); held != record.Holding.end();)
+    {
+        const auto [id, member] = *held;
+        ZoneRecord* home = Find(ZoneStateScope{ scope.Level, member.Origin });
+        const bool pointsHere = home != nullptr && home->Moved.contains(id) && home->Moved.at(id).Holder == scope.Zone;
+        const bool alive = liveSet.contains(id);
+        const bool written = std::ranges::any_of(record.Gained, [&](const GainedEntityState& gained) {
+            return gained.Id.Value == id && gained.Member.Form == kMovedGainedForm;
+        });
+        if (pointsHere && (!alive || (detaching && !written)))
+        {
+            home->Moved.erase(id);
+            // Gone while this zone held it: destroyed here. An at_detach one stays destroyed only
+            // while its origin is resident, since that origin's detach is what forgets it.
+            if (!alive && (member.Forgotten != ZoneStateForgetting::AtDetach || !home->Authored.empty()))
+                home->Destroyed.insert_or_assign(id, member.Forgotten);
+            // Forgotten rather than destroyed: the origin's residency stops counting it, and its next import makes it.
+            if (alive)
+                home->Authored.erase(id);
+            home->Encoded = nullptr;
+        }
+        held = alive ? std::next(held) : record.Holding.erase(held);
+    }
+    if (detaching)
+        record.Holding.clear();
+}
+
+void ZoneStateStore::RecordTransfer(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id)
+{
+    if (!from.IsValid() || !to.IsValid() || from.Level != to.Level || from.Zone == to.Zone || !id.IsValid())
+        return;
+    ZoneRecord* leaving = Find(from);
+    if (leaving == nullptr)
+        return;
+    MovedMemberState member;
+    if (const auto held = leaving->Holding.find(id.Value); held != leaving->Holding.end())
+    {
+        member = held->second;
+        leaving->Holding.erase(held);
+        ForgetGained(from, id);
+    }
+    else if (const auto authored = leaving->Authored.find(id.Value);
+             authored != leaving->Authored.end() && authored->second.Made)
+        member = MovedMemberState{ from.Zone, authored->second.Forgotten };
+    else
+        return;
+
+    ZoneRecord& home = Open(ZoneStateScope{ from.Level, member.Origin });
+    home.Encoded = nullptr;
+    if (to.Zone == member.Origin)
+    {
+        const auto authored = home.Authored.find(id.Value);
+        if (authored != home.Authored.end() && authored->second.Made
+            && authored->second.Forgotten != ZoneStateForgetting::AtDetach)
+        {
+            home.Moved.erase(id.Value);
+            authored->second.Image = {};
+            return;
+        }
+    }
+    const ZoneStateForgetting kept = KeepsLevelState_ || member.Forgotten != ZoneStateForgetting::Never
+        ? member.Forgotten
+        : ZoneStateForgetting::AtRestore;
+    home.Moved.insert_or_assign(id.Value, MovedRecord{ to.Zone, member.Forgotten, kept });
+    home.Patches.erase(id.Value);
+    home.Destroyed.erase(id.Value);
+    Open(to).Holding.insert_or_assign(id.Value, member);
+}
+
+ZoneId ZoneStateStore::MovedHolderOf(ZoneStateScope origin, PersistentEntityId id) const
+{
+    const ZoneRecord* record = Find(origin);
+    if (record == nullptr)
+        return {};
+    const auto found = record->Moved.find(id.Value);
+    return found != record->Moved.end() ? found->second.Holder : ZoneId{};
+}
+
+void ZoneStateStore::RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member)
+{
+    if (holder.IsValid() && id.IsValid())
+        Open(holder).Holding.insert_or_assign(id.Value, member);
+}
+
+std::optional<MovedMemberState> ZoneStateStore::MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const
+{
+    const ZoneRecord* record = Find(holder);
+    if (record == nullptr)
+        return std::nullopt;
+    const auto found = record->Holding.find(id.Value);
+    return found != record->Holding.end() ? std::optional(found->second) : std::nullopt;
 }
 
 void ZoneStateStore::RecordPatch(ZoneStateScope scope, PersistentEntityId id, JsonValue patch)
@@ -438,6 +562,10 @@ ZoneStateForgetting ZoneStateStore::ForgettingOf(ZoneStateScope scope, Persisten
         return ZoneStateForgetting::Never;
     if (const auto authored = record->Authored.find(id.Value); authored != record->Authored.end())
         return authored->second.Forgotten;
+    if (const auto held = record->Holding.find(id.Value); held != record->Holding.end())
+        return held->second.Forgotten;
+    if (const auto moved = record->Moved.find(id.Value); moved != record->Moved.end())
+        return moved->second.Forgotten;
     if (const auto destroyed = record->Destroyed.find(id.Value); destroyed != record->Destroyed.end())
         return destroyed->second;
     if (const auto patched = record->Patches.find(id.Value); patched != record->Patches.end())
@@ -473,7 +601,7 @@ ResidentEntityState ZoneStateStore::ResidentOf(ZoneStateScope scope, PersistentE
     if (record == nullptr)
         return {};
     const auto found = record->Authored.find(id.Value);
-    if (found == record->Authored.end() || found->second.Forgotten == ZoneStateForgetting::AtDetach)
+    if (found == record->Authored.end() || !found->second.Made || found->second.Forgotten == ZoneStateForgetting::AtDetach)
         return {};
     return { &found->second.Baseline, &found->second.Image };
 }

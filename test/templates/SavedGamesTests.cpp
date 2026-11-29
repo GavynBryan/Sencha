@@ -3929,7 +3929,7 @@ namespace
     }
 }
 
-TEST(SavedGames, DISABLED_ACratePushedThroughADockBelongsToTheZoneItEnteredAndIsThereOnceAfterItsFirstZoneUnloadsAndASaveRestores)
+TEST(SavedGames, ACratePushedThroughADockBelongsToTheZoneItEnteredAndIsThereOnceAfterItsFirstZoneUnloadsAndASaveRestores)
 {
     const std::filesystem::path root = RootFor("scenario_crate_through_dock");
     std::optional<CrateState> left;
@@ -4402,7 +4402,7 @@ namespace
     }
 }
 
-TEST(SavedGames, DISABLED_ACratePushedBackAndForthThroughADockKeepsOneIdentityInTheZoneItIsInAndOneRecord)
+TEST(SavedGames, ACratePushedBackAndForthThroughADockKeepsOneIdentityInTheZoneItIsInAndOneRecord)
 {
     const std::filesystem::path root = RootFor("scenario_crate_back_and_forth");
     constexpr int kCrossings = 5;

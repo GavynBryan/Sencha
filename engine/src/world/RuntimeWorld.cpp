@@ -15,6 +15,8 @@
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/scene/SceneInstanceIndex.h>
 #include <world/held/Held.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
 #include <zone/ZoneStateMemory.h>
@@ -25,6 +27,30 @@
 #include <algorithm>
 #include <cassert>
 #include <limits>
+
+namespace
+{
+    // An authored entity changing zone tells the store where it is: docs/zone/membership.md, "Saves".
+    void RecordZoneTransfers(void* context, World& world, std::span<const EntityPartitionMove> moves)
+    {
+        const RuntimeWorld& runtime = *static_cast<const RuntimeWorld*>(context);
+        ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
+        if (store == nullptr || !world.IsRegistered<PersistentIdComponent>() || !IsSimulationAuthority(world))
+            return;
+        const bool holds = world.IsRegistered<Held>();
+        for (const EntityPartitionMove& move : moves)
+        {
+            const RuntimeZoneRecord* from = runtime.FindPartition(move.Previous);
+            const RuntimeZoneRecord* to = runtime.FindPartition(move.Current);
+            if (from == nullptr || to == nullptr || !world.IsAlive(move.Entity)
+                || (holds && world.HasComponent<Held>(move.Entity)))
+                continue;
+            const PersistentIdComponent* identity = world.TryGet<PersistentIdComponent>(move.Entity);
+            if (identity != nullptr && IsAuthoredPersistentEntityId(identity->Id))
+                store->RecordTransfer(from->StateScope, to->StateScope, identity->Id);
+        }
+    }
+}
 
 RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
 {
@@ -57,6 +83,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     // entities and the detach path below captures the deviation, so a zone
     // that streams out and back does not resurrect consumed content.
     Entities_.AddResource<ZoneStateStore>();
+    (void)Entities_.GetResource<PartitionFollowers>().Register(this, &RecordZoneTransfers);
 
     // Partition zero is persistent and never receives a RuntimeZoneRecord.
     ZonesByPartition_.resize(1);

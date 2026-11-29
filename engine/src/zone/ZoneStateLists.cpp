@@ -60,13 +60,13 @@ namespace
 
 bool IsMadeGainedForm(std::string_view form)
 {
-    return form == kWholeGainedForm || form == kSourceGainedForm;
+    return form == kWholeGainedForm || form == kSourceGainedForm || form == kMovedGainedForm;
 }
 
 bool IsKnownZoneList(std::string_view name)
 {
     return name == kDestroyedZoneList || name == kChangedZoneList || name == kHeldZoneList || name == kGainedZoneList
-        || name == kOccupiedZoneList;
+        || name == kOccupiedZoneList || name == kMovedZoneList;
 }
 
 EncodedZoneLists EncodeZoneLists(std::span<const ZoneStateList> lists)
@@ -118,6 +118,31 @@ std::optional<std::vector<SensorSeed>> DecodeOccupiedList(std::span<const std::b
     if (!stream.AtEnd())
         return std::nullopt;
     return pairs;
+}
+
+std::vector<std::byte> EncodeMovedList(std::span<const MovedZonePointer> pointers)
+{
+    std::ostringstream stream(std::ios::binary);
+    BinaryWriter writer(stream);
+    bool ok = writer.Write(static_cast<std::uint32_t>(pointers.size()));
+    for (const MovedZonePointer& pointer : pointers)
+        ok = ok && writer.Write(pointer.Id.Value) && writer.Write(pointer.Holder.Value);
+    return ok ? BytesOf(stream) : std::vector<std::byte>{};
+}
+
+std::optional<std::vector<MovedZonePointer>> DecodeMovedList(std::span<const std::byte> payload)
+{
+    SpanStream stream(payload);
+    std::uint32_t count = 0;
+    if (!stream.Read().Read(count) || count > kMaxEntries)
+        return std::nullopt;
+    std::vector<MovedZonePointer> pointers(count);
+    for (MovedZonePointer& pointer : pointers)
+        if (!stream.Read().Read(pointer.Id.Value) || !stream.Read().Read(pointer.Holder.Value))
+            return std::nullopt;
+    if (!stream.AtEnd())
+        return std::nullopt;
+    return pointers;
 }
 
 std::vector<std::byte> EncodeIdList(std::span<const PersistentEntityId> ids)
