@@ -3,6 +3,7 @@
 #include "document/DocumentCook.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentSerialization.h"
+#include "document/EditorDocument.h"
 #include "document/WorldCook.h"
 #include "scene_source/Json5Parser.h"
 #include "scene_source/Json5Writer.h"
@@ -36,6 +37,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -356,6 +358,41 @@ TEST_F(WorldCookTest, CookReflectsCrossZoneMove)
     EXPECT_NE(afterManifest.Zones[1].CookedContentHash, beforeManifest.Zones[1].CookedContentHash);
     EXPECT_EQ(cookedEntityCount(afterManifest.Zones[0].CookedSceneRef), 1u);
     EXPECT_EQ(cookedEntityCount(afterManifest.Zones[1].CookedSceneRef), 1u);
+}
+
+TEST_F(WorldCookTest, AZoneResolvesThePrefabItPlaces)
+{
+    {
+        EditorDocument prefab(Logging);
+        prefab.SetContentRoots({ Root });
+        const EntityId light = prefab.GetScene().CreateEntity(Vec3d{ 0, 2, 0 });
+        PointLightComponent lamp{};
+        lamp.Intensity = 7.0f;
+        prefab.GetScene().GetRegistry().Components.AddComponent(light, lamp);
+        fs::create_directories(Root / "prefabs");
+        ASSERT_TRUE(prefab.SaveAs((Root / "prefabs/lamp.sscene").generic_string()));
+    }
+
+    WorldDocument world(Logging);
+    world.SetContentRoots({ Root });
+    world.NewWorld("TestWorld");
+    std::string placeError;
+    ASSERT_TRUE(world.FocusDocument().PlaceSceneInstance(
+        "asset://prefabs/lamp.sscene", Transform3f::Identity(), {}, &placeError)
+                    .IsValid()) << placeError;
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+
+    const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
+    ASSERT_TRUE(cooked.Success) << cooked.Error;
+
+    const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
+    ASSERT_EQ(manifest.Zones.size(), 1u);
+    const SmapContents zone = ReadCookedScene(Root / manifest.Zones[0].CookedSceneRef);
+    const std::optional<JsonValue> lamp = FindFirstCookedComponent(zone, "PointLight");
+    ASSERT_TRUE(lamp.has_value()) << "the placed prefab's light did not cook into the zone";
+    const JsonValue* intensity = lamp->Find("intensity");
+    ASSERT_NE(intensity, nullptr);
+    EXPECT_FLOAT_EQ(static_cast<float>(intensity->AsNumber()), 7.0f);
 }
 
 TEST_F(WorldCookTest, CooksWorldSceneBesideZones)

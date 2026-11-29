@@ -557,6 +557,17 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     return DocumentCookInput(std::move(data));
 }
 
+bool LoadDocumentForCook(EditorDocument& document,
+                         const std::filesystem::path& authoredScenePath,
+                         const std::filesystem::path& assetsRoot,
+                         RuntimeAssets* assets)
+{
+    document.SetContentRoots({ assetsRoot });
+    if (assets != nullptr)
+        document.SetAssetEnvironment(*assets);
+    return document.Load(authoredScenePath.generic_string());
+}
+
 std::optional<ProbeHaloZone> CollectZoneBakeHalo(
     const std::filesystem::path& authoredLevelPath,
     const std::filesystem::path& assetsRoot,
@@ -566,10 +577,7 @@ std::optional<ProbeHaloZone> CollectZoneBakeHalo(
     LoggingProvider silent;
     LoggingProvider& log = logging != nullptr ? *logging : silent;
     EditorDocument doc(log);
-    doc.SetContentRoots({ assetsRoot });
-    if (assets != nullptr)
-        doc.SetAssetEnvironment(*assets);
-    if (!doc.Load(authoredLevelPath.generic_string()))
+    if (!LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets))
         return std::nullopt;
 
     // Pre-weld brush face triangles are geometrically the surfaces the zone's

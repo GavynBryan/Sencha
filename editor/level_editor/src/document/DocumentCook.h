@@ -186,3 +186,11 @@ private:
                                         RuntimeAssets* assets = nullptr,
                                         const LightingCookParams& lightmapParams = {},
                                         const DocumentCookOptions& options = {});
+
+// Loads a saved scene the way every cook reads one: the scenes it places
+// resolve under assetsRoot, and asset-handle components through `assets` when
+// given. False when the file does not load.
+[[nodiscard]] bool LoadDocumentForCook(EditorDocument& document,
+                                       const std::filesystem::path& authoredScenePath,
+                                       const std::filesystem::path& assetsRoot,
+                                       RuntimeAssets* assets);
