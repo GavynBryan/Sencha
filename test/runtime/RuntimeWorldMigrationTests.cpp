@@ -157,7 +157,7 @@ TEST(RuntimeWorldMigration, CrossZoneRelationshipUsesOrdinaryEntityId)
         first.Partition);
 }
 
-TEST(RuntimeWorldMigration, PublishesOneExactMigrationJournalRecord)
+TEST(RuntimeWorldMigration, ATransferShowsItsFollowersOneExactMove)
 {
     const WorldComponentSchema schema = MigrationSchema();
     RuntimeWorld runtime(schema);
@@ -170,11 +170,15 @@ TEST(RuntimeWorldMigration, PublishesOneExactMigrationJournalRecord)
 
     const EntityId entity =
         runtime.Entities().CreateEntity(source.Partition);
+    std::vector<EntityPartitionMove> moves;
+    (void)runtime.Entities().GetResource<PartitionFollowers>().Register(
+        &moves, [](void* context, World&, std::span<const EntityPartitionMove> batch) {
+            auto& seen = *static_cast<std::vector<EntityPartitionMove>*>(context);
+            seen.insert(seen.end(), batch.begin(), batch.end());
+        });
     ASSERT_TRUE(runtime.MoveEntityToZone(entity, ZoneId{ 6 }));
 
-    const std::vector<EntityPartitionMove> moves =
-        runtime.Entities().ConsumePartitionMoves();
-    ASSERT_EQ(moves.size(), 1u);
+    ASSERT_EQ(moves.size(), 1u) << "the transfer shows its followers the move once";
     EXPECT_EQ(moves[0].Entity, entity);
     EXPECT_EQ(moves[0].Previous, source.Partition);
     EXPECT_EQ(moves[0].Current, destination.Partition);

@@ -14,6 +14,9 @@
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/scene/SceneInstanceIndex.h>
+#include <world/held/Held.h>
+#include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHierarchy.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
@@ -42,6 +45,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     // component's hooks maintain the index as zones import and detach.
     Entities_.AddResource<PersistentEntityIndex>();
     InstallHeldRecords(Entities_);
+    InstallParentFollower(Entities_);
 
     RegisterEngineRelocation(Entities_);
 
@@ -239,12 +243,43 @@ std::size_t RuntimeWorld::ZoneCount() const
     return count;
 }
 
+void RuntimeWorld::MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
+                                       std::span<ZoneTransferOutcome> outcomes)
+{
+    assert((outcomes.empty() || outcomes.size() == transfers.size())
+           && "MoveEntitiesToZones: one outcome per transfer");
+    const auto classify = [&](const ZoneTransfer& transfer) {
+        if (!Entities_.IsAlive(transfer.Entity))
+            return ZoneTransferOutcome::Gone;
+        if (Entities_.IsRegistered<Parent>() && Entities_.HasComponent<Parent>(transfer.Entity))
+            return ZoneTransferOutcome::Parented;
+        if (Entities_.IsRegistered<Held>() && Entities_.HasComponent<Held>(transfer.Entity))
+            return ZoneTransferOutcome::Held;
+        const RuntimeZoneRecord* record = FindZone(transfer.Destination);
+        if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+            return ZoneTransferOutcome::DestinationNotResident;
+        return Entities_.MoveEntityToPartition(transfer.Entity, record->Partition)
+            ? ZoneTransferOutcome::Moved
+            : ZoneTransferOutcome::AlreadyThere;
+    };
+    bool moved = false;
+    for (std::size_t index = 0; index < transfers.size(); ++index)
+    {
+        const ZoneTransferOutcome outcome = classify(transfers[index]);
+        moved = moved || outcome == ZoneTransferOutcome::Moved;
+        if (!outcomes.empty())
+            outcomes[index] = outcome;
+    }
+    if (moved)
+        (void)DispatchPartitionMoves(Entities_);
+}
+
 bool RuntimeWorld::MoveEntityToZone(EntityId entity, ZoneId destination)
 {
-    const RuntimeZoneRecord* record = FindZone(destination);
-    if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
-        return false;
-    return Entities_.MoveEntityToPartition(entity, record->Partition);
+    const ZoneTransfer transfer{ entity, destination };
+    ZoneTransferOutcome outcome = ZoneTransferOutcome::Gone;
+    MoveEntitiesToZones(std::span{ &transfer, 1 }, std::span{ &outcome, 1 });
+    return outcome == ZoneTransferOutcome::Moved;
 }
 
 bool RuntimeWorld::MoveEntityToPersistent(EntityId entity)

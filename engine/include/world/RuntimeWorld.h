@@ -47,6 +47,26 @@ struct ZoneResidencyChange
     ZoneParticipation Current;
 };
 
+// One root's move into a zone. Membership is the storage partition; this is the
+// one way a live entity changes zone (docs/zone/membership.md).
+struct ZoneTransfer
+{
+    EntityId Entity;
+    ZoneId Destination;
+};
+
+enum class ZoneTransferOutcome : std::uint8_t
+{
+    Moved,
+    AlreadyThere,
+    Gone,
+    // A child's zone is its parent's.
+    Parented,
+    // A held record's zone is its holder's.
+    Held,
+    DestinationNotResident,
+};
+
 // One frame's stable participation view over a single entity World. The
 // persistent partition is included in every domain set by construction.
 struct FrameZoneView
@@ -118,9 +138,11 @@ public:
     [[nodiscard]] bool IsZoneResident(ZoneId zone) const;
     [[nodiscard]] std::size_t ZoneCount() const;
 
-    // Structural ownership migration. The entity keeps its generational id and
-    // component signature; World publishes one EntityPartitionMove for backend
-    // secondary-index repair.
+    // Owner thread, outside any query. Each moved root keeps its generational id
+    // and signature; what follows it (PartitionFollowers) moves in the same
+    // call. `outcomes`, when not empty, is the size of `transfers`.
+    void MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
+                             std::span<ZoneTransferOutcome> outcomes = {});
     bool MoveEntityToZone(EntityId entity, ZoneId destination);
     bool MoveEntityToPersistent(EntityId entity);
 
