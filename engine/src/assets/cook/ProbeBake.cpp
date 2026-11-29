@@ -2,6 +2,7 @@
 
 #include <assets/probes/ProbeVolumeFormat.h>
 #include <jobs/JobSystem.h>
+#include <math/HalfFloat.h>
 
 #include <algorithm>
 #include <cmath>

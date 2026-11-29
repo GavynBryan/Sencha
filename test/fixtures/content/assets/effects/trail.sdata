@@ -1,0 +1,43 @@
+{
+  "id": "4bbe3861ab519cb5",
+  "type": "particle.effect",
+  "version": 1,
+  "data": {
+    "emitters": [
+      {
+        "name": "streak",
+        "max_particles": 512,
+        "per_metre": 14,
+        "inherit_velocity": 0.15,
+        "lifetime": [0.35, 0.5],
+        "size": [0.12, 0.16],
+        "size_over_life": [ { "at": 0, "value": 1 }, { "at": 1, "value": 0.2 } ],
+        "color_over_life": [ { "at": 0, "color": [1, 0.8, 0.45] }, { "at": 1, "color": [1, 0.35, 0.1] } ],
+        "opacity_over_life": [ { "at": 0, "value": 1 }, { "at": 1, "value": 0 } ],
+        "texture": "asset://textures/particles/soft_dot.png",
+        "additive": 1,
+        "emissive": 4
+      },
+      {
+        "name": "smoke",
+        "max_particles": 256,
+        "per_metre": 3,
+        "shape": "sphere",
+        "radius": 0.05,
+        "lifetime": [0.8, 1.2],
+        "speed": [0.1, 0.3],
+        "size": [0.15, 0.25],
+        "rotation": [0, 360],
+        "spin": [-40, 40],
+        "drag": 1.5,
+        "gravity": -0.03,
+        "size_over_life": [ { "at": 0, "value": 0.6 }, { "at": 1, "value": 2 } ],
+        "color_over_life": [ { "at": 0, "color": [0.45, 0.43, 0.4] } ],
+        "opacity_over_life": [ { "at": 0, "value": 0 }, { "at": 0.1, "value": 0.35 }, { "at": 1, "value": 0 } ],
+        "texture": "asset://textures/particles/smoke_puffs.png",
+        "flipbook": { "columns": 2, "rows": 2, "start_frame": [0, 3] },
+        "sort": true
+      }
+    ]
+  }
+}

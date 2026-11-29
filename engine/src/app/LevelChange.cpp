@@ -9,6 +9,7 @@
 #include <ecs/World.h>
 #include <movement/components/CharacterFacts.h>
 #include <net/NetSession.h>
+#include <particles/ParticleRuntime.h>
 #include <participant/ParticipantControl.h>
 #include <participant/ParticipantLifecycle.h>
 #include <participant_spawn/RestoredBodies.h>
@@ -199,6 +200,8 @@ void LevelChange::Commit()
         pending->Clear();
     if (GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>())
         spawning->Clear();
+    if (ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>())
+        particles->Clear();
     if (ActiveCameraService* cameras = world.TryGetResource<ActiveCameraService>();
         cameras != nullptr && !world.IsAlive(cameras->GetActive()))
     {

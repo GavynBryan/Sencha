@@ -23,6 +23,7 @@
 #include <movement/MovementRegistration.h>
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
+#include <particles/ParticleVerbs.h>
 #include <line/ContactLineSystem.h>
 #include <perception/PerceptionVocabulary.h>
 #include <physics/PhysicsAuthoredQueries.h>
@@ -55,6 +56,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<AttachedLightOperations>(&scope, nullptr);
     DeclareAuthoredApi<CameraShakeOperations>(&scope, nullptr);
     DeclareAuthoredApi<CameraFovScaleOperations>(&scope, nullptr);
+    DeclareAuthoredApi<ParticleOperations>(&scope, nullptr);
     DeclareAuthoredApi<NavigationOperations>(&scope, nullptr);
     DeclareResponseVocabulary(scope, eventScope);
     DeclareProjectileVocabulary(scope, eventScope);

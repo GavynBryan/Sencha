@@ -1,0 +1,50 @@
+{
+  "id": "e043d3d2c078aee7",
+  "type": "particle.effect",
+  "version": 1,
+  "data": {
+    "emitters": [
+      {
+        "name": "puffs",
+        "max_particles": 16,
+        "bursts": [ { "count": 14 } ],
+        "shape": "sphere",
+        "radius": 1.2,
+        "lifetime": [1000, 1000],
+        "size": [0.8, 1.2],
+        "rotation": [0, 360],
+        "color_over_life": [ { "at": 0, "color": [0.6, 0.65, 0.8] } ],
+        "opacity_over_life": [ { "at": 0, "value": 0.7 } ],
+        "texture": "asset://textures/particles/smoke_puffs.png",
+        "flipbook": { "columns": 2, "rows": 2, "start_frame": [0, 3] },
+        "sort": true
+      },
+      {
+        "name": "sparks",
+        "max_particles": 32,
+        "bursts": [ { "count": 24 } ],
+        "shape": "sphere",
+        "radius": 1.5,
+        "lifetime": [1000, 1000],
+        "size": [0.15, 0.3],
+        "color_over_life": [ { "at": 0, "color": [1, 0.6, 0.2] } ],
+        "texture": "asset://textures/particles/soft_dot.png",
+        "additive": 1,
+        "emissive": 3
+      },
+      {
+        "name": "squares",
+        "max_particles": 8,
+        "bursts": [ { "count": 6 } ],
+        "shape": "sphere",
+        "radius": 1,
+        "lifetime": [1000, 1000],
+        "size": [0.25, 0.25],
+        "rotation": [0, 90],
+        "color_over_life": [ { "at": 0, "color": [0.2, 0.9, 0.4] } ],
+        "opacity_over_life": [ { "at": 0, "value": 0.8 } ],
+        "additive": 0.5
+      }
+    ]
+  }
+}

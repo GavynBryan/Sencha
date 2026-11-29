@@ -22,6 +22,7 @@
 #include <world/transform/TransformHistory.h>
 
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <string>
@@ -213,6 +214,30 @@ TEST(CameraShake, NoiseIsAFunctionOfTimeAndSeedAlone)
         EXPECT_LE(std::abs(offset.Translation.Y - profile.Kick.Translation.Y),
                   profile.Noise.Translation.Y + 1e-5f);
     }
+}
+
+// The shake's noise is math/GradientNoise.h's; the digest was recorded from the
+// shake's own private noise before the two became one.
+TEST(CameraShake, NoiseIsBitIdenticalToTheRecordedShake)
+{
+    const CameraShakeProfile profile = Noisy();
+    std::uint64_t digest = 14695981039346656037ull;
+    const auto fold = [&](float value) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof bits);
+        digest = (digest ^ bits) * 1099511628211ull;
+    };
+    for (const std::uint64_t seed : { 0ull, 3ull, 0x9E3779B97F4A7C15ull })
+        for (int step = 0; step < 2000; ++step)
+        {
+            const CameraViewOffset offset = EvaluateCameraShake(profile, seed, step * 0.00731, 1.0f);
+            for (std::size_t axis = 0; axis < 3; ++axis)
+            {
+                fold(offset.Rotation[axis]);
+                fold(offset.Translation[axis]);
+            }
+        }
+    EXPECT_EQ(digest, 0x577490a14418977aull) << std::hex << digest;
 }
 
 // Frames land wherever they land between ticks; the same instant of

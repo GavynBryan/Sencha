@@ -14,6 +14,7 @@
 #include <logic/LogicRegistration.h>
 #include <movement/MovementRegistration.h>
 #include <navigation/NavigationComponentRegistration.h>
+#include <particles/ParticleComponentRegistration.h>
 #include <net/NetComponentRegistration.h>
 #include <net/ReplicationLayout.h>
 #include <participant/ParticipantComponentRegistration.h>
@@ -58,7 +59,8 @@ namespace
         PerceptionComponents,
         ProjectileComponents,
         ContactLineComponents,
-        AttachmentComponents>;
+        AttachmentComponents,
+        ParticleComponents>;
 
     static_assert(EngineComponentSets::Owned,
                   "a component is named by more than one feature's vocabulary");
@@ -116,6 +118,7 @@ void RegisterEngineComponents(ComponentRegistrar& registrar)
     RegisterProjectileComponents(registrar);
     RegisterContactLineComponents(registrar);
     RegisterAttachmentComponents(registrar);
+    RegisterParticleComponents(registrar);
 }
 
 void RegisterEngineRelocation(World& world)

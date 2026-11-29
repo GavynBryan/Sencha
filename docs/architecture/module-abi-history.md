@@ -2002,3 +2002,125 @@ aperture frame's unit-scale check is `IsRigidMapping`, `ApertureTolerance`'s
 `BToA` with `InverseRigidMapping`. Save and scene formats are unchanged:
 `RelocationSerial` is neither saved nor authored, and the history is
 runtime-only.
+
+## v97
+
+The CPU particle runtime (`docs/particles/runtime.md`, `docs/renderer/particles.md`,
+`docs/gameplay/particles.md`).
+
+**Particles.** New: `particles/` (`ParticleEffect`, `CompileParticleEffect`,
+`RegisterParticleEffectData`, the `particle.effect` data subtype; `ParticleRuntime`,
+a World resource only where a window presents; `ParticleSystem` and
+`RegisterParticleSystem`; `ParticleOperations`). The engine declares the cosmetic verb
+`vfx.emit`, and `EngineVocabularyBindings` holds the particle operations.
+
+**Render.** `ParticleRenderFeature` and `ParticlePass` draw the frame's particles in
+`MainColor`; `DefaultRenderPipeline` holds a `ParticleRenderFrame` and a
+`ParticleExtractor`. `ScratchTag` gains `ParticleInstances`, `CpuScope` gains
+`ParticleSimulate` and `ParticleExtract`, `GpuScope` gains `Particles`, `RenderStats`
+gains the particle counters (capture schema 13), and `RenderFrameHealth` gains
+`ParticlesDropped`, which `LostWork` reads. `BuildBackToFrontOrder`
+(`render/BackToFrontOrder.h`) is the one back-to-front sort; `BuildTransparentOrder`
+calls it.
+
+**Assets and math.** `DataAssetCache::GetShared` and `TryGetShared` hand out a
+compiled value shared; `DirectionInCap` (`math/geometry/3d/ConeScatter.h`) is the cap
+sampling `ScatterInCone` now uses.
+
+**Anchored particles** (the same unreleased version, a second stage). The cosmetic lease
+`vfx.attach` joins the engine vocabulary; `vfx.emit` refuses an endless effect.
+`ParticleEmitterComponent` (`sencha.particle_emitter`, scene chunk `PEMT`) is new, in
+the new `ParticleComponents` set registered after `AttachmentComponents`, so no existing
+component's dense index or wire key moves; it is authored and not replicated, so the
+replication table hash is unchanged. `ParticleAnchoring`, `ParticleAnchorPolicy.h`
+(`ParticleSimulationSpace`, `ParticleEndPolicy`) and the runtime's instance kinds are new;
+`ParticleRuntime::Update` is `Admit` then `Advance`.
+
+**Transform history.** `PresentationSampleOf` and `PresentationSample`
+(`world/transform/TransformHistory.h`) are new: the drawn pose with the
+`RelocationSerial` of the side it is drawn on. `RequestTransformHistorySnap` advances
+the entity's `RelocationSerial` on the simulation authority, once per capture, so every
+unmapped snap is a discontinuity in the one serial; `WorldTransformHistory`'s layout is
+unchanged. The serial's layout, key and place in the replication table are unchanged,
+so no save, scene or wire format moves; it now changes on more events.
+`ProjectileSystem::Show` drives the `Active` flag of every particle emitter in a
+projectile's prefab group as it drives the meshes' visibility.
+
+**Collision and air** (the same unreleased version, a third stage). `ParticleEffect`
+gains `ParticleCollisionDefinition`, wind and turbulence fields and `Collides`;
+`CompileParticleEffect` lists dependencies as `AssetRef`s, contact effects among them.
+`ParticleRuntime::Update` and `Advance` take a `ParticleEnvironment`;
+`RegisterParticleSystem` takes `ParticleSources`, and the engine registers the particle
+system after the game's systems so it can collide with the game's physics.
+`ParticleBlockPool` gains a resting column. `PresentationSettings` gains `WindSettings`
+(an optional `wind` record in every layer, so existing layers and cooked `PRES` sections
+load unchanged) and `PresentationSettingsSystem::Current`. `CpuScope` gains
+`ParticleCollide` and `RenderStats` the particle collision counters (capture schema 13).
+`GradientNoise` (`math/GradientNoise.h`) is the noise camera shake already drew, now
+shared. `ParticleEmitterComponent`'s `space` tooltip and `vfx.attach`'s `space`
+description change.
+
+**Facing, culling and level of detail** (the same unreleased version, a fourth stage).
+`ParticleEmitterDefinition` gains `Facing`, `Stretch` and `MaxStretch`, and
+`ParticleEffect` gains `Detail` (`ParticleDetail`, `ParticleUnseenPolicy`): a
+`particle.effect` gains the optional fields `facing`, `stretch`, `max_stretch`,
+`when_unseen`, `far_distance` and `far_rate`, so existing effects load unchanged.
+`ParticleRenderInstance` keeps its 32 bytes but repacks them (`EmissiveShape`, `Axis`,
+`Appearance`, `ParticleQuadShape`; `kParticleNoTexture` is now `0xFFF`), and
+`ParticleRenderFrame` gains `CameraPosition`; `ParticlePushConstants` grows to 112 bytes.
+`ParticleEnvironment` gains `Viewer` (`ParticleViewer`), `ParticleSettings` gains
+`PauseUnseen` and `FarDistanceScale`, `ParticleSystem` the two matching members,
+`ParticleEffectInstance` gains `Activity` (`ParticleActivity`) and `EmissionScale`, and
+`ParticleUpdateStats` and `RenderStats` gain `EffectsPaused` and `EffectsFar`
+(`ParticleEffectsPaused`, `ParticleEffectsFar`) and `RenderStats`
+`ParticleEmittersCulled` (capture schema 13). `particles/ParticleBounds.h`
+(`ParticleDrawnBounds`, `ParticleTravelBound`), `math/OctahedralVector.h` and
+`math/HalfFloat.h` are new; `FloatToHalf` and `HalfToFloat` moved there from
+`assets/probes/ProbeVolumeFormat.h`, unchanged.
+
+Save and wire formats are unchanged; scenes gain one optional component chunk.
+
+**Ribbons and mesh particles** (the same unreleased version, a fifth stage).
+`ParticleEmitterDefinition` gains `Render` (`ParticleRenderMode`), `Mesh` and
+`Orient` (`ParticleMeshOrient`): a `particle.effect` gains the optional fields
+`render`, `mesh` and `orient`, so existing effects load unchanged, and a mesh
+emitter lists its mesh as a `StaticMesh` dependency. `ParticleBlockPool`'s
+resting flag becomes `RestAge` (a float, `kParticleMoving` until a particle
+rests) and gains `StartsStrip`, so a particle takes 41 bytes;
+`ParticleEmitterState` gains `StripBroken` and `ParticleEmitterView` gains
+`Head`. `ParticleAppearanceAt` reads the seconds a particle has turned for (its
+age, or its rest age), and `ParticleDraw` gains `TumbleAxisU` and `TumbleAxisV`
+after the existing draws, so no existing particle's values move.
+`ParticleQuadShape` gains `Ribbon` and the record `kParticleRibbonEnds`, in the
+same 32 bytes; `ParticlePass` binds the stream twice, one record apart, and
+uploads one record more. `ParticleMeshInstance`, `ParticleMeshDraw` and
+`ParticleMeshSource` are new; `ParticleRenderFrame` gains the mesh instances,
+their draws and three mesh counters, and `ParticleExtractor::Extract` an
+optional `ParticleMeshSource`. `ParticleMeshPass` (`ParticleMeshPushConstants`),
+`ParticleMeshRenderFeature` and the shaders `particle_mesh.*.glsl` are new, and
+`DefaultRenderPipeline` stages the feature as `runtime_particle_meshes` after
+the sky and before `runtime_mesh`. `ScratchTag` gains `ParticleMeshInstances`,
+`GpuScope` gains `ParticleMeshes`, `RenderStats` gains `ParticleMeshesVisible`,
+`ParticleMeshesDrawn`, `ParticleMeshDrawCalls` and `ParticleMeshUploadBytes`
+(capture schema 13), and the cvar `render.particles.max_mesh_instances`
+(`kDefaultParticleMeshInstanceBudget`, 16384) is new. A placed emitter whose
+anchor moved since its last step no longer pauses by default.
+
+**Optimization and workers** (the same unreleased version, a sixth stage).
+`ParticleEnvironment` gains `Jobs` and `ParticleSources` gains `Jobs`: wandering
+particles move across the frame lane (`ParticleRuntime::MoveAhead`,
+`kParallelWanderers`, `kParticlesPerMoveJob`, `ParticleMovedBounds`), and
+`ParticleRuntime` gains the move plan's members, so its size changes.
+`ParticleExtractor::Extract` takes an optional `JobSystem*` and writes planned
+ranges (`kParallelRecords`, `kRecordsPerJob`); `DefaultRenderPipeline` gains
+`SetJobs`, which the engine calls with its frame pool, and
+`ParticleRenderFrame` gains `ClearCounts`. `ParticleUnit`, `ParticleAppearanceAt`
+and the new `ParticleHalfSize`, `ParticleTurnAt` and `ParticleFrameOf` are inline
+in `particles/ParticleSampling.h`, so the engine no longer exports
+`ParticleUnit` or `ParticleAppearanceAt`. `BuildBackToFrontOrder` and
+`BuildTransparentOrder` take a caller-retained `std::vector<std::uint64_t>` of
+sort keys, and `MeshForwardPass` holds one. A colliding particle now meets
+surfaces with its half size rather than as a point
+(`docs/particles/runtime.md`, "Collision"), which moves where sized colliding
+particles rest; no effect, scene, save or wire format changes, and the
+`particle.effect` schema is unchanged.

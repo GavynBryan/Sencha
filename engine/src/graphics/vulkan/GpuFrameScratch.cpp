@@ -94,6 +94,8 @@ std::string_view ToString(ScratchTag tag)
         case ScratchTag::ImmediateVertices:        return "immediate_vertices";
         case ScratchTag::UiVertices:               return "ui_vertices";
         case ScratchTag::UiIndices:                return "ui_indices";
+        case ScratchTag::ParticleInstances:        return "particle_instances";
+        case ScratchTag::ParticleMeshInstances:    return "particle_mesh_instances";
         case ScratchTag::Count:                    break;
     }
     return "unknown";

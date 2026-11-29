@@ -75,7 +75,9 @@ void CaptureWorldTransformHistory(World& world,
 
 // Collapse one entity's history, for a teleport that the rest of the frame
 // should not blend through. Safe to call on an entity without history. A snap
-// outranks a carried relocation, whichever was asked for first.
+// outranks a carried relocation, whichever was asked for first. On the
+// simulation authority it advances the RelocationSerial once per capture and
+// records no relocation (docs/gameplay/relocation.md, "RelocationSerial").
 void RequestTransformHistorySnap(World& world, EntityId entity);
 
 // A relocation through a rigid `mapping` at `tickFraction` of the tick the next
@@ -98,3 +100,14 @@ void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::o
 // it has none of them. Read-only and valid at any point after the frame's ticks.
 [[nodiscard]] Transform3f PresentationPoseOf(const World& world, EntityId entity,
                                              double alpha);
+
+// The drawn pose and the RelocationSerial it is drawn after: that of the
+// entity deciding it, one behind while that entity is still drawn from before
+// its latest jump (docs/core-systems-map.md, "Pose discontinuities").
+struct PresentationSample
+{
+    Transform3f Pose;
+    std::uint32_t Serial = 0;
+};
+
+[[nodiscard]] PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha);

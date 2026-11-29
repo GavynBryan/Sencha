@@ -3,7 +3,13 @@
 #include <app/Game.h>
 #include <app/GameModule.h>
 #include <app/RuntimeContent.h>
+#include <assets/data/DataAssetLease.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <authored/VerbBindingCompiler.h>
+#include <authored/VerbDispatcher.h>
+#include <authored/WorldVocabulary.h>
+#include <core/json/JsonParser.h>
+#include <particles/ParticleEffect.h>
 #include <assets/texture/TextureCache.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <graphics/vulkan/GraphicsServices.h>
@@ -323,6 +329,57 @@ struct DebugLineFigureSystem
     bool Drawn = false;
 };
 
+// One particle effect spawned through vfx.emit, the way content does, once it
+// is resident: the particle goldens' figure. The effect must be still (no
+// speed, spin or changing curves) so the capture does not depend on timing.
+// Owned by the game, so the lease is let go before the asset stack is.
+struct ParticleFigure
+{
+    std::string Path;
+    std::optional<DataAssetLease<ParticleEffect>> Effect;
+    bool Emitted = false;
+};
+
+struct ParticleFigureSystem
+{
+    ParticleFigureSystem(Engine& engine, ParticleFigure& figure)
+        : EnginePtr(&engine)
+        , Figure(figure)
+    {
+    }
+
+    void FrameUpdate(FrameUpdateContext& ctx)
+    {
+        if (Figure.Path.empty() || Figure.Emitted)
+            return;
+        if (!Figure.Effect.has_value())
+            Figure.Effect.emplace(Figure.Path, kParticleEffectType);
+        RuntimeContent& content = EnginePtr->Content();
+        VerbDispatcher* verbs = EnginePtr->TryVerbs();
+        if (Figure.Effect->Get(content.Assets().Assets, content.Assets().DataAssets) == nullptr || verbs == nullptr)
+            return;
+
+        VerbBindingDesc desc;
+        desc.Key = "render_host.particles";
+        desc.KeyId = MakeVerbBindingKey(desc.Key);
+        desc.VerbName = "vfx.emit";
+        desc.Arguments.push_back(
+            { .Key = "effect", .Source = VerbArgumentSource::DataAsset, .Literal = {}, .Text = Figure.Path });
+        desc.Arguments.push_back(
+            { .Key = "point", .Source = VerbArgumentSource::Literal, .Literal = *JsonParse("[-0.5, 2.4, 5]"), .Text = {} });
+        desc.Arguments.push_back(
+            { .Key = "seed", .Source = VerbArgumentSource::Literal, .Literal = JsonValue(11.0), .Text = {} });
+        CompiledVerbBinding binding;
+        std::vector<std::string> errors;
+        Figure.Emitted = true;
+        if (CompileVerbBinding(desc, MakeVerbBindingEnvironment(ctx.Entities), binding, errors))
+            (void)verbs->Invoke(binding, {});
+    }
+
+    Engine* EnginePtr;
+    ParticleFigure& Figure;
+};
+
 class RenderHostGame final : public Game
 {
 public:
@@ -438,6 +495,21 @@ public:
         });
 
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.particles",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "A particle effect emitted once in front of the camera once it is resident "
+                    "(\"asset://effects/golden_particles.sdata\"). Empty emits none.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) {
+                Particles.Path = std::get<std::string>(ctx.NewValue);
+            },
+        });
+
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.ui.picture",
             .Owner = "render_host",
             .Type = CVarType::String,
@@ -478,6 +550,7 @@ public:
         ctx.Schedule.Register<UiHostSystem>(GetEngine(), UiPackagePath, Picture);
         ctx.Schedule.Register<DebugLineFigureSystem>(DebugLineFigure);
         ctx.Schedule.Register<OutlineFigureSystem>(OutlineFigure);
+        ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles);
     }
 
     void OnShutdown(GameShutdownContext&) override
@@ -485,6 +558,7 @@ public:
         if (Picture.Image != kInvalidUiHostImage)
             GetEngine().Graphics().MainRenderer.GetUiTextures().WithdrawHostImage(Picture.Image);
         Picture.Texture.Reset();
+        Particles.Effect.reset();
         World& world = GetEngine().World().Entities();
         world.GetResource<ActiveCameraService>().SetActive(EntityId{});
         if (Camera.IsValid() && world.IsAlive(Camera))
@@ -502,6 +576,7 @@ private:
     double PostBloom = 0.0;
     PostEffectId DisplaceEffect;
     std::string UiPackagePath;
+    ParticleFigure Particles;
     HostPicture Picture;
 };
 

@@ -1,5 +1,8 @@
 #include <render/PresentationSettings.h>
 
+#include <math/Angle.h>
+
+#include <cmath>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -32,12 +35,24 @@ DataSchema MakeSchema()
         Amount("spread", "Spread", "Spacing of the blur's taps; past 1, thin lines show gaps."),
     };
 
+    DataFieldSchema wind = Optional(MakeDataField(DataFieldKind::Record, "wind", "Wind",
+                                                  "The air particles drift in; only how they look."));
+    DataFieldSchema heading = Optional(MakeDataField(DataFieldKind::Float, "heading", "Heading",
+                                                     "Degrees it blows toward: 0 is +Z, 90 is +X."));
+    heading.Numeric.Minimum = 0.0;
+    heading.Numeric.Maximum = 360.0;
+    heading.Numeric.Step = 5.0;
+    wind.Children = {
+        Amount("speed", "Speed", "Metres a second; particles feel it as their emitter's wind setting says."),
+        std::move(heading),
+    };
+
     DataSchema schema;
     schema.TypeName = std::string(kPresentationSettingsType);
     schema.DisplayName = "Presentation settings";
     schema.Description = "How every view of the game looks, unless a world, graph or scene says otherwise.";
     schema.Root = MakeDataField(DataFieldKind::Record, {}, "Presentation settings");
-    schema.Root.Children = { std::move(bloom) };
+    schema.Root.Children = { std::move(bloom), std::move(wind) };
     return schema;
 }
 
@@ -93,6 +108,11 @@ bool ReadPresentationSettingsLayer(const JsonValue& value, PresentationSettingsL
         ReadFloat(*bloom, "intensity", out.Bloom.Intensity);
         ReadFloat(*bloom, "spread", out.Bloom.Spread);
     }
+    if (const JsonValue* wind = value.Find("wind"))
+    {
+        ReadFloat(*wind, "speed", out.Wind.Speed);
+        ReadFloat(*wind, "heading", out.Wind.Heading);
+    }
     return true;
 }
 
@@ -109,6 +129,13 @@ JsonValue WritePresentationSettingsLayer(const PresentationSettingsLayer& layer)
         WriteFloat(bloom, "spread", layer.Bloom.Spread);
         root.emplace_back("bloom", JsonValue(std::move(bloom)));
     }
+    if (layer.Wind != WindSettingsLayer{})
+    {
+        JsonValue::Object wind;
+        WriteFloat(wind, "speed", layer.Wind.Speed);
+        WriteFloat(wind, "heading", layer.Wind.Heading);
+        root.emplace_back("wind", JsonValue(std::move(wind)));
+    }
     return JsonValue(std::move(root));
 }
 
@@ -118,6 +145,14 @@ void ApplyPresentationSettingsLayer(PresentationSettings& settings, const Presen
     Inherit(settings.Bloom.Threshold, layer.Bloom.Threshold);
     Inherit(settings.Bloom.Intensity, layer.Bloom.Intensity);
     Inherit(settings.Bloom.Spread, layer.Bloom.Spread);
+    Inherit(settings.Wind.Speed, layer.Wind.Speed);
+    Inherit(settings.Wind.Heading, layer.Wind.Heading);
+}
+
+Vec3d WindVelocity(const WindSettings& wind)
+{
+    const float heading = ToRadians(wind.Heading);
+    return Vec3d(std::sin(heading), 0.0f, std::cos(heading)) * wind.Speed;
 }
 
 PresentationSettingsLayer AsPresentationLayer(const PresentationSettings& settings)
@@ -127,6 +162,7 @@ PresentationSettingsLayer AsPresentationLayer(const PresentationSettings& settin
                     .Threshold = settings.Bloom.Threshold,
                     .Intensity = settings.Bloom.Intensity,
                     .Spread = settings.Bloom.Spread };
+    layer.Wind = { .Speed = settings.Wind.Speed, .Heading = settings.Wind.Heading };
     return layer;
 }
 

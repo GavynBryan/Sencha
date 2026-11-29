@@ -82,6 +82,45 @@ struct RenderStats
     std::uint32_t UiTextureUploads = 0;
     std::uint64_t UiTextureUploadBytes = 0;
 
+    // Particles. The first group is the runtime's (docs/particles/runtime.md):
+    // what lives and what the last update spawned, retired and refused. Refused
+    // is overload -- the pool, the effect limit or the request limit full.
+    std::uint32_t ParticlesLive = 0;
+    std::uint32_t ParticleCapacity = 0;
+    std::uint64_t ParticleMemoryBytes = 0;
+    std::uint32_t ParticleEffectsActive = 0;
+    std::uint32_t ParticleEmittersActive = 0;
+    std::uint32_t ParticlesSpawned = 0;
+    std::uint32_t ParticlesExpired = 0;
+    std::uint32_t ParticlesRefused = 0;
+    std::uint32_t ParticleEffectsRefused = 0;
+    // Cosmetic collision: rays cast, particles that needed a ray past the budget
+    // (an intended refusal; DestroyedOutOfRays of them disappeared), contacts,
+    // and contact effects requested and refused.
+    std::uint32_t ParticleRaysCast = 0;
+    std::uint32_t ParticleRaysRefused = 0;
+    std::uint32_t ParticlesDestroyedOutOfRays = 0;
+    std::uint32_t ParticleCollisions = 0;
+    std::uint32_t ParticleContactEffects = 0;
+    std::uint32_t ParticleContactEffectsRefused = 0;
+    // Level of detail: anchored effects not stepped because nothing they hold
+    // or could spawn was in view, and those emitting their far rate.
+    std::uint32_t ParticleEffectsPaused = 0;
+    std::uint32_t ParticleEffectsFar = 0;
+    // What the frame drew of them. Culled emitters were wholly off screen;
+    // Visible is after culling; Visible minus Drawn is what the instance budget
+    // and the scratch grant dropped.
+    std::uint32_t ParticleEmittersCulled = 0;
+    std::uint32_t ParticlesVisible = 0;
+    std::uint32_t ParticlesDrawn = 0;
+    std::uint32_t ParticleDrawCalls = 0;
+    std::uint64_t ParticleUploadBytes = 0;
+    // The same for mesh particles, which have their own budget and stream.
+    std::uint32_t ParticleMeshesVisible = 0;
+    std::uint32_t ParticleMeshesDrawn = 0;
+    std::uint32_t ParticleMeshDrawCalls = 0;
+    std::uint64_t ParticleMeshUploadBytes = 0;
+
     // Baked lighting residency: probe volumes holding GPU 3D textures.
     // Zone streaming drives this up and down; a stale nonzero count after
     // an unload is a leak.

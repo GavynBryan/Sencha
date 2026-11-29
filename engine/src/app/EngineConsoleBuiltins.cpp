@@ -146,6 +146,15 @@ namespace EngineConsoleBuiltins
                              0.0);
         registerRenderDouble("render.shadow.min_invalidated_views_per_frame", 1.0,
                              "Views reserved per frame for invalidated cached shadows.", 0.0);
+        registerRenderDouble("render.particles.max_instances", static_cast<double>(kDefaultParticleInstanceBudget),
+                             "Particles drawn per frame at most. Past it the farthest emitters' particles are "
+                             "dropped and counted; 32 bytes each come from the frame scratch's shared space.",
+                             0.0, 1048576.0);
+        registerRenderDouble("render.particles.max_mesh_instances",
+                             static_cast<double>(kDefaultParticleMeshInstanceBudget),
+                             "Mesh particles drawn per frame at most. Past it the farthest emitters' meshes are "
+                             "dropped and counted; 32 bytes each come from the frame scratch's shared space.",
+                             0.0, 1048576.0);
 
         registry.RegisterCVar({
             .Name = "render.tonemap",

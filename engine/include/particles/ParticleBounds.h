@@ -1,0 +1,21 @@
+#pragma once
+
+#include <math/Vec.h>
+#include <math/geometry/3d/Aabb3d.h>
+
+struct ParticleEmitterDefinition;
+struct ParticleEmitterFrame;
+struct ParticleEmitterState;
+struct ParticleEmitterView;
+
+// What an emitter draws covers in world space: its particles' box grown by its
+// MaxReach, carried through `local`'s frame for local space; a view's adds a
+// ribbon's head.
+[[nodiscard]] Aabb3d ParticleDrawnBounds(const ParticleEmitterDefinition& definition, const ParticleEmitterState& state,
+                                         const ParticleEmitterFrame* local);
+[[nodiscard]] Aabb3d ParticleDrawnBounds(const ParticleEmitterView& view);
+
+// The farthest, in metres, a particle can get from where it spawns over its life
+// under `wind` (m/s), velocity inherited from its emitter aside
+// (docs/particles/runtime.md, "Level of detail").
+[[nodiscard]] float ParticleTravelBound(const ParticleEmitterDefinition& definition, const Vec3d& wind);

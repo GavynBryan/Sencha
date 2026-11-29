@@ -13,6 +13,7 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
+#include <math/HalfFloat.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/BinaryReader.h>
 #include <render/IrradianceVolumeComponent.h>

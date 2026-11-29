@@ -95,7 +95,8 @@ TEST(TransparentOrder, DrawsTheFarthestItemFirst)
     };
 
     std::vector<uint32_t> order;
-    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 0.0f), order);
+    std::vector<uint64_t> keys;
+    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 0.0f), order, keys);
 
     EXPECT_EQ(order, (std::vector<uint32_t>{ 1, 2, 0 }));
 }
@@ -111,10 +112,11 @@ TEST(TransparentOrder, TheOrderBelongsToTheViewNotTheQueue)
         ItemAt(0.0f, 0.0f, 10.0f),
     };
 
+    std::vector<uint64_t> keys;
     std::vector<uint32_t> fromBelow;
-    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, -5.0f), fromBelow);
+    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, -5.0f), fromBelow, keys);
     std::vector<uint32_t> fromAbove;
-    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 15.0f), fromAbove);
+    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 15.0f), fromAbove, keys);
 
     EXPECT_EQ(fromBelow, (std::vector<uint32_t>{ 1, 0 }));
     EXPECT_EQ(fromAbove, (std::vector<uint32_t>{ 0, 1 }));
@@ -131,7 +133,8 @@ TEST(TransparentOrder, EquidistantItemsKeepTheirQueueOrder)
     };
 
     std::vector<uint32_t> order;
-    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 0.0f), order);
+    std::vector<uint64_t> keys;
+    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 0.0f), order, keys);
 
     EXPECT_EQ(order, (std::vector<uint32_t>{ 0, 1, 2 }));
 }
@@ -143,7 +146,8 @@ TEST(TransparentOrder, ReusesTheCallersScratchWithoutGrowingIt)
     // A previous, larger frame left capacity behind; this frame must clear the
     // stale entries and reuse the storage.
     std::vector<uint32_t> order{ 7, 8, 9 };
-    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 0.0f), order);
+    std::vector<uint64_t> keys;
+    BuildTransparentOrder(items, Vec3d(0.0f, 0.0f, 0.0f), order, keys);
 
     EXPECT_EQ(order, (std::vector<uint32_t>{ 0 }));
 }

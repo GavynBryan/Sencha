@@ -163,6 +163,9 @@ other machine moves one or applies anything.
   the two, so it is not seen waiting at its muzzle before it was launched, nor
   resting at the wall after it struck. Without a clock estimate it is drawn while
   it has not ended.
+  The same rule sets `active` on every particle emitter in the prefab group, so
+  a trail placed on the prefab follows only a projectile that is drawn
+  (`docs/gameplay/particles.md`, "Placing an effect").
 - **The end.** An ended projectile is kept, hidden and inert, for
   `projectile.linger_ticks` before it goes, so that its end reaches every peer
   even when it lived for less than a snapshot interval.

@@ -25,6 +25,9 @@ public:
 
     void FrameUpdate(FrameUpdateContext& ctx);
 
+    // What every view presents with this frame; the defaults before the first update.
+    [[nodiscard]] const PresentationSettings& Current() const { return InForce; }
+
 private:
     struct Inputs
     {
@@ -41,4 +44,5 @@ private:
     GamePresentationLayer Game;
     PresentationSettingsPublisher Publisher;
     std::optional<Inputs> Resolved;
+    PresentationSettings InForce;
 };

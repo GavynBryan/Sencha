@@ -24,13 +24,42 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | View UBO size | 5712 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 80 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
+| Particle instance record | 32 bytes | `sizeof(ParticleRenderInstance)`, asserted | `particle_billboard.vert.glsl` inputs |
+| Particle push constants | 112 bytes | `sizeof(ParticlePushConstants)`, asserted | `particle_billboard.vert.glsl` |
+| Particle texture index | 12 bits (`0xFFF` none) | `kParticleNoTexture`, asserted above the bindless capacity (1024) | `kNoTexture` |
+| Particle emissive | half float | `ParticleRenderInstance::EmissiveShape`, the compiler's bound 1000 | `unpackHalf2x16` |
+| Particle quad axis | two 16-bit octahedral coordinates | `PackOctahedral` | `OctahedralUnit` |
+| Particle stretch | half float metres, at most half of 100 m | `max_stretch`, compiler | `unpackHalf2x16` |
+| Ribbon joint life (texture v) | 16-bit unorm | `ParticleRenderInstance::EmissiveShape` high half | `particle_billboard.vert.glsl` |
+| Ribbon upload | the stream plus one zeroed record | `ParticlePass::Draw` | binding 1 reads one record on |
+| Mesh particle record | 32 bytes | `sizeof(ParticleMeshInstance)`, asserted | `particle_mesh.vert.glsl` inputs |
+| Mesh particle turn | four 16-bit normalized quaternion components | `ParticleMeshInstance::Rotation` | `unpackSnorm2x16`, normalized |
+| Mesh particle push constants | 96 bytes | `sizeof(ParticleMeshPushConstants)`, asserted | `particle_mesh.*.glsl` |
+| Emitters per effect, bursts, curve keys | 8, 16, 16 | `kMaxParticleEmitters`, `kMaxParticleBursts`, `kMaxParticleCurveKeys` | compiler |
+| Particles per emitter | 16384 | `kMaxParticlesPerEmitter` | compiler |
+| Flipbook grid | 16 x 16 | `kMaxParticleFlipbookCells` | packed in 4 bits a side (less one), the frame in 8 |
 
 Runtime budgets, all cvars: `render.shadow.max_spot` (8),
 `render.shadow.max_point` (4), `render.shadow.max_views_per_frame` (12),
 `render.shadow.min_invalidated_views_per_frame` (1),
 `EngineGraphicsConfig::FrameScratchBytesPerFrame` (3 MiB per slice),
 `EngineGraphicsConfig::SkinnedPoseDispatchesPerFrame` (128),
-`EngineGraphicsConfig::FramesInFlight` (2).
+`EngineGraphicsConfig::FramesInFlight` (2), `render.particles.max_instances`
+(65536 particles drawn per frame, quads and ribbon joints) and
+`render.particles.max_mesh_instances` (16384 mesh particles drawn per frame).
+
+Particle runtime limits, all cvars, the first four fixed at startup:
+`particles.capacity` (65536 living particles, 41 bytes each, rounded up to
+whole blocks), `particles.block_size` (32), `particles.max_effects` (1024),
+`particles.max_spawn_requests` (256), `particles.max_step` (0.1 s, live),
+`particles.max_collision_rays` (1024 cosmetic collision rays per frame, about 0.7 ms on the benchmark machine, live,
+shared fairly) and `particles.max_contact_effects` (32 per frame, live). The
+level of detail's `particles.pause_unseen` (on) and
+`particles.far_distance_scale` (1) are live settings, not limits: they skip
+steps and thin emission and refuse nothing. Each
+refuses and counts past itself; see
+[particles/runtime.md](../particles/runtime.md#limits) and
+[particles.md](particles.md#budget-and-scratch).
 
 ## Device floor
 
@@ -263,3 +292,5 @@ Do not build these ahead of the metric.
 | Caster-diff cost on caster-heavy frames | bounded by the on-change gate; escalations are a `Changed<>` prefilter, then a static/dynamic caster split |
 | Probe dilation leaking at thin interior walls | cell-size guidance, volume splitting, and the dilated-probe overlay. Occlusion-aware interpolation is the recorded escalation, with its cost written down |
 | Scratch overflow on worst-case invalidation frames | sized by config, measured by a high-water counter, degraded by skipping views (which re-queue), never by corruption |
+| Particle stream larger than the scratch can carry | an instance budget below the default slice, then a partial grant that drops the farthest particles first; counted in `RenderFrameHealth::ParticlesDropped` |
+| Mesh particle stream larger than its budget or the scratch | its own budget (16384), then a partial grant dropping the farthest first; a mesh not resident draws nothing; all counted in `RenderFrameHealth::ParticlesDropped` |

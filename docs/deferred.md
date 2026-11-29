@@ -2040,26 +2040,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a plan that needs "this authored entity is gone" in the same
   patch document as component edits.
 
-## Discontinuous moves without a mapping
-
-- **What:** `RelocationSerial` advances only through `RelocateEntity`. A move
-  that places an entity somewhere rather than carrying it through a rigid
-  mapping snaps its transform history and leaves the serial alone: a level
-  change placing a kept body at its arrival landmark (`LevelChange::MoveBody`),
-  the dock clamp holding a pawn at a zone that is not ready
-  (`templates/fps/src/PawnStreaming.cpp`), and `PlaceSpawnedRoot`. A consumer
-  comparing serials sees continuous motion across them.
-- **Where:** `engine/src/app/LevelChange.cpp`, `templates/fps/src/PawnStreaming.cpp`,
-  `engine/src/world/transform/TransformHistory.cpp`; the serial in
-  `engine/include/world/relocation/RelocationSerial.h`.
-- **Consumer:** remote interpolation that holds across a serial change, which
-  the spatial portal suite's replicated traversal stage adds.
-- **Trigger:** the first serial consumer that also sees one of these moves: a
-  networked level change (see "Changing level inside a network session"), or a
-  replicated pawn the dock clamp corrects. Give a placement the serial without
-  a mapping (advance it and record no mapping in `FrameRelocations`), rather
-  than a second counter.
-
 ## A contact line drawing home across a relocation
 
 - **What:** a relocation starts the retract of every contact line out from a
@@ -2116,3 +2096,273 @@ described in `docs/navigation/runtime.md`, "Agents".
   which needs the same crossing math beside dock focus and brings the
   hysteresis tolerances to the kernel. Fold dock focus onto those primitives
   there, with its focus tests as the guard.
+
+## A teleport drawn on the machines that mirror it
+
+- **What:** a teleport reaches every mirror through the replicated
+  `RelocationSerial` (`docs/core-systems-map.md`, "Pose discontinuities"), but
+  the serial is applied when its snapshot arrives while the pose is held and
+  blended by `ReplicationInterpolation`, which does not look at it. A mirrored
+  entity the authority teleported is still drawn sweeping through the space
+  between, after its serial has changed, so an anchored particle trail on it
+  breaks early and then draws a line across the sweep. A client's own snaps
+  (a prediction replay's correction) do not advance the authority's serial, so
+  one taken within a tick is no jump to a trail on the predicted pawn.
+- **Where:** `engine/src/net/ReplicationInterpolation.cpp`; the snapshot apply
+  in `engine/src/net/ReplicationSnapshot.cpp`.
+- **Consumer:** a networked game teleporting a player, an enemy or a projectile
+  other players watch, and the trails and meshes drawn on it; the spatial portal
+  suite's replicated traversal stage
+  (`docs/plans/spatial-portals/06-replication-and-presentation.md`).
+- **Trigger:** that stage, or the first networked teleport another player sees.
+  Hold the serial with the pose it arrived with, make interpolation hold rather
+  than blend across a change of it, and snap the mirror's history at the sample
+  that changes it, so the mirror's drawn pose and serial change together.
+
+## Cosmetic events originated on the authority reaching other machines
+
+- **What:** a cosmetic operation run by an authority-only system runs on the
+  authority alone. Responses run only on the simulation authority
+  (`ResponsesSystem`, `docs/gameplay/responses.md`, "Authority and the
+  network") and `EffectReactionSystem` runs there too, so a sound, a camera
+  shake or a particle effect they start is presented only by the authority's
+  own views. Ability cues reach every machine through `AbilityCueLog`; these do
+  not. "Effect reactions on a remote client" above is one instance.
+- **Where:** `engine/src/logic/ResponsesSystem.cpp`,
+  `engine/src/logic/EffectReactionSystem.cpp`; the cosmetic verbs in
+  `audio/AudioVerbs.h`, `camera/CameraShakeVerbs.h`, `particles/ParticleVerbs.h`.
+- **Consumer:** audio, camera shake and particles answering a response or an
+  effect landing, in a networked session.
+- **Trigger:** the first networked session where a response's or reaction's
+  sound, shake or effect must be seen or heard by a remote player. It needs a
+  replicated record of the cosmetic occurrence (a cue-like log on the source
+  entity or a per-tick broadcast), presented once per machine under the same
+  first-sight rule as ability cues.
+
+## Surface identity on physics query hits
+
+- **What:** `RaycastHit` and `ShapeSweepHit` (`physics/PhysicsQueries.h`) carry
+  the entity, point, normal and distance, and nothing about what was struck. A
+  consumer that should answer differently on metal, wood or water has no
+  surface to key on.
+- **Where:** `engine/include/physics/PhysicsQueries.h`, the Jolt query path
+  behind `PhysicsWorld`, and the collider and material data a surface would be
+  authored on.
+- **Consumer:** footstep audio and surface-dependent impact effects (a
+  projectile's impact cue choosing its particles).
+- **Trigger:** the first content that must choose a sound or effect by surface.
+  Add an authored surface tag on the collider (or per brush material), carried
+  through the backend's sub-shape lookup onto the hit, and through cue ports to
+  presentation.
+
+## Particles behind blended meshes
+
+- **What:** quads and ribbons draw after every blended mesh surface, because
+  `MeshForwardPass` sorts and draws its blended items privately and the
+  particle feature draws after it. A particle behind glass draws over the glass.
+  Mesh particles do not: they are opaque and drawn before the meshes.
+- **Where:** `MeshForwardPass::Draw` (`BuildTransparentOrder`),
+  `ParticleRenderFeature`; `docs/renderer/particles.md`, "Ordering".
+- **Consumer:** content placing effects behind glass, water or other blended
+  surfaces.
+- **Trigger:** the first scene where that is seen. Merge the two blended
+  streams into one ordered list both features record from (they already share
+  `BuildBackToFrontOrder`), which is a forward-pass change rather than a
+  particle one.
+
+## The tick a particle spawn request was made on
+
+- **What:** a `vfx.emit` or `vfx.attach` request carries no tick, so every
+  request made during one frame's ticks starts at that frame's presentation
+  update with age zero. At a low frame rate, impacts from several ticks start
+  together. Anchored effects do not need it: they are placed at the presented
+  pose each frame, which already lags their ticks by the interpolation alpha.
+- **Where:** `ParticleSpawnRequest` (`particles/ParticleRuntime.h`),
+  `ParticleOperations::Emit`.
+- **Consumer:** rapid-fire weapons whose impact effects should stagger at the
+  tick rate.
+- **Trigger:** a visible bunching of transient effects started in one
+  multi-tick frame. Carry the invocation's tick and start the instance aged by
+  the presentation time since it (`PresentationTime::SimulationSeconds` minus
+  the tick's time), clamped to the step.
+
+## Prewarming a placed emitter
+
+- **What:** a placed emitter starts from time zero whenever its zone becomes
+  visible again, so a steady vent or a waterfall builds up over its particles'
+  lifetime in front of the player instead of being there already. An effect
+  whose `far_rate` is 0 builds up the same way when the player comes back
+  inside its `far_distance`. Pausing an emitter off screen does not: it keeps
+  its population (`docs/particles/runtime.md`, "Level of detail").
+- **Where:** `ParticleAnchoring::SweepPlaced`, `ParticleRuntime::Start`, and for
+  far emission `ParticleRuntime::Attend`.
+- **Consumer:** ambient effects in rooms the player walks back into, and far
+  ambient effects the player approaches.
+- **Trigger:** a placed effect seen building up as its room streams in, or as
+  the player closes on it. Advance a newly started (or newly near) placed
+  instance by an authored prewarm time, in steps of `particles.max_step`, before
+  its first draw, within a per-frame prewarm budget.
+
+## Particle quads locked to an axis other than world up
+
+- **What:** `upright` and `flat` facing lock to world up, so a splash ring cannot
+  lie on a wall or a ceiling, and a contact effect played facing a surface's
+  normal still lies flat on the ground.
+- **Where:** `QuadOf` in `engine/src/render/extract/ParticleExtraction.cpp`.
+  The instance record already carries each quad's axis and the shader already
+  builds axial and across quads about any axis, so only the choice of axis is
+  missing.
+- **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
+  facing away from the surface), impacts against slopes.
+- **Trigger:** the first such effect authored. Add an authored axis choice (world
+  up, or the instance's normal, `ParticleEmitterFrame::Axis`, taken when the
+  particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
+  turn in the high half of `EmissiveShape`, so the record does not grow.
+
+## Particles seen from more than one view
+
+- **What:** particle culling and the level of detail each see from the one
+  presented camera. A second view of the world would cull by the first camera's
+  frustum and see an instance paused for it frozen.
+- **Where:** `DefaultRenderPipeline::ExtractParticles` (one `ParticleExtractor`
+  per frame), `ParticleSystem::PresentationUpdate` (one `ParticleViewer`).
+- **Consumer:** split screen, a second scene view, a mirror or a scene capture.
+- **Trigger:** the engine presenting a second view of the world. Extract once
+  per view, and let the level of detail treat an instance as seen when any
+  view may see it (`ParticleEnvironment` carrying the views).
+
+## Colliding particles across workers
+
+- **What:** wandering particles move across `JobSystem` workers and records are
+  written across them (`docs/particles/runtime.md`, "Workers"), but a colliding
+  emitter's step, its rays included, and every emitter's expiry and emission
+  stay on the frame thread.
+- **Where:** `ParticleRuntime::MoveAhead` and `Step`
+  (`engine/src/particles/ParticleRuntime.cpp`).
+- **Why not now:** the ray budget's fair shares hand rays an emitter leaves to
+  the emitters stepped after it, an order a fan-out would have to plan first by
+  giving each emitter exactly its share, which changes what a heavy frame looks
+  like; and `PhysicsQueries` is not established as safe to call from workers. The
+  default budget holds collision to about 0.7 ms, under the 1 ms gate.
+- **Trigger:** a game raising `particles.max_collision_rays` until
+  `CpuScope::ParticleCollide` passes 1 ms in a real scene. That needs the shares
+  fixed before the fan-out, contact-effect requests merged in emitter order, and
+  concurrent narrow-phase queries proven safe against a stepped-out physics world.
+
+## Timing a burst by dragging it on the deck
+
+- **What:** the particle workspace marks each burst on the deck at its time
+  (delay plus the burst's time), but the marks are not movable: a burst's time is
+  typed on the card.
+- **Where:** `ParticleWorkspace::Facet` (marks made with `Movable` false) and
+  `ParticleWorkspace::MoveMark`, which would preview the burst's `time` through
+  `ParticleEffectWorkbench::PreviewEdit` and commit on `TimelineDrag::End`, as
+  `ParticleLifeCurves` does for a key.
+- **Trigger:** the owner's walkthrough of Hoshi, or a designer timing several
+  bursts against each other, which typing makes slow.
+
+## Pointing the particle preview's emitter
+
+- **What:** the preview's emitter starts at the origin facing up, so a cone
+  always opens upward and an impact cannot be previewed against a wall or a
+  slope's normal. The ground is a physics slab colliding particles strike, and
+  there is nothing else to strike.
+- **Where:** `ParticlePreviewSession::FrameAt` (the frame's `Axis` and
+  `Rotation`) and `ParticlePreviewControls`.
+- **Trigger:** an effect authored for a surface normal other than up (a wall
+  impact, a ceiling drip) that a designer needs to see as it will play.
+
+## Decals left by particle contacts
+
+- **What:** a particle contact leaves no mark. Sencha has no decal renderer
+  (`docs/renderer/texture-projection.md`; the `DecalRenderFeature` in
+  `docs/renderer/extending.md` is an illustration), and particles must not grow
+  one of their own. No contact record is kept for a future consumer either:
+  nothing would read it.
+- **Where:** the contact is known in `EmitterStep::Sweep`
+  (`engine/src/particles/ParticleRuntime.cpp`), beside the contact effect
+  request, with its point, normal and the particle's seed.
+- **Consumer:** a blood, scorch or wet mark where a spray lands, once a decal
+  system exists.
+- **Trigger:** the engine's first decal consumer and its renderer landing. The
+  particle side is then an authored `contact_decal` per emitter (as
+  `contact_effect` is), turned into a bounded per-frame request on whatever queue
+  that decal system reads, with the same per-update limit and refusal counting
+  as contact effects.
+
+## Contact effects in Hoshi's preview
+
+- **What:** the preview plays the effect it shows but not its contact effects:
+  its runtime resolves them in its own cache, which holds only the shown effect,
+  so each contact counts unresolved and the readout says contact effects are not
+  played there. The game plays them.
+- **Where:** `ParticlePreviewSession` (`Stage`, its `DataAssetCache`), and
+  `ParticleRuntime::ResolveContactEffects`.
+- **Trigger:** a designer tuning a contact effect against its parent, such as a
+  spray's splash. Stage the contact effects named by the working document into
+  the preview's cache beside it, following edits to them as the shown effect's
+  reload does.
+
+## Particles with a size when they collide: grazing contacts, edges and size changes
+
+- **What:** a colliding particle's surface meets a surface: its ray reaches its
+  half size past its centre, and it stops or rests half its size off the struck
+  surface's plane, where its surface touched it (`docs/particles/runtime.md`,
+  "Collision"). That is exact against a plane met along the ray. It is not a
+  sphere sweep: a particle passing an edge or a corner within its half size of
+  it, or grazing a surface whose plane its centre's ray does not meet, still
+  overlaps it; a curved surface is met as its tangent plane at the ray's hit;
+  and a resting particle keeps the height its size gave it when it settled, so
+  one that shrinks afterwards (`settling_debris` shrinks over its last 15 % of
+  life) shrinks toward that point above the floor.
+- **Where:** `EmitterStep::Sweep` and `ContactRadius` in
+  `engine/src/particles/ParticleRuntime.cpp`. A sphere sweep needs
+  `PhysicsQueries::SweepShape`, which builds a backend shape on every call (the
+  blocker recorded under "Spatial queries", "Clearance measure").
+- **Consumer:** large debris drawn as meshes skimming walls and ledges.
+- **Trigger:** content whose sized particles are seen cutting through edges or
+  corners, or `PhysicsQueries` accepting cached shapes for the clearance measure.
+  Then a sphere sweep per emitter radius (half its largest size), cached once per
+  emitter definition, measured against the ray cost (about 0.7 µs) first.
+
+## A particle effect when a particle dies
+
+- **What:** a contact can play an effect (`contact_effect`); a particle's death
+  cannot, so a spark cannot leave a puff of smoke where it burns out.
+- **Where:** `EmitterStep::Expire` (`engine/src/particles/ParticleRuntime.cpp`),
+  beside the contact effect request it would share, with the same per-update
+  limit, depth and queue.
+- **Trigger:** the first effect authored to answer a particle's death, such as
+  fireworks or burning embers.
+
+## Soft particles
+
+- **What:** a quad or ribbon fading where it meets the scene's surfaces, by
+  comparing its depth with the scene's. Not built: particles draw with a hard
+  edge where they cross geometry.
+- **Where:** `ParticlePass` and `particle_billboard.frag.glsl`; the scene depth is
+  `VulkanDepthTarget`.
+- **Missing prerequisite:** a scene depth the main colour phase can sample. The
+  depth target is created with attachment usage only, and `MainColor` is one
+  scope in which the forward pass writes depth and the particle feature then
+  tests against it; sampling it there means a copy of the depth after the opaque
+  surfaces, or ending the scope, moving the depth to a read-only layout and
+  reopening it, which is a change to the forward renderer's pass structure. It
+  shares the first step with "Scene depth in post effects" above.
+- **Trigger:** that entry landing (the presentation's depth gaining sampled usage
+  and a read layout), or the forward renderer splitting its opaque and blended
+  halves. Then a per-emitter `soft` distance, read in the fragment shader against
+  the sampled depth.
+
+## Mesh particles lit by the scene's lights
+
+- **What:** a mesh particle is lit by the ambient hemisphere alone (sky above,
+  ground below, the ambient floor). Point and spot lights, shadows, probes and
+  baked light do not reach it, and it uses no material or normal map.
+- **Where:** `ParticleMeshPass` and `particle_mesh.frag.glsl`. The forward path's
+  lights are `MeshViewUniforms` and the lighting set, which `MeshForwardPass`
+  uploads and binds inside its own draw, after mesh particles have drawn.
+- **Trigger:** debris or other mesh particles visibly wrong under a level's
+  point lights (dark chunks in a lit room, chunks glowing in a dark one). Then
+  share the forward path's view uniforms and lighting set with the mesh particle
+  pass rather than writing a second lit path: the lit shading is one mechanism.

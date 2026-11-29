@@ -1,7 +1,8 @@
 # Presentation settings
 
 How every view looks, authored as data in layers rather than written as a game's C++. Today
-that is bloom; the record (`render/PresentationSettings.h`) is where further authored looks join.
+that is bloom, and the wind particles drift in; the record (`render/PresentationSettings.h`) is
+where further authored looks join.
 
 ## Layers
 
@@ -26,7 +27,12 @@ the world cook warns when one sets any.
 ```
 
 A region dims the game's bloom by setting only `intensity` on its graph, and one scene turns it
-off with `"enabled": false`; neither repeats the other values. One schema,
+off with `"enabled": false`; neither repeats the other values.
+
+`wind` is the air particles move through: `speed` in metres a second and `heading` in degrees,
+0 blowing toward +Z and 90 toward +X, horizontal only. An emitter's own `wind` setting says how
+strongly it is carried (`docs/particles/runtime.md`, "Wind and turbulence"). It is cosmetic:
+nothing in the simulation reads it. One schema,
 `PresentationSettingsSchema()`, validates every layer, and Kyusu builds its rows from it: an
 inherited row shows the value in force and the layer that sets it, and emptying a row (or
 choosing Inherit) gives the field back to the layer below.
@@ -48,7 +54,8 @@ Scenes spawned at runtime, prefabs among them, carry no layer: they are not load
 `PresentationSettingsSystem` runs once a frame where a window presents. It resolves the layers
 at `LoadedLevel::PlayZone()` with `PresentationLayersAt` and `ResolvePresentationSettings`,
 but only when one of its inputs changed: the game's layer, the manifest, the play zone, or the
-zone's layer. `PresentationSettingsPublisher` holds the result as one `sencha.bloom`
+zone's layer. It keeps the resolved record (`PresentationSettingsSystem::Current`), which the
+particle system reads for the wind each frame. `PresentationSettingsPublisher` holds the result as one `sencha.bloom`
 [post-effect contribution](post-effects.md) for every view, with a `Session` lifetime at
 `kPresentationSettingsOrder`, below every order a game writes at. A game contribution at the
 default order therefore wins outright, and one at weight 0 turns the authored bloom off for

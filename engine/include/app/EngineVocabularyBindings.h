@@ -28,6 +28,7 @@ class InventoryOperations;
 class Logger;
 class MovementOperations;
 class NavigationOperations;
+class ParticleOperations;
 class PerceptionOperations;
 class PhysicsQueryOperations;
 class ClaimOperations;
@@ -47,7 +48,7 @@ class World;
 //
 // The engine's own operations bound into one World's dispatchers: animation
 // requests, effects, actor time, abilities, movement, navigation orders, triggers,
-// audio and camera effects, counters, inventory, equipment, the perception and navigation queries, and the physics queries once a physics world answers them. The runtime and an editor preview both run a World
+// audio, camera effects and particles, counters, inventory, equipment, the perception and navigation queries, and the physics queries once a physics world answers them. The runtime and an editor preview both run a World
 // this way, so both run the same behaviour behind the same names. The bindings
 // are released before the operations they call.
 //=============================================================================
@@ -106,6 +107,7 @@ private:
     std::unique_ptr<AttachedLightOperations> AttachedLights;
     std::unique_ptr<CameraFovScaleOperations> FovScale;
     std::unique_ptr<CameraShakeOperations> Shake;
+    std::unique_ptr<ParticleOperations> Particles;
     std::unique_ptr<ResponseOperations> Responses;
     std::unique_ptr<PerceptionOperations> Perception;
     std::unique_ptr<ClaimOperations> Claims;

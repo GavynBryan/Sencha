@@ -35,6 +35,7 @@
 #include <net/NetSpawnPrefab.h>
 #include <net/NetTickEstimator.h>
 #include <net/ReplicationInterpolation.h>
+#include <particles/ParticleEmitterComponent.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/CharacterMoverPool.h>
@@ -216,12 +217,14 @@ protected:
         projectile.HitKind = Charged;
         if (shape)
             shape(projectile);
-        Prefabs.Register(Prefab, [projectile](World& world, StoragePartitionId partition) {
+        Prefabs.Register(Prefab, [projectile, trailed = Trailed](World& world, StoragePartitionId partition) {
             const EntityId root = world.CreateEntity(partition);
             world.AddComponent<LocalTransform>(root, LocalTransform{});
             world.AddComponent<WorldTransform>(root, WorldTransform{});
             world.AddComponent<StaticMeshComponent>(root, StaticMeshComponent{});
             world.AddComponent<Projectile>(root, projectile);
+            if (trailed)
+                world.AddComponent<ParticleEmitterComponent>(root, ParticleEmitterComponent{});
             return std::vector<EntityId>{ root };
         });
     }
@@ -307,6 +310,7 @@ protected:
     const ProjectileFlight& Flight(EntityId entity) { return *WorldState.TryGet<ProjectileFlight>(entity); }
     bool Flying(EntityId entity) { return WorldState.HasComponent<ProjectileMotion>(entity); }
     bool Drawn(EntityId entity) { return WorldState.TryGet<StaticMeshComponent>(entity)->Visible; }
+    bool Emitting(EntityId entity) { return WorldState.TryGet<ParticleEmitterComponent>(entity)->Active; }
 
     std::size_t Cues(GameplayTagId cue)
     {
@@ -353,6 +357,8 @@ protected:
     AssetId Prefab;
     std::uint64_t Shapes = 0;
     std::uint64_t TickIndex = 0;
+    // Whether the next Bolt places a particle emitter on its root.
+    bool Trailed = false;
 };
 } // namespace
 
@@ -724,4 +730,39 @@ TEST_F(ProjectileFixture, AMirroredProjectileIsDrawnOnlyWhileThePresentedTickIsI
     }
     Tick();
     EXPECT_FALSE(Drawn(bolt)) << "and not after";
+}
+
+// The one fact that draws a projectile's meshes also drives the emitters its
+// prefab places, so a trail never follows a projectile no one can see.
+TEST_F(ProjectileFixture, AMirroredProjectilesEmittersEmitOnlyWhileItIsDrawn)
+{
+    Trailed = true;
+    Bolt();
+    const EntityId bolt = Launch();
+    WorldState.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    Clock.Observe(0, 0, 0, kDt);
+    WorldState.TryGet<ProjectileFlight>(bolt)->LaunchTick = 10;
+    WorldState.TryGet<ProjectileFlight>(bolt)->EndTick = 14;
+    const std::uint64_t lag = Interpolation.PresentationLagTicks();
+    bool shown = false;
+    while (TickIndex < 16 + lag)
+    {
+        Tick();
+        EXPECT_EQ(Emitting(bolt), Drawn(bolt)) << "at tick " << TickIndex;
+        shown = shown || Drawn(bolt);
+    }
+    EXPECT_TRUE(shown);
+    EXPECT_FALSE(Emitting(bolt)) << "hidden after its end, so its trail stops";
+}
+
+TEST_F(ProjectileFixture, AnEndedProjectileStopsItsEmittersOnTheAuthority)
+{
+    Trailed = true;
+    Bolt();
+    const EntityId bolt = Launch();
+    Tick();
+    EXPECT_TRUE(Emitting(bolt)) << "in flight";
+    System->Recall(bolt, TickIndex);
+    EXPECT_FALSE(Drawn(bolt));
+    EXPECT_FALSE(Emitting(bolt));
 }

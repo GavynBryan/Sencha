@@ -1,5 +1,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <world/SimulationAuthority.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
@@ -17,6 +19,7 @@ namespace
             Entities.RegisterComponent<LocalTransform>();
             Entities.RegisterComponent<WorldTransform>();
             Entities.RegisterComponent<WorldTransformHistory>();
+            Entities.RegisterComponent<RelocationSerial>();
             Partitions.Add(StoragePartitionId::Default());
         }
 
@@ -151,4 +154,100 @@ TEST(TransformHistory, SnapRequestOnEntityWithoutHistoryIsHarmless)
     RequestTransformHistorySnap(world.Entities, bare);
 
     EXPECT_FALSE(world.Entities.HasComponent<WorldTransformHistory>(bare));
+}
+
+// A presentation consumer keeps the serial of the pose it last drew; it moves
+// exactly when the drawn pose stops being continuous, whatever the ticks per frame.
+TEST(TransformHistory, ATeleportIsObservableAcrossAnyNumberOfTicksAndSkippedFrames)
+{
+    HistoryWorld world;
+    const EntityId entity = world.SpawnAt(0.0f);
+    world.Capture();
+    const auto drawn = [&] { return PresentationSampleOf(world.Entities, entity, 1.0).Serial; };
+    const std::uint32_t seen = drawn();
+
+    world.MoveTo(entity, 1.0f);
+    world.Capture();
+    world.MoveTo(entity, 2.0f);
+    world.Capture();
+    EXPECT_EQ(drawn(), seen) << "fast motion is not a discontinuity";
+
+    RequestTransformHistorySnap(world.Entities, entity);
+    world.MoveTo(entity, 500.0f);
+    EXPECT_NE(RelocationSerialOf(world.Entities, entity), seen) << "the serial moves at the request";
+    EXPECT_EQ(drawn(), seen) << "a frame with no tick still draws the old blend, so nothing is discontinuous yet";
+    EXPECT_FLOAT_EQ(PresentationSampleOf(world.Entities, entity, 1.0).Pose.Position.X, 2.0f);
+
+    world.Capture();
+    world.MoveTo(entity, 501.0f);
+    world.Capture();
+    world.MoveTo(entity, 502.0f);
+    world.Capture();
+    EXPECT_NE(drawn(), seen) << "a consumer that looks after three ticks, or after skipping frames, still sees it";
+    const std::uint32_t after = drawn();
+    EXPECT_EQ(after, RelocationSerialOf(world.Entities, entity));
+    world.MoveTo(entity, 503.0f);
+    world.Capture();
+    EXPECT_EQ(drawn(), after);
+}
+
+TEST(TransformHistory, AnUnmappedSnapAdvancesTheSerialOncePerCaptureAndRecordsNoMapping)
+{
+    HistoryWorld world;
+    const EntityId entity = world.SpawnAt(0.0f);
+    EXPECT_TRUE(world.Entities.HasComponent<RelocationSerial>(entity)) << "the history brings its serial";
+    RequestTransformHistorySnap(world.Entities, entity);
+    world.Capture();
+    EXPECT_EQ(RelocationSerialOf(world.Entities, entity), 0u) << "a spawn has nothing drawn before it to jump from";
+    world.Capture(/*snapAll*/ true);
+    EXPECT_EQ(RelocationSerialOf(world.Entities, entity), 0u) << "a frame-wide discontinuity moves no entity";
+
+    RequestTransformHistorySnap(world.Entities, entity);
+    RequestTransformHistorySnap(world.Entities, entity);
+    EXPECT_EQ(RelocationSerialOf(world.Entities, entity), 1u) << "two requests before one capture are one jump";
+    world.Capture();
+    RequestTransformHistorySnap(world.Entities, entity);
+    EXPECT_EQ(RelocationSerialOf(world.Entities, entity), 2u);
+    const FrameRelocations* record = world.Entities.TryGetResource<FrameRelocations>();
+    EXPECT_TRUE(record == nullptr || record->All().empty()) << "a snap has no mapping to record";
+}
+
+TEST(TransformHistory, AClientsSnapLeavesTheAuthoritysSerialAlone)
+{
+    HistoryWorld world;
+    world.Entities.SetResource(SimulationAuthority{ .Authoritative = false });
+    const EntityId entity = world.SpawnAt(0.0f);
+    world.Capture();
+
+    RequestTransformHistorySnap(world.Entities, entity);
+    EXPECT_EQ(world.HistoryOf(entity).State, HistoryState::Snapping) << "the client still draws its own correction";
+    EXPECT_EQ(RelocationSerialOf(world.Entities, entity), 0u);
+}
+
+TEST(TransformHistory, ASampleCarriesTheSerialOfTheEntityWhoseHistoryDecidesThePose)
+{
+    HistoryWorld world;
+    world.Entities.RegisterComponent<Parent>();
+    const EntityId root = world.SpawnAt(10.0f);
+    const EntityId child = world.Entities.CreateEntity();
+    Transform3f offset;
+    offset.Position = Vec3d(0.0f, 1.0f, 0.0f);
+    world.Entities.AddComponent<LocalTransform>(child, LocalTransform{ offset });
+    world.Entities.AddComponent<Parent>(child, Parent{ root });
+    const EntityId bare = world.Entities.CreateEntity();
+    world.Entities.AddComponent<LocalTransform>(bare, LocalTransform{ offset });
+    world.Capture();
+
+    RequestTransformHistorySnap(world.Entities, root);
+    world.MoveTo(root, 90.0f);
+    world.Capture();
+
+    const PresentationSample sample = PresentationSampleOf(world.Entities, child, 0.5);
+    EXPECT_EQ(sample.Serial, RelocationSerialOf(world.Entities, root))
+        << "a child drawn from its parent's history jumps when the parent does";
+    EXPECT_NE(sample.Serial, 0u);
+    EXPECT_FLOAT_EQ(sample.Pose.Position.X, 90.0f);
+    EXPECT_FLOAT_EQ(sample.Pose.Position.Y, 1.0f);
+    EXPECT_EQ(PresentationSampleOf(world.Entities, bare, 0.5).Serial, 0u) << "never relocated";
+    EXPECT_EQ(PresentationSampleOf(world.Entities, EntityId{}, 0.5).Serial, 0u);
 }

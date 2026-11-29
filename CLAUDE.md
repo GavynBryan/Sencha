@@ -67,13 +67,13 @@ This repository has two ways to get structure wrong: indirection nobody needs, a
 
 Before writing anything general-purpose, find the existing implementation. The categories most often duplicated are binary serialization and byte streams, file and path handling, hashing and content identity, string parsing and formatting, containers and handle pools, strong IDs, math and geometry, spatial queries, logging and diagnostics, and job or async dispatch.
 
-Search `core/` and the backend by what the code does, not by the name you would have given it. Grep for the verbs (serialize, write, read, encode, hash) as well as type names. Known shared mechanisms include the binary serializer in `core`, `GameplayTagRegistry` and `GameplayTagQuery`, cvars and the dev console, `CommandBuffer`, `CommandStack`, `JobSystem` and `AsyncTaskQueue`, `IAssetLoader` and `AssetRegistry`, and `TypeSchema` and `ComponentManifest`.
+Search `core/` and the backend by what the code does, not by the name you would have given it. Grep for the verbs (serialize, write, read, encode, hash) as well as type names. Known shared mechanisms include the binary serializer in `core`, `GameplayTagRegistry` and `GameplayTagQuery`, cvars and the dev console, `CommandBuffer`, `CommandStack`, `JobSystem` and `AsyncTaskQueue`, `IAssetStager` and `AssetRegistry`, and `TypeSchema` and `ComponentManifest`.
 
 If you still write something new and general, put it in the layer where the next consumer will find it, not beside its first caller, and say in the handoff what you searched and why nothing fit.
 
 ## Computation and IO are separate responsibilities
 
-Code that transforms data does not decide where the data goes. Cookers, importers, builders, bakers, and compilers take values in and return values out, or write into a serializer the caller supplies. They do not open files, build output paths, create directories, name cache entries, or decide when to flush. The cook pipeline owns destinations, naming, content-hashed cache identity, and write atomicity. Loaders stay inside the staged `IAssetLoader` contract and add no file access of their own. Editor commands mutate documents; the document's save path writes them.
+Code that transforms data does not decide where the data goes. Cookers, importers, builders, bakers, and compilers take values in and return values out, or write into a serializer the caller supplies. They do not open files, build output paths, create directories, name cache entries, or decide when to flush. The cook pipeline owns destinations, naming, content-hashed cache identity, and write atomicity. Loaders stay inside the staged `IAssetStager` contract and add no file access of their own. Editor commands mutate documents; the document's save path writes them.
 
 The canonical violation is a navmesh cooker that builds the mesh, encodes it with a hand-written binary writer, and saves the file. That is three responsibilities and one duplicated mechanism. The correct shape is a builder that returns navmesh data, a serialize function built on the engine serializer, and registration with the cook pipeline that persists the result. Every piece is then testable in memory with no temporary files.
 
@@ -117,7 +117,7 @@ The serial path is the reference, and a serial versus parallel divergence is a d
 
 ## Data-driven configuration
 
-Tunables are cvars. Gameplay state and queries use `core/gameplay_tags`; tag IDs are registration-order runtime values and are never serialized as stable identity. Assets go through the staged `IAssetLoader` contract and the content-hashed cooked cache, with no side-channel loaders. Runtime formats are cooked formats, and source importers stay in the dev-only cook layer. Stable authoring identity lives in documents and assets; dense runtime indices live in compiled data. Move interpretation, ID resolution, and parsing out of hot paths.
+Tunables are cvars. Gameplay state and queries use `core/gameplay_tags`; tag IDs are registration-order runtime values and are never serialized as stable identity. Assets go through the staged `IAssetStager` contract and the content-hashed cooked cache, with no side-channel loaders. Runtime formats are cooked formats, and source importers stay in the dev-only cook layer. Stable authoring identity lives in documents and assets; dense runtime indices live in compiled data. Move interpretation, ID resolution, and parsing out of hot paths.
 
 ## Dispatch
 

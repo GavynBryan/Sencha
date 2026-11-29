@@ -25,6 +25,7 @@
 #include <input/InputActionState.h>
 #include <input/InputActionVocabulary.h>
 #include <math/MathSchemas.h>
+#include <particles/ParticleRuntime.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
 #include <render/PresentedWith.h>
@@ -36,6 +37,7 @@
 #include <gtest/gtest.h>
 
 #include "CountedPathStore.h"
+#include "ParticleTestContent.h"
 
 #include <memory>
 
@@ -361,6 +363,66 @@ TEST_F(AbilityPresentation, AudioWithNoDeviceIsUnavailable)
     Grant(kShot);
     Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
     EXPECT_EQ(Showings.Calls.size(), 1u) << "the other presentations still ran";
+}
+
+TEST_F(AbilityPresentation, ACueSpawnsParticlesWhereItHappened)
+{
+    DataAssetCache effects;
+    (void)effects.Register("asset://fx/impact.sdata", std::string(kParticleEffectType),
+                           ParticleTestContent::Compile(
+                               R"({ "emitters": [ { "bursts": [ { "count": 6 } ], "lifetime": [1, 1] } ] })"));
+    Verbs->SetDataAssets(&effects);
+    ParticleRuntime& particles = Entities.AddResource<ParticleRuntime>(ParticleLimits{ .Particles = 64 });
+    const std::vector<std::string> errors = Present(R"({ "cues": [ { "key": "k_impact", "cue": "cue.shot",
+        "once": [ { "verb": "vfx.emit", "arguments": { "effect": { "data": "asset://fx/impact.sdata" },
+            "point": { "port": "point" }, "normal": { "port": "normal" }, "seed": { "port": "seed" } } } ] } ] })",
+                                                  "asset://cues/impact.sdata");
+    ASSERT_TRUE(errors.empty()) << errors.front();
+    Grant(kShot);
+    Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    EXPECT_EQ(particles.PendingRequests(), 1u) << "the cue queued one spawn";
+    particles.Update(effects, 0.0);
+    ASSERT_EQ(particles.Started().size(), 1u);
+    EXPECT_FLOAT_EQ(particles.Find(particles.Started()[0])->Frame.Origin.X, 4.0f) << "at the cue's point";
+    EXPECT_EQ(particles.LiveParticles(), 6u);
+    Steps(5);
+    EXPECT_EQ(particles.PendingRequests(), 0u) << "once";
+    particles.Clear();
+    Verbs->SetDataAssets(nullptr);
+}
+
+// A sustained entry holds an effect on its actor for exactly as long as the
+// phase presents it, and lets it go by its release policy.
+TEST_F(AbilityPresentation, APhaseHoldsAParticleEffectOnItsActorForAsLongAsItLasts)
+{
+    DataAssetCache effects;
+    (void)effects.Register("asset://fx/aura.sdata", std::string(kParticleEffectType),
+                           ParticleTestContent::Compile(R"({ "emitters": [ { "rate": 20, "lifetime": [1, 1] } ] })"));
+    Verbs->SetDataAssets(&effects);
+    ParticleRuntime& particles = Entities.AddResource<ParticleRuntime>(ParticleLimits{ .Particles = 256 });
+    const std::vector<std::string> errors = Present(R"({ "cues": [ { "key": "k_aura", "cue": "cue.glow",
+        "sustain": [ { "lease": "vfx.attach", "arguments": { "effect": { "data": "asset://fx/aura.sdata" },
+            "target": { "port": "actor" } } } ] } ] })",
+                                                  "asset://cues/aura.sdata");
+    ASSERT_TRUE(errors.empty()) << errors.front();
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    particles.Update(effects, 0.0);
+    ASSERT_EQ(particles.Started().size(), 1u);
+    const ParticleEffectHandle aura = particles.Started()[0];
+    EXPECT_EQ(particles.Find(aura)->Kind, ParticleInstanceKind::Held);
+    EXPECT_EQ(particles.Find(aura)->Anchor.Entity, Actor);
+    Steps(5);
+    particles.Update(effects, 0.0);
+    EXPECT_TRUE(particles.Started().empty()) << "held, not taken again every tick";
+    EXPECT_TRUE(particles.Contains(aura));
+    Step({ { kFire, InputEdgeKind::Release } });
+    ASSERT_TRUE(particles.Contains(aura));
+    EXPECT_EQ(particles.Find(aura)->Kind, ParticleInstanceKind::Transient)
+        << "let go when the phase ended, its particles left to fade";
+    EXPECT_EQ(particles.Find(aura)->Emission, ParticleEmission::Stopped);
+    particles.Clear();
+    Verbs->SetDataAssets(nullptr);
 }
 
 TEST_F(AbilityPresentation, ACueSustainingMoreThanALeaseKeyCanNameIsReported)

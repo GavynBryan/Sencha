@@ -93,6 +93,12 @@ const void* DataAssetCache::GetRaw(DataAssetHandle handle) const
     return entry ? entry->Value.get() : nullptr;
 }
 
+std::shared_ptr<const void> DataAssetCache::GetShared(DataAssetHandle handle) const
+{
+    const DataAssetEntry* entry = Resolve(handle);
+    return entry ? entry->Value : nullptr;
+}
+
 std::string_view DataAssetCache::GetSubtype(DataAssetHandle handle) const
 {
     const DataAssetEntry* entry = Resolve(handle);

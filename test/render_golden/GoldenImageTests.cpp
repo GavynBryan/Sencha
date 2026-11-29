@@ -474,6 +474,49 @@ TEST(GoldenImage, DebugLinesDrawOverTheScene)
                  .ExtraArgs = "+set render_host.debug_lines 1" });
 }
 
+// Particles from a data asset through vfx.emit, the runtime, extraction and the
+// billboard pass: alpha puffs from a flipbook sorted among themselves, additive
+// emissive sparks and untextured half-additive squares in one premultiplied
+// stream, depth tested against the scene. The effect holds still, so the frame
+// is the same whenever it is captured.
+TEST(GoldenImage, ParticlesDrawInTheScene)
+{
+    CheckScene({ .Name = "particles", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_particles.sdata" });
+}
+
+// Facing selected by data: quads lying flat facing up, quads standing upright
+// and turned only about up to face the camera, and still velocity-facing
+// particles drawn as the unturned camera-facing squares a particle with no
+// velocity is given. The effect holds still, so the frame is the same whenever
+// it is captured; a stretched quad moves, and is covered by extraction tests.
+TEST(GoldenImage, ParticleFacingDrawsFlatUprightAndStillQuads)
+{
+    CheckScene({ .Name = "particle_facing", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_facing.sdata" });
+}
+
+// A ribbon through twenty still particles in the order they spawned, and opaque
+// cube chunks turned by their seeds and lit by the ambient hemisphere, drawn
+// before the scene's blended surfaces. The ribbon's particles all spawn in the
+// first twentieth of a second and nothing moves, ages visibly or turns, so the
+// frame is the same whenever it is captured.
+TEST(GoldenImage, ParticleRibbonsAndMeshesDrawStill)
+{
+    CheckScene({ .Name = "particle_ribbon_mesh", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_ribbon_mesh.sdata" });
+}
+
+// A placed ParticleEmitter in a cooked level: the component's scene form and its
+// effect reference, the placement sweep starting it while its zone is drawn,
+// and its local-space particles placed through the entity's turned frame at
+// extraction. The effect holds still, so the frame is the same whenever it is
+// captured. The level names a data asset, so it cooks through the editor.
+TEST(GoldenImage, APlacedParticleEmitterDrawsFromItsCookedLevel)
+{
+    CheckScene({ .Name = "particle_emitter", .Map = "levels/golden_particle_emitter", .EditorCook = true });
+}
+
 // A rest-pose skinned mesh in a cooked level -- the P5 gate, permanent. The
 // red two-box column resolves through SkinnedMeshCache: component, codec,
 // cook, load, retain, extraction, and draw all have to hold for it to appear.

@@ -8,8 +8,8 @@
 
 class World;
 
-// Advanced by every relocation (docs/gameplay/relocation.md). Only equality
-// means anything, so it may wrap.
+// Advanced by every relocation and every unmapped history snap
+// (docs/gameplay/relocation.md). Only equality means anything, so it may wrap.
 struct SENCHA_COMPONENT("sencha.relocation_serial")
        SENCHA_SCHEMA("RelocationSerial")
        SENCHA_REPLICATED

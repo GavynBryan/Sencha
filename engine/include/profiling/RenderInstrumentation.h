@@ -44,6 +44,10 @@ enum class GpuScope : std::uint8_t
     ForwardOpaque,
     // Authored surfaces drawn into target textures (UiTextureRenderFeature).
     UiTextures,
+    // The particle billboard stream (ParticleRenderFeature).
+    Particles,
+    // Mesh particles (ParticleMeshRenderFeature).
+    ParticleMeshes,
     Count
 };
 

@@ -1,7 +1,7 @@
 #include <camera/CameraShake.h>
 
-#include <core/hash/SplitMix64.h>
 #include <ecs/World.h>
+#include <math/GradientNoise.h>
 #include <presentation/HeldEffects.h>
 #include <math/ResponseCurve.h>
 
@@ -13,26 +13,6 @@ namespace
 constexpr std::size_t kRotationChannel = 0;
 constexpr std::size_t kTranslationChannel = 3;
 
-// A lattice gradient in [-1, 1], fixed by the seed, the channel and the lattice point.
-double Gradient(std::uint64_t seed, std::size_t channel, std::int64_t lattice)
-{
-    std::uint64_t state = seed ^ (static_cast<std::uint64_t>(channel) << 56) ^ static_cast<std::uint64_t>(lattice);
-    (void)SplitMix64(state);
-    return static_cast<double>(SplitMix64(state) >> 11) * (2.0 / 9007199254740992.0) - 1.0;
-}
-
-// One-dimensional gradient noise: smooth, zero at every lattice point, within [-1, 1].
-double Noise(std::uint64_t seed, std::size_t channel, double x)
-{
-    const double floor = std::floor(x);
-    const double f = x - floor;
-    const auto lattice = static_cast<std::int64_t>(floor);
-    const double u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    const double near = Gradient(seed, channel, lattice) * f;
-    const double far = Gradient(seed, channel, lattice + 1) * (f - 1.0);
-    return std::clamp(2.0 * (near + (far - near) * u), -1.0, 1.0);
-}
-
 Vec3d Channels(const CameraShakeChannels& kick, const CameraShakeChannels& noise, bool rotation, std::uint64_t seed,
                double x)
 {
@@ -42,7 +22,7 @@ Vec3d Channels(const CameraShakeChannels& kick, const CameraShakeChannels& noise
     Vec3d out = fixed;
     for (std::size_t axis = 0; axis < 3; ++axis)
         if (amplitude[axis] != 0.0f)
-            out[axis] += amplitude[axis] * static_cast<float>(Noise(seed, first + axis, x));
+            out[axis] += amplitude[axis] * static_cast<float>(GradientNoise(seed, first + axis, x));
     return out;
 }
 
