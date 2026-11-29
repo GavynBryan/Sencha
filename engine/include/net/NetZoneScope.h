@@ -1,5 +1,6 @@
 #pragma once
 
+#include <zone/ZoneAccount.h>
 #include <zone/ZoneId.h>
 
 #include <cstddef>
@@ -18,7 +19,7 @@
 //
 // So residency is negotiated rather than assumed, in three messages:
 //
-//   Grant   authority -> peer   "hold this zone"
+//   Grant   authority -> peer   "hold this zone", with the zone's account
 //   Ack     peer -> authority   "I have it, attached and finalized"
 //   Revoke  authority -> peer   "you can let it go"
 //
@@ -37,13 +38,34 @@ enum class NetZoneScopeVerb : std::uint8_t
 {
     Grant = 1,
     Revoke = 2,
+    // A held zone's account gained members another zone authored, which a
+    // peer that holds the zone without them must make.
+    Account = 3,
 };
 
 struct NetZoneScopeUpdate
 {
     ZoneId Zone;
     NetZoneScopeVerb Verb = NetZoneScopeVerb::Grant;
+    // A grant carries the authority's account of the zone, which the peer's
+    // import of it follows, and an account verb what was added to it; a revoke
+    // carries none.
+    ZoneAccount Account;
 };
+
+// What a grant's account left out to fit one reliable message. Absent ids go
+// first, then members in the order the account holds them.
+struct NetZoneAccountLeftOut
+{
+    std::size_t Absent = 0;
+    std::size_t Moved = 0;
+};
+
+// The bytes an update encodes to, its payload-kind byte included.
+[[nodiscard]] std::size_t NetZoneScopeUpdateBytes(const NetZoneScopeUpdate& update);
+
+// Trims a grant's account until the update encodes within `budget` bytes.
+NetZoneAccountLeftOut NetFitZoneAccount(NetZoneScopeUpdate& update, std::size_t budget);
 
 // One kind carrying a verb rather than two kinds. They are the same fact about
 // the same zone read in two directions, and one decoder is one place for a
@@ -82,6 +104,9 @@ public:
     {
         ZoneId Zone;
         NetZoneScopeState State = NetZoneScopeState::None;
+        // Authority side: the members another zone authored that this peer has
+        // been sent with the zone's account, ascending.
+        std::vector<PersistentEntityId> Accounted;
     };
 
     // Authority side. Each returns whether the call changed anything, which is
@@ -101,6 +126,11 @@ public:
     bool Acknowledge(ZoneId zone);
 
     [[nodiscard]] NetZoneScopeState StateOf(ZoneId zone) const;
+
+    // Authority side: the members sent with a held zone's account. Empty for a
+    // zone this peer does not hold.
+    [[nodiscard]] std::span<const PersistentEntityId> AccountedOf(ZoneId zone) const;
+    void SetAccounted(ZoneId zone, std::vector<PersistentEntityId> members);
 
     // The flow-control question, and the only one the snapshot writer asks.
     //

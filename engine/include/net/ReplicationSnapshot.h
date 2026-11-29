@@ -21,6 +21,7 @@
 
 class ReplicationChangeStore;
 class ReplicationInterpolation;
+class RuntimeWorld;
 class World;
 class WorldComponentSchema;
 
@@ -320,6 +321,10 @@ struct ReplicationSnapshotWire
     // datagram than the removals it described ever would.
     static constexpr std::uint8_t AuthoredPresentBits = 1;
     static constexpr std::uint8_t RemovalsPresentBits = 1;
+    // Whether the record names the entity's zone, which it does only while the
+    // peer may hold it somewhere else (ReplicationChangeStore::ZoneChangedAt).
+    // The zone follows as a variable width; zero is the persistent partition.
+    static constexpr std::uint8_t ZonePresentBits = 1;
 };
 
 [[nodiscard]] const ReplicationCaps& ReplicationDefaultCaps();
@@ -470,6 +475,10 @@ struct SnapshotApplyRequest
     // Where newly spawned entities are created. Partition zero is the
     // persistent one and is where a session's pawns live.
     std::uint16_t Partition = 0;
+    // With it, an entity whose record names its zone is made in or moved to
+    // that zone's partition, and dropped when the zone is not resident here;
+    // null leaves every entity where it was made.
+    RuntimeWorld* Zones = nullptr;
 };
 
 struct SnapshotApplyResult
@@ -511,6 +520,11 @@ struct SnapshotApplyResult
     // were there: a removal for a component this client never gained describes
     // a state it is already in.
     std::uint32_t ComponentsRemoved = 0;
+    // Entities moved to the zone the authority holds them in.
+    std::uint32_t ZoneMoves = 0;
+    // Entities dropped, or not made, because the zone the authority holds them
+    // in is not resident here.
+    std::uint32_t ZoneDropped = 0;
     // Whether this snapshot should drive a reconcile of the predicted pawn.
     // True for every snapshot a predicting client applies, not only ones that
     // carried the pawn's own state: the shadow holds the authority's last word

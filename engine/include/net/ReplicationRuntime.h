@@ -155,6 +155,10 @@ public:
         std::uint32_t Grants = 0;
         std::uint32_t Revokes = 0;
         std::size_t BytesQueued = 0;
+        // What grants' accounts left out to fit one reliable message: absent
+        // ids the peer's import will make, and members it will not.
+        std::size_t AbsentLeftOut = 0;
+        std::size_t MovedLeftOut = 0;
     };
 
     // Brings every connected peer's scope into agreement with its interest set,
@@ -168,8 +172,12 @@ public:
     //
     // Each interest list must be sorted ascending and free of duplicates, which
     // is what a zone demand set already is.
+    //
+    // With `zones`, a zone is granted once resident here, with its account
+    // (AccountZone); without, at once and with none.
     ZoneScopeStats PublishZoneScope(NetSession& session,
-                                    std::span<const NetPeerZoneInterest> interest);
+                                    std::span<const NetPeerZoneInterest> interest,
+                                    RuntimeWorld* zones = nullptr);
 
     // Which zones scope control applies to: everything the streaming manifest
     // names. Replaces whatever was set; empty means no zone is gated.
@@ -222,8 +230,10 @@ public:
         const ReplicationInterpolation* interpolation, PeerId self,
         std::uint64_t* reportedTick = nullptr);
 
-    // Client side: one grant or revoke from the authority, recorded.
-    void ApplyZoneScope(const NetZoneScopeUpdate& update);
+    // Client side: one grant, revoke or account from the authority. Accounts go
+    // to `world`'s zone store, which the zone's import reads; what an account
+    // verb adds is made at once in a zone already resident.
+    void ApplyZoneScope(const NetZoneScopeUpdate& update, RuntimeWorld* world = nullptr);
 
     // What the authority has told this machine to hold. Granted means it has
     // been asked for and not yet confirmed; acked means the confirmation has
@@ -245,8 +255,9 @@ public:
         std::size_t BytesQueued = 0;
     };
 
-    ZoneAckStats AcknowledgeResidentZones(NetSession& session,
-                                          const RuntimeWorld& world);
+    // A zone resident before its grant was imported without the account, so
+    // the account is applied to it (ApplyZoneAccount) before it is confirmed.
+    ZoneAckStats AcknowledgeResidentZones(NetSession& session, RuntimeWorld& world);
 
     // Simulation ticks between snapshots. One publishes as fast as the world
     // moves; higher trades freshness for bandwidth, which is the trade that
@@ -283,7 +294,8 @@ public:
                               const ReplicationLayout& layout,
                               INetPrefabSpawner* prefabs = nullptr,
                               ClientPrediction* prediction = nullptr,
-                              ReplicationInterpolation* interpolation = nullptr);
+                              ReplicationInterpolation* interpolation = nullptr,
+                              RuntimeWorld* zones = nullptr);
 
     // Client side. What the last snapshot this machine applied did to it:
     // spawned, updated, destroyed, components removed, authored entities bound

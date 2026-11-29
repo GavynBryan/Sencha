@@ -160,14 +160,12 @@ namespace
         // One frame of the whole loop, in the order the engine runs it.
         void Frame()
         {
-            World& world = Authority.World().Entities();
-
             // Streaming: the authority holds the union of everybody's
             // neighbourhoods and works out what each of them may be told about.
             // A real host session, because being a host is what makes the
             // authority stream around its peers. The grant exchange below is
             // still driven by hand, so what is deterministic stays so.
-            Focus.Update(world, &Host, Scopes,
+            Focus.Update(Authority.World(), &Host, Scopes,
                          Authority.Partition(), nullptr);
             const std::span<const NetPeerZoneInterest> interest = Focus.Interest();
 

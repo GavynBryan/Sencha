@@ -595,6 +595,9 @@ read) and its record (`record`, written as a `whole` member's is, without its
   gets back what it holds, with the same ids.
 - **Without level state.** The pointer holds for the session and is not saved,
   so a restore makes the entity at home as authored.
+- **In a session.** A client keeps no record. Each zone's grant tells it which
+  authored ids to skip and which members to make (`docs/zone/membership.md`,
+  "Client sync").
 
 The container format stays 2: the list and the member form are additive, and
 an older build carries both unread.

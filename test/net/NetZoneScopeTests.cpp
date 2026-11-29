@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <net/LoopbackTransport.h>
+#include <net/NetChannel.h>
 #include <net/NetProtocol.h>
 #include <net/NetSession.h>
 #include <net/NetZoneScope.h>
 #include <net/ReplicationRuntime.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <vector>
@@ -28,7 +30,7 @@ namespace
     {
         std::array<std::byte, 64> scratch{};
         const std::size_t size =
-            NetEncodeZoneScopeUpdate(NetZoneScopeUpdate{ .Zone = zone, .Verb = verb },
+            NetEncodeZoneScopeUpdate(NetZoneScopeUpdate{ .Zone = zone, .Verb = verb, .Account = {} },
                                      scratch);
         return { scratch.begin(), scratch.begin() + size };
     }
@@ -97,7 +99,7 @@ TEST(NetZoneScopeWire, TheInvalidZoneIsNotEncodable)
 {
     std::array<std::byte, 64> scratch{};
     EXPECT_EQ(NetEncodeZoneScopeUpdate(
-                  NetZoneScopeUpdate{ .Zone = ZoneId{}, .Verb = NetZoneScopeVerb::Grant },
+                  NetZoneScopeUpdate{ .Zone = ZoneId{}, .Verb = NetZoneScopeVerb::Grant, .Account = {} },
                   scratch),
               0u);
     EXPECT_EQ(NetEncodeZoneAck(ZoneId{}, scratch), 0u);
@@ -151,6 +153,100 @@ TEST(NetZoneScopeWire, TruncationAndTrailingBytesAreBothRefused)
     longAck.push_back(std::byte{ 0xff });
     ZoneId zone;
     EXPECT_FALSE(NetDecodeZoneAck(longAck, zone));
+}
+
+//-----------------------------------------------------------------------------
+// A grant's account
+//-----------------------------------------------------------------------------
+
+namespace
+{
+    NetZoneScopeUpdate GrantWithAccount()
+    {
+        NetZoneScopeUpdate update{ .Zone = kHub, .Verb = NetZoneScopeVerb::Grant, .Account = {} };
+        update.Account.Absent = { PersistentEntityId{ 0xB0 }, PersistentEntityId{ 0xC0 } };
+        update.Account.Moved = { std::vector<std::byte>(40, std::byte{ 0x7b }), std::vector<std::byte>(3, std::byte{ 1 }) };
+        return update;
+    }
+
+    std::vector<std::byte> Encode(const NetZoneScopeUpdate& update)
+    {
+        std::vector<std::byte> bytes(NetZoneScopeUpdateBytes(update));
+        const std::size_t size = NetEncodeZoneScopeUpdate(update, bytes);
+        EXPECT_EQ(size, bytes.size()) << "the measured size and the written one disagree";
+        bytes.resize(size);
+        return bytes;
+    }
+}
+
+TEST(NetZoneScopeWire, AGrantCarriesItsAccount)
+{
+    const NetZoneScopeUpdate sent = GrantWithAccount();
+    NetZoneScopeUpdate decoded;
+    ASSERT_TRUE(NetDecodeZoneScopeUpdate(Encode(sent), decoded));
+    EXPECT_EQ(decoded.Zone, kHub);
+    EXPECT_EQ(decoded.Account, sent.Account);
+}
+
+// The size every grant pays for an account it does not have, pinned so it changes on purpose.
+TEST(NetZoneScopeWire, AnEmptyAccountCostsTwoCounts)
+{
+    EXPECT_EQ(EncodeUpdate(kHub, NetZoneScopeVerb::Grant).size(), 1u + 1u + 8u + 2u + 2u);
+    EXPECT_EQ(EncodeUpdate(kHub, NetZoneScopeVerb::Revoke).size(), 1u + 1u + 8u)
+        << "a revoke carries an account";
+}
+
+// An import binary-searches the absent ids, so they arrive ascending and authored or not at all.
+TEST(NetZoneScopeWire, AbsentIdsOutOfOrderOrFromTheRuntimeNamespaceAreRefused)
+{
+    NetZoneScopeUpdate unordered = GrantWithAccount();
+    std::ranges::reverse(unordered.Account.Absent);
+    NetZoneScopeUpdate decoded;
+    EXPECT_FALSE(NetDecodeZoneScopeUpdate(Encode(unordered), decoded));
+
+    NetZoneScopeUpdate runtime = GrantWithAccount();
+    runtime.Account.Absent.back() = PersistentEntityId{ PersistentEntityIdRuntimeBit | 0xC0 };
+    EXPECT_FALSE(NetDecodeZoneScopeUpdate(Encode(runtime), decoded));
+}
+
+TEST(NetZoneScopeWire, ACutAccountIsRefused)
+{
+    const std::vector<std::byte> grant = Encode(GrantWithAccount());
+    for (std::size_t keep = 0; keep < grant.size(); ++keep)
+    {
+        NetZoneScopeUpdate decoded;
+        EXPECT_FALSE(NetDecodeZoneScopeUpdate(std::span<const std::byte>(grant).subspan(0, keep), decoded))
+            << "accepted a grant cut at " << keep;
+    }
+}
+
+// The boundary: an account that does not fit one reliable message keeps its absent ids and gives up
+// members from the back, and one that fits is left whole.
+TEST(NetZoneScopeWire, AnAccountIsFittedToOneReliableMessage)
+{
+    NetZoneScopeUpdate fits = GrantWithAccount();
+    const NetZoneAccountLeftOut none = NetFitZoneAccount(fits, NetZoneScopeUpdateBytes(fits));
+    EXPECT_EQ(none.Absent + none.Moved, 0u);
+    EXPECT_EQ(fits.Account, GrantWithAccount().Account);
+
+    NetZoneScopeUpdate large = GrantWithAccount();
+    large.Account.Moved.assign(3, std::vector<std::byte>(kNetMaxReliableMessageBytes / 2, std::byte{ 2 }));
+    const NetZoneAccountLeftOut left = NetFitZoneAccount(large, kNetMaxReliableMessageBytes);
+    EXPECT_EQ(left.Moved, 2u);
+    EXPECT_EQ(left.Absent, 0u);
+    EXPECT_EQ(large.Account.Absent.size(), 2u);
+    EXPECT_LE(NetZoneScopeUpdateBytes(large), kNetMaxReliableMessageBytes);
+
+    NetZoneScopeUpdate absent = GrantWithAccount();
+    absent.Account.Absent.clear();
+    for (std::uint64_t id = 1; id <= kNetMaxReliableMessageBytes / 8 + 10; ++id)
+        absent.Account.Absent.push_back(PersistentEntityId{ id });
+    const NetZoneAccountLeftOut trimmed = NetFitZoneAccount(absent, kNetMaxReliableMessageBytes);
+    EXPECT_EQ(trimmed.Moved, 2u);
+    EXPECT_GT(trimmed.Absent, 0u);
+    EXPECT_LE(NetZoneScopeUpdateBytes(absent), kNetMaxReliableMessageBytes);
+    NetZoneScopeUpdate decoded;
+    EXPECT_TRUE(NetDecodeZoneScopeUpdate(Encode(absent), decoded));
 }
 
 //-----------------------------------------------------------------------------

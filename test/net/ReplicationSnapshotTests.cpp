@@ -1877,6 +1877,7 @@ TEST(ReplicationSnapshotHostile, AnUnknownComponentKeyIsRefused)
     writer.WriteBits(1, Wire::CountBits);    // one entity
     writer.WriteVarUInt(1);                  // its identity
     writer.WriteBits(0, Wire::AuthoredPresentBits);  // not an authored entity
+    writer.WriteBits(0, Wire::ZonePresentBits);      // where the peer holds it
     writer.WriteBits(1, Wire::ComponentCountBits);
     writer.WriteBits(0xFE, Wire::ComponentIndexBits);  // a key this build lacks
 

@@ -200,3 +200,54 @@ its pointer names.
 
 In a game that keeps no level state a pointer holds for the session and is not
 saved, since no member is written: a restore makes the entity at home.
+
+## Client sync
+
+A client never sweeps. It mirrors which zone the authority holds each entity
+in, and its imports follow the authority's account of each zone (net protocol
+13).
+
+- **Where an entity is.** The change store stamps an entity's
+  `ZoneChangedAt` when its zone changes, and on its first pass when a peer
+  would not place it there unaided: an entity spawned at run time into a zone,
+  or an authored one another zone authored (`ZoneStateStore::MovedMemberOf`).
+  A record names the zone while the peer's floor is below that stamp: one bit,
+  then the zone as a variable width, zero for the persistent partition. The
+  client makes a spawn in that zone's partition and moves a bound entity there
+  with `MoveEntitiesToZones`, so what follows it goes too and a child is moved
+  by its parent. An entity whose zone is not resident on the client is dropped;
+  only a snapshot written before a revoke can name one.
+- **The account.** The authority grants a zone only once the zone is resident
+  there, and the grant carries `AccountZone`: the zone's authored ids absent on
+  the authority (authored minus live in its partition, so destroyed, moved
+  away, or held elsewhere), ascending, and each member another zone authored
+  that it holds, as its `moved` gained payload, written as a capture writes it.
+  The client keeps the account in its `ZoneStateStore` (`RecordAccount`; a
+  revoke forgets it). Its import skips an absent id and makes each member no
+  live entity holds, wiring parents by id. A zone resident before its grant
+  arrived gets the same (`ApplyZoneAccount`) just before the client
+  acknowledges it. A member that arrives in a zone the peer already holds is
+  sent alone (`NetZoneScopeVerb::Account`; the peer's scope entry remembers
+  which members it was sent), and the client adds it to the account and makes
+  it if the zone is resident. So a client neither remakes what the authority
+  destroyed or moved away, nor lacks an authored entity that a late join, a
+  return to the holding zone, or a push from a room it does not hold puts
+  there.
+- **Only the authority captures.** A client records no destroyed set of its
+  own: it cannot tell an entity destroyed from one it stopped being told about.
+  The account is its only word on what is absent.
+- **Limit.** A grant is one reliable message (`kNetMaxReliableMessageBytes`,
+  about 38 KB). An account that does not fit keeps its absent ids first, then
+  members in id order. Members left out are sent in later account messages,
+  one message's worth a frame, and the client's import may run before they
+  arrive. Absent ids left out are not sent again: they are counted
+  (`ZoneScopeStats`, `NetZoneStreaming::AccountsLeftOut`), and the peer's
+  import makes those entities. That takes more than four thousand destroyed or
+  departed entities in one zone.
+- **Not covered** (`docs/deferred.md`, "Absences a client is not told of"). An
+  authored entity in the persistent partition, moved there by an attachment, is
+  in no zone's account. An authored entity destroyed between its zone's grant
+  and its first record to the peer is never mentioned to that peer, so the
+  client keeps it. A zone revoked and granted again while the client still
+  holds it has lost the entities revoking destroyed for that peer, and their
+  records cannot bind.

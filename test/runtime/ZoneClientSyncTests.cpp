@@ -1,0 +1,509 @@
+#include <core/logging/ILogSink.h>
+#include <core/logging/LoggingProvider.h>
+#include <core/serialization/Serialize.h>
+#include <ecs/WorldComponentSchema.h>
+#include <math/MathSchemas.h>
+#include <net/LoopbackTransport.h>
+#include <net/NetProtocol.h>
+#include <net/NetReplicationComponents.h>
+#include <net/NetSession.h>
+#include <net/NetZoneScope.h>
+#include <net/PawnCommandRing.h>
+#include <net/PeerCommandRuntime.h>
+#include <net/ReplicationLayout.h>
+#include <net/ReplicationRuntime.h>
+#include <world/ComponentRegistrar.h>
+#include <world/RuntimeComponentSchema.h>
+#include <world/RuntimeWorld.h>
+#include <world/SimulationAuthority.h>
+#include <world/build/EntityBuildPackage.h>
+#include <world/identity/PersistentEntityIndex.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/SceneSerializationContext.h>
+#include <world/transform/TransformComponents.h>
+#include <zone/ZonePackageImporter.h>
+#include <zone/ZoneStateStore.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+//=============================================================================
+// Two machines, one moving world
+//
+// An authority and a client over a loopback session, each importing the same
+// zones, with grants, acks, snapshots and snapshot acknowledgements all going
+// over the wire. The authority moves and destroys authored entities; the client
+// must hold each where the authority does, never remake what is gone, and never
+// lack what another zone holds. docs/zone/membership.md, "Client sync".
+//=============================================================================
+
+namespace
+{
+    constexpr ZoneId kRoom{ 0x71 };
+    constexpr ZoneId kHall{ 0x72 };
+    constexpr ZoneId kGate{ 0x73 };
+    constexpr ZoneId kZones[] = { kRoom, kHall, kGate };
+    const LevelReference kLevel{ .Kind = LevelKind::World, .Name = "manor" };
+    constexpr PersistentEntityId kCrate{ 0xC0 };
+    constexpr PersistentEntityId kLid{ 0xC1 };
+    constexpr PersistentEntityId kBarrel{ 0xBA };
+    constexpr ZoneParticipation kEverything{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
+
+    struct Errors final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Error)
+                Lines.emplace_back(message);
+        }
+        std::vector<std::string> Lines;
+    };
+
+    NetIdentity SyncIdentity()
+    {
+        return NetIdentity{ .ModuleFingerprint = 0x2c0e,
+                            .ReplicationTableHash = 0x5e7c,
+                            .WorldIdentity = 0,
+                            .FixedTickRateMilliHz = 60000 };
+    }
+
+    Transform3f At(Vec3d position)
+    {
+        Transform3f transform = Transform3f::Identity();
+        transform.Position = position;
+        return transform;
+    }
+
+    PackageEntityId Authored(EntityBuildPackage& package, PersistentEntityId id, Vec3d at, bool replicated)
+    {
+        const PackageEntityId entity = package.CreateEntity();
+        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
+        EXPECT_TRUE(package.SetPersistentId(entity, id));
+        if (replicated)
+        {
+            EXPECT_TRUE(package.AddComponent<NetReplicated>(entity, NetReplicated{}));
+        }
+        JsonValue::Object local;
+        local.emplace_back("local", ToJson(At(at)));
+        EXPECT_TRUE(package.SetSerializedComponent(entity, ResolveComponentTypeId<LocalTransform>(),
+                                                   JsonValue(std::move(local))));
+        return entity;
+    }
+
+    // The room authors a replicated crate with a lid on it and a replicated barrel; the hall and the
+    // gate author a replicated bench each.
+    EntityBuildPackage Package(ZoneId zone)
+    {
+        EntityBuildPackage package;
+        if (zone != kRoom)
+        {
+            (void)Authored(package, PersistentEntityId{ 0xB000 + zone.Value }, Vec3d{}, true);
+            return package;
+        }
+        const PackageEntityId crate = Authored(package, kCrate, Vec3d{ 1.0, 0.0, 1.0 }, true);
+        const PackageEntityId lid = Authored(package, kLid, Vec3d{ 0.0, 0.5, 0.0 }, false);
+        EXPECT_TRUE(package.SetParent(lid, crate));
+        (void)Authored(package, kBarrel, Vec3d{ 3.0, 0.0, 1.0 }, true);
+        return package;
+    }
+
+    // One machine's world, its tables, and what it uses to import and to talk.
+    struct Machine
+    {
+        explicit Machine(LoopbackNetwork& network, bool authority)
+            : Log(Logging.AddSink<Errors>())
+            , Context(Logging)
+            , Schema(MakeSchema(Serializers, Layout))
+            , Runtime(Schema)
+            , Transport(network)
+            , Session(Transport)
+        {
+            World& world = Runtime.Entities();
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.GetResource<ZoneStateStore>().KeepLevelState(true);
+            if (!authority)
+                world.SetResource(SimulationAuthority{ .Authoritative = false });
+        }
+
+        static WorldComponentSchema MakeSchema(ComponentSerializerRegistry& serializers, ReplicationLayout& layout)
+        {
+            WorldComponentSchema schema;
+            ComponentRegistrar registrar(&schema, &serializers, &layout);
+            RegisterEngineComponents(registrar);
+            schema.Seal();
+            layout.Seal();
+            return schema;
+        }
+
+        World& Entities() { return Runtime.Entities(); }
+        ZoneStateStore& Store() { return Entities().GetResource<ZoneStateStore>(); }
+
+        void Finish()
+        {
+            Runtime.FlushLifecycleRequests();
+            (void)Runtime.BeginResidencyProcessing();
+            Runtime.FinalizeResidencyProcessing();
+        }
+
+        void Import(ZoneId zone)
+        {
+            ZoneImportError error;
+            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, Package(zone), Serializers, Context, kEverything,
+                                          &error, Store().Scope(kLevel, zone)))
+                << error.Message;
+            Finish();
+        }
+
+        void Detach(ZoneId zone)
+        {
+            ASSERT_TRUE(Runtime.RequestDetach(zone));
+            Finish();
+        }
+
+        EntityId Resolve(PersistentEntityId id)
+        {
+            return Entities().GetResource<PersistentEntityIndex>().TryResolve(id);
+        }
+
+        [[nodiscard]] std::size_t Live(PersistentEntityId id)
+        {
+            std::size_t count = 0;
+            Entities().ForEachComponent<PersistentIdComponent>([&](EntityId, const PersistentIdComponent& identity) {
+                count += identity.Id == id ? 1 : 0;
+            });
+            return count;
+        }
+
+        [[nodiscard]] bool In(EntityId entity, ZoneId zone)
+        {
+            return Entities().IsAlive(entity) && Runtime.ZoneOf(entity) == zone;
+        }
+
+        LoggingProvider Logging;
+        Errors& Log;
+        ComponentSerializerRegistry Serializers;
+        SceneSerializationContext Context;
+        ReplicationLayout Layout;
+        WorldComponentSchema Schema;
+        RuntimeWorld Runtime;
+        LoopbackTransport Transport;
+        NetSession Session;
+        ReplicationRuntime Replication;
+        PeerCommandRuntime Commands;
+        PawnCommandRing Ring;
+    };
+
+    class ZoneClientSyncTest : public ::testing::Test
+    {
+    protected:
+        void SetUp() override
+        {
+            for (const ZoneId zone : { kRoom, kHall })
+                Authority.Import(zone);
+            Authority.Replication.SetStreamedZones(kZones);
+            ASSERT_TRUE(Authority.Session.Host(0, SyncIdentity()));
+            ASSERT_TRUE(Client.Session.Connect(Authority.Session.LocalAddress(), SyncIdentity()));
+            for (int frame = 0; frame < 30 && !Client.Session.IsConnected(); ++frame)
+                Step();
+            ASSERT_TRUE(Client.Session.IsConnected());
+        }
+
+        PeerId ClientPeer() const { return Authority.Session.ConnectedPeers().front(); }
+
+        // One frame of both machines, in the order the engine runs it.
+        void Step()
+        {
+            Now += 1.0 / 60.0;
+            ++Tick;
+
+            Authority.Session.SetLocalTick(Tick);
+            for (const NetSession::Delivery& delivery : Authority.Session.Pump(Now))
+            {
+                if (delivery.Payload.empty())
+                    continue;
+                const auto kind = static_cast<NetPayloadKind>(delivery.Payload[0]);
+                ZoneId zone;
+                if (kind == NetPayloadKind::Command)
+                {
+                    EXPECT_TRUE(Authority.Commands.Receive(delivery.From, delivery.Payload));
+                }
+                else if (kind == NetPayloadKind::ZoneAck && NetDecodeZoneAck(delivery.Payload, zone))
+                {
+                    EXPECT_TRUE(Authority.Replication.AcknowledgeZone(delivery.From, zone));
+                }
+            }
+            if (!Authority.Session.ConnectedPeers().empty())
+            {
+                const NetPeerZoneInterest interest{ .Peer = ClientPeer(), .Zones = Interest };
+                (void)Authority.Replication.PublishZoneScope(Authority.Session, std::span{ &interest, 1 },
+                                                             &Authority.Runtime);
+            }
+            (void)Authority.Replication.Publish(Authority.Session, Authority.Entities(), Authority.Layout, Tick,
+                                                &Authority.Commands, &Authority.Runtime);
+            Authority.Session.Flush(Now);
+
+            Client.Session.SetLocalTick(Tick);
+            for (const NetSession::Delivery& delivery : Client.Session.Pump(Now))
+            {
+                if (delivery.Payload.empty())
+                    continue;
+                NetZoneScopeUpdate update;
+                if (static_cast<NetPayloadKind>(delivery.Payload[0]) == NetPayloadKind::ZoneScope)
+                {
+                    ASSERT_TRUE(NetDecodeZoneScopeUpdate(delivery.Payload, update));
+                    Client.Replication.ApplyZoneScope(update, &Client.Runtime);
+                    continue;
+                }
+                const SnapshotApplyResult applied =
+                    Client.Replication.Apply(delivery.Payload, Client.Entities(), Client.Schema, Client.Layout,
+                                             nullptr, nullptr, nullptr, &Client.Runtime);
+                EXPECT_TRUE(applied.Ok()) << SnapshotApplyErrorToString(applied.Error);
+                AuthoredDeferred += applied.AuthoredDeferred;
+                ZoneMoves += applied.ZoneMoves;
+            }
+            StreamClient();
+            (void)Client.Replication.AcknowledgeResidentZones(Client.Session, Client.Runtime);
+            (void)Client.Commands.SendLocal(Client.Session, Client.Ring, Client.Replication.AppliedAck());
+            Client.Session.Flush(Now);
+        }
+
+        // The client loads what it was granted, and what it wants for itself, and lets go of the rest.
+        void StreamClient()
+        {
+            for (const ZoneId zone : kZones)
+            {
+                const bool wanted = Client.Replication.LocalZones().StateOf(zone) != NetZoneScopeState::None
+                    || std::ranges::find(LocalDemand, zone) != LocalDemand.end();
+                const bool resident = Client.Runtime.IsZoneResident(zone);
+                if (wanted && !resident)
+                    Client.Import(zone);
+                else if (!wanted && resident)
+                    Client.Detach(zone);
+            }
+        }
+
+        void Settle(int frames = 20)
+        {
+            for (int frame = 0; frame < frames; ++frame)
+                Step();
+        }
+
+        void Offer(std::vector<ZoneId> zones)
+        {
+            std::ranges::sort(zones, {}, &ZoneId::Value);
+            Interest = std::move(zones);
+        }
+
+        // Moves the crate into the hall, as the membership step does when it is pushed through the dock.
+        void PushCrateIntoTheHall()
+        {
+            const EntityId crate = Authority.Resolve(kCrate);
+            ASSERT_TRUE(crate.IsValid());
+            Authority.Entities().TryGet<LocalTransform>(crate)->Value = At(Vec3d{ 9.0, 0.0, 2.0 });
+            ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(crate, kHall));
+            ASSERT_TRUE(Authority.In(Authority.Resolve(kLid), kHall));
+        }
+
+        // The client's copy of an authority entity, through the wire's identity.
+        [[nodiscard]] EntityId MirrorOf(EntityId authority)
+        {
+            const NetEntityId id = Authority.Replication.AuthorityEntities().TryFind(authority);
+            return id.IsValid() ? Client.Replication.ClientEntities().TryResolve(id) : EntityId{};
+        }
+
+        [[nodiscard]] std::size_t KnownToClient() const
+        {
+            const ReplicationPeerState* peer = Authority.Replication.PeerBaseline(
+                Authority.Session.ConnectedPeers().front());
+            if (peer == nullptr)
+                return 0;
+            return static_cast<std::size_t>(std::ranges::count_if(
+                peer->All(), [](const auto& entry) { return entry.second.Floor != 0; }));
+        }
+
+        LoopbackNetwork Network;
+        Machine Authority{ Network, true };
+        Machine Client{ Network, false };
+        std::vector<ZoneId> Interest;
+        std::vector<ZoneId> LocalDemand;
+        double Now = 0.0;
+        std::uint64_t Tick = 1000;
+        std::uint32_t AuthoredDeferred = 0;
+        std::uint32_t ZoneMoves = 0;
+    };
+}
+
+TEST_F(ZoneClientSyncTest, TheClientHoldsWhatTheAuthorityHolds)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+
+    ASSERT_TRUE(Client.Runtime.IsZoneResident(kRoom));
+    EXPECT_EQ(Client.Replication.LocalZones().StateOf(kRoom), NetZoneScopeState::Acked);
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kCrate)), Client.Resolve(kCrate))
+        << "the client's own crate does not answer to the authority's";
+    EXPECT_EQ(AuthoredDeferred, 0u);
+    EXPECT_EQ(ZoneMoves, 0u) << "an authored entity at home was told its zone";
+}
+
+TEST_F(ZoneClientSyncTest, AMovedCrateIsInTheRightPartitionOnTheClient)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    const EntityId copy = Client.Resolve(kCrate);
+    ASSERT_TRUE(Client.In(copy, kRoom));
+
+    PushCrateIntoTheHall();
+    Settle(4);
+
+    EXPECT_TRUE(Client.In(copy, kHall)) << "the client's crate stayed in the room the authority moved it out of";
+    EXPECT_TRUE(Client.In(Client.Resolve(kLid), kHall)) << "the lid on the crate was left behind";
+    EXPECT_EQ(Client.Live(kCrate), 1u);
+}
+
+TEST_F(ZoneClientSyncTest, AMovedCrateSurvivesTheClientUnloadingItsOriginAndIsNotRemade)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    const EntityId copy = Client.Resolve(kCrate);
+    PushCrateIntoTheHall();
+    Settle(4);
+
+    Offer({ kHall });
+    Settle();
+    ASSERT_FALSE(Client.Runtime.IsZoneResident(kRoom));
+    EXPECT_TRUE(Client.In(copy, kHall)) << "the crate died with the room it left";
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kCrate)), copy);
+
+    Offer({ kRoom, kHall });
+    Settle();
+    ASSERT_TRUE(Client.Runtime.IsZoneResident(kRoom));
+    EXPECT_EQ(Client.Live(kCrate), 1u) << "the room made the crate again when it came back";
+    EXPECT_TRUE(Client.In(copy, kHall));
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kBarrel)), Client.Resolve(kBarrel))
+        << "what stayed in the room was not bound again after it came back";
+    EXPECT_EQ(AuthoredDeferred, 0u);
+}
+
+TEST_F(ZoneClientSyncTest, ADestroyedAuthoredEntityIsNotRemade)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    ASSERT_EQ(Client.Live(kBarrel), 1u);
+
+    Authority.Entities().DestroyEntity(Authority.Resolve(kBarrel));
+    Settle(4);
+    EXPECT_EQ(Client.Live(kBarrel), 0u);
+
+    Offer({ kHall });
+    Settle();
+    Offer({ kRoom, kHall });
+    Settle();
+
+    ASSERT_TRUE(Client.Runtime.IsZoneResident(kRoom));
+    EXPECT_EQ(Client.Live(kBarrel), 0u) << "the room made a barrel the authority destroyed";
+    EXPECT_EQ(Client.Live(kCrate), 1u);
+    EXPECT_EQ(AuthoredDeferred, 0u);
+}
+
+// The room was loaded for the client's own reasons before it was granted, so its import never saw the
+// account; what the account says is put right before the room is acknowledged.
+TEST_F(ZoneClientSyncTest, AZoneLoadedBeforeItsGrantIsPutRightBeforeItIsAcknowledged)
+{
+    Offer({ kHall });
+    Settle();
+    Authority.Entities().DestroyEntity(Authority.Resolve(kBarrel));
+    PushCrateIntoTheHall();
+    Settle(4);
+
+    LocalDemand = { kRoom };
+    Step();
+    ASSERT_TRUE(Client.Runtime.IsZoneResident(kRoom));
+    ASSERT_EQ(Client.Live(kBarrel), 1u);
+
+    Offer({ kRoom, kHall });
+    Settle();
+
+    EXPECT_EQ(Client.Live(kBarrel), 0u) << "a barrel the authority destroyed stands in the room";
+    EXPECT_EQ(Client.Live(kCrate), 1u) << "the room kept its own crate beside the one in the hall";
+    EXPECT_TRUE(Client.In(Client.Resolve(kCrate), kHall));
+    EXPECT_TRUE(Client.Replication.LastApply().Complete());
+}
+
+// A client that never held the room, as a late joiner does not, is given the crate with the hall that holds
+// it, and its snapshots still complete.
+TEST_F(ZoneClientSyncTest, AClientThatNeverHeldTheOriginIsGivenTheMovedCrate)
+{
+    PushCrateIntoTheHall();
+    Offer({ kHall });
+    Settle();
+
+    const EntityId copy = Client.Resolve(kCrate);
+    ASSERT_TRUE(Client.In(copy, kHall)) << "the hall arrived without the crate it holds";
+    EXPECT_TRUE(Client.In(Client.Resolve(kLid), kHall));
+    EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(copy)->Value.Position.X, 9.0f, 0.01f);
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kCrate)), copy);
+    EXPECT_EQ(AuthoredDeferred, 0u) << "the crate was named before the client could hold it";
+
+    Offer({ kRoom, kHall });
+    Settle();
+    EXPECT_EQ(Client.Live(kCrate), 1u) << "the room made the crate the hall holds";
+    EXPECT_EQ(KnownToClient(), Authority.Replication.PublishedState().Size())
+        << "the client is not up to date with everything it may hold";
+    EXPECT_TRUE(Client.Log.Lines.empty()) << Client.Log.Lines.front();
+}
+
+// The crate is pushed into the hall from a room this client does not hold, so it has no copy to move; the
+// hall's account grows and the client makes it there.
+TEST_F(ZoneClientSyncTest, ACrateMovedIntoAHeldZoneFromOneTheClientLacksIsMadeThere)
+{
+    Offer({ kHall });
+    Settle();
+    ASSERT_EQ(Client.Live(kCrate), 0u);
+
+    PushCrateIntoTheHall();
+    Settle(6);
+
+    const EntityId copy = Client.Resolve(kCrate);
+    EXPECT_TRUE(Client.In(copy, kHall)) << "the hall the client holds never gained the crate";
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kCrate)), copy);
+    EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the crate is still named before it can be held";
+    EXPECT_EQ(KnownToClient(), Authority.Replication.PublishedState().Size() - 1)
+        << "everything the client may hold, which is all but the barrel in the room";
+}
+
+TEST_F(ZoneClientSyncTest, AStalkerCrossingReplicates)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    World& world = Authority.Entities();
+    const EntityId stalker = world.CreateEntity(Authority.Runtime.FindZone(kRoom)->Partition);
+    world.AddComponent<NetReplicated>(stalker, NetReplicated{});
+    world.AddComponent<LocalTransform>(stalker, LocalTransform{ At(Vec3d{ 7.0, 0.0, 1.0 }) });
+    Settle(4);
+    ASSERT_TRUE(Client.In(MirrorOf(stalker), kRoom)) << "a stalker spawned in the room was made elsewhere";
+
+    world.TryGet<LocalTransform>(stalker)->Value = At(Vec3d{ 8.5, 0.0, 1.0 });
+    ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(stalker, kHall));
+    Settle(4);
+
+    EXPECT_TRUE(Client.In(MirrorOf(stalker), kHall)) << "the stalker crossed on the authority and not here";
+}
+
+// A zone is granted only once the authority holds it, since only then can it account for it.
+TEST_F(ZoneClientSyncTest, AZoneIsGrantedOnlyOnceTheAuthorityHoldsIt)
+{
+    Offer({ kGate, kHall });
+    Settle(4);
+    EXPECT_EQ(Client.Replication.LocalZones().StateOf(kGate), NetZoneScopeState::None);
+    EXPECT_EQ(Client.Replication.LocalZones().StateOf(kHall), NetZoneScopeState::Acked);
+
+    Authority.Import(kGate);
+    Settle(4);
+    EXPECT_EQ(Client.Replication.LocalZones().StateOf(kGate), NetZoneScopeState::Acked);
+}

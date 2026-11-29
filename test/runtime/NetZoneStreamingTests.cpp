@@ -92,7 +92,7 @@ namespace
         {
             for (int frame = 0; frame < frames; ++frame)
             {
-                Streaming.Update(Rig.World().Entities(), session,
+                Streaming.Update(Rig.World(), session,
                                  Replication,
                                  Rig.Partition(), nullptr);
                 Rig.StepFrame();
@@ -312,7 +312,7 @@ TEST_F(NetZoneStreamingTest, AGrantedRoomIsLoadedWithNoLocalReasonToWantIt)
     // Standing at one end, granted a room at the other.
     Rig.Partition().SetFocus(InZone(0));
     Replication.ApplyZoneScope(NetZoneScopeUpdate{
-        .Zone = ZoneAt(5), .Verb = NetZoneScopeVerb::Grant });
+        .Zone = ZoneAt(5), .Verb = NetZoneScopeVerb::Grant, .Account = {} });
 
     Step(&Client);
 
@@ -325,12 +325,12 @@ TEST_F(NetZoneStreamingTest, ARevokedRoomIsLetGoAgain)
 {
     Rig.Partition().SetFocus(InZone(0));
     Replication.ApplyZoneScope(NetZoneScopeUpdate{
-        .Zone = ZoneAt(5), .Verb = NetZoneScopeVerb::Grant });
+        .Zone = ZoneAt(5), .Verb = NetZoneScopeVerb::Grant, .Account = {} });
     Step(&Client);
     ASSERT_TRUE(Resident(5));
 
     Replication.ApplyZoneScope(NetZoneScopeUpdate{
-        .Zone = ZoneAt(5), .Verb = NetZoneScopeVerb::Revoke });
+        .Zone = ZoneAt(5), .Verb = NetZoneScopeVerb::Revoke, .Account = {} });
     Step(&Client);
 
     EXPECT_TRUE(Streaming.PinnedGrants().empty());

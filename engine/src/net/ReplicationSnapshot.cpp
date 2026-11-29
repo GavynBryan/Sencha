@@ -7,6 +7,7 @@
 #include <ecs/WorldComponentSchema.h>
 #include <net/NetReplicationComponents.h>
 #include <net/ReplicationInterpolation.h>
+#include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/transform/DerivedTransform.h>
 
@@ -93,6 +94,11 @@ namespace
         // bytes while planning and already proved buildable by then. Invalid
         // for a spawn that names none, which is a bare entity.
         AssetId Prefab;
+        // The zone the authority holds it in, when the record named one and
+        // this machine places entities by zone. Invalid is the persistent
+        // partition.
+        bool ZoneNamed = false;
+        ZoneId Zone;
     };
 
     // A count is bounded by the entity cap and checked against it on the way in,
@@ -111,6 +117,7 @@ namespace
         ReplicationSnapshotWire::AuthoredPresentBits;
     constexpr std::uint8_t kRemovalsPresentBits =
         ReplicationSnapshotWire::RemovalsPresentBits;
+    constexpr std::uint8_t kZonePresentBits = ReplicationSnapshotWire::ZonePresentBits;
 
     void WriteNetEntityId(NetBitWriter& writer, NetEntityId id)
     {
@@ -130,6 +137,17 @@ namespace
     std::size_t NetEntityIdBits(NetEntityId id)
     {
         return NetVarUIntBits(id.Value);
+    }
+
+    // The invalid zone is the persistent partition, which every machine has.
+    std::optional<StoragePartitionId> ResidentPartitionOf(const RuntimeWorld& zones, ZoneId zone)
+    {
+        if (!zone.IsValid())
+            return PersistentStoragePartition;
+        const RuntimeZoneRecord* record = zones.FindZone(zone);
+        if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+            return std::nullopt;
+        return record->Partition;
     }
 }
 
@@ -458,6 +476,7 @@ namespace
         std::uint32_t MentionCount = 0;
         // Whether this record carries the entity's authored identity.
         bool SendAuthored = false;
+        bool SendZone = false;
         // How many of the entity's recorded removals this peer has not been
         // told about. They are the leading ones: a removal is recorded with the
         // generation it happened at, and the list is only ever appended to.
@@ -513,7 +532,12 @@ namespace
         if (sendAuthored)
             bits += NetVarUIntBits(entity.Persistent.Value);
 
-        bool owedAnything = false;
+        const bool sendZone = entity.ZoneChangedAt > floor;
+        bits += kZonePresentBits;
+        if (sendZone)
+            bits += NetVarUIntBits(entity.Zone.Value);
+
+        bool owedAnything = sendZone;
 
         // A component this peer was shown and has not been told is gone. Owed
         // to a peer whose floor predates the removal, which is also every peer
@@ -576,6 +600,7 @@ namespace
             .FirstMention = first,
             .MentionCount = static_cast<std::uint32_t>(mentions.size() - first),
             .SendAuthored = sendAuthored,
+            .SendZone = sendZone,
             .OwedRemovals = owedRemovals,
             .Seeding = !peer.Knows(entity.Id),
             .Owned = isOwner,
@@ -837,6 +862,9 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
         writer.WriteBool(plan->SendAuthored);
         if (plan->SendAuthored)
             writer.WriteVarUInt(entity.Persistent.Value);
+        writer.WriteBool(plan->SendZone);
+        if (plan->SendZone)
+            writer.WriteVarUInt(entity.Zone.Value);
         writer.WriteBits(plan->MentionCount, kComponentCountBits);
 
         for (std::uint32_t m = 0; m < plan->MentionCount; ++m)
@@ -985,14 +1013,19 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
     for (std::uint32_t i = 0; i < updatedCount; ++i)
     {
         // Field order is the wire contract: identity, then the authored key,
-        // then the component count. Read in the order the writer writes them.
+        // then the zone, then the component count. Read in the order the
+        // writer writes them.
         NetEntityId id;
         bool hasAuthored = false;
         std::uint64_t authored = 0;
+        bool hasZone = false;
+        std::uint64_t zone = 0;
         std::uint32_t componentCount = 0;
         if (!ReadNetEntityId(reader, id)
             || !reader.ReadBool(hasAuthored)
             || (hasAuthored && !reader.ReadVarUInt(authored))
+            || !reader.ReadBool(hasZone)
+            || (hasZone && !reader.ReadVarUInt(zone))
             || !reader.ReadBits(kComponentCountBits, componentCount))
         {
             result.Error = SnapshotApplyError::Truncated;
@@ -1006,6 +1039,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
 
         PlannedEntityUpdate update;
         update.Id = id;
+        update.ZoneNamed = hasZone && request.Zones != nullptr;
+        update.Zone = ZoneId{ zone };
         update.Local = identity.TryResolve(id);
         update.Spawned = isReleasing(id) || !update.Local.IsValid()
                       || !world.IsAlive(update.Local);
@@ -1388,8 +1423,10 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
         std::size_t Slot;
     };
     std::vector<CodecWrite> codecWrites;
-    for (NetEntityId id : destroyed)
-    {
+    // Entities whose record named a zone, moved there once every write is done.
+    std::vector<ZoneTransfer> zoneMoves;
+    // Returns whether there was a live entity to release.
+    const auto release = [&](NetEntityId id) {
         const EntityId entity = identity.TryResolve(id);
         identity.Unbind(id);
         identity.Deferred().ForgetEntity(entity);
@@ -1397,18 +1434,20 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
         // will be handed out again to something else.
         if (request.Interpolation != nullptr && entity.IsValid())
             request.Interpolation->Forget(entity);
-        // An identity this client never had is not an error: it can be an
-        // entity destroyed before the client was ever told it existed.
-        if (entity.IsValid() && world.IsAlive(entity))
-        {
-            // A prefab body is a group, and the wire only ever names its root.
-            if (request.Prefabs != nullptr)
-                request.Prefabs->Despawn(world, entity);
-            else
-                world.DestroyEntity(entity);
+        if (!entity.IsValid() || !world.IsAlive(entity))
+            return false;
+        // A prefab body is a group, and the wire only ever names its root.
+        if (request.Prefabs != nullptr)
+            request.Prefabs->Despawn(world, entity);
+        else
+            world.DestroyEntity(entity);
+        return true;
+    };
+    // An identity this client never had is not an error: it can be an entity
+    // destroyed before the client was ever told it existed.
+    for (NetEntityId id : destroyed)
+        if (release(id))
             ++result.EntitiesDestroyed;
-        }
-    }
 
     for (const PlannedEntityUpdate& update : planned)
     {
@@ -1421,15 +1460,26 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
         EntityId entity = update.Local;
         if (update.Spawned)
         {
+            StoragePartitionId partition{ request.Partition };
+            if (update.ZoneNamed)
+            {
+                const std::optional<StoragePartitionId> resident =
+                    ResidentPartitionOf(*request.Zones, update.Zone);
+                if (!resident.has_value())
+                {
+                    ++result.ZoneDropped;
+                    continue;
+                }
+                partition = *resident;
+            }
             // A prefab spawn instantiates the whole group and binds the wire
             // identity to its root; a bare spawn is one entity the snapshot's
             // components land on. Either way the identity is bound only once
             // there is something to bind it to, so a failed instantiation
             // leaves nothing behind and the authority describes it again.
             entity = update.Prefab.IsValid() && request.Prefabs != nullptr
-                ? request.Prefabs->Instantiate(
-                      update.Prefab, world, StoragePartitionId{ request.Partition })
-                : world.CreateEntity(StoragePartitionId{ request.Partition });
+                ? request.Prefabs->Instantiate(update.Prefab, world, partition)
+                : world.CreateEntity(partition);
             if (!entity.IsValid())
             {
                 ++result.PrefabsDeferred;
@@ -1447,6 +1497,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             if (update.BindIdentity)
                 identity.Bind(update.Id, entity);
             ++result.EntitiesUpdated;
+            if (update.ZoneNamed)
+                zoneMoves.push_back(ZoneTransfer{ .Entity = entity, .Destination = update.Zone });
         }
 
         // The serial first, whatever the table's order: the pose was sampled under it.
@@ -1660,6 +1712,31 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             continue;
         }
         translate(waiting.Holder, *component, waiting.Image);
+    }
+
+    // Moved after everything else so that a parent and its child arriving in
+    // one snapshot both exist; a child's zone is its parent's, so it is moved
+    // by its parent and refused on its own.
+    if (!zoneMoves.empty())
+    {
+        std::vector<ZoneTransferOutcome> outcomes(zoneMoves.size(), ZoneTransferOutcome::Gone);
+        for (std::size_t index = 0; index < zoneMoves.size(); ++index)
+            if (!zoneMoves[index].Destination.IsValid())
+                outcomes[index] = request.Zones->MoveEntityToPersistent(zoneMoves[index].Entity)
+                                      ? ZoneTransferOutcome::Moved
+                                      : ZoneTransferOutcome::AlreadyThere;
+        std::erase_if(zoneMoves, [](const ZoneTransfer& move) { return !move.Destination.IsValid(); });
+        result.ZoneMoves += static_cast<std::uint32_t>(std::ranges::count(outcomes, ZoneTransferOutcome::Moved));
+        outcomes.assign(zoneMoves.size(), ZoneTransferOutcome::Gone);
+        request.Zones->MoveEntitiesToZones(zoneMoves, outcomes);
+        for (std::size_t index = 0; index < zoneMoves.size(); ++index)
+        {
+            if (outcomes[index] == ZoneTransferOutcome::Moved)
+                ++result.ZoneMoves;
+            else if (outcomes[index] == ZoneTransferOutcome::DestinationNotResident
+                     && release(identity.TryFind(zoneMoves[index].Entity)))
+                ++result.ZoneDropped;
+        }
     }
 
     // Every snapshot a predicting client applies is a chance to reconcile,

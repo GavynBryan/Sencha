@@ -1,22 +1,81 @@
 #include <net/NetZoneScope.h>
 
+#include <net/NetChannel.h>
 #include <net/NetProtocol.h>
 
 #include <algorithm>
 
 namespace
 {
+    // Counts travel as 16 bits; a reliable message holds far fewer entries.
+    constexpr std::size_t kMaxCount = 0xFFFF;
+
+    // Absent ids ascend strictly and are authored, since an import binary-searches them; members are
+    // read whole. Every count is checked against what remains before anything is sized.
+    bool ReadAccount(NetReader& reader, ZoneAccount& out)
+    {
+        std::uint16_t absent = 0;
+        if (!reader.ReadU16(absent) || absent > reader.Remaining() / 8)
+            return false;
+        out.Absent.reserve(absent);
+        for (std::uint16_t index = 0; index < absent; ++index)
+        {
+            std::uint64_t id = 0;
+            if (!reader.ReadU64(id) || !IsAuthoredPersistentEntityId(PersistentEntityId{ id })
+                || (!out.Absent.empty() && id <= out.Absent.back().Value))
+                return false;
+            out.Absent.push_back(PersistentEntityId{ id });
+        }
+        std::uint16_t moved = 0;
+        if (!reader.ReadU16(moved) || moved > reader.Remaining() / 2)
+            return false;
+        out.Moved.resize(moved);
+        for (std::vector<std::byte>& member : out.Moved)
+            if (!reader.ReadBytes(member, kNetMaxReliableMessageBytes))
+                return false;
+        return true;
+    }
+
     bool IsKnownVerb(std::uint8_t raw, NetZoneScopeVerb& out)
     {
         switch (static_cast<NetZoneScopeVerb>(raw))
         {
         case NetZoneScopeVerb::Grant:
         case NetZoneScopeVerb::Revoke:
+        case NetZoneScopeVerb::Account:
             out = static_cast<NetZoneScopeVerb>(raw);
             return true;
         }
         return false;
     }
+}
+
+std::size_t NetZoneScopeUpdateBytes(const NetZoneScopeUpdate& update)
+{
+    std::size_t bytes = kNetPayloadKindBytes + 1 + 8;
+    if (update.Verb == NetZoneScopeVerb::Revoke)
+        return bytes;
+    bytes += 2 + update.Account.Absent.size() * 8 + 2;
+    for (const std::vector<std::byte>& member : update.Account.Moved)
+        bytes += 2 + member.size();
+    return bytes;
+}
+
+NetZoneAccountLeftOut NetFitZoneAccount(NetZoneScopeUpdate& update, std::size_t budget)
+{
+    NetZoneAccountLeftOut left;
+    ZoneAccount& account = update.Account;
+    std::size_t bytes = NetZoneScopeUpdateBytes(update);
+    while (bytes > budget && !account.Moved.empty())
+    {
+        bytes -= 2 + account.Moved.back().size();
+        account.Moved.pop_back();
+        ++left.Moved;
+    }
+    const std::size_t over = bytes > budget ? (bytes - budget + 7) / 8 : 0;
+    left.Absent = std::min(over, account.Absent.size());
+    account.Absent.resize(account.Absent.size() - left.Absent);
+    return left;
 }
 
 std::size_t NetEncodeZoneScopeUpdate(const NetZoneScopeUpdate& update,
@@ -26,11 +85,23 @@ std::size_t NetEncodeZoneScopeUpdate(const NetZoneScopeUpdate& update,
     // revoke. Refused at the encoder so it can never be a decoder's problem.
     if (!update.Zone.IsValid())
         return 0;
+    const ZoneAccount& account = update.Account;
+    if (account.Absent.size() > kMaxCount || account.Moved.size() > kMaxCount)
+        return 0;
 
     NetWriter writer(out);
     writer.WriteU8(static_cast<std::uint8_t>(NetPayloadKind::ZoneScope));
     writer.WriteU8(static_cast<std::uint8_t>(update.Verb));
     writer.WriteU64(update.Zone.Value);
+    if (update.Verb != NetZoneScopeVerb::Revoke)
+    {
+        writer.WriteU16(static_cast<std::uint16_t>(account.Absent.size()));
+        for (const PersistentEntityId id : account.Absent)
+            writer.WriteU64(id.Value);
+        writer.WriteU16(static_cast<std::uint16_t>(account.Moved.size()));
+        for (const std::vector<std::byte>& member : account.Moved)
+            writer.WriteBytes(member, kNetMaxReliableMessageBytes);
+    }
     return writer.Overflowed() ? 0 : writer.Size();
 }
 
@@ -51,6 +122,9 @@ bool NetDecodeZoneScopeUpdate(std::span<const std::byte> bytes,
     if (!reader.ReadU64(zone) || zone == 0)
         return false;
     out.Zone = ZoneId{ zone };
+    out.Account = {};
+    if (out.Verb != NetZoneScopeVerb::Revoke && !ReadAccount(reader, out.Account))
+        return false;
 
     // Trailing bytes are an error here for the same reason they are in every
     // other decoder: one that ignores them lets a peer smuggle content past a
@@ -112,7 +186,7 @@ bool NetZoneScope::Grant(ZoneId zone)
     if (at != Zones_.end() && at->Zone == zone)
         return false;  // Already loading it, or already holding it.
 
-    Zones_.insert(at, Entry{ .Zone = zone, .State = NetZoneScopeState::Granted });
+    Zones_.insert(at, Entry{ .Zone = zone, .State = NetZoneScopeState::Granted, .Accounted = {} });
     return true;
 }
 
@@ -138,6 +212,18 @@ bool NetZoneScope::Acknowledge(ZoneId zone)
         return false;
     held->State = NetZoneScopeState::Acked;
     return true;
+}
+
+std::span<const PersistentEntityId> NetZoneScope::AccountedOf(ZoneId zone) const
+{
+    const Entry* held = Find(zone);
+    return held == nullptr ? std::span<const PersistentEntityId>{} : std::span(held->Accounted);
+}
+
+void NetZoneScope::SetAccounted(ZoneId zone, std::vector<PersistentEntityId> members)
+{
+    if (Entry* held = Find(zone))
+        held->Accounted = std::move(members);
 }
 
 NetZoneScopeState NetZoneScope::StateOf(ZoneId zone) const

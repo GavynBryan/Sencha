@@ -46,7 +46,7 @@ public:
     // the partition's primary focus itself. This owns the session half only:
     // keeping the ground under every peer's body and offering each peer its own
     // neighbourhood.
-    void Update(const World& world, NetSession* session,
+    void Update(RuntimeWorld& world, NetSession* session,
                 ReplicationRuntime& replication, WorldPartitionRuntime& partition,
                 NetStats* traffic);
 
@@ -75,10 +75,16 @@ public:
     }
     [[nodiscard]] std::span<const ZoneId> PinnedGrants() const { return Pinned_; }
 
+    // What grants' accounts have left out over the session to fit a reliable
+    // message (ReplicationRuntime::ZoneScopeStats). Anything but zero is a zone
+    // whose peers' imports disagree with the authority.
+    [[nodiscard]] NetZoneAccountLeftOut AccountsLeftOut() const { return LeftOut_; }
+
 private:
     void FollowPeers(const World* world, WorldPartitionRuntime& partition);
     void OfferInterest(NetSession& session, ReplicationRuntime& replication,
-                       WorldPartitionRuntime& partition, NetStats* traffic);
+                       WorldPartitionRuntime& partition, RuntimeWorld& world,
+                       NetStats* traffic);
     void LoadWhatWasGranted(const NetZoneScope& scope,
                             WorldPartitionRuntime& partition);
 
@@ -100,6 +106,7 @@ private:
     std::vector<ZoneId> Streamed_;
     std::vector<ZoneId> Pinned_;
     std::vector<ZoneId> Wanted_;
+    NetZoneAccountLeftOut LeftOut_;
 };
 
 // The source the authority streams around `entity` under when a remote peer drives it;

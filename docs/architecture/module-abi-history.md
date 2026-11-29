@@ -2340,8 +2340,8 @@ so both layouts move. `RuntimeConfig` gains `StreamingNeighborLogicHops`, read
 as `streamingNeighborLogicHops` or `streaming_neighbor_logic_hops`; a world
 manifest's graph `streaming` object gains the optional `neighbor_logic_hops`.
 Zones demanded by radius alone, and lingering zones, still do not think. The
-world manifest format stays 4, the scene format 3, the save format 2 and the
-net protocol 12.
+world manifest format stays 4, the scene format 3 and the save format 2; the
+net protocol moves to 13 below.
 
 An entity that moves through a dock now changes zone (`docs/zone/membership.md`).
 `AdvanceZoneFocus` and `ZoneFocusState` become `AdvanceZoneTraversal` and
@@ -2395,3 +2395,31 @@ moves. `ZoneStateLists.h` gains the `moved` list (`kMovedZoneList`,
 `MovedZonePointer`, `EncodeMovedList`, `DecodeMovedList`) and the `moved`
 gained form (`kMovedGainedForm`). The save container stays format 2: the list
 and the form are additive, and an older build carries both unread.
+
+A client holds each entity in the zone the authority holds it in
+(`docs/zone/membership.md`, "Client sync"), so `kNetProtocolVersion` is 13.
+An entity record gains a zone bit and, when set, the zone
+(`ReplicationSnapshotWire::ZonePresentBits`), sent while the peer's floor is
+below `ReplicationChangeStore::EntityState::ZoneChangedAt` (new), so that
+layout moves. A zone grant carries the zone's account and
+`NetZoneScopeVerb::Account` (new) what is added to it: `NetZoneScopeUpdate`
+gains `Account` (`ZoneAccount`, new, `zone/ZoneAccount.h`), and
+`NetZoneScope::Entry` gains `Accounted`, so both layouts move; new are
+`NetZoneScopeUpdateBytes`, `NetFitZoneAccount` and `NetZoneAccountLeftOut`.
+`SnapshotApplyRequest` gains `Zones` and `SnapshotApplyResult` gains
+`ZoneMoves` and `ZoneDropped`; `ReplicationRuntime::ZoneScopeStats` gains
+`AbsentLeftOut` and `MovedLeftOut`. `ReplicationRuntime::PublishZoneScope` and
+`Apply` take an optional `RuntimeWorld*`, `ApplyZoneScope` an optional
+`RuntimeWorld*`, and `AcknowledgeResidentZones` a non-const `RuntimeWorld&`;
+`NetZoneStreaming::Update` takes the `RuntimeWorld` and gains
+`AccountsLeftOut`. With a world, a zone is granted only once it is resident
+on the authority. `ZoneStateStore` gains `AbsentAuthored`, `MovedMembersOf`,
+`RecordAccount`, `ExtendAccount`, `ForgetAccount` and `AccountOf`;
+`ZoneStateMemory.h` gains `AccountZone` and `MovedMemberPayloads`, and
+`ZonePackageImporter.h` gains `ApplyZoneAccount` and `ZoneAccountOutcome`.
+`CaptureZoneState` does nothing on a machine that is not the authority, and
+such a machine's import follows the account instead of a record of its own.
+`RuntimeWorld::MoveEntityToPersistent` now dispatches partition followers.
+`NetPeerCommandBuffer` credits an acknowledgement that arrives with no input,
+which it dropped before. The save, scene and world manifest formats do not
+change.

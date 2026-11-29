@@ -441,7 +441,7 @@ void Engine::RegisterNetFramePhases()
             {
                 NetZoneScopeUpdate update;
                 if (NetDecodeZoneScopeUpdate(delivery.Payload, update))
-                    engine.Replication().ApplyZoneScope(update);
+                    engine.Replication().ApplyZoneScope(update, &engine.World());
                 else
                     log.Warn("net: refused a zone scope update from the authority");
                 continue;
@@ -545,7 +545,8 @@ void Engine::RegisterNetFramePhases()
                                            engine.ReplicatedComponents(),
                                            &engine.NetPrefabs(),
                                            &engine.Prediction(),
-                                           &engine.Interpolation());
+                                           &engine.Interpolation(),
+                                           &engine.World());
 
             // Predicted animation requests the authority has decided are dropped;
             // the rest are reissued on top of the sets that just arrived. The
@@ -762,7 +763,7 @@ void Engine::RegisterSimulationFramePhases()
         if (WorldPartitionRuntime* partition = engine.WorldStreaming())
         {
             engine.ZoneStreaming().Update(
-                runtimeWorld.Entities(), engine.TryNet(),
+                runtimeWorld, engine.TryNet(),
                 engine.Replication(), *partition, &engine.NetTraffic());
             if (AsyncZoneLoader* loader = engine.WorldStreamingLoader())
             {
