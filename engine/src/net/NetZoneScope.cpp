@@ -214,16 +214,16 @@ bool NetZoneScope::Acknowledge(ZoneId zone)
     return true;
 }
 
-std::span<const PersistentEntityId> NetZoneScope::AccountedOf(ZoneId zone) const
+const ZoneAccountIds* NetZoneScope::AccountedOf(ZoneId zone) const
 {
     const Entry* held = Find(zone);
-    return held == nullptr ? std::span<const PersistentEntityId>{} : std::span(held->Accounted);
+    return held == nullptr ? nullptr : &held->Accounted;
 }
 
-void NetZoneScope::SetAccounted(ZoneId zone, std::vector<PersistentEntityId> members)
+void NetZoneScope::SetAccounted(ZoneId zone, ZoneAccountIds told)
 {
     if (Entry* held = Find(zone))
-        held->Accounted = std::move(members);
+        held->Accounted = std::move(told);
 }
 
 NetZoneScopeState NetZoneScope::StateOf(ZoneId zone) const

@@ -306,17 +306,26 @@ void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const Entity
         spawning->ForgetZone(scope);
 }
 
-ZoneAccount AccountZone(World& world, ZoneStateScope scope, StoragePartitionId partition)
+ZoneAccountIds AccountIdsOf(World& world, ZoneStateScope scope, StoragePartitionId partition)
 {
-    ZoneAccount account;
+    ZoneAccountIds ids;
     const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
     if (store == nullptr || !scope.IsValid())
-        return account;
+        return ids;
     std::vector<PersistentEntityId> live;
     for (const EntityId entity : IdentifiedEntitiesIn(world, partition))
         live.push_back(world.TryGet<PersistentIdComponent>(entity)->Id);
-    account.Absent = store->AbsentAuthored(scope, live);
-    account.Moved = MovedMemberPayloads(world, scope, store->MovedMembersOf(scope));
+    ids.Absent = store->AbsentAuthored(scope, live);
+    ids.Moved = store->MovedMembersOf(scope);
+    return ids;
+}
+
+ZoneAccount AccountZone(World& world, ZoneStateScope scope, StoragePartitionId partition)
+{
+    ZoneAccountIds ids = AccountIdsOf(world, scope, partition);
+    ZoneAccount account;
+    account.Absent = std::move(ids.Absent);
+    account.Moved = MovedMemberPayloads(world, scope, ids.Moved);
     return account;
 }
 

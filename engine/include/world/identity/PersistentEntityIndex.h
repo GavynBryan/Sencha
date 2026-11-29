@@ -4,6 +4,7 @@
 #include <ecs/EntityId.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <unordered_map>
 
 //=============================================================================
@@ -28,6 +29,7 @@ public:
         const auto [it, inserted] = Entries_.try_emplace(id, entity);
         if (!inserted)
             ++Collisions_;
+        ++Changes_;
         return inserted;
     }
 
@@ -38,7 +40,15 @@ public:
         // the winner's entry.
         if (it != Entries_.end() && it->second == entity)
             Entries_.erase(it);
+        ++Changes_;
     }
+
+    // An identified entity changed storage partition.
+    void NoteMoved() { ++Changes_; }
+
+    // Counts registrations, removals and partition moves, so a reader can tell cheaply
+    // whether which identified entities stand where has changed since it last looked.
+    [[nodiscard]] std::uint64_t Changes() const { return Changes_; }
 
     [[nodiscard]] EntityId TryResolve(PersistentEntityId id) const
     {
@@ -52,4 +62,5 @@ public:
 private:
     std::unordered_map<PersistentEntityId, EntityId> Entries_;
     std::size_t Collisions_ = 0;
+    std::uint64_t Changes_ = 0;
 };

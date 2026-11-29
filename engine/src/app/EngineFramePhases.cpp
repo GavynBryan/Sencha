@@ -652,6 +652,10 @@ void Engine::RegisterNetFramePhases()
         if (session->Role() == NetSessionRole::Host)
         {
             ::World& world = engine.World().Entities();
+            const ReplicationRuntime::ZoneScopeStats accounts =
+                engine.Replication().PublishZoneAccounts(*session, engine.World());
+            if (accounts.BytesQueued > 0)
+                traffic.RecordOut(NetTrafficKind::Zone, accounts.BytesQueued);
             // Stamped with the simulation tick, not the frame counter: it is
             // the label a client compares its own prediction of that moment
             // against, and frames and ticks are not the same count.

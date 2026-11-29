@@ -587,15 +587,13 @@ void ZoneStateStore::RecordAccount(ZoneId zone, ZoneAccount account)
         Accounts_.insert_or_assign(zone.Value, std::move(account));
 }
 
-void ZoneStateStore::ExtendAccount(ZoneId zone, const ZoneAccount& added)
+void ZoneStateStore::UpdateAccount(ZoneId zone, const ZoneAccount& update)
 {
     if (!zone.IsValid())
         return;
     ZoneAccount& account = Accounts_[zone.Value];
-    account.Absent.insert(account.Absent.end(), added.Absent.begin(), added.Absent.end());
-    std::ranges::sort(account.Absent, {}, &PersistentEntityId::Value);
-    account.Absent.erase(std::unique(account.Absent.begin(), account.Absent.end()), account.Absent.end());
-    account.Moved.insert(account.Moved.end(), added.Moved.begin(), added.Moved.end());
+    account.Absent = update.Absent;
+    account.Moved.insert(account.Moved.end(), update.Moved.begin(), update.Moved.end());
 }
 
 void ZoneStateStore::ForgetAccount(ZoneId zone)

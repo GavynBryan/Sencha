@@ -16,3 +16,12 @@ struct ZoneAccount
 
     friend bool operator==(const ZoneAccount&, const ZoneAccount&) = default;
 };
+
+// The ids an account names, both ascending: what a sender compares to tell what changed.
+struct ZoneAccountIds
+{
+    std::vector<PersistentEntityId> Absent;
+    std::vector<PersistentEntityId> Moved;
+
+    friend bool operator==(const ZoneAccountIds&, const ZoneAccountIds&) = default;
+};

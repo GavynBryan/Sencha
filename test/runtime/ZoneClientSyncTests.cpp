@@ -52,6 +52,8 @@ namespace
     constexpr PersistentEntityId kCrate{ 0xC0 };
     constexpr PersistentEntityId kLid{ 0xC1 };
     constexpr PersistentEntityId kBarrel{ 0xBA };
+    constexpr PersistentEntityId kStatue{ 0x5A };
+    constexpr PersistentEntityId kLamp{ 0x1A };
     constexpr ZoneParticipation kEverything{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
 
     struct Errors final : ILogSink
@@ -112,6 +114,15 @@ namespace
         return package;
     }
 
+    // What the level imports into the persistent partition: a replicated statue and a lamp nothing replicates.
+    EntityBuildPackage WorldScene()
+    {
+        EntityBuildPackage package;
+        (void)Authored(package, kStatue, Vec3d{ 0.0, 0.0, -4.0 }, true);
+        (void)Authored(package, kLamp, Vec3d{ 2.0, 0.0, -4.0 }, false);
+        return package;
+    }
+
     // One machine's world, its tables, and what it uses to import and to talk.
     struct Machine
     {
@@ -157,6 +168,15 @@ namespace
                                           &error, Store().Scope(kLevel, zone)))
                 << error.Message;
             Finish();
+        }
+
+        void ImportWorldScene()
+        {
+            const ZoneStateScope scope = Store().Scope(kLevel, kWorldSceneZone);
+            ZoneImportError error;
+            ASSERT_TRUE(ImportPackageIntoPartition(Entities(), Schema, WorldScene(), PersistentStoragePartition, scope,
+                                                   Serializers, Context, &error))
+                << error.Message;
         }
 
         void Detach(ZoneId zone)
@@ -205,6 +225,8 @@ namespace
         {
             for (const ZoneId zone : { kRoom, kHall })
                 Authority.Import(zone);
+            Authority.ImportWorldScene();
+            Client.ImportWorldScene();
             Authority.Replication.SetStreamedZones(kZones);
             ASSERT_TRUE(Authority.Session.Host(0, SyncIdentity()));
             ASSERT_TRUE(Client.Session.Connect(Authority.Session.LocalAddress(), SyncIdentity()));
@@ -243,6 +265,7 @@ namespace
                 (void)Authority.Replication.PublishZoneScope(Authority.Session, std::span{ &interest, 1 },
                                                              &Authority.Runtime);
             }
+            (void)Authority.Replication.PublishZoneAccounts(Authority.Session, Authority.Runtime);
             (void)Authority.Replication.Publish(Authority.Session, Authority.Entities(), Authority.Layout, Tick,
                                                 &Authority.Commands, &Authority.Runtime);
             Authority.Session.Flush(Now);
@@ -475,6 +498,20 @@ TEST_F(ZoneClientSyncTest, ACrateMovedIntoAHeldZoneFromOneTheClientLacksIsMadeTh
     EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the crate is still named before it can be held";
     EXPECT_EQ(KnownToClient(), Authority.Replication.PublishedState().Size() - 1)
         << "everything the client may hold, which is all but the barrel in the room";
+}
+
+// The grant went out with the barrel present; it is destroyed before the client acknowledged the room, so no
+// record of it ever reached the client and no destroy is owed for it.
+TEST_F(ZoneClientSyncTest, AnAuthoredEntityDestroyedBeforeItWasEverSentIsNotKept)
+{
+    Offer({ kRoom, kHall });
+    Step();
+    ASSERT_EQ(Client.Replication.LocalZones().StateOf(kRoom), NetZoneScopeState::Acked);
+    Authority.Entities().DestroyEntity(Authority.Resolve(kBarrel));
+    Settle();
+
+    EXPECT_EQ(Client.Live(kBarrel), 0u) << "the client keeps a barrel the authority destroyed";
+    EXPECT_EQ(Client.Live(kCrate), 1u);
 }
 
 TEST_F(ZoneClientSyncTest, AStalkerCrossingReplicates)

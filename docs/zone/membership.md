@@ -226,10 +226,15 @@ in, and its imports follow the authority's account of each zone (net protocol
   revoke forgets it). Its import skips an absent id and makes each member no
   live entity holds, wiring parents by id. A zone resident before its grant
   arrived gets the same (`ApplyZoneAccount`) just before the client
-  acknowledges it. A member that arrives in a zone the peer already holds is
-  sent alone (`NetZoneScopeVerb::Account`; the peer's scope entry remembers
-  which members it was sent), and the client adds it to the account and makes
-  it if the zone is resident. So a client neither remakes what the authority
+  acknowledges it. The account stays current while the peer holds the zone:
+  each frame in which an identified entity was made, destroyed or changed
+  partition (`PersistentEntityIndex::Changes`), the authority compares each
+  held zone's account with what the peer was told (its scope entry's
+  `Accounted`) and sends what changed (`PublishZoneAccounts`,
+  `NetZoneScopeVerb::Account`): the absent ids as they now are, and the members
+  that arrived. The client replaces its absent ids, adds the members, and, if
+  the zone is resident, removes the absent entities replication has not bound
+  (a bound one is the snapshots' to move or destroy) and makes the members. So a client neither remakes what the authority
   destroyed or moved away, nor lacks an authored entity that a late join, a
   return to the holding zone, or a push from a room it does not hold puts
   there.
@@ -246,8 +251,6 @@ in, and its imports follow the authority's account of each zone (net protocol
   departed entities in one zone.
 - **Not covered** (`docs/deferred.md`, "Absences a client is not told of"). An
   authored entity in the persistent partition, moved there by an attachment, is
-  in no zone's account. An authored entity destroyed between its zone's grant
-  and its first record to the peer is never mentioned to that peer, so the
-  client keeps it. A zone revoked and granted again while the client still
+  in no zone's account. A zone revoked and granted again while the client still
   holds it has lost the entities revoking destroyed for that peer, and their
   records cannot bind.

@@ -2569,19 +2569,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Absences a client is not told of
 
 - **What:** a client learns which authored entities a zone lacks from the
-  zone's grant (`docs/zone/membership.md`, "Client sync"). Three absences
-  reach it no other way and are not sent: an authored entity destroyed or
-  moved away after the grant but before its first record to that peer; an
-  authored entity moved into the persistent partition; and the entities a
+  zone's grant (`docs/zone/membership.md`, "Client sync"). Two absences
+  reach it no other way and are not sent: an authored entity moved into the
+  persistent partition; and the entities a
   revoke destroyed for a peer that still holds the zone when it is granted
   again, whose next records name authored ids the client no longer has and so
   stay deferred.
-- **Where:** `ReplicationRuntime::PublishZoneScope` (`SendAccountGrowth`
-  sends only members); `ReplicationWriteSnapshot`, which owes a destroy only
-  for an entity it wrote to the peer.
+- **Where:** `ReplicationRuntime::PublishZoneAccounts`, which accounts only
+  for zones a peer was granted; `ReplicationWriteSnapshot`, which destroys a
+  revoked zone's entities for the peer.
 - **Consumer:** client sync of moved and destroyed authored entities.
 - **Trigger:** a client seen holding an authored entity the authority no
   longer has, or a client whose snapshots stay incomplete after a zone it
-  lingered in is granted again. Then send absences in the account verb as
-  members are, and make a revoke forget a zone's entities for the peer rather
+  lingered in is granted again. Then account for the persistent partition
+  with the session, and make a revoke forget a zone's entities for the peer rather
   than destroy them where the client will unload the zone with them.

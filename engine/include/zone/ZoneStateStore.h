@@ -154,8 +154,8 @@ public:
 
     // On a machine that is not the authority, what the authority said of a zone of the world it serves.
     void RecordAccount(ZoneId zone, ZoneAccount account);
-    // Adds what the authority added to a zone's account.
-    void ExtendAccount(ZoneId zone, const ZoneAccount& added);
+    // An account verb: `update.Absent` replaces the zone's absent ids and `update.Moved` is added.
+    void UpdateAccount(ZoneId zone, const ZoneAccount& update);
     void ForgetAccount(ZoneId zone);
     // Null for a zone with no account.
     [[nodiscard]] const ZoneAccount* AccountOf(ZoneId zone) const;

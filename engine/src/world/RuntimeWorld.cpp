@@ -30,6 +30,19 @@
 
 namespace
 {
+    void NoteIdentifiedMoves(void*, World& world, std::span<const EntityPartitionMove> moves)
+    {
+        PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
+        if (index == nullptr || !world.IsRegistered<PersistentIdComponent>())
+            return;
+        for (const EntityPartitionMove& move : moves)
+            if (world.IsAlive(move.Entity) && world.HasComponent<PersistentIdComponent>(move.Entity))
+            {
+                index->NoteMoved();
+                return;
+            }
+    }
+
     // An authored entity changing zone tells the store where it is: docs/zone/membership.md, "Saves".
     void RecordZoneTransfers(void* context, World& world, std::span<const EntityPartitionMove> moves)
     {
@@ -84,6 +97,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     // that streams out and back does not resurrect consumed content.
     Entities_.AddResource<ZoneStateStore>();
     (void)Entities_.GetResource<PartitionFollowers>().Register(this, &RecordZoneTransfers);
+    (void)Entities_.GetResource<PartitionFollowers>().Register(nullptr, &NoteIdentifiedMoves);
 
     // Partition zero is persistent and never receives a RuntimeZoneRecord.
     ZonesByPartition_.resize(1);

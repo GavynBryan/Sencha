@@ -38,8 +38,8 @@ enum class NetZoneScopeVerb : std::uint8_t
 {
     Grant = 1,
     Revoke = 2,
-    // A held zone's account gained members another zone authored, which a
-    // peer that holds the zone without them must make.
+    // A held zone's account changed: its absent ids as they now are, and the
+    // members another zone authored that arrived since the peer was told.
     Account = 3,
 };
 
@@ -104,9 +104,8 @@ public:
     {
         ZoneId Zone;
         NetZoneScopeState State = NetZoneScopeState::None;
-        // Authority side: the members another zone authored that this peer has
-        // been sent with the zone's account, ascending.
-        std::vector<PersistentEntityId> Accounted;
+        // Authority side: what this peer has been told of the zone's account.
+        ZoneAccountIds Accounted;
     };
 
     // Authority side. Each returns whether the call changed anything, which is
@@ -127,10 +126,10 @@ public:
 
     [[nodiscard]] NetZoneScopeState StateOf(ZoneId zone) const;
 
-    // Authority side: the members sent with a held zone's account. Empty for a
-    // zone this peer does not hold.
-    [[nodiscard]] std::span<const PersistentEntityId> AccountedOf(ZoneId zone) const;
-    void SetAccounted(ZoneId zone, std::vector<PersistentEntityId> members);
+    // Authority side: what this peer has been told of a held zone's account;
+    // null for a zone it does not hold.
+    [[nodiscard]] const ZoneAccountIds* AccountedOf(ZoneId zone) const;
+    void SetAccounted(ZoneId zone, ZoneAccountIds told);
 
     // The flow-control question, and the only one the snapshot writer asks.
     //
