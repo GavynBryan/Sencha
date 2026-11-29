@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/ComponentAnnotations.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Angle.h>
 #include <math/Vec.h>
 
@@ -25,6 +26,13 @@ SightSensor
     SENCHA_LABEL("Eye offset")
     SENCHA_TOOLTIP("Where the eye sits, relative to the entity.")
     Vec3d EyeOffset = Vec3d(0.0f, 1.6f, 0.0f);
+
+    SENCHA_FIELD("looks_for")
+    SENCHA_OPTIONAL
+    SENCHA_LABEL("Looks for")
+    SENCHA_TOOLTIP("Only targets carrying this gameplay tag, or one beneath it, are looked for; the rest cost "
+                   "no ray. None looks for every target.")
+    GameplayTagId LooksFor{};
 };
 
 // Marks an entity as something sight looks for. Says nothing about whether it

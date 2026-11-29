@@ -1,5 +1,8 @@
 #include "SightScan.h"
 
+#include <gameplay_tags/GameplayTagContainer.h>
+#include <gameplay_tags/GameplayTagQuery.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <perception/PerceptionFrame.h>
 #include <physics/PhysicsQueries.h>
 #include <spatial/sight/SightPlacement.h>
@@ -25,7 +28,8 @@ void SightScan::Gather(const World& world, const StoragePartitionSet& partitions
         const auto transforms = view.template Read<WorldTransform>();
         const auto sensors = view.template Read<SightSensor>();
         for (std::uint32_t row = 0; row < view.Count(); ++row)
-            Placed.push_back({ view.Entity(row), PlaceSightObserver(sensors[row], transforms[row].Value) });
+            Placed.push_back({ view.Entity(row), PlaceSightObserver(sensors[row], transforms[row].Value),
+                               sensors[row].LooksFor });
     });
     std::ranges::sort(Placed, {}, &PlacedObserver::Entity);
 
@@ -41,6 +45,28 @@ void SightScan::Gather(const World& world, const StoragePartitionSet& partitions
     ObserverIds.clear();
     for (const PlacedObserver& observer : Placed)
         ObserverIds.push_back(observer.Entity);
+    TaggedThisTick = 0;
+}
+
+std::span<const std::uint8_t> SightScan::TargetsCarrying(const World& world, GameplayTagId tag)
+{
+    for (std::size_t index = 0; index < TaggedThisTick; ++index)
+        if (Tagged[index].Tag == tag)
+            return Tagged[index].Carrying;
+    if (TaggedThisTick == Tagged.size())
+        Tagged.emplace_back();
+    TaggedTargets& tagged = Tagged[TaggedThisTick++];
+    tagged.Tag = tag;
+    tagged.Carrying.assign(PlacedTargets.size(), 0);
+    const GameplayTagRegistry* registry = world.TryGetResource<GameplayTagRegistry>();
+    if (registry == nullptr || !world.IsRegistered<GameplayTagContainer>())
+        return tagged.Carrying;
+    GameplayTagQuery query;
+    query.AddAny(tag, GameplayTagMatchMode::Hierarchical);
+    for (std::size_t index = 0; index < PlacedTargets.size(); ++index)
+        if (const GameplayTagContainer* tags = world.TryGet<GameplayTagContainer>(PlacedTargets[index].Entity))
+            tagged.Carrying[index] = query.Matches(*tags, *registry) ? 1 : 0;
+    return tagged.Carrying;
 }
 
 void SightScan::Run(const World& world, const StoragePartitionSet& partitions, const SightScanSettings& settings,
@@ -79,14 +105,20 @@ void SightScan::Run(const World& world, const StoragePartitionSet& partitions, c
         const EntityId ignore[] = { observer.Entity };
         const PhysicsQueryFilter filter{ .IgnoreEntities = ignore };
 
+        const bool filtered = observer.LooksFor.IsValid();
+        const std::span<const std::uint8_t> carrying =
+            filtered ? TargetsCarrying(world, observer.LooksFor) : std::span<const std::uint8_t>{};
+        const auto lookedFor = [&](std::uint32_t index) {
+            return PlacedTargets[index].Entity != observer.Entity && (!filtered || carrying[index] != 0);
+        };
+
         Geometry.clear();
         InView.clear();
         for (std::uint32_t index = 0; index < PlacedTargets.size(); ++index)
         {
-            const PlacedTarget& target = PlacedTargets[index];
-            Geometry.push_back(target.Entity == observer.Entity ? SightOutcome::OutOfRange
-                                                                : TestSightGeometry(eye, target.Sample));
-            if (target.Entity != observer.Entity && Geometry.back() == SightOutcome::Seen)
+            Geometry.push_back(lookedFor(index) ? TestSightGeometry(eye, PlacedTargets[index].Sample)
+                                                : SightOutcome::OutOfRange);
+            if (lookedFor(index) && Geometry.back() == SightOutcome::Seen)
                 InView.push_back(index);
         }
         GrantRays(observer.Entity, settings.RaysPerObserver);
@@ -95,9 +127,9 @@ void SightScan::Run(const World& world, const StoragePartitionSet& partitions, c
         ScanCoverage coverage = ScanCoverage::Complete;
         for (std::uint32_t index = 0; index < PlacedTargets.size(); ++index)
         {
-            const PlacedTarget& target = PlacedTargets[index];
-            if (target.Entity == observer.Entity)
+            if (!lookedFor(index))
                 continue;
+            const PlacedTarget& target = PlacedTargets[index];
             ++stats.Candidates;
 
             SightResult result{ .Outcome = Geometry[index] };

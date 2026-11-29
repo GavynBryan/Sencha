@@ -2322,3 +2322,10 @@ lifecycle hooks, named members or not; `ComponentHasNamedIdField` goes.
 `CounterWire`) instead of as its bytes, so it is no longer
 `SENCHA_REPLICATED`. Its wire image and the replication table hash are the
 pinned ones, so the net protocol stays 13.
+
+`SightSensor` gains `LooksFor`, an optional `GameplayTagId` named field
+(`looks_for`): when set, sight drops targets not carrying it or a tag beneath
+it before range, cone and ray. `SightSensor`'s layout and schema fingerprint
+move, so cooked scenes holding it are recooked; an absent `looks_for` reads as
+none, which looks for every target as before. The save format, the replication
+table hash and the net protocol do not change, and the scene format stays 3.

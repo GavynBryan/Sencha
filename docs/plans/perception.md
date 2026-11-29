@@ -34,11 +34,19 @@ points.
 
 ## Components
 
-`SightSensor { Range, HalfAngle, EyeOffset }`. The half-angle is stored in
+`SightSensor { Range, HalfAngle, EyeOffset, LooksFor }`. The half-angle is stored in
 radians and authored in degrees. The eye faces the entity's world forward axis
 (-Z). A sensor is usable when the range is positive and finite, the half-angle
 is in (0, pi], and the offset is finite. An unusable sensor is counted in the
 diagnostics and sees nothing.
+
+`SightSensor::LooksFor` is an optional gameplay tag. When set, the scan drops
+every target not carrying it or a tag beneath it before range, cone and ray,
+so those targets are not candidates and spend none of the observer's ray
+budget; a target without tags carries none. Unset, the sensor looks for every
+target. The filter belongs to the observer because what matters depends on
+who is looking; candidate measures, which ask whether a point is in view, do
+not read it.
 
 `SightTarget { SampleOffset }`. A target needs a `WorldTransform` and nothing
 else: no sensor and no body. An observer never sees itself.
