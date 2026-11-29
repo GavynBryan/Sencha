@@ -3,31 +3,19 @@
 #include <core/logging/Logger.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
-#include <movement/components/CharacterMovement.h>
-#include <physics/components/CharacterController.h>
-#include <physics/components/RigidBody.h>
-#include <projectile/ProjectileState.h>
 #include <world/SimulationAuthority.h>
 #include <world/held/Held.h>
 #include <world/relocation/EntityPlacement.h>
 #include <world/transform/TransformComponents.h>
-#include <zone/CrossesZones.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionIndex.h>
+#include <zone/ZoneCrossingRules.h>
 
 #include <algorithm>
 #include <optional>
 
 namespace
 {
-    enum class CrossingRule : std::uint8_t
-    {
-        Never,
-        Crosses,
-        // Refused at the plane and put back on its own side.
-        Stays,
-    };
-
     template <typename T>
     bool ChunkHas(const auto& view)
     {
@@ -89,34 +77,23 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
     Transfers.clear();
     Placements.clear();
 
+    const ZoneCrossingRules& rules = world.HasResource<ZoneCrossingRules>() ? world.GetResource<ZoneCrossingRules>()
+                                                                            : world.AddResource<ZoneCrossingRules>();
     const bool parents = world.IsRegistered<Parent>();
     const bool held = world.IsRegistered<Held>();
-    const bool tagged = world.IsRegistered<CrossesZones>();
     Cached->Roots.ForEachChunkIn(Swept, [&](auto& view) {
         if ((parents && ChunkHas<Parent>(view)) || (held && ChunkHas<Held>(view)))
             return;
-        const auto bodies = view.template TryRead<RigidBody>();
-        const auto flights = view.template TryRead<ProjectileFlight>();
-        const bool character = ChunkHas<CharacterMovement>(view);
-        const bool crosses = tagged && view.Count() > 0 && world.HasComponent<CrossesZones>(view.Entity(0));
-        if (bodies.empty() && flights.empty() && !character && !crosses)
+        Rows.resize(view.Count());
+        if (!rules.Classify(world, view, Rows))
             return;
 
         const RuntimeZoneRecord* zone = runtime.FindPartition(view.Partition());
         const auto transforms = view.template Read<WorldTransform>();
-        const auto capsules = view.template TryRead<CharacterController>();
         for (std::uint32_t row = 0; row < view.Count(); ++row)
         {
-            CrossingRule rule = CrossingRule::Never;
-            if (!bodies.empty())
-                rule = bodies[row].Motion == BodyMotion::Dynamic ? CrossingRule::Crosses : CrossingRule::Never;
-            else if (!flights.empty())
-                rule = flights[row].EndTick == 0 ? CrossingRule::Crosses : CrossingRule::Never;
-            else if (character)
-                rule = crosses ? CrossingRule::Crosses : CrossingRule::Stays;
-            else if (crosses)
-                rule = CrossingRule::Crosses;
-            if (rule == CrossingRule::Never)
+            const ZoneCrossingRule rule = Rows[row].Rule;
+            if (rule != ZoneCrossingRule::Crosses && rule != ZoneCrossingRule::HomeBound)
                 continue;
 
             ++Last.Candidates;
@@ -139,20 +116,17 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
 
             ++Last.Swept;
             ZoneTraversalState state{ previous->Position, previous->Suppressed };
-            DockCrossingOptions options{
+            const DockCrossingOptions options{
+                .CapsuleRadius = Rows[row].CapsuleRadius,
+                .CapsuleHalfHeight = Rows[row].CapsuleHalfHeight,
                 .ResidentPhysicsZones = ResidentPhysics,
                 .RequireResidentDestination = true,
-                .MaxCrossings = rule == CrossingRule::Crosses ? kMaxDockCrossingsPerSweep : 1u,
+                .MaxCrossings = rule == ZoneCrossingRule::Crosses ? kMaxDockCrossingsPerSweep : 1u,
             };
-            if (!capsules.empty())
-            {
-                options.CapsuleRadius = capsules[row].Radius;
-                options.CapsuleHalfHeight = std::max(0.0f, capsules[row].Height * 0.5f - capsules[row].Radius);
-            }
             const DockTraversalResult result = AdvanceZoneTraversal(zone->Id, state, index, position, options);
             Last.PlaneTests += result.PlaneTests;
 
-            if (rule == CrossingRule::Stays && result.Status != DockTraversalStatus::None)
+            if (rule == ZoneCrossingRule::HomeBound && result.Status != DockTraversalStatus::None)
             {
                 Placements.push_back(Placement{ entity, result.SafeSourcePosition });
                 Current.push_back(Entry{ entity, result.SafeSourcePosition, previous->Suppressed });

@@ -274,3 +274,7 @@ private:
 // game's systems: projectiles fly the tick they are launched on.
 ProjectileSystem& RegisterProjectileSystem(class EngineSchedule& schedule, World& world,
                                            const ProjectileSystem::Services& services);
+
+// A projectile in flight crosses docks; one that has ended never does. The
+// system installs it.
+void InstallProjectileZoneCrossing(World& world);

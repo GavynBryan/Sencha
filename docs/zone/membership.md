@@ -83,6 +83,16 @@ physics step, so they are swept one tick late. This is deterministic.
 | Anything else with `CrossesZones` | crosses |
 | Kinematic or static `RigidBody`, an ended projectile, anything else | never swept |
 
+The zone layer reads none of these components. The module that moves each
+kind registers its rule in `ZoneCrossingRules` (`zone/ZoneCrossingRules.h`):
+physics claims rigid bodies and supplies the character capsule
+(`InstallPhysicsZoneCrossing`), movement claims characters as home-bound
+(`InstallMovementZoneCrossing`), and projectiles claim their flights
+(`InstallProjectileZoneCrossing`). Where two modules claim one entity the
+stricter rule holds (never, then home-bound, then crosses); `CrossesZones` then
+lets anything not refused outright cross. `scripts/check_engine_layering.sh`
+(rule I) keeps mover headers out of `zone/`.
+
 `CrossesZones` (`zone/CrossesZones.h`, `sencha.crosses_zones`) is an authored,
 zero-size tag. Nothing else in an entity's state says whether a character may
 leave its zone, and that is a per-entity design choice.

@@ -2581,9 +2581,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** every dynamic rigid body in a zone partition changes zone when it
   goes through a dock. Nothing authored keeps one at home.
-- **Where:** the rule table in `ZoneTraversalTable::Advance`
-  (`engine/src/zone/ZoneMembership.cpp`); `docs/zone/membership.md`, "Who may
-  cross".
+- **Where:** physics' crossing rule (`ClassifyBodies`,
+  `engine/src/physics/PhysicsZoneCrossing.cpp`); `docs/zone/membership.md`,
+  "Who may cross".
 - **Consumer:** none yet.
 - **Trigger:** content that needs a pushable prop to stay in its room. Then
   add an authored tag that refuses the crossing and places the body back, as

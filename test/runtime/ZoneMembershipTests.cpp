@@ -1,9 +1,12 @@
 #include <ecs/WorldComponentSchema.h>
+#include <movement/MovementRegistration.h>
 #include <movement/components/CharacterMovement.h>
 #include <net/ReplicationLayout.h>
+#include <physics/PhysicsRegistration.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileState.h>
+#include <projectile/ProjectileSystem.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -74,6 +77,9 @@ namespace
         ZoneMembership()
             : Runtime(Schema)
         {
+            InstallPhysicsZoneCrossing(Entities());
+            InstallMovementZoneCrossing(Entities());
+            InstallProjectileZoneCrossing(Entities());
             UseManifest(LineOfThree());
             for (const ZoneId zone : { kA, kB, kC })
                 (void)Runtime.AttachZone(zone, kThinking);

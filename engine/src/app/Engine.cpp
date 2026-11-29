@@ -15,6 +15,7 @@
 #include <logic/ResponsesSystem.h>
 #include <logic/VerbRelaySystem.h>
 #include <movement/FreeLocomotionSystem.h>
+#include <movement/MovementRegistration.h>
 #include <abilities/AbilityKit.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsRegistration.h>
@@ -1225,6 +1226,9 @@ int Engine::Run(Game& game)
         // The engine's character facts read movement's and the aim's components; a
         // game without them has no entity they answer for.
         (void)BindMovementAnimFacts(entities.GetResource<AnimFactProviders>());
+        // Likewise, a game without bodies or characters has nothing these claim.
+        InstallPhysicsZoneCrossing(entities);
+        InstallMovementZoneCrossing(entities);
         (void)BindLookAnimFacts(entities.GetResource<AnimFactProviders>());
         RegisterAnimationConsole(ConsoleState->Registry(), entities);
         InstallAuthoredVocabulary(entities);

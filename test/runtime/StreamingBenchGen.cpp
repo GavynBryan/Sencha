@@ -42,6 +42,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformPropagation.h>
 #include <world/build/EntityBuildPackage.h>
+#include <physics/PhysicsRegistration.h>
 #include <physics/components/RigidBody.h>
 #include <zone/WorldPartitionIndex.h>
 #include <zone/ZoneMembership.h>
@@ -589,6 +590,7 @@ void MeasureMembership(int movers, int statics, bool crossing, int reps)
     for (int i = 0; i < statics; ++i)
         (void)spawn(-2.0f, static_cast<float>(i % 7), BodyMotion::Static);
 
+    InstallPhysicsZoneCrossing(world);
     ZoneTraversalTable& table = EnsureZoneTraversalTable(world);
     std::vector<double> samples;
     std::uint64_t planeTests = 0;

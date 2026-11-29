@@ -30,6 +30,7 @@
 #include <movement/StrideCycleSystem.h>
 #include <movement/MovementTuningSourceSerializer.h>
 #include <world/ComponentRegistrar.h>
+#include <zone/ZoneCrossingRules.h>
 
 namespace
 {
@@ -42,6 +43,13 @@ namespace
         if (!world.HasResource<MovementTags>())
             world.AddResource<MovementTags>(tags);
         return world.GetResource<MovementTags>();
+    }
+
+    void ClassifyCharacters(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)
+    {
+        if (!chunk.TryRead<CharacterMovement>().empty())
+            for (ZoneCrossingRow& row : rows)
+                row.Claim(ZoneCrossingRule::HomeBound);
     }
 }
 
@@ -99,6 +107,11 @@ void RegisterDefaultMovementAbilities(World& world)
 void RegisterMovement(World& world)
 {
     RegisterDefaultMovementAbilities(world);
+}
+
+void InstallMovementZoneCrossing(World& world)
+{
+    InstallZoneCrossingRule(world, &ClassifyCharacters);
 }
 
 void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAssets,

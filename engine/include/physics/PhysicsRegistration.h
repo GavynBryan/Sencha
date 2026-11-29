@@ -54,3 +54,6 @@ void InstallPhysicsBackendRelocation(World& world, PhysicsWorld& simulation, Cha
 // Registers the body and mover mirrors PlaceEntity tells about a placement.
 // Once per World, by whoever owns the physics step.
 void InstallPhysicsPlacement(World& world, PhysicsWorld& simulation, CharacterMoverPool& movers);
+
+// Dynamic bodies cross docks; kinematic and static bodies never do.
+void InstallPhysicsZoneCrossing(World& world);

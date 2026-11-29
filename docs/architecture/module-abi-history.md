@@ -2361,3 +2361,11 @@ the current zone while its bounds hold the position. `ZonePlacement` gains
 `CrossesZones` (`sencha.crosses_zones`, chunk `XZON`), additive to scene
 format 3. `ProjectileSystem::KeepInZoneOf` goes: a projectile spawns in the
 spawn rule's partition.
+
+Whether an entity crosses is registered by the module that moves it:
+`ZoneCrossingRules` (new, `zone/ZoneCrossingRules.h`, a World resource) holds
+one classifier per module, and the membership step reads no physics, movement
+or projectile component. `InstallPhysicsZoneCrossing`,
+`InstallMovementZoneCrossing` and `InstallProjectileZoneCrossing` (new) register
+the engine's three; `Engine` installs the first two and `ProjectileSystem` the
+third. A game that builds its own World and runs the step installs them itself.

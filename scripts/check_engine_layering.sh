@@ -121,4 +121,11 @@ check "debug lines reach the renderer" \
       '#include[[:space:]]*["<](graphics|render)/' \
       "$ENGINE/include/debug/DebugLines.h" "$ENGINE/src/debug/DebugLines.cpp"
 
+# I. The zone layer decides membership from docks and what other modules tell
+# it. Whether a body, a character or a projectile crosses is registered by the
+# module that moves it (ZoneCrossingRules), so zone/ reads no mover's state.
+check "zone/ reads a mover's components" \
+      '#include[[:space:]]*["<](movement|projectile|navigation|perception|abilities|physics/components)/' \
+      "$ENGINE/include/zone" "$ENGINE/src/zone"
+
 exit $status

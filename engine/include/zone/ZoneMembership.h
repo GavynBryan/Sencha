@@ -6,6 +6,7 @@
 #include <math/Vec.h>
 #include <world/RuntimeWorld.h>
 #include <zone/WorldPartitionIds.h>
+#include <zone/ZoneCrossingRules.h>
 
 #include <cstdint>
 #include <memory>
@@ -75,6 +76,7 @@ private:
     std::vector<ZoneTransfer> Transfers;
     std::vector<ZoneTransferOutcome> Outcomes;
     std::vector<Placement> Placements;
+    std::vector<ZoneCrossingRow> Rows;
     std::vector<ZoneId> ResidentPhysics;
     StoragePartitionSet Swept;
     ZoneMembershipCounts Last;

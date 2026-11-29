@@ -38,6 +38,7 @@
 #include <zone/KeptWithZone.h>
 #include <zone/LinkAdmission.h>
 #include <zone/ResolvedLinks.h>
+#include <zone/ZoneCrossingRules.h>
 #include <zone/ZoneMembership.h>
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateMemory.h>
@@ -83,6 +84,13 @@ bool Struck(const ProjectileMotion& motion, EntityId entity)
 {
     return std::find(motion.Hits.begin(), motion.Hits.begin() + motion.HitCount, entity)
         != motion.Hits.begin() + motion.HitCount;
+}
+
+void ClassifyFlights(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)
+{
+    const auto flights = chunk.TryRead<ProjectileFlight>();
+    for (std::size_t row = 0; row < flights.size(); ++row)
+        rows[row].Claim(flights[row].EndTick == 0 ? ZoneCrossingRule::Crosses : ZoneCrossingRule::Never);
 }
 } // namespace
 
@@ -132,6 +140,7 @@ ProjectileSystem::ProjectileSystem(World& world, const Services& services)
         world.AddResource<ProjectileDefinitions>();
     if (world.TryGetResource<ProjectileStops>() == nullptr)
         world.AddResource<ProjectileStops>();
+    InstallProjectileZoneCrossing(world);
     Scratch.reserve(256);
     Overlaps.reserve(64);
     if (Host.Console != nullptr)
@@ -819,6 +828,11 @@ void ProjectileSystem::RegisterConsole(ConsoleRegistry& console)
             SetLingerTicks(static_cast<std::uint32_t>(std::get<std::int64_t>(ctx.NewValue)));
         },
     });
+}
+
+void InstallProjectileZoneCrossing(World& world)
+{
+    InstallZoneCrossingRule(world, &ClassifyFlights);
 }
 
 ProjectileSystem& RegisterProjectileSystem(EngineSchedule& schedule, World& world,
