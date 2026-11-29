@@ -12,11 +12,6 @@
 
 namespace
 {
-    Vec3d FromDetour(const float* v)
-    {
-        return Vec3d{ v[0], v[1], v[2] };
-    }
-
     // Resident tiles by coordinate, so the snapshot does not depend on which
     // slot each tile happened to load into.
     std::vector<const dtMeshTile*> TilesInOrder(const dtNavMesh& mesh)

@@ -19,6 +19,7 @@ void NavRouteSlot::Reset(EntityId owner)
     Avoid = {};
     AvoidUntilTick = {};
     PlannedTarget = Vec3d::Zero();
+    Dock = NavDockLeg{};
     PlanTick = 0;
     OffMesh = false;
     OffMeshSinceTick = 0;

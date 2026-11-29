@@ -121,7 +121,8 @@ scratch, sized once) and never allocates after warm-up. There is no lock: give
 each worker its own context and query the same zone concurrently. A search that
 runs out of nodes returns `SearchLimitReached`; a full output buffer returns
 `OutputCapacityReached`. Endpoints in different zones return
-`CrossZoneUnsupported`; cross-zone planning is a separate layer above this one.
+`CrossZoneUnsupported`; cross-zone planning is a separate layer above this one
+("Through docks").
 
 Costs are measured between the midpoints of the polygon edges a search crosses,
 weighted by area cost: an estimate to rank by, not seconds and not the exact
@@ -391,12 +392,44 @@ again from the far side.
 
 A link between two zones gives no navigation link: a route across zones waits
 for the cross-zone planner (`docs/deferred.md`, "Navigation agents",
-"Cross-zone orders"), and the link's frames are in the manifest for it.
+"Cross-zone orders beyond docks"), and the link's frames are in the manifest for it.
 
 Kyusu's `nav.reachable` and `space.graph` build the focused level's navigation
 with what its world's same-zone links give it
 (`WorldDocument::WorldLinkNavLinksOf`), and a scenario holds the kind unless it
 denies it, since a player walks a link as it walks a dock.
+
+### Through docks
+
+An order whose target is in another zone is answered by the zone rule spawns
+use (`ZonePartitionOf`, `zone/ZonePlacement.h`): the target's own zone
+partition, else the zone of the streaming focus that follows it, else the zone
+whose bounds hold it. So a player in the persistent partition is in the zone
+their focus is in. A point order stays in the agent's zone.
+
+- An agent without `CrossesZones` never sees a dock. Its order ends
+  `DestinationInOtherZone`, and the game's decisions turn it back.
+- An agent with `CrossesZones` is routed through the dock graph
+  (`navigation/DockNavigation.h`). `NavFirstDockToward` finds the first dock on
+  a way through the fewest docks, each gone through a way it allows; a link
+  between zones is not walked ("Through a world link"). The route then ends at that
+  dock's mouth on the agent's zone (`NavDockMouth`), and the slot remembers a
+  point beyond it, the dock's landing on the next zone's surface
+  (`NavDockLanding`) or a step past the plane when that zone has no navigation.
+  At the mouth the agent walks on toward that point. The membership step
+  (`docs/zone/membership.md`) moves it into the next zone once it is through
+  the plane, and the sweep's zone check replans it on that zone's mesh. A way
+  with no dock fails `NoPath`.
+- A dock whose zone beyond is not ready refuses the crossing and puts the
+  agent back; it pushes until the stuck rule fails the order `Stuck`.
+
+`NavDockMouth` is the middle of the part of the polygon nearest the dock's
+middle that lies within 0.75 m of its rectangle and a metre either side of its
+plane. `NavDockLanding` projects the dock's middle a metre into the next zone
+onto the floor up to 20 m below. Both read the resident navigation, so nothing
+is cooked for them; the editor's `world.reachable` and `world.bypasses` ask the
+same two functions. They run when an agent with a cross-zone order plans, and
+allocate (the polygons near the dock and their clipped outlines).
 
 ### Route storage
 

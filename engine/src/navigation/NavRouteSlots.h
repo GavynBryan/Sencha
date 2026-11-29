@@ -10,6 +10,18 @@
 #include <cstdint>
 #include <vector>
 
+// A route that ends at a dock's mouth, on the way to a target in another zone.
+// Past the mouth the agent walks on toward Beyond until the membership step
+// moves it into the zone beyond, and the change of zone replans it there.
+struct NavDockLeg
+{
+    bool Active = false;
+    bool Crossing = false;
+    Vec3d Beyond = Vec3d::Zero();
+    // The order's target when the leg was planned, for the retarget rule.
+    Vec3d Target = Vec3d::Zero();
+};
+
 // What the follower keeps for one agent with a live request: its route, how far
 // along it is, and the bookkeeping its repath rules need.
 struct NavRouteSlot
@@ -39,6 +51,7 @@ struct NavRouteSlot
     std::array<std::uint64_t, kNavPlanAvoidLinks> AvoidUntilTick{};
 
     Vec3d PlannedTarget = Vec3d::Zero();
+    NavDockLeg Dock;
     std::uint64_t PlanTick = 0;
     bool OffMesh = false;
     std::uint64_t OffMeshSinceTick = 0;

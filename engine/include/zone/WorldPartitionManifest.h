@@ -16,6 +16,11 @@
 
 class JsonValue;
 
+[[nodiscard]] constexpr bool EndpointAllowsOutgoing(DockSide side, uint32_t directions)
+{
+    return (directions & (side == DockSide::A ? 1u : 2u)) != 0;
+}
+
 struct DockEndpoint
 {
     DockId Id{};

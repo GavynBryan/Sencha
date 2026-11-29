@@ -101,6 +101,9 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
                         FocusSourceFollowing(std::as_const(Host.World().Entities()), subject))
                     Partition->RelocateFocus(*source, position);
             },
+        .Topology = [this]() -> const WorldPartitionIndex* {
+            return Partition.has_value() && Partition->HasManifest() ? &Partition->Index() : nullptr;
+        },
     });
 }
 

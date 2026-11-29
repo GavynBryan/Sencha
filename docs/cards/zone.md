@@ -32,6 +32,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 - A zone within `NeighborLogicHops` (default 1) of a focus thinks; farther, radius-only and lingering zones do not: `ZoneDemand.NeighborsPreloadVisibleAndOnlyTheNearestThinkByDefault`, `ZoneDemand.AZoneDemandedOnlyByRadiusDoesNotThink` (`test/runtime/ZoneDemandTests.cpp`), `WorldPartitionRuntimeTest.TheZoneJustLeftThinksThroughItsGraceAndSleepsWhileItLingers` (`test/runtime/WorldPartitionRuntimeTests.cpp`).
 - A character moves itself only in a zone that thinks; in a zone with Physics and no Logic it holds still, since nothing composes its motion there: `NavAgentWalk.AZoneThatKeepsPhysicsButStopsThinkingHoldsItsWalkingAgentsStill` (`test/navigation/NavAgentWalkTests.cpp`).
+- An agent with `CrossesZones` follows an entity through docks, and one without it is told `DestinationInOtherZone` (`docs/navigation/runtime.md`, "Through docks"): `DockNavigation.*` (`test/navigation/DockNavigationTests.cpp`), the follower and monster scenarios in `test/templates/SavedGamesTests.cpp`.
 - The cap evicts by hop, then derived cost, then id: `ZoneDemand.CapEvictsByHopThenDerivedCostThenId` (`test/runtime/ZoneDemandTests.cpp`).
 - A failed finalize cancels without publication: `AsyncZoneLoad.FailedFinalizeCancelsWithoutPublication` (`test/runtime/AsyncZoneLoadTests.cpp`).
 - A destroyed entity stays destroyed across a restream: `ZoneStateMemory.DestroyedEntityStaysDestroyedAcrossRestream` (`test/runtime/ZoneStateStoreTests.cpp`).

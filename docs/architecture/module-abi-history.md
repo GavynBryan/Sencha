@@ -2370,6 +2370,17 @@ or projectile component. `InstallPhysicsZoneCrossing`,
 the engine's three; `Engine` installs the first two and `ProjectileSystem` the
 third. A game that builds its own World and runs the step installs them itself.
 
+A navigation agent finds its way through docks (`docs/navigation/runtime.md`,
+"Through docks"). `SpawnPartition` is renamed `ZonePartitionOf`, since
+navigation asks it where an order's target is as spawns ask it where to join.
+`ZonePlacement` gains `Topology`, so its layout moves. New:
+`navigation/DockNavigation.h` (`NavDockMouth`, `NavDockLanding`,
+`NavFirstDockToward`) and `EndpointAllowsOutgoing`
+(`zone/WorldPartitionManifest.h`). An order to an entity in another zone ends
+`DestinationInOtherZone` for an agent without `CrossesZones`, whether the
+target is in a zone partition or followed by a focus; an agent with it is
+routed through the docks.
+
 `PhysicsContext` gains `Logic`, the partitions where characters move
 themselves, so its layout moves; the engine passes its frame's Logic set. A
 character in a zone with Physics and no Logic now holds still instead of

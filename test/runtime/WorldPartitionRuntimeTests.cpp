@@ -875,6 +875,7 @@ TEST_F(WorldPartitionRuntimeTest, PuttingTheFollowedEntityInAnotherZoneWithoutCr
                 if (subject == player)
                     Partition.RelocateFocus(kPrimaryFocusSource, position);
             },
+        .Topology = {},
     });
     ASSERT_EQ(Partition.FocusZone(), kHub);
 

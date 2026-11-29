@@ -23,8 +23,6 @@ namespace
 {
     using Context = NavQueryContext::Backend;
 
-    Vec3d FromFloats(const float* v) { return Vec3d(v[0], v[1], v[2]); }
-
     NavSearchPoint PointOf(const NavLocation& location)
     {
         NavSearchPoint point;
@@ -36,7 +34,7 @@ namespace
     NavLocation LocationIn(const NavQueryPlan& plan, std::uint64_t polygon, const float* position)
     {
         return NavLocation{ plan.Zone->Zone, plan.Zone->Generation, plan.ProfileIndex, 0,
-                            polygon, FromFloats(position) };
+                            polygon, FromDetour(position) };
     }
 
     // An endpoint the plan can search from: present, and made against the
@@ -199,7 +197,7 @@ namespace
             for (int i = 1; i < count; ++i)
             {
                 const float* corner = &Ctx.StraightPath[static_cast<std::size_t>(i) * 3];
-                if (!Route.PushCorner(FromFloats(corner)))
+                if (!Route.PushCorner(FromDetour(corner)))
                     return false;
                 Route.WalkDistance += dtVdist(previous, corner);
                 previous = corner;
@@ -276,7 +274,7 @@ NavRaycastResult NavRaycast(const ZoneNavigation& zone, NavQueryContext& context
     result.Hit = hitFraction <= 1.0f;
     result.Fraction = result.Hit ? hitFraction : 1.0f;
     result.Point = start.Position + (target - start.Position) * result.Fraction;
-    result.Normal = FromFloats(normal);
+    result.Normal = FromDetour(normal);
     return result;
 }
 
@@ -306,8 +304,8 @@ NavEdgeDistanceResult NavDistanceToEdge(const ZoneNavigation& zone, NavQueryCont
     }
     result.Distance = std::min(distance, radius);
     result.Hit = distance < radius;
-    result.Point = FromFloats(point);
-    result.Normal = FromFloats(normal);
+    result.Point = FromDetour(point);
+    result.Normal = FromDetour(normal);
     return result;
 }
 
@@ -399,7 +397,7 @@ NavProjectResult NavClosestPointInRegion(const ZoneNavigation& zone, NavQueryCon
         return NavProjectResult{ NavStatus::StaleLocation, {} };
     return NavProjectResult{ NavStatus::Success,
                              NavLocation{ region.Zone, region.Generation, region.Profile, 0,
-                                          region.Ref, FromFloats(closest) } };
+                                          region.Ref, FromDetour(closest) } };
 }
 
 std::optional<Aabb3d> NavRegionBounds(const ZoneNavigation& zone, const NavRegion& region)
@@ -413,7 +411,7 @@ std::optional<Aabb3d> NavRegionBounds(const ZoneNavigation& zone, const NavRegio
     mesh->getTileAndPolyByRefUnsafe(region.Ref, &tile, &poly);
     Aabb3d bounds = Aabb3d::Empty();
     for (unsigned int i = 0; i < poly->vertCount; ++i)
-        bounds.ExpandToInclude(FromFloats(&tile->verts[poly->verts[i] * 3]));
+        bounds.ExpandToInclude(FromDetour(&tile->verts[poly->verts[i] * 3]));
     return bounds;
 }
 

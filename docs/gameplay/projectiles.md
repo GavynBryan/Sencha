@@ -80,7 +80,7 @@ what a projectile's does.
 
 A kept projectile, in a game that keeps level state, is built the same way and
 then moved, with the rest of its prefab, into its instigator's zone by the rule
-every run-time spawn follows (`SpawnPartition`, `docs/gameplay/inventory.md`,
+every run-time spawn follows (`ZonePartitionOf`, `docs/gameplay/inventory.md`,
 "Where a drop lands"): the instigator's zone partition, else the zone of the
 focus that follows it, else the zone whose bounds hold the origin. It is marked
 `KeptWithZone`, which gives it a runtime persistent id ("Kept in a save"). One

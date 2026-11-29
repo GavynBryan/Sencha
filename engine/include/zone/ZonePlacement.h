@@ -8,6 +8,7 @@
 #include <optional>
 
 class World;
+class WorldPartitionIndex;
 
 // World resource LoadedLevel installs.
 struct ZonePlacement
@@ -17,6 +18,11 @@ struct ZonePlacement
     // Re-resolves the focus that follows `subject`, if one does, at a position
     // it was put at rather than walked to.
     std::function<void(EntityId subject, const Vec3d& position)> RelocateFocusFollowing;
+    // The loaded world's docks and links, or null in a scene level.
+    std::function<const WorldPartitionIndex*()> Topology;
 };
 
-[[nodiscard]] std::optional<StoragePartitionId> SpawnPartition(const World& world, EntityId spawner, const Vec3d& at);
+// Where `entity` is in the zone graph when it stands at `at`: its own zone
+// partition, else the zone of the focus that follows it, else the zone whose
+// bounds hold `at`. A spawn joins the zone of its spawner this way.
+[[nodiscard]] std::optional<StoragePartitionId> ZonePartitionOf(const World& world, EntityId entity, const Vec3d& at);

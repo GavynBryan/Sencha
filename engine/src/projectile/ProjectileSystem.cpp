@@ -250,7 +250,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     if (known == definitions.ByPrefab.end() && Host.Prefabs->Prepare(launch.Prefab) != NetPrefabReadiness::Ready)
         return refuse(ProjectileLaunchResult::Unresolved);
 
-    const StoragePartitionId partition = SpawnPartition(world, launch.Instigator, launch.Origin)
+    const StoragePartitionId partition = ZonePartitionOf(world, launch.Instigator, launch.Origin)
                                              .value_or(launch.Instigator.IsValid()
                                                            ? world.GetEntityPartition(launch.Instigator)
                                                            : StoragePartitionId::Default());

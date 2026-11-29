@@ -4042,6 +4042,12 @@ namespace
         return agent;
     }
 
+    // Fixed ticks a follower has to catch up: the test moves the player far
+    // faster than anything walks.
+    constexpr std::uint64_t kFollowTicks = 480;
+
+    std::uint64_t TickNow(Engine& engine) { return engine.Runtime().GetSimulationClock().GetTickIndex(); }
+
     float Distance(const World& world, EntityId a, EntityId b)
     {
         const WorldTransform* from = world.IsAlive(a) ? world.TryGet<WorldTransform>(a) : nullptr;
@@ -4050,7 +4056,7 @@ namespace
     }
 }
 
-TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityItsStateAndWhomItFollowsAfterTheZoneItLeftUnloads)
+TEST(SavedGames, AnNpcFollowingThePlayerThroughADockKeepsItsIdentityItsStateAndWhomItFollowsAfterTheZoneItLeftUnloads)
 {
     const std::filesystem::path root = RootFor("scenario_npc_through_dock");
     EntityId npc;
@@ -4065,10 +4071,10 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
     std::int32_t kept = 0;
     bool stillOrdered = false;
     float behind = 1e9f;
-    int waited = 0;
+    std::uint64_t since = 0;
     int stage = 0;
     RunFps(
-        kFirst.Name, 8000, root,
+        kFirst.Name, 20000, root,
         [&](Engine& engine, World& world, int) {
             const EntityId body = LocalControlSubjectOf(world);
             if (stage == 0 && HasBody(world))
@@ -4091,21 +4097,22 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
             }
             else if (stage == 2 && WalkTowards(engine, world, kPastTheFirstDock + 4.0f))
             {
+                since = TickNow(engine);
                 stage = 3;
             }
-            else if (stage == 3 && (Distance(world, npc, body) < 3.0f || ++waited == 900))
+            else if (stage == 3 && (Distance(world, npc, body) < 3.0f || TickNow(engine) > since + kFollowTicks))
             {
                 if (const WorldTransform* at = world.IsAlive(npc) ? world.TryGet<WorldTransform>(npc) : nullptr)
                     reachedX = at->Value.Position.X;
                 crossed = InZone(engine, world, npcId, kRoomTwo);
-                waited = 0;
                 stage = 4;
             }
             else if (stage == 4 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
             {
+                since = TickNow(engine);
                 stage = 5;
             }
-            else if (stage == 5 && ++waited == 300)
+            else if (stage == 5 && (Distance(world, npc, body) < 3.0f || TickNow(engine) > since + kFollowTicks))
             {
                 alive = world.IsAlive(npc);
                 copies = LiveWithId(world, npcId);
@@ -4125,6 +4132,57 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
     EXPECT_EQ(kept, 3) << "the npc lost what it held";
     EXPECT_TRUE(stillOrdered) << "the npc no longer has its order to follow";
     EXPECT_LT(behind, 6.0f) << "the npc stopped following the player";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AnNpcFollowingThePlayerIsLeftBehindAtTheDockWhenOnlyThePlayersZoneThinks)
+{
+    const std::filesystem::path root = RootFor("scenario_npc_left_behind");
+    EntityId npc;
+    float farthest = -1e9f;
+    bool stayedHome = true;
+    std::uint64_t since = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 10000, root,
+        [&](Engine& engine, World& world, int) {
+            const EntityId body = LocalControlSubjectOf(world);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                npc = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
+                                    Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, 0.0f });
+                world.AddComponent<CrossesZones>(npc);
+                (void)RequestNavigation(world, npc, NavDestination::AtEntity(body, true));
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, kPastTheFirstDock + 4.0f))
+            {
+                since = TickNow(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                const WorldTransform* at = world.IsAlive(npc) ? world.TryGet<WorldTransform>(npc) : nullptr;
+                farthest = std::max(farthest, at != nullptr ? at->Value.Position.X : farthest);
+                stayedHome = stayedHome && world.IsAlive(npc)
+                    && world.GetEntityPartition(npc) == engine.World().FindZone(kStartZone)->Partition;
+                if (TickNow(engine) > since + kFollowTicks)
+                    stage = 4;
+            }
+        },
+        60.0f,
+        [](EngineConfig& config) {
+            StreamBriskly(config);
+            config.Runtime.StreamingNeighborLogicHops = 0;
+        });
+    ASSERT_EQ(stage, 4) << "the player did not walk through the dock";
+    EXPECT_LT(farthest, 8.0f) << "the npc followed through the dock with no thinking behind the player";
+    EXPECT_TRUE(stayedHome) << "the npc left the zone that stopped thinking";
     std::filesystem::remove_all(root);
 }
 
@@ -4694,7 +4752,7 @@ TEST(SavedGames, AMonsterDrivenAtTheDoorwayStaysOnItsSideOfTheDockAndInItsZone)
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, DISABLED_AMonsterOrderedToThePlayerInTheNextZoneIsToldTheDestinationIsInAnotherZone)
+TEST(SavedGames, AMonsterOrderedToThePlayerInTheNextZoneIsToldTheDestinationIsInAnotherZone)
 {
     const std::filesystem::path root = RootFor("scenario_monster_order");
     EntityId monster;
@@ -4839,9 +4897,11 @@ TEST(SavedGames, AStalkerThatMayCrossZonesFollowsThroughADockAndIsThereOnceWithI
     std::size_t copies = 0;
     std::int32_t kept = 0;
     bool keptInRoomTwo = false;
+    bool ordered = false;
+    std::uint64_t since = 0;
     int stage = 0;
     RunFps(
-        kFirst.Name, 8000, root,
+        kFirst.Name, 15000, root,
         [&](Engine& engine, World& world, int) {
             if (stage == 0 && HasBody(world))
             {
@@ -4857,14 +4917,17 @@ TEST(SavedGames, AStalkerThatMayCrossZonesFollowsThroughADockAndIsThereOnceWithI
                 stalkerId = world.TryGet<PersistentIdComponent>(stalker)->Id;
                 hunger = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.hunger");
                 (void)WriteCounter(world, hunger, stalker, 3);
+                ordered = RequestNavigation(world, stalker, NavDestination::AtEntity(LocalControlSubjectOf(world), true))
+                              .IsValid();
                 stage = 2;
             }
             else if (stage == 2)
             {
                 const bool there = WalkTowards(engine, world, kPastTheFirstDock + 4.0f);
-                const bool behind = StepTowards(engine, world, stalker,
-                                                Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, kBesideThePath });
-                if (there && behind)
+                if (there && since == 0)
+                    since = TickNow(engine);
+                const bool behind = Distance(world, stalker, LocalControlSubjectOf(world)) < 3.0f;
+                if (there && (behind || TickNow(engine) > since + kFollowTicks))
                 {
                     reachedX = XOf(world, stalker);
                     crossed = InZone(engine, world, stalker, kRoomTwo);
@@ -4887,6 +4950,7 @@ TEST(SavedGames, AStalkerThatMayCrossZonesFollowsThroughADockAndIsThereOnceWithI
         },
         60.0f, StreamBriskly);
     ASSERT_EQ(stage, 5) << "the player did not walk through the dock and on with the stalker behind";
+    ASSERT_TRUE(ordered) << "the stalker took no order to follow";
     EXPECT_GT(reachedX, kFirstDock) << "the stalker did not follow the player through the dock";
     EXPECT_TRUE(crossed) << "the stalker walked through the dock but still belongs to the zone it started in";
     EXPECT_TRUE(alive) << "the stalker went when the zone it had left unloaded";

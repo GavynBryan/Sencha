@@ -95,7 +95,9 @@ lets anything not refused outright cross. `scripts/check_engine_layering.sh`
 
 `CrossesZones` (`zone/CrossesZones.h`, `sencha.crosses_zones`) is an authored,
 zero-size tag. Nothing else in an entity's state says whether a character may
-leave its zone, and that is a per-entity design choice.
+leave its zone, and that is a per-entity design choice. It also decides whether
+a navigation agent is routed through docks (`docs/navigation/runtime.md`,
+"Through docks"); an agent without it is told `DestinationInOtherZone`.
 
 ## Outcomes
 
@@ -158,7 +160,7 @@ The fps template's threshold clamp for its pawn is a `PlaceEntity` call.
 ## Spawns
 
 A projectile gets its partition at spawn from the shared spawn rule
-(`SpawnPartition`, `zone/ZonePlacement.h`): the spawner's zone partition, else
+(`ZonePartitionOf`, `zone/ZonePlacement.h`): the spawner's zone partition, else
 the zone of the focus that follows it, else the zone whose bounds hold the
 point. From the next tick, the membership step owns its zone.
 

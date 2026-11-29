@@ -28,13 +28,6 @@ GraphId GraphOf(const WorldPartitionManifest& manifest, ZoneId zone)
     return header != nullptr ? header->Graph : GraphId{};
 }
 
-bool EndpointAllowsOutgoing(DockSide side, uint32_t directions)
-{
-    constexpr uint32_t aToB = 1u << 0;
-    constexpr uint32_t bToA = 1u << 1;
-    return side == DockSide::A ? (directions & aToB) != 0 : (directions & bToA) != 0;
-}
-
 void AddReason(std::vector<ZoneDemandReasonRecord>& reasons,
                ZoneDemandReasonRecord reason)
 {

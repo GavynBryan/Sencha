@@ -426,7 +426,7 @@ TEST_F(ZoneMembership, WhatAnNpcThatWalkedIntoTheNextZoneDropsLiesInThatZone)
     MoveTo(npc, Vec3d{ 1, 0, 0 });
     Tick();
     ASSERT_TRUE(In(npc, kB));
-    EXPECT_EQ(SpawnPartition(Entities(), npc, Vec3d{ 1, 0, 0 }), PartitionOf(kB));
+    EXPECT_EQ(ZonePartitionOf(Entities(), npc, Vec3d{ 1, 0, 0 }), PartitionOf(kB));
 }
 
 TEST_F(ZoneMembership, AClientNeverSweeps)

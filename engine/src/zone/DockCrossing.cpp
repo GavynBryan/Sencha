@@ -12,15 +12,6 @@ constexpr float SideEpsilon = ApertureTolerance::PlaneSide;
 // Metres from the dock plane a focus must stand before the dock it just crossed counts again.
 constexpr float HysteresisDistance = 0.05f;
 
-bool AllowsOutgoing(const DockEndpoint& endpoint)
-{
-    constexpr uint32_t aToB = 1u << 0;
-    constexpr uint32_t bToA = 1u << 1;
-    return endpoint.Side == DockSide::A
-        ? (endpoint.Directions & aToB) != 0
-        : (endpoint.Directions & bToA) != 0;
-}
-
 bool DestinationResident(ZoneId destination, const DockCrossingOptions& options)
 {
     if (!options.RequireResidentDestination)
@@ -52,7 +43,7 @@ PlaneCrossing FirstCrossing(std::span<const DockEndpoint> docks, DockId suppress
     float bestT = 2.0f;
     for (const DockEndpoint& endpoint : docks)
     {
-        if (!AllowsOutgoing(endpoint) || endpoint.Id == suppressed)
+        if (!EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions) || endpoint.Id == suppressed)
             continue;
         const float previousSide = ApertureSignedDistance(endpoint.Frame, from);
         const float currentSide = ApertureSignedDistance(endpoint.Frame, to);

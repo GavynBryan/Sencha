@@ -699,16 +699,23 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **A parallel follow pass.**
   - *What:* steering runs serially.
   - *Trigger:* the follow pass measured over ~1 ms in a real encounter.
-- **Cross-zone orders.**
-  - *What:* an agent in the persistent partition fails with `NoZone`, and a
-    target in another zone fails with `DestinationInOtherZone`. A world link
-    between two zones gives neither zone a navigation link, so no route crosses
-    one; only a link within one zone is routed (`WorldLinkNavLinks`,
-    `docs/navigation/runtime.md`, "Through a world link").
-  - *Trigger:* the cross-zone planner (roadmap Track A item 6). It takes a
-    cross-zone link's two frames from the cooked manifest, where they have been
-    since links gained endpoints, and crosses it with the same executor,
-    `kNavCrossThroughLink`.
+- **Cross-zone orders beyond docks.**
+  - *What:* an agent with `CrossesZones` follows an entity through docks
+    (`docs/navigation/runtime.md`, "Through docks"). Still missing: an agent in
+    the persistent partition fails with `NoZone`; a point order is planned on
+    the agent's own zone whatever zone the point is in; a world link between two
+    zones gives neither zone a navigation link, so no route crosses one, and
+    only a link within one zone is routed (`WorldLinkNavLinks`,
+    `docs/navigation/runtime.md`, "Through a world link"); and the dock chosen
+    is the one on the way through the fewest docks, with no in-zone path cost
+    per hop.
+  - *Where:* `NavFirstDockToward` (`navigation/DockNavigation.cpp`) and
+    `TargetZone` in `NavAgentSystem.cpp`.
+  - *Trigger:* the cross-zone planner (roadmap Track A item 6) for links: it
+    takes a cross-zone link's two frames from the cooked manifest and crosses
+    it with the same executor, `kNavCrossThroughLink`. A content order to a
+    point in another zone, or a route measurably longer than a dock path with
+    more hops, for the rest.
 - **Navigation for a client-predicted pawn.**
   - *What:* click-to-move for the local pawn. The authority re-derives a pawn's
     intent from its actions, so the order itself would have to travel.
@@ -2487,39 +2494,30 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Entity zone membership
 
-- **What:** membership has landed (`docs/zone/membership.md`): a crossing
-  moves the entity, and what follows it, into the entered zone's partition, and
-  a character without `CrossesZones` is put back on its side. Two mechanisms
-  are still missing: navigation through docks, and the cross-zone residency
-  record that `docs/plans/runtime-stable-identity.md` section 4 defers. Without
-  the record a moved authored entity is captured by no list: its origin records
-  it destroyed, and the zone it entered has no baseline for it and refuses an
-  authored id as a gained member. So membership must not ship without stage 5.
-- **Where:** `NavAgentSystem`, `ZoneStateStore`, `ZonePackageImporter`; the
-  approved plan is `docs/plans/zone-membership-execution.md`, whose stage table
-  names the stage that enables each test.
+- **What:** membership and navigation through docks have landed
+  (`docs/zone/membership.md`; `docs/navigation/runtime.md`, "Through docks").
+  The cross-zone residency record that `docs/plans/runtime-stable-identity.md`
+  section 4 defers is still missing. Without it a moved authored entity is
+  captured by no list: its origin records it destroyed, and the zone it
+  entered has no baseline for it and refuses an authored id as a gained
+  member. So membership must not ship without stage 5.
+- **Where:** `ZoneStateStore`, `ZonePackageImporter`; the approved plan is
+  `docs/plans/zone-membership-execution.md`, whose stage table names the stage
+  that enables each test.
 - **Tests waiting on it**, all in `test/templates/SavedGamesTests.cpp`, each
-  with what it still needs and where it first fails under
-  `--gtest_also_run_disabled_tests`:
-  - `DISABLED_AMonsterOrderedToThePlayerInTheNextZone...` (M, navigation):
-    the shared zone rule in `NavAgentSystem`, stage 4. Its order ends
-    `DestinationOffNavigation`, not `DestinationInOtherZone`: the player in
-    partition 0 has no zone, so the zone check is skipped.
-  - `AMonsterHeldAtTheDoorwayIsInItsZoneOnce...` (M, save) and
-    `AStalkerThatMayCrossZonesFollows...` (S) are enabled: both characters
-    are kept run-time entities, which `gained` already captures by partition,
-    so their restore halves need no residency record. Stage 4 drops S's
-    scripted motion for its own navigation.
+  with where it first fails under `--gtest_also_run_disabled_tests`:
   - `DISABLED_ACratePushedThroughADock...` (A): its in-session steps pass; its
     restore half finds no crate ("the restore did not bring the crate back
     once"), stage 5.
   - `DISABLED_ACratePushedBackAndForthThroughADock...` (F): its crossings pass;
     the save records the crate in the start zone, not room two ("the crate is
     recorded by exactly the zone it is in"), stage 5.
-  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B): the NPC carries
-    `CrossesZones`; it needs dock navigation (stage 4): "the npc did not follow
-    the player through the dock" (it stays where it spawned, x = 0.06), and the residency
-    record (stage 5).
+- **Enabled:** M's order (`AMonsterOrderedToThePlayerInTheNextZone...`), M's
+  save, S (following by its own navigation) and B
+  (`AnNpcFollowingThePlayerThroughADock...`, with its `NeighborLogicHops = 0`
+  counterpart `AnNpcFollowingThePlayerIsLeftBehindAtTheDock...`). S, M and B's
+  characters are kept run-time entities, which `gained` already captures by
+  partition, so none needs the residency record.
 - **Consumer:** the plan's stages; in content, a pushed crate, a following
   companion, a stalker, and a monster held at its doorway.
 - **Trigger:** each stage landing. Enable that stage's tests as it lands, and
