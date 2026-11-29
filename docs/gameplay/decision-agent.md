@@ -131,5 +131,12 @@ may also replace a built-in slot by registering the same name.
 
 It runs on the simulation authority only. Due agents decide in entity order.
 Table and place runs are seeded from the agent and its decision count. Place
-runs share a budget per tick (`DecisionRunSettings::PlaceRuns`); an agent over
-the budget keeps its option and asks again on the next tick.
+runs share a budget per tick (`DecisionRunSettings::PlaceRuns`). An agent that
+finds the budget spent keeps its option and waits in line: it does not decide
+while it waits, and each tick the budget goes first to those who have waited
+longest, so with `n` waiting and a budget of `b` none waits more than about
+`n / b` ticks. A waiter decides afresh instead, at once, when its option is
+ruled out, when it would choose another target, or when its target has moved
+as far as would make a chosen place stale (the option's
+`reposition_distance`); one the pass no longer sees (gone, or in a zone that
+does not think) leaves the line. One the game holds this tick keeps its place.

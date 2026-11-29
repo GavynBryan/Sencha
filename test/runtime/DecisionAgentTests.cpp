@@ -11,14 +11,18 @@
 #include <ecs/StoragePartitionSet.h>
 #include <core/serialization/JsonArchive.h>
 #include <ecs/World.h>
+#include <ecs/WorldComponentSchema.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <logic/Claims.h>
 #include <logic/decision/DecisionAgentSystem.h>
 #include <logic/selection/SelectionTableData.h>
+#include <navigation/NavAgent.h>
 #include <perception/ObservationMemory.h>
 #include <perception/ObservationSharing.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <spatial/candidates/CandidateEvaluator.h>
+#include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
@@ -38,6 +42,14 @@ namespace
     constexpr std::string_view kTablePath = "asset://data/test/choose.sdata";
     constexpr std::string_view kAct = "asset://abilities/test/act.sdata";
     constexpr std::string_view kIdle = "asset://abilities/test/idle.sdata";
+    constexpr std::string_view kPlacePath = "asset://data/test/here.sdata";
+
+    WorldComponentSchema SealedSchema()
+    {
+        WorldComponentSchema schema;
+        schema.Seal();
+        return schema;
+    }
 
     struct AgentWorld
     {
@@ -53,8 +65,14 @@ namespace
         std::optional<DecisionAgents> Agents;
         float Eager = 1.0f;
         std::uint64_t Tick = 0;
+        std::uint32_t PlaceRuns = 4;
+        std::vector<EntityId> LeftAlone;
         AbilityId Act;
         AbilityId Idle;
+        std::filesystem::path PlaceFile;
+        WorldComponentSchema PlaceSchema = SealedSchema();
+        std::optional<RuntimeWorld> PlaceRuntime;
+        std::optional<CandidateEvaluator> Places;
 
         AgentWorld()
         {
@@ -77,6 +95,7 @@ namespace
             Entities.RegisterComponent<WorldTransform>();
             Entities.RegisterComponent<GameplayTagContainer>();
             Entities.RegisterComponent<ObservationSharing>();
+            Entities.RegisterComponent<NavAgent>();
             Partitions.Add(StoragePartitionId::Default());
             AbilityRegistry& abilities = Entities.AddResource<AbilityRegistry>();
             Act = abilities.Define(kAct, AbilityDefinition{});
@@ -96,6 +115,33 @@ namespace
         {
             std::error_code ec;
             std::filesystem::remove(TableFile, ec);
+            if (!PlaceFile.empty())
+                std::filesystem::remove(PlaceFile, ec);
+        }
+
+        // "act" goes to where the agent stands, a place spent on arrival, so it wants a place run every decision.
+        void ActWherePlaced()
+        {
+            PlaceFile = std::filesystem::path(TableFile).replace_extension(".here.sdata");
+            std::ofstream(PlaceFile, std::ios::trunc) << R"({"type":"candidates.evaluation","version":1,"data":{
+                "slots": [{ "name": "self" }],
+                "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
+                "selection": { "mode": "best" } }})";
+            EXPECT_TRUE(Assets.Registry.Register(AssetRecord{ .Type = AssetType::Data,
+                                                              .SourceKind = AssetSourceKind::File,
+                                                              .Path = std::string(kPlacePath),
+                                                              .FilePath = PlaceFile.generic_string() }));
+            Profile.Options[0].Position = std::string(kPlacePath);
+            Profile.Options[0].ReplaceOnArrival = true;
+            PlaceRuntime.emplace(PlaceSchema);
+            Places.emplace(*PlaceRuntime, Assets.CandidateOperations);
+            Agents.emplace(DecisionAgents::Services{ .Assets = &Assets, .Candidates = [this] { return &*Places; } },
+                           DecisionHooks{ .ProfileOf = [this](const World&, EntityId) { return &Profile; },
+                                          .Turn = [this](World&, EntityId agent, float) {
+                                              return std::ranges::find(LeftAlone, agent) != LeftAlone.end() ? DecisionTurn::Skip
+                                                                                             : DecisionTurn::Decide;
+                                          } });
+            Agents->RegisterInput("eager", [this](const DecisionMoment&) { return Eager; });
         }
 
         EntityId Agent()
@@ -114,7 +160,7 @@ namespace
                 Entities.GetResource<AbilityRequestQueue>().Pending.clear();
                 FixedLogicContext ctx{ .Config = Config, .Runtime = Loop, .Time = FixedSimTime{ .TickIndex = ++Tick },
                                        .Entities = Entities, .Partitions = Partitions };
-                Agents->Run(ctx, DecisionRunSettings{});
+                Agents->Run(ctx, DecisionRunSettings{ .PlaceRuns = PlaceRuns });
             }
         }
 
@@ -305,4 +351,75 @@ TEST(DecisionAgents, AClaimSharedByTheGroupGrowsWithItFromOnePassToTheNext)
         JoinSquad(world, world.Entities.CreateEntity());
     world.Step(30);
     EXPECT_EQ(Acting(world, agents), 2) << world.Agents->Describe(agents[1]);
+}
+
+namespace
+{
+    std::vector<EntityId> Agents(AgentWorld& world, int count)
+    {
+        std::vector<EntityId> agents;
+        for (int i = 0; i < count; ++i)
+            agents.push_back(world.Agent());
+        return agents;
+    }
+
+    const DecisionAgent& StateOf(AgentWorld& world, EntityId agent)
+    {
+        return *std::as_const(world.Entities).TryGet<DecisionAgent>(agent);
+    }
+}
+
+TEST(DecisionAgents, PlaceRunsGoToWhoeverHasWaitedLongestSoNoAgentStarves)
+{
+    AgentWorld world;
+    world.ActWherePlaced();
+    world.Profile.DecisionSeconds = 0.0f;
+    world.PlaceRuns = 1;
+    const std::vector<EntityId> agents = Agents(world, 8);
+    world.Step(30);
+    float longest = 0.0f;
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        world.Step();
+        longest = std::max(longest, StateOf(world, agents.back()).DestinationSeconds);
+    }
+    for (const EntityId agent : agents)
+        EXPECT_TRUE(StateOf(world, agent).HasDestination) << world.Agents->Describe(agent);
+    EXPECT_LE(longest, 9.5f / 60.0f) << "eight in line and one run a tick: a turn comes round within nine ticks";
+}
+
+TEST(DecisionAgents, AnAgentWaitingForAPlaceRunMakesNoDecisionsWhileItWaits)
+{
+    AgentWorld world;
+    world.ActWherePlaced();
+    world.Profile.DecisionSeconds = 0.0f;
+    world.PlaceRuns = 0;
+    const std::vector<EntityId> agents = Agents(world, 4);
+    world.Step(30);
+    ASSERT_EQ(world.Agents->Stats().Waiting, 4u);
+    const std::uint64_t decided = world.Agents->Stats().Decisions;
+    world.Step(30);
+    EXPECT_EQ(world.Agents->Stats().Decisions, decided);
+    EXPECT_EQ(world.Agents->Stats().Waiting, 4u);
+}
+
+TEST(DecisionAgents, AWaiterLeavesTheLineWhenTheGameLetsItGoOrItsOptionIsRuledOut)
+{
+    AgentWorld world;
+    world.ActWherePlaced();
+    world.PlaceRuns = 0;
+    const std::vector<EntityId> agents = Agents(world, 3);
+    world.Step(30);
+    ASSERT_EQ(world.Agents->Stats().Waiting, 3u);
+
+    world.LeftAlone.push_back(agents[0]);
+    world.Step();
+    EXPECT_EQ(world.Agents->Stats().Waiting, 2u);
+
+    DecisionAgent& ruledOut = *world.Entities.TryGet<DecisionAgent>(agents[1]);
+    ruledOut.Unavailable = 1u;
+    ruledOut.UnavailableSeconds = 10.0f;
+    world.Step();
+    EXPECT_EQ(world.Agents->Stats().Waiting, 1u);
+    EXPECT_EQ(StateOf(world, agents[1]).Option, 1u) << world.Agents->Describe(agents[1]);
 }

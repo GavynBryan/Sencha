@@ -117,8 +117,10 @@ struct DecisionRunStats
 {
     std::uint64_t Ticks = 0;
     std::uint64_t Decisions = 0;
-    // Decisions that found the tick's place runs spent, and so ask again next tick.
+    // Decisions that found the tick's place runs spent, and so joined the wait for one.
     std::uint64_t PlaceWaits = 0;
+    // Agents waiting for a place run when the last pass ended.
+    std::uint32_t Waiting = 0;
     // Walks of the World for a group's members.
     std::uint64_t GroupCounts = 0;
     double Seconds = 0.0;
