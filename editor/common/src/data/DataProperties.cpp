@@ -251,7 +251,8 @@ public:
             const std::size_t first = out.size();
             Field(out, shown, member, memberPath, Label(member));
             if (!member.Required && first < out.size())
-                out[first].Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove" });
+                out[first].Descriptor.Verbs.push_back(
+                    { .Id = "remove", .Label = "Remove: back to its default", .Removes = true });
         }
     }
 
@@ -271,6 +272,8 @@ public:
         PropertyNode node;
         node.Key = path;
         node.Descriptor.Kind = KindOf(field);
+        if (field.Kind == DataFieldKind::Vector && field.VectorLength == 3 && field.Editor.Widget == "color")
+            node.Descriptor.Kind = PropertyKind::Color;
         node.Descriptor.Label = std::move(label);
         Describe(node, field);
         if (field.Kind == DataFieldKind::Record)
@@ -383,13 +386,14 @@ private:
                   ElementLabel(field, item, NumberedLabel(field, index)));
             if (first >= array.Children.size())
                 continue;
+            array.Children[first].Descriptor.Folded = field.Editor.Widget == "cards";
             std::vector<PropertyVerb>& verbs = array.Children[first].Descriptor.Verbs;
             verbs.push_back({ .Id = "duplicate", .Label = "Duplicate" });
-            verbs.push_back({ .Id = "delete", .Label = "Delete" });
             if (index > 0)
-                verbs.push_back({ .Id = "up", .Label = "Up" });
+                verbs.push_back({ .Id = "up", .Label = "Move earlier" });
             if (index + 1 < count)
-                verbs.push_back({ .Id = "down", .Label = "Down" });
+                verbs.push_back({ .Id = "down", .Label = "Move later" });
+            verbs.push_back({ .Id = "delete", .Label = "Delete", .Removes = true });
         }
     }
 
@@ -411,11 +415,12 @@ private:
             if (first >= array.Children.size())
                 continue;
             PropertyNode& card = array.Children[first];
+            card.Descriptor.Folded = field.Editor.Widget == "cards";
             const bool isInherited = inherited != nullptr && FindKeyedElement(*inherited, field, name) != nullptr;
             if (appendOnly && isInherited)
                 Freeze(card);
             else
-                card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove" });
+                card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
             if (isInherited)
                 for (PropertyNode& row : card.Children)
                     if (row.Key == elementPath + "." + key.Key)

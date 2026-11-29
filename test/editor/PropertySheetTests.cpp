@@ -469,3 +469,51 @@ TEST(PropertySheet, AnEntityReferenceReadsAsItsTargetAndAsksItsSourceForChoices)
     EXPECT_EQ(choices.front().Label, "Chest");
     EXPECT_TRUE(sheet.ReferenceChoicesOf(sections, 1).empty());
 }
+
+namespace
+{
+class Element final : public ReadOnlyPropertySource
+{
+public:
+    std::vector<std::string> Log;
+
+    std::vector<PropertyNode> Nodes() const override
+    {
+        PropertyNode element{ .Key = "list[1]", .Descriptor = { .Kind = PropertyKind::Group, .Label = "Second" } };
+        element.Descriptor.Verbs = { { .Id = "duplicate", .Label = "Duplicate" },
+                                     { .Id = "delete", .Label = "Delete", .Removes = true },
+                                     { .Id = "up", .Label = "Move earlier" },
+                                     { .Id = "kind", .Label = "Kind", .Choices = { "A", "B" } },
+                                     { .Id = "add", .Label = "Add" } };
+        return { element };
+    }
+    PropertyEditResult Act(std::string_view key, std::string_view verb, std::string_view choice) override
+    {
+        Log.push_back(std::string(verb) + " " + std::string(key) + " " + std::string(choice));
+        return PropertyEditResult::Applied;
+    }
+};
+} // namespace
+
+TEST(PropertySheet, SeveralVerbsAreGatheredUnderOneControlAndEachIsStillChosenAndRun)
+{
+    Element element;
+    PropertySheet sheet;
+    const std::vector<UiRow> rows = sheet.Present(element);
+    ASSERT_EQ(rows.size(), 1u) << "no row of buttons under the element";
+    std::vector<std::string> offered;
+    for (const UiRowVerb& verb : rows[0].Verbs)
+        offered.push_back(verb.Key);
+    EXPECT_EQ(offered, (std::vector<std::string>{ "kind", "add", std::string(kMoreVerbs), "delete" }))
+        << "a verb asking for a choice and add keep their own controls; removal comes last";
+    const PropertyVerb* more = sheet.VerbOf(0, kMoreVerbs);
+    ASSERT_NE(more, nullptr);
+    EXPECT_EQ(more->Choices, (std::vector<std::string>{ "Duplicate", "Move earlier" }));
+    EXPECT_FALSE(sheet.Removes(0, kMoreVerbs));
+
+    EXPECT_EQ(sheet.Act(element, 0, kMoreVerbs, "up"), PropertyEditResult::Applied);
+    EXPECT_EQ(sheet.Act(element, 0, kMoreVerbs, ""), PropertyEditResult::Gone) << "the gathering control does nothing itself";
+    EXPECT_EQ(sheet.Act(element, 0, kMoreVerbs, std::string(kMoreVerbs)), PropertyEditResult::Gone);
+    EXPECT_EQ(sheet.Act(element, 0, "duplicate"), PropertyEditResult::Applied) << "a gathered verb's id still runs it";
+    EXPECT_EQ(element.Log, (std::vector<std::string>{ "up list[1] ", "duplicate list[1] " }));
+}

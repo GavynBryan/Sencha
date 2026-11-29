@@ -49,6 +49,31 @@ std::string AxisName(std::size_t index, std::size_t count)
 
 } // namespace
 
+std::vector<PropertyVerb> OfferedVerbs(std::span<const PropertyVerb> verbs)
+{
+    std::vector<PropertyVerb> offered;
+    std::vector<const PropertyVerb*> gathered;
+    for (const PropertyVerb& verb : verbs)
+        if (verb.Removes || !verb.Choices.empty() || verb.Id == kAddVerb)
+            offered.push_back(verb);
+        else
+            gathered.push_back(&verb);
+    if (gathered.size() == 1)
+        offered.push_back(*gathered.front());
+    else if (gathered.size() > 1)
+    {
+        PropertyVerb more{ .Id = std::string(kMoreVerbs), .Label = "More" };
+        for (const PropertyVerb* verb : gathered)
+        {
+            more.Choices.push_back(verb->Label);
+            more.ChoiceKeys.push_back(verb->Id);
+        }
+        offered.push_back(std::move(more));
+    }
+    std::ranges::stable_partition(offered, [](const PropertyVerb& verb) { return !verb.Removes; });
+    return offered;
+}
+
 std::vector<UiRow> PropertySheet::Present(const IPropertySource& source, bool everything)
 {
     Rows.clear();
@@ -194,17 +219,20 @@ void PropertySheet::Append(const PropertyNode& node, int depth, std::size_t sect
     std::string layout = node.Key;
     for (const std::string& choice : descriptor.Choices)
         layout += "|" + choice;
-    for (const PropertyVerb& verb : descriptor.Verbs)
+    std::vector<PropertyVerb> verbs = descriptor.Verbs;
+    for (const PropertyVerb& verb : OfferedVerbs(descriptor.Verbs))
     {
         row.Verbs.push_back({ .Key = verb.Id, .Label = verb.Label, .Removes = verb.Removes });
         layout += "#" + verb.Id;
+        if (verb.Id == kMoreVerbs)
+            verbs.push_back(verb);
     }
     rows.push_back(std::move(row));
     Rows.push_back({ .Key = node.Key,
                      .Value = node.Value,
                      .Section = section,
                      .Label = descriptor.Label,
-                     .Verbs = descriptor.Verbs,
+                     .Verbs = std::move(verbs),
                      .Foldable = foldable,
                      .Folded = folded,
                      .ElementKeys = std::move(elementKeys),
@@ -377,6 +405,14 @@ PropertyEditResult PropertySheet::Act(IPropertySource& source, std::size_t index
         return Actions != nullptr && Actions->Invoke(verb) ? PropertyEditResult::Applied : PropertyEditResult::Gone;
     if (std::ranges::find(row.Verbs, verb, &PropertyVerb::Id) == row.Verbs.end())
         return PropertyEditResult::Gone;
+    // The verbs gathered under one control are each chosen from it by id.
+    if (verb == kMoreVerbs)
+    {
+        const auto chosen = std::ranges::find(row.Verbs, choice, &PropertyVerb::Id);
+        if (choice == kMoreVerbs || chosen == row.Verbs.end())
+            return PropertyEditResult::Gone;
+        return source.Act(row.Key, chosen->Id, {});
+    }
     return source.Act(row.Key, verb, choice);
 }
 

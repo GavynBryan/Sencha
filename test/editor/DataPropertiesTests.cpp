@@ -3,6 +3,7 @@
 #include "data/DataProperties.h"
 #include "data/DataEnvelopeProperties.h"
 #include "documents/DocumentSourceSet.h"
+#include "presenters/PropertySheet.h"
 
 #include <anim/AnimFactSchema.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -386,4 +387,54 @@ TEST_F(ComposedPropertiesTest, TheEnvelopeRowsChooseWhatADefinitionExtendsAndInc
     ASSERT_TRUE(envelope.BeginEdit("$.extends"));
     ASSERT_EQ(envelope.CommitEdit("$.extends", ""), PropertyEditResult::Applied);
     EXPECT_FALSE(Tunic->Composes()) << "with nothing to extend it stands alone";
+}
+
+TEST_F(DataPropertiesTest, AnElementsVerbsSitOnItsHeaderAndEachStillRunsAsAStep)
+{
+    PropertySheet sheet;
+    const std::vector<UiRow> rows = sheet.Present(*Properties);
+    const std::optional<std::size_t> second = sheet.IndexOf("$.data.slots[1]");
+    ASSERT_TRUE(second.has_value());
+    std::vector<std::string> offered;
+    for (const UiRowVerb& verb : rows[*second].Verbs)
+        offered.push_back(verb.Key);
+    EXPECT_EQ(offered, (std::vector<std::string>{ "add", std::string(kMoreVerbs), "delete" }))
+        << "add keeps its control, duplicate and move are gathered under one, and the cross that deletes comes last";
+    EXPECT_TRUE(rows[*second].Verbs.back().Removes);
+    const PropertyVerb* more = sheet.VerbOf(*second, kMoreVerbs);
+    ASSERT_NE(more, nullptr);
+    EXPECT_EQ(more->ChoiceKeys, (std::vector<std::string>{ "duplicate", "up" }));
+
+    EXPECT_EQ(sheet.Act(*Properties, *second, kMoreVerbs, "duplicate"), PropertyEditResult::Applied);
+    EXPECT_EQ(SlotCount(), 3u);
+    Sources.Undo();
+    EXPECT_EQ(SlotCount(), 2u) << "a gathered verb is one step that undoes";
+    Sources.Redo();
+    EXPECT_EQ(SlotCount(), 3u);
+
+    (void)sheet.Present(*Properties);
+    const std::optional<std::size_t> first = sheet.IndexOf("$.data.slots[0]");
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(sheet.Act(*Properties, *first, kMoreVerbs, "down"), PropertyEditResult::Applied);
+    EXPECT_EQ(Document->Data()->Find("slots")->AsArray()[1].Find("name")->AsString(), "Crouched");
+    EXPECT_EQ(sheet.Act(*Properties, *first, kMoreVerbs, "explode"), PropertyEditResult::Gone);
+    EXPECT_EQ(sheet.Act(*Properties, *first, "delete"), PropertyEditResult::Applied);
+    Sources.Undo();
+    EXPECT_EQ(SlotCount(), 3u) << "the cross is a step too";
+}
+
+TEST_F(DataPropertiesTest, AnOptionalMemberIsTakenBackToItsDefaultByTheCrossOnItsRow)
+{
+    ASSERT_EQ(Properties->Act("$.data", "add", "Derived facts"), PropertyEditResult::Applied);
+    PropertySheet sheet;
+    const std::vector<UiRow> rows = sheet.Present(*Properties);
+    const std::optional<std::size_t> derived = sheet.IndexOf("$.data.derived");
+    ASSERT_TRUE(derived.has_value());
+    ASSERT_FALSE(rows[*derived].Verbs.empty());
+    EXPECT_TRUE(rows[*derived].Verbs.back().Removes);
+    EXPECT_NE(rows[*derived].Verbs.back().Label.find("default"), std::string::npos) << "its tooltip says what it does";
+    EXPECT_EQ(sheet.Act(*Properties, *derived, "remove"), PropertyEditResult::Applied);
+    EXPECT_EQ(Find("$.data.derived"), nullptr);
+    Sources.Undo();
+    EXPECT_NE(Find("$.data.derived"), nullptr);
 }

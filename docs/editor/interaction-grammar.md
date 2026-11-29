@@ -295,6 +295,9 @@ a component comes first, each one offered saying what it would also add.
 Components follow, each heading carrying what can be done about it: its own
 actions (a brush's bake and export), its verbs, and a cross that removes it —
 quiet until the pointer is on it, and undone by the chord the notice names.
+Every row keeps its verbs at its right end the same way: adding as a plus,
+several verbs gathered under one control, a field that may be left out returned
+to its default by its cross, a list element deleted by its own.
 Groups fold. Last, closed until opened, are the components the engine put on
 the entity because of the authored ones, under what each came from. Nothing
 piles up at the bottom: what can be done to the selection as a whole is on the
