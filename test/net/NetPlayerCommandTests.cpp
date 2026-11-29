@@ -610,6 +610,22 @@ TEST(NetPlayerCommandCodec, AnAcknowledgementTravelsWithNoInputBehindIt)
     EXPECT_FALSE(out.SnapshotAck.Confirms(8));
 }
 
+// The buffer the authority reads snapshot acknowledgements from takes one that
+// came alone, or a client that simulates nothing is never credited with what
+// it applied and is sent everything again on every snapshot.
+TEST(NetPeerCommandBuffer, TakesAnAcknowledgementThatCameWithNoInput)
+{
+    NetPlayerCommand command;
+    command.SnapshotAck.Observe(5);
+
+    NetPeerCommandBuffer buffer;
+    buffer.Receive(command);
+
+    EXPECT_TRUE(buffer.SnapshotAck().Confirms(5));
+    NetCommandRecord record;
+    EXPECT_FALSE(buffer.Next(record)) << "an acknowledgement alone is not input";
+}
+
 // It has to be smaller than the thing it exists to avoid, or a client sending
 // one every flush would cost more than the resends it prevents.
 TEST(NetPlayerCommandCodec, AnAcknowledgementCostsLessThanACommand)

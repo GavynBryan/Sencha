@@ -385,11 +385,12 @@ bool NetDecodePlayerCommand(NetBitReader& reader, NetPlayerCommand& out)
 
 void NetPeerCommandBuffer::Receive(const NetPlayerCommand& command)
 {
+    // An acknowledgement travels alone while a client simulates nothing.
+    AckedSnapshot.Merge(command.SnapshotAck);
     if (command.RecordCount == 0)
         return;
 
     const std::uint64_t newest = command.Records[0].Tick;
-    AckedSnapshot.Merge(command.SnapshotAck);
 
     // First contact takes the newest record only. The window behind it is
     // insurance for ticks this authority never ran; queueing it would seed a
