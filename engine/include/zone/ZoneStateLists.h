@@ -83,6 +83,8 @@ struct HuntingZoneEntry
     float SecondsLeft = 0.0f;
     // Metres a second, its ZoneHunt's when it started.
     float Speed = 0.0f;
+    // Metres its root stands above its feet, so it arrives standing on a floor.
+    float Lift = 0.0f;
     FocusSourceId Target;
 
     friend bool operator==(const HuntingZoneEntry&, const HuntingZoneEntry&) = default;

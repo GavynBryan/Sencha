@@ -573,10 +573,10 @@ namespace
     }
 }
 
-TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedAndItsTarget)
+TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedItsLiftAndItsTarget)
 {
-    const std::vector<HuntingZoneEntry> hunts{ { kCrate, DockId{ 0x101 }, 2.5f, 4.0f, FocusSourceId{ 1 } },
-                                               { kLid, DockId{}, 0.0f, 1.0f, FocusSourceId{ 3 } } };
+    const std::vector<HuntingZoneEntry> hunts{ { kCrate, DockId{ 0x101 }, 2.5f, 4.0f, 0.9f, FocusSourceId{ 1 } },
+                                               { kLid, DockId{}, 0.0f, 1.0f, 0.0f, FocusSourceId{ 3 } } };
     const std::vector<std::byte> payload = EncodeHuntingList(hunts);
     EXPECT_EQ(DecodeHuntingList(payload), hunts);
     std::vector<std::byte> cut = payload;
@@ -628,8 +628,8 @@ TEST_F(ZoneMovedEntity, AMemberMovedBetweenTwoAbsentZonesIsMadeOnlyByTheZoneItRe
 
 TEST_F(ZoneMovedEntity, ANeverForgottenHuntIsSavedWithItsHolderAndAnAtRestoreOneIsNot)
 {
-    const HuntingZoneEntry kept{ kHallBench, DockId{ 0x101 }, 1.5f, 3.0f, kPrimaryFocusSource };
-    const HuntingZoneEntry passing{ kCrate, DockId{}, 0.0f, 3.0f, kPrimaryFocusSource };
+    const HuntingZoneEntry kept{ kHallBench, DockId{ 0x101 }, 1.5f, 3.0f, 0.9f, kPrimaryFocusSource };
+    const HuntingZoneEntry passing{ kCrate, DockId{}, 0.0f, 3.0f, 0.0f, kPrimaryFocusSource };
     Store().RecordHunt(Scope(kGate), kept, ZoneStateForgetting::Never);
     Store().RecordHunt(Scope(kHall), passing, ZoneStateForgetting::AtRestore);
     const ZoneStateLevelId level = Scope(kGate).Level;

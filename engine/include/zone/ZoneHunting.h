@@ -1,12 +1,14 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <math/Vec.h>
 
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
 
+struct DockEndpoint;
 class Logger;
 class RuntimeWorld;
 class World;
@@ -32,6 +34,26 @@ private:
 };
 
 void InstallZoneHuntQuarry(World& world, ZoneHuntQuarryFn quarry);
+
+// Where something arriving through `dock` stands on the floor of the resident zone beyond it; nullopt when
+// that zone cannot say.
+using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, const DockEndpoint& dock);
+
+// A World resource. The module that knows a zone's floor registers how to find
+// it, so the zone layer reads no navigation (docs/zone/hunting.md, "Travelling").
+class ZoneLandings
+{
+public:
+    // Registering the same function again changes nothing.
+    void Register(ZoneLandingFn landing);
+    // The first registered answer.
+    [[nodiscard]] std::optional<Vec3d> Of(const RuntimeWorld& runtime, const DockEndpoint& dock) const;
+
+private:
+    std::vector<ZoneLandingFn> Landings;
+};
+
+void InstallZoneLanding(World& world, ZoneLandingFn landing);
 
 struct ZoneHuntCounts
 {

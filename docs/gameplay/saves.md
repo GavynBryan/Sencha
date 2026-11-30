@@ -606,8 +606,8 @@ read) and its record (`record`, written as a `whole` member's is, without its
 A hunter in a zone that is not loaded is such a record, moved from holder to
 holder as it hunts (`docs/zone/hunting.md`). The holder's record also holds a
 `hunting` list: each hunter's id, the dock it is heading for (its id, zero
-before one is chosen), the seconds left to it, its speed and the focus source
-it hunts, saved for a hunter whose lifetime is `never`. A restore resumes each
+before one is chosen), the seconds left to it, its speed, the height of its
+root above its feet and the focus source it hunts, saved for a hunter whose lifetime is `never`. A restore resumes each
 hunt where it was.
 
 The container format stays 2: the lists and the member form are additive, and

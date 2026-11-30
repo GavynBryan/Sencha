@@ -5073,6 +5073,7 @@ TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrives
     std::size_t copies = 0;
     bool arrivedInRoomTwo = false;
     float arrivedX = 0.0f;
+    float arrivedY = 0.0f;
     bool walkedIn = false;
     int stage = 0;
     RunFps(
@@ -5114,6 +5115,7 @@ TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrives
                 copies = live;
                 arrivedInRoomTwo = InZone(engine, world, hunter, kRoomTwo);
                 arrivedX = XOf(world, hunter);
+                arrivedY = world.TryGet<LocalTransform>(hunter)->Value.Position.Y;
                 (void)RequestNavigation(world, hunter, NavDestination::AtEntity(LocalControlSubjectOf(world), true));
                 orderedAt = arrivedAt;
                 stage = 4;
@@ -5134,6 +5136,7 @@ TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrives
     EXPECT_TRUE(arrivedInRoomTwo) << "the stalker did not arrive in the zone beside the player";
     EXPECT_GT(arrivedX, kFirstDock) << "the stalker did not arrive through the dock it hunted toward";
     EXPECT_LT(arrivedX, kFirstDock + 2.5f);
+    EXPECT_NEAR(arrivedY, kCapsuleCentre, 0.15f) << "the stalker did not arrive standing on the floor beyond the dock";
     const std::uint64_t expected = TravelTicks(lastSeen, kHuntSpeed, 60.0);
     EXPECT_GE(arrivedAt - leftAt + 2, expected) << "the stalker arrived sooner than its speed allows";
     EXPECT_LE(arrivedAt - leftAt, expected + 6) << "the stalker arrived later than its speed says";

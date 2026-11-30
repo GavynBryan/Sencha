@@ -70,6 +70,7 @@
 #include <app/VocabularyCommands.h>
 #include <audio/AudioService.h>
 #include <audio/AudioSystem.h>
+#include <navigation/DockNavigation.h>
 #include <navigation/NavAgentSystem.h>
 #include <navigation/NavigationSystem.h>
 #include <physics/PhysicsRegistration.h>
@@ -1231,6 +1232,7 @@ int Engine::Run(Game& game)
         InstallPhysicsZoneCrossing(entities);
         InstallMovementZoneCrossing(entities);
         InstallObservationZoneHunt(entities);
+        InstallNavigationZoneLanding(entities);
         (void)BindLookAnimFacts(entities.GetResource<AnimFactProviders>());
         RegisterAnimationConsole(ConsoleState->Registry(), entities);
         InstallAuthoredVocabulary(entities);

@@ -62,7 +62,7 @@ same ticks give the same hunt. Hunts go in holder zone order, then id order.
 
 The `hunting` list (`kHuntingZoneList`) lives in the holder's record: each
 entry is the hunter's id, the dock it is heading for, the seconds left to it,
-its speed and its target focus source. For each hunt:
+its speed, its lift and its target focus source. For each hunt:
 - If the hunter is alive anywhere, the hunt ends: something made it.
 - While its holder zone is loading or loaded, the hunt waits: that zone's
   import makes its record (or drops it, with an error). A load that is
@@ -74,8 +74,15 @@ its speed and its target focus source. For each hunt:
   time to the dock is the straight distance from where the record stands to
   the dock's middle, over the speed. No way to the target leaves it waiting.
 - When the time runs out, it goes through: its record moves from the holder
-  to the zone beyond (`ZoneStateStore::MoveMember`), standing a metre past the
-  dock's middle on the far side with its rotation unchanged. An authored
+  to the zone beyond (`ZoneStateStore::MoveMember`), with its rotation
+  unchanged. Into a resident zone it stands on the dock's landing there, raised
+  by its lift (the height of its root above its feet, from the capsule its
+  mover registers with `ZoneCrossingRules`, taken when the hunt started).
+  Navigation answers where the landing is (`NavZoneLanding`, registered with
+  `ZoneLandings`, so the zone layer reads no navigation): the dock's middle a
+  step past the plane, dropped onto the floor, on that zone's first profile.
+  With no navigation there, or into a zone that is not loaded, it stands a
+  metre past the dock's middle. An authored
   hunter's pointer is moved with it (R1's write, applied to a record); both
   zones' records change while neither is loaded. Time left over carries into
   the next hop, up to eight hops a frame.
@@ -104,8 +111,8 @@ older build carries it unread.
 
 - A hunt moves only the hunter's own record. One that holds records or has
   children does not hunt.
-- A hunter arrives at the dock's middle a metre past the plane, not on the
-  floor: the zone layer does not ask navigation where the floor is, so a
-  character falls onto it.
+- A record moved into a zone that is not loaded stands at the dock's middle,
+  since no floor is known there; a character made there by the zone's import
+  falls onto it.
 - Links have no positions, so a hunt, like navigation, goes through docks
   only.

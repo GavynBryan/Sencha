@@ -2436,7 +2436,9 @@ A stalker hunts through zones that are not loaded (`docs/zone/hunting.md`).
 `ZoneHunt` (`zone/ZoneHunt.h`, `sencha.zone_hunt`) is a new authored component
 and implies `CrossesZones` (`MayCrossZones`, new, `zone/CrossesZones.h`).
 `zone/ZoneHunting.h` is new (`ZoneHuntQuarries`, `InstallZoneHuntQuarry`,
-`ZoneHuntTravel`, `EnsureZoneHuntTravel`); perception registers
+`ZoneHuntTravel`, `EnsureZoneHuntTravel`, `ZoneLandings`, `InstallZoneLanding`);
+navigation registers `NavZoneLanding` through `InstallNavigationZoneLanding`
+(`navigation/DockNavigation.h`); perception registers
 `FreshestRemembered` through `InstallObservationZoneHunt`
 (`perception/ObservationMemory.h`). `NavFirstDockToward` moves to the zone
 layer as `FirstDockToward` (`zone/DockRoute.h`), and `FocusSourceId` to

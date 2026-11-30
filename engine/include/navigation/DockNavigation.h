@@ -27,3 +27,13 @@ class ZoneNavigation;
 // floor below it, so a dock in a floor is a drop.
 [[nodiscard]] std::optional<NavLocation> NavDockLanding(const ZoneNavigation& beyond, NavQueryContext& context,
                                                         const NavQueryRequest& request, const DockEndpoint& dock);
+
+class RuntimeWorld;
+class World;
+
+// The landing of `dock` on the zone beyond's first navigation profile, for a zone
+// hunt's arrival; nullopt when that zone has no navigation.
+[[nodiscard]] std::optional<Vec3d> NavZoneLanding(const RuntimeWorld& runtime, const DockEndpoint& dock);
+
+// Registers NavZoneLanding as the zone layer's landing (docs/zone/hunting.md).
+void InstallNavigationZoneLanding(World& world);
