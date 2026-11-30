@@ -1,6 +1,7 @@
 #include "NavigationFixture.h"
 
 #include <navigation/DockNavigation.h>
+#include <zone/DockRoute.h>
 #include <navigation/NavigationQuery.h>
 #include <zone/WorldPartitionIndex.h>
 
@@ -63,15 +64,15 @@ TEST(DockNavigation, TheFirstDockTowardAZoneIsOnTheWayThroughTheFewestDocks)
     AddPair(manifest, 0x102, kB, kC);
     const WorldPartitionIndex index = WorldPartitionIndex::Build(manifest);
 
-    const DockEndpoint* towardC = NavFirstDockToward(index, kA, kC);
+    const DockEndpoint* towardC = FirstDockToward(index, kA, kC);
     ASSERT_NE(towardC, nullptr);
     EXPECT_EQ(towardC->Id, DockId{ 0x101 });
     EXPECT_EQ(towardC->OwnerZone, kA);
-    const DockEndpoint* back = NavFirstDockToward(index, kC, kA);
+    const DockEndpoint* back = FirstDockToward(index, kC, kA);
     ASSERT_NE(back, nullptr);
     EXPECT_EQ(back->Id, DockId{ 0x102 });
-    EXPECT_EQ(NavFirstDockToward(index, kA, kA), nullptr);
-    EXPECT_EQ(NavFirstDockToward(index, kA, ZoneId{ 9 }), nullptr);
+    EXPECT_EQ(FirstDockToward(index, kA, kA), nullptr);
+    EXPECT_EQ(FirstDockToward(index, kA, ZoneId{ 9 }), nullptr);
 }
 
 TEST(DockNavigation, AOneWayDockIsOnlyAWayItsOwnWay)
@@ -81,8 +82,8 @@ TEST(DockNavigation, AOneWayDockIsOnlyAWayItsOwnWay)
     AddPair(manifest, 0x101, kA, kB, kAToBOnly);
     const WorldPartitionIndex index = WorldPartitionIndex::Build(manifest);
 
-    EXPECT_NE(NavFirstDockToward(index, kA, kB), nullptr);
-    EXPECT_EQ(NavFirstDockToward(index, kB, kA), nullptr);
+    EXPECT_NE(FirstDockToward(index, kA, kB), nullptr);
+    EXPECT_EQ(FirstDockToward(index, kB, kA), nullptr);
 }
 
 TEST(DockNavigation, AMouthIsOnTheZonesOwnSurfaceBesideTheDockAndALandingIsBeyondIt)

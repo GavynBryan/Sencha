@@ -5,6 +5,7 @@
 #endif
 #include <app/OptionsPage.h>
 #include <app/EngineVocabulary.h>
+#include <perception/ObservationMemory.h>
 #include <perception/PerceptionSystem.h>
 #include <app/PauseMenu.h>
 #include <app/ShellVerbs.h>
@@ -1229,6 +1230,7 @@ int Engine::Run(Game& game)
         // Likewise, a game without bodies or characters has nothing these claim.
         InstallPhysicsZoneCrossing(entities);
         InstallMovementZoneCrossing(entities);
+        InstallObservationZoneHunt(entities);
         (void)BindLookAnimFacts(entities.GetResource<AnimFactProviders>());
         RegisterAnimationConsole(ConsoleState->Registry(), entities);
         InstallAuthoredVocabulary(entities);

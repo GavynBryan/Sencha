@@ -8,7 +8,6 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <navigation/NavigationQuery.h>
 #include <navigation/ZoneNavigation.h>
-#include <zone/WorldPartitionIndex.h>
 
 #include <algorithm>
 #include <cmath>
@@ -115,31 +114,4 @@ std::optional<NavLocation> NavDockLanding(const ZoneNavigation& beyond, NavQuery
     const NavProjectResult landed = NavProjectPoint(beyond, context, request, dock.Origin + dock.Normal * kMouthDepth,
                                                     Vec3d{ across, kLandingDrop, across });
     return landed.Status == NavStatus::Success ? std::optional<NavLocation>(landed.Location) : std::nullopt;
-}
-
-const DockEndpoint* NavFirstDockToward(const WorldPartitionIndex& index, ZoneId from, ZoneId to)
-{
-    if (from == to || !index.ContainsZone(from) || !index.ContainsZone(to))
-        return nullptr;
-    struct Reached
-    {
-        ZoneId Zone;
-        const DockEndpoint* First = nullptr;
-    };
-    std::vector<Reached> reached{ { from, nullptr } };
-    for (std::size_t next = 0; next < reached.size(); ++next)
-    {
-        const Reached at = reached[next];
-        for (const DockEndpoint& dock : index.DocksFrom(at.Zone))
-        {
-            if (!EndpointAllowsOutgoing(dock.Side, dock.Directions)
-                || std::ranges::any_of(reached, [&](const Reached& r) { return r.Zone == dock.OtherZone; }))
-                continue;
-            const DockEndpoint* first = at.First != nullptr ? at.First : &dock;
-            if (dock.OtherZone == to)
-                return first;
-            reached.push_back({ dock.OtherZone, first });
-        }
-    }
-    return nullptr;
 }

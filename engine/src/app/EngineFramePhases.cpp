@@ -25,6 +25,7 @@
 #include <world/relocation/Relocation.h>
 #include <zone/AsyncZoneLoader.h>
 #include <zone/WorldPartitionRuntime.h>
+#include <zone/ZoneHunting.h>
 #include <zone/ZoneMembership.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
@@ -782,8 +783,21 @@ void Engine::RegisterSimulationFramePhases()
             .Entities = runtimeWorld.Entities(),
             .Changes = runtimeWorld.BeginResidencyProcessing(),
         };
+        const WorldPartitionRuntime* hunted = engine.WorldStreaming();
+        if (hunted != nullptr && !hunted->HasManifest())
+            hunted = nullptr;
+        if (hunted != nullptr)
+            EnsureZoneHuntTravel(runtimeWorld.Entities())
+                .Start(runtimeWorld, *hunted, residency.Changes, &engine.Logging().GetLogger<ZoneHuntTravel>());
         engine.Schedule().RunZoneResidency(residency);
         runtimeWorld.FinalizeResidencyProcessing();
+        if (hunted != nullptr)
+        {
+            const FixedSimulationLoop& clock = ctx.Runtime->GetSimulationClock();
+            EnsureZoneHuntTravel(runtimeWorld.Entities())
+                .Advance(runtimeWorld, *hunted, clock.GetTickIndex(), clock.GetFixedDt(),
+                         &engine.Logging().GetLogger<ZoneHuntTravel>());
+        }
         engine.LevelChanges().Advance();
         engine.Saves().Advance();
     });

@@ -101,6 +101,12 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
                         FocusSourceFollowing(std::as_const(Host.World().Entities()), subject))
                     Partition->RelocateFocus(*source, position);
             },
+        .SourceFollowing = [this](EntityId subject) { return HeldSourceFollowing(subject); },
+        .FocusSubjects =
+            [this](std::vector<EntityId>& out) {
+                FocusFollowedEntities(std::as_const(Host.World().Entities()), out);
+                std::erase_if(out, [this](EntityId subject) { return !HeldSourceFollowing(subject).has_value(); });
+            },
         .Topology = [this]() -> const WorldPartitionIndex* {
             return Partition.has_value() && Partition->HasManifest() ? &Partition->Index() : nullptr;
         },
@@ -191,6 +197,15 @@ ZoneId LoadedLevel::ZoneAt(const Vec3d& point) const
         return innermost->Id;
     const ZoneId focus = Partition->FocusZone();
     return resident(focus) ? focus : ZoneId{};
+}
+
+std::optional<FocusSourceId> LoadedLevel::HeldSourceFollowing(EntityId subject) const
+{
+    const std::optional<FocusSourceId> source = FocusSourceFollowing(std::as_const(Host.World().Entities()), subject);
+    if (!source.has_value() || !Partition.has_value() || !Partition->HasManifest()
+        || !Partition->FocusZone(*source).IsValid())
+        return std::nullopt;
+    return source;
 }
 
 ZoneId LoadedLevel::FocusZoneOf(FocusSourceId source) const

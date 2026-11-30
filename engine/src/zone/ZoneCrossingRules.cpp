@@ -16,8 +16,7 @@ bool ZoneCrossingRules::Classify(const World& world, const ZoneCrossingChunk& ch
     for (const ZoneCrossingClassifyFn classify : Classifiers)
         classify(chunk, rows);
 
-    const bool tagged = world.IsRegistered<CrossesZones>() && chunk.Count() > 0
-                        && world.HasComponent<CrossesZones>(chunk.Entity(0));
+    const bool tagged = chunk.Count() > 0 && MayCrossZones(world, chunk.Entity(0));
     bool any = false;
     for (ZoneCrossingRow& row : rows)
     {

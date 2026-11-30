@@ -95,7 +95,8 @@ lets anything not refused outright cross. `scripts/check_engine_layering.sh`
 
 `CrossesZones` (`zone/CrossesZones.h`, `sencha.crosses_zones`) is an authored,
 zero-size tag. Nothing else in an entity's state says whether a character may
-leave its zone, and that is a per-entity design choice. It also decides whether
+leave its zone, and that is a per-entity design choice. A `ZoneHunt`
+(`docs/zone/hunting.md`) implies it; `MayCrossZones` answers for both. It also decides whether
 a navigation agent is routed through docks (`docs/navigation/runtime.md`,
 "Through docks"); an agent without it is told `DestinationInOtherZone`.
 
@@ -145,7 +146,7 @@ puts a root somewhere without crossing what lies between.
   next physics step cannot restore the old position.
 - It re-resolves the focus that follows the entity, if one does
   (`ZonePlacement::RelocateFocusFollowing`, installed by `LoadedLevel` from
-  the subject each focus owner records with `SetFocusSubject`).
+  `FocusSourceFollowing`, `app/SessionParticipantProjection.h`).
 
 `RelocateFocus` resolves by bounds and keeps the current zone while its bounds
 still hold the position. Relocating a focus to where its sweep already stands
@@ -200,6 +201,11 @@ its pointer names.
 
 In a game that keeps no level state a pointer holds for the session and is not
 saved, since no member is written: a restore makes the entity at home.
+
+A hunter moves these records while their zones are away: its member goes from
+holder to holder and its origin's pointer follows (`docs/zone/hunting.md`). A
+hunter at home in its origin is held by it as its own member first, so its
+pointer names its own zone.
 
 ## Client sync
 

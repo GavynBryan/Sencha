@@ -410,7 +410,8 @@ their focus is in. A point order stays in the agent's zone.
 - An agent without `CrossesZones` never sees a dock. Its order ends
   `DestinationInOtherZone`, and the game's decisions turn it back.
 - An agent with `CrossesZones` is routed through the dock graph
-  (`navigation/DockNavigation.h`). `NavFirstDockToward` finds the first dock on
+  (`navigation/DockNavigation.h`). `FirstDockToward` (`zone/DockRoute.h`), which
+  zone hunts share (`docs/zone/hunting.md`), finds the first dock on
   a way through the fewest docks, each gone through a way it allows; a link
   between zones is not walked ("Through a world link"). The route then ends at that
   dock's mouth on the agent's zone (`NavDockMouth`), and the slot remembers a

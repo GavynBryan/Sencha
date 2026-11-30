@@ -1,0 +1,113 @@
+# Hunting through zones that are not loaded
+
+A hunter keeps after its quarry while the zones between them are not loaded. It
+moves quickly there, ignoring what stands in those rooms, and becomes a live,
+simulated entity again once it reaches a loaded zone. The approved design is
+`docs/plans/zone-membership-execution.md` §3.8; this page describes what is
+built.
+
+## What a hunter is
+
+`ZoneHunt` (`zone/ZoneHunt.h`, `sencha.zone_hunt`) is authored on the
+character: `Speed`, in metres a second, is how fast it covers the distance from
+dock to dock through zones that are not loaded. Nothing else in an entity's
+state says that it keeps going when its zone unloads, and only stalkers want
+it, so it is opt-in. A `ZoneHunt` also lets the character cross zones exactly
+as `CrossesZones` does (`MayCrossZones`, `zone/CrossesZones.h`): through docks,
+and routed through them by navigation.
+
+A hunter in a zone that is not loaded is its record and nothing else
+(`docs/zone/membership.md`, "Saves"):
+- an authored hunter is its origin's `moved` pointer and the holder's `moved`
+  member;
+- a run-time hunter (`KeptWithZone`) is its holder's `gained` member, written
+  whole or from its source.
+
+So a hunt needs a game that keeps level state (`SavedGames::KeepLevelState`).
+
+## Starting
+
+A hunt starts when the zone a hunter is in detaches with its state captured,
+while its entities are still alive (`ZoneHuntTravel::Start`, in
+`FramePhase::ZoneResidency` before the detach is processed). It starts only
+when the hunter remembers a subject some focus follows:
+- `ZoneHuntQuarries` asks the module that keeps what a character knows.
+  Perception registers `FreshestRemembered` (`InstallObservationZoneHunt`): of
+  the focus subjects, the one in the hunter's `ObservationMemory` it observed
+  most recently.
+- The hunt's target is the focus source that follows that subject. A hunter
+  that remembers nobody stays where it was left, as its record.
+
+A hunter that is authored and at home in that zone is first held by the zone as
+its own member (`ZoneStateStore::HoldAtHome`): its pointer names its own zone,
+and the capture writes it `moved` rather than as a change. That is the record
+that can leave while the zone is away.
+
+The start is refused, with a warning naming the hunter and the reason, for a
+hunter:
+- with lifetime `at_detach`, whose record goes when its zone unloads;
+- that nothing keeps (no persistent id, not authored by or held in the zone,
+  not `KeptWithZone`), or in a game that keeps no level state;
+- that is a child, holds records, or has children: a hunt moves one record, so
+  these do not travel (`docs/deferred.md`, "What a hunt carries");
+- whose speed is not positive.
+
+## Travelling
+
+`ZoneHuntTravel::Advance` runs once a frame in `FramePhase::ZoneResidency`,
+after residency processing, on the authority, on the owner thread. It advances
+every hunt of the loaded level by the simulated time since its last run (ticks
+of the simulation clock times the fixed step), so a pause stops hunts and the
+same ticks give the same hunt. Hunts go in holder zone order, then id order.
+
+The `hunting` list (`kHuntingZoneList`) lives in the holder's record: each
+entry is the hunter's id, the dock it is heading for, the seconds left to it,
+its speed and its target focus source. For each hunt:
+- If the hunter is alive anywhere, the hunt ends: something made it.
+- While its holder zone is loading or loaded, the hunt waits: that zone's
+  import makes its record (or drops it, with an error). A load that is
+  cancelled lets the hunt go on.
+- With no dock chosen, it chooses the first dock on the way to the target's
+  zone through the fewest docks (`FirstDockToward`, `zone/DockRoute.h`, which
+  navigation shares). The target's zone is the zone of the focus's subject by
+  the shared zone rule (`ZonePartitionOf`), else the focus's own zone. The
+  time to the dock is the straight distance from where the record stands to
+  the dock's middle, over the speed. No way to the target leaves it waiting.
+- When the time runs out, it goes through: its record moves from the holder
+  to the zone beyond (`ZoneStateStore::MoveMember`), standing a metre past the
+  dock's middle on the far side with its rotation unchanged. An authored
+  hunter's pointer is moved with it (R1's write, applied to a record); both
+  zones' records change while neither is loaded. Time left over carries into
+  the next hop, up to eight hops a frame.
+- If the zone it reached is resident, the hunter is made there now, by the
+  function a zone's import makes its gained members with
+  (`MakeZoneGainedMember`): live, standing at the dock it came through. One
+  written from its source is asked of the spawn service. It then thinks if
+  its zone does and navigates through docks to its quarry like any agent that
+  may cross (`docs/navigation/runtime.md`, "Through docks").
+- If the zone it reached is loading, its import makes it there.
+
+A hunter made in a resident zone is an ordinary moved member of it: its next
+capture writes it, it crosses docks by the membership step, and a client is
+told of it by the zone's account (`docs/zone/membership.md`, "Client sync").
+
+## Saves
+
+The `hunting` list is saved with its holder's record for a hunter whose
+lifetime is `never`; an `at_restore` hunt goes on across unloads but not into a
+save. A restore resumes each hunt from the dock it was heading for with the
+time it had left. The list is additive: the container stays format 2, and an
+older build carries it unread.
+
+## Limits
+
+- A hunt moves only the hunter's own record. One that holds records or has
+  children does not hunt.
+- A hunter arrives at the dock's middle a metre past the plane, not on the
+  floor: the zone layer does not ask navigation where the floor is, so a
+  character falls onto it.
+- Links have no positions, so a hunt, like navigation, goes through docks
+  only.
+- A component no serializer writes is not in a record, so it is not on a
+  hunter made from one: `NetReplicated` is the one that matters
+  (`docs/deferred.md`, "Components a zone record leaves out").

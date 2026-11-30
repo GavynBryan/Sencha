@@ -23,12 +23,14 @@
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ZonePackageImporter.h>
+#include <zone/ZoneStateLists.h>
 #include <zone/ZoneStateStore.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -618,4 +620,36 @@ TEST_F(ZoneClientSyncTest, AZoneIsGrantedOnlyOnceTheAuthorityHoldsIt)
     Authority.Import(kGate);
     Settle(4);
     EXPECT_EQ(Client.Replication.LocalZones().StateOf(kGate), NetZoneScopeState::Acked);
+}
+
+// A hunter arriving from a zone the authority does not hold is made on the authority as its zone's import
+// would make it (docs/zone/hunting.md), and reaches the client as any moved entity does.
+TEST_F(ZoneClientSyncTest, AHunterArrivingThroughAnUnloadedZoneIsSeenArrivingByTheClient)
+{
+    Offer({ kHall });
+    Settle();
+    ASSERT_FALSE(Client.Runtime.IsZoneResident(kRoom));
+    Authority.Store().HoldAtHome(Authority.Store().Scope(kLevel, kRoom), kBarrel);
+    Authority.Detach(kRoom);
+    const ZoneStateScope room = Authority.Store().Scope(kLevel, kRoom);
+    const ZoneStateScope hall = Authority.Store().Scope(kLevel, kHall);
+    const GainedEntityState* record = Authority.Store().GainedMemberOf(room, kBarrel);
+    ASSERT_NE(record, nullptr) << "the room kept no record of the barrel to hunt with";
+    Settle(4);
+    EXPECT_EQ(Client.Live(kBarrel), 0u);
+
+    std::optional<ZoneListEntity> standing = DecodeGainedMember(record->Member.Payload);
+    ASSERT_TRUE(standing.has_value());
+    *standing->Value.Find("place") = ToJson(At(Vec3d{ 9.0, 0.0, 0.0 }));
+    ASSERT_TRUE(Authority.Store().MoveMember(room, hall, kBarrel,
+                                             GainedZoneMember{ record->Member.Form, EncodeGainedMember(*standing) }));
+    ASSERT_TRUE(MakeZoneGainedMember(Authority.Entities(), Authority.Runtime.FindZone(kHall)->Partition, hall, kBarrel,
+                                     Authority.Serializers, Authority.Context));
+    ASSERT_TRUE(Authority.In(Authority.Resolve(kBarrel), kHall));
+    Settle(4);
+
+    EXPECT_EQ(Client.Live(kBarrel), 1u) << "the client did not see the hunter arrive";
+    EXPECT_TRUE(Client.In(Client.Resolve(kBarrel), kHall));
+    EXPECT_EQ(AuthoredDeferred, 0u);
+    EXPECT_TRUE(Authority.Log.Lines.empty());
 }

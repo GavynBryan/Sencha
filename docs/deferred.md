@@ -709,7 +709,7 @@ described in `docs/navigation/runtime.md`, "Agents".
     `docs/navigation/runtime.md`, "Through a world link"); and the dock chosen
     is the one on the way through the fewest docks, with no in-zone path cost
     per hop.
-  - *Where:* `NavFirstDockToward` (`navigation/DockNavigation.cpp`) and
+  - *Where:* `FirstDockToward` (`zone/DockRoute.cpp`) and
     `TargetZone` in `NavAgentSystem.cpp`.
   - *Trigger:* the cross-zone planner (roadmap Track A item 6) for links: it
     takes a cross-zone link's two frames from the cooked manifest and crosses
@@ -2565,3 +2565,31 @@ described in `docs/navigation/runtime.md`, "Agents".
   which records nothing for moves into or out of partition 0.
 - **Trigger:** a game that wants a persistent-partition entity to join a zone,
   or a zone entity to leave for partition 0, through a dock.
+
+## What a hunt carries
+
+- **What:** a hunt moves one record, the hunter's own. A hunter that holds
+  records (an inventory) or has children does not start hunting; its zone's
+  unload refuses it with a warning, and it stays where it was left.
+- **Where:** `ZoneHuntTravel::Start` (`engine/src/zone/ZoneHunting.cpp`);
+  `docs/zone/hunting.md`, "Starting".
+- **Consumer:** none yet.
+- **Trigger:** stalker content that carries an item or has attached parts.
+  Then the hop moves the holder zone's `held` records awaiting the hunter, and
+  each child's `moved` member, with the hunter's record.
+
+## Components a zone record leaves out
+
+- **What:** a `moved` or `whole` member's record holds what its serializers
+  write, so a component with none, `NetReplicated` above all, is not on an
+  entity made from it: a moved member its holder's import makes, or a hunter
+  arriving in a loaded zone. A client still gets it through the zone's
+  account, but its later changes are not replicated.
+- **Where:** `WriteEntityRecord` as `Moved` and `RecordGained` call it
+  (`engine/src/zone/ZoneStateMemory.cpp`); `NetReplicated`
+  (`net/NetReplicationComponents.h`).
+- **Consumer:** none yet: no shipped content marks a level entity replicated.
+- **Trigger:** a networked game whose stalkers or moved props must replicate.
+  Then `NetReplicated` gets a saved form, or the record keeps the tags a game
+  adds at run time; either changes what a record holds, so it is a format
+  decision.

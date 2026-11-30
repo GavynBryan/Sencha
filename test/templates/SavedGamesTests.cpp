@@ -38,7 +38,10 @@
 #include <navigation/NavAgentRequests.h>
 #include <physics/components/CharacterController.h>
 #include <participant/LocalControl.h>
+#include <core/logging/ILogSink.h>
+#include <core/logging/LoggingProvider.h>
 #include <perception/HearingSensor.h>
+#include <perception/ObservationMemory.h>
 #include <perception/PerceptionFrame.h>
 #include <perception/PerceptionStimuli.h>
 #include <perception/PerceptionVocabulary.h>
@@ -64,6 +67,10 @@
 #include <world/transform/TransformComponents.h>
 #include <zone/CrossesZones.h>
 #include <zone/KeptWithZone.h>
+#include <zone/ZoneHunt.h>
+#include <zone/ZoneHunting.h>
+#include <zone/ZoneStateLifetime.h>
+#include <zone/ZoneStateStore.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZoneStateLists.h>
 
@@ -4989,6 +4996,336 @@ TEST(SavedGames, AStalkerThatMayCrossZonesFollowsThroughADockAndIsThereOnceWithI
     EXPECT_EQ(restored, 1u) << "the restore did not bring the stalker back once";
     EXPECT_TRUE(restoredInRoomTwo) << "the restore did not put the stalker in the zone it followed the player into";
     EXPECT_EQ(restoredCount, 3);
+    std::filesystem::remove_all(root);
+}
+
+namespace
+{
+    // The hunter starts beside the path in the start zone, ten metres short of its dock.
+    constexpr float kHunterX = -2.0f;
+    constexpr float kHuntSpeed = 2.0f;
+    const Vec3d kStartDockMiddle{ 8.0f, 1.5f, 0.0f };
+
+    // A follower the start zone keeps, which hunts through zones that are not loaded.
+    EntityId SpawnHunter(Engine& engine, World& world, float speed)
+    {
+        const EntityId hunter =
+            SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition, Vec3d{ kHunterX, 0.0f, kBesideThePath });
+        world.AddComponent<ZoneHunt>(hunter, ZoneHunt{ speed });
+        EXPECT_TRUE(KeepWithZone(world, hunter));
+        return hunter;
+    }
+
+    // What the hunter's perception holds once it has seen the player: the hunt follows what it remembers.
+    void RememberThePlayer(World& world, EntityId hunter)
+    {
+        ObservationMemory memory;
+        memory.RetainSeconds = 1e6f;
+        memory.Count = 1;
+        memory.Entries[0].Subject = LocalControlSubjectOf(world);
+        memory.Entries[0].Position = BodyPosition(world);
+        if (ObservationMemory* held = world.TryGet<ObservationMemory>(hunter))
+            *held = memory;
+        else
+            world.AddComponent<ObservationMemory>(hunter, memory);
+    }
+
+    std::uint64_t TravelTicks(Vec3d from, float speed, double tickRate)
+    {
+        return static_cast<std::uint64_t>(Apart(from, kStartDockMiddle) / speed * tickRate);
+    }
+
+    std::vector<HuntingZoneEntry> HuntsIn(const SavedGame& saved, const LevelReference& level, ZoneId zone)
+    {
+        const DurableLevelState* state = LevelIn(saved, level);
+        if (state == nullptr)
+            return {};
+        for (const DurableZoneState& held : state->Zones)
+            if (held.Zone == zone && held.Lists != nullptr)
+                for (const ZoneStateList& list : DecodeZoneLists(*held.Lists).value_or(std::vector<ZoneStateList>{}))
+                    if (list.Name == kHuntingZoneList)
+                        return DecodeHuntingList(list.Payload).value_or(std::vector<HuntingZoneEntry>{});
+        return {};
+    }
+
+    struct WarningLines final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+        std::vector<std::string> Lines;
+    };
+}
+
+TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrivesLiveInThePlayersNeighbourZoneThenWalksIn)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunts");
+    EntityId hunter;
+    PersistentEntityId hunterId;
+    Vec3d lastSeen;
+    std::uint64_t leftAt = 0;
+    std::uint64_t arrivedAt = 0;
+    std::uint64_t orderedAt = 0;
+    std::uint32_t started = 0;
+    std::size_t copiesWhileAway = 0;
+    std::size_t copies = 0;
+    bool arrivedInRoomTwo = false;
+    float arrivedX = 0.0f;
+    bool walkedIn = false;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                hunter = SpawnHunter(engine, world, kHuntSpeed);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2)
+            {
+                if (world.IsAlive(hunter))
+                    lastSeen = world.TryGet<WorldTransform>(hunter)->Value.Position;
+                if (WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+                {
+                    leftAt = TickOf(engine);
+                    started = EnsureZoneHuntTravel(world).Counts().Started;
+                    stage = 3;
+                }
+            }
+            else if (stage == 3)
+            {
+                const std::size_t live = LiveWithId(world, hunterId);
+                if (live == 0)
+                {
+                    ++copiesWhileAway;
+                    return;
+                }
+                hunter = Live(world, hunterId);
+                arrivedAt = TickOf(engine);
+                copies = live;
+                arrivedInRoomTwo = InZone(engine, world, hunter, kRoomTwo);
+                arrivedX = XOf(world, hunter);
+                (void)RequestNavigation(world, hunter, NavDestination::AtEntity(LocalControlSubjectOf(world), true));
+                orderedAt = arrivedAt;
+                stage = 4;
+            }
+            else if (stage == 4)
+            {
+                walkedIn = InZone(engine, world, hunter, kFarZone);
+                copies = std::max(copies, LiveWithId(world, hunterId));
+                if (walkedIn || TickOf(engine) > orderedAt + 2 * kFollowTicks)
+                    stage = 5;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_GE(stage, 4) << "the stalker never came back";
+    EXPECT_EQ(started, 1u) << "the stalker did not start hunting when its zone unloaded";
+    EXPECT_GT(copiesWhileAway, 0u) << "the stalker was alive again before its zone or its destination loaded";
+    EXPECT_EQ(copies, 1u);
+    EXPECT_TRUE(arrivedInRoomTwo) << "the stalker did not arrive in the zone beside the player";
+    EXPECT_GT(arrivedX, kFirstDock) << "the stalker did not arrive through the dock it hunted toward";
+    EXPECT_LT(arrivedX, kFirstDock + 2.5f);
+    const std::uint64_t expected = TravelTicks(lastSeen, kHuntSpeed, 60.0);
+    EXPECT_GE(arrivedAt - leftAt + 2, expected) << "the stalker arrived sooner than its speed allows";
+    EXPECT_LE(arrivedAt - leftAt, expected + 6) << "the stalker arrived later than its speed says";
+    EXPECT_TRUE(walkedIn) << "the stalker did not navigate from where it arrived into the player's zone";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerSavedMidHuntResumesItsHuntFromTheRestoreAndArrivesOnce)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunt_saved");
+    constexpr float kSlowHunt = 1.0f;
+    // About half the ten metres to the dock.
+    constexpr std::uint64_t kHalfWay = 300;
+    PersistentEntityId hunterId;
+    EntityId hunter;
+    std::uint64_t leftAt = 0;
+    std::vector<HuntingZoneEntry> savedHunt;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                hunter = SpawnHunter(engine, world, kSlowHunt);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                leftAt = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3 && TickOf(engine) > leftAt + kHalfWay && LiveWithId(world, hunterId) == 0
+                     && !engine.World().Entities().GetResource<ZoneStateStore>().HuntsOf(
+                             engine.World().PersistentStateScope().Level).empty())
+            {
+                EXPECT_EQ(engine.Saves().RequestWrite("hunting"), SaveAdmission::Accepted);
+                stage = 4;
+            }
+            else if (stage == 4 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            {
+                stage = 5;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 5) << "the stalker did not start hunting, or the save was not written";
+    const std::optional<SavedGame> saved = ReadSave(SlotFile(root, "hunting"));
+    ASSERT_TRUE(saved.has_value());
+    savedHunt = HuntsIn(*saved, kWorld, kStartZone);
+    ASSERT_EQ(savedHunt.size(), 1u) << "the save does not hold the hunt with the zone holding the stalker";
+    EXPECT_EQ(savedHunt.front().Id, hunterId);
+    EXPECT_EQ(savedHunt.front().Speed, kSlowHunt);
+    EXPECT_GT(savedHunt.front().SecondsLeft, 0.0f);
+
+    std::size_t aliveAtRestore = 0;
+    std::size_t copies = 0;
+    bool arrivedInRoomTwo = false;
+    std::uint64_t restoredAt = 0;
+    std::uint64_t arrivedAt = 0;
+    stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                EXPECT_EQ(engine.Saves().RequestRestore("hunting"), SaveAdmission::Accepted);
+                stage = 1;
+            }
+            else if (stage == 1 && RestoreArrived(engine) && Resident(engine, kRoomTwo) && !Resident(engine, kStartZone))
+            {
+                aliveAtRestore = LiveWithId(world, hunterId);
+                restoredAt = TickOf(engine);
+                stage = 2;
+            }
+            else if (stage == 2 && LiveWithId(world, hunterId) > 0)
+            {
+                copies = LiveWithId(world, hunterId);
+                arrivedInRoomTwo = InZone(engine, world, Live(world, hunterId), kRoomTwo);
+                arrivedAt = TickOf(engine);
+                stage = 3;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 3) << "the restored hunt never brought the stalker back";
+    EXPECT_EQ(aliveAtRestore, 0u) << "the restore made a stalker that was still hunting";
+    EXPECT_EQ(copies, 1u);
+    EXPECT_TRUE(arrivedInRoomTwo);
+    EXPECT_LT(savedHunt.front().SecondsLeft, 6.0f) << "the save was written before the hunt was half done";
+    const auto left = static_cast<std::uint64_t>(savedHunt.front().SecondsLeft * 60.0f);
+    EXPECT_LE(arrivedAt - restoredAt, left + 12) << "the restored hunt started over rather than resuming";
+    EXPECT_GE(arrivedAt - restoredAt + 12, left) << "the restored hunt arrived sooner than what was left of it";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerWhoseZoneLoadsAgainMidHuntIsMadeThereOnceAndDoesNotArriveAsWell)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunt_interrupted");
+    constexpr float kSlowHunt = 1.0f;
+    PersistentEntityId hunterId;
+    std::size_t mostCopies = 0;
+    bool backInTheStartZone = false;
+    std::uint64_t leftAt = 0;
+    std::uint32_t arrivals = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            mostCopies = std::max(mostCopies, hunterId.IsValid() ? LiveWithId(world, hunterId) : 0u);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kSlowHunt);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                leftAt = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3 && WalkTowards(engine, world, kPastTheFirstDock) && Resident(engine, kStartZone))
+            {
+                backInTheStartZone = InZone(engine, world, Live(world, hunterId), kStartZone);
+                stage = 4;
+            }
+            else if (stage == 4
+                     && TickOf(engine) > leftAt + TravelTicks(Vec3d{ kHunterX, kCapsuleCentre, kBesideThePath }, kSlowHunt, 60.0) + 60)
+            {
+                arrivals = EnsureZoneHuntTravel(world).Counts().Arrived;
+                stage = 5;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 5);
+    EXPECT_TRUE(backInTheStartZone) << "the start zone did not make the stalker it held when it loaded again";
+    EXPECT_EQ(mostCopies, 1u) << "the stalker was made by its zone and arrived by its hunt as well";
+    EXPECT_EQ(arrivals, 0u) << "the hunt went on after the zone holding the stalker loaded";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerWhoseZoneForgetsItAtUnloadWarnsThatItCannotHunt)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_at_detach");
+    PersistentEntityId hunterId;
+    WarningLines* warnings = nullptr;
+    std::vector<std::string> said;
+    std::uint32_t started = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                warnings = &engine.Logging().AddSink<WarningLines>();
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kHuntSpeed);
+                world.AddComponent<ZoneStateLifetime>(hunter, ZoneStateLifetime{ ZoneStateForgetting::AtDetach });
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                said = warnings->Lines;
+                started = EnsureZoneHuntTravel(world).Counts().Started;
+                stage = 3;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 3);
+    EXPECT_EQ(started, 0u);
+    const std::string named = PersistentEntityIdToString(hunterId);
+    EXPECT_EQ(std::ranges::count_if(said, [&](const std::string& line) {
+                  return line.find(named) != std::string::npos && line.find("at_detach") != std::string::npos;
+              }),
+              1)
+        << "no warning named the stalker and its lifetime";
     std::filesystem::remove_all(root);
 }
 

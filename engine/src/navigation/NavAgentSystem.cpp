@@ -17,6 +17,7 @@
 #include <movement/components/MotionChannels.h>
 #include <movement/components/MovementTuning.h>
 #include <navigation/DockNavigation.h>
+#include <zone/DockRoute.h>
 #include <navigation/NavAgent.h>
 #include <navigation/NavRouteFollowing.h>
 #include <navigation/NavRoutePlanning.h>
@@ -328,11 +329,6 @@ struct NavAgentSystem::State
         return record != nullptr ? std::optional<ZoneId>(record->Id) : std::nullopt;
     }
 
-    static bool MayCrossZones(const World& world, EntityId agent)
-    {
-        return world.IsRegistered<CrossesZones>() && world.HasComponent<CrossesZones>(agent);
-    }
-
     static bool AwaitsTarget(const World& world, EntityId agent, const NavAgentRequest& order)
     {
         const PendingReferences* pending = world.TryGetResource<PendingReferences>();
@@ -634,7 +630,7 @@ struct NavAgentSystem::State
         const ZonePlacement* placement = world.TryGetResource<ZonePlacement>();
         const WorldPartitionIndex* topology =
             placement != nullptr && placement->Topology ? placement->Topology() : nullptr;
-        const DockEndpoint* dock = topology != nullptr ? NavFirstDockToward(*topology, zone, targetZone) : nullptr;
+        const DockEndpoint* dock = topology != nullptr ? FirstDockToward(*topology, zone, targetZone) : nullptr;
         if (dock == nullptr)
             return std::nullopt;
         NavQueryRequest request;

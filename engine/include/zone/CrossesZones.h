@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/EntityId.h>
 
 #include <type_traits>
 
@@ -14,6 +15,11 @@ CrossesZones
 };
 
 static_assert(std::is_empty_v<CrossesZones>, "CrossesZones is a tag: presence is its whole meaning");
+
+class World;
+
+// CrossesZones, or a ZoneHunt, which implies it.
+[[nodiscard]] bool MayCrossZones(const World& world, EntityId entity);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <zone/CrossesZones.sencha.h>

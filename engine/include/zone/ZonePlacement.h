@@ -3,9 +3,11 @@
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
 #include <math/Vec.h>
+#include <zone/FocusSourceId.h>
 
 #include <functional>
 #include <optional>
+#include <vector>
 
 class World;
 class WorldPartitionIndex;
@@ -18,6 +20,10 @@ struct ZonePlacement
     // Re-resolves the focus that follows `subject`, if one does, at a position
     // it was put at rather than walked to.
     std::function<void(EntityId subject, const Vec3d& position)> RelocateFocusFollowing;
+    // The held focus source that follows `subject`, if one does.
+    std::function<std::optional<FocusSourceId>(EntityId subject)> SourceFollowing;
+    // Every entity a held focus source follows, replacing what `out` held.
+    std::function<void(std::vector<EntityId>& out)> FocusSubjects;
     // The loaded world's docks and links, or null in a scene level.
     std::function<const WorldPartitionIndex*()> Topology;
 };

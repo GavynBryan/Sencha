@@ -2431,3 +2431,21 @@ such a machine's import follows the account instead of a record of its own.
 `NetPeerCommandBuffer` credits an acknowledgement that arrives with no input,
 which it dropped before. The save, scene and world manifest formats do not
 change.
+
+A stalker hunts through zones that are not loaded (`docs/zone/hunting.md`).
+`ZoneHunt` (`zone/ZoneHunt.h`, `sencha.zone_hunt`) is a new authored component
+and implies `CrossesZones` (`MayCrossZones`, new, `zone/CrossesZones.h`).
+`zone/ZoneHunting.h` is new (`ZoneHuntQuarries`, `InstallZoneHuntQuarry`,
+`ZoneHuntTravel`, `EnsureZoneHuntTravel`); perception registers
+`FreshestRemembered` through `InstallObservationZoneHunt`
+(`perception/ObservationMemory.h`). `NavFirstDockToward` moves to the zone
+layer as `FirstDockToward` (`zone/DockRoute.h`), and `FocusSourceId` to
+`zone/FocusSourceId.h`. `ZoneStateStore` gains `HoldAtHome`, `MoveMember`,
+`RecordHunt`, `ForgetHunt` and `HuntsOf`, so its layout moves;
+`ZoneStateLists.h` gains the `hunting` list (`kHuntingZoneList`,
+`HuntingZoneEntry`, `EncodeHuntingList`, `DecodeHuntingList`);
+`ZonePackageImporter.h` gains `MakeZoneGainedMember`; `ZonePlacement` gains
+`SourceFollowing` and `FocusSubjects`, which `LoadedLevel` answers from
+`FocusSourceFollowing` and the new `FocusFollowedEntities`
+(`app/SessionParticipantProjection.h`). The save container stays format 2:
+the list is additive.

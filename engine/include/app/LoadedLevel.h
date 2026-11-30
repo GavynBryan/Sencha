@@ -119,6 +119,8 @@ public:
     [[nodiscard]] const WorldPartitionManifest* Manifest() const;
 
 private:
+    // The source FocusSourceFollowing names for `subject`, when the world's partition holds it.
+    [[nodiscard]] std::optional<FocusSourceId> HeldSourceFollowing(EntityId subject) const;
     void AttachSceneContent(RuntimeWorld& runtime,
                             RuntimeZoneRecord& zone,
                             const SmapContents& contents,

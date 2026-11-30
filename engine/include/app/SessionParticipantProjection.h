@@ -7,6 +7,7 @@
 #include <zone/ZoneDemand.h>
 
 #include <optional>
+#include <vector>
 
 class ClientPrediction;
 class World;
@@ -15,6 +16,8 @@ class World;
 // this machine's local control subject, a peer's source for an entity a peer drives,
 // none otherwise. A game focusing its primary source elsewhere follows that itself.
 [[nodiscard]] std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity);
+// Every entity FocusSourceFollowing names a source for, replacing what `out` held.
+void FocusFollowedEntities(const World& world, std::vector<EntityId>& out);
 
 struct SessionParticipantAdmission
 {
