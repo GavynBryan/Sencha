@@ -19,10 +19,8 @@ class World;
 struct PhysicsContext;
 struct PreSimulateContext;
 
-// Runs character link crossings for the characters the bulk physics pass swept,
-// and answers what every crossing asks of the world around it: the streaming
-// focus, participation leases on both zones while a character straddles, the
-// link.crossed event, forced teardown and diagnostics. docs/zone/links.md,
+// Crosses links for the characters the bulk pass swept, and answers each crossing's
+// focus, leases, event, forced teardown and diagnostics: docs/zone/links.md,
 // "Character traversal".
 class LinkTraversalSystem
 {

@@ -83,7 +83,7 @@ struct LinkCrossingEvent
     LinkId Link{};
     DockSide Entered = DockSide::A;
     LinkCrossingRefusal Refusal = LinkCrossingRefusal::None;
-    // For a commit: the zone entered, where the centre landed and its new serial.
+    // For a commit: the zone entered and where the centre landed.
     ZoneId Destination{};
     Vec3d Centre = Vec3d::Zero();
 };
@@ -105,10 +105,8 @@ struct LinkTraversalStats
     std::uint64_t RecessTooShallow = 0;
 };
 
-// A World resource: what crossings did since its holder last drained it, and
-// running totals. One event per transition, so it is bounded by the characters
-// swept between drains; the engine drains it every tick, and a host stepping
-// characters by hand drains it itself.
+// A World resource: crossings since the last drain, one event per transition, and
+// running totals. docs/zone/links.md, "What the world answers", for its bound.
 struct LinkCrossings
 {
     std::vector<LinkCrossingEvent> Events;
@@ -125,9 +123,7 @@ struct SweepSpan
     float End = 1.0f;
 };
 
-// Judges one sweep of a character's capsule centre from `from` to `to` against
-// the resolved links, and commits, holds or clears its crossing. Owner thread,
-// outside any query: a commit relocates and may move partitions. With no link
-// resolved and no crossing in progress it reads one resource and returns.
+// Judges one sweep of a character's capsule centre against the resolved links.
+// Owner thread, outside any query: a commit relocates and may move partitions.
 void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& from,
                          const Vec3d& to, SweepSpan span = {});
