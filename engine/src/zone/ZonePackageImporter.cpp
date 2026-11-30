@@ -539,6 +539,72 @@ bool IsListedAbsent(const ZoneAccount* account, PersistentEntityId id)
         && std::ranges::binary_search(account->Absent, id.Value, {}, &PersistentEntityId::Value);
 }
 
+struct GainedMaking
+{
+    World& Entities;
+    StoragePartitionId Partition;
+    const LevelEntityPatches& Patches;
+    bool WorldHasTransforms = false;
+    ZoneCaptureImager Imager;
+    std::vector<EntityId>& Made;
+    std::vector<MovedMemberParent> Parents;
+};
+
+void MakeGainedMember(GainedMaking& making, const GainedEntityState& member)
+{
+    World& world = making.Entities;
+    const LevelEntityPatches& patches = making.Patches;
+    if (!member.Id.IsValid())
+        return;
+    const std::string named = PersistentEntityIdToString(member.Id);
+    const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload);
+    if (member.Member.Form == kMovedGainedForm)
+    {
+        MakeMovedMember(world, making.Partition, patches, making.WorldHasTransforms, member, saved, making.Imager,
+                        making.Made, making.Parents);
+        return;
+    }
+    if (!world.IsRegistered<KeptWithZone>())
+        return;
+    Logger& log = patches.Context->Logging->GetLogger<ZonePackageImport>();
+    const bool fromSource = member.Member.Form == kSourceGainedForm;
+    const std::optional<GainedSpawnRequest> request =
+        saved.has_value() && fromSource ? SourceRequest(*saved, patches.Scope, making.Partition) : std::nullopt;
+    if (!saved.has_value() || IsAuthoredPersistentEntityId(saved->Id) || (fromSource && !request.has_value()))
+    {
+        log.Error("zone state: what the zone gained, {}, is not a run-time entity written {}; it is dropped", named,
+                  member.Member.Form);
+        patches.Store->ForgetGained(patches.Scope, member.Id);
+        return;
+    }
+    if (HasLiveHolderOf(world, saved->Id))
+    {
+        log.Warn("zone state: what the zone gained, {}, is not made; a live entity already has its id", named);
+        return;
+    }
+    if (request.has_value())
+    {
+        GainedSpawnRequests& spawning = world.HasResource<GainedSpawnRequests>()
+            ? world.GetResource<GainedSpawnRequests>()
+            : world.AddResource<GainedSpawnRequests>();
+        spawning.Add(*request);
+        return;
+    }
+    const EntityId entity = world.CreateEntity(making.Partition);
+    world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ saved->Id });
+    world.AddComponent<KeptWithZone>(entity);
+    if (std::string failed; !ReadEntityRecord(world, entity, saved->Value, *patches.Serializers, *patches.Context, &failed))
+    {
+        log.Error("zone state: what the zone gained, {}, does not read its '{}'; it is dropped", named, failed);
+        world.DestroyEntity(entity);
+        patches.Store->ForgetGained(patches.Scope, member.Id);
+        return;
+    }
+    SeedDerivedTransform(world, entity, making.WorldHasTransforms);
+    patches.Store->RecordGainedImage(patches.Scope, member.Id, making.Imager.Gained(entity));
+    making.Made.push_back(entity);
+}
+
 void MakeGainedMembers(World& world, StoragePartitionId partition, const LevelEntityPatches& patches,
                        bool worldHasTransforms, std::vector<EntityId>& made)
 {
@@ -546,63 +612,11 @@ void MakeGainedMembers(World& world, StoragePartitionId partition, const LevelEn
     if (recorded.empty() || !world.IsRegistered<PersistentIdComponent>())
         return;
     const std::vector<GainedEntityState> gained(recorded.begin(), recorded.end());
-    Logger& log = patches.Context->Logging->GetLogger<ZonePackageImport>();
-    ZoneCaptureImager imager(world, *patches.Serializers);
-    const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
-    const bool keeps = world.IsRegistered<KeptWithZone>();
-    std::vector<MovedMemberParent> parents;
+    GainedMaking making{ world, partition, patches, worldHasTransforms, ZoneCaptureImager(world, *patches.Serializers),
+                         made, {} };
     for (const GainedEntityState& member : gained)
-    {
-        if (!member.Id.IsValid())
-            continue;
-        const std::string named = PersistentEntityIdToString(member.Id);
-        const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload);
-        if (member.Member.Form == kMovedGainedForm)
-        {
-            MakeMovedMember(world, partition, patches, worldHasTransforms, member, saved, imager, made, parents);
-            continue;
-        }
-        if (!keeps)
-            continue;
-        const bool fromSource = member.Member.Form == kSourceGainedForm;
-        const std::optional<GainedSpawnRequest> request =
-            saved.has_value() && fromSource ? SourceRequest(*saved, patches.Scope, partition) : std::nullopt;
-        if (!saved.has_value() || IsAuthoredPersistentEntityId(saved->Id) || (fromSource && !request.has_value()))
-        {
-            log.Error("zone state: what the zone gained, {}, is not a run-time entity written {}; it is dropped", named,
-                      member.Member.Form);
-            patches.Store->ForgetGained(patches.Scope, member.Id);
-            continue;
-        }
-        if (identities != nullptr && world.IsAlive(identities->TryResolve(saved->Id)))
-        {
-            log.Warn("zone state: what the zone gained, {}, is not made; a live entity already has its id", named);
-            continue;
-        }
-        if (request.has_value())
-        {
-            GainedSpawnRequests& spawning = world.HasResource<GainedSpawnRequests>()
-                ? world.GetResource<GainedSpawnRequests>()
-                : world.AddResource<GainedSpawnRequests>();
-            spawning.Add(*request);
-            continue;
-        }
-        const EntityId entity = world.CreateEntity(partition);
-        world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ saved->Id });
-        world.AddComponent<KeptWithZone>(entity);
-        if (std::string failed; !ReadEntityRecord(world, entity, saved->Value, *patches.Serializers,
-                                                  *patches.Context, &failed))
-        {
-            log.Error("zone state: what the zone gained, {}, does not read its '{}'; it is dropped", named, failed);
-            world.DestroyEntity(entity);
-            patches.Store->ForgetGained(patches.Scope, member.Id);
-            continue;
-        }
-        SeedDerivedTransform(world, entity, worldHasTransforms);
-        patches.Store->RecordGainedImage(patches.Scope, member.Id, imager.Gained(entity));
-        made.push_back(entity);
-    }
-    WireMovedParents(world, *patches.Context, parents, worldHasTransforms);
+        MakeGainedMember(making, member);
+    WireMovedParents(world, *patches.Context, making.Parents, worldHasTransforms);
 }
 
 void MakeHeldRecords(World& world, StoragePartitionId partition, ZoneStateStore& store, ZoneStateScope scope,
@@ -1190,6 +1204,24 @@ bool IsAuthorityMaterialized(const WorldComponentSchema& schema, const PackageEn
         const WorldComponentSchema::Entry* entry = schema.Find(component.Type);
         return entry != nullptr && entry->AuthorityMaterialized;
     });
+}
+
+bool MakeZoneGainedMember(World& world, StoragePartitionId partition, ZoneStateScope scope, PersistentEntityId id,
+                          const ComponentSerializerRegistry& serializers, SceneSerializationContext& sceneContext)
+{
+    const LevelEntityPatches patches =
+        KeptLevelState(world, world.TryGetResource<ZoneStateStore>(), scope, &serializers, &sceneContext);
+    const GainedEntityState* recorded = patches.Store != nullptr ? patches.Store->GainedMemberOf(scope, id) : nullptr;
+    if (recorded == nullptr || !world.IsRegistered<PersistentIdComponent>())
+        return false;
+    const GainedEntityState member = *recorded;
+    const bool worldHasTransforms = world.IsRegistered<LocalTransform>() && world.IsRegistered<WorldTransform>();
+    std::vector<EntityId> made;
+    GainedMaking making{ world, partition, patches, worldHasTransforms, ZoneCaptureImager(world, serializers), made, {} };
+    MakeGainedMember(making, member);
+    WireMovedParents(world, sceneContext, making.Parents, worldHasTransforms);
+    const GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>();
+    return !made.empty() || (spawning != nullptr && spawning->Awaits(scope, id));
 }
 
 ZoneAccountOutcome ApplyZoneAccount(World& world, StoragePartitionId partition, const ZoneAccount& account,

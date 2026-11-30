@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/identity/Id.h>
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
 #include <zone/ZoneAccount.h>
@@ -101,6 +102,12 @@ struct ZoneImportError
     ZoneParticipation participation = {},
     ZoneImportError* error = nullptr,
     ZoneStateScope stateScope = {});
+
+// Makes `id`, a gained member of `scope`'s zone, resident in `partition`, as the zone's import makes its
+// members; one written from its source is asked of the spawn service. False when it is neither made nor asked.
+[[nodiscard]] bool MakeZoneGainedMember(World& world, StoragePartitionId partition, ZoneStateScope scope,
+                                        PersistentEntityId id, const ComponentSerializerRegistry& serializers,
+                                        SceneSerializationContext& sceneContext);
 
 struct ZoneAccountOutcome
 {
