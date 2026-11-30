@@ -9,7 +9,8 @@ namespace
 {
 
 constexpr float SideEpsilon = ApertureTolerance::PlaneSide;
-constexpr float HysteresisDistance = ApertureTolerance::ClearHysteresis;
+// Metres from the dock plane a focus must stand before the dock it just crossed counts again.
+constexpr float HysteresisDistance = 0.05f;
 
 bool AllowsOutgoing(const DockEndpoint& endpoint)
 {

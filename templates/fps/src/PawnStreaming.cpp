@@ -3,6 +3,7 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <ecs/World.h>
+#include <net/NetZoneStreaming.h>
 #include <participant/LocalControl.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterController.h>
@@ -15,18 +16,19 @@ void FocusStreamingOnLocalPawn(const World& world, WorldPartitionRuntime& partit
     if (!partition.HasManifest())
         return;
     const EntityId pawn = LocalControlSubjectOf(world);
-    if (!pawn.IsValid())
+    const std::optional<FocusSourceId> source = FocusSourceFollowing(world, pawn);
+    if (!source)
         return;
 
     // SetFocus, not RelocateFocus: successive positions are swept through the
     // docks between them, which is how a crossing is noticed. Relocation is
     // the teleport path and would step over one.
     if (const WorldTransform* transform = world.TryGet<WorldTransform>(pawn))
-        partition.SetFocus(transform->Value.Position);
+        partition.SetFocus(*source, transform->Value.Position);
     if (world.IsRegistered<CharacterController>())
     {
         if (const CharacterController* shape = world.TryGet<CharacterController>(pawn))
-            partition.SetFocusCapsule(shape->Radius, shape->Height);
+            partition.SetFocusCapsule(*source, shape->Radius, shape->Height);
     }
 }
 

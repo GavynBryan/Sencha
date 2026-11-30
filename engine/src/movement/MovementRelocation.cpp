@@ -1,5 +1,6 @@
 #include <movement/MovementRegistration.h>
 
+#include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/components/HeldMotion.h>
 #include <world/relocation/RelocationRules.h>
@@ -50,7 +51,7 @@ namespace
     void ForgetSupport(SupportState& support, const RelocationFrame&) { support = SupportState{}; }
     void ForgetImmersion(Immersion& immersion, const RelocationFrame&) { immersion = Immersion{}; }
     // A move from elsewhere ends a crossing; link traversal sets its own state after relocating.
-    void EndCrossing(LinkCrossing& crossing, const RelocationFrame&) { crossing = LinkCrossing{}; }
+    void EndCrossing(LinkCrossing& crossing, const RelocationFrame&) { EndLinkCrossing(crossing); }
 
     void CarryTetherPoint(TetherSession& tether, const RelocationFrame& frame)
     {

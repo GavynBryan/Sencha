@@ -39,13 +39,19 @@ enum class LinkCrossingRefusal : std::uint8_t
 
 [[nodiscard]] const char* LinkCrossingRefusalName(LinkCrossingRefusal refusal);
 
-// How a capsule stands against the aperture a crossing is judged at.
-enum class CrossingContact : std::uint8_t
+// What one sweep, or what follows from it, shows of the aperture a crossing is judged at.
+enum class CrossingInput : std::uint8_t
 {
     Apart,
     Touching,
     // The swept centre went through the rectangle the capsule fits, front to back.
     CentrePassed,
+    // The centre is behind the plane outside that rectangle: it came in through the rim band.
+    CentreBehind,
+    // The link no longer resolves at this aperture, or something else moved the character.
+    LinkGone,
+    Relocated,
+    RelocationRefused,
 };
 
 enum class CrossingAction : std::uint8_t
@@ -62,8 +68,12 @@ struct CrossingStep
     CrossingAction Action = CrossingAction::None;
 };
 
-// Every phase transition. `traversable` is asked only of a passed centre.
-[[nodiscard]] CrossingStep StepCrossingPhase(CrossingPhase phase, CrossingContact contact, bool traversable);
+// Every phase transition. `traversable` is asked only of a centre at or behind the plane.
+// A commit leaves the phase as it was until the relocation's outcome is stepped.
+[[nodiscard]] CrossingStep StepCrossingPhase(CrossingPhase phase, CrossingInput input, bool traversable);
+
+// Ends a crossing, for a link that no longer resolves and a move from elsewhere.
+void EndLinkCrossing(LinkCrossing& crossing);
 
 enum class LinkCrossingEventKind : std::uint8_t
 {
@@ -74,6 +84,8 @@ enum class LinkCrossingEventKind : std::uint8_t
     Held,
     // The link stopped resolving while the character was crossing it.
     Abandoned,
+    // The centre went behind the plane through the rim band.
+    CentreBehind,
 };
 
 struct LinkCrossingEvent
@@ -96,8 +108,9 @@ struct LinkTraversalStats
     std::uint64_t Cleared = 0;
     std::uint64_t Abandoned = 0;
     std::array<std::uint64_t, static_cast<std::size_t>(LinkCrossingRefusal::Count)> Refusals{};
-    // A commit whose carried remainder entered a second aperture; one hop a tick.
+    // A commit whose carried remainder reached a second aperture; one hop a tick.
     std::uint64_t DeferredSecondCrossings = 0;
+    std::uint64_t CentresBehind = 0;
     std::uint64_t ForcedTeardownResolutions = 0;
     std::uint64_t LeaseAcquisitions = 0;
     std::uint64_t LeaseReleases = 0;

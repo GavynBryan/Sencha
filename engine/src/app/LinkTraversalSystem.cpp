@@ -115,7 +115,6 @@ LinkTraversalSystem::LinkTraversalSystem(World& world, Services services)
 
 void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
 {
-    ResolveVanishedLinks();
     PollLeases();
     if (Host.Movers != nullptr)
     {
@@ -126,6 +125,11 @@ void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
     Draw();
 }
 
+void LinkTraversalSystem::FixedLogic(FixedLogicContext&)
+{
+    ResolveVanishedLinks();
+}
+
 void LinkTraversalSystem::Physics(PhysicsContext&)
 {
     CrossRecordedSweeps();
@@ -134,15 +138,12 @@ void LinkTraversalSystem::Physics(PhysicsContext&)
 
 void LinkTraversalSystem::CrossRecordedSweeps()
 {
-    if (Host.Movers != nullptr && Host.Movers->RecordsSweeps())
-    {
-        // Copied out first: a crossing relocates, and nothing it does may run inside Drive's sweep.
-        const std::span<const CharacterSweep> recorded = Host.Movers->RecordedSweeps();
-        Sweeps.assign(recorded.begin(), recorded.end());
-        Host.Movers->ClearRecordedSweeps();
-        for (const CharacterSweep& sweep : Sweeps)
-            AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To);
-    }
+    if (Host.Movers == nullptr || !Host.Movers->RecordsSweeps())
+        return;
+    // After Drive, outside its query: a crossing relocates. Nothing a crossing does records a sweep.
+    for (const CharacterSweep& sweep : Host.Movers->RecordedSweeps())
+        AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To);
+    Host.Movers->ClearRecordedSweeps();
 }
 
 LinkTraversalSystem::Straddler& LinkTraversalSystem::Track(EntityId entity, LinkId link, DockSide on)
@@ -159,7 +160,7 @@ LinkTraversalSystem::Straddler& LinkTraversalSystem::Track(EntityId entity, Link
     if (held == Straddlers_.end())
     {
         Straddler fresh{ .Entity = entity, .Link = link, .On = on };
-        WorldPartitionRuntime* partition = Host.Streaming ? Host.Streaming() : nullptr;
+        WorldPartitionRuntime* partition = CurrentStreaming();
         if (partition != nullptr && partition->HasManifest())
         {
             // Physics on both zones while the capsule straddles; Logic too for a
@@ -192,9 +193,21 @@ LinkTraversalSystem::Straddler& LinkTraversalSystem::Track(EntityId entity, Link
     return *held;
 }
 
-void LinkTraversalSystem::Release(Straddler& straddler)
+WorldPartitionRuntime* LinkTraversalSystem::CurrentStreaming()
 {
     WorldPartitionRuntime* partition = Host.Streaming ? Host.Streaming() : nullptr;
+    if (partition == LeasedFrom)
+        return partition;
+    // Leases name slots in the runtime that issued them; a new runtime owes none of them.
+    for (Straddler& straddler : Straddlers_)
+        straddler.LeaseA = straddler.LeaseB = ParticipationLeaseId{};
+    LeasedFrom = partition;
+    return partition;
+}
+
+void LinkTraversalSystem::Release(Straddler& straddler)
+{
+    WorldPartitionRuntime* partition = CurrentStreaming();
     for (ParticipationLeaseId* lease : { &straddler.LeaseA, &straddler.LeaseB })
     {
         if (partition != nullptr && lease->IsValid() && partition->ReleaseParticipationLease(*lease))
@@ -215,7 +228,7 @@ void LinkTraversalSystem::Forget(EntityId entity)
 
 void LinkTraversalSystem::PollLeases()
 {
-    WorldPartitionRuntime* partition = Host.Streaming ? Host.Streaming() : nullptr;
+    WorldPartitionRuntime* partition = CurrentStreaming();
     if (partition == nullptr)
         return;
     for (Straddler& straddler : Straddlers_)
@@ -253,7 +266,9 @@ void LinkTraversalSystem::ResolveVanishedLinks()
             ++index;
             continue;
         }
-        if (alive)
+        const LinkCrossing* crossing = alive ? std::as_const(Entities).TryGet<LinkCrossing>(straddler.Entity) : nullptr;
+        // Only a crossing still under way at this link: one that ended, or moved on, holds nothing here.
+        if (crossing != nullptr && crossing->Phase != CrossingPhase::Clear && crossing->Link == straddler.Link)
         {
             // In front of the plane it was last judged at; never through a mapping that no longer resolves.
             const Vec3d centre = CentreOf(Entities, straddler.Entity);
@@ -262,8 +277,7 @@ void LinkTraversalSystem::ResolveVanishedLinks()
                 PlaceCharacterCentre(Entities, Host.Movers, straddler.Entity,
                                      centre + straddler.Frame.Normal * (ApertureTolerance::PlaneSide - ahead),
                                      CharacterPlacement::Continuous);
-            if (LinkCrossing* crossing = Entities.TryGet<LinkCrossing>(straddler.Entity))
-                *crossing = LinkCrossing{};
+            EndLinkCrossing(*Entities.TryGet<LinkCrossing>(straddler.Entity));
             ++EnsureLinkCrossings(Entities).Stats.ForcedTeardownResolutions;
         }
         Release(straddler);
@@ -295,6 +309,7 @@ void LinkTraversalSystem::Drain()
         case LinkCrossingEventKind::BackedOut:
         case LinkCrossingEventKind::Cleared:
         case LinkCrossingEventKind::Abandoned: Forget(event.Entity); break;
+        case LinkCrossingEventKind::CentreBehind: ReportCentreBehind(event); break;
         }
     }
     crossings->Events.clear();
@@ -315,13 +330,23 @@ void LinkTraversalSystem::Drain()
 
 void LinkTraversalSystem::FollowFocus(const LinkCrossingEvent& commit)
 {
-    WorldPartitionRuntime* partition = Host.Streaming ? Host.Streaming() : nullptr;
+    WorldPartitionRuntime* partition = CurrentStreaming();
     if (partition == nullptr || !partition->HasManifest() || partition->FindZone(commit.Destination) == nullptr)
         return;
-    // The two sources the engine follows an entity with; a source nobody holds is left alone.
-    if (LocalControlSubjectOf(Entities) == commit.Entity)
-        (void)partition->RelocateFocus(kPrimaryFocusSource, commit.Destination, commit.Centre);
-    (void)partition->RelocateFocus(NetZoneStreaming::SourceFor(commit.Entity), commit.Destination, commit.Centre);
+    if (const std::optional<FocusSourceId> source = FocusSourceFollowing(Entities, commit.Entity))
+        (void)partition->RelocateFocus(*source, commit.Destination, commit.Centre);
+}
+
+void LinkTraversalSystem::ReportCentreBehind(const LinkCrossingEvent& event)
+{
+    const auto aperture = std::make_pair(event.Link, event.Entered);
+    if (std::ranges::find(ReportedCentresBehind, aperture) != ReportedCentresBehind.end())
+        return;
+    ReportedCentresBehind.push_back(aperture);
+    if (Host.Log != nullptr)
+        Host.Log->Warn("link {} aperture {}: a character's centre went behind the entry plane outside the rectangle "
+                       "it fits while overlapping; the aperture may be inset from its opening",
+                       LinkIdToString(event.Link), event.Entered == DockSide::A ? "A" : "B");
 }
 
 void LinkTraversalSystem::Announce(const LinkCrossingEvent& commit)

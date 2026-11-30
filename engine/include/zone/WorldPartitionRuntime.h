@@ -278,6 +278,8 @@ private:
     };
 
     [[nodiscard]] FocusSource& SourceFor(FocusSourceId source);
+    // A source standing at `position` in `zone`, with no traversal under way.
+    static void RestartSource(FocusSource& held, ZoneId zone, Vec3d position);
     [[nodiscard]] const FocusSource* FindSource(FocusSourceId source) const;
 
     ZoneLoadRecipeFn Recipe_;

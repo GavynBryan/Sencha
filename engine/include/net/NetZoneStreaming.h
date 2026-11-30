@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <net/ReplicationRuntime.h>
 #include <zone/ZoneDemand.h>
 
@@ -99,3 +101,9 @@ private:
     std::vector<ZoneId> Pinned_;
     std::vector<ZoneId> Wanted_;
 };
+
+// The focus source the engine streams around `entity` under: the primary source
+// for this machine's local control subject, a peer's source for an entity a peer
+// drives, none otherwise. The one statement of that rule; a game that focuses its
+// primary source on something else follows that thing itself.
+[[nodiscard]] std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity);

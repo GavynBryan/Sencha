@@ -16,6 +16,7 @@ class Logger;
 class PhysicsWorld;
 class ResponsesSystem;
 class World;
+struct FixedLogicContext;
 struct PhysicsContext;
 struct PreSimulateContext;
 
@@ -38,9 +39,10 @@ public:
 
     LinkTraversalSystem(World& world, Services services);
 
-    // After links resolve: resolves crossings whose link went away and decides
-    // whether this frame's sweeps are recorded.
+    // After links resolve: decides whether this frame's sweeps are recorded.
     void PreSimulate(PreSimulateContext& ctx);
+    // At the head of each tick, before movement: resolves crossings whose link went away.
+    void FixedLogic(FixedLogicContext& ctx);
     // After the bulk character sweep, before sensors observe it.
     void Physics(PhysicsContext& ctx);
 
@@ -72,6 +74,8 @@ private:
     void Release(Straddler& straddler);
     void Forget(EntityId entity);
     void FollowFocus(const LinkCrossingEvent& commit);
+    void ReportCentreBehind(const LinkCrossingEvent& event);
+    [[nodiscard]] WorldPartitionRuntime* CurrentStreaming();
     void Announce(const LinkCrossingEvent& commit);
     void ProbeRecess(const Straddler& straddler);
     void Draw();
@@ -79,7 +83,9 @@ private:
     World& Entities;
     Services Host;
     std::vector<Straddler> Straddlers_;
-    std::vector<CharacterSweep> Sweeps;
     std::vector<std::pair<LinkId, DockSide>> ReportedRecesses;
+    std::vector<std::pair<LinkId, DockSide>> ReportedCentresBehind;
+    // The runtime the straddlers' leases came from.
+    WorldPartitionRuntime* LeasedFrom = nullptr;
     bool Drawing = false;
 };

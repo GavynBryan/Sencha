@@ -219,12 +219,9 @@ void WorldPartitionRuntime::SetFocusCapsule(FocusSourceId source, float radius,
         std::max(0.0f, height * 0.5f - held.CapsuleRadius);
 }
 
-void WorldPartitionRuntime::RelocateFocus(FocusSourceId source, Vec3d position)
+void WorldPartitionRuntime::RestartSource(FocusSource& held, ZoneId zone, Vec3d position)
 {
-    if (!HasManifest_ || !source.IsValid())
-        return;
-    FocusSource& held = SourceFor(source);
-    held.Focus = ResolveFocusZone(Manifest_, position, {});
+    held.Focus = zone;
     held.Position = position;
     held.SweepPosition = position;
     held.HasPosition = true;
@@ -235,6 +232,13 @@ void WorldPartitionRuntime::RelocateFocus(FocusSourceId source, Vec3d position)
     held.Grace = {};
 }
 
+void WorldPartitionRuntime::RelocateFocus(FocusSourceId source, Vec3d position)
+{
+    if (!HasManifest_ || !source.IsValid())
+        return;
+    RestartSource(SourceFor(source), ResolveFocusZone(Manifest_, position, {}), position);
+}
+
 bool WorldPartitionRuntime::RelocateFocus(FocusSourceId source, ZoneId zone, Vec3d position)
 {
     if (!HasManifest_ || FindHeader(zone) == nullptr)
@@ -243,15 +247,7 @@ bool WorldPartitionRuntime::RelocateFocus(FocusSourceId source, ZoneId zone, Vec
                                    [&](const FocusSource& candidate) { return candidate.Id == source; });
     if (held == Sources_.end())
         return false;
-    held->Focus = zone;
-    held->Position = position;
-    held->SweepPosition = position;
-    held->HasPosition = true;
-    held->HasPendingPosition = false;
-    held->SuppressedDock = {};
-    held->LastTraversal = {};
-    held->Entering = {};
-    held->Grace = {};
+    RestartSource(*held, zone, position);
     return true;
 }
 
