@@ -46,6 +46,8 @@ public:
     // After the bulk character sweep, before sensors observe it.
     void Physics(PhysicsContext& ctx);
 
+    // The bulk pass's recorded sweeps, judged one character at a time.
+    void CrossRecordedSweeps();
     // Crossings recorded since the last drain, acted on; a host that steps
     // characters by hand calls it after its own ticks.
     void Drain();

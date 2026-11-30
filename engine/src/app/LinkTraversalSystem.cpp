@@ -128,6 +128,12 @@ void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
 
 void LinkTraversalSystem::Physics(PhysicsContext&)
 {
+    CrossRecordedSweeps();
+    Drain();
+}
+
+void LinkTraversalSystem::CrossRecordedSweeps()
+{
     if (Host.Movers != nullptr && Host.Movers->RecordsSweeps())
     {
         // Copied out first: a crossing relocates, and nothing it does may run inside Drive's sweep.
@@ -137,7 +143,6 @@ void LinkTraversalSystem::Physics(PhysicsContext&)
         for (const CharacterSweep& sweep : Sweeps)
             AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To);
     }
-    Drain();
 }
 
 LinkTraversalSystem::Straddler& LinkTraversalSystem::Track(EntityId entity, LinkId link, DockSide on)
