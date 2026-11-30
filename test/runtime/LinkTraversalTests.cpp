@@ -611,7 +611,8 @@ TEST(LinkTraversal, ATimeDilatedCharacterCrossesOnTheSameTickAsAnUndilatedOne)
     }
     ASSERT_GE(undilatedTick, 0) << "the tick runs the crossing after its sweep";
     EXPECT_EQ(undilatedTick, dilatedTick);
-    EXPECT_NEAR(fx.Centre(undilated).Z, fx.Centre(dilated).Z, 1e-5f);
+    // Side by side through the door, so equally far out of the hall's, which faces -X.
+    EXPECT_NEAR(fx.Centre(undilated).X, fx.Centre(dilated).X, 1e-5f);
 }
 
 TEST(LinkTraversal, TheSameInputCrossesOnTheSameTickEveryRun)

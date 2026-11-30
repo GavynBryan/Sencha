@@ -244,6 +244,7 @@ TEST(ResolvedLinks, TheResidentEndOfAnAwaitingLinkWaitsWithItsFrameAndParticipat
     EXPECT_TRUE(link.ParticipationB.Physics);
 
     // A participation change rebuilds nothing and is still the frame's.
+    world.Update();
     ASSERT_TRUE(world.Runtime.RequestParticipation(kHall, ZoneParticipation{ .Visible = true }));
     world.FinishResidency();
     world.Update();
