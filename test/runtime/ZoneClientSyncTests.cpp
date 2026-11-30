@@ -22,13 +22,19 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/WorldPartitionRuntime.h>
+#include <zone/ZoneHunt.h>
+#include <zone/ZoneHunting.h>
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZoneStateLists.h>
 #include <zone/ZoneStateStore.h>
 
+#include "ZoneDockFixture.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -247,6 +253,8 @@ namespace
         {
             Now += 1.0 / 60.0;
             ++Tick;
+            if (AuthorityFrame)
+                AuthorityFrame();
 
             Authority.Session.SetLocalTick(Tick);
             for (const NetSession::Delivery& delivery : Authority.Session.Pump(Now))
@@ -359,6 +367,8 @@ namespace
         Machine Client{ Network, false };
         std::vector<ZoneId> Interest;
         std::vector<ZoneId> LocalDemand;
+        // What the authority's frame runs beyond the session, before it publishes.
+        std::function<void()> AuthorityFrame;
         double Now = 0.0;
         std::uint64_t Tick = 1000;
         std::uint32_t AuthoredDeferred = 0;
@@ -648,35 +658,78 @@ TEST_F(ZoneClientSyncTest, AMovedCrateRemadeWhenItsZoneReloadsGoesOnReplicatingI
         << "the remade crate's move never reached the client";
 }
 
-// A hunter arriving from a zone the authority does not hold is made on the authority as its zone's import
-// would make it (docs/zone/hunting.md), and reaches the client as any moved entity does.
-TEST_F(ZoneClientSyncTest, AHunterArrivingThroughAnUnloadedZoneIsSeenArrivingByTheClient)
+namespace
 {
+    // The room, the hall and the gate in a row, with a dock from the room into the hall.
+    WorldPartitionManifest Manor()
+    {
+        WorldPartitionManifest manifest;
+        manifest.Name = "manor";
+        manifest.Graphs.push_back(GraphRecord{ .Id = GraphId{ 0x60 }, .Name = "manor" });
+        for (const ZoneId zone : kZones)
+        {
+            const double west = 10.0 * static_cast<double>(zone.Value - kRoom.Value) - 4.0;
+            ZoneHeader header;
+            header.Id = zone;
+            header.Graph = GraphId{ 0x60 };
+            header.Name = ZoneIdToString(zone);
+            header.SceneRef = "levels/" + header.Name + ".sscene";
+            header.CookedSceneRef = "levels/" + header.Name + ".smap";
+            header.CookedContentHash = zone.Value;
+            header.Bounds = Aabb3d(Vec3d{ static_cast<float>(west), 0.0f, -6.0f },
+                                   Vec3d{ static_cast<float>(west + 10.0), 4.0f, 6.0f });
+            manifest.Zones.push_back(std::move(header));
+        }
+        manifest.StartZone = kRoom;
+        AddFixtureDockPair(manifest, 0x7171, kRoom, kHall, Vec3d{ 6.0, 1.0, 0.0 });
+        return manifest;
+    }
+
+    // The quarry the barrel remembers is whatever it is handed; the test hands it the player.
+    EntityId FirstSubject(const World&, EntityId, std::span<const EntityId> subjects)
+    {
+        return subjects.empty() ? EntityId{} : subjects.front();
+    }
+}
+
+// A hunter that leaves with its zone travels on the authority's clock, arrives in a zone the client holds,
+// and is seen by the client as any moved entity is (docs/zone/hunting.md).
+TEST_F(ZoneClientSyncTest, AHunterTravellingFromAnUnloadedZoneIsSeenArrivingByTheClientAndThenReplicates)
+{
+    WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    std::string error;
+    ASSERT_TRUE(partition.LoadManifest(Manor(), &error)) << error;
+    World& world = Authority.Entities();
+    const EntityId player = world.CreateEntity();
+    partition.SetFocus(kPrimaryFocusSource, kHall);
+    partition.SetFocusSubject(kPrimaryFocusSource, player);
+    InstallZoneHuntQuarry(world, &FirstSubject);
+    ZoneHuntTravel& travel = EnsureZoneHuntTravel(world);
+    AuthorityFrame = [&] { travel.Advance(Authority.Runtime, partition, Tick, 1.0 / 60.0); };
+
     Offer({ kHall });
     Settle();
-    ASSERT_FALSE(Client.Runtime.IsZoneResident(kRoom));
-    Authority.Store().HoldAtHome(Authority.Store().Scope(kLevel, kRoom), kBarrel);
-    Authority.Detach(kRoom);
-    const ZoneStateScope room = Authority.Store().Scope(kLevel, kRoom);
-    const ZoneStateScope hall = Authority.Store().Scope(kLevel, kHall);
-    const GainedEntityState* record = Authority.Store().GainedMemberOf(room, kBarrel);
-    ASSERT_NE(record, nullptr) << "the room kept no record of the barrel to hunt with";
-    Settle(4);
-    EXPECT_EQ(Client.Live(kBarrel), 0u);
+    const EntityId barrel = Authority.Resolve(kBarrel);
+    constexpr float kSpeed = 6.0f;
+    world.AddComponent<ZoneHunt>(barrel, ZoneHunt{ kSpeed });
+    ASSERT_TRUE(Authority.Runtime.RequestDetach(kRoom));
+    Authority.Runtime.FlushLifecycleRequests();
+    travel.Start(Authority.Runtime, partition, Authority.Runtime.BeginResidencyProcessing());
+    Authority.Runtime.FinalizeResidencyProcessing();
+    ASSERT_EQ(travel.Counts().Started, 1u) << "the barrel did not start hunting when the room unloaded";
 
-    std::optional<ZoneListEntity> standing = DecodeGainedMember(record->Member.Payload);
-    ASSERT_TRUE(standing.has_value());
-    *standing->Value.Find("place") = ToJson(At(Vec3d{ 9.0, 0.0, 0.0 }));
-    ASSERT_TRUE(Authority.Store().MoveMember(room, hall, kBarrel,
-                                             GainedZoneMember{ record->Member.Form, EncodeGainedMember(*standing) }));
-    ASSERT_TRUE(MakeZoneGainedMembers(Authority.Entities(), Authority.Runtime.FindZone(kHall)->Partition, hall,
-                                      std::span(&kBarrel, 1), Authority.Serializers, Authority.Context));
-    ASSERT_TRUE(Authority.In(Authority.Resolve(kBarrel), kHall));
+    const auto travelFrames = static_cast<int>((Vec3d{ 3.0f, 0.0f, 1.0f } - Vec3d{ 6.0f, 1.0f, 0.0f }).Magnitude()
+                                               / kSpeed * 60.0f);
+    int frames = 0;
+    for (; frames < 4 * travelFrames + 20 && Client.Live(kBarrel) == 0; ++frames)
+        Step();
+    ASSERT_EQ(travel.Counts().Arrived, 1u) << "the barrel never arrived in the hall";
+    EXPECT_GE(frames + 1, travelFrames) << "the barrel arrived sooner than its speed allows";
+    EXPECT_TRUE(Authority.In(Authority.Resolve(kBarrel), kHall));
     Settle(4);
-
     EXPECT_EQ(Client.Live(kBarrel), 1u) << "the client did not see the hunter arrive";
     EXPECT_TRUE(Client.In(Client.Resolve(kBarrel), kHall));
-    EXPECT_EQ(AuthoredDeferred, 0u);
+    EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "a record the client could not place is still waiting";
 
     Authority.Entities().TryGet<LocalTransform>(Authority.Resolve(kBarrel))->Value = At(Vec3d{ 11.0, 0.0, 2.0 });
     Settle(4);
