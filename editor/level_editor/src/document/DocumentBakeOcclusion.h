@@ -14,10 +14,9 @@
 #include <utility>
 #include <vector>
 
-// The bake's world extent, the neighbor-zone occluders within probe-ray reach of
-// it, and the linked halos that can change what it bakes. Only zones a bake ray
-// could reach participate, so a neighbor edit outside reach does not restale this
-// zone. Both the document fingerprint and the bake consume these same sets.
+// The bake's world extent, the neighbor-zone occluders a bake ray could reach,
+// and the linked halos that can change what it bakes. The document fingerprint
+// and the bake consume these same sets, so an edit out of reach restales nothing.
 struct DocumentBakeExtent
 {
     std::vector<const ProbeHaloZone*>  ReachableHalo;
@@ -25,9 +24,9 @@ struct DocumentBakeExtent
     Aabb3d                             Bounds = Aabb3d::Empty();
 };
 
-// A probe ray can see anything through a link, so a zone with probe volumes takes
-// every linked halo; a zone that only bakes a lightmap takes the halos that carry
-// Direct light. Sorted by link id, then direction, whatever order they came in.
+// A probe ray sees anything through a link, so probe volumes take every halo; a
+// lightmap alone takes those carrying Direct light. Sorted by link id, then
+// direction, whatever order they came in.
 [[nodiscard]] inline std::vector<const LinkedBakeHalo*> SelectLinkedBakeHalos(
     const DocumentCookSnapshot& snapshot)
 {

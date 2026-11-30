@@ -9,7 +9,7 @@ rigid mapping. Designers call this a portal; engine identifiers use the
 mechanism names here, because "portal" already names a navmesh polygon edge.
 
 This document is the reference for what exists. The execution plan for the work
-still to come (traversal, views, bodies, light) is
+still to come (traversal, views, bodies, dynamic light) is
 `docs/plans/spatial-portals/`.
 
 ## Authored data
@@ -71,7 +71,9 @@ has not crossed, and one that starts on it and goes behind crosses at fraction
 zero, so consecutive segments count each crossing exactly once.
 
 Tolerances are named, one per purpose, in `ApertureTolerance`: `PlaneSide`,
-`RectangleEdge`, `UnitScale` and `Upright` (the general rigid-mapping
+`RectangleEdge`, `TransmissionInset` and `Cover` (light: how far inside the
+edge it must pass, and how close to the plane geometry covers the opening),
+`UnitScale` and `Upright` (the general rigid-mapping
 tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
 names), `MatchingExtents`, `Orthonormal`. The tolerances that
 only character traversal uses (capsule fit, exit separation, clear hysteresis)
@@ -136,10 +138,22 @@ collision query; see `docs/deferred.md`, "Recess depth behind a link aperture".
 
 ### Cook identity
 
-A link's frames live in the world manifest. No zone's cooked content depends on
-a link, so editing a link restales no zone, and editing an aperture restales
-only the zone that holds it. The manifest is written in id order, so input order
-does not change its bytes.
+A link's frames live in the world manifest, written in id order, so input
+order does not change its bytes. A zone's cooked content depends on a link only
+when the link carries baked light into it (`docs/renderer/baked-lighting.md`,
+"Light through links"): then its frames, direction and the source side's
+nearby occluders and lights fold into that zone's lighting fingerprints. Moving
+an aperture restales the zone holding it and the zones its link lights; editing
+a link restales only zones it lights, and none at all where no zone bakes
+through it.
+
+### Baked light
+
+The world cook builds one linked halo per direction a spatial link carries and
+gives it to the zone holding that direction's destination aperture, after
+`ValidateAuthoredLinks` and from the frames `CookWorldTopology` wrote. Baked
+direct light and probe rays cross for one hop, in the link's authored
+directions only.
 
 ## Resolution
 

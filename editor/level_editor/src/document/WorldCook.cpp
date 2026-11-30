@@ -121,9 +121,8 @@ struct ZoneLightSource
 };
 
 // One linked halo per direction a spatial link carries, filed under the zone
-// holding its destination aperture, in that zone's endpoint order (link id,
-// then side). Frames come from the cooked manifest, so every halo reads the
-// record the runtime reads.
+// holding its destination aperture in endpoint order. Frames come from the
+// cooked manifest, the record the runtime reads.
 std::vector<std::vector<LinkedBakeHalo>> BuildLinkedBakeHalos(
     const WorldPartitionManifest& cooked, std::span<const ZoneLightSource> sources,
     float probeRayDistance)

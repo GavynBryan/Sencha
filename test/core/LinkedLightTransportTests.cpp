@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <span>
 #include <vector>
 
 namespace
@@ -234,8 +235,8 @@ TEST(LinkedLightTransport, ASpotConeTangentToTheApertureCarriesNothing)
         return light;
     };
     // Turning about +Y carries +Z towards +X, the rectangle's right edge.
-    const BakeDirectLight tangent = spot(-(outer + toEdge + 0.01f));
-    const BakeDirectLight inside = spot(-(outer + toEdge - 0.1f));
+    const BakeDirectLight tangent = spot(outer + toEdge + 0.01f);
+    const BakeDirectLight inside = spot(outer + toEdge - 0.1f);
 
     std::vector<Vec3d> receivers;
     for (float x = 47.0f; x <= 53.0f; x += 0.25f)

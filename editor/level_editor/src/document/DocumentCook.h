@@ -142,10 +142,9 @@ private:
 // `logging` and `assets` are optional: null logging cooks silently (headless),
 // null assets cooks brush-only (passthrough asset-handle components need the
 // shared asset system to resolve their refs).
-// `halo` is neighbor-zone occluder geometry (CollectZoneBakeHalo records) and
-// linked halos: zones within probe-ray reach join the bake's occlusion set and
-// the cook hash, and light through each link joins the bake. A world cook passes
-// the sibling zones; a standalone level cook has none.
+// `halo` is what sibling zones offer (CollectZoneBakeHalo records and linked
+// halos); what the bake can reach joins its occlusion, light and cook hash. A
+// standalone level cook has none.
 [[nodiscard]] DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                                         const std::filesystem::path& assetsRoot,
                                         double cellSize,
