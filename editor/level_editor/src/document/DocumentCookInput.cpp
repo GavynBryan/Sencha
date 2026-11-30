@@ -40,8 +40,6 @@
 #include <core/serialization/JsonArchive.h>
 #include <format>
 
-namespace
-{
 // Lights resolved to world-space bake inputs. Direct lights feed the lightmap
 // (their diffuse bakes there and they leave the runtime forward set, so a
 // bake is the only thing that makes them visible); with includeIndirect the
@@ -111,6 +109,8 @@ std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeI
     return lights;
 }
 
+namespace
+{
 std::vector<ProbeVolumeInput> CollectProbeVolumes(const World& world)
 {
     std::vector<ProbeVolumeInput> volumes;
@@ -373,7 +373,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     LoggingProvider& logging,
     RuntimeAssets* assets,
     const LightingCookParams& lightmapParams,
-    std::span<const ProbeHaloZone> halo,
+    const ZoneBakeHalo& halo,
     const DocumentCookOptions& options,
     std::string* error)
 {
@@ -446,7 +446,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
 
     snapshot.Lighting = lightmapParams;
     snapshot.Lighting.Ao.Enabled = lightmapParams.Ao.Enabled && selectAo;
-    snapshot.Halo.assign(halo.begin(), halo.end());
+    snapshot.Halo.assign(halo.Zones.begin(), halo.Zones.end());
+    snapshot.LinkedHalos.assign(halo.Links.begin(), halo.Links.end());
 
     AssetSystem* assetSystem = assets != nullptr ? &assets->Assets : nullptr;
     std::unordered_map<EntityIndex, std::uint32_t> sceneIndices;
@@ -474,10 +475,18 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.BounceLights = snapshot.ProbeVolumes.empty()
         ? std::vector<BakeDirectLight>{}
         : CollectBakeLights(document.GetRegistry().Components, true);
+    // Light through a link bakes only into the products this cook selects.
+    for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
+    {
+        if (!selectDirect && !selectAo)
+            linked.DirectLights.clear();
+        if (snapshot.ProbeVolumes.empty())
+            linked.BounceLights.clear();
+    }
     std::vector<CookBrushFailure> brushFailures;
     snapshot.Brushes = CollectCookBrushes(
         document.GetScene(), document.GetDefaultMaterial(),
-        snapshot.BakeLights.empty() ? nullptr : &snapshot.Charts,
+        BakesLightmap(snapshot) ? &snapshot.Charts : nullptr,
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures);
     if (!brushFailures.empty())
@@ -497,7 +506,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         snapshot.NavigationDiagnostics = std::move(settings.Diagnostics);
         snapshot.NavLinks = CollectNavLinks(document);
     }
-    snapshot.Placements = (snapshot.BakeLights.empty() && snapshot.ProbeVolumes.empty())
+    snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
         ? std::vector<LightmapPlacement>{}
         : CollectLightmapPlacements(document.GetRegistry().Components, assetSystem,
                                     assetsRoot, logging);

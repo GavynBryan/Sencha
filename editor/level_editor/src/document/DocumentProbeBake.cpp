@@ -22,7 +22,9 @@
 
 bool BakeDocumentProbes(const DocumentCookContext& ctx,
                         const DocumentCookSnapshot& snapshot,
-                        const BakeBvh& occlusionBvh, const DocumentCookReuse& reuse,
+                        const BakeBvh& occlusionBvh,
+                        std::span<const LinkedBakeDomain> linkedDomains,
+                        const DocumentCookReuse& reuse,
                         std::optional<CookedArtifact>& probeArtifact)
 {
     const std::filesystem::path& assetsRoot = ctx.AssetsRoot;
@@ -62,7 +64,9 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
             return false;
         const ProbeVolumeInput& input = snapshot.ProbeVolumes[i];
         const ProbeVolumeBakeResult baked = BakeProbeVolume(
-            input.Grid, occlusionBvh, snapshot.BounceLights, rayTable, probeParams);
+            input.Grid, occlusionBvh, snapshot.BounceLights, rayTable, probeParams,
+            nullptr, linkedDomains);
+        result.LinkedProbes += baked.Linked;
 
         ProbeVolumeRecord record;
         record.Grid = input.Grid;

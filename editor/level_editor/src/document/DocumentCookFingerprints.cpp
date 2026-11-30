@@ -96,6 +96,56 @@ namespace
         return fingerprint.Value();
     }
 
+    void AddApertureFrame(CookFingerprint& fingerprint, std::string_view field,
+                          const ApertureFrame& frame)
+    {
+        AddVec3(fingerprint, std::string(field) + ".origin", frame.Origin);
+        AddVec3(fingerprint, std::string(field) + ".normal", frame.Normal);
+        AddVec3(fingerprint, std::string(field) + ".right", frame.Right);
+        AddVec3(fingerprint, std::string(field) + ".up", frame.Up);
+        AddVec2(fingerprint, std::string(field) + ".half_extents", frame.HalfExtents);
+    }
+
+    // What a linked halo's domain blocks with: the link, which way it carries,
+    // both frames and the source triangles.
+    std::uint64_t HashLinkedGeometry(std::span<const LinkedBakeHalo* const> halos)
+    {
+        CookFingerprint fingerprint("linked_geometry", 1);
+        fingerprint.AddU64("halo_count", halos.size());
+        for (const LinkedBakeHalo* halo : halos)
+        {
+            fingerprint.AddU64("link", halo->Link.Value)
+                .AddU32("direction", halo->Direction);
+            AddApertureFrame(fingerprint, "destination", halo->Destination);
+            AddApertureFrame(fingerprint, "source", halo->Source);
+            fingerprint.AddU64("triangles", halo->TriangleHash);
+        }
+        return fingerprint.Value();
+    }
+
+    std::uint64_t HashLinkedDirectLights(std::span<const LinkedBakeHalo* const> halos)
+    {
+        CookFingerprint fingerprint("linked_direct_lights", 1);
+        for (const LinkedBakeHalo* halo : halos)
+            fingerprint.AddDependency("lights", HashDirectLights(halo->DirectLights));
+        return fingerprint.Value();
+    }
+
+    // A continued probe ray bounces the source's lights and stops at its
+    // further apertures.
+    std::uint64_t HashLinkedBounce(std::span<const LinkedBakeHalo* const> halos)
+    {
+        CookFingerprint fingerprint("linked_bounce", 1);
+        for (const LinkedBakeHalo* halo : halos)
+        {
+            fingerprint.AddDependency("lights", HashDirectLights(halo->BounceLights))
+                .AddU64("further_aperture_count", halo->FurtherApertures.size());
+            for (const ApertureFrame& frame : halo->FurtherApertures)
+                AddApertureFrame(fingerprint, "further_aperture", frame);
+        }
+        return fingerprint.Value();
+    }
+
     uint64_t HashProbeVolumes(std::span<const ProbeVolumeInput> volumes)
     {
         CookFingerprint fingerprint("probe_volumes", 2);
@@ -169,12 +219,14 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     const DocumentCookSnapshot& snapshot,
     const ComponentSerializerRegistry& serializers,
     double cellSize,
-    std::span<const ProbeHaloZone* const> reachableHalo)
+    std::span<const ProbeHaloZone* const> reachableHalo,
+    std::span<const LinkedBakeHalo* const> linkedHalos)
 {
     const LightingCookParams& lightmapParams = snapshot.Lighting;
     const std::vector<CookBrushGeometry>& brushes = snapshot.Brushes;
     const std::vector<LightmapPlacement>& placements = snapshot.Placements;
     const std::vector<BakeDirectLight>& bakeLights = snapshot.BakeLights;
+    const bool linked = !linkedHalos.empty();
     const std::vector<BakeDirectLight>& bounceLights = snapshot.BounceLights;
     const std::vector<ProbeVolumeInput>& probeVolumes = snapshot.ProbeVolumes;
 
@@ -210,6 +262,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddU64("reachable_halo_count", reachableHalo.size());
     for (const ProbeHaloZone* zone : reachableHalo)
         occlusionIdentity.AddU64("reachable_halo", zone->ContentHash);
+    if (linked)
+        occlusionIdentity.AddDependency("linked_geometry", HashLinkedGeometry(linkedHalos));
     fp.Occlusion = occlusionIdentity.Value();
 
     CookFingerprint directIdentity("direct_lightmap", 1);
@@ -218,6 +272,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddDependency("direct_lights", HashDirectLights(bakeLights))
         .AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)
         .AddFloat("normal_offset", lightmapParams.Shading.NormalOffset);
+    if (linked)
+        directIdentity.AddDependency("linked_direct_lights", HashLinkedDirectLights(linkedHalos));
     fp.Direct = directIdentity.Value();
 
     // AO's mechanical inputs are the surface samples and the occlusion geometry,
@@ -245,6 +301,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddU32("ray_count", lightmapParams.ProbeRayCount);
     AddVec3(probeIdentity, "sky", lightmapParams.Probe.SkyColor);
     AddVec3(probeIdentity, "ground", lightmapParams.Probe.GroundColor);
+    if (linked)
+        probeIdentity.AddDependency("linked_bounce", HashLinkedBounce(linkedHalos));
     fp.Probe = probeIdentity.Value();
 
     CookFingerprint documentFingerprint("document_cook", 12);
@@ -256,7 +314,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
                 HashBytes64(JsonStringify(snapshot.PassthroughScene, false)))
         .AddU64("presentation",
                 HashBytes64(JsonStringify(WritePresentationSettingsLayer(snapshot.Presentation), false)));
-    if (!bakeLights.empty())
+    if (BakesLightmap(snapshot))
     {
         documentFingerprint.AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)
             .AddFloat("normal_offset", lightmapParams.Shading.NormalOffset)
@@ -288,6 +346,10 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
             .AddFloat("probe_normal_offset", lightmapParams.Shading.NormalOffset)
             .AddU32("probe_ray_count", lightmapParams.ProbeRayCount);
     }
+    if (linked)
+        documentFingerprint.AddDependency("linked_geometry", HashLinkedGeometry(linkedHalos))
+            .AddDependency("linked_direct_lights", HashLinkedDirectLights(linkedHalos))
+            .AddDependency("linked_bounce", HashLinkedBounce(linkedHalos));
     // Navigation links are stripped from the passthrough scene, so they and the
     // settings they cook against fold in separately.
     documentFingerprint.AddDependency("navigation", HashNavigationInputs(snapshot));

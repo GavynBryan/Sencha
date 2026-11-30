@@ -2,6 +2,7 @@
 
 #include <assets/cook/BakeBvh.h>
 #include <assets/cook/DirectLightBake.h>
+#include <assets/cook/LinkedLightTransport.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/spatial/GridTransform3d.h>
@@ -68,6 +69,7 @@ struct ProbeVolumeBakeResult
     std::vector<std::uint8_t> Valid;
     std::uint32_t InvalidCount = 0;   // classified inside geometry
     std::uint32_t UnfilledCount = 0;  // fell back to the hemispheric ambient
+    LinkedTransportCounters Linked;
 };
 
 // Fixed unit direction table: a spherical Fibonacci spiral, uniform over the
@@ -84,13 +86,17 @@ ProbeShL1 ProjectHemisphericAmbientSh(const Vec3d& sky, const Vec3d& ground);
 Vec3d EvaluateProbeShL1(const ProbeShL1& sh, const Vec3d& normal);
 
 // Bakes one volume. `jobs` parallelizes over grid layers when non-null with
-// workers; the serial path is the reference and both are bit-identical.
+// workers; the serial path is the reference and both are bit-identical. A ray
+// that meets a `linked` destination aperture before any geometry continues in
+// that domain for one hop; hits there bounce the domain's lights, and hits here
+// add the light carried through every domain.
 ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
                                       const BakeBvh& occluders,
                                       std::span<const BakeDirectLight> lights,
                                       std::span<const Vec3d> rayTable,
                                       const ProbeBakeParams& params,
-                                      JobSystem* jobs = nullptr);
+                                      JobSystem* jobs = nullptr,
+                                      std::span<const LinkedBakeDomain> linked = {});
 
 // One neighbor zone's cooked geometry offered as read-only halo occluders.
 struct ProbeHaloZone

@@ -19,6 +19,8 @@ struct WorldCookResult
     std::string           Error;
     std::filesystem::path CookedManifestPath;
     std::size_t           ZoneCount = 0;
+    // Linked halos built, one per direction each spatial link carries.
+    std::size_t           LinkedHaloCount = 0;
 };
 
 class WorldCookInput

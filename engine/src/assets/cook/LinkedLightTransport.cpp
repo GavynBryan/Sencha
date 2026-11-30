@@ -1,0 +1,252 @@
+#include <assets/cook/LinkedLightTransport.h>
+
+#include <core/hash/ContentHash.h>
+#include <math/geometry/3d/Aabb3d.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+    Aabb3d ApertureBounds(const ApertureFrame& aperture)
+    {
+        const Vec3d right = aperture.Right * aperture.HalfExtents.X;
+        const Vec3d up = aperture.Up * aperture.HalfExtents.Y;
+        Aabb3d bounds = Aabb3d::Empty();
+        for (const float u : { -1.0f, 1.0f })
+            for (const float v : { -1.0f, 1.0f })
+                bounds.ExpandToInclude(aperture.Origin + right * u + up * v);
+        return bounds;
+    }
+
+    Aabb3d SphereBounds(const Vec3d& centre, float radius)
+    {
+        return Aabb3d::FromCenterHalfExtent(centre, Vec3d(radius, radius, radius));
+    }
+
+    bool SphereTouchesBox(const Vec3d& centre, float radius, const Aabb3d& box)
+    {
+        const Vec3d nearest(std::clamp(centre.X, box.Min.X, box.Max.X),
+                            std::clamp(centre.Y, box.Min.Y, box.Max.Y),
+                            std::clamp(centre.Z, box.Min.Z, box.Max.Z));
+        return (nearest - centre).SqrMagnitude() < radius * radius;
+    }
+
+    // The cone factor is positive where the cosine to the axis exceeds this.
+    float SpotOuterCosine(const BakeDirectLight& light)
+    {
+        return light.ConeScale > 0.0f ? -light.ConeOffset / light.ConeScale : -1.0f;
+    }
+
+    bool SpotConeReachesSphere(const BakeDirectLight& light, const Vec3d& centre, float radius)
+    {
+        if (light.ConeScale <= 0.0f)
+            return light.ConeOffset > 0.0f;
+        const Vec3d toCentre = centre - light.Position;
+        const float distance = toCentre.Magnitude();
+        if (distance <= radius)
+            return true;
+        const float axisAngle = std::acos(std::clamp(toCentre.Dot(light.Direction) / distance, -1.0f, 1.0f));
+        const float outerAngle = std::acos(std::clamp(SpotOuterCosine(light), -1.0f, 1.0f));
+        return axisAngle < outerAngle + std::asin(radius / distance);
+    }
+
+    BakeDirectLight CarryLight(const BakeDirectLight& light, const Transform3f& mapping)
+    {
+        BakeDirectLight carried = light;
+        carried.Position = mapping.TransformPoint(light.Position);
+        carried.Direction = mapping.Rotation.RotateVector(light.Direction);
+        return carried;
+    }
+
+    std::optional<ApertureCrossing> EnterFromFront(const ApertureFrame& aperture, const Vec3d& from, const Vec3d& to)
+    {
+        std::optional<ApertureCrossing> crossing =
+            CrossAperture(aperture, from, to, -ApertureTolerance::TransmissionInset);
+        if (!crossing || crossing->Direction != ApertureCrossingDirection::FrontToBack)
+            return std::nullopt;
+        return crossing;
+    }
+}
+
+LinkedTransportCounters& LinkedTransportCounters::operator+=(const LinkedTransportCounters& other)
+{
+    PathCandidates += other.PathCandidates;
+    PathsEvaluated += other.PathsEvaluated;
+    PathsLit += other.PathsLit;
+    ProbeRaysReaching += other.ProbeRaysReaching;
+    ProbeRaysCrossing += other.ProbeRaysCrossing;
+    ProbeRaysStopped += other.ProbeRaysStopped;
+    return *this;
+}
+
+bool LightReachesAperture(const BakeDirectLight& light, const ApertureFrame& aperture)
+{
+    if (ApertureSignedDistance(aperture, light.Position) <= ApertureTolerance::PlaneSide)
+        return false;
+    const Vec2d coordinates = ApertureCoordinates(aperture, light.Position);
+    const Vec3d nearest = aperture.Origin
+        + aperture.Right * std::clamp(coordinates.X, -aperture.HalfExtents.X, aperture.HalfExtents.X)
+        + aperture.Up * std::clamp(coordinates.Y, -aperture.HalfExtents.Y, aperture.HalfExtents.Y);
+    if ((nearest - light.Position).SqrMagnitude() >= light.Range * light.Range)
+        return false;
+    if (light.Kind != BakeLightKind::Spot)
+        return true;
+    return SpotConeReachesSphere(light, aperture.Origin, aperture.HalfExtents.Magnitude());
+}
+
+LinkedBakeHalo BuildLinkedBakeHalo(LinkId link,
+                                   std::uint32_t direction,
+                                   const ApertureFrame& source,
+                                   const ApertureFrame& destination,
+                                   std::span<const BakeTriangle> sourceTriangles,
+                                   std::span<const BakeDirectLight> sourceDirectLights,
+                                   std::span<const BakeDirectLight> sourceBounceLights,
+                                   float probeRayDistance)
+{
+    LinkedBakeHalo halo;
+    halo.Link = link;
+    halo.Direction = direction;
+    halo.Source = source;
+    halo.Destination = destination;
+    halo.SourceToDestination = ApertureMapping(source, destination);
+    halo.DestinationToSource = ApertureMapping(destination, source);
+
+    const Aabb3d apertureBounds = ApertureBounds(source);
+    const float reach = std::max(probeRayDistance, 0.0f);
+    const Aabb3d probeReach = Aabb3d::FromCenterHalfExtent(
+        apertureBounds.Center(), apertureBounds.HalfExtent() + Vec3d(reach, reach, reach));
+
+    // Every segment the bake traces in the source domain runs between two
+    // points of this box, so a triangle outside it can block none of them.
+    Aabb3d region = probeReach;
+    for (const BakeDirectLight& light : sourceDirectLights)
+        if (LightReachesAperture(light, source))
+        {
+            halo.DirectLights.push_back(light);
+            region.ExpandToInclude(SphereBounds(light.Position, light.Range));
+        }
+    for (const BakeDirectLight& light : sourceBounceLights)
+        if (SphereTouchesBox(light.Position, light.Range, probeReach))
+        {
+            halo.BounceLights.push_back(light);
+            region.ExpandToInclude(SphereBounds(light.Position, light.Range));
+        }
+
+    for (const BakeTriangle& triangle : sourceTriangles)
+    {
+        Aabb3d bounds = Aabb3d::Empty();
+        bounds.ExpandToInclude(triangle.V0);
+        bounds.ExpandToInclude(triangle.V1);
+        bounds.ExpandToInclude(triangle.V2);
+        if (region.Intersects(bounds))
+            halo.Triangles.push_back(triangle);
+    }
+    halo.TriangleHash = HashBytes64(std::as_bytes(std::span<const BakeTriangle>{ halo.Triangles }));
+    return halo;
+}
+
+std::vector<LinkedBakeDomain> BuildLinkedBakeDomains(std::span<const LinkedBakeHalo* const> halos)
+{
+    std::vector<LinkedBakeDomain> domains(halos.size());
+    for (std::size_t i = 0; i < halos.size(); ++i)
+    {
+        const LinkedBakeHalo& halo = *halos[i];
+        LinkedBakeDomain& domain = domains[i];
+        domain.Halo = &halo;
+        domain.Occluders.Build(halo.Triangles);
+        for (const BakeDirectLight& light : halo.DirectLights)
+            domain.CarriedDirectLights.push_back(CarryLight(light, halo.SourceToDestination));
+        for (const BakeDirectLight& light : halo.BounceLights)
+            domain.CarriedBounceLights.push_back(CarryLight(light, halo.SourceToDestination));
+    }
+    return domains;
+}
+
+bool TransmittedPathVisible(const BakeBvh& destinationOccluders,
+                            const Vec3d& receiver,
+                            const Vec3d& destinationCrossing,
+                            const BakeBvh& sourceOccluders,
+                            const Vec3d& sourceCrossing,
+                            const Vec3d& light)
+{
+    return !destinationOccluders.SegmentOccluded(receiver, destinationCrossing)
+        && !sourceOccluders.SegmentOccluded(sourceCrossing, light);
+}
+
+Vec3d EvaluateTransmittedRadiance(const Vec3d& worldPosition,
+                                  const Vec3d& worldNormal,
+                                  std::span<const LinkedBakeDomain> domains,
+                                  LinkedLightSet lights,
+                                  const BakeBvh& destinationOccluders,
+                                  const DirectLightBakeParams& params,
+                                  LinkedTransportCounters& counters)
+{
+    const Vec3d receiver = worldPosition + worldNormal * params.NormalOffset;
+    Vec3d accum(0.0f, 0.0f, 0.0f);
+    for (const LinkedBakeDomain& domain : domains)
+    {
+        const LinkedBakeHalo& halo = *domain.Halo;
+        const bool direct = lights == LinkedLightSet::Direct;
+        const std::span<const BakeDirectLight> sourceLights = direct ? halo.DirectLights : halo.BounceLights;
+        const std::span<const BakeDirectLight> carriedLights =
+            direct ? domain.CarriedDirectLights : domain.CarriedBounceLights;
+        for (std::size_t i = 0; i < carriedLights.size(); ++i)
+        {
+            ++counters.PathCandidates;
+            const BakeDirectLight& carried = carriedLights[i];
+            const std::optional<ApertureCrossing> crossing =
+                EnterFromFront(halo.Destination, worldPosition, carried.Position);
+            if (!crossing)
+                continue;
+            const Vec3d contribution = EvaluateUnoccludedDirect(worldPosition, worldNormal, carried, params);
+            if (IsZeroRadiance(contribution))
+                continue;
+            ++counters.PathsEvaluated;
+            if (!TransmittedPathVisible(destinationOccluders, receiver, crossing->Point, domain.Occluders,
+                                        halo.DestinationToSource.TransformPoint(crossing->Point),
+                                        sourceLights[i].Position))
+                continue;
+            ++counters.PathsLit;
+            accum += contribution;
+        }
+    }
+    return accum;
+}
+
+std::optional<LinkedRayCrossing> FindLinkedRayCrossing(std::span<const LinkedBakeDomain> domains,
+                                                       const Vec3d& origin,
+                                                       const Vec3d& direction,
+                                                       float maxDistance)
+{
+    const Vec3d end = origin + direction * maxDistance;
+    std::optional<LinkedRayCrossing> nearest;
+    Vec3d nearestPoint = Vec3d::Zero();
+    for (const LinkedBakeDomain& domain : domains)
+    {
+        const std::optional<ApertureCrossing> crossing = EnterFromFront(domain.Halo->Destination, origin, end);
+        if (!crossing)
+            continue;
+        const float distance = crossing->Fraction * maxDistance;
+        if (nearest && distance >= nearest->Distance)
+            continue;
+        nearest = LinkedRayCrossing{ .Domain = &domain, .Distance = distance };
+        nearestPoint = crossing->Point;
+    }
+    if (!nearest)
+        return std::nullopt;
+    const LinkedBakeHalo& halo = *nearest->Domain->Halo;
+    nearest->Origin = halo.DestinationToSource.TransformPoint(nearestPoint);
+    nearest->Direction = halo.DestinationToSource.Rotation.RotateVector(direction);
+    return nearest;
+}
+
+bool RayMeetsFurtherAperture(const LinkedBakeHalo& halo,
+                             const Vec3d& origin,
+                             const Vec3d& direction,
+                             float distance)
+{
+    const Vec3d end = origin + direction * distance;
+    return std::ranges::any_of(halo.FurtherApertures, [&](const ApertureFrame& aperture)
+                               { return EnterFromFront(aperture, origin, end).has_value(); });
+}

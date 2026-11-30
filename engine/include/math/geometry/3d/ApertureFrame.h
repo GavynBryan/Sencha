@@ -27,6 +27,9 @@ namespace ApertureTolerance
     inline constexpr float PlaneSide = 1.0e-4f;
     // Metres past the rectangle's edge that still count as inside it.
     inline constexpr float RectangleEdge = 1.0e-4f;
+    // Metres inside the rectangle's edge that light must pass to be carried
+    // through, so the authored rim around an opening wins at its edge.
+    inline constexpr float TransmissionInset = 1.0e-3f;
     inline constexpr float UnitScale = kRigidScaleTolerance;
     inline constexpr float Upright = kUprightCosineTolerance;
     // Half extents of two linked apertures may differ by this many metres.

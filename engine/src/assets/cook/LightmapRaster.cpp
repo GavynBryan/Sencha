@@ -13,10 +13,14 @@ void BakeDirectLightmapChart(const LightmapSurfaceSamples& samples,
                              const BakeBvh& occluders,
                              const DirectLightBakeParams& params,
                              std::uint32_t atlasWidth,
-                             std::span<std::uint32_t> atlasPixels)
+                             std::span<std::uint32_t> atlasPixels,
+                             std::span<const LinkedBakeDomain> linked,
+                             LinkedTransportCounters* linkedCounters)
 {
     if (samples.GridWidth == 0 || samples.GridHeight == 0)
         return;
+    LinkedTransportCounters discarded;
+    LinkedTransportCounters& counters = linkedCounters != nullptr ? *linkedCounters : discarded;
     const std::uint32_t gridW = samples.GridWidth;
     const std::uint32_t gridH = samples.GridHeight;
 
@@ -40,9 +44,15 @@ void BakeDirectLightmapChart(const LightmapSurfaceSamples& samples,
                 continue;
             Vec3d radiance{ 0.0f, 0.0f, 0.0f };
             for (std::uint32_t k = begin; k < end; ++k)
+            {
+                const LightmapSurfaceSample& sample = samples.Samples[k];
                 radiance += EvaluateBakedDirectRadiance(
-                    samples.Samples[k].Position, samples.Samples[k].Normal,
-                    lights, occluders, params);
+                    sample.Position, sample.Normal, lights, occluders, params);
+                if (!linked.empty())
+                    radiance += EvaluateTransmittedRadiance(
+                        sample.Position, sample.Normal, linked, LinkedLightSet::Direct,
+                        occluders, params, counters);
+            }
             Texel& texel = texels[static_cast<std::size_t>(y + kLightmapGutter) * rect.Width
                 + x + kLightmapGutter];
             texel.Radiance = radiance / static_cast<float>(end - begin);

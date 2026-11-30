@@ -70,7 +70,6 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         && request.Disposition(CookOutputFamilies::Navigation) != CookOutputDisposition::Withdraw;
     const LightingCookParams& lightmapParams = snapshot.Lighting;
     const double cellSize = request.CellSize;
-    std::vector<BakeDirectLight>& bakeLights = snapshot.BakeLights;
     std::vector<ProbeVolumeInput>& probeVolumes = snapshot.ProbeVolumes;
     CookChartSet& charts = snapshot.Charts;
     std::vector<CookBrushGeometry>& brushes = snapshot.Brushes;
@@ -80,7 +79,8 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
 
     const DocumentCookFingerprints fingerprints =
         ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), cellSize,
-                                        bakeExtent.ReachableHalo);
+                                        bakeExtent.ReachableHalo, bakeExtent.LinkedHalos);
+    const bool bakesLightmap = BakesLightmap(snapshot);
     const std::uint64_t geometryHash = fingerprints.Document;
     const DocumentCookPaths paths = DeriveDocumentCookPaths(
         assetsRoot, sourceRel, levelName, request.OutputNamespace, geometryHash);
@@ -129,7 +129,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     // UVs weld chart interiors and differing UVs split chart borders, with no
     // dedicated chart-splitting logic.
     LightmapAtlasLayout atlasLayout;
-    if (!bakeLights.empty())
+    if (bakesLightmap)
     {
         progress.Begin(DocumentCookStepIds::LightmapSurfaces);
         std::string surfaceError;
@@ -176,14 +176,18 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
 
     // One occlusion BVH over every cell's world triangles serves both bakes:
     // a light in one cell shadows onto its neighbors, and probe rays see the
-    // whole document plus any neighbor-zone halo within reach.
+    // whole document plus any neighbor-zone halo within reach. Each linked halo
+    // gets a domain of its own.
     BakeBvh occlusionBvh;
-    const bool needsOcclusion = (!bakeLights.empty() && !reuse.ReuseLighting)
+    std::vector<LinkedBakeDomain> linkedDomains;
+    result.LinkedHaloCount = bakeExtent.LinkedHalos.size();
+    const bool needsOcclusion = (bakesLightmap && !reuse.ReuseLighting)
         || (!probeVolumes.empty() && reuse.Probes == nullptr);
     if (needsOcclusion)
     {
         progress.Begin(DocumentCookStepIds::OcclusionGeometry);
         occlusionBvh = BuildDocumentOcclusionBvh(pendingMeshes, snapshot, bakeExtent);
+        linkedDomains = BuildLinkedBakeDomains(bakeExtent.LinkedHalos);
         progress.Complete();
         if (progress.Cancelled(result))
             return result;
@@ -195,8 +199,8 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     CookedCacheIndex priorIndex;
     (void)CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), priorIndex);
     DocumentPublicationPlan plan = ResolveDocumentPublicationPlan(
-        request, /*directProduced*/ !bakeLights.empty(),
-        /*aoProduced*/ !bakeLights.empty() && lightmapParams.Ao.Enabled,
+        request, /*directProduced*/ bakesLightmap,
+        /*aoProduced*/ bakesLightmap && lightmapParams.Ao.Enabled,
         /*probesProduced*/ !probeVolumes.empty(), runCollision,
         /*navigationProduced*/ navigationArtifact.has_value(),
         priorIndex.Find(sourceRel));
@@ -217,11 +221,11 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
 
     // Bake static direct lighting into the zone's lightmap atlas. The lights
     // were collected up front (folded into the cook hash).
-    if (!bakeLights.empty())
+    if (bakesLightmap)
     {
         if (!BakeDocumentLightmap(ctx, snapshot, cells, atlasLayout, occlusionBvh,
-                                  reuse, cellEntities, directLightmapArtifact,
-                                  ambientOcclusionArtifact))
+                                  linkedDomains, reuse, cellEntities,
+                                  directLightmapArtifact, ambientOcclusionArtifact))
             return result;
     }
 
@@ -230,7 +234,8 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     // the runtime locates the file by the cooked-scene path convention.
     if (!probeVolumes.empty())
     {
-        if (!BakeDocumentProbes(ctx, snapshot, occlusionBvh, reuse, probeArtifact))
+        if (!BakeDocumentProbes(ctx, snapshot, occlusionBvh, linkedDomains, reuse,
+                                probeArtifact))
             return result;
     }
 
@@ -290,7 +295,7 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                           LoggingProvider* logging,
                           RuntimeAssets* assets,
                           const LightingCookParams& lightmapParams,
-                          std::span<const ProbeHaloZone> halo,
+                          const ZoneBakeHalo& halo,
                           const DocumentCookOptions& options)
 {
     // A sink-less local logger keeps the no-logging call headless and silent.

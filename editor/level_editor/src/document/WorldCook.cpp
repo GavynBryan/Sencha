@@ -4,6 +4,7 @@
 #include "EditorDocument.h"
 #include "WorldDocument.h"
 
+#include <assets/cook/LinkedLightTransport.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
@@ -95,6 +96,69 @@ bool ValidatePersistentIds(const Registry& registry,
     return true;
 }
 
+const LinkEndpoint* FindLinkEndpoint(const ZoneHeader& zone, LinkId link, DockSide side)
+{
+    for (const LinkEndpoint& endpoint : zone.Links)
+        if (endpoint.Id == link && endpoint.Side == side)
+            return &endpoint;
+    return nullptr;
+}
+
+std::size_t FindZoneIndex(const WorldPartitionManifest& manifest, ZoneId zone)
+{
+    for (std::size_t index = 0; index < manifest.Zones.size(); ++index)
+        if (manifest.Zones[index].Id == zone)
+            return index;
+    return manifest.Zones.size();
+}
+
+// The bake inputs one zone offers the zones its links light.
+struct ZoneLightSource
+{
+    std::span<const BakeTriangle> Triangles;
+    std::vector<BakeDirectLight> DirectLights;
+    std::vector<BakeDirectLight> BounceLights;
+};
+
+// One linked halo per direction a spatial link carries, filed under the zone
+// holding its destination aperture, in that zone's endpoint order (link id,
+// then side). Frames come from the cooked manifest, so every halo reads the
+// record the runtime reads.
+std::vector<std::vector<LinkedBakeHalo>> BuildLinkedBakeHalos(
+    const WorldPartitionManifest& cooked, std::span<const ZoneLightSource> sources,
+    float probeRayDistance)
+{
+    std::vector<std::vector<LinkedBakeHalo>> byZone(cooked.Zones.size());
+    std::vector<std::vector<std::size_t>> sourceZones(cooked.Zones.size());
+    for (std::size_t zoneIndex = 0; zoneIndex < cooked.Zones.size(); ++zoneIndex)
+        for (const LinkEndpoint& destination : cooked.Zones[zoneIndex].Links)
+        {
+            const std::uint32_t direction =
+                destination.Side == DockSide::B ? DockDirectionAToB : DockDirectionBToA;
+            if (!destination.Aperture.has_value() || (destination.Directions & direction) == 0)
+                continue;
+            const std::size_t sourceIndex = FindZoneIndex(cooked, destination.OtherZone);
+            if (sourceIndex == cooked.Zones.size())
+                continue;
+            const DockSide sourceSide = destination.Side == DockSide::A ? DockSide::B : DockSide::A;
+            const LinkEndpoint* source =
+                FindLinkEndpoint(cooked.Zones[sourceIndex], destination.Id, sourceSide);
+            if (source == nullptr || !source->Aperture.has_value())
+                continue;
+            const ZoneLightSource& lit = sources[sourceIndex];
+            byZone[zoneIndex].push_back(BuildLinkedBakeHalo(
+                destination.Id, direction, *source->Aperture, *destination.Aperture,
+                lit.Triangles, lit.DirectLights, lit.BounceLights, probeRayDistance));
+            sourceZones[zoneIndex].push_back(sourceIndex);
+        }
+
+    for (std::size_t zoneIndex = 0; zoneIndex < byZone.size(); ++zoneIndex)
+        for (std::size_t haloIndex = 0; haloIndex < byZone[zoneIndex].size(); ++haloIndex)
+            for (const LinkedBakeHalo& further : byZone[sourceZones[zoneIndex][haloIndex]])
+                byZone[zoneIndex][haloIndex].FurtherApertures.push_back(further.Destination);
+    return byZone;
+}
+
 } // namespace
 
 struct WorldCookInput::Data
@@ -111,6 +175,7 @@ struct WorldCookInput::Data
     WorldPartitionManifest Manifest;
     std::string WorldStem;
     std::vector<Document> Documents;
+    std::size_t LinkedHaloCount = 0;
 };
 
 WorldCookInput::WorldCookInput(std::unique_ptr<Data> data)
@@ -209,6 +274,50 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         halos.push_back(std::move(*halo));
     }
 
+    // Docks and links are authored as world-scene entities; the cooked manifest
+    // carries the topology they compile to, so it is resolved here alongside the
+    // rest of the authored input.
+    std::vector<AuthoredDockCookInput> dockInputs;
+    std::vector<AuthoredLinkCookInput> linkInputs;
+    std::string topologyError;
+    if (!world.CollectAuthoredTopology(dockInputs, linkInputs, &topologyError))
+        return fail("CookWorld: " + topologyError);
+    // Every zone is loaded here, so a link is judged against all of them.
+    std::vector<AuthoredApertureCookInput> apertureInputs;
+    std::vector<ZoneId> zoneIds;
+    for (std::size_t zoneIndex = 0; zoneIndex < documents.size(); ++zoneIndex)
+    {
+        const ZoneId zone = data->Manifest.Zones[zoneIndex].Id;
+        zoneIds.push_back(zone);
+        WorldDocument::CollectAuthoredApertures(*documents[zoneIndex], zone, apertureInputs);
+    }
+    for (const ContentRiskRecord& record :
+         ValidateAuthoredLinks(data->Manifest, dockInputs, linkInputs, apertureInputs, zoneIds))
+    {
+        if (record.Severity == ContentRiskSeverity::Error)
+            return fail("CookWorld: " + record.RuleId + ": " + record.Message);
+        logging.GetLogger<WorldDocument>().Warn("CookWorld: {}: {}", record.RuleId, record.Message);
+    }
+    const Registry& registry = world.WorldSceneDocument().GetRegistry();
+    if (!CookWorldTopology(data->Manifest, dockInputs, linkInputs, apertureInputs, &topologyError))
+        return fail("CookWorld: " + topologyError);
+
+    std::vector<ZoneLightSource> lightSources(documents.size());
+    for (std::size_t zoneIndex = 0; zoneIndex < documents.size(); ++zoneIndex)
+    {
+        const World& zoneWorld = documents[zoneIndex]->GetRegistry().Components;
+        lightSources[zoneIndex] = ZoneLightSource{
+            .Triangles = halos[zoneIndex].Triangles,
+            .DirectLights = CollectBakeLights(zoneWorld, false),
+            .BounceLights = CollectBakeLights(zoneWorld, true),
+        };
+    }
+    const std::vector<std::vector<LinkedBakeHalo>> linkedHalos = BuildLinkedBakeHalos(
+        data->Manifest, lightSources, lightmapParams.Probe.MaxRayDistance);
+    lightSources.clear();
+    for (const std::vector<LinkedBakeHalo>& zoneHalos : linkedHalos)
+        data->LinkedHaloCount += zoneHalos.size();
+
     for (std::size_t zoneIndex = 0;
          zoneIndex < data->Manifest.Zones.size(); ++zoneIndex)
     {
@@ -225,7 +334,9 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             + ZoneIdToString(data->Manifest.Zones[zoneIndex].Id);
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             *documents[zoneIndex], assetsRoot, cellSize, logging, assets,
-            lightmapParams, neighbors, documentOptions, &inputError);
+            lightmapParams,
+            ZoneBakeHalo{ .Zones = neighbors, .Links = linkedHalos[zoneIndex] },
+            documentOptions, &inputError);
         std::swap(halos[zoneIndex], halos.back());
         if (!input.has_value())
             return fail("CookWorld: zone '" + data->Manifest.Zones[zoneIndex].Name
@@ -273,34 +384,6 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             .Input = std::move(*input),
         });
     }
-
-    // Docks and links are authored as world-scene entities; the cooked manifest
-    // carries the topology they compile to, so it is resolved here alongside the
-    // rest of the authored input.
-    std::vector<AuthoredDockCookInput> dockInputs;
-    std::vector<AuthoredLinkCookInput> linkInputs;
-    std::string topologyError;
-    if (!world.CollectAuthoredTopology(dockInputs, linkInputs, &topologyError))
-        return fail("CookWorld: " + topologyError);
-    // Every zone is loaded here, so a link is judged against all of them.
-    std::vector<AuthoredApertureCookInput> apertureInputs;
-    std::vector<ZoneId> zoneIds;
-    for (std::size_t zoneIndex = 0; zoneIndex < documents.size(); ++zoneIndex)
-    {
-        const ZoneId zone = data->Manifest.Zones[zoneIndex].Id;
-        zoneIds.push_back(zone);
-        WorldDocument::CollectAuthoredApertures(*documents[zoneIndex], zone, apertureInputs);
-    }
-    for (const ContentRiskRecord& record :
-         ValidateAuthoredLinks(data->Manifest, dockInputs, linkInputs, apertureInputs, zoneIds))
-    {
-        if (record.Severity == ContentRiskSeverity::Error)
-            return fail("CookWorld: " + record.RuleId + ": " + record.Message);
-        logging.GetLogger<WorldDocument>().Warn("CookWorld: {}: {}", record.RuleId, record.Message);
-    }
-    const Registry& registry = world.WorldSceneDocument().GetRegistry();
-    if (!CookWorldTopology(data->Manifest, dockInputs, linkInputs, apertureInputs, &topologyError))
-        return fail("CookWorld: " + topologyError);
 
     std::vector<DockId> authoredDocks;
     authoredDocks.reserve(dockInputs.size());
@@ -359,6 +442,18 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
             return result;
         }
 
+        if (cookedDocument.LinkedHaloCount > 0)
+        {
+            const LinkedTransportCounters& direct = cookedDocument.LinkedDirect;
+            const LinkedTransportCounters& probes = cookedDocument.LinkedProbes;
+            logging.GetLogger<WorldDocument>().Info(
+                "cooked '{}' through {} linked halos: {} of {} lightmap paths evaluated, {} lit; "
+                "{} probe rays reached an aperture, {} crossed, {} stopped at a second",
+                document.Label, cookedDocument.LinkedHaloCount, direct.PathsEvaluated,
+                direct.PathCandidates, direct.PathsLit, probes.ProbeRaysReaching,
+                probes.ProbeRaysCrossing, probes.ProbeRaysStopped);
+        }
+
         std::error_code ec;
         const std::string sceneRef = fs::relative(
             cookedDocument.CookedScenePath, assetsRoot, ec).generic_string();
@@ -406,6 +501,7 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
     result.Success = true;
     result.CookedManifestPath = manifestPath;
     result.ZoneCount = cooked.Zones.size();
+    result.LinkedHaloCount = input.Input->LinkedHaloCount;
     return result;
 }
 

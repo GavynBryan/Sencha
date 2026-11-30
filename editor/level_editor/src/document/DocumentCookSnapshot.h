@@ -5,6 +5,7 @@
 #include <assets/cook/CookDiagnostic.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/LightingCookParams.h>
+#include <assets/cook/LinkedLightTransport.h>
 #include <assets/cook/NavigationCook.h>
 #include <assets/cook/NavigationSettings.h>
 #include <assets/cook/ProbeBake.h>
@@ -15,6 +16,7 @@
 #include <render/PresentationSettings.h>
 #include <assets/static_mesh/MeshGeometry.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -54,6 +56,7 @@ struct DocumentCookSnapshot
     std::vector<BakeDirectLight> BounceLights;
     std::vector<ProbeVolumeInput> ProbeVolumes;
     std::vector<ProbeHaloZone> Halo;
+    std::vector<LinkedBakeHalo> LinkedHalos;
 
     // Navigation inputs, collected only when the navigation step runs. Settings
     // are absent when the project has no navigation.settings asset; the step
@@ -64,3 +67,12 @@ struct DocumentCookSnapshot
     // one); reported with the step's own diagnostics.
     std::vector<CookDiagnostic> NavigationDiagnostics;
 };
+
+// A zone bakes a lightmap when it has Direct lights of its own or Direct light
+// arrives through a link.
+[[nodiscard]] inline bool BakesLightmap(const DocumentCookSnapshot& snapshot)
+{
+    return !snapshot.BakeLights.empty()
+        || std::ranges::any_of(snapshot.LinkedHalos, [](const LinkedBakeHalo& halo)
+                               { return !halo.DirectLights.empty(); });
+}

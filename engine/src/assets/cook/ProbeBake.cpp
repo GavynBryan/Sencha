@@ -35,10 +35,82 @@ namespace
         return params.GroundColor + (params.SkyColor - params.GroundColor) * hemi;
     }
 
+    Vec3d BounceRadiance(const BakeBvhHit& hit, const BakeBvh& occluders,
+                         std::span<const BakeDirectLight> lights,
+                         std::span<const LinkedBakeDomain> linked,
+                         const ProbeBakeParams& params, LinkedTransportCounters& counters)
+    {
+        // One bounce: the surface's baked direct lighting, reflected with a
+        // constant albedo. The hit normal already faces the probe.
+        Vec3d direct = EvaluateBakedDirectRadiance(
+            hit.Position, hit.Normal, lights, occluders, params.Shading);
+        if (!linked.empty())
+            direct += EvaluateTransmittedRadiance(hit.Position, hit.Normal, linked,
+                                                  LinkedLightSet::Bounce, occluders,
+                                                  params.Shading, counters);
+        return direct * params.BounceAlbedo;
+    }
+
+    // The rest of a ray that crossed into a linked domain. That domain's own
+    // links are not followed: a further aperture ends the ray with nothing.
+    std::optional<Vec3d> ContinuedRayRadiance(const LinkedRayCrossing& crossing,
+                                              const ProbeBakeParams& params,
+                                              LinkedTransportCounters& counters)
+    {
+        const LinkedBakeDomain& domain = *crossing.Domain;
+        const float remaining = params.MaxRayDistance - crossing.Distance;
+        BakeBvhHit hit;
+        const bool struck = domain.Occluders.FirstHit(crossing.Origin, crossing.Direction,
+                                                      remaining, hit);
+        const float travelled = struck ? static_cast<float>(hit.T) : remaining;
+        if (RayMeetsFurtherAperture(*domain.Halo, crossing.Origin, crossing.Direction, travelled))
+        {
+            ++counters.ProbeRaysStopped;
+            return std::nullopt;
+        }
+        if (!struck)
+            return HemisphericMiss(crossing.Direction, params);
+        if (hit.Backface)
+            return std::nullopt;
+        return BounceRadiance(hit, domain.Occluders, domain.Halo->BounceLights, {}, params,
+                              counters);
+    }
+
+    // What one table ray brings back, or nothing for an inside-facing surface.
+    std::optional<Vec3d> RayRadiance(const Vec3d& position, const Vec3d& direction,
+                                     const BakeBvh& occluders,
+                                     std::span<const BakeDirectLight> lights,
+                                     std::span<const LinkedBakeDomain> linked,
+                                     const ProbeBakeParams& params,
+                                     LinkedTransportCounters& counters)
+    {
+        BakeBvhHit hit;
+        const bool struck = occluders.FirstHit(position, direction, params.MaxRayDistance, hit);
+        if (!linked.empty())
+            if (const std::optional<LinkedRayCrossing> crossing =
+                    FindLinkedRayCrossing(linked, position, direction, params.MaxRayDistance))
+            {
+                ++counters.ProbeRaysReaching;
+                // Geometry at the same distance as the aperture wins.
+                if (!struck || crossing->Distance < hit.T)
+                {
+                    ++counters.ProbeRaysCrossing;
+                    return ContinuedRayRadiance(*crossing, params, counters);
+                }
+            }
+        if (!struck)
+            return HemisphericMiss(direction, params);
+        if (hit.Backface)
+            return std::nullopt;
+        return BounceRadiance(hit, occluders, lights, linked, params, counters);
+    }
+
     ProbeShL1 BakeOneProbe(const Vec3d& position, const BakeBvh& occluders,
                            std::span<const BakeDirectLight> lights,
                            std::span<const Vec3d> rayTable,
-                           const ProbeBakeParams& params)
+                           std::span<const LinkedBakeDomain> linked,
+                           const ProbeBakeParams& params,
+                           LinkedTransportCounters& counters)
     {
         // Monte Carlo projection over the uniform sphere table:
         // c = (4 pi / N) * sum L(d) * Y(d).
@@ -47,22 +119,9 @@ namespace
 
         ProbeShL1 sh{};
         for (const Vec3d& direction : rayTable)
-        {
-            BakeBvhHit hit;
-            if (!occluders.FirstHit(position, direction, params.MaxRayDistance, hit))
-            {
-                AccumulateSample(sh, direction, HemisphericMiss(direction, params), weight);
-                continue;
-            }
-            if (hit.Backface)
-                continue;  // inside-facing surface contributes black
-
-            // One bounce: the surface's baked direct lighting, reflected with
-            // a constant albedo. The hit normal already faces the probe.
-            const Vec3d direct = EvaluateBakedDirectRadiance(
-                hit.Position, hit.Normal, lights, occluders, params.Shading);
-            AccumulateSample(sh, direction, direct * params.BounceAlbedo, weight);
-        }
+            if (const std::optional<Vec3d> radiance = RayRadiance(
+                    position, direction, occluders, lights, linked, params, counters))
+                AccumulateSample(sh, direction, *radiance, weight);
         return sh;
     }
 
@@ -138,17 +197,20 @@ ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
                                       std::span<const BakeDirectLight> lights,
                                       std::span<const Vec3d> rayTable,
                                       const ProbeBakeParams& params,
-                                      JobSystem* jobs)
+                                      JobSystem* jobs,
+                                      std::span<const LinkedBakeDomain> linked)
 {
     const std::uint32_t count = grid.PointCount();
     ProbeVolumeBakeResult result;
     result.Sh.resize(count);
     result.Valid.assign(count, 0);
+    std::vector<LinkedTransportCounters> layerCounters(grid.DimsZ);
 
     // Each layer job touches only its own slots, and every probe accumulates
     // in fixed table order, so scheduling cannot change a single bit.
     const auto bakeLayer = [&](std::uint32_t z)
     {
+        LinkedTransportCounters& counters = layerCounters[z];
         for (std::uint32_t y = 0; y < grid.DimsY; ++y)
             for (std::uint32_t x = 0; x < grid.DimsX; ++x)
             {
@@ -156,8 +218,8 @@ ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
                 const Vec3d position = grid.PointPosition(x, y, z);
                 if (ProbeIsBuried(position, occluders, rayTable, params))
                     continue;
-                result.Sh[index] =
-                    BakeOneProbe(position, occluders, lights, rayTable, params);
+                result.Sh[index] = BakeOneProbe(position, occluders, lights, rayTable,
+                                                linked, params, counters);
                 result.Valid[index] = 1;
             }
     };
@@ -168,6 +230,8 @@ ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
         for (std::uint32_t z = 0; z < grid.DimsZ; ++z)
             bakeLayer(z);
 
+    for (const LinkedTransportCounters& counters : layerCounters)
+        result.Linked += counters;
     for (std::uint32_t i = 0; i < count; ++i)
         if (result.Valid[i] == 0)
             ++result.InvalidCount;

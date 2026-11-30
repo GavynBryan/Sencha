@@ -121,6 +121,7 @@ namespace
                          const std::vector<LightmapSurfaceSamples>& sampleMaps,
                          const LightmapAtlasLayout& atlasLayout,
                          const DocumentCookSnapshot& snapshot, const BakeBvh& occluders,
+                         std::span<const LinkedBakeDomain> linkedDomains,
                          std::optional<CookedArtifact>& directArtifact)
     {
         DocumentCookResult& result = ctx.Result;
@@ -133,7 +134,7 @@ namespace
                 return false;
             BakeDirectLightmapChart(sampleMaps[c], atlasLayout.Rects[c], snapshot.BakeLights,
                                     occluders, snapshot.Lighting.Shading, atlasLayout.Width,
-                                    atlasPixels);
+                                    atlasPixels, linkedDomains, &result.LinkedDirect);
         }
 
         TextureData atlas;
@@ -217,7 +218,9 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
                           const DocumentCookSnapshot& snapshot,
                           const std::vector<BrushCell>& cells,
                           const LightmapAtlasLayout& atlasLayout,
-                          const BakeBvh& occlusionBvh, const DocumentCookReuse& reuse,
+                          const BakeBvh& occlusionBvh,
+                          std::span<const LinkedBakeDomain> linkedDomains,
+                          const DocumentCookReuse& reuse,
                           JsonValue::Array& cellEntities,
                           std::optional<CookedArtifact>& directArtifact,
                           std::optional<CookedArtifact>& aoArtifact)
@@ -257,7 +260,7 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
         RestoreDocumentCookResultMetadata(reuse.Direct->Metadata, result);
     }
     else if (!BakeFreshDirect(ctx, sampleMaps, atlasLayout, snapshot, occlusionBvh,
-                              directArtifact))
+                              linkedDomains, directArtifact))
         return false;
     progress.Complete();
 

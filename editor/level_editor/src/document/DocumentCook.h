@@ -3,6 +3,8 @@
 #include <assets/cook/CookDiagnostic.h>
 #include <assets/cook/LightingCookParams.h>
 #include <assets/cook/CookControl.h>
+#include <assets/cook/LinkedLightTransport.h>
+#include <assets/cook/ProbeBake.h>
 #include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
 #include <math/Vec.h>
@@ -41,6 +43,11 @@ struct DocumentCookResult
     // The luxel size the atlas actually packed at; differs from the requested
     // size only when MaxAtlasSize forced a density clamp (worth a log line).
     float                    EffectiveLuxelSize = 0.0f;
+    // Linked halos the bake followed, and the transport work this cook did
+    // through them. A reused step did none.
+    std::size_t              LinkedHaloCount = 0;
+    LinkedTransportCounters  LinkedDirect;
+    LinkedTransportCounters  LinkedProbes;
     std::size_t              NavigationTileCount = 0;    // across every profile
     std::size_t              NavigationPolygonCount = 0;
     // Structured problems from cook steps, naming the authored record at fault.
@@ -59,8 +66,18 @@ struct DocumentCookOptions
     std::string OutputNamespace{};
 };
 
+// What the other zones of a world offer one zone's bake: their occluders, and
+// the light arriving through each link whose destination aperture it holds. A
+// standalone level cook has neither.
+struct ZoneBakeHalo
+{
+    std::span<const ProbeHaloZone> Zones;
+    std::span<const LinkedBakeHalo> Links;
+};
+
 class EditorDocument;
 class LoggingProvider;
+class World;
 struct RuntimeAssets;
 struct DocumentCookRequest;
 struct DocumentCookSnapshot;
@@ -92,7 +109,7 @@ private:
     friend std::optional<DocumentCookInput> CollectDocumentCookInput(
         const EditorDocument&, const std::filesystem::path&, double,
         LoggingProvider&, RuntimeAssets*, const LightingCookParams&,
-        std::span<const ProbeHaloZone>, const DocumentCookOptions&, std::string*);
+        const ZoneBakeHalo&, const DocumentCookOptions&, std::string*);
     friend DocumentCookResult ExecuteDocumentCook(
         DocumentCookInput, std::string_view, std::string_view,
         const std::filesystem::path&, LoggingProvider&);
@@ -105,7 +122,7 @@ private:
     LoggingProvider& logging,
     RuntimeAssets* assets = nullptr,
     const LightingCookParams& lightmapParams = {},
-    std::span<const ProbeHaloZone> halo = {},
+    const ZoneBakeHalo& halo = {},
     const DocumentCookOptions& options = {},
     std::string* error = nullptr);
 
@@ -125,17 +142,17 @@ private:
 // `logging` and `assets` are optional: null logging cooks silently (headless),
 // null assets cooks brush-only (passthrough asset-handle components need the
 // shared asset system to resolve their refs).
-// `halo` is neighbor-zone occluder geometry (CollectZoneBakeHalo records):
-// zones within probe-ray reach join the bake's occlusion set and the cook
-// hash. A world cook passes the sibling zones; a standalone level cook has
-// none.
+// `halo` is neighbor-zone occluder geometry (CollectZoneBakeHalo records) and
+// linked halos: zones within probe-ray reach join the bake's occlusion set and
+// the cook hash, and light through each link joins the bake. A world cook passes
+// the sibling zones; a standalone level cook has none.
 [[nodiscard]] DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                                         const std::filesystem::path& assetsRoot,
                                         double cellSize,
                                         LoggingProvider* logging = nullptr,
                                         RuntimeAssets* assets = nullptr,
                                         const LightingCookParams& lightmapParams = {},
-                                        std::span<const ProbeHaloZone> halo = {},
+                                        const ZoneBakeHalo& halo = {},
                                         const DocumentCookOptions& options = {});
 
 // Collects the saved level's bake-occluding world geometry (brush faces plus
@@ -148,6 +165,10 @@ private:
     const std::filesystem::path& assetsRoot,
     LoggingProvider* logging = nullptr,
     RuntimeAssets* assets = nullptr);
+
+// The lights a document's bake reads, in world space: its Direct lights, and
+// with includeIndirect its Indirect lights too, whose bounce feeds probes.
+[[nodiscard]] std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeIndirect);
 
 // Cooks the live (possibly unsaved) editor document, named `levelName` (the
 // artifact stem). The document is snapshotted internally, so the caller's
