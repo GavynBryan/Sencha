@@ -324,6 +324,18 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
                 world.DestroyEntity(*record);
 }
 
+void LeaveAuthoredHeldRecords(World& world, EntityId holder)
+{
+    const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
+    if (index == nullptr || !IsSimulationAuthority(world))
+        return;
+    const std::span<const EntityId> listed = index->RecordsOf(holder);
+    const std::vector<EntityId> records(listed.begin(), listed.end());
+    for (const EntityId record : records)
+        if (world.IsAlive(record) && HasAuthoredPersistentId(world, record))
+            LeaveAuthoredSelf(world, *index, record, Leaving::GroupAndIdentity, 0);
+}
+
 std::size_t DropRecordsAwaiting(World& world, PersistentEntityId holder)
 {
     const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();

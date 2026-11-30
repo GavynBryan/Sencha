@@ -25,6 +25,9 @@ struct SceneSerializationContext;
                                                            const ComponentSerializerRegistry& serializers,
                                                            SceneSerializationContext& context);
 
+// The persistent id of the holder a written record names; invalid when it names none.
+[[nodiscard]] PersistentEntityId SavedHolderOf(const ZoneListEntity& saved, const ComponentSerializerRegistry& serializers);
+
 // Invalid when a live entity has the id, when the record does not read whole, or when it holds no Held.
 [[nodiscard]] EntityId MakeHeldRecord(World& world, StoragePartitionId partition, const ZoneListEntity& saved,
                                       const ComponentSerializerRegistry& serializers,

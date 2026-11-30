@@ -96,3 +96,13 @@ EntityId MakeHeldRecord(World& world, StoragePartitionId partition, const ZoneLi
     }
     return record;
 }
+
+PersistentEntityId SavedHolderOf(const ZoneListEntity& saved, const ComponentSerializerRegistry& serializers)
+{
+    const IComponentSerializer* held = serializers.FindByType(ResolveComponentTypeId<Held>());
+    const JsonValue* written = held != nullptr && saved.Value.IsObject() ? saved.Value.Find(held->JsonKey()) : nullptr;
+    const JsonValue* holder = written != nullptr && written->IsObject() ? written->Find("holder") : nullptr;
+    const std::optional<PersistentEntityId> id =
+        holder != nullptr && holder->IsString() ? PersistentEntityIdFromString(holder->AsString()) : std::nullopt;
+    return id.value_or(PersistentEntityId{});
+}

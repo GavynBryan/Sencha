@@ -649,3 +649,26 @@ TEST_F(ZoneMovedEntity, ANeverForgottenHuntIsSavedWithItsHolderAndAnAtRestoreOne
     EXPECT_TRUE(fresh.Store().HuntsOf(fresh.Scope(kGate).Level).empty());
     EXPECT_TRUE(fresh.ListsOf(kGate).empty());
 }
+
+TEST_F(ZoneMovedEntity, ACrateAndItsLidHeldAtHomeMoveTogetherAndTheZoneTheyReachMakesTheLidOnTheCrate)
+{
+    Import(kRoom);
+    Store().HoldAtHome(Scope(kRoom), kCrate);
+    Store().HoldAtHome(Scope(kRoom), kLid);
+    Detach(kRoom);
+    for (const PersistentEntityId id : { kCrate, kLid })
+    {
+        const GainedEntityState* member = Store().GainedMemberOf(Scope(kRoom), id);
+        ASSERT_NE(member, nullptr);
+        ASSERT_TRUE(Store().MoveMember(Scope(kRoom), Scope(kGate), id, member->Member));
+    }
+
+    Import(kRoom);
+    EXPECT_EQ(Live(kLid), 0u) << "the room made a lid the gate holds";
+    Import(kGate);
+    ASSERT_TRUE(In(kLid, kGate));
+    const Parent* parent = Entities().TryGet<Parent>(Resolve(kLid));
+    ASSERT_NE(parent, nullptr) << "the lid arrived off its crate";
+    EXPECT_EQ(parent->Entity, Resolve(kCrate));
+    EXPECT_TRUE(Log.Errors.empty());
+}

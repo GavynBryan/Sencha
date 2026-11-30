@@ -133,6 +133,10 @@ public:
     // Records the zone's entities held when it left, made again when it imports; `session` ones are never saved.
     void RecordHeld(ZoneStateScope scope, std::vector<ZoneListEntity> durable, std::vector<ZoneListEntity> session);
     [[nodiscard]] std::vector<ZoneListEntity> TakeHeld(ZoneStateScope scope);
+    // What TakeHeld would answer, left in place.
+    [[nodiscard]] std::vector<ZoneListEntity> HeldOf(ZoneStateScope scope) const;
+    // The held records `ids` names go from one zone to another, each still saved or session-only as it was.
+    void MoveHeld(ZoneStateScope from, ZoneStateScope to, std::span<const PersistentEntityId> ids);
 
     // A live authored entity moved between two zones of one level: docs/zone/membership.md, "Saves".
     void RecordTransfer(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id);

@@ -669,8 +669,8 @@ TEST_F(ZoneClientSyncTest, AHunterArrivingThroughAnUnloadedZoneIsSeenArrivingByT
     *standing->Value.Find("place") = ToJson(At(Vec3d{ 9.0, 0.0, 0.0 }));
     ASSERT_TRUE(Authority.Store().MoveMember(room, hall, kBarrel,
                                              GainedZoneMember{ record->Member.Form, EncodeGainedMember(*standing) }));
-    ASSERT_TRUE(MakeZoneGainedMember(Authority.Entities(), Authority.Runtime.FindZone(kHall)->Partition, hall, kBarrel,
-                                     Authority.Serializers, Authority.Context));
+    ASSERT_TRUE(MakeZoneGainedMembers(Authority.Entities(), Authority.Runtime.FindZone(kHall)->Partition, hall,
+                                      std::span(&kBarrel, 1), Authority.Serializers, Authority.Context));
     ASSERT_TRUE(Authority.In(Authority.Resolve(kBarrel), kHall));
     Settle(4);
 

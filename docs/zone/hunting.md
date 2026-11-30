@@ -43,13 +43,22 @@ its own member (`ZoneStateStore::HoldAtHome`): its pointer names its own zone,
 and the capture writes it `moved` rather than as a change. That is the record
 that can leave while the zone is away.
 
+What hangs off a hunter and what it holds go with it:
+- Each descendant (`Parent`) gets a record that names its parent's id: an
+  authored one at home is held as a member like the hunter, and a run-time one
+  is kept (`KeepWithZone`), which writes it `moved` without an origin, with its
+  parent ("What moved", `docs/gameplay/saves.md`).
+- The records the hunter and its parts hold leave their authored identity
+  (`LeaveAuthoredHeldRecords`), as when they follow a holder into another zone,
+  so the zone's `held` list keeps them as its run-time records.
+
 The start is refused, with a warning naming the hunter and the reason, for a
 hunter:
 - with lifetime `at_detach`, whose record goes when its zone unloads;
 - that nothing keeps (no persistent id, not authored by or held in the zone,
   not `KeptWithZone`), or in a game that keeps no level state;
-- that is a child, holds records, or has children: a hunt moves one record, so
-  these do not travel (`docs/deferred.md`, "What a hunt carries");
+- that is a child, which goes where its parent goes;
+- with a part another zone authored that this zone does not hold;
 - whose speed is not positive.
 
 ## Travelling
@@ -75,7 +84,10 @@ its speed, its lift and its target focus source. For each hunt:
   the dock's middle, over the speed. No way to the target leaves it waiting.
 - When the time runs out, it goes through: its record moves from the holder
   to the zone beyond (`ZoneStateStore::MoveMember`), with its rotation
-  unchanged. Into a resident zone it stands on the dock's landing there, raised
+  unchanged. Every member of the holder whose parents lead to the hunter goes
+  with it, in its parent's frame, and so do the `held` records the party holds
+  and what those hold (`ZoneStateStore::MoveHeld`, read through
+  `SavedHolderOf`). Into a resident zone it stands on the dock's landing there, raised
   by its lift (the height of its root above its feet, from the capsule its
   mover registers with `ZoneCrossingRules`, taken when the hunt started).
   Navigation answers where the landing is (`NavZoneLanding`, registered with
@@ -88,7 +100,8 @@ its speed, its lift and its target focus source. For each hunt:
   the next hop, up to eight hops a frame.
 - If the zone it reached is resident, the hunter is made there now, by the
   function a zone's import makes its gained members with
-  (`MakeZoneGainedMember`): live, standing at the dock it came through. One
+  (`MakeZoneGainedMembers`), with its parts and the records they hold: live,
+  standing at the dock it came through. One
   written from its source is asked of the spawn service. It then thinks if
   its zone does and navigates through docks to its quarry like any agent that
   may cross (`docs/navigation/runtime.md`, "Through docks").
@@ -109,8 +122,6 @@ older build carries it unread.
 
 ## Limits
 
-- A hunt moves only the hunter's own record. One that holds records or has
-  children does not hunt.
 - A record moved into a zone that is not loaded stands at the dock's middle,
   since no floor is known there; a character made there by the zone's import
   falls onto it.

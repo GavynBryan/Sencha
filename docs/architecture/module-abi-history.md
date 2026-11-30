@@ -2446,7 +2446,10 @@ layer as `FirstDockToward` (`zone/DockRoute.h`), and `FocusSourceId` to
 `RecordHunt`, `ForgetHunt` and `HuntsOf`, so its layout moves;
 `ZoneStateLists.h` gains the `hunting` list (`kHuntingZoneList`,
 `HuntingZoneEntry`, `EncodeHuntingList`, `DecodeHuntingList`);
-`ZonePackageImporter.h` gains `MakeZoneGainedMember`; `ZonePlacement` gains
+`ZonePackageImporter.h` gains `MakeZoneGainedMembers`; `ZoneStateStore` also
+gains `HeldOf` and `MoveHeld`, `HeldRecords.h` gains `LeaveAuthoredHeldRecords`
+and `HeldRecordForms.h` `SavedHolderOf`, and a kept child is written `moved`
+without an origin; `ZonePlacement` gains
 `SourceFollowing` and `FocusSubjects`, which `LoadedLevel` answers from
 `FocusSourceFollowing` and the new `FocusFollowedEntities`
 (`app/SessionParticipantProjection.h`). The save container stays format 2:

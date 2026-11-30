@@ -2565,15 +2565,3 @@ described in `docs/navigation/runtime.md`, "Agents".
   which records nothing for moves into or out of partition 0.
 - **Trigger:** a game that wants a persistent-partition entity to join a zone,
   or a zone entity to leave for partition 0, through a dock.
-
-## What a hunt carries
-
-- **What:** a hunt moves one record, the hunter's own. A hunter that holds
-  records (an inventory) or has children does not start hunting; its zone's
-  unload refuses it with a warning, and it stays where it was left.
-- **Where:** `ZoneHuntTravel::Start` (`engine/src/zone/ZoneHunting.cpp`);
-  `docs/zone/hunting.md`, "Starting".
-- **Consumer:** none yet.
-- **Trigger:** stalker content that carries an item or has attached parts.
-  Then the hop moves the holder zone's `held` records awaiting the hunter, and
-  each child's `moved` member, with the hunter's record.

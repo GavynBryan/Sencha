@@ -9,6 +9,7 @@
 #include <zone/ZoneStateScope.h>
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -103,11 +104,13 @@ struct ZoneImportError
     ZoneImportError* error = nullptr,
     ZoneStateScope stateScope = {});
 
-// Makes `id`, a gained member of `scope`'s zone, resident in `partition`, as the zone's import makes its
-// members; one written from its source is asked of the spawn service. False when it is neither made nor asked.
-[[nodiscard]] bool MakeZoneGainedMember(World& world, StoragePartitionId partition, ZoneStateScope scope,
-                                        PersistentEntityId id, const ComponentSerializerRegistry& serializers,
-                                        SceneSerializationContext& sceneContext);
+// Makes `ids`, gained members of `scope`'s zone, resident in `partition`, and the records the zone holds, as
+// the zone's import makes them; a member written from its source is asked of the spawn service. False unless
+// every one is made or asked.
+[[nodiscard]] bool MakeZoneGainedMembers(World& world, StoragePartitionId partition, ZoneStateScope scope,
+                                         std::span<const PersistentEntityId> ids,
+                                         const ComponentSerializerRegistry& serializers,
+                                         SceneSerializationContext& sceneContext);
 
 struct ZoneAccountOutcome
 {

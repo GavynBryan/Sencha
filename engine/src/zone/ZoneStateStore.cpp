@@ -666,6 +666,46 @@ std::vector<ZoneListEntity> ZoneStateStore::TakeHeld(ZoneStateScope scope)
     return records;
 }
 
+std::vector<ZoneListEntity> ZoneStateStore::HeldOf(ZoneStateScope scope) const
+{
+    const ZoneRecord* record = Find(scope);
+    if (record == nullptr)
+        return {};
+    std::vector<ZoneListEntity> records = HeldIn(record->Held);
+    std::ranges::move(HeldIn(record->SessionHeld), std::back_inserter(records));
+    return records;
+}
+
+void ZoneStateStore::MoveHeld(ZoneStateScope from, ZoneStateScope to, std::span<const PersistentEntityId> ids)
+{
+    ZoneRecord* leaving = Find(from);
+    if (leaving == nullptr || ids.empty() || from == to)
+        return;
+    const auto split = [&](EncodedZoneLists& encoded) {
+        std::vector<ZoneListEntity> staying = HeldIn(encoded);
+        std::vector<ZoneListEntity> going;
+        for (auto at = staying.begin(); at != staying.end();)
+        {
+            if (std::ranges::find(ids, at->Id) == ids.end())
+            {
+                ++at;
+                continue;
+            }
+            going.push_back(std::move(*at));
+            at = staying.erase(at);
+        }
+        if (!going.empty())
+        {
+            encoded = nullptr;
+            AppendHeld(encoded, std::move(staying));
+        }
+        return going;
+    };
+    std::vector<ZoneListEntity> durable = split(leaving->Held);
+    std::vector<ZoneListEntity> session = split(leaving->SessionHeld);
+    RecordHeld(to, std::move(durable), std::move(session));
+}
+
 void ZoneStateStore::RecordOccupied(ZoneStateScope scope, std::vector<SensorSeed> pairs)
 {
     if (!scope.IsValid())

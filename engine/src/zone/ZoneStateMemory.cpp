@@ -124,6 +124,15 @@ namespace
         return world.TryGet<SceneInstance>(entity);
     }
 
+    // A kept entity with a parent that has an id is written `moved` without an origin, so its parent is kept.
+    bool KeptChildOf(const World& world, EntityId entity)
+    {
+        const Parent* parent = world.IsRegistered<Parent>() ? world.TryGet<Parent>(entity) : nullptr;
+        const PersistentIdComponent* parentId =
+            parent != nullptr && world.IsAlive(parent->Entity) ? world.TryGet<PersistentIdComponent>(parent->Entity) : nullptr;
+        return parentId != nullptr && parentId->Id.IsValid();
+    }
+
     GainedZoneMember FromSource(const World& world, EntityId entity, PersistentEntityId id, AssetId source,
                                 const EntityBuildPackage& prefab, const ZoneStateSerialization& serialization)
     {
@@ -217,6 +226,17 @@ namespace
                         gained.push_back(*previous);
                         continue;
                     }
+                if (KeptChildOf(world, entity))
+                {
+                    failed.clear();
+                    gained.push_back(GainedEntityState{
+                        id, forgotten, Moved(world, entity, id, std::nullopt, serialization, failed) });
+                    for (const std::string& key : failed)
+                        log.Error("zone state: what the zone gained, {}, left out its '{}', which could not be written",
+                                  PersistentEntityIdToString(id), key);
+                    images.emplace_back(id, failed.empty() ? imager.Gained(entity) : ZoneCaptureImage{});
+                    continue;
+                }
                 if (const SceneInstance* instance = SpawnedRootOf(world, entity))
                 {
                     if (const EntityBuildPackage* prefab = sources.Of(instance->Source))

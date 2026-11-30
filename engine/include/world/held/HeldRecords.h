@@ -41,6 +41,10 @@ enum class HeldRecordKeeping : std::uint8_t
                                               EntityId holder);
 
 void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityId> holders);
+
+// The authored records `holder` holds, and what they hold, leave their authored identity and group, as when they
+// follow it into another zone. Authority only.
+void LeaveAuthoredHeldRecords(World& world, EntityId holder);
 // Destroys the records waiting for `holder`, which will not arrive; answers how many.
 std::size_t DropRecordsAwaiting(World& world, PersistentEntityId holder);
 

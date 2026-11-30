@@ -5332,4 +5332,72 @@ TEST(SavedGames, AStalkerWhoseZoneForgetsItAtUnloadWarnsThatItCannotHunt)
     std::filesystem::remove_all(root);
 }
 
+TEST(SavedGames, AStalkerHuntsWithWhatItHoldsAndWhatHangsOffItAndArrivesWithBoth)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunts_laden");
+    PersistentEntityId hunterId;
+    PersistentEntityId partId;
+    PersistentEntityId heldId;
+    std::uint32_t started = 0;
+    std::size_t parts = 0;
+    bool partOnTheStalker = false;
+    std::size_t heldRecords = 0;
+    bool heldTheSame = false;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kHuntSpeed);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                const EntityId part = world.CreateEntity(world.GetEntityPartition(hunter));
+                Transform3f onItsBack = Transform3f::Identity();
+                onItsBack.Position = Vec3d{ 0.0f, 0.5f, -0.3f };
+                world.AddComponent<LocalTransform>(part, LocalTransform{ onItsBack });
+                world.AddComponent<WorldTransform>(part, WorldTransform{ onItsBack });
+                world.AddComponent<Parent>(part, Parent{ hunter });
+                const EntityId held = world.CreateEntity(world.GetEntityPartition(hunter));
+                HoldRecord(world, held, hunter);
+                SettleHeldRecords(world);
+                heldId = world.TryGet<PersistentIdComponent>(held)->Id;
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                started = EnsureZoneHuntTravel(world).Counts().Started;
+                stage = 3;
+            }
+            else if (stage == 3 && LiveWithId(world, hunterId) > 0)
+            {
+                const EntityId hunter = Live(world, hunterId);
+                world.ForEachComponent<Parent>([&](EntityId part, const Parent& parent) {
+                    if (parent.Entity == hunter)
+                    {
+                        ++parts;
+                        partOnTheStalker = world.GetEntityPartition(part) == world.GetEntityPartition(hunter);
+                    }
+                });
+                const std::span<const EntityId> records = world.GetResource<HeldRecordIndex>().RecordsOf(hunter);
+                heldRecords = records.size();
+                heldTheSame = records.size() == 1 && world.TryGet<PersistentIdComponent>(records[0])->Id == heldId;
+                stage = 4;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(started, 1u) << "a stalker that holds something or has a part did not hunt";
+    ASSERT_EQ(stage, 4) << "the stalker never arrived";
+    EXPECT_EQ(parts, 1u) << "the stalker arrived without the part that hangs off it";
+    EXPECT_TRUE(partOnTheStalker);
+    EXPECT_EQ(heldRecords, 1u) << "the stalker arrived without what it held";
+    EXPECT_TRUE(heldTheSame) << "what the stalker held arrived as something else";
+    std::filesystem::remove_all(root);
+}
+
 #endif

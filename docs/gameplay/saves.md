@@ -593,6 +593,9 @@ read) and its record (`record`, written as a `whole` member's is, without its
   it. Members are made with the zone's gained members and get their parents by
   id before its held records are made, so an authored container that moved
   gets back what it holds, with the same ids.
+- **A kept child.** A run-time entity its zone keeps (`KeptWithZone`) whose
+  parent has a persistent id is written `moved` without an origin, so it is
+  made again on its parent. An older build drops it with an error.
 - **Replication.** `NetReplicated` is a saved component: code marks an entity
   replicated at run time and nothing it is made again from says so, so its
   record (or its patch, at home) does. A remade member goes on replicating.

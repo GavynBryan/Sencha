@@ -8,11 +8,13 @@
 #include <math/MathSchemas.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
-#include <world/held/HeldRecordIndex.h>
+#include <world/held/HeldRecordForms.h>
+#include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHierarchy.h>
 #include <zone/DockRoute.h>
 #include <zone/KeptWithZone.h>
 #include <zone/WorldPartitionIds.h>
@@ -105,6 +107,65 @@ namespace
             return std::nullopt;
         *field = member.Form == kWholeGainedForm ? ToJson(LocalTransform{ place }) : ToJson(place);
         return GainedZoneMember{ member.Form, EncodeGainedMember(*saved) };
+    }
+
+    // Each authored part is at home here or held here, so the zone writes it; a run-time part is kept on starting.
+    bool KeepsItsParts(const World& world, const ZoneStateStore& store, ZoneStateScope scope,
+                       std::span<const EntityId> parts)
+    {
+        return std::ranges::all_of(parts, [&](EntityId part) {
+            const PersistentIdComponent* id = world.TryGet<PersistentIdComponent>(part);
+            return id == nullptr || !IsAuthoredPersistentEntityId(id->Id) || store.IsAuthoredBy(scope, id->Id)
+                || store.MovedMemberOf(scope, id->Id).has_value();
+        });
+    }
+
+    // The hunter and every member of `holder` whose parents lead to it.
+    std::vector<PersistentEntityId> PartyOf(const ZoneStateStore& store, ZoneStateScope holder, PersistentEntityId hunter)
+    {
+        std::vector<std::pair<PersistentEntityId, PersistentEntityId>> parented;
+        for (const GainedEntityState& member : store.GainedOf(holder))
+            if (member.Member.Form == kMovedGainedForm && member.Id.IsValid())
+                if (const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload))
+                    if (const JsonValue* parent = saved->Value.Find("parent"); parent != nullptr && parent->IsString())
+                        if (const std::optional<PersistentEntityId> id = PersistentEntityIdFromString(parent->AsString()))
+                            parented.emplace_back(member.Id, *id);
+        std::vector<PersistentEntityId> party{ hunter };
+        for (std::size_t grew = 1; grew > 0;)
+        {
+            grew = 0;
+            for (const auto& [child, parent] : parented)
+                if (std::ranges::find(party, parent) != party.end() && std::ranges::find(party, child) == party.end())
+                {
+                    party.push_back(child);
+                    ++grew;
+                }
+        }
+        return party;
+    }
+
+    // The records `holder` holds for the party, and what those hold.
+    std::vector<PersistentEntityId> HeldByParty(const ZoneStateStore& store, ZoneStateScope holder,
+                                                std::span<const PersistentEntityId> party,
+                                                const ComponentSerializerRegistry& serializers)
+    {
+        std::vector<std::pair<PersistentEntityId, PersistentEntityId>> records;
+        for (const ZoneListEntity& record : store.HeldOf(holder))
+            records.emplace_back(record.Id, SavedHolderOf(record, serializers));
+        std::vector<PersistentEntityId> holders(party.begin(), party.end());
+        std::vector<PersistentEntityId> carried;
+        for (std::size_t grew = 1; grew > 0;)
+        {
+            grew = 0;
+            for (const auto& [record, by] : records)
+                if (std::ranges::find(holders, by) != holders.end() && std::ranges::find(carried, record) == carried.end())
+                {
+                    carried.push_back(record);
+                    holders.push_back(record);
+                    ++grew;
+                }
+        }
+        return carried;
     }
 
     const DockEndpoint* FindDock(const WorldPartitionIndex& index, ZoneId zone, DockId dock)
@@ -206,9 +267,9 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime& p
     if (store == nullptr || !IsSimulationAuthority(world) || !world.IsRegistered<ZoneHunt>())
         return;
     const ZoneHuntQuarries* quarries = world.TryGetResource<ZoneHuntQuarries>();
-    const HeldRecordIndex* heldRecords = world.TryGetResource<HeldRecordIndex>();
     std::vector<Hunter> hunters;
     std::vector<EntityId> parents;
+    std::vector<EntityId> family;
     for (const ZoneResidencyChange& change : changes)
     {
         const RuntimeZoneRecord* zone = change.Kind == ZoneResidencyChangeKind::Detaching
@@ -277,14 +338,12 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime& p
                 refuse("its speed is not positive");
                 continue;
             }
-            if (heldRecords != nullptr && !heldRecords->RecordsOf(hunter.Entity).empty())
-            {
-                refuse("it holds records, which a hunt does not carry");
-                continue;
-            }
+            family.clear();
             if (std::ranges::binary_search(parents, hunter.Entity))
+                AppendDescendants(world, std::span(&hunter.Entity, 1), family);
+            if (!KeepsItsParts(world, *store, scope, family))
             {
-                refuse("it has children, which a hunt does not carry");
+                refuse("a part of it is authored by another zone and not held here, so nothing can carry it");
                 continue;
             }
             const EntityId quarry = quarries != nullptr ? quarries->Of(world, hunter.Entity, Subjects) : EntityId{};
@@ -293,6 +352,19 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime& p
                 continue;
             if (atHome)
                 store->HoldAtHome(scope, hunter.Id);
+            LeaveAuthoredHeldRecords(world, hunter.Entity);
+            for (const EntityId part : family)
+            {
+                const PersistentIdComponent* id = world.TryGet<PersistentIdComponent>(part);
+                if (id != nullptr && IsAuthoredPersistentEntityId(id->Id))
+                {
+                    if (!store->MovedMemberOf(scope, id->Id).has_value())
+                        store->HoldAtHome(scope, id->Id);
+                }
+                else if (!IsKeptWithZone(world, part))
+                    (void)KeepWithZone(world, part);
+                LeaveAuthoredHeldRecords(world, part);
+            }
             store->RecordHunt(scope, HuntingZoneEntry{ hunter.Id, {}, 0.0f, hunter.Speed, hunter.Lift, *target }, forgotten);
             ++Total.Started;
         }
@@ -314,6 +386,7 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
         return;
     const ComponentSerializerRegistry& serializers = *serialization->Serializers;
     const ZoneLandings* landings = world.TryGetResource<ZoneLandings>();
+    std::vector<PersistentEntityId> party;
 
     for (auto [at, hunt] : store->HuntsOf(level))
     {
@@ -371,6 +444,11 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
             std::optional<GainedZoneMember> arriving = WithPlace(member.Member, landing, serializers);
             const ZoneStateScope next{ at.Level, dock->OtherZone };
             store->ForgetHunt(at, hunt.Id);
+            party = PartyOf(*store, at, hunt.Id);
+            store->MoveHeld(at, next, HeldByParty(*store, at, party, serializers));
+            for (std::size_t part = 1; part < party.size(); ++part)
+                if (const GainedEntityState* carried = store->GainedMemberOf(at, party[part]))
+                    (void)store->MoveMember(at, next, party[part], carried->Member);
             if (!arriving.has_value() || !store->MoveMember(at, next, hunt.Id, std::move(*arriving)))
             {
                 if (log != nullptr)
@@ -387,7 +465,7 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
                 if (zone->State == RuntimeZoneLoadState::Resident)
                 {
                     ended = true;
-                    if (MakeZoneGainedMember(world, zone->Partition, at, hunt.Id, serializers, *serialization->Context))
+                    if (MakeZoneGainedMembers(world, zone->Partition, at, party, serializers, *serialization->Context))
                         ++Total.Arrived;
                     else if (log != nullptr)
                         log->Error("zone hunt: {} reached zone {} and was not made there",
