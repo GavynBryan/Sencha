@@ -21,6 +21,7 @@
 #include <span>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 class ComponentSerializerRegistry;
@@ -141,6 +142,19 @@ public:
     void RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member);
     // Nullopt for an entity the zone authored or keeps.
     [[nodiscard]] std::optional<MovedMemberState> MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const;
+    // An authored entity at home that its zone holds as a member from now on, so its record can leave
+    // while the zone is away: docs/zone/hunting.md.
+    void HoldAtHome(ZoneStateScope origin, PersistentEntityId id);
+    // A gained member, as rewritten, goes from one holder to another, keeping its lifetime; an authored
+    // one's origin then points at `to`. False when `from` has no such member.
+    bool MoveMember(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id, GainedZoneMember member);
+
+    // A hunter whose record `holder` holds while it is away: docs/zone/hunting.md. Replaces its entry.
+    void RecordHunt(ZoneStateScope holder, HuntingZoneEntry hunt, ZoneStateForgetting forgotten);
+    void ForgetHunt(ZoneStateScope holder, PersistentEntityId id);
+    // Every hunt of `level`, by holder zone, then id.
+    [[nodiscard]] std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> HuntsOf(ZoneStateLevelId level) const;
+
     // While the zone is resident.
     [[nodiscard]] bool IsAuthoredBy(ZoneStateScope scope, PersistentEntityId id) const;
     // Whether a zone of any level authored `id`, as against a prefab's own ids: resident and authoring it,
@@ -179,6 +193,7 @@ public:
     {
         Zones_.clear();
         Accounts_.clear();
+        HuntingZones_.clear();
     }
 
     // Sorted by level, then zone; a zone unchanged since the last export is the same blob.
@@ -226,6 +241,13 @@ private:
         JsonValue Patch;
     };
 
+    struct HuntingRecord
+    {
+        ZoneStateForgetting Forgotten = ZoneStateForgetting::Never;
+        HuntingZoneEntry Entry;
+        friend bool operator==(const HuntingRecord&, const HuntingRecord&) = default;
+    };
+
     struct OccupiedRecord
     {
         ZoneStateForgetting Forgotten = ZoneStateForgetting::Never;
@@ -247,6 +269,8 @@ private:
         std::unordered_map<std::uint64_t, MovedRecord> Moved;
         // While resident: alive here, authored by another zone.
         std::unordered_map<std::uint64_t, MovedMemberState> Holding;
+        // By id; a record that has any stays parsed.
+        std::vector<HuntingRecord> Hunting;
         std::vector<ZoneStateList> Carried;
         // The never-forgotten part as a save holds it; null when stale or empty.
         EncodedZoneLists Encoded;
@@ -265,9 +289,12 @@ private:
     static void Parse(ZoneRecord& record);
     [[nodiscard]] static EncodedZoneLists Encode(const ZoneRecord& record);
     static void Close(ZoneRecord& record);
+    void IndexHunting(ScopeKey key, bool hunting);
 
     std::vector<LevelReference> Levels_;
     mutable std::unordered_map<ScopeKey, ZoneRecord, ScopeKeyHash> Zones_;
     std::unordered_map<std::uint64_t, ZoneAccount> Accounts_;
+    // The zones holding a hunt, ascending by level, then zone.
+    std::vector<ScopeKey> HuntingZones_;
     bool KeepsLevelState_ = false;
 };

@@ -1,6 +1,7 @@
 #include <zone/ZoneStateStore.h>
 
 #include <core/json/JsonEquals.h>
+#include <zone/WorldPartitionIds.h>
 
 #include <algorithm>
 #include <iterator>
@@ -30,6 +31,14 @@ namespace
         std::ranges::move(records, std::back_inserter(held));
         const ZoneStateList list{ std::string(kHeldZoneList), kZoneListVersion, EncodeEntityList(held) };
         encoded = EncodeZoneLists(std::span(&list, 1));
+    }
+
+    bool HoldsHunting(const EncodedZoneLists& encoded)
+    {
+        const std::optional<std::vector<ZoneStateList>> lists =
+            encoded != nullptr ? DecodeZoneLists(*encoded) : std::nullopt;
+        return lists.has_value()
+            && std::ranges::any_of(*lists, [](const ZoneStateList& list) { return list.Name == kHuntingZoneList; });
     }
 
     void SortGained(std::vector<GainedEntityState>& gained)
@@ -117,6 +126,16 @@ void ZoneStateStore::Parse(ZoneRecord& record)
                 continue;
             }
         }
+        else if (list.Name == kHuntingZoneList && list.Version <= kZoneListVersion)
+        {
+            if (const std::optional<std::vector<HuntingZoneEntry>> hunts = DecodeHuntingList(list.Payload))
+            {
+                for (const HuntingZoneEntry& hunt : *hunts)
+                    record.Hunting.push_back(HuntingRecord{ ZoneStateForgetting::Never, hunt });
+                std::ranges::sort(record.Hunting, {}, [](const HuntingRecord& entry) { return entry.Entry.Id.Value; });
+                continue;
+            }
+        }
         else if (list.Name == kGainedZoneList && list.Version <= kZoneListVersion)
         {
             if (std::optional<std::vector<GainedZoneMember>> members = DecodeGainedList(list.Payload))
@@ -158,8 +177,12 @@ EncodedZoneLists ZoneStateStore::Encode(const ZoneRecord& record)
     for (const auto& [id, pointer] : record.Moved)
         if (pointer.Kept == ZoneStateForgetting::Never)
             moved.push_back(MovedZonePointer{ PersistentEntityId{ id }, pointer.Holder });
+    std::vector<HuntingZoneEntry> hunting;
+    for (const HuntingRecord& entry : record.Hunting)
+        if (entry.Forgotten == ZoneStateForgetting::Never)
+            hunting.push_back(entry.Entry);
     if (destroyed.empty() && changed.empty() && gained.empty() && occupied.empty() && moved.empty()
-        && record.Carried.empty())
+        && hunting.empty() && record.Carried.empty())
         return nullptr;
     std::ranges::sort(moved, {}, [](const MovedZonePointer& pointer) { return pointer.Id.Value; });
     std::ranges::sort(destroyed, {}, &PersistentEntityId::Value);
@@ -175,6 +198,8 @@ EncodedZoneLists ZoneStateStore::Encode(const ZoneRecord& record)
         lists.push_back({ std::string(kOccupiedZoneList), kZoneListVersion, EncodeOccupiedList(occupied) });
     if (!moved.empty())
         lists.push_back({ std::string(kMovedZoneList), kZoneListVersion, EncodeMovedList(moved) });
+    if (!hunting.empty())
+        lists.push_back({ std::string(kHuntingZoneList), kZoneListVersion, EncodeHuntingList(hunting) });
     lists.insert(lists.end(), record.Carried.begin(), record.Carried.end());
     return EncodeZoneLists(lists);
 }
@@ -191,7 +216,7 @@ void ZoneStateStore::Close(ZoneRecord& record)
                                [](const OccupiedRecord& entry) { return entry.Forgotten != ZoneStateForgetting::Never; })
         || std::ranges::any_of(record.Moved,
                                [](const auto& entry) { return entry.second.Kept != ZoneStateForgetting::Never; });
-    if (sessionOnly)
+    if (sessionOnly || !record.Hunting.empty())
         return;
     if (record.Encoded == nullptr)
         record.Encoded = Encode(record);
@@ -366,6 +391,126 @@ void ZoneStateStore::RecordTransfer(ZoneStateScope from, ZoneStateScope to, Pers
     home.Patches.erase(id.Value);
     home.Destroyed.erase(id.Value);
     Open(to).Holding.insert_or_assign(id.Value, member);
+}
+
+void ZoneStateStore::HoldAtHome(ZoneStateScope origin, PersistentEntityId id)
+{
+    ZoneRecord* record = Find(origin);
+    if (record == nullptr || !id.IsValid())
+        return;
+    const auto authored = record->Authored.find(id.Value);
+    if (authored == record->Authored.end() || !authored->second.Made)
+        return;
+    const MovedMemberState member{ origin.Zone, authored->second.Forgotten };
+    const ZoneStateForgetting kept = KeepsLevelState_ || member.Forgotten != ZoneStateForgetting::Never
+        ? member.Forgotten
+        : ZoneStateForgetting::AtRestore;
+    record->Moved.insert_or_assign(id.Value, MovedRecord{ origin.Zone, member.Forgotten, kept });
+    record->Patches.erase(id.Value);
+    record->Destroyed.erase(id.Value);
+    authored->second.Made = false;
+    authored->second.Image = {};
+    record->Holding.insert_or_assign(id.Value, member);
+    record->Encoded = nullptr;
+}
+
+bool ZoneStateStore::MoveMember(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id, GainedZoneMember member)
+{
+    if (!from.IsValid() || !to.IsValid() || from.Level != to.Level || !id.IsValid())
+        return false;
+    ZoneRecord* leaving = Find(from);
+    if (leaving == nullptr)
+        return false;
+    const auto found = std::ranges::find(leaving->Gained, id, &GainedEntityState::Id);
+    if (found == leaving->Gained.end())
+        return false;
+    const ZoneStateForgetting forgotten = found->Forgotten;
+    leaving->Gained.erase(found);
+    leaving->GainedImages.erase(id.Value);
+    leaving->Holding.erase(id.Value);
+    leaving->Encoded = nullptr;
+
+    if (member.Form == kMovedGainedForm)
+    {
+        const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Payload);
+        const JsonValue* origin = saved.has_value() ? saved->Value.Find("origin") : nullptr;
+        if (const std::optional<ZoneId> home =
+                origin != nullptr && origin->IsString() ? ZoneIdFromString(origin->AsString()) : std::nullopt)
+        {
+            ZoneRecord& authoring = Open(ZoneStateScope{ from.Level, *home });
+            const auto pointer = authoring.Moved.find(id.Value);
+            MovedRecord moved = pointer != authoring.Moved.end() ? pointer->second : MovedRecord{ {}, forgotten, forgotten };
+            moved.Holder = to.Zone;
+            authoring.Moved.insert_or_assign(id.Value, moved);
+            authoring.Encoded = nullptr;
+        }
+    }
+
+    ZoneRecord& arriving = Open(to);
+    std::erase_if(arriving.Gained, [&](const GainedEntityState& gained) { return gained.Id == id; });
+    arriving.Gained.push_back(GainedEntityState{ id, forgotten, std::move(member) });
+    SortGained(arriving.Gained);
+    arriving.Encoded = nullptr;
+    return true;
+}
+
+void ZoneStateStore::IndexHunting(ScopeKey key, bool hunting)
+{
+    const auto order = [](const ScopeKey& a, const ScopeKey& b) {
+        return a.Level != b.Level ? a.Level < b.Level : a.Zone < b.Zone;
+    };
+    const auto at = std::ranges::lower_bound(HuntingZones_, key, order);
+    const bool listed = at != HuntingZones_.end() && *at == key;
+    if (hunting && !listed)
+        HuntingZones_.insert(at, key);
+    else if (!hunting && listed)
+        HuntingZones_.erase(at);
+}
+
+void ZoneStateStore::RecordHunt(ZoneStateScope holder, HuntingZoneEntry hunt, ZoneStateForgetting forgotten)
+{
+    if (!holder.IsValid() || !hunt.Id.IsValid())
+        return;
+    ZoneRecord& record = Open(holder);
+    const auto at = std::ranges::lower_bound(record.Hunting, hunt.Id.Value, {},
+                                             [](const HuntingRecord& entry) { return entry.Entry.Id.Value; });
+    const HuntingRecord entry{ forgotten, hunt };
+    if (at != record.Hunting.end() && at->Entry.Id == hunt.Id)
+    {
+        if (*at == entry)
+            return;
+        *at = entry;
+    }
+    else
+        record.Hunting.insert(at, entry);
+    record.Encoded = nullptr;
+    IndexHunting(KeyOf(holder), true);
+}
+
+void ZoneStateStore::ForgetHunt(ZoneStateScope holder, PersistentEntityId id)
+{
+    ZoneRecord* record = Find(holder);
+    if (record == nullptr
+        || std::erase_if(record->Hunting, [&](const HuntingRecord& entry) { return entry.Entry.Id == id; }) == 0)
+        return;
+    record->Encoded = nullptr;
+    if (record->Hunting.empty())
+        IndexHunting(KeyOf(holder), false);
+}
+
+std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> ZoneStateStore::HuntsOf(ZoneStateLevelId level) const
+{
+    std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> hunts;
+    for (const ScopeKey& key : HuntingZones_)
+    {
+        if (key.Level != level.Value)
+            continue;
+        const ZoneStateScope holder{ ZoneStateLevelId{ key.Level }, ZoneId{ key.Zone } };
+        if (const ZoneRecord* record = Find(holder))
+            for (const HuntingRecord& entry : record->Hunting)
+                hunts.emplace_back(holder, entry.Entry);
+    }
+    return hunts;
 }
 
 ZoneId ZoneStateStore::MovedHolderOf(ZoneStateScope origin, PersistentEntityId id) const
@@ -681,6 +826,7 @@ void ZoneStateStore::ForgetLevel(const LevelReference& level)
 {
     const ZoneStateLevelId id = FindLevel(level);
     std::erase_if(Zones_, [&](const auto& entry) { return entry.first.Level == id.Value; });
+    std::erase_if(HuntingZones_, [&](const ScopeKey& key) { return key.Level == id.Value; });
 }
 
 std::vector<DurableLevelState> ZoneStateStore::ExportDurable() const
@@ -717,14 +863,21 @@ void ZoneStateStore::Install(std::span<const DurableLevelState> durable)
 {
     Zones_.clear();
     Accounts_.clear();
+    HuntingZones_.clear();
     for (const DurableLevelState& level : durable)
         for (const DurableZoneState& zone : level.Zones)
             if (zone.Lists != nullptr || zone.Held != nullptr)
             {
-                ZoneRecord& record = Zones_[KeyOf(Scope(level.Level, zone.Zone))];
+                const ScopeKey key = KeyOf(Scope(level.Level, zone.Zone));
+                ZoneRecord& record = Zones_[key];
                 record = ZoneRecord{};
                 record.Parsed = false;
                 record.Encoded = zone.Lists;
                 record.Held = zone.Held;
+                if (HoldsHunting(zone.Lists))
+                {
+                    Parse(record);
+                    IndexHunting(key, !record.Hunting.empty());
+                }
             }
 }

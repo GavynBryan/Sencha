@@ -3,6 +3,8 @@
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
 #include <physics/SensorOverlaps.h>
+#include <zone/FocusSourceId.h>
+#include <zone/WorldPartitionIds.h>
 #include <zone/ZoneId.h>
 
 #include <cstddef>
@@ -34,6 +36,7 @@ inline constexpr std::string_view kHeldZoneList = "held";
 inline constexpr std::string_view kGainedZoneList = "gained";
 inline constexpr std::string_view kOccupiedZoneList = "occupied";
 inline constexpr std::string_view kMovedZoneList = "moved";
+inline constexpr std::string_view kHuntingZoneList = "hunting";
 // The newest version of each known list this build reads, and the one it writes.
 inline constexpr std::uint32_t kZoneListVersion = 1;
 
@@ -70,6 +73,23 @@ struct MovedZonePointer
 
 [[nodiscard]] std::vector<std::byte> EncodeMovedList(std::span<const MovedZonePointer> pointers);
 [[nodiscard]] std::optional<std::vector<MovedZonePointer>> DecodeMovedList(std::span<const std::byte> payload);
+
+// `hunting`: each hunter whose record the zone holds while it is away, and the dock it is heading for.
+struct HuntingZoneEntry
+{
+    PersistentEntityId Id;
+    // Invalid until a dock is chosen.
+    DockId Next;
+    float SecondsLeft = 0.0f;
+    // Metres a second, its ZoneHunt's when it started.
+    float Speed = 0.0f;
+    FocusSourceId Target;
+
+    friend bool operator==(const HuntingZoneEntry&, const HuntingZoneEntry&) = default;
+};
+
+[[nodiscard]] std::vector<std::byte> EncodeHuntingList(std::span<const HuntingZoneEntry> entries);
+[[nodiscard]] std::optional<std::vector<HuntingZoneEntry>> DecodeHuntingList(std::span<const std::byte> payload);
 
 struct GainedZoneMember
 {

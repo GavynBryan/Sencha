@@ -557,3 +557,95 @@ TEST_F(ZoneMovedEntity, AClientRecordsNoTransfer)
     EXPECT_FALSE(Store().MovedHolderOf(Scope(kRoom), kCrate).IsValid());
     EXPECT_FALSE(Store().MovedMemberOf(Scope(kHall), kCrate).has_value());
 }
+
+// Hunting moves these same records while their zones are away: docs/zone/hunting.md.
+namespace
+{
+    const PersistentEntityId kHallBench{ kBench.Value + kHall.Value };
+
+    // The member as a hop rewrites it: the same record, standing somewhere else.
+    GainedZoneMember Standing(const GainedEntityState& member, Vec3d at)
+    {
+        std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload);
+        EXPECT_TRUE(saved.has_value());
+        *saved->Value.Find("place") = ToJson(At(at));
+        return GainedZoneMember{ member.Member.Form, EncodeGainedMember(*saved) };
+    }
+}
+
+TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedAndItsTarget)
+{
+    const std::vector<HuntingZoneEntry> hunts{ { kCrate, DockId{ 0x101 }, 2.5f, 4.0f, FocusSourceId{ 1 } },
+                                               { kLid, DockId{}, 0.0f, 1.0f, FocusSourceId{ 3 } } };
+    const std::vector<std::byte> payload = EncodeHuntingList(hunts);
+    EXPECT_EQ(DecodeHuntingList(payload), hunts);
+    std::vector<std::byte> cut = payload;
+    cut.pop_back();
+    EXPECT_FALSE(DecodeHuntingList(cut).has_value());
+    EXPECT_TRUE(IsKnownZoneList(kHuntingZoneList));
+}
+
+TEST_F(ZoneMovedEntity, AnEntityHeldAtHomeIsWrittenAsItsZonesMemberAndMadeFromItWhenTheZoneReturns)
+{
+    Import(kHall);
+    Entities().TryGet<LocalTransform>(Resolve(kHallBench))->Value = At(kInTheHall);
+    Store().HoldAtHome(Scope(kHall), kHallBench);
+    Detach(kHall);
+    EXPECT_EQ(Store().MovedHolderOf(Scope(kHall), kHallBench), kHall);
+    const GainedEntityState* member = Store().GainedMemberOf(Scope(kHall), kHallBench);
+    ASSERT_NE(member, nullptr) << "a hunter at home leaves no record that can travel";
+    EXPECT_EQ(member->Member.Form, kMovedGainedForm);
+    EXPECT_FALSE(Store().IsRecordedDestroyed(Scope(kHall), kHallBench));
+
+    Import(kHall);
+    EXPECT_EQ(Live(kHallBench), 1u);
+    EXPECT_TRUE(In(kHallBench, kHall));
+    EXPECT_TRUE(Near(WhereIs(kHallBench), kInTheHall));
+    EXPECT_TRUE(Log.Errors.empty());
+}
+
+TEST_F(ZoneMovedEntity, AMemberMovedBetweenTwoAbsentZonesIsMadeOnlyByTheZoneItReachedAtThePlaceItReached)
+{
+    Import(kHall);
+    Store().HoldAtHome(Scope(kHall), kHallBench);
+    Detach(kHall);
+    const Vec3d atTheGate{ 17.0, 0.0, -1.0 };
+    ASSERT_TRUE(Store().MoveMember(Scope(kHall), Scope(kGate), kHallBench,
+                                   Standing(*Store().GainedMemberOf(Scope(kHall), kHallBench), atTheGate)));
+    EXPECT_EQ(Store().MovedHolderOf(Scope(kHall), kHallBench), kGate) << "the pointer moved without the hall loading";
+    EXPECT_EQ(Store().GainedMemberOf(Scope(kHall), kHallBench), nullptr);
+    EXPECT_FALSE(Store().MoveMember(Scope(kHall), Scope(kGate), kHallBench, GainedZoneMember{}))
+        << "the hall holds nothing to move any more";
+
+    Import(kHall);
+    EXPECT_EQ(Live(kHallBench), 0u) << "the hall made a bench the gate holds";
+    Import(kGate);
+    EXPECT_EQ(Live(kHallBench), 1u);
+    EXPECT_TRUE(In(kHallBench, kGate));
+    EXPECT_TRUE(Near(WhereIs(kHallBench), atTheGate));
+    EXPECT_TRUE(Log.Errors.empty());
+}
+
+TEST_F(ZoneMovedEntity, ANeverForgottenHuntIsSavedWithItsHolderAndAnAtRestoreOneIsNot)
+{
+    const HuntingZoneEntry kept{ kHallBench, DockId{ 0x101 }, 1.5f, 3.0f, kPrimaryFocusSource };
+    const HuntingZoneEntry passing{ kCrate, DockId{}, 0.0f, 3.0f, kPrimaryFocusSource };
+    Store().RecordHunt(Scope(kGate), kept, ZoneStateForgetting::Never);
+    Store().RecordHunt(Scope(kHall), passing, ZoneStateForgetting::AtRestore);
+    const ZoneStateLevelId level = Scope(kGate).Level;
+    EXPECT_EQ(Store().HuntsOf(level).size(), 2u);
+    EXPECT_EQ(ListsOf(kGate), std::vector<std::string>{ std::string(kHuntingZoneList) });
+    EXPECT_TRUE(ListsOf(kHall).empty());
+
+    ManorWorld fresh;
+    fresh.Store().Install(Store().ExportDurable());
+    const std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> resumed =
+        fresh.Store().HuntsOf(fresh.Scope(kGate).Level);
+    ASSERT_EQ(resumed.size(), 1u);
+    EXPECT_EQ(resumed.front().first, fresh.Scope(kGate));
+    EXPECT_EQ(resumed.front().second, kept);
+
+    fresh.Store().ForgetHunt(fresh.Scope(kGate), kHallBench);
+    EXPECT_TRUE(fresh.Store().HuntsOf(fresh.Scope(kGate).Level).empty());
+    EXPECT_TRUE(fresh.ListsOf(kGate).empty());
+}

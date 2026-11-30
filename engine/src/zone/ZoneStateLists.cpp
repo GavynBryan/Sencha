@@ -66,7 +66,7 @@ bool IsMadeGainedForm(std::string_view form)
 bool IsKnownZoneList(std::string_view name)
 {
     return name == kDestroyedZoneList || name == kChangedZoneList || name == kHeldZoneList || name == kGainedZoneList
-        || name == kOccupiedZoneList || name == kMovedZoneList;
+        || name == kOccupiedZoneList || name == kMovedZoneList || name == kHuntingZoneList;
 }
 
 EncodedZoneLists EncodeZoneLists(std::span<const ZoneStateList> lists)
@@ -143,6 +143,34 @@ std::optional<std::vector<MovedZonePointer>> DecodeMovedList(std::span<const std
     if (!stream.AtEnd())
         return std::nullopt;
     return pointers;
+}
+
+std::vector<std::byte> EncodeHuntingList(std::span<const HuntingZoneEntry> entries)
+{
+    std::ostringstream stream(std::ios::binary);
+    BinaryWriter writer(stream);
+    bool ok = writer.Write(static_cast<std::uint32_t>(entries.size()));
+    for (const HuntingZoneEntry& entry : entries)
+        ok = ok && writer.Write(entry.Id.Value) && writer.Write(entry.Next.Value) && writer.Write(entry.SecondsLeft)
+            && writer.Write(entry.Speed) && writer.Write(entry.Target.Value);
+    return ok ? BytesOf(stream) : std::vector<std::byte>{};
+}
+
+std::optional<std::vector<HuntingZoneEntry>> DecodeHuntingList(std::span<const std::byte> payload)
+{
+    SpanStream stream(payload);
+    std::uint32_t count = 0;
+    if (!stream.Read().Read(count) || count > kMaxEntries)
+        return std::nullopt;
+    std::vector<HuntingZoneEntry> entries(count);
+    for (HuntingZoneEntry& entry : entries)
+        if (!stream.Read().Read(entry.Id.Value) || !stream.Read().Read(entry.Next.Value)
+            || !stream.Read().Read(entry.SecondsLeft) || !stream.Read().Read(entry.Speed)
+            || !stream.Read().Read(entry.Target.Value))
+            return std::nullopt;
+    if (!stream.AtEnd())
+        return std::nullopt;
+    return entries;
 }
 
 std::vector<std::byte> EncodeIdList(std::span<const PersistentEntityId> ids)
