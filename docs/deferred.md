@@ -2565,19 +2565,3 @@ described in `docs/navigation/runtime.md`, "Agents".
   which records nothing for moves into or out of partition 0.
 - **Trigger:** a game that wants a persistent-partition entity to join a zone,
   or a zone entity to leave for partition 0, through a dock.
-
-## Absences a client is not told of
-
-- **What:** a client learns which authored entities a zone lacks from the
-  zone's grant (`docs/zone/membership.md`, "Client sync"). One absence
-  reaches it no other way and is not sent: the entities a
-  revoke destroyed for a peer that still holds the zone when it is granted
-  again, whose next records name authored ids the client no longer has and so
-  stay deferred.
-- **Where:** `ReplicationWriteSnapshot`, which destroys a revoked zone's
-  entities for the peer.
-- **Consumer:** client sync of moved and destroyed authored entities.
-- **Trigger:** a client seen holding an authored entity the authority no
-  longer has, or a client whose snapshots stay incomplete after a zone it
-  lingered in is granted again. Then make a revoke forget a zone's entities for the peer rather
-  than destroy them where the client will unload the zone with them.

@@ -1038,8 +1038,8 @@ correctness. A record names the entity's zone while a peer may hold it
 elsewhere, and the client makes or moves it in that zone's partition; a grant
 carries the zone's account, so a client's import neither remakes what the
 authority destroyed or moved away nor lacks what another zone moved in
-(`docs/zone/membership.md`, "Client sync"). Revoking still destroys a zone's
-entities for the peer.*
+(`docs/zone/membership.md`, "Client sync"). Revoking a zone forgets what the
+peer holds in it, which its unload takes, rather than destroying it.*
 
 *Also landed 2026-08-11: a snapshot is decoded in full before any of it is
 applied, so a truncated or corrupted one leaves the world and the identity map

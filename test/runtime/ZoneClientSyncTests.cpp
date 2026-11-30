@@ -549,6 +549,24 @@ TEST_F(ZoneClientSyncTest, AnAuthoredEntityMovedIntoThePersistentPartitionReache
 
 // The room stays loaded here for the client's own reasons while the authority no longer grants it. Granted
 // again, what is in it answers to the authority once more.
+TEST_F(ZoneClientSyncTest, AZoneRevokedAndGrantedAgainWhileTheClientHoldsItIsFilledAgain)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    LocalDemand = { kRoom };
+    Offer({ kHall });
+    Settle();
+    ASSERT_TRUE(Client.Runtime.IsZoneResident(kRoom));
+    ASSERT_EQ(Client.Replication.LocalZones().StateOf(kRoom), NetZoneScopeState::None);
+
+    Offer({ kRoom, kHall });
+    Settle();
+
+    EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the room's entities are named and cannot be held";
+    EXPECT_EQ(Client.Live(kBarrel), 1u);
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kBarrel)), Client.Resolve(kBarrel));
+}
+
 TEST_F(ZoneClientSyncTest, AStalkerCrossingReplicates)
 {
     Offer({ kRoom, kHall });

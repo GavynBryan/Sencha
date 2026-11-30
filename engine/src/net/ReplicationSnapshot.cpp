@@ -692,25 +692,28 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
         return controlled && !peer.Zones().CanReceive(zone);
     };
 
-    // And anything it holds that it may no longer be told about: an entity that
-    // moved into a room this peer does not have, or one whose room was revoked
-    // when the player walked away from it.
-    //
-    // Destroyed for that peer rather than simply left out. A client that stops
-    // receiving an entity does not forget it -- it keeps whatever it last saw,
-    // standing exactly where it was, forever. Withholding is the flow-control
-    // rule; this is what makes withholding safe.
-    //
-    // Costs nothing for an entity the peer never had: NoteDeparted only owes a
-    // destroy for one it was actually written to.
+    // And anything it holds that it may no longer be told about. One the peer
+    // was told stands in a zone it no longer holds is forgotten, not destroyed:
+    // the client holds it in that zone's partition, so unloading the zone takes
+    // it, and a client that keeps the zone keeps what its import made, which
+    // the zone's next grant binds again. Anything else -- moved into a zone the
+    // peer lacks, or out of relevance -- is destroyed for the peer, since a
+    // client keeps what it stops hearing about. NoteDeparted owes a destroy only
+    // for an entity written to the peer.
     const auto irrelevant = [&](const ReplicationChangeStore::EntityState& entity) {
         return entity.Anchored
             && (entity.RelevantPeer == kNetAuthorityPeer || entity.RelevantPeer != request.OwnerPeer);
     };
     for (const ReplicationChangeStore::EntityState& entity : changes.Live())
     {
-        if (withheld(entity.Zone) || irrelevant(entity))
+        if (irrelevant(entity))
             peer.NoteDeparted(entity.Id);
+        else if (!withheld(entity.Zone))
+            continue;
+        else if (entity.ZoneChangedAt > peer.Floor(entity.Id))
+            peer.NoteDeparted(entity.Id);
+        else if (peer.All().contains(entity.Id))
+            peer.Forget(entity.Id);
     }
 
     const std::span<const NetEntityId> owedDestroys = peer.OwedDestroys();

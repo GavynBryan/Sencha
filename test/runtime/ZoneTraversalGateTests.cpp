@@ -81,6 +81,7 @@ namespace
         std::unique_ptr<Harness> Rig;
         ReplicationClientIdentity Identity;
         NetZoneScope Scope;
+        std::vector<ZoneId> Pinned;
     };
 
     class ZoneTraversalGateTest : public ::testing::Test
@@ -211,6 +212,14 @@ namespace
             {
                 Player& player = *held;
                 player.Rig->Partition().SetFocus(Inside(player.Standing));
+                // Pinned while granted and let go when revoked, as
+                // NetZoneStreaming does.
+                for (const ZoneId pinned : player.Pinned)
+                {
+                    if (player.Scope.StateOf(pinned) == NetZoneScopeState::None)
+                        player.Rig->Partition().UnpinZone(pinned);
+                }
+                player.Pinned.clear();
                 for (const NetZoneScope::Entry& entry : player.Scope.Entries())
                 {
                     player.Rig->Partition().PinZone(
@@ -218,6 +227,7 @@ namespace
                                                        .Physics = true,
                                                        .Logic = true,
                                                        .Audio = true });
+                    player.Pinned.push_back(entry.Zone);
                 }
                 player.Rig->StepFrame();
 
@@ -269,6 +279,7 @@ namespace
                 apply.Schema = &SchemaOf();
                 apply.Layout = &Layout();
                 apply.Identity = &player.Identity;
+                apply.Zones = &player.Rig->World();
 
                 const SnapshotApplyResult applied = ReplicationApplySnapshot(
                     apply, std::span(Scratch).subspan(0, written.BytesWritten));
@@ -425,14 +436,13 @@ TEST_F(ZoneTraversalGateTest, NeitherPlayerEndsUpHoldingTheWholeWorld)
     EXPECT_LT(second.Scope.Size(), static_cast<std::size_t>(kZoneCount));
 }
 
-// A player passing through leaves nothing behind. Without the destroy on scope
-// exit the client keeps every room it has ever walked through, and the point of
-// the whole mechanism is lost quietly rather than loudly.
+// A player passing through leaves nothing behind. A revoked room is unloaded on
+// the walker's machine and takes with it what replication put in it, so the
+// client does not keep every room it has ever walked through.
 //
-// A second player stays behind in the room the first one leaves. That is what
-// makes this a test of scope rather than of unloading: the room stays resident
-// on the authority and its landmark stays alive, so the only thing that can
-// take it off the walker's machine is having stopped being told about it.
+// A second player stays behind in the room the first one leaves, so the room
+// stays resident on the authority and its landmark stays alive: only the
+// walker's own scope can take it off the walker's machine.
 TEST_F(ZoneTraversalGateTest, WhatAPlayerWalksPastIsLetGoAgain)
 {
     Player& walker = Join(0);

@@ -260,7 +260,11 @@ in, and its imports follow the authority's account of each zone (net protocol
   (`ZoneScopeStats`, `NetZoneStreaming::AccountsLeftOut`), and the peer's
   import makes those entities. That takes more than four thousand destroyed or
   departed entities in one zone.
-- **Not covered** (`docs/deferred.md`, "Absences a client is not told of"). A
-  zone revoked and granted again while the client still
-  holds it has lost the entities revoking destroyed for that peer, and their
-  records cannot bind.
+- **Revoking.** An entity the peer was told stands in a revoked zone is
+  forgotten for that peer, not destroyed: the client holds it in the zone's
+  partition, so unloading the zone takes it, and a client that keeps the zone
+  (lingering, or for its own reasons) keeps what its import made, which the
+  next grant binds again by authored id. Destroying them left such a client
+  unable to bind what the authority then named. An entity moved into a zone the
+  peer does not hold is still destroyed for it. While a zone stays loaded
+  ungranted, what replication put there stands where it was last told.
