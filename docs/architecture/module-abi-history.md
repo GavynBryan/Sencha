@@ -2404,18 +2404,26 @@ below `ReplicationChangeStore::EntityState::ZoneChangedAt` (new), so that
 layout moves. A zone grant carries the zone's account and
 `NetZoneScopeVerb::Account` (new) what is added to it: `NetZoneScopeUpdate`
 gains `Account` (`ZoneAccount`, new, `zone/ZoneAccount.h`), and
-`NetZoneScope::Entry` gains `Accounted`, so both layouts move; new are
+`NetZoneScope::Entry` gains `Accounted` (`ZoneAccountIds`, new), so both
+layouts move, and `NetZoneScope` gains `AccountedOf`, `SetAccounted`,
+`UnscopedAccountedOf`, `SetUnscopedAccounted` and `RetainUnscoped`; new are
 `NetZoneScopeUpdateBytes`, `NetFitZoneAccount` and `NetZoneAccountLeftOut`.
 `SnapshotApplyRequest` gains `Zones` and `SnapshotApplyResult` gains
-`ZoneMoves` and `ZoneDropped`; `ReplicationRuntime::ZoneScopeStats` gains
+`ZoneMoves` and `ZoneDeferred` (counted against `Complete`); `ReplicationRuntime::ZoneScopeStats` gains
 `AbsentLeftOut` and `MovedLeftOut`. `ReplicationRuntime::PublishZoneScope` and
 `Apply` take an optional `RuntimeWorld*`, `ApplyZoneScope` an optional
 `RuntimeWorld*`, and `AcknowledgeResidentZones` a non-const `RuntimeWorld&`;
 `NetZoneStreaming::Update` takes the `RuntimeWorld` and gains
 `AccountsLeftOut`. With a world, a zone is granted only once it is resident
-on the authority. `ZoneStateStore` gains `AbsentAuthored`, `MovedMembersOf`,
-`RecordAccount`, `ExtendAccount`, `ForgetAccount` and `AccountOf`;
-`ZoneStateMemory.h` gains `AccountZone` and `MovedMemberPayloads`, and
+on the authority. `ReplicationRuntime` gains `PublishZoneAccounts`, which keeps
+every held account current and accounts for the persistent partition (as
+`kWorldSceneZone`) and zones outside scope control with the session; a revoke
+forgets what the peer was told stands in the zone instead of destroying it.
+`RuntimeWorld` gains `PersistentStateScope`, `SetPersistentStateScope` and
+`AppendResidentZones`; `PersistentEntityIndex` gains `Changes` and `NoteMoved`.
+`ZoneStateStore` gains `AbsentAuthored`, `IsAuthoredBy`, `IsZoneAuthored`,
+`RecordAccount`, `UpdateAccount`, `ForgetAccount` and `AccountOf`;
+`ZoneStateMemory.h` gains `AccountZone`, `AccountIdsOf` and `MovedMemberPayloads`, and
 `ZonePackageImporter.h` gains `ApplyZoneAccount` and `ZoneAccountOutcome`.
 `CaptureZoneState` does nothing on a machine that is not the authority, and
 such a machine's import follows the account instead of a record of its own.
