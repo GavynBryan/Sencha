@@ -89,7 +89,6 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
 #include <app/LinkTraversalSystem.h>
-#include <movement/DilatedCharacterStepSystem.h>
 #include <physics/CharacterControllerSystem.h>
 #include <physics/SensorOverlapSystem.h>
 #include <zone/ResolvedLinksSystem.h>
@@ -1634,8 +1633,6 @@ int Engine::Run(Game& game)
             EngineSystems.After<LinkTraversalSystem, CharacterControllerSystem>();
         if (EngineSystems.Has<SensorOverlapSystem>())
             EngineSystems.After<SensorOverlapSystem, LinkTraversalSystem>();
-        if (EngineSystems.Has<DilatedCharacterStepSystem>())
-            EngineSystems.After<LinkTraversalSystem, DilatedCharacterStepSystem>();
         CandidateEvaluatorState = std::make_unique<CandidateEvaluator>(
             *RuntimeWorldState, ContentState->Assets().CandidateOperations,
             physics != nullptr ? &physics->GetSimulation() : nullptr, QueryDispatcherState.get());
