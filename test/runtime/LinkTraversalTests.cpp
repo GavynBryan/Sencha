@@ -3,6 +3,9 @@
 // a link that goes away. docs/zone/links.md, "Character traversal".
 
 #include <app/LinkTraversalSystem.h>
+#include <participant/LocalControl.h>
+#include <zone/WorldPartitionManifest.h>
+#include <zone/WorldPartitionRuntime.h>
 #include <controller/LookOrientation.h>
 #include <ecs/WorldComponentSchema.h>
 #include <math/Angle.h>
@@ -689,4 +692,94 @@ TEST(LinkTraversalSystemTest, AStraddlerIsForgottenWhenItBacksOutOrIsMovedElsewh
     EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Clear) << "a move from elsewhere ends a crossing";
     system.Drain();
     EXPECT_TRUE(system.Straddlers().empty());
+}
+
+namespace
+{
+    WorldPartitionManifest RoomAndHallManifest()
+    {
+        WorldPartitionManifest manifest;
+        manifest.Name = "traversal";
+        manifest.StartZone = kRoom;
+        constexpr GraphId kGraph{ 0x91 };
+        manifest.Graphs.push_back(GraphRecord{ .Id = kGraph, .Name = "graph" });
+        for (const auto& [zone, name, x] : { std::tuple{ kRoom, "room", 0.0f }, std::tuple{ kHall, "hall", 40.0f } })
+        {
+            ZoneHeader header;
+            header.Id = zone;
+            header.Name = name;
+            header.Graph = kGraph;
+            header.SceneRef = std::string("levels/") + name + ".sscene";
+            header.CookedSceneRef = std::string("levels/") + name + ".smap";
+            header.Bounds = Aabb3d{ Vec3d{ x - 4, 0, -4 }, Vec3d{ x + 4, 4, 4 } };
+            manifest.Zones.push_back(header);
+        }
+        return manifest;
+    }
+
+    LinkTraversalSystem::Services StreamingFrom(WorldPartitionRuntime& partition)
+    {
+        LinkTraversalSystem::Services services;
+        services.Streaming = [&partition] { return &partition; };
+        return services;
+    }
+}
+
+TEST(LinkTraversalSystemTest, AStraddlerLeasesBothZonesUntilItsCrossingEnds)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    std::string error;
+    ASSERT_TRUE(partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
+    LinkTraversalSystem system(fx.Entities(), StreamingFrom(partition));
+
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
+    system.Drain();
+    ASSERT_EQ(system.Straddlers().size(), 1u);
+    EXPECT_EQ(partition.ParticipationLeaseCount(), 2u);
+    EXPECT_EQ(fx.Crossings().Stats.LeaseAcquisitions, 2u);
+
+    fx.Walk(walker, { Vec3d{ 0, 1, -1 } });
+    system.Drain();
+    EXPECT_EQ(partition.ParticipationLeaseCount(), 0u);
+    EXPECT_EQ(fx.Crossings().Stats.LeaseReleases, 2u);
+
+    // A forced teardown takes the leases away; the holder learns it rather than releasing a stale token.
+    fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
+    system.Drain();
+    ASSERT_EQ(partition.ParticipationLeaseCount(), 2u);
+    EXPECT_EQ(partition.InvalidateParticipationLeases(kHall), 1u);
+    system.PollLeases();
+    EXPECT_EQ(fx.Crossings().Stats.LeasesLost, 1u);
+    fx.Walk(walker, { Vec3d{ 0, 1, -1 } });
+    system.Drain();
+    EXPECT_EQ(partition.ParticipationLeaseCount(), 0u);
+    EXPECT_EQ(fx.Crossings().Stats.LeaseReleases, 3u);
+}
+
+TEST(LinkTraversalSystemTest, TheLocalSubjectsCrossingCarriesTheFocusToTheLinksZone)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    std::string error;
+    ASSERT_TRUE(partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
+    LinkTraversalSystem system(fx.Entities(), StreamingFrom(partition));
+
+    const EntityId pawn = fx.Character(Vec3d{ 0, 1, -1 });
+    (void)SetLocalControlSubject(fx.Entities(), pawn);
+    partition.SetFocus(Vec3d{ 0, 1, -1 });
+    ASSERT_EQ(partition.FocusZone(), kRoom);
+
+    fx.Walk(pawn, { Vec3d{ 0, 1, 0.2f } });
+    system.Drain();
+    EXPECT_EQ(partition.FocusZone(), kHall);
+
+    const EntityId stranger = fx.Character(Vec3d{ 0.3f, 1, -1 });
+    partition.SetFocus(kRoom);
+    fx.Walk(stranger, { Vec3d{ 0.3f, 1, 0.2f } });
+    system.Drain();
+    EXPECT_EQ(partition.FocusZone(), kRoom) << "a character no focus follows moves no focus";
 }

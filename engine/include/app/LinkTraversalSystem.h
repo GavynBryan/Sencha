@@ -50,6 +50,8 @@ public:
     // characters by hand calls it after its own ticks.
     void Drain();
     void ResolveVanishedLinks();
+    // Lets each straddler learn that its lease was lost or its zone failed to load.
+    void PollLeases();
 
     struct Straddler
     {
@@ -69,7 +71,6 @@ private:
     Straddler& Track(EntityId entity, LinkId link, DockSide on);
     void Release(Straddler& straddler);
     void Forget(EntityId entity);
-    void PollLeases();
     void FollowFocus(const LinkCrossingEvent& commit);
     void Announce(const LinkCrossingEvent& commit);
     void ProbeRecess(const Straddler& straddler);
