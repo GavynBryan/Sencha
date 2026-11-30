@@ -238,3 +238,26 @@ TEST(LinkTraversalBulkPass, AZoneOwnedCharacterKeepsItsIdAndMoverInTheFarZone)
     EXPECT_EQ(after->MoverSlot, before.MoverSlot) << "moved between two active zones, the mover is kept";
     EXPECT_EQ(fx.Movers.MoverCount(), 1u);
 }
+
+TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerAperture)
+{
+    for (const auto& [wallDepth, reported] : { std::pair{ 0.2f, 1u }, std::pair{ 1.0f, 0u } })
+    {
+        BulkWorld fx(true);
+        BodyDesc wall;
+        wall.Shape = CollisionShape::MakeBox(Vec3d(2.0f, 2.0f, 0.1f));
+        wall.Position = Vec3d(0.0f, 1.0f, wallDepth + 0.1f);
+        wall.Motion = BodyMotion::Static;
+        wall.Layer = CollisionLayer::Static;
+        (void)fx.Physics.AddBody(wall);
+        fx.Movers.RecordSweeps(true);
+
+        const EntityId first = fx.Character(Vec3d{ 0, 1.0f, -0.25f }, PersistentStoragePartition);
+        fx.Tick(first, Vec3d(0.0f, -2.0f, 0.0f));
+        const EntityId second = fx.Character(Vec3d{ 0.2f, 1.0f, -0.25f }, PersistentStoragePartition);
+        fx.Tick(second, Vec3d(0.0f, -2.0f, 0.0f));
+
+        ASSERT_EQ(fx.Traversal.Straddlers().size(), 2u) << "both reach the plane";
+        EXPECT_EQ(EnsureLinkCrossings(fx.Runtime.Entities()).Stats.RecessTooShallow, reported) << wallDepth;
+    }
+}
