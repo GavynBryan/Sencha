@@ -215,8 +215,9 @@ in, and its imports follow the authority's account of each zone (net protocol
   then the zone as a variable width, zero for the persistent partition. The
   client makes a spawn in that zone's partition and moves a bound entity there
   with `MoveEntitiesToZones`, so what follows it goes too and a child is moved
-  by its parent. An entity whose zone is not resident on the client is dropped;
-  only a snapshot written before a revoke can name one.
+  by its parent. An entity whose zone is not resident on the client yet (a zone no grant
+  gates, still loading) is deferred: the snapshot goes unacknowledged and the
+  authority describes it again.
 - **The account.** The authority grants a zone only once the zone is resident
   there, and the grant carries `AccountZone`: the zone's authored ids absent on
   the authority (authored minus live in its partition, so destroyed, moved

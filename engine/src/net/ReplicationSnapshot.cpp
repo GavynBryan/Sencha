@@ -1470,7 +1470,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                     ResidentPartitionOf(*request.Zones, update.Zone);
                 if (!resident.has_value())
                 {
-                    ++result.ZoneDropped;
+                    ++result.ZoneDeferred;
                     continue;
                 }
                 partition = *resident;
@@ -1736,9 +1736,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
         {
             if (outcomes[index] == ZoneTransferOutcome::Moved)
                 ++result.ZoneMoves;
-            else if (outcomes[index] == ZoneTransferOutcome::DestinationNotResident
-                     && release(identity.TryFind(zoneMoves[index].Entity)))
-                ++result.ZoneDropped;
+            else if (outcomes[index] == ZoneTransferOutcome::DestinationNotResident)
+                ++result.ZoneDeferred;
         }
     }
 

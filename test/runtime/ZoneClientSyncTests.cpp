@@ -48,6 +48,8 @@ namespace
     constexpr ZoneId kHall{ 0x72 };
     constexpr ZoneId kGate{ 0x73 };
     constexpr ZoneId kZones[] = { kRoom, kHall, kGate };
+    // Outside scope control, as a level loaded whole is: every peer is sent it, loaded or not.
+    constexpr ZoneId kAttic{ 0x74 };
     const LevelReference kLevel{ .Kind = LevelKind::World, .Name = "manor" };
     constexpr PersistentEntityId kCrate{ 0xC0 };
     constexpr PersistentEntityId kLid{ 0xC1 };
@@ -299,7 +301,7 @@ namespace
         // The client loads what it was granted, and what it wants for itself, and lets go of the rest.
         void StreamClient()
         {
-            for (const ZoneId zone : kZones)
+            for (const ZoneId zone : { kRoom, kHall, kGate, kAttic })
             {
                 const bool wanted = Client.Replication.LocalZones().StateOf(zone) != NetZoneScopeState::None
                     || std::ranges::find(LocalDemand, zone) != LocalDemand.end();
@@ -565,6 +567,26 @@ TEST_F(ZoneClientSyncTest, AZoneRevokedAndGrantedAgainWhileTheClientHoldsItIsFil
     EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the room's entities are named and cannot be held";
     EXPECT_EQ(Client.Live(kBarrel), 1u);
     EXPECT_EQ(MirrorOf(Authority.Resolve(kBarrel)), Client.Resolve(kBarrel));
+}
+
+// The attic is no grant's to gate, so what is spawned in it reaches the client before the client has loaded
+// it. Waiting is the answer: acknowledged as if made, it would never be described again.
+TEST_F(ZoneClientSyncTest, AnEntityInAZoneTheClientHasNotLoadedYetArrivesOnceItHas)
+{
+    Authority.Import(kAttic);
+    World& world = Authority.Entities();
+    const EntityId bat = world.CreateEntity(Authority.Runtime.FindZone(kAttic)->Partition);
+    world.AddComponent<NetReplicated>(bat, NetReplicated{});
+    world.AddComponent<LocalTransform>(bat, LocalTransform{ At(Vec3d{ 0.0, 9.0, 0.0 }) });
+    Settle(4);
+    ASSERT_FALSE(Client.Runtime.IsZoneResident(kAttic));
+    EXPECT_FALSE(Client.Replication.LastApply().Complete()) << "the bat was let go before there was anywhere to put it";
+
+    LocalDemand = { kAttic };
+    Settle(4);
+
+    EXPECT_TRUE(Client.In(MirrorOf(bat), kAttic)) << "the bat never arrived once the attic was loaded";
+    EXPECT_TRUE(Client.Replication.LastApply().Complete());
 }
 
 TEST_F(ZoneClientSyncTest, AStalkerCrossingReplicates)

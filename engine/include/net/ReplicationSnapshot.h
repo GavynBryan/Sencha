@@ -476,7 +476,7 @@ struct SnapshotApplyRequest
     // persistent one and is where a session's pawns live.
     std::uint16_t Partition = 0;
     // With it, an entity whose record names its zone is made in or moved to
-    // that zone's partition, and dropped when the zone is not resident here;
+    // that zone's partition, and deferred while the zone is not resident here;
     // null leaves every entity where it was made.
     RuntimeWorld* Zones = nullptr;
 };
@@ -522,9 +522,10 @@ struct SnapshotApplyResult
     std::uint32_t ComponentsRemoved = 0;
     // Entities moved to the zone the authority holds them in.
     std::uint32_t ZoneMoves = 0;
-    // Entities dropped, or not made, because the zone the authority holds them
-    // in is not resident here.
-    std::uint32_t ZoneDropped = 0;
+    // Entities not made, or not moved, because the zone the authority holds
+    // them in is not resident here yet; the snapshot is incomplete, so the
+    // authority describes them again once it is.
+    std::uint32_t ZoneDeferred = 0;
     // Whether this snapshot should drive a reconcile of the predicted pawn.
     // True for every snapshot a predicting client applies, not only ones that
     // carried the pawn's own state: the shadow holds the authority's last word
@@ -544,7 +545,7 @@ struct SnapshotApplyResult
     // client would never get another chance to recognise its own copy.
     [[nodiscard]] bool Complete() const
     {
-        return Ok() && AuthoredDeferred == 0 && PrefabsDeferred == 0;
+        return Ok() && AuthoredDeferred == 0 && PrefabsDeferred == 0 && ZoneDeferred == 0;
     }
 };
 
