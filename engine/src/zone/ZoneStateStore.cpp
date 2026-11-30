@@ -549,6 +549,17 @@ std::vector<SensorSeed> ZoneStateStore::OccupiedOf(ZoneStateScope scope) const
     return pairs;
 }
 
+bool ZoneStateStore::IsZoneAuthored(PersistentEntityId id) const
+{
+    for (auto& [key, record] : Zones_)
+    {
+        Parse(record);
+        if (record.Authored.contains(id.Value) || record.Moved.contains(id.Value) || record.Destroyed.contains(id.Value))
+            return true;
+    }
+    return false;
+}
+
 std::vector<PersistentEntityId> ZoneStateStore::AbsentAuthored(ZoneStateScope scope,
                                                                std::span<const PersistentEntityId> live) const
 {

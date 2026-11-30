@@ -316,9 +316,10 @@ ZoneAccountIds AccountIdsOf(World& world, ZoneStateScope scope, StoragePartition
     std::vector<PersistentEntityId> live;
     for (const EntityId entity : IdentifiedEntitiesIn(world, partition))
         live.push_back(world.TryGet<PersistentIdComponent>(entity)->Id);
-    // Anything authored that the scope did not author was carried in, whether or not a move recorded it.
+    // Level content the scope did not author was carried in, whether or not a move recorded it. A prefab's
+    // own ids are not level content: a client builds the prefab itself.
     for (const PersistentEntityId id : live)
-        if (IsAuthoredPersistentEntityId(id) && !store->IsAuthoredBy(scope, id))
+        if (IsAuthoredPersistentEntityId(id) && !store->IsAuthoredBy(scope, id) && store->IsZoneAuthored(id))
             ids.Moved.push_back(id);
     std::ranges::sort(ids.Moved, {}, &PersistentEntityId::Value);
     if (scope.IsValid())

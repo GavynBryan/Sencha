@@ -143,6 +143,9 @@ public:
     [[nodiscard]] std::optional<MovedMemberState> MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const;
     // While the zone is resident.
     [[nodiscard]] bool IsAuthoredBy(ZoneStateScope scope, PersistentEntityId id) const;
+    // Whether a zone of any level authored `id`, as against a prefab's own ids: resident and authoring it,
+    // pointing at its holder, or recording it destroyed.
+    [[nodiscard]] bool IsZoneAuthored(PersistentEntityId id) const;
 
     // The zone's sensors and what was inside each at a capture; each pair is forgotten with its sensor.
     void RecordOccupied(ZoneStateScope scope, std::vector<SensorSeed> pairs);
