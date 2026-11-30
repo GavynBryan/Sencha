@@ -60,8 +60,8 @@ namespace
         const LinkedBakeDomain& domain = *crossing.Domain;
         const float remaining = params.MaxRayDistance - crossing.Distance;
         BakeBvhHit hit;
-        const bool struck = domain.Occluders.FirstHit(crossing.Origin, crossing.Direction,
-                                                      remaining, hit);
+        const bool struck = FirstHitBeyondAperture(domain.Occluders, crossing.Origin,
+                                                   crossing.Direction, remaining, hit);
         const float travelled = struck ? static_cast<float>(hit.T) : remaining;
         if (RayMeetsFurtherAperture(*domain.Halo, crossing.Origin, crossing.Direction, travelled))
         {
@@ -91,8 +91,8 @@ namespace
                     FindLinkedRayCrossing(linked, position, direction, params.MaxRayDistance))
             {
                 ++counters.ProbeRaysReaching;
-                // Geometry at the same distance as the aperture wins.
-                if (!struck || crossing->Distance < hit.T)
+                // Geometry covering the aperture wins.
+                if (!struck || hit.T > crossing->Distance + ApertureTolerance::Cover)
                 {
                     ++counters.ProbeRaysCrossing;
                     return ContinuedRayRadiance(*crossing, params, counters);

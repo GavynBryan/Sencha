@@ -70,8 +70,6 @@ struct LinkedBakeDomain
     std::vector<BakeDirectLight> CarriedBounceLights;
 };
 
-// In the halos' order, which decides aperture ties: callers pass them sorted
-// by link id.
 [[nodiscard]] std::vector<LinkedBakeDomain> BuildLinkedBakeDomains(
     std::span<const LinkedBakeHalo* const> halos);
 
@@ -103,7 +101,8 @@ enum class LinkedLightSet : std::uint8_t
 
 // Both segments of a transmitted path are clear: receiver to the destination
 // crossing in the destination's occluders, and the source crossing to the
-// light in the source domain's.
+// light in the source domain's. Geometry within ApertureTolerance::Cover of
+// either crossing blocks.
 [[nodiscard]] bool TransmittedPathVisible(const BakeBvh& destinationOccluders,
                                           const Vec3d& receiver,
                                           const Vec3d& destinationCrossing,
@@ -124,7 +123,7 @@ enum class LinkedLightSet : std::uint8_t
 
 // A ray's passage through the nearest destination aperture it meets from the
 // front within `maxDistance`, strictly inside the rectangle, carried into the
-// source domain. The lower link id wins a tie.
+// source domain. The lower link id, then direction bit, wins a tie.
 struct LinkedRayCrossing
 {
     const LinkedBakeDomain* Domain = nullptr;
@@ -138,6 +137,15 @@ struct LinkedRayCrossing
     const Vec3d& origin,
     const Vec3d& direction,
     float maxDistance);
+
+// The nearest source-domain hit along a unit direction from a point on the
+// source aperture, with T measured from that point. Geometry within
+// ApertureTolerance::Cover behind the plane counts, at T zero.
+[[nodiscard]] bool FirstHitBeyondAperture(const BakeBvh& sourceOccluders,
+                                          const Vec3d& point,
+                                          const Vec3d& direction,
+                                          float maxDistance,
+                                          BakeBvhHit& hit);
 
 // Whether a ray continued into a source domain meets one of its further
 // apertures from the front within `distance`.

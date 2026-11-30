@@ -59,6 +59,13 @@ namespace
         return carried;
     }
 
+    bool TakesTie(const LinkedBakeHalo& candidate, const LinkedBakeHalo& held)
+    {
+        if (candidate.Link.Value != held.Link.Value)
+            return candidate.Link.Value < held.Link.Value;
+        return candidate.Direction < held.Direction;
+    }
+
     std::optional<ApertureCrossing> EnterFromFront(const ApertureFrame& aperture, const Vec3d& from, const Vec3d& to)
     {
         std::optional<ApertureCrossing> crossing =
@@ -163,6 +170,19 @@ std::vector<LinkedBakeDomain> BuildLinkedBakeDomains(std::span<const LinkedBakeH
     return domains;
 }
 
+bool FirstHitBeyondAperture(const BakeBvh& sourceOccluders,
+                            const Vec3d& point,
+                            const Vec3d& direction,
+                            float maxDistance,
+                            BakeBvhHit& hit)
+{
+    const Vec3d origin = point - direction * ApertureTolerance::Cover;
+    if (!sourceOccluders.FirstHit(origin, direction, maxDistance + ApertureTolerance::Cover, hit))
+        return false;
+    hit.T = std::max(0.0, hit.T - ApertureTolerance::Cover);
+    return true;
+}
+
 bool TransmittedPathVisible(const BakeBvh& destinationOccluders,
                             const Vec3d& receiver,
                             const Vec3d& destinationCrossing,
@@ -170,8 +190,20 @@ bool TransmittedPathVisible(const BakeBvh& destinationOccluders,
                             const Vec3d& sourceCrossing,
                             const Vec3d& light)
 {
-    return !destinationOccluders.SegmentOccluded(receiver, destinationCrossing)
-        && !sourceOccluders.SegmentOccluded(sourceCrossing, light);
+    // As BakeBvh::SegmentOccluded, the light itself is no blocker.
+    constexpr float kLightEndFraction = 1.0f - 1.0e-4f;
+    BakeBvhHit hit;
+    const Vec3d toCrossing = destinationCrossing - receiver;
+    const float crossingDistance = toCrossing.Magnitude();
+    if (crossingDistance > 0.0f
+        && destinationOccluders.FirstHit(receiver, toCrossing / crossingDistance,
+                                         crossingDistance + ApertureTolerance::Cover, hit))
+        return false;
+    const Vec3d toLight = light - sourceCrossing;
+    const float lightDistance = toLight.Magnitude();
+    return lightDistance <= 0.0f
+        || !FirstHitBeyondAperture(sourceOccluders, sourceCrossing, toLight / lightDistance,
+                                   lightDistance * kLightEndFraction, hit);
 }
 
 Vec3d EvaluateTransmittedRadiance(const Vec3d& worldPosition,
@@ -228,7 +260,8 @@ std::optional<LinkedRayCrossing> FindLinkedRayCrossing(std::span<const LinkedBak
         if (!crossing)
             continue;
         const float distance = crossing->Fraction * maxDistance;
-        if (nearest && distance >= nearest->Distance)
+        if (nearest && (distance > nearest->Distance
+                        || (distance == nearest->Distance && !TakesTie(*domain.Halo, *nearest->Domain->Halo))))
             continue;
         nearest = LinkedRayCrossing{ .Domain = &domain, .Distance = distance };
         nearestPoint = crossing->Point;
