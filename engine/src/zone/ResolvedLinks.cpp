@@ -182,6 +182,14 @@ const WaitingLinkEnd* ResolvedLinks::FindWaiting(LinkId id) const
     return found != Waiting_.end() && found->Id == id ? &*found : nullptr;
 }
 
+const ApertureFrame* ResolvedLinks::FrameOf(LinkId id, DockSide side) const
+{
+    if (const ResolvedLink* link = Find(id))
+        return side == DockSide::A ? &link->FrameA : &link->FrameB;
+    const WaitingLinkEnd* waiting = FindWaiting(id);
+    return waiting != nullptr && waiting->Side == side ? &waiting->Frame : nullptr;
+}
+
 const ResolvedLink* ResolvedLinks::Find(LinkId id) const
 {
     const auto found = std::lower_bound(Active_.begin(), Active_.end(), id,

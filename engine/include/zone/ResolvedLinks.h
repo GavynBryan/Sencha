@@ -130,6 +130,8 @@ public:
     [[nodiscard]] const ResolvedLinksStats& Stats() const { return Stats_; }
     [[nodiscard]] const ResolvedLink* Find(LinkId id) const;
     [[nodiscard]] const WaitingLinkEnd* FindWaiting(LinkId id) const;
+    // The frame of one end of a link that is active, or waiting with that end resident.
+    [[nodiscard]] const ApertureFrame* FrameOf(LinkId id, DockSide side) const;
 
     // Rebuilds only when a link, an aperture, an aperture's transform, a
     // resolved entity's life or a named zone's residency may have changed.
