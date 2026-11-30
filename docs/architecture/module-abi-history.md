@@ -2002,3 +2002,23 @@ aperture frame's unit-scale check is `IsRigidMapping`, `ApertureTolerance`'s
 `BToA` with `InverseRigidMapping`. Save and scene formats are unchanged:
 `RelocationSerial` is neither saved nor authored, and the history is
 runtime-only.
+
+## v98
+
+Character traversal through world links (97 is claimed by a sibling particle
+branch). `LinkCrossing` (`movement/components/LinkCrossing.h`) joins
+`MovementComponents` last and `CharacterMovement`'s `DerivedComponents`; it is
+neither saved nor replicated, so the replication table hash does not move.
+`movement/LinkTraversal.h` (`AdvanceLinkCrossing`, `StepCrossingPhase`, the
+`LinkCrossings` resource), `movement/LinkCrossedEvent.h` and
+`app/LinkTraversalSystem.h` are new. `DockSide` moves from
+`WorldPartitionManifest.h` to `WorldPartitionIds.h`. `ResolvedLink` gains each
+side's partition and participation, and `ResolvedLinks` the waiting ends of
+links awaiting one zone (`Waiting`, `FindWaiting`, `FrameOf`). `ApertureTolerance`
+gains `CapsuleFit`, `ExitSeparation`, `ClearHysteresis` and `RecessMargin`, and
+the kernel `CapsuleOverlapsApertureRectangle`. `CharacterMoverPool::Step` takes
+an optional `CharacterSweep` out, the pool records Drive's sweeps on request,
+and `PlaceCharacterCentre` is new. `WorldPartitionRuntime` gains
+`RelocateFocus(FocusSourceId, ZoneId, Vec3d)` and `LeaseState`; `ZonePin` gains
+a `Reason` and `ZoneDemandReason` gains `ParticipationLease`. Save and scene
+formats are unchanged.
