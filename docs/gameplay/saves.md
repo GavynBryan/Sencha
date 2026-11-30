@@ -593,6 +593,10 @@ read) and its record (`record`, written as a `whole` member's is, without its
   it. Members are made with the zone's gained members and get their parents by
   id before its held records are made, so an authored container that moved
   gets back what it holds, with the same ids.
+- **Replication.** `NetReplicated` is a saved component: code marks an entity
+  replicated at run time and nothing it is made again from says so, so its
+  record (or its patch, at home) does. A remade member goes on replicating.
+  An older build refuses a record naming it.
 - **Without level state.** The pointer holds for the session and is not saved,
   so a restore makes the entity at home as authored.
 - **In a session.** A client keeps no record. Each zone's grant tells it which

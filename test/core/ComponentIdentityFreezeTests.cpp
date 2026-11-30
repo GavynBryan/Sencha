@@ -151,6 +151,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "Nav Agent Request",   0x6F37578BCE0A31B6ull, MakeFourCC('N','A','G','R'), 0xBE257C2468E6865Aull },
     { "Nav Link",            0xCCCBA53DADE6C9F3ull, MakeFourCC('N','L','N','K'), 0xD0462B30022F2BE2ull },
     { "Nav Link State",      0xC634FEDD79698D79ull, MakeFourCC('N','L','S','T'), 0xF4222739CE2AEA8Eull },
+    { "NetReplicated",       0x3DB3201913065DD8ull, MakeFourCC('N','R','E','P'), 0xAC62BBF638D0B923ull },
     { "PointLight",          0x6A79ACB9CBC5CDDBull, MakeFourCC('P','L','G','T'), 0x133C5B9C945CFC5Aull },
     { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x354907348BB3323Bull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x92A3AB095926FFB1ull },

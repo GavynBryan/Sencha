@@ -622,6 +622,32 @@ TEST_F(ZoneClientSyncTest, AZoneIsGrantedOnlyOnceTheAuthorityHoldsIt)
     EXPECT_EQ(Client.Replication.LocalZones().StateOf(kGate), NetZoneScopeState::Acked);
 }
 
+// What replicated an entity is part of its record, so a remade one goes on replicating.
+TEST_F(ZoneClientSyncTest, AMovedCrateRemadeWhenItsZoneReloadsGoesOnReplicatingItsChanges)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    PushCrateIntoTheHall();
+    Settle(4);
+    Offer({ kRoom });
+    Settle();
+    ASSERT_FALSE(Client.Runtime.IsZoneResident(kHall));
+    Authority.Detach(kHall);
+    Authority.Import(kHall);
+    const EntityId crate = Authority.Resolve(kCrate);
+    ASSERT_TRUE(Authority.In(crate, kHall)) << "the hall did not make the crate it holds";
+    Offer({ kRoom, kHall });
+    Settle();
+    ASSERT_EQ(Client.Live(kCrate), 1u);
+
+    Authority.Entities().TryGet<LocalTransform>(crate)->Value = At(Vec3d{ 12.0, 0.0, 3.0 });
+    Settle(4);
+    const EntityId copy = Client.Resolve(kCrate);
+    ASSERT_TRUE(copy.IsValid());
+    EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(copy)->Value.Position.X, 12.0f, 1e-3f)
+        << "the remade crate's move never reached the client";
+}
+
 // A hunter arriving from a zone the authority does not hold is made on the authority as its zone's import
 // would make it (docs/zone/hunting.md), and reaches the client as any moved entity does.
 TEST_F(ZoneClientSyncTest, AHunterArrivingThroughAnUnloadedZoneIsSeenArrivingByTheClient)
@@ -651,5 +677,10 @@ TEST_F(ZoneClientSyncTest, AHunterArrivingThroughAnUnloadedZoneIsSeenArrivingByT
     EXPECT_EQ(Client.Live(kBarrel), 1u) << "the client did not see the hunter arrive";
     EXPECT_TRUE(Client.In(Client.Resolve(kBarrel), kHall));
     EXPECT_EQ(AuthoredDeferred, 0u);
+
+    Authority.Entities().TryGet<LocalTransform>(Authority.Resolve(kBarrel))->Value = At(Vec3d{ 11.0, 0.0, 2.0 });
+    Settle(4);
+    EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(Client.Resolve(kBarrel))->Value.Position.X, 11.0f, 1e-3f)
+        << "the hunter's move after it arrived never reached the client";
     EXPECT_TRUE(Authority.Log.Lines.empty());
 }

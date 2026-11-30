@@ -28,9 +28,14 @@
 // transform, and almost none of it is worth a byte per tick.
 //
 // The authority reads this. On a client it means nothing, because a client
-// sends no state.
+// sends no state. Saved, since code marks an entity at run time and nothing an
+// entity is made again from says so (docs/zone/membership.md, "Saves").
 //-----------------------------------------------------------------------------
-struct SENCHA_COMPONENT("sencha.net_replicated") NetReplicated
+struct SENCHA_COMPONENT("sencha.net_replicated")
+       SENCHA_SCHEMA("NetReplicated")
+       SENCHA_SCENE_CHUNK("NREP")
+       SENCHA_SAVED
+NetReplicated
 {
 };
 

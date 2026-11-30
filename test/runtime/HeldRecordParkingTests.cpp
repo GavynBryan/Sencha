@@ -643,7 +643,8 @@ TEST(HeldRecordParkingReplication, AClientThatHeldAChestsEntriesSeesThemGoAndRet
     (void)peer.Zones().Acknowledge(kCellar);
 
     const auto share = [&] {
-        authority.Entities().AddComponent<NetReplicated>(authority.Resolve(kChest));
+        if (!authority.Entities().HasComponent<NetReplicated>(authority.Resolve(kChest)))
+            authority.Entities().AddComponent<NetReplicated>(authority.Resolve(kChest));
         authority.Entities().AddComponent<NetOwner>(authority.Resolve(kChest), NetOwner{ .Peer = 1 });
     };
     authority.Import();
@@ -657,6 +658,8 @@ TEST(HeldRecordParkingReplication, AClientThatHeldAChestsEntriesSeesThemGoAndRet
     EXPECT_EQ(clientRecords(), 0u) << "the entries went with their zone";
 
     authority.Import();
+    EXPECT_TRUE(authority.Entities().HasComponent<NetReplicated>(authority.Resolve(kChest)))
+        << "the chest's zone kept that it was replicated";
     share();
     replicate();
     EXPECT_EQ(clientRecords(), 5u) << "and came back with it";

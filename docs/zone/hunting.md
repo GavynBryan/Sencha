@@ -90,6 +90,7 @@ its speed and its target focus source. For each hunt:
 A hunter made in a resident zone is an ordinary moved member of it: its next
 capture writes it, it crosses docks by the membership step, and a client is
 told of it by the zone's account (`docs/zone/membership.md`, "Client sync").
+Its record keeps `NetReplicated`, so one that replicated goes on replicating.
 
 ## Saves
 
@@ -108,6 +109,3 @@ older build carries it unread.
   character falls onto it.
 - Links have no positions, so a hunt, like navigation, goes through docks
   only.
-- A component no serializer writes is not in a record, so it is not on a
-  hunter made from one: `NetReplicated` is the one that matters
-  (`docs/deferred.md`, "Components a zone record leaves out").

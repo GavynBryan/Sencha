@@ -2577,19 +2577,3 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** stalker content that carries an item or has attached parts.
   Then the hop moves the holder zone's `held` records awaiting the hunter, and
   each child's `moved` member, with the hunter's record.
-
-## Components a zone record leaves out
-
-- **What:** a `moved` or `whole` member's record holds what its serializers
-  write, so a component with none, `NetReplicated` above all, is not on an
-  entity made from it: a moved member its holder's import makes, or a hunter
-  arriving in a loaded zone. A client still gets it through the zone's
-  account, but its later changes are not replicated.
-- **Where:** `WriteEntityRecord` as `Moved` and `RecordGained` call it
-  (`engine/src/zone/ZoneStateMemory.cpp`); `NetReplicated`
-  (`net/NetReplicationComponents.h`).
-- **Consumer:** none yet: no shipped content marks a level entity replicated.
-- **Trigger:** a networked game whose stalkers or moved props must replicate.
-  Then `NetReplicated` gets a saved form, or the record keeps the tags a game
-  adds at run time; either changes what a record holds, so it is a format
-  decision.

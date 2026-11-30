@@ -2448,4 +2448,6 @@ layer as `FirstDockToward` (`zone/DockRoute.h`), and `FocusSourceId` to
 `SourceFollowing` and `FocusSubjects`, which `LoadedLevel` answers from
 `FocusSourceFollowing` and the new `FocusFollowedEntities`
 (`app/SessionParticipantProjection.h`). The save container stays format 2:
-the list is additive.
+the list is additive. `NetReplicated` gains a saved form (`NetReplicated`,
+chunk `NREP`), so an entity made again from a zone record replicates as it did;
+a record or patch may now name it.
