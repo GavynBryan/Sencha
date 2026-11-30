@@ -4,6 +4,7 @@
 #include <movement/FreeLocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
+#include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/RootMotionSource.h>
 #include <movement/MotionComposition.h>
@@ -38,9 +39,10 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
         && movement->Mode == modes->FreeMode();
 }
 
-// The first six are advanced by the step below: locomotion integrates
+// The first seven are advanced by the step below: locomotion integrates
 // velocity, the sweep writes the pose and what the character came to rest
-// against, and the jump gate and held motion carry their own state between ticks.
+// against, the jump gate, held motion and a link crossing carry their own state
+// between ticks.
 //
 // The last two are read rather than advanced, and still resumed: the step
 // derives everything above from them, and neither is a function of its own
@@ -48,7 +50,7 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
 // tuning is re-resolved from the profile every tick, so a restored copy is
 // corrected by the next live tick rather than left behind by the replayed ones.
 using CharacterTickResumedComponents = ComponentSet<
-    KinematicState, SupportState, LocalTransform, JumpState, MotionBursts, TetherSession,
+    KinematicState, SupportState, LocalTransform, JumpState, MotionBursts, TetherSession, LinkCrossing,
     CharacterMovement, ResolvedMovementTuning>;
 
 bool CharacterTickResumes(ComponentTypeId type)
@@ -58,12 +60,13 @@ bool CharacterTickResumes(ComponentTypeId type)
 
 namespace
 {
-    // One complete step -- locomotion, jump, root motion, composition, sweep -- of
-    // `dt` actor seconds. `carry` scales what the ground carries the character by,
-    // so a dilated character on a platform rides it at the platform's speed.
+    // One complete step -- locomotion, jump, root motion, composition, sweep, link
+    // crossing -- of `dt` actor seconds, covering `span` of the tick. `carry` scales
+    // what the ground carries the character by, so a dilated character on a
+    // platform rides it at the platform's speed.
     void StepOnce(World& world, CharacterMoverPool* movers, EntityId entity, const MovementIntent& intent,
                   const RootMotionSample* rootMotion, float dt, float carry, Vec3d gravity, Vec3d upAxis,
-                  const CharacterTickContributions* contributions)
+                  const CharacterTickContributions* contributions, SweepSpan span)
     {
         KinematicState* motion = world.TryGet<KinematicState>(entity);
         SupportState* support = world.TryGet<SupportState>(entity);
@@ -103,23 +106,28 @@ namespace
         if (MotionRequest* stored = world.TryGet<MotionRequest>(entity))
             *stored = motionRequest;
 
+        CharacterSweep swept;
         if (movers != nullptr)
         {
-            (void)movers->Step(world, entity, motionRequest, dt, gravity);
+            if (movers->Step(world, entity, motionRequest, dt, gravity, &swept))
+                AdvanceLinkCrossing(world, movers, entity, swept.From, swept.To, span);
             return;
         }
 
         // No physics: integrate the request the way a sweep against nothing would,
         // so a headless configuration still advances rather than standing still.
         motion->Velocity = motionRequest.Velocity;
-        if (LocalTransform* pose = world.TryGet<LocalTransform>(entity))
-        {
-            pose->Value.Position = pose->Value.Position + motionRequest.Velocity * dt;
-            if (motionRequest.TurnRadians != 0.0f)
-                pose->Value.Rotation = (Quat<float>::FromAxisAngle(motionRequest.UpAxis, motionRequest.TurnRadians)
-                                        * pose->Value.Rotation)
-                                           .Normalized();
-        }
+        LocalTransform* pose = world.TryGet<LocalTransform>(entity);
+        if (pose == nullptr)
+            return;
+        swept.From = pose->Value.Position;
+        pose->Value.Position = pose->Value.Position + motionRequest.Velocity * dt;
+        if (motionRequest.TurnRadians != 0.0f)
+            pose->Value.Rotation = (Quat<float>::FromAxisAngle(motionRequest.UpAxis, motionRequest.TurnRadians)
+                                    * pose->Value.Rotation)
+                                       .Normalized();
+        swept.To = pose->Value.Position;
+        AdvanceLinkCrossing(world, nullptr, entity, swept.From, swept.To, span);
     }
 }
 
@@ -147,7 +155,8 @@ void StepScaledCharacterTick(World& world,
     rootMotion.TurnRadians /= static_cast<float>(substeps);
     for (int i = 0; i < substeps; ++i)
         StepOnce(world, movers, entity, intent, carried ? &rootMotion : nullptr, step, carry, gravity, upAxis,
-                 i == 0 ? contributions : nullptr);
+                 i == 0 ? contributions : nullptr,
+                 SweepSpan{ .Begin = static_cast<float>(i) / substeps, .End = static_cast<float>(i + 1) / substeps });
 }
 
 void StepCharacterTick(World& world,

@@ -11,6 +11,7 @@
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/MotionChannels.h>
 #include <movement/components/HeldMotion.h>
+#include <movement/components/LinkCrossing.h>
 #include <movement/components/MovementTuning.h>
 #include <time/ActorTime.h>
 #include <world/transform/TransformHistory.h>
@@ -113,7 +114,8 @@ struct ComponentTraits<CharacterMovement>
         ActorTime,
         MotionBursts,
         TetherSession,
-        LocomotionModeLease>;
+        LocomotionModeLease,
+        LinkCrossing>;
 };
 
 #if !defined(SENCHA_CODEGEN)

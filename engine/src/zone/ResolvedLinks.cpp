@@ -175,6 +175,13 @@ const char* LinkFaultName(LinkFault fault)
     return "unknown";
 }
 
+const WaitingLinkEnd* ResolvedLinks::FindWaiting(LinkId id) const
+{
+    const auto found = std::lower_bound(Waiting_.begin(), Waiting_.end(), id,
+                                        [](const WaitingLinkEnd& end, LinkId key) { return end.Id.Value < key.Value; });
+    return found != Waiting_.end() && found->Id == id ? &*found : nullptr;
+}
+
 const ResolvedLink* ResolvedLinks::Find(LinkId id) const
 {
     const auto found = std::lower_bound(Active_.begin(), Active_.end(), id,
@@ -200,6 +207,7 @@ void ResolvedLinks::Update(RuntimeWorld& runtime)
         Stats_.Rebuilds = 1;
         ++Stats_.TotalRebuilds;
     }
+    RefreshParticipation(runtime);
     Cache_->LastFrame = world.CurrentFrame();
     Cache_->Updated = true;
 }
@@ -244,6 +252,21 @@ bool ResolvedLinks::NeedsRebuild(const RuntimeWorld& runtime)
     return false;
 }
 
+void ResolvedLinks::RefreshParticipation(const RuntimeWorld& runtime)
+{
+    const auto participation = [&runtime](ZoneId zone) {
+        const RuntimeZoneRecord* record = runtime.FindZone(zone);
+        return record != nullptr ? record->Participation : ZoneParticipation{};
+    };
+    for (ResolvedLink& link : Active_)
+    {
+        link.ParticipationA = participation(link.ZoneA);
+        link.ParticipationB = participation(link.ZoneB);
+    }
+    for (WaitingLinkEnd& end : Waiting_)
+        end.Participation = participation(end.Zone);
+}
+
 void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
 {
     Cache& cache = *Cache_;
@@ -271,6 +294,7 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
     States_.clear();
     cache.Tracks.clear();
     Active_.clear();
+    Waiting_.clear();
     States_.reserve(authored.size());
     cache.Tracks.reserve(authored.size());
 
@@ -309,9 +333,15 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
             else if (a.Outcome == SideOutcome::Awaiting && b.Outcome == SideOutcome::Awaiting)
                 state.Resolution = LinkResolution::AwaitingBoth;
             else if (a.Outcome == SideOutcome::Awaiting)
+            {
                 state.Resolution = LinkResolution::AwaitingA;
+                Waiting_.push_back({ .Id = link.Id, .Side = DockSide::B, .Zone = value.ZoneB, .Frame = b.Frame });
+            }
             else if (b.Outcome == SideOutcome::Awaiting)
+            {
                 state.Resolution = LinkResolution::AwaitingB;
+                Waiting_.push_back({ .Id = link.Id, .Side = DockSide::A, .Zone = value.ZoneA, .Frame = a.Frame });
+            }
             else if (!ApertureExtentsMatch(a.Frame.HalfExtents, b.Frame.HalfExtents))
                 fail(LinkFault::ExtentsDiffer);
             else if (movedA || movedB)
@@ -332,6 +362,8 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
                 resolved.BToA = InverseRigidMapping(resolved.AToB);
                 resolved.Directions = value.Directions;
                 resolved.Upright = IsUprightMapping(resolved.AToB);
+                resolved.PartitionA = runtime.FindZone(value.ZoneA)->Partition;
+                resolved.PartitionB = runtime.FindZone(value.ZoneB)->Partition;
             }
         }
         States_.push_back(state);

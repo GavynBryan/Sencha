@@ -235,6 +235,26 @@ void WorldPartitionRuntime::RelocateFocus(FocusSourceId source, Vec3d position)
     held.Grace = {};
 }
 
+bool WorldPartitionRuntime::RelocateFocus(FocusSourceId source, ZoneId zone, Vec3d position)
+{
+    if (!HasManifest_ || FindHeader(zone) == nullptr)
+        return false;
+    const auto held = std::find_if(Sources_.begin(), Sources_.end(),
+                                   [&](const FocusSource& candidate) { return candidate.Id == source; });
+    if (held == Sources_.end())
+        return false;
+    held->Focus = zone;
+    held->Position = position;
+    held->SweepPosition = position;
+    held->HasPosition = true;
+    held->HasPendingPosition = false;
+    held->SuppressedDock = {};
+    held->LastTraversal = {};
+    held->Entering = {};
+    held->Grace = {};
+    return true;
+}
+
 void WorldPartitionRuntime::SetFocus(FocusSourceId source, ZoneId zone)
 {
     assert(HasManifest_ && FindHeader(zone) != nullptr && "SetFocus: unknown zone");
@@ -332,6 +352,7 @@ ParticipationLeaseId WorldPartitionRuntime::AcquireParticipationLease(
 
     ParticipationLeaseSlot& slot = LeaseSlots_[index];
     slot.Alive = true;
+    slot.Honoured = false;
     slot.Zone = zone;
     slot.Minimum = minimum;
     ++ActiveLeaseCount_;
@@ -353,6 +374,16 @@ bool WorldPartitionRuntime::ReleaseParticipationLease(ParticipationLeaseId lease
     FreeLeaseSlots_.push_back(lease.Index);
     --ActiveLeaseCount_;
     return true;
+}
+
+ParticipationLeaseState WorldPartitionRuntime::LeaseState(ParticipationLeaseId lease) const
+{
+    if (!IsParticipationLeaseValid(lease))
+        return ParticipationLeaseState::Invalid;
+    const ParticipationLeaseSlot& slot = LeaseSlots_[lease.Index];
+    if (IsZoneLoadSuppressed(slot.Zone))
+        return ParticipationLeaseState::LoadFailed;
+    return slot.Honoured ? ParticipationLeaseState::Honoured : ParticipationLeaseState::Waiting;
 }
 
 bool WorldPartitionRuntime::IsParticipationLeaseValid(ParticipationLeaseId lease) const
@@ -513,7 +544,8 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         effectivePins.reserve(Pins_.size() + ActiveLeaseCount_);
         for (const ParticipationLeaseSlot& lease : LeaseSlots_)
             if (lease.Alive)
-                effectivePins.push_back(ZonePin{ lease.Zone, lease.Minimum });
+                effectivePins.push_back(
+                    ZonePin{ lease.Zone, lease.Minimum, ZoneDemandReason::ParticipationLease });
 
         // The base config, not one source's resolved one. Per-graph overrides
         // are resolved per source inside the policy, and a graph's cap bounding
@@ -754,4 +786,16 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
     std::sort(Records_.begin(), Records_.end(),
               [](const ZoneDemandRecord& a, const ZoneDemandRecord& b)
               { return a.Zone.Value < b.Zone.Value; });
+
+    for (ParticipationLeaseSlot& lease : LeaseSlots_)
+    {
+        if (!lease.Alive)
+            continue;
+        const RuntimeZoneRecord* resident = world.FindZone(lease.Zone);
+        lease.Honoured = resident != nullptr && resident->State == RuntimeZoneLoadState::Resident
+            && (!lease.Minimum.Visible || resident->Participation.Visible)
+            && (!lease.Minimum.Physics || resident->Participation.Physics)
+            && (!lease.Minimum.Logic || resident->Participation.Logic)
+            && (!lease.Minimum.Audio || resident->Participation.Audio);
+    }
 }

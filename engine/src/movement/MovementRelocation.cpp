@@ -49,6 +49,8 @@ namespace
 
     void ForgetSupport(SupportState& support, const RelocationFrame&) { support = SupportState{}; }
     void ForgetImmersion(Immersion& immersion, const RelocationFrame&) { immersion = Immersion{}; }
+    // A move from elsewhere ends a crossing; link traversal sets its own state after relocating.
+    void EndCrossing(LinkCrossing& crossing, const RelocationFrame&) { crossing = LinkCrossing{}; }
 
     void CarryTetherPoint(TetherSession& tether, const RelocationFrame& frame)
     {
@@ -87,6 +89,7 @@ void RegisterMovementRelocation(World& world)
                                      &RelocateValue<MotionRequest, &TurnMotionRequest>);
     SetRelocationRule<SupportState>(world, RelocationRuleKind::Maps, &RelocateValue<SupportState, &ForgetSupport>);
     SetRelocationRule<Immersion>(world, RelocationRuleKind::Maps, &RelocateValue<Immersion, &ForgetImmersion>);
+    SetRelocationRule<LinkCrossing>(world, RelocationRuleKind::Maps, &RelocateValue<LinkCrossing, &EndCrossing>);
     SetRelocationRule<TetherSession>(world, RelocationRuleKind::Maps,
                                      &RelocateValue<TetherSession, &CarryTetherPoint>);
     SetRelocationRule<ClingSession>(world, RelocationRuleKind::Maps, &CarryOrLeaveCling);

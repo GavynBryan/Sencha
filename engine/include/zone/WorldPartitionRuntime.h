@@ -56,6 +56,18 @@ struct ParticipationLeaseId
     friend bool operator==(ParticipationLeaseId, ParticipationLeaseId) = default;
 };
 
+// What a lease holder can learn about its lease, as of the last Update.
+enum class ParticipationLeaseState : uint8_t
+{
+    // Released, or invalidated by a forced teardown or a manifest load.
+    Invalid,
+    // The zone is not yet resident at the leased participation.
+    Waiting,
+    Honoured,
+    // The zone's load was refused and is withheld from reissue.
+    LoadFailed,
+};
+
 // Metadata and policy layer over RuntimeWorld zone partitions. It owns cooked
 // streaming demand, authored pins, and runtime participation leases; it never
 // owns entity storage or backend state. Single-threaded by contract.
@@ -108,6 +120,10 @@ public:
     // zone exists in the manifest.
     void SetFocus(ZoneId zone) { SetFocus(kPrimaryFocusSource, zone); }
     void SetFocus(FocusSourceId source, ZoneId zone);
+    // A held source carried through a link: the zone comes from the link, never
+    // from the position, which only restarts the dock sweep there. False for a
+    // source that is not held or a zone the manifest lacks.
+    bool RelocateFocus(FocusSourceId source, ZoneId zone, Vec3d position);
 
     // Drops a source and everything it was holding open. What it alone demanded
     // enters linger like anything else that stops being demanded, so a player
@@ -150,6 +166,7 @@ public:
         ZoneParticipation minimum);
     bool ReleaseParticipationLease(ParticipationLeaseId lease);
     [[nodiscard]] bool IsParticipationLeaseValid(ParticipationLeaseId lease) const;
+    [[nodiscard]] ParticipationLeaseState LeaseState(ParticipationLeaseId lease) const;
 
     // Forced teardown overrides leases. The owner initiating that teardown must
     // invalidate the affected zone's tokens before destroying it, so holders can
@@ -219,6 +236,8 @@ private:
     {
         uint32_t Generation = 1;
         bool Alive = false;
+        // Whether the last Update found the zone resident at Minimum.
+        bool Honoured = false;
         ZoneId Zone;
         ZoneParticipation Minimum;
     };

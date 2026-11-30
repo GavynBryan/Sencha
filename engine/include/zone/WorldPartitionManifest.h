@@ -16,12 +16,6 @@
 
 class JsonValue;
 
-enum class DockSide : uint8_t
-{
-    A,
-    B,
-};
-
 struct DockEndpoint
 {
     DockId Id{};

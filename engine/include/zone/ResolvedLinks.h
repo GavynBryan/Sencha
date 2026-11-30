@@ -1,12 +1,14 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <ecs/StoragePartitionId.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneId.h>
+#include <zone/ZoneParticipation.h>
 
 #include <cstdint>
 #include <memory>
@@ -32,6 +34,22 @@ struct ResolvedLink
     Transform3f BToA{};
     std::uint32_t Directions = DockDirectionBoth;
     bool Upright = false;
+    StoragePartitionId PartitionA{};
+    StoragePartitionId PartitionB{};
+    // Each zone's participation as of the last update: the frame's.
+    ZoneParticipation ParticipationA{};
+    ZoneParticipation ParticipationB{};
+};
+
+// The resident, valid end of a link whose other zone is not resident: what a
+// traveller meets there is a door that does not open yet.
+struct WaitingLinkEnd
+{
+    LinkId Id{};
+    DockSide Side = DockSide::A;
+    ZoneId Zone{};
+    ApertureFrame Frame{};
+    ZoneParticipation Participation{};
 };
 
 enum class LinkResolution : std::uint8_t
@@ -104,11 +122,14 @@ public:
     ResolvedLinks& operator=(const ResolvedLinks&) = delete;
 
     [[nodiscard]] std::span<const ResolvedLink> Active() const { return Active_; }
+    // Links awaiting one zone whose other end resolved, in link id order.
+    [[nodiscard]] std::span<const WaitingLinkEnd> Waiting() const { return Waiting_; }
     [[nodiscard]] std::span<const LinkState> States() const { return States_; }
     // What changed state in the last update; each change is listed once.
     [[nodiscard]] std::span<const LinkTransition> Transitions() const { return Transitions_; }
     [[nodiscard]] const ResolvedLinksStats& Stats() const { return Stats_; }
     [[nodiscard]] const ResolvedLink* Find(LinkId id) const;
+    [[nodiscard]] const WaitingLinkEnd* FindWaiting(LinkId id) const;
 
     // Rebuilds only when a link, an aperture, an aperture's transform, a
     // resolved entity's life or a named zone's residency may have changed.
@@ -118,9 +139,11 @@ private:
     struct Cache;
 
     void Rebuild(RuntimeWorld& runtime);
+    void RefreshParticipation(const RuntimeWorld& runtime);
     [[nodiscard]] bool NeedsRebuild(const RuntimeWorld& runtime);
 
     std::vector<ResolvedLink> Active_;
+    std::vector<WaitingLinkEnd> Waiting_;
     std::vector<LinkState> States_;
     std::vector<LinkTransition> Transitions_;
     ResolvedLinksStats Stats_;

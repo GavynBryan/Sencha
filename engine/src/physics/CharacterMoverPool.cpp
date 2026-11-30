@@ -262,7 +262,7 @@ void CharacterMoverPool::Reconcile(
     LastStructuralVersion = world.StructuralVersion(partitions);
 }
 
-void CharacterMoverPool::Sweep(
+CharacterSweep CharacterMoverPool::Sweep(
     CharacterMover& mover,
     const MotionRequest& request,
     float dt,
@@ -278,6 +278,7 @@ void CharacterMoverPool::Sweep(
     move.Gravity = gravity;
     move.DeltaSeconds = dt;
 
+    const Vec3d from = mover.GetPosition();
     const CharacterMoveResult result = mover.Move(move);
 
     // The achieved velocity is what locomotion reads next tick, so a character
@@ -295,6 +296,7 @@ void CharacterMoverPool::Sweep(
     if (request.TurnRadians != 0.0f)
         transform.Value.Rotation =
             (Quat<float>::FromAxisAngle(request.UpAxis, request.TurnRadians) * transform.Value.Rotation).Normalized();
+    return CharacterSweep{ .From = from, .To = result.Position };
 }
 
 void CharacterMoverPool::Drive(
@@ -320,16 +322,21 @@ void CharacterMoverPool::Drive(
 
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
-            Sweep(*state.Slots[links[index].MoverSlot].Mover, requests[index],
-                  dt, gravity, kinematics[index], supports[index],
-                  transforms[index]);
+            CharacterSweep swept = Sweep(*state.Slots[links[index].MoverSlot].Mover, requests[index],
+                                         dt, gravity, kinematics[index], supports[index],
+                                         transforms[index]);
+            if (RecordingSweeps)
+            {
+                swept.Entity = view.Entity(index);
+                Sweeps.push_back(swept);
+            }
         }
     });
 }
 
 bool CharacterMoverPool::Step(World& world, EntityId entity,
                               const MotionRequest& request, float dt,
-                              const Vec3d& gravity)
+                              const Vec3d& gravity, CharacterSweep* swept)
 {
     if (!Ready(world) || !S)
         return false;
@@ -347,7 +354,12 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
     if (kinematics == nullptr || support == nullptr || transform == nullptr)
         return false;
 
-    Sweep(*slot.Mover, request, dt, gravity, *kinematics, *support, *transform);
+    CharacterSweep result = Sweep(*slot.Mover, request, dt, gravity, *kinematics, *support, *transform);
+    if (swept != nullptr)
+    {
+        result.Entity = entity;
+        *swept = result;
+    }
     return true;
 }
 
@@ -433,4 +445,21 @@ bool CharacterMoverPool::SetPosition(World& world, EntityId entity,
     // across the gap it just skipped.
     RequestTransformHistorySnap(world, entity);
     return true;
+}
+
+void PlaceCharacterCentre(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& centre,
+                          CharacterPlacement placement)
+{
+    const bool snapped = placement == CharacterPlacement::Snapped;
+    const bool moved = movers != nullptr
+        && (snapped ? movers->SetPosition(world, entity, centre) : movers->RestorePosition(world, entity, centre));
+    if (!moved)
+    {
+        if (LocalTransform* transform = world.TryGet<LocalTransform>(entity))
+            transform->Value.Position = centre;
+        if (snapped)
+            RequestTransformHistorySnap(world, entity);
+    }
+    if (WorldTransform* transform = world.TryGet<WorldTransform>(entity))
+        transform->Value.Position = centre;
 }
