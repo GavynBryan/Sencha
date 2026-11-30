@@ -24,7 +24,9 @@
 //
 // The other half, which is easy to forget and impossible to notice: withholding
 // alone is not safe. A client that stops receiving an entity does not forget
-// it, so anything leaving a peer's scope has to be destroyed for that peer.
+// it, so an entity that walks into a zone a peer lacks is destroyed for that
+// peer. One whose zone is revoked is forgotten instead: the client holds it in
+// that zone's partition, and unloading the zone takes it.
 //=============================================================================
 
 namespace
@@ -237,9 +239,10 @@ TEST(ReplicationZoneScope, AZoneOutsideScopeControlIsNotGated)
            "for it";
 }
 
-// Withholding alone is not safe. A client that stops receiving an entity keeps
-// whatever it last saw, standing exactly where it was, forever.
-TEST(ReplicationZoneScope, RevokingAZoneDestroysWhatThePeerHeldThere)
+// A revoked zone is the client's to unload, and what replication put in it
+// goes with it; destroying it instead strands a client that keeps the zone,
+// whose authored entities could then never be bound again.
+TEST(ReplicationZoneScope, RevokingAZoneForgetsWhatThePeerHeldThere)
 {
     ScopedPair pair;
     const EntityId inside = pair.Replicated(kNear);
@@ -251,8 +254,10 @@ TEST(ReplicationZoneScope, RevokingAZoneDestroysWhatThePeerHeldThere)
     pair.Revoke(kNear);
     pair.Replicate();
 
-    EXPECT_FALSE(pair.ClientHas(inside))
-        << "the peer was left holding a room it had been told to let go";
+    const NetEntityId id = pair.Identity.TryFind(inside);
+    EXPECT_FALSE(pair.Peer.Knows(id)) << "the authority still counts the peer as holding it";
+    EXPECT_TRUE(pair.Peer.OwedDestroys().empty()) << "the revoke was sent as a destroy";
+    EXPECT_TRUE(pair.ClientHas(inside));
 }
 
 // The same rule reached the other way: the entity moves rather than the scope.
@@ -273,8 +278,8 @@ TEST(ReplicationZoneScope, AnEntityWalkingIntoAClosedRoomIsDestroyedForThePeer)
            "have";
 }
 
-// And back again: a room reopened is seeded from nothing, because the client
-// genuinely has nothing.
+// And back again: a room reopened is seeded again in full, landing on what the
+// client kept, since the authority forgot what it had told it.
 TEST(ReplicationZoneScope, AReopenedRoomIsSeededAgain)
 {
     ScopedPair pair;
@@ -282,20 +287,17 @@ TEST(ReplicationZoneScope, AReopenedRoomIsSeededAgain)
     pair.Grant(kNear);
     pair.Ack(kNear);
     pair.Replicate();
+    const EntityId kept = pair.Mirror(inside);
     pair.Revoke(kNear);
     pair.Replicate();
-    ASSERT_FALSE(pair.ClientHas(inside));
 
     pair.Grant(kNear);
     pair.Ack(kNear);
     pair.Replicate();
 
-    EXPECT_TRUE(pair.ClientHas(inside));
-    const EntityId mirror = pair.Mirror(inside);
-    ASSERT_TRUE(mirror.IsValid());
-    EXPECT_TRUE(pair.Client.HasComponent<LocalTransform>(mirror))
-        << "the entity came back as a delta against state the client had "
-           "already dropped";
+    EXPECT_TRUE(pair.Peer.Knows(pair.Identity.TryFind(inside))) << "the reopened room was never seeded";
+    EXPECT_EQ(pair.Mirror(inside), kept) << "the client was given a second copy of what it kept";
+    EXPECT_TRUE(pair.Client.HasComponent<LocalTransform>(kept));
 }
 
 // Otherwise the room reopening would send a delta against state the client destroyed.
