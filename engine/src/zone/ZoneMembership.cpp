@@ -120,6 +120,7 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
                 .CapsuleHalfHeight = Rows[row].CapsuleHalfHeight,
                 .ResidentPhysicsZones = ResidentPhysics,
                 .RequireResidentDestination = true,
+                .RefuseWrongWay = true,
                 .MaxCrossings = rule == ZoneCrossingRule::Crosses ? kMaxDockCrossingsPerSweep : 1u,
             };
             const DockTraversalResult result = AdvanceZoneTraversal(zone->Id, state, index, position, options);
@@ -140,7 +141,8 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
             }
             if (const ZoneId reached = ZoneReached(zone->Id, result); reached != zone->Id)
                 Transfers.push_back(ZoneTransfer{ entity, reached });
-            if (result.Status == DockTraversalStatus::BlockedDestinationNotReady)
+            if (result.Status == DockTraversalStatus::BlockedDestinationNotReady
+                || result.Status == DockTraversalStatus::BlockedWrongWay)
                 Placements.push_back(Placement{ entity, result.SafeSourcePosition });
             Current.push_back(Entry{ entity, state.From.value_or(position), state.Suppressed });
         }

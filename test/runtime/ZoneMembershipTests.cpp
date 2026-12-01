@@ -206,7 +206,7 @@ TEST_F(ZoneMembership, StandingInsideTheNextZonesBoundsChangesNothingWithoutCros
     EXPECT_TRUE(In(crate, kA)) << "bounds overlap is not membership";
 }
 
-TEST_F(ZoneMembership, AOneWayDockIsCrossedOnlyItsWay)
+TEST_F(ZoneMembership, AOneWayDockIsCrossedOnlyItsWayAndPutsBackWhatComesTheOtherWay)
 {
     WorldPartitionManifest manifest = LineOfThree();
     for (ZoneHeader& zone : manifest.Zones)
@@ -225,6 +225,25 @@ TEST_F(ZoneMembership, AOneWayDockIsCrossedOnlyItsWay)
     MoveTo(crate, Vec3d{ -1, 0, 0 });
     Tick();
     EXPECT_TRUE(In(crate, kB)) << "the dock lets nothing back the other way";
+    EXPECT_GT(XOf(crate), 0.0f) << "a passage the wrong way is put back on its own side, like a closed gate";
+    EXPECT_EQ(Table().LastTick().Placements, 1u);
+}
+
+TEST_F(ZoneMembership, ACharacterThatMayCrossIsPutBackFromTheClosedSideOfAOneWayDock)
+{
+    WorldPartitionManifest manifest = LineOfThree();
+    for (ZoneHeader& zone : manifest.Zones)
+        for (DockEndpoint& dock : zone.Docks)
+            if (dock.Id == kFirstDock)
+                dock.Directions = DockDirectionAToB;
+    UseManifest(manifest);
+
+    const EntityId stalker = Character(kB, Vec3d{ 1, 0, 0 }, true);
+    Tick();
+    MoveTo(stalker, Vec3d{ -0.5f, 0, 0 });
+    Tick();
+    EXPECT_TRUE(In(stalker, kB));
+    EXPECT_GT(XOf(stalker), CharacterController{}.Radius) << "the capsule is wholly back on its own side";
 }
 
 TEST_F(ZoneMembership, AClosedGateDecidesNothingAboutMembership)

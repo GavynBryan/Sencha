@@ -25,6 +25,8 @@ enum class DockTraversalStatus : uint8_t
     None,
     Crossed,
     BlockedDestinationNotReady,
+    // Through a one-way dock against its direction, with RefuseWrongWay.
+    BlockedWrongWay,
 };
 
 // After a crossing, From is the zone last left and To the zone reached. When
@@ -49,6 +51,8 @@ struct DockCrossingOptions
     float CapsuleHalfHeight = 0.0f;
     std::span<const ZoneId> ResidentPhysicsZones{};
     bool RequireResidentDestination = false;
+    // A passage the wrong way through a one-way dock is held back, not ignored.
+    bool RefuseWrongWay = false;
     std::uint32_t MaxCrossings = kMaxDockCrossingsPerSweep;
 };
 
@@ -66,6 +70,7 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
     case DockTraversalStatus::Crossed:
         return result.To;
     case DockTraversalStatus::BlockedDestinationNotReady:
+    case DockTraversalStatus::BlockedWrongWay:
         return result.From;
     }
     return current;

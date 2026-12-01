@@ -36,14 +36,15 @@ struct PlaneCrossing
 };
 
 // The earliest of `docks` the segment passes through; ties go to the lowest id.
+// A one-way dock's closed side counts only when `wrongWay` asks for it.
 PlaneCrossing FirstCrossing(std::span<const DockEndpoint> docks, DockId suppressed,
-                            Vec3d from, Vec3d to)
+                            Vec3d from, Vec3d to, bool wrongWay)
 {
     PlaneCrossing best;
     float bestT = 2.0f;
     for (const DockEndpoint& endpoint : docks)
     {
-        if (!EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions) || endpoint.Id == suppressed)
+        if ((!wrongWay && !EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions)) || endpoint.Id == suppressed)
             continue;
         const float previousSide = ApertureSignedDistance(endpoint.Frame, from);
         const float currentSide = ApertureSignedDistance(endpoint.Frame, to);
@@ -110,7 +111,7 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
     {
         const std::span<const DockEndpoint> docks = index.DocksFrom(zone);
         result.PlaneTests += static_cast<std::uint32_t>(docks.size());
-        const PlaneCrossing crossing = FirstCrossing(docks, state.Suppressed, from, position);
+        const PlaneCrossing crossing = FirstCrossing(docks, state.Suppressed, from, position, options.RefuseWrongWay);
         if (crossing.Endpoint == nullptr)
             break;
         if (result.Crossings >= options.MaxCrossings)
@@ -129,9 +130,11 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
             - endpoint.Frame.Normal * (support + HysteresisDistance);
         result.PlaneNormal = endpoint.Frame.Normal;
 
-        if (!DestinationResident(endpoint.OtherZone, options))
+        const bool wrongWay = !EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions);
+        if (wrongWay || !DestinationResident(endpoint.OtherZone, options))
         {
-            result.Status = DockTraversalStatus::BlockedDestinationNotReady;
+            result.Status = wrongWay ? DockTraversalStatus::BlockedWrongWay
+                                     : DockTraversalStatus::BlockedDestinationNotReady;
             state.From = result.SafeSourcePosition;
             return result;
         }

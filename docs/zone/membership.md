@@ -135,13 +135,22 @@ a navigation agent is routed through docks (`docs/navigation/runtime.md`,
   If it had already crossed an earlier dock that tick, it is transferred to
   the zone it reached. It crosses on the first tick after the destination
   gains Physics. No lease is taken.
+- **Through a one-way dock the wrong way:** `BlockedWrongWay`. Membership is
+  unchanged and the entity is placed at `SafeSourcePosition`, on its side.
 - **More docks than the cap** (`kMaxDockCrossingsPerSweep = 4` per entity per
   tick): the entity stays in the last zone it reached. `CapReached` is
   counted, and one warning is logged at each end of an overload period.
 
 Gates block physically and never change membership: a gate's body holds an
 entity short of the plane, and a body through the plane is in the next zone,
-gate or not. One-way docks apply to entities exactly as to a focus.
+gate or not.
+
+A one-way dock refuses a passage against its direction for every candidate,
+whatever its crossing rule, exactly as a closed passage would: the entity
+stays in its zone and is placed at the crossing's `SafeSourcePosition` on its
+own side (`BlockedWrongWay`; the membership step passes
+`DockCrossingOptions::RefuseWrongWay`). A focus is a streaming question and
+passes the closed side unrefused, so it never sees that status.
 
 ## The kernel
 
