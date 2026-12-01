@@ -35,6 +35,10 @@ private:
     std::vector<Answer> Answers;
 };
 
+// Folds one observation into `memory` as a perception tick would, for what an
+// observer is told rather than senses. Authority only.
+void RememberObservation(const World& world, ObservationMemory& memory, const Observation& observation);
+
 // Folds each tick's PerceptionFrame into every observer's ObservationMemory,
 // with the facing of each subject as it was observed, ages what was not
 // observed, and passes observations between members of an ObservationSharing

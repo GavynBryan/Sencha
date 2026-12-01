@@ -11,9 +11,11 @@ struct SENCHA_COMPONENT("sencha.zone_hunt")
 ZoneHunt
 {
     SENCHA_FIELD("speed")
+    SENCHA_OPTIONAL
     SENCHA_LABEL("Speed")
-    SENCHA_TOOLTIP("Metres a second it covers from dock to dock through zones that are not loaded.")
-    float Speed = 4.0f;
+    SENCHA_TOOLTIP("Metres a second it covers from dock to dock through zones that are not loaded. "
+                   "Zero is its own top speed, as its movement resolves it.")
+    float Speed = 0.0f;
 };
 
 #if !defined(SENCHA_CODEGEN)

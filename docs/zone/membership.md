@@ -98,7 +98,8 @@ outright cross.
 
 `ZoneRules` (`zone/ZoneRules.h`, a World resource) is the one table of answers
 the zone layer asks of the modules that move and sense entities: crossing
-claims, and for hunts the quarry and the landing (`docs/zone/hunting.md`).
+claims, and for hunts the traits, the quarry, the hand-off on arrival and the
+landing (`docs/zone/hunting.md`).
 Each kind is a `ZoneRuleTable` of plain functions. A rule is registered as the
 game's (the default) or the engine's, and a table asks every game rule before
 any engine rule, each owner's in registration order, so a game replaces an

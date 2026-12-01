@@ -616,8 +616,11 @@ A hunter in a zone that is not loaded is such a record, moved from holder to
 holder as it hunts (`docs/zone/hunting.md`). The holder's record also holds a
 `hunting` list: each hunter's id, the dock it is heading for (its id, zero
 before one is chosen), the seconds left to it, its speed, the height of its
-root above its feet and the focus source it hunts, saved for a hunter whose lifetime is `never`. A restore resumes each
-hunt where it was.
+root above its feet, its navigation profile, its quarry's persistent id and
+where its root stood when it started or last went through a dock, saved for a
+hunter whose lifetime is `never`. A hunter made live in a resident zone that
+does not think keeps its entry in that zone's record until it reaches one that
+does. A restore resumes each hunt where it was, after the same quarry.
 
 The container format stays 2: the lists and the member form are additive, and
 an older build carries them unread.

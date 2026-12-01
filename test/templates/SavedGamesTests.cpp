@@ -5116,7 +5116,6 @@ TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrives
                 arrivedInRoomTwo = InZone(engine, world, hunter, kRoomTwo);
                 arrivedX = XOf(world, hunter);
                 arrivedY = world.TryGet<LocalTransform>(hunter)->Value.Position.Y;
-                (void)RequestNavigation(world, hunter, NavDestination::AtEntity(LocalControlSubjectOf(world), true));
                 orderedAt = arrivedAt;
                 stage = 4;
             }
@@ -5140,7 +5139,51 @@ TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrives
     const std::uint64_t expected = TravelTicks(lastSeen, kHuntSpeed, 60.0);
     EXPECT_GE(arrivedAt - leftAt + 2, expected) << "the stalker arrived sooner than its speed allows";
     EXPECT_LE(arrivedAt - leftAt, expected + 6) << "the stalker arrived later than its speed says";
-    EXPECT_TRUE(walkedIn) << "the stalker did not navigate from where it arrived into the player's zone";
+    EXPECT_TRUE(walkedIn) << "the stalker did not navigate by itself from where it arrived into the player's zone";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerHuntingThroughALoadedZoneThatDoesNotThinkGoesOnIntoThePlayersZone)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunts_past_a_still_zone");
+    PersistentEntityId hunterId;
+    bool reachedThePlayersZone = false;
+    std::uint64_t leftAt = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kHuntSpeed);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                leftAt = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                reachedThePlayersZone = InZone(engine, world, Live(world, hunterId), kFarZone);
+                if (reachedThePlayersZone || TickOf(engine) > leftAt + 3000)
+                    stage = 4;
+            }
+        },
+        60.0,
+        [](EngineConfig& config) {
+            StreamBriskly(config);
+            config.Runtime.StreamingNeighborLogicHops = 0;
+        });
+    ASSERT_EQ(stage, 4);
+    EXPECT_TRUE(reachedThePlayersZone) << "the stalker stopped in the loaded zone beside the player, which does not think";
     std::filesystem::remove_all(root);
 }
 

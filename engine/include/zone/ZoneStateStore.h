@@ -158,6 +158,11 @@ public:
     void ForgetHunt(ZoneStateScope holder, PersistentEntityId id);
     // Every hunt of `level`, by holder zone, then id.
     [[nodiscard]] std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> HuntsOf(ZoneStateLevelId level) const;
+    void HuntsOf(ZoneStateLevelId level, std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>>& out) const;
+    // Null for no hunt; valid until the store next changes.
+    [[nodiscard]] const HuntingZoneEntry* HuntOf(ZoneStateScope holder, PersistentEntityId id) const;
+    // The lifetime its hunt was recorded with; Never for no hunt.
+    [[nodiscard]] ZoneStateForgetting HuntForgetting(ZoneStateScope holder, PersistentEntityId id) const;
 
     // While the zone is resident.
     [[nodiscard]] bool IsAuthoredBy(ZoneStateScope scope, PersistentEntityId id) const;

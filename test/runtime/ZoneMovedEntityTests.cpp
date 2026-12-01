@@ -619,11 +619,11 @@ TEST(ZoneMovedWithoutLevelState, AMemberMovedBetweenAbsentZonesPointsFromItsOrig
         << "a save holds the room's pointer though the game keeps no level state";
 }
 
-TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedItsLiftItsProfileAndItsTarget)
+TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedItsLiftItsProfileItsQuarryAndWhereItStands)
 {
     const std::vector<HuntingZoneEntry> hunts{
-        { kCrate, DockId{ 0x101 }, 2.5f, 4.0f, 0.9f, "navigation.profile.large", FocusSourceId{ 1 } },
-        { kLid, DockId{}, 0.0f, 1.0f, 0.0f, "", FocusSourceId{ 3 } } };
+        { kCrate, DockId{ 0x101 }, 2.5f, 4.0f, 0.9f, "navigation.profile.large", kLid, Vec3d{ 1.0f, 2.0f, 3.0f } },
+        { kLid, DockId{}, 0.0f, 1.0f, 0.0f, "", kCrate, Vec3d{ -4.0f, 0.0f, 0.5f } } };
     const std::vector<std::byte> payload = EncodeHuntingList(hunts);
     EXPECT_EQ(DecodeHuntingList(payload), hunts);
     std::vector<std::byte> cut = payload;
@@ -675,8 +675,8 @@ TEST_F(ZoneMovedEntity, AMemberMovedBetweenTwoAbsentZonesIsMadeOnlyByTheZoneItRe
 
 TEST_F(ZoneMovedEntity, ANeverForgottenHuntIsSavedWithItsHolderAndAnAtRestoreOneIsNot)
 {
-    const HuntingZoneEntry kept{ kHallBench, DockId{ 0x101 }, 1.5f, 3.0f, 0.9f, "", kPrimaryFocusSource };
-    const HuntingZoneEntry passing{ kCrate, DockId{}, 0.0f, 3.0f, 0.0f, "", kPrimaryFocusSource };
+    const HuntingZoneEntry kept{ kHallBench, DockId{ 0x101 }, 1.5f, 3.0f, 0.9f, "", kCrate, Vec3d{ 2.0f, 0.0f, 1.0f } };
+    const HuntingZoneEntry passing{ kCrate, DockId{}, 0.0f, 3.0f, 0.0f, "", kHallBench, Vec3d{} };
     Store().RecordHunt(Scope(kGate), kept, ZoneStateForgetting::Never);
     Store().RecordHunt(Scope(kHall), passing, ZoneStateForgetting::AtRestore);
     const ZoneStateLevelId level = Scope(kGate).Level;

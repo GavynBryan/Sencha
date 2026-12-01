@@ -155,7 +155,8 @@ std::vector<std::byte> EncodeHuntingList(std::span<const HuntingZoneEntry> entri
     for (const HuntingZoneEntry& entry : entries)
         ok = ok && writer.Write(entry.Id.Value) && writer.Write(entry.Next.Value) && writer.Write(entry.SecondsLeft)
             && writer.Write(entry.Speed) && writer.Write(entry.Lift) && Serialize(writer, entry.Profile)
-            && writer.Write(entry.Target.Value);
+            && writer.Write(entry.Quarry.Value) && writer.Write(entry.Position.X) && writer.Write(entry.Position.Y)
+            && writer.Write(entry.Position.Z);
     return ok ? BytesOf(stream) : std::vector<std::byte>{};
 }
 
@@ -170,7 +171,8 @@ std::optional<std::vector<HuntingZoneEntry>> DecodeHuntingList(std::span<const s
         if (!stream.Read().Read(entry.Id.Value) || !stream.Read().Read(entry.Next.Value)
             || !stream.Read().Read(entry.SecondsLeft) || !stream.Read().Read(entry.Speed)
             || !stream.Read().Read(entry.Lift) || !Deserialize(stream.Read(), entry.Profile, kMaxText)
-            || !stream.Read().Read(entry.Target.Value))
+            || !stream.Read().Read(entry.Quarry.Value) || !stream.Read().Read(entry.Position.X)
+            || !stream.Read().Read(entry.Position.Y) || !stream.Read().Read(entry.Position.Z))
             return std::nullopt;
     if (!stream.AtEnd())
         return std::nullopt;

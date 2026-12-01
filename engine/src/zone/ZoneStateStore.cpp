@@ -493,6 +493,13 @@ void ZoneStateStore::ForgetHunt(ZoneStateScope holder, PersistentEntityId id)
 std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> ZoneStateStore::HuntsOf(ZoneStateLevelId level) const
 {
     std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> hunts;
+    HuntsOf(level, hunts);
+    return hunts;
+}
+
+void ZoneStateStore::HuntsOf(ZoneStateLevelId level, std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>>& out) const
+{
+    out.clear();
     for (const ScopeKey& key : HuntingZones_)
     {
         if (key.Level != level.Value)
@@ -500,9 +507,26 @@ std::vector<std::pair<ZoneStateScope, HuntingZoneEntry>> ZoneStateStore::HuntsOf
         const ZoneStateScope holder{ ZoneStateLevelId{ key.Level }, ZoneId{ key.Zone } };
         if (const ZoneRecord* record = Find(holder))
             for (const HuntingRecord& entry : record->Hunting)
-                hunts.emplace_back(holder, entry.Entry);
+                out.emplace_back(holder, entry.Entry);
     }
-    return hunts;
+}
+
+const HuntingZoneEntry* ZoneStateStore::HuntOf(ZoneStateScope holder, PersistentEntityId id) const
+{
+    const ZoneRecord* record = Find(holder);
+    if (record == nullptr)
+        return nullptr;
+    const auto found = std::ranges::find(record->Hunting, id, [](const HuntingRecord& entry) { return entry.Entry.Id; });
+    return found != record->Hunting.end() ? &found->Entry : nullptr;
+}
+
+ZoneStateForgetting ZoneStateStore::HuntForgetting(ZoneStateScope holder, PersistentEntityId id) const
+{
+    const ZoneRecord* record = Find(holder);
+    if (record == nullptr)
+        return ZoneStateForgetting::Never;
+    const auto found = std::ranges::find(record->Hunting, id, [](const HuntingRecord& entry) { return entry.Entry.Id; });
+    return found != record->Hunting.end() ? found->Forgotten : ZoneStateForgetting::Never;
 }
 
 ZoneId ZoneStateStore::MovedHolderOf(ZoneStateScope origin, PersistentEntityId id) const

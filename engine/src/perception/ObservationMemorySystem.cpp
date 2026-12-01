@@ -129,6 +129,13 @@ namespace
     }
 }
 
+void RememberObservation(const World& world, ObservationMemory& memory, const Observation& observation)
+{
+    ObservationPreference preferences;
+    preferences.BeginTick();
+    Remember(memory, preferences, observation, FacingOf(world, observation.Subject), world);
+}
+
 void ObservationPreference::BeginTick()
 {
     ++Stamp;

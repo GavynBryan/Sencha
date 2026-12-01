@@ -10,7 +10,10 @@ built.
 
 `ZoneHunt` (`zone/ZoneHunt.h`, `sencha.zone_hunt`) is authored on the
 character: `Speed`, in metres a second, is how fast it covers the distance from
-dock to dock through zones that are not loaded. Nothing else in an entity's
+dock to dock through zones that are not loaded. Zero, the default, is its own
+top speed: the traits rules say it (the engine's reads `ResolvedMovementTuning`'s
+`MaxSpeed`), so a stalker hunts as fast as it runs unless content says
+otherwise. Nothing else in an entity's
 state says that it keeps going when its zone unloads, and only stalkers want
 it, so it is opt-in. A `ZoneHunt` also lets the character cross zones exactly
 as `CrossesZones` does (`MayCrossZones`, `zone/CrossesZones.h`): through docks,
@@ -37,7 +40,12 @@ when its quarry rule names a subject some focus follows:
   not hunt, or leave the answer to the engine's default, which is perception
   memory: of the focus subjects, the one in the hunter's `ObservationMemory` it
   observed most recently (`FreshestRemembered`).
-- The hunt's target is the focus source that follows that subject. A hunter
+- The hunt keeps the quarry by its persistent identity (minted for it if it
+  had none), never by the focus source that follows it, so it finds the quarry
+  again wherever and however that one comes back: a restored body keeps its
+  identity, and a peer's body that another focus source comes to follow is
+  still found. A hunter already on a hunt (made in a zone that does not think,
+  below) whose rule now names nobody goes on after the quarry it had. A hunter
   with no quarry stays where it was left, as its record, and the step logs that
   at info level.
 
@@ -72,20 +80,42 @@ every hunt of the loaded level by the simulated time since its last run (ticks
 of the simulation clock times the fixed step), so a pause stops hunts and the
 same ticks give the same hunt. Hunts go in holder zone order, then id order.
 
+The loaded level is the world scene's, else that of any resident zone, so a
+world without a world scene hunts as well.
+
 The `hunting` list (`kHuntingZoneList`) lives in the holder's record: each
 entry is the hunter's id, the dock it is heading for, the seconds left to it,
-its speed, its lift and its target focus source. For each hunt:
-- If the hunter is alive anywhere, the hunt ends: something made it.
-- While its holder zone is loading or loaded, the hunt waits: that zone's
-  import makes its record (or drops it, with an error). A load that is
-  cancelled lets the hunt go on.
-- With no dock chosen, it chooses the first dock on the way to the target's
+its speed, its lift, its profile, its quarry's persistent id and where its
+root stood when it started or last went through a dock. Travel times read only
+the entry; a record is read and rewritten only when the hunter goes through a
+dock. For each hunt:
+- If the hunter is alive in a zone that thinks (Logic), or in the persistent
+  partition, the hunt ends there and it is told whom it hunts (below).
+- If it is alive in a zone that does not think (resident with no Logic: a
+  zone ranked past the thinking hops, one held only by a radius, one
+  lingering), it goes on live: it waits there the time the distance to the
+  next dock takes at its speed, then `MoveEntitiesToZones` takes it into the
+  zone beyond, if that zone is resident, and `PlaceEntity` stands it at the
+  landing. It waits at the dock while the zone beyond is not resident; if
+  its own zone unloads meanwhile, the hunt starts again from its record. A
+  character in a zone that does not think cannot move itself, so a hunt that
+  ended there would leave it frozen for as long as the player stayed put.
+- While its holder zone is loading or loaded and it is not alive, the hunt
+  waits: that zone's import makes its record (or drops it, with an error). A
+  load that is cancelled lets the hunt go on.
+- With no dock chosen, it chooses the first dock on the way to the quarry's
   zone through the fewest docks (`FirstDockToward`, `zone/DockRoute.h`, the
   one route search navigation shares; it keeps demand's graph-boundary rule
-  and reads no gate). The target's zone is the zone of the focus's subject by
-  the shared zone rule (`ZonePartitionOf`), else the focus's own zone. The
-  time to the dock is the straight distance from where the record stands to
-  the dock's middle, over the speed. No way to the target leaves it waiting.
+  and reads no gate). The quarry is found by its identity, and its zone is the
+  one the shared zone rule (`ZonePartitionOf`) gives, else that of the focus
+  that follows it. The time to the dock is the straight distance from where it
+  stands to the dock's middle, over the speed. No way to the quarry leaves it
+  waiting.
+- A quarry that is not alive while some focus has a subject is gone (its
+  player left, or came back as a body with another identity): the hunt ends
+  with an info line naming the hunter and the quarry, and the hunter stays
+  where it is, as its record. While no focus has a subject, as while a
+  restored body is still spawning, the hunt waits.
 - When the time runs out, it goes through: its record moves from the holder
   to the zone beyond (`ZoneStateStore::MoveMember`), with its rotation
   unchanged. Every member of the holder whose parents lead to the hunter goes
@@ -107,11 +137,24 @@ its speed, its lift and its target focus source. For each hunt:
 - If the zone it reached is resident, the hunter is made there now, by the
   function a zone's import makes its gained members with
   (`MakeZoneGainedMembers`), with its parts and the records they hold: live,
-  standing at the dock it came through. One
-  written from its source is asked of the spawn service. It then thinks if
-  its zone does and navigates through docks to its quarry like any agent that
-  may cross (`docs/navigation/runtime.md`, "Through docks").
-- If the zone it reached is loading, its import makes it there.
+  standing at the dock it came through. One written from its source is asked
+  of the spawn service. If the zone thinks, the hunt ends; otherwise it goes
+  on live, as above.
+- If the zone it reached is loading, its import makes it there, and the hunt
+  goes on or ends by the zone's thinking as above.
+
+## Arriving
+
+A hunt that ends with its hunter in a zone that thinks hands the quarry to it
+through the `HuntHandOff` rules in `ZoneRules`, a game's first; the first that
+acts ends the asking. The engine's (`zone_rules/`) tells it the way perception
+and navigation already would: it remembers the quarry where it stands now
+(`RememberObservation` into its `ObservationMemory`), and an agent with a
+`NavAgent` is sent after it (`RequestNavigation`, following the entity), so it
+navigates through docks like any agent that may cross
+(`docs/navigation/runtime.md`, "Through docks"). Decision content reads that
+memory as a fresh sighting, and if the hunter's zone unloads again later, the
+engine's quarry rule finds the quarry in it and the hunt starts again.
 
 A hunter made in a resident zone is an ordinary moved member of it: its next
 capture writes it, it crosses docks by the membership step, and a client is
@@ -123,7 +166,9 @@ Its record keeps `NetReplicated`, so one that replicated goes on replicating.
 The `hunting` list is saved with its holder's record for a hunter whose
 lifetime is `never`; an `at_restore` hunt goes on across unloads but not into a
 save. A restore resumes each hunt from the dock it was heading for with the
-time it had left. The list is additive: the container stays format 2, and an
+time it had left, after the same quarry by its identity. A hunter that was
+live in a zone that did not think is made by that zone's import and goes on
+from there, and is told whom it hunts when it reaches a zone that thinks. The list is additive: the container stays format 2, and an
 older build carries it unread.
 
 ## Limits

@@ -5,7 +5,6 @@
 #include <core/json/JsonValue.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <physics/SensorOverlaps.h>
-#include <zone/FocusSourceId.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZoneId.h>
 
@@ -76,20 +75,23 @@ struct MovedZonePointer
 [[nodiscard]] std::vector<std::byte> EncodeMovedList(std::span<const MovedZonePointer> pointers);
 [[nodiscard]] std::optional<std::vector<MovedZonePointer>> DecodeMovedList(std::span<const std::byte> payload);
 
-// `hunting`: each hunter whose record the zone holds while it is away, and the dock it is heading for.
+// `hunting`: each hunter of the zone still on its way to its quarry, and the dock it is heading for.
 struct HuntingZoneEntry
 {
     PersistentEntityId Id;
     // Invalid until a dock is chosen.
     DockId Next;
     float SecondsLeft = 0.0f;
-    // Metres a second, its ZoneHunt's when it started.
+    // Metres a second.
     float Speed = 0.0f;
     // Metres its root stands above its feet, so it arrives standing on a floor.
     float Lift = 0.0f;
     // The navigation profile it lands on, by gameplay tag name; empty for none.
     std::string Profile;
-    FocusSourceId Target;
+    // Whom it hunts, found again by this identity wherever that one is now.
+    PersistentEntityId Quarry;
+    // Where its root stood when it started or last went through a dock, so travel times read no record.
+    Vec3d Position = Vec3d::Zero();
 
     friend bool operator==(const HuntingZoneEntry&, const HuntingZoneEntry&) = default;
 };

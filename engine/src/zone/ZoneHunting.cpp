@@ -10,6 +10,8 @@
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/identity/PersistentIdMint.h>
+#include <world/relocation/Relocation.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
@@ -128,32 +130,87 @@ namespace
         return placement != nullptr && placement->SourceFollowing ? placement->SourceFollowing(subject) : std::nullopt;
     }
 
-    // The zone the focus's subject is in by the shared zone rule (zone/ZonePlacement.h), else the focus's own.
-    ZoneId TargetZone(const RuntimeWorld& runtime, const WorldPartitionRuntime& partition, FocusSourceId target,
-                      std::vector<EntityId>& subjects)
-    {
-        const World& world = runtime.Entities();
-        FocusSubjects(world, subjects);
-        const auto followed = std::ranges::find_if(
-            subjects, [&](EntityId candidate) { return SourceFollowing(world, candidate) == target; });
-        const EntityId subject = followed != subjects.end() ? *followed : EntityId{};
-        if (subject.IsValid() && world.IsAlive(subject))
-        {
-            const WorldTransform* at = world.TryGet<WorldTransform>(subject);
-            if (const std::optional<StoragePartitionId> zone =
-                    ZonePartitionOf(world, subject, at != nullptr ? at->Value.Position : Vec3d::Zero()))
-                if (const RuntimeZoneRecord* record = runtime.FindPartition(*zone))
-                    return record->Id;
-        }
-        return partition.FocusZone(target);
-    }
-
-    bool IsAlive(const World& world, PersistentEntityId id)
+    EntityId Resolve(const World& world, PersistentEntityId id)
     {
         const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
-        return identities != nullptr && world.IsAlive(identities->TryResolve(id));
+        const EntityId entity = identities != nullptr && id.IsValid() ? identities->TryResolve(id) : EntityId{};
+        return world.IsAlive(entity) ? entity : EntityId{};
+    }
+
+    enum class QuarryState : std::uint8_t
+    {
+        Found,
+        // Not alive while no focus has a subject either, as while a restored body is still spawning.
+        Awaited,
+        // Not alive while some focus has a subject: it left, or was made anew with another identity.
+        Gone,
+    };
+
+    struct QuarryAt
+    {
+        QuarryState State = QuarryState::Awaited;
+        EntityId Entity;
+        ZoneId Zone;
+    };
+
+    // The quarry by its identity, in the zone the shared zone rule (zone/ZonePlacement.h) puts it in, else
+    // the zone of the focus that follows it.
+    QuarryAt FindQuarry(const RuntimeWorld& runtime, const WorldPartitionRuntime& partition, PersistentEntityId quarry,
+                        std::vector<EntityId>& subjects)
+    {
+        const World& world = runtime.Entities();
+        const EntityId entity = Resolve(world, quarry);
+        if (!entity.IsValid())
+        {
+            FocusSubjects(world, subjects);
+            const bool anySubject =
+                std::ranges::any_of(subjects, [&](EntityId subject) { return world.IsAlive(subject); });
+            return QuarryAt{ anySubject ? QuarryState::Gone : QuarryState::Awaited, {}, {} };
+        }
+        const WorldTransform* at = world.TryGet<WorldTransform>(entity);
+        ZoneId zone;
+        if (const std::optional<StoragePartitionId> held =
+                ZonePartitionOf(world, entity, at != nullptr ? at->Value.Position : Vec3d::Zero()))
+            if (const RuntimeZoneRecord* record = runtime.FindPartition(*held))
+                zone = record->Id;
+        if (!zone.IsValid())
+            if (const std::optional<FocusSourceId> source = SourceFollowing(world, entity))
+                zone = partition.FocusZone(*source);
+        return QuarryAt{ zone.IsValid() ? QuarryState::Found : QuarryState::Awaited, entity, zone };
+    }
+
+    // The loaded level: its world scene's, else that of a resident zone, since a world need not have a scene.
+    ZoneStateLevelId LoadedLevelOf(const RuntimeWorld& runtime, std::vector<ZoneId>& resident)
+    {
+        if (const ZoneStateLevelId level = runtime.PersistentStateScope().Level; level.IsValid())
+            return level;
+        resident.clear();
+        runtime.AppendResidentZones(resident);
+        for (const ZoneId zone : resident)
+            if (const RuntimeZoneRecord* record = runtime.FindZone(zone); record != nullptr && record->StateScope.IsValid())
+                return record->StateScope.Level;
+        return {};
+    }
+
+    void HandOff(World& world, const ZoneRules* rules, EntityId hunter, EntityId quarry)
+    {
+        if (rules == nullptr || !quarry.IsValid())
+            return;
+        for (const ZoneHuntHandOffFn tell : rules->HuntHandOff.Ordered())
+            if (tell(world, hunter, quarry))
+                return;
     }
 }
+
+struct ZoneHuntTravel::Step
+{
+    RuntimeWorld& Runtime;
+    const WorldPartitionRuntime& Partition;
+    ZoneStateStore& Store;
+    const ZoneStateSerialization& Serialization;
+    const ZoneRules* Rules = nullptr;
+    const Logger* Log = nullptr;
+};
 
 void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                            std::span<const ZoneResidencyChange> changes, const Logger* log)
@@ -228,9 +285,13 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                 refuse("its lifetime is at_detach, so its record goes when its zone unloads");
                 continue;
             }
-            if (!(hunter.Speed > 0.0f))
+            const ZoneHunterTraits traits =
+                rules != nullptr ? rules->HunterTraits.FirstAnswer(world, hunter.Entity).value_or(ZoneHunterTraits{})
+                                 : ZoneHunterTraits{};
+            const float speed = hunter.Speed > 0.0f ? hunter.Speed : traits.Speed;
+            if (!(speed > 0.0f))
             {
-                refuse("its speed is not positive");
+                refuse("its speed is not positive, and nothing says how fast it moves");
                 continue;
             }
             family.clear();
@@ -244,11 +305,15 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                 refuse("a part of it is authored by another zone and not held here, so nothing can carry it");
                 continue;
             }
-            const EntityId quarry =
+            const EntityId named =
                 rules != nullptr ? rules->HuntQuarry.FirstAnswer(world, hunter.Entity, Subjects).value_or(EntityId{})
                                  : EntityId{};
-            const std::optional<FocusSourceId> target = SourceFollowing(world, quarry);
-            if (!target.has_value())
+            PersistentEntityId quarry =
+                SourceFollowing(world, named).has_value() ? EnsurePersistentId(world, named) : PersistentEntityId{};
+            if (!quarry.IsValid())
+                if (const HuntingZoneEntry* underway = store->HuntOf(scope, hunter.Id))
+                    quarry = underway->Quarry;
+            if (!quarry.IsValid())
             {
                 if (log != nullptr)
                     log->Info("zone hunt: {} does not hunt from zone {}: its quarry rule names no focus's subject",
@@ -270,11 +335,14 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                     (void)KeepWithZone(world, part);
                 LeaveAuthoredHeldRecords(world, part);
             }
-            const ZoneHunterTraits traits =
-                rules != nullptr ? rules->HunterTraits.FirstAnswer(world, hunter.Entity).value_or(ZoneHunterTraits{})
-                                 : ZoneHunterTraits{};
+            const WorldTransform* stands = world.TryGet<WorldTransform>(hunter.Entity);
             store->RecordHunt(scope,
-                              HuntingZoneEntry{ hunter.Id, {}, 0.0f, hunter.Speed, traits.Lift, traits.Profile, *target },
+                              HuntingZoneEntry{ .Id = hunter.Id,
+                                                .Speed = speed,
+                                                .Lift = traits.Lift,
+                                                .Profile = traits.Profile,
+                                                .Quarry = quarry,
+                                                .Position = stands != nullptr ? stands->Value.Position : Vec3d::Zero() },
                               forgotten);
             ++Total.Started;
         }
@@ -290,102 +358,210 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
     World& world = runtime.Entities();
     ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
     const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
-    const ZoneStateLevelId level = runtime.PersistentStateScope().Level;
     if (store == nullptr || serialization == nullptr || serialization->Serializers == nullptr
-        || serialization->Context == nullptr || !IsSimulationAuthority(world) || !level.IsValid())
+        || serialization->Context == nullptr || !IsSimulationAuthority(world))
         return;
-    const ComponentSerializerRegistry& serializers = *serialization->Serializers;
-    const ZoneRules* rules = world.TryGetResource<ZoneRules>();
-    std::vector<PersistentEntityId> party;
-
-    for (auto [at, hunt] : store->HuntsOf(level))
+    const ZoneStateLevelId level = LoadedLevelOf(runtime, Resident);
+    if (!level.IsValid())
+        return;
+    store->HuntsOf(level, Hunts);
+    const Step step{ runtime, partition, *store, *serialization, world.TryGetResource<ZoneRules>(), log };
+    for (const auto& [at, hunt] : Hunts)
     {
-        if (IsAlive(world, hunt.Id))
+        if (const EntityId live = Resolve(world, hunt.Id); live.IsValid())
+            AdvanceLive(step, at, hunt, live, elapsed);
+        else if (runtime.FindZone(at.Zone) == nullptr)
+            AdvanceRecord(step, at, hunt, elapsed);
+    }
+}
+
+bool ZoneHuntTravel::QuarryZone(const Step& step, ZoneStateScope at, const HuntingZoneEntry& hunt, ZoneId& zone)
+{
+    const QuarryAt quarry = FindQuarry(step.Runtime, step.Partition, hunt.Quarry, Subjects);
+    if (quarry.State == QuarryState::Gone)
+    {
+        if (step.Log != nullptr)
+            step.Log->Info("zone hunt: {}'s quarry {} is gone, so its hunt ends with it in zone {}",
+                           PersistentEntityIdToString(hunt.Id), PersistentEntityIdToString(hunt.Quarry),
+                           ZoneIdToString(at.Zone));
+        step.Store.ForgetHunt(at, hunt.Id);
+        return false;
+    }
+    zone = quarry.Zone;
+    return true;
+}
+
+void ZoneHuntTravel::Arrive(const Step& step, ZoneStateScope at, const HuntingZoneEntry& hunt, EntityId live)
+{
+    step.Store.ForgetHunt(at, hunt.Id);
+    HandOff(step.Runtime.Entities(), step.Rules,
+            live, FindQuarry(step.Runtime, step.Partition, hunt.Quarry, Subjects).Entity);
+}
+
+void ZoneHuntTravel::AdvanceLive(const Step& step, ZoneStateScope at, HuntingZoneEntry hunt, EntityId live,
+                                 double elapsed)
+{
+    World& world = step.Runtime.Entities();
+    const RuntimeZoneRecord* zone = step.Runtime.FindPartition(world.GetEntityPartition(live));
+    if (zone == nullptr || zone->Participation.Logic)
+    {
+        Arrive(step, at, hunt, live);
+        return;
+    }
+    const ZoneStateForgetting forgotten = step.Store.HuntForgetting(at, hunt.Id);
+    if (zone->Id != at.Zone)
+    {
+        step.Store.ForgetHunt(at, hunt.Id);
+        at = ZoneStateScope{ at.Level, zone->Id };
+        hunt.Next = {};
+        hunt.SecondsLeft = 0.0f;
+    }
+    const WorldTransform* stands = world.TryGet<WorldTransform>(live);
+    const Vec3d position = stands != nullptr ? stands->Value.Position : hunt.Position;
+    const WorldPartitionIndex& index = step.Partition.Index();
+    if (!hunt.Next.IsValid())
+    {
+        ZoneId goal;
+        if (!QuarryZone(step, at, hunt, goal))
+            return;
+        const DockEndpoint* dock =
+            goal.IsValid() ? FirstDockToward(step.Partition.Manifest(), index, at.Zone, goal) : nullptr;
+        if (dock != nullptr)
         {
-            store->ForgetHunt(at, hunt.Id);
-            continue;
+            hunt.Next = dock->Id;
+            hunt.SecondsLeft = Vec3d::Distance(position, dock->Frame.Origin) / hunt.Speed;
         }
-        // A zone loading or loaded makes the record itself, so it does not leave.
-        if (runtime.FindZone(at.Zone) != nullptr)
+    }
+    else
+        hunt.SecondsLeft = std::max(0.0f, hunt.SecondsLeft - static_cast<float>(elapsed));
+    const DockEndpoint* dock = hunt.Next.IsValid() ? FindDock(index, at.Zone, hunt.Next) : nullptr;
+    const RuntimeZoneRecord* beyond = dock != nullptr ? step.Runtime.FindZone(dock->OtherZone) : nullptr;
+    // It waits at the dock until the zone beyond is resident.
+    if (hunt.SecondsLeft > 0.0f || beyond == nullptr || beyond->State != RuntimeZoneLoadState::Resident)
+    {
+        step.Store.RecordHunt(at, hunt, forgotten);
+        return;
+    }
+    const Vec3d landing = LandingBeyond(step, *dock, hunt, dock->Frame.Origin);
+    const ZoneTransfer transfer{ live, beyond->Id };
+    ZoneTransferOutcome outcome = ZoneTransferOutcome::Moved;
+    step.Runtime.MoveEntitiesToZones(std::span(&transfer, 1), std::span(&outcome, 1));
+    step.Store.ForgetHunt(at, hunt.Id);
+    if (outcome != ZoneTransferOutcome::Moved)
+    {
+        if (step.Log != nullptr)
+            step.Log->Warn("zone hunt: {} cannot go on into zone {}, so its hunt ends in zone {}",
+                           PersistentEntityIdToString(hunt.Id), ZoneIdToString(beyond->Id), ZoneIdToString(at.Zone));
+        return;
+    }
+    (void)PlaceEntity(world, live, landing);
+    ++Total.Hops;
+    at = ZoneStateScope{ at.Level, beyond->Id };
+    hunt.Next = {};
+    hunt.Position = landing;
+    if (beyond->Participation.Logic)
+        Arrive(step, at, hunt, live);
+    else
+        step.Store.RecordHunt(at, hunt, forgotten);
+}
+
+Vec3d ZoneHuntTravel::LandingBeyond(const Step& step, const DockEndpoint& dock, const HuntingZoneEntry& hunt,
+                                    const Vec3d& fallback) const
+{
+    return step.Rules != nullptr
+        ? step.Rules->Landing.FirstAnswer(step.Runtime, dock, ZoneHunterTraits{ hunt.Profile, hunt.Lift }).value_or(fallback)
+        : fallback;
+}
+
+void ZoneHuntTravel::AdvanceRecord(const Step& step, ZoneStateScope at, HuntingZoneEntry hunt, double elapsed)
+{
+    World& world = step.Runtime.Entities();
+    ZoneStateStore& store = step.Store;
+    const ComponentSerializerRegistry& serializers = *step.Serialization.Serializers;
+    const ZoneStateForgetting forgotten = store.HuntForgetting(at, hunt.Id);
+    double budget = elapsed;
+    for (int hop = 0; hop < kMaxHopsPerAdvance; ++hop)
+    {
+        if (!hunt.Next.IsValid())
+        {
+            ZoneId goal;
+            if (!QuarryZone(step, at, hunt, goal))
+                return;
+            const DockEndpoint* dock =
+                goal.IsValid() ? FirstDockToward(step.Partition.Manifest(), step.Partition.Index(), at.Zone, goal) : nullptr;
+            if (dock == nullptr)
+                break;
+            hunt.Next = dock->Id;
+            hunt.SecondsLeft += Vec3d::Distance(hunt.Position, dock->Frame.Origin) / hunt.Speed;
+        }
+        if (hunt.SecondsLeft > budget)
+        {
+            hunt.SecondsLeft -= static_cast<float>(budget);
+            break;
+        }
+        budget -= hunt.SecondsLeft;
+        hunt.SecondsLeft = 0.0f;
+        const DockEndpoint* dock = FindDock(step.Partition.Index(), at.Zone, hunt.Next);
+        hunt.Next = {};
+        if (dock == nullptr)
             continue;
-        const GainedEntityState* recorded = store->GainedMemberOf(at, hunt.Id);
+        const GainedEntityState* recorded = store.GainedMemberOf(at, hunt.Id);
         if (recorded == nullptr)
         {
-            if (log != nullptr)
-                log->Warn("zone hunt: {}'s record is no longer in zone {}, so its hunt ends",
-                          PersistentEntityIdToString(hunt.Id), ZoneIdToString(at.Zone));
-            store->ForgetHunt(at, hunt.Id);
-            continue;
-        }
-        GainedEntityState member = *recorded;
-        double budget = elapsed;
-        bool ended = false;
-        for (int hop = 0; hop < kMaxHopsPerAdvance; ++hop)
-        {
-            const std::optional<Transform3f> place = GainedMemberPlace(member.Member, WholeTransformKey(serializers));
-            if (!hunt.Next.IsValid())
-            {
-                const ZoneId goal = TargetZone(runtime, partition, hunt.Target, Subjects);
-                const DockEndpoint* dock =
-                    goal.IsValid() ? FirstDockToward(partition.Manifest(), partition.Index(), at.Zone, goal) : nullptr;
-                if (dock == nullptr || !place.has_value())
-                    break;
-                hunt.Next = dock->Id;
-                hunt.SecondsLeft += Vec3d::Distance(place->Position, dock->Frame.Origin) / hunt.Speed;
-            }
-            if (hunt.SecondsLeft > budget)
-            {
-                hunt.SecondsLeft -= static_cast<float>(budget);
-                break;
-            }
-            budget -= hunt.SecondsLeft;
-            hunt.SecondsLeft = 0.0f;
-            const DockEndpoint* dock = FindDock(partition.Index(), at.Zone, hunt.Next);
-            hunt.Next = {};
-            if (dock == nullptr)
-                continue;
-            // With no landing rule to ask, it stands where it went through.
-            Transform3f landing = place.value_or(Transform3f::Identity());
-            landing.Position = dock->Frame.Origin;
-            if (rules != nullptr)
-                landing.Position = rules->Landing.FirstAnswer(runtime, *dock, ZoneHunterTraits{ hunt.Profile, hunt.Lift })
-                                       .value_or(landing.Position);
-            std::optional<GainedZoneMember> arriving = WithGainedMemberPlace(member.Member, landing, WholeTransformKey(serializers));
-            const ZoneStateScope next{ at.Level, dock->OtherZone };
-            store->ForgetHunt(at, hunt.Id);
-            party = PartyOf(*store, at, hunt.Id);
-            store->MoveHeld(at, next, HeldByParty(*store, at, party, serializers));
-            for (std::size_t part = 1; part < party.size(); ++part)
-                if (const GainedEntityState* carried = store->GainedMemberOf(at, party[part]))
-                    (void)store->MoveMember(at, next, party[part], carried->Member);
-            if (!arriving.has_value() || !store->MoveMember(at, next, hunt.Id, std::move(*arriving)))
-            {
-                if (log != nullptr)
-                    log->Error("zone hunt: {}'s record in zone {} does not say where it stands, so its hunt ends",
+            if (step.Log != nullptr)
+                step.Log->Warn("zone hunt: {}'s record is no longer in zone {}, so its hunt ends",
                                PersistentEntityIdToString(hunt.Id), ZoneIdToString(at.Zone));
-                ended = true;
-                break;
-            }
-            ++Total.Hops;
-            at = next;
-            member = *store->GainedMemberOf(at, hunt.Id);
-            if (const RuntimeZoneRecord* zone = runtime.FindZone(at.Zone))
+            store.ForgetHunt(at, hunt.Id);
+            return;
+        }
+        // With no landing rule to ask, it stands where it went through, turned as it was.
+        Transform3f landing =
+            GainedMemberPlace(recorded->Member, WholeTransformKey(serializers)).value_or(Transform3f::Identity());
+        landing.Position = LandingBeyond(step, *dock, hunt, dock->Frame.Origin);
+        std::optional<GainedZoneMember> arriving =
+            WithGainedMemberPlace(recorded->Member, landing, WholeTransformKey(serializers));
+        const ZoneStateScope next{ at.Level, dock->OtherZone };
+        store.ForgetHunt(at, hunt.Id);
+        Party = PartyOf(store, at, hunt.Id);
+        store.MoveHeld(at, next, HeldByParty(store, at, Party, serializers));
+        for (std::size_t part = 1; part < Party.size(); ++part)
+            if (const GainedEntityState* carried = store.GainedMemberOf(at, Party[part]))
+                (void)store.MoveMember(at, next, Party[part], carried->Member);
+        if (!arriving.has_value() || !store.MoveMember(at, next, hunt.Id, std::move(*arriving)))
+        {
+            if (step.Log != nullptr)
+                step.Log->Error("zone hunt: {}'s record in zone {} does not say where it stands, so its hunt ends",
+                                PersistentEntityIdToString(hunt.Id), ZoneIdToString(at.Zone));
+            return;
+        }
+        ++Total.Hops;
+        at = next;
+        hunt.Position = landing.Position;
+        const RuntimeZoneRecord* zone = step.Runtime.FindZone(at.Zone);
+        if (zone == nullptr)
+            continue;
+        if (zone->State == RuntimeZoneLoadState::Resident)
+        {
+            if (!MakeZoneGainedMembers(world, zone->Partition, at, Party, serializers, *step.Serialization.Context))
             {
-                if (zone->State == RuntimeZoneLoadState::Resident)
-                {
-                    ended = true;
-                    if (MakeZoneGainedMembers(world, zone->Partition, at, party, serializers, *serialization->Context))
-                        ++Total.Arrived;
-                    else if (log != nullptr)
-                        log->Error("zone hunt: {} reached zone {} and was not made there",
-                                   PersistentEntityIdToString(hunt.Id), ZoneIdToString(at.Zone));
-                }
-                break;
+                if (step.Log != nullptr)
+                    step.Log->Error("zone hunt: {} reached zone {} and was not made there",
+                                    PersistentEntityIdToString(hunt.Id), ZoneIdToString(at.Zone));
+                return;
+            }
+            ++Total.Arrived;
+            // Made where nothing thinks, it goes on live; a zone that thinks ends the hunt.
+            if (const EntityId live = Resolve(world, hunt.Id); live.IsValid() && zone->Participation.Logic)
+            {
+                Arrive(step, at, hunt, live);
+                return;
             }
         }
-        if (!ended)
-            store->RecordHunt(at, hunt, member.Forgotten);
+        // A zone loading makes it at import.
+        store.RecordHunt(at, hunt, forgotten);
+        return;
     }
+    store.RecordHunt(at, hunt, forgotten);
 }
 
 ZoneHuntTravel& EnsureZoneHuntTravel(World& world)

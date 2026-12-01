@@ -3,14 +3,18 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/components/CharacterMovement.h>
+#include <movement/components/MovementTuning.h>
 #include <navigation/DockNavigation.h>
 #include <navigation/NavAgent.h>
+#include <navigation/NavAgentRequests.h>
 #include <navigation/ZoneNavigation.h>
 #include <perception/ObservationMemory.h>
+#include <perception/ObservationMemorySystem.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileState.h>
 #include <world/RuntimeWorld.h>
+#include <world/transform/TransformComponents.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneRules.h>
 
@@ -60,12 +64,30 @@ namespace
         if (world.IsRegistered<CharacterController>())
             if (const CharacterController* capsule = world.TryGet<CharacterController>(hunter))
                 traits.Lift = capsule->Radius + CapsuleHalfHeight(*capsule);
+        if (world.IsRegistered<ResolvedMovementTuning>())
+            if (const ResolvedMovementTuning* movement = world.TryGet<ResolvedMovementTuning>(hunter))
+                traits.Speed = movement->MaxSpeed;
         return traits;
     }
 
     std::optional<EntityId> RememberedQuarry(const World& world, EntityId hunter, std::span<const EntityId> subjects)
     {
         return FreshestRemembered(world, hunter, subjects);
+    }
+
+    // It remembers the quarry where it stands now and is sent after it, as if it had just seen it.
+    bool TellWhomItHunts(World& world, EntityId hunter, EntityId quarry)
+    {
+        const WorldTransform* at = world.IsAlive(quarry) ? world.TryGet<WorldTransform>(quarry) : nullptr;
+        if (at == nullptr)
+            return false;
+        if (world.IsRegistered<ObservationMemory>())
+            if (ObservationMemory* memory = world.TryGet<ObservationMemory>(hunter))
+                RememberObservation(world, *memory,
+                                    Observation{ .Observer = hunter, .Subject = quarry, .Position = at->Value.Position });
+        if (world.IsRegistered<NavAgent>() && world.HasComponent<NavAgent>(hunter))
+            (void)RequestNavigation(world, hunter, NavDestination::AtEntity(quarry, true));
+        return true;
     }
 
     std::optional<Vec3d> NavigationLanding(const RuntimeWorld& runtime, const DockEndpoint& dock,
@@ -89,5 +111,6 @@ void RegisterEngineZoneRules(World& world)
     rules.Crossing.Register(&ClassifyFlights, ZoneRuleOwner::Engine);
     rules.HunterTraits.Register(&CharacterTraits, ZoneRuleOwner::Engine);
     rules.HuntQuarry.Register(&RememberedQuarry, ZoneRuleOwner::Engine);
+    rules.HuntHandOff.Register(&TellWhomItHunts, ZoneRuleOwner::Engine);
     rules.Landing.Register(&NavigationLanding, ZoneRuleOwner::Engine);
 }

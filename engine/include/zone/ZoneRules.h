@@ -93,6 +93,8 @@ struct ZoneHunterTraits
     std::string Profile;
     // Metres its root stands above its feet.
     float Lift = 0.0f;
+    // Metres a second it covers when its ZoneHunt names no speed: its own top speed.
+    float Speed = 0.0f;
 
     friend bool operator==(const ZoneHunterTraits&, const ZoneHunterTraits&) = default;
 };
@@ -105,6 +107,10 @@ using ZoneHunterTraitsFn = std::optional<ZoneHunterTraits> (*)(const World& worl
 using ZoneHuntQuarryFn = std::optional<EntityId> (*)(const World& world, EntityId hunter,
                                                      std::span<const EntityId> subjects);
 
+// Tells `hunter`, just made in a zone that thinks, whom it hunts, so it goes on
+// after `quarry` by its own means. False leaves it to the next rule.
+using ZoneHuntHandOffFn = bool (*)(World& world, EntityId hunter, EntityId quarry);
+
 // Where a hunter with `traits` stands, its root, after going through `dock`
 // into the resident zone beyond it; nullopt when this rule cannot say.
 using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, const DockEndpoint& dock,
@@ -112,12 +118,14 @@ using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, cons
 
 // A World resource: what the modules that move and sense entities tell the zone
 // layer, so it reads none of their components. `Crossing` rules all claim and
-// the stricter claim holds; every other table takes the first answer.
+// the stricter claim holds; HuntHandOff stops at the first rule that acts; every
+// other table takes the first answer.
 struct ZoneRules
 {
     ZoneRuleTable<ZoneCrossingClassifyFn> Crossing;
     ZoneRuleTable<ZoneHunterTraitsFn> HunterTraits;
     ZoneRuleTable<ZoneHuntQuarryFn> HuntQuarry;
+    ZoneRuleTable<ZoneHuntHandOffFn> HuntHandOff;
     ZoneRuleTable<ZoneLandingFn> Landing;
 };
 
