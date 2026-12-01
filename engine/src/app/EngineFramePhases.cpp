@@ -642,7 +642,10 @@ void Engine::RegisterNetFramePhases()
         }
     });
 
-    driver.Register(FramePhase::FlushNet, [&engine](PhaseContext& ctx) {
+    // What zone accounts have left out is logged when it grows, which is once
+    // per zone change that did not fit, not once a frame.
+    driver.Register(FramePhase::FlushNet, [&engine, accountsLogged = ReplicationRuntime::ZoneAccountTotals{}](
+                                              PhaseContext& ctx) mutable {
         NetSession* session = engine.TryNet();
         if (session == nullptr)
             return;
@@ -658,6 +661,15 @@ void Engine::RegisterNetFramePhases()
                 engine.Replication().PublishZoneAccounts(*session, engine.World());
             if (accounts.BytesQueued > 0)
                 traffic.RecordOut(NetTrafficKind::Zone, accounts.BytesQueued);
+            if (const ReplicationRuntime::ZoneAccountTotals& totals = engine.Replication().AccountTotals();
+                totals.AbsentLeftOut != accountsLogged.AbsentLeftOut || totals.MovedRefused != accountsLogged.MovedRefused)
+            {
+                engine.Logging().GetLogger<Engine>().Warn(
+                    "net: zone accounts have left out {} absent id(s) and refused {} member(s) a reliable message "
+                    "cannot carry this session; those peers' imports disagree with the authority (net_zones)",
+                    totals.AbsentLeftOut, totals.MovedRefused);
+                accountsLogged = totals;
+            }
             // Stamped with the simulation tick, not the frame counter: it is
             // the label a client compares its own prediction of that moment
             // against, and frames and ticks are not the same count.

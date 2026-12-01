@@ -68,6 +68,13 @@ std::size_t NetZoneScopeUpdateBytes(const NetZoneScopeUpdate& update)
     return bytes;
 }
 
+bool NetZoneAccountMemberFits(std::span<const std::byte> payload)
+{
+    NetZoneScopeUpdate alone{ .Zone = ZoneId{ 1 }, .Verb = NetZoneScopeVerb::Account, .Account = {} };
+    return !payload.empty()
+        && NetZoneScopeUpdateBytes(alone) + 2 + payload.size() <= kNetMaxReliableMessageBytes;
+}
+
 NetZoneAccountLeftOut NetFitZoneAccount(NetZoneScopeUpdate& update, std::size_t budget)
 {
     NetZoneAccountLeftOut left;
@@ -75,6 +82,8 @@ NetZoneAccountLeftOut NetFitZoneAccount(NetZoneScopeUpdate& update, std::size_t 
     std::size_t bytes = NetZoneScopeUpdateBytes(update);
     while (bytes > budget && !account.Moved.empty())
     {
+        if (account.Moved.size() == 1 && bytes <= kNetMaxReliableMessageBytes)
+            return left;
         bytes -= 2 + account.Moved.back().size();
         account.Moved.pop_back();
         ++left.Moved;

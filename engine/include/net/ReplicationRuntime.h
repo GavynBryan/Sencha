@@ -160,6 +160,9 @@ public:
         // ids the peer's import will make, and members it will not.
         std::size_t AbsentLeftOut = 0;
         std::size_t MovedLeftOut = 0;
+        // Members no reliable message can carry, or that could not be written:
+        // never sent, and not owed.
+        std::size_t MovedRefused = 0;
         // Zone accounts computed afresh, as against reused because nothing identified in their
         // partition changed.
         std::uint32_t AccountsComputed = 0;
@@ -186,8 +189,22 @@ public:
     // Keeps what each peer was told of each account current, sending an account
     // verb where it changed: for every granted zone, and for what no grant gates
     // (the persistent partition and zones outside scope control). Cheap when no
-    // identified entity was made, destroyed or moved and no peer joined.
+    // identified entity was made, destroyed or moved and no peer joined. A grant's
+    // members that did not fit are owed, and go one message a zone a frame.
     ZoneScopeStats PublishZoneAccounts(NetSession& session, RuntimeWorld& zones);
+
+    // What grants and account verbs have left out over the session: absent ids
+    // not sent (those peers' imports make the entities), members sent a frame
+    // or more later, and members refused for good.
+    struct ZoneAccountTotals
+    {
+        std::size_t AbsentLeftOut = 0;
+        std::size_t MovedDeferred = 0;
+        std::size_t MovedRefused = 0;
+
+        friend bool operator==(const ZoneAccountTotals&, const ZoneAccountTotals&) = default;
+    };
+    [[nodiscard]] const ZoneAccountTotals& AccountTotals() const { return AccountTotals_; }
 
     // Which zones scope control applies to: everything the streaming manifest
     // names. Replaces whatever was set; empty means no zone is gated.
@@ -387,6 +404,7 @@ private:
         ZoneAccountIds Ids;
     };
     std::vector<CachedAccount> AccountCache_;
+    ZoneAccountTotals AccountTotals_;
     // The peers that pass served, since a peer joining is owed every ungated
     // account however quiet the world is.
     std::vector<PeerId> AccountedPeers;

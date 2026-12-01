@@ -173,8 +173,6 @@ void NetZoneStreaming::OfferInterest(NetSession& session,
 
     const ReplicationRuntime::ZoneScopeStats scope =
         replication.PublishZoneScope(session, Interest_, &world);
-    LeftOut_.Absent += scope.AbsentLeftOut;
-    LeftOut_.Moved += scope.MovedLeftOut;
     if (traffic != nullptr && scope.BytesQueued > 0)
     {
         traffic->RecordOut(NetTrafficKind::Zone, scope.BytesQueued,

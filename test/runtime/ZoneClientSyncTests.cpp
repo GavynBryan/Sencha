@@ -616,6 +616,57 @@ TEST_F(ZoneClientSyncTest, AnEntityMadeInOneZoneRecomputesThatZonesAccountAlone)
     EXPECT_EQ(Accounts.AccountsComputed, 0u);
 }
 
+// The hall holds more members another zone authored than one grant carries. What the grant left out is owed,
+// and arrives in the following frames with nothing else changing.
+TEST_F(ZoneClientSyncTest, MembersAGrantLeftOutArriveWithoutWaitingForAnotherChange)
+{
+    constexpr std::uint64_t kMembers = 400;
+    std::vector<AuthoredEntityState> authored;
+    for (std::uint64_t index = 0; index < kMembers; ++index)
+        {
+        AuthoredEntityState state;
+        state.Id = PersistentEntityId{ 0xD000 + index };
+        authored.push_back(std::move(state));
+    }
+    Authority.Store().RecordAuthoredSet(Authority.Store().Scope(kLevel, kGate), std::move(authored));
+    World& world = Authority.Entities();
+    for (std::uint64_t index = 0; index < kMembers; ++index)
+    {
+        const EntityId member = world.CreateEntity(Authority.Runtime.FindZone(kHall)->Partition);
+        world.AddComponent<PersistentIdComponent>(member, PersistentIdComponent{ PersistentEntityId{ 0xD000 + index } });
+        world.AddComponent<LocalTransform>(member, LocalTransform{ At(Vec3d{ 9.0, 0.0, 0.0 }) });
+    }
+    Settle(2);
+
+    Offer({ kHall });
+    Step();
+    EXPECT_GT(Accounts.MovedLeftOut + Authority.Replication.AccountTotals().MovedDeferred, 0u)
+        << "the members all fit one grant, so nothing here is owed";
+    Settle(20);
+
+    const ZoneAccount* hall = Client.Store().AccountOf(kHall);
+    ASSERT_NE(hall, nullptr);
+    EXPECT_EQ(hall->Moved.size(), kMembers) << "members the grant left out never reached the client";
+    EXPECT_EQ(Authority.Replication.AccountTotals().MovedRefused, 0u);
+}
+
+// A member that cannot be written has nothing to send. It is refused once and counted, never owed, so the
+// authority does not send the zone's account again every frame.
+TEST_F(ZoneClientSyncTest, AMemberThatCannotBeSentIsRefusedOnceAndNotOwed)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    Authority.Entities().GetResource<ZoneStateSerialization>().Context = nullptr;
+    PushCrateIntoTheHall();
+    Step();
+    EXPECT_EQ(Accounts.MovedRefused, 2u) << "the crate and its lid";
+
+    Step();
+    Step();
+    EXPECT_EQ(Accounts.BytesQueued, 0u) << "an account the authority can never complete went out again";
+    EXPECT_EQ(Authority.Replication.AccountTotals().MovedRefused, 2u);
+}
+
 // The room stays loaded here for the client's own reasons while the authority no longer grants it. Granted
 // again, what is in it answers to the authority once more.
 TEST_F(ZoneClientSyncTest, AZoneRevokedAndGrantedAgainWhileTheClientHoldsItIsFilledAgain)

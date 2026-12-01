@@ -705,6 +705,13 @@ std::string NetFormatZones(const NetSession* session,
                    ? std::string("none (nothing is zone-gated)")
                    : Line("%zu zone(s) under scope control", streamed.size());
 
+        // Anything but zero refused or left out is a zone some peer's import
+        // disagrees with the authority about.
+        const ReplicationRuntime::ZoneAccountTotals& accounts = replication->AccountTotals();
+        Section(out, "accounts");
+        out += Line("%zu absent id(s) left out, %zu member(s) sent late, %zu member(s) refused",
+                    accounts.AbsentLeftOut, accounts.MovedDeferred, accounts.MovedRefused);
+
         for (const PeerId peer : session->ConnectedPeers())
         {
             const ReplicationPeerState* baseline = replication->PeerBaseline(peer);

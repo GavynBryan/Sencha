@@ -75,11 +75,6 @@ public:
     }
     [[nodiscard]] std::span<const ZoneId> PinnedGrants() const { return Pinned_; }
 
-    // What grants' accounts have left out over the session to fit a reliable
-    // message (ReplicationRuntime::ZoneScopeStats). Anything but zero is a zone
-    // whose peers' imports disagree with the authority.
-    [[nodiscard]] NetZoneAccountLeftOut AccountsLeftOut() const { return LeftOut_; }
-
 private:
     void FollowPeers(const World* world, WorldPartitionRuntime& partition);
     void OfferInterest(NetSession& session, ReplicationRuntime& replication,
@@ -106,7 +101,6 @@ private:
     std::vector<ZoneId> Streamed_;
     std::vector<ZoneId> Pinned_;
     std::vector<ZoneId> Wanted_;
-    NetZoneAccountLeftOut LeftOut_;
 };
 
 // The source the authority streams around `entity` under when a remote peer drives it;

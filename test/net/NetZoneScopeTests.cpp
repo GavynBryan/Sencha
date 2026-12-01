@@ -233,6 +233,23 @@ TEST(NetZoneScopeWire, ACutAccountIsRefused)
     }
 }
 
+// A member larger than the budget goes in a message of its own rather than never, and one larger than a
+// reliable message cannot go at all.
+TEST(NetZoneScopeWire, ALoneLargeMemberTravelsAloneAndOneTooLargeForAnyMessageCannot)
+{
+    NetZoneScopeUpdate lone{ .Zone = kHub, .Verb = NetZoneScopeVerb::Account, .Account = {} };
+    lone.Account.Moved = { std::vector<std::byte>(kNetZoneAccountBudgetBytes * 2, std::byte{ 3 }),
+                           std::vector<std::byte>(16, std::byte{ 4 }) };
+    const NetZoneAccountLeftOut left = NetFitZoneAccount(lone, kNetZoneAccountBudgetBytes);
+    EXPECT_EQ(left.Moved, 1u);
+    ASSERT_EQ(lone.Account.Moved.size(), 1u) << "the large member was dropped rather than sent alone";
+    EXPECT_LE(NetZoneScopeUpdateBytes(lone), kNetMaxReliableMessageBytes);
+
+    EXPECT_TRUE(NetZoneAccountMemberFits(lone.Account.Moved.front()));
+    EXPECT_FALSE(NetZoneAccountMemberFits(std::vector<std::byte>(kNetMaxReliableMessageBytes, std::byte{ 5 })));
+    EXPECT_FALSE(NetZoneAccountMemberFits({})) << "a member with nothing written cannot be made";
+}
+
 // The boundary: an account that does not fit one reliable message keeps its absent ids and gives up
 // members from the back, and one that fits is left whole.
 TEST(NetZoneScopeWire, AnAccountIsFittedToOneReliableMessage)

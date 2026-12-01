@@ -308,14 +308,21 @@ in, and its imports follow the authority's account of each zone (net protocol
 - **Only the authority captures.** A client records no destroyed set of its
   own: it cannot tell an entity destroyed from one it stopped being told about.
   The account is its only word on what is absent.
-- **Limit.** A grant is one reliable message (`kNetMaxReliableMessageBytes`,
-  about 38 KB). An account that does not fit keeps its absent ids first, then
-  members in id order. Members left out are sent in later account messages,
-  one message's worth a frame, and the client's import may run before they
-  arrive. Absent ids left out are not sent again: they are counted
-  (`ZoneScopeStats`, `NetZoneStreaming::AccountsLeftOut`), and the peer's
-  import makes those entities. That takes more than four thousand destroyed or
-  departed entities in one zone.
+- **Limit.** A grant or account verb is fitted to `kNetZoneAccountBudgetBytes`,
+  a quarter of the reliable window (about 9.5 KB), so it never waits for the
+  whole window to drain and leaves room for the reliable traffic it shares. It
+  keeps its absent ids and the ids of members that left first, then members in
+  id order; a first member larger than the budget goes alone, in a message up
+  to `kNetMaxReliableMessageBytes`. Members left out are owed: the next account
+  pass sends them, one message a zone a peer a frame, with nothing else having
+  to change, and the client's import may run before they arrive. A member no
+  reliable message can carry, or one that could not be written, is refused:
+  counted and never owed, so it costs one pass, not one a frame. Absent ids
+  left out are not sent again and the peer's import makes those entities; that
+  takes more than a thousand destroyed or departed entities in one zone.
+  `ReplicationRuntime::AccountTotals` holds the session's absent ids left out,
+  members sent late and members refused; `net_zones` prints them, and the host
+  logs once each time ids are left out or members refused.
 - **Revoking.** An entity the peer was told stands in a revoked zone is
   forgotten for that peer, not destroyed: the client holds it in the zone's
   partition, so unloading the zone takes it, and a client that keeps the zone

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <net/NetChannel.h>
 #include <zone/ZoneAccount.h>
 #include <zone/ZoneId.h>
 
@@ -53,8 +54,13 @@ struct NetZoneScopeUpdate
     ZoneAccount Account;
 };
 
-// What a grant's account left out to fit one reliable message. Absent ids go
-// first, then members in the order the account holds them.
+// What a grant or account verb is fitted to: a quarter of the reliable window, so
+// one never waits for the whole window to drain and the window keeps room for
+// the reliable traffic it shares. docs/zone/membership.md, "Client sync".
+inline constexpr std::size_t kNetZoneAccountBudgetBytes = kNetMaxReliableMessageBytes / 4;
+
+// What fitting an update left out. Absent ids are kept first, then members in
+// the order the account holds them.
 struct NetZoneAccountLeftOut
 {
     std::size_t Absent = 0;
@@ -64,7 +70,14 @@ struct NetZoneAccountLeftOut
 // The bytes an update encodes to, its payload-kind byte included.
 [[nodiscard]] std::size_t NetZoneScopeUpdateBytes(const NetZoneScopeUpdate& update);
 
-// Trims a grant's account until the update encodes within `budget` bytes.
+// Whether a member can travel at all: alone in an account verb with nothing
+// else, within one reliable message. One that cannot is refused, never owed.
+[[nodiscard]] bool NetZoneAccountMemberFits(std::span<const std::byte> payload);
+
+// Trims an update's account until it encodes within `budget` bytes: members
+// from the back, then absent ids. A lone first member larger than the budget is
+// kept while the update still fits one reliable message, so it goes in a
+// message of its own.
 NetZoneAccountLeftOut NetFitZoneAccount(NetZoneScopeUpdate& update, std::size_t budget);
 
 // One kind carrying a verb rather than two kinds. They are the same fact about
