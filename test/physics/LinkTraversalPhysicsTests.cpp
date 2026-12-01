@@ -6,7 +6,9 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
 #include <math/Angle.h>
+#include <movement/CharacterTickStep.h>
 #include <movement/LocomotionMode.h>
+#include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
@@ -260,4 +262,38 @@ TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerApe
         ASSERT_EQ(fx.Traversal.Straddlers().size(), 2u) << "both reach the plane";
         EXPECT_EQ(EnsureLinkCrossings(fx.Runtime.Entities()).Stats.RecessTooShallow, reported) << wallDepth;
     }
+}
+
+TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSamePlace)
+{
+    // The step a replay runs and the live bulk pass, given the same request every tick.
+    BulkWorld stepped(true);
+    BulkWorld bulk(true);
+    bulk.Movers.RecordSweeps(true);
+    const EntityId replayed = stepped.Character(Vec3d{ 0.1f, 1.0f, -2 }, PersistentStoragePartition);
+    const EntityId live = bulk.Character(Vec3d{ 0.1f, 1.0f, -2 }, PersistentStoragePartition);
+    MovementIntent intent;
+    intent.WishDir = Vec3d{ 0, 0, 1 };
+    int steppedTick = -1;
+    int bulkTick = -1;
+    for (int tick = 0; tick < 240; ++tick)
+    {
+        World& one = stepped.Runtime.Entities();
+        World& two = bulk.Runtime.Entities();
+        stepped.Movers.Reconcile(one, stepped.Partitions);
+        bulk.Movers.Reconcile(two, bulk.Partitions);
+        StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt, kGravity,
+                          Vec3d::Up());
+        *two.TryGet<MotionRequest>(live) = *std::as_const(one).TryGet<MotionRequest>(replayed);
+        bulk.Movers.Drive(two, bulk.Partitions, kDt, kGravity);
+        bulk.Traversal.CrossRecordedSweeps();
+        bulk.Traversal.Drain();
+        if (steppedTick < 0 && RelocationSerialOf(one, replayed) == 1u)
+            steppedTick = tick;
+        if (bulkTick < 0 && RelocationSerialOf(two, live) == 1u)
+            bulkTick = tick;
+        ASSERT_LT((stepped.Centre(replayed) - bulk.Centre(live)).Magnitude(), 1e-4f) << "tick " << tick;
+    }
+    ASSERT_GE(steppedTick, 0) << "the walk reached the door";
+    EXPECT_EQ(steppedTick, bulkTick);
 }

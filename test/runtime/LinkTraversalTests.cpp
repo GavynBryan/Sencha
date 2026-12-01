@@ -36,7 +36,12 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <tuple>
 #include <vector>
@@ -227,11 +232,11 @@ namespace
 TEST(LinkCrossingPhase, EveryTransitionIsDecidedInOnePlace)
 {
     using enum CrossingPhase;
-    using enum CrossingContact;
+    using enum CrossingInput;
     struct Row
     {
         CrossingPhase From;
-        CrossingContact Contact;
+        CrossingInput Input;
         bool Traversable;
         CrossingPhase To;
         CrossingAction Action;
@@ -239,22 +244,36 @@ TEST(LinkCrossingPhase, EveryTransitionIsDecidedInOnePlace)
     const Row rows[] = {
         { Clear, Apart, true, Clear, CrossingAction::None },
         { Clear, Touching, true, Overlapping, CrossingAction::None },
-        { Clear, CentrePassed, true, Committed, CrossingAction::Commit },
+        { Clear, CentrePassed, true, Clear, CrossingAction::Commit },
         { Clear, CentrePassed, false, Overlapping, CrossingAction::Hold },
+        { Clear, CentreBehind, true, Overlapping, CrossingAction::None },
+        { Clear, CentreBehind, false, Overlapping, CrossingAction::Hold },
+        { Clear, Relocated, false, Committed, CrossingAction::None },
+        { Clear, RelocationRefused, false, Overlapping, CrossingAction::Hold },
         { Overlapping, Apart, true, Clear, CrossingAction::None },
         { Overlapping, Touching, false, Overlapping, CrossingAction::None },
-        { Overlapping, CentrePassed, true, Committed, CrossingAction::Commit },
+        { Overlapping, CentrePassed, true, Overlapping, CrossingAction::Commit },
         { Overlapping, CentrePassed, false, Overlapping, CrossingAction::Hold },
+        { Overlapping, CentreBehind, false, Overlapping, CrossingAction::Hold },
+        { Overlapping, LinkGone, true, Clear, CrossingAction::None },
+        { Overlapping, Relocated, false, Committed, CrossingAction::None },
+        { Overlapping, RelocationRefused, false, Overlapping, CrossingAction::Hold },
         { Committed, Apart, true, Clear, CrossingAction::None },
         { Committed, Touching, true, Committed, CrossingAction::None },
         { Committed, CentrePassed, true, Committed, CrossingAction::Hold },
+        { Committed, CentreBehind, true, Committed, CrossingAction::Hold },
+        { Committed, LinkGone, true, Clear, CrossingAction::None },
     };
     for (const Row& row : rows)
     {
-        const CrossingStep step = StepCrossingPhase(row.From, row.Contact, row.Traversable);
-        EXPECT_EQ(step.Next, row.To) << static_cast<int>(row.From) << " " << static_cast<int>(row.Contact);
-        EXPECT_EQ(step.Action, row.Action) << static_cast<int>(row.From) << " " << static_cast<int>(row.Contact);
+        const CrossingStep step = StepCrossingPhase(row.From, row.Input, row.Traversable);
+        EXPECT_EQ(step.Next, row.To) << static_cast<int>(row.From) << " " << static_cast<int>(row.Input);
+        EXPECT_EQ(step.Action, row.Action) << static_cast<int>(row.From) << " " << static_cast<int>(row.Input);
     }
+    LinkCrossing crossing{ .Link = kDoor, .Entered = DockSide::B, .Phase = Committed };
+    EndLinkCrossing(crossing);
+    EXPECT_EQ(crossing.Phase, Clear);
+    EXPECT_EQ(crossing.Link, LinkId{});
 }
 
 TEST(LinkTraversal, NoLinkResolvedDoesNothing)
@@ -499,11 +518,11 @@ TEST(LinkTraversal, ReverseBeforeClearingTheExitIsHeldAndAfterwardsCrosses)
     EXPECT_EQ(fx.Crossing(walker).Entered, DockSide::B);
 }
 
-TEST(LinkTraversal, TwoAperturesOnOneSegmentCrossOnlyTheEarlier)
+TEST(LinkTraversal, ARemainderThatReachesASecondApertureStopsInFrontOfItAndCrossesNextTick)
 {
     TraversalWorld fx;
-    // The annex aperture faces the hall's exit from just in front of it, so a
-    // sweep carried out of the hall door runs on into it.
+    // The window faces the hall's exit from a metre in front of it, so a sweep
+    // carried out of the hall door runs on into it.
     fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
     fx.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }, 90.0f) },
                             { kRoomSecond, At(Vec3d{ 39, 1, 0 }, -90.0f) } }));
@@ -511,12 +530,79 @@ TEST(LinkTraversal, TwoAperturesOnOneSegmentCrossOnlyTheEarlier)
     fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture),
                 Link(kWindow, kHall, kRoomSecond, kAnnex, kAnnexAperture) });
     fx.Update();
+    const ResolvedLink& window = *fx.Links().Find(kWindow);
 
     const EntityId runner = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(runner, { Vec3d{ 0, 1, 2.0f } });
     EXPECT_EQ(fx.Serial(runner), 1u) << "one hop a tick";
     EXPECT_EQ(fx.Crossing(runner).Link, kDoor);
     EXPECT_EQ(fx.Crossings().Stats.DeferredSecondCrossings, 1u);
+    EXPECT_NEAR(ApertureSignedDistance(window.FrameA, fx.Centre(runner)), ApertureTolerance::PlaneSide, 1e-5f)
+        << "stopped in front of the window, not tunnelled behind it";
+
+    fx.Walk(runner, { fx.Centre(runner) + Vec3d{ -0.5f, 0, 0 } });
+    EXPECT_EQ(fx.Serial(runner), 2u);
+    EXPECT_EQ(fx.Crossing(runner).Link, kWindow);
+}
+
+TEST(LinkTraversal, TwoAperturesOnTheSourceSegmentTheEarlierWinsOverTheLowerId)
+{
+    TraversalWorld fx;
+    // The window is passed first, a metre before the door, though its id is higher.
+    fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) }, { kRoomSecond, At(Vec3d{ 0, 1, -1 }) } }));
+    fx.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }, 90.0f) } }));
+    fx.Import(kAnnex, Zone({ { kAnnexAperture, At(Vec3d{ 80, 1, 0 }) } }));
+    fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture),
+                Link(kWindow, kRoom, kRoomSecond, kAnnex, kAnnexAperture) });
+    fx.Update();
+    const EntityId runner = fx.Character(Vec3d{ 0, 1, -3 });
+    fx.Walk(runner, { Vec3d{ 0, 1, 0.5f } });
+    EXPECT_EQ(fx.Serial(runner), 1u);
+    EXPECT_EQ(fx.Crossing(runner).Link, kWindow);
+}
+
+TEST(LinkTraversal, AnApertureJustInFrontOfTheExitIsCrossedWhileTheExitIsStillClearing)
+{
+    TraversalWorld fx;
+    fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+    fx.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }, 90.0f) },
+                            { kRoomSecond, At(Vec3d{ 39.7f, 1, 0 }, -90.0f) } }));
+    fx.Import(kAnnex, Zone({ { kAnnexAperture, At(Vec3d{ 80, 1, 0 }) } }));
+    fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture),
+                Link(kWindow, kHall, kRoomSecond, kAnnex, kAnnexAperture) });
+    fx.Update();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, 0.05f } });
+    ASSERT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Committed);
+    fx.Walk(walker, { fx.Centre(walker) + Vec3d{ -0.3f, 0, 0 } });
+    EXPECT_EQ(fx.Serial(walker), 2u) << "inside the exit's hysteresis, the window is not ignored";
+    EXPECT_EQ(fx.Crossing(walker).Link, kWindow);
+}
+
+TEST(LinkTraversal, ARimBandEntryIsReportedHeldWhenSolidAndCommittedOnceInsideTheFit)
+{
+    const float band = 1.0f - kRadius + 0.05f;
+    {
+        TraversalWorld fx;
+        fx.RoomAndHall(DockDirectionBoth, kSeenOnly);
+        const EntityId walker = fx.Character(Vec3d{ band, 1, -1 });
+        fx.Walk(walker, { Vec3d{ band, 1, 0.2f } });
+        EXPECT_EQ(fx.Serial(walker), 0u);
+        EXPECT_GE(-fx.Centre(walker).Z, 0.0f) << "a solid door is not entered through its rim";
+        EXPECT_EQ(fx.Refusals(LinkCrossingRefusal::DestinationNoPhysics), 1u);
+        EXPECT_EQ(fx.Crossings().Stats.CentresBehind, 1u);
+    }
+    {
+        TraversalWorld fx;
+        fx.RoomAndHall();
+        const EntityId walker = fx.Character(Vec3d{ band, 1, -1 });
+        fx.Walk(walker, { Vec3d{ band, 1, 0.2f } });
+        EXPECT_EQ(fx.Serial(walker), 0u);
+        EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Overlapping);
+        EXPECT_EQ(fx.Crossings().Stats.CentresBehind, 1u);
+        fx.Walk(walker, { Vec3d{ 0, 1, 0.2f } });
+        EXPECT_EQ(fx.Serial(walker), 1u) << "begun in front, so behind the plane inside the fit commits";
+    }
 }
 
 TEST(LinkTraversal, APersistentPawnCrossesWithoutChangingPartition)
@@ -782,4 +868,159 @@ TEST(LinkTraversalSystemTest, TheLocalSubjectsCrossingCarriesTheFocusToTheLinksZ
     fx.Walk(stranger, { Vec3d{ 0.3f, 1, 0.2f } });
     system.Drain();
     EXPECT_EQ(partition.FocusZone(), kRoom) << "a character no focus follows moves no focus";
+}
+
+TEST(LinkTraversalSystemTest, AStraddlerWhoseCrossingAlreadyEndedIsNotPushedWhenItsLinkGoes)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    LinkTraversalSystem system(fx.Entities(), LinkTraversalSystem::Services{});
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, 0.1f } });
+    system.Drain();
+    ASSERT_EQ(system.Straddlers().size(), 1u);
+
+    // Carried far off by something else before its table entry was drained, then the hall goes.
+    ASSERT_EQ(RelocateEntity(fx.Entities(), walker,
+                             RigidRelocation{ .Mapping = Transform3f{ Vec3d{ 100, 0, 0 }, Quatf::Identity(),
+                                                                      Vec3d::One() } })
+                  .Outcome,
+              RelocationOutcome::Relocated);
+    const Vec3d away = fx.Centre(walker);
+    fx.Leave(kHall);
+    fx.Update();
+    system.ResolveVanishedLinks();
+
+    EXPECT_TRUE(system.Straddlers().empty());
+    EXPECT_TRUE(Near(fx.Centre(walker), away)) << "never pushed along the old link's normal";
+    EXPECT_EQ(fx.Crossings().Stats.ForcedTeardownResolutions, 0u);
+}
+
+TEST(LinkTraversalSystemTest, ADestroyedStraddlerReleasesItsLeases)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    std::string error;
+    ASSERT_TRUE(partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
+    LinkTraversalSystem system(fx.Entities(), StreamingFrom(partition));
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
+    system.Drain();
+    ASSERT_EQ(partition.ParticipationLeaseCount(), 2u);
+
+    fx.Entities().DestroyEntity(walker);
+    system.Drain();
+    EXPECT_TRUE(system.Straddlers().empty());
+    EXPECT_EQ(partition.ParticipationLeaseCount(), 0u);
+}
+
+TEST(LinkTraversalSystemTest, LeasesFromARuntimeThatWasReplacedAreDroppedNotReleased)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    WorldPartitionRuntime first([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    WorldPartitionRuntime second([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    std::string error;
+    ASSERT_TRUE(first.LoadManifest(RoomAndHallManifest(), &error)) << error;
+    ASSERT_TRUE(second.LoadManifest(RoomAndHallManifest(), &error)) << error;
+    WorldPartitionRuntime* current = &first;
+    LinkTraversalSystem::Services services;
+    services.Streaming = [&current] { return current; };
+    LinkTraversalSystem system(fx.Entities(), services);
+
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
+    system.Drain();
+    ASSERT_EQ(first.ParticipationLeaseCount(), 2u);
+
+    // The second runtime's first leases would reuse the same slots and generations.
+    const ParticipationLeaseId held = second.AcquireParticipationLease(kRoom, ZoneParticipation{ .Physics = true });
+    current = &second;
+    system.PollLeases();
+    fx.Walk(walker, { Vec3d{ 0, 1, -1 } });
+    system.Drain();
+    EXPECT_TRUE(second.IsParticipationLeaseValid(held)) << "a stale id released someone else's lease";
+    EXPECT_EQ(second.ParticipationLeaseCount(), 1u);
+}
+
+// What judging crossings costs a tick with links resolved: printed and written,
+// not asserted. A Debug build's numbers describe the shape, not a budget.
+TEST(LinkTraversalBench, Generate)
+{
+    const char* out = std::getenv("SENCHA_LINK_TRAVERSAL_BENCH_OUT");
+    if (out == nullptr)
+        GTEST_SKIP() << "set SENCHA_LINK_TRAVERSAL_BENCH_OUT to record the link traversal bench";
+    const std::filesystem::path csv(out);
+    if (csv.has_parent_path())
+        std::filesystem::create_directories(csv.parent_path());
+    std::ofstream file(csv);
+    file << "links,characters,placement,ticks,ns_per_tick,ns_per_character\n";
+
+    constexpr int kTicks = 200;
+    for (const int linkCount : { 0, 4, 16, 64 })
+        for (const int characterCount : { 100, 1000 })
+            for (const bool straddling : { false, true })
+            {
+                if (straddling && linkCount == 0)
+                    continue;
+                TraversalWorld fx;
+                EntityBuildPackage room;
+                EntityBuildPackage hall;
+                std::vector<WorldLink> links;
+                for (int link = 0; link < linkCount; ++link)
+                {
+                    const PersistentEntityId a{ 0x1000u + static_cast<std::uint64_t>(link) };
+                    const PersistentEntityId b{ 0x2000u + static_cast<std::uint64_t>(link) };
+                    const auto add = [](EntityBuildPackage& package, PersistentEntityId id, const Transform3f& pose) {
+                        const PackageEntityId entity = package.CreateEntity();
+                        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
+                        EXPECT_TRUE(package.SetPersistentId(entity, id));
+                        EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
+                        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ Vec2d{ 1.0f, 2.0f } }));
+                    };
+                    add(room, a, At(Vec3d{ static_cast<float>(link) * 4.0f, 1, 0 }));
+                    add(hall, b, At(Vec3d{ 1000.0f + static_cast<float>(link) * 4.0f, 1, 0 }, 90.0f));
+                    links.push_back(Link(LinkId{ 0x5000u + static_cast<std::uint64_t>(link) }, kRoom, a, kHall, b));
+                }
+                fx.Import(kRoom, room);
+                fx.Import(kHall, hall);
+                EntityBuildPackage authored;
+                for (const WorldLink& link : links)
+                    EXPECT_TRUE(authored.AddComponent<WorldLink>(authored.CreateEntity(), link));
+                ZoneImportError error;
+                ASSERT_TRUE(ImportPackageIntoPartition(fx.Entities(), fx.Schema, authored, PersistentStoragePartition,
+                                                       ZoneStateScope{}, &error));
+                fx.Update();
+                ASSERT_EQ(fx.Links().Active().size(), static_cast<std::size_t>(linkCount));
+
+                // Away from every aperture, or each touching one (judged at its own aperture only).
+                std::vector<EntityId> characters;
+                std::vector<Vec3d> at;
+                for (int index = 0; index < characterCount; ++index)
+                {
+                    const float x = straddling ? static_cast<float>(index % linkCount) * 4.0f
+                                               : static_cast<float>(index % 50) * 2.0f;
+                    const Vec3d centre{ x, 1, straddling ? -0.1f : -20.0f - static_cast<float>(index / 50) };
+                    characters.push_back(fx.Character(centre));
+                    at.push_back(centre);
+                }
+                for (std::size_t index = 0; index < characters.size(); ++index)
+                    AdvanceLinkCrossing(fx.Entities(), nullptr, characters[index], at[index], at[index]);
+                fx.Crossings().Events.clear();
+
+                const auto start = std::chrono::steady_clock::now();
+                for (int tick = 0; tick < kTicks; ++tick)
+                    for (std::size_t index = 0; index < characters.size(); ++index)
+                        AdvanceLinkCrossing(fx.Entities(), nullptr, characters[index], at[index], at[index]);
+                const double ns = static_cast<double>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start)
+                        .count());
+                ASSERT_EQ(fx.Crossings().Stats.Commits, 0u) << "standing still commits nothing";
+                const double perTick = ns / kTicks;
+                file << linkCount << "," << characterCount << "," << (straddling ? "straddling" : "away") << ","
+                     << kTicks << "," << perTick << "," << perTick / characterCount << "\n";
+                std::printf("links %d characters %d %s: %.0f ns/tick, %.0f ns/character\n", linkCount, characterCount,
+                            straddling ? "straddling" : "away", perTick, perTick / characterCount);
+            }
 }

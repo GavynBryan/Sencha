@@ -2132,6 +2132,11 @@ described in `docs/navigation/runtime.md`, "Agents".
   `engine/src/prediction/PawnStateReplay.cpp`.
 - **Consumer:** replicated traversal, Stage 5 of the spatial portal suite
   (`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 2).
-- **Trigger:** that stage. Replicate `LinkCrossing` to the owner, and decide
-  there how a predicted relocation and the replicated serial reconcile,
-  including the facing turn a replay must not repeat.
+  Replayed commits also record `LinkCrossings` events, which
+  `LinkTraversalSystem::Drain` acts on as if they were live: it relocates the
+  client's streaming focus, acquires and releases leases on the client's
+  runtime, probes the recess again and delivers `link.crossed` again.
+- **Trigger:** that stage. Replicate `LinkCrossing` to the owner, decide how a
+  predicted relocation and the replicated serial reconcile, including the facing
+  turn a replay must not repeat, and mark replayed crossing events so the drain
+  suppresses what only a live crossing may do.

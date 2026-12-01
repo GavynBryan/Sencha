@@ -353,10 +353,14 @@ void LinkTraversalSystem::Announce(const LinkCrossingEvent& commit)
 {
     const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
     const ResolvedLink* link = links != nullptr ? links->Find(commit.Link) : nullptr;
-    if (Host.Responses == nullptr || link == nullptr)
-        return;
-    (void)Host.Responses->Deliver(link->ApertureA, LinkCrossed{ .Instigator = commit.Entity });
-    (void)Host.Responses->Deliver(link->ApertureB, LinkCrossed{ .Instigator = commit.Entity });
+    if (Host.Responses != nullptr && link != nullptr)
+        DeliverLinkCrossed(*Host.Responses, *link, commit.Entity);
+}
+
+void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, EntityId instigator)
+{
+    (void)responses.Deliver(link.ApertureA, LinkCrossed{ .Instigator = instigator });
+    (void)responses.Deliver(link.ApertureB, LinkCrossed{ .Instigator = instigator });
 }
 
 void LinkTraversalSystem::ProbeRecess(const Straddler& straddler)

@@ -89,3 +89,8 @@ private:
     WorldPartitionRuntime* LeasedFrom = nullptr;
     bool Drawing = false;
 };
+
+struct ResolvedLink;
+
+// link.crossed, the character as instigator, at both of the link's apertures.
+void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, EntityId instigator);

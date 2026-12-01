@@ -19,6 +19,9 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <app/LinkTraversalSystem.h>
+#include <movement/LinkCrossedEvent.h>
+#include <zone/ResolvedLinks.h>
 #include <logic/Counter.h>
 #include <authored/AuthoredApi.h>
 #include <logic/CounterVocabulary.h>
@@ -355,6 +358,7 @@ protected:
                 (void)scope.Declare(std::move(verb));
             }
             DeclareResponseVocabulary(scope, events);
+            DeclareLinkCrossedEvent(events);
             (void)events.Declare(StruckEvent());
             AuthoredEventDefinition used;
             used.Name = "test.used";
@@ -1123,6 +1127,25 @@ TEST_F(ResponsesFixture, DeliverRunsOnlyTheSubjectsBindingsWithTheEventsPorts)
     EXPECT_EQ(Calls[0].Instigator, shooter) << "the event's declared instigator";
     EXPECT_NEAR(Calls[0].Direction.Components[1], 2.0, 1e-5);
     (void)bystander;
+}
+
+TEST_F(ResponsesFixture, ALinkCrossingIsAnsweredAtBothAperturesWithTheCharacterAsInstigator)
+{
+    const std::string bindings = Bindings({ Binding("crossed", "link.crossed", kRecordInstigator) });
+    ResolvedLink link;
+    link.ApertureA = Place(bindings);
+    link.ApertureB = Place(bindings);
+    const EntityId walker = WorldState.CreateEntity();
+
+    Tick();
+    DeliverLinkCrossed(*System, link, walker);
+    Tick();
+
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[0].Target, walker);
+    EXPECT_EQ(Calls[1].Target, walker);
+    EXPECT_EQ(Calls[0].Producer, link.ApertureA);
+    EXPECT_EQ(Calls[1].Producer, link.ApertureB);
 }
 
 // When a producer runs within the tick decides nothing: whichever side of the
