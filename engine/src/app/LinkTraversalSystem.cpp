@@ -1,0 +1,448 @@
+#include <app/LinkTraversalSystem.h>
+
+#include <app/GameContexts.h>
+#include <core/console/CVarRead.h>
+#include <core/console/ConsoleRegistry.h>
+#include <core/logging/Logger.h>
+#include <debug/DebugLines.h>
+#include <ecs/EntityText.h>
+#include <ecs/World.h>
+#include <logic/ResponsesSystem.h>
+#include <movement/LinkCrossedEvent.h>
+#include <movement/components/LinkCrossing.h>
+#include <net/NetZoneStreaming.h>
+#include <participant/LocalControl.h>
+#include <physics/CollisionShape.h>
+#include <physics/PhysicsQueries.h>
+#include <physics/components/CharacterController.h>
+#include <world/RuntimeWorld.h>
+#include <world/transform/TransformComponents.h>
+#include <zone/ResolvedLinks.h>
+
+#include <algorithm>
+#include <format>
+#include <span>
+#include <string>
+
+namespace
+{
+    constexpr std::string_view kDebugDrawCVar = "world.links.traversal.debug.draw";
+    constexpr std::string_view kDebugChannel = "world.links.traversal";
+    const Vec4 kOverlappingColor{ 0.3f, 0.95f, 0.4f, 1.0f };
+    const Vec4 kCommittedColor{ 0.95f, 0.9f, 0.3f, 1.0f };
+    const Vec4 kRefusedColor{ 0.95f, 0.25f, 0.2f, 1.0f };
+    constexpr float kMarkerSize = 0.1f;
+
+    const char* PhaseName(CrossingPhase phase)
+    {
+        switch (phase)
+        {
+        case CrossingPhase::Clear: return "clear";
+        case CrossingPhase::Overlapping: return "overlapping";
+        case CrossingPhase::Committed: return "committed";
+        }
+        return "unknown";
+    }
+
+    DockSide Other(DockSide side) { return side == DockSide::A ? DockSide::B : DockSide::A; }
+
+    Vec3d CentreOf(const World& world, EntityId entity)
+    {
+        const LocalTransform* local = world.TryGet<LocalTransform>(entity);
+        return local != nullptr ? local->Value.Position : Vec3d::Zero();
+    }
+
+    ConsoleResult DescribeTraversal(const World& world, const std::vector<LinkTraversalSystem::Straddler>& straddlers)
+    {
+        ConsoleResult result;
+        const LinkCrossings* crossings = world.TryGetResource<LinkCrossings>();
+        const LinkTraversalStats stats = crossings != nullptr ? crossings->Stats : LinkTraversalStats{};
+        result.Info(std::format("{} overlaps, {} commits, {} back-outs, {} cleared, {} abandoned, {} deferred second "
+                                "crossings, {} forced-teardown resolutions",
+                                stats.OverlapStarts, stats.Commits, stats.BackOuts, stats.Cleared, stats.Abandoned,
+                                stats.DeferredSecondCrossings, stats.ForcedTeardownResolutions));
+        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow",
+                                stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost,
+                                stats.RecessTooShallow));
+        for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
+            if (stats.Refusals[reason] > 0)
+                result.Info(std::format("refused, {}: {}",
+                                        LinkCrossingRefusalName(static_cast<LinkCrossingRefusal>(reason)),
+                                        stats.Refusals[reason]));
+        for (const LinkTraversalSystem::Straddler& straddler : straddlers)
+        {
+            const LinkCrossing* crossing = world.TryGet<LinkCrossing>(straddler.Entity);
+            std::string line = "  ";
+            AppendEntityText(line, straddler.Entity);
+            line += std::format(" {} link {} side {}", PhaseName(crossing != nullptr ? crossing->Phase
+                                                                                      : CrossingPhase::Clear),
+                                LinkIdToString(straddler.Link), straddler.On == DockSide::A ? "A" : "B");
+            if (straddler.LastRefusal != LinkCrossingRefusal::None)
+                line += std::format(", held: {}", LinkCrossingRefusalName(straddler.LastRefusal));
+            result.Info(std::move(line));
+        }
+        return result;
+    }
+}
+
+LinkTraversalSystem::LinkTraversalSystem(World& world, Services services)
+    : Entities(world)
+    , Host(std::move(services))
+{
+    (void)EnsureLinkCrossings(world);
+    if (Host.Console == nullptr)
+        return;
+    Host.Console->RegisterCVar({
+        .Name = std::string(kDebugDrawCVar),
+        .Owner = "world",
+        .Type = CVarType::Bool,
+        .DefaultValue = false,
+        .CurrentValue = false,
+        .Help = "Draws each character crossing a link: its capsule's reach behind the plane, coloured by phase, and "
+                "the aperture in red while it holds the character back (world.links.traversal names why).",
+        .Source = { "world" },
+    });
+    (void)Host.Console->RegisterCommand({
+        .Name = "world.links.traversal",
+        .Owner = "world",
+        .Usage = "world.links.traversal",
+        .Help = "Prints the link traversal counters and every character crossing a link.",
+        .Callback = [this](ConsoleExecutionContext&, std::span<const std::string>) {
+            return DescribeTraversal(Entities, Straddlers_);
+        },
+    });
+}
+
+void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
+{
+    PollLeases();
+    if (Host.Movers != nullptr)
+    {
+        const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
+        Host.Movers->RecordSweeps(!Straddlers_.empty()
+                                  || (links != nullptr && (!links->Active().empty() || !links->Waiting().empty())));
+    }
+    Draw();
+}
+
+void LinkTraversalSystem::FixedLogic(FixedLogicContext&)
+{
+    ResolveVanishedLinks();
+}
+
+void LinkTraversalSystem::Physics(PhysicsContext&)
+{
+    CrossRecordedSweeps();
+    Drain();
+}
+
+void LinkTraversalSystem::CrossRecordedSweeps()
+{
+    if (Host.Movers == nullptr || !Host.Movers->RecordsSweeps())
+        return;
+    // After Drive, outside its query: a crossing relocates. Nothing a crossing does records a sweep.
+    for (const CharacterSweep& sweep : Host.Movers->RecordedSweeps())
+        AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To);
+    Host.Movers->ClearRecordedSweeps();
+}
+
+LinkTraversalSystem::Straddler& LinkTraversalSystem::Track(EntityId entity, LinkId link, DockSide on)
+{
+    const ResolvedLinks& links = Entities.GetResource<ResolvedLinks>();
+    auto held = std::find_if(Straddlers_.begin(), Straddlers_.end(),
+                             [&](const Straddler& straddler) { return straddler.Entity == entity; });
+    if (held != Straddlers_.end() && held->Link != link)
+    {
+        Release(*held);
+        Straddlers_.erase(held);
+        held = Straddlers_.end();
+    }
+    if (held == Straddlers_.end())
+    {
+        Straddler fresh{ .Entity = entity, .Link = link, .On = on };
+        WorldPartitionRuntime* partition = CurrentStreaming();
+        if (partition != nullptr && partition->HasManifest())
+        {
+            // Physics on both zones while the capsule straddles; Logic too for a
+            // character whose partition, and so whose logic, moves with it.
+            ZoneParticipation minimum{ .Physics = true };
+            minimum.Logic = Entities.GetEntityPartition(entity) != PersistentStoragePartition;
+            const auto lease = [&](ZoneId zone) {
+                if (!zone.IsValid() || partition->FindZone(zone) == nullptr)
+                    return ParticipationLeaseId{};
+                ++EnsureLinkCrossings(Entities).Stats.LeaseAcquisitions;
+                return partition->AcquireParticipationLease(zone, minimum);
+            };
+            const LinkState* state = nullptr;
+            for (const LinkState& candidate : links.States())
+                if (candidate.Id == link)
+                    state = &candidate;
+            if (state != nullptr)
+            {
+                fresh.LeaseA = lease(state->ZoneA);
+                if (state->ZoneB != state->ZoneA)
+                    fresh.LeaseB = lease(state->ZoneB);
+            }
+        }
+        Straddlers_.push_back(fresh);
+        held = Straddlers_.end() - 1;
+    }
+    held->On = on;
+    if (const ApertureFrame* frame = links.FrameOf(link, on))
+        held->Frame = *frame;
+    return *held;
+}
+
+WorldPartitionRuntime* LinkTraversalSystem::CurrentStreaming()
+{
+    WorldPartitionRuntime* partition = Host.Streaming ? Host.Streaming() : nullptr;
+    const std::uint64_t epoch = partition != nullptr ? partition->Epoch() : 0;
+    if (epoch == LeasedEpoch)
+        return partition;
+    // Leases name slots under the runtime and manifest that issued them; a new one owes none of them.
+    for (Straddler& straddler : Straddlers_)
+        straddler.LeaseA = straddler.LeaseB = ParticipationLeaseId{};
+    LeasedEpoch = epoch;
+    return partition;
+}
+
+void LinkTraversalSystem::Release(Straddler& straddler)
+{
+    WorldPartitionRuntime* partition = CurrentStreaming();
+    for (ParticipationLeaseId* lease : { &straddler.LeaseA, &straddler.LeaseB })
+    {
+        if (partition != nullptr && lease->IsValid() && partition->ReleaseParticipationLease(*lease))
+            ++EnsureLinkCrossings(Entities).Stats.LeaseReleases;
+        *lease = ParticipationLeaseId{};
+    }
+}
+
+void LinkTraversalSystem::Forget(EntityId entity)
+{
+    const auto held = std::find_if(Straddlers_.begin(), Straddlers_.end(),
+                                   [&](const Straddler& straddler) { return straddler.Entity == entity; });
+    if (held == Straddlers_.end())
+        return;
+    Release(*held);
+    Straddlers_.erase(held);
+}
+
+void LinkTraversalSystem::PollLeases()
+{
+    WorldPartitionRuntime* partition = CurrentStreaming();
+    if (partition == nullptr)
+        return;
+    for (Straddler& straddler : Straddlers_)
+        for (ParticipationLeaseId* lease : { &straddler.LeaseA, &straddler.LeaseB })
+        {
+            if (!lease->IsValid())
+                continue;
+            switch (partition->LeaseState(*lease))
+            {
+            case ParticipationLeaseState::Invalid:
+                ++EnsureLinkCrossings(Entities).Stats.LeasesLost;
+                *lease = ParticipationLeaseId{};
+                break;
+            case ParticipationLeaseState::LoadFailed:
+                if (!straddler.ReportedLoadFailure && Host.Log != nullptr)
+                    Host.Log->Warn("link {}: a zone it joins failed to load; the crossing stays refused",
+                                   LinkIdToString(straddler.Link));
+                straddler.ReportedLoadFailure = true;
+                break;
+            case ParticipationLeaseState::Waiting:
+            case ParticipationLeaseState::Honoured: break;
+            }
+        }
+}
+
+void LinkTraversalSystem::ResolveVanishedLinks()
+{
+    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
+    for (std::size_t index = 0; index < Straddlers_.size();)
+    {
+        Straddler& straddler = Straddlers_[index];
+        const bool alive = Entities.IsAlive(straddler.Entity);
+        if (alive && links != nullptr && links->FrameOf(straddler.Link, straddler.On) != nullptr)
+        {
+            ++index;
+            continue;
+        }
+        const LinkCrossing* crossing = alive ? std::as_const(Entities).TryGet<LinkCrossing>(straddler.Entity) : nullptr;
+        // Only a crossing still under way at this link: one that ended, or moved on, holds nothing here.
+        if (crossing != nullptr && crossing->Phase != CrossingPhase::Clear && crossing->Link == straddler.Link)
+        {
+            // In front of the plane it was last judged at; never through a mapping that no longer resolves.
+            const Vec3d centre = CentreOf(Entities, straddler.Entity);
+            const float ahead = ApertureSignedDistance(straddler.Frame, centre);
+            if (ahead < ApertureTolerance::PlaneSide)
+                PlaceCharacterCentre(Entities, Host.Movers, straddler.Entity,
+                                     centre + straddler.Frame.Normal * (ApertureTolerance::PlaneSide - ahead),
+                                     CharacterPlacement::Continuous);
+            EndLinkCrossing(*Entities.TryGet<LinkCrossing>(straddler.Entity));
+            ++EnsureLinkCrossings(Entities).Stats.ForcedTeardownResolutions;
+        }
+        Release(straddler);
+        Straddlers_.erase(Straddlers_.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+}
+
+void LinkTraversalSystem::Drain()
+{
+    LinkCrossings* crossings = Entities.TryGetResource<LinkCrossings>();
+    if (crossings == nullptr)
+        return;
+    for (const LinkCrossingEvent& event : crossings->Events)
+    {
+        switch (event.Kind)
+        {
+        case LinkCrossingEventKind::OverlapBegan: ProbeRecess(Track(event.Entity, event.Link, event.Entered)); break;
+        case LinkCrossingEventKind::Committed:
+            Track(event.Entity, event.Link, Other(event.Entered)).LastRefusal = LinkCrossingRefusal::None;
+            FollowFocus(event);
+            Announce(event);
+            break;
+        case LinkCrossingEventKind::Held:
+            Track(event.Entity, event.Link, event.Refusal == LinkCrossingRefusal::ReverseBeforeClear
+                                                ? Other(event.Entered)
+                                                : event.Entered)
+                .LastRefusal = event.Refusal;
+            break;
+        case LinkCrossingEventKind::BackedOut:
+        case LinkCrossingEventKind::Cleared:
+        case LinkCrossingEventKind::Abandoned: Forget(event.Entity); break;
+        case LinkCrossingEventKind::CentreBehind: ReportCentreBehind(event); break;
+        }
+    }
+    crossings->Events.clear();
+
+    // A relocation from elsewhere ends a crossing without an event.
+    for (std::size_t index = 0; index < Straddlers_.size();)
+    {
+        const LinkCrossing* crossing = std::as_const(Entities).TryGet<LinkCrossing>(Straddlers_[index].Entity);
+        if (crossing != nullptr && crossing->Phase != CrossingPhase::Clear && crossing->Link == Straddlers_[index].Link)
+        {
+            ++index;
+            continue;
+        }
+        Release(Straddlers_[index]);
+        Straddlers_.erase(Straddlers_.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+}
+
+void LinkTraversalSystem::FollowFocus(const LinkCrossingEvent& commit)
+{
+    WorldPartitionRuntime* partition = CurrentStreaming();
+    if (partition == nullptr || !partition->HasManifest() || partition->FindZone(commit.Destination) == nullptr)
+        return;
+    if (const std::optional<FocusSourceId> source = FocusSourceFollowing(Entities, commit.Entity))
+        (void)partition->RelocateFocus(*source, commit.Destination, commit.Centre);
+}
+
+void LinkTraversalSystem::ReportCentreBehind(const LinkCrossingEvent& event)
+{
+    const auto aperture = std::make_pair(event.Link, event.Entered);
+    if (std::ranges::find(ReportedCentresBehind, aperture) != ReportedCentresBehind.end())
+        return;
+    ReportedCentresBehind.push_back(aperture);
+    if (Host.Log != nullptr)
+        Host.Log->Warn("link {} aperture {}: a character's centre went behind the entry plane outside the rectangle "
+                       "it fits while overlapping; the aperture may be inset from its opening",
+                       LinkIdToString(event.Link), event.Entered == DockSide::A ? "A" : "B");
+}
+
+void LinkTraversalSystem::Announce(const LinkCrossingEvent& commit)
+{
+    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
+    const ResolvedLink* link = links != nullptr ? links->Find(commit.Link) : nullptr;
+    if (Host.Responses != nullptr && link != nullptr)
+        DeliverLinkCrossed(*Host.Responses, *link, commit.Entity);
+}
+
+void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, EntityId instigator)
+{
+    (void)responses.Deliver(link.ApertureA, LinkCrossed{ .Instigator = instigator });
+    (void)responses.Deliver(link.ApertureB, LinkCrossed{ .Instigator = instigator });
+}
+
+void LinkTraversalSystem::ProbeRecess(const Straddler& straddler)
+{
+    if (Host.Physics == nullptr || !Entities.IsRegistered<CharacterController>())
+        return;
+    const auto reported = std::make_pair(straddler.Link, straddler.On);
+    if (std::ranges::find(ReportedRecesses, reported) != ReportedRecesses.end())
+        return;
+    const CharacterController* shape = Entities.TryGet<CharacterController>(straddler.Entity);
+    if (shape == nullptr)
+        return;
+    const ApertureFrame& frame = straddler.Frame;
+    const float radius = shape->Radius;
+    const float halfSegment = std::max(0.0f, shape->Height * 0.5f - radius);
+    const float margin = ApertureTolerance::RecessMargin;
+    // From fully in front, through the rectangle the centre fits, lifted clear of the floor.
+    Vec2d lateral = ApertureCoordinates(frame, CentreOf(Entities, straddler.Entity));
+    const float fitX = std::max(0.0f, frame.HalfExtents.X - radius);
+    const float fitY = std::max(0.0f, frame.HalfExtents.Y - radius - halfSegment);
+    lateral.X = std::clamp(lateral.X, -fitX, fitX);
+    lateral.Y = std::clamp(lateral.Y, -fitY, fitY);
+    const Vec3d start = frame.Origin + frame.Right * lateral.X + frame.Up * lateral.Y + frame.Normal * (radius + margin)
+        + Vec3d::Up() * margin;
+    // The capsule's back reaches t - margin behind the plane after travelling t.
+    const float needed = radius + 2.0f * margin;
+    const EntityId ignored[] = { straddler.Entity };
+    const ShapeSweepHit hit = PhysicsQueries(*Host.Physics)
+                                  .SweepShape(CollisionShape::MakeCapsule(radius, halfSegment), start,
+                                              Quatf::Identity(), -frame.Normal, needed,
+                                              PhysicsQueryFilter{ .IgnoreEntities = ignored, .IncludeCharacters = false });
+    // A hit at the start began inside something, which says nothing about the recess.
+    if (!hit.Hit || hit.Fraction <= 0.0f)
+        return;
+    ReportedRecesses.push_back(reported);
+    ++EnsureLinkCrossings(Entities).Stats.RecessTooShallow;
+    if (Host.Log != nullptr)
+        Host.Log->Warn("link {} aperture {}: {:.2f} m free behind it, a {:.2f} m radius character needs {:.2f} m; "
+                       "it cannot pass",
+                       LinkIdToString(straddler.Link), straddler.On == DockSide::A ? "A" : "B",
+                       hit.Fraction * needed - margin, radius, radius + margin);
+}
+
+void LinkTraversalSystem::Draw()
+{
+    const bool draw = ReadCVarBool(Host.Console, kDebugDrawCVar, false);
+    if (!draw && !Drawing)
+        return;
+    if (!Entities.HasResource<DebugLineChannels>())
+        Entities.AddResource<DebugLineChannels>();
+    DebugLineChannels& channels = Entities.GetResource<DebugLineChannels>();
+    DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
+    lines.Clear();
+    Drawing = draw;
+    if (!draw)
+        return;
+    for (const Straddler& straddler : Straddlers_)
+    {
+        const LinkCrossing* crossing = Entities.TryGet<LinkCrossing>(straddler.Entity);
+        const CharacterController* shape =
+            Entities.IsRegistered<CharacterController>() ? Entities.TryGet<CharacterController>(straddler.Entity)
+                                                         : nullptr;
+        if (crossing == nullptr || shape == nullptr)
+            continue;
+        const ApertureFrame& frame = straddler.Frame;
+        const Vec3d centre = CentreOf(Entities, straddler.Entity);
+        const float halfSegment = std::max(0.0f, shape->Height * 0.5f - shape->Radius);
+        const ApertureInterval reach = CapsuleSupportInterval(frame, centre - Vec3d::Up() * halfSegment,
+                                                              centre + Vec3d::Up() * halfSegment, shape->Radius);
+        const float ahead = ApertureSignedDistance(frame, centre);
+        const Vec4& color = crossing->Phase == CrossingPhase::Committed ? kCommittedColor : kOverlappingColor;
+        lines.AddOnTop(centre + frame.Normal * (reach.Near - ahead), centre + frame.Normal * (reach.Far - ahead),
+                       color);
+        AppendMarker(lines, centre - frame.Normal * ahead, kMarkerSize, color);
+        if (straddler.LastRefusal == LinkCrossingRefusal::None)
+            continue;
+        const Vec3d right = frame.Right * frame.HalfExtents.X;
+        const Vec3d up = frame.Up * frame.HalfExtents.Y;
+        const Vec3d corners[] = { frame.Origin - right - up, frame.Origin + right - up, frame.Origin + right + up,
+                                  frame.Origin - right + up };
+        for (int corner = 0; corner < 4; ++corner)
+            lines.AddOnTop(corners[corner], corners[(corner + 1) % 4], kRefusedColor);
+    }
+}

@@ -605,8 +605,12 @@ void LoadedLevel::Unload(UnloadedState state)
     detach(kSceneLevelZone);
     if (Partition && Partition->HasManifest())
     {
+        // Before the detach, so a holder sees its lease gone rather than its zone.
         for (const ZoneHeader& zone : Partition->Manifest().Zones)
+        {
+            (void)Partition->InvalidateParticipationLeases(zone.Id);
             detach(zone.Id);
+        }
     }
     runtime.FlushLifecycleRequests();
 

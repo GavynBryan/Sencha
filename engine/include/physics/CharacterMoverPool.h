@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
+#include <vector>
 
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
@@ -16,6 +18,14 @@ struct KinematicState;
 struct LocalTransform;
 struct MotionRequest;
 struct SupportState;
+
+// Where one sweep took a character's capsule centre.
+struct CharacterSweep
+{
+    EntityId Entity{};
+    Vec3d From = Vec3d::Zero();
+    Vec3d To = Vec3d::Zero();
+};
 
 // Simulation-wide pool for CharacterMover backend objects. One pool serves the
 // unified runtime World; storage partitions only control which movers are
@@ -54,7 +64,14 @@ public:
     // broadphase presence, so a sweep sees static geometry and nothing else.
     [[nodiscard]] bool Step(World& world, EntityId entity,
                             const MotionRequest& request, float dt,
-                            const Vec3d& gravity);
+                            const Vec3d& gravity, CharacterSweep* swept = nullptr);
+
+    // While on, Drive records every sweep it makes until the caller clears them;
+    // what reads them acts after Drive, outside its query. Off costs nothing.
+    void RecordSweeps(bool record) { RecordingSweeps = record; }
+    [[nodiscard]] bool RecordsSweeps() const { return RecordingSweeps; }
+    [[nodiscard]] std::span<const CharacterSweep> RecordedSweeps() const { return Sweeps; }
+    void ClearRecordedSweeps() { Sweeps.clear(); }
 
     // Move a character and its authored transform without the presentation
     // snap. Reconciliation returns the pawn to a position it is already near and
@@ -83,12 +100,28 @@ private:
     // The one place a character is swept and its results written back. Drive
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.
-    static void Sweep(CharacterMover& mover, const MotionRequest& request,
-                      float dt, const Vec3d& gravity, KinematicState& kinematics,
-                      SupportState& support, LocalTransform& transform);
+    static CharacterSweep Sweep(CharacterMover& mover, const MotionRequest& request,
+                                float dt, const Vec3d& gravity, KinematicState& kinematics,
+                                SupportState& support, LocalTransform& transform);
 
     PhysicsWorld* Simulation;
+    bool RecordingSweeps = false;
+    std::vector<CharacterSweep> Sweeps;
     std::unique_ptr<State> S;
     uint64_t LastStructuralVersion = 0;
     uint64_t ReconcileCount = 0;
 };
+
+enum class CharacterPlacement : uint8_t
+{
+    // Where it already nearly is: drawn moving there.
+    Continuous,
+    // A placement the frame should not blend through.
+    Snapped,
+};
+
+// Puts a character's capsule centre at `centre`: through its mover when it has
+// one, since the transform is a copy the next sweep overwrites, and onto its
+// transforms either way.
+void PlaceCharacterCentre(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& centre,
+                          CharacterPlacement placement);

@@ -3,7 +3,6 @@
 #include "EntityRecords.h"
 #include "LevelJson.h"
 #include "LevelNavigation.h"
-#include "LevelSubjects.h"
 #include "LevelTarget.h"
 #include "WorldZones.h"
 
@@ -11,7 +10,6 @@
 #include "document/EditorEntityRecipe.h"
 #include "document/EditorScene.h"
 #include "document/EntityChangeSet.h"
-#include "document/SpaceComponents.h"
 #include "document/WorldDocument.h"
 #include "document/WorldDockAuthoring.h"
 #include "document/commands/RenameEntityCommand.h"
@@ -273,26 +271,14 @@ namespace
         float Height = kDefaultDockHeight;
     };
 
-    // An opening's frame, from whichever open zone holds it.
     std::optional<DockFrame> OpeningFrame(WorldDocument& world, std::string_view subject, EditorOperationOutcome& refusal)
     {
-        std::optional<DockFrame> found;
-        refusal = EditorOperationOutcome::Refused("subject.not_found", "no open zone holds that opening");
-        world.VisitOpenZones([&](ZoneId, EditorDocument& document, auto&) {
-            const SubjectResolution resolved = ResolveEntitySubject(document, subject);
-            if (found || !resolved.Resolved())
-                return;
-            const EditorScene& scene = document.GetScene();
-            const Opening* cut = scene.GetRegistry().Components.TryGet<Opening>(resolved.Entities.front());
-            const Transform3f* frame = scene.TryGetWorldTransform(resolved.Entities.front());
-            if (cut == nullptr || frame == nullptr)
-            {
-                refusal = EditorOperationOutcome::Refused("opening.not_opening", "it is not an opening");
-                return;
-            }
-            found = DockFrame{ frame->Position, frame->Rotation.RotateVector(Vec3d{ 0, 0, 1 }), cut->Width, cut->Height };
-        });
-        return found;
+        const std::optional<ZoneOpening> opening = OpeningInOpenZones(world, subject, refusal);
+        if (!opening)
+            return std::nullopt;
+        const OpeningShape& shape = opening->Shape;
+        return DockFrame{ shape.Frame.Position, shape.Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }), shape.Width,
+                          shape.Height };
     }
 
     EditorOperationEntry PlaceDock(LevelTarget& level)

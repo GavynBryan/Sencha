@@ -20,6 +20,7 @@ enum class ZoneDemandReason : uint8_t
     Gameplay,
     TraversalGrace,
     Linger,
+    ParticipationLease,
 };
 
 struct ZoneDemandReasonRecord
@@ -63,6 +64,7 @@ struct ZonePin
 {
     ZoneId            Zone;
     ZoneParticipation Minimum;
+    ZoneDemandReason  Reason = ZoneDemandReason::ExplicitPin;
 };
 
 // Mirrors the EngineRuntimeConfig streaming fields; plain data so the policy

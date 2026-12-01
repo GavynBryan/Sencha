@@ -13,8 +13,8 @@ class SelectionService;
 
 // Deletes an entity and makes it undoable by capturing its full state (every
 // registered component via the serializer registry, plus the brush sidecar mesh
-// and view flags) on first Execute. Undo recreates the entity and retargets to
-// the new id, so a subsequent redo deletes the right entity.
+// and view flags) on first Execute. A redo finds the entity by its identity,
+// whichever step's undo last restored it.
 class DeleteEntityCommand : public ICommand
 {
 public:
@@ -28,6 +28,7 @@ private:
     EditorScene&    Scene;
     EditorDocument& Document;
     EntitySnapshot Snapshot;
+    PersistentEntityId Identity;
     bool           Captured = false;
 };
 

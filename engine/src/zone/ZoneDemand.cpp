@@ -507,10 +507,10 @@ std::vector<ZoneDemandRecord> ComputeZoneDemand(const WorldPartitionManifest& ma
             entry.Rank = ZoneHopRank{
                 pin.Zone, std::numeric_limits<int32_t>::max(),
                 0.0,
-                ZoneDemandReason::ExplicitPin, pin.Zone, 0 };
+                pin.Reason, pin.Zone, 0 };
             entry.Desired = pin.Minimum;
             AddReason(entry.Reasons,
-                      { ZoneDemandReason::ExplicitPin, pin.Zone, 0,
+                      { pin.Reason, pin.Zone, 0,
                         std::numeric_limits<int32_t>::max(), {} });
             entry.Pinned = true;
             entries.push_back(entry);
@@ -521,7 +521,7 @@ std::vector<ZoneDemandRecord> ComputeZoneDemand(const WorldPartitionManifest& ma
         existing->Desired.Logic |= pin.Minimum.Logic;
         existing->Desired.Audio |= pin.Minimum.Audio;
         AddReason(existing->Reasons,
-                  { ZoneDemandReason::ExplicitPin, pin.Zone, 0,
+                  { pin.Reason, pin.Zone, 0,
                     std::numeric_limits<int32_t>::max(), {} });
         existing->Pinned = true;
     }
@@ -636,6 +636,7 @@ std::string DescribeZoneDemandReasons(const ZoneDemandRecord& record)
         { ZoneDemandReason::Gameplay,        "gameplay" },
         { ZoneDemandReason::TraversalGrace,  "traversal grace" },
         { ZoneDemandReason::Linger,          "linger" },
+        { ZoneDemandReason::ParticipationLease, "lease" },
     };
 
     std::string text;

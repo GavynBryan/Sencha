@@ -37,6 +37,7 @@
 #include <save/SavedGame.h>
 #include <save/SavedGames.h>
 #include <world/held/Held.h>
+#include <zone/WorldPartitionRuntime.h>
 #include <world/held/HeldRecordIndex.h>
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
@@ -2469,6 +2470,81 @@ namespace
             world, body, Vec3d{ next, 1.0f, 0.0f });
         return false;
     }
+}
+
+namespace
+{
+    // What a lease holder sees of its lease while its zone is torn down by a level change.
+    struct LeaseWatch
+    {
+        ParticipationLeaseId Lease{};
+        ZoneId Zone{};
+        bool SawDetach = false;
+        ParticipationLeaseState StateAtDetach = ParticipationLeaseState::Honoured;
+    };
+    LeaseWatch Watched;
+
+    struct LeaseProbe
+    {
+        Engine* Host = nullptr;
+        int Frames = 0;
+
+        void FrameUpdate(FrameUpdateContext& ctx)
+        {
+            if (Script)
+                Script(*Host, ctx.Entities, ++Frames);
+        }
+
+        void ZoneResidency(ZoneResidencyContext& ctx)
+        {
+            WorldPartitionRuntime* partition = Host->WorldStreaming();
+            if (!Watched.Lease.IsValid() || partition == nullptr || Watched.SawDetach)
+                return;
+            for (const ZoneResidencyChange& change : ctx.Changes)
+                if (change.Kind == ZoneResidencyChangeKind::Detaching && change.Zone == Watched.Zone)
+                {
+                    Watched.SawDetach = true;
+                    Watched.StateAtDetach = partition->LeaseState(Watched.Lease);
+                }
+        }
+    };
+}
+
+TEST(SavedGames, ALevelChangeInvalidatesLeasesBeforeItsZonesAreTornDown)
+{
+    const std::filesystem::path root = RootFor("lease_teardown");
+    Watched = {};
+    int stage = 0;
+    Script = [&](Engine& engine, World& world, int) {
+        if (stage == 0 && HasBody(world))
+        {
+            Travel(engine, kWorld, LevelMemory::Authored);
+            stage = 1;
+        }
+        else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+        {
+            Watched.Zone = kStartZone;
+            Watched.Lease =
+                engine.WorldStreaming()->AcquireParticipationLease(kStartZone, ZoneParticipation{ .Physics = true });
+            Travel(engine, kFirst, LevelMemory::Authored);
+            stage = 2;
+        }
+    };
+    {
+        TemplateModuleRun<LeaseProbe> run(TEST_FPS_MODULE_PATH, SENCHA_REPO_ROOT "/templates/fps/assets", kFirst.Name,
+                                          900, [&root](EngineConfig& config) {
+                                              config.Runtime.SavesRoot = root.string();
+                                              StreamBriskly(config);
+                                          });
+        EXPECT_TRUE(run.Loaded());
+        EXPECT_EQ(run.Exit(), 0);
+    }
+    Script = {};
+    ASSERT_EQ(stage, 2) << "the run never reached the world";
+    ASSERT_TRUE(Watched.SawDetach) << "the level change did not tear the zone down";
+    EXPECT_EQ(Watched.StateAtDetach, ParticipationLeaseState::Invalid)
+        << "a holder must see its lease gone while its zone is still being torn down";
+    std::filesystem::remove_all(root);
 }
 
 TEST(SavedGames, AnItemDroppedInAStreamedZoneIsThereAfterTheZoneStreamsOutAndBack)

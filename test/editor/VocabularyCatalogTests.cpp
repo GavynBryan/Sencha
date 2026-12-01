@@ -6,6 +6,7 @@
 #include "vocabulary/VocabularyCatalog.h"
 
 #include <app/LevelChangeVocabulary.h>
+#include <movement/LinkCrossedEvent.h>
 #include <save/SavedGameVocabulary.h>
 
 #include <algorithm>
@@ -298,7 +299,7 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(lit.ArgumentCount, 1u);
 
     const std::vector<VocabularyCatalog::EventRow> events = catalog.ListEvents();
-    ASSERT_EQ(events.size(), 9u);
+    ASSERT_EQ(events.size(), 10u);
     EXPECT_EQ(events[0].Name, kSensorEnterEvent);
     EXPECT_EQ(events[1].Name, kSensorStayEvent);
     EXPECT_EQ(events[2].Name, kSensorExitEvent);
@@ -310,9 +311,11 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(events[5].PayloadCount, 1u);
     EXPECT_EQ(events[6].Name, kLevelArrivedEvent);
     EXPECT_EQ(events[6].PayloadCount, 1u);
-    EXPECT_EQ(events[7].Name, kCounterChangedEvent);
-    EXPECT_EQ(events[7].PayloadCount, 3u);
-    EXPECT_EQ(events[8].Name, "lamp.switched");
-    EXPECT_EQ(events[8].SourceComponent, "game.lamp");
-    EXPECT_EQ(events[8].PayloadCount, 0u);
+    EXPECT_EQ(events[7].Name, kLinkCrossedEvent);
+    EXPECT_EQ(events[7].PayloadCount, 1u);
+    EXPECT_EQ(events[8].Name, kCounterChangedEvent);
+    EXPECT_EQ(events[8].PayloadCount, 3u);
+    EXPECT_EQ(events[9].Name, "lamp.switched");
+    EXPECT_EQ(events[9].SourceComponent, "game.lamp");
+    EXPECT_EQ(events[9].PayloadCount, 0u);
 }

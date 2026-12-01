@@ -2,6 +2,7 @@
 
 #include <math/geometry/2d/Aabb2d.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Transform3d.h>
 
 #include <algorithm>
 #include <cmath>
@@ -62,5 +63,12 @@ inline void SetAxis(Vec3d& value, int axis, double coordinate)
         ? std::max(coordinate, opposite + MinimumThickness)
         : std::min(coordinate, opposite - MinimumThickness));
     return bounds.IsValid() ? std::optional{ bounds } : std::nullopt;
+}
+
+// A rectangle stored as a frame and half extents follows an edge edit by
+// moving its centre `offset` along its own right and up.
+inline void ShiftRectangleCentre(Transform3f& frame, Vec2d offset)
+{
+    frame.Position += frame.Right() * offset.X + frame.Up() * offset.Y;
 }
 } // namespace AffordanceHandleMath

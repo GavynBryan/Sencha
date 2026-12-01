@@ -74,12 +74,12 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
             continue;
         if (hasA != hasB)
         {
-            report(ContentRiskSeverity::Error, link->Id, "partition.link.endpoint_one",
+            report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::EndpointOne),
                    std::format("link {} names one aperture; a link names two or none", name));
             continue;
         }
         if (link->EndpointA.Target == link->EndpointB.Target)
-            report(ContentRiskSeverity::Error, link->Id, "partition.link.endpoint_same",
+            report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::EndpointSame),
                    std::format("link {} names aperture {} at both ends", name,
                                PersistentEntityIdToString(link->EndpointA.Target)));
 
@@ -96,13 +96,13 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
             {
                 framesValid = false;
                 if (Contains(collectedZones, side.Zone))
-                    report(ContentRiskSeverity::Error, link->Id, "partition.link.endpoint_not_aperture",
+                    report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::EndpointNotAperture),
                            std::format("link {} end {} names {}, which is no aperture in the loaded zones", name,
                                        side.Name, target));
                 continue;
             }
             if (aperture->Zone != side.Zone)
-                report(ContentRiskSeverity::Error, link->Id, "partition.link.zone_mismatch",
+                report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ZoneMismatch),
                        std::format("link {} end {} says zone {}, but aperture {} is in zone {}", name, side.Name,
                                    ZoneDisplayName(manifest, side.Zone), target,
                                    ZoneDisplayName(manifest, aperture->Zone)));
@@ -110,13 +110,13 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
             if (fault != ApertureFrameFault::None)
             {
                 framesValid = false;
-                report(ContentRiskSeverity::Error, link->Id, "partition.link.aperture_invalid",
+                report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ApertureInvalid),
                        std::format("link {} end {}: aperture {} has a {}", name, side.Name, target,
                                    ApertureFrameFaultName(fault)));
             }
             for (const LinkId other : claims.Claimants(side.Ref.Target))
                 if (other != link->Id)
-                    report(ContentRiskSeverity::Error, link->Id, "partition.link.aperture_claimed_twice",
+                    report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ApertureClaimedTwice),
                            std::format("link {} end {}: aperture {} is also named by link {}", name, side.Name,
                                        target, LinkIdToString(other)));
         }
@@ -126,13 +126,13 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
             const Vec2d halfA = found[0]->Aperture.HalfExtents;
             const Vec2d halfB = found[1]->Aperture.HalfExtents;
             if (!ApertureExtentsMatch(halfA, halfB))
-                report(ContentRiskSeverity::Error, link->Id, "partition.link.extents_differ",
+                report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ExtentsDiffer),
                        std::format("link {} joins apertures of {}x{} and {}x{} half extents", name, halfA.X, halfA.Y,
                                    halfB.X, halfB.Y));
             const ApertureFrame frameA = MakeApertureFrame(found[0]->Transform, halfA);
             const ApertureFrame frameB = MakeApertureFrame(found[1]->Transform, halfB);
             if (!IsUprightMapping(ApertureMapping(frameA, frameB)))
-                report(ContentRiskSeverity::Warning, link->Id, "partition.link.not_upright",
+                report(ContentRiskSeverity::Warning, link->Id, std::string(LinkRule::NotUpright),
                        std::format("link {} does not keep up pointing up, so characters cannot pass it", name));
         }
 
@@ -140,7 +140,7 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
         const ZoneHeader* zoneB = FindZoneHeader(manifest, link->ZoneB);
         if (zoneA != nullptr && zoneB != nullptr && zoneA != zoneB && zoneA->Bounds.IsValid() && zoneB->Bounds.IsValid()
             && BoundsOverlap(zoneA->Bounds, zoneB->Bounds) && !DockJoins(docks, link->ZoneA, link->ZoneB))
-            report(ContentRiskSeverity::Error, link->Id, "partition.link.zones_overlap",
+            report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ZonesOverlap),
                    std::format("link {} joins zones {} and {}, whose bounds overlap with no dock between them", name,
                                ZoneDisplayName(manifest, link->ZoneA), ZoneDisplayName(manifest, link->ZoneB)));
     }
@@ -161,7 +161,7 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
         records.push_back({ .Severity = ContentRiskSeverity::Warning,
                             .Kind = ContentRiskSourceKind::Entity,
                             .SourceId = aperture->Id.Value,
-                            .RuleId = "partition.link.aperture_unlinked",
+                            .RuleId = std::string(LinkRule::ApertureUnlinked),
                             .Message = std::format("aperture {} in zone {} is named by no link",
                                                    PersistentEntityIdToString(aperture->Id),
                                                    ZoneDisplayName(manifest, aperture->Zone)) });

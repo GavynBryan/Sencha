@@ -9,6 +9,7 @@
 #include <movement/MovementModeSystems.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
+#include <movement/components/LinkCrossing.h>
 #include <movement/components/MotionChannels.h>
 #include <movement/components/MovementSessions.h>
 #include <movement/components/MovementTuning.h>
@@ -55,7 +56,8 @@ using MovementComponents = ComponentSet<
     LocomotionModeLease,
     StrideCycle,
     ClingSession,
-    FlightSession>;
+    FlightSession,
+    LinkCrossing>;
 
 // Registers MovementComponents after the ability kit's. Movement is built on
 // the kit, so a caller cannot get one without the other.

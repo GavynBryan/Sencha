@@ -175,6 +175,21 @@ const char* LinkFaultName(LinkFault fault)
     return "unknown";
 }
 
+const WaitingLinkEnd* ResolvedLinks::FindWaiting(LinkId id) const
+{
+    const auto found = std::lower_bound(Waiting_.begin(), Waiting_.end(), id,
+                                        [](const WaitingLinkEnd& end, LinkId key) { return end.Id.Value < key.Value; });
+    return found != Waiting_.end() && found->Id == id ? &*found : nullptr;
+}
+
+const ApertureFrame* ResolvedLinks::FrameOf(LinkId id, DockSide side) const
+{
+    if (const ResolvedLink* link = Find(id))
+        return side == DockSide::A ? &link->FrameA : &link->FrameB;
+    const WaitingLinkEnd* waiting = FindWaiting(id);
+    return waiting != nullptr && waiting->Side == side ? &waiting->Frame : nullptr;
+}
+
 const ResolvedLink* ResolvedLinks::Find(LinkId id) const
 {
     const auto found = std::lower_bound(Active_.begin(), Active_.end(), id,
@@ -200,6 +215,7 @@ void ResolvedLinks::Update(RuntimeWorld& runtime)
         Stats_.Rebuilds = 1;
         ++Stats_.TotalRebuilds;
     }
+    RefreshParticipation(runtime);
     Cache_->LastFrame = world.CurrentFrame();
     Cache_->Updated = true;
 }
@@ -244,6 +260,21 @@ bool ResolvedLinks::NeedsRebuild(const RuntimeWorld& runtime)
     return false;
 }
 
+void ResolvedLinks::RefreshParticipation(const RuntimeWorld& runtime)
+{
+    const auto participation = [&runtime](ZoneId zone) {
+        const RuntimeZoneRecord* record = runtime.FindZone(zone);
+        return record != nullptr ? record->Participation : ZoneParticipation{};
+    };
+    for (ResolvedLink& link : Active_)
+    {
+        link.ParticipationA = participation(link.ZoneA);
+        link.ParticipationB = participation(link.ZoneB);
+    }
+    for (WaitingLinkEnd& end : Waiting_)
+        end.Participation = participation(end.Zone);
+}
+
 void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
 {
     Cache& cache = *Cache_;
@@ -271,6 +302,7 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
     States_.clear();
     cache.Tracks.clear();
     Active_.clear();
+    Waiting_.clear();
     States_.reserve(authored.size());
     cache.Tracks.reserve(authored.size());
 
@@ -309,9 +341,15 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
             else if (a.Outcome == SideOutcome::Awaiting && b.Outcome == SideOutcome::Awaiting)
                 state.Resolution = LinkResolution::AwaitingBoth;
             else if (a.Outcome == SideOutcome::Awaiting)
+            {
                 state.Resolution = LinkResolution::AwaitingA;
+                Waiting_.push_back({ .Id = link.Id, .Side = DockSide::B, .Zone = value.ZoneB, .Frame = b.Frame });
+            }
             else if (b.Outcome == SideOutcome::Awaiting)
+            {
                 state.Resolution = LinkResolution::AwaitingB;
+                Waiting_.push_back({ .Id = link.Id, .Side = DockSide::A, .Zone = value.ZoneA, .Frame = a.Frame });
+            }
             else if (!ApertureExtentsMatch(a.Frame.HalfExtents, b.Frame.HalfExtents))
                 fail(LinkFault::ExtentsDiffer);
             else if (movedA || movedB)
@@ -332,6 +370,8 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
                 resolved.BToA = InverseRigidMapping(resolved.AToB);
                 resolved.Directions = value.Directions;
                 resolved.Upright = IsUprightMapping(resolved.AToB);
+                resolved.PartitionA = runtime.FindZone(value.ZoneA)->Partition;
+                resolved.PartitionB = runtime.FindZone(value.ZoneB)->Partition;
             }
         }
         States_.push_back(state);
@@ -368,34 +408,36 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
     }
 }
 
+ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side)
+{
+    return ResolvedLinkEnd{ .Id = link.Id,
+                            .Side = side,
+                            .Frame = side == DockSide::A ? &link.FrameA : &link.FrameB,
+                            .Participation = side == DockSide::A ? link.ParticipationA : link.ParticipationB,
+                            .Link = &link };
+}
+
+ResolvedLinkEnd EndOf(const WaitingLinkEnd& end)
+{
+    return ResolvedLinkEnd{ .Id = end.Id, .Side = end.Side, .Frame = &end.Frame, .Participation = end.Participation };
+}
+
 std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLink> links, const Vec3d& from,
                                                      const Vec3d& to, float edgeTolerance)
 {
-    std::optional<LinkContinuation> first;
-    for (const ResolvedLink& link : links)
-    {
-        for (const DockSide side : { DockSide::A, DockSide::B })
-        {
-            const std::uint32_t direction = side == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
-            if ((link.Directions & direction) == 0)
-                continue;
-            const ApertureFrame& entry = side == DockSide::A ? link.FrameA : link.FrameB;
-            const std::optional<ApertureCrossing> crossing = CrossApertureFromFront(entry, from, to, edgeTolerance);
-            if (!crossing)
-                continue;
-            // Links arrive in id order and side A is tried first, so only a
-            // strictly earlier crossing replaces the one held.
-            if (first && crossing->Fraction >= first->Crossing.Fraction)
-                continue;
-            const Transform3f& mapping = side == DockSide::A ? link.AToB : link.BToA;
-            first = LinkContinuation{
-                .Link = &link,
-                .Entered = side,
-                .Crossing = *crossing,
-                .Exit = mapping.TransformPoint(crossing->Point),
-                .End = mapping.TransformPoint(to),
-            };
-        }
-    }
-    return first;
+    const std::optional<LinkEndCrossing> first =
+        FirstApertureCrossing(links, {}, from, to, edgeTolerance, [](const ResolvedLinkEnd& end) {
+            const std::uint32_t direction = end.Side == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
+            return (end.Link->Directions & direction) != 0;
+        });
+    if (!first)
+        return std::nullopt;
+    const Transform3f& mapping = first->End.Side == DockSide::A ? first->End.Link->AToB : first->End.Link->BToA;
+    return LinkContinuation{
+        .Link = first->End.Link,
+        .Entered = first->End.Side,
+        .Crossing = first->Crossing,
+        .Exit = mapping.TransformPoint(first->Crossing.Point),
+        .End = mapping.TransformPoint(to),
+    };
 }

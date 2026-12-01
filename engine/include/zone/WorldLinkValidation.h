@@ -4,7 +4,23 @@
 #include <zone/WorldTopologyCook.h>
 
 #include <span>
+#include <string_view>
 #include <vector>
+
+// The rule each link record carries, for whoever reads the records back.
+namespace LinkRule
+{
+    inline constexpr std::string_view EndpointOne = "partition.link.endpoint_one";
+    inline constexpr std::string_view EndpointSame = "partition.link.endpoint_same";
+    inline constexpr std::string_view EndpointNotAperture = "partition.link.endpoint_not_aperture";
+    inline constexpr std::string_view ZoneMismatch = "partition.link.zone_mismatch";
+    inline constexpr std::string_view ApertureInvalid = "partition.link.aperture_invalid";
+    inline constexpr std::string_view ApertureClaimedTwice = "partition.link.aperture_claimed_twice";
+    inline constexpr std::string_view ExtentsDiffer = "partition.link.extents_differ";
+    inline constexpr std::string_view NotUpright = "partition.link.not_upright";
+    inline constexpr std::string_view ZonesOverlap = "partition.link.zones_overlap";
+    inline constexpr std::string_view ApertureUnlinked = "partition.link.aperture_unlinked";
+}
 
 // Whether each authored link is well formed against the apertures collected
 // from `collectedZones`: link records sorted by link id then rule, then the

@@ -143,7 +143,7 @@ protected:
                     .State = record.State,
                     .Participation = record.Participation,
                 });
-                return true;
+                return zone != Refused;
             };
             return recipe;
         };
@@ -188,6 +188,7 @@ protected:
     AsyncZoneLoader Loader;
     WorldPartitionRuntime Partition;
     std::vector<FinalizeObservation> Finalized;
+    ZoneId Refused{};
 };
 } // namespace
 
@@ -439,6 +440,76 @@ TEST_F(WorldPartitionRuntimeTest, ForcedInvalidationMakesLeaseTokensStale)
     EXPECT_FALSE(Partition.ReleaseParticipationLease(first));
     EXPECT_FALSE(Partition.ReleaseParticipationLease(second));
     EXPECT_EQ(Partition.ParticipationLeaseCount(), 0u);
+}
+
+TEST_F(WorldPartitionRuntimeTest, ALeaseReportsWhetherItIsHonouredAndItsOwnDemandReason)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0, .LingerSeconds = 30.0 });
+    Partition.SetFocus(kHub);
+    const ParticipationLeaseId lease =
+        Partition.AcquireParticipationLease(kHallway, ZoneParticipation{ .Physics = true });
+    EXPECT_EQ(Partition.LeaseState(lease), ParticipationLeaseState::Waiting);
+
+    Step();
+    Step();
+    ASSERT_NE(Zone(kHallway), nullptr);
+    Step();
+    EXPECT_EQ(Partition.LeaseState(lease), ParticipationLeaseState::Honoured);
+    const auto record = std::find_if(Partition.DemandRecords().begin(), Partition.DemandRecords().end(),
+                                     [](const ZoneDemandRecord& demand) { return demand.Zone == kHallway; });
+    ASSERT_NE(record, Partition.DemandRecords().end());
+    EXPECT_TRUE(IsDemandedFor(*record, ZoneDemandReason::ParticipationLease));
+    EXPECT_FALSE(IsDemandedFor(*record, ZoneDemandReason::ExplicitPin));
+
+    EXPECT_EQ(Partition.InvalidateParticipationLeases(kHallway), 1u);
+    EXPECT_EQ(Partition.LeaseState(lease), ParticipationLeaseState::Invalid);
+}
+
+TEST_F(WorldPartitionRuntimeTest, ALeaseOnAZoneThatFailedToLoadSaysSo)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0, .LingerSeconds = 30.0 });
+    Refused = kHallway;
+    Partition.SetFocus(kHub);
+    const ParticipationLeaseId lease =
+        Partition.AcquireParticipationLease(kHallway, ZoneParticipation{ .Physics = true });
+    for (int frame = 0; frame < 4; ++frame)
+        Step();
+    EXPECT_EQ(Zone(kHallway), nullptr);
+    EXPECT_EQ(Partition.LeaseState(lease), ParticipationLeaseState::LoadFailed);
+}
+
+TEST_F(WorldPartitionRuntimeTest, RelocatingFocusThroughALinkTakesTheZoneAndRestartsTheSweep)
+{
+    LoadFixture();
+    const Vec3d byTheHubDoor{ 8, 1, 0 };
+    const Vec3d inTheArena{ 30, 1, 0 };
+    Partition.SetFocus(byTheHubDoor);
+    ASSERT_EQ(Partition.FocusZone(), kHub);
+
+    // A link carries the focus to the arena; the zone is the link's, never the position's.
+    ASSERT_TRUE(Partition.RelocateFocus(kPrimaryFocusSource, kArena, inTheArena));
+    EXPECT_EQ(Partition.FocusZone(), kArena);
+
+    // The next position is swept from the arrival, not through the hub's dock behind it.
+    Partition.SetFocus(inTheArena + Vec3d{ 0.5f, 0, 0 });
+    Step();
+    EXPECT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::None);
+    EXPECT_EQ(Partition.FocusZone(), kArena);
+
+    const std::size_t sources = Partition.FocusSourceCount();
+    EXPECT_FALSE(Partition.RelocateFocus(FocusSourceId{ 77 }, kArena, inTheArena))
+        << "a source nobody holds is left alone";
+    EXPECT_FALSE(Partition.RelocateFocus(kPrimaryFocusSource, ZoneId{ 0xff }, inTheArena));
+    EXPECT_EQ(Partition.FocusSourceCount(), sources);
+}
+
+TEST_F(WorldPartitionRuntimeTest, AJumpFollowedByPositionAloneSweepsThroughTheDocksBetween)
+{
+    LoadFixture();
+    Partition.SetFocus(Vec3d{ 8, 1, 0 });
+    Partition.SetFocus(Vec3d{ 30, 1, 0 });
+    Step();
+    EXPECT_NE(Partition.FocusZone(), kArena) << "why a link crossing relocates focus by zone";
 }
 
 TEST_F(WorldPartitionRuntimeTest, ManifestReloadInvalidatesOutstandingLeases)

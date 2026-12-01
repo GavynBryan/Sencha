@@ -223,9 +223,11 @@ hand-written picker is deleted and not left beside the new one.
 
 ### 5.2 Making a link
 
-A focus change clears the command stack, so the pair operation must not change focus
-partway. It runs with the world scene focused and writes the zone documents directly,
-as `MoveEntitiesToZoneCommand` does.
+A focus change clears the command stack, so the pair operation never changes focus. It
+writes every document it touches directly, as `MoveEntitiesToZoneCommand` does, so it
+runs from whatever is focused: "Link To Opening" from the zone holding the first opening
+(it selects the new aperture there, whose "Linked To" row leads to the link), and
+`link.place_at` from the world scene.
 
 One composite command, one undo step:
 
@@ -237,7 +239,7 @@ It is offered as:
 
 - a level operation, `link.place_at`, that fits each aperture to an existing opening the
   way `dock.place_at` fits a dock, for the agent-facing operation list;
-- a verb on a selected opening, "Link To Opening...", which picks the second opening in
+- a row on a selected opening's sheet, "Link To Opening", which picks the second opening in
   any loaded zone.
 
 Placing a lone `LinkAperture` from the Entity tool's fan stays possible (it is

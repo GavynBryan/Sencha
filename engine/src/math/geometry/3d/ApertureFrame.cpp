@@ -120,6 +120,18 @@ ApertureInterval CapsuleSupportInterval(const ApertureFrame& frame, const Vec3d&
     return ApertureInterval{ std::min(first, second) - radius, std::max(first, second) + radius };
 }
 
+bool CapsuleOverlapsApertureRectangle(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b, float radius,
+                                      float margin)
+{
+    const Vec2d first = ApertureCoordinates(frame, a);
+    const Vec2d second = ApertureCoordinates(frame, b);
+    const float reach = radius + margin;
+    return std::min(first.X, second.X) - reach <= frame.HalfExtents.X
+        && std::max(first.X, second.X) + reach >= -frame.HalfExtents.X
+        && std::min(first.Y, second.Y) - reach <= frame.HalfExtents.Y
+        && std::max(first.Y, second.Y) + reach >= -frame.HalfExtents.Y;
+}
+
 std::optional<ApertureCrossing> CrossAperture(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,
                                               float edgeTolerance)
 {

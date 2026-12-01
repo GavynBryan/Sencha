@@ -20,7 +20,8 @@
 // component at its defaults (a light, a player start) and named after it; with
 // no component key, empty and named Entity; or as a snapshot a recipe built,
 // selected only when given a selection. The first execute builds it; a redo
-// restores what that built, its identity included.
+// restores what that built, its identity included, and an undo finds it by
+// that identity, whatever handle another step's undo restored it under.
 class PlaceEntityCommand final : public ICommand
 {
 public:
@@ -44,27 +45,29 @@ public:
     {
         if (Selection != nullptr)
             PreviousSelection = Selection->GetSnapshot();
-        Entity = Snapshot.has_value() ? Document.RestoreEntity(*Snapshot) : Build();
-        if (!Entity.IsValid())
+        const EntityId entity = Snapshot.has_value() ? Document.RestoreEntity(*Snapshot) : Build();
+        if (!entity.IsValid())
             return;
-        if (!Snapshot.has_value())
-            Snapshot = Document.CaptureEntity(Entity);
+        if (!Identity.IsValid())
+        {
+            Snapshot = Document.CaptureEntity(entity);
+            Identity = Document.GetScene().PersistentIdOf(entity);
+        }
         Document.MarkDirty();
         if (Selection != nullptr)
-            Selection->SetSelection({ SelectableRef::EntitySelection(Document.GetRegistry().Id, Entity) });
+            Selection->SetSelection({ SelectableRef::EntitySelection(Document.GetRegistry().Id, entity) });
     }
 
     void Undo() override
     {
-        if (Entity.IsValid())
-            Document.GetScene().DestroyEntity(Entity);
-        Entity = {};
+        if (const EntityId entity = Placed(); entity.IsValid())
+            Document.GetScene().DestroyEntity(entity);
         if (Selection != nullptr)
             Selection->ApplySnapshot(PreviousSelection);
         Document.MarkDirty();
     }
 
-    [[nodiscard]] EntityId Placed() const { return Entity; }
+    [[nodiscard]] EntityId Placed() const { return Document.GetScene().EntityWithPersistentId(Identity); }
 
 private:
     [[nodiscard]] EntityId Build()
@@ -103,5 +106,5 @@ private:
     SelectionService* Selection = nullptr;
     std::optional<EntitySnapshot> Snapshot;
     SelectionSnapshot PreviousSelection;
-    EntityId Entity;
+    PersistentEntityId Identity;
 };

@@ -2,6 +2,7 @@
 
 #include "EditorTheme.h"
 #include "authoring/AffordanceStrokes.h"
+#include "authoring/WorldConnectionRows.h"
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
@@ -230,9 +231,9 @@ public:
         PropertyNode id = NoteProperty("id", "Id", std::format("{:016x}", dock->Id.Value));
         id.Descriptor.Verbs.push_back({ .Id = "generate", .Label = "Generate" });
         group.Children.push_back(std::move(id));
-        group.Children.push_back(ZoneChoice("zone_a", "Zone A", manifest, dock->ZoneA));
-        group.Children.push_back(ZoneChoice("zone_b", "Zone B", manifest, dock->ZoneB));
-        group.Children.push_back(ChoiceProperty("directions", "Directions", kDirections, DirectionIndex(dock->Directions)));
+        group.Children.push_back(ZoneChoiceRow("zone_a", "Zone A", manifest, dock->ZoneA));
+        group.Children.push_back(ZoneChoiceRow("zone_b", "Zone B", manifest, dock->ZoneB));
+        group.Children.push_back(DirectionsRow(dock->Directions));
         const std::array<double, 2> size{ dock->HalfExtents.X * 2.0, dock->HalfExtents.Y * 2.0 };
         group.Children.push_back(VectorProperty("size", "Width, Height", size));
 
@@ -247,18 +248,8 @@ public:
                 group.Children.push_back(NoteProperty("suggestion", "Suggestion", SuggestionStatus));
         }
 
-        bool reported = false;
-        for (const ContentRiskRecord& record : context.World.ValidationRecords())
-        {
-            if (record.Kind != ContentRiskSourceKind::Dock || record.SourceId != dock->Id.Value)
-                continue;
-            group.Children.push_back(NoteProperty("risk" + std::to_string(group.Children.size()),
-                                          record.Severity == ContentRiskSeverity::Error ? "Error" : "Warning",
-                                          record.Message));
-            reported = true;
-        }
-        if (!reported)
-            group.Children.push_back(NoteProperty("valid", "Checked", "Assignments and geometry are valid"));
+        AppendValidationNotes(group.Children, context.World.ValidationRecords(), ContentRiskSourceKind::Dock,
+                              dock->Id.Value, "Assignments and geometry are valid");
         return { std::move(group) };
     }
 
@@ -281,10 +272,10 @@ public:
         }
         else if (key == "directions")
         {
-            const std::optional<std::size_t> choice = ParseChoice(value, kDirections);
-            if (!choice.has_value())
+            const std::optional<std::uint32_t> directions = ParseDirections(value);
+            if (!directions.has_value())
                 return PropertyEditResult::Refused;
-            after.Directions = *choice == 0 ? DockDirectionBoth : *choice == 1 ? DockDirectionAToB : DockDirectionBToA;
+            after.Directions = *directions;
         }
         else if (key == "size")
         {
@@ -342,27 +333,6 @@ public:
     }
 
 private:
-    static constexpr std::array<std::string_view, 3> kDirections = { "Both", "A to B", "B to A" };
-
-    static std::size_t DirectionIndex(std::uint8_t directions)
-    {
-        return directions == DockDirectionBoth ? 0 : directions == DockDirectionAToB ? 1 : 2;
-    }
-
-    static PropertyNode ZoneChoice(std::string key, std::string label, const WorldPartitionManifest& manifest, ZoneId current)
-    {
-        PropertyNode node;
-        node.Key = std::move(key);
-        node.Descriptor.Kind = PropertyKind::Choice;
-        node.Descriptor.Label = std::move(label);
-        for (const ZoneHeader& zone : manifest.Zones)
-            node.Descriptor.Choices.push_back(ZoneDisplayName(manifest, zone.Id));
-        node.Value = ZoneDisplayName(manifest, current);
-        if (std::ranges::find(node.Descriptor.Choices, node.Value) == node.Descriptor.Choices.end())
-            node.Descriptor.Choices.push_back(node.Value);
-        return node;
-    }
-
     static PropertyNode CandidateChoice(std::string key, std::string label, const WorldPartitionManifest& manifest,
                                         const std::vector<ZoneId>& candidates)
     {
