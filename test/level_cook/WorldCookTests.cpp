@@ -1397,6 +1397,7 @@ TEST_F(WorldCookTest, LinkedLightReachesAChartedMeshThatCastsNothing)
         StaticMeshVertex vertex;
         vertex.Position = Vec3d(x, y, 0.0f);
         vertex.Normal = Vec3d(0.0f, 0.0f, -1.0f);
+        vertex.Tangent = Vec4(1.0f, 0.0f, 0.0f, 1.0f);
         vertex.LightmapU = static_cast<std::uint16_t>((x + 0.5f) * 65535.0f);
         vertex.LightmapV = static_cast<std::uint16_t>((y + 0.5f) * 65535.0f);
         panel.Vertices.push_back(vertex);
@@ -1410,6 +1411,7 @@ TEST_F(WorldCookTest, LinkedLightReachesAChartedMeshThatCastsNothing)
     std::ofstream(Root / "meshes/panel.smesh.meta", std::ios::trunc) << "{ \"id\": \"5a1e7c0ffee00001\" }";
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     (void)ScanAssetsDirectory(Root.generic_string(), assets.Registry, assets.Assets.Kinds());
+    ASSERT_TRUE(assets.Assets.LoadLease("asset://meshes/panel.smesh", AssetType::StaticMesh).IsValid());
 
     // Every brush in the destination is out of the carried light's range; the
     // only surface near the aperture is the panel, which casts nothing.
@@ -1424,7 +1426,7 @@ TEST_F(WorldCookTest, LinkedLightReachesAChartedMeshThatCastsNothing)
             id: "5a1e7c0ffee00002",
             components: {
                 Transform: { local: { position: [32, 2, 1.5], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } },
-                StaticMesh: { mesh: "asset://meshes/panel.smesh", affects_baked_lighting: false },
+                StaticMesh: { mesh: "asset://meshes/panel.smesh", materials: [], affects_baked_lighting: false },
             },
         })");
         ASSERT_TRUE(panelEntity.has_value());
