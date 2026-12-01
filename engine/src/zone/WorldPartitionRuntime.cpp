@@ -102,10 +102,7 @@ const WorldPartitionManifest& WorldPartitionRuntime::Manifest() const
 
 const ZoneHeader* WorldPartitionRuntime::FindHeader(ZoneId zone) const
 {
-    for (const ZoneHeader& header : Manifest_.Zones)
-        if (header.Id == zone)
-            return &header;
-    return nullptr;
+    return FindZoneHeader(Manifest_, zone);
 }
 
 WorldPartitionRuntime::FocusSource& WorldPartitionRuntime::SourceFor(

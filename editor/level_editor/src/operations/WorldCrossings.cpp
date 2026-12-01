@@ -203,10 +203,7 @@ namespace
             if (world.ZoneDocument(zone) == nullptr)
                 (void)world.LoadZone(zone);
             EditorDocument* document = world.ZoneDocument(zone);
-            const ZoneHeader* header = nullptr;
-            for (const ZoneHeader& candidate : manifest.Zones)
-                if (candidate.Id == zone)
-                    header = &candidate;
+            const ZoneHeader* header = FindZoneHeader(manifest, zone);
             if (document == nullptr || header == nullptr || !header->Bounds.IsValid())
                 return EditorOperationOutcome::Refused("world.zone_closed", "the zone is not open, or has no bounds");
 

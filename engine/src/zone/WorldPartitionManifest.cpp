@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <utility>
 
 namespace
 {
@@ -800,6 +801,19 @@ std::optional<Id> DisplayedAs(const std::vector<Record>& records, std::string_vi
     return std::nullopt;
 }
 } // namespace
+
+const ZoneHeader* FindZoneHeader(const WorldPartitionManifest& manifest, ZoneId zone)
+{
+    for (const ZoneHeader& header : manifest.Zones)
+        if (header.Id == zone)
+            return &header;
+    return nullptr;
+}
+
+ZoneHeader* FindZoneHeader(WorldPartitionManifest& manifest, ZoneId zone)
+{
+    return const_cast<ZoneHeader*>(FindZoneHeader(std::as_const(manifest), zone));
+}
 
 std::string ZoneDisplayName(const WorldPartitionManifest& manifest, ZoneId zone)
 {

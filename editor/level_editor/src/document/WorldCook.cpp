@@ -104,14 +104,6 @@ const LinkEndpoint* FindLinkEndpoint(const ZoneHeader& zone, LinkId link, DockSi
     return nullptr;
 }
 
-std::size_t FindZoneIndex(const WorldPartitionManifest& manifest, ZoneId zone)
-{
-    for (std::size_t index = 0; index < manifest.Zones.size(); ++index)
-        if (manifest.Zones[index].Id == zone)
-            return index;
-    return manifest.Zones.size();
-}
-
 // The bake inputs one zone offers the zones its links light.
 struct ZoneLightSource
 {
@@ -136,9 +128,10 @@ std::vector<std::vector<LinkedBakeHalo>> BuildLinkedBakeHalos(
                 destination.Side == DockSide::B ? DockDirectionAToB : DockDirectionBToA;
             if (!destination.Aperture.has_value() || (destination.Directions & direction) == 0)
                 continue;
-            const std::size_t sourceIndex = FindZoneIndex(cooked, destination.OtherZone);
-            if (sourceIndex == cooked.Zones.size())
+            const ZoneHeader* sourceZone = FindZoneHeader(cooked, destination.OtherZone);
+            if (sourceZone == nullptr)
                 continue;
+            const auto sourceIndex = static_cast<std::size_t>(sourceZone - cooked.Zones.data());
             const DockSide sourceSide = destination.Side == DockSide::A ? DockSide::B : DockSide::A;
             const LinkEndpoint* source =
                 FindLinkEndpoint(cooked.Zones[sourceIndex], destination.Id, sourceSide);
