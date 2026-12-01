@@ -408,34 +408,36 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
     }
 }
 
+ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side)
+{
+    return ResolvedLinkEnd{ .Id = link.Id,
+                            .Side = side,
+                            .Frame = side == DockSide::A ? &link.FrameA : &link.FrameB,
+                            .Participation = side == DockSide::A ? link.ParticipationA : link.ParticipationB,
+                            .Link = &link };
+}
+
+ResolvedLinkEnd EndOf(const WaitingLinkEnd& end)
+{
+    return ResolvedLinkEnd{ .Id = end.Id, .Side = end.Side, .Frame = &end.Frame, .Participation = end.Participation };
+}
+
 std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLink> links, const Vec3d& from,
                                                      const Vec3d& to, float edgeTolerance)
 {
-    std::optional<LinkContinuation> first;
-    for (const ResolvedLink& link : links)
-    {
-        for (const DockSide side : { DockSide::A, DockSide::B })
-        {
-            const std::uint32_t direction = side == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
-            if ((link.Directions & direction) == 0)
-                continue;
-            const ApertureFrame& entry = side == DockSide::A ? link.FrameA : link.FrameB;
-            const std::optional<ApertureCrossing> crossing = CrossAperture(entry, from, to, edgeTolerance);
-            if (!crossing || crossing->Direction != ApertureCrossingDirection::FrontToBack)
-                continue;
-            // Links arrive in id order and side A is tried first, so only a
-            // strictly earlier crossing replaces the one held.
-            if (first && crossing->Fraction >= first->Crossing.Fraction)
-                continue;
-            const Transform3f& mapping = side == DockSide::A ? link.AToB : link.BToA;
-            first = LinkContinuation{
-                .Link = &link,
-                .Entered = side,
-                .Crossing = *crossing,
-                .Exit = mapping.TransformPoint(crossing->Point),
-                .End = mapping.TransformPoint(to),
-            };
-        }
-    }
-    return first;
+    const std::optional<LinkEndCrossing> first =
+        FirstApertureCrossing(links, {}, from, to, edgeTolerance, [](const ResolvedLinkEnd& end) {
+            const std::uint32_t direction = end.Side == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
+            return (end.Link->Directions & direction) != 0;
+        });
+    if (!first)
+        return std::nullopt;
+    const Transform3f& mapping = first->End.Side == DockSide::A ? first->End.Link->AToB : first->End.Link->BToA;
+    return LinkContinuation{
+        .Link = first->End.Link,
+        .Entered = first->End.Side,
+        .Crossing = first->Crossing,
+        .Exit = mapping.TransformPoint(first->Crossing.Point),
+        .End = mapping.TransformPoint(to),
+    };
 }

@@ -85,8 +85,13 @@ band either side of the plane, a departure-from-the-plane rule and its own
 suppression distance, none of which the half-open `CrossAperture` has, and its
 plane faces into the zone it enters.
 
+`FirstApertureCrossing` (`zone/ResolvedLinks.h`) is the one search for the
+earliest front-to-back crossing of the resolved links' apertures, over active
+links and the waiting ends of links awaiting a zone, with a caller's predicate
+choosing which ends count and the same tie rule for every caller.
 `ContinueThroughLinks` (`zone/ResolvedLinks.h`) is the one-hop segment
-continuation that traces, projectiles and particles share. Given a segment and
+continuation that traces, projectiles and particles share; it is that search
+over active links whose direction allows the entry. Given a segment and
 the resolved links, it returns the first aperture the segment enters from the
 front, in a direction its link allows, and the remainder carried through the
 mapping. The earliest crossing wins. A tie goes to the lower link id, then to
@@ -283,7 +288,9 @@ teardown both end a crossing through `EndLinkCrossing`, which steps it.
   never passes where the capsule would clip the rim. The plane belongs to the
   front: a centre resting on it has not crossed. A crossing that began in front
   and finds its centre behind the plane inside that rectangle has passed too, at
-  fraction zero.
+  fraction zero. With no crossing under way, a sweep that begins behind the
+  plane meets the back of the aperture, which is nothing: a crossing only ever
+  begins in front.
 - *Centre behind*: the centre is behind the plane outside that rectangle, which
   only an entry through the rim band reaches; authored geometry should make it
   impossible. It is counted (`CentresBehind`) and logged once per aperture,
@@ -312,7 +319,8 @@ before that is held, and afterwards it is an ordinary crossing the other way.
 If the remainder carried through reaches a second aperture, it is not followed
 (one hop a tick): the centre stops `PlaneSide` in front of that aperture, so the
 next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
-stops it, whatever its link allows, so a remainder never ends up behind a plane.
+stops it, whatever its link allows and anywhere inside its rectangle, so a
+remainder never ends up behind a plane.
 
 | The character | Commit |
 |---|---|
@@ -350,8 +358,9 @@ becomes ready lets the same push cross.
   resident-zone cap: a character touching an aperture forces both zones to load
   and stay, cap or not, until it backs out or crosses. That is the limit's
   overload behaviour; the demand inspector shows it as `lease`. Leases name slots
-  in the runtime that issued them, so when the level's streaming runtime is
-  replaced the system drops its ids without releasing them.
+  under the runtime and manifest that issued them
+  (`WorldPartitionRuntime::Epoch`), so when the epoch changes the system drops
+  its ids without releasing them.
   Leases report `ParticipationLease` as their demand reason, and
   `LeaseState` tells a holder whether its lease is honoured, waiting, on a zone
   that failed to load, or invalid. A level's forced teardown invalidates every

@@ -196,12 +196,13 @@ LinkTraversalSystem::Straddler& LinkTraversalSystem::Track(EntityId entity, Link
 WorldPartitionRuntime* LinkTraversalSystem::CurrentStreaming()
 {
     WorldPartitionRuntime* partition = Host.Streaming ? Host.Streaming() : nullptr;
-    if (partition == LeasedFrom)
+    const std::uint64_t epoch = partition != nullptr ? partition->Epoch() : 0;
+    if (epoch == LeasedEpoch)
         return partition;
-    // Leases name slots in the runtime that issued them; a new runtime owes none of them.
+    // Leases name slots under the runtime and manifest that issued them; a new one owes none of them.
     for (Straddler& straddler : Straddlers_)
         straddler.LeaseA = straddler.LeaseB = ParticipationLeaseId{};
-    LeasedFrom = partition;
+    LeasedEpoch = epoch;
     return partition;
 }
 

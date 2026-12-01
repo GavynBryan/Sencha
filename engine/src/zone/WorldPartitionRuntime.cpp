@@ -17,6 +17,12 @@ bool SameParticipation(const ZoneParticipation& a, const ZoneParticipation& b)
         && a.Audio == b.Audio;
 }
 
+uint64_t MintRuntimeEpoch()
+{
+    static uint64_t next = 0;
+    return ++next;
+}
+
 void AddRuntimeReason(ZoneDemandRecord& record, ZoneDemandReasonRecord reason)
 {
     if (std::find(record.Reasons.begin(), record.Reasons.end(), reason)
@@ -30,6 +36,7 @@ WorldPartitionRuntime::WorldPartitionRuntime(ZoneLoadRecipeFn recipe,
                                              WorldPartitionStreamingConfig config)
     : Recipe_(std::move(recipe))
     , Config_(config)
+    , Epoch_(MintRuntimeEpoch())
 {
 }
 
@@ -65,6 +72,7 @@ bool WorldPartitionRuntime::LoadManifest(WorldPartitionManifest manifest, std::s
     Manifest_ = std::move(manifest);
     Index_ = std::move(index);
     HasManifest_ = true;
+    Epoch_ = MintRuntimeEpoch();
     // A new world is a new set of places to stand: every source's focus,
     // traversal state, and capsule described the old one.
     Sources_.clear();

@@ -27,34 +27,16 @@ namespace
         [[nodiscard]] Vec3d Top() const { return Centre + Vec3d::Up() * HalfSegment; }
     };
 
-    // One aperture of a link as a traveller meets it.
-    struct LinkEnd
-    {
-        LinkId Id{};
-        DockSide Side = DockSide::A;
-        const ApertureFrame* Frame = nullptr;
-        ZoneParticipation Participation{};
-        // Null for the resident end of a link still waiting on its other zone.
-        const ResolvedLink* Link = nullptr;
-    };
+    using LinkEnd = ResolvedLinkEnd;
 
     DockSide Other(DockSide side) { return side == DockSide::A ? DockSide::B : DockSide::A; }
-
-    LinkEnd EndOf(const ResolvedLink& link, DockSide side)
-    {
-        return LinkEnd{ .Id = link.Id,
-                        .Side = side,
-                        .Frame = side == DockSide::A ? &link.FrameA : &link.FrameB,
-                        .Participation = side == DockSide::A ? link.ParticipationA : link.ParticipationB,
-                        .Link = &link };
-    }
 
     std::optional<LinkEnd> FindEnd(const ResolvedLinks& links, LinkId id, DockSide side)
     {
         if (const ResolvedLink* link = links.Find(id))
             return EndOf(*link, side);
         if (const WaitingLinkEnd* waiting = links.FindWaiting(id); waiting != nullptr && waiting->Side == side)
-            return LinkEnd{ .Id = id, .Side = side, .Frame = &waiting->Frame, .Participation = waiting->Participation };
+            return EndOf(*waiting);
         return std::nullopt;
     }
 
@@ -83,8 +65,9 @@ namespace
         std::optional<ApertureCrossing> Crossing{};
     };
 
-    // A centre already behind the plane counts as passing it when it is inside
-    // the rectangle the capsule fits and the crossing is known to have begun in front.
+    // A centre already behind the plane counts as passing it when it is inside the
+    // rectangle the capsule fits and the crossing began in front. With none under
+    // way, a sweep that began behind the plane meets the back of the aperture: nothing.
     Observation Observe(const ApertureFrame& frame, const Vec3d& from, const Capsule& capsule, float margin,
                         bool beganInFront)
     {
@@ -93,6 +76,8 @@ namespace
         if (!Touches(frame, capsule, margin))
             return Observation{};
         const float behind = -ApertureSignedDistance(frame, capsule.Centre);
+        if (!beganInFront && behind > 0.0f && ApertureSignedDistance(frame, from) < -ApertureTolerance::PlaneSide)
+            return Observation{};
         if (behind <= ApertureTolerance::PlaneSide)
             return Observation{ CrossingInput::Touching };
         const Vec2d coordinates = ApertureCoordinates(frame, capsule.Centre);
@@ -167,73 +152,36 @@ namespace
         }
     }
 
-    template <typename Visit>
-    void ForEachEnd(const ResolvedLinks& links, Visit&& visit)
-    {
-        std::span<const ResolvedLink> active = links.Active();
-        std::span<const WaitingLinkEnd> waiting = links.Waiting();
-        std::size_t a = 0;
-        std::size_t w = 0;
-        while (a < active.size() || w < waiting.size())
-        {
-            if (w == waiting.size() || (a < active.size() && active[a].Id.Value <= waiting[w].Id.Value))
-            {
-                visit(EndOf(active[a], DockSide::A));
-                visit(EndOf(active[a], DockSide::B));
-                ++a;
-            }
-            else
-            {
-                const WaitingLinkEnd& end = waiting[w++];
-                visit(LinkEnd{ .Id = end.Id, .Side = end.Side, .Frame = &end.Frame, .Participation = end.Participation });
-            }
-        }
-    }
-
     bool SameEnd(const LinkEnd& a, LinkId id, DockSide side) { return a.Id == id && a.Side == side; }
 
     // A passed centre first, earliest first; then a centre behind the plane; then
-    // the lowest link id the capsule touches. Ends arrive in link id order, side A
-    // first, so only a strictly better candidate replaces the one held.
+    // the lowest link id the capsule touches.
     Candidate ChooseCandidate(const ResolvedLinks& links, const Vec3d& from, const Capsule& capsule,
                               const LinkEnd* excluded = nullptr)
     {
+        const auto accepted = [&](const LinkEnd& end) {
+            return end.Participation.Physics && (excluded == nullptr || !SameEnd(end, excluded->Id, excluded->Side));
+        };
+        if (const std::optional<LinkEndCrossing> passed = FirstApertureCrossing(
+                links.Active(), links.Waiting(), from, capsule.Centre, FitTolerance(capsule.Radius), accepted))
+            return Candidate{ .End = passed->End, .Seen = Observation{ CrossingInput::CentrePassed, passed->Crossing } };
+
         Candidate best;
         const float reach = capsule.Radius + capsule.HalfSegment;
-        ForEachEnd(links, [&](const LinkEnd& end) {
-            if (!end.Participation.Physics || (excluded != nullptr && SameEnd(end, excluded->Id, excluded->Side)))
+        ForEachLinkEnd(links.Active(), links.Waiting(), [&](const LinkEnd& end) {
+            if (!accepted(end))
                 return;
             // A sweep that stays wholly on one side, beyond the capsule's reach, touches and passes nothing.
             const float start = ApertureSignedDistance(*end.Frame, from);
             const float finish = ApertureSignedDistance(*end.Frame, capsule.Centre);
             if (std::min(start, finish) > reach || std::max(start, finish) < -reach)
                 return;
+            // Ends arrive in link id order, side A first, so only a strictly better kind replaces the one held.
             const Observation seen = Observe(*end.Frame, from, capsule, 0.0f, false);
-            const int rank = Rank(seen.Input);
-            const int held = Rank(best.Seen.Input);
-            const bool better = rank > held
-                || (rank == held && rank == Rank(CrossingInput::CentrePassed)
-                    && seen.Crossing->Fraction < best.Seen.Crossing->Fraction);
-            if (rank > 0 && better)
+            if (Rank(seen.Input) > Rank(best.Seen.Input))
                 best = Candidate{ .End = end, .Seen = seen };
         });
         return best;
-    }
-
-    // Where the earliest aperture other than `excluded` stops a centre moving from `from` to `to`.
-    std::optional<std::pair<LinkEnd, ApertureCrossing>> FirstPassedBetween(const ResolvedLinks& links,
-                                                                           const LinkEnd& excluded, const Vec3d& from,
-                                                                           const Vec3d& to, float radius)
-    {
-        std::optional<std::pair<LinkEnd, ApertureCrossing>> first;
-        ForEachEnd(links, [&](const LinkEnd& end) {
-            if (SameEnd(end, excluded.Id, excluded.Side))
-                return;
-            const std::optional<ApertureCrossing> crossing = CentrePasses(*end.Frame, from, to, radius);
-            if (crossing && (!first || crossing->Fraction < first->second.Fraction))
-                first = std::pair{ end, *crossing };
-        });
-        return first;
     }
 
     void SetCrossing(World& world, EntityId entity, const LinkCrossing& value)
@@ -286,10 +234,11 @@ namespace
         if (ahead < ApertureTolerance::ExitSeparation)
             centre = centre + exit.Frame->Normal * (ApertureTolerance::ExitSeparation - ahead);
         // One hop a tick: a remainder that reaches a second aperture stops in front of it.
-        if (const auto second =
-                FirstPassedBetween(links, exit, mapping.TransformPoint(crossing.Point), centre, capsule.Radius))
+        if (const std::optional<LinkEndCrossing> second = FirstApertureCrossing(
+                links.Active(), links.Waiting(), mapping.TransformPoint(crossing.Point), centre,
+                ApertureTolerance::RectangleEdge, [&](const LinkEnd& end) { return !SameEnd(end, exit.Id, exit.Side); }))
         {
-            centre = second->second.Point + second->first.Frame->Normal * ApertureTolerance::PlaneSide;
+            centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
             ++log.Stats.DeferredSecondCrossings;
         }
         if (centre != carried)

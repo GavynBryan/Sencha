@@ -85,8 +85,8 @@ private:
     std::vector<Straddler> Straddlers_;
     std::vector<std::pair<LinkId, DockSide>> ReportedRecesses;
     std::vector<std::pair<LinkId, DockSide>> ReportedCentresBehind;
-    // The runtime the straddlers' leases came from.
-    WorldPartitionRuntime* LeasedFrom = nullptr;
+    // The runtime epoch the straddlers' leases came from; zero for none.
+    std::uint64_t LeasedEpoch = 0;
     bool Drawing = false;
 };
 

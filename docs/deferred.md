@@ -2135,7 +2135,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   Replayed commits also record `LinkCrossings` events, which
   `LinkTraversalSystem::Drain` acts on as if they were live: it relocates the
   client's streaming focus, acquires and releases leases on the client's
-  runtime, probes the recess again and delivers `link.crossed` again.
+  runtime and probes the recess again. Its `link.crossed` delivery is refused
+  on a client, since `ResponsesSystem::Deliver` admits only on the authority.
 - **Trigger:** that stage. Replicate `LinkCrossing` to the owner, decide how a
   predicted relocation and the replicated serial reconcile, including the facing
   turn a replay must not repeat, and mark replayed crossing events so the drain
@@ -2154,4 +2155,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   3.3 places the index.
 - **Trigger:** the link traversal bench in a Release or profile build showing
   more than about 1 ms a tick at a shipping level's link and character counts.
-  Build the index inside `ResolvedLinks`, rebuilt with the table.
+  The first step is that measurement: one Release or RelWithDebInfo run of
+  `LinkTraversalBench.Generate`, building the `runtime_tests` target only. A
+  rough extrapolation from the Debug numbers puts 1000 characters near 64 links
+  at 1 to 3 ms, at or over the trigger. Then build the index inside
+  `ResolvedLinks`, rebuilt with the table.
+
+## Where the rule a focus follows an entity by lives
+
+- **What:** `FocusSourceFollowing` (`net/NetZoneStreaming.h`) states that the
+  primary focus source follows this machine's local control subject and a
+  peer's source follows that peer's entity. `PawnStreaming`, `NetZoneStreaming`
+  and link traversal read it. It lives in `net/` because the peer half does; the
+  primary half is not a networking rule.
+- **Where:** `engine/src/net/NetZoneStreaming.cpp`.
+- **Trigger:** a game whose primary focus follows something other than its
+  controlled entity (a spectator target, a camera rig). Move the rule to `zone/`
+  or `participant/`, or make the followed entity a binding the game declares, so
+  a link crossing relocates whatever the game's focus actually follows.

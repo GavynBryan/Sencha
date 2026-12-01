@@ -43,6 +43,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -605,6 +606,40 @@ TEST(LinkTraversal, ARimBandEntryIsReportedHeldWhenSolidAndCommittedOnceInsideTh
     }
 }
 
+TEST(LinkTraversal, ACharacterReachingTheBackOfAnApertureMeetsNothingThere)
+{
+    for (const bool solid : { false, true })
+    {
+        TraversalWorld fx;
+        fx.RoomAndHall(DockDirectionBoth, solid ? kSeenOnly : kPlayed);
+        // Behind the room's door (its front is -Z), walking up to and into its plane from the back.
+        const EntityId walker = fx.Character(Vec3d{ 0, 1, 1 });
+        fx.Walk(walker, { Vec3d{ 0, 1, 0.1f }, Vec3d{ 0, 1, 0.05f }, Vec3d{ 0, 1, 0.08f } });
+        EXPECT_EQ(fx.Serial(walker), 0u) << (solid ? "solid" : "open") << ": the back of a door leads nowhere";
+        EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Clear);
+        EXPECT_TRUE(Near(fx.Centre(walker), Vec3d{ 0, 1, 0.08f })) << "never pulled through to the front";
+    }
+}
+
+TEST(LinkTraversal, ARemainderThroughASecondAperturesRimStillStopsInFrontOfIt)
+{
+    TraversalWorld fx;
+    // The window is offset so the carried remainder passes through its rim band,
+    // inside its rectangle but outside what the capsule fits.
+    fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+    fx.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }, 90.0f) },
+                            { kRoomSecond, At(Vec3d{ 39, 1, 0.85f }, -90.0f) } }));
+    fx.Import(kAnnex, Zone({ { kAnnexAperture, At(Vec3d{ 80, 1, 0 }) } }));
+    fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture),
+                Link(kWindow, kHall, kRoomSecond, kAnnex, kAnnexAperture) });
+    fx.Update();
+    const ResolvedLink& window = *fx.Links().Find(kWindow);
+    const EntityId runner = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(runner, { Vec3d{ 0, 1, 2.0f } });
+    ASSERT_EQ(fx.Serial(runner), 1u);
+    EXPECT_GE(ApertureSignedDistance(window.FrameA, fx.Centre(runner)), 0.0f) << "never left behind the window's plane";
+}
+
 TEST(LinkTraversal, APersistentPawnCrossesWithoutChangingPartition)
 {
     TraversalWorld fx;
@@ -1023,4 +1058,33 @@ TEST(LinkTraversalBench, Generate)
                 std::printf("links %d characters %d %s: %.0f ns/tick, %.0f ns/character\n", linkCount, characterCount,
                             straddling ? "straddling" : "away", perTick, perTick / characterCount);
             }
+}
+
+TEST(LinkTraversalSystemTest, ANewRuntimeAtTheOldAddressIsStillANewRuntime)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    std::optional<WorldPartitionRuntime> runtime;
+    runtime.emplace([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    std::string error;
+    ASSERT_TRUE(runtime->LoadManifest(RoomAndHallManifest(), &error)) << error;
+    LinkTraversalSystem::Services services;
+    services.Streaming = [&runtime] { return runtime.has_value() ? &*runtime : nullptr; };
+    LinkTraversalSystem system(fx.Entities(), services);
+
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
+    system.Drain();
+    const WorldPartitionRuntime* before = &*runtime;
+
+    runtime.reset();
+    runtime.emplace([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    ASSERT_TRUE(runtime->LoadManifest(RoomAndHallManifest(), &error)) << error;
+    ASSERT_EQ(&*runtime, before) << "the replacement lives where the old runtime did";
+    const ParticipationLeaseId held = runtime->AcquireParticipationLease(kRoom, ZoneParticipation{ .Physics = true });
+
+    fx.Walk(walker, { Vec3d{ 0, 1, -1 } });
+    system.Drain();
+    EXPECT_TRUE(runtime->IsParticipationLeaseValid(held)) << "a lease id from the old runtime released a new one's";
+    EXPECT_EQ(runtime->ParticipationLeaseCount(), 1u);
 }

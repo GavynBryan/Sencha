@@ -175,6 +175,10 @@ public:
 
     [[nodiscard]] std::size_t ParticipationLeaseCount() const { return ActiveLeaseCount_; }
 
+    // Unique to this runtime and its loaded manifest across the process: a lease
+    // id issued under one epoch names nothing under another.
+    [[nodiscard]] uint64_t Epoch() const { return Epoch_; }
+
     // Once per frame from the owning game system. Computes demand, layers
     // linger state, and diffs desired against resident plus in-flight: issues
     // dormant BeginLoad through the recipe, SetParticipation changes,
@@ -284,6 +288,7 @@ private:
 
     ZoneLoadRecipeFn Recipe_;
     WorldPartitionStreamingConfig Config_;
+    uint64_t Epoch_ = 0;
     WorldPartitionManifest Manifest_;
     WorldPartitionIndex Index_;
     bool HasManifest_ = false;
