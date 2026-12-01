@@ -41,9 +41,8 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
         && movement->Mode == modes->FreeMode();
 }
 
-// The first nine are advanced by the step below: locomotion integrates velocity,
-// the sweep writes the pose and what the character rests against, the jump gate,
-// held motion and a link crossing carry their own state between ticks, and a
+// The first nine are advanced by the step below: locomotion, the sweep, the jump
+// gate, held motion and a link crossing carry state between ticks, and a
 // crossing's relocation advances the serial and records its turn.
 //
 // The last two are read rather than advanced, and still resumed: the step

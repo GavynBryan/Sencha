@@ -275,10 +275,9 @@ namespace
         return fromSerial < toSerial ? door.AToB.TransformPoint(point) : door.BToA.TransformPoint(point);
     }
 
-    // The owner predicts every tick; the authority runs each command `latency`
-    // ticks later, and its pawn reaches the owner as a snapshot before the
-    // owner's next tick. `nudge` moves the authority's pawn along Z before tick
-    // `nudgeTick`, something the owner could not have predicted.
+    // The authority runs each command `latency` ticks after the owner predicted
+    // it, and its pawn reaches the owner before the owner's next tick. `nudge`
+    // moves the authority's pawn along Z, which the owner cannot predict.
     struct Session
     {
         explicit Session(ZoneParticipation authorityHall = kPlayed)
@@ -298,7 +297,7 @@ namespace
                     const Vec3d before = Host.Centre();
                     const std::uint32_t serialBefore = Host.Serial();
                     Host.Tick(served, Sampled[served]);
-                    HostSteps.push_back(CarryThroughDoor(Host, before, serialBefore, Host.Serial()) - Host.Centre());
+                    HostSteps.push_back(Host.Centre() - CarryThroughDoor(Host, before, serialBefore, Host.Serial()));
                     if (HostCrossed < 0 && Host.Serial() == 1u)
                         HostCrossed = static_cast<int>(served);
                     HostYaw.push_back(Host.Yaw());
@@ -339,12 +338,26 @@ namespace
         int SideChanges = 0;
     };
 
-    // The tick the unperturbed walk crosses on.
-    int UndisturbedCrossing()
+    // The tick the unperturbed walk crosses on, and a nudge two ticks before it
+    // worth most of a tick's travel.
+    struct Undisturbed
+    {
+        int Crossing = -1;
+        std::uint64_t NudgeTick = 0;
+        float Nudge = 0.0f;
+    };
+
+    Undisturbed UndisturbedWalk()
     {
         Session session;
         session.Run(120, 3);
-        return session.HostCrossed;
+        Undisturbed walk{ .Crossing = session.HostCrossed };
+        if (walk.Crossing >= 2)
+        {
+            walk.NudgeTick = static_cast<std::uint64_t>(walk.Crossing - 2);
+            walk.Nudge = 0.7f * session.HostSteps[walk.NudgeTick].Magnitude();
+        }
+        return walk;
     }
 }
 
@@ -367,10 +380,10 @@ TEST(ReplicatedTraversal, ThePredictedCrossingMatchesTheAuthorityWithNoCorrectio
 
 TEST(ReplicatedTraversal, TheAuthorityCrossingATickEarlyIsAgreedOnAfterABoundedCorrection)
 {
-    const int crossing = UndisturbedCrossing();
-    ASSERT_GE(crossing, 2);
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
     Session session;
-    session.Run(160, 4, static_cast<std::uint64_t>(crossing - 2), 0.06f);
+    session.Run(160, 4, walk.NudgeTick, walk.Nudge);
 
     ASSERT_GE(session.HostCrossed, 0);
     EXPECT_LT(session.HostCrossed, session.OwnerCrossed) << "the nudge was meant to make the authority cross first";
@@ -384,10 +397,10 @@ TEST(ReplicatedTraversal, TheAuthorityCrossingATickEarlyIsAgreedOnAfterABoundedC
 
 TEST(ReplicatedTraversal, TheAuthorityCrossingATickLateIsAgreedOnAfterABoundedCorrection)
 {
-    const int crossing = UndisturbedCrossing();
-    ASSERT_GE(crossing, 2);
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
     Session session;
-    session.Run(160, 4, static_cast<std::uint64_t>(crossing - 2), -0.06f);
+    session.Run(160, 4, walk.NudgeTick, -walk.Nudge);
 
     ASSERT_GE(session.HostCrossed, 0);
     EXPECT_GT(session.HostCrossed, session.OwnerCrossed) << "the nudge was meant to make the authority cross last";
@@ -400,9 +413,9 @@ TEST(ReplicatedTraversal, TheAuthorityCrossingATickLateIsAgreedOnAfterABoundedCo
 
 TEST(ReplicatedTraversal, ACommandSampledBeforeTheCrossingMovesThePawnTheWayThePlayerMeant)
 {
-    const int crossing = UndisturbedCrossing();
+    const Undisturbed walk = UndisturbedWalk();
     Session session;
-    session.Run(160, 4, static_cast<std::uint64_t>(crossing - 2), 0.06f);
+    session.Run(160, 4, walk.NudgeTick, walk.Nudge);
     ASSERT_LT(session.HostCrossed, session.OwnerCrossed);
 
     // The tick after the authority crossed ran a command the owner sampled

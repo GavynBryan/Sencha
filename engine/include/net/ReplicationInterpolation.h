@@ -166,10 +166,8 @@ public:
     [[nodiscard]] std::optional<LocalTransform> Resolve(
         EntityId entity, std::uint64_t presentTick) const;
 
-    // Resolve, with the serial of the pose it answers. Two samples with
-    // different serials are never blended: the earlier holds until the
-    // presented tick reaches the later, so a relocated entity is never drawn
-    // between where it left and where it arrived.
+    // Resolve, with the pose's serial. Samples with different serials are never
+    // blended: the earlier holds until the presented tick reaches the later.
     struct PresentedPose
     {
         LocalTransform Pose;
