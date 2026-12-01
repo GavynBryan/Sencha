@@ -13,6 +13,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/held/Held.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/CrossesZones.h>
 #include <zone/DockCrossing.h>
@@ -409,6 +410,34 @@ TEST_F(ZoneMembership, PlaneTestsScaleWithTheMoversAndNotWithWhatStandsStill)
     const std::size_t docksOfB = Index.DocksFrom(kB).size();
     EXPECT_EQ(planeTestsWith(8, 0), 8 * docksOfB);
     EXPECT_EQ(planeTestsWith(16, 64), 16 * docksOfB);
+}
+
+TEST_F(ZoneMembership, ACharacterPlacedAcrossADockIsNotSweptAsIfItWalkedThere)
+{
+    const EntityId monster = Character(kA, Vec3d{ -1, 0, 0 });
+    Tick();
+    ASSERT_EQ(PlaceEntity(Entities(), monster, Vec3d{ 2, 0, 0 }), PlacementOutcome::Placed);
+    Tick();
+
+    EXPECT_EQ(XOf(monster), 2.0f) << "the placement was undone as a walk through the dock";
+    EXPECT_TRUE(In(monster, kA)) << "a placement never changes membership";
+    EXPECT_EQ(Table().LastTick().Placements, 0u);
+    EXPECT_EQ(Table().LastTick().Swept, 0u);
+
+    MoveTo(monster, Vec3d{ 2.5f, 0, 0 });
+    Tick();
+    EXPECT_EQ(XOf(monster), 2.5f) << "it moves on from where it was placed";
+}
+
+TEST_F(ZoneMembership, ACratePlacedAcrossTwoDocksStaysInItsZone)
+{
+    const EntityId crate = Crate(kA, Vec3d{ -1, 0, 0 });
+    Tick();
+    ASSERT_EQ(PlaceEntity(Entities(), crate, Vec3d{ 10, 0, 0 }), PlacementOutcome::Placed);
+    Tick();
+
+    EXPECT_TRUE(In(crate, kA)) << "the straight line from where it was decided its zone";
+    EXPECT_EQ(Table().LastTick().Transfers, 0u);
 }
 
 TEST_F(ZoneMembership, AnEntityCrossingMoreDocksThanTheCapInOneTickStopsInTheLastZoneReachedAndIsCounted)

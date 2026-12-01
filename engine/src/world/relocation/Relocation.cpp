@@ -149,6 +149,7 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
     }
     const RelocationFrame frame{ .Mapping = Transform3f{ offset, Quatf::Identity(), Vec3d::One() }, .Group = group };
     (void)RunComponentRules(world, RulesOf(world), group, frame, RelocationRuleKind::Mirrors);
+    ReseedZoneTraversal(world, root, position);
     if (const ZonePlacement* zones = world.TryGetResource<ZonePlacement>(); zones != nullptr && zones->RelocateFocusFollowing)
         zones->RelocateFocusFollowing(root, position);
     return PlacementOutcome::Placed;

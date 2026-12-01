@@ -33,3 +33,7 @@ struct ZonePlacement
 // partition, else the zone of the focus that follows it, else the zone whose
 // bounds hold `at`. A spawn joins the zone of its spawner this way.
 [[nodiscard]] std::optional<StoragePartitionId> ZonePartitionOf(const World& world, EntityId entity, const Vec3d& at);
+
+// `entity` was put at `position` rather than moved there: the membership step's
+// next sweep starts from it, so a placement is never swept as motion.
+void ReseedZoneTraversal(World& world, EntityId entity, const Vec3d& position);

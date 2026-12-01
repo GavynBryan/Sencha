@@ -177,6 +177,11 @@ operation's sibling without a mapping (`docs/gameplay/relocation.md`,
 - It runs the relocation `Mirrors` rules. Physics registers the body teleport
   and the mover position there (`InstallPhysicsBackendRelocation`), so the next
   physics step cannot restore the old position.
+- It reseeds the membership step (`ReseedZoneTraversal`), so the next sweep
+  starts where the entity was put: a placement is never swept as motion, and
+  it never changes membership. A caller that puts an entity into another
+  zone's space moves it there with `MoveEntitiesToZones` as well, as a hunt
+  does.
 - It re-resolves the focus that follows the entity, if one does
   (`ZonePlacement::RelocateFocusFollowing`, installed by `LoadedLevel` from
   `FocusSourceFollowing`, `app/SessionParticipantProjection.h`).

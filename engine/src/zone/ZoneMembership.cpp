@@ -9,6 +9,7 @@
 #include <world/transform/TransformComponents.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionIndex.h>
+#include <zone/ZonePlacement.h>
 #include <zone/ZoneRules.h>
 
 #include <algorithm>
@@ -39,6 +40,15 @@ void ZoneTraversalTable::Seed(EntityId entity, Vec3d position)
     Seeds.push_back(Entry{ entity, position, {} });
 }
 
+void ZoneTraversalTable::Reseed(EntityId entity, Vec3d position)
+{
+    const auto at = std::find_if(Placed.begin(), Placed.end(), [&](const Entry& entry) { return entry.Entity == entity; });
+    if (at != Placed.end())
+        at->Position = position;
+    else
+        Placed.push_back(Entry{ entity, position, {} });
+}
+
 const ZoneTraversalTable::Entry* ZoneTraversalTable::Find(const std::vector<Entry>& table, EntityId entity) const
 {
     const auto at = std::lower_bound(table.begin(), table.end(), entity,
@@ -54,6 +64,7 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
     if (!IsSimulationAuthority(world) || !world.IsRegistered<WorldTransform>())
     {
         Seeds.clear();
+        Placed.clear();
         return;
     }
     if (!Cached)
@@ -72,6 +83,7 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
             Swept.Add(partition);
 
     std::sort(Seeds.begin(), Seeds.end(), [](const Entry& a, const Entry& b) { return a.Entity < b.Entity; });
+    std::sort(Placed.begin(), Placed.end(), [](const Entry& a, const Entry& b) { return a.Entity < b.Entity; });
     Previous.swap(Current);
     Current.clear();
     Transfers.clear();
@@ -98,7 +110,13 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
             ++Last.Candidates;
             const EntityId entity = view.Entity(row);
             const Vec3d position = transforms[row].Value.Position;
+            Entry reseeded;
             const Entry* previous = Find(Previous, entity);
+            if (const Entry* placed = Find(Placed, entity))
+            {
+                reseeded = Entry{ entity, placed->Position, previous != nullptr ? previous->Suppressed : DockId{} };
+                previous = &reseeded;
+            }
             if (previous == nullptr)
                 previous = Find(Seeds, entity);
             if (previous == nullptr)
@@ -148,6 +166,7 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
         }
     });
     Seeds.clear();
+    Placed.clear();
     std::sort(Current.begin(), Current.end(), [](const Entry& a, const Entry& b) { return a.Entity < b.Entity; });
 
     CapReachedSum += Last.CapReached;
@@ -172,4 +191,10 @@ ZoneTraversalTable& EnsureZoneTraversalTable(World& world)
 void SeedZoneTraversal(World& world, EntityId entity, Vec3d position)
 {
     EnsureZoneTraversalTable(world).Seed(entity, position);
+}
+
+void ReseedZoneTraversal(World& world, EntityId entity, const Vec3d& position)
+{
+    if (ZoneTraversalTable* table = world.TryGetResource<ZoneTraversalTable>())
+        table->Reseed(entity, position);
 }

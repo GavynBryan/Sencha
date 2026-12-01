@@ -43,6 +43,8 @@ public:
     // Where an entity started this tick, from a creator that knows it (a
     // projectile's launch origin), so its first movement is swept.
     void Seed(EntityId entity, Vec3d position);
+    // Where an entity was placed since the last tick; wins over where it stood.
+    void Reseed(EntityId entity, Vec3d position);
 
     // Authority only, owner thread, outside any query, once per fixed tick after
     // the tick's movement. Candidates are roots in `zones`' Physics and Logic
@@ -73,6 +75,7 @@ private:
     std::vector<Entry> Previous;
     std::vector<Entry> Current;
     std::vector<Entry> Seeds;
+    std::vector<Entry> Placed;
     std::vector<ZoneTransfer> Transfers;
     std::vector<ZoneTransferOutcome> Outcomes;
     std::vector<Placement> Placements;
