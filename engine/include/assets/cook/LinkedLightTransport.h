@@ -108,8 +108,8 @@ enum class LinkedLightSet : std::uint8_t
 };
 
 // Receiver to destination crossing is clear of the destination's occluders,
-// and source crossing to light of the source domain's. Geometry within
-// ApertureTolerance::Cover of either crossing blocks.
+// and source crossing to light of the source domain's. Geometry covering
+// either aperture blocks (ApertureTolerance::Cover).
 [[nodiscard]] bool TransmittedPathVisible(const BakeBvh& destinationOccluders,
                                           const Vec3d& receiver,
                                           const Vec3d& destinationCrossing,
@@ -145,7 +145,7 @@ struct LinkedRayCrossing
     float maxDistance);
 
 // The nearest source-domain hit along a unit direction from a point on the
-// source aperture. Geometry up to ApertureTolerance::Cover behind it counts.
+// source aperture, the query starting ApertureTolerance::Cover behind it.
 [[nodiscard]] bool FirstHitBeyondAperture(const BakeBvh& sourceOccluders,
                                           const Vec3d& point,
                                           const Vec3d& direction,

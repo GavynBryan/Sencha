@@ -40,6 +40,14 @@ namespace fs = std::filesystem;
 namespace
 {
 
+std::string ReadFileText(const fs::path& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    return buffer.str();
+}
+
 class WorldCookTest : public ::testing::Test
 {
 protected:
@@ -62,13 +70,7 @@ protected:
 
     [[nodiscard]] std::string WorldPath() const { return (Root / "test.sworld").string(); }
 
-    [[nodiscard]] static std::string ReadFile(const fs::path& path)
-    {
-        std::ifstream file(path, std::ios::binary);
-        std::ostringstream buffer;
-        buffer << file.rdbuf();
-        return buffer.str();
-    }
+    [[nodiscard]] static std::string ReadFile(const fs::path& path) { return ReadFileText(path); }
 
     [[nodiscard]] static WorldPartitionManifest ParseCookedManifest(const fs::path& path)
     {
@@ -1065,6 +1067,18 @@ TEST_F(WorldCookTest, ABakedRoomLightsItsNeighbourThroughTheLinkAndUnlinkingRest
     ASSERT_TRUE(unlinkedCook.Success) << unlinkedCook.Error;
     const WorldPartitionManifest unlinked = ParseCookedManifest(unlinkedCook.CookedManifestPath);
     EXPECT_EQ(ZoneHash(unlinked, lit.Destination), ZoneHash(sealed, lit.Destination));
+
+    // Deleting the link entity outright seals the wall the same way.
+    SetEndpoints(world, lit, true);
+    world.WorldSceneDocument().GetScene().DestroyEntity(lit.LinkEntity);
+    world.WorldSceneDocument().MarkDirty();
+    ASSERT_TRUE(world.SaveWorld());
+    const WorldCookResult deletedCook = CookWorld(world, Root, 16.0, Logging, nullptr);
+    ASSERT_TRUE(deletedCook.Success) << deletedCook.Error;
+    EXPECT_EQ(deletedCook.LinkedHaloCount, 0u);
+    const WorldPartitionManifest deleted = ParseCookedManifest(deletedCook.CookedManifestPath);
+    EXPECT_EQ(ZoneHash(deleted, lit.Destination), ZoneHash(sealed, lit.Destination));
+    EXPECT_FALSE(fs::exists(BesideScene(ZoneScene(Root, deleted, lit.Destination), "lightmap.stex")));
 }
 
 TEST_F(WorldCookTest, ALinkCarriesBakedLightOnlyInItsAuthoredDirection)
@@ -1217,4 +1231,153 @@ TEST_F(WorldCookTest, MovingAnApertureRestalesTheZonesItLightsAndAnUnrelatedLink
     EXPECT_NE(ZoneHash(afterMove, lit.Source), ZoneHash(afterUnrelated, lit.Source));
     EXPECT_NE(ZoneHash(afterMove, lit.Destination), ZoneHash(afterUnrelated, lit.Destination));
     EXPECT_EQ(ZoneHash(afterMove, third), ZoneHash(afterUnrelated, third));
+}
+
+namespace
+{
+void AddBrush(WorldDocument& world, ZoneId zone, const Vec3d& centre, const Vec3d& halfExtents)
+{
+    ASSERT_TRUE(world.SetFocusZone(zone));
+    world.FocusDocument().GetScene().CreateBrush(centre, halfExtents);
+    world.FocusDocument().MarkDirty();
+}
+
+std::uint64_t CookedZoneHash(WorldDocument& world, const fs::path& root, LoggingProvider& logging, ZoneId zone,
+                             const LightingCookParams& params, WorldPartitionManifest* manifest = nullptr)
+{
+    EXPECT_TRUE(world.SaveWorld());
+    const WorldCookResult cooked = CookWorld(world, root, 16.0, logging, nullptr, params);
+    EXPECT_TRUE(cooked.Success) << cooked.Error;
+    const auto json = JsonParse(ReadFileText(cooked.CookedManifestPath));
+    const auto parsed = ReadWorldPartitionManifest(*json, nullptr);
+    if (manifest != nullptr)
+        *manifest = *parsed;
+    return ZoneHash(*parsed, zone);
+}
+} // namespace
+
+TEST_F(WorldCookTest, OnlySourceEditsOnALinkedLightPathRestaleALightmapOnlyDestination)
+{
+    // A short probe reach keeps the ordinary neighbour halo out of the way:
+    // the two zones are 32 m apart.
+    LightingCookParams params;
+    params.Probe.MaxRayDistance = 5.0f;
+    WorldDocument world(Logging);
+    const LitLinkedWorld lit = AuthorLitLinkedWorld(world, DockDirectionAToB, false);
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+    const std::uint64_t before = CookedZoneHash(world, Root, Logging, lit.Destination, params);
+
+    // Off every path from the source rectangle to its light, and an Indirect
+    // light, which a destination without probes never reads.
+    AddBrush(world, lit.Source, Vec3d{ 6, 2, -6 }, Vec3d{ 0.25, 0.25, 0.25 });
+    AddPointLight(world.FocusDocument(), Vec3d{ 5, 2, -5 }, LightBakeContribution::Indirect);
+    const std::uint64_t offPath = CookedZoneHash(world, Root, Logging, lit.Destination, params);
+    EXPECT_EQ(offPath, before);
+
+    // Between the source aperture and its light.
+    AddBrush(world, lit.Source, Vec3d{ 0.5, 2.5, -1 }, Vec3d{ 0.1, 0.1, 0.1 });
+    const std::uint64_t onPath = CookedZoneHash(world, Root, Logging, lit.Destination, params);
+    EXPECT_NE(onPath, before);
+}
+
+TEST_F(WorldCookTest, AFurtherApertureStopsProbeRaysAndAFarOneChangesNothing)
+{
+    LightingCookParams params;
+    params.Probe.SkyColor = Vec3d(0.0f, 0.0f, 0.0f);
+    params.Probe.GroundColor = Vec3d(0.0f, 0.0f, 0.0f);
+
+    // The lit world's source room gains a wall behind its light for probe rays
+    // to bounce off, and a second aperture, linked from a third zone, standing
+    // between the source aperture and that wall.
+    WorldDocument world(Logging);
+    const LitLinkedWorld lit = AuthorLitLinkedWorld(world, DockDirectionAToB, true);
+    ASSERT_TRUE(world.SetZoneBounds(lit.Source, Aabb3d::FromMinMax(Vec3d{ -8, 0, -210 }, Vec3d{ 8, 4, 8 })));
+    AddBrush(world, lit.Source, Vec3d{ 0, 2, -4.5 }, Vec3d{ 4, 2, 0.5 });
+    const Quatf facingPlusZ = Quatf::FromAxisAngle(Vec3d::Up(), 3.14159265f);
+    const PersistentEntityId inner =
+        PlaceAperture(world.FocusDocument(), Transform3f{ Vec3d{ 0, 2, -2.5 }, facingPlusZ, Vec3d::One() });
+    const ZoneId third = world.AddZone(world.Manifest().Graphs[0].Id, "Third");
+    ASSERT_TRUE(world.SetZoneBounds(third, Aabb3d::FromMinMax(Vec3d{ 56, 0, -8 }, Vec3d{ 72, 4, 8 })));
+    ASSERT_TRUE(world.SetFocusZone(third));
+    const PersistentEntityId thirdAperture =
+        PlaceAperture(world.FocusDocument(), Transform3f{ Vec3d{ 64, 2, 0 }, Quatf::Identity(), Vec3d::One() });
+
+    EditorDocument& worldScene = world.WorldSceneDocument();
+    const EntityId innerLinkEntity = worldScene.GetScene().CreateEntity(Vec3d{});
+    WorldLink innerLink;
+    innerLink.Id = world.MintLinkId();
+    innerLink.ZoneA = third;
+    innerLink.ZoneB = lit.Source;
+    innerLink.Directions = DockDirectionAToB;
+    worldScene.GetScene().GetRegistry().Components.AddComponent(innerLinkEntity, innerLink);
+    worldScene.MarkDirty();
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+
+    const auto innerLinkSpatial = [&](bool spatial)
+    {
+        WorldLink& link = *world.WorldSceneDocument().GetScene().GetRegistry().Components.TryGet<WorldLink>(
+            innerLinkEntity);
+        link.EndpointA.Target = spatial ? thirdAperture : PersistentEntityId{};
+        link.EndpointB.Target = spatial ? inner : PersistentEntityId{};
+        world.WorldSceneDocument().MarkDirty();
+    };
+
+    WorldPartitionManifest manifest;
+    const std::uint64_t openHash = CookedZoneHash(world, Root, Logging, lit.Destination, params, &manifest);
+    const double open = ProbeC0Sum(ZoneScene(Root, manifest, lit.Destination));
+    ASSERT_GT(open, 0.0);
+
+    innerLinkSpatial(true);
+    const std::uint64_t stoppedHash = CookedZoneHash(world, Root, Logging, lit.Destination, params, &manifest);
+    EXPECT_NE(stoppedHash, openHash);
+    EXPECT_LT(ProbeC0Sum(ZoneScene(Root, manifest, lit.Destination)), open);
+
+    // The same aperture far down the source zone, beyond any continued ray.
+    ASSERT_TRUE(world.SetFocusZone(lit.Source));
+    EditorScene& sourceScene = world.FocusDocument().GetScene();
+    for (const EntityId entity : sourceScene.GetRegistry().Components.GetAliveEntities())
+        if (sourceScene.GetRegistry().Components.TryGet<LinkAperture>(entity) != nullptr
+            && sourceScene.PersistentIdOf(entity) == inner)
+            sourceScene.SetWorldTransform(entity, Transform3f{ Vec3d{ 0, 2, -200 }, facingPlusZ, Vec3d::One() });
+    sourceScene.RefreshDerivedTransforms();
+    world.FocusDocument().MarkDirty();
+    EXPECT_EQ(CookedZoneHash(world, Root, Logging, lit.Destination, params), openHash);
+}
+
+TEST_F(WorldCookTest, ALinkOutOfReachOfAZonesSurfacesAndProbesNeitherFeedsNorRestalesIt)
+{
+    WorldDocument world(Logging);
+    const LitLinkedWorld lit = AuthorLitLinkedWorld(world, DockDirectionAToB, true);
+    ASSERT_TRUE(world.SetZoneBounds(lit.Destination, Aabb3d::FromMinMax(Vec3d{ 24, 0, -210 }, Vec3d{ 40, 4, 5 })));
+    // A third lit zone, and an aperture far down the destination zone that
+    // its link would light.
+    const ZoneId third = world.AddZone(world.Manifest().Graphs[0].Id, "Third");
+    ASSERT_TRUE(world.SetZoneBounds(third, Aabb3d::FromMinMax(Vec3d{ 56, 0, -8 }, Vec3d{ 72, 4, 8 })));
+    AddBrush(world, third, Vec3d{ 64, 0, 0 }, Vec3d{ 4, 0.25, 4 });
+    AddPointLight(world.FocusDocument(), Vec3d{ 64, 2, -2 }, LightBakeContribution::Direct);
+    const PersistentEntityId thirdAperture =
+        PlaceAperture(world.FocusDocument(), Transform3f{ Vec3d{ 64, 2, 0 }, Quatf::Identity(), Vec3d::One() });
+    ASSERT_TRUE(world.SetFocusZone(lit.Destination));
+    const PersistentEntityId far = PlaceAperture(
+        world.FocusDocument(),
+        Transform3f{ Vec3d{ 32, 2, -180 }, Quatf::FromAxisAngle(Vec3d::Up(), 3.14159265f), Vec3d::One() });
+
+    EditorDocument& worldScene = world.WorldSceneDocument();
+    const EntityId farLinkEntity = worldScene.GetScene().CreateEntity(Vec3d{});
+    WorldLink farLink;
+    farLink.Id = world.MintLinkId();
+    farLink.ZoneA = third;
+    farLink.ZoneB = lit.Destination;
+    farLink.Directions = DockDirectionAToB;
+    worldScene.GetScene().GetRegistry().Components.AddComponent(farLinkEntity, farLink);
+    worldScene.MarkDirty();
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+    const std::uint64_t before = CookedZoneHash(world, Root, Logging, lit.Destination, {});
+
+    WorldLink& link =
+        *world.WorldSceneDocument().GetScene().GetRegistry().Components.TryGet<WorldLink>(farLinkEntity);
+    link.EndpointA.Target = thirdAperture;
+    link.EndpointB.Target = far;
+    world.WorldSceneDocument().MarkDirty();
+    EXPECT_EQ(CookedZoneHash(world, Root, Logging, lit.Destination, {}), before);
 }

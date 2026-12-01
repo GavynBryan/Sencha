@@ -186,3 +186,22 @@ TEST(DocumentCookFingerprints, EachLinkedUseRestalesOnlyItsOwnProduct)
     EXPECT_NE(afterLightmap.Direct, before.Direct);
     EXPECT_EQ(afterLightmap.Probe, before.Probe);
 }
+
+// Values computed with the fingerprint code as it was before links carried
+// light. A zone no link lights must keep them, so its cooked cache stays valid.
+TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
+{
+    DocumentCookSnapshot snapshot = MakeLitSnapshot();
+    ProbeVolumeInput volume;
+    volume.Grid.DimsX = 2;
+    volume.Grid.DimsY = 2;
+    volume.Grid.DimsZ = 2;
+    snapshot.ProbeVolumes.push_back(volume);
+    snapshot.BounceLights = snapshot.BakeLights;
+    const DocumentCookFingerprints fingerprints = Compute(snapshot);
+    EXPECT_EQ(fingerprints.Occlusion, 0xdef68ad3df5a16cfull);
+    EXPECT_EQ(fingerprints.Direct, 0xe207b6199f6dda61ull);
+    EXPECT_EQ(fingerprints.Ao, 0xe6d0ca10283faac7ull);
+    EXPECT_EQ(fingerprints.Probe, 0xf8e3623b86e71404ull);
+    EXPECT_EQ(fingerprints.Document, 0x3ece46bc4801e7f5ull);
+}
