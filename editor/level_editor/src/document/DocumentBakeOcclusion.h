@@ -9,29 +9,50 @@
 #include <math/Mat.h>
 #include <math/geometry/3d/Aabb3d.h>
 
+#include <algorithm>
 #include <span>
 #include <utility>
 #include <vector>
 
-// The bake's world extent and the neighbor-zone occluders within probe-ray reach
-// of it. Only zones a bake ray could reach participate, so a neighbor edit outside
-// reach does not restale this zone. Both the document fingerprint (which folds the
-// reachable set) and the occlusion BVH consume this same set.
+// The bake's world extent, the neighbor-zone occluders a bake ray could reach,
+// and the linked halos that can change what it bakes. The document fingerprint
+// and the bake consume these same sets, so an edit out of reach restales nothing.
 struct DocumentBakeExtent
 {
-    std::vector<const ProbeHaloZone*> ReachableHalo;
-    Aabb3d                            Bounds = Aabb3d::Empty();
+    std::vector<const ProbeHaloZone*>  ReachableHalo;
+    std::vector<const LinkedBakeHalo*> LinkedHalos;
+    Aabb3d                             Bounds = Aabb3d::Empty();
 };
 
-// Empty bounds and no reachable halo when nothing bakes or no halo was offered:
-// the occlusion assembly then adds no halo geometry, matching a bake with no
-// neighbors.
+// Sorted by link id, then direction, whatever order they came in.
+[[nodiscard]] inline std::vector<const LinkedBakeHalo*> SelectLinkedBakeHalos(
+    const DocumentCookSnapshot& snapshot)
+{
+    std::vector<const LinkedBakeHalo*> selected;
+    const bool probes = !snapshot.ProbeVolumes.empty();
+    for (const LinkedBakeHalo& halo : snapshot.LinkedHalos)
+        if ((probes && halo.FeedsProbes) || !halo.DirectLights.empty())
+            selected.push_back(&halo);
+    std::ranges::sort(selected, [](const LinkedBakeHalo* a, const LinkedBakeHalo* b)
+    {
+        if (a->Link.Value != b->Link.Value)
+            return a->Link.Value < b->Link.Value;
+        return a->Direction < b->Direction;
+    });
+    return selected;
+}
+
+// Empty when nothing bakes: the occlusion assembly then adds no halo geometry and
+// the bake follows no link, matching a bake with no neighbors.
 [[nodiscard]] inline DocumentBakeExtent SelectDocumentBakeExtent(
     const DocumentCookSnapshot& snapshot)
 {
     DocumentBakeExtent extent;
+    if (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
+        return extent;
+    extent.LinkedHalos = SelectLinkedBakeHalos(snapshot);
     const std::span<const ProbeHaloZone> halo = snapshot.Halo;
-    if ((snapshot.BakeLights.empty() && snapshot.ProbeVolumes.empty()) || halo.empty())
+    if (halo.empty())
         return extent;
 
     for (const CookBrushGeometry& brush : snapshot.Brushes)

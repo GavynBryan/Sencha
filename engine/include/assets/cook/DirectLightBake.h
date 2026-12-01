@@ -45,6 +45,16 @@ struct DirectLightBakeParams
     float NormalOffset = 0.02f;
 };
 
+// One light's radiance at a surface point with nothing in the way: the forward
+// shader's wrap-Lambert, cone and windowed inverse-square terms. Zero when the
+// point is out of range, outside the cone, or faces away.
+Vec3d EvaluateUnoccludedDirect(const Vec3d& worldPosition,
+                               const Vec3d& worldNormal,
+                               const BakeDirectLight& light,
+                               const DirectLightBakeParams& params);
+
+[[nodiscard]] bool IsZeroRadiance(const Vec3d& radiance);
+
 // The baked static direct diffuse radiance at one world-space surface point:
 // the same wrap-Lambert + windowed inverse-square model as the forward shader
 // (lighting.glsli), with one occlusion ray per light through `occluders`. The

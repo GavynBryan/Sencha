@@ -26,15 +26,17 @@ struct DocumentCookFingerprints
     std::uint64_t Document = 0; // the cooked-cache key
 };
 
-// `reachableHalo` is the neighbor-zone occluder set within probe-ray reach,
-// resolved by the caller (the occlusion BVH consumes the same set). The document
+// `reachableHalo` is the neighbor-zone occluder set within probe-ray reach, and
+// `linkedHalos` the linked halos the bake follows, both resolved by the caller
+// (the bake consumes the same sets). The document
 // key folds the schema fingerprint `serializers` gives every component the cooked
 // scene will hold, the check a runtime makes before it reads that scene.
 [[nodiscard]] DocumentCookFingerprints ComputeDocumentCookFingerprints(
     const DocumentCookSnapshot& snapshot,
     const ComponentSerializerRegistry& serializers,
     double cellSize,
-    std::span<const ProbeHaloZone* const> reachableHalo);
+    std::span<const ProbeHaloZone* const> reachableHalo,
+    std::span<const LinkedBakeHalo* const> linkedHalos = {});
 
 // The named fingerprint for a cook step, so a receipt can pair a graph
 // dependency edge with the input hash that gates its reuse. Steps without a

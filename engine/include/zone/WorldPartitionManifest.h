@@ -180,6 +180,8 @@ ReadWorldPartitionManifest(const JsonValue& root, std::string* error);
 // The zone (or graph) showing `name`, if one does.
 [[nodiscard]] std::optional<ZoneId> ZoneDisplayedAs(const WorldPartitionManifest& manifest, std::string_view name);
 [[nodiscard]] std::optional<GraphId> GraphDisplayedAs(const WorldPartitionManifest& manifest, std::string_view name);
+[[nodiscard]] const ZoneHeader* FindZoneHeader(const WorldPartitionManifest& manifest, ZoneId zone);
+[[nodiscard]] ZoneHeader* FindZoneHeader(WorldPartitionManifest& manifest, ZoneId zone);
 // The innermost zone holding `point`: the smallest by volume where zones overlap.
 [[nodiscard]] const ZoneHeader* InnermostZoneAt(const WorldPartitionManifest& manifest, Vec3d point,
                                                 const std::function<bool(const ZoneHeader&)>& among = {});

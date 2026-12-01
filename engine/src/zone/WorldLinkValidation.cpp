@@ -30,14 +30,6 @@ bool DockJoins(std::span<const AuthoredDockCookInput> docks, ZoneId a, ZoneId b)
     });
 }
 
-const ZoneHeader* FindZone(const WorldPartitionManifest& manifest, ZoneId zone)
-{
-    for (const ZoneHeader& header : manifest.Zones)
-        if (header.Id == zone)
-            return &header;
-    return nullptr;
-}
-
 struct LinkSide
 {
     const char* Name;
@@ -144,8 +136,8 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
                        std::format("link {} does not keep up pointing up, so characters cannot pass it", name));
         }
 
-        const ZoneHeader* zoneA = FindZone(manifest, link->ZoneA);
-        const ZoneHeader* zoneB = FindZone(manifest, link->ZoneB);
+        const ZoneHeader* zoneA = FindZoneHeader(manifest, link->ZoneA);
+        const ZoneHeader* zoneB = FindZoneHeader(manifest, link->ZoneB);
         if (zoneA != nullptr && zoneB != nullptr && zoneA != zoneB && zoneA->Bounds.IsValid() && zoneB->Bounds.IsValid()
             && BoundsOverlap(zoneA->Bounds, zoneB->Bounds) && !DockJoins(docks, link->ZoneA, link->ZoneB))
             report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ZonesOverlap),

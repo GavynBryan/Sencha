@@ -150,9 +150,9 @@ bool WorldDocument::LoadWorld(std::string_view path)
 
     const SidecarFocus sidecar = ApplyUserSidecar();
     ZoneId focus = sidecar.Zone;
-    if (!focus.IsValid() || FindZoneHeader(focus) == nullptr)
+    if (!focus.IsValid() || FindZoneHeader(Manifest_, focus) == nullptr)
         focus = Manifest_.StartZone;
-    if (!focus.IsValid() || FindZoneHeader(focus) == nullptr)
+    if (!focus.IsValid() || FindZoneHeader(Manifest_, focus) == nullptr)
         focus = Manifest_.Zones.empty() ? ZoneId{} : Manifest_.Zones.front().Id;
 
     if (!focus.IsValid() || !SetFocusZone(focus))
@@ -478,7 +478,7 @@ bool WorldDocument::LoadZone(ZoneId zone)
     if (IsZoneOpen(zone))
         return true;
 
-    const ZoneHeader* header = FindZoneHeader(zone);
+    const ZoneHeader* header = FindZoneHeader(Manifest_, zone);
     if (header == nullptr)
     {
         log.Error("LoadZone: zone {} is not in the manifest", ZoneIdToString(zone));
@@ -575,7 +575,7 @@ bool WorldDocument::SelectZone(ZoneId zone)
 {
     if (!WorldMode_)
         return false;
-    if (zone.IsValid() && FindZoneHeader(zone) == nullptr)
+    if (zone.IsValid() && FindZoneHeader(Manifest_, zone) == nullptr)
         return false;
     SelectedZone_ = zone;
     return true;
@@ -1078,15 +1078,6 @@ bool WorldDocument::SetGraphResidentCap(GraphId graph, std::optional<int32_t> ca
     return false;
 }
 
-const ZoneHeader* WorldDocument::FindZoneHeader(ZoneId zone) const
-{
-    for (const ZoneHeader& header : Manifest_.Zones)
-    {
-        if (header.Id == zone)
-            return &header;
-    }
-    return nullptr;
-}
 
 std::string WorldDocument::ResolveScenePath(std::string_view sceneRef) const
 {
@@ -1143,21 +1134,21 @@ void WorldDocument::ApplyManifestSnapshot(WorldPartitionManifest manifest)
     // header is gone also drops the document a queued command could reference.
     for (auto it = OpenZones_.begin(); it != OpenZones_.end();)
     {
-        if (FindZoneHeader(it->first) == nullptr)
+        if (FindZoneHeader(Manifest_, it->first) == nullptr)
             it = OpenZones_.erase(it);
         else
             ++it;
     }
-    if (SelectedZone_.IsValid() && FindZoneHeader(SelectedZone_) == nullptr)
+    if (SelectedZone_.IsValid() && FindZoneHeader(Manifest_, SelectedZone_) == nullptr)
         SelectedZone_ = ZoneId{};
 
     // The focus must always land on a real zone; re-focusing raises the edited
     // document change so the editing stack rebinds.
-    if (!WorldSceneFocused_ && (!FocusZone_.IsValid() || FindZoneHeader(FocusZone_) == nullptr))
+    if (!WorldSceneFocused_ && (!FocusZone_.IsValid() || FindZoneHeader(Manifest_, FocusZone_) == nullptr))
     {
         FocusZone_ = ZoneId{};
         ZoneId next = Manifest_.StartZone;
-        if (!next.IsValid() || FindZoneHeader(next) == nullptr)
+        if (!next.IsValid() || FindZoneHeader(Manifest_, next) == nullptr)
             next = Manifest_.Zones.empty() ? ZoneId{} : Manifest_.Zones.front().Id;
         if (next.IsValid())
             (void)SetFocusZone(next);
@@ -1310,8 +1301,8 @@ void WorldDocument::RunValidation()
                 if (duplicate)
                     addDockError("partition.dock.id_duplicate",
                         std::format("duplicate world dock id {}", DockIdToString(dock->Id)));
-                const bool zoneAKnown = FindZoneHeader(dock->ZoneA) != nullptr;
-                const bool zoneBKnown = FindZoneHeader(dock->ZoneB) != nullptr;
+                const bool zoneAKnown = FindZoneHeader(Manifest_, dock->ZoneA) != nullptr;
+                const bool zoneBKnown = FindZoneHeader(Manifest_, dock->ZoneB) != nullptr;
                 if (!zoneAKnown || !zoneBKnown)
                     addDockError("partition.dock.zone_unresolved",
                         std::format("world dock {} references an unresolved zone",
@@ -1395,8 +1386,8 @@ void WorldDocument::RunValidation()
                     != linkIds.end();
                 linkIds.push_back(link->Id);
                 const bool spatial = link->EndpointA.Target.IsValid() && link->EndpointB.Target.IsValid();
-                const bool zonesKnown = FindZoneHeader(link->ZoneA) != nullptr
-                    && FindZoneHeader(link->ZoneB) != nullptr
+                const bool zonesKnown = FindZoneHeader(Manifest_, link->ZoneA) != nullptr
+                    && FindZoneHeader(Manifest_, link->ZoneB) != nullptr
                     && (link->ZoneA != link->ZoneB || spatial);
                 if (!link->Id.IsValid() || duplicate || !zonesKnown
                     || link->Kind != LinkKind::Teleport
@@ -1599,7 +1590,7 @@ WorldDocument::SidecarFocus WorldDocument::ApplyUserSidecar()
             if (id == nullptr || !id->IsString())
                 continue;
             const auto zone = ZoneIdFromString(id->AsString());
-            if (!zone.has_value() || FindZoneHeader(*zone) == nullptr)
+            if (!zone.has_value() || FindZoneHeader(Manifest_, *zone) == nullptr)
                 continue;
             const JsonValue* open = entry.Find("open");
             if (open == nullptr || !open->IsBool() || !open->AsBool())

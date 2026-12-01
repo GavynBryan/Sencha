@@ -204,8 +204,8 @@ template <typename Accept>
     ForEachLinkEnd(active, waiting, [&](const ResolvedLinkEnd& end) {
         if (!accept(end))
             return;
-        const std::optional<ApertureCrossing> crossing = CrossAperture(*end.Frame, from, to, edgeTolerance);
-        if (!crossing || crossing->Direction != ApertureCrossingDirection::FrontToBack)
+        const std::optional<ApertureCrossing> crossing = CrossApertureFromFront(*end.Frame, from, to, edgeTolerance);
+        if (!crossing)
             return;
         // Ends arrive in tie order, so only a strictly earlier crossing replaces the one held.
         if (!first || crossing->Fraction < first->Crossing.Fraction)

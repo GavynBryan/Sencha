@@ -155,6 +155,15 @@ std::optional<ApertureCrossing> CrossAperture(const ApertureFrame& frame, const 
     };
 }
 
+std::optional<ApertureCrossing> CrossApertureFromFront(const ApertureFrame& frame, const Vec3d& from,
+                                                       const Vec3d& to, float edgeTolerance)
+{
+    std::optional<ApertureCrossing> crossing = CrossAperture(frame, from, to, edgeTolerance);
+    if (!crossing || crossing->Direction != ApertureCrossingDirection::FrontToBack)
+        return std::nullopt;
+    return crossing;
+}
+
 Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exit)
 {
     const Quatf halfTurnAboutUp{ 0.0f, 1.0f, 0.0f, 0.0f };

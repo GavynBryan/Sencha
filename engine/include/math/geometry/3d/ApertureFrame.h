@@ -27,6 +27,12 @@ namespace ApertureTolerance
     inline constexpr float PlaneSide = 1.0e-4f;
     // Metres past the rectangle's edge that still count as inside it.
     inline constexpr float RectangleEdge = 1.0e-4f;
+    // Metres inside the rectangle's edge that light must pass to be carried
+    // through, so the authored rim around an opening wins at its edge.
+    inline constexpr float TransmissionInset = 1.0e-3f;
+    // Metres, absolute, within which geometry next to the plane covers the
+    // aperture; see docs/renderer/baked-lighting.md, "Tolerances".
+    inline constexpr float Cover = 2.0e-4f;
     inline constexpr float UnitScale = kRigidScaleTolerance;
     inline constexpr float Upright = kUprightCosineTolerance;
     // Half extents of two linked apertures may differ by this many metres.
@@ -120,6 +126,11 @@ struct ApertureCrossing
 [[nodiscard]] std::optional<ApertureCrossing> CrossAperture(const ApertureFrame& frame, const Vec3d& from,
                                                             const Vec3d& to,
                                                             float edgeTolerance = ApertureTolerance::RectangleEdge);
+
+// CrossAperture, keeping only a crossing from front to back.
+[[nodiscard]] std::optional<ApertureCrossing> CrossApertureFromFront(
+    const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,
+    float edgeTolerance = ApertureTolerance::RectangleEdge);
 
 // The rigid transform carrying what goes behind `entry` to the same place in
 // front of `exit`. Unit scale: a point maps with TransformPoint, a direction or

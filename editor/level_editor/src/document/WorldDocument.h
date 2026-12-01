@@ -318,7 +318,6 @@ private:
         bool WorldScene = false;
     };
 
-    [[nodiscard]] const ZoneHeader* FindZoneHeader(ZoneId zone) const;
     [[nodiscard]] uint64_t MintRawId();
     void MarkManifestEdited();
     void AssignSceneRefsForNewZones();

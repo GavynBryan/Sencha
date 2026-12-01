@@ -2173,3 +2173,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   controlled entity (a spectator target, a camera rig). Move the rule to `zone/`
   or `participant/`, or make the followed entity a binding the game declares, so
   a link crossing relocates whatever the game's focus actually follows.
+
+## What a probe ray sees past a link
+
+- **What:** a probe ray that crosses a link continues against the linked
+  halo's culled source triangles only, not the source zone's own neighbour
+  halos, and bounces only the source lights the halo kept. Ambient occlusion
+  rays do not follow links. A standalone level cook (Kyusu's Cook button) has
+  no linked halos; only the world cook bakes light through links.
+- **Where:** `BuildLinkedBakeHalo` (`engine/src/assets/cook/LinkedLightTransport.cpp`),
+  `BuildLinkedBakeHalos` in `editor/level_editor/src/document/WorldCook.cpp`;
+  the rules are in `docs/renderer/baked-lighting.md`, "Light through links".
+- **Trigger:** a source room whose look through an aperture depends on a
+  neighbouring zone's geometry, a visible AO seam at an aperture, or a
+  designer previewing link light from a single-zone cook.

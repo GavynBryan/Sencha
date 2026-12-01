@@ -9,7 +9,7 @@ rigid mapping. Designers call this a portal; engine identifiers use the
 mechanism names here, because "portal" already names a navmesh polygon edge.
 
 This document is the reference for what exists. The execution plan for the work
-still to come (views, replicated traversal, bodies, light) is
+still to come (views, replicated traversal, bodies, dynamic light) is
 `docs/plans/spatial-portals/`.
 
 ## Authored data
@@ -64,6 +64,7 @@ They touch no ECS, renderer, physics or cvar.
 | `ApertureCoordinates`, `InsideApertureRectangle` | where a point falls in the rectangle, with an explicit edge tolerance |
 | `SphereSupportInterval`, `CapsuleSupportInterval` | the nearest and farthest signed distance a shape reaches |
 | `CrossAperture` | where a segment passes through the rectangle, and which way |
+| `CrossApertureFromFront` | the same, keeping only a crossing from front to back |
 | `ApertureMapping` | the rigid transform between two frames; `IsUprightMapping` (`math/geometry/3d/RigidMapping.h`) says whether it keeps up |
 
 The plane belongs to the front for crossings. A segment that ends on the plane
@@ -71,7 +72,9 @@ has not crossed, and one that starts on it and goes behind crosses at fraction
 zero, so consecutive segments count each crossing exactly once.
 
 Tolerances are named, one per purpose, in `ApertureTolerance`: `PlaneSide`,
-`RectangleEdge`, `UnitScale` and `Upright` (the general rigid-mapping
+`RectangleEdge`, `TransmissionInset` and `Cover` (light: how far inside the
+edge it must pass, and how close to the plane geometry covers the opening),
+`UnitScale` and `Upright` (the general rigid-mapping
 tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
 names), `MatchingExtents`, `Orthonormal`, and for character traversal
 `CapsuleFit`, `ExitSeparation`, `ClearHysteresis` and `RecessMargin`.
@@ -86,7 +89,7 @@ suppression distance, none of which the half-open `CrossAperture` has, and its
 plane faces into the zone it enters.
 
 `FirstApertureCrossing` (`zone/ResolvedLinks.h`) is the one search for the
-earliest front-to-back crossing of the resolved links' apertures, over active
+earliest front-to-back crossing (`CrossApertureFromFront`) of the resolved links' apertures, over active
 links and the waiting ends of links awaiting a zone, with a caller's predicate
 choosing which ends count and the same tie rule for every caller.
 `ContinueThroughLinks` (`zone/ResolvedLinks.h`) is the one-hop segment
@@ -96,6 +99,13 @@ the resolved links, it returns the first aperture the segment enters from the
 front, in a direction its link allows, and the remainder carried through the
 mapping. The earliest crossing wins. A tie goes to the lower link id, then to
 side A. The remainder is not tested again.
+
+The bake keeps its own continuation (`FindLinkedRayCrossing`,
+`assets/cook/LinkedLightTransport.h`) on the same `CrossApertureFromFront`
+primitive. A bake ray traces against the flow of light, so the direction bit
+it honours is the reverse of a traveller's; each crossing selects a
+per-link occluder BVH; a further aperture stops the ray; and the cook has no
+runtime `EntityId`s to build `ResolvedLink` records from.
 
 ## Authoring
 
@@ -237,10 +247,22 @@ aperture", holds the cook-side check.
 
 ### Cook identity
 
-A link's frames live in the world manifest. No zone's cooked content depends on
-a link, so editing a link restales no zone, and editing an aperture restales
-only the zone that holds it. The manifest is written in id order, so input order
-does not change its bytes.
+A link's frames live in the world manifest, written in id order, so input
+order does not change its bytes. A zone's cooked content depends on a link only
+when the link carries baked light into it (`docs/renderer/baked-lighting.md`,
+"Light through links"): then its frames, direction and the source side's
+nearby occluders and lights fold into that zone's lighting fingerprints. Moving
+an aperture restales the zone holding it and the zones its link lights; editing
+a link restales only zones it lights, and none at all where no zone bakes
+through it.
+
+### Baked light
+
+The world cook builds one linked halo per direction a spatial link carries and
+gives it to the zone holding that direction's destination aperture, after
+`ValidateAuthoredLinks` and from the frames `CookWorldTopology` wrote. Baked
+direct light and probe rays cross for one hop, in the link's authored
+directions only.
 
 ## Resolution
 

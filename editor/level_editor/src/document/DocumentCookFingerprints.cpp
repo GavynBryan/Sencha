@@ -10,6 +10,7 @@
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <string_view>
@@ -96,6 +97,54 @@ namespace
         return fingerprint.Value();
     }
 
+    void AddApertureFrame(CookFingerprint& fingerprint, std::string_view field,
+                          const ApertureFrame& frame)
+    {
+        AddVec3(fingerprint, std::string(field) + ".origin", frame.Origin);
+        AddVec3(fingerprint, std::string(field) + ".normal", frame.Normal);
+        AddVec3(fingerprint, std::string(field) + ".right", frame.Right);
+        AddVec3(fingerprint, std::string(field) + ".up", frame.Up);
+        AddVec2(fingerprint, std::string(field) + ".half_extents", frame.HalfExtents);
+    }
+
+    void AddLinkedHaloFrames(CookFingerprint& fingerprint, const LinkedBakeHalo& halo)
+    {
+        fingerprint.AddU64("link", halo.Link.Value).AddU32("direction", halo.Direction);
+        AddApertureFrame(fingerprint, "destination", halo.Destination);
+        AddApertureFrame(fingerprint, "source", halo.Source);
+    }
+
+    std::uint64_t HashLinkedLightmap(std::span<const LinkedBakeHalo* const> halos)
+    {
+        CookFingerprint fingerprint("linked_lightmap", 1);
+        for (const LinkedBakeHalo* halo : halos)
+        {
+            if (halo->DirectLights.empty())
+                continue;
+            AddLinkedHaloFrames(fingerprint, *halo);
+            fingerprint.AddU64("triangles", halo->LightmapTriangleHash)
+                .AddDependency("lights", HashDirectLights(halo->DirectLights));
+        }
+        return fingerprint.Value();
+    }
+
+    std::uint64_t HashLinkedProbes(std::span<const LinkedBakeHalo* const> halos)
+    {
+        CookFingerprint fingerprint("linked_probes", 1);
+        for (const LinkedBakeHalo* halo : halos)
+        {
+            if (!halo->FeedsProbes)
+                continue;
+            AddLinkedHaloFrames(fingerprint, *halo);
+            fingerprint.AddU64("triangles", halo->ProbeTriangleHash)
+                .AddDependency("lights", HashDirectLights(halo->BounceLights))
+                .AddU64("further_aperture_count", halo->FurtherApertures.size());
+            for (const ApertureFrame& frame : halo->FurtherApertures)
+                AddApertureFrame(fingerprint, "further_aperture", frame);
+        }
+        return fingerprint.Value();
+    }
+
     uint64_t HashProbeVolumes(std::span<const ProbeVolumeInput> volumes)
     {
         CookFingerprint fingerprint("probe_volumes", 2);
@@ -169,12 +218,17 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     const DocumentCookSnapshot& snapshot,
     const ComponentSerializerRegistry& serializers,
     double cellSize,
-    std::span<const ProbeHaloZone* const> reachableHalo)
+    std::span<const ProbeHaloZone* const> reachableHalo,
+    std::span<const LinkedBakeHalo* const> linkedHalos)
 {
     const LightingCookParams& lightmapParams = snapshot.Lighting;
     const std::vector<CookBrushGeometry>& brushes = snapshot.Brushes;
     const std::vector<LightmapPlacement>& placements = snapshot.Placements;
     const std::vector<BakeDirectLight>& bakeLights = snapshot.BakeLights;
+    const bool linkedLightmap = std::ranges::any_of(
+        linkedHalos, [](const LinkedBakeHalo* halo) { return !halo->DirectLights.empty(); });
+    const bool linkedProbes = std::ranges::any_of(
+        linkedHalos, [](const LinkedBakeHalo* halo) { return halo->FeedsProbes; });
     const std::vector<BakeDirectLight>& bounceLights = snapshot.BounceLights;
     const std::vector<ProbeVolumeInput>& probeVolumes = snapshot.ProbeVolumes;
 
@@ -218,6 +272,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddDependency("direct_lights", HashDirectLights(bakeLights))
         .AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)
         .AddFloat("normal_offset", lightmapParams.Shading.NormalOffset);
+    if (linkedLightmap)
+        directIdentity.AddDependency("linked_lightmap", HashLinkedLightmap(linkedHalos));
     fp.Direct = directIdentity.Value();
 
     // AO's mechanical inputs are the surface samples and the occlusion geometry,
@@ -245,6 +301,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddU32("ray_count", lightmapParams.ProbeRayCount);
     AddVec3(probeIdentity, "sky", lightmapParams.Probe.SkyColor);
     AddVec3(probeIdentity, "ground", lightmapParams.Probe.GroundColor);
+    if (linkedProbes)
+        probeIdentity.AddDependency("linked_probes", HashLinkedProbes(linkedHalos));
     fp.Probe = probeIdentity.Value();
 
     CookFingerprint documentFingerprint("document_cook", 12);
@@ -256,7 +314,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
                 HashBytes64(JsonStringify(snapshot.PassthroughScene, false)))
         .AddU64("presentation",
                 HashBytes64(JsonStringify(WritePresentationSettingsLayer(snapshot.Presentation), false)));
-    if (!bakeLights.empty())
+    if (BakesLightmap(snapshot))
     {
         documentFingerprint.AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)
             .AddFloat("normal_offset", lightmapParams.Shading.NormalOffset)
@@ -288,6 +346,10 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
             .AddFloat("probe_normal_offset", lightmapParams.Shading.NormalOffset)
             .AddU32("probe_ray_count", lightmapParams.ProbeRayCount);
     }
+    if (linkedLightmap)
+        documentFingerprint.AddDependency("linked_lightmap", HashLinkedLightmap(linkedHalos));
+    if (linkedProbes && !probeVolumes.empty())
+        documentFingerprint.AddDependency("linked_probes", HashLinkedProbes(linkedHalos));
     // Navigation links are stripped from the passthrough scene, so they and the
     // settings they cook against fold in separately.
     documentFingerprint.AddDependency("navigation", HashNavigationInputs(snapshot));
