@@ -886,6 +886,10 @@ void Engine::RegisterSimulationFramePhases()
                 engine.World(), partition->Index(), zones,
                 &engine.Logging().GetLogger<ZoneTraversalTable>());
         }
+        else if (ZoneTraversalTable* table = entities.TryGetResource<ZoneTraversalTable>())
+        {
+            table->Idle();
+        }
 
         // Last thing in the tick, so the captured pose is the one this tick
         // finished with. A frame-wide discontinuity has no meaningful previous

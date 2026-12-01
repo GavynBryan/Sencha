@@ -51,7 +51,9 @@ When it runs:
 - in `FramePhase::Simulate`, once per fixed tick, after `RunPostFixed` and
   before the tick's pose is captured;
 - only while a world manifest is loaded, and only on the authority; clients
-  never sweep;
+  never sweep. On a tick it does not run, `ZoneTraversalTable::Idle` forgets
+  that tick's seeds and placements and every previous entry, so a scene level
+  launching projectiles holds nothing for a step that never reads it;
 - on the serial path, in (archetype, chunk, row) order.
 
 Candidates are roots (no `Parent`, no `Held`) with a `WorldTransform`, in the

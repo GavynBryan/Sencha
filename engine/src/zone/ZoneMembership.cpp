@@ -182,6 +182,15 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
             ++Last.Placements;
 }
 
+void ZoneTraversalTable::Idle()
+{
+    Last = {};
+    Seeds.clear();
+    Placed.clear();
+    Previous.clear();
+    Current.clear();
+}
+
 ZoneTraversalTable& EnsureZoneTraversalTable(World& world)
 {
     return world.HasResource<ZoneTraversalTable>() ? world.GetResource<ZoneTraversalTable>()

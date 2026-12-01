@@ -51,7 +51,12 @@ public:
     // partitions, the persistent partition excepted.
     void Advance(RuntimeWorld& runtime, const WorldPartitionIndex& index,
                  const FrameZoneView& zones, const Logger* log = nullptr);
+    // In place of Advance on a tick the step does not run (no world manifest):
+    // what was seeded or placed for that tick, and where candidates stood, are forgotten.
+    void Idle();
 
+    // Seeds and placements waiting for the next Advance.
+    [[nodiscard]] std::size_t Pending() const { return Seeds.size() + Placed.size(); }
     [[nodiscard]] const ZoneMembershipCounts& LastTick() const { return Last; }
     [[nodiscard]] std::uint64_t CapReachedTotal() const { return CapReachedSum; }
 
