@@ -299,7 +299,51 @@ TEST(LinkedLightTransport, HaloKeepsOnlyWhatCanReachTheSourceAperture)
 
     const LinkedBakeHalo again = BuildLinkedBakeHalo(LinkId{ 3 }, 2u, SourceAperture(), DestinationAperture(),
                                                      triangles, lights, lights, 10.0f);
-    EXPECT_EQ(halo.TriangleHash, again.TriangleHash);
+    EXPECT_EQ(halo.LightmapTriangleHash, again.LightmapTriangleHash);
+    EXPECT_EQ(halo.ProbeTriangleHash, again.ProbeTriangleHash);
+}
+
+TEST(LinkedLightTransport, NarrowingToTheLightmapKeepsOnlyWhatItsPathsMeet)
+{
+    std::vector<BakeTriangle> triangles;
+    AddQuadZ(triangles, 0.0f, 2.0f, -1.5f, 0.5f, true);   // between the aperture and the light
+    AddQuadZ(triangles, 6.0f, 2.0f, -6.0f, 0.5f, true);   // in probe reach, off every lightmap path
+    const std::vector<BakeDirectLight> lights = { PointLight(Vec3d(0.0f, 2.0f, -3.0f)) };
+    LinkedBakeHalo halo = BuildLinkedBakeHalo(LinkId{ 3 }, 1u, SourceAperture(), DestinationAperture(), triangles,
+                                              lights, lights, 10.0f);
+    AddFurtherAperture(halo, MakeApertureFrame(
+        Transform3f{ Vec3d(0.0f, 2.0f, -4.0f), Quatf::Identity(), Vec3d::One() }, Vec2d{ 1.0f, 1.0f }));
+    ASSERT_EQ(halo.Triangles.size(), 4u);
+    ASSERT_EQ(halo.FurtherApertures.size(), 1u);
+    const std::uint64_t lightmapHash = halo.LightmapTriangleHash;
+
+    NarrowLinkedBakeHalo(halo, true, false);
+    EXPECT_FALSE(halo.FeedsProbes);
+    EXPECT_TRUE(halo.BounceLights.empty());
+    EXPECT_TRUE(halo.FurtherApertures.empty());
+    EXPECT_EQ(halo.Triangles.size(), 2u);
+    EXPECT_EQ(halo.LightmapTriangleHash, lightmapHash);
+    EXPECT_EQ(halo.DirectLights.size(), 1u);
+
+    NarrowLinkedBakeHalo(halo, false, false);
+    EXPECT_TRUE(halo.DirectLights.empty());
+    EXPECT_TRUE(halo.Triangles.empty());
+}
+
+TEST(LinkedLightTransport, AFarHaloReachesNoReceiverProbeOrFurtherAperture)
+{
+    const std::vector<BakeDirectLight> lights = { PointLight(Vec3d(0.0f, 2.0f, -3.0f), 12.0f) };
+    LinkedBakeHalo halo = BuildLinkedBakeHalo(LinkId{ 3 }, 1u, SourceAperture(), DestinationAperture(), {},
+                                              lights, lights, 10.0f);
+    const auto box = [](float x) { return Aabb3d::FromCenterHalfExtent(Vec3d(x, 2.0f, 3.0f), Vec3d(1.0f, 1.0f, 1.0f)); };
+    EXPECT_TRUE(LinkedLightReaches(halo, box(50.0f)));
+    EXPECT_FALSE(LinkedLightReaches(halo, box(80.0f)));
+    EXPECT_TRUE(LinkedHaloReachesProbes(halo, box(70.0f), 10.0f));
+    EXPECT_FALSE(LinkedHaloReachesProbes(halo, box(80.0f), 10.0f));
+
+    AddFurtherAperture(halo, MakeApertureFrame(
+        Transform3f{ Vec3d(0.0f, 2.0f, -40.0f), Quatf::Identity(), Vec3d::One() }, Vec2d{ 1.0f, 1.0f }));
+    EXPECT_TRUE(halo.FurtherApertures.empty());
 }
 
 namespace

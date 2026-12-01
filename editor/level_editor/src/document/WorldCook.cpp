@@ -104,10 +104,11 @@ const LinkEndpoint* FindLinkEndpoint(const ZoneHeader& zone, LinkId link, DockSi
     return nullptr;
 }
 
-// The bake inputs one zone offers the zones its links light.
+// What one zone offers the zones its links light, and where its own surfaces lie.
 struct ZoneLightSource
 {
     std::span<const BakeTriangle> Triangles;
+    Aabb3d Bounds = Aabb3d::Empty();
     std::vector<BakeDirectLight> DirectLights;
     std::vector<BakeDirectLight> BounceLights;
 };
@@ -138,16 +139,18 @@ std::vector<std::vector<LinkedBakeHalo>> BuildLinkedBakeHalos(
             if (source == nullptr || !source->Aperture.has_value())
                 continue;
             const ZoneLightSource& lit = sources[sourceIndex];
-            byZone[zoneIndex].push_back(BuildLinkedBakeHalo(
+            LinkedBakeHalo halo = BuildLinkedBakeHalo(
                 destination.Id, direction, *source->Aperture, *destination.Aperture,
-                lit.Triangles, lit.DirectLights, lit.BounceLights, probeRayDistance));
+                lit.Triangles, lit.DirectLights, lit.BounceLights, probeRayDistance);
+            NarrowLinkedBakeHalo(halo, LinkedLightReaches(halo, sources[zoneIndex].Bounds), true);
+            byZone[zoneIndex].push_back(std::move(halo));
             sourceZones[zoneIndex].push_back(sourceIndex);
         }
 
     for (std::size_t zoneIndex = 0; zoneIndex < byZone.size(); ++zoneIndex)
         for (std::size_t haloIndex = 0; haloIndex < byZone[zoneIndex].size(); ++haloIndex)
             for (const LinkedBakeHalo& further : byZone[sourceZones[zoneIndex][haloIndex]])
-                byZone[zoneIndex][haloIndex].FurtherApertures.push_back(further.Destination);
+                AddFurtherAperture(byZone[zoneIndex][haloIndex], further.Destination);
     return byZone;
 }
 
@@ -300,6 +303,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         const World& zoneWorld = documents[zoneIndex]->GetRegistry().Components;
         lightSources[zoneIndex] = ZoneLightSource{
             .Triangles = halos[zoneIndex].Triangles,
+            .Bounds = halos[zoneIndex].Bounds,
             .DirectLights = CollectBakeLights(zoneWorld, false),
             .BounceLights = CollectBakeLights(zoneWorld, true),
         };

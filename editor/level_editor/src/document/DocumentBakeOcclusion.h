@@ -24,16 +24,16 @@ struct DocumentBakeExtent
     Aabb3d                             Bounds = Aabb3d::Empty();
 };
 
-// A probe ray sees anything through a link, so probe volumes take every halo; a
-// lightmap alone takes those carrying Direct light. Sorted by link id, then
-// direction, whatever order they came in.
+// The halos feeding probe volumes this zone has, or carrying Direct light, as
+// collection narrowed them. Sorted by link id, then direction, whatever order
+// they came in.
 [[nodiscard]] inline std::vector<const LinkedBakeHalo*> SelectLinkedBakeHalos(
     const DocumentCookSnapshot& snapshot)
 {
     std::vector<const LinkedBakeHalo*> selected;
     const bool probes = !snapshot.ProbeVolumes.empty();
     for (const LinkedBakeHalo& halo : snapshot.LinkedHalos)
-        if (probes || !halo.DirectLights.empty())
+        if ((probes && halo.FeedsProbes) || !halo.DirectLights.empty())
             selected.push_back(&halo);
     std::ranges::sort(selected, [](const LinkedBakeHalo* a, const LinkedBakeHalo* b)
     {

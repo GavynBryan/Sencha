@@ -475,14 +475,17 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.BounceLights = snapshot.ProbeVolumes.empty()
         ? std::vector<BakeDirectLight>{}
         : CollectBakeLights(document.GetRegistry().Components, true);
-    // Light through a link bakes only into the products this cook selects.
+    // Light through a link bakes only into the products this cook selects, and
+    // only where it can reach.
+    Aabb3d probeBounds = Aabb3d::Empty();
+    for (const ProbeVolumeInput& volume : snapshot.ProbeVolumes)
+        probeBounds.ExpandToInclude(volume.Grid.Bounds());
     for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
-    {
-        if (!selectDirect && !selectAo)
-            linked.DirectLights.clear();
-        if (snapshot.ProbeVolumes.empty())
-            linked.BounceLights.clear();
-    }
+        NarrowLinkedBakeHalo(linked, selectDirect || selectAo,
+                             LinkedHaloReachesProbes(linked, probeBounds,
+                                                     snapshot.Lighting.Probe.MaxRayDistance));
+    std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
+                  { return linked.DirectLights.empty() && !linked.FeedsProbes; });
     std::vector<CookBrushFailure> brushFailures;
     snapshot.Brushes = CollectCookBrushes(
         document.GetScene(), document.GetDefaultMaterial(),

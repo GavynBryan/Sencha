@@ -3,6 +3,7 @@
 #include <assets/cook/BakeBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <zone/WorldPartitionIds.h>
@@ -26,8 +27,14 @@ struct LinkedBakeHalo
     ApertureFrame Source{};
     Transform3f SourceToDestination{};
     Transform3f DestinationToSource{};
+    // The source box a continued probe ray stays in.
+    Aabb3d ProbeReach = Aabb3d::Empty();
+    // Followed by the destination's probe rays; DirectLights feed its lightmap.
+    bool FeedsProbes = true;
     std::vector<BakeTriangle> Triangles;
-    std::uint64_t TriangleHash = 0;
+    // Of the triangles each use can meet, so each restales only its own product.
+    std::uint64_t LightmapTriangleHash = 0;
+    std::uint64_t ProbeTriangleHash = 0;
     std::vector<BakeDirectLight> DirectLights;
     std::vector<BakeDirectLight> BounceLights;
     // Where a probe ray that has already crossed ends (one hop).
@@ -39,8 +46,8 @@ struct LinkedBakeHalo
 [[nodiscard]] bool LightReachesAperture(const BakeDirectLight& light, const ApertureFrame& aperture);
 
 // Keeps the Direct lights that reach the source rectangle, the bounce lights
-// within `probeRayDistance` of it, and the triangles in the box they span. The
-// caller, which knows every link, sets FurtherApertures.
+// within `probeRayDistance` of it, and the triangles either use can meet. The
+// caller, which knows every link, adds further apertures (AddFurtherAperture).
 [[nodiscard]] LinkedBakeHalo BuildLinkedBakeHalo(LinkId link,
                                                  std::uint32_t direction,
                                                  const ApertureFrame& source,
@@ -49,6 +56,20 @@ struct LinkedBakeHalo
                                                  std::span<const BakeDirectLight> sourceDirectLights,
                                                  std::span<const BakeDirectLight> sourceBounceLights,
                                                  float probeRayDistance);
+
+// Drops a use the destination will not bake, with the lights and triangles
+// only it needed. The kept use's triangle hash does not change.
+void NarrowLinkedBakeHalo(LinkedBakeHalo& halo, bool lightmap, bool probes);
+
+// Records a further aperture when a continued probe ray could reach it.
+void AddFurtherAperture(LinkedBakeHalo& halo, const ApertureFrame& further);
+
+// Whether carried Direct light can reach receivers within `receivers`, and
+// whether probes within `probes` can see through or be bounced into by the
+// destination aperture; both boxes in destination coordinates.
+[[nodiscard]] bool LinkedLightReaches(const LinkedBakeHalo& halo, const Aabb3d& receivers);
+[[nodiscard]] bool LinkedHaloReachesProbes(const LinkedBakeHalo& halo, const Aabb3d& probes,
+                                           float probeRayDistance);
 
 // A halo prepared for a bake, its lights carried into destination coordinates
 // index for index. The halo must outlive the domain.

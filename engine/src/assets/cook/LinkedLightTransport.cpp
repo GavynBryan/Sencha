@@ -19,9 +19,54 @@ namespace
         return bounds;
     }
 
-    Aabb3d SphereBounds(const Vec3d& centre, float radius)
+    Aabb3d GrownBy(const Aabb3d& box, float distance)
     {
-        return Aabb3d::FromCenterHalfExtent(centre, Vec3d(radius, radius, radius));
+        return Aabb3d::FromMinMax(box.Min - Vec3d(distance, distance, distance),
+                                  box.Max + Vec3d(distance, distance, distance));
+    }
+
+    float LongestRange(std::span<const BakeDirectLight> lights)
+    {
+        float longest = 0.0f;
+        for (const BakeDirectLight& light : lights)
+            longest = std::max(longest, light.Range);
+        return longest;
+    }
+
+    // A source segment of a carried Direct path runs from the rectangle to the
+    // light, so it stays in their box.
+    Aabb3d LightmapRegion(const LinkedBakeHalo& halo)
+    {
+        Aabb3d region = ApertureBounds(halo.Source);
+        for (const BakeDirectLight& light : halo.DirectLights)
+            region.ExpandToInclude(light.Position);
+        return region;
+    }
+
+    // A continued ray stays in the reach box; its bounce segments run from
+    // there to a light.
+    Aabb3d ProbeRegion(const LinkedBakeHalo& halo)
+    {
+        if (!halo.FeedsProbes)
+            return Aabb3d::Empty();
+        Aabb3d region = halo.ProbeReach;
+        for (const BakeDirectLight& light : halo.BounceLights)
+            region.ExpandToInclude(light.Position);
+        return region;
+    }
+
+    bool TouchesRegion(const BakeTriangle& triangle, const Aabb3d& region)
+    {
+        Aabb3d bounds = Aabb3d::Empty();
+        bounds.ExpandToInclude(triangle.V0);
+        bounds.ExpandToInclude(triangle.V1);
+        bounds.ExpandToInclude(triangle.V2);
+        return region.IsValid() && region.Intersects(bounds);
+    }
+
+    std::uint64_t HashTriangles(std::span<const BakeTriangle> triangles)
+    {
+        return HashBytes64(std::as_bytes(triangles));
     }
 
     bool SphereTouchesBox(const Vec3d& centre, float radius, const Aabb3d& box)
@@ -114,39 +159,77 @@ LinkedBakeHalo BuildLinkedBakeHalo(LinkId link,
     halo.Destination = destination;
     halo.SourceToDestination = ApertureMapping(source, destination);
     halo.DestinationToSource = ApertureMapping(destination, source);
+    halo.ProbeReach = GrownBy(ApertureBounds(source), std::max(probeRayDistance, 0.0f));
 
-    const Aabb3d apertureBounds = ApertureBounds(source);
-    const float reach = std::max(probeRayDistance, 0.0f);
-    const Aabb3d probeReach = Aabb3d::FromCenterHalfExtent(
-        apertureBounds.Center(), apertureBounds.HalfExtent() + Vec3d(reach, reach, reach));
-
-    // Every segment the bake traces in the source domain runs between two
-    // points of this box, so a triangle outside it can block none of them.
-    Aabb3d region = probeReach;
     for (const BakeDirectLight& light : sourceDirectLights)
         if (LightReachesAperture(light, source))
-        {
             halo.DirectLights.push_back(light);
-            region.ExpandToInclude(SphereBounds(light.Position, light.Range));
-        }
     for (const BakeDirectLight& light : sourceBounceLights)
-        if (SphereTouchesBox(light.Position, light.Range, probeReach))
-        {
+        if (SphereTouchesBox(light.Position, light.Range, halo.ProbeReach))
             halo.BounceLights.push_back(light);
-            region.ExpandToInclude(SphereBounds(light.Position, light.Range));
-        }
 
+    const Aabb3d lightmap = LightmapRegion(halo);
+    const Aabb3d probes = ProbeRegion(halo);
+    std::vector<BakeTriangle> lightmapTriangles;
+    std::vector<BakeTriangle> probeTriangles;
     for (const BakeTriangle& triangle : sourceTriangles)
     {
-        Aabb3d bounds = Aabb3d::Empty();
-        bounds.ExpandToInclude(triangle.V0);
-        bounds.ExpandToInclude(triangle.V1);
-        bounds.ExpandToInclude(triangle.V2);
-        if (region.Intersects(bounds))
+        const bool forLightmap = !halo.DirectLights.empty() && TouchesRegion(triangle, lightmap);
+        const bool forProbes = TouchesRegion(triangle, probes);
+        if (forLightmap)
+            lightmapTriangles.push_back(triangle);
+        if (forProbes)
+            probeTriangles.push_back(triangle);
+        if (forLightmap || forProbes)
             halo.Triangles.push_back(triangle);
     }
-    halo.TriangleHash = HashBytes64(std::as_bytes(std::span<const BakeTriangle>{ halo.Triangles }));
+    halo.LightmapTriangleHash = HashTriangles(lightmapTriangles);
+    halo.ProbeTriangleHash = HashTriangles(probeTriangles);
     return halo;
+}
+
+void NarrowLinkedBakeHalo(LinkedBakeHalo& halo, bool lightmap, bool probes)
+{
+    if (!lightmap)
+    {
+        halo.DirectLights.clear();
+        halo.LightmapTriangleHash = 0;
+    }
+    if (!probes)
+    {
+        halo.FeedsProbes = false;
+        halo.BounceLights.clear();
+        halo.FurtherApertures.clear();
+        halo.ProbeTriangleHash = 0;
+    }
+    const bool keepsLightmap = !halo.DirectLights.empty();
+    const Aabb3d lightmapRegion = LightmapRegion(halo);
+    const Aabb3d probeRegion = ProbeRegion(halo);
+    std::erase_if(halo.Triangles, [&](const BakeTriangle& triangle)
+    {
+        return !(keepsLightmap && TouchesRegion(triangle, lightmapRegion))
+            && !(halo.FeedsProbes && TouchesRegion(triangle, probeRegion));
+    });
+}
+
+void AddFurtherAperture(LinkedBakeHalo& halo, const ApertureFrame& further)
+{
+    if (halo.ProbeReach.Intersects(ApertureBounds(further)))
+        halo.FurtherApertures.push_back(further);
+}
+
+bool LinkedLightReaches(const LinkedBakeHalo& halo, const Aabb3d& receivers)
+{
+    return !halo.DirectLights.empty()
+        && GrownBy(receivers, LongestRange(halo.DirectLights)).Intersects(ApertureBounds(halo.Destination));
+}
+
+bool LinkedHaloReachesProbes(const LinkedBakeHalo& halo, const Aabb3d& probes, float probeRayDistance)
+{
+    // A ray crosses within its reach, or meets a surface there that light
+    // through the aperture can still reach.
+    const float reach = std::max(probeRayDistance, 0.0f) + LongestRange(halo.BounceLights);
+    return GrownBy(probes, reach).Intersects(ApertureBounds(halo.Destination));
 }
 
 std::vector<LinkedBakeDomain> BuildLinkedBakeDomains(std::span<const LinkedBakeHalo* const> halos)
@@ -252,6 +335,8 @@ std::optional<LinkedRayCrossing> FindLinkedRayCrossing(std::span<const LinkedBak
     Vec3d nearestPoint = Vec3d::Zero();
     for (const LinkedBakeDomain& domain : domains)
     {
+        if (!domain.Halo->FeedsProbes)
+            continue;
         const std::optional<ApertureCrossing> crossing = EnterFromFront(domain.Halo->Destination, origin, end);
         if (!crossing)
             continue;
