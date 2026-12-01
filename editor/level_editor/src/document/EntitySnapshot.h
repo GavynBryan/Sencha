@@ -37,3 +37,9 @@ struct EntitySnapshot
 // A hash of everything the snapshot records, so two captures of one entity
 // compare by value: equal digests mean nothing persistent changed between them.
 [[nodiscard]] std::uint64_t DigestOf(const EntitySnapshot& snapshot);
+
+// The identity a restore of `snapshot` takes; invalid when it records none.
+[[nodiscard]] PersistentEntityId SnapshotIdentity(const EntitySnapshot& snapshot);
+// Chooses that identity before the entity is made, so every restore of the
+// snapshot is the one entity a reference or a later command names.
+void SetSnapshotIdentity(EntitySnapshot& snapshot, PersistentEntityId identity);

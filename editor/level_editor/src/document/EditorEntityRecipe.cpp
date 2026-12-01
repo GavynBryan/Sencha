@@ -1,6 +1,9 @@
 #include "EditorEntityRecipe.h"
 
 #include "document/WorldDockAuthoring.h"
+#include "document/EditorScene.h"
+#include "document/EntityBranches.h"
+#include "document/EntityNameComponent.h"
 #include "document/WorldDocument.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -9,6 +12,7 @@
 #include <zone/WorldConnectionComponents.h>
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 #include <utility>
 #include <unordered_map>
@@ -51,37 +55,37 @@ void AppendComponent(EntitySnapshot& snapshot, Registry& registry, EntityId enti
     }
 }
 
-template <typename Component>
+template <typename... Carried>
 EntitySnapshot BuildSnapshot(WorldDocument& world, LocalTransform transform,
-                             Component component)
+                             const Carried&... carried)
 {
     Registry registry;
     registry.Components.RegisterComponent<LocalTransform>();
     registry.Components.RegisterComponent<WorldTransform>();
-    registry.Components.RegisterComponent<Component>();
+    (registry.Components.RegisterComponent<Carried>(), ...);
     const EntityId entity = registry.Components.CreateEntity();
     registry.Components.AddComponent(entity, transform);
     registry.Components.AddComponent(entity, WorldTransform{ transform.Value });
-    registry.Components.AddComponent(entity, component);
+    (registry.Components.AddComponent(entity, carried), ...);
 
     EntitySnapshot snapshot;
     snapshot.Components = JsonValue{ JsonValue::Object{} };
     AppendComponent<LocalTransform>(snapshot, registry, entity, world.Logging());
-    AppendComponent<Component>(snapshot, registry, entity, world.Logging());
+    (AppendComponent<Carried>(snapshot, registry, entity, world.Logging()), ...);
     return snapshot;
 }
 
-template <typename Component>
-EntitySnapshot BuildSnapshot(WorldDocument& world, Component component)
+template <typename... Carried>
+EntitySnapshot BuildSnapshot(WorldDocument& world, const Carried&... carried)
 {
     Registry registry;
-    registry.Components.RegisterComponent<Component>();
+    (registry.Components.RegisterComponent<Carried>(), ...);
     const EntityId entity = registry.Components.CreateEntity();
-    registry.Components.AddComponent(entity, component);
+    (registry.Components.AddComponent(entity, carried), ...);
 
     EntitySnapshot snapshot;
     snapshot.Components = JsonValue{ JsonValue::Object{} };
-    AppendComponent<Component>(snapshot, registry, entity, world.Logging());
+    (AppendComponent<Carried>(snapshot, registry, entity, world.Logging()), ...);
     return snapshot;
 }
 
@@ -107,7 +111,8 @@ JsonValue* MutableFind(JsonValue& object, std::string_view key)
 } // namespace
 
 void RemapWorldConnectionDuplicateSnapshots(
-    WorldDocument& world, std::vector<EntitySnapshot>& snapshots)
+    WorldDocument& world, std::vector<EntitySnapshot>& snapshots,
+    std::span<const CopiedIdentity> copied)
 {
     std::unordered_map<std::string, std::string> dockIds;
     std::unordered_map<std::string, std::string> linkIds;
@@ -147,6 +152,52 @@ void RemapWorldConnectionDuplicateSnapshots(
         if (it != dockIds.end())
             *dock = JsonValue{ it->second };
     }
+
+    if (copied.empty())
+        return;
+    for (EntitySnapshot& snapshot : snapshots)
+    {
+        JsonValue* link = MutableFind(snapshot.Components, "World Link");
+        if (link == nullptr)
+            continue;
+        for (const std::string_view end : { "endpoint_a", "endpoint_b" })
+        {
+            JsonValue* target = MutableFind(*link, end);
+            const std::optional<PersistentEntityId> source = target != nullptr && target->IsString()
+                ? PersistentEntityIdFromString(target->AsString()) : std::nullopt;
+            const auto copy = source.has_value()
+                ? std::ranges::find(copied, *source, &CopiedIdentity::Source) : copied.end();
+            if (copy != copied.end())
+                *target = JsonValue{ PersistentEntityIdToString(copy->Copy) };
+        }
+    }
+}
+
+std::optional<std::string> WorldConnectionCopyRefusal(const EditorScene& scene, std::span<const EntityId> sources)
+{
+    const World& components = scene.GetRegistry().Components;
+    for (const EntityId entity : CollectBranches(scene, sources))
+        if (const WorldLink* link = components.TryGet<WorldLink>(entity);
+            link != nullptr && (link->EndpointA.Target.IsValid() || link->EndpointB.Target.IsValid()))
+            return "a copy of a link would name its apertures a second time; use Duplicate Pair on the link";
+    return std::nullopt;
+}
+
+EntitySnapshot LinkApertureSnapshot(WorldDocument& world, const Transform3f& frame, Vec2d halfExtents,
+                                    PersistentEntityId identity, std::string_view name)
+{
+    EntitySnapshot snapshot = BuildSnapshot(world, LocalTransform{ frame }, LinkAperture{ halfExtents },
+                                            EntityNameComponent{ InlineString<64>(name) });
+    SetSnapshotIdentity(snapshot, identity);
+    return snapshot;
+}
+
+EntitySnapshot WorldLinkSnapshot(WorldDocument& world, const WorldLink& link, PersistentEntityId identity,
+                                 std::string_view name)
+{
+    EntitySnapshot snapshot = BuildSnapshot(world, link, EntityNameComponent{ InlineString<64>(name) });
+    SetSnapshotIdentity(snapshot, identity);
+    return snapshot;
 }
 
 bool EditorEntityRecipeRegistry::Register(std::string name,

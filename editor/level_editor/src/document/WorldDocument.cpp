@@ -524,9 +524,9 @@ bool WorldDocument::UnloadZone(ZoneId zone)
         log.Warn("UnloadZone: zone {} has unsaved changes; save first", ZoneIdToString(zone));
         return false;
     }
-    OpenZones_.erase(it);
     if (OnZoneUnloaded)
         OnZoneUnloaded(zone);
+    OpenZones_.erase(zone);
     return true;
 }
 
@@ -1241,9 +1241,17 @@ void WorldDocument::CollectAuthoredApertures(const EditorDocument& zoneDocument,
     }
 }
 
+std::span<const ApertureClaim> WorldDocument::ApertureClaims(PersistentEntityId aperture) const
+{
+    const auto found = ApertureClaims_.find(aperture.Value);
+    return found != ApertureClaims_.end() ? std::span<const ApertureClaim>(found->second)
+                                          : std::span<const ApertureClaim>{};
+}
+
 void WorldDocument::RunValidation()
 {
     ValidationRecords_.clear();
+    ApertureClaims_.clear();
     if (!WorldMode_)
         return;
 
@@ -1378,6 +1386,11 @@ void WorldDocument::RunValidation()
             }
             if (const WorldLink* link = registry.Components.TryGet<WorldLink>(entity))
             {
+                const PersistentEntityId linkIdentity = scene.PersistentIdOf(entity);
+                if (link->EndpointA.Target.IsValid())
+                    ApertureClaims_[link->EndpointA.Target.Value].push_back({ linkIdentity, *link, false });
+                if (link->EndpointB.Target.IsValid())
+                    ApertureClaims_[link->EndpointB.Target.Value].push_back({ linkIdentity, *link, true });
                 const bool duplicate = std::find(linkIds.begin(), linkIds.end(), link->Id)
                     != linkIds.end();
                 linkIds.push_back(link->Id);

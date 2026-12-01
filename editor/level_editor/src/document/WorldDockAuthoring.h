@@ -1,12 +1,22 @@
 #pragma once
 
+#include "editmodes/AffordanceHandleMath.h"
+
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 #include <vector>
+
+// The same ways of passing seen from the other side: A to B becomes B to A.
+[[nodiscard]] inline std::uint32_t ReversedDirections(std::uint32_t directions)
+{
+    return ((directions & DockDirectionAToB) != 0 ? DockDirectionBToA : 0u)
+        | ((directions & DockDirectionBToA) != 0 ? DockDirectionAToB : 0u);
+}
 
 // Dock semantic command kernel. The caller wraps the before/after pair in one
 // command so zone references, directionality, and the physical plane rotate
@@ -15,10 +25,7 @@ inline void SwapWorldDockSides(WorldDock& dock, Transform3f& transform)
 {
     constexpr float pi = 3.14159265358979323846f;
     std::swap(dock.ZoneA, dock.ZoneB);
-    dock.Directions = ((dock.Directions & DockDirectionAToB)
-                       ? DockDirectionBToA : 0u)
-        | ((dock.Directions & DockDirectionBToA)
-           ? DockDirectionAToB : 0u);
+    dock.Directions = ReversedDirections(dock.Directions);
     transform.Rotation = transform.Rotation
         * Quatf::FromAxisAngle(Vec3d::Up(), pi);
 }
@@ -29,8 +36,7 @@ inline void ApplyWorldDockPlaneResize(WorldDock& dock, Transform3f& transform,
                                       Vec2d localCenterOffset,
                                       Vec2d halfExtents)
 {
-    transform.Position += transform.Right() * localCenterOffset.X
-        + transform.Up() * localCenterOffset.Y;
+    AffordanceHandleMath::ShiftRectangleCentre(transform, localCenterOffset);
     dock.HalfExtents = halfExtents;
 }
 

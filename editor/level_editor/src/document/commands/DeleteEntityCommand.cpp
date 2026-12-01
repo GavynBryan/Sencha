@@ -24,8 +24,11 @@ void DeleteEntityCommand::Execute()
     if (!Captured)
     {
         Snapshot = Document.CaptureEntity(Current);
+        Identity = Scene.PersistentIdOf(Current);
         Captured = true;
     }
+    else if (Identity.IsValid())
+        Current = Scene.EntityWithPersistentId(Identity);
 
     Scene.DestroyEntity(Current);
     Document.MarkDirty();

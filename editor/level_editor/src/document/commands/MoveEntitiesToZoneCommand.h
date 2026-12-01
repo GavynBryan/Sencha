@@ -4,6 +4,7 @@
 
 #include "commands/ICommand.h"
 
+#include <core/identity/Id.h>
 #include <ecs/EntityId.h>
 #include <zone/ZoneId.h>
 
@@ -35,15 +36,15 @@ private:
     EditorDocument& Source;
     EditorDocument& Target;
     std::vector<EntitySnapshot> Snapshots;
-    // Live ids in whichever document currently holds the entities (target after
-    // Execute, source after Undo). Fresh generational handles each time; nothing
-    // outside the command may cache them.
-    std::vector<EntityId> CurrentIds;
+    // Identities are unique across the world, so they find the entities in
+    // whichever document holds them, whatever handles restores gave them.
+    std::vector<PersistentEntityId> Ids;
     bool Captured = false;
 };
 
-// The user-facing assembly: SelectCommand(clear) first, then the move, as one
-// CompositeCommand (the MakeDeleteEntitiesCommand pattern). Returns nullptr and
+// The user-facing assembly: SelectCommand(clear) first, then the move, then
+// the zone of every link end that moved, as one CompositeCommand (the
+// MakeDeleteEntitiesCommand pattern). Returns nullptr and
 // logs when the move is refused:
 //   - the document is not in world mode,
 //   - target names no open zone (loading it as context is an explicit prior step),
