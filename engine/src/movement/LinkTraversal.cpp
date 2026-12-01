@@ -199,8 +199,14 @@ namespace
                               const LinkEnd* excluded = nullptr)
     {
         Candidate best;
+        const float reach = capsule.Radius + capsule.HalfSegment;
         ForEachEnd(links, [&](const LinkEnd& end) {
             if (!end.Participation.Physics || (excluded != nullptr && SameEnd(end, excluded->Id, excluded->Side)))
+                return;
+            // A sweep that stays wholly on one side, beyond the capsule's reach, touches and passes nothing.
+            const float start = ApertureSignedDistance(*end.Frame, from);
+            const float finish = ApertureSignedDistance(*end.Frame, capsule.Centre);
+            if (std::min(start, finish) > reach || std::max(start, finish) < -reach)
                 return;
             const Observation seen = Observe(*end.Frame, from, capsule, 0.0f, false);
             const int rank = Rank(seen.Input);

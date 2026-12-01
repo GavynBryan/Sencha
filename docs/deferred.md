@@ -2140,3 +2140,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   predicted relocation and the replicated serial reconcile, including the facing
   turn a replay must not repeat, and mark replayed crossing events so the drain
   suppresses what only a live crossing may do.
+
+## A spatial index over resolved link ends
+
+- **What:** with links resolved, each character's sweep is tested against every
+  resolved end: two dot products per end after the slab reject, then the
+  capsule tests where the sweep reaches a plane. The cost is linear in
+  characters times resolved ends. In a Debug build it is about 0.13 to 0.2 µs
+  per end per character (`docs/plans/evidence/spatial-portals/link-traversal-cost/`).
+  A Release build was not measured.
+- **Where:** `ChooseCandidate` in `engine/src/movement/LinkTraversal.cpp`;
+  `ResolvedLinks` (`engine/src/zone/ResolvedLinks.cpp`), where plan 02 section
+  3.3 places the index.
+- **Trigger:** the link traversal bench in a Release or profile build showing
+  more than about 1 ms a tick at a shipping level's link and character counts.
+  Build the index inside `ResolvedLinks`, rebuilt with the table.
