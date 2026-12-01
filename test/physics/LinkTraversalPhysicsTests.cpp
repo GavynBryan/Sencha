@@ -282,9 +282,18 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
         World& two = bulk.Runtime.Entities();
         stepped.Movers.Reconcile(one, stepped.Partitions);
         bulk.Movers.Reconcile(two, bulk.Partitions);
+        const std::uint32_t serialBefore = RelocationSerialOf(one, replayed);
         StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt, kGravity,
                           Vec3d::Up());
-        *two.TryGet<MotionRequest>(live) = *std::as_const(one).TryGet<MotionRequest>(replayed);
+        // The request the sweep ran with: a crossing turned the stored one through the link afterwards.
+        MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
+        if (RelocationSerialOf(one, replayed) != serialBefore)
+        {
+            const Quatf back = one.GetResource<ResolvedLinks>().Find(kDoor)->BToA.Rotation;
+            request.Velocity = back.RotateVector(request.Velocity);
+            request.UpAxis = back.RotateVector(request.UpAxis);
+        }
+        *two.TryGet<MotionRequest>(live) = request;
         bulk.Movers.Drive(two, bulk.Partitions, kDt, kGravity);
         bulk.Traversal.CrossRecordedSweeps();
         bulk.Traversal.Drain();
