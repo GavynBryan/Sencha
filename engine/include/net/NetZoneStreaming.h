@@ -102,8 +102,7 @@ private:
     std::vector<ZoneId> Wanted_;
 };
 
-// The focus source the engine streams around `entity` under: the primary source
-// for this machine's local control subject, a peer's source for an entity a peer
-// drives, none otherwise. The one statement of that rule; a game that focuses its
-// primary source on something else follows that thing itself.
+// The focus source the engine streams around `entity` under: the primary source for
+// this machine's local control subject, a peer's source for an entity a peer drives,
+// none otherwise. A game focusing its primary source elsewhere follows that itself.
 [[nodiscard]] std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity);
