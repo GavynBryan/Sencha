@@ -104,6 +104,9 @@ enum class NavAgentPhase : std::uint8_t
     Arrived,
     Failed,
     Cancelled,
+    // At the dock's mouth on its own side, toward an entity in a zone it may not
+    // enter; it goes on when the entity comes back into its zone.
+    HeldAtZoneEdge,
 };
 
 enum class NavAgentFailure : std::uint8_t
@@ -146,6 +149,7 @@ struct EnumSchema<NavAgentPhase>
         EnumValue{ NavAgentPhase::Moving, "moving" },       EnumValue{ NavAgentPhase::Traversing, "traversing" },
         EnumValue{ NavAgentPhase::Holding, "holding" },     EnumValue{ NavAgentPhase::Arrived, "arrived" },
         EnumValue{ NavAgentPhase::Failed, "failed" },       EnumValue{ NavAgentPhase::Cancelled, "cancelled" },
+        EnumValue{ NavAgentPhase::HeldAtZoneEdge, "held_at_zone_edge" },
     };
 };
 

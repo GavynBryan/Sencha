@@ -392,7 +392,7 @@ again from the far side.
 
 A link between two zones gives no navigation link: a route across zones waits
 for the cross-zone planner (`docs/deferred.md`, "Navigation agents",
-"Cross-zone orders beyond docks"), and the link's frames are in the manifest for it.
+"Cross-zone orders through links"), and the link's frames are in the manifest for it.
 
 Kyusu's `nav.reachable` and `space.graph` build the focused level's navigation
 with what its world's same-zone links give it
@@ -405,11 +405,20 @@ An order whose target is in another zone is answered by the zone rule spawns
 use (`ZonePartitionOf`, `zone/ZonePlacement.h`): the target's own zone
 partition, else the zone of the streaming focus that follows it, else the zone
 whose bounds hold it. So a player in the persistent partition is in the zone
-their focus is in. A point order stays in the agent's zone.
+their focus is in, and a point is in the innermost resident zone whose bounds
+hold it.
 
-- An agent without `CrossesZones` never sees a dock. Its order ends
-  `DestinationInOtherZone`, and the game's decisions turn it back.
-- An agent with `CrossesZones` is routed through the dock graph
+- An agent without `CrossesZones` never goes through a dock.
+  - A point order into another zone ends `DestinationInOtherZone`, and the
+    game's decisions turn it back.
+  - An order to an entity in another zone is routed to the mouth of the first
+    dock toward it, on the agent's own side, by the same search as below.
+    There the agent holds, in `NavAgentPhase::HeldAtZoneEdge`, so a melee
+    character comes up to the doorway and its content can tell it is as close
+    as it may get. It replans when the entity comes back into its zone, or
+    goes to another zone. A follower that holds there is not `Arrived`.
+- An agent with `CrossesZones` is routed through the dock graph, for a point
+  order as for an entity order
   (`navigation/DockNavigation.h`). `FirstDockToward` (`zone/DockRoute.h`), the
   one route search zone hunts share (`docs/zone/hunting.md`), finds the first
   dock on a way through the fewest docks, each gone through a way it allows

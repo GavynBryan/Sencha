@@ -700,23 +700,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **A parallel follow pass.**
   - *What:* steering runs serially.
   - *Trigger:* the follow pass measured over ~1 ms in a real encounter.
-- **Cross-zone orders beyond docks.**
-  - *What:* an agent with `CrossesZones` follows an entity through docks
-    (`docs/navigation/runtime.md`, "Through docks"). Still missing: an agent in
-    the persistent partition fails with `NoZone`; a point order is planned on
-    the agent's own zone whatever zone the point is in; a world link between two
-    zones gives neither zone a navigation link, so no route crosses one, and
-    only a link within one zone is routed (`WorldLinkNavLinks`,
-    `docs/navigation/runtime.md`, "Through a world link"); and the dock chosen
-    is the one on the way through the fewest docks, with no in-zone path cost
-    per hop.
+- **Cross-zone orders through links.**
+  - *What:* an agent with `CrossesZones` goes through docks to an entity or a
+    point in another zone (`docs/navigation/runtime.md`, "Through docks"). A
+    world link between two zones gives neither zone a navigation link, so no
+    route crosses one; only a link within one zone is routed
+    (`WorldLinkNavLinks`, `docs/navigation/runtime.md`, "Through a world link").
+    Two smaller gaps stay with it: an agent in the persistent partition fails
+    with `NoZone`, and the dock chosen is the one on the way through the fewest
+    docks, with no in-zone path cost per hop.
   - *Where:* `FirstDockToward` (`zone/DockRoute.cpp`) and
     `TargetZone` in `NavAgentSystem.cpp`.
   - *Trigger:* the cross-zone planner (roadmap Track A item 6) for links: it
     takes a cross-zone link's two frames from the cooked manifest and crosses
-    it with the same executor, `kNavCrossThroughLink`. A content order to a
-    point in another zone, or a route measurably longer than a dock path with
-    more hops, for the rest.
+    it with the same executor, `kNavCrossThroughLink`. An agent in the
+    persistent partition given an order, or a route measurably longer than a
+    dock path with more hops, for the rest.
 - **Navigation for a client-predicted pawn.**
   - *What:* click-to-move for the local pawn. The authority re-derives a pawn's
     intent from its actions, so the order itself would have to travel.

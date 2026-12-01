@@ -4522,21 +4522,23 @@ namespace
         return monster;
     }
 
-    AbilityId DefineStrike(World& world)
+    AbilityId DefineStrike(World& world, float reach = 6.0f)
     {
         (void)world.GetResource<GameplayTagRegistry>().RegisterTag(kStruck);
-        const std::optional<JsonValue> data = JsonParse(R"({
+        std::string text = R"({
             "locals": [ { "key": "l_hit", "type": "hit" } ],
             "phases": [ { "key": "p_strike",
                 "enter": [
                   { "key": "o_reach", "op": "query", "query": "physics.trace", "into": "l_hit",
                     "arguments": { "origin": { "port": "aim.origin" }, "direction": { "port": "aim.direction" },
-                                   "range": { "const": 6 }, "ignore": { "port": "actor" } } },
+                                   "range": { "const": REACH }, "ignore": { "port": "actor" } } },
                   { "key": "o_wound", "op": "invoke", "verb": "tags.grant",
                     "when": { "key": "w_hit", "entity": { "of": { "local": "l_hit", "field": "entity" },
                                                           "has": ["sencha.gameplay_tag_container"] } },
                     "arguments": { "target": { "local": "l_hit", "field": "entity" }, "tag": { "tag": "test.struck" } } } ],
-                "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+                "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+        text.replace(text.find("REACH"), 5, std::format("{}", reach));
+        const std::optional<JsonValue> data = JsonParse(text);
         AbilityDeclaration declaration;
         std::vector<AssetRef> dependencies;
         std::vector<AbilityDiagnostic> diagnostics;
@@ -4586,6 +4588,15 @@ namespace
         (void)engine.Schedule().Get<PhysicsStepSystem>()->GetCharacterMovers().SetPosition(
             world, entity, next + Vec3d(0.0f, kCapsuleCentre, 0.0f));
         return false;
+    }
+
+    // As a melee monster's content turns it to its prey before it swings.
+    void FaceTowards(World& world, EntityId entity, Vec3d at)
+    {
+        const Vec3d from = world.TryGet<WorldTransform>(entity)->Value.Position;
+        const Quatf facing = Quatf::FromAxisAngle(Vec3d::Up(), std::atan2(-(at.X - from.X), -(at.Z - from.Z)));
+        world.TryGet<LocalTransform>(entity)->Value.Rotation = facing;
+        world.TryGet<WorldTransform>(entity)->Value.Rotation = facing;
     }
 
     float XOf(const World& world, EntityId entity)
@@ -4759,13 +4770,15 @@ TEST(SavedGames, AMonsterDrivenAtTheDoorwayStaysOnItsSideOfTheDockAndInItsZone)
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, AMonsterOrderedToThePlayerInTheNextZoneIsToldTheDestinationIsInAnotherZone)
+TEST(SavedGames, AMonsterSentAfterThePlayerInTheNextZoneComesUpToTheDoorwayAndHoldsThereOnItsSide)
 {
     const std::filesystem::path root = RootFor("scenario_monster_order");
     EntityId monster;
     NavRequestId order;
     NavRequestState outcome;
     float farthest = -1e9f;
+    float heldAt = -1e9f;
+    bool stayedHome = true;
     std::uint64_t from = 0;
     int stage = 0;
     RunFps(
@@ -4791,17 +4804,190 @@ TEST(SavedGames, AMonsterOrderedToThePlayerInTheNextZoneIsToldTheDestinationIsIn
             else if (stage == 3)
             {
                 farthest = std::max(farthest, XOf(world, monster));
+                stayedHome = stayedHome && InZone(engine, world, monster, kStartZone);
                 outcome = ReadNavigation(world, monster, order);
-                if (outcome.Phase == NavAgentPhase::Failed || TickOf(engine) > from + 120)
+                if (outcome.Phase == NavAgentPhase::HeldAtZoneEdge || outcome.Phase == NavAgentPhase::Failed
+                    || TickOf(engine) > from + 240)
+                {
+                    heldAt = XOf(world, monster);
                     stage = 4;
+                }
             }
         },
         60.0f, StreamBriskly);
     ASSERT_EQ(stage, 4) << "the player did not walk into the next zone with the monster's zone still loaded";
     ASSERT_TRUE(order.IsValid()) << "the monster took no order";
-    EXPECT_EQ(outcome.Phase, NavAgentPhase::Failed) << "the monster's order to the player in the next zone never ended";
-    EXPECT_EQ(outcome.Failure, NavAgentFailure::DestinationInOtherZone);
+    EXPECT_EQ(outcome.Phase, NavAgentPhase::HeldAtZoneEdge)
+        << "the monster's order to the player in the next zone did not hold at the doorway";
+    EXPECT_GT(heldAt, kFirstDock - 1.5f) << "the monster did not come up to the doorway";
     EXPECT_LT(farthest, kFirstDock + 0.1f) << "the monster walked through the dock after the player";
+    EXPECT_TRUE(stayedHome);
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterThatMustCloseToStrikeComesUpToTheDoorwayAndStrikesThePlayerJustBeyondIt)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_closes_and_strikes");
+    constexpr float kMeleeReach = 1.8f;
+    EntityId monster;
+    AbilityId strike;
+    NavRequestId chase;
+    bool struck = false;
+    bool struckFromAfar = false;
+    NavAgentPhase phase = NavAgentPhase::Idle;
+    Vec3d monsterAt;
+    Vec3d playerAt;
+    int swings = 0;
+    std::uint64_t from = 0;
+    std::uint64_t last = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 12000, root,
+        [&](Engine& engine, World& world, int) {
+            const EntityId body = LocalControlSubjectOf(world);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX - 2.0f, 0.0f, 0.0f });
+                strike = DefineStrike(world, kMeleeReach);
+                GrantStrike(world, monster, strike);
+                stage = strike.IsValid() ? 2 : 6;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, kFirstDock + 0.9f) && engine.Level().PlayZone() == kRoomTwo
+                     && Resident(engine, kStartZone))
+            {
+                world.GetResource<AbilityRequestQueue>().Push(
+                    { .Kind = AbilityRequestKind::Activate, .Actor = monster, .Ability = strike });
+                from = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3 && TickOf(engine) > from + 10)
+            {
+                struckFromAfar = Struck(world, body);
+                chase = RequestNavigation(world, monster, NavDestination::AtEntity(body, true));
+                from = TickOf(engine);
+                stage = 4;
+            }
+            else if (stage == 4 && NewTick(engine, last))
+            {
+                phase = ReadNavigation(world, monster, chase).Phase;
+                monsterAt = world.TryGet<WorldTransform>(monster)->Value.Position;
+                playerAt = BodyPosition(world);
+                if (phase == NavAgentPhase::HeldAtZoneEdge && last % 10 == 0)
+                {
+                    ++swings;
+                    FaceTowards(world, monster, BodyPosition(world));
+                    world.GetResource<AbilityRequestQueue>().Push(
+                        { .Kind = AbilityRequestKind::Activate, .Actor = monster, .Ability = strike });
+                }
+                struck = Struck(world, body);
+                if (struck || TickOf(engine) > from + 300)
+                    stage = 5;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 5) << "the player did not stop just past the doorway with the monster's zone still loaded";
+    EXPECT_FALSE(struckFromAfar) << "the strike reached the player before the monster closed the distance";
+    EXPECT_TRUE(struck) << "the monster did not come up to the doorway and strike the player just beyond it; it was "
+                        << NavEnumName(phase) << " at " << monsterAt.X << ", " << monsterAt.Y << ", " << monsterAt.Z
+                        << " with the player at " << playerAt.X << ", " << playerAt.Y << ", " << playerAt.Z << " after "
+                        << swings << " swings";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterSentToAPointInTheNextZoneIsToldTheDestinationIsInAnotherZone)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_point_order");
+    EntityId monster;
+    NavRequestId order;
+    NavRequestState outcome;
+    float farthest = -1e9f;
+    std::uint64_t from = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX, 0.0f, 0.0f });
+                stage = 2;
+            }
+            else if (stage == 2 && PlayerInRoomTwoBesideTheStartZone(engine, world))
+            {
+                order = RequestNavigation(world, monster, NavDestination::AtPoint(Vec3d{ kPastTheFirstDock, 0.0f, 0.0f }));
+                from = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                farthest = std::max(farthest, XOf(world, monster));
+                outcome = ReadNavigation(world, monster, order);
+                if (outcome.Phase == NavAgentPhase::Failed || outcome.Phase == NavAgentPhase::Arrived
+                    || TickOf(engine) > from + 240)
+                    stage = 4;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4);
+    EXPECT_EQ(outcome.Phase, NavAgentPhase::Failed) << "a point in the next zone was walked to as if it were here";
+    EXPECT_EQ(outcome.Failure, NavAgentFailure::DestinationInOtherZone);
+    EXPECT_LT(farthest, kFirstDock + 0.1f);
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerThatMayCrossZonesIsSentToAPointInTheNextZoneAndWalksThroughTheDockToIt)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_point_order");
+    const Vec3d point{ kPastTheFirstDock + 2.0f, 0.0f, kBesideThePath };
+    EntityId stalker;
+    NavRequestId order;
+    NavRequestState outcome;
+    bool crossed = false;
+    std::uint64_t from = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 10000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                stalker = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
+                                        Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, 0.0f });
+                world.AddComponent<CrossesZones>(stalker);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, kPastTheFirstDock + 4.0f) && Resident(engine, kStartZone))
+            {
+                order = RequestNavigation(world, stalker, NavDestination::AtPoint(point));
+                from = TickNow(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                crossed = crossed || InZone(engine, world, stalker, kRoomTwo);
+                outcome = ReadNavigation(world, stalker, order);
+                if (outcome.Phase == NavAgentPhase::Arrived || outcome.Phase == NavAgentPhase::Failed
+                    || TickNow(engine) > from + kFollowTicks)
+                    stage = 4;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4);
+    EXPECT_EQ(outcome.Phase, NavAgentPhase::Arrived) << NavEnumName(outcome.Failure);
+    EXPECT_TRUE(crossed) << "the stalker did not go through the dock into the zone that holds the point";
     std::filesystem::remove_all(root);
 }
 
