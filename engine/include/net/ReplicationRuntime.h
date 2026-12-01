@@ -6,6 +6,7 @@
 #include <net/NetDesyncProbe.h>
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationSnapshot.h>
+#include <zone/ZoneStateScope.h>
 
 #include <array>
 #include <cstdint>
@@ -159,6 +160,9 @@ public:
         // ids the peer's import will make, and members it will not.
         std::size_t AbsentLeftOut = 0;
         std::size_t MovedLeftOut = 0;
+        // Zone accounts computed afresh, as against reused because nothing identified in their
+        // partition changed.
+        std::uint32_t AccountsComputed = 0;
     };
 
     // Brings every connected peer's scope into agreement with its interest set,
@@ -373,6 +377,16 @@ private:
     // change could not be sent then.
     std::uint64_t AccountChurn = 0;
     bool AccountsOwed = false;
+    // Each accounted zone's ids as last computed, and the index's count then.
+    struct CachedAccount
+    {
+        ZoneId Zone;
+        StoragePartitionId Partition;
+        ZoneStateScope Scope;
+        std::uint64_t Stamp = 0;
+        ZoneAccountIds Ids;
+    };
+    std::vector<CachedAccount> AccountCache_;
     // The peers that pass served, since a peer joining is owed every ungated
     // account however quiet the world is.
     std::vector<PeerId> AccountedPeers;

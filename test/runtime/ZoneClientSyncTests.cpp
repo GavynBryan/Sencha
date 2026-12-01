@@ -280,7 +280,7 @@ namespace
                 (void)Authority.Replication.PublishZoneScope(Authority.Session, std::span{ &interest, 1 },
                                                              &Authority.Runtime);
             }
-            (void)Authority.Replication.PublishZoneAccounts(Authority.Session, Authority.Runtime);
+            Accounts = Authority.Replication.PublishZoneAccounts(Authority.Session, Authority.Runtime);
             (void)Authority.Replication.Publish(Authority.Session, Authority.Entities(), Authority.Layout, Tick,
                                                 &Authority.Commands, &Authority.Runtime);
             Authority.Session.Flush(Now);
@@ -383,6 +383,7 @@ namespace
         std::uint64_t Tick = 1000;
         std::uint32_t AuthoredDeferred = 0;
         std::uint32_t ZoneMoves = 0;
+        ReplicationRuntime::ZoneScopeStats Accounts;
     };
 }
 
@@ -593,6 +594,26 @@ TEST_F(ZoneClientSyncTest, AMemberThatLeavesAZoneLeavesTheClientsAccountOfIt)
         << "the client's account of the hall kept members that left it";
     EXPECT_EQ(Client.Live(kCrate), 1u);
     EXPECT_TRUE(Client.In(Client.Resolve(kCrate), kHall));
+}
+
+// An identified entity made in the hall changes the hall's account and no other's, so no other is computed.
+TEST_F(ZoneClientSyncTest, AnEntityMadeInOneZoneRecomputesThatZonesAccountAlone)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    World& world = Authority.Entities();
+    const auto lantern = [&](std::uint64_t id) {
+        const EntityId made = world.CreateEntity(Authority.Runtime.FindZone(kHall)->Partition);
+        world.AddComponent<PersistentIdComponent>(made, PersistentIdComponent{ PersistentEntityId{ id } });
+    };
+    lantern(0x1A27);
+    Step();
+    lantern(0x1A28);
+    Step();
+
+    EXPECT_EQ(Accounts.AccountsComputed, 1u) << "zones nothing changed in were accounted again";
+    Step();
+    EXPECT_EQ(Accounts.AccountsComputed, 0u);
 }
 
 // The room stays loaded here for the client's own reasons while the authority no longer grants it. Granted

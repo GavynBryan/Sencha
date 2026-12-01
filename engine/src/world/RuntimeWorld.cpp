@@ -37,10 +37,7 @@ namespace
             return;
         for (const EntityPartitionMove& move : moves)
             if (world.IsAlive(move.Entity) && world.HasComponent<PersistentIdComponent>(move.Entity))
-            {
-                index->NoteMoved();
-                return;
-            }
+                index->NoteMoved(move.Previous, move.Current);
     }
 
     // An authored entity changing zone tells the store where it is: docs/zone/membership.md, "Saves".

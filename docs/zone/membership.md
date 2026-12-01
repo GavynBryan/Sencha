@@ -276,8 +276,10 @@ in, and its imports follow the authority's account of each zone (net protocol
   arrived gets the same (`ApplyZoneAccount`) just before the client
   acknowledges it. The account stays current while the peer holds the zone:
   each frame in which an identified entity was made, destroyed or changed
-  partition (`PersistentEntityIndex::Changes`), the authority compares each
-  held zone's account with what the peer was told (its scope entry's
+  partition (`PersistentEntityIndex::Changes`), the authority computes again
+  the account of each zone whose partition it happened in
+  (`PersistentEntityIndex::ChangedAt`; every other zone's is reused), compares
+  each held zone's account with what the peer was told (its scope entry's
   `Accounted`) and sends what changed (`PublishZoneAccounts`,
   `NetZoneScopeVerb::Account`): the absent ids as they now are, the members
   that arrived, and the ids of members it was told of that have left
@@ -297,7 +299,10 @@ in, and its imports follow the authority's account of each zone (net protocol
   world scene's destroyed entities are absent and an authored entity carried
   into the partition (by an attachment) is a member. A member is any authored
   entity the partition holds that its scope did not author, so a move no record
-  names is still one; its payload then has no origin. The client's world-scene
+  names is still one; its payload then has no origin. Whether an id is level
+  content rather than a prefab's own is a lookup
+  (`ZoneStateStore::IsZoneAuthored`: every id a zone import authored, or made
+  as another zone's member, since the store was cleared), so no record is read. The client's world-scene
   or scene-level import reads the account under that zone, and an update is
   applied to the partition at once.
 - **Only the authority captures.** A client records no destroyed set of its

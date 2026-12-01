@@ -394,8 +394,9 @@ ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneAccounts(NetSe
         if (!std::ranges::binary_search(StreamedZones_, zone.Value, {}, &ZoneId::Value))
             unscoped.push_back(zone);
 
-    // Each account once a call, however many peers hold it.
-    std::vector<std::pair<ZoneId, ZoneAccountIds>> current;
+    // Each account once a call, however many peers hold it, and computed again only for a partition
+    // whose identified entities changed since it was last computed.
+    std::vector<std::pair<ZoneId, const ZoneAccountIds*>> current;
     const auto partitionOf = [&](ZoneId zone) -> std::optional<std::pair<ZoneStateScope, StoragePartitionId>> {
         if (zone == kWorldSceneZone)
             return std::pair{ zones.PersistentStateScope(), PersistentStoragePartition };
@@ -407,11 +408,24 @@ ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneAccounts(NetSe
     const auto currentOf = [&](ZoneId zone) -> const ZoneAccountIds* {
         for (const auto& [held, ids] : current)
             if (held == zone)
-                return &ids;
+                return ids;
         const auto where = partitionOf(zone);
         if (!where.has_value())
             return nullptr;
-        return &current.emplace_back(zone, AccountIdsOf(world, where->first, where->second)).second;
+        const auto [scope, partition] = *where;
+        auto cached = std::ranges::find(AccountCache_, zone, &CachedAccount::Zone);
+        if (cached == AccountCache_.end())
+            cached = AccountCache_.insert(AccountCache_.end(), CachedAccount{ zone, {}, {}, 0, {} });
+        const std::uint64_t changed = index != nullptr ? index->ChangedAt(partition) : churn;
+        if (cached->Stamp == 0 || cached->Partition != partition || cached->Scope != scope || changed > cached->Stamp)
+        {
+            cached->Partition = partition;
+            cached->Scope = scope;
+            cached->Stamp = std::max<std::uint64_t>(churn, 1);
+            cached->Ids = AccountIdsOf(world, scope, partition);
+            ++stats.AccountsComputed;
+        }
+        return current.emplace_back(zone, &cached->Ids).second;
     };
 
     const auto byValue = &PersistentEntityId::Value;
@@ -481,6 +495,10 @@ ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneAccounts(NetSe
                 scope.SetUnscopedAccounted(zone, std::move(*accounted));
         }
     }
+    std::erase_if(AccountCache_, [&](const CachedAccount& cached) {
+        return std::ranges::find(current, cached.Zone, &std::pair<ZoneId, const ZoneAccountIds*>::first)
+            == current.end();
+    });
     return stats;
 }
 
@@ -668,6 +686,7 @@ void ReplicationRuntime::Reset()
     StreamedZones_.clear();
     AccountChurn = 0;
     AccountsOwed = false;
+    AccountCache_.clear();
     AccountedPeers.clear();
     ClientMap.Clear();
     Applied = SnapshotApplyResult{};

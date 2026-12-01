@@ -21,6 +21,7 @@
 #include <span>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -166,8 +167,9 @@ public:
 
     // While the zone is resident.
     [[nodiscard]] bool IsAuthoredBy(ZoneStateScope scope, PersistentEntityId id) const;
-    // Whether a zone of any level authored `id`, as against a prefab's own ids: resident and authoring it,
-    // pointing at its holder, or recording it destroyed.
+    // Whether a zone of any level authored `id`, as against a prefab's own ids: some zone's import authored
+    // it, or made it as a member another zone authored, since this store was last cleared or installed.
+    // A lookup; no record is read.
     [[nodiscard]] bool IsZoneAuthored(PersistentEntityId id) const;
 
     // The zone's sensors and what was inside each at a capture; each pair is forgotten with its sensor.
@@ -204,6 +206,7 @@ public:
         Zones_.clear();
         Accounts_.clear();
         HuntingZones_.clear();
+        ZoneAuthored_.clear();
     }
 
     // Sorted by level, then zone; a zone unchanged since the last export is the same blob.
@@ -309,5 +312,7 @@ private:
     std::unordered_map<std::uint64_t, ZoneAccount> Accounts_;
     // The zones holding a hunt, ascending by level, then zone.
     std::vector<ScopeKey> HuntingZones_;
+    // Every id a zone import authored or made as another zone's, so far: bounded by the content imported.
+    std::unordered_set<std::uint64_t> ZoneAuthored_;
     bool KeepsLevelState_ = false;
 };

@@ -254,6 +254,9 @@ void ZoneStateStore::RecordAuthoredSet(ZoneStateScope scope, std::vector<Authore
     record.Authored.reserve(authored.size());
     for (AuthoredEntityState& entity : authored)
         if (entity.Id.IsValid())
+            ZoneAuthored_.insert(entity.Id.Value);
+    for (AuthoredEntityState& entity : authored)
+        if (entity.Id.IsValid())
             record.Authored.insert_or_assign(
                 entity.Id.Value,
                 AuthoredRecord{ entity.Forgotten, std::move(entity.Baseline), std::move(entity.Image), entity.Made });
@@ -540,8 +543,10 @@ ZoneId ZoneStateStore::MovedHolderOf(ZoneStateScope origin, PersistentEntityId i
 
 void ZoneStateStore::RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member)
 {
-    if (holder.IsValid() && id.IsValid())
-        Open(holder).Holding.insert_or_assign(id.Value, member);
+    if (!holder.IsValid() || !id.IsValid())
+        return;
+    Open(holder).Holding.insert_or_assign(id.Value, member);
+    ZoneAuthored_.insert(id.Value);
 }
 
 std::optional<MovedMemberState> ZoneStateStore::MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const
@@ -752,13 +757,7 @@ std::vector<SensorSeed> ZoneStateStore::OccupiedOf(ZoneStateScope scope) const
 
 bool ZoneStateStore::IsZoneAuthored(PersistentEntityId id) const
 {
-    for (auto& [key, record] : Zones_)
-    {
-        Parse(record);
-        if (record.Authored.contains(id.Value) || record.Moved.contains(id.Value) || record.Destroyed.contains(id.Value))
-            return true;
-    }
-    return false;
+    return ZoneAuthored_.contains(id.Value);
 }
 
 std::vector<PersistentEntityId> ZoneStateStore::AbsentAuthored(ZoneStateScope scope,
@@ -930,6 +929,7 @@ void ZoneStateStore::Install(std::span<const DurableLevelState> durable)
     Zones_.clear();
     Accounts_.clear();
     HuntingZones_.clear();
+    ZoneAuthored_.clear();
     for (const DurableLevelState& level : durable)
         for (const DurableZoneState& zone : level.Zones)
             if (zone.Lists != nullptr || zone.Held != nullptr)
