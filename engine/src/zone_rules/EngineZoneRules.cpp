@@ -84,7 +84,7 @@ namespace
         if (world.IsRegistered<ObservationMemory>())
             if (ObservationMemory* memory = world.TryGet<ObservationMemory>(hunter))
                 RememberObservation(world, *memory,
-                                    Observation{ .Observer = hunter, .Subject = quarry, .Position = at->Value.Position });
+                                    Observation{ .Observer = hunter, .Sense = {}, .Subject = quarry, .Position = at->Value.Position });
         if (world.IsRegistered<NavAgent>() && world.HasComponent<NavAgent>(hunter))
             (void)RequestNavigation(world, hunter, NavDestination::AtEntity(quarry, true));
         return true;

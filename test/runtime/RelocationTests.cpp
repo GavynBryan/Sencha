@@ -413,7 +413,6 @@ TEST(Relocation, TheSerialAdvancesOncePerRelocationAndTheFrameRecordsEachMapping
 TEST(Relocation, ADescendantKeepsItsLocalPoseAndFollowsInWorldSpaceAndPartition)
 {
     RelocationWorld fx;
-    World& world = fx.Entities();
     const EntityId root = fx.Spawn(Vec3d(2.0f, 0.0f, 0.0f));
     const EntityId child = fx.SpawnChild(root, Vec3d(0.0f, 1.0f, 0.0f));
 

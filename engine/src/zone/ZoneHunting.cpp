@@ -338,6 +338,8 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
             const WorldTransform* stands = world.TryGet<WorldTransform>(hunter.Entity);
             store->RecordHunt(scope,
                               HuntingZoneEntry{ .Id = hunter.Id,
+                                                .Next = {},
+                                                .SecondsLeft = 0.0f,
                                                 .Speed = speed,
                                                 .Lift = traits.Lift,
                                                 .Profile = traits.Profile,

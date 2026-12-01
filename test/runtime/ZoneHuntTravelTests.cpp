@@ -276,7 +276,7 @@ TEST_F(ZoneHuntTravelTest, AHunterMadeInAZoneThatThinksIsSentAfterItsQuarryAndHu
     const EntityId player = Body(kPlayer, kPrimaryFocusSource, kGate);
     const EntityId hunter = MakeHunter(kSpeed);
     ObservationMemory& memory = *Entities().TryGet<ObservationMemory>(hunter);
-    RememberObservation(Entities(), memory, Observation{ .Observer = hunter, .Subject = player, .Position = {} });
+    RememberObservation(Entities(), memory, Observation{ .Observer = hunter, .Sense = {}, .Subject = player, .Position = {} });
     Unload(kRoom);
     ASSERT_EQ(Travel().Counts().Started, 1u) << "the engine's quarry rule did not read what the hunter remembers";
 
