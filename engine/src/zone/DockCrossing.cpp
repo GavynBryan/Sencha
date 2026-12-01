@@ -1,12 +1,15 @@
 #include <zone/DockCrossing.h>
 
+#include <math/geometry/3d/ApertureFrame.h>
+
 #include <algorithm>
 #include <cmath>
 
 namespace
 {
 
-constexpr float SideEpsilon = 1e-4f;
+constexpr float SideEpsilon = ApertureTolerance::PlaneSide;
+// Metres from the dock plane a focus must stand before the dock it just crossed counts again.
 constexpr float HysteresisDistance = 0.05f;
 
 bool AllowsOutgoing(const DockEndpoint& endpoint)
@@ -52,7 +55,7 @@ AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
     {
         if (endpoint.Id != state.SuppressedDock)
             continue;
-        const float side = (position - endpoint.Frame.Origin).Dot(endpoint.Frame.Normal);
+        const float side = ApertureSignedDistance(endpoint.Frame, position);
         suppressedDockStillNear = std::abs(side) < HysteresisDistance;
         break;
     }
@@ -66,8 +69,8 @@ AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
     {
         if (!AllowsOutgoing(endpoint) || endpoint.Id == state.SuppressedDock)
             continue;
-        const float previousSide = (state.PreviousPosition - endpoint.Frame.Origin).Dot(endpoint.Frame.Normal);
-        const float currentSide = (position - endpoint.Frame.Origin).Dot(endpoint.Frame.Normal);
+        const float previousSide = ApertureSignedDistance(endpoint.Frame, state.PreviousPosition);
+        const float currentSide = ApertureSignedDistance(endpoint.Frame, position);
         const float normalMotion = (position - state.PreviousPosition).Dot(endpoint.Frame.Normal);
         const bool sweptAcross = previousSide < -SideEpsilon
             && currentSide > SideEpsilon;
@@ -87,9 +90,7 @@ AdvanceZoneFocus(ZoneFocusState& state, const WorldPartitionIndex& index,
         const Vec3d intersection = departedPlane
             ? state.PreviousPosition - endpoint.Frame.Normal * previousSide
             : state.PreviousPosition + (position - state.PreviousPosition) * t;
-        const Vec3d local = intersection - endpoint.Frame.Origin;
-        if (std::abs(local.Dot(endpoint.Frame.Right)) > endpoint.Frame.HalfExtents.X
-            || std::abs(local.Dot(endpoint.Frame.Up)) > endpoint.Frame.HalfExtents.Y)
+        if (!InsideApertureRectangle(endpoint.Frame, ApertureCoordinates(endpoint.Frame, intersection), 0.0f))
             continue;
         if (t < bestT || (t == bestT && best != nullptr
                           && endpoint.Id.Value < best->Id.Value))

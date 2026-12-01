@@ -9,7 +9,7 @@ rigid mapping. Designers call this a portal; engine identifiers use the
 mechanism names here, because "portal" already names a navmesh polygon edge.
 
 This document is the reference for what exists. The execution plan for the work
-still to come (traversal, views, bodies, light) is
+still to come (views, replicated traversal, bodies, light) is
 `docs/plans/spatial-portals/`.
 
 ## Authored data
@@ -73,12 +73,25 @@ zero, so consecutive segments count each crossing exactly once.
 Tolerances are named, one per purpose, in `ApertureTolerance`: `PlaneSide`,
 `RectangleEdge`, `UnitScale` and `Upright` (the general rigid-mapping
 tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
-names), `MatchingExtents`, `Orthonormal`. The tolerances that
-only character traversal uses (capsule fit, exit separation, clear hysteresis)
-arrive with traversal.
+names), `MatchingExtents`, `Orthonormal`, and for character traversal
+`CapsuleFit`, `ExitSeparation`, `ClearHysteresis` and `RecessMargin`.
+`CapsuleOverlapsApertureRectangle` says whether a capsule's shadow along the
+normal meets the rectangle.
 
+Dock focus (`AdvanceZoneFocus`, `zone/DockCrossing.cpp`) measures its side and
+rectangle with the same kernel functions and the same `PlaneSide` tolerance. Its
+crossing rule stays its own: a focus is a frame-rate sample, so it keeps a dead
+band either side of the plane, a departure-from-the-plane rule and its own
+suppression distance, none of which the half-open `CrossAperture` has, and its
+plane faces into the zone it enters.
+
+`FirstApertureCrossing` (`zone/ResolvedLinks.h`) is the one search for the
+earliest front-to-back crossing of the resolved links' apertures, over active
+links and the waiting ends of links awaiting a zone, with a caller's predicate
+choosing which ends count and the same tie rule for every caller.
 `ContinueThroughLinks` (`zone/ResolvedLinks.h`) is the one-hop segment
-continuation that traces, projectiles and particles share. Given a segment and
+continuation that traces, projectiles and particles share; it is that search
+over active links whose direction allows the entry. Given a segment and
 the resolved links, it returns the first aperture the segment enters from the
 front, in a direction its link allows, and the remainder carried through the
 mapping. The earliest crossing wins. A tie goes to the lower link id, then to
@@ -132,7 +145,9 @@ files (`WorldTopologyCook`, `WorldLinkValidation`) build only with
 
 The recess-depth check (an aperture needs free volume behind it as deep as a
 character's radius) is not here. The cook has no character profiles and no
-collision query; see `docs/deferred.md`, "Recess depth behind a link aperture".
+collision query; the runtime diagnoses a shallow recess instead ("Character
+traversal" below), and `docs/deferred.md`, "Recess depth behind a link
+aperture", holds the cook-side check.
 
 ### Cook identity
 
@@ -199,6 +214,13 @@ link. In a world with no links, the queries match no archetype and no entity is
 read. A rebuild is O(L log L) in authored links and allocates. There is no cap:
 the table holds exactly the authored links.
 
+Each `ResolvedLink` also carries its zones' storage partitions, set when it
+resolves, and their participation, refreshed every update without a rebuild,
+so a fixed tick reads the frame's participation from the record. A link
+awaiting one zone whose other end resolved lists that end in `Waiting()`
+(`WaitingLinkEnd`): what a traveller meets there is a door that does not open
+yet. `FrameOf` answers either kind's frame.
+
 `ZoneDemand` already treats a link as a one-hop edge, so a linked zone streams
 in with neighbour participation (visible and physics by default). With
 `HopCount` zero, a same-graph linked zone is not demanded and the link stays
@@ -214,6 +236,187 @@ in with neighbour participation (visible and physics by default). With
   aperture A together with where the mapping carries it. Link ids and states are
   read from `world.links`; the debug line channel draws no text.
 - `ResolvedLinks::Stats()` holds the same counters for tools and tests.
+
+## Character traversal
+
+A character walks through an upright link with its position, facing and
+velocity carried by the mapping. The crossing is judged after every sweep of
+the character's capsule, against the swept centre's segment, not a trigger.
+
+### Where it runs
+
+`AdvanceLinkCrossing` (`movement/LinkTraversal.h`) is the one crossing. It runs
+after each sweep in both places a character is swept:
+
+- `StepScaledCharacterTick` (`movement/CharacterTickStep.h`) calls it after each
+  substep's sweep, with the substep's share of the tick, so a time-dilated
+  character and prediction replay reproduce it with no code of their own;
+- the bulk pass sweeps every undilated character in `CharacterMoverPool::Drive`
+  during the physics phase. A crossing may relocate and move partitions, which
+  must not happen inside that query, so while any link resolves Drive records
+  each sweep (`RecordSweeps`), and `LinkTraversalSystem` judges them one
+  character at a time right after `CharacterControllerSystem` and before
+  `SensorOverlapSystem` observes the result. With no link resolved and no
+  crossing in progress nothing is recorded, and a tick costs a resource lookup.
+
+### State
+
+`LinkCrossing` (`movement/components/LinkCrossing.h`) is on every character
+through `CharacterMovement`'s derived set: the link's id, the aperture entered
+and a `CrossingPhase`. It holds no entity or zone id; the link is looked up by
+id every sweep, and a link that no longer resolves ends the crossing where the
+character stands. It is not saved, and it is among the components prediction
+replay resumes from. `StepCrossingPhase` holds every transition; what a sweep
+shows and what follows from it are its inputs:
+
+| Phase | Apart | Touching | Centre passed | Centre behind | Link gone |
+|---|---|---|---|---|---|
+| `Clear` | stays | `Overlapping` | commit, or `Overlapping` and held | `Overlapping`, held if solid | stays |
+| `Overlapping` | `Clear` (backed out) | stays | commit, or held | stays, held if solid | `Clear` |
+| `Committed` | `Clear` | stays | held | held | `Clear` |
+
+A commit is stepped once more with the relocation's outcome: `Relocated` gives
+`Committed`, `RelocationRefused` holds the character in `Overlapping`. "Link
+gone" is the input for a link that no longer resolves at the aperture and for a
+move from elsewhere: the `LinkCrossing` relocation rule and the system's forced
+teardown both end a crossing through `EndLinkCrossing`, which steps it.
+
+- *Touching*: the capsule reaches the plane and its shadow meets the
+  rectangle. Leaving a crossing in progress takes `ClearHysteresis` more.
+- *Centre passed*: the swept centre went through the plane, front to back,
+  inside the rectangle reduced by the radius and `CapsuleFit`, so the centre
+  never passes where the capsule would clip the rim. The plane belongs to the
+  front: a centre resting on it has not crossed. A crossing that began in front
+  and finds its centre behind the plane inside that rectangle has passed too, at
+  fraction zero. With no crossing under way, a sweep that begins behind the
+  plane meets the back of the aperture, which is nothing: a crossing only ever
+  begins in front.
+- *Centre behind*: the centre is behind the plane outside that rectangle, which
+  only an entry through the rim band reaches; authored geometry should make it
+  impossible. It is counted (`CentresBehind`) and logged once per aperture,
+  since it usually means the aperture is inset from its opening, and a solid
+  aperture holds the character in front of the plane just as for a passed
+  centre.
+- With no crossing in progress, every resident end in a Physics zone is a
+  candidate: the earliest passed centre wins, then a centre behind a plane, then
+  the lowest link id the capsule touches, side A first. A crossing in progress is
+  judged at its own aperture only (one link per character); a committed one at
+  the exit, except that a centre passing another aperture while the exit is
+  still clearing ends the committed crossing and is judged as a new one.
+
+A relocation from anywhere else ends a crossing (`LinkCrossing`'s relocation
+rule).
+
+### Commit
+
+The crossing relocates the character through `RelocateEntity` with the link's
+mapping and the fraction of the tick at which the centre crossed. Everything
+past the plane is carried through, so the rest of the tick's displacement
+continues on the far side, and the centre is then placed at least
+`ExitSeparation` in front of the exit plane. The phase stays `Committed` until
+the capsule clears the exit by `ClearHysteresis`; going back through the exit
+before that is held, and afterwards it is an ordinary crossing the other way.
+If the remainder carried through reaches a second aperture, it is not followed
+(one hop a tick): the centre stops `PlaneSide` in front of that aperture, so the
+next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
+stops it, whatever its link allows and anywhere inside its rectangle, so a
+remainder never ends up behind a plane.
+
+| The character | Commit |
+|---|---|
+| in the persistent partition | relocated in place |
+| zone-owned, created at run time | relocated into the destination zone's partition and kept with that zone (`KeepWithZone`) |
+| zone-owned, authored | refused, `AuthoredZoneOwned`: nothing records an authored entity leaving its zone yet |
+
+### Refusal
+
+An aperture is solid for a character when the link is not upright, its
+`Directions` do not carry travellers in from this side, the destination zone
+is not resident (a waiting end), not in the Physics set, or, for a zone-owned
+character whose logic moves with it, not in the Logic set. A persistent pawn's
+logic runs wherever it stands, so it needs no Logic there. A refused centre is
+held `PlaneSide` in front of the plane, its velocity into the plane removed, and
+the refusal counted by reason (`LinkCrossingRefusal`). A destination that
+becomes ready lets the same push cross.
+
+### What the world answers
+
+`LinkTraversalSystem` (`app/LinkTraversalSystem.h`) drains the
+`LinkCrossings` record every tick:
+
+- **Focus.** A commit by an entity a streaming focus follows
+  (`FocusSourceFollowing`, `net/NetZoneStreaming.h`: the local control subject on
+  the primary source, a peer's entity on its own) calls `WorldPartitionRuntime::RelocateFocus(source, zone, position)` with the
+  link's destination zone; the position only restarts the dock sweep there.
+  Following the position alone would sweep through every dock between the two
+  apertures.
+- **Leases.** While a character straddles a link, the system holds a
+  participation lease on both zones (Physics, and Logic for a zone-owned
+  character), released when the crossing ends or the character is destroyed. A
+  focus character holds one too: it costs a slot and covers a configuration whose
+  neighbours get no physics. A lease is a pin, and pins may exceed a graph's
+  resident-zone cap: a character touching an aperture forces both zones to load
+  and stay, cap or not, until it backs out or crosses. That is the limit's
+  overload behaviour; the demand inspector shows it as `lease`. Leases name slots
+  under the runtime and manifest that issued them
+  (`WorldPartitionRuntime::Epoch`), so when the epoch changes the system drops
+  its ids without releasing them.
+  Leases report `ParticipationLease` as their demand reason, and
+  `LeaseState` tells a holder whether its lease is honoured, waiting, on a zone
+  that failed to load, or invalid. A level's forced teardown invalidates every
+  lease before it detaches the zones (`LoadedLevel::Unload`).
+- **Forced teardown.** At the head of every fixed tick, before any character
+  steps, a straddler whose aperture no longer resolves and whose `LinkCrossing`
+  still names that link is put `PlaneSide` in front of the plane it was last
+  judged at, and its crossing ended. A straddler whose crossing already ended or
+  moved on is only released. No mapping to a destination that no longer resolves
+  is applied. A host without the system, and prediction replay, meet a vanished
+  link in `AdvanceLinkCrossing` instead: the crossing ends as `Abandoned` where
+  the character stands, with no placement.
+- **Event.** A commit delivers `link.crossed`, the character as instigator, to
+  both apertures through `ResponsesSystem`.
+- **Recess.** When a character first touches an aperture, its capsule is swept
+  into the recess through the rectangle it fits. A recess shallower than the
+  radius plus `RecessMargin` is counted and logged once per aperture with the
+  depth found and the depth needed: that character can never commit there.
+
+The record is bounded by the characters swept between drains; a host that
+steps characters by hand drains it itself (`LinkTraversalSystem::Drain`), or
+empties it. The straddler table and its leases are bounded by the characters
+crossing at once: two leases each.
+
+### Cost
+
+With no link resolved and no crossing under way, a sweep costs one resource
+lookup and Drive records nothing. With links resolved, every tick records one
+sweep per character Drive moves, and judges each against every resolved end:
+O(characters × resolved ends) cheap plane tests, the capsule and rectangle tests
+only where the capsule reaches a plane. A crossing in progress is judged at its
+own aperture, plus the other ends while it is clearing an exit. Measured in
+`docs/plans/evidence/spatial-portals/link-traversal-cost/`.
+
+### On a client
+
+The crossing runs inside the tick a client replays, so a predicting owner
+crosses on the tick it predicts. `RelocateEntity` is not gated by authority:
+the owner's serial advance is overwritten by the next snapshot, and replay
+applies the relocation again, turning `LookOrientation` again. Stage 5 of the
+plan decides how a predicted relocation and the replicated serial reconcile
+(`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 2).
+`KeepWithZone` is authority-only, so a client never moves a zone-owned
+character's partition.
+
+### Debug
+
+- `world.links.traversal` (console) prints the counters and every character
+  crossing a link, with its phase and why it is held.
+- `world.links.traversal.debug.draw` (cvar, off) draws each crossing capsule's
+  reach along the plane's normal coloured by phase, and the aperture in red
+  while it holds the character back.
+- `LinkCrossings::Stats` holds the counters for tools and tests: overlap starts,
+  commits, back-outs, clears, abandons, refusals by reason, deferred second
+  crossings, forced-teardown resolutions, lease acquisitions, releases and
+  losses, and shallow recesses.
 
 ## Reachability
 

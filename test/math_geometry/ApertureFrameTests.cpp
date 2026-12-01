@@ -114,6 +114,25 @@ TEST(ApertureFrame, SupportIntervalsSpanTheShapeAlongTheNormal)
     EXPECT_NEAR(standing.Far, 2.4f, kClose);
 }
 
+TEST(ApertureFrame, ACapsuleShadowMeetsTheRectangleWithinItsReach)
+{
+    // A 1 x 2 rectangle on a wall at the origin; an upright capsule beside it.
+    ApertureFrame wall = Frame(Vec3d::Zero());
+    wall.HalfExtents = Vec2d{ 1.0f, 2.0f };
+    const auto at = [&](float right, float up) {
+        const Vec3d centre = wall.Right * right + wall.Up * up;
+        return CapsuleOverlapsApertureRectangle(wall, centre - Vec3d::Up() * 0.5f, centre + Vec3d::Up() * 0.5f, 0.3f,
+                                                0.0f);
+    };
+    EXPECT_TRUE(at(0.0f, 0.0f));
+    EXPECT_TRUE(at(1.29f, 0.0f)) << "the radius reaches past the edge";
+    EXPECT_FALSE(at(1.31f, 0.0f));
+    EXPECT_TRUE(at(0.0f, 2.79f)) << "the segment and the radius reach past the top";
+    EXPECT_FALSE(at(0.0f, 2.81f));
+    EXPECT_TRUE(CapsuleOverlapsApertureRectangle(wall, wall.Right * 1.35f, wall.Right * 1.35f, 0.3f, 0.06f))
+        << "a margin widens the rectangle";
+}
+
 TEST(ApertureFrame, SegmentCrossings)
 {
     const ApertureFrame wall = Frame(Vec3d::Zero());

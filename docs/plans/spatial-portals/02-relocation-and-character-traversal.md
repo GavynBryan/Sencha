@@ -168,11 +168,13 @@ This is the only place where "which side is it drawn on this frame" is decided.
 
 ### 3.1 Where it runs
 
-In the shared character tick, `StepScaledCharacterTick`
-(`engine/include/movement/CharacterTickStep.h`), after the mover's sweep. That function
-is what the live tick, time-dilated characters and prediction replay all run, so a
-crossing detected there is reproduced by replay without separate code. The crossing
-reads the position before and after the sweep, which are both in hand at that point.
+After every sweep of a character. Correction made by Stage 3: the live tick does not
+run `StepScaledCharacterTick`; undilated characters are swept in bulk by
+`CharacterMoverPool::Drive` in the physics phase, and only time-dilated characters
+and prediction replay run the shared step. So one crossing function,
+`AdvanceLinkCrossing`, runs after the shared step's sweep and, for the bulk pass,
+after Drive over the sweeps Drive recorded (a crossing relocates, which must not
+happen inside Drive's query). Both read the position before and after the sweep.
 
 It reads `ResolvedLinks`. With an empty span it does nothing.
 
@@ -261,7 +263,8 @@ D1 forbids that for links. Either the overload that names a zone
 (`SetFocus(ZoneId)`) covers it or `RelocateFocus` gains a zone argument.
 
 Before the crossing, the destination is a one-hop neighbour through the link's demand
-edge and is already resident. No lease is needed for a focus character.
+edge and is usually already resident. Stage 3 leases for every straddler, focus or
+not: one path, and it covers a configuration whose neighbours get no physics.
 
 A lease is needed when a non-focus character or body straddles a link whose far zone is
 not otherwise held. The crossing holder acquires a Physics lease on both zones at
@@ -301,8 +304,10 @@ No mapping to a destination that no longer resolves is ever applied.
 ### 3.10 Authored event
 
 A committed crossing delivers a `link.crossed` event with the instigator to both
-aperture entities through `ResponsesSystem`. It is declared through the annotated-vocabulary path so
-`docs/reference/vocabulary.md` regenerates.
+aperture entities through `ResponsesSystem`. Stage 3 declared it by hand, as every
+engine response event is: the annotated path cannot name an event's instigator yet
+(`docs/deferred.md`, "Marking an event's instigator by annotation"). The catalog
+regenerates `docs/reference/vocabulary.md` either way.
 
 ### 3.11 Counters and debug draw
 

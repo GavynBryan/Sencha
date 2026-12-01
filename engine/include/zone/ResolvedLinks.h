@@ -1,12 +1,14 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <ecs/StoragePartitionId.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneId.h>
+#include <zone/ZoneParticipation.h>
 
 #include <cstdint>
 #include <memory>
@@ -32,6 +34,22 @@ struct ResolvedLink
     Transform3f BToA{};
     std::uint32_t Directions = DockDirectionBoth;
     bool Upright = false;
+    StoragePartitionId PartitionA{};
+    StoragePartitionId PartitionB{};
+    // Each zone's participation as of the last update: the frame's.
+    ZoneParticipation ParticipationA{};
+    ZoneParticipation ParticipationB{};
+};
+
+// The resident, valid end of a link whose other zone is not resident: what a
+// traveller meets there is a door that does not open yet.
+struct WaitingLinkEnd
+{
+    LinkId Id{};
+    DockSide Side = DockSide::A;
+    ZoneId Zone{};
+    ApertureFrame Frame{};
+    ZoneParticipation Participation{};
 };
 
 enum class LinkResolution : std::uint8_t
@@ -104,11 +122,16 @@ public:
     ResolvedLinks& operator=(const ResolvedLinks&) = delete;
 
     [[nodiscard]] std::span<const ResolvedLink> Active() const { return Active_; }
+    // Links awaiting one zone whose other end resolved, in link id order.
+    [[nodiscard]] std::span<const WaitingLinkEnd> Waiting() const { return Waiting_; }
     [[nodiscard]] std::span<const LinkState> States() const { return States_; }
     // What changed state in the last update; each change is listed once.
     [[nodiscard]] std::span<const LinkTransition> Transitions() const { return Transitions_; }
     [[nodiscard]] const ResolvedLinksStats& Stats() const { return Stats_; }
     [[nodiscard]] const ResolvedLink* Find(LinkId id) const;
+    [[nodiscard]] const WaitingLinkEnd* FindWaiting(LinkId id) const;
+    // The frame of one end of a link that is active, or waiting with that end resident.
+    [[nodiscard]] const ApertureFrame* FrameOf(LinkId id, DockSide side) const;
 
     // Rebuilds only when a link, an aperture, an aperture's transform, a
     // resolved entity's life or a named zone's residency may have changed.
@@ -118,14 +141,78 @@ private:
     struct Cache;
 
     void Rebuild(RuntimeWorld& runtime);
+    void RefreshParticipation(const RuntimeWorld& runtime);
     [[nodiscard]] bool NeedsRebuild(const RuntimeWorld& runtime);
 
     std::vector<ResolvedLink> Active_;
+    std::vector<WaitingLinkEnd> Waiting_;
     std::vector<LinkState> States_;
     std::vector<LinkTransition> Transitions_;
     ResolvedLinksStats Stats_;
     std::unique_ptr<Cache> Cache_;
 };
+
+// One aperture of a link as a traveller meets it: an end of an active link, or
+// the resident end of a link still waiting on its other zone (Link is null).
+struct ResolvedLinkEnd
+{
+    LinkId Id{};
+    DockSide Side = DockSide::A;
+    const ApertureFrame* Frame = nullptr;
+    ZoneParticipation Participation{};
+    const ResolvedLink* Link = nullptr;
+};
+
+[[nodiscard]] ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side);
+[[nodiscard]] ResolvedLinkEnd EndOf(const WaitingLinkEnd& end);
+
+// Every end of the active and waiting links, in link id order, side A first.
+template <typename Visit>
+void ForEachLinkEnd(std::span<const ResolvedLink> active, std::span<const WaitingLinkEnd> waiting, Visit&& visit)
+{
+    std::size_t a = 0;
+    std::size_t w = 0;
+    while (a < active.size() || w < waiting.size())
+    {
+        if (w == waiting.size() || (a < active.size() && active[a].Id.Value <= waiting[w].Id.Value))
+        {
+            visit(EndOf(active[a], DockSide::A));
+            visit(EndOf(active[a], DockSide::B));
+            ++a;
+        }
+        else
+            visit(EndOf(waiting[w++]));
+    }
+}
+
+struct LinkEndCrossing
+{
+    ResolvedLinkEnd End{};
+    ApertureCrossing Crossing{};
+};
+
+// The earliest front-to-back crossing of an accepted end's rectangle, widened by
+// `edgeTolerance`. A tie goes to the lower link id, then side A. The one crossing
+// search every consumer of the resolved links shares.
+template <typename Accept>
+[[nodiscard]] std::optional<LinkEndCrossing> FirstApertureCrossing(std::span<const ResolvedLink> active,
+                                                                   std::span<const WaitingLinkEnd> waiting,
+                                                                   const Vec3d& from, const Vec3d& to,
+                                                                   float edgeTolerance, Accept&& accept)
+{
+    std::optional<LinkEndCrossing> first;
+    ForEachLinkEnd(active, waiting, [&](const ResolvedLinkEnd& end) {
+        if (!accept(end))
+            return;
+        const std::optional<ApertureCrossing> crossing = CrossAperture(*end.Frame, from, to, edgeTolerance);
+        if (!crossing || crossing->Direction != ApertureCrossingDirection::FrontToBack)
+            return;
+        // Ends arrive in tie order, so only a strictly earlier crossing replaces the one held.
+        if (!first || crossing->Fraction < first->Crossing.Fraction)
+            first = LinkEndCrossing{ end, *crossing };
+    });
+    return first;
+}
 
 struct LinkContinuation
 {

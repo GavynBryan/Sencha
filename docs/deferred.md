@@ -2060,21 +2060,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   a mapping (advance it and record no mapping in `FrameRelocations`), rather
   than a second counter.
 
-## A contact line drawing home across a relocation
-
-- **What:** a relocation starts the retract of every contact line out from a
-  member (`RetractContactLinesOf`), but the line's tip stays in the space the
-  instigator left. For up to `kMostRetractSeconds` the drawn span stretches from
-  that tip to the relocated instigator. A level change never shows it, since the
-  old zone unloads; a crossing through a link would. Either end the line at once
-  (the system's own `Remove`, which also ends a throw still in the air), or map
-  the tip through the relocation so it draws home on the instigator's side.
-- **Where:** `engine/src/line/ContactLineRelocation.cpp`,
-  `engine/src/line/ContactLineSystem.cpp` (`RetractContactLinesOf`, `DrawIn`).
-- **Consumer:** character traversal through a link.
-- **Trigger:** Stage 3 of the spatial portal suite, character traversal through
-  a link.
-
 ## Opening and closing a world link at run time
 
 - **What:** a spatial link is active whenever both apertures are resident and
@@ -2089,30 +2074,102 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Recess depth behind a link aperture
 
 - **What:** a character's capsule centre must pass an aperture's plane, so the
-  aperture needs free volume behind it at least one capsule radius deep plus a
-  margin. Nothing checks this. The world cook has no registered character
-  profiles to take a radius from and no collision query over a zone's cooked
-  geometry. `ValidateAuthoredLinks` therefore checks no recess.
+  aperture needs free volume behind it at least one capsule radius deep plus
+  `ApertureTolerance::RecessMargin`. The runtime diagnoses it: when a character
+  first touches an aperture, `LinkTraversalSystem` sweeps its capsule into the
+  recess and logs once per aperture when there is too little room. The cook
+  does not check: it has no registered character profiles to take a radius
+  from and no collision query over a zone's cooked geometry, so
+  `ValidateAuthoredLinks` checks no recess and a shallow one is found only by
+  walking into it.
 - **Where:** `engine/src/zone/WorldLinkValidation.cpp`;
-  `docs/plans/spatial-portals/01-link-data-and-authoring.md`, section 4.2;
-  `00-execution-overview.md`, decision D6.
-- **Trigger:** character traversal through links (spatial portals Stage 3).
-  It needs the profiles' capsule radii at cook time and a static-geometry
-  overlap query against the zone's collision. The same query also serves the
-  editor's recess indicator (`01` section 5.5).
+  `LinkTraversalSystem::ProbeRecess` (`engine/src/app/LinkTraversalSystem.cpp`);
+  `docs/plans/spatial-portals/01-link-data-and-authoring.md`, section 4.2.
+- **Consumer:** the editor's recess indicator (`01` section 5.5).
+- **Trigger:** a cook-time static-geometry query over a zone's collision
+  (navigation or light baking may bring one), together with the character
+  profiles a world declares. Run the runtime probe's sweep at cook against
+  every declared profile radius.
 
-## Dock focus crossings on the aperture kernel
+## Characters through non-upright links
 
-- **What:** `AdvanceZoneFocus` (`engine/src/zone/DockCrossing.cpp`) tests a
-  swept position against a dock's rectangle with its own side and rectangle
-  arithmetic, while `math/geometry/3d/ApertureFrame.h` (`CrossAperture`,
-  `ApertureSignedDistance`, `InsideApertureRectangle`) answers the same
-  questions for links. Two implementations of one crossing. Moving dock focus
-  onto the kernel now would change focus behaviour: dock focus keeps a
-  side epsilon, a plane-departure rule and hysteresis that the kernel's
-  half-open crossing does not have.
-- **Where:** `engine/src/zone/DockCrossing.cpp`; `engine/src/math/geometry/3d/ApertureFrame.cpp`.
-- **Trigger:** character traversal through links (spatial portals Stage 3),
-  which needs the same crossing math beside dock focus and brings the
-  hysteresis tolerances to the kernel. Fold dock focus onto those primitives
-  there, with its focus tests as the guard.
+- **What:** a link whose mapping tilts world up is solid to characters
+  (`LinkCrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
+  world up and the character capsule never tilts.
+- **Where:** `Traversability` in `engine/src/movement/LinkTraversal.cpp`.
+- **Trigger:** a general up-axis facing model for `LookOrientation` and the
+  character capsule.
+
+## Curved-path crossing within one step
+
+- **What:** a character's crossing is judged on the chord of one sweep, from
+  where the sweep began to where it ended. A path that curves through an
+  aperture and back out within one sweep is not seen.
+- **Where:** `AdvanceLinkCrossing` (`engine/src/movement/LinkTraversal.cpp`).
+- **Trigger:** the existing "Continuous sensor trajectories" trigger; solve it
+  once there.
+
+## A tether to an entity across a link
+
+- **What:** relocation maps a tether's point anchor but leaves an entity
+  anchor alone, so a character crossing a link while tethered to something
+  left behind keeps a tether across the two spaces. Nothing decides whether it
+  should end, follow the link, or refuse the crossing.
+- **Where:** `CarryTetherPoint` (`engine/src/movement/MovementRelocation.cpp`);
+  `Traversability` (`engine/src/movement/LinkTraversal.cpp`).
+- **Trigger:** the first content that tethers a character to an entity near a
+  link (a grapple through a portal).
+
+## A predicted link crossing on a client
+
+- **What:** the crossing runs in the tick a client replays, and
+  `RelocateEntity` is not gated by authority. Each replay that crosses relocates
+  again: the client advances `RelocationSerial`, which the next snapshot
+  overwrites, and turns `LookOrientation` again, which no snapshot restores.
+  `LinkCrossing` is in the resumed set but is not replicated, so replay resumes
+  from the client's own crossing state.
+- **Where:** `engine/src/movement/LinkTraversal.cpp`,
+  `engine/src/prediction/PawnStateReplay.cpp`.
+- **Consumer:** replicated traversal, Stage 5 of the spatial portal suite
+  (`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 2).
+  Replayed commits also record `LinkCrossings` events, which
+  `LinkTraversalSystem::Drain` acts on as if they were live: it relocates the
+  client's streaming focus, acquires and releases leases on the client's
+  runtime and probes the recess again. Its `link.crossed` delivery is refused
+  on a client, since `ResponsesSystem::Deliver` admits only on the authority.
+- **Trigger:** that stage. Replicate `LinkCrossing` to the owner, decide how a
+  predicted relocation and the replicated serial reconcile, including the facing
+  turn a replay must not repeat, and mark replayed crossing events so the drain
+  suppresses what only a live crossing may do.
+
+## A spatial index over resolved link ends
+
+- **What:** with links resolved, each character's sweep is tested against every
+  resolved end: two dot products per end after the slab reject, then the
+  capsule tests where the sweep reaches a plane. The cost is linear in
+  characters times resolved ends. In a Debug build it is about 0.13 to 0.2 µs
+  per end per character (`docs/plans/evidence/spatial-portals/link-traversal-cost/`).
+  A Release build was not measured.
+- **Where:** `ChooseCandidate` in `engine/src/movement/LinkTraversal.cpp`;
+  `ResolvedLinks` (`engine/src/zone/ResolvedLinks.cpp`), where plan 02 section
+  3.3 places the index.
+- **Trigger:** the link traversal bench in a Release or profile build showing
+  more than about 1 ms a tick at a shipping level's link and character counts.
+  The first step is that measurement: one Release or RelWithDebInfo run of
+  `LinkTraversalBench.Generate`, building the `runtime_tests` target only. A
+  rough extrapolation from the Debug numbers puts 1000 characters near 64 links
+  at 1 to 3 ms, at or over the trigger. Then build the index inside
+  `ResolvedLinks`, rebuilt with the table.
+
+## Where the rule a focus follows an entity by lives
+
+- **What:** `FocusSourceFollowing` (`net/NetZoneStreaming.h`) states that the
+  primary focus source follows this machine's local control subject and a
+  peer's source follows that peer's entity. `PawnStreaming`, `NetZoneStreaming`
+  and link traversal read it. It lives in `net/` because the peer half does; the
+  primary half is not a networking rule.
+- **Where:** `engine/src/net/NetZoneStreaming.cpp`.
+- **Trigger:** a game whose primary focus follows something other than its
+  controlled entity (a spectator target, a camera rig). Move the rule to `zone/`
+  or `participant/`, or make the followed entity a binding the game declares, so
+  a link crossing relocates whatever the game's focus actually follows.
