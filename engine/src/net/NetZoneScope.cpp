@@ -10,22 +10,29 @@ namespace
     // Counts travel as 16 bits; a reliable message holds far fewer entries.
     constexpr std::size_t kMaxCount = 0xFFFF;
 
-    // Absent ids ascend strictly and are authored, since an import binary-searches them; members are
-    // read whole. Every count is checked against what remains before anything is sized.
-    bool ReadAccount(NetReader& reader, ZoneAccount& out)
+    // Ids ascend strictly and are authored, since an import binary-searches them.
+    bool ReadIds(NetReader& reader, std::vector<PersistentEntityId>& out)
     {
-        std::uint16_t absent = 0;
-        if (!reader.ReadU16(absent) || absent > reader.Remaining() / 8)
+        std::uint16_t count = 0;
+        if (!reader.ReadU16(count) || count > reader.Remaining() / 8)
             return false;
-        out.Absent.reserve(absent);
-        for (std::uint16_t index = 0; index < absent; ++index)
+        out.reserve(count);
+        for (std::uint16_t index = 0; index < count; ++index)
         {
             std::uint64_t id = 0;
             if (!reader.ReadU64(id) || !IsAuthoredPersistentEntityId(PersistentEntityId{ id })
-                || (!out.Absent.empty() && id <= out.Absent.back().Value))
+                || (!out.empty() && id <= out.back().Value))
                 return false;
-            out.Absent.push_back(PersistentEntityId{ id });
+            out.push_back(PersistentEntityId{ id });
         }
+        return true;
+    }
+
+    // Members are read whole. Every count is checked against what remains before anything is sized.
+    bool ReadAccount(NetReader& reader, ZoneAccount& out)
+    {
+        if (!ReadIds(reader, out.Absent))
+            return false;
         std::uint16_t moved = 0;
         if (!reader.ReadU16(moved) || moved > reader.Remaining() / 2)
             return false;
@@ -33,7 +40,7 @@ namespace
         for (std::vector<std::byte>& member : out.Moved)
             if (!reader.ReadBytes(member, kNetMaxReliableMessageBytes))
                 return false;
-        return true;
+        return ReadIds(reader, out.Left);
     }
 
     bool IsKnownVerb(std::uint8_t raw, NetZoneScopeVerb& out)
@@ -55,7 +62,7 @@ std::size_t NetZoneScopeUpdateBytes(const NetZoneScopeUpdate& update)
     std::size_t bytes = kNetPayloadKindBytes + 1 + 8;
     if (update.Verb == NetZoneScopeVerb::Revoke)
         return bytes;
-    bytes += 2 + update.Account.Absent.size() * 8 + 2;
+    bytes += 2 + update.Account.Absent.size() * 8 + 2 + 2 + update.Account.Left.size() * 8;
     for (const std::vector<std::byte>& member : update.Account.Moved)
         bytes += 2 + member.size();
     return bytes;
@@ -86,7 +93,7 @@ std::size_t NetEncodeZoneScopeUpdate(const NetZoneScopeUpdate& update,
     if (!update.Zone.IsValid())
         return 0;
     const ZoneAccount& account = update.Account;
-    if (account.Absent.size() > kMaxCount || account.Moved.size() > kMaxCount)
+    if (account.Absent.size() > kMaxCount || account.Moved.size() > kMaxCount || account.Left.size() > kMaxCount)
         return 0;
 
     NetWriter writer(out);
@@ -101,6 +108,9 @@ std::size_t NetEncodeZoneScopeUpdate(const NetZoneScopeUpdate& update,
         writer.WriteU16(static_cast<std::uint16_t>(account.Moved.size()));
         for (const std::vector<std::byte>& member : account.Moved)
             writer.WriteBytes(member, kNetMaxReliableMessageBytes);
+        writer.WriteU16(static_cast<std::uint16_t>(account.Left.size()));
+        for (const PersistentEntityId id : account.Left)
+            writer.WriteU64(id.Value);
     }
     return writer.Overflowed() ? 0 : writer.Size();
 }

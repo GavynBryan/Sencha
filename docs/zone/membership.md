@@ -279,8 +279,11 @@ in, and its imports follow the authority's account of each zone (net protocol
   partition (`PersistentEntityIndex::Changes`), the authority compares each
   held zone's account with what the peer was told (its scope entry's
   `Accounted`) and sends what changed (`PublishZoneAccounts`,
-  `NetZoneScopeVerb::Account`): the absent ids as they now are, and the members
-  that arrived. The client replaces its absent ids, adds the members, and, if
+  `NetZoneScopeVerb::Account`): the absent ids as they now are, the members
+  that arrived, and the ids of members it was told of that have left
+  (`ZoneAccount::Left`). The client replaces its absent ids, replaces its
+  members by those (a member that left is dropped, so an import never makes a
+  member the zone no longer holds), and, if
   the zone is resident, removes the absent entities replication has not bound
   (a bound one is the snapshots' to move or destroy) and makes the members. So a client neither remakes what the authority
   destroyed or moved away, nor lacks an authored entity that a late join, a

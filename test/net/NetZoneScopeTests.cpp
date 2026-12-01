@@ -188,10 +188,23 @@ TEST(NetZoneScopeWire, AGrantCarriesItsAccount)
     EXPECT_EQ(decoded.Account, sent.Account);
 }
 
-// The size every grant pays for an account it does not have, pinned so it changes on purpose.
-TEST(NetZoneScopeWire, AnEmptyAccountCostsTwoCounts)
+TEST(NetZoneScopeWire, AnAccountVerbCarriesTheMembersThatLeft)
 {
-    EXPECT_EQ(EncodeUpdate(kHub, NetZoneScopeVerb::Grant).size(), 1u + 1u + 8u + 2u + 2u);
+    NetZoneScopeUpdate sent = GrantWithAccount();
+    sent.Verb = NetZoneScopeVerb::Account;
+    sent.Account.Left = { PersistentEntityId{ 0xC1 }, PersistentEntityId{ 0xC2 } };
+    NetZoneScopeUpdate decoded;
+    ASSERT_TRUE(NetDecodeZoneScopeUpdate(Encode(sent), decoded));
+    EXPECT_EQ(decoded.Account, sent.Account);
+
+    std::ranges::reverse(sent.Account.Left);
+    EXPECT_FALSE(NetDecodeZoneScopeUpdate(Encode(sent), decoded)) << "members that left arrived out of order";
+}
+
+// The size every grant pays for an account it does not have, pinned so it changes on purpose.
+TEST(NetZoneScopeWire, AnEmptyAccountCostsThreeCounts)
+{
+    EXPECT_EQ(EncodeUpdate(kHub, NetZoneScopeVerb::Grant).size(), 1u + 1u + 8u + 2u + 2u + 2u);
     EXPECT_EQ(EncodeUpdate(kHub, NetZoneScopeVerb::Revoke).size(), 1u + 1u + 8u)
         << "a revoke carries an account";
 }

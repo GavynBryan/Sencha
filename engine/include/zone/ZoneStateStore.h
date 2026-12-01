@@ -180,7 +180,8 @@ public:
 
     // On a machine that is not the authority, what the authority said of a zone of the world it serves.
     void RecordAccount(ZoneId zone, ZoneAccount account);
-    // An account verb: `update.Absent` replaces the zone's absent ids and `update.Moved` is added.
+    // An account verb: `update.Absent` replaces the zone's absent ids, `update.Moved` is added in place of
+    // any member with its id, and the members `update.Left` names are dropped.
     void UpdateAccount(ZoneId zone, const ZoneAccount& update);
     void ForgetAccount(ZoneId zone);
     // Null for a zone with no account.

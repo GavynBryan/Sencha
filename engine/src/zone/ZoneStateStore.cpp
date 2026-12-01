@@ -801,6 +801,16 @@ void ZoneStateStore::UpdateAccount(ZoneId zone, const ZoneAccount& update)
         return;
     ZoneAccount& account = Accounts_[zone.Value];
     account.Absent = update.Absent;
+    std::unordered_set<std::uint64_t> replaced;
+    for (const PersistentEntityId id : update.Left)
+        replaced.insert(id.Value);
+    for (const std::vector<std::byte>& payload : update.Moved)
+        if (const std::optional<PersistentEntityId> id = GainedMemberId(payload))
+            replaced.insert(id->Value);
+    std::erase_if(account.Moved, [&](const std::vector<std::byte>& payload) {
+        const std::optional<PersistentEntityId> id = GainedMemberId(payload);
+        return !id.has_value() || replaced.contains(id->Value);
+    });
     account.Moved.insert(account.Moved.end(), update.Moved.begin(), update.Moved.end());
 }
 

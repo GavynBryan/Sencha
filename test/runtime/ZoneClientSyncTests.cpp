@@ -28,6 +28,7 @@
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZoneRules.h>
 #include <zone/ZoneStateLists.h>
+#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include "ZoneDockFixture.h"
@@ -346,6 +347,14 @@ namespace
             ASSERT_TRUE(Authority.In(Authority.Resolve(kLid), kHall));
         }
 
+        void ReturnCrateToTheRoom()
+        {
+            const EntityId crate = Authority.Resolve(kCrate);
+            ASSERT_TRUE(crate.IsValid());
+            Authority.Entities().TryGet<LocalTransform>(crate)->Value = At(Vec3d{ 1.0, 0.0, 1.0 });
+            ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(crate, kRoom));
+        }
+
         // The client's copy of an authority entity, through the wire's identity.
         [[nodiscard]] EntityId MirrorOf(EntityId authority)
         {
@@ -560,6 +569,30 @@ TEST_F(ZoneClientSyncTest, AnAuthoredEntityMovedIntoThePersistentPartitionReache
     EXPECT_EQ(Client.Entities().GetEntityPartition(copy), PersistentStoragePartition);
     EXPECT_EQ(MirrorOf(crate), copy);
     EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the crate is named before the client can hold it";
+}
+
+// The hall's account on the client names what the hall holds now, however often the crate came and went.
+TEST_F(ZoneClientSyncTest, AMemberThatLeavesAZoneLeavesTheClientsAccountOfIt)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    for (int trip = 0; trip < 3; ++trip)
+    {
+        PushCrateIntoTheHall();
+        Settle(4);
+        ReturnCrateToTheRoom();
+        Settle(4);
+    }
+    PushCrateIntoTheHall();
+    Settle(4);
+
+    const ZoneAccount* hall = Client.Store().AccountOf(kHall);
+    ASSERT_NE(hall, nullptr);
+    const RuntimeZoneRecord* held = Authority.Runtime.FindZone(kHall);
+    EXPECT_EQ(hall->Moved.size(), AccountZone(Authority.Entities(), held->StateScope, held->Partition).Moved.size())
+        << "the client's account of the hall kept members that left it";
+    EXPECT_EQ(Client.Live(kCrate), 1u);
+    EXPECT_TRUE(Client.In(Client.Resolve(kCrate), kHall));
 }
 
 // The room stays loaded here for the client's own reasons while the authority no longer grants it. Granted

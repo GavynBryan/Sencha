@@ -422,13 +422,16 @@ ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneAccounts(NetSe
                           const ZoneAccountIds& told) -> std::optional<ZoneAccountIds> {
         std::vector<PersistentEntityId> added;
         std::ranges::set_difference(now.Moved, told.Moved, std::back_inserter(added), {}, byValue, byValue);
+        std::vector<PersistentEntityId> left;
+        std::ranges::set_difference(told.Moved, now.Moved, std::back_inserter(left), {}, byValue, byValue);
         ZoneAccountIds accounted{ .Absent = now.Absent, .Moved = {} };
         std::ranges::set_intersection(told.Moved, now.Moved, std::back_inserter(accounted.Moved), {}, byValue,
                                       byValue);
-        if (added.empty() && now.Absent == told.Absent)
+        if (added.empty() && left.empty() && now.Absent == told.Absent)
             return accounted;
         NetZoneScopeUpdate update{ .Zone = zone, .Verb = NetZoneScopeVerb::Account, .Account = {} };
         update.Account.Absent = now.Absent;
+        update.Account.Left = std::move(left);
         update.Account.Moved = MovedMemberPayloads(world, partitionOf(zone)->first, added);
         // Members that do not fit stay unaccounted, so they go in a later message.
         stats.AbsentLeftOut += NetFitZoneAccount(update, kNetMaxReliableMessageBytes).Absent;

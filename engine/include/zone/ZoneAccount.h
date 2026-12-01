@@ -13,6 +13,8 @@ struct ZoneAccount
     std::vector<PersistentEntityId> Absent;
     // Authored by another zone and held by this one, each a `moved` gained member's payload.
     std::vector<std::vector<std::byte>> Moved;
+    // An account verb's members the receiver was told of that the zone no longer holds. Ascending.
+    std::vector<PersistentEntityId> Left;
 
     friend bool operator==(const ZoneAccount&, const ZoneAccount&) = default;
 };
