@@ -84,8 +84,6 @@ void RegisterDefaultMovementAbilities(World& world);
 // Convenience: RegisterMovementComponents + RegisterDefaultMovementAbilities.
 void RegisterMovement(World& world);
 
-// A character stays in its zone unless it carries CrossesZones.
-void InstallMovementZoneCrossing(World& world);
 
 // The built-in movement fixed-tick systems with the full pipeline order,
 // including the interleaving edges onto the ability-kit systems. `dataAssets`

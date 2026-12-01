@@ -8,52 +8,11 @@
 #include <span>
 #include <vector>
 
-struct DockEndpoint;
 class Logger;
 class RuntimeWorld;
 class World;
 class WorldPartitionRuntime;
 struct ZoneResidencyChange;
-
-// Which of `subjects` the hunter remembers best; invalid for none.
-using ZoneHuntQuarryFn = EntityId (*)(const World& world, EntityId hunter, std::span<const EntityId> subjects);
-
-// A World resource. The module that keeps what a hunter knows registers how to
-// read its quarry from it, so the zone layer reads no such state
-// (docs/zone/hunting.md, "Starting").
-class ZoneHuntQuarries
-{
-public:
-    // Registering the same function again changes nothing.
-    void Register(ZoneHuntQuarryFn quarry);
-    // The first registered answer.
-    [[nodiscard]] EntityId Of(const World& world, EntityId hunter, std::span<const EntityId> subjects) const;
-
-private:
-    std::vector<ZoneHuntQuarryFn> Quarries;
-};
-
-void InstallZoneHuntQuarry(World& world, ZoneHuntQuarryFn quarry);
-
-// Where something arriving through `dock` stands on the floor of the resident zone beyond it; nullopt when
-// that zone cannot say.
-using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, const DockEndpoint& dock);
-
-// A World resource. The module that knows a zone's floor registers how to find
-// it, so the zone layer reads no navigation (docs/zone/hunting.md, "Travelling").
-class ZoneLandings
-{
-public:
-    // Registering the same function again changes nothing.
-    void Register(ZoneLandingFn landing);
-    // The first registered answer.
-    [[nodiscard]] std::optional<Vec3d> Of(const RuntimeWorld& runtime, const DockEndpoint& dock) const;
-
-private:
-    std::vector<ZoneLandingFn> Landings;
-};
-
-void InstallZoneLanding(World& world, ZoneLandingFn landing);
 
 struct ZoneHuntCounts
 {
@@ -69,7 +28,8 @@ class ZoneHuntTravel
 {
 public:
     // Before the detaching zones are captured, while their entities live: each
-    // hunter in them that remembers a focus's subject starts hunting that focus.
+    // hunter in them starts hunting the focus whose subject the ZoneRules
+    // quarry answer names.
     void Start(RuntimeWorld& runtime, const WorldPartitionRuntime& partition,
                std::span<const ZoneResidencyChange> changes, const Logger* log = nullptr);
 

@@ -20,6 +20,7 @@
 #include <zone/WorldPartitionIndex.h>
 #include <zone/ZoneMembership.h>
 #include <zone/ZonePlacement.h>
+#include <zone_rules/EngineZoneRules.h>
 
 #include "ZoneDockFixture.h"
 
@@ -77,9 +78,7 @@ namespace
         ZoneMembership()
             : Runtime(Schema)
         {
-            InstallPhysicsZoneCrossing(Entities());
-            InstallMovementZoneCrossing(Entities());
-            InstallProjectileZoneCrossing(Entities());
+            RegisterEngineZoneRules(Entities());
             UseManifest(LineOfThree());
             for (const ZoneId zone : { kA, kB, kC })
                 (void)Runtime.AttachZone(zone, kThinking);

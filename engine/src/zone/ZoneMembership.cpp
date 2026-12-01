@@ -9,7 +9,7 @@
 #include <world/transform/TransformComponents.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionIndex.h>
-#include <zone/ZoneCrossingRules.h>
+#include <zone/ZoneRules.h>
 
 #include <algorithm>
 #include <optional>
@@ -77,15 +77,14 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
     Transfers.clear();
     Placements.clear();
 
-    const ZoneCrossingRules& rules = world.HasResource<ZoneCrossingRules>() ? world.GetResource<ZoneCrossingRules>()
-                                                                            : world.AddResource<ZoneCrossingRules>();
+    const ZoneRules& rules = EnsureZoneRules(world);
     const bool parents = world.IsRegistered<Parent>();
     const bool held = world.IsRegistered<Held>();
     Cached->Roots.ForEachChunkIn(Swept, [&](auto& view) {
         if ((parents && ChunkHas<Parent>(view)) || (held && ChunkHas<Held>(view)))
             return;
         Rows.resize(view.Count());
-        if (!rules.Classify(world, view, Rows))
+        if (!ClassifyZoneCrossings(world, rules, view, Rows))
             return;
 
         const RuntimeZoneRecord* zone = runtime.FindPartition(view.Partition());

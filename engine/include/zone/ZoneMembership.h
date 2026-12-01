@@ -6,7 +6,7 @@
 #include <math/Vec.h>
 #include <world/RuntimeWorld.h>
 #include <zone/WorldPartitionIds.h>
-#include <zone/ZoneCrossingRules.h>
+#include <zone/ZoneRules.h>
 
 #include <cstdint>
 #include <memory>

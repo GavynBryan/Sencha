@@ -1,0 +1,112 @@
+#pragma once
+
+#include <ecs/EntityId.h>
+#include <ecs/Query.h>
+#include <math/Vec.h>
+#include <world/transform/TransformComponents.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <type_traits>
+#include <vector>
+
+struct DockEndpoint;
+class RuntimeWorld;
+class World;
+
+// Who registered a rule. A table asks a game's rules before the engine's, each
+// owner's in registration order, so a game replaces an engine default by
+// registering its own (docs/zone/membership.md, "Rules other modules give").
+enum class ZoneRuleOwner : std::uint8_t
+{
+    Game,
+    Engine,
+};
+
+template <typename Rule>
+class ZoneRuleTable
+{
+public:
+    // Registering the same rule again changes nothing.
+    void Register(Rule rule, ZoneRuleOwner owner = ZoneRuleOwner::Game)
+    {
+        if (std::ranges::find(Rules, rule) != Rules.end())
+            return;
+        if (owner == ZoneRuleOwner::Game)
+            Rules.insert(Rules.begin() + static_cast<std::ptrdiff_t>(GameRules++), rule);
+        else
+            Rules.push_back(rule);
+    }
+
+    // A game's rules first.
+    [[nodiscard]] std::span<const Rule> Ordered() const { return Rules; }
+
+    // The first rule's answer that has a value, asked in order; nullopt when none answers.
+    template <typename... Args>
+    [[nodiscard]] std::invoke_result_t<Rule, const Args&...> FirstAnswer(const Args&... args) const
+    {
+        for (const Rule rule : Rules)
+            if (auto answer = rule(args...); answer.has_value())
+                return answer;
+        return std::nullopt;
+    }
+
+private:
+    std::vector<Rule> Rules;
+    std::size_t GameRules = 0;
+};
+
+// Ordered by restriction: where two modules claim one entity, the stricter rule
+// holds.
+enum class ZoneCrossingRule : std::uint8_t
+{
+    Unclaimed,
+    Crosses,
+    // Crosses only with CrossesZones; otherwise put back at the plane.
+    HomeBound,
+    Never,
+};
+
+struct ZoneCrossingRow
+{
+    ZoneCrossingRule Rule = ZoneCrossingRule::Unclaimed;
+    // The shape kept clear of the plane when the entity is put back.
+    float CapsuleRadius = 0.0f;
+    float CapsuleHalfHeight = 0.0f;
+
+    void Claim(ZoneCrossingRule rule) { Rule = std::max(Rule, rule); }
+};
+
+using ZoneCrossingChunk = ChunkView<Read<WorldTransform>>;
+// Claims the rows of `chunk` whose components the registering module owns.
+using ZoneCrossingClassifyFn = void (*)(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows);
+
+// Whom `hunter` hunts of `subjects`, each the subject of a streaming focus. An
+// invalid id answers that it does not hunt; nullopt leaves the answer to the
+// next rule.
+using ZoneHuntQuarryFn = std::optional<EntityId> (*)(const World& world, EntityId hunter,
+                                                     std::span<const EntityId> subjects);
+
+// Where something going through `dock` stands on the floor of the resident
+// zone beyond it; nullopt when this rule cannot say.
+using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, const DockEndpoint& dock);
+
+// A World resource: what the modules that move and sense entities tell the zone
+// layer, so it reads none of their components. `Crossing` rules all claim and
+// the stricter claim holds; every other table takes the first answer.
+struct ZoneRules
+{
+    ZoneRuleTable<ZoneCrossingClassifyFn> Crossing;
+    ZoneRuleTable<ZoneHuntQuarryFn> HuntQuarry;
+    ZoneRuleTable<ZoneLandingFn> Landing;
+};
+
+ZoneRules& EnsureZoneRules(World& world);
+
+// Fills `rows` (one per row of `chunk`) from every crossing rule, then applies
+// CrossesZones. False when no row is a candidate.
+bool ClassifyZoneCrossings(const World& world, const ZoneRules& rules, const ZoneCrossingChunk& chunk,
+                           std::span<ZoneCrossingRow> rows);

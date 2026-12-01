@@ -51,6 +51,3 @@ void RegisterPhysicsComponents(World& world);
 void RegisterPhysicsRelocation(World& world);
 // `simulation` and `movers` must outlive every relocation and placement in `world`.
 void InstallPhysicsBackendRelocation(World& world, PhysicsWorld& simulation, CharacterMoverPool& movers);
-
-// Dynamic bodies cross docks; kinematic and static bodies never do.
-void InstallPhysicsZoneCrossing(World& world);

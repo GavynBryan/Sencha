@@ -83,15 +83,33 @@ physics step, so they are swept one tick late. This is deterministic.
 | Anything else with `CrossesZones` | crosses |
 | Kinematic or static `RigidBody`, an ended projectile, anything else | never swept |
 
-The zone layer reads none of these components. The module that moves each
-kind registers its rule in `ZoneCrossingRules` (`zone/ZoneCrossingRules.h`):
-physics claims rigid bodies and supplies the character capsule
-(`InstallPhysicsZoneCrossing`), movement claims characters as home-bound
-(`InstallMovementZoneCrossing`), and projectiles claim their flights
-(`InstallProjectileZoneCrossing`). Where two modules claim one entity the
-stricter rule holds (never, then home-bound, then crosses); `CrossesZones` then
-lets anything not refused outright cross. `scripts/check_engine_layering.sh`
-(rule I) keeps mover headers out of `zone/`.
+The zone layer reads none of these components. It asks the crossing rules in
+`ZoneRules` ("Rules other modules give", below): the engine's claim rigid bodies
+and supply the character capsule, claim characters as home-bound, and claim
+projectile flights. Where two rules claim one entity the stricter holds (never,
+then home-bound, then crosses); `CrossesZones` then lets anything not refused
+outright cross.
+
+### Rules other modules give
+
+`ZoneRules` (`zone/ZoneRules.h`, a World resource) is the one table of answers
+the zone layer asks of the modules that move and sense entities: crossing
+claims, and for hunts the quarry and the landing (`docs/zone/hunting.md`).
+Each kind is a `ZoneRuleTable` of plain functions. A rule is registered as the
+game's (the default) or the engine's, and a table asks every game rule before
+any engine rule, each owner's in registration order, so a game replaces an
+engine default by registering its own, before or after the engine does. The
+crossing rules all claim; every other table takes the first answer that has a
+value, so a rule with nothing to say leaves the answer to the next one.
+
+The engine's defaults live in `zone_rules/` (`RegisterEngineZoneRules`), the one
+place that knows both the zone layer and physics, movement, projectiles,
+navigation and perception, as `participant_spawn/` is for bodies. `Engine::Run`
+registers them; a host or test building its own World and running the
+membership step or hunts registers them itself. `scripts/check_engine_layering.sh`
+(rule I) keeps mover and sensor headers out of `zone/`, keeps `zone/` out of
+physics, movement and perception, and keeps `zone_rules/` out of every module
+it composes.
 
 `CrossesZones` (`zone/CrossesZones.h`, `sencha.crosses_zones`) is an authored,
 zero-size tag. Nothing else in an entity's state says whether a character may

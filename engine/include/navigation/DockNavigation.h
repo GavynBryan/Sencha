@@ -41,11 +41,7 @@ enum class NavApertureSides : std::uint8_t
                                                             const NavQueryRequest& request, const ApertureFrame& frame);
 
 class RuntimeWorld;
-class World;
 
 // The landing of `dock` on the zone beyond's first navigation profile, for a zone
 // hunt's arrival; nullopt when that zone has no navigation.
 [[nodiscard]] std::optional<Vec3d> NavZoneLanding(const RuntimeWorld& runtime, const DockEndpoint& dock);
-
-// Registers NavZoneLanding as the zone layer's landing (docs/zone/hunting.md).
-void InstallNavigationZoneLanding(World& world);

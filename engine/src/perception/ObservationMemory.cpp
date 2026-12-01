@@ -1,7 +1,6 @@
 #include <perception/ObservationMemory.h>
 
 #include <ecs/World.h>
-#include <zone/ZoneHunting.h>
 
 const ObservationMemoryEntry* FindRemembered(const ObservationMemory& memory, EntityId subject)
 {
@@ -22,9 +21,4 @@ EntityId FreshestRemembered(const World& world, EntityId observer, std::span<con
                 entry != nullptr && (freshest == nullptr || entry->Age < freshest->Age))
                 freshest = entry;
     return freshest != nullptr ? freshest->Subject : EntityId{};
-}
-
-void InstallObservationZoneHunt(World& world)
-{
-    InstallZoneHuntQuarry(world, &FreshestRemembered);
 }

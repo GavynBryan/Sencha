@@ -2504,8 +2504,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** every dynamic rigid body in a zone partition changes zone when it
   goes through a dock. Nothing authored keeps one at home.
-- **Where:** physics' crossing rule (`ClassifyBodies`,
-  `engine/src/physics/PhysicsZoneCrossing.cpp`); `docs/zone/membership.md`,
+- **Where:** the engine's body crossing rule (`ClassifyBodies`,
+  `engine/src/zone_rules/EngineZoneRules.cpp`); `docs/zone/membership.md`,
   "Who may cross".
 - **Consumer:** none yet.
 - **Trigger:** content that needs a pushable prop to stay in its room. Then

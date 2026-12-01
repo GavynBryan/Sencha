@@ -11,7 +11,6 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <world/RuntimeWorld.h>
-#include <zone/ZoneHunting.h>
 
 #include <algorithm>
 #include <cmath>
@@ -132,9 +131,4 @@ std::optional<Vec3d> NavZoneLanding(const RuntimeWorld& runtime, const DockEndpo
     NavQueryContext context;
     const std::optional<NavLocation> landed = NavApertureLanding(*beyond, context, request, dock.Frame);
     return landed.has_value() ? std::optional(landed->Position) : std::nullopt;
-}
-
-void InstallNavigationZoneLanding(World& world)
-{
-    InstallZoneLanding(world, &NavZoneLanding);
 }

@@ -26,6 +26,7 @@
 #include <zone/ZoneHunt.h>
 #include <zone/ZoneHunting.h>
 #include <zone/ZonePackageImporter.h>
+#include <zone/ZoneRules.h>
 #include <zone/ZoneStateLists.h>
 #include <zone/ZoneStateStore.h>
 
@@ -686,10 +687,42 @@ namespace
     }
 
     // The quarry the barrel remembers is whatever it is handed; the test hands it the player.
-    EntityId FirstSubject(const World&, EntityId, std::span<const EntityId> subjects)
+    std::optional<EntityId> FirstSubject(const World&, EntityId, std::span<const EntityId> subjects)
     {
         return subjects.empty() ? EntityId{} : subjects.front();
     }
+
+    // A game's rule that keeps every hunter home, whatever the engine's default would choose.
+    std::optional<EntityId> NoQuarry(const World&, EntityId, std::span<const EntityId>)
+    {
+        return EntityId{};
+    }
+}
+
+// Whether and whom a hunter hunts is the game's to decide: its rule is asked before the engine's default
+// (docs/zone/hunting.md, "Starting").
+TEST_F(ZoneClientSyncTest, AGamesQuarryRuleReplacesTheEnginesDefaultAndCanKeepAHunterHome)
+{
+    WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
+    std::string error;
+    ASSERT_TRUE(partition.LoadManifest(Manor(), &error)) << error;
+    World& world = Authority.Entities();
+    const EntityId player = world.CreateEntity();
+    partition.SetFocus(kPrimaryFocusSource, kHall);
+    partition.SetFocusSubject(kPrimaryFocusSource, player);
+    EnsureZoneRules(world).HuntQuarry.Register(&FirstSubject, ZoneRuleOwner::Engine);
+    EnsureZoneRules(world).HuntQuarry.Register(&NoQuarry);
+    ZoneHuntTravel& travel = EnsureZoneHuntTravel(world);
+
+    Offer({ kHall });
+    Settle();
+    world.AddComponent<ZoneHunt>(Authority.Resolve(kBarrel), ZoneHunt{ 6.0f });
+    ASSERT_TRUE(Authority.Runtime.RequestDetach(kRoom));
+    Authority.Runtime.FlushLifecycleRequests();
+    travel.Start(Authority.Runtime, partition, Authority.Runtime.BeginResidencyProcessing());
+    Authority.Runtime.FinalizeResidencyProcessing();
+
+    EXPECT_EQ(travel.Counts().Started, 0u) << "the engine's default chose the quarry over the game's rule";
 }
 
 // A hunter that leaves with its zone travels on the authority's clock, arrives in a zone the client holds,
@@ -703,7 +736,7 @@ TEST_F(ZoneClientSyncTest, AHunterTravellingFromAnUnloadedZoneIsSeenArrivingByTh
     const EntityId player = world.CreateEntity();
     partition.SetFocus(kPrimaryFocusSource, kHall);
     partition.SetFocusSubject(kPrimaryFocusSource, player);
-    InstallZoneHuntQuarry(world, &FirstSubject);
+    EnsureZoneRules(world).HuntQuarry.Register(&FirstSubject);
     ZoneHuntTravel& travel = EnsureZoneHuntTravel(world);
     AuthorityFrame = [&] { travel.Advance(Authority.Runtime, partition, Tick, 1.0 / 60.0); };
 

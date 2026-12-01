@@ -30,13 +30,16 @@ So a hunt needs a game that keeps level state (`SavedGames::KeepLevelState`).
 A hunt starts when the zone a hunter is in detaches with its state captured,
 while its entities are still alive (`ZoneHuntTravel::Start`, in
 `FramePhase::ZoneResidency` before the detach is processed). It starts only
-when the hunter remembers a subject some focus follows:
-- `ZoneHuntQuarries` asks the module that keeps what a character knows.
-  Perception registers `FreshestRemembered` (`InstallObservationZoneHunt`): of
-  the focus subjects, the one in the hunter's `ObservationMemory` it observed
-  most recently.
+when its quarry rule names a subject some focus follows:
+- The quarry rules in `ZoneRules` (`docs/zone/membership.md`, "Rules other
+  modules give") are asked with the hunter and every focus's subject. A game's
+  rule is asked first: it may name any subject, answer that the hunter does
+  not hunt, or leave the answer to the engine's default, which is perception
+  memory: of the focus subjects, the one in the hunter's `ObservationMemory` it
+  observed most recently (`FreshestRemembered`).
 - The hunt's target is the focus source that follows that subject. A hunter
-  that remembers nobody stays where it was left, as its record.
+  with no quarry stays where it was left, as its record, and the step logs that
+  at info level.
 
 A hunter that is authored and at home in that zone is first held by the zone as
 its own member (`ZoneStateStore::HoldAtHome`): its pointer names its own zone,
@@ -88,11 +91,11 @@ its speed, its lift and its target focus source. For each hunt:
   with it, in its parent's frame, and so do the `held` records the party holds
   and what those hold (`ZoneStateStore::MoveHeld`, read through
   `SavedHolderOf`). Into a resident zone it stands on the dock's landing there, raised
-  by its lift (the height of its root above its feet, from the capsule its
-  mover registers with `ZoneCrossingRules`, taken when the hunt started).
-  Navigation answers where the landing is (`NavZoneLanding`, registered with
-  `ZoneLandings`, so the zone layer reads no navigation): the dock's middle a
-  step past the plane, dropped onto the floor, on that zone's first profile.
+  by its lift (the height of its root above its feet, from the capsule the
+  crossing rules report, taken when the hunt started). The landing rules in
+  `ZoneRules` answer where the landing is, so the zone layer reads no
+  navigation; the engine's (`NavZoneLanding`) is the dock's middle a step past
+  the plane, dropped onto the floor, on that zone's first profile.
   With no navigation there, or into a zone that is not loaded, it stands a
   metre past the dock's middle. An authored
   hunter's pointer is moved with it (R1's write, applied to a record); both

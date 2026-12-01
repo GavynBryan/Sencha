@@ -5,7 +5,6 @@
 #endif
 #include <app/OptionsPage.h>
 #include <app/EngineVocabulary.h>
-#include <perception/ObservationMemory.h>
 #include <perception/PerceptionSystem.h>
 #include <app/PauseMenu.h>
 #include <app/ShellVerbs.h>
@@ -16,10 +15,8 @@
 #include <logic/ResponsesSystem.h>
 #include <logic/VerbRelaySystem.h>
 #include <movement/FreeLocomotionSystem.h>
-#include <movement/MovementRegistration.h>
 #include <abilities/AbilityKit.h>
 #include <anim/AnimFactProviders.h>
-#include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
 #include <line/ContactLineSystem.h>
 #include <projectile/ProjectileSystem.h>
@@ -70,7 +67,6 @@
 #include <app/VocabularyCommands.h>
 #include <audio/AudioService.h>
 #include <audio/AudioSystem.h>
-#include <navigation/DockNavigation.h>
 #include <navigation/NavAgentSystem.h>
 #include <navigation/NavigationSystem.h>
 #include <physics/PhysicsRegistration.h>
@@ -98,6 +94,7 @@
 #include <physics/CharacterControllerSystem.h>
 #include <physics/SensorOverlapSystem.h>
 #include <zone/ResolvedLinksSystem.h>
+#include <zone_rules/EngineZoneRules.h>
 
 #ifdef SENCHA_ENABLE_VULKAN
 #include <graphics/vulkan/GraphicsServices.h>
@@ -1228,11 +1225,9 @@ int Engine::Run(Game& game)
         // The engine's character facts read movement's and the aim's components; a
         // game without them has no entity they answer for.
         (void)BindMovementAnimFacts(entities.GetResource<AnimFactProviders>());
-        // Likewise, a game without bodies or characters has nothing these claim.
-        InstallPhysicsZoneCrossing(entities);
-        InstallMovementZoneCrossing(entities);
-        InstallObservationZoneHunt(entities);
-        InstallNavigationZoneLanding(entities);
+        // The engine's defaults for what the zone layer asks; a game's own
+        // rules are asked before them whenever it registers them.
+        RegisterEngineZoneRules(entities);
         (void)BindLookAnimFacts(entities.GetResource<AnimFactProviders>());
         RegisterAnimationConsole(ConsoleState->Registry(), entities);
         InstallAuthoredVocabulary(entities);

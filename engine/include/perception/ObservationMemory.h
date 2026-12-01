@@ -59,9 +59,6 @@ class World;
 // Of `subjects`, the one `observer` observed most recently; invalid when it remembers none.
 [[nodiscard]] EntityId FreshestRemembered(const World& world, EntityId observer, std::span<const EntityId> subjects);
 
-// A hunter's quarry is the focus subject it observed most recently: docs/zone/hunting.md.
-void InstallObservationZoneHunt(World& world);
-
 #if !defined(SENCHA_CODEGEN)
 #  include <perception/ObservationMemory.sencha.h>
 #endif

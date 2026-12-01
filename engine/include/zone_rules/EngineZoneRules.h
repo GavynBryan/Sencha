@@ -1,0 +1,12 @@
+#pragma once
+
+class World;
+
+// The engine's own answers to the zone layer (zone/ZoneRules.h), registered as
+// its defaults: dynamic bodies cross docks and other bodies never do, a
+// character stays home unless it carries CrossesZones, a projectile in flight
+// crosses, a hunter travels on its navigation profile and lands on that
+// profile's floor, and it hunts the focus subject it observed most recently.
+// This unit is the one place that knows both zone/ and the modules that move
+// and sense entities. Idempotent.
+void RegisterEngineZoneRules(World& world);

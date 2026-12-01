@@ -20,10 +20,10 @@
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldPartitionIndex.h>
 #include <zone/WorldPartitionRuntime.h>
-#include <zone/ZoneCrossingRules.h>
 #include <zone/ZoneHunt.h>
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZonePlacement.h>
+#include <zone/ZoneRules.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
@@ -46,10 +46,10 @@ namespace
         float Lift = 0.0f;
     };
 
-    // The capsule a character's mover registers (ZoneCrossingRules) puts its root this far above its feet.
+    // The capsule a character's mover claims with (ZoneRules::Crossing) puts its root this far above its feet.
     void FindLifts(World& world, const StoragePartitionSet& partition, std::span<Hunter> hunters)
     {
-        const ZoneCrossingRules* rules = world.TryGetResource<ZoneCrossingRules>();
+        const ZoneRules* rules = world.TryGetResource<ZoneRules>();
         if (rules == nullptr || !world.IsRegistered<WorldTransform>())
             return;
         std::vector<ZoneCrossingRow> rows;
@@ -58,7 +58,7 @@ namespace
             if (chunk.Count() == 0 || !world.HasComponent<ZoneHunt>(chunk.Entity(0)))
                 return;
             rows.resize(chunk.Count());
-            (void)rules->Classify(world, chunk, rows);
+            (void)ClassifyZoneCrossings(world, *rules, chunk, rows);
             for (std::uint32_t row = 0; row < chunk.Count(); ++row)
                 for (Hunter& hunter : hunters)
                     if (hunter.Entity == chunk.Entity(row))
@@ -217,56 +217,14 @@ namespace
     }
 }
 
-void ZoneLandings::Register(ZoneLandingFn landing)
-{
-    if (std::ranges::find(Landings, landing) == Landings.end())
-        Landings.push_back(landing);
-}
-
-std::optional<Vec3d> ZoneLandings::Of(const RuntimeWorld& runtime, const DockEndpoint& dock) const
-{
-    for (const ZoneLandingFn landing : Landings)
-        if (const std::optional<Vec3d> found = landing(runtime, dock))
-            return found;
-    return std::nullopt;
-}
-
-void InstallZoneLanding(World& world, ZoneLandingFn landing)
-{
-    ZoneLandings& landings =
-        world.HasResource<ZoneLandings>() ? world.GetResource<ZoneLandings>() : world.AddResource<ZoneLandings>();
-    landings.Register(landing);
-}
-
-void ZoneHuntQuarries::Register(ZoneHuntQuarryFn quarry)
-{
-    if (std::ranges::find(Quarries, quarry) == Quarries.end())
-        Quarries.push_back(quarry);
-}
-
-EntityId ZoneHuntQuarries::Of(const World& world, EntityId hunter, std::span<const EntityId> subjects) const
-{
-    for (const ZoneHuntQuarryFn quarry : Quarries)
-        if (const EntityId found = quarry(world, hunter, subjects); found.IsValid())
-            return found;
-    return {};
-}
-
-void InstallZoneHuntQuarry(World& world, ZoneHuntQuarryFn quarry)
-{
-    ZoneHuntQuarries& quarries = world.HasResource<ZoneHuntQuarries>() ? world.GetResource<ZoneHuntQuarries>()
-                                                                       : world.AddResource<ZoneHuntQuarries>();
-    quarries.Register(quarry);
-}
-
-void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime& partition,
+void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                            std::span<const ZoneResidencyChange> changes, const Logger* log)
 {
     World& world = runtime.Entities();
     ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
     if (store == nullptr || !IsSimulationAuthority(world) || !world.IsRegistered<ZoneHunt>())
         return;
-    const ZoneHuntQuarries* quarries = world.TryGetResource<ZoneHuntQuarries>();
+    const ZoneRules* rules = world.TryGetResource<ZoneRules>();
     std::vector<Hunter> hunters;
     std::vector<EntityId> parents;
     std::vector<EntityId> family;
@@ -349,10 +307,17 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime& p
                 refuse("a part of it is authored by another zone and not held here, so nothing can carry it");
                 continue;
             }
-            const EntityId quarry = quarries != nullptr ? quarries->Of(world, hunter.Entity, Subjects) : EntityId{};
+            const EntityId quarry =
+                rules != nullptr ? rules->HuntQuarry.FirstAnswer(world, hunter.Entity, Subjects).value_or(EntityId{})
+                                 : EntityId{};
             const std::optional<FocusSourceId> target = SourceFollowing(world, quarry);
             if (!target.has_value())
+            {
+                if (log != nullptr)
+                    log->Info("zone hunt: {} does not hunt from zone {}: its quarry rule names no focus's subject",
+                              PersistentEntityIdToString(hunter.Id), ZoneIdToString(scope.Zone));
                 continue;
+            }
             if (atHome)
                 store->HoldAtHome(scope, hunter.Id);
             LeaveAuthoredHeldRecords(world, hunter.Entity);
@@ -388,7 +353,7 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
         || serialization->Context == nullptr || !IsSimulationAuthority(world) || !level.IsValid())
         return;
     const ComponentSerializerRegistry& serializers = *serialization->Serializers;
-    const ZoneLandings* landings = world.TryGetResource<ZoneLandings>();
+    const ZoneRules* rules = world.TryGetResource<ZoneRules>();
     std::vector<PersistentEntityId> party;
 
     for (auto [at, hunt] : store->HuntsOf(level))
@@ -440,8 +405,8 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
             Transform3f landing = place.value_or(Transform3f::Identity());
             landing.Position = dock->Frame.Origin + dock->Frame.Normal * kLandingStep;
             if (const std::optional<Vec3d> floor =
-                    landings != nullptr && reached != nullptr && reached->State == RuntimeZoneLoadState::Resident
-                        ? landings->Of(runtime, *dock)
+                    rules != nullptr && reached != nullptr && reached->State == RuntimeZoneLoadState::Resident
+                        ? rules->Landing.FirstAnswer(runtime, *dock)
                         : std::nullopt)
                 landing.Position = *floor + Vec3d::Up() * hunt.Lift;
             std::optional<GainedZoneMember> arriving = WithPlace(member.Member, landing, serializers);

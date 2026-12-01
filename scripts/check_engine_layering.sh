@@ -121,11 +121,26 @@ check "debug lines reach the renderer" \
       '#include[[:space:]]*["<](graphics|render)/' \
       "$ENGINE/include/debug/DebugLines.h" "$ENGINE/src/debug/DebugLines.cpp"
 
-# I. The zone layer decides membership from docks and what other modules tell
-# it. Whether a body, a character or a projectile crosses is registered by the
-# module that moves it (ZoneCrossingRules), so zone/ reads no mover's state.
+# I. The zone layer decides membership and hunts from docks and what other
+# modules tell it through ZoneRules, so zone/ reads no mover's or sensor's
+# state. Those modules do not know the zone layer either: physics/ is below it
+# (zone/ reads physics/SensorOverlaps.h), and movement and perception report
+# nothing to it themselves. zone_rules/ is the one place both sides are known,
+# as participant_spawn/ is for bodies, and only the app layer installs it.
 check "zone/ reads a mover's components" \
-      '#include[[:space:]]*["<](movement|projectile|navigation|perception|abilities|physics/components)/' \
+      '#include[[:space:]]*["<](movement|projectile|navigation|perception|abilities|physics/components|zone_rules)/' \
       "$ENGINE/include/zone" "$ENGINE/src/zone"
+check "physics/, movement/ or perception/ knows the zone layer" \
+      '#include[[:space:]]*["<](zone|zone_rules)/' \
+      "$ENGINE/include/physics" "$ENGINE/src/physics" \
+      "$ENGINE/include/movement" "$ENGINE/src/movement" \
+      "$ENGINE/include/perception" "$ENGINE/src/perception"
+check "a module the zone rules compose installs them itself" \
+      '#include[[:space:]]*["<]zone_rules/' \
+      "$ENGINE/include/projectile" "$ENGINE/src/projectile" \
+      "$ENGINE/include/navigation" "$ENGINE/src/navigation"
+check "zone_rules/ decides a game or host policy" \
+      '#include[[:space:]]*["<](app|net|camera|controller|input|participant|participant_spawn|core/config)/' \
+      "$ENGINE/include/zone_rules" "$ENGINE/src/zone_rules"
 
 exit $status
