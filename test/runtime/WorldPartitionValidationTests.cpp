@@ -288,6 +288,22 @@ TEST(WorldPartitionValidation, StreamingInvalidFiresPerBadField)
     }
 }
 
+TEST(WorldPartitionValidation, ThinkingHopsPastThePreloadHopsWarn)
+{
+    WorldPartitionManifest manifest = MakeCleanManifest();
+    manifest.Graphs[0].Streaming.HopCount = 1;
+    manifest.Graphs[0].Streaming.NeighborLogicHops = 2;
+
+    const auto records = Validate(manifest);
+    ASSERT_EQ(records.size(), 1u);
+    EXPECT_EQ(records[0].RuleId, "partition.graph.thinking_beyond_preload");
+    EXPECT_EQ(records[0].Severity, ContentRiskSeverity::Warning);
+    EXPECT_EQ(records[0].SourceId, GraphB1);
+
+    manifest.Graphs[0].Streaming.NeighborLogicHops = 1;
+    EXPECT_TRUE(Validate(manifest).empty()) << "thinking as far as it preloads is clean";
+}
+
 TEST(WorldPartitionValidation, StreamingBoundaryValuesAreClean)
 {
     WorldPartitionManifest manifest = MakeCleanManifest();

@@ -323,7 +323,8 @@ std::vector<PropertyNode> PartitionOutline::GraphNodes(GraphId id) const
                                          authored.ResidentZoneCap.has_value(), "Most zones resident at once"));
     group.Children.push_back(Inheritable("logic_hops", "Thinking hops", std::to_string(resolved.NeighborLogicHops),
                                          authored.NeighborLogicHops.has_value(),
-                                         "How many connections out zones also run their logic"));
+                                         "How many connections out zones also run their logic. Only zones it "
+                                         "preloads can think, so a value past the preload hops does nothing"));
     const PresentationLayerStack below = PresentationLayersAt(GameLayer(), &manifest, ZoneId{}, nullptr);
     return { std::move(group), PresentationProperties(graph->Presentation, below.Layers()) };
 }

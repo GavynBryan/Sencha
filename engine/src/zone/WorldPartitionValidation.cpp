@@ -152,6 +152,29 @@ ValidateWorldPartitionManifest(const WorldPartitionManifest& manifest,
         AppendSortedBySourceId(records, std::move(rule));
     }
 
+    // partition.graph.thinking_beyond_preload: only demanded zones think, so
+    // thinking hops past the preload hops change nothing.
+    {
+        std::vector<ContentRiskRecord> rule;
+        for (const GraphRecord& graph : manifest.Graphs)
+        {
+            const GraphStreamingConfig& streaming = graph.Streaming;
+            if (!streaming.HopCount || !streaming.NeighborLogicHops || *streaming.NeighborLogicHops <= *streaming.HopCount)
+                continue;
+            rule.push_back({
+                .Severity = ContentRiskSeverity::Warning,
+                .Kind = ContentRiskSourceKind::Graph,
+                .SourceId = graph.Id.Value,
+                .RuleId = "partition.graph.thinking_beyond_preload",
+                .Message = std::format("graph {} thinks {} hops out but preloads only {}; zones past {} are never "
+                                       "loaded, so they never think",
+                                       GraphDisplayName(manifest, graph.Id), *streaming.NeighborLogicHops,
+                                       *streaming.HopCount, *streaming.HopCount),
+            });
+        }
+        AppendSortedBySourceId(records, std::move(rule));
+    }
+
     // partition.transition.endpoint_missing
     {
         std::vector<ContentRiskRecord> rule;
