@@ -259,8 +259,12 @@ public:
 
     // Client side: one grant, revoke or account from the authority. Accounts go
     // to `world`'s zone store, which the zone's import reads; what an account
-    // verb adds is made at once in a zone already resident.
-    void ApplyZoneScope(const NetZoneScopeUpdate& update, RuntimeWorld* world = nullptr);
+    // verb adds is made at once in a zone already resident. A revoke unbinds
+    // everything replication bound in a zone this machine keeps, and destroys
+    // what its level did not make there (`prefabs` and `interpolation` as a
+    // snapshot's destroys use them), so the next grant fills it afresh.
+    void ApplyZoneScope(const NetZoneScopeUpdate& update, RuntimeWorld* world = nullptr,
+                        INetPrefabSpawner* prefabs = nullptr, ReplicationInterpolation* interpolation = nullptr);
 
     // What the authority has told this machine to hold. Granted means it has
     // been asked for and not yet confirmed; acked means the confirmation has
@@ -379,6 +383,9 @@ public:
     [[nodiscard]] const ReplicationPeerState* PeerBaseline(PeerId peer) const;
 
 private:
+    void ReleaseRevokedZone(RuntimeWorld& world, ZoneId zone, INetPrefabSpawner* prefabs,
+                            ReplicationInterpolation* interpolation);
+
     ReplicationAuthorityIdentity Identity;
     ReplicationChangeStore Changes;
     // Counts publishes, and is what "since" means in every floor and every

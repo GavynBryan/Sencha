@@ -325,9 +325,14 @@ in, and its imports follow the authority's account of each zone (net protocol
   logs once each time ids are left out or members refused.
 - **Revoking.** An entity the peer was told stands in a revoked zone is
   forgotten for that peer, not destroyed: the client holds it in the zone's
-  partition, so unloading the zone takes it, and a client that keeps the zone
-  (lingering, or for its own reasons) keeps what its import made, which the
-  next grant binds again by authored id. Destroying them left such a client
-  unable to bind what the authority then named. An entity moved into a zone the
-  peer does not hold is still destroyed for it. While a zone stays loaded
-  ungranted, what replication put there stands where it was last told.
+  partition, so unloading the zone takes it. A client that keeps the zone
+  (lingering, or for its own reasons) unbinds everything replication bound
+  there when the revoke arrives (`ReplicationRuntime::ApplyZoneScope`). What its
+  own import made and replication only recognised by authored identity stays,
+  unbound; everything else (a spawn, another zone's member the account made)
+  is destroyed, since nothing will ever name it again. The next grant's account
+  then removes what is absent by then, makes the members the zone holds, and a
+  snapshot binds what stayed by authored identity, so nothing destroyed or moved
+  out while the zone was ungranted survives the grant. An entity moved into a
+  zone the peer does not hold is still destroyed for it. While a zone stays
+  loaded ungranted, what its import made stands where it was last told.

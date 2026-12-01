@@ -415,7 +415,7 @@ NetEntityId ReplicationClientIdentity::TryFind(EntityId entity) const
     return it == Names.end() ? NetEntityId{} : it->second;
 }
 
-void ReplicationClientIdentity::Bind(NetEntityId id, EntityId entity)
+void ReplicationClientIdentity::Bind(NetEntityId id, EntityId entity, bool authored)
 {
     // Rebinding an identity onto a different entity -- which is what
     // recognising an authored copy does -- drops the old pairing from both
@@ -426,6 +426,10 @@ void ReplicationClientIdentity::Bind(NetEntityId id, EntityId entity)
 
     Entries[id] = entity;
     Names[entity] = id;
+    if (authored)
+        AuthoredBindings.insert(id);
+    else
+        AuthoredBindings.erase(id);
 }
 
 void ReplicationClientIdentity::Unbind(NetEntityId id)
@@ -435,6 +439,27 @@ void ReplicationClientIdentity::Unbind(NetEntityId id)
         return;
     Names.erase(it->second);
     Entries.erase(it);
+    AuthoredBindings.erase(id);
+}
+
+bool ReplicationReleaseClientEntity(ReplicationClientIdentity& identity, NetEntityId id, World& world,
+                                    INetPrefabSpawner* prefabs, ReplicationInterpolation* interpolation,
+                                    bool destroy)
+{
+    const EntityId entity = identity.TryResolve(id);
+    identity.Unbind(id);
+    identity.Deferred().ForgetEntity(entity);
+    // Poses held for an entity that is gone, or that stops answering to the wire, describe nothing.
+    if (interpolation != nullptr && entity.IsValid())
+        interpolation->Forget(entity);
+    if (!destroy || !entity.IsValid() || !world.IsAlive(entity))
+        return false;
+    // A prefab body is a group, and the wire only ever names its root.
+    if (prefabs != nullptr)
+        prefabs->Despawn(world, entity);
+    else
+        world.DestroyEntity(entity);
+    return true;
 }
 
 //=============================================================================
@@ -1428,23 +1453,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
     std::vector<CodecWrite> codecWrites;
     // Entities whose record named a zone, moved there once every write is done.
     std::vector<ZoneTransfer> zoneMoves;
-    // Returns whether there was a live entity to release.
     const auto release = [&](NetEntityId id) {
-        const EntityId entity = identity.TryResolve(id);
-        identity.Unbind(id);
-        identity.Deferred().ForgetEntity(entity);
-        // Poses held for an entity that is gone describe nothing, and the handle
-        // will be handed out again to something else.
-        if (request.Interpolation != nullptr && entity.IsValid())
-            request.Interpolation->Forget(entity);
-        if (!entity.IsValid() || !world.IsAlive(entity))
-            return false;
-        // A prefab body is a group, and the wire only ever names its root.
-        if (request.Prefabs != nullptr)
-            request.Prefabs->Despawn(world, entity);
-        else
-            world.DestroyEntity(entity);
-        return true;
+        return ReplicationReleaseClientEntity(identity, id, world, request.Prefabs, request.Interpolation, true);
     };
     // An identity this client never had is not an error: it can be an entity
     // destroyed before the client was ever told it existed.
@@ -1498,7 +1508,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             // new, which is what keeps its zone, its authored components, and
             // every handle already held on it.
             if (update.BindIdentity)
-                identity.Bind(update.Id, entity);
+                identity.Bind(update.Id, entity, true);
             ++result.EntitiesUpdated;
             if (update.ZoneNamed)
                 zoneMoves.push_back(ZoneTransfer{ .Entity = entity, .Destination = update.Zone });

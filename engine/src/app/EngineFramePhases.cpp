@@ -443,7 +443,8 @@ void Engine::RegisterNetFramePhases()
             {
                 NetZoneScopeUpdate update;
                 if (NetDecodeZoneScopeUpdate(delivery.Payload, update))
-                    engine.Replication().ApplyZoneScope(update, &engine.World());
+                    engine.Replication().ApplyZoneScope(update, &engine.World(), &engine.NetPrefabs(),
+                                                        &engine.Interpolation());
                 else
                     log.Warn("net: refused a zone scope update from the authority");
                 continue;

@@ -17,6 +17,7 @@
 #include <span>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class ReplicationChangeStore;
@@ -255,12 +256,16 @@ public:
     // which is exactly the set a client is not entitled to name.
     [[nodiscard]] NetEntityId TryFind(EntityId entity) const;
 
-    void Bind(NetEntityId id, EntityId entity);
+    // `authored`: the entity is the one this machine's level made, recognised by
+    // its authored identity, rather than one replication made.
+    void Bind(NetEntityId id, EntityId entity, bool authored = false);
     void Unbind(NetEntityId id);
+    [[nodiscard]] bool IsAuthoredBinding(NetEntityId id) const { return AuthoredBindings.contains(id); }
     void Clear()
     {
         Entries.clear();
         Names.clear();
+        AuthoredBindings.clear();
         Waiting.Clear();
     }
 
@@ -276,8 +281,16 @@ public:
 private:
     std::unordered_map<NetEntityId, EntityId> Entries;
     std::unordered_map<EntityId, NetEntityId, EntityIdHash> Names;
+    std::unordered_set<NetEntityId> AuthoredBindings;
     ReplicationDeferredReferences Waiting;
 };
+
+// Client side: unbinds `id`, forgetting what waits on or smooths its entity, and
+// with `destroy` destroys the entity too (a prefab body as its group). Returns
+// whether a live entity was destroyed.
+bool ReplicationReleaseClientEntity(ReplicationClientIdentity& identity, NetEntityId id, World& world,
+                                    INetPrefabSpawner* prefabs, ReplicationInterpolation* interpolation,
+                                    bool destroy);
 
 //-----------------------------------------------------------------------------
 // Bounds. Every count a decoder reads is checked against one of these before it

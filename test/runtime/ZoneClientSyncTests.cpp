@@ -687,6 +687,55 @@ TEST_F(ZoneClientSyncTest, AZoneRevokedAndGrantedAgainWhileTheClientHoldsItIsFil
     EXPECT_EQ(MirrorOf(Authority.Resolve(kBarrel)), Client.Resolve(kBarrel));
 }
 
+// While the room is revoked but kept here, the authority destroys the barrel, kills one monster and walks
+// another into the hall. Granted again, the room holds only what the authority's room holds.
+TEST_F(ZoneClientSyncTest, NothingTheAuthorityDestroyedOrMovedOutWhileAZoneWasRevokedSurvivesItsNextGrant)
+{
+    Offer({ kRoom, kHall });
+    Settle();
+    World& world = Authority.Entities();
+    const auto monster = [&](Vec3d at) {
+        const EntityId made = world.CreateEntity(Authority.Runtime.FindZone(kRoom)->Partition);
+        world.AddComponent<NetReplicated>(made, NetReplicated{});
+        world.AddComponent<LocalTransform>(made, LocalTransform{ At(at) });
+        return made;
+    };
+    const EntityId slain = monster(Vec3d{ 2.0, 0.0, 2.0 });
+    const EntityId wanderer = monster(Vec3d{ 2.0, 0.0, -2.0 });
+    Settle(4);
+    ASSERT_TRUE(Client.In(MirrorOf(slain), kRoom));
+    ASSERT_TRUE(Client.In(MirrorOf(wanderer), kRoom));
+
+    LocalDemand = { kRoom };
+    Offer({ kHall });
+    Settle();
+    ASSERT_TRUE(Client.Runtime.IsZoneResident(kRoom));
+    world.DestroyEntity(Authority.Resolve(kBarrel));
+    world.DestroyEntity(slain);
+    world.TryGet<LocalTransform>(wanderer)->Value = At(Vec3d{ 9.0, 0.0, -2.0 });
+    ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(wanderer, kHall));
+    Settle();
+
+    Offer({ kRoom, kHall });
+    Settle();
+
+    const auto replicatedIn = [](Machine& machine, ZoneId zone) {
+        std::size_t count = 0;
+        const StoragePartitionId partition = machine.Runtime.FindZone(zone)->Partition;
+        machine.Entities().ForEachComponent<NetReplicated>([&](EntityId entity, const NetReplicated&) {
+            count += machine.Entities().GetEntityPartition(entity) == partition ? 1 : 0;
+        });
+        return count;
+    };
+    EXPECT_EQ(Client.Live(kBarrel), 0u) << "the room kept a barrel the authority destroyed while it was revoked";
+    EXPECT_EQ(replicatedIn(Client, kRoom), replicatedIn(Authority, kRoom))
+        << "the room holds replicated entities the authority's room does not";
+    EXPECT_EQ(replicatedIn(Client, kHall), replicatedIn(Authority, kHall));
+    EXPECT_TRUE(Client.In(MirrorOf(wanderer), kHall));
+    EXPECT_EQ(MirrorOf(Authority.Resolve(kCrate)), Client.Resolve(kCrate)) << "the crate was not bound again";
+    EXPECT_TRUE(Client.Replication.LastApply().Complete());
+}
+
 // The attic is no grant's to gate, so what is spawned in it reaches the client before the client has loaded
 // it. Waiting is the answer: acknowledged as if made, it would never be described again.
 TEST_F(ZoneClientSyncTest, AnEntityInAZoneTheClientHasNotLoadedYetArrivesOnceItHas)

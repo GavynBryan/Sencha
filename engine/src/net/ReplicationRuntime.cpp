@@ -4,6 +4,7 @@
 #include <ecs/WorldComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
+#include <world/identity/PersistentIdComponent.h>
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
@@ -632,7 +633,43 @@ bool ReplicationRuntime::AcknowledgeZone(PeerId peer, ZoneId zone)
     return it->second.Zones().Acknowledge(zone);
 }
 
-void ReplicationRuntime::ApplyZoneScope(const NetZoneScopeUpdate& update, RuntimeWorld* world)
+void ReplicationRuntime::ReleaseRevokedZone(RuntimeWorld& world, ZoneId zone, INetPrefabSpawner* prefabs,
+                                            ReplicationInterpolation* interpolation)
+{
+    const RuntimeZoneRecord* record = world.FindZone(zone);
+    if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+        return;
+    ::World& entities = world.Entities();
+    const ZoneStateStore* store = entities.TryGetResource<ZoneStateStore>();
+    const ZoneAccount* account = store != nullptr ? store->AccountOf(zone) : nullptr;
+    const std::vector<PersistentEntityId> members =
+        account != nullptr ? MemberIdsOf(*account) : std::vector<PersistentEntityId>{};
+    const auto isMember = [&](EntityId entity) {
+        const PersistentIdComponent* identity =
+            entities.IsRegistered<PersistentIdComponent>() ? entities.TryGet<PersistentIdComponent>(entity) : nullptr;
+        return identity != nullptr && std::ranges::binary_search(members, identity->Id.Value, {}, &PersistentEntityId::Value);
+    };
+
+    // An entity the level made here and replication only bound is kept, unbound: the next grant's account
+    // removes it if it is absent by then, and a snapshot binds it again by its authored identity. Anything
+    // else replication put here, or another zone's member the account made, nothing would ever name again.
+    std::vector<std::pair<NetEntityId, bool>> releasing;
+    for (const auto& [id, entity] : ClientMap.All())
+        if (entities.IsAlive(entity) && entities.GetEntityPartition(entity) == record->Partition)
+            releasing.emplace_back(id, !ClientMap.IsAuthoredBinding(id) || isMember(entity));
+    std::ranges::sort(releasing, {}, [](const auto& entry) { return entry.first.Value; });
+    for (const auto& [id, destroy] : releasing)
+        (void)ReplicationReleaseClientEntity(ClientMap, id, entities, prefabs, interpolation, destroy);
+
+    if (const PersistentEntityIndex* identities = entities.TryGetResource<PersistentEntityIndex>())
+        for (const PersistentEntityId member : members)
+            if (const EntityId entity = identities->TryResolve(member);
+                entities.IsAlive(entity) && entities.GetEntityPartition(entity) == record->Partition)
+                entities.DestroyEntity(entity);
+}
+
+void ReplicationRuntime::ApplyZoneScope(const NetZoneScopeUpdate& update, RuntimeWorld* world,
+                                        INetPrefabSpawner* prefabs, ReplicationInterpolation* interpolation)
 {
     ZoneStateStore* store = world != nullptr ? world->Entities().TryGetResource<ZoneStateStore>() : nullptr;
     switch (update.Verb)
@@ -654,6 +691,8 @@ void ReplicationRuntime::ApplyZoneScope(const NetZoneScopeUpdate& update, Runtim
         break;
     case NetZoneScopeVerb::Revoke:
         (void)LocalScope.Revoke(update.Zone);
+        if (world != nullptr)
+            ReleaseRevokedZone(*world, update.Zone, prefabs, interpolation);
         if (store != nullptr)
             store->ForgetAccount(update.Zone);
         break;
