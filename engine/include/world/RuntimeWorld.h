@@ -52,6 +52,7 @@ struct ZoneResidencyChange
 struct ZoneTransfer
 {
     EntityId Entity;
+    // Invalid names the persistent partition.
     ZoneId Destination;
 };
 
@@ -147,7 +148,8 @@ public:
 
     // Owner thread, outside any query. Each moved root keeps its generational id
     // and signature; what follows it (PartitionFollowers) moves in the same
-    // call. `outcomes`, when not empty, is the size of `transfers`.
+    // call. `outcomes`, when not empty, is the size of `transfers`. A move into
+    // the persistent partition is refused for the same reasons as any other.
     void MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
                              std::span<ZoneTransferOutcome> outcomes = {});
     bool MoveEntityToZone(EntityId entity, ZoneId destination);

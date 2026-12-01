@@ -85,7 +85,7 @@ list through `Attachment::Next`, with no capacity limit, and hooks keep it exact
 | `DestroyAttachment` | The attachment and everything mounted on it, at once |
 | An attachment destroyed any other way | It leaves the list in its own `OnRemove`; what was mounted on it is queued |
 | The body: death, relevance loss, `DestroyPartition` | Its `AttachmentSet`'s `OnRemove` queues the whole list |
-| The body moves partition | A partition follower (`ecs/PartitionFollowers.h`) moves the list with it |
+| The body moves partition | The `Parent` partition follower (`InstallParentFollower`) moves it, since each attachment's `Parent` names its mount |
 | A writer | `DestroyAttachmentsOf(writer)` |
 | The owner's holder entity | `PlaceAttachments` ends it the frame the holder is gone |
 

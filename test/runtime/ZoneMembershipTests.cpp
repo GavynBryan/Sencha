@@ -465,3 +465,25 @@ TEST_F(ZoneMembership, ATransferRefusesWhatCannotChangeZoneOnItsOwnAndSaysWhy)
     EXPECT_TRUE(In(child, kB)) << "the child followed its parent";
     EXPECT_TRUE(In(record, kA));
 }
+
+TEST_F(ZoneMembership, AMoveIntoThePersistentPartitionIsTheSameTransferWithTheSameRefusals)
+{
+    World& entities = Entities();
+    const EntityId root = entities.CreateEntity(PartitionOf(kA));
+    const EntityId child = entities.CreateEntity(PartitionOf(kA));
+    entities.AddComponent<Parent>(child, Parent{ root });
+    const EntityId record = entities.CreateEntity(PartitionOf(kA));
+    entities.AddComponent<Held>(record, Held{});
+
+    EXPECT_FALSE(Runtime.MoveEntityToPersistent(child)) << "a child left its parent's partition on its own";
+    EXPECT_FALSE(Runtime.MoveEntityToPersistent(record)) << "a held record left its holder's partition on its own";
+    EXPECT_TRUE(In(child, kA));
+    EXPECT_TRUE(In(record, kA));
+
+    const ZoneTransfer persistent[] = { { root, ZoneId{} } };
+    ZoneTransferOutcome outcome[1];
+    Runtime.MoveEntitiesToZones(persistent, outcome);
+    EXPECT_EQ(outcome[0], ZoneTransferOutcome::Moved);
+    EXPECT_EQ(entities.GetEntityPartition(root), PersistentStoragePartition);
+    EXPECT_EQ(entities.GetEntityPartition(child), PersistentStoragePartition) << "the child did not follow its parent";
+}

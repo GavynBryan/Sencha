@@ -13,21 +13,25 @@ persistent partition belongs to no zone.
 ## The transfer
 
 `RuntimeWorld::MoveEntitiesToZones(span<const ZoneTransfer>, span<ZoneTransferOutcome>)`
-is the one way a live entity changes zone. `MoveEntityToZone` is its one-entry
-form. It runs on the owner thread, outside any query.
+is the one way a live entity changes zone or storage partition. An invalid
+destination names the persistent partition. `MoveEntityToZone` is its
+one-entry form, and `MoveEntityToPersistent` the same with the persistent
+partition. It runs on the owner thread, outside any query.
 
 - Each entry is refused with a reason (`ZoneTransferOutcome`): a dead entity
   (`Gone`), a child (`Parented`, a child's zone is its parent's), a held record
-  (`Held`, its zone is its holder's), or a destination that is not resident.
+  (`Held`, its zone is its holder's), or a destination zone that is not
+  resident. The persistent partition refuses the first three the same way.
 - Each accepted root moves with `World::MoveEntityToPartition`, keeping its
   generational id and signature; then `DispatchPartitionMoves` runs once.
 - What moves with a root is exactly what the registered `PartitionFollowers`
   move:
-  - attachments (`attach/Attachment.cpp`);
   - held records (`world/held/HeldRecords.cpp`);
   - `Parent` descendants (`world/transform/TransformHierarchy.cpp`). The
     follower builds one child map from a single `Parent` scan per dispatch
-    round that has moves (`RootAndDescendants`).
+    round that has moves (`RootAndDescendants`). An attachment carries
+    `Parent` naming what it is mounted on (`attach/Attachment.cpp`), so this
+    follower carries attachments too; `InstallAttachments` installs it.
 - Scene-instance groups are not followers: an unparented member moves on its
   own.
 - An authored held record that follows its holder into another partition first

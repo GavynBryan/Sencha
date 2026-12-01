@@ -1723,14 +1723,6 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
     if (!zoneMoves.empty())
     {
         std::vector<ZoneTransferOutcome> outcomes(zoneMoves.size(), ZoneTransferOutcome::Gone);
-        for (std::size_t index = 0; index < zoneMoves.size(); ++index)
-            if (!zoneMoves[index].Destination.IsValid())
-                outcomes[index] = request.Zones->MoveEntityToPersistent(zoneMoves[index].Entity)
-                                      ? ZoneTransferOutcome::Moved
-                                      : ZoneTransferOutcome::AlreadyThere;
-        std::erase_if(zoneMoves, [](const ZoneTransfer& move) { return !move.Destination.IsValid(); });
-        result.ZoneMoves += static_cast<std::uint32_t>(std::ranges::count(outcomes, ZoneTransferOutcome::Moved));
-        outcomes.assign(zoneMoves.size(), ZoneTransferOutcome::Gone);
         request.Zones->MoveEntitiesToZones(zoneMoves, outcomes);
         for (std::size_t index = 0; index < zoneMoves.size(); ++index)
         {

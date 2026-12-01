@@ -7,13 +7,13 @@
 #include <anim/SkeletonCache.h>
 #include <anim/SkinningPalette.h>
 #include <core/logging/Logger.h>
-#include <ecs/PartitionFollowers.h>
 #include <ecs/Query.h>
 #include <net/NetReplicationComponents.h>
 #include <render/PresentedWith.h>
 #include <render/extract/RenderExtractionSystem.h>
 #include <render/StaticMeshComponent.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHierarchy.h>
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>
@@ -28,7 +28,6 @@ namespace
     {
         Logger* Log = nullptr;
         std::vector<EntityId> PendingDestroy;
-        PartitionFollowerId Follower;
         const World* QueryWorld = nullptr;
         std::optional<Query<Write<LocalTransform>, Read<Attachment>>> Placed;
         std::vector<EntityId> Rebind;
@@ -156,19 +155,6 @@ namespace
                 if (world.IsAlive(entity))
                     world.DestroyEntity(entity);
             batch.clear();
-        }
-    }
-
-    void FollowRoots(void*, World& world, std::span<const EntityPartitionMove> moves)
-    {
-        for (const EntityPartitionMove& move : moves)
-        {
-            if (!world.IsAlive(move.Entity) || world.TryGet<AttachmentSet>(move.Entity) == nullptr)
-                continue;
-            std::vector<EntityId> attached;
-            ForEachAttachment(world, move.Entity, [&](EntityId entity, const Attachment&) { attached.push_back(entity); });
-            for (const EntityId entity : attached)
-                (void)world.MoveEntityToPartition(entity, move.Current);
         }
     }
 
@@ -480,9 +466,8 @@ void InstallAttachments(World& world, Logger* log)
         return;
     AttachmentRuntime& runtime = world.AddResource<AttachmentRuntime>();
     runtime.Log = log;
-    if (!world.HasResource<PartitionFollowers>())
-        world.AddResource<PartitionFollowers>();
-    runtime.Follower = world.GetResource<PartitionFollowers>().Register(nullptr, &FollowRoots);
+    // An attachment carries Parent{mount}, so the Parent follower carries it with its root.
+    InstallParentFollower(world);
 }
 
 bool AttachmentsInstalled(const World& world)

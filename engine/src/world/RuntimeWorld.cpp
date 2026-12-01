@@ -296,12 +296,16 @@ void RuntimeWorld::MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
             return ZoneTransferOutcome::Parented;
         if (Entities_.IsRegistered<Held>() && Entities_.HasComponent<Held>(transfer.Entity))
             return ZoneTransferOutcome::Held;
-        const RuntimeZoneRecord* record = FindZone(transfer.Destination);
-        if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
-            return ZoneTransferOutcome::DestinationNotResident;
-        return Entities_.MoveEntityToPartition(transfer.Entity, record->Partition)
-            ? ZoneTransferOutcome::Moved
-            : ZoneTransferOutcome::AlreadyThere;
+        StoragePartitionId partition = PersistentStoragePartition;
+        if (transfer.Destination.IsValid())
+        {
+            const RuntimeZoneRecord* record = FindZone(transfer.Destination);
+            if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+                return ZoneTransferOutcome::DestinationNotResident;
+            partition = record->Partition;
+        }
+        return Entities_.MoveEntityToPartition(transfer.Entity, partition) ? ZoneTransferOutcome::Moved
+                                                                           : ZoneTransferOutcome::AlreadyThere;
     };
     bool moved = false;
     for (std::size_t index = 0; index < transfers.size(); ++index)
@@ -332,10 +336,7 @@ void RuntimeWorld::AppendResidentZones(std::vector<ZoneId>& out) const
 
 bool RuntimeWorld::MoveEntityToPersistent(EntityId entity)
 {
-    if (!Entities_.MoveEntityToPartition(entity, PersistentStoragePartition))
-        return false;
-    (void)DispatchPartitionMoves(Entities_);
-    return true;
+    return MoveEntityToZone(entity, ZoneId{});
 }
 
 bool RuntimeWorld::RequestParticipation(
