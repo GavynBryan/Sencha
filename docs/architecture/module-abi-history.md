@@ -2475,3 +2475,25 @@ without an origin; `ZonePlacement` gains
 the list is additive. `NetReplicated` gains a saved form (`NetReplicated`,
 chunk `NREP`), so an entity made again from a zone record replicates as it did;
 a record or patch may now name it.
+
+The review fixes to membership and hunts change these as well. A one-way dock
+refuses a passage against its direction for every entity:
+`DockTraversalStatus` gains `BlockedWrongWay` and `DockCrossingOptions` gains
+`RefuseWrongWay`, so its layout moves. `PlaceEntity` reseeds the membership
+step: `ZoneTraversalTable` gains `Reseed` and its layout moves, and
+`zone/ZonePlacement.h` gains `ReseedZoneTraversal`. A hunt keeps its quarry by
+persistent identity and where its hunter stood: `HuntingZoneEntry` loses
+`Target` and gains `Quarry` and `Position`, so its layout and the `hunting`
+list's encoding move (both are new in this version). `ZoneRules` gains
+`HuntHandOff` (`ZoneHuntHandOffFn`) and `ZoneHunterTraits` gains `Speed`, so
+both layouts move; `ZoneHunt::Speed` is optional and defaults to zero, the
+hunter's own top speed. `ZoneHuntTravel`'s layout moves. `ZoneStateStore`
+gains `HuntOf`, `HuntForgetting` and an overload of `HuntsOf` that fills a
+vector. `perception/ObservationMemorySystem.h` gains `RememberObservation`.
+`NavAgentPhase` gains `HeldAtZoneEdge` (`held_at_zone_edge`); a point order's
+zone is now that of the point. `world/FocusPartitions.h` is new
+(`FocusPartitions`, a World resource the frame refreshes) and
+`WorldPartitionRuntime` gains `FocusPartitions`; `GroupRoster` gains a
+partition filter, so its layout moves, and `Clear` takes the partitions that
+count. World validation gains `partition.graph.thinking_beyond_preload`. The
+save, scene and world manifest formats and the net protocol do not change.
