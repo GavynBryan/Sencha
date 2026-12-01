@@ -234,13 +234,14 @@ into destination space they would sit behind the wall, and a path that never
 crossed the rectangle could hit them.
 
 Each halo is narrowed to what its destination bakes (`NarrowLinkedBakeHalo`).
-The world cook drops its Direct lights when their images cannot reach the
-destination's surfaces (`LinkedLightReaches`). Collection drops a use the cook
-profile does not select, and drops the probe use when the destination aperture
+Collection drops a use the cook profile does not select, drops the Direct
+lights when their images cannot reach any surface the lightmap charts (brushes
+and every placement, casting or not; `LinkedLightReaches`), and drops the probe
+use when the destination aperture
 lies beyond `Probe.MaxRayDistance` plus the longest bounce-light range of every
 probe volume (`LinkedHaloReachesProbes`); a halo with no use left is dropped.
 Each use culls and hashes its own triangles: the lightmap's are those in the box
-of the source rectangle and its lights, the probes' those in the probe reach
+of the source rectangle and its lights grown by `Cover`, the probes' those in the probe reach
 box and its bounce lights. Further apertures outside the reach box are not
 recorded. A link that reaches none of a zone's surfaces or probes therefore
 neither feeds nor restales it.

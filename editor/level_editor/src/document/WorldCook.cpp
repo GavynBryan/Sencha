@@ -104,11 +104,10 @@ const LinkEndpoint* FindLinkEndpoint(const ZoneHeader& zone, LinkId link, DockSi
     return nullptr;
 }
 
-// What one zone offers the zones its links light, and where its own surfaces lie.
+// What one zone offers the zones its links light.
 struct ZoneLightSource
 {
     std::span<const BakeTriangle> Triangles;
-    Aabb3d Bounds = Aabb3d::Empty();
     std::vector<BakeDirectLight> DirectLights;
     std::vector<BakeDirectLight> BounceLights;
 };
@@ -142,7 +141,6 @@ std::vector<std::vector<LinkedBakeHalo>> BuildLinkedBakeHalos(
             LinkedBakeHalo halo = BuildLinkedBakeHalo(
                 destination.Id, direction, *source->Aperture, *destination.Aperture,
                 lit.Triangles, lit.DirectLights, lit.BounceLights, probeRayDistance);
-            NarrowLinkedBakeHalo(halo, LinkedLightReaches(halo, sources[zoneIndex].Bounds), true);
             byZone[zoneIndex].push_back(std::move(halo));
             sourceZones[zoneIndex].push_back(sourceIndex);
         }
@@ -303,7 +301,6 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         const World& zoneWorld = documents[zoneIndex]->GetRegistry().Components;
         lightSources[zoneIndex] = ZoneLightSource{
             .Triangles = halos[zoneIndex].Triangles,
-            .Bounds = halos[zoneIndex].Bounds,
             .DirectLights = CollectBakeLights(zoneWorld, false),
             .BounceLights = CollectBakeLights(zoneWorld, true),
         };

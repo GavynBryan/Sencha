@@ -39,7 +39,7 @@ namespace
         Aabb3d region = ApertureBounds(halo.Source);
         for (const BakeDirectLight& light : halo.DirectLights)
             region.ExpandToInclude(light.Position);
-        return region;
+        return GrownBy(region, ApertureTolerance::Cover);
     }
 
     // A continued ray stays in the reach box; its bounces run on to a light.

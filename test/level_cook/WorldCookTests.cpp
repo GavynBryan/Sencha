@@ -11,7 +11,11 @@
 #include "document/commands/MoveEntitiesToZoneCommand.h"
 
 #include <assets/probes/ProbeVolumeFormat.h>
+#include <assets/runtime/RuntimeAssets.h>
+#include <assets/static_mesh/MeshGeometry.h>
+#include <assets/static_mesh/MeshSerializer.h>
 #include <assets/texture/TextureLoader.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/LoggingProvider.h>
@@ -934,7 +938,8 @@ void AddProbeVolume(EditorDocument& document, const Vec3d& position)
     document.MarkDirty();
 }
 
-LitLinkedWorld AuthorLitLinkedWorld(WorldDocument& world, std::uint32_t directions, bool destinationProbes)
+LitLinkedWorld AuthorLitLinkedWorld(WorldDocument& world, std::uint32_t directions, bool destinationProbes,
+                                    const Vec3d& destinationFloor = Vec3d{ 32, 0, 0 })
 {
     LitLinkedWorld lit;
     world.NewWorld("TestWorld");
@@ -949,7 +954,7 @@ LitLinkedWorld AuthorLitLinkedWorld(WorldDocument& world, std::uint32_t directio
         PlaceAperture(world.FocusDocument(), Transform3f{ Vec3d{ 0, 2, 0 }, Quatf::Identity(), Vec3d::One() });
 
     EXPECT_TRUE(world.SetFocusZone(lit.Destination));
-    world.FocusDocument().GetScene().CreateBrush(Vec3d{ 32, 0, 0 }, Vec3d{ 4.0, 0.25, 4.0 });
+    world.FocusDocument().GetScene().CreateBrush(destinationFloor, Vec3d{ 4.0, 0.25, 4.0 });
     lit.DestinationAperture = PlaceAperture(
         world.FocusDocument(),
         Transform3f{ Vec3d{ 32, 2, 0 }, Quatf::FromAxisAngle(Vec3d::Up(), 3.14159265f), Vec3d::One() });
@@ -1380,4 +1385,55 @@ TEST_F(WorldCookTest, ALinkOutOfReachOfAZonesSurfacesAndProbesNeitherFeedsNorRes
     link.EndpointB.Target = far;
     world.WorldSceneDocument().MarkDirty();
     EXPECT_EQ(CookedZoneHash(world, Root, Logging, lit.Destination, {}), before);
+}
+
+TEST_F(WorldCookTest, LinkedLightReachesAChartedMeshThatCastsNothing)
+{
+    // A one-metre panel with a lightmap sheet, facing -Z.
+    MeshGeometry panel;
+    for (const auto& [x, y] : { std::pair{ -0.5f, -0.5f }, std::pair{ 0.5f, -0.5f }, std::pair{ 0.5f, 0.5f },
+                                std::pair{ -0.5f, 0.5f } })
+    {
+        StaticMeshVertex vertex;
+        vertex.Position = Vec3d(x, y, 0.0f);
+        vertex.Normal = Vec3d(0.0f, 0.0f, -1.0f);
+        vertex.LightmapU = static_cast<std::uint16_t>((x + 0.5f) * 65535.0f);
+        vertex.LightmapV = static_cast<std::uint16_t>((y + 0.5f) * 65535.0f);
+        panel.Vertices.push_back(vertex);
+    }
+    panel.Indices = { 0, 2, 1, 0, 3, 2 };
+    panel.LocalBounds = Aabb3d::FromMinMax(Vec3d(-0.5f, -0.5f, 0.0f), Vec3d(0.5f, 0.5f, 0.0f));
+    panel.Sections.push_back(StaticMeshSection{ .IndexOffset = 0, .IndexCount = 6, .VertexOffset = 0, .VertexCount = 4 });
+    fs::create_directories(Root / "meshes");
+    MeshSerializer meshes(Logging);
+    ASSERT_TRUE(meshes.WriteToFile((Root / "meshes/panel.smesh").generic_string(), panel));
+    std::ofstream(Root / "meshes/panel.smesh.meta", std::ios::trunc) << "{ \"id\": \"5a1e7c0ffee00001\" }";
+    RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
+    (void)ScanAssetsDirectory(Root.generic_string(), assets.Registry, assets.Assets.Kinds());
+
+    // Every brush in the destination is out of the carried light's range; the
+    // only surface near the aperture is the panel, which casts nothing.
+    WorldDocument world(Logging);
+    const LitLinkedWorld lit = AuthorLitLinkedWorld(world, DockDirectionAToB, false, Vec3d{ 32, 0, -60 });
+    ASSERT_TRUE(world.SetZoneBounds(lit.Destination, Aabb3d::FromMinMax(Vec3d{ 24, 0, -70 }, Vec3d{ 40, 4, 5 })));
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+    const fs::path destinationScene = world.ResolveScenePath(world.Manifest().Zones[1].SceneRef);
+    EditSavedScene(destinationScene, [](Json5Value& root)
+    {
+        std::optional<Json5Value> panelEntity = Json5Parse(R"({
+            id: "5a1e7c0ffee00002",
+            components: {
+                Transform: { local: { position: [32, 2, 1.5], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } },
+                StaticMesh: { mesh: "asset://meshes/panel.smesh", affects_baked_lighting: false },
+            },
+        })");
+        ASSERT_TRUE(panelEntity.has_value());
+        root.FindMutable("entities")->Elements.push_back(std::move(*panelEntity));
+    });
+
+    const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, &assets);
+    ASSERT_TRUE(cooked.Success) << cooked.Error;
+    const fs::path scene = ZoneScene(Root, ParseCookedManifest(cooked.CookedManifestPath), lit.Destination);
+    ASSERT_TRUE(fs::exists(BesideScene(scene, "lightmap.stex")));
+    EXPECT_GT(LightmapRedSum(scene), 0.0);
 }
