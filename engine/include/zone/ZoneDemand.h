@@ -111,6 +111,14 @@ struct ZoneHopRank
     uint64_t SourceEndpoint = 0;
 };
 
+// The graph-boundary rule every walk of the zone graph shares: a walk that
+// began in graph `origin` may go on within any graph it is in, but crosses into
+// another graph only from the origin's, never onward into a third.
+[[nodiscard]] constexpr bool ZoneGraphMayExpand(GraphId origin, GraphId current, GraphId destination)
+{
+    return current == destination || current == origin;
+}
+
 // Pure. BFS over outgoing edges only, up to hopCount hops from the focus. Gate
 // state never removes topology or residency demand. Empty for an invalid or
 // unknown focus. Ascending zone id.

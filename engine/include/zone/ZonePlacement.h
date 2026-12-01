@@ -10,7 +10,7 @@
 #include <vector>
 
 class World;
-class WorldPartitionIndex;
+class WorldPartitionRuntime;
 
 // World resource LoadedLevel installs.
 struct ZonePlacement
@@ -24,8 +24,9 @@ struct ZonePlacement
     std::function<std::optional<FocusSourceId>(EntityId subject)> SourceFollowing;
     // Every entity a held focus source follows, replacing what `out` held.
     std::function<void(std::vector<EntityId>& out)> FocusSubjects;
-    // The loaded world's docks and links, or null in a scene level.
-    std::function<const WorldPartitionIndex*()> Topology;
+    // The loaded world's partition, its manifest and the docks and links indexed
+    // from it; null in a scene level.
+    std::function<const WorldPartitionRuntime*()> Topology;
 };
 
 // Where `entity` is in the zone graph when it stands at `at`: its own zone

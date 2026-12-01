@@ -32,6 +32,7 @@
 #include <world/identity/PendingReferences.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/CrossesZones.h>
+#include <zone/WorldPartitionRuntime.h>
 #include <zone/ZonePlacement.h>
 
 #include <algorithm>
@@ -628,9 +629,10 @@ struct NavAgentSystem::State
                                      NavRouteSlot& slot)
     {
         const ZonePlacement* placement = world.TryGetResource<ZonePlacement>();
-        const WorldPartitionIndex* topology =
+        const WorldPartitionRuntime* topology =
             placement != nullptr && placement->Topology ? placement->Topology() : nullptr;
-        const DockEndpoint* dock = topology != nullptr ? FirstDockToward(*topology, zone, targetZone) : nullptr;
+        const DockEndpoint* dock =
+            topology != nullptr ? FirstDockToward(topology->Manifest(), topology->Index(), zone, targetZone) : nullptr;
         if (dock == nullptr)
             return std::nullopt;
         NavQueryRequest request;
@@ -643,13 +645,9 @@ struct NavAgentSystem::State
         if (!mouth)
             return std::nullopt;
 
-        constexpr float kStepBeyond = 1.0f;
-        slot.Dock.Beyond = dock->Frame.Origin + dock->Frame.Normal * kStepBeyond;
-        request.Zone = dock->OtherZone;
         request.Capabilities = {};
-        if (const ZoneNavigation* beyond = FindZoneNavigation(Runtime, dock->OtherZone))
-            if (const std::optional<NavLocation> landing = NavApertureLanding(*beyond, DockQueries, request, dock->Frame))
-                slot.Dock.Beyond = landing->Position;
+        slot.Dock.Beyond =
+            NavDockArrival(FindZoneNavigation(Runtime, dock->OtherZone), DockQueries, request, *dock).Position;
         slot.Dock.Active = true;
         return mouth->Position;
     }

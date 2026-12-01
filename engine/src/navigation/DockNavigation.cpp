@@ -8,9 +8,6 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <navigation/NavigationQuery.h>
 #include <navigation/ZoneNavigation.h>
-#include <ecs/World.h>
-#include <gameplay_tags/GameplayTagRegistry.h>
-#include <world/RuntimeWorld.h>
 
 #include <algorithm>
 #include <cmath>
@@ -119,16 +116,12 @@ std::optional<NavLocation> NavApertureLanding(const ZoneNavigation& beyond, NavQ
     return landed.Status == NavStatus::Success ? std::optional<NavLocation>(landed.Location) : std::nullopt;
 }
 
-std::optional<Vec3d> NavZoneLanding(const RuntimeWorld& runtime, const DockEndpoint& dock)
+NavDockArrivalPoint NavDockArrival(const ZoneNavigation* beyond, NavQueryContext& context, NavQueryRequest request,
+                                   const DockEndpoint& dock)
 {
-    const ZoneNavigation* beyond = FindZoneNavigation(runtime, dock.OtherZone);
-    const GameplayTagRegistry* tags = runtime.Entities().TryGetResource<GameplayTagRegistry>();
-    if (beyond == nullptr || beyond->ProfileCount() == 0 || tags == nullptr)
-        return std::nullopt;
-    NavQueryRequest request;
     request.Zone = dock.OtherZone;
-    request.Profile = tags->FindTag(beyond->ProfileName(0));
-    NavQueryContext context;
-    const std::optional<NavLocation> landed = NavApertureLanding(*beyond, context, request, dock.Frame);
-    return landed.has_value() ? std::optional(landed->Position) : std::nullopt;
+    if (beyond != nullptr)
+        if (const std::optional<NavLocation> landed = NavApertureLanding(*beyond, context, request, dock.Frame))
+            return NavDockArrivalPoint{ landed->Position, true };
+    return NavDockArrivalPoint{ dock.Frame.Origin + dock.Frame.Normal * kMouthDepth, false };
 }

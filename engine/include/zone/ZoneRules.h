@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -84,15 +85,30 @@ using ZoneCrossingChunk = ChunkView<Read<WorldTransform>>;
 // Claims the rows of `chunk` whose components the registering module owns.
 using ZoneCrossingClassifyFn = void (*)(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows);
 
+// How a hunter travels, read from it while it lives as its zone unloads and
+// kept with its hunt.
+struct ZoneHunterTraits
+{
+    // The navigation profile it walks on, by gameplay tag name; empty for none.
+    std::string Profile;
+    // Metres its root stands above its feet.
+    float Lift = 0.0f;
+
+    friend bool operator==(const ZoneHunterTraits&, const ZoneHunterTraits&) = default;
+};
+
+using ZoneHunterTraitsFn = std::optional<ZoneHunterTraits> (*)(const World& world, EntityId hunter);
+
 // Whom `hunter` hunts of `subjects`, each the subject of a streaming focus. An
 // invalid id answers that it does not hunt; nullopt leaves the answer to the
 // next rule.
 using ZoneHuntQuarryFn = std::optional<EntityId> (*)(const World& world, EntityId hunter,
                                                      std::span<const EntityId> subjects);
 
-// Where something going through `dock` stands on the floor of the resident
-// zone beyond it; nullopt when this rule cannot say.
-using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, const DockEndpoint& dock);
+// Where a hunter with `traits` stands, its root, after going through `dock`
+// into the resident zone beyond it; nullopt when this rule cannot say.
+using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, const DockEndpoint& dock,
+                                               const ZoneHunterTraits& traits);
 
 // A World resource: what the modules that move and sense entities tell the zone
 // layer, so it reads none of their components. `Crossing` rules all claim and
@@ -100,6 +116,7 @@ using ZoneLandingFn = std::optional<Vec3d> (*)(const RuntimeWorld& runtime, cons
 struct ZoneRules
 {
     ZoneRuleTable<ZoneCrossingClassifyFn> Crossing;
+    ZoneRuleTable<ZoneHunterTraitsFn> HunterTraits;
     ZoneRuleTable<ZoneHuntQuarryFn> HuntQuarry;
     ZoneRuleTable<ZoneLandingFn> Landing;
 };

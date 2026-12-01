@@ -410,14 +410,20 @@ their focus is in. A point order stays in the agent's zone.
 - An agent without `CrossesZones` never sees a dock. Its order ends
   `DestinationInOtherZone`, and the game's decisions turn it back.
 - An agent with `CrossesZones` is routed through the dock graph
-  (`navigation/DockNavigation.h`). `FirstDockToward` (`zone/DockRoute.h`), which
-  zone hunts share (`docs/zone/hunting.md`), finds the first dock on
-  a way through the fewest docks, each gone through a way it allows; a link
-  between zones is not walked ("Through a world link"). The route then ends at that
-  dock's mouth on the agent's zone (`NavApertureMouth` on the dock's frame),
-  and the slot remembers a point beyond it, the dock's landing on the next
-  zone's surface (`NavApertureLanding`) or a step past the plane when that zone
-  has no navigation.
+  (`navigation/DockNavigation.h`). `FirstDockToward` (`zone/DockRoute.h`), the
+  one route search zone hunts share (`docs/zone/hunting.md`), finds the first
+  dock on a way through the fewest docks, each gone through a way it allows
+  and never on into a third graph, by the same rule zone demand expands by
+  (`ZoneGraphMayExpand`). Demand's own walk differs only in what it is for: it
+  also walks links and spends a hop budget per graph, where a route walks
+  docks alone (a link between zones waits for the cross-zone planner, "Through a
+  world link") with no budget,
+  and wants the first dock back from its goal. Gates are not read
+  (`docs/deferred.md`, "Routing around a closed gate"). The route then ends at
+  that dock's mouth on the agent's zone (`NavApertureMouth` on the dock's
+  frame), and the slot remembers a point beyond it, `NavDockArrival`: the
+  dock's landing on the next zone's surface for the agent's own profile and
+  policy, or a step past the plane when that zone has no navigation.
   At the mouth the agent walks on toward that point. The membership step
   (`docs/zone/membership.md`) moves it into the next zone once it is through
   the plane, and the sweep's zone check replans it on that zone's mesh. A way

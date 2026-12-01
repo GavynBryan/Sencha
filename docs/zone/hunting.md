@@ -80,8 +80,9 @@ its speed, its lift and its target focus source. For each hunt:
   import makes its record (or drops it, with an error). A load that is
   cancelled lets the hunt go on.
 - With no dock chosen, it chooses the first dock on the way to the target's
-  zone through the fewest docks (`FirstDockToward`, `zone/DockRoute.h`, which
-  navigation shares). The target's zone is the zone of the focus's subject by
+  zone through the fewest docks (`FirstDockToward`, `zone/DockRoute.h`, the
+  one route search navigation shares; it keeps demand's graph-boundary rule
+  and reads no gate). The target's zone is the zone of the focus's subject by
   the shared zone rule (`ZonePartitionOf`), else the focus's own zone. The
   time to the dock is the straight distance from where the record stands to
   the dock's middle, over the speed. No way to the target leaves it waiting.
@@ -90,14 +91,16 @@ its speed, its lift and its target focus source. For each hunt:
   unchanged. Every member of the holder whose parents lead to the hunter goes
   with it, in its parent's frame, and so do the `held` records the party holds
   and what those hold (`ZoneStateStore::MoveHeld`, read through
-  `SavedHolderOf`). Into a resident zone it stands on the dock's landing there, raised
-  by its lift (the height of its root above its feet, from the capsule the
-  crossing rules report, taken when the hunt started). The landing rules in
-  `ZoneRules` answer where the landing is, so the zone layer reads no
-  navigation; the engine's (`NavZoneLanding`) is the dock's middle a step past
-  the plane, dropped onto the floor, on that zone's first profile.
-  With no navigation there, or into a zone that is not loaded, it stands a
-  metre past the dock's middle. An authored
+  `SavedHolderOf`). The landing rules in `ZoneRules` say where it stands, so
+  the zone layer reads no navigation. They are given the hunter's traits,
+  which the traits rules read from the live hunter when the hunt started and
+  the hunting entry keeps: the engine's are its own navigation profile
+  (`NavAgent`) and its lift, the height of its root above its feet (its
+  capsule). The engine's landing is `NavDockArrival`, the one arrival
+  navigation's dock legs use: on that profile's floor beyond the dock, raised
+  by the lift, or a step past the dock's middle when the zone beyond is not
+  loaded, has no navigation or lacks the profile. With no landing rule
+  registered it stands at the dock's middle. An authored
   hunter's pointer is moved with it (R1's write, applied to a record); both
   zones' records change while neither is loaded. Time left over carries into
   the next hop, up to eight hops a frame.

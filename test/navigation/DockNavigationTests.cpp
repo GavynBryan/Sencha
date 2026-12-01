@@ -65,15 +65,29 @@ TEST(DockNavigation, TheFirstDockTowardAZoneIsOnTheWayThroughTheFewestDocks)
     AddPair(manifest, 0x102, kB, kC);
     const WorldPartitionIndex index = WorldPartitionIndex::Build(manifest);
 
-    const DockEndpoint* towardC = FirstDockToward(index, kA, kC);
+    const DockEndpoint* towardC = FirstDockToward(manifest, index, kA, kC);
     ASSERT_NE(towardC, nullptr);
     EXPECT_EQ(towardC->Id, DockId{ 0x101 });
     EXPECT_EQ(towardC->OwnerZone, kA);
-    const DockEndpoint* back = FirstDockToward(index, kC, kA);
+    const DockEndpoint* back = FirstDockToward(manifest, index, kC, kA);
     ASSERT_NE(back, nullptr);
     EXPECT_EQ(back->Id, DockId{ 0x102 });
-    EXPECT_EQ(FirstDockToward(index, kA, kA), nullptr);
-    EXPECT_EQ(FirstDockToward(index, kA, ZoneId{ 9 }), nullptr);
+    EXPECT_EQ(FirstDockToward(manifest, index, kA, kA), nullptr);
+    EXPECT_EQ(FirstDockToward(manifest, index, kA, ZoneId{ 9 }), nullptr);
+}
+
+TEST(DockNavigation, TheWayTowardAZoneNeverGoesOnIntoAThirdGraphAsDemandNeverDoes)
+{
+    WorldPartitionManifest manifest = Zones({ kA, kB, kC });
+    manifest.Zones[0].Graph = GraphId{ 1 };
+    manifest.Zones[1].Graph = GraphId{ 2 };
+    manifest.Zones[2].Graph = GraphId{ 3 };
+    AddPair(manifest, 0x101, kA, kB);
+    AddPair(manifest, 0x102, kB, kC);
+    const WorldPartitionIndex index = WorldPartitionIndex::Build(manifest);
+
+    EXPECT_NE(FirstDockToward(manifest, index, kA, kB), nullptr) << "a second graph is one hop away";
+    EXPECT_EQ(FirstDockToward(manifest, index, kA, kC), nullptr) << "the way went on into a third graph";
 }
 
 TEST(DockNavigation, AOneWayDockIsOnlyAWayItsOwnWay)
@@ -83,8 +97,8 @@ TEST(DockNavigation, AOneWayDockIsOnlyAWayItsOwnWay)
     AddPair(manifest, 0x101, kA, kB, kAToBOnly);
     const WorldPartitionIndex index = WorldPartitionIndex::Build(manifest);
 
-    EXPECT_NE(FirstDockToward(index, kA, kB), nullptr);
-    EXPECT_EQ(FirstDockToward(index, kB, kA), nullptr);
+    EXPECT_NE(FirstDockToward(manifest, index, kA, kB), nullptr);
+    EXPECT_EQ(FirstDockToward(manifest, index, kB, kA), nullptr);
 }
 
 TEST(DockNavigation, AMouthIsOnTheZonesOwnSurfaceBesideTheDockAndALandingIsBeyondIt)
@@ -146,4 +160,23 @@ TEST(DockNavigation, ALinkApertureIsWalkedIntoFromItsFrontOnly)
     const std::optional<NavLocation> mouth = NavApertureMouth(here, context, request, facingFloor, NavApertureSides::Front);
     ASSERT_TRUE(mouth.has_value());
     EXPECT_LT(mouth->Position.X, 10.0f);
+}
+
+TEST(DockNavigation, AnArrivalIsTheLandingForTheTravellersProfileElseAStepPastTheDock)
+{
+    NavZoneFixture f;
+    const ZoneNavigation beyond = f.Load(FloorFrom(10.0f, 20.0f));
+    NavQueryContext context;
+    const DockEndpoint dock = DockAt(10.0f, f.Zone, f.Zone);
+
+    const NavDockArrivalPoint landed = NavDockArrival(&beyond, context, f.Request(), dock);
+    EXPECT_TRUE(landed.OnFloor);
+    EXPECT_NEAR(landed.Position.Y, 0.0f, 0.3f);
+
+    NavQueryRequest otherProfile = f.Request();
+    otherProfile.Profile = f.Water;
+    const NavDockArrivalPoint stepped = NavDockArrival(&beyond, context, otherProfile, dock);
+    EXPECT_FALSE(stepped.OnFloor) << "it landed on a profile the zone beyond does not have";
+    EXPECT_LT(Vec3d::Distance(stepped.Position, Vec3d{ 11.0f, 1.5f, 5.0f }), 1e-4f);
+    EXPECT_FALSE(NavDockArrival(nullptr, context, f.Request(), dock).OnFloor);
 }

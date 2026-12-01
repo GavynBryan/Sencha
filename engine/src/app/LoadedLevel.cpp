@@ -107,8 +107,8 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
                 FocusFollowedEntities(std::as_const(Host.World().Entities()), out);
                 std::erase_if(out, [this](EntityId subject) { return !HeldSourceFollowing(subject).has_value(); });
             },
-        .Topology = [this]() -> const WorldPartitionIndex* {
-            return Partition.has_value() && Partition->HasManifest() ? &Partition->Index() : nullptr;
+        .Topology = [this]() -> const WorldPartitionRuntime* {
+            return Partition.has_value() && Partition->HasManifest() ? &*Partition : nullptr;
         },
     });
 }

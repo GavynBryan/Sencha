@@ -1,12 +1,17 @@
 #include <zone_rules/EngineZoneRules.h>
 
 #include <ecs/World.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/components/CharacterMovement.h>
 #include <navigation/DockNavigation.h>
+#include <navigation/NavAgent.h>
+#include <navigation/ZoneNavigation.h>
 #include <perception/ObservationMemory.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileState.h>
+#include <world/RuntimeWorld.h>
+#include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneRules.h>
 
 #include <algorithm>
@@ -46,9 +51,33 @@ namespace
             rows[row].Claim(flights[row].EndTick == 0 ? ZoneCrossingRule::Crosses : ZoneCrossingRule::Never);
     }
 
+    std::optional<ZoneHunterTraits> CharacterTraits(const World& world, EntityId hunter)
+    {
+        ZoneHunterTraits traits;
+        if (world.IsRegistered<NavAgent>())
+            if (const NavAgent* agent = world.TryGet<NavAgent>(hunter))
+                traits.Profile = std::string(agent->Profile.View());
+        if (world.IsRegistered<CharacterController>())
+            if (const CharacterController* capsule = world.TryGet<CharacterController>(hunter))
+                traits.Lift = capsule->Radius + CapsuleHalfHeight(*capsule);
+        return traits;
+    }
+
     std::optional<EntityId> RememberedQuarry(const World& world, EntityId hunter, std::span<const EntityId> subjects)
     {
         return FreshestRemembered(world, hunter, subjects);
+    }
+
+    std::optional<Vec3d> NavigationLanding(const RuntimeWorld& runtime, const DockEndpoint& dock,
+                                           const ZoneHunterTraits& traits)
+    {
+        NavQueryRequest request;
+        if (const GameplayTagRegistry* tags = runtime.Entities().TryGetResource<GameplayTagRegistry>())
+            request.Profile = tags->FindTag(traits.Profile);
+        NavQueryContext context;
+        const NavDockArrivalPoint arrival =
+            NavDockArrival(FindZoneNavigation(runtime, dock.OtherZone), context, request, dock);
+        return arrival.OnFloor ? arrival.Position + Vec3d::Up() * traits.Lift : arrival.Position;
     }
 }
 
@@ -58,6 +87,7 @@ void RegisterEngineZoneRules(World& world)
     rules.Crossing.Register(&ClassifyBodies, ZoneRuleOwner::Engine);
     rules.Crossing.Register(&ClassifyCharacters, ZoneRuleOwner::Engine);
     rules.Crossing.Register(&ClassifyFlights, ZoneRuleOwner::Engine);
+    rules.HunterTraits.Register(&CharacterTraits, ZoneRuleOwner::Engine);
     rules.HuntQuarry.Register(&RememberedQuarry, ZoneRuleOwner::Engine);
-    rules.Landing.Register(&NavZoneLanding, ZoneRuleOwner::Engine);
+    rules.Landing.Register(&NavigationLanding, ZoneRuleOwner::Engine);
 }

@@ -33,8 +33,6 @@
 
 namespace
 {
-    // How far past a dock's plane a hunter arrives.
-    constexpr float kLandingStep = 1.0f;
     // Hops one hunt may make in one frame; a hunt with more waits for the next.
     constexpr int kMaxHopsPerAdvance = 8;
 
@@ -43,28 +41,7 @@ namespace
         EntityId Entity;
         PersistentEntityId Id;
         float Speed = 0.0f;
-        float Lift = 0.0f;
     };
-
-    // The capsule a character's mover claims with (ZoneRules::Crossing) puts its root this far above its feet.
-    void FindLifts(World& world, const StoragePartitionSet& partition, std::span<Hunter> hunters)
-    {
-        const ZoneRules* rules = world.TryGetResource<ZoneRules>();
-        if (rules == nullptr || !world.IsRegistered<WorldTransform>())
-            return;
-        std::vector<ZoneCrossingRow> rows;
-        Query<Read<WorldTransform>> roots(world);
-        roots.ForEachChunkIn(partition, [&](auto& chunk) {
-            if (chunk.Count() == 0 || !world.HasComponent<ZoneHunt>(chunk.Entity(0)))
-                return;
-            rows.resize(chunk.Count());
-            (void)ClassifyZoneCrossings(world, *rules, chunk, rows);
-            for (std::uint32_t row = 0; row < chunk.Count(); ++row)
-                for (Hunter& hunter : hunters)
-                    if (hunter.Entity == chunk.Entity(row))
-                        hunter.Lift = rows[row].CapsuleRadius + rows[row].CapsuleHalfHeight;
-        });
-    }
 
     // The whole form keeps its place inside its record, under LocalTransform's key.
     const IComponentSerializer* TransformSerializer(const ComponentSerializerRegistry& serializers)
@@ -250,7 +227,6 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
         });
         if (hunters.empty())
             continue;
-        FindLifts(world, detaching, hunters);
         // A child is in its parent's partition, so the detaching one holds every hunter's children.
         parents.clear();
         if (world.IsRegistered<Parent>())
@@ -333,7 +309,12 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                     (void)KeepWithZone(world, part);
                 LeaveAuthoredHeldRecords(world, part);
             }
-            store->RecordHunt(scope, HuntingZoneEntry{ hunter.Id, {}, 0.0f, hunter.Speed, hunter.Lift, *target }, forgotten);
+            const ZoneHunterTraits traits =
+                rules != nullptr ? rules->HunterTraits.FirstAnswer(world, hunter.Entity).value_or(ZoneHunterTraits{})
+                                 : ZoneHunterTraits{};
+            store->RecordHunt(scope,
+                              HuntingZoneEntry{ hunter.Id, {}, 0.0f, hunter.Speed, traits.Lift, traits.Profile, *target },
+                              forgotten);
             ++Total.Started;
         }
     }
@@ -384,7 +365,8 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
             if (!hunt.Next.IsValid())
             {
                 const ZoneId goal = TargetZone(runtime, partition, hunt.Target, Subjects);
-                const DockEndpoint* dock = goal.IsValid() ? FirstDockToward(partition.Index(), at.Zone, goal) : nullptr;
+                const DockEndpoint* dock =
+                    goal.IsValid() ? FirstDockToward(partition.Manifest(), partition.Index(), at.Zone, goal) : nullptr;
                 if (dock == nullptr || !place.has_value())
                     break;
                 hunt.Next = dock->Id;
@@ -401,14 +383,12 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
             hunt.Next = {};
             if (dock == nullptr)
                 continue;
-            const RuntimeZoneRecord* reached = runtime.FindZone(dock->OtherZone);
+            // With no landing rule to ask, it stands where it went through.
             Transform3f landing = place.value_or(Transform3f::Identity());
-            landing.Position = dock->Frame.Origin + dock->Frame.Normal * kLandingStep;
-            if (const std::optional<Vec3d> floor =
-                    rules != nullptr && reached != nullptr && reached->State == RuntimeZoneLoadState::Resident
-                        ? rules->Landing.FirstAnswer(runtime, *dock)
-                        : std::nullopt)
-                landing.Position = *floor + Vec3d::Up() * hunt.Lift;
+            landing.Position = dock->Frame.Origin;
+            if (rules != nullptr)
+                landing.Position = rules->Landing.FirstAnswer(runtime, *dock, ZoneHunterTraits{ hunt.Profile, hunt.Lift })
+                                       .value_or(landing.Position);
             std::optional<GainedZoneMember> arriving = WithPlace(member.Member, landing, serializers);
             const ZoneStateScope next{ at.Level, dock->OtherZone };
             store->ForgetHunt(at, hunt.Id);

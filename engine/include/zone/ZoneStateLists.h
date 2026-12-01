@@ -85,6 +85,8 @@ struct HuntingZoneEntry
     float Speed = 0.0f;
     // Metres its root stands above its feet, so it arrives standing on a floor.
     float Lift = 0.0f;
+    // The navigation profile it lands on, by gameplay tag name; empty for none.
+    std::string Profile;
     FocusSourceId Target;
 
     friend bool operator==(const HuntingZoneEntry&, const HuntingZoneEntry&) = default;

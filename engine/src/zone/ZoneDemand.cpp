@@ -198,7 +198,7 @@ std::vector<ZoneHopRank> ComputeZoneHopRanks(const WorldPartitionManifest& manif
                 return;
             const GraphId destinationGraph = destinationHeader->Graph;
             const bool crossGraph = currentGraph != destinationGraph;
-            if (crossGraph && currentGraph != focusGraph)
+            if (!ZoneGraphMayExpand(focusGraph, currentGraph, destinationGraph))
                 return;
             if (current.Remaining <= 0 && !crossGraph)
                 return;

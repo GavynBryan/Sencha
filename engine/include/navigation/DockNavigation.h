@@ -40,8 +40,16 @@ enum class NavApertureSides : std::uint8_t
 [[nodiscard]] std::optional<NavLocation> NavApertureLanding(const ZoneNavigation& beyond, NavQueryContext& context,
                                                             const NavQueryRequest& request, const ApertureFrame& frame);
 
-class RuntimeWorld;
+struct NavDockArrivalPoint
+{
+    Vec3d Position = Vec3d::Zero();
+    // On the floor beyond; otherwise a step past the dock's middle.
+    bool OnFloor = false;
+};
 
-// The landing of `dock` on the zone beyond's first navigation profile, for a zone
-// hunt's arrival; nullopt when that zone has no navigation.
-[[nodiscard]] std::optional<Vec3d> NavZoneLanding(const RuntimeWorld& runtime, const DockEndpoint& dock);
+// Where going through `dock` puts a traveller on `request`'s profile and
+// policy: its landing on `beyond`'s floor (NavApertureLanding on the dock's
+// frame), else a step past the plane when `beyond` is null, lacks the profile,
+// or has no floor there. Navigation's dock legs and zone hunts both arrive here.
+[[nodiscard]] NavDockArrivalPoint NavDockArrival(const ZoneNavigation* beyond, NavQueryContext& context,
+                                                 NavQueryRequest request, const DockEndpoint& dock);

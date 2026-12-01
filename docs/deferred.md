@@ -2479,6 +2479,27 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
 
+## Routing around a closed gate
+
+- **What:** `FirstDockToward` (`zone/DockRoute.h`), the route navigation and
+  zone hunts share, does not read gates. A navigation agent is sent to the
+  fewest-docks dock even when a door bound to it (`DockGateBinding`) blocks it:
+  it walks into the door, is stuck, and replans to the same dock. A hunt, which
+  travels as a record, goes through as the contract says a gate never changes
+  membership.
+- **Where:** `engine/src/zone/DockRoute.cpp`; `DockGateBinding`
+  (`engine/include/zone/WorldConnectionComponents.h`).
+- **Why it waits:** the runtime holds no open or closed state for a gate. A
+  gate is a world-scene entity whose body blocks; `DockGateBinding` names the
+  dock it guards and nothing more, and the editor's reachability takes gate
+  states as scenario assumptions. A route cannot skip a closed gate until
+  something says it is closed.
+- **Consumer:** the first content with a door that closes on a dock. Loss
+  Function has none.
+- **Trigger:** that content, or a run-time gate state (a door's open fraction,
+  a component the door's logic sets). Then skip a dock whose bound gate is
+  closed in the search, for agents; a hunt keeps ignoring gates.
+
 ## A zone transfer from inside a query
 
 - **What:** `RuntimeWorld::MoveEntitiesToZones` runs on the owner thread
