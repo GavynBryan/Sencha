@@ -349,22 +349,19 @@ void ReportCarriedMembers(const ZoneStateStore& store, ZoneStateScope scope, Sce
             form);
 }
 
-std::optional<GainedSpawnRequest> SourceRequest(const ZoneListEntity& saved, ZoneStateScope scope,
+std::optional<GainedSpawnRequest> SourceRequest(const GainedZoneMember& member, ZoneStateScope scope,
                                                 StoragePartitionId partition)
 {
-    const JsonValue* source = saved.Value.Find("source");
-    const JsonValue* root = saved.Value.Find("root");
-    const JsonValue* patch = saved.Value.Find("patch");
+    std::optional<SourceGainedMember> source = DecodeSourceGainedMember(member.Payload);
+    if (!source.has_value())
+        return std::nullopt;
     GainedSpawnRequest request;
     request.Scope = scope;
     request.Partition = partition;
-    request.Id = saved.Id;
-    const std::optional<AssetId> asset =
-        source != nullptr && source->IsString() ? AssetIdFromString(source->AsString()) : std::nullopt;
-    if (!asset.has_value() || root == nullptr || !FromJson(*root, request.Root) || patch == nullptr || !patch->IsObject())
-        return std::nullopt;
-    request.Source = *asset;
-    request.Patch = *patch;
+    request.Id = source->Id;
+    request.Source = source->Source;
+    request.Root = source->Root;
+    request.Patch = std::move(source->Patch);
     return request;
 }
 
@@ -374,51 +371,14 @@ struct MovedMemberParent
     PersistentEntityId Parent;
 };
 
-// A `moved` member as written: docs/gameplay/saves.md, "What moved". An authority's account leaves out the
-// origin of one carried into the persistent partition, where no move is recorded.
-struct MovedMemberRecord
-{
-    PersistentEntityId Id;
-    std::optional<ZoneId> Origin;
-    Transform3f Place = Transform3f::Identity();
-    const JsonValue* Record = nullptr;
-    std::optional<PersistentEntityId> Parent;
-};
-
-std::optional<MovedMemberRecord> ReadMovedMember(const std::optional<ZoneListEntity>& saved)
-{
-    if (!saved.has_value() || !saved->Id.IsValid())
-        return std::nullopt;
-    const JsonValue* origin = saved->Value.Find("origin");
-    const JsonValue* place = saved->Value.Find("place");
-    const JsonValue* record = saved->Value.Find("record");
-    const JsonValue* parent = saved->Value.Find("parent");
-    const std::optional<ZoneId> home = origin != nullptr && origin->IsString() ? ZoneIdFromString(origin->AsString())
-                                                                              : std::nullopt;
-    MovedMemberRecord member;
-    member.Id = saved->Id;
-    member.Record = record;
-    if (parent != nullptr)
-    {
-        member.Parent = parent->IsString() ? PersistentEntityIdFromString(parent->AsString()) : std::nullopt;
-        if (!member.Parent.has_value())
-            return std::nullopt;
-    }
-    if ((origin != nullptr && (!home.has_value() || !IsAuthoredPersistentEntityId(saved->Id))) || place == nullptr
-        || !FromJson(*place, member.Place) || record == nullptr || !record->IsObject())
-        return std::nullopt;
-    member.Origin = home;
-    return member;
-}
-
 // Invalid, naming the component in `failed`, when its record does not read.
-EntityId MakeMovedEntity(World& world, StoragePartitionId partition, const MovedMemberRecord& member,
+EntityId MakeMovedEntity(World& world, StoragePartitionId partition, const MovedGainedMember& member,
                          const ComponentSerializerRegistry& serializers, SceneSerializationContext& context,
                          std::string& failed)
 {
     const EntityId entity = world.CreateEntity(partition);
     world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ member.Id });
-    if (!ReadEntityRecord(world, entity, *member.Record, serializers, context, &failed))
+    if (!ReadEntityRecord(world, entity, member.Record, serializers, context, &failed))
     {
         world.DestroyEntity(entity);
         return {};
@@ -438,7 +398,7 @@ bool HasLiveHolderOf(const World& world, PersistentEntityId id)
 
 // A run-time entity the zone keeps with its parent, written `moved` without an origin.
 void MakeKeptChild(World& world, StoragePartitionId partition, const LevelEntityPatches& patches,
-                   bool worldHasTransforms, const MovedMemberRecord& member, ZoneCaptureImager& imager,
+                   bool worldHasTransforms, const MovedGainedMember& member, ZoneCaptureImager& imager,
                    std::vector<EntityId>& made, std::vector<MovedMemberParent>& parents)
 {
     Logger& log = patches.Context->Logging->GetLogger<ZonePackageImport>();
@@ -467,9 +427,8 @@ void MakeKeptChild(World& world, StoragePartitionId partition, const LevelEntity
 
 // Made only where its origin's pointer says it is, and only while no live entity has its id.
 void MakeMovedMember(World& world, StoragePartitionId partition, const LevelEntityPatches& patches,
-                     bool worldHasTransforms, const GainedEntityState& member,
-                     const std::optional<ZoneListEntity>& saved, ZoneCaptureImager& imager, std::vector<EntityId>& made,
-                     std::vector<MovedMemberParent>& parents)
+                     bool worldHasTransforms, const GainedEntityState& member, ZoneCaptureImager& imager,
+                     std::vector<EntityId>& made, std::vector<MovedMemberParent>& parents)
 {
     Logger& log = patches.Context->Logging->GetLogger<ZonePackageImport>();
     const std::string named = PersistentEntityIdToString(member.Id);
@@ -477,7 +436,7 @@ void MakeMovedMember(World& world, StoragePartitionId partition, const LevelEnti
         log.Error("zone state: {}, which another zone authored, is not made here: {}", named, why);
         patches.Store->ForgetGained(patches.Scope, member.Id);
     };
-    const std::optional<MovedMemberRecord> moved = ReadMovedMember(saved);
+    const std::optional<MovedGainedMember> moved = DecodeMovedGainedMember(member.Member.Payload);
     if (moved.has_value() && !moved->Origin.has_value() && !IsAuthoredPersistentEntityId(moved->Id)
         && world.IsRegistered<KeptWithZone>())
         return MakeKeptChild(world, partition, patches, worldHasTransforms, *moved, imager, made, parents);
@@ -536,8 +495,7 @@ std::size_t MakeAccountedMembers(World& world, StoragePartitionId partition, con
     std::size_t count = 0;
     for (const std::vector<std::byte>& payload : account.Moved)
     {
-        const std::optional<ZoneListEntity> saved = DecodeGainedMember(payload);
-        const std::optional<MovedMemberRecord> moved = ReadMovedMember(saved);
+        const std::optional<MovedGainedMember> moved = DecodeMovedGainedMember(payload);
         if (!moved.has_value())
         {
             log.Error("zone state: the authority sent a member another zone authored that is not written moved");
@@ -589,19 +547,19 @@ void MakeGainedMember(GainedMaking& making, const GainedEntityState& member)
     if (!member.Id.IsValid())
         return;
     const std::string named = PersistentEntityIdToString(member.Id);
-    const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload);
     if (member.Member.Form == kMovedGainedForm)
     {
-        MakeMovedMember(world, making.Partition, patches, making.WorldHasTransforms, member, saved, making.Imager,
+        MakeMovedMember(world, making.Partition, patches, making.WorldHasTransforms, member, making.Imager,
                         making.Made, making.Parents);
         return;
     }
+    const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload);
     if (!world.IsRegistered<KeptWithZone>())
         return;
     Logger& log = patches.Context->Logging->GetLogger<ZonePackageImport>();
     const bool fromSource = member.Member.Form == kSourceGainedForm;
     const std::optional<GainedSpawnRequest> request =
-        saved.has_value() && fromSource ? SourceRequest(*saved, patches.Scope, making.Partition) : std::nullopt;
+        saved.has_value() && fromSource ? SourceRequest(member.Member, patches.Scope, making.Partition) : std::nullopt;
     if (!saved.has_value() || IsAuthoredPersistentEntityId(saved->Id) || (fromSource && !request.has_value()))
     {
         log.Error("zone state: what the zone gained, {}, is not a run-time entity written {}; it is dropped", named,

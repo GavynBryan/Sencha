@@ -139,12 +139,8 @@ namespace
         const SceneSpawnOverlay overlay =
             CaptureSpawnOverlay(world, entity, prefab, *serialization.Serializers, *serialization.Context);
         const LocalTransform* placed = world.TryGet<LocalTransform>(entity);
-        JsonValue::Object member;
-        member.emplace_back("source", JsonValue(AssetIdToString(source)));
-        member.emplace_back("root", ToJson(placed != nullptr ? placed->Value : Transform3f::Identity()));
-        member.emplace_back("patch", overlay.RootPatch);
-        return GainedZoneMember{ std::string(kSourceGainedForm),
-                                 EncodeGainedMember(ZoneListEntity{ id, JsonValue(std::move(member)) }) };
+        return EncodeSourceGainedMember(SourceGainedMember{
+            id, source, placed != nullptr ? placed->Value : Transform3f::Identity(), overlay.RootPatch });
     }
 
     // Its place is its LocalTransform, in its parent's frame, kept beside the record rather than in it.
@@ -163,15 +159,14 @@ namespace
         const PersistentIdComponent* parentId = parent != nullptr && world.IsAlive(parent->Entity)
             ? world.TryGet<PersistentIdComponent>(parent->Entity)
             : nullptr;
-        JsonValue::Object member;
-        if (origin.has_value())
-            member.emplace_back("origin", JsonValue(ZoneIdToString(*origin)));
+        MovedGainedMember member;
+        member.Id = id;
+        member.Origin = origin;
         if (parentId != nullptr && parentId->Id.IsValid())
-            member.emplace_back("parent", JsonValue(PersistentEntityIdToString(parentId->Id)));
-        member.emplace_back("place", ToJson(placed != nullptr ? placed->Value : Transform3f::Identity()));
-        member.emplace_back("record", std::move(record));
-        return GainedZoneMember{ std::string(kMovedGainedForm),
-                                 EncodeGainedMember(ZoneListEntity{ id, JsonValue(std::move(member)) }) };
+            member.Parent = parentId->Id;
+        member.Place = placed != nullptr ? placed->Value : Transform3f::Identity();
+        member.Record = std::move(record);
+        return EncodeMovedGainedMember(member);
     }
 
     void RecordGained(const World& world, ZoneStateStore& store, const ZoneStateSerialization& serialization,

@@ -566,11 +566,57 @@ namespace
     // The member as a hop rewrites it: the same record, standing somewhere else.
     GainedZoneMember Standing(const GainedEntityState& member, Vec3d at)
     {
-        std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload);
-        EXPECT_TRUE(saved.has_value());
-        *saved->Value.Find("place") = ToJson(At(at));
-        return GainedZoneMember{ member.Member.Form, EncodeGainedMember(*saved) };
+        std::optional<GainedZoneMember> standing = WithGainedMemberPlace(member.Member, At(at), {});
+        EXPECT_TRUE(standing.has_value());
+        return standing.value_or(member.Member);
     }
+}
+
+TEST(ZoneGainedMembers, EachFormsPlaceIsReadAndChangedThroughItsCodecAloneAndAMovedMemberKeepsItsParts)
+{
+    MovedGainedMember moved;
+    moved.Id = kCrate;
+    moved.Origin = kRoom;
+    moved.Parent = kLid;
+    moved.Place = At(Vec3d{ 1.0, 2.0, 3.0 });
+    moved.Record = JsonValue(JsonValue::Object{});
+    const GainedZoneMember encoded = EncodeMovedGainedMember(moved);
+    const std::optional<MovedGainedMember> decoded = DecodeMovedGainedMember(encoded.Payload);
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded->Origin, kRoom);
+    EXPECT_EQ(decoded->Parent, kLid);
+    const std::optional<GainedZoneMember> elsewhere = WithGainedMemberPlace(encoded, At(Vec3d{ 9.0, 0.0, 0.0 }), {});
+    ASSERT_TRUE(elsewhere.has_value());
+    EXPECT_TRUE(Near(GainedMemberPlace(*elsewhere, {}).value_or(Transform3f::Identity()).Position, Vec3d{ 9.0, 0.0, 0.0 }));
+    EXPECT_EQ(DecodeMovedGainedMember(elsewhere->Payload)->Origin, kRoom) << "moving the place lost the origin";
+
+    const GainedZoneMember source = EncodeSourceGainedMember(
+        SourceGainedMember{ PersistentEntityId{ 0x51 }, AssetId{ 0xabc }, At(Vec3d{ 4.0, 0.0, 0.0 }),
+                            JsonValue(JsonValue::Object{}) });
+    EXPECT_TRUE(Near(GainedMemberPlace(source, {}).value_or(Transform3f::Identity()).Position, Vec3d{ 4.0, 0.0, 0.0 }));
+    EXPECT_EQ(DecodeSourceGainedMember(source.Payload)->Source, AssetId{ 0xabc });
+    EXPECT_FALSE(GainedMemberPlace(GainedZoneMember{ std::string(kWholeGainedForm), source.Payload }, {}).has_value())
+        << "a whole member's place is under its transform's key, and none was given";
+}
+
+TEST(ZoneMovedWithoutLevelState, AMemberMovedBetweenAbsentZonesPointsFromItsOriginForTheSessionAlone)
+{
+    ManorWorld world(ZoneStateForgetting::Never, false);
+    MovedGainedMember crate;
+    crate.Id = kCrate;
+    crate.Origin = kRoom;
+    crate.Place = At(kInTheHall);
+    crate.Record = JsonValue(JsonValue::Object{});
+    world.Store().RecordGained(world.Scope(kGate),
+                               { GainedEntityState{ kCrate, ZoneStateForgetting::Never, EncodeMovedGainedMember(crate) } });
+
+    ASSERT_TRUE(world.Store().MoveMember(world.Scope(kGate), world.Scope(kHall), kCrate,
+                                         world.Store().GainedMemberOf(world.Scope(kGate), kCrate)->Member));
+
+    EXPECT_EQ(world.Store().MovedHolderOf(world.Scope(kRoom), kCrate), kHall);
+    const std::vector<std::string> lists = world.ListsOf(kRoom);
+    EXPECT_EQ(std::ranges::count(lists, std::string(kMovedZoneList)), 0)
+        << "a save holds the room's pointer though the game keeps no level state";
 }
 
 TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedItsLiftItsProfileAndItsTarget)

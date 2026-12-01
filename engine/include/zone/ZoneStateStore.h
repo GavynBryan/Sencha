@@ -294,6 +294,9 @@ private:
     [[nodiscard]] static EncodedZoneLists Encode(const ZoneRecord& record);
     static void Close(ZoneRecord& record);
     void IndexHunting(ScopeKey key, bool hunting);
+    // The origin's pointer to the zone holding a moved entity: the one write,
+    // kept only for the session in a game that keeps no level state.
+    void PointAt(ZoneRecord& origin, PersistentEntityId id, ZoneId holder, ZoneStateForgetting forgotten);
 
     std::vector<LevelReference> Levels_;
     mutable std::unordered_map<ScopeKey, ZoneRecord, ScopeKeyHash> Zones_;

@@ -577,7 +577,13 @@ zone holding it. The holding zone's `gained` list holds it as a member of form
 persistent id when it has one (`parent`), where it stands in its parent's frame
 (`place`, kept apart from the record so it can change without the record being
 read) and its record (`record`, written as a `whole` member's is, without its
-`LocalTransform`).
+`LocalTransform`). Only the codec in `zone/ZoneStateLists.h` knows these keys:
+`EncodeMovedGainedMember` and `DecodeMovedGainedMember` for this form,
+`EncodeSourceGainedMember` and `DecodeSourceGainedMember` for `from_source`,
+and `GainedMemberPlace` and `WithGainedMemberPlace` for any form's place.
+Writing the origin's pointer is one store operation, which keeps it for the
+session alone in a game that keeps no level state, whichever path moved the
+entity.
 
 - **Capture.** On the authority, at every capture of the holding zone and only
   when the game keeps level state, a member alive there is written; one whose

@@ -1,11 +1,9 @@
 #include <zone/ZoneHunting.h>
 
 #include <core/logging/Logger.h>
-#include <core/serialization/Serialize.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
-#include <math/MathSchemas.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/held/HeldRecordForms.h>
@@ -43,47 +41,11 @@ namespace
         float Speed = 0.0f;
     };
 
-    // The whole form keeps its place inside its record, under LocalTransform's key.
-    const IComponentSerializer* TransformSerializer(const ComponentSerializerRegistry& serializers)
+    // A `whole` member keeps its place in its record under LocalTransform's serializer key.
+    std::string_view WholeTransformKey(const ComponentSerializerRegistry& serializers)
     {
-        return serializers.FindByType(ResolveComponentTypeId<LocalTransform>());
-    }
-
-    JsonValue* PlaceField(const GainedZoneMember& member, JsonValue& value, const ComponentSerializerRegistry& serializers)
-    {
-        if (member.Form == kMovedGainedForm)
-            return value.Find("place");
-        if (member.Form == kSourceGainedForm)
-            return value.Find("root");
-        const IComponentSerializer* transform = TransformSerializer(serializers);
-        return member.Form == kWholeGainedForm && transform != nullptr && value.IsObject() ? value.Find(transform->JsonKey())
-                                                                                          : nullptr;
-    }
-
-    std::optional<Transform3f> PlaceOf(const GainedZoneMember& member, const ComponentSerializerRegistry& serializers)
-    {
-        std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Payload);
-        const JsonValue* field = saved.has_value() ? PlaceField(member, saved->Value, serializers) : nullptr;
-        if (field == nullptr)
-            return std::nullopt;
-        if (member.Form == kWholeGainedForm)
-        {
-            LocalTransform local;
-            return FromJson(*field, local) ? std::optional(local.Value) : std::nullopt;
-        }
-        Transform3f place = Transform3f::Identity();
-        return FromJson(*field, place) ? std::optional(place) : std::nullopt;
-    }
-
-    std::optional<GainedZoneMember> WithPlace(const GainedZoneMember& member, const Transform3f& place,
-                                              const ComponentSerializerRegistry& serializers)
-    {
-        std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Payload);
-        JsonValue* field = saved.has_value() ? PlaceField(member, saved->Value, serializers) : nullptr;
-        if (field == nullptr)
-            return std::nullopt;
-        *field = member.Form == kWholeGainedForm ? ToJson(LocalTransform{ place }) : ToJson(place);
-        return GainedZoneMember{ member.Form, EncodeGainedMember(*saved) };
+        const IComponentSerializer* transform = serializers.FindByType(ResolveComponentTypeId<LocalTransform>());
+        return transform != nullptr ? transform->JsonKey() : std::string_view{};
     }
 
     // Each authored part is at home here or held here, so the zone writes it; a run-time part is kept on starting.
@@ -103,10 +65,9 @@ namespace
         std::vector<std::pair<PersistentEntityId, PersistentEntityId>> parented;
         for (const GainedEntityState& member : store.GainedOf(holder))
             if (member.Member.Form == kMovedGainedForm && member.Id.IsValid())
-                if (const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Member.Payload))
-                    if (const JsonValue* parent = saved->Value.Find("parent"); parent != nullptr && parent->IsString())
-                        if (const std::optional<PersistentEntityId> id = PersistentEntityIdFromString(parent->AsString()))
-                            parented.emplace_back(member.Id, *id);
+                if (const std::optional<MovedGainedMember> moved = DecodeMovedGainedMember(member.Member.Payload);
+                    moved.has_value() && moved->Parent.has_value())
+                    parented.emplace_back(member.Id, *moved->Parent);
         std::vector<PersistentEntityId> party{ hunter };
         for (std::size_t grew = 1; grew > 0;)
         {
@@ -361,7 +322,7 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
         bool ended = false;
         for (int hop = 0; hop < kMaxHopsPerAdvance; ++hop)
         {
-            const std::optional<Transform3f> place = PlaceOf(member.Member, serializers);
+            const std::optional<Transform3f> place = GainedMemberPlace(member.Member, WholeTransformKey(serializers));
             if (!hunt.Next.IsValid())
             {
                 const ZoneId goal = TargetZone(runtime, partition, hunt.Target, Subjects);
@@ -389,7 +350,7 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
             if (rules != nullptr)
                 landing.Position = rules->Landing.FirstAnswer(runtime, *dock, ZoneHunterTraits{ hunt.Profile, hunt.Lift })
                                        .value_or(landing.Position);
-            std::optional<GainedZoneMember> arriving = WithPlace(member.Member, landing, serializers);
+            std::optional<GainedZoneMember> arriving = WithGainedMemberPlace(member.Member, landing, WholeTransformKey(serializers));
             const ZoneStateScope next{ at.Level, dock->OtherZone };
             store->ForgetHunt(at, hunt.Id);
             party = PartyOf(*store, at, hunt.Id);

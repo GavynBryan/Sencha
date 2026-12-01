@@ -384,13 +384,18 @@ void ZoneStateStore::RecordTransfer(ZoneStateScope from, ZoneStateScope to, Pers
             return;
         }
     }
-    const ZoneStateForgetting kept = KeepsLevelState_ || member.Forgotten != ZoneStateForgetting::Never
-        ? member.Forgotten
-        : ZoneStateForgetting::AtRestore;
-    home.Moved.insert_or_assign(id.Value, MovedRecord{ to.Zone, member.Forgotten, kept });
-    home.Patches.erase(id.Value);
-    home.Destroyed.erase(id.Value);
+    PointAt(home, id, to.Zone, member.Forgotten);
     Open(to).Holding.insert_or_assign(id.Value, member);
+}
+
+void ZoneStateStore::PointAt(ZoneRecord& origin, PersistentEntityId id, ZoneId holder, ZoneStateForgetting forgotten)
+{
+    const ZoneStateForgetting kept =
+        KeepsLevelState_ || forgotten != ZoneStateForgetting::Never ? forgotten : ZoneStateForgetting::AtRestore;
+    origin.Moved.insert_or_assign(id.Value, MovedRecord{ holder, forgotten, kept });
+    origin.Patches.erase(id.Value);
+    origin.Destroyed.erase(id.Value);
+    origin.Encoded = nullptr;
 }
 
 void ZoneStateStore::HoldAtHome(ZoneStateScope origin, PersistentEntityId id)
@@ -402,16 +407,10 @@ void ZoneStateStore::HoldAtHome(ZoneStateScope origin, PersistentEntityId id)
     if (authored == record->Authored.end() || !authored->second.Made)
         return;
     const MovedMemberState member{ origin.Zone, authored->second.Forgotten };
-    const ZoneStateForgetting kept = KeepsLevelState_ || member.Forgotten != ZoneStateForgetting::Never
-        ? member.Forgotten
-        : ZoneStateForgetting::AtRestore;
-    record->Moved.insert_or_assign(id.Value, MovedRecord{ origin.Zone, member.Forgotten, kept });
-    record->Patches.erase(id.Value);
-    record->Destroyed.erase(id.Value);
+    PointAt(*record, id, origin.Zone, member.Forgotten);
     authored->second.Made = false;
     authored->second.Image = {};
     record->Holding.insert_or_assign(id.Value, member);
-    record->Encoded = nullptr;
 }
 
 bool ZoneStateStore::MoveMember(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id, GainedZoneMember member)
@@ -431,20 +430,13 @@ bool ZoneStateStore::MoveMember(ZoneStateScope from, ZoneStateScope to, Persiste
     leaving->Encoded = nullptr;
 
     if (member.Form == kMovedGainedForm)
-    {
-        const std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Payload);
-        const JsonValue* origin = saved.has_value() ? saved->Value.Find("origin") : nullptr;
-        if (const std::optional<ZoneId> home =
-                origin != nullptr && origin->IsString() ? ZoneIdFromString(origin->AsString()) : std::nullopt)
+        if (const std::optional<MovedGainedMember> moved = DecodeMovedGainedMember(member.Payload);
+            moved.has_value() && moved->Origin.has_value())
         {
-            ZoneRecord& authoring = Open(ZoneStateScope{ from.Level, *home });
+            ZoneRecord& authoring = Open(ZoneStateScope{ from.Level, *moved->Origin });
             const auto pointer = authoring.Moved.find(id.Value);
-            MovedRecord moved = pointer != authoring.Moved.end() ? pointer->second : MovedRecord{ {}, forgotten, forgotten };
-            moved.Holder = to.Zone;
-            authoring.Moved.insert_or_assign(id.Value, moved);
-            authoring.Encoded = nullptr;
+            PointAt(authoring, id, to.Zone, pointer != authoring.Moved.end() ? pointer->second.Forgotten : forgotten);
         }
-    }
 
     ZoneRecord& arriving = Open(to);
     std::erase_if(arriving.Gained, [&](const GainedEntityState& gained) { return gained.Id == id; });

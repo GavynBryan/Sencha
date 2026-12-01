@@ -1,7 +1,9 @@
 #pragma once
 
+#include <core/assets/AssetId.h>
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
+#include <math/geometry/3d/Transform3d.h>
 #include <physics/SensorOverlaps.h>
 #include <zone/FocusSourceId.h>
 #include <zone/WorldPartitionIds.h>
@@ -118,3 +120,42 @@ inline constexpr std::string_view kMovedGainedForm = "moved";
 [[nodiscard]] std::vector<std::byte> EncodeGainedMember(const ZoneListEntity& entity);
 [[nodiscard]] std::optional<ZoneListEntity> DecodeGainedMember(std::span<const std::byte> payload);
 [[nodiscard]] std::optional<PersistentEntityId> GainedMemberId(std::span<const std::byte> payload);
+
+// A `from_source` member's parts.
+struct SourceGainedMember
+{
+    PersistentEntityId Id;
+    AssetId Source;
+    Transform3f Root = Transform3f::Identity();
+    // Against the source's root; an object.
+    JsonValue Patch;
+};
+
+[[nodiscard]] GainedZoneMember EncodeSourceGainedMember(const SourceGainedMember& member);
+[[nodiscard]] std::optional<SourceGainedMember> DecodeSourceGainedMember(std::span<const std::byte> payload);
+
+// A `moved` member's parts (docs/gameplay/saves.md, "What moved").
+struct MovedGainedMember
+{
+    PersistentEntityId Id;
+    // The zone that authored it; absent for a kept run-time child, and in an
+    // authority's account of one carried into the persistent partition.
+    std::optional<ZoneId> Origin;
+    std::optional<PersistentEntityId> Parent;
+    // In its parent's frame.
+    Transform3f Place = Transform3f::Identity();
+    // Its entity record, without LocalTransform; an object.
+    JsonValue Record;
+};
+
+[[nodiscard]] GainedZoneMember EncodeMovedGainedMember(const MovedGainedMember& member);
+[[nodiscard]] std::optional<MovedGainedMember> DecodeMovedGainedMember(std::span<const std::byte> payload);
+
+// A member's place whatever its form, and the member with it changed: a
+// `whole` member keeps it in its record under `wholeTransformKey`, LocalTransform's
+// serializer key. Nullopt for a form with no place or a payload that does not read.
+[[nodiscard]] std::optional<Transform3f> GainedMemberPlace(const GainedZoneMember& member,
+                                                           std::string_view wholeTransformKey);
+[[nodiscard]] std::optional<GainedZoneMember> WithGainedMemberPlace(const GainedZoneMember& member,
+                                                                    const Transform3f& place,
+                                                                    std::string_view wholeTransformKey);

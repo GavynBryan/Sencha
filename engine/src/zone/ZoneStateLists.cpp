@@ -5,6 +5,8 @@
 #include <core/serialization/BinaryReader.h>
 #include <core/serialization/BinaryWriter.h>
 #include <core/serialization/Serialize.h>
+#include <math/MathSchemas.h>
+#include <world/transform/TransformComponents.h>
 
 #include <cstring>
 #include <sstream>
@@ -300,4 +302,123 @@ std::optional<PersistentEntityId> GainedMemberId(std::span<const std::byte> payl
     if (!stream.Read().Read(id.Value))
         return std::nullopt;
     return id;
+}
+
+namespace
+{
+    // The keys of the forms' JSON objects: docs/gameplay/saves.md, "What moved".
+    constexpr std::string_view kSourceKey = "source";
+    constexpr std::string_view kRootKey = "root";
+    constexpr std::string_view kPatchKey = "patch";
+    constexpr std::string_view kOriginKey = "origin";
+    constexpr std::string_view kParentKey = "parent";
+    constexpr std::string_view kPlaceKey = "place";
+    constexpr std::string_view kRecordKey = "record";
+
+    std::optional<Transform3f> ReadTransform(const JsonValue* value)
+    {
+        Transform3f transform = Transform3f::Identity();
+        return value != nullptr && FromJson(*value, transform) ? std::optional(transform) : std::nullopt;
+    }
+
+    // Where a form keeps its place in its JSON object; null for a form with none.
+    JsonValue* PlaceField(std::string_view form, JsonValue& value, std::string_view wholeTransformKey)
+    {
+        if (form == kMovedGainedForm)
+            return value.Find(kPlaceKey);
+        if (form == kSourceGainedForm)
+            return value.Find(kRootKey);
+        return form == kWholeGainedForm && !wholeTransformKey.empty() ? value.Find(wholeTransformKey) : nullptr;
+    }
+}
+
+GainedZoneMember EncodeSourceGainedMember(const SourceGainedMember& member)
+{
+    JsonValue::Object value;
+    value.emplace_back(kSourceKey, JsonValue(AssetIdToString(member.Source)));
+    value.emplace_back(kRootKey, ToJson(member.Root));
+    value.emplace_back(kPatchKey, member.Patch);
+    return GainedZoneMember{ std::string(kSourceGainedForm),
+                             EncodeGainedMember(ZoneListEntity{ member.Id, JsonValue(std::move(value)) }) };
+}
+
+std::optional<SourceGainedMember> DecodeSourceGainedMember(std::span<const std::byte> payload)
+{
+    std::optional<ZoneListEntity> saved = DecodeGainedMember(payload);
+    if (!saved.has_value())
+        return std::nullopt;
+    const JsonValue* source = saved->Value.Find(kSourceKey);
+    const std::optional<AssetId> asset =
+        source != nullptr && source->IsString() ? AssetIdFromString(source->AsString()) : std::nullopt;
+    const std::optional<Transform3f> root = ReadTransform(saved->Value.Find(kRootKey));
+    JsonValue* patch = saved->Value.Find(kPatchKey);
+    if (!asset.has_value() || !root.has_value() || patch == nullptr || !patch->IsObject())
+        return std::nullopt;
+    return SourceGainedMember{ saved->Id, *asset, *root, std::move(*patch) };
+}
+
+GainedZoneMember EncodeMovedGainedMember(const MovedGainedMember& member)
+{
+    JsonValue::Object value;
+    if (member.Origin.has_value())
+        value.emplace_back(kOriginKey, JsonValue(ZoneIdToString(*member.Origin)));
+    if (member.Parent.has_value())
+        value.emplace_back(kParentKey, JsonValue(PersistentEntityIdToString(*member.Parent)));
+    value.emplace_back(kPlaceKey, ToJson(member.Place));
+    value.emplace_back(kRecordKey, member.Record);
+    return GainedZoneMember{ std::string(kMovedGainedForm),
+                             EncodeGainedMember(ZoneListEntity{ member.Id, JsonValue(std::move(value)) }) };
+}
+
+std::optional<MovedGainedMember> DecodeMovedGainedMember(std::span<const std::byte> payload)
+{
+    std::optional<ZoneListEntity> saved = DecodeGainedMember(payload);
+    if (!saved.has_value() || !saved->Id.IsValid())
+        return std::nullopt;
+    MovedGainedMember member;
+    member.Id = saved->Id;
+    if (const JsonValue* origin = saved->Value.Find(kOriginKey))
+    {
+        member.Origin = origin->IsString() ? ZoneIdFromString(origin->AsString()) : std::nullopt;
+        if (!member.Origin.has_value() || !IsAuthoredPersistentEntityId(member.Id))
+            return std::nullopt;
+    }
+    if (const JsonValue* parent = saved->Value.Find(kParentKey))
+    {
+        member.Parent = parent->IsString() ? PersistentEntityIdFromString(parent->AsString()) : std::nullopt;
+        if (!member.Parent.has_value())
+            return std::nullopt;
+    }
+    const std::optional<Transform3f> place = ReadTransform(saved->Value.Find(kPlaceKey));
+    JsonValue* record = saved->Value.Find(kRecordKey);
+    if (!place.has_value() || record == nullptr || !record->IsObject())
+        return std::nullopt;
+    member.Place = *place;
+    member.Record = std::move(*record);
+    return member;
+}
+
+std::optional<Transform3f> GainedMemberPlace(const GainedZoneMember& member, std::string_view wholeTransformKey)
+{
+    std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Payload);
+    const JsonValue* field = saved.has_value() ? PlaceField(member.Form, saved->Value, wholeTransformKey) : nullptr;
+    if (field == nullptr)
+        return std::nullopt;
+    if (member.Form == kWholeGainedForm)
+    {
+        LocalTransform local;
+        return FromJson(*field, local) ? std::optional(local.Value) : std::nullopt;
+    }
+    return ReadTransform(field);
+}
+
+std::optional<GainedZoneMember> WithGainedMemberPlace(const GainedZoneMember& member, const Transform3f& place,
+                                                      std::string_view wholeTransformKey)
+{
+    std::optional<ZoneListEntity> saved = DecodeGainedMember(member.Payload);
+    JsonValue* field = saved.has_value() ? PlaceField(member.Form, saved->Value, wholeTransformKey) : nullptr;
+    if (field == nullptr)
+        return std::nullopt;
+    *field = member.Form == kWholeGainedForm ? ToJson(LocalTransform{ place }) : ToJson(place);
+    return GainedZoneMember{ member.Form, EncodeGainedMember(*saved) };
 }
