@@ -2499,6 +2499,25 @@ described in `docs/navigation/runtime.md`, "Agents".
   a component the door's logic sets). Then skip a dock whose bound gate is
   closed in the search, for agents; a hunt keeps ignoring gates.
 
+## A tooltip on a component as a whole
+
+- **What:** a designer adding `CrossesZones` (or `ZoneHunt`) in Kyusu sees its
+  name and no explanation, since a tag has no field to carry a tooltip.
+  `SENCHA_TOOLTIP` is a field annotation only: the codegen
+  (`tools/component-codegen/ComponentCodegen.cpp`) rejects it on a struct,
+  `ComponentDefinition` has no description, `IComponentSerializer` exposes
+  none, and the inspector (`ComponentPropertySource.cpp`) has nothing to show
+  on the component's group or in the Add Component menu's notes.
+- **Where:** those three, plus the module ABI (a virtual on the serializer
+  interface).
+- **Consumer:** `CrossesZones`, `ZoneHunt`, and every tag component.
+- **Trigger:** the next change to the component codegen or the serializer
+  interface, or the first content to put a tag component on a character in
+  Kyusu. Then carry a struct-level `SENCHA_TOOLTIP` through
+  `ComponentDefinition::Tooltip` and the serializer to the inspector, and give
+  `CrossesZones` its text ("Lets this character follow through docks into
+  other zones; without it, it stays in its own").
+
 ## A zone transfer from inside a query
 
 - **What:** `RuntimeWorld::MoveEntitiesToZones` runs on the owner thread
