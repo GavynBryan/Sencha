@@ -7,6 +7,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/config/EngineConfig.h>
+#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <core/serialization/JsonArchive.h>
@@ -21,15 +22,18 @@
 #include <perception/ObservationMemory.h>
 #include <perception/ObservationSharing.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <spatial/sight/SightComponents.h>
 #include <spatial/candidates/CandidateEvaluator.h>
 #include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/FocusPartitions.h>
 #include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <span>
@@ -345,6 +349,24 @@ TEST(DecisionAgents, APassCountsItsGroupOnceHoweverManyOfItsAgentsDecide)
     EXPECT_EQ(world.Agents->Stats().GroupCounts, walked) << "the last pass's list is lent, not walked again";
 }
 
+TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
+{
+    AgentWorld world;
+    ClaimAct(world, 0.5f);
+    const std::vector<EntityId> agents = SquadAgents(world, 4);
+    constexpr StoragePartitionId kAsleep{ 6 };
+    for (int i = 0; i < 4; ++i)
+    {
+        const EntityId frozen = world.Entities.CreateEntity(kAsleep);
+        JoinSquad(world, frozen);
+    }
+    world.Step(30);
+    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
+    EXPECT_TRUE(std::ranges::equal(world.Agents->GroupMembers(world.Entities, squad), agents))
+        << "members frozen in a zone that does not think were counted";
+    EXPECT_EQ(Acting(world, agents), 2) << "the claim's share grew with members that cannot move";
+}
+
 TEST(DecisionAgents, AClaimSharedByTheGroupGrowsWithItFromOnePassToTheNext)
 {
     AgentWorld world;
@@ -393,19 +415,120 @@ TEST(DecisionAgents, PlaceRunsGoToWhoeverHasWaitedLongestSoNoAgentStarves)
     EXPECT_LE(longest, 9.5f / 60.0f) << "eight in line and one run a tick: a turn comes round within nine ticks";
 }
 
-TEST(DecisionAgents, AnAgentWaitingForAPlaceRunMakesNoDecisionsWhileItWaits)
+TEST(DecisionAgents, AnAgentWaitingForAPlaceRunDecidesOnlyOnItsOwnClockAndKeepsItsTurn)
 {
     AgentWorld world;
     world.ActWherePlaced();
-    world.Profile.DecisionSeconds = 0.0f;
+    world.Profile.DecisionSeconds = 0.25f;
     world.PlaceRuns = 0;
     const std::vector<EntityId> agents = Agents(world, 4);
     world.Step(30);
     ASSERT_EQ(world.Agents->Stats().Waiting, 4u);
     const std::uint64_t decided = world.Agents->Stats().Decisions;
     world.Step(30);
-    EXPECT_EQ(world.Agents->Stats().Decisions, decided);
-    EXPECT_EQ(world.Agents->Stats().Waiting, 4u);
+    EXPECT_LE(world.Agents->Stats().Decisions - decided, 4u * 3u) << "a waiter re-decided more often than its clock";
+    EXPECT_EQ(world.Agents->Stats().Waiting, 4u) << "a waiter that chose the same option again lost its turn";
+}
+
+namespace
+{
+    constexpr std::string_view kStrike = "asset://abilities/test/strike.sdata";
+
+    // "strike" needs no place and beats "act" when the target is near.
+    AbilityId StrikeWhenNear(AgentWorld& world, float& near)
+    {
+        std::ofstream(world.TableFile, std::ios::trunc) << R"({"type":"selection.table","version":1,"data":{
+            "name": "choose", "inputs": ["eager", "near"],
+            "options": [
+                { "name": "strike", "considerations": [ { "input": "near", "require": { "min": 1 } } ] },
+                { "name": "act", "considerations": [ { "input": "eager", "require": { "min": 1 } } ] },
+                { "name": "idle" } ] }})";
+        const AbilityId strike = world.Entities.GetResource<AbilityRegistry>().Define(kStrike, AbilityDefinition{});
+        world.Profile.Options.insert(world.Profile.Options.begin(),
+                                     DecisionOptionPlan{ .Option = "strike", .Ability = std::string(kStrike) });
+        world.Agents->RegisterInput("near", [&near](const DecisionMoment&) { return near; });
+        return strike;
+    }
+
+    // Ticks from the target coming near until every agent has chosen to strike; -1 for one that never did.
+    int TicksToStrike(AgentWorld& world, const std::vector<EntityId>& agents, float& near)
+    {
+        near = 1.0f;
+        for (int tick = 1; tick <= 240; ++tick)
+        {
+            world.Step();
+            if (std::ranges::all_of(agents, [&](EntityId agent) { return StateOf(world, agent).Option == 0u; }))
+                return tick;
+        }
+        return -1;
+    }
+}
+
+TEST(DecisionAgents, AWaiterTakesAnOptionThatNeedsNoPlaceOnItsOwnClockAndLeavesTheLine)
+{
+    AgentWorld world;
+    world.ActWherePlaced();
+    float near = 0.0f;
+    (void)StrikeWhenNear(world, near);
+    world.Profile.DecisionSeconds = 0.2f;
+    world.PlaceRuns = 0;
+    const std::vector<EntityId> agents = Agents(world, 4);
+    world.Step(30);
+    ASSERT_EQ(world.Agents->Stats().Waiting, 4u);
+
+    const int ticks = TicksToStrike(world, agents, near);
+    EXPECT_GE(ticks, 1) << "a waiter never struck while the place runs were spent";
+    EXPECT_LE(ticks, 15) << "a waiter struck later than its own clock allows";
+    EXPECT_EQ(world.Agents->Stats().Waiting, 0u) << "a waiter that struck stayed in the line";
+}
+
+TEST(DecisionAgents, AgentsBusyWithPlaceRunsStrikeWithinTheirOwnClock)
+{
+    AgentWorld world;
+    world.ActWherePlaced();
+    float near = 0.0f;
+    (void)StrikeWhenNear(world, near);
+    world.Profile.DecisionSeconds = 0.2f;
+    world.PlaceRuns = 4;
+    const std::vector<EntityId> agents = Agents(world, 256);
+    world.Step(60);
+    const int ticks = TicksToStrike(world, agents, near);
+    std::printf("[ time to strike ] 256 agents, 4 place runs a tick, 0.2 s decisions: every agent struck within %d ticks\n",
+                ticks);
+    EXPECT_GE(ticks, 1);
+    EXPECT_LE(ticks, 15) << "an agent in line for a place run struck later than its own clock allows";
+}
+
+TEST(DecisionAgents, PlaceRunsServeTheAgentsWhereAFocusIsFirst)
+{
+    AgentWorld world;
+    world.ActWherePlaced();
+    world.Profile.DecisionSeconds = 0.0f;
+    world.PlaceRuns = 0;
+    constexpr StoragePartitionId kNeighbour{ 3 };
+    constexpr StoragePartitionId kFocus{ 4 };
+    world.Partitions.Add(kNeighbour);
+    world.Partitions.Add(kFocus);
+    std::vector<EntityId> neighbours;
+    for (int i = 0; i < 4; ++i)
+    {
+        const EntityId agent = world.Agent();
+        (void)world.Entities.MoveEntityToPartition(agent, kNeighbour);
+        neighbours.push_back(agent);
+    }
+    world.Step(10);
+    const EntityId fighter = world.Agent();
+    (void)world.Entities.MoveEntityToPartition(fighter, kFocus);
+    world.Step(10);
+    ASSERT_EQ(world.Agents->Stats().Waiting, 5u);
+    world.Entities.AddResource<FocusPartitions>().Partitions.Add(kFocus);
+
+    world.PlaceRuns = 1;
+    world.Step();
+    EXPECT_TRUE(StateOf(world, fighter).HasDestination)
+        << "the one run went to a neighbour that had waited longer, not to the agent where the focus is";
+    for (const EntityId agent : neighbours)
+        EXPECT_FALSE(StateOf(world, agent).HasDestination);
 }
 
 TEST(DecisionAgents, AWaiterLeavesTheLineWhenTheGameLetsItGoOrItsOptionIsRuledOut)
@@ -427,4 +550,47 @@ TEST(DecisionAgents, AWaiterLeavesTheLineWhenTheGameLetsItGoOrItsOptionIsRuledOu
     world.Step();
     EXPECT_EQ(world.Agents->Stats().Waiting, 1u);
     EXPECT_EQ(StateOf(world, agents[1]).Option, 1u) << world.Agents->Describe(agents[1]);
+}
+
+namespace
+{
+    struct Warnings final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+        std::vector<std::string> Lines;
+    };
+}
+
+TEST(DecisionAgents, AProfileHostileToWhatItsSightDoesNotLookForWarnsOnceAtItsAgentsFirstDecisions)
+{
+    AgentWorld world;
+    Warnings& warnings = world.Logging.AddSink<Warnings>();
+    world.Entities.RegisterComponent<SightSensor>();
+    GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
+    const GameplayTagId decoys = *tags.RegisterTag("test.decoy");
+    world.Profile.Hostile = "test.hostile";
+    world.Agents.emplace(DecisionAgents::Services{ .Assets = &world.Assets, .Log = &world.Logging.GetLogger<DecisionAgents>() },
+                         DecisionHooks{ .ProfileOf = [&world](const World&, EntityId) { return &world.Profile; } });
+    world.Agents->RegisterInput("eager", [&world](const DecisionMoment&) { return world.Eager; });
+    for (int i = 0; i < 3; ++i)
+        world.Entities.AddComponent<SightSensor>(world.Agent(), SightSensor{ .LooksFor = decoys });
+    world.Step(5);
+    ASSERT_EQ(warnings.Lines.size(), 1u) << "a monster that can never see its target said nothing, or said it per agent";
+    EXPECT_NE(warnings.Lines.front().find("test.decoy"), std::string::npos);
+
+    AgentWorld seeing;
+    Warnings& quiet = seeing.Logging.AddSink<Warnings>();
+    seeing.Entities.RegisterComponent<SightSensor>();
+    const GameplayTagId hostile = seeing.Entities.GetResource<GameplayTagRegistry>().FindTag("test.hostile");
+    seeing.Profile.Hostile = "test.hostile";
+    seeing.Agents.emplace(DecisionAgents::Services{ .Assets = &seeing.Assets, .Log = &seeing.Logging.GetLogger<DecisionAgents>() },
+                          DecisionHooks{ .ProfileOf = [&seeing](const World&, EntityId) { return &seeing.Profile; } });
+    seeing.Agents->RegisterInput("eager", [&seeing](const DecisionMoment&) { return seeing.Eager; });
+    seeing.Entities.AddComponent<SightSensor>(seeing.Agent(), SightSensor{ .LooksFor = hostile });
+    seeing.Step(5);
+    EXPECT_TRUE(quiet.Lines.empty());
 }

@@ -20,6 +20,7 @@
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/GainedMemberSpawns.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <world/FocusPartitions.h>
 #include <world/RuntimeWorld.h>
 #include <time/TimingHistory.h>
 #include <world/relocation/Relocation.h>
@@ -791,6 +792,13 @@ void Engine::RegisterSimulationFramePhases()
                 .Start(runtimeWorld, *hunted, residency.Changes, &engine.Logging().GetLogger<ZoneHuntTravel>());
         engine.Schedule().RunZoneResidency(residency);
         runtimeWorld.FinalizeResidencyProcessing();
+        auto& entities = runtimeWorld.Entities();
+        FocusPartitions& focus = entities.HasResource<FocusPartitions>() ? entities.GetResource<FocusPartitions>()
+                                                                          : entities.AddResource<FocusPartitions>();
+        if (hunted != nullptr)
+            hunted->FocusPartitions(runtimeWorld, focus.Partitions);
+        else
+            focus.Partitions.Clear();
         if (hunted != nullptr)
         {
             const FixedSimulationLoop& clock = ctx.Runtime->GetSimulationClock();

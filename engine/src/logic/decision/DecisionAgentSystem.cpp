@@ -22,9 +22,13 @@
 #include <spatial/candidates/CandidateEvaluationData.h>
 #include <spatial/candidates/CandidateEvaluator.h>
 #include <spatial/candidates/CandidateScratch.h>
+#include <spatial/sight/SightComponents.h>
 #include <world/RuntimeWorld.h>
 #include <perception/PerceptionVocabulary.h>
+#include <world/FocusPartitions.h>
 #include <world/SimulationAuthority.h>
+#include <zone/CrossesZones.h>
+#include <zone/ZonePlacement.h>
 
 #include <algorithm>
 #include <array>
@@ -112,7 +116,6 @@ namespace
         Due Agent;
         bool MayDecide = false;
         bool Ready = false;
-        bool Waiting = false;
     };
 
     // An agent waiting for a place run for the option it chose, and the target it chose it for.
@@ -225,6 +228,7 @@ struct DecisionAgents::State
     std::vector<Seen> SeenNow;
     // Oldest first: the order place runs go to agents that found the budget spent.
     std::vector<PlaceWaiter> Waiters;
+    std::vector<const DecisionProfile*> BlindProfiles;
     GameplayTagId Group;
     double Now = 0.0;
     std::uint32_t RunsThisTick = 0;
@@ -444,15 +448,27 @@ struct DecisionAgents::State
         return bound;
     }
 
+    // Its own zone; for an agent that may cross zones, the zone that holds what
+    // it places itself about, so its places lie where that is.
+    std::optional<ZoneId> PlaceZone(const World& world, EntityId self, const std::optional<Vec3d>& about) const
+    {
+        const std::optional<ZoneId> own = Use.Runtime != nullptr ? Use.Runtime->ZoneOf(self) : std::nullopt;
+        if (!own || !about || !MayCrossZones(world, self))
+            return own;
+        const std::optional<StoragePartitionId> holding = ZonePartitionOf(world, EntityId{}, *about);
+        const RuntimeZoneRecord* record = holding ? Use.Runtime->FindPartition(*holding) : nullptr;
+        return record != nullptr ? record->Id : *own;
+    }
+
     CandidateContext PlaceContext(const World& world, EntityId self, const DecisionAgent& agent, std::uint64_t tick,
-                                  std::size_t bound)
+                                  std::size_t bound, const std::optional<Vec3d>& about)
     {
         CandidateContext context;
         context.Querier = self;
         context.Slots = std::span(Bindings.data(), bound);
         context.Seed = (static_cast<std::uint64_t>(self.Index) << 32) ^ agent.Decisions;
         context.Tick = tick;
-        if (const std::optional<ZoneId> zone = Use.Runtime != nullptr ? Use.Runtime->ZoneOf(self) : std::nullopt)
+        if (const std::optional<ZoneId> zone = PlaceZone(world, self, about))
         {
             context.Navigation.Zone = *zone;
             if (const ZoneNavigation* navigation = FindZoneNavigation(*Use.Runtime, *zone))
@@ -488,8 +504,9 @@ struct DecisionAgents::State
         const CandidateTraceLevel level = Drawing ? CandidateTraceLevel::Full : CandidateTraceLevel::Summary;
         if (!record.Places || record.Places->Level() != level)
             record.Places.emplace(level, Drawing ? 128u : 0u);
-        const CandidateRunResult result =
-            candidates->Evaluate(*evaluation, PlaceContext(world, self, agent, tick, bound), Places, Results, &*record.Places);
+        const std::optional<Vec3d> about = target != nullptr || agent.Engaged ? std::optional(query.Known) : std::nullopt;
+        const CandidateRunResult result = candidates->Evaluate(
+            *evaluation, PlaceContext(world, self, agent, tick, bound, about), Places, Results, &*record.Places);
         if (result.Status != CandidateRunStatus::Success || Results.Entries().empty())
             return { .Place = std::nullopt, .Ran = true };
         const CandidateResultEntry& best = Results.Entries().front();
@@ -692,7 +709,6 @@ struct DecisionAgents::State
         if (RunsThisTick >= budget)
         {
             ++Spent.PlaceWaits;
-            agent.UntilDecision = 0.0f;
             Waiters.push_back({ .Entity = self, .Option = index, .Target = target != nullptr ? target->Subject : EntityId{},
                                 .TargetAt = target != nullptr ? target->Position : agent.ContactPosition });
             record.Note = "waiting for a position run";
@@ -768,6 +784,11 @@ struct DecisionAgents::State
         }
         if (!plan.Position.empty())
         {
+            if (WaitsFor(self, index))
+            {
+                record.Note = "waiting for a position run";
+                return;
+            }
             if (!Place(world, self, agent, runtime, index, target, position, tick, budget, record))
                 return;
         }
@@ -786,6 +807,8 @@ struct DecisionAgents::State
         const SelectionTable& table = *runtime->Table.Table();
         DecisionRecord& record = RecordFor(self);
         record.Table = std::string(table.Name());
+        if (agent.Decisions == 0)
+            WarnIfBlindToHostile(world, self, *runtime);
         ++agent.Decisions;
         ++Spent.Decisions;
 
@@ -802,6 +825,8 @@ struct DecisionAgents::State
                               .CurrentSeconds = agent.OptionSeconds, .Unavailable = unavailable,
                               .Seed = SelectionSeed(self, agent) },
             Selection, &record.Trace);
+        if (result.Status != SelectionStatus::Success || !WaitsFor(self, result.Option))
+            LeaveTheLine(self);
         if (result.Status != SelectionStatus::Success)
         {
             ReleaseClaim(world, self, agent);
@@ -839,6 +864,35 @@ struct DecisionAgents::State
         return Seen{ .Agent = seen, .MayDecide = mayDecide, .Ready = mayDecide && agent.UntilDecision <= 0.0f };
     }
 
+    [[nodiscard]] bool WaitsFor(EntityId entity, std::uint32_t option) const
+    {
+        return std::ranges::any_of(Waiters, [&](const PlaceWaiter& waiter) {
+            return waiter.Entity == entity && waiter.Option == option;
+        });
+    }
+
+    void LeaveTheLine(EntityId entity)
+    {
+        std::erase_if(Waiters, [&](const PlaceWaiter& waiter) { return waiter.Entity == entity; });
+    }
+
+    // A profile whose hostile tag its sight sensor does not look for never sees
+    // a target: one warning per profile, at an agent's first decision.
+    void WarnIfBlindToHostile(const World& world, EntityId agent, const ProfileRuntime& runtime)
+    {
+        const SightSensor* sight = world.IsRegistered<SightSensor>() ? world.TryGet<SightSensor>(agent) : nullptr;
+        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+        if (sight == nullptr || tags == nullptr || !sight->LooksFor.IsValid() || !runtime.Hostile.IsValid()
+            || tags->IsDescendantOf(runtime.Hostile, sight->LooksFor) || tags->IsDescendantOf(sight->LooksFor, runtime.Hostile)
+            || std::ranges::find(BlindProfiles, runtime.Profile) != BlindProfiles.end())
+            return;
+        BlindProfiles.push_back(runtime.Profile);
+        if (Use.Log != nullptr)
+            Use.Log->Warn("Decision profile for table '{}' is hostile to {}, but the sight sensor of its agent looks only "
+                          "for {}, so it never sees a target",
+                          runtime.Profile->Table, tags->GetName(runtime.Hostile), tags->GetName(sight->LooksFor));
+    }
+
     Seen* FindSeen(EntityId entity)
     {
         const auto found = std::ranges::lower_bound(SeenNow, entity, {}, [](const Seen& seen) { return seen.Agent.Entity; });
@@ -860,7 +914,8 @@ struct DecisionAgents::State
     }
 
     // Drops waiters the pass did not see or whose choice no longer stands; those
-    // decide afresh this tick. The rest are marked so their clocks do not decide for them.
+    // decide afresh this tick. The rest still decide on their own clocks, and
+    // keep their turn while they choose the same option.
     void SettleWaiters(const World& world)
     {
         std::erase_if(Waiters, [&](const PlaceWaiter& waiter) {
@@ -873,30 +928,33 @@ struct DecisionAgents::State
                 seen->Ready = seen->MayDecide;
                 return true;
             }
-            seen->Waiting = true;
             return false;
         });
     }
 
-    // Oldest first, while the budget lasts; one that may not decide this tick keeps its turn.
+    // Those where a focus is first, then the rest, oldest first within each,
+    // while the budget lasts; one that may not decide this tick keeps its turn.
     void ServeWaiters(World& world, const FixedLogicContext& ctx, std::uint32_t budget)
     {
-        for (std::size_t index = 0; index < Waiters.size() && RunsThisTick < budget;)
-        {
-            Seen& seen = *FindSeen(Waiters[index].Entity);
-            if (!seen.MayDecide)
+        const FocusPartitions* focus = world.TryGetResource<FocusPartitions>();
+        for (const bool focused : { true, false })
+            for (std::size_t index = 0; index < Waiters.size() && RunsThisTick < budget;)
             {
-                ++index;
-                continue;
+                Seen& seen = *FindSeen(Waiters[index].Entity);
+                const bool inFocus =
+                    focus != nullptr && focus->Partitions.Contains(world.GetEntityPartition(seen.Agent.Entity));
+                if (!seen.MayDecide || inFocus != focused)
+                {
+                    ++index;
+                    continue;
+                }
+                Waiters.erase(Waiters.begin() + static_cast<std::ptrdiff_t>(index));
+                seen.Ready = false;
+                DecisionAgent& agent = *seen.Agent.Agent;
+                if (const DecisionProfile* profile = Hooks.ProfileOf ? Hooks.ProfileOf(world, seen.Agent.Entity) : nullptr)
+                    agent.UntilDecision = std::max(agent.UntilDecision, 0.0f) + profile->DecisionSeconds;
+                Decide(world, seen.Agent, ctx.Time.TickIndex, budget);
             }
-            Waiters.erase(Waiters.begin() + static_cast<std::ptrdiff_t>(index));
-            seen.Waiting = false;
-            seen.Ready = false;
-            DecisionAgent& agent = *seen.Agent.Agent;
-            if (const DecisionProfile* profile = Hooks.ProfileOf ? Hooks.ProfileOf(world, seen.Agent.Entity) : nullptr)
-                agent.UntilDecision = std::max(agent.UntilDecision, 0.0f) + profile->DecisionSeconds;
-            Decide(world, seen.Agent, ctx.Time.TickIndex, budget);
-        }
     }
 
     void Draw(World& world, const DecisionRunSettings& settings)
@@ -981,7 +1039,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     state.Now += elapsed;
     state.RunsThisTick = 0;
     state.Drawing = settings.Drawing;
-    state.Roster.Clear();
+    state.Roster.Clear(&ctx.Partitions);
 
     state.SeenNow.clear();
     state.Agents->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
@@ -999,7 +1057,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     state.ServeWaiters(world, ctx, settings.PlaceRuns);
     for (const Seen& seen : state.SeenNow)
     {
-        if (!seen.Ready || seen.Waiting)
+        if (!seen.Ready)
             continue;
         const Due& due = seen.Agent;
         if (const DecisionProfile* profile = state.Hooks.ProfileOf ? state.Hooks.ProfileOf(world, due.Entity) : nullptr)

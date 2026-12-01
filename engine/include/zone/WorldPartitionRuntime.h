@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ecs/StoragePartitionSet.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -135,6 +137,8 @@ public:
 
     [[nodiscard]] ZoneId FocusZone() const { return FocusZone(kPrimaryFocusSource); }
     [[nodiscard]] ZoneId FocusZone(FocusSourceId source) const;
+    // The partitions of the resident zones a held source is in, replacing what `out` held.
+    void FocusPartitions(const RuntimeWorld& runtime, StoragePartitionSet& out) const;
     [[nodiscard]] std::size_t FocusSourceCount() const { return Sources_.size(); }
     [[nodiscard]] const WorldPartitionIndex& Index() const { return Index_; }
     [[nodiscard]] std::span<const DockEndpoint> DocksFrom(ZoneId zone) const;

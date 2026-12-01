@@ -26,7 +26,8 @@ tokens and an "in position" signal are three claims.
   (`ClaimCapacity`, `CountGroupMembers`). `CollectGroupMembersWithin` finds the
   members near a point in identity order, for a squad that weighs its neighbours.
   Code that asks many times while no group tag can change keeps a `GroupRoster`,
-  which walks the World once per group until cleared, and filters its list with
+  which walks the World once per group until cleared (counting only members in
+  the partitions it was cleared with, when it is given some), and filters its list with
   the overload of `CollectGroupMembersWithin` that takes members; the decision
   pass keeps one and lends it to its hooks.
 - **Authority.** Taking a place is refused off the authority; counts read

@@ -2,6 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
+#include <ecs/StoragePartitionSet.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 
@@ -69,7 +70,12 @@ public:
     // CollectGroupMembers for `group`, walking only the first time it is asked; valid until Clear.
     [[nodiscard]] std::span<const EntityId> Members(const World& world, GameplayTagId group,
                                                     const GameplayTagRegistry& tags);
-    void Clear() { Used = 0; }
+    // From now on only members in `partitions` count, as only those think; null counts every member.
+    void Clear(const StoragePartitionSet* partitions = nullptr)
+    {
+        Used = 0;
+        Partitions = partitions;
+    }
     [[nodiscard]] std::uint64_t Walks() const { return WalkCount; }
 
 private:
@@ -82,6 +88,7 @@ private:
     std::vector<Entry> Entries;
     std::size_t Used = 0;
     std::uint64_t WalkCount = 0;
+    const StoragePartitionSet* Partitions = nullptr;
 };
 
 // A claim's capacity in a group of `members`: `count`, or `share` of the

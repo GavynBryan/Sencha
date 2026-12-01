@@ -124,6 +124,9 @@ std::span<const EntityId> GroupRoster::Members(const World& world, GameplayTagId
     Entry& entry = Entries[Used++];
     entry.Group = group;
     CollectGroupMembers(world, group, tags, entry.Members);
+    if (Partitions != nullptr)
+        std::erase_if(entry.Members,
+                      [&](EntityId member) { return !Partitions->Contains(world.GetEntityPartition(member)); });
     ++WalkCount;
     return entry.Members;
 }

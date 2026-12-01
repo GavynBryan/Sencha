@@ -144,6 +144,14 @@ ZoneId WorldPartitionRuntime::FocusZone(FocusSourceId source) const
     return held == nullptr ? ZoneId{} : held->Focus;
 }
 
+void WorldPartitionRuntime::FocusPartitions(const RuntimeWorld& runtime, StoragePartitionSet& out) const
+{
+    out.Clear();
+    for (const FocusSource& held : Sources_)
+        if (const RuntimeZoneRecord* record = held.Focus.IsValid() ? runtime.FindZone(held.Focus) : nullptr)
+            out.Add(record->Partition);
+}
+
 const DockTraversalResult& WorldPartitionRuntime::LastTraversal(
     FocusSourceId source) const
 {
