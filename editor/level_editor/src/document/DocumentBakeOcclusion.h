@@ -24,9 +24,7 @@ struct DocumentBakeExtent
     Aabb3d                             Bounds = Aabb3d::Empty();
 };
 
-// The halos feeding probe volumes this zone has, or carrying Direct light, as
-// collection narrowed them. Sorted by link id, then direction, whatever order
-// they came in.
+// Sorted by link id, then direction, whatever order they came in.
 [[nodiscard]] inline std::vector<const LinkedBakeHalo*> SelectLinkedBakeHalos(
     const DocumentCookSnapshot& snapshot)
 {

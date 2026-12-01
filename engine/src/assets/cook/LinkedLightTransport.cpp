@@ -33,8 +33,7 @@ namespace
         return longest;
     }
 
-    // A source segment of a carried Direct path runs from the rectangle to the
-    // light, so it stays in their box.
+    // A carried Direct path's source segment runs from the rectangle to a light.
     Aabb3d LightmapRegion(const LinkedBakeHalo& halo)
     {
         Aabb3d region = ApertureBounds(halo.Source);
@@ -43,8 +42,7 @@ namespace
         return region;
     }
 
-    // A continued ray stays in the reach box; its bounce segments run from
-    // there to a light.
+    // A continued ray stays in the reach box; its bounces run on to a light.
     Aabb3d ProbeRegion(const LinkedBakeHalo& halo)
     {
         if (!halo.FeedsProbes)
@@ -226,8 +224,7 @@ bool LinkedLightReaches(const LinkedBakeHalo& halo, const Aabb3d& receivers)
 
 bool LinkedHaloReachesProbes(const LinkedBakeHalo& halo, const Aabb3d& probes, float probeRayDistance)
 {
-    // A ray crosses within its reach, or meets a surface there that light
-    // through the aperture can still reach.
+    // A ray crosses within reach, or bounces light carried from beyond it.
     const float reach = std::max(probeRayDistance, 0.0f) + LongestRange(halo.BounceLights);
     return GrownBy(probes, reach).Intersects(ApertureBounds(halo.Destination));
 }

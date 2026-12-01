@@ -176,8 +176,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
 
     // One occlusion BVH over every cell's world triangles serves both bakes:
     // a light in one cell shadows onto its neighbors, and probe rays see the
-    // whole document plus any neighbor-zone halo within reach. Each linked halo
-    // gets a domain of its own.
+    // whole document plus any neighbor-zone halo within reach.
     BakeBvh occlusionBvh;
     std::vector<LinkedBakeDomain> linkedDomains;
     result.LinkedHaloCount = bakeExtent.LinkedHalos.size();

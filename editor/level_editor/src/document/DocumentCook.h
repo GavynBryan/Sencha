@@ -66,9 +66,7 @@ struct DocumentCookOptions
     std::string OutputNamespace{};
 };
 
-// What the other zones of a world offer one zone's bake: their occluders, and
-// the light arriving through each link whose destination aperture it holds. A
-// standalone level cook has neither.
+// What the other zones of a world offer one zone's bake.
 struct ZoneBakeHalo
 {
     std::span<const ProbeHaloZone> Zones;
@@ -142,9 +140,8 @@ private:
 // `logging` and `assets` are optional: null logging cooks silently (headless),
 // null assets cooks brush-only (passthrough asset-handle components need the
 // shared asset system to resolve their refs).
-// `halo` is what sibling zones offer (CollectZoneBakeHalo records and linked
-// halos); what the bake can reach joins its occlusion, light and cook hash. A
-// standalone level cook has none.
+// `halo` is what sibling zones offer; what the bake can reach joins its
+// occlusion, light and cook hash. A standalone level cook has none.
 [[nodiscard]] DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                                         const std::filesystem::path& assetsRoot,
                                         double cellSize,

@@ -86,10 +86,8 @@ ProbeShL1 ProjectHemisphericAmbientSh(const Vec3d& sky, const Vec3d& ground);
 Vec3d EvaluateProbeShL1(const ProbeShL1& sh, const Vec3d& normal);
 
 // Bakes one volume. `jobs` parallelizes over grid layers when non-null with
-// workers; the serial path is the reference and both are bit-identical. A ray
-// that meets a `linked` destination aperture before any geometry continues in
-// that domain for one hop; hits there bounce the domain's lights, and hits here
-// add the light carried through every domain.
+// workers; the serial path is the reference and both are bit-identical. Rays
+// follow `linked` domains for one hop (docs/renderer/baked-lighting.md).
 ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
                                       const BakeBvh& occluders,
                                       std::span<const BakeDirectLight> lights,

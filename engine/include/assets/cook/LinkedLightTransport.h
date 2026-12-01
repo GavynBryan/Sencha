@@ -32,7 +32,6 @@ struct LinkedBakeHalo
     // Followed by the destination's probe rays; DirectLights feed its lightmap.
     bool FeedsProbes = true;
     std::vector<BakeTriangle> Triangles;
-    // Of the triangles each use can meet, so each restales only its own product.
     std::uint64_t LightmapTriangleHash = 0;
     std::uint64_t ProbeTriangleHash = 0;
     std::vector<BakeDirectLight> DirectLights;
@@ -64,9 +63,8 @@ void NarrowLinkedBakeHalo(LinkedBakeHalo& halo, bool lightmap, bool probes);
 // Records a further aperture when a continued probe ray could reach it.
 void AddFurtherAperture(LinkedBakeHalo& halo, const ApertureFrame& further);
 
-// Whether carried Direct light can reach receivers within `receivers`, and
-// whether probes within `probes` can see through or be bounced into by the
-// destination aperture; both boxes in destination coordinates.
+// Whether carried light can reach receivers, or probes see through or be
+// bounced into by the destination aperture; boxes in destination coordinates.
 [[nodiscard]] bool LinkedLightReaches(const LinkedBakeHalo& halo, const Aabb3d& receivers);
 [[nodiscard]] bool LinkedHaloReachesProbes(const LinkedBakeHalo& halo, const Aabb3d& probes,
                                            float probeRayDistance);
@@ -86,7 +84,6 @@ struct LinkedBakeDomain
 
 struct LinkedTransportCounters
 {
-    // Sample and carried-light pairs tested against the rectangle.
     std::uint64_t PathCandidates = 0;
     // Pairs that passed it and the light's range and cone, then traced.
     std::uint64_t PathsEvaluated = 0;
@@ -127,9 +124,8 @@ enum class LinkedLightSet : std::uint8_t
                                                 const DirectLightBakeParams& params,
                                                 LinkedTransportCounters& counters);
 
-// A ray's passage through the nearest destination aperture it meets from the
-// front within `maxDistance`, strictly inside the rectangle, carried into the
-// source domain. The lower link id, then direction bit, wins a tie.
+// The nearest destination aperture a ray enters strictly inside, carried into
+// the source domain. The lower link id, then direction bit, wins a tie.
 struct LinkedRayCrossing
 {
     const LinkedBakeDomain* Domain = nullptr;
@@ -152,8 +148,7 @@ struct LinkedRayCrossing
                                           float maxDistance,
                                           BakeBvhHit& hit);
 
-// Whether a ray continued into a source domain meets one of its further
-// apertures from the front within `distance`.
+// Whether a continued ray enters one of the halo's further apertures.
 [[nodiscard]] bool RayMeetsFurtherAperture(const LinkedBakeHalo& halo,
                                            const Vec3d& origin,
                                            const Vec3d& direction,

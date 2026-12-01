@@ -114,7 +114,6 @@ namespace
         AddApertureFrame(fingerprint, "source", halo.Source);
     }
 
-    // What the lightmap reads through each halo that carries Direct light.
     std::uint64_t HashLinkedLightmap(std::span<const LinkedBakeHalo* const> halos)
     {
         CookFingerprint fingerprint("linked_lightmap", 1);
@@ -129,7 +128,6 @@ namespace
         return fingerprint.Value();
     }
 
-    // What probe rays read through each halo they follow.
     std::uint64_t HashLinkedProbes(std::span<const LinkedBakeHalo* const> halos)
     {
         CookFingerprint fingerprint("linked_probes", 1);
