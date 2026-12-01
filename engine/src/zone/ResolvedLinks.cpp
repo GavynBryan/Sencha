@@ -380,8 +380,8 @@ std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLin
             if ((link.Directions & direction) == 0)
                 continue;
             const ApertureFrame& entry = side == DockSide::A ? link.FrameA : link.FrameB;
-            const std::optional<ApertureCrossing> crossing = CrossAperture(entry, from, to, edgeTolerance);
-            if (!crossing || crossing->Direction != ApertureCrossingDirection::FrontToBack)
+            const std::optional<ApertureCrossing> crossing = CrossApertureFromFront(entry, from, to, edgeTolerance);
+            if (!crossing)
                 continue;
             // Links arrive in id order and side A is tried first, so only a
             // strictly earlier crossing replaces the one held.

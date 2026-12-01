@@ -114,6 +114,11 @@ struct ApertureCrossing
                                                             const Vec3d& to,
                                                             float edgeTolerance = ApertureTolerance::RectangleEdge);
 
+// CrossAperture, keeping only a crossing from front to back.
+[[nodiscard]] std::optional<ApertureCrossing> CrossApertureFromFront(
+    const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,
+    float edgeTolerance = ApertureTolerance::RectangleEdge);
+
 // The rigid transform carrying what goes behind `entry` to the same place in
 // front of `exit`. Unit scale: a point maps with TransformPoint, a direction or
 // a linear or angular velocity with Rotation.RotateVector, an orientation by

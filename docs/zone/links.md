@@ -64,6 +64,7 @@ They touch no ECS, renderer, physics or cvar.
 | `ApertureCoordinates`, `InsideApertureRectangle` | where a point falls in the rectangle, with an explicit edge tolerance |
 | `SphereSupportInterval`, `CapsuleSupportInterval` | the nearest and farthest signed distance a shape reaches |
 | `CrossAperture` | where a segment passes through the rectangle, and which way |
+| `CrossApertureFromFront` | the same, keeping only a crossing from front to back |
 | `ApertureMapping` | the rigid transform between two frames; `IsUprightMapping` (`math/geometry/3d/RigidMapping.h`) says whether it keeps up |
 
 The plane belongs to the front for crossings. A segment that ends on the plane
@@ -85,6 +86,13 @@ the resolved links, it returns the first aperture the segment enters from the
 front, in a direction its link allows, and the remainder carried through the
 mapping. The earliest crossing wins. A tie goes to the lower link id, then to
 side A. The remainder is not tested again.
+
+The bake keeps its own continuation (`FindLinkedRayCrossing`,
+`assets/cook/LinkedLightTransport.h`) on the same `CrossApertureFromFront`
+primitive. A bake ray traces against the flow of light, so the direction bit
+it honours is the reverse of a traveller's; each crossing selects a
+per-link occluder BVH; a further aperture stops the ray; and the cook has no
+runtime `EntityId`s to build `ResolvedLink` records from.
 
 ## Cook
 

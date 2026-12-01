@@ -68,11 +68,7 @@ namespace
 
     std::optional<ApertureCrossing> EnterFromFront(const ApertureFrame& aperture, const Vec3d& from, const Vec3d& to)
     {
-        std::optional<ApertureCrossing> crossing =
-            CrossAperture(aperture, from, to, -ApertureTolerance::TransmissionInset);
-        if (!crossing || crossing->Direction != ApertureCrossingDirection::FrontToBack)
-            return std::nullopt;
-        return crossing;
+        return CrossApertureFromFront(aperture, from, to, -ApertureTolerance::TransmissionInset);
     }
 }
 
