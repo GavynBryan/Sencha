@@ -17,26 +17,6 @@ class World;
 
 // Character traversal through world links: docs/zone/links.md, "Character traversal".
 
-enum class LinkCrossingRefusal : std::uint8_t
-{
-    None,
-    // The link's other zone is not resident.
-    DestinationNotResident,
-    NotUpright,
-    // The link does not carry travellers in from this aperture.
-    Direction,
-    DestinationNoPhysics,
-    // A zone-owned character's logic would stop in the zone it enters.
-    DestinationNoLogic,
-    // Nothing records an authored entity leaving its zone yet.
-    AuthoredZoneOwned,
-    // Back through the exit before the capsule cleared it.
-    ReverseBeforeClear,
-    // The relocation itself refused a member of the character's group.
-    RelocationRefused,
-    Count,
-};
-
 [[nodiscard]] const char* LinkCrossingRefusalName(LinkCrossingRefusal refusal);
 
 // What one sweep, or what follows from it, shows of the aperture a crossing is judged at.
@@ -86,6 +66,16 @@ enum class LinkCrossingEventKind : std::uint8_t
     Abandoned,
     // The centre went behind the plane through the rim band.
     CentreBehind,
+    // A prediction replay left the character on the other side of a link from
+    // where its live ticks had it.
+    Reconciled,
+};
+
+// A replay re-derives crossings its machine already reported live.
+enum class LinkCrossingOrigin : std::uint8_t
+{
+    Live,
+    Replayed,
 };
 
 struct LinkCrossingEvent
@@ -98,6 +88,7 @@ struct LinkCrossingEvent
     // For a commit: the zone entered and where the centre landed.
     ZoneId Destination{};
     Vec3d Centre = Vec3d::Zero();
+    LinkCrossingOrigin Origin = LinkCrossingOrigin::Live;
 };
 
 struct LinkTraversalStats
@@ -116,6 +107,8 @@ struct LinkTraversalStats
     std::uint64_t LeaseReleases = 0;
     std::uint64_t LeasesLost = 0;
     std::uint64_t RecessTooShallow = 0;
+    // Events a prediction replay recorded; none of them reaches the counters above.
+    std::uint64_t ReplayedEvents = 0;
 };
 
 // A World resource: crossings since the last drain, one event per transition, and
@@ -124,9 +117,25 @@ struct LinkCrossings
 {
     std::vector<LinkCrossingEvent> Events;
     LinkTraversalStats Stats;
+    // What the events recorded now are; set only through LinkCrossingReplay.
+    LinkCrossingOrigin Recording = LinkCrossingOrigin::Live;
 };
 
 LinkCrossings& EnsureLinkCrossings(World& world);
+
+// Marks every crossing recorded while it lives as a replay's.
+class LinkCrossingReplay
+{
+public:
+    explicit LinkCrossingReplay(World& world);
+    ~LinkCrossingReplay();
+    LinkCrossingReplay(const LinkCrossingReplay&) = delete;
+    LinkCrossingReplay& operator=(const LinkCrossingReplay&) = delete;
+
+private:
+    LinkCrossings* Log = nullptr;
+    LinkCrossingOrigin Outer = LinkCrossingOrigin::Live;
+};
 
 // The part of a tick between two sweeps, so a commit's tick fraction is where in
 // the whole tick it happened.

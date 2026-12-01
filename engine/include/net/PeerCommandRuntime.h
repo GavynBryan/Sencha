@@ -77,9 +77,16 @@ public:
     [[nodiscard]] NetSnapshotAck SnapshotAckFor(PeerId peer) const;
 
     [[nodiscard]] std::size_t TrackedPeers() const { return Buffers.size(); }
+
+    // Commands whose relocation serial the pawn's turns could not carry from:
+    // older than RelocationTurns keeps, or one the pawn never reached. Each ran
+    // with its aim as sampled.
+    [[nodiscard]] std::uint64_t CommandsRunAsSampled() const { return RunAsSampled; }
     [[nodiscard]] const NetPeerCommandBuffer* Peer(PeerId peer) const;
 
 private:
+    [[nodiscard]] float TurnSinceCommand(const World& world, EntityId pawn, std::uint32_t commandSerial);
+
     std::unordered_map<PeerId, NetPeerCommandBuffer> Buffers;
     // What each peer's most recent fed tick consumed, so the aim that framed a
     // record reaches the pawn with that record. Rebuilt every feed.
@@ -92,6 +99,7 @@ private:
     // client with nothing to simulate confirms each snapshot once rather than
     // repeating the same confirmation every flush.
     std::uint32_t LastAckSent = 0;
+    std::uint64_t RunAsSampled = 0;
 };
 
 //=============================================================================

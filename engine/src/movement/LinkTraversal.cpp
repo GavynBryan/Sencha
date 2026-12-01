@@ -6,6 +6,7 @@
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterController.h>
 #include <world/RuntimeWorld.h>
+#include <world/SimulationAuthority.h>
 #include <world/identity/PersistentIdMint.h>
 #include <world/relocation/Relocation.h>
 #include <zone/KeptWithZone.h>
@@ -190,10 +191,16 @@ namespace
             *state = value;
     }
 
-    void Record(LinkCrossings& log, const LinkCrossingEvent& event)
+    void Record(LinkCrossings& log, LinkCrossingEvent event)
     {
+        event.Origin = log.Recording;
         log.Events.push_back(event);
         LinkTraversalStats& stats = log.Stats;
+        if (event.Origin == LinkCrossingOrigin::Replayed)
+        {
+            ++stats.ReplayedEvents;
+            return;
+        }
         switch (event.Kind)
         {
         case LinkCrossingEventKind::OverlapBegan: ++stats.OverlapStarts; break;
@@ -203,6 +210,7 @@ namespace
         case LinkCrossingEventKind::Abandoned: ++stats.Abandoned; break;
         case LinkCrossingEventKind::Held: ++stats.Refusals[static_cast<std::size_t>(event.Refusal)]; break;
         case LinkCrossingEventKind::CentreBehind: ++stats.CentresBehind; break;
+        case LinkCrossingEventKind::Reconciled: break;
         }
     }
 
@@ -239,7 +247,8 @@ namespace
                 ApertureTolerance::RectangleEdge, [&](const LinkEnd& end) { return !SameEnd(end, exit.Id, exit.Side); }))
         {
             centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
-            ++log.Stats.DeferredSecondCrossings;
+            if (log.Recording == LinkCrossingOrigin::Live)
+                ++log.Stats.DeferredSecondCrossings;
         }
         if (centre != carried)
             PlaceCharacterCentre(world, movers, entity, centre, CharacterPlacement::Continuous);
@@ -307,6 +316,18 @@ LinkCrossings& EnsureLinkCrossings(World& world)
                                               : world.AddResource<LinkCrossings>();
 }
 
+LinkCrossingReplay::LinkCrossingReplay(World& world)
+    : Log(&EnsureLinkCrossings(world))
+    , Outer(Log->Recording)
+{
+    Log->Recording = LinkCrossingOrigin::Replayed;
+}
+
+LinkCrossingReplay::~LinkCrossingReplay()
+{
+    Log->Recording = Outer;
+}
+
 void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& from,
                          const Vec3d& to, SweepSpan span)
 {
@@ -370,9 +391,15 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     const bool entering = before.Phase != CrossingPhase::Committed;
     const bool atPlane =
         judged.Seen.Input == CrossingInput::CentrePassed || judged.Seen.Input == CrossingInput::CentreBehind;
+    const bool sameAperture = before.Phase == CrossingPhase::Overlapping && before.Link == judged.End.Id
+        && before.Entered == judged.End.Side;
     LinkCrossingRefusal refusal = LinkCrossingRefusal::None;
-    if (atPlane)
-        refusal = entering ? Traversability(world, entity, judged.End) : LinkCrossingRefusal::ReverseBeforeClear;
+    if (atPlane && !entering)
+        refusal = LinkCrossingRefusal::ReverseBeforeClear;
+    else if (atPlane && sameAperture && before.Refusal != LinkCrossingRefusal::None && !IsSimulationAuthority(world))
+        refusal = before.Refusal;
+    else if (atPlane)
+        refusal = Traversability(world, entity, judged.End);
     if (judged.Seen.Input == CrossingInput::CentreBehind && entering)
         record(LinkCrossingEventKind::CentreBehind, judged.End.Id, judged.End.Side, refusal);
     CrossingStep step = StepCrossingPhase(before.Phase, judged.Seen.Input, refusal == LinkCrossingRefusal::None);
@@ -389,12 +416,14 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     }
 
     const DockSide entered = entering ? judged.End.Side : before.Entered;
-    const LinkCrossing next = step.Next == CrossingPhase::Clear
+    LinkCrossing next = step.Next == CrossingPhase::Clear
         ? LinkCrossing{}
         : LinkCrossing{ .Link = judged.End.Id, .Entered = entered, .Phase = step.Next };
+    if (next.Phase == CrossingPhase::Overlapping)
+        next.Refusal = atPlane ? refusal : (sameAperture ? before.Refusal : LinkCrossingRefusal::None);
     // The relocation ended the crossing it found, so a commit always writes.
     if (step.Next == CrossingPhase::Committed || before.Phase != next.Phase || before.Link != next.Link
-        || before.Entered != next.Entered)
+        || before.Entered != next.Entered || before.Refusal != next.Refusal)
         SetCrossing(world, entity, next);
 
     if (step.Next == CrossingPhase::Committed && before.Phase != CrossingPhase::Committed)

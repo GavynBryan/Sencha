@@ -2022,3 +2022,22 @@ and `PlaceCharacterCentre` is new. `WorldPartitionRuntime` gains
 `RelocateFocus(FocusSourceId, ZoneId, Vec3d)` and `LeaseState`; `ZonePin` gains
 a `Reason` and `ZoneDemandReason` gains `ParticipationLease`. Save and scene
 formats are unchanged.
+
+## v99
+
+Replicated traversal (97 is claimed by a sibling particle branch).
+`RelocationSerial` is predicted, and `RelocationTurns`
+(`world/relocation/RelocationTurns.h`), a replicated owner-only ring of each
+recent relocation's turn about world up by serial, joins `WorldComponents` last
+and `NetOwner`'s `DerivedComponents`; `RelocateEntity` records into it.
+`LinkCrossing` gains `Refusal`, becomes replicated owner-only and predicted, and
+`LinkCrossingRefusal` moves to its header. The replication table hash moves.
+`LinkCrossingEvent` gains `Origin` (`LinkCrossingOrigin`), `LinkCrossingEventKind`
+gains `Reconciled`, `LinkCrossings` gains `Recording` and `LinkTraversalStats`
+`ReplayedEvents`; `LinkCrossingReplay` is new. `PawnCommandTick` gains `Serial`,
+`ConfirmedSerial` and `TurnSinceConfirmed`, and `NetCommandRecord` `Serial`
+(net protocol 13). `PawnReplayResult` gains `CommandsRunAsSampled` and
+`FacingsUncorrected`; `ClientPrediction`, `PeerCommandRuntime` and
+`ReplicationInterpolation` gain counters; `ReplicationInterpolation` gains
+`InterceptsSerial`, `CommitSerial`, `TryAuthoritativeSerial` and `Present`.
+`FrameRelocations` gains `DropAfter`. Save and scene formats are unchanged.

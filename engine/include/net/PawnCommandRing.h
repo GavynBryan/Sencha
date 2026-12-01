@@ -45,6 +45,14 @@ struct PawnCommandTick
     float Yaw = 0.0f;
     float Pitch = 0.0f;
 
+    // The pawn's relocation serial as this tick sampled: the aim and the intent
+    // are in its frame. The wire names ConfirmedSerial instead, the newest the
+    // authority had confirmed, which it has always reached; TurnSinceConfirmed
+    // is the turn about world up from that frame to this one.
+    std::uint32_t Serial = 0;
+    std::uint32_t ConfirmedSerial = 0;
+    float TurnSinceConfirmed = 0.0f;
+
     // What the tick's input came to. This is what replay feeds the movement
     // step; the actions below are what the authority derives its own copy from.
     MovementIntent Intent{};

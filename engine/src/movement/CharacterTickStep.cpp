@@ -17,6 +17,8 @@
 #include <physics/CharacterMoverPool.h>
 #include <world/ComponentSet.h>
 #include <time/ActorTime.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <world/transform/TransformComponents.h>
 
 #include <cmath>
@@ -39,9 +41,10 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
         && movement->Mode == modes->FreeMode();
 }
 
-// The first seven are advanced by the step below: locomotion integrates velocity,
-// the sweep writes the pose and what the character rests against, and the jump
-// gate, held motion and a link crossing carry their own state between ticks.
+// The first nine are advanced by the step below: locomotion integrates velocity,
+// the sweep writes the pose and what the character rests against, the jump gate,
+// held motion and a link crossing carry their own state between ticks, and a
+// crossing's relocation advances the serial and records its turn.
 //
 // The last two are read rather than advanced, and still resumed: the step
 // derives everything above from them, and neither is a function of its own
@@ -50,7 +53,7 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
 // corrected by the next live tick rather than left behind by the replayed ones.
 using CharacterTickResumedComponents = ComponentSet<
     KinematicState, SupportState, LocalTransform, JumpState, MotionBursts, TetherSession, LinkCrossing,
-    CharacterMovement, ResolvedMovementTuning>;
+    RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning>;
 
 bool CharacterTickResumes(ComponentTypeId type)
 {

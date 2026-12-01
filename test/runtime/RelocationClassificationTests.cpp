@@ -29,6 +29,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.zone_state_lifetime",
     "sencha.kept_with_zone",
     "sencha.relocation_serial",
+    "sencha.relocation_turns",
     // Offsets and extents in the entity's own frame.
     "sencha.presentation_offset",
     "sencha.inherits_presentation_offset",

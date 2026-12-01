@@ -12,6 +12,8 @@
 #include <net/NetPeerInputSource.h>
 #include <net/NetReplicationComponents.h>
 #include <net/PawnCommandCapture.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 
 #include <algorithm>
 
@@ -29,6 +31,22 @@ bool PeerCommandRuntime::Receive(PeerId peer, std::span<const std::byte> payload
 
     Buffers[peer].Receive(command);
     return true;
+}
+
+float PeerCommandRuntime::TurnSinceCommand(const World& world, EntityId pawn, std::uint32_t commandSerial)
+{
+    const std::uint32_t serial = RelocationSerialOf(world, pawn);
+    if (serial == commandSerial)
+        return 0.0f;
+    const RelocationTurns* turns =
+        world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr;
+    const std::optional<float> turn = turns != nullptr ? TurnBetween(*turns, commandSerial, serial) : std::nullopt;
+    if (!turn)
+    {
+        ++RunAsSampled;
+        return 0.0f;
+    }
+    return *turn;
 }
 
 void PeerCommandRuntime::Feed(World& world, std::uint64_t tick)
@@ -102,7 +120,7 @@ void PeerCommandRuntime::Feed(World& world, std::uint64_t tick)
         LookOrientation* look = world.TryGet<LookOrientation>(entity);
         if (look == nullptr)
             return;
-        ApplyLook(*look, it->second.Yaw, it->second.Pitch);
+        ApplyLook(*look, it->second.Yaw + TurnSinceCommand(world, entity, it->second.Serial), it->second.Pitch);
     });
 }
 
@@ -153,7 +171,8 @@ std::size_t PeerCommandRuntime::SendLocal(NetSession& session,
         const PawnCommandTick& source = ring.Recent(index);
         NetCommandRecord& record = command.Records[index];
         record.Tick = source.Tick;
-        record.Yaw = source.Yaw;
+        record.Serial = source.ConfirmedSerial;
+        record.Yaw = source.Yaw - source.TurnSinceConfirmed;
         record.Pitch = source.Pitch;
         record.ActionCount = source.ActionCount;
         for (std::uint8_t action = 0; action < record.ActionCount; ++action)

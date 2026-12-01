@@ -41,7 +41,8 @@ namespace
         World,
         // Held for the predictor to argue with what this machine simulated.
         Prediction,
-        // Held with the tick it describes, to be presented later.
+        // Held with the tick it describes, to be presented later: the pose, and
+        // the relocation serial it is sampled under.
         Interpolation,
     };
 
@@ -1167,17 +1168,20 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             // leave the authority's word with nowhere to land.
             const bool ownPawn = request.Prediction != nullptr && !spawned
                               && request.Prediction->Predicts(entity);
-            if (request.Interpolation != nullptr && !ownPawn
-                && request.Interpolation->InterceptsPose(component->Type))
+            const bool interceptsPose = request.Interpolation != nullptr && !ownPawn
+                && request.Interpolation->InterceptsPose(component->Type);
+            const bool interceptsSerial = request.Interpolation != nullptr && !ownPawn
+                && request.Interpolation->InterceptsSerial(component->Type);
+            if (interceptsPose || interceptsSerial)
             {
                 slot.Sink = SnapshotSink::Interpolation;
-                // Only what the pose interceptor answers for reaches here, and
-                // that is one component type, so the staging buffer and the
-                // shadow are the same size by construction rather than by check.
-                assert(component->Size == sizeof(LocalTransform));
-                const LocalTransform* shadow =
-                    spawned ? nullptr
-                            : request.Interpolation->TryAuthoritative(entity);
+                // Only what the interceptors answer for reaches here, two
+                // component types, so the staging buffer and the shadow are the
+                // same size by construction rather than by check.
+                assert(component->Size == (interceptsPose ? sizeof(LocalTransform) : sizeof(RelocationSerial)));
+                const void* shadow = spawned ? nullptr
+                    : interceptsPose         ? static_cast<const void*>(request.Interpolation->TryAuthoritative(entity))
+                                             : static_cast<const void*>(request.Interpolation->TryAuthoritativeSerial(entity));
                 if (earlier != nullptr)
                 {
                     std::memcpy(target.data(), decoded.data() + earlier->Offset,
@@ -1444,6 +1448,20 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             ++result.EntitiesUpdated;
         }
 
+        // The serial first, whatever order the table gives: the pose this
+        // snapshot carries was sampled under it.
+        for (std::uint32_t c = 0; c < update.ComponentCount; ++c)
+        {
+            const PlannedComponent& slot = plannedComponents[update.FirstComponent + c];
+            if (slot.Sink == SnapshotSink::Interpolation
+                && request.Interpolation->InterceptsSerial(slot.Layout->Type))
+            {
+                RelocationSerial serial;
+                std::memcpy(&serial, decoded.data() + slot.Offset, sizeof(serial));
+                request.Interpolation->CommitSerial(entity, serial);
+            }
+        }
+
         for (std::uint32_t c = 0; c < update.ComponentCount; ++c)
         {
             const PlannedComponent& slot =
@@ -1463,9 +1481,12 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             }
             case SnapshotSink::Interpolation:
             {
-                LocalTransform pose;
-                std::memcpy(&pose, value.data(), sizeof(pose));
-                request.Interpolation->Commit(entity, result.Tick, pose);
+                if (request.Interpolation->InterceptsPose(component.Type))
+                {
+                    LocalTransform pose;
+                    std::memcpy(&pose, value.data(), sizeof(pose));
+                    request.Interpolation->Commit(entity, result.Tick, pose);
+                }
 
                 // The component still has to exist, because presenting a pose
                 // means writing into it every tick and nothing can be written

@@ -74,6 +74,9 @@ private:
     void Release(Straddler& straddler);
     void Forget(EntityId entity);
     void FollowFocus(const LinkCrossingEvent& commit);
+    // After a replay moved an entity across a link from where its live ticks
+    // had it: the focus goes to the side its crossing state now names.
+    void FollowFocusToCrossingSide(EntityId entity);
     void ReportCentreBehind(const LinkCrossingEvent& event);
     [[nodiscard]] WorldPartitionRuntime* CurrentStreaming();
     void Announce(const LinkCrossingEvent& commit);
