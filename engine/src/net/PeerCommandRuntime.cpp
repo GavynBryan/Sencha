@@ -168,16 +168,7 @@ std::size_t PeerCommandRuntime::SendLocal(NetSession& session,
         std::min<std::size_t>(ring.Size(), kNetMaxCommandRecords);
     for (std::size_t index = 0; index < window; ++index)
     {
-        const PawnCommandTick& source = ring.Recent(index);
-        NetCommandRecord& record = command.Records[index];
-        record.Tick = source.Tick;
-        record.Serial = source.ConfirmedSerial;
-        record.Yaw = source.Yaw - source.TurnSinceConfirmed;
-        record.Pitch = source.Pitch;
-        record.ActionCount = source.ActionCount;
-        for (std::uint8_t action = 0; action < record.ActionCount; ++action)
-            record.Actions[action] = source.Actions[action];
-        record.Edges = source.Edges;
+        command.Records[index] = WireRecordOf(ring.Recent(index));
     }
     command.RecordCount = static_cast<std::uint8_t>(window);
 

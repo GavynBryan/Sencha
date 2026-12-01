@@ -14,12 +14,16 @@ inline constexpr std::size_t kRelocationTurnDepth = 8;
 struct RelocationTurnSerials
 {
     std::uint32_t Values[kRelocationTurnDepth] = {};
+
+    friend bool operator==(const RelocationTurnSerials&, const RelocationTurnSerials&) = default;
 };
 
 // Radians about world up.
 struct RelocationTurnYaws
 {
     float Values[kRelocationTurnDepth] = {};
+
+    friend bool operator==(const RelocationTurnYaws&, const RelocationTurnYaws&) = default;
 };
 
 template <>

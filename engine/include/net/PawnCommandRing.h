@@ -62,6 +62,9 @@ struct PawnCommandTick
     InputActionEdgeList Edges;
 };
 
+// The record as the wire carries it: its aim framed in the confirmed serial.
+[[nodiscard]] NetCommandRecord WireRecordOf(const PawnCommandTick& tick);
+
 class PawnCommandRing
 {
 public:

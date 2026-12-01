@@ -2052,8 +2052,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `engine/src/app/LevelChange.cpp`, `templates/fps/src/PawnStreaming.cpp`,
   `engine/src/world/transform/TransformHistory.cpp`; the serial in
   `engine/include/world/relocation/RelocationSerial.h`.
-- **Consumer:** remote interpolation that holds across a serial change, which
-  the spatial portal suite's replicated traversal stage adds.
+- **Consumer:** remote interpolation that holds across a serial change. It
+  landed with the spatial portal suite's replicated traversal
+  (`ReplicationInterpolation::Present`). It sees a host's pawn the dock clamp
+  corrects, which still streaks on mirrors.
 - **Trigger:** the first serial consumer that also sees one of these moves: a
   networked level change (see "Changing level inside a network session"), or a
   replicated pawn the dock clamp corrects. Give a placement the serial without
@@ -2120,27 +2122,36 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first content that tethers a character to an entity near a
   link (a grapple through a portal).
 
-## A predicted link crossing on a client
+## A mirror's approach to a relocation
 
-- **What:** the crossing runs in the tick a client replays, and
-  `RelocateEntity` is not gated by authority. Each replay that crosses relocates
-  again: the client advances `RelocationSerial`, which the next snapshot
-  overwrites, and turns `LookOrientation` again, which no snapshot restores.
-  `LinkCrossing` is in the resumed set but is not replicated, so replay resumes
-  from the client's own crossing state.
-- **Where:** `engine/src/movement/LinkTraversal.cpp`,
-  `engine/src/prediction/PawnStateReplay.cpp`.
-- **Consumer:** replicated traversal, Stage 5 of the spatial portal suite
-  (`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 2).
-  Replayed commits also record `LinkCrossings` events, which
-  `LinkTraversalSystem::Drain` acts on as if they were live: it relocates the
-  client's streaming focus, acquires and releases leases on the client's
-  runtime and probes the recess again. Its `link.crossed` delivery is refused
-  on a client, since `ResponsesSystem::Deliver` admits only on the authority.
-- **Trigger:** that stage. Replicate `LinkCrossing` to the owner, decide how a
-  predicted relocation and the replicated serial reconcile, including the facing
-  turn a replay must not repeat, and mark replayed crossing events so the drain
-  suppresses what only a live crossing may do.
+- **What:** a mirror holds the last sample before a relocation until the
+  presented tick reaches the first sample after it, so for up to one snapshot
+  interval it stands still at the aperture it is entering. Carrying the earlier
+  sample through the mapping would keep both the approach and the departure
+  moving.
+- **Where:** `ReplicationInterpolation::Present`
+  (`engine/src/net/ReplicationInterpolation.cpp`); plan 06, section 2.2.
+- **Trigger:** the hold seen to matter at the snapshot rate a game ships with.
+  The mapping has to reach the mirror for this. `RelocationTurns` is sent to
+  the owner only and holds no translation, so the mapping either goes on the
+  wire with the serial or comes from the link the mirror resolves itself.
+
+## A client's focus after a reconcile that ends a crossing
+
+- **What:** when a reconcile leaves the predicted pawn on the other side of a
+  link from where its live ticks had it, `LinkTraversalSystem` moves the
+  pawn's streaming focus to the side its `LinkCrossing` names. When the
+  replayed `LinkCrossing` is already `Clear`, which happens when the window
+  replays a refusal and then a back-out, it names no side. The focus then
+  stays in the zone the live crossing moved it to until the pawn's next
+  crossing.
+- **Where:** `LinkTraversalSystem::FollowFocusToCrossingSide`
+  (`engine/src/app/LinkTraversalSystem.cpp`); the `Reconciled` event recorded
+  by `ReplayPawnState`.
+- **Trigger:** a client seen streaming the wrong neighbourhood after backing
+  away from a refused link. Have the reconcile name the side the pawn ended on,
+  taken from the replayed relocation history, rather than inferring it from
+  the crossing state.
 
 ## A spatial index over resolved link ends
 

@@ -50,8 +50,9 @@ In order, it:
 2. moves every member into the partition, when one is given;
 3. runs every `Maps` and `MapsWhenUpright` rule for every member, then every
    group rule once, then every `Mirrors` rule;
-4. advances each member's `RelocationSerial` and records each member's
-   relocation in `FrameRelocations`.
+4. advances each member's `RelocationSerial`, records each member's
+   relocation in `FrameRelocations`, and records its turn in the member's
+   `RelocationTurns` when it carries one.
 
 It runs on the owner thread outside any query. It is structural only when it
 moves partitions, or when a member has no `RelocationSerial` yet: the serial is
@@ -201,8 +202,15 @@ one on every relocation of the entity and of each entity below it, since each
 one's world pose jumped. A replicated entity drawn between ticks sends the zero
 once in its first snapshot; after that it costs nothing until it changes. A consumer that
 remembers the value it last saw knows the entity moved discontinuously since then
-when the two differ. Only equality means anything; it may wrap.
-`RelocationSerialOf` answers zero for an entity never relocated.
+when the two differ. It may wrap. Two serials close together are ordered by
+their wrapping difference (`SerialBefore`). `RelocationSerialOf` answers zero
+for an entity never relocated.
+
+It is predicted state: a client's own pawn advances it when the client predicts
+a crossing, and reconciliation restores the authority's value before replaying
+(`docs/plans/networking.md`, section 7.5). On a mirror, the value in the world is
+the serial of the pose being drawn, which changes on the same tick the drawn
+pose jumps.
 
 It answers the question for any clock: remote interpolation, pawn commands, and
 a presentation consumer that keeps its own history of an entity's pose
@@ -213,6 +221,22 @@ Moves that are not a mapping do not advance it: placing a spawn, a debug or
 level-change body placement (`CharacterMoverPool::SetPosition`), a reconciliation
 restore. They snap the history instead (`docs/deferred.md`, "Discontinuous
 moves without a mapping").
+
+## `RelocationTurns`
+
+A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the turn
+about world up of the entity's last `kRelocationTurnDepth` (8) relocations,
+keyed by the serial each one advanced to. Every serial after its `Floor` is
+accounted for. A serial with an entry turned by that entry's yaw. A serial with
+no entry turned nothing, as a placement does. `TurnBetween` sums the turns from
+one serial to a later one. It answers nothing for a serial older than the floor,
+which an eviction raises, or for one the entity never reached. `NetOwner` owes
+it (its `DerivedComponents`), and it is sent to the owner only. Commands sampled
+under one serial and run under another are carried through it, and so is the
+owner's facing after a mispredicted crossing (`docs/plans/networking.md`,
+section 7.5). The limit is the ring's depth. A command older than that runs as
+sampled, and the run is counted where it happens. The cost is 72 bytes per
+owned entity, and a few bits on the wire when it changes.
 
 ## `FrameRelocations`
 
@@ -235,6 +259,9 @@ count and the high-water mark are reported with the frame's timing sample
 (`TimingWorldCounts`): the timing panel shows them, and a frame capture writes
 them as `relocations_count` and `relocations_high_water_count`. There is no cap:
 each entry is an event something caused, and the work is proportional to it.
+A prediction replay drops the entries it recorded (`DropAfter`). They re-derive
+relocations the frame already reported, or the replay snaps the history
+instead.
 
 ## Presenting
 
