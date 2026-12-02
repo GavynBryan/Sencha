@@ -347,6 +347,7 @@ constexpr EmitterFieldRule kEmitterFieldRules[] = {
     { "out_of_rays", WhileColliding },
     { "contact_effect", WhileColliding },
     { "contact_chance", [](const EmitterChoices& c) { return ReadIf(c.Collides && c.NamesContactEffect, kIdle); } },
+    { "bursts", [](const EmitterChoices& c) { return ReadIf(c.Render != ParticleRenderMode::Ribbon, kRefused); } },
     { "opacity_over_life", [](const EmitterChoices& c) { return ReadIf(!IsMesh(c), kRefused); } },
     { "flipbook", [](const EmitterChoices& c) { return ReadIf(IsQuad(c), kRefused); } },
     { "additive", [](const EmitterChoices& c) { return ReadIf(!IsMesh(c), kRefused); } },
@@ -544,7 +545,7 @@ bool Rendering(const FieldReader& reader, const EmitterChoices& choices, Particl
         return reader.Fail("orient", "only a mesh particle turns this way");
     if (out.Render != ParticleRenderMode::Ribbon)
         return true;
-    if (!out.Bursts.empty())
+    if (!out.Bursts.empty() && Refuses(choices, "bursts"))
         return reader.Fail("bursts", "a ribbon joins its particles one at a time in the order they spawn: no bursts");
     if (out.Rate > 0.0f && out.PerMetre > 0.0f)
         return reader.Fail("per_metre", "a ribbon joins its particles in the order they spawn: a rate or a per_metre, not both");

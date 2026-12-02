@@ -292,6 +292,19 @@ TEST_F(ParticleAuthoringTest, AFieldThatDoesNotApplyIsHiddenExactlyAtItsSchemaDe
     EXPECT_GE(pinned, 12u) << "the contexts reach the fields offered only where they apply";
 }
 
+TEST_F(ParticleAuthoringTest, ARibbonIsOfferedNoBurstsUntilItHoldsOne)
+{
+    const DataSchema* schema = Store.SchemaOf(*Bench->Effect());
+    ASSERT_NE(schema, nullptr);
+    const DataFieldSchema* fields = ParticleEmitterSchema(*schema);
+    ASSERT_NE(fields, nullptr);
+    JsonValue ribbon = *JsonParse(R"({ "render": "ribbon", "rate": 10, "lifetime": [1, 1] })");
+    EXPECT_FALSE(IsParticleEmitterFieldOffered(ribbon, *fields, "bursts"));
+    SetMember(ribbon, "bursts", *JsonParse(R"([{ "count": 4 }])"));
+    EXPECT_TRUE(IsParticleEmitterFieldOffered(ribbon, *fields, "bursts")) << "a refused burst keeps its row";
+    EXPECT_TRUE(IsParticleEmitterFieldOffered(*JsonParse(R"({ "rate": 10 })"), *fields, "bursts"));
+}
+
 TEST_F(ParticleAuthoringTest, AColourKeyIsPickedAsAColour)
 {
     const DataProperties key(Bench->Documents, [this] { return Bench->Effect(); }, &Authoring,

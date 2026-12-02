@@ -437,6 +437,8 @@ TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)
         { R"({ "facing": "velocity" })", "stretch", ParticleFieldUse::Read },
         { R"({ "render": "sideways" })", "facing", ParticleFieldUse::Read },
         { R"({})", "lifetime", ParticleFieldUse::Read },
+        { R"({})", "bursts", ParticleFieldUse::Read },
+        { R"({ "render": "ribbon" })", "bursts", ParticleFieldUse::Refused },
     };
     for (const Case& test : cases)
         EXPECT_EQ(ParticleEmitterFieldUse(*JsonParse(test.Record), test.Member), test.Use)
