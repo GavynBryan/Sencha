@@ -5,22 +5,47 @@
 #include "selection/SelectableRef.h"
 
 #include <math/Vec.h>
+#include <math/geometry/3d/Transform3d.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 
+class EditorScene;
 class WorldDocument;
 
+// An entity copied outside the batch being remapped, by the identity its copy
+// takes: a link copied with its apertures names the copies.
+struct CopiedIdentity
+{
+    PersistentEntityId Source;
+    PersistentEntityId Copy;
+};
+
 // Mints fresh persistent identities in a duplication batch and remaps references
-// between members of that batch. It runs once when snapshots are first captured;
-// load, paste, restore, and redo never re-run creation defaults.
+// between members of that batch, and to the `copied` entities. It runs once
+// when snapshots are first captured; load, paste, restore, and redo never
+// re-run creation defaults.
 void RemapWorldConnectionDuplicateSnapshots(
-    WorldDocument& world, std::vector<EntitySnapshot>& snapshots);
+    WorldDocument& world, std::vector<EntitySnapshot>& snapshots,
+    std::span<const CopiedIdentity> copied = {});
+
+// Why copying `sources`, each with its branch, is refused, or nothing when it
+// may go ahead. Every duplicate route asks before it copies anything.
+[[nodiscard]] std::optional<std::string> WorldConnectionCopyRefusal(const EditorScene& scene,
+                                                                    std::span<const EntityId> sources);
+
+// A new aperture or link, named and identified up front for the same reason.
+[[nodiscard]] EntitySnapshot LinkApertureSnapshot(WorldDocument& world, const Transform3f& frame,
+                                                  Vec2d halfExtents, PersistentEntityId identity,
+                                                  std::string_view name);
+[[nodiscard]] EntitySnapshot WorldLinkSnapshot(WorldDocument& world, const WorldLink& link,
+                                               PersistentEntityId identity, std::string_view name);
 
 struct EditorCreateContext
 {

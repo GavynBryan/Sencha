@@ -112,6 +112,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `counter.changed` | — | `name: tag`<br>`value: int`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `level.arrived` | — | `instigator: entity` | — | Something a level change carried arrived at this landmark, once for each. |
+| `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |
 | `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
 | `sensor.enter` | — | `activator: entity` | activator | Something entered the volume. |
 | `sensor.exit` | — | `activator: entity` | activator | Something left the volume. |

@@ -5,6 +5,7 @@
 #include "viewport/WorldViewSettings.h"
 
 #include <zone/ContentRiskRecord.h>
+#include <zone/WorldConnectionComponents.h>
 #include <zone/WorldTopologyCook.h>
 #include <zone/WorldPartitionIndex.h>
 #include <zone/WorldPartitionManifest.h>
@@ -39,6 +40,20 @@ struct LegacyTransitionMigrationReport
     std::vector<MigratedTransitionLink> Links;
     std::vector<TransitionId> Unresolved;
     std::size_t CollapsedPairs = 0;
+};
+
+// A link in the world scene that names an aperture.
+struct ApertureClaim
+{
+    PersistentEntityId Link;
+    WorldLink Value;
+    bool IsEndB = false;
+
+    [[nodiscard]] ZoneId PartnerZone() const { return IsEndB ? Value.ZoneA : Value.ZoneB; }
+    [[nodiscard]] PersistentEntityId Partner() const
+    {
+        return IsEndB ? Value.EndpointA.Target : Value.EndpointB.Target;
+    }
 };
 
 // The container above EditorDocument: the authored partition manifest plus the set
@@ -131,6 +146,9 @@ public:
     {
         return ValidationRecords_;
     }
+    // The links naming `aperture`, in the world scene's order, as the last
+    // validation found them; none outside a world.
+    [[nodiscard]] std::span<const ApertureClaim> ApertureClaims(PersistentEntityId aperture) const;
 
     [[nodiscard]] WorldPartitionManifest& Manifest();          // World mode only (asserts)
     [[nodiscard]] const WorldPartitionManifest& Manifest() const;
@@ -273,11 +291,9 @@ public:
     // all. Validation runs first, so a rejected file never fires this.
     std::function<void()> OnWillReplaceDocuments;
 
-    // Fires after a zone document is destroyed by UnloadZone. The workspace
-    // clears the undo stack on it: queued commands may hold references into any
-    // open zone document (the cross-zone move holds two), and an unload would
-    // dangle them. Narrower than the focus-change reset: focus did not change,
-    // so the tool context, sink, and selection stay.
+    // Fires while the zone document UnloadZone removes is still alive: the
+    // workspace cancels live edits staged in it, then clears the undo stack,
+    // whose commands may reference any open zone document.
     std::function<void(ZoneId)> OnZoneUnloaded;
 
     // Fires after a save lands scene sources on disk and the open documents
@@ -302,7 +318,6 @@ private:
         bool WorldScene = false;
     };
 
-    [[nodiscard]] const ZoneHeader* FindZoneHeader(ZoneId zone) const;
     [[nodiscard]] uint64_t MintRawId();
     void MarkManifestEdited();
     void AssignSceneRefsForNewZones();
@@ -341,6 +356,7 @@ private:
     bool WorldDirty_ = false;
     FileBaseline WorldBaseline_;
     std::vector<ContentRiskRecord> ValidationRecords_;
+    std::unordered_map<std::uint64_t, std::vector<ApertureClaim>> ApertureClaims_;
 
     ZoneId FocusZone_;
     ZoneId SelectedZone_;

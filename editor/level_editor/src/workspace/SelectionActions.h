@@ -16,6 +16,7 @@
 #include <vector>
 
 class CommandStack;
+class EditorScene;
 class LoggingProvider;
 class MeshEditService;
 class SelectionService;
@@ -99,6 +100,8 @@ private:
     // command runs: executing one must not invalidate the span being walked.
     [[nodiscard]] std::vector<EntityId> SelectedBrushEntities() const;
     void ExecuteAsOneStep(std::vector<std::unique_ptr<class ICommand>> commands);
+    // Whether copying `sources` is refused, saying why.
+    [[nodiscard]] bool RefusesCopying(const EditorScene& scene, std::span<const EntityId> sources) const;
 
     WorldDocument& World;
     SelectionService& Selection;

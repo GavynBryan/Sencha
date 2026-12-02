@@ -40,8 +40,6 @@
 #include <core/serialization/JsonArchive.h>
 #include <format>
 
-namespace
-{
 // Lights resolved to world-space bake inputs. Direct lights feed the lightmap
 // (their diffuse bakes there and they leave the runtime forward set, so a
 // bake is the only thing that makes them visible); with includeIndirect the
@@ -111,6 +109,8 @@ std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeI
     return lights;
 }
 
+namespace
+{
 std::vector<ProbeVolumeInput> CollectProbeVolumes(const World& world)
 {
     std::vector<ProbeVolumeInput> volumes;
@@ -214,6 +214,19 @@ std::vector<LightmapPlacement> CollectLightmapPlacements(
             placements.push_back(std::move(placement));
         });
     return placements;
+}
+
+// Every surface the lightmap charts: brushes, and placements whether or not
+// they cast into the bake.
+Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
+{
+    Aabb3d bounds = Aabb3d::Empty();
+    for (const CookBrushGeometry& brush : snapshot.Brushes)
+        bounds.ExpandToInclude(brush.WorldBounds);
+    for (const LightmapPlacement& placement : snapshot.Placements)
+        for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+            bounds.ExpandToInclude(placement.ToWorld.TransformPoint(vertex.Position));
+    return bounds;
 }
 
 JsonValue* FindMutable(JsonValue& value, std::string_view key)
@@ -373,7 +386,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     LoggingProvider& logging,
     RuntimeAssets* assets,
     const LightingCookParams& lightmapParams,
-    std::span<const ProbeHaloZone> halo,
+    const ZoneBakeHalo& halo,
     const DocumentCookOptions& options,
     std::string* error)
 {
@@ -446,7 +459,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
 
     snapshot.Lighting = lightmapParams;
     snapshot.Lighting.Ao.Enabled = lightmapParams.Ao.Enabled && selectAo;
-    snapshot.Halo.assign(halo.begin(), halo.end());
+    snapshot.Halo.assign(halo.Zones.begin(), halo.Zones.end());
+    snapshot.LinkedHalos.assign(halo.Links.begin(), halo.Links.end());
 
     AssetSystem* assetSystem = assets != nullptr ? &assets->Assets : nullptr;
     std::unordered_map<EntityIndex, std::uint32_t> sceneIndices;
@@ -474,10 +488,21 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.BounceLights = snapshot.ProbeVolumes.empty()
         ? std::vector<BakeDirectLight>{}
         : CollectBakeLights(document.GetRegistry().Components, true);
+    // Light through a link bakes only into the products this cook selects, and
+    // only where it can reach; the lightmap's receivers are known further down.
+    Aabb3d probeBounds = Aabb3d::Empty();
+    for (const ProbeVolumeInput& volume : snapshot.ProbeVolumes)
+        probeBounds.ExpandToInclude(volume.Grid.Bounds());
+    for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
+        NarrowLinkedBakeHalo(linked, selectDirect || selectAo,
+                             LinkedHaloReachesProbes(linked, probeBounds,
+                                                     snapshot.Lighting.Probe.MaxRayDistance));
+    std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
+                  { return linked.DirectLights.empty() && !linked.FeedsProbes; });
     std::vector<CookBrushFailure> brushFailures;
     snapshot.Brushes = CollectCookBrushes(
         document.GetScene(), document.GetDefaultMaterial(),
-        snapshot.BakeLights.empty() ? nullptr : &snapshot.Charts,
+        BakesLightmap(snapshot) ? &snapshot.Charts : nullptr,
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures);
     if (!brushFailures.empty())
@@ -497,10 +522,29 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         snapshot.NavigationDiagnostics = std::move(settings.Diagnostics);
         snapshot.NavLinks = CollectNavLinks(document);
     }
-    snapshot.Placements = (snapshot.BakeLights.empty() && snapshot.ProbeVolumes.empty())
+    snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
         ? std::vector<LightmapPlacement>{}
         : CollectLightmapPlacements(document.GetRegistry().Components, assetSystem,
                                     assetsRoot, logging);
+    if (!snapshot.LinkedHalos.empty())
+    {
+        const bool lightmapBeforeReach = BakesLightmap(snapshot);
+        const Aabb3d receivers = LightmapReceiverBounds(snapshot);
+        for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
+            NarrowLinkedBakeHalo(linked, LinkedLightReaches(linked, receivers), linked.FeedsProbes);
+        std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
+                      { return linked.DirectLights.empty() && !linked.FeedsProbes; });
+        if (lightmapBeforeReach && !BakesLightmap(snapshot))
+        {
+            snapshot.Charts = {};
+            snapshot.Brushes = CollectCookBrushes(
+                document.GetScene(), document.GetDefaultMaterial(), nullptr,
+                snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
+                BrushEvaluationPolicy::Cook());
+            if (snapshot.ProbeVolumes.empty())
+                snapshot.Placements.clear();
+        }
+    }
     for (LightmapPlacement& placement : snapshot.Placements)
     {
         const auto found = sceneIndices.find(placement.Entity.Index);

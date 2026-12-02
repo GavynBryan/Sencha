@@ -10,8 +10,9 @@ them, all sampled by the same forward fragment shader.
 | Irradiance | per-zone L1 SH probe volumes | `R16G16B16A16_SFLOAT` 3D, three per volume | set 2 binding 2, by frame-UBO header | replaces hemispheric ambient where a volume covers |
 
 The bake itself lives in the editor and the cook layer
-(`engine/src/assets/cook`, `editor/level_editor/src/document`) and is out of scope
-here. This document covers what the renderer consumes.
+(`engine/src/assets/cook`, `editor/level_editor/src/document`). This document
+covers what the renderer consumes, and how baked light crosses static links
+("Light through links").
 
 ## Baked static direct
 
@@ -45,7 +46,8 @@ term entirely.
 
 `ZoneLightmapComponent` holds the zone's atlas texture and its AO plane
 (`TextureHandle` each, either may be invalid). The level cook emits one per
-cooked zone scene that has baked lights.
+cooked zone scene that bakes a lightmap: one with Direct lights of its own, or
+one Direct light reaches through a link ("Light through links").
 
 `RenderExtractionSystem::Extract` resolves both to bindless indices **once per
 registry pass**, then stamps them on every item that registry emits. Both
@@ -179,6 +181,149 @@ Points worth knowing:
 Probe sampling was measured at 0.04 to 0.06 ms per frame on an RTX 4060 Laptop
 against a 0.3 ms budget. Evidence lives in
 `docs/plans/evidence/probe-sampling-cost/`.
+
+## Light through links
+
+A static spatial link (`docs/zone/links.md`) carries baked light from the
+front of one aperture to the front of the other, through the rectangle and
+nowhere else. Light travels in the link's authored `Directions` only: a link
+that lets a traveller go from A to B carries light from A's side into B's.
+
+### The optical model
+
+The mapping from the source aperture to the destination aperture is rigid and
+unit scale, so a source light has a virtual image behind the destination
+aperture at the same distance along the path. For a destination sample:
+
+1. take the segment from the sample to the image;
+2. require it to enter the destination rectangle from the front, at least
+   `ApertureTolerance::TransmissionInset` inside the edge (the authored rim
+   wins at its edge);
+3. evaluate the ordinary point or spot model with the image
+   (`EvaluateUnoccludedDirect`), so range, cone and falloff cover the whole
+   path;
+4. test the sample to the destination crossing against the destination's
+   occluders, and the source crossing to the real light against the source
+   domain (`TransmittedPathVisible`). Geometry close to either plane covers
+   the aperture, so a wall left across an opening blocks (see "Tolerances");
+5. stop. One link per path.
+
+Step 2 is what keeps the carried light from lighting the room around the wall.
+
+### Linked halos
+
+`CollectWorldCookInput` gives each zone one `LinkedBakeHalo`
+(`assets/cook/LinkedLightTransport.h`) per direction of each spatial link whose
+destination aperture it holds. It is built from the cooked manifest's aperture
+frames, after link validation, by `BuildLinkedBakeHalo`:
+
+| Field | Contents |
+|---|---|
+| `Link`, `Direction` | the link and the `DockDirection` bit carried |
+| `Destination`, `Source`, the two mappings | the frames and `ApertureMapping` both ways |
+| `DirectLights` | source Direct lights that reach the source rectangle within range and cone (`LightReachesAperture`, conservative for the cone) |
+| `BounceLights` | source Direct and Indirect lights whose sphere reaches the box within `Probe.MaxRayDistance` of the source aperture |
+| `ProbeReach` | the box within `Probe.MaxRayDistance` of the source aperture |
+| `Triangles`, `LightmapTriangleHash`, `ProbeTriangleHash` | source occluders either use can meet, and a hash of each use's own |
+| `FeedsProbes` | whether the destination's probe rays follow the halo |
+| `FurtherApertures` | the destination apertures of the source zone's own linked halos inside `ProbeReach` |
+
+The source triangles are a separate domain (`LinkedBakeDomain`, its own
+`BakeBvh`). They are never merged into the destination's occluders: carried
+into destination space they would sit behind the wall, and a path that never
+crossed the rectangle could hit them.
+
+Each halo is narrowed to what its destination bakes (`NarrowLinkedBakeHalo`).
+Collection drops a use the cook profile does not select, drops the Direct
+lights when their images cannot reach any surface the lightmap charts (brushes
+and every placement, casting or not; `LinkedLightReaches`), and drops the probe
+use when the destination aperture
+lies beyond `Probe.MaxRayDistance` plus the longest bounce-light range of every
+probe volume (`LinkedHaloReachesProbes`); a halo with no use left is dropped.
+Each use culls and hashes its own triangles: the lightmap's are those in the box
+of the source rectangle and its lights grown by `Cover`, the probes' those in the probe reach
+box and its bounce lights. Further apertures outside the reach box are not
+recorded. A link that reaches none of a zone's surfaces or probes therefore
+neither feeds nor restales it.
+
+A zone with no Direct light of its own still bakes a lightmap atlas when Direct
+light arrives through a link (`BakesLightmap`). That has two consequences for
+the whole zone. Its receivers become charted, and the forward shader skips
+baked-flagged lights for charted receivers, so the zone stops receiving the
+live contribution of Direct lights in neighbouring zones; their light reaches
+it only through the bake, which is the link. And it bakes ambient occlusion,
+as any zone with an atlas does.
+
+### Direct
+
+`BakeDirectLightmapChart` adds `EvaluateTransmittedRadiance` over the linked
+domains to each sample's local radiance, into the same atlas. Only Direct
+lights are carried this way.
+
+### Probes
+
+The ray table and accumulation order are unchanged. Each ray's nearest event is:
+
+- geometry: unchanged; a front-face hit bounces the local lights plus the
+  Direct and Indirect light carried through every linked domain;
+- environment: unchanged;
+- a destination aperture entered from the front, strictly inside, and at
+  least `ApertureTolerance::Cover` before any geometry: the point and direction
+  are carried through the mapping and the ray continues in that domain with
+  the distance left. A hit there bounces the halo's `BounceLights` against the
+  domain's triangles; a miss takes the hemispheric environment by the carried
+  direction;
+- a further aperture met after that hop: the ray ends and contributes nothing.
+
+Between apertures at one distance the lower link id wins, then the lower
+direction bit. Layers still bake independently and counters are summed in
+layer order, so the serial and job paths stay bit-identical.
+
+### Tolerances
+
+`TransmissionInset` and `Cover` (`ApertureTolerance`) are absolute distances in
+metres. Geometry covers an aperture when it lies on the destination side within
+`Cover` past the crossing, or on the source side no more than about 1e-4 m
+behind the plane: the source query starts `Cover` behind the plane, and
+`BakeBvh::FirstHit` ignores hits nearer than 1e-4 m to its origin. Being
+absolute, both lose meaning at kilometre-scale coordinates, where float
+spacing approaches them, and on paths grazing the plane.
+
+### Identity
+
+The direct fingerprint folds, for each followed halo carrying Direct light, its
+link, direction, frames, lightmap triangle hash and Direct lights; the probe
+fingerprint folds, for each halo probes follow, the same frames, its probe
+triangle hash, bounce lights and further apertures; the document key folds
+both. Neither occlusion nor AO folds anything from a link, because neither
+follows one. With no followed halo nothing is folded, so a zone no link
+lights keeps the fingerprint it had before links carried light. Halos are
+selected and sorted by link id and direction, so input order does not change a
+byte.
+
+### Counters
+
+`WorldCookResult::LinkedHaloCount` counts halos built.
+`DocumentCookResult::LinkedHaloCount`, `LinkedDirect` and `LinkedProbes` count
+what one zone's cook did through them (`LinkedTransportCounters`): path
+candidates, paths evaluated (each traces up to two segments) and lit, and
+probe rays reaching an aperture, crossing it, and stopped by the one-hop rule.
+A reused step did no work and counts none. The world cook logs one line per
+zone that followed a halo.
+
+### Cost and limits
+
+Direct work is samples times carried lights after culling, with one
+rectangle test per pair and visibility only for pairs whose path passes it.
+Probe work is unchanged plus one rectangle test per ray per followed halo and
+the continued trace for rays that cross. There is no cap: a zone follows one
+halo per link direction that lights it.
+
+- A continued probe ray sees only the halo's culled triangles, not the source
+  zone's own neighbour halos.
+- Ambient occlusion does not follow links.
+- A standalone level cook, including Kyusu's Cook button, has no halos; light
+  through links is baked by the world cook.
 
 ## Interaction summary
 

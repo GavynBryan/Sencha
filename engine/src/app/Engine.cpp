@@ -89,6 +89,10 @@
 #include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
+#include <app/LinkTraversalSystem.h>
+#include <movement/DilatedCharacterStepSystem.h>
+#include <physics/CharacterControllerSystem.h>
+#include <physics/SensorOverlapSystem.h>
 #include <zone/ResolvedLinksSystem.h>
 
 #ifdef SENCHA_ENABLE_VULKAN
@@ -1615,6 +1619,26 @@ int Engine::Run(Game& game)
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
         }
+        // Every host crosses links: with none resolved a tick costs a resource
+        // lookup. After the bulk sweep it judges and before sensors observe it.
+        EngineSystems.Register<LinkTraversalSystem>(
+            RuntimeWorldState->Entities(),
+            LinkTraversalSystem::Services{
+                .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
+                .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
+                .Responses = EngineSystems.Get<ResponsesSystem>(),
+                .Streaming = [this] { return WorldStreaming(); },
+                .Console = &console.Registry(),
+                .Log = &LoggingState.GetLogger<LinkTraversalSystem>(),
+            });
+        EngineSystems.After<LinkTraversalSystem, ResolvedLinksSystem>();
+        if (EngineSystems.Has<CharacterControllerSystem>())
+            EngineSystems.After<LinkTraversalSystem, CharacterControllerSystem>();
+        if (EngineSystems.Has<SensorOverlapSystem>())
+            EngineSystems.After<SensorOverlapSystem, LinkTraversalSystem>();
+        // A vanished link's straddler is put in front of its plane before any character steps.
+        if (EngineSystems.Has<DilatedCharacterStepSystem>())
+            EngineSystems.After<DilatedCharacterStepSystem, LinkTraversalSystem>();
         CandidateEvaluatorState = std::make_unique<CandidateEvaluator>(
             *RuntimeWorldState, ContentState->Assets().CandidateOperations,
             physics != nullptr ? &physics->GetSimulation() : nullptr, QueryDispatcherState.get());

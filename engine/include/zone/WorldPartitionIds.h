@@ -14,6 +14,13 @@ using DockId       = StrongId<struct DockIdTag,       uint64_t>;
 using LinkId       = StrongId<struct LinkIdTag,       uint64_t>;
 using TransitionId = StrongId<struct TransitionIdTag, uint64_t>;
 
+// Which end of a dock or link.
+enum class DockSide : uint8_t
+{
+    A,
+    B,
+};
+
 // Text forms follow the AssetId precedent exactly: 16-digit lowercase hex, no
 // prefix, because JSON numbers are doubles and cannot hold 64 bits. FromString is
 // strict: exactly 16 hex digits and nonzero, anything else is nullopt so malformed

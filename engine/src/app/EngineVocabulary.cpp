@@ -1,6 +1,7 @@
 #include <app/EngineVocabulary.h>
 #include <app/LevelChangeVocabulary.h>
 #include <app/ShellVerbs.h>
+#include <movement/LinkCrossedEvent.h>
 
 #include <abilities/AbilityVerbs.h>
 #include <anim/AnimRequestVerbs.h>
@@ -65,6 +66,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
     DeclareAuthoredApi<LevelChangeOperations>(&scope, nullptr);
     DeclareLevelChangeEvents(eventScope);
+    DeclareLinkCrossedEvent(eventScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);

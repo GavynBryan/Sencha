@@ -218,6 +218,40 @@ TEST(ResolvedLinks, AnAbsentZoneAwaitsWithoutADiagnostic)
     EXPECT_TRUE(Invalidations(world.Links()).empty());
 }
 
+TEST(ResolvedLinks, TheResidentEndOfAnAwaitingLinkWaitsWithItsFrameAndParticipation)
+{
+    LinkWorld world;
+    world.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture) });
+    world.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+    world.Update();
+    ASSERT_EQ(world.Links().Waiting().size(), 1u);
+    const WaitingLinkEnd& waiting = world.Links().Waiting()[0];
+    EXPECT_EQ(waiting.Id, kDoor);
+    EXPECT_EQ(waiting.Side, DockSide::A);
+    EXPECT_EQ(waiting.Zone, kRoom);
+    EXPECT_NEAR(waiting.Frame.Origin.Y, 1.0f, 1.0e-5f);
+    EXPECT_TRUE(waiting.Participation.Physics);
+    EXPECT_EQ(world.Links().FrameOf(kDoor, DockSide::A), &waiting.Frame);
+    EXPECT_EQ(world.Links().FrameOf(kDoor, DockSide::B), nullptr);
+
+    world.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }) } }));
+    world.Update();
+    EXPECT_TRUE(world.Links().Waiting().empty());
+    ASSERT_EQ(world.Links().Active().size(), 1u);
+    const ResolvedLink& link = world.Links().Active()[0];
+    EXPECT_EQ(link.PartitionA, world.Runtime.FindZone(kRoom)->Partition);
+    EXPECT_EQ(link.PartitionB, world.Runtime.FindZone(kHall)->Partition);
+    EXPECT_TRUE(link.ParticipationB.Physics);
+
+    // A participation change rebuilds nothing and is still the frame's.
+    world.Update();
+    ASSERT_TRUE(world.Runtime.RequestParticipation(kHall, ZoneParticipation{ .Visible = true }));
+    world.FinishResidency();
+    world.Update();
+    EXPECT_EQ(world.Links().Stats().Rebuilds, 0u);
+    EXPECT_FALSE(world.Links().Active()[0].ParticipationB.Physics);
+}
+
 TEST(ResolvedLinks, UnloadAndReloadResolvesAgainToNewLiveIds)
 {
     LinkWorld world;

@@ -100,6 +100,9 @@ namespace
                 const SubjectResolution subjects = ResolveEntitySubjects(document, *arguments.Find("subjects"));
                 if (!subjects.Resolved())
                     return SubjectRefusal(subjects);
+                if (const std::optional<std::string> refusal =
+                        WorldConnectionCopyRefusal(document.GetScene(), subjects.Entities))
+                    return EditorOperationOutcome::Refused("link.copied_alone", *refusal);
                 const JsonValue* given = arguments.Find("offset");
                 const Vec3d offset = given != nullptr ? PointFromJson(*given) : Vec3d{ 0, 0, 0 };
                 std::vector<Transform3f> placements;

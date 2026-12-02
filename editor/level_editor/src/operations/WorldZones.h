@@ -1,9 +1,11 @@
 #pragma once
 
+#include "document/LinkAuthoring.h"
 #include "operations/EditorOperations.h"
 
 #include <core/metadata/DataSchema.h>
 
+#include <ecs/EntityId.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <optional>
@@ -11,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+class EditorDocument;
 class WorldDocument;
 struct WorldPartitionManifest;
 
@@ -20,6 +23,20 @@ struct WorldPartitionManifest;
 // {id, name}, the name as the world shows it.
 [[nodiscard]] JsonValue ZoneJson(const WorldPartitionManifest& manifest, ZoneId zone);
 [[nodiscard]] DataFieldSchema ZoneSchema(std::string key);
+
+// An opening an operation names, in whichever open zone holds it.
+struct ZoneOpening
+{
+    ZoneId Zone;
+    EditorDocument* Document = nullptr;
+    EntityId Entity;
+    OpeningShape Shape;
+};
+
+// The opening `subject` names in the first open zone, in manifest order, where
+// it names one; refused when no open zone does.
+[[nodiscard]] std::optional<ZoneOpening> OpeningInOpenZones(WorldDocument& world, std::string_view subject,
+                                                            EditorOperationOutcome& refusal);
 
 // world.focus: which document of a world the level operations read and write,
 // a zone or the world scene that holds the docks. `world` must outlive their

@@ -4,6 +4,7 @@
 #include <net/NetOwnership.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetStats.h>
+#include <participant/LocalControl.h>
 #include <physics/components/CharacterController.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldPartitionRuntime.h>
@@ -23,6 +24,19 @@ namespace
 FocusSourceId NetZoneStreaming::SourceFor(EntityId entity)
 {
     return FocusSourceId{ kPeerSourceBit | entity.Index };
+}
+
+std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity)
+{
+    if (!entity.IsValid())
+        return std::nullopt;
+    if (LocalControlSubjectOf(world) == entity)
+        return kPrimaryFocusSource;
+    // Peer zero is the authority itself: what it owns it is only simulating.
+    const NetOwner* owner = world.IsRegistered<NetOwner>() ? world.TryGet<NetOwner>(entity) : nullptr;
+    if (owner != nullptr && owner->Peer != kNetAuthorityPeer)
+        return NetZoneStreaming::SourceFor(entity);
+    return std::nullopt;
 }
 
 void NetZoneStreaming::Update(const World& world, NetSession* session,
@@ -65,17 +79,17 @@ void NetZoneStreaming::FollowPeers(const World* world,
         world->ForEachComponent<NetOwner>(
             [&](EntityId entity, const NetOwner& owner)
             {
-                // Peer zero is the authority itself. What it owns it is only
-                // simulating, and it is already streaming around whatever it
-                // locally drives.
-                if (owner.Peer == kNetAuthorityPeer)
+                // What the authority drives itself is followed on the primary
+                // source, by the game.
+                const std::optional<FocusSourceId> followed = FocusSourceFollowing(*world, entity);
+                if (!followed || *followed == kPrimaryFocusSource)
                     return;
                 const WorldTransform* transform =
                     world->TryGet<WorldTransform>(entity);
                 if (transform == nullptr)
                     return;
 
-                const FocusSourceId source = SourceFor(entity);
+                const FocusSourceId source = *followed;
                 partition.SetFocus(source, transform->Value.Position);
                 if (hasCapsules)
                 {

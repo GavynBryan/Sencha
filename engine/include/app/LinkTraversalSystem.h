@@ -1,0 +1,96 @@
+#pragma once
+
+#include <ecs/EntityId.h>
+#include <math/geometry/3d/ApertureFrame.h>
+#include <movement/LinkTraversal.h>
+#include <physics/CharacterMoverPool.h>
+#include <zone/WorldPartitionRuntime.h>
+
+#include <cstdint>
+#include <functional>
+#include <utility>
+#include <vector>
+
+class ConsoleRegistry;
+class Logger;
+class PhysicsWorld;
+class ResponsesSystem;
+class World;
+struct FixedLogicContext;
+struct PhysicsContext;
+struct PreSimulateContext;
+
+// Crosses links for the characters the bulk pass swept, and answers each crossing's
+// focus, leases, event, forced teardown and diagnostics: docs/zone/links.md,
+// "Character traversal".
+class LinkTraversalSystem
+{
+public:
+    struct Services
+    {
+        CharacterMoverPool* Movers = nullptr;
+        const PhysicsWorld* Physics = nullptr;
+        ResponsesSystem* Responses = nullptr;
+        // The level's streaming runtime, which changes with the level; null when none.
+        std::function<WorldPartitionRuntime*()> Streaming;
+        ConsoleRegistry* Console = nullptr;
+        Logger* Log = nullptr;
+    };
+
+    LinkTraversalSystem(World& world, Services services);
+
+    // After links resolve: decides whether this frame's sweeps are recorded.
+    void PreSimulate(PreSimulateContext& ctx);
+    // At the head of each tick, before movement: resolves crossings whose link went away.
+    void FixedLogic(FixedLogicContext& ctx);
+    // After the bulk character sweep, before sensors observe it.
+    void Physics(PhysicsContext& ctx);
+
+    // The bulk pass's recorded sweeps, judged one character at a time.
+    void CrossRecordedSweeps();
+    // Crossings recorded since the last drain, acted on; a host that steps
+    // characters by hand calls it after its own ticks.
+    void Drain();
+    void ResolveVanishedLinks();
+    // Lets each straddler learn that its lease was lost or its zone failed to load.
+    void PollLeases();
+
+    struct Straddler
+    {
+        EntityId Entity{};
+        LinkId Link{};
+        DockSide On = DockSide::A;
+        ApertureFrame Frame{};
+        ParticipationLeaseId LeaseA{};
+        ParticipationLeaseId LeaseB{};
+        LinkCrossingRefusal LastRefusal = LinkCrossingRefusal::None;
+        bool ReportedLoadFailure = false;
+    };
+
+    [[nodiscard]] const std::vector<Straddler>& Straddlers() const { return Straddlers_; }
+
+private:
+    Straddler& Track(EntityId entity, LinkId link, DockSide on);
+    void Release(Straddler& straddler);
+    void Forget(EntityId entity);
+    void FollowFocus(const LinkCrossingEvent& commit);
+    void ReportCentreBehind(const LinkCrossingEvent& event);
+    [[nodiscard]] WorldPartitionRuntime* CurrentStreaming();
+    void Announce(const LinkCrossingEvent& commit);
+    void ProbeRecess(const Straddler& straddler);
+    void Draw();
+
+    World& Entities;
+    Services Host;
+    std::vector<Straddler> Straddlers_;
+    std::vector<std::pair<LinkId, DockSide>> ReportedRecesses;
+    std::vector<std::pair<LinkId, DockSide>> ReportedCentresBehind;
+    // The runtime epoch the straddlers' leases came from; zero for none.
+    std::uint64_t LeasedEpoch = 0;
+    bool Drawing = false;
+};
+
+struct ResolvedLink;
+
+// link.crossed, the character as instigator, at both of the link's apertures.
+void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, EntityId instigator);

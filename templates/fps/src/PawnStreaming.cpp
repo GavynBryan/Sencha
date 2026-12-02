@@ -3,11 +3,11 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <ecs/World.h>
+#include <net/NetZoneStreaming.h>
 #include <participant/LocalControl.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterController.h>
 #include <world/transform/TransformComponents.h>
-#include <world/transform/TransformHistory.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionRuntime.h>
 
@@ -16,18 +16,19 @@ void FocusStreamingOnLocalPawn(const World& world, WorldPartitionRuntime& partit
     if (!partition.HasManifest())
         return;
     const EntityId pawn = LocalControlSubjectOf(world);
-    if (!pawn.IsValid())
+    const std::optional<FocusSourceId> source = FocusSourceFollowing(world, pawn);
+    if (!source)
         return;
 
     // SetFocus, not RelocateFocus: successive positions are swept through the
     // docks between them, which is how a crossing is noticed. Relocation is
     // the teleport path and would step over one.
     if (const WorldTransform* transform = world.TryGet<WorldTransform>(pawn))
-        partition.SetFocus(transform->Value.Position);
+        partition.SetFocus(*source, transform->Value.Position);
     if (world.IsRegistered<CharacterController>())
     {
         if (const CharacterController* shape = world.TryGet<CharacterController>(pawn))
-            partition.SetFocusCapsule(shape->Radius, shape->Height);
+            partition.SetFocusCapsule(*source, shape->Radius, shape->Height);
     }
 }
 
@@ -74,21 +75,6 @@ void PawnStreaming::FixedLogic(FixedLogicContext& ctx)
         return;
     }
 
-    const Vec3d safe = *PendingSafePosition;
+    PlaceCharacterCentre(world, Movers, pawn, *PendingSafePosition, CharacterPlacement::Snapped);
     PendingSafePosition.reset();
-
-    // Through the mover, never onto the transform alone: a character's
-    // position lives inside its mover and the transform is where the last
-    // sweep left a copy, so writing the copy is undone by the next tick.
-    bool moved = false;
-    if (Movers != nullptr)
-        moved = Movers->SetPosition(world, pawn, safe);
-    if (!moved)
-    {
-        if (LocalTransform* transform = world.TryGet<LocalTransform>(pawn))
-            transform->Value.Position = safe;
-        RequestTransformHistorySnap(world, pawn);
-    }
-    if (WorldTransform* transform = world.TryGet<WorldTransform>(pawn))
-        transform->Value.Position = safe;
 }

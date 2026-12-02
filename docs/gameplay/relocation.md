@@ -10,9 +10,9 @@ reset or ended. It advances each moved entity's `RelocationSerial`, records the
 mapping for the frame, and carries the transform history across so the move is
 drawn without a streak or a hitch.
 
-Link traversal is its first planned caller
-(`docs/plans/spatial-portals/02-relocation-and-character-traversal.md`), and
-any later teleport calls it too; none of them writes its own transfer. Until
+Character traversal through a world link calls it on every commit
+(`docs/zone/links.md`, "Character traversal"), and any later teleport calls it
+too; none of them writes its own transfer. Until
 landmark carry is removed, which the owner has ruled, a level change's carried
 entities arrive through it (`app/LevelCarry.h`, `docs/gameplay/game-module.md`,
 "Carrying"); that caller is slated for removal, and the rules it relied on stay.
@@ -30,8 +30,8 @@ struct RigidRelocation
 RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
-The caller supplies the destination partition. A link will take it from the
-link's destination zone; level carry, while it exists, takes it from
+The caller supplies the destination partition. A link takes it from the
+link's destination zone for a zone-owned character; level carry, while it exists, takes it from
 `ZonePlacement::PartitionAt`. The operation never infers a zone from a position.
 
 What moves is the root and its descendants through `Parent`
@@ -63,8 +63,9 @@ rules times members: a one-off for an event, never a per-frame walk.
 ### Policy stays with the caller
 
 The operation decides what a relocation does to state. Who may be relocated and
-where to is the caller's. Link traversal will refuse what it cannot carry
-through a link. Level carry, the current caller until its removal, refuses
+where to is the caller's. Link traversal refuses what it cannot carry through
+a link: a tilted link, an authored zone-owned character, a destination not
+ready for it. Level carry, the current caller until its removal, refuses
 bodies, held records, parented
 entities and childed entities that are not scene instance roots, takes a runtime
 id when the level it enters holds the same one, keeps the arrival with its zone,
@@ -123,9 +124,10 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `DecisionAgent` | `ForgetDecisionPlace`: claim, target, destination and contact let go |
 | `NavAgentRequest` | given again with a fresh id, a point order's point mapped |
 | sensor pairs touching the group | forgotten (group rule) |
-| contact lines that are in the group or out from a member | drawn home through their own exit, `RetractContactLinesOf` (group rule); the tip stays where it was while it draws home (`docs/deferred.md`, "A contact line drawing home across a relocation") |
+| contact lines that are in the group or out from a member | drawn home through their own exit, `RetractContactLinesOf` (group rule); a line out from a member that stays behind has its tip, transforms and history carried through the mapping, so it draws home on the instigator's side |
 | `PhysicsBodyLink` | the live body teleported to the relocated pose; a dynamic, awake body's backend velocities set from the turned `RigidBody` (`Mirrors`) |
 | `CharacterMoverLink` | the mover moved to the relocated position without a snap (`Mirrors`) |
+| `LinkCrossing` | ended; a link crossing sets its own state after relocating |
 
 A rigid body's pose and a dynamic body's velocities are pulled from the backend
 each step once the body exists, and a character's position is its mover's, so
@@ -143,12 +145,11 @@ a cling whose surface is a member. A rule for the holder's component, or a group
 rule, decides it, since only the relocation knows the group. What is still
 meaningful is carried (a tether's or cling's anchor that moved with the group);
 what is anchored in the space left behind ends through its owner's own exit (a
-contact line draws home, so its leash lets go). A line drawing home keeps its tip
-in the space the instigator left, so its span stretches across until it is
-home; a level change never shows that, a link crossing would, and it is
-deferred to that stage. A tether whose anchor entity
-stays on the far side of a mapping is the caller's question: link traversal
-answers it, this stage does not.
+contact line draws home, so its leash lets go). A line drawing home has its tip
+carried with its instigator, so its span never stretches across the mapping
+while it draws in. A tether whose anchor entity stays on the far side of a
+mapping keeps that anchor in the space left behind (`docs/deferred.md`, "A
+tether to an entity across a link").
 
 A held physics object, when it exists (a body carried by a driven pose), registers
 a rule that follows its holder across a relocation. It never drops what it holds.

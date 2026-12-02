@@ -11,21 +11,7 @@ namespace
 
 bool ZoneExists(const WorldPartitionManifest& manifest, ZoneId zone)
 {
-    for (const ZoneHeader& header : manifest.Zones)
-        if (header.Id == zone)
-            return true;
-    return false;
-}
-
-// Existence and graph in one pass, for callers that want both. Asking through
-// ZoneExists and GraphOf separately walks the zone list twice for one answer,
-// which the hop-rank BFS does once per edge it considers.
-const ZoneHeader* FindZoneHeader(const WorldPartitionManifest& manifest, ZoneId zone)
-{
-    for (const ZoneHeader& header : manifest.Zones)
-        if (header.Id == zone)
-            return &header;
-    return nullptr;
+    return FindZoneHeader(manifest, zone) != nullptr;
 }
 
 ZoneHopRank* FindRank(std::vector<ZoneHopRank>& ranks, ZoneId zone)
@@ -38,10 +24,8 @@ ZoneHopRank* FindRank(std::vector<ZoneHopRank>& ranks, ZoneId zone)
 
 GraphId GraphOf(const WorldPartitionManifest& manifest, ZoneId zone)
 {
-    for (const ZoneHeader& header : manifest.Zones)
-        if (header.Id == zone)
-            return header.Graph;
-    return {};
+    const ZoneHeader* header = FindZoneHeader(manifest, zone);
+    return header != nullptr ? header->Graph : GraphId{};
 }
 
 bool EndpointAllowsOutgoing(DockSide side, uint32_t directions)
@@ -523,10 +507,10 @@ std::vector<ZoneDemandRecord> ComputeZoneDemand(const WorldPartitionManifest& ma
             entry.Rank = ZoneHopRank{
                 pin.Zone, std::numeric_limits<int32_t>::max(),
                 0.0,
-                ZoneDemandReason::ExplicitPin, pin.Zone, 0 };
+                pin.Reason, pin.Zone, 0 };
             entry.Desired = pin.Minimum;
             AddReason(entry.Reasons,
-                      { ZoneDemandReason::ExplicitPin, pin.Zone, 0,
+                      { pin.Reason, pin.Zone, 0,
                         std::numeric_limits<int32_t>::max(), {} });
             entry.Pinned = true;
             entries.push_back(entry);
@@ -537,7 +521,7 @@ std::vector<ZoneDemandRecord> ComputeZoneDemand(const WorldPartitionManifest& ma
         existing->Desired.Logic |= pin.Minimum.Logic;
         existing->Desired.Audio |= pin.Minimum.Audio;
         AddReason(existing->Reasons,
-                  { ZoneDemandReason::ExplicitPin, pin.Zone, 0,
+                  { pin.Reason, pin.Zone, 0,
                     std::numeric_limits<int32_t>::max(), {} });
         existing->Pinned = true;
     }
@@ -652,6 +636,7 @@ std::string DescribeZoneDemandReasons(const ZoneDemandRecord& record)
         { ZoneDemandReason::Gameplay,        "gameplay" },
         { ZoneDemandReason::TraversalGrace,  "traversal grace" },
         { ZoneDemandReason::Linger,          "linger" },
+        { ZoneDemandReason::ParticipationLease, "lease" },
     };
 
     std::string text;

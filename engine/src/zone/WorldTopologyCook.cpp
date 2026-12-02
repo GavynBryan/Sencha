@@ -10,22 +10,6 @@
 namespace
 {
 
-const ZoneHeader* FindZone(const WorldPartitionManifest& manifest, ZoneId id)
-{
-    for (const ZoneHeader& zone : manifest.Zones)
-        if (zone.Id == id)
-            return &zone;
-    return nullptr;
-}
-
-ZoneHeader* FindZone(WorldPartitionManifest& manifest, ZoneId id)
-{
-    for (ZoneHeader& zone : manifest.Zones)
-        if (zone.Id == id)
-            return &zone;
-    return nullptr;
-}
-
 void SetError(std::string* error, std::string message)
 {
     if (error != nullptr)
@@ -84,8 +68,8 @@ bool CookWorldTopology(WorldPartitionManifest& manifest,
             SetError(error, "world dock ids must be valid and unique");
             return false;
         }
-        const ZoneHeader* zoneA = FindZone(std::as_const(cooked), dock.ZoneA);
-        const ZoneHeader* zoneB = FindZone(std::as_const(cooked), dock.ZoneB);
+        const ZoneHeader* zoneA = FindZoneHeader(std::as_const(cooked), dock.ZoneA);
+        const ZoneHeader* zoneB = FindZoneHeader(std::as_const(cooked), dock.ZoneB);
         if (zoneA == nullptr || zoneB == nullptr || zoneA == zoneB)
         {
             SetError(error, std::format("dock {} has invalid endpoint zones",
@@ -125,8 +109,8 @@ bool CookWorldTopology(WorldPartitionManifest& manifest,
         endpointB.Frame.Normal = -frame.Normal;
         endpointB.Frame.Right = -frame.Right;
 
-        FindZone(cooked, zoneA->Id)->Docks.push_back(std::move(endpointA));
-        FindZone(cooked, zoneB->Id)->Docks.push_back(std::move(endpointB));
+        FindZoneHeader(cooked, zoneA->Id)->Docks.push_back(std::move(endpointA));
+        FindZoneHeader(cooked, zoneB->Id)->Docks.push_back(std::move(endpointB));
         cooked.DockDebugMap.push_back({ dock.Id, input.AuthoredEntity });
     }
 
@@ -147,8 +131,8 @@ bool CookWorldTopology(WorldPartitionManifest& manifest,
             return false;
         }
         const bool spatial = link.EndpointA.Target.IsValid() && link.EndpointB.Target.IsValid();
-        const ZoneHeader* zoneA = FindZone(std::as_const(cooked), link.ZoneA);
-        const ZoneHeader* zoneB = FindZone(std::as_const(cooked), link.ZoneB);
+        const ZoneHeader* zoneA = FindZoneHeader(std::as_const(cooked), link.ZoneA);
+        const ZoneHeader* zoneB = FindZoneHeader(std::as_const(cooked), link.ZoneB);
         if (zoneA == nullptr || zoneB == nullptr || (zoneA == zoneB && !spatial))
         {
             SetError(error, std::format("link {} has invalid endpoint zones",
@@ -186,8 +170,8 @@ bool CookWorldTopology(WorldPartitionManifest& manifest,
             }
         }
 
-        FindZone(cooked, zoneA->Id)->Links.push_back(std::move(endpointA));
-        FindZone(cooked, zoneB->Id)->Links.push_back(std::move(endpointB));
+        FindZoneHeader(cooked, zoneA->Id)->Links.push_back(std::move(endpointA));
+        FindZoneHeader(cooked, zoneB->Id)->Links.push_back(std::move(endpointB));
         cooked.LinkDebugMap.push_back({ link.Id, input.AuthoredEntity });
     }
 

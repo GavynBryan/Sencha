@@ -309,14 +309,27 @@ TEST(Relocation, ALineOutFromARelocatedInstigatorDrawsHome)
     state.Instigator = caster;
     state.Stage = ContactLineStage::Anchored;
     state.Kept = true;
+    state.Tip = Vec3d(10.0f, 0.0f, 0.0f);
     world.AddComponent<ContactLineState>(line, state);
     state.Instigator = elsewhere;
     world.AddComponent<ContactLineState>(other, state);
+    WorldTransformHistory steady;
+    steady.State = HistoryState::Steady;
+    world.AddComponent<WorldTransformHistory>(line, steady);
 
     ASSERT_EQ(fx.Relocate(caster).Outcome, RelocationOutcome::Relocated) << "a line does not hold a relocation back";
 
     EXPECT_EQ(fx.Read<ContactLineState>(line).Stage, ContactLineStage::Retracting);
     EXPECT_EQ(fx.Read<ContactLineState>(other).Stage, ContactLineStage::Anchored);
+
+    // The tip draws home on the instigator's side, so the span never stretches across the mapping.
+    const Vec3d carried = kMapping.TransformPoint(Vec3d(10.0f, 0.0f, 0.0f));
+    EXPECT_TRUE(Near(fx.Read<ContactLineState>(line).Tip, carried));
+    EXPECT_TRUE(Near(fx.Read<LocalTransform>(line).Value.Position, carried));
+    EXPECT_TRUE(Near(fx.Read<WorldTransform>(line).Value.Position, carried));
+    EXPECT_EQ(fx.Read<WorldTransformHistory>(line).State, HistoryState::Carrying);
+    EXPECT_TRUE(Near(fx.Read<ContactLineState>(other).Tip, Vec3d(10.0f, 0.0f, 0.0f)));
+    EXPECT_TRUE(Near(fx.Read<LocalTransform>(other).Value.Position, Vec3d(10.0f, 0.0f, 0.0f)));
 }
 
 TEST(Relocation, AComponentWhoseRuleRefusesStopsTheWholeGroupByNameAndChangesNothing)

@@ -33,19 +33,22 @@ enum class DuplicateBranchPolicy : std::uint8_t
 };
 
 // Sources captured as records, once, so every restore makes the same copies
-// under fresh entities. Copies claim their own names at capture.
+// under fresh entities. Copies claim their own names and identities at
+// capture, so a redo makes the copies an undo took away, not new ones.
 struct BranchCopy
 {
     std::vector<EntitySnapshot> Snapshots; // parents before children
     // Each record's source identity: what a copied child's parent link names.
     std::vector<PersistentEntityId> SourceIds;
+    // The identity each record's copy is made under.
+    std::vector<PersistentEntityId> CopyIds;
     // The index of the passed source each record is, or SIZE_MAX for a descendant.
     std::vector<std::size_t> RootOf;
 };
 
 using SnapshotRemap = std::function<void(std::vector<EntitySnapshot>&)>;
 
-[[nodiscard]] BranchCopy CaptureBranchCopy(const EditorDocument& document, std::span<const EntityId> sources,
+[[nodiscard]] BranchCopy CaptureBranchCopy(EditorDocument& document, std::span<const EntityId> sources,
                                            DuplicateBranchPolicy branch, const SnapshotRemap& remap);
 
 // The copies, in record order, each one's parent link rebound to the copy of

@@ -8,6 +8,7 @@
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/LightmapAtlasPack.h>
 #include <assets/cook/LightmapSurfaceSamples.h>
+#include <assets/cook/LinkedLightTransport.h>
 #include <math/Vec.h>
 
 class BakeBvh;
@@ -28,14 +29,17 @@ class BakeBvh;
 
 // Bakes direct radiance for one chart's resolved samples into `atlasPixels`
 // (row-major RGB9E5, atlasWidth texels per row). Touches only the chart's
-// padded rect; texels dilation never reaches encode to black.
+// padded rect; texels dilation never reaches encode to black. Each sample adds
+// the Direct light carried through every `linked` domain.
 void BakeDirectLightmapChart(const LightmapSurfaceSamples& samples,
                              const LightmapChartRect& rect,
                              std::span<const BakeDirectLight> lights,
                              const BakeBvh& occluders,
                              const DirectLightBakeParams& params,
                              std::uint32_t atlasWidth,
-                             std::span<std::uint32_t> atlasPixels);
+                             std::span<std::uint32_t> atlasPixels,
+                             std::span<const LinkedBakeDomain> linked = {},
+                             LinkedTransportCounters* linkedCounters = nullptr);
 
 // Bakes ambient occlusion for one chart's resolved samples into `aoPixels`
 // (row-major R8 unorm, same atlas layout): covered and dilated texels are

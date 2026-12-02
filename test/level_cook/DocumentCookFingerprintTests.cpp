@@ -1,6 +1,7 @@
 // Stage 2: per-step identities compose in dependency order, so changing one
 // input moves exactly the fingerprints that mechanically depend on it.
 
+#include "document/DocumentBakeOcclusion.h"
 #include "document/DocumentCookFingerprints.h"
 #include "document/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
@@ -70,4 +71,137 @@ TEST(DocumentCookFingerprints, DirectLightMovesDirectNotSurfaces)
     // AO's identity is surfaces + occlusion + AO params, never the direct-light
     // texture, so moving a light reuses AO unchanged.
     EXPECT_EQ(base.Ao, after.Ao);
+}
+
+namespace
+{
+    LinkedBakeHalo MakeLinkedHalo(std::uint64_t link, float x)
+    {
+        LinkedBakeHalo halo;
+        halo.Link = LinkId{ link };
+        halo.Direction = 1u;
+        halo.Destination.Origin = Vec3d{ x, 2.0, 0.0 };
+        halo.Source.Origin = Vec3d{ x + 50.0f, 2.0, 0.0 };
+        halo.LightmapTriangleHash = 0x1234u + link;
+        halo.ProbeTriangleHash = 0x5678u + link;
+        BakeDirectLight light{};
+        light.Position = Vec3d{ x + 50.0f, 2.0, -2.0 };
+        light.Range = 8.0f;
+        halo.DirectLights.push_back(light);
+        halo.BounceLights.push_back(light);
+        return halo;
+    }
+
+    DocumentCookFingerprints ComputeLinked(const DocumentCookSnapshot& snapshot)
+    {
+        const std::vector<const LinkedBakeHalo*> linked = SelectLinkedBakeHalos(snapshot);
+        return ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {}, linked);
+    }
+} // namespace
+
+TEST(DocumentCookFingerprints, ALinkedHaloFrameMovesDirectProbeAndDocumentNotAo)
+{
+    DocumentCookSnapshot base = MakeLitSnapshot();
+    base.LinkedHalos.push_back(MakeLinkedHalo(5, 0.0f));
+    DocumentCookSnapshot moved = base;
+    moved.LinkedHalos[0].Destination.Origin.X += 0.5f;
+
+    const DocumentCookFingerprints before = ComputeLinked(base);
+    const DocumentCookFingerprints after = ComputeLinked(moved);
+    EXPECT_NE(before.Direct, after.Direct);
+    EXPECT_NE(before.Probe, after.Probe);
+    EXPECT_NE(before.Document, after.Document);
+    EXPECT_EQ(before.Brush, after.Brush);
+    EXPECT_EQ(before.LightmapSurfaces, after.LightmapSurfaces);
+    // Neither occlusion nor AO follows a link.
+    EXPECT_EQ(before.Occlusion, after.Occlusion);
+    EXPECT_EQ(before.Ao, after.Ao);
+    EXPECT_EQ(before.Occlusion, Compute(MakeLitSnapshot()).Occlusion);
+    EXPECT_EQ(before.Ao, Compute(MakeLitSnapshot()).Ao);
+}
+
+TEST(DocumentCookFingerprints, ALinkedLightMovesDirectNotOcclusion)
+{
+    DocumentCookSnapshot base = MakeLitSnapshot();
+    base.LinkedHalos.push_back(MakeLinkedHalo(5, 0.0f));
+    DocumentCookSnapshot brighter = base;
+    brighter.LinkedHalos[0].DirectLights[0].Intensity += 5.0f;
+
+    const DocumentCookFingerprints before = ComputeLinked(base);
+    const DocumentCookFingerprints after = ComputeLinked(brighter);
+    EXPECT_NE(before.Direct, after.Direct);
+    EXPECT_NE(before.Document, after.Document);
+    EXPECT_EQ(before.Occlusion, after.Occlusion);
+    EXPECT_EQ(before.Ao, after.Ao);
+}
+
+TEST(DocumentCookFingerprints, LinkedHaloOrderDoesNotMatter)
+{
+    DocumentCookSnapshot forward = MakeLitSnapshot();
+    forward.LinkedHalos = { MakeLinkedHalo(5, 0.0f), MakeLinkedHalo(9, 10.0f) };
+    DocumentCookSnapshot backward = MakeLitSnapshot();
+    backward.LinkedHalos = { MakeLinkedHalo(9, 10.0f), MakeLinkedHalo(5, 0.0f) };
+
+    const DocumentCookFingerprints a = ComputeLinked(forward);
+    const DocumentCookFingerprints b = ComputeLinked(backward);
+    EXPECT_EQ(a.Occlusion, b.Occlusion);
+    EXPECT_EQ(a.Direct, b.Direct);
+    EXPECT_EQ(a.Probe, b.Probe);
+    EXPECT_EQ(a.Document, b.Document);
+}
+
+TEST(DocumentCookFingerprints, ALinkedHaloCarryingNoDirectLightIsIgnoredWithoutProbes)
+{
+    DocumentCookSnapshot dark = MakeLitSnapshot();
+    dark.LinkedHalos.push_back(MakeLinkedHalo(5, 0.0f));
+    dark.LinkedHalos[0].DirectLights.clear();
+    EXPECT_TRUE(SelectLinkedBakeHalos(dark).empty());
+
+    const DocumentCookFingerprints withDark = ComputeLinked(dark);
+    const DocumentCookFingerprints without = Compute(MakeLitSnapshot());
+    EXPECT_EQ(withDark.Document, without.Document);
+    EXPECT_EQ(withDark.Direct, without.Direct);
+
+    dark.ProbeVolumes.push_back(ProbeVolumeInput{});
+    EXPECT_EQ(SelectLinkedBakeHalos(dark).size(), 1u) << "a probe ray sees through any link";
+}
+
+TEST(DocumentCookFingerprints, EachLinkedUseRestalesOnlyItsOwnProduct)
+{
+    DocumentCookSnapshot base = MakeLitSnapshot();
+    base.ProbeVolumes.push_back(ProbeVolumeInput{});
+    base.LinkedHalos.push_back(MakeLinkedHalo(5, 0.0f));
+    const DocumentCookFingerprints before = ComputeLinked(base);
+
+    DocumentCookSnapshot probeEdit = base;
+    probeEdit.LinkedHalos[0].ProbeTriangleHash += 1;
+    probeEdit.LinkedHalos[0].BounceLights[0].Intensity += 1.0f;
+    const DocumentCookFingerprints afterProbe = ComputeLinked(probeEdit);
+    EXPECT_NE(afterProbe.Probe, before.Probe);
+    EXPECT_EQ(afterProbe.Direct, before.Direct);
+
+    DocumentCookSnapshot lightmapEdit = base;
+    lightmapEdit.LinkedHalos[0].LightmapTriangleHash += 1;
+    const DocumentCookFingerprints afterLightmap = ComputeLinked(lightmapEdit);
+    EXPECT_NE(afterLightmap.Direct, before.Direct);
+    EXPECT_EQ(afterLightmap.Probe, before.Probe);
+}
+
+// Values computed with the fingerprint code as it was before links carried
+// light. A zone no link lights must keep them, so its cooked cache stays valid.
+TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
+{
+    DocumentCookSnapshot snapshot = MakeLitSnapshot();
+    ProbeVolumeInput volume;
+    volume.Grid.DimsX = 2;
+    volume.Grid.DimsY = 2;
+    volume.Grid.DimsZ = 2;
+    snapshot.ProbeVolumes.push_back(volume);
+    snapshot.BounceLights = snapshot.BakeLights;
+    const DocumentCookFingerprints fingerprints = Compute(snapshot);
+    EXPECT_EQ(fingerprints.Occlusion, 0xdef68ad3df5a16cfull);
+    EXPECT_EQ(fingerprints.Direct, 0xe207b6199f6dda61ull);
+    EXPECT_EQ(fingerprints.Ao, 0xe6d0ca10283faac7ull);
+    EXPECT_EQ(fingerprints.Probe, 0xf8e3623b86e71404ull);
+    EXPECT_EQ(fingerprints.Document, 0x3ece46bc4801e7f5ull);
 }

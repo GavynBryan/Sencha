@@ -82,7 +82,7 @@ struct DocumentCookReuse
     const DocumentCookSnapshot& snapshot, const DocumentCookFingerprints& fingerprints)
 {
     DocumentCookReuse reuse;
-    reuse.Direct = !snapshot.BakeLights.empty()
+    reuse.Direct = BakesLightmap(snapshot)
         ? FindReusableCookStep(priorReceipt, assetsRoot, CookStepIds::DirectLightmap,
                                fingerprints.Direct)
         : nullptr;
