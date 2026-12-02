@@ -40,24 +40,32 @@ namespace
                 index->NoteMoved(move.Previous, move.Current);
     }
 
-    // An authored entity changing zone tells the store where it is: docs/zone/membership.md, "Saves".
+    // An authored entity changing zone tells the store where it is: docs/zone/membership.md, "Saves". The
+    // persistent partition is the world scene's scope, so an authored entity an attachment carries there is
+    // held by the world scene as any zone holds a member.
     void RecordZoneTransfers(void* context, World& world, std::span<const EntityPartitionMove> moves)
     {
         const RuntimeWorld& runtime = *static_cast<const RuntimeWorld*>(context);
         ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
         if (store == nullptr || !world.IsRegistered<PersistentIdComponent>() || !IsSimulationAuthority(world))
             return;
+        const auto scopeOf = [&](StoragePartitionId partition) {
+            if (partition == PersistentStoragePartition)
+                return runtime.PersistentStateScope();
+            const RuntimeZoneRecord* zone = runtime.FindPartition(partition);
+            return zone != nullptr ? zone->StateScope : ZoneStateScope{};
+        };
         const bool holds = world.IsRegistered<Held>();
         for (const EntityPartitionMove& move : moves)
         {
-            const RuntimeZoneRecord* from = runtime.FindPartition(move.Previous);
-            const RuntimeZoneRecord* to = runtime.FindPartition(move.Current);
-            if (from == nullptr || to == nullptr || !world.IsAlive(move.Entity)
+            const ZoneStateScope from = scopeOf(move.Previous);
+            const ZoneStateScope to = scopeOf(move.Current);
+            if (!from.IsValid() || !to.IsValid() || !world.IsAlive(move.Entity)
                 || (holds && world.HasComponent<Held>(move.Entity)))
                 continue;
             const PersistentIdComponent* identity = world.TryGet<PersistentIdComponent>(move.Entity);
             if (identity != nullptr && IsAuthoredPersistentEntityId(identity->Id))
-                store->RecordTransfer(from->StateScope, to->StateScope, identity->Id);
+                store->RecordTransfer(from, to, identity->Id);
         }
     }
 }

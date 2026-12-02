@@ -2558,7 +2558,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   zone wherever it walks; only its focus follows the docks.
 - **Where:** `ZoneTraversalTable::Advance`.
 - **Consumer:** the residency record (`docs/zone/membership.md`, "Saves"),
-  which records nothing for moves into or out of partition 0.
+  which records a move into or out of partition 0 against the world scene's
+  scope, so an attachment's carry already survives a save.
 - **Trigger:** a game that wants a persistent-partition entity to join a zone,
   or a zone entity to leave for partition 0, through a dock.
 

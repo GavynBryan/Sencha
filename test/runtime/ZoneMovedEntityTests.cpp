@@ -664,6 +664,33 @@ TEST_F(ZoneMovedEntity, ACancelledImportLeavesNothingOfItsResidencyInTheStore)
     EXPECT_TRUE(In(kCrate, kHall));
 }
 
+// Carried into the persistent partition, as an attachment to a body carries it, the crate is held by the
+// world scene: the room points there, a save keeps it, and a restore makes it once, where it was carried.
+TEST_F(ZoneMovedEntity, ACrateCarriedIntoThePersistentPartitionSurvivesARestore)
+{
+    const ZoneStateScope worldScene = Scope(kWorldSceneZone);
+    Runtime.SetPersistentStateScope(worldScene);
+    Import(kRoom);
+    ASSERT_TRUE(Runtime.MoveEntityToPersistent(Resolve(kCrate)));
+    EXPECT_EQ(Store().MovedHolderOf(Scope(kRoom), kCrate), kWorldSceneZone);
+    Capture(kRoom);
+    CaptureZoneState(Entities(), worldScene, IdentifiedEntitiesIn(Entities(), PersistentStoragePartition),
+                     ZoneCapture::Live);
+
+    ManorWorld fresh;
+    fresh.Runtime.SetPersistentStateScope(worldScene);
+    fresh.Store().Install(Store().ExportDurable());
+    ZoneImportError error;
+    ASSERT_TRUE(ImportPackageIntoPartition(fresh.Entities(), fresh.Schema, EntityBuildPackage{}, PersistentStoragePartition,
+                                           worldScene, fresh.Serializers, fresh.Context, &error))
+        << error.Message;
+    fresh.Import(kRoom);
+    EXPECT_EQ(fresh.Live(kCrate), 1u) << "the crate was lost, or made twice";
+    const EntityId crate = fresh.Resolve(kCrate);
+    ASSERT_TRUE(crate.IsValid());
+    EXPECT_EQ(fresh.Entities().GetEntityPartition(crate), PersistentStoragePartition);
+}
+
 TEST_F(ZoneMovedEntity, AClientRecordsNoTransfer)
 {
     Import(kRoom);

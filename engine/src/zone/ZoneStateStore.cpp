@@ -584,6 +584,16 @@ std::optional<MovedMemberState> ZoneStateStore::MovedMemberOf(ZoneStateScope hol
     return found != record->Holding.end() ? std::optional(found->second) : std::nullopt;
 }
 
+std::vector<PersistentEntityId> ZoneStateStore::MovedMembersOf(ZoneStateScope holder) const
+{
+    std::vector<PersistentEntityId> ids;
+    if (const ZoneRecord* record = Find(holder))
+        for (const auto& [id, member] : record->Holding)
+            ids.push_back(PersistentEntityId{ id });
+    std::ranges::sort(ids, {}, &PersistentEntityId::Value);
+    return ids;
+}
+
 bool ZoneStateStore::IsAuthoredBy(ZoneStateScope scope, PersistentEntityId id) const
 {
     const ZoneRecord* record = scope.IsValid() ? Find(scope) : nullptr;

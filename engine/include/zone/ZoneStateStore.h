@@ -153,6 +153,8 @@ public:
     void RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member);
     // Nullopt for an entity the zone authored or keeps.
     [[nodiscard]] std::optional<MovedMemberState> MovedMemberOf(ZoneStateScope holder, PersistentEntityId id) const;
+    // Every member another zone authored that `holder` holds alive now, ascending.
+    [[nodiscard]] std::vector<PersistentEntityId> MovedMembersOf(ZoneStateScope holder) const;
     // An authored entity at home that its zone holds as a member from now on, so its record can leave
     // while the zone is away: docs/zone/hunting.md.
     void HoldAtHome(ZoneStateScope origin, PersistentEntityId id);

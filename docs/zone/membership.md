@@ -223,8 +223,13 @@ every move between two zone partitions and tells the store
 authored entity that is not a held record. A child moved by the `Parent`
 follower is recorded like its root. A move back into the origin, while the
 origin's residency made the entity, erases the pointer and the origin keeps the
-entity as a change again. Moves into or out of the persistent partition record
-nothing.
+entity as a change again. The persistent partition is the world scene's scope
+(`RuntimeWorld::PersistentStateScope`), so an authored entity an attachment
+carries into it is held by the world scene like any member: its origin points
+at `kWorldSceneZone`, the world scene's capture writes it
+(`ZoneStateStore::MovedMembersOf`, which `LoadedLevel` adds to what the world
+scene imported), and a restore's world-scene import makes it there. A world
+with no world scene has no such scope, and such a move records nothing.
 
 At a capture:
 - the origin records it destroyed only while no pointer names a holder;

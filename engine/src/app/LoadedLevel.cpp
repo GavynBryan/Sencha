@@ -30,6 +30,7 @@
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
+#include <world/identity/PersistentEntityIndex.h>
 
 #include <filesystem>
 #include <memory>
@@ -43,6 +44,22 @@ namespace
 {
     ZoneStateStore* store = runtime.Entities().TryGetResource<ZoneStateStore>();
     return store != nullptr ? store->Scope(level, zone) : ZoneStateScope{};
+}
+
+// What a world scene's capture reads: what it imported, and the authored entities other zones authored that
+// it holds, carried into the persistent partition (docs/zone/membership.md, "Saves").
+[[nodiscard]] std::vector<EntityId> WorldSceneHeld(const World& world, ZoneStateScope scope,
+                                                   std::span<const EntityId> imported)
+{
+    std::vector<EntityId> held(imported.begin(), imported.end());
+    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
+    const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+    if (store == nullptr || identities == nullptr || !scope.IsValid())
+        return held;
+    for (const PersistentEntityId member : store->MovedMembersOf(scope))
+        if (const EntityId entity = identities->TryResolve(member); world.IsAlive(entity))
+            held.push_back(entity);
+    return held;
 }
 
 // A cooked-manifest scene ref ("<.cooked-relative or root-relative path>") as
@@ -177,8 +194,9 @@ void LoadedLevel::CaptureState()
     if (Partition.has_value() && Partition->HasManifest())
         for (const ZoneHeader& header : Partition->Manifest().Zones)
             capture(header.Id);
-    if (!WorldSceneEntities.empty())
-        CaptureZoneState(runtime.Entities(), WorldSceneScope, WorldSceneEntities, ZoneCapture::Live);
+    if (WorldSceneScope.IsValid())
+        CaptureZoneState(runtime.Entities(), WorldSceneScope,
+                         WorldSceneHeld(runtime.Entities(), WorldSceneScope, WorldSceneEntities), ZoneCapture::Live);
 }
 
 ZoneId LoadedLevel::ZoneAt(const Vec3d& point) const
@@ -672,7 +690,8 @@ void LoadedLevel::Unload(UnloadedState state)
 
     ParkHeldRecords(runtime.Entities(), WorldSceneScope, WorldSceneEntities);
     if (captured)
-        CaptureZoneState(runtime.Entities(), WorldSceneScope, WorldSceneEntities, ZoneCapture::Detach);
+        CaptureZoneState(runtime.Entities(), WorldSceneScope,
+                         WorldSceneHeld(runtime.Entities(), WorldSceneScope, WorldSceneEntities), ZoneCapture::Detach);
     // Only what a world scene imported. The persistent partition also holds
     // whatever the game put there, and this owns none of that.
     for (EntityId entity : WorldSceneEntities)
