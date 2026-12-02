@@ -227,7 +227,9 @@ moves without a mapping").
 A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the turn
 about world up of the entity's last `kRelocationTurnDepth` (8) relocations,
 keyed by the serial each one advanced to. Every serial after its `Floor` is
-accounted for. A serial with an entry turned by that entry's yaw. A serial with
+accounted for: `NetSetOwner` starts the floor at the entity's current serial
+when ownership adds the ring (`StartRelocationTurns`), so a relocation from
+before it is never mistaken for one that turned nothing. A serial with an entry turned by that entry's yaw. A serial with
 no entry turned nothing, as a placement does. `TurnBetween` sums the turns from
 one serial to a later one. It answers nothing for a serial older than the floor,
 which an eviction raises, or for one the entity never reached. `NetOwner` owes

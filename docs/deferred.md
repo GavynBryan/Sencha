@@ -2136,22 +2136,36 @@ described in `docs/navigation/runtime.md`, "Agents".
   the owner only and holds no translation, so the mapping either goes on the
   wire with the serial or comes from the link the mirror resolves itself.
 
-## A client's focus after a reconcile that ends a crossing
+## The relocation serial on every command record
 
-- **What:** when a reconcile leaves the predicted pawn on the other side of a
-  link from where its live ticks had it, `LinkTraversalSystem` moves the
-  pawn's streaming focus to the side its `LinkCrossing` names. When the
-  replayed `LinkCrossing` is already `Clear`, which happens when the window
-  replays a refusal and then a back-out, it names no side. The focus then
-  stays in the zone the live crossing moved it to until the pawn's next
-  crossing.
-- **Where:** `LinkTraversalSystem::FollowFocusToCrossingSide`
-  (`engine/src/app/LinkTraversalSystem.cpp`); the `Reconciled` event recorded
-  by `ReplayPawnState`.
-- **Trigger:** a client seen streaming the wrong neighbourhood after backing
-  away from a refused link. Have the reconcile name the side the pawn ended on,
-  taken from the replayed relocation history, rather than inferring it from
-  the crossing state.
+- **What:** each command record carries a presence bit and, once the pawn has
+  relocated, 32 bits of serial: about 33 bits a record, up to eight records a
+  command, roughly 2 KB/s upstream per client at 60 Hz.
+- **Where:** `NetEncodePlayerCommand` (`engine/src/net/NetPlayerCommand.cpp`).
+- **Trigger:** an upstream bandwidth budget, or a measurement showing the
+  serial matters. Encode it once per datagram with a per-record "changed" bit,
+  or as a delta from the newest record.
+
+## A lease for a crossing only a reconcile makes
+
+- **What:** a replayed crossing takes no participation lease on the client's
+  runtime. When a reconcile leaves the pawn straddling a link that its live
+  ticks never touched, nothing holds the far zone for it until its next live
+  overlap.
+- **Where:** `LinkTraversalSystem::Drain` (`engine/src/app/LinkTraversalSystem.cpp`).
+- **Trigger:** a client whose physics participation of a link's far zone is
+  observed to lapse while its pawn straddles after a reconcile. Then track the
+  straddler from the `Reconciled` event's final crossing state, not from replayed
+  overlaps.
+
+## Relocation turns on owned entities that never cross
+
+- **What:** `RelocationTurns` is derived on every `NetOwner` entity, a fixed
+  gun included: 72 bytes each that a thing which never relocates never uses.
+  Its default runs are not sent.
+- **Where:** `ComponentTraits<NetOwner>` (`engine/include/net/NetReplicationComponents.h`).
+- **Trigger:** a measured per-snapshot or per-chunk cost from it. Then add it on
+  an owned entity's first relocation instead, outside prediction replay.
 
 ## A spatial index over resolved link ends
 

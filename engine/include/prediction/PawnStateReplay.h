@@ -104,11 +104,7 @@ struct PawnReplayResult
     // the ring, or rules this machine does not implement -- so the pawn was
     // moved outright instead. Honest, and visible.
     bool Snapped = false;
-    // Commands sampled under a relocation serial the pawn's turns no longer
-    // reach, replayed with their intent as sampled.
     std::uint32_t CommandsRunAsSampled = 0;
-    // The owner's aim left unturned because the live and replayed relocation
-    // histories diverged before what RelocationTurns keeps.
     std::uint32_t FacingsUncorrected = 0;
 };
 

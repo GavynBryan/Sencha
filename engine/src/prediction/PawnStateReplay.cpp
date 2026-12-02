@@ -22,12 +22,9 @@
 
 namespace
 {
-    // Two machines computing one link's mapping agree to the bit; this only
-    // absorbs a turn that crossed the wire.
     constexpr float kSameTurnRadians = 1.0e-5f;
 
-    // What the live ticks left that a replay re-derives and must not repeat:
-    // the owner's aim, which no snapshot carries, and the drawn history.
+    // What the live ticks left that a replay must not repeat.
     struct LiveState
     {
         std::uint32_t Serial = 0;
@@ -72,9 +69,7 @@ namespace
         return entries;
     }
 
-    // The turn about world up from the frame the live ticks left the owner's aim
-    // in to the frame the replay ends in: zero when both histories agree, and
-    // the missing mapping's turn when one of them crossed and the other did not.
+    // From the live ticks' frame to the replay's: zero when both histories agree.
     std::optional<float> FacingCorrection(const std::optional<RelocationTurns>& live, std::uint32_t liveSerial,
                                           const RelocationTurns* replayed, std::uint32_t replayedSerial)
     {
@@ -107,8 +102,6 @@ namespace
         return *toReplayed - *toLive;
     }
 
-    // A command sampled under another relocation serial than the pawn is now at
-    // is carried through the turns between, from the confirmed frame it names.
     std::optional<MovementIntent> IntentAt(const World& world, EntityId pawn, const PawnCommandTick& command)
     {
         const std::uint32_t serial = RelocationSerialOf(world, pawn);

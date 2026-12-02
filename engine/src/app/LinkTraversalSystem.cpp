@@ -294,8 +294,6 @@ void LinkTraversalSystem::Drain()
         return;
     for (const LinkCrossingEvent& event : crossings->Events)
     {
-        // A replay re-derives what its machine already answered live: leases,
-        // probes, events and focus follow the live crossings only.
         if (event.Origin == LinkCrossingOrigin::Replayed)
         {
             if (event.Kind == LinkCrossingEventKind::Committed)
@@ -351,9 +349,6 @@ void LinkTraversalSystem::FollowFocus(const LinkCrossingEvent& commit)
         (void)partition->RelocateFocus(*source, commit.Destination, commit.Centre);
 }
 
-// The zone the entity's crossing state names; else the zone the replay last
-// carried it into; else, for a crossing before the acknowledged tick that has
-// since cleared, the zone its position resolves to.
 void LinkTraversalSystem::FollowFocusAfterReplay(EntityId entity)
 {
     WorldPartitionRuntime* partition = CurrentStreaming();

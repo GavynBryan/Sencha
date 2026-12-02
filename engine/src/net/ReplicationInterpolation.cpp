@@ -259,8 +259,7 @@ void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
 
         if (LocalTransform* local = ctx.Entities.TryGet<LocalTransform>(entity))
             *local = presented->Pose;
-        // The presented serial is the world's: a change of it is a move drawn
-        // without a blend, so the history snaps with it.
+        // A change of the presented serial is a move drawn without a blend.
         const RelocationSerial* serial = ctx.Entities.IsRegistered<RelocationSerial>()
             ? std::as_const(ctx.Entities).TryGet<RelocationSerial>(entity)
             : nullptr;

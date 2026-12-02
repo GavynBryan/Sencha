@@ -3602,7 +3602,7 @@ namespace
                                                                 Quatf::FromAxisAngle(Vec3d::Up(), 0.25f),
                                                                 Vec3d::One() } };
 
-    EntityId SpawnOwnedPawn(Pair& pair, std::uint32_t owner)
+    EntityId SpawnRelocatablePawn(Pair& pair, std::uint32_t owner)
     {
         const EntityId pawn = pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
         pair.Authority.AddComponent<WorldTransformHistory>(pawn, WorldTransformHistory{});
@@ -3630,7 +3630,7 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     ClientPrediction prediction;
     prediction.Bind(pair.Layout);
     ReplicationInterpolation interpolation;
-    const EntityId pawn = SpawnOwnedPawn(pair, 5);
+    const EntityId pawn = SpawnRelocatablePawn(pair, 5);
     pair.Replicate(5, nullptr, &prediction, &interpolation);
     const EntityId mirror = pair.Mirror(pawn);
     ASSERT_TRUE(mirror.IsValid());
@@ -3679,7 +3679,7 @@ TEST(ReplicatedRelocation, AnOwnershipMoveDoesNotSendOwnerOnlyRunsStillAtTheirDe
     for (const bool relocated : { false, true })
     {
         Pair pair;
-        const EntityId pawn = SpawnOwnedPawn(pair, 6);
+        const EntityId pawn = SpawnRelocatablePawn(pair, 6);
         if (relocated)
             (void)RelocateEntity(pair.Authority, pawn, kQuarterTurn);
         pair.Replicate(5);
@@ -3704,7 +3704,7 @@ namespace
             prediction.Bind(pair.Layout);
             clock.Observe(100, 100, 0, 1.0 / 60.0);
             pair.Authority.AddResource<InputActionState>().Configure(1);
-            pawn = SpawnOwnedPawn(pair, 5);
+            pawn = SpawnRelocatablePawn(pair, 5);
             (void)RelocateEntity(pair.Authority, pawn, kQuarterTurn);
             pair.Replicate(5, nullptr, &prediction, &interpolation);
             mirror = pair.Mirror(pawn);

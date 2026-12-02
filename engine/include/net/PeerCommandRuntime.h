@@ -78,9 +78,7 @@ public:
 
     [[nodiscard]] std::size_t TrackedPeers() const { return Buffers.size(); }
 
-    // Commands whose relocation serial the pawn's turns could not carry from:
-    // older than RelocationTurns keeps, or one the pawn never reached. Each ran
-    // with its aim as sampled.
+    // Commands whose serial the pawn's turns could not carry from.
     [[nodiscard]] std::uint64_t CommandsRunAsSampled() const { return RunAsSampled; }
     [[nodiscard]] const NetPeerCommandBuffer* Peer(PeerId peer) const;
 

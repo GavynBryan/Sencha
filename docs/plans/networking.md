@@ -1373,6 +1373,17 @@ presented, not the newest one received. The interpolation system writes it on
 the tick the presented pose jumps, and snaps the entity's transform history on
 the same tick, so a mirror's drawn pose and its serial change together. The
 desync probe folds the authority's serial, as it folds the authority's pose.
+
+The interpolation owns a mirror's authoritative serial in every case. A track
+that starts without one takes the world's value: a pawn that stops being
+predicted, a `Reset`, or interpolation switched on. A track that is handed to
+prediction gives its serial to the world first
+(`ReplicationInterpolationSystem`, ordered before `PawnCommandCaptureSystem`).
+This matters because the presented serial can lag the authority's, and a
+predicted pawn is not sent its serial again until it changes. A prediction
+shadow seeded for the first time takes an intercepted component from the
+interpolation's authoritative copy rather than the drawn one.
+
 Nothing here is specific to links. The plan's refinement, carrying the earlier
 sample through the mapping so the approach stays smooth, is in
 `docs/deferred.md`, "A mirror's approach to a relocation".
@@ -1405,9 +1416,13 @@ only. What a replayed crossing does beyond that state is discarded by
   `LinkCrossingOrigin::Replayed`. They count only in `ReplayedEvents`, and
   `LinkTraversalSystem::Drain` takes no lease, runs no recess probe, delivers
   no event and relocates no focus for them. When the replay ends on a
-  different serial from the live ticks, it records one `Reconciled` event. The
-  drain then moves a focus that follows the pawn to the zone of the side its
-  `LinkCrossing` names.
+  different serial from the live ticks, it records one `Reconciled` event, and
+  the drain moves a focus that follows the pawn. It goes to the zone of the
+  side the pawn's `LinkCrossing` names. If the crossing has already cleared, it
+  goes to the destination of the replay's last commit. If the crossing came
+  before the acknowledged tick and has cleared, it goes to the zone the pawn's
+  position resolves to. The pawn has no replicated zone, and links join disjoint
+  coordinates, so the position is unambiguous there.
 
 **The authority's refusal holds.** Traversability depends on zone
 participation, and the authority's is what counts. `LinkCrossing.Refusal`
@@ -1445,9 +1460,12 @@ the owner and derived from `NetOwner`.
   command runs as sampled and is counted:
   `PeerCommandRuntime::CommandsRunAsSampled` on the authority, and
   `PawnReplayResult::CommandsRunAsSampled` and
-  `ClientPrediction::UncarriedRelocations` in a replay. A facing whose live and
-  replayed histories diverged before the floor is left unturned and counted in
-  `FacingsUncorrected`. Eight relocations is more than a pawn makes in one
+  `ClientPrediction::UncarriedRelocations` in a replay. A facing is left
+  unturned and counted in `FacingsUncorrected` when the older of the live and
+  replayed serials is behind either ring's floor. A divergence the rings no
+  longer hold, two different crossings both evicted, is not detected. The net
+  status text and the stats panel show all three counters, and
+  `world.links.traversal` shows `ReplayedEvents`. Eight relocations is more than a pawn makes in one
   round trip: a crossing holds until its capsule clears the exit. A gap in the
   ring, a serial advanced with no turn recorded, counts as no turn. That is
   right for a placement, which turns nothing.
@@ -1461,6 +1479,12 @@ is still at its default on first sight (`ReplicationChangeStore`). The owner
 stages that run from the same defaults. Before this change, only a translated
 component's runs were excused this way. Without it, an owner would be sent 72
 bytes of empty ring with every entity it owns. The encoding does not change.
+This relies on both machines creating a component's owner-only fields at the
+type's defaults (`T{}`). The client stages an arriving component from the
+schema's defaults, which the generator takes from `T{}`, and owner-only fields
+are never authored. An ownership move sends a gated run only once it has
+changed (`ReplicationOwedFields`), so an excused run is never sent later
+either.
 
 ---
 

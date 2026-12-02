@@ -83,8 +83,6 @@ public:
     // one.
     [[nodiscard]] bool InterceptsPose(ComponentTypeId type) const;
 
-    // The relocation serial travels with the pose it arrived with, so a mirror's
-    // drawn pose and its serial change on the same tick.
     [[nodiscard]] bool InterceptsSerial(ComponentTypeId type) const;
 
     // Off writes arriving poses straight to the world, which is the stepping
@@ -154,19 +152,14 @@ public:
     void Commit(EntityId entity, std::uint64_t authorityTick,
                 const LocalTransform& pose);
 
-    // The authority's relocation serial for this entity, which every pose
-    // committed after it is sampled under. Commit it before that tick's pose.
+    // Every pose committed after it is sampled under it.
     void CommitSerial(EntityId entity, const RelocationSerial& serial);
     [[nodiscard]] const RelocationSerial* TryAuthoritativeSerial(EntityId entity) const;
 
-    // The authority's word on an intercepted component, as bytes; null when
-    // `type` is not intercepted or nothing has been said.
     [[nodiscard]] const void* TryAuthoritativeBytes(EntityId entity, ComponentTypeId type) const;
 
-    // The pose and its serial to hold at `presentTick`, or nothing when this
-    // entity has said nothing that can answer for it. Never extrapolates, and
-    // never blends two samples with different serials: the earlier holds until
-    // the presented tick reaches the later.
+    // Never extrapolates, and never blends two samples with different serials:
+    // the earlier holds until the presented tick reaches the later.
     struct PresentedPose
     {
         LocalTransform Pose;
@@ -192,7 +185,6 @@ public:
     [[nodiscard]] std::uint64_t Resolved() const { return ResolvedTicks; }
     [[nodiscard]] std::uint64_t Held() const { return HeldTicks; }
     [[nodiscard]] std::uint64_t Interpolated() const { return InterpolatedTicks; }
-    // Held because the samples either side were taken across a relocation.
     [[nodiscard]] std::uint64_t HeldAcrossRelocation() const { return RelocationHeldTicks; }
 
 private:

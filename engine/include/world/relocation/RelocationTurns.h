@@ -19,7 +19,6 @@ struct RelocationTurnSerials
     friend bool operator==(const RelocationTurnSerials&, const RelocationTurnSerials&) = default;
 };
 
-// Radians about world up.
 struct RelocationTurnYaws
 {
     float Values[kRelocationTurnDepth] = {};
@@ -41,8 +40,7 @@ struct PackedScalarGroup<RelocationTurnYaws>
     using Component = float;
 };
 
-// The turn about world up of an entity's latest relocations, by the serial each
-// advanced to, oldest first.
+// Each recent relocation's turn about world up, in radians, by serial, oldest first.
 struct SENCHA_COMPONENT("sencha.relocation_turns")
        SENCHA_SCHEMA("RelocationTurns")
        SENCHA_REPLICATED
@@ -71,17 +69,13 @@ static_assert(std::is_trivially_copyable_v<RelocationTurns>);
 
 class World;
 
-// Begins an entity's turns at its current serial, so a relocation from before
-// it carried them is never counted as one that turned nothing.
 void StartRelocationTurns(World& world, EntityId entity);
 
 void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, float yaw);
 
-// Radians about world up from serial `from` to serial `to`. Nothing when `from`
-// is after `to`, or older than the turns kept.
+// Nothing when `from` is after `to` or older than the turns kept.
 [[nodiscard]] std::optional<float> TurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to);
 
-// Serials wrap; this orders two within half the range of each other.
 [[nodiscard]] constexpr bool SerialBefore(std::uint32_t a, std::uint32_t b)
 {
     return static_cast<std::int32_t>(a - b) < 0;

@@ -1125,8 +1125,6 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 }
                 else if (!request.Prediction->HasAuthoritativeState(component->Type))
                 {
-                    // A mirror's world copy is what is drawn, not what the
-                    // authority said; the interpolation holds the latter.
                     const ComponentId column =
                         world.GetComponentIdByType(component->Type);
                     const void* held = request.Interpolation != nullptr
@@ -1179,12 +1177,12 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             if (interceptsPose || interceptsSerial)
             {
                 slot.Sink = SnapshotSink::Interpolation;
-                // Only what the interceptors answer for reaches here, two
-                // component types, so the staging buffer and the shadow are the
-                // same size by construction rather than by check.
                 assert(component->Size == (interceptsPose ? sizeof(LocalTransform) : sizeof(RelocationSerial)));
                 const void* shadow =
                     spawned ? nullptr : request.Interpolation->TryAuthoritativeBytes(entity, component->Type);
+                const ComponentId column = world.GetComponentIdByType(component->Type);
+                if (shadow == nullptr && !spawned && world.HasComponent(entity, column))
+                    shadow = world.GetComponentRaw(entity, column);
                 if (earlier != nullptr)
                 {
                     std::memcpy(target.data(), decoded.data() + earlier->Offset,
@@ -1451,9 +1449,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             ++result.EntitiesUpdated;
         }
 
-        // The serial first, whatever order the table gives: the pose this
-        // snapshot carries was sampled under it. A track that has never held one
-        // starts from the world's, which is the authority's for a mirror.
+        // The serial first, whatever the table's order: the pose was sampled under it.
         std::optional<RelocationSerial> mirroredSerial;
         bool mirroredPose = false;
         for (std::uint32_t c = 0; c < update.ComponentCount; ++c)

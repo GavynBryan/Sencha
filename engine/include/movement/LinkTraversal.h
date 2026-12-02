@@ -66,8 +66,7 @@ enum class LinkCrossingEventKind : std::uint8_t
     Abandoned,
     // The centre went behind the plane through the rim band.
     CentreBehind,
-    // A prediction replay left the character on the other side of a link from
-    // where its live ticks had it.
+    // A replay left the character on another side of a link than its live ticks did.
     Reconciled,
 };
 
@@ -107,7 +106,6 @@ struct LinkTraversalStats
     std::uint64_t LeaseReleases = 0;
     std::uint64_t LeasesLost = 0;
     std::uint64_t RecessTooShallow = 0;
-    // Events a prediction replay recorded; none of them reaches the counters above.
     std::uint64_t ReplayedEvents = 0;
 };
 
@@ -117,7 +115,6 @@ struct LinkCrossings
 {
     std::vector<LinkCrossingEvent> Events;
     LinkTraversalStats Stats;
-    // What the events recorded now are; set only through LinkCrossingReplay.
     LinkCrossingOrigin Recording = LinkCrossingOrigin::Live;
 };
 

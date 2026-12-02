@@ -12,9 +12,7 @@
 
 namespace
 {
-    // Falls back to the sampled frame when the authority has confirmed nothing
-    // yet or the turns since are no longer kept; such a command may name a serial
-    // the authority has not reached, and it runs there as sampled.
+    // Without a confirmed serial the turns reach, the sampled frame goes on the wire.
     void FrameInConfirmedSerial(const World& world, ClientPrediction& prediction, EntityId pawn,
                                 PawnCommandTick& record)
     {
