@@ -1455,6 +1455,13 @@ the owner and derived from `NetOwner`.
 This is a wire change (protocol 13): each record carries a presence bit, and
 32 bits of serial when the serial is nonzero.
 
+`RelocationTurns` is derived on every owned entity and travels as its bytes.
+The change store therefore no longer counts an owner-only run as owed when it
+is still at its default on first sight (`ReplicationChangeStore`). The owner
+stages that run from the same defaults. Before this change, only a translated
+component's runs were excused this way. Without it, an owner would be sent 72
+bytes of empty ring with every entity it owns. The encoding does not change.
+
 ---
 
 ## 8. Streaming and interest: the multiplayer zone story

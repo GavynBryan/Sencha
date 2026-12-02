@@ -2040,4 +2040,6 @@ gains `Reconciled`, `LinkCrossings` gains `Recording` and `LinkTraversalStats`
 `FacingsUncorrected`; `ClientPrediction`, `PeerCommandRuntime` and
 `ReplicationInterpolation` gain counters; `ReplicationInterpolation` gains
 `InterceptsSerial`, `CommitSerial`, `TryAuthoritativeSerial` and `Present`.
-`FrameRelocations` gains `DropAfter`. Save and scene formats are unchanged.
+`FrameRelocations` gains `DropAfter`. `ReplicatedComponent::WireDefault` is set
+for every component, and the change store excuses owner-only runs still at it on
+first sight. Save and scene formats are unchanged.

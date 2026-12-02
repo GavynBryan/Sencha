@@ -120,6 +120,28 @@ Using the existing replication and prediction test harnesses:
 - replay across a crossing reproduces the recorded ticks;
 - a hosted authority plus client run, both walking through.
 
+### 2.8 As landed
+
+Stage 5 landed as `docs/plans/networking.md` section 7.5 describes, with three
+departures from the text above:
+
+- A command on the wire names the newest serial the authority had confirmed,
+  with its aim carried back into that frame on the owner. It does not name the
+  serial the owner sampled under. The authority has always reached a serial it
+  confirmed, so it only ever carries forward. Section 2.4's "carry back" for a
+  command that is ahead needs a mapping only the owner holds.
+- The ring keeps each relocation's turn about world up, not the whole mapping.
+  Commands and facing need only the turn, and characters cross upright links
+  only.
+- Facing after a misprediction turns `LookOrientation` only. `PendingLookInput`
+  is a displacement and is not turned.
+
+The authority's refusal outlasts a single reconcile. `LinkCrossing.Refusal`
+holds on a client until the character leaves the aperture. Without it, every
+replay predicts the refused crossing again. The hosted authority plus client
+run was not part of the stage's verification. The in-process harness in
+`test/net/ReplicatedTraversalTests.cpp` covers the rest of section 2.7.
+
 ## 3. Cameras (Stage 6)
 
 There is no engine camera rig. Camera policy is template code on the presentation
