@@ -373,24 +373,57 @@ struct MovedMemberParent
 };
 
 // Invalid, naming the component in `failed`, when its record does not read.
-EntityId MakeMovedEntity(World& world, StoragePartitionId partition, const MovedGainedMember& member,
-                         const ComponentSerializerRegistry& serializers, SceneSerializationContext& context,
-                         std::string& failed)
+bool ApplyMovedRecord(World& world, EntityId entity, const MovedGainedMember& member,
+                      const ComponentSerializerRegistry& serializers, SceneSerializationContext& context,
+                      std::string& failed)
 {
-    const EntityId entity = world.CreateEntity(partition);
-    world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ member.Id });
     if (!ReadEntityRecord(world, entity, member.Record, serializers, context, &failed))
-    {
-        world.DestroyEntity(entity);
-        return {};
-    }
+        return false;
     if (LocalTransform* local = world.TryGet<LocalTransform>(entity))
         local->Value = member.Place;
     else
         world.AddComponent<LocalTransform>(entity, LocalTransform{ member.Place });
     if (member.Replicated && world.IsRegistered<NetReplicated>() && !world.HasComponent<NetReplicated>(entity))
         world.AddComponent<NetReplicated>(entity);
+    return true;
+}
+
+EntityId MakeMovedEntity(World& world, StoragePartitionId partition, const MovedGainedMember& member,
+                         const ComponentSerializerRegistry& serializers, SceneSerializationContext& context,
+                         std::string& failed)
+{
+    const EntityId entity = world.CreateEntity(partition);
+    world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ member.Id });
+    if (!ApplyMovedRecord(world, entity, member, serializers, context, failed))
+    {
+        world.DestroyEntity(entity);
+        return {};
+    }
     return entity;
+}
+
+// An authored entity that came home while its zone was away was held by the zone as its own member, so it
+// was saved whole. Made from content again, with its record over it, it is an authored change once more.
+void TakeBackHomeMembers(World& world, std::span<const EntityId> entities, const EntityBuildPackage& package,
+                         const LevelEntityPatches& patches)
+{
+    std::size_t index = 0;
+    for (const PackageEntity& content : package.Entities())
+    {
+        const EntityId entity = entities[index++];
+        const PersistentEntityId id = content.PersistentId;
+        if (!entity.IsValid() || !id.IsValid() || patches.Store->MovedHolderOf(patches.Scope, id) != patches.Scope.Zone)
+            continue;
+        const GainedEntityState* held = patches.Store->GainedMemberOf(patches.Scope, id);
+        const std::optional<MovedGainedMember> member =
+            held != nullptr ? DecodeMovedGainedMember(held->Member.Payload) : std::nullopt;
+        std::string failed;
+        if (member.has_value() && !ApplyMovedRecord(world, entity, *member, *patches.Serializers, *patches.Context, failed))
+            patches.Context->Logging->GetLogger<ZonePackageImport>().Error(
+                "zone state: {} is made from content: its '{}' does not read", PersistentEntityIdToString(id), failed);
+        (void)patches.Store->ForgetMovedPointer(patches.Scope, id, patches.Scope.Zone);
+        patches.Store->ForgetGained(patches.Scope, id);
+    }
 }
 
 bool HasLiveHolderOf(const World& world, PersistentEntityId id)
@@ -861,7 +894,8 @@ bool ImportPackageIntoPartitionImpl(
         const bool skipped = authorityOnly[entities.size()] || alreadyLive
             || (identified && records != nullptr && records->IsRecordedDestroyed(stateScope, packageEntity.PersistentId))
             || (identified && records != nullptr
-                && records->MovedHolderOf(stateScope, packageEntity.PersistentId).IsValid())
+                && records->MovedHolderOf(stateScope, packageEntity.PersistentId).IsValid()
+                && records->MovedHolderOf(stateScope, packageEntity.PersistentId) != stateScope.Zone)
             || (identified && IsListedAbsent(account, packageEntity.PersistentId));
         entities.push_back(skipped ? EntityId{} : world.CreateEntity(partition));
         if (packageEntity.MemberId.IsValid())
@@ -973,6 +1007,9 @@ bool ImportPackageIntoPartitionImpl(
             AuthoredStates(world, schema, package, entities, authorityOnly, *records, stateScope, patches);
         if (!authored.empty())
             records->RecordAuthoredSet(stateScope, std::move(authored));
+        // After the authored set, so a capture diffs the record against content and keeps it as a patch.
+        if (patches.Store != nullptr)
+            TakeBackHomeMembers(world, entities, package, patches);
     }
     std::vector<EntityId> gained;
     if (patches.Store != nullptr)

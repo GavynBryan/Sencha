@@ -339,6 +339,35 @@ TEST_F(ZoneMovedEntity, ACrateBroughtHomeIsKeptByItsRoomAsAChangeAndNoZonePoints
     EXPECT_TRUE(Near(WhereIs(kCrate), Vec3d(3.0, 0.0, 1.0)));
 }
 
+// The room unloaded and came back while the crate was in the hall, so the room's residency did not make it.
+// Brought home then, the room holds it as its own member until the room's next import makes it from content
+// with that record over it: an authored change again, not a whole record for good.
+TEST_F(ZoneMovedEntity, ACrateBroughtHomeToARoomThatDidNotMakeItIsAnAuthoredChangeAgainAfterTheRoomReturns)
+{
+    Import(kRoom);
+    Import(kHall);
+    Push(kHall, kInTheHall);
+    Detach(kRoom);
+    Import(kRoom);
+    Push(kRoom, Vec3d{ 3.0, 0.0, 1.0 });
+    Detach(kRoom);
+
+    Import(kRoom);
+    EXPECT_EQ(Live(kCrate), 1u);
+    EXPECT_TRUE(In(kCrate, kRoom));
+    EXPECT_TRUE(Near(WhereIs(kCrate), Vec3d(3.0, 0.0, 1.0)));
+    EXPECT_FALSE(Store().MovedHolderOf(Scope(kRoom), kCrate).IsValid()) << "the room still points at itself";
+    Detach(kRoom);
+    const std::vector<std::string> roomLists = ListsOf(kRoom);
+    EXPECT_TRUE(std::ranges::find(roomLists, kChangedZoneList) != roomLists.end()) << "the crate is not a change";
+    EXPECT_TRUE(std::ranges::find(roomLists, kMovedZoneList) == roomLists.end());
+    EXPECT_TRUE(std::ranges::find(roomLists, kGainedZoneList) == roomLists.end()) << "the crate is still written whole";
+
+    Import(kRoom);
+    EXPECT_EQ(Live(kCrate), 1u);
+    EXPECT_TRUE(Near(WhereIs(kCrate), Vec3d(3.0, 0.0, 1.0)));
+}
+
 TEST_F(ZoneMovedEntity, ACrateCarriedOnIntoAThirdZoneIsPointedAtThatZoneAndTheHallKeepsNothing)
 {
     Import(kRoom);

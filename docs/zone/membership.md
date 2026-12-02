@@ -246,7 +246,12 @@ saved, since no member is written: a restore makes the entity at home.
 A hunter moves these records while their zones are away: its member goes from
 holder to holder and its origin's pointer follows (`docs/zone/hunting.md`). A
 hunter at home in its origin is held by it as its own member first, so its
-pointer names its own zone.
+pointer names its own zone. So is an authored entity brought home to a
+residency that did not make it (the origin came back while it was away),
+since that residency has no content baseline to diff it against. Either is
+written whole only until the origin's next import, which makes it from
+content, lays its record over it and drops the pointer and the member, so it
+is an authored change again and its later captures are patches.
 
 ## Client sync
 
