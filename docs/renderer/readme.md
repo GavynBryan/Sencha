@@ -59,6 +59,7 @@ Read in this order on a first pass.
 | [constraints.md](constraints.md) | Hard limits, invariants, traps, determinism and portability rules |
 | [extending.md](extending.md) | Step-by-step recipes: new feature, new pass, new shader, new material parameter, new counter, new debug view |
 | [open-work.md](open-work.md) | Known gaps carried forward from the executed renderer plans, with what each is blocked on |
+| [particles.md](particles.md) | Particle extraction, the billboard pass, ordering, the instance budget and the transparency limitation |
 
 ## Fast orientation by file
 

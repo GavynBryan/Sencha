@@ -73,6 +73,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/net/NetParticipantIdentity.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/net/NetReplicationComponents.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/net/NetSpawnPrefab.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/particles/ParticleEmitterComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/participant/ParticipantControl.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/perception/HearingSensor.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/perception/ObservationMemory.h"
@@ -286,6 +287,46 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _sky_gradient_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_billboard.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _particle_billboard_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_particle_billboard_vert_spv}"
+        VAR_NAME kParticleBillboardVertSpv
+        OUT_HEADER _particle_billboard_vert_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_billboard.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _particle_billboard_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_particle_billboard_frag_spv}"
+        VAR_NAME kParticleBillboardFragSpv
+        OUT_HEADER _particle_billboard_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _particle_mesh_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_particle_mesh_vert_spv}"
+        VAR_NAME kParticleMeshVertSpv
+        OUT_HEADER _particle_mesh_vert_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _particle_mesh_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_particle_mesh_frag_spv}"
+        VAR_NAME kParticleMeshFragSpv
+        OUT_HEADER _particle_mesh_frag_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fullscreen.vert.glsl"
         STAGE vert
         OUTPUT_SPV _fullscreen_vert_spv
@@ -442,6 +483,10 @@ if(SENCHA_ENABLE_VULKAN)
         "${_shadow_depth_frag_header}"
         "${_sky_gradient_vert_header}"
         "${_sky_gradient_frag_header}"
+        "${_particle_billboard_vert_header}"
+        "${_particle_billboard_frag_header}"
+        "${_particle_mesh_vert_header}"
+        "${_particle_mesh_frag_header}"
         "${_skin_pose_comp_header}"
         "${_fullscreen_vert_header}"
         "${_output_present_frag_header}"
@@ -704,6 +749,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ResponseVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavigationVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/particles/ParticleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/perception/PerceptionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/PhysicsAuthoredQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileVerbs.h"

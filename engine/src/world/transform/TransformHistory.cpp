@@ -3,6 +3,7 @@
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/SimulationAuthority.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/TransformComponents.h>
 
@@ -17,9 +18,30 @@ Transform3f CrossingOf(const WorldTransformHistory& history)
     return Transform3f{ history.CrossingTranslation, history.CrossingRotation, Vec3d::One() };
 }
 
+float BlendFraction(double alpha)
+{
+    return alpha <= 0.0 ? 0.0f : (alpha >= 1.0 ? 1.0f : static_cast<float>(alpha));
+}
+
+bool DrawnBeforeCrossing(const WorldTransformHistory& history, float t)
+{
+    return history.State == HistoryState::Crossing && t < history.CrossedAt;
+}
+
+bool IsSnapping(HistoryState state)
+{
+    return state == HistoryState::Snapping || state == HistoryState::SnappingCounted;
+}
+
+// A snap is drawn once the capture closing its tick takes the new pose.
+bool DrawnBeforeLatestJump(const WorldTransformHistory& history, float t)
+{
+    return history.State == HistoryState::SnappingCounted || DrawnBeforeCrossing(history, t);
+}
+
 void Roll(WorldTransformHistory& history, const Transform3f& pose, bool snapAll)
 {
-    if (snapAll || history.State == HistoryState::Snapping)
+    if (snapAll || IsSnapping(history.State))
     {
         history.Previous = pose;
         history.Current = pose;
@@ -56,6 +78,7 @@ void CarryWorldTransformHistory(WorldTransformHistory& history, const Transform3
     switch (history.State)
     {
     case HistoryState::Snapping:
+    case HistoryState::SnappingCounted:
         return;
     case HistoryState::Carrying:
     {
@@ -79,8 +102,18 @@ void RequestTransformHistorySnap(World& world, EntityId entity)
 {
     if (!world.IsRegistered<WorldTransformHistory>())
         return;
-    if (WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity))
-        history->State = HistoryState::Snapping;
+    WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity);
+    if (history == nullptr || IsSnapping(history->State))
+        return;
+    history->State = HistoryState::Snapping;
+    // A client mirrors the authority's serial; its own snaps are corrections.
+    if (!IsSimulationAuthority(world) || !world.IsRegistered<RelocationSerial>())
+        return;
+    if (RelocationSerial* serial = world.TryGet<RelocationSerial>(entity))
+    {
+        ++serial->Value;
+        history->State = HistoryState::SnappingCounted;
+    }
 }
 
 void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::optional<Quatf> rotation)
@@ -115,14 +148,18 @@ Transform3f InheritedPresentationOffset(const World& world, EntityId child, Enti
     return offset != nullptr ? offset->Value : Transform3f::Identity();
 }
 
-Transform3f PresentationPoseAt(const World& world, EntityId entity, double alpha, int depth)
+PresentationSample PresentationSampleAt(const World& world, EntityId entity, double alpha, int depth)
 {
     if (!entity.IsValid() || !world.IsAlive(entity))
-        return Transform3f::Identity();
+        return {};
     if (world.IsRegistered<WorldTransformHistory>())
     {
         if (const WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity))
-            return ResolvePresentationPose(*history, alpha);
+        {
+            const std::uint32_t serial = RelocationSerialOf(world, entity);
+            return { ResolvePresentationPose(*history, alpha),
+                     DrawnBeforeLatestJump(*history, BlendFraction(alpha)) ? serial - 1u : serial };
+        }
     }
     // Composed from the inputs: WorldTransform holds whichever domain swept it last.
     const LocalTransform* local =
@@ -133,33 +170,39 @@ Transform3f PresentationPoseAt(const World& world, EntityId entity, double alpha
         if (parent == nullptr || !parent->Entity.IsValid() || !world.IsAlive(parent->Entity)
             || depth >= kMaxPresentationDepth)
         {
-            return local->Value;
+            return { local->Value, RelocationSerialOf(world, entity) };
         }
-        return PresentationPoseAt(world, parent->Entity, alpha, depth + 1)
-               * InheritedPresentationOffset(world, entity, parent->Entity) * local->Value;
+        const PresentationSample above = PresentationSampleAt(world, parent->Entity, alpha, depth + 1);
+        return { above.Pose * InheritedPresentationOffset(world, entity, parent->Entity) * local->Value,
+                 above.Serial };
     }
     if (world.IsRegistered<WorldTransform>())
     {
         if (const WorldTransform* transform = world.TryGet<WorldTransform>(entity))
-            return transform->Value;
+            return { transform->Value, RelocationSerialOf(world, entity) };
     }
-    return Transform3f::Identity();
+    return {};
 }
 } // namespace
 
 Transform3f PresentationPoseOf(const World& world, EntityId entity, double alpha)
 {
-    return PresentationPoseAt(world, entity, alpha, 0);
+    return PresentationSampleAt(world, entity, alpha, 0).Pose;
+}
+
+PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha)
+{
+    return PresentationSampleAt(world, entity, alpha, 0);
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
 {
-    const float t = alpha <= 0.0 ? 0.0f : (alpha >= 1.0 ? 1.0f : static_cast<float>(alpha));
+    const float t = BlendFraction(alpha);
     const Transform3f blended = Transform3f::Interpolate(history.Previous, history.Current, t);
     // Only a frame drawn between an out-of-tick relocation and the next capture sees Carrying.
     if (history.State == HistoryState::Carrying)
         return CrossingOf(history) * blended;
-    if (history.State == HistoryState::Crossing && t < history.CrossedAt)
+    if (DrawnBeforeCrossing(history, t))
         return InverseRigidMapping(CrossingOf(history)) * blended;
     return blended;
 }

@@ -38,6 +38,13 @@ enum class CpuScope : std::uint8_t
     // Authored UI: recording every live surface into its immutable draw frame.
     // No GPU work, which is exactly why no GPU scope can see it.
     UiExtract,
+    // Stepping the particle runtime in presentation update, reported here
+    // because the scope set is reset at the top of extraction.
+    ParticleSimulate,
+    // Copying visible particles into render form: culling, ordering, deriving.
+    ParticleExtract,
+    // The part of ParticleSimulate spent stepping emitters that collide, rays included.
+    ParticleCollide,
     Count
 };
 

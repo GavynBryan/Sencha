@@ -17,6 +17,7 @@ std::string_view IconName(IconId id)
     case IconId::Light: return "light";
     case IconId::LightBulb: return "light-bulb";
     case IconId::LightSpot: return "light-spot";
+    case IconId::Particles: return "particles";
     case IconId::Flag: return "flag";
     case IconId::Pawn: return "pawn";
     case IconId::Empty: return "empty";

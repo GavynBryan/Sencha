@@ -474,6 +474,37 @@ TEST(GoldenImage, DebugLinesDrawOverTheScene)
                  .ExtraArgs = "+set render_host.debug_lines 1" });
 }
 
+// Sorted flipbook puffs, additive sparks and half-additive squares in one stream,
+// still (docs/renderer/particles.md, "Coverage").
+TEST(GoldenImage, ParticlesDrawInTheScene)
+{
+    CheckScene({ .Name = "particles", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_particles.sdata" });
+}
+
+// Flat, upright and still velocity-facing quads; a stretched quad moves, so
+// extraction tests cover it (docs/renderer/particles.md, "Coverage").
+TEST(GoldenImage, ParticleFacingDrawsFlatUprightAndStillQuads)
+{
+    CheckScene({ .Name = "particle_facing", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_facing.sdata" });
+}
+
+// A still ribbon and opaque cube chunks lit by the ambient hemisphere
+// (docs/renderer/particles.md, "Coverage").
+TEST(GoldenImage, ParticleRibbonsAndMeshesDrawStill)
+{
+    CheckScene({ .Name = "particle_ribbon_mesh", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_ribbon_mesh.sdata" });
+}
+
+// A placed ParticleEmitter in a cooked level, started by the placement sweep and drawn
+// through its turned frame; the level names a data asset, so it cooks through the editor.
+TEST(GoldenImage, APlacedParticleEmitterDrawsFromItsCookedLevel)
+{
+    CheckScene({ .Name = "particle_emitter", .Map = "levels/golden_particle_emitter", .EditorCook = true });
+}
+
 // A rest-pose skinned mesh in a cooked level -- the P5 gate, permanent. The
 // red two-box column resolves through SkinnedMeshCache: component, codec,
 // cook, load, retain, extraction, and draw all have to hold for it to appear.

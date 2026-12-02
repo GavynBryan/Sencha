@@ -35,6 +35,7 @@
 #include <attach/Attachment.h>
 #include <render/MeshOverrideSystem.h>
 #include <render/PresentationLifetimeSystem.h>
+#include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/post/EnginePostEffects.h>
 
@@ -258,6 +259,7 @@ bool Engine::Initialize()
     FramePoolInstance = std::make_unique<JobSystem>(
         configuredWorkers < 0 ? JobSystem::DefaultWorkerCount()
                               : static_cast<uint32_t>(configuredWorkers));
+    EngineSystems.Get<DefaultRenderPipeline>()->SetJobs(FramePoolInstance.get());
 
     // Headless: no platform, no graphics, but a real frame loop. The driver is
     // renderer-agnostic, so a host with nothing to draw into still steps ticks,
@@ -1541,7 +1543,7 @@ int Engine::Run(Game& game)
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
                                      LoggingState.GetLogger<CounterOperations>(), EventDispatcherState.get());
 
-    // Only where a window presents: a server holds no attachments.
+    // Only where a window presents: a server holds no attachments and no particles.
     if (PresentsAWindow(Configuration))
         InstallAttachments(RuntimeWorldState->Entities(), &LoggingState.GetLogger<Attachment>());
 
@@ -1640,6 +1642,18 @@ int Engine::Run(Game& game)
         CandidateEvaluatorState = std::make_unique<CandidateEvaluator>(
             *RuntimeWorldState, ContentState->Assets().CandidateOperations,
             physics != nullptr ? &physics->GetSimulation() : nullptr, QueryDispatcherState.get());
+        // Here rather than beside the attachments, so particles collide with the
+        // physics the game registered, if any.
+        if (PresentsAWindow(Configuration))
+        {
+            const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
+            (void)RegisterParticleSystem(
+                EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),
+                LoggingState,
+                ParticleSources{ .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
+                                 .Presentation = presentation != nullptr ? &presentation->Current() : nullptr,
+                                 .Jobs = &Jobs() });
+        }
     }
     // Every place a game binds has run.
     for (const AuthoredQueryId query : QueryDispatcherState->Unanswered())

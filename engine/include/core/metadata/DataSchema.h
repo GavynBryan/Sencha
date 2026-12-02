@@ -89,6 +89,8 @@ struct DataReferenceConstraints
 //                             many optional members.
 //   "direction" on a Vector -- a way to point rather than an amount; a surface
 //                             starting one offers forward, +Z, not zero.
+//   "color"   on a Vector  -- three channels, linear red, green and blue, picked
+//                             as a colour rather than typed as numbers.
 struct DataEditorHint
 {
     std::string Widget;
@@ -129,6 +131,8 @@ struct DataFieldSchema
 
     std::string MergeKey;
     DataMergePolicy MergePolicy = DataMergePolicy::Override;
+    // Array: the most elements it may hold.
+    std::optional<uint32_t> MaxElements;
 
     bool Required = true;
     bool Advanced = false;

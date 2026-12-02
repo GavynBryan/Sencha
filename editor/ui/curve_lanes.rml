@@ -1,0 +1,34 @@
+<rml>
+<head>
+    <title>Curve Lanes</title>
+    <link type="text/rcss" href="curve_lanes.rcss"/>
+    <link type="text/rcss" href="theme.rcss"/>
+</head>
+<body data-model="curve_lanes">
+    <!-- Curves over a unit span, placed in window pixels by the host, which
+         takes the pointer over them itself. parts: left, top, width, height. -->
+    <div class="lane_slot" data-for="lane : lanes">
+        <div class="lane theme-plate" data-style-left="lane.parts[0]" data-style-top="lane.parts[1]"
+             data-style-width="lane.parts[2]" data-style-height="lane.parts[3]">
+            <span class="caption theme-dim">{{lane.label}}</span>
+            <span class="range theme-muted">{{lane.detail}}</span>
+        </div>
+    </div>
+    <div class="bar_slot" data-for="bar : bars">
+        <div class="bar theme-bar" data-style-left="bar.parts[0]" data-style-top="bar.parts[1]"
+             data-style-width="bar.parts[2]" data-style-height="bar.parts[3]"></div>
+    </div>
+    <!-- parts[4]: the colour the curve holds there. -->
+    <div class="cell_slot" data-for="cell : cells">
+        <div class="cell" data-style-left="cell.parts[0]" data-style-top="cell.parts[1]"
+             data-style-width="cell.parts[2]" data-style-height="cell.parts[3]"
+             data-style-background-color="cell.parts[4]"></div>
+    </div>
+    <!-- parts: left, top, diameter. -->
+    <div class="key_slot" data-for="key : keys">
+        <sector class="key theme-mark" data-class-selected="key.selected" data-style-left="key.parts[0]"
+                data-style-top="key.parts[1]" data-style-width="key.parts[2]"
+                data-style-height="key.parts[2]"></sector>
+    </div>
+</body>
+</rml>

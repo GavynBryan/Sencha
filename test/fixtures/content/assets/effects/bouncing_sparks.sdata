@@ -1,0 +1,31 @@
+{
+  "id": "6a47117e7b6bd3a7",
+  "type": "particle.effect",
+  "version": 1,
+  "data": {
+    "emitters": [
+      {
+        "name": "sparks",
+        "max_particles": 64,
+        "bursts": [ { "count": 48 } ],
+        "shape": "cone",
+        "angle": 65,
+        "lifetime": [0.7, 1.2],
+        "speed": [5, 11],
+        "size": [0.04, 0.08],
+        "gravity": 1,
+        "drag": 0.6,
+        "collides": true,
+        "on_contact": "bounce",
+        "restitution": 0.45,
+        "friction": 0.35,
+        "out_of_rays": "destroy",
+        "color_over_life": [ { "at": 0, "color": [1, 0.85, 0.5] }, { "at": 1, "color": [1, 0.35, 0.1] } ],
+        "opacity_over_life": [ { "at": 0, "value": 1 }, { "at": 0.7, "value": 1 }, { "at": 1, "value": 0 } ],
+        "texture": "asset://textures/particles/soft_dot.png",
+        "additive": 1,
+        "emissive": 4
+      }
+    ]
+  }
+}

@@ -1,0 +1,159 @@
+#pragma once
+
+#include <assets/data/DataAssetCache.h>
+#include <core/json/JsonParser.h>
+#include <math/Mat.h>
+#include <particles/ParticleEffect.h>
+#include <particles/ParticleRuntime.h>
+#include <render/CameraProjection.h>
+#include <render/extract/Camera.h>
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <numbers>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Effects compiled from their authored `data` and resident in a real cache,
+// beside a runtime that plays them: what every particle test starts from.
+struct ParticleTestContent
+{
+    explicit ParticleTestContent(const ParticleLimits& limits = {})
+        : Runtime(limits)
+    {
+        // Tests step in whole intervals; the clamp has its own test.
+        Runtime.Settings.MaxStepSeconds = 1.0f;
+    }
+
+    static std::shared_ptr<ParticleEffect> Compile(std::string_view json)
+    {
+        const std::optional<JsonValue> data = JsonParse(json);
+        EXPECT_TRUE(data.has_value()) << json;
+        auto effect = std::make_shared<ParticleEffect>();
+        std::vector<AssetRef> dependencies;
+        std::string error;
+        EXPECT_TRUE(data.has_value() && CompileParticleEffect(*data, *effect, dependencies, error)) << error;
+        return effect;
+    }
+
+    DataAssetHandle Add(std::string path, std::string_view json)
+    {
+        return Effects.Register(path, std::string(kParticleEffectType), Compile(json));
+    }
+
+    // A demonstration effect from test/fixtures/content/assets/effects, compiled
+    // and resident under its asset path.
+    DataAssetHandle AddFixture(std::string_view name)
+    {
+        const std::filesystem::path path = std::filesystem::path(SENCHA_REPO_ROOT)
+                                         / "test/fixtures/content/assets/effects" / (std::string(name) + ".sdata");
+        std::ifstream file(path);
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const std::optional<JsonValue> document = JsonParse(text);
+        EXPECT_TRUE(document.has_value()) << path;
+        auto effect = std::make_shared<ParticleEffect>();
+        std::vector<AssetRef> dependencies;
+        std::string error;
+        EXPECT_TRUE(document.has_value() && CompileParticleEffect(*document->Find("data"), *effect, dependencies, error))
+            << name << ": " << error;
+        return Effects.Register(std::format("asset://effects/{}.sdata", name), std::string(kParticleEffectType),
+                                std::move(effect));
+    }
+
+    void Reload(std::string_view path, std::string_view json)
+    {
+        EXPECT_TRUE(Effects.ReloadInPlace(path, kParticleEffectType, Compile(json)));
+    }
+
+    ParticleEffectHandle Emit(DataAssetHandle effect, Vec3d point = Vec3d::Zero(), std::uint64_t seed = 1,
+                              Vec3d normal = Vec3d::Up())
+    {
+        EXPECT_TRUE(Runtime.Enqueue({ .Effect = effect, .Point = point, .Normal = normal, .Seed = seed }));
+        Runtime.Update(Effects, 0.0);
+        return Runtime.Started().empty() ? ParticleEffectHandle{} : Runtime.Started().back();
+    }
+
+    void Advance(double seconds) { Runtime.Update(Effects, seconds); }
+
+    // An anchored instance, held unless `kind` says placed, placed by hand where
+    // ParticleAnchoring would place it.
+    ParticleEffectHandle Hold(DataAssetHandle effect, Vec3d at, std::uint64_t seed = 1,
+                              ParticleSimulationSpace space = ParticleSimulationSpace::World,
+                              ParticleInstanceKind kind = ParticleInstanceKind::Held)
+    {
+        EXPECT_TRUE(Runtime.Enqueue({ .Effect = effect, .Seed = seed, .Kind = kind, .Space = space,
+                                      .Anchor = { .Entity = AnchorFor(kind, seed) } }));
+        Runtime.Admit(Effects);
+        const ParticleEffectHandle handle = Runtime.Started().empty() ? ParticleEffectHandle{} : Runtime.Started().back();
+        Runtime.Place(handle, FrameAt(at), 0);
+        Runtime.Advance(Effects, 0.0);
+        return handle;
+    }
+
+    // Placed instances are found by their entity, so each seed stands for its own.
+    static EntityId AnchorFor(ParticleInstanceKind kind, std::uint64_t seed)
+    {
+        const auto index = kind == ParticleInstanceKind::Placed ? static_cast<EntityIndex>(seed) : EntityIndex{ 1 };
+        return EntityId{ index, 1 };
+    }
+
+    // One frame of a held instance placed at `at`, drawn from a pose of `serial`
+    // (PresentationSample): a change of it is a jump.
+    void Follow(ParticleEffectHandle effect, Vec3d at, double seconds, std::uint32_t serial = 0,
+                Quatf rotation = Quatf::Identity())
+    {
+        Runtime.Admit(Effects);
+        Runtime.Place(effect, FrameAt(at, rotation), serial);
+        Runtime.Advance(Effects, seconds);
+    }
+
+    // One frame in which a held instance is not placed: its anchor is not drawn.
+    void Hide(double seconds)
+    {
+        Runtime.Admit(Effects);
+        Runtime.Advance(Effects, seconds);
+    }
+
+    static ParticleEmitterFrame FrameAt(Vec3d at, Quatf rotation = Quatf::Identity())
+    {
+        return { .Origin = at, .Rotation = rotation, .Axis = rotation.RotateVector(Vec3d::Up()) };
+    }
+
+    // A 90 degree perspective view from `from` toward `at`.
+    static CameraRenderData CameraLooking(Vec3d from, Vec3d at, float aspect = 1.0f)
+    {
+        CameraRenderData camera;
+        camera.Position = from;
+        camera.View = Mat4::MakeLookAt(from, at, std::abs((at - from).Normalized().Y) > 0.99f ? Vec3d::Forward() : Vec3d::Up());
+        camera.Projection = MakeVulkanPerspective(std::numbers::pi_v<float> / 2.0f, aspect, 0.1f, 2000.0f);
+        camera.ViewProjection = camera.Projection * camera.View;
+        camera.ViewFrustum = Frustum::FromViewProjection(camera.ViewProjection);
+        return camera;
+    }
+
+    static ParticleViewer ViewerOf(const CameraRenderData& camera)
+    {
+        return { .View = camera.ViewFrustum, .Position = camera.Position };
+    }
+
+    // Every particle of every emitter, visited with its index into the pool's columns.
+    template <typename Fn>
+    void ForEachParticle(Fn&& visit) const
+    {
+        Runtime.ForEachEmitter([&](const ParticleEmitterView& view) {
+            Runtime.ForEachRun(view.State, [&](std::size_t first, std::uint32_t count) {
+                for (std::uint32_t i = 0; i < count; ++i)
+                    visit(view, first + i);
+            });
+        });
+    }
+
+    DataAssetCache Effects;
+    ParticleRuntime Runtime;
+};

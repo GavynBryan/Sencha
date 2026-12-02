@@ -1,5 +1,7 @@
 #include "render/LineShapes.h"
 
+#include <debug/DebugLines.h>
+
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -73,4 +75,10 @@ void AppendFloorGrid(std::vector<EditorLineSegment>& segments, const Vec3d& cent
         segments.push_back({ centre + Vec3d(-halfSize, 0.0f, offset), centre + Vec3d(halfSize, 0.0f, offset), color,
                              widthPx });
     }
+}
+
+void AppendDebugLines(std::vector<EditorLineSegment>& segments, std::span<const DebugLine> lines, float widthPx)
+{
+    for (const DebugLine& line : lines)
+        segments.push_back({ line.From, line.To, line.Color, widthPx });
 }

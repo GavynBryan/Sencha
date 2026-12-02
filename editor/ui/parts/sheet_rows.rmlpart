@@ -71,10 +71,16 @@
         <div class="plot_bar theme-fill" data-for="height : row.parts" data-style-height="height"></div>
     </div>
     <span class="setting_help theme-dim" data-if="${help} &amp;&amp; row.detail != ''">{{row.detail}}</span>
+    <!-- What can be done about the row, at its right end: add as a plus, its
+         other verbs as one key or gathered under one, and the cross last. -->
+    <div class="verb glyph theme-icon" data-for="verb : row.verbs"
+         data-if="verb.key == 'add' || verb.key == 'sheet.more'" data-attr-title="verb.label"
+         data-event-click="shell_sheet_act('${sheet}', ri, verb.key, '')"><span data-if="verb.key == 'add'">&#xf067;</span><span data-if="verb.key == 'sheet.more'">&#xf141;</span></div>
+    <div class="verb_key key theme-key" data-for="verb : row.verbs"
+         data-if="!verb.removes &amp;&amp; verb.key != 'add' &amp;&amp; verb.key != 'sheet.more'"
+         data-attr-title="verb.label"
+         data-event-click="shell_sheet_act('${sheet}', ri, verb.key, '')">{{verb.label}}</div>
     <div class="remove glyph theme-remove" data-for="verb : row.verbs" data-if="verb.removes"
+         data-attr-title="verb.label"
          data-event-click="shell_sheet_act('${sheet}', ri, verb.key, '')">&#xf00d;</div>
-    <div class="row_verbs" data-if="row.verbs.size > 0">
-        <div class="key theme-key" data-for="verb : row.verbs" data-if="!verb.removes"
-             data-event-click="shell_sheet_act('${sheet}', ri, verb.key, '')">{{verb.label}}</div>
-    </div>
 </div>

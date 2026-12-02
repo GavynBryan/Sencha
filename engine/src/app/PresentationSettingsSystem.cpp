@@ -26,5 +26,6 @@ void PresentationSettingsSystem::FrameUpdate(FrameUpdateContext& ctx)
     Resolved = inputs;
 
     const PresentationLayerStack layers = PresentationLayersAt(inputs.Game, inputs.World, inputs.Zone, inputs.Scene);
-    Publisher.Publish(ctx.Entities, ResolvePresentationSettings(layers.Layers()));
+    InForce = ResolvePresentationSettings(layers.Layers());
+    Publisher.Publish(ctx.Entities, InForce);
 }

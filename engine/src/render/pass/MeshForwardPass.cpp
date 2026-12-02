@@ -763,7 +763,7 @@ MeshForwardPass::DrawToken MeshForwardPass::DrawOpaque(const FrameContext& frame
 
     // Back-to-front for this view. Per call rather than per frame: a host may
     // replay one queue under several cameras, and the order belongs to each.
-    BuildTransparentOrder(queue.Transparent(), camera.Position, TransparentOrder);
+    BuildTransparentOrder(queue.Transparent(), camera.Position, TransparentOrder, TransparentKeys);
 
     // Past this point the pass has work, so every early return is a frame
     // that renders none of it.

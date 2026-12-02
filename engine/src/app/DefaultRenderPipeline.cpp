@@ -4,6 +4,7 @@
 #include <camera/PresentedFrame.h>
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
+#include <particles/ParticleRuntime.h>
 #include <render/RenderLightCVars.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderStats.h>
@@ -17,6 +18,8 @@
 #include <render/feature/MeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
 #include <render/feature/OutputRenderFeature.h>
+#include <render/feature/ParticleMeshRenderFeature.h>
+#include <render/feature/ParticleRenderFeature.h>
 #include <render/feature/PostRenderFeature.h>
 #include <render/feature/ShadowRenderFeature.h>
 #include <render/feature/SkinnedPoseRenderFeature.h>
@@ -96,6 +99,9 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     //                    MainColor samples it.
     //   mesh   -> sky    within MainColor the background fills the view with
     //                    no depth test, so it records first.
+    //   mesh   -> particle meshes  opaque mesh particles write depth before the
+    //                    meshes' blended surfaces test against it; they need
+    //                    the background drawn, so they follow the sky.
     //   lines  -> mesh   depth-tested debug lines need the scene's depth.
     //   lines  -> output a diagnostic keeps its exact colour, so it draws over
     //                    the scene after the transform rather than through it.
@@ -107,7 +113,9 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     static constexpr std::string_view kSky = "runtime_sky";
     static constexpr std::array<std::string_view, 1> kShadowDeps{ kPose };
     static constexpr std::string_view kMesh = "runtime_mesh";
-    static constexpr std::array<std::string_view, 2> kMeshDeps{ kShadow, kSky };
+    static constexpr std::string_view kParticleMeshes = "runtime_particle_meshes";
+    static constexpr std::array<std::string_view, 1> kParticleMeshDeps{ kSky };
+    static constexpr std::array<std::string_view, 3> kMeshDeps{ kShadow, kSky, kParticleMeshes };
     static constexpr std::string_view kOutput = "runtime_output";
     static constexpr std::array<std::string_view, 2> kDebugLineDeps{ kMesh, kOutput };
 
@@ -132,6 +140,17 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
         std::make_unique<OutlineRenderFeature>(mesh->ForwardPass(), Outlines, Camera, *Meshes, *Materials,
                                                SkinnedMeshes),
         FeatureRegistration{ .Id = kOutline, .DependsOn = kOutlineDeps });
+
+    graphics.MainRenderer.StageFeature(
+        std::make_unique<ParticleMeshRenderFeature>(Camera, Lights, Particles),
+        FeatureRegistration{ .Id = kParticleMeshes, .DependsOn = kParticleMeshDeps });
+
+    // After the meshes, so particles test against the scene's depth and blend
+    // over every surface, the blended ones included.
+    static constexpr std::array<std::string_view, 1> kParticleDeps{ kMesh };
+    graphics.MainRenderer.StageFeature(
+        std::make_unique<ParticleRenderFeature>(Camera, Particles),
+        FeatureRegistration{ .Id = "runtime_particles", .DependsOn = kParticleDeps });
 
     graphics.MainRenderer.StageFeature(
         std::make_unique<DebugLineRenderFeature>(Camera, DebugLines),
@@ -219,6 +238,55 @@ void DefaultRenderPipeline::PublishExtractionStats(
     }
 }
 
+void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings* scopes)
+{
+    const ParticleRuntime* runtime = world.TryGetResource<ParticleRuntime>();
+    if (runtime == nullptr)
+        return;
+    const ParticleUpdateStats& update = runtime->LastUpdate();
+    if (scopes != nullptr && update.UpdateMilliseconds >= 0.0)
+    {
+        scopes->Add(CpuScope::ParticleSimulate, update.UpdateMilliseconds);
+        scopes->Add(CpuScope::ParticleCollide, update.CollideMilliseconds);
+    }
+    {
+        CpuScopeTimer timer(scopes, CpuScope::ParticleExtract);
+        const double budget = ReadCVarDouble(Console, "render.particles.max_instances",
+                                             static_cast<double>(kDefaultParticleInstanceBudget));
+        const double meshBudget = ReadCVarDouble(Console, "render.particles.max_mesh_instances",
+                                                 static_cast<double>(kDefaultParticleMeshInstanceBudget));
+        const auto meshInstances = static_cast<std::uint32_t>(std::max(meshBudget, 0.0));
+        ParticleExtraction.Extract(*runtime, Camera, Textures, static_cast<std::uint32_t>(std::max(budget, 0.0)),
+                                   Particles,
+                                   Meshes != nullptr ? ParticleMeshSourceOf(*Meshes, meshInstances)
+                                                     : ParticleMeshSource{ .Find = {}, .Get = {}, .Budget = meshInstances },
+                                   Jobs);
+    }
+    if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
+        return;
+    RenderStats& stats = *Instrumentation->Stats;
+    stats.ParticlesLive = runtime->LiveParticles();
+    stats.ParticleCapacity = runtime->Blocks().Capacity();
+    stats.ParticleMemoryBytes = runtime->Blocks().MemoryBytes();
+    stats.ParticleEffectsActive = static_cast<std::uint32_t>(runtime->ActiveEffects());
+    stats.ParticleEmittersActive = static_cast<std::uint32_t>(runtime->ActiveEmitters());
+    stats.ParticlesSpawned = update.Spawned;
+    stats.ParticlesExpired = update.Expired;
+    stats.ParticlesRefused = update.RefusedParticles;
+    stats.ParticleEffectsRefused = update.RefusedEffects + update.RefusedRequests + update.RefusedLocalCollision;
+    stats.ParticleRaysCast = update.RaysCast;
+    stats.ParticleRaysRefused = update.RaysRefused;
+    stats.ParticlesDestroyedOutOfRays = update.DestroyedOutOfRays;
+    stats.ParticleCollisions = update.Collisions;
+    stats.ParticleContactEffects = update.ContactEffects;
+    stats.ParticleContactEffectsRefused = update.RefusedContactEffects;
+    stats.ParticleEffectsPaused = update.EffectsPaused;
+    stats.ParticleEffectsFar = update.EffectsFar;
+    stats.ParticleEmittersCulled = Particles.EmittersCulled;
+    stats.ParticlesVisible = Particles.ParticlesVisible;
+    stats.ParticleMeshesVisible = Particles.MeshParticlesVisible;
+}
+
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
     Queue.Reset();
@@ -235,6 +303,7 @@ void DefaultRenderPipeline::PublishEmptyFrameOutputs()
     CasterEvents.clear();
     Residency.ClearFrameSchedule();
     DebugLines.Clear();
+    Particles.Clear();
     PostEffectsThisFrame.Entries.clear();
     Outlines.Reset();
 }
@@ -282,6 +351,8 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         Queue.SortOpaque();
         Outlines.Finish(Camera.ViewProjection);
     }
+
+    ExtractParticles(world, scopes);
 
     LightExtractionCounts lightCounts;
     {

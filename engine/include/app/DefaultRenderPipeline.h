@@ -6,6 +6,7 @@
 #include <render/extract/Camera.h>
 #include <render/extract/DebugLineExtraction.h>
 #include <render/extract/LightExtractionSystem.h>
+#include <render/extract/ParticleExtraction.h>
 #include <render/MaterialCache.h>
 #include <render/OutputTransformParams.h>
 #include <render/outline/OutlineFrame.h>
@@ -26,7 +27,17 @@
 
 struct GraphicsServices;
 class ConsoleRegistry;
+class CpuScopeTimings;
+class JobSystem;
 class VulkanSwapchainService;
+
+// The particles drawn per frame unless render.particles.max_instances says otherwise:
+// 2 MiB of instance data, within the default frame scratch slice.
+inline constexpr std::uint32_t kDefaultParticleInstanceBudget = 65536;
+// Mesh particles drawn per frame unless render.particles.max_mesh_instances says
+// otherwise: 512 KiB of instance data beside the 2 MiB above, and each instance
+// costs its mesh's vertices.
+inline constexpr std::uint32_t kDefaultParticleMeshInstanceBudget = 16384;
 
 //=============================================================================
 // DefaultRenderPipeline
@@ -60,6 +71,8 @@ public:
     // counters through it while the mode is Counters or above.
     // Before AddMeshRenderFeature: the catalog the effect chain runs from.
     void SetPostEffectCatalog(const PostEffectCatalog* catalog) { PostEffects = catalog; }
+    // The frame lane extraction may write particle records across; none keeps it serial.
+    void SetJobs(JobSystem* jobs) { Jobs = jobs; }
 
     void SetInstrumentation(const RenderInstrumentation* instrumentation)
     {
@@ -77,6 +90,7 @@ public:
 private:
     void PublishExtractionStats(RenderStats& stats,
                                 const LightExtractionCounts& lightCounts) const;
+    void ExtractParticles(const World& world, CpuScopeTimings* scopes);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract
@@ -108,6 +122,7 @@ private:
     std::vector<PointShadowRequest> PointShadowRequests;
     CameraRenderData Camera;
     DebugLineFrame DebugLines;
+    ParticleRenderFrame Particles;
     StaticMeshCache* Meshes = nullptr;
     const SkinnedMeshCache* SkinnedMeshes = nullptr;
     const SkeletonCache* Skeletons = nullptr;
@@ -118,10 +133,12 @@ private:
     LoggingProvider* Logging = nullptr;
     const ConsoleRegistry* Console = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
+    JobSystem* Jobs = nullptr;
     bool LightCapWarned = false;
     VulkanSwapchainService* Swapchain = nullptr;
 
     LightExtractionSystem LightExtractor;
     ShadowCasterExtractionSystem ShadowCasterExtractor;
     RenderExtractionSystem RenderExtractor;
+    ParticleExtractor ParticleExtraction;
 };

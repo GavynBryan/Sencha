@@ -113,8 +113,10 @@ Absent. This list is the roadmap's backlog:
   lands, ImGui is debug and editor only.
 - Navigation: core in progress (`docs/plans/navigation-core.md`); no Kyusu tooling yet.
   AI: none. Save games: none. Localization: none.
-- Rendering: no transparency (opaque fallback with a warning), no post-processing
-  (phase reserved, empty), no particles, no decals, no skybox, no probe GI. (Spot and
+- Rendering: no decals, no skybox, no probe GI; the post chain runs registered effects
+  with bloom and nothing else (`docs/renderer/post-effects.md`). Blended materials
+  draw sorted back to front in `MeshForwardPass`, and CPU particles (Phase 1,
+  `docs/particles/runtime.md`) draw after them. (Spot and
   point shadows and baked static direct lighting shipped 2026-07; hemispheric ambient
   is still the only indirect term.)
 - Cinematics/sequencer: none.
@@ -147,7 +149,6 @@ implementation exists. When a term lands as code, delete its row.
 | `IPoseModifier` | CLAUDE.md, superseded roadmap | Stance only. No animation runtime exists to modify poses. The superseded roadmap's "skinned mesh exists" claim was about asset data; nothing renders skinned meshes. | Track A, v1.0; seam added only with the second modifier |
 | Navigation (area classification, cost biasing, hierarchical cross-zone planner) | `docs/plans/navigation-core.md` | Core in progress: cook product, runtime queries and links, runtime tile rebuild. Area authoring (`BrushRole`), Kyusu tooling, and the planner are not started. | Track A, v1.0 core; planner v2.0 |
 | Binary cooked scenes | core-systems-map.md | Codec seam exists (`SceneFieldCodec::IsText()`); the asset-handle binary path asserts unimplemented. | Track F, v1.0 |
-| Transparency and post-processing phases | render pipeline | Reserved phase slots; transparency falls back to opaque with a warning, post is empty. | Track B, v1.0 |
 
 ---
 
@@ -369,9 +370,10 @@ split is also what keeps the second-RHI decision cheap to revisit (Section 11).
    AO never contains sunlight is recorded against that future work
    ([`docs/renderer/baked-lighting.md`](../renderer/baked-lighting.md)).
 
-3. **Transparency pass (v1.0).** A sorted blended pass filling the reserved pipeline
-   slot; retires the opaque-fallback warning in `MaterialAssetLoader`. Also the
-   substrate for the HUD and particles.
+3. **Transparency pass (v1.0). Shipped.** `MeshForwardPass` draws blended materials
+   back to front per view (`BuildTransparentOrder`), depth write off. Order-independent
+   transparency and blended shadow casters are not built
+   ([`docs/renderer/open-work.md`](../renderer/open-work.md)).
 
 4. **Skybox (v1.0).** A cubemap background pass.
 
@@ -379,8 +381,18 @@ split is also what keeps the second-RHI decision cheap to revisit (Section 11).
    with tonemap and exposure. v2.0 grows the stack (bloom, SSAO, color grading) as
    data-ordered passes, one pipeline, features toggled by data.
 
-6. **Particles (v1.0 CPU, v2.0 GPU).** v1.0: a CPU-simulated emitter component and a
-   billboard batch through the transparency pass. v2.0: GPU simulation.
+6. **Particles (v1.0 CPU, v2.0 GPU).** v1.0 Phase 1 shipped: a CPU runtime per
+   presenting World, `particle.effect` data, the cosmetic `vfx.emit` verb, and a
+   premultiplied billboard feature drawn after the forward pass's blended meshes
+   ([`docs/particles/runtime.md`](../particles/runtime.md),
+   [`docs/renderer/particles.md`](../renderer/particles.md)). Since then: held
+   (`vfx.attach`) and placed emitters, distance emission, cosmetic collision,
+   wind and turbulence, the Hoshi workspace, and velocity-, upright- and
+   flat-facing quads with culling and a level of detail by instance kind,
+   ribbons and mesh particles, and extraction and wandering particles across
+   the frame lane. Next: soft particles. v2.0: GPU simulation, if the
+   investigation triggers in [`docs/particles/runtime.md`](../particles/runtime.md)
+   ("GPU simulation") are met.
 
 7. **Decals (v2.0).**
 
@@ -851,8 +863,9 @@ Dependency edges:
   blocks the save system.
 - Stateful detach also blocks the world-state half of the v1.0 gate.
 - Prefab assets block the placement palette, which blocks the designer authoring loop.
-- The transparency pass blocks particles. It does **not** block authored UI, which draws
-  in its own render phase with its own premultiplied-alpha blend state.
+- The transparency pass and Phase 1 particles have both shipped. Particles draw after
+  every blended mesh, so a particle behind glass draws over it until the two blended
+  streams are merged.
 - The transition model blocks cinematics (v2.0).
 - `ContentRiskRecord`s (runtime) block the editor validation dashboard (records first,
   UI second).

@@ -1,6 +1,7 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 
 #include <core/serialization/BinaryFormat.h>
+#include <math/HalfFloat.h>
 
 #include <gtest/gtest.h>
 

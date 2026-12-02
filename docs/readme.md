@@ -45,6 +45,9 @@ test/       GoogleTest-based engine tests.
   is operated (instruments, depth, actions, properties, motion) and how the
   code keeps that grammar replaceable.
 - `docs/editor/level-design.md` applies it to the Level Design workspace.
+- `docs/editor/particle-workspace.md` is the particle workspace (Hoshi): emitter
+  editing, curves over life and the preview on the real runtime;
+  `docs/editor/curve-editing.md` is the shared key-curve math and lanes.
 
 ## Core Architecture Map
 
@@ -71,6 +74,16 @@ tree: `render/`, `graphics/vulkan/`, `profiling/`, and `engine/shaders/`.
   shading model, shadow residency, and the baked products.
 - `docs/renderer/constraints.md` is the limits, invariants, and traps list;
   `extending.md` is the recipe book; `open-work.md` tracks the gaps.
+- `docs/renderer/particles.md` covers particle extraction and culling, the
+  facing modes, the billboard pass, the instance budget and the
+  transparency-ordering limitation.
+
+## Particle Docs
+
+- `docs/particles/runtime.md` is the particle runtime: ownership, the clock and
+  its clamp, the level of detail (pausing what cannot be seen, far emission),
+  wind and turbulence, cosmetic collision with its ray budget and contact
+  effects, block storage and its complexity, limits, and hot reload.
 
 ## ECS Docs
 
@@ -135,6 +148,8 @@ behavior.
 - `docs/gameplay/camera.md` is the engine's camera vocabulary, its shake and
   field-of-view presentation effects, and the three template camera policies as
   worked examples of why the rest is game code.
+- `docs/gameplay/particles.md` is the `particle.effect` data subtype and the
+  `vfx.emit` verb that plays one, from a cue or any authored binding.
 - `docs/gameplay/pause.md` is the application shell: the engine-owned `ui.*`
   action vocabulary, Back routing with pause as the fallback, what a pause does
   to input, the pointer and the simulation clock, and how a game changes the

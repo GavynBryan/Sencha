@@ -138,10 +138,10 @@
 /* A group's arrow, what can be done about a row beside it, and the cross that
    takes the row away -- dim until the pointer is on it. */
 .fold { display: block; width: 10dp; font-size: 10dp; }
-/* What can be done about a row runs along a line of its own under it, so a
-   long label never squeezes the row it belongs to. */
-.row_verbs { display: flex; flex-wrap: wrap; width: 100%; gap: 4dp; }
-.remove
+/* What can be done about a row sits at its right end, compact, never a line
+   of buttons under it. */
+.verb_key { display: block; flex: 0 0 auto; padding: 0dp 6dp; font-size: 10dp; }
+.verb, .remove
 {
     display: block;
     width: 20dp;

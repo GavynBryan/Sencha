@@ -19,6 +19,7 @@
 #include <net/NetSpawnPrefab.h>
 #include <net/NetTickEstimator.h>
 #include <net/ReplicationInterpolation.h>
+#include <particles/ParticleEmitterComponent.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
@@ -717,6 +718,9 @@ void ProjectileSystem::Show(EntityId projectile, bool shown)
         if (world.IsRegistered<SkinnedMeshComponent>())
             if (SkinnedMeshComponent* mesh = world.TryGet<SkinnedMeshComponent>(entity))
                 mesh->Visible = shown;
+        if (world.IsRegistered<ParticleEmitterComponent>())
+            if (ParticleEmitterComponent* emitter = world.TryGet<ParticleEmitterComponent>(entity))
+                emitter->Active = shown;
     };
     const SceneInstance* group = world.IsRegistered<SceneInstance>()
         ? std::as_const(world).TryGet<SceneInstance>(projectile)

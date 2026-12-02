@@ -76,6 +76,18 @@ public:
         return static_cast<const T*>(GetRaw(handle));
     }
 
+    // The value shared, for a reader that must keep what it read unchanged
+    // until it chooses to look again, past a reload replacing it here.
+    template<typename T>
+    [[nodiscard]] std::shared_ptr<const T> TryGetShared(DataAssetHandle handle,
+                                                        std::string_view expectedSubtype) const
+    {
+        if (GetSubtype(handle) != expectedSubtype)
+            return nullptr;
+        return std::static_pointer_cast<const T>(GetShared(handle));
+    }
+    [[nodiscard]] std::shared_ptr<const void> GetShared(DataAssetHandle handle) const;
+
 private:
     friend class AssetCache<DataAssetCache,
                             DataAssetHandle,

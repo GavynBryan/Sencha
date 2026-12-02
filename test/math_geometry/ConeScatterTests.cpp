@@ -33,3 +33,13 @@ TEST(ConeScatter, NoConeIsTheDirectionAndAWideOneStopsAtARightAngle)
     for (std::uint64_t seed = 1; seed <= 64; ++seed)
         EXPECT_GE(ScatterInCone(Vec3d::Forward(), 170.0f, seed).Dot(Vec3d::Forward()), -1e-5f);
 }
+
+TEST(ConeScatter, ACapReachesItsEdgeAndAWholeSphereEveryDirection)
+{
+    const Vec3d axis = Vec3d(0.0f, 0.0f, 1.0f);
+    EXPECT_NEAR(DirectionInCap(axis, 0.5f, 0.0f, 0.3f).Dot(axis), 1.0f, 1e-6f) << "the first draw at zero is the axis";
+    EXPECT_NEAR(DirectionInCap(axis, 0.5f, 1.0f, 0.3f).Dot(axis), 0.5f, 1e-5f) << "and at one the cap's edge";
+    EXPECT_NEAR(DirectionInCap(axis, -1.0f, 1.0f, 0.7f).Dot(axis), -1.0f, 1e-5f) << "a whole sphere reaches behind";
+    EXPECT_EQ(DirectionInCap(Vec3d::Up(), -1.0f, 0.5f, 0.25f), DirectionInCap(Vec3d::Up(), -1.0f, 0.5f, 0.25f));
+    EXPECT_NEAR(DirectionInCap(Vec3d::Up(), -1.0f, 0.5f, 0.25f).Magnitude(), 1.0f, 1e-5f);
+}

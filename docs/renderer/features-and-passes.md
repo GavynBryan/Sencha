@@ -58,7 +58,7 @@ enum class RenderPhase : uint8_t
 | Phase | Rendering scope | Used by |
 |---|---|---|
 | `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `EditorRenderFeature` |
-| `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `MeshRenderFeature`, `DebugLineRenderFeature` |
+| `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `ParticleMeshRenderFeature`, `MeshRenderFeature`, `ParticleRenderFeature`, `DebugLineRenderFeature` |
 | `Post` | none is opened. The feature owns its own passes, reading the scene through `FrameContext` | `PostRenderFeature` |
 | `Output` | the swapchain scope is already open, and this is its first draw | `OutputRenderFeature` |
 | `ApplicationUi` | the same swapchain scope | `UiRenderFeature` |
@@ -154,6 +154,27 @@ code reaches the renderer. With every channel empty the cost is one loop over
 the channel list and an early return in `OnDraw`. Perception's channel is the
 first producer (`perception.debug.draw`, `docs/plans/perception.md`); the
 golden `debug_lines` scene watches the path end to end.
+
+### `ParticleRenderFeature` (MainColor)
+
+Draws the frame's `ParticleRenderFrame`, which `DefaultRenderPipeline::ExtractParticles`
+fills from the World's `ParticleRuntime`, as one instanced stream through
+`ParticlePass`: quads facing the camera, along an axis or across one as their
+emitter's `facing` says, and ribbon segments, each from a joint to the record
+after it. It depends on `runtime_mesh`, so particles test against the scene's
+depth and draw after every blended mesh. See [particles.md](particles.md).
+
+### `ParticleMeshRenderFeature` (MainColor)
+
+Draws the same frame's mesh particles through `ParticleMeshPass`: each run of
+instances sharing a mesh is one indexed instanced draw through
+`MeshDrawSubmitter`, opaque and depth-writing, lit by the frame's ambient
+hemisphere (`RenderLightSet`). It is staged after `runtime_sky`, and
+`runtime_mesh` depends on it, so the forward pass's blended surfaces test against
+mesh particles' depth. It holds its backend pass by value, licensed in
+`cmake/CheckRenderIsolation.cmake`'s driver-backend pairs as the billboard
+feature is; the recording set is unchanged. See [particles.md](particles.md),
+"Mesh particles".
 
 ## `RenderQueue`
 
