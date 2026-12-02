@@ -374,6 +374,11 @@ TEST_F(ComposedPropertiesTest, TheEnvelopeRowsChooseWhatADefinitionExtendsAndInc
 
     ASSERT_EQ(envelope.Act("$.includes", "add", "asset://effects/brief.sdata"), PropertyEditResult::Applied);
     EXPECT_EQ(Tunic->ComposedData().Find("duration")->AsString(), "duration") << "the fragment applies over the base";
+    const std::vector<PropertyNode> included = envelope.Nodes();
+    const PropertyNode* include = DataPropertiesTest::Within(included, "$.includes[0]");
+    ASSERT_NE(include, nullptr);
+    ASSERT_FALSE(include->Descriptor.Verbs.empty());
+    EXPECT_TRUE(include->Descriptor.Verbs.back().Removes) << "deleting an include is drawn as every removal is";
     ASSERT_EQ(envelope.Act("$.includes[0]", "delete", {}), PropertyEditResult::Applied);
     EXPECT_EQ(Tunic->Root().Find("includes"), nullptr) << "an empty list is not left behind";
 

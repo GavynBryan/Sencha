@@ -139,6 +139,12 @@ TEST_F(VerbSequenceRowsTest, CommandsReorderAndAChangedVerbKeepsWhatItStillTakes
     sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "commands", "add", "movement.launch"));
     sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "commands", "add", "responses.disable"));
     sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "k1.on_failure", "Stop"));
+    const std::vector<PropertyNode> rows = VerbSequenceRows(sequence, Vocabulary, {});
+    const PropertyNode* second = Find(rows, "k1");
+    ASSERT_NE(second, nullptr);
+    const auto up = std::ranges::find(second->Descriptor.Verbs, std::string_view("up"), &PropertyVerb::Id);
+    ASSERT_NE(up, second->Descriptor.Verbs.end());
+    EXPECT_EQ(up->Label, "Move earlier") << "named as every list's move is";
     sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "k1", "up", ""));
     const auto& commands = sequence.Find("commands")->AsArray();
     ASSERT_EQ(commands.size(), 2u);
