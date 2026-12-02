@@ -599,6 +599,24 @@ TEST(ZoneGainedMembers, EachFormsPlaceIsReadAndChangedThroughItsCodecAloneAndAMo
         << "a whole member's place is under its transform's key, and none was given";
 }
 
+// Replication is marked at run time, so it is not a saved component: the moved form says it beside the record.
+TEST(ZoneGainedMembers, AMovedMemberSaysItReplicatedBesideItsRecordAndSaysNothingOtherwise)
+{
+    MovedGainedMember moved;
+    moved.Id = kCrate;
+    moved.Origin = kRoom;
+    moved.Record = JsonValue(JsonValue::Object{});
+    const GainedZoneMember plain = EncodeMovedGainedMember(moved);
+    moved.Replicated = true;
+    const GainedZoneMember replicated = EncodeMovedGainedMember(moved);
+
+    EXPECT_FALSE(DecodeMovedGainedMember(plain.Payload)->Replicated);
+    EXPECT_TRUE(DecodeMovedGainedMember(replicated.Payload)->Replicated);
+    EXPECT_GT(replicated.Payload.size(), plain.Payload.size());
+    EXPECT_EQ(DecodeGainedMember(plain.Payload)->Value.Find("replicated"), nullptr)
+        << "a member that did not replicate pays for saying so";
+}
+
 TEST(ZoneMovedWithoutLevelState, AMemberMovedBetweenAbsentZonesPointsFromItsOriginForTheSessionAlone)
 {
     ManorWorld world(ZoneStateForgetting::Never, false);
@@ -619,11 +637,11 @@ TEST(ZoneMovedWithoutLevelState, AMemberMovedBetweenAbsentZonesPointsFromItsOrig
         << "a save holds the room's pointer though the game keeps no level state";
 }
 
-TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedItsLiftItsProfileItsQuarryAndWhereItStands)
+TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedItsLiftItsProfileItsQuarryWhereItStandsAndWhetherItReplicated)
 {
     const std::vector<HuntingZoneEntry> hunts{
-        { kCrate, DockId{ 0x101 }, 2.5f, 4.0f, 0.9f, "navigation.profile.large", kLid, Vec3d{ 1.0f, 2.0f, 3.0f } },
-        { kLid, DockId{}, 0.0f, 1.0f, 0.0f, "", kCrate, Vec3d{ -4.0f, 0.0f, 0.5f } } };
+        { kCrate, DockId{ 0x101 }, 2.5f, 4.0f, 0.9f, "navigation.profile.large", kLid, Vec3d{ 1.0f, 2.0f, 3.0f }, true },
+        { kLid, DockId{}, 0.0f, 1.0f, 0.0f, "", kCrate, Vec3d{ -4.0f, 0.0f, 0.5f }, false } };
     const std::vector<std::byte> payload = EncodeHuntingList(hunts);
     EXPECT_EQ(DecodeHuntingList(payload), hunts);
     std::vector<std::byte> cut = payload;

@@ -5,6 +5,7 @@
 #include <core/serialization/JsonArchive.h>
 #include <core/serialization/Serialize.h>
 #include <math/MathSchemas.h>
+#include <net/NetReplicationComponents.h>
 #include <physics/SensorOverlaps.h>
 #include <ecs/WorldComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -387,6 +388,8 @@ EntityId MakeMovedEntity(World& world, StoragePartitionId partition, const Moved
         local->Value = member.Place;
     else
         world.AddComponent<LocalTransform>(entity, LocalTransform{ member.Place });
+    if (member.Replicated && world.IsRegistered<NetReplicated>() && !world.HasComponent<NetReplicated>(entity))
+        world.AddComponent<NetReplicated>(entity);
     return entity;
 }
 

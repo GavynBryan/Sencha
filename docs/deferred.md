@@ -2561,3 +2561,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   which records nothing for moves into or out of partition 0.
 - **Trigger:** a game that wants a persistent-partition entity to join a zone,
   or a zone entity to leave for partition 0, through a dock.
+
+## Replication of a whole member
+
+- **What:** a kept run-time entity with no source and no identified parent is
+  written as a `whole` member, whose payload is its entity record alone. Its
+  record cannot say it replicated (`NetReplicated` is marked at run time and
+  has no saved form), so an entity made again from one stops replicating. The
+  `moved` form and the hunting entry carry a `replicated` flag; `whole` does
+  not, because it is a released form whose record an older build reads key by
+  key and would refuse.
+- **Where:** `RecordGained`'s `whole` branch (`engine/src/zone/ZoneStateMemory.cpp`);
+  `MakeGainedMember` in `engine/src/zone/ZonePackageImporter.cpp`.
+- **Consumer:** none yet: no shipped content keeps a replicated run-time entity
+  without a source.
+- **Trigger:** a networked game whose kept run-time entities without a source
+  must replicate after their zone reloads. Then `whole` gains a versioned
+  wrapper (a format decision) or such entities are written `moved` without an
+  origin, as kept children already are.

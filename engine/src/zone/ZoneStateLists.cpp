@@ -156,7 +156,7 @@ std::vector<std::byte> EncodeHuntingList(std::span<const HuntingZoneEntry> entri
         ok = ok && writer.Write(entry.Id.Value) && writer.Write(entry.Next.Value) && writer.Write(entry.SecondsLeft)
             && writer.Write(entry.Speed) && writer.Write(entry.Lift) && Serialize(writer, entry.Profile)
             && writer.Write(entry.Quarry.Value) && writer.Write(entry.Position.X) && writer.Write(entry.Position.Y)
-            && writer.Write(entry.Position.Z);
+            && writer.Write(entry.Position.Z) && writer.Write(static_cast<std::uint8_t>(entry.Replicated ? 1 : 0));
     return ok ? BytesOf(stream) : std::vector<std::byte>{};
 }
 
@@ -168,12 +168,17 @@ std::optional<std::vector<HuntingZoneEntry>> DecodeHuntingList(std::span<const s
         return std::nullopt;
     std::vector<HuntingZoneEntry> entries(count);
     for (HuntingZoneEntry& entry : entries)
+    {
+        std::uint8_t replicated = 0;
         if (!stream.Read().Read(entry.Id.Value) || !stream.Read().Read(entry.Next.Value)
             || !stream.Read().Read(entry.SecondsLeft) || !stream.Read().Read(entry.Speed)
             || !stream.Read().Read(entry.Lift) || !Deserialize(stream.Read(), entry.Profile, kMaxText)
             || !stream.Read().Read(entry.Quarry.Value) || !stream.Read().Read(entry.Position.X)
-            || !stream.Read().Read(entry.Position.Y) || !stream.Read().Read(entry.Position.Z))
+            || !stream.Read().Read(entry.Position.Y) || !stream.Read().Read(entry.Position.Z)
+            || !stream.Read().Read(replicated) || replicated > 1)
             return std::nullopt;
+        entry.Replicated = replicated == 1;
+    }
     if (!stream.AtEnd())
         return std::nullopt;
     return entries;
@@ -316,6 +321,7 @@ namespace
     constexpr std::string_view kParentKey = "parent";
     constexpr std::string_view kPlaceKey = "place";
     constexpr std::string_view kRecordKey = "record";
+    constexpr std::string_view kReplicatedKey = "replicated";
 
     std::optional<Transform3f> ReadTransform(const JsonValue* value)
     {
@@ -368,6 +374,8 @@ GainedZoneMember EncodeMovedGainedMember(const MovedGainedMember& member)
         value.emplace_back(kParentKey, JsonValue(PersistentEntityIdToString(*member.Parent)));
     value.emplace_back(kPlaceKey, ToJson(member.Place));
     value.emplace_back(kRecordKey, member.Record);
+    if (member.Replicated)
+        value.emplace_back(kReplicatedKey, JsonValue(true));
     return GainedZoneMember{ std::string(kMovedGainedForm),
                              EncodeGainedMember(ZoneListEntity{ member.Id, JsonValue(std::move(value)) }) };
 }
@@ -395,6 +403,12 @@ std::optional<MovedGainedMember> DecodeMovedGainedMember(std::span<const std::by
     JsonValue* record = saved->Value.Find(kRecordKey);
     if (!place.has_value() || record == nullptr || !record->IsObject())
         return std::nullopt;
+    if (const JsonValue* replicated = saved->Value.Find(kReplicatedKey))
+    {
+        if (!replicated->IsBool())
+            return std::nullopt;
+        member.Replicated = replicated->AsBool();
+    }
     member.Place = *place;
     member.Record = std::move(*record);
     return member;

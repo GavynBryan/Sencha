@@ -602,10 +602,14 @@ entity.
 - **A kept child.** A run-time entity its zone keeps (`KeptWithZone`) whose
   parent has a persistent id is written `moved` without an origin, so it is
   made again on its parent. An older build drops it with an error.
-- **Replication.** `NetReplicated` is a saved component: code marks an entity
-  replicated at run time and nothing it is made again from says so, so its
-  record (or its patch, at home) does. A remade member goes on replicating.
-  An older build refuses a record naming it.
+- **Replication.** `NetReplicated` is not a saved component, and no record,
+  patch or held record names it: code marks an entity replicated at run time.
+  A `moved` member says so beside its record instead (`"replicated": true`,
+  present only when set, read from the live entity at capture), and so does a
+  hunting entry, so a remade member or hunter goes on replicating. An older
+  build reads neither form. A kept run-time entity written `whole` does not
+  say it (`docs/deferred.md`, "Replication of a whole member"), nor does an
+  authored entity at home, whose patch holds only saved components.
 - **Without level state.** The pointer holds for the session and is not saved,
   so a restore makes the entity at home as authored.
 - **In a session.** A client keeps no record. Each zone's grant tells it which
@@ -616,8 +620,9 @@ A hunter in a zone that is not loaded is such a record, moved from holder to
 holder as it hunts (`docs/zone/hunting.md`). The holder's record also holds a
 `hunting` list: each hunter's id, the dock it is heading for (its id, zero
 before one is chosen), the seconds left to it, its speed, the height of its
-root above its feet, its navigation profile, its quarry's persistent id and
-where its root stood when it started or last went through a dock, saved for a
+root above its feet, its navigation profile, its quarry's persistent id,
+where its root stood when it started or last went through a dock and whether
+it replicated, saved for a
 hunter whose lifetime is `never`. A hunter made live in a resident zone that
 does not think keeps its entry in that zone's record until it reaches one that
 does. A restore resumes each hunt where it was, after the same quarry.

@@ -7,6 +7,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <math/MathSchemas.h>
+#include <net/NetReplicationComponents.h>
 #include <physics/SensorOverlaps.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <world/SimulationAuthority.h>
@@ -166,6 +167,7 @@ namespace
             member.Parent = parentId->Id;
         member.Place = placed != nullptr ? placed->Value : Transform3f::Identity();
         member.Record = std::move(record);
+        member.Replicated = world.IsRegistered<NetReplicated>() && world.HasComponent<NetReplicated>(entity);
         return EncodeMovedGainedMember(member);
     }
 

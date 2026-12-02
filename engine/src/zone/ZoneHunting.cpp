@@ -4,6 +4,7 @@
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <net/NetReplicationComponents.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/held/HeldRecordForms.h>
@@ -128,6 +129,14 @@ namespace
     {
         const ZonePlacement* placement = world.TryGetResource<ZonePlacement>();
         return placement != nullptr && placement->SourceFollowing ? placement->SourceFollowing(subject) : std::nullopt;
+    }
+
+    // A hunter made again from a record its form could not mark replicated (a kept one written whole).
+    void KeepReplicated(World& world, EntityId hunter, const HuntingZoneEntry& hunt)
+    {
+        if (hunt.Replicated && world.IsAlive(hunter) && world.IsRegistered<NetReplicated>()
+            && !world.HasComponent<NetReplicated>(hunter))
+            world.AddComponent<NetReplicated>(hunter);
     }
 
     EntityId Resolve(const World& world, PersistentEntityId id)
@@ -344,7 +353,9 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                                                 .Lift = traits.Lift,
                                                 .Profile = traits.Profile,
                                                 .Quarry = quarry,
-                                                .Position = stands != nullptr ? stands->Value.Position : Vec3d::Zero() },
+                                                .Position = stands != nullptr ? stands->Value.Position : Vec3d::Zero(),
+                                                .Replicated = world.IsRegistered<NetReplicated>()
+                                                    && world.HasComponent<NetReplicated>(hunter.Entity) },
                               forgotten);
             ++Total.Started;
         }
@@ -396,6 +407,7 @@ bool ZoneHuntTravel::QuarryZone(const Step& step, ZoneStateScope at, const Hunti
 void ZoneHuntTravel::Arrive(const Step& step, ZoneStateScope at, const HuntingZoneEntry& hunt, EntityId live)
 {
     step.Store.ForgetHunt(at, hunt.Id);
+    KeepReplicated(step.Runtime.Entities(), live, hunt);
     HandOff(step.Runtime.Entities(), step.Rules,
             live, FindQuarry(step.Runtime, step.Partition, hunt.Quarry, Subjects).Entity);
 }
@@ -404,6 +416,7 @@ void ZoneHuntTravel::AdvanceLive(const Step& step, ZoneStateScope at, HuntingZon
                                  double elapsed)
 {
     World& world = step.Runtime.Entities();
+    KeepReplicated(world, live, hunt);
     const RuntimeZoneRecord* zone = step.Runtime.FindPartition(world.GetEntityPartition(live));
     if (zone == nullptr || zone->Participation.Logic)
     {

@@ -159,7 +159,8 @@ engine's quarry rule finds the quarry in it and the hunt starts again.
 A hunter made in a resident zone is an ordinary moved member of it: its next
 capture writes it, it crosses docks by the membership step, and a client is
 told of it by the zone's account (`docs/zone/membership.md`, "Client sync").
-Its record keeps `NetReplicated`, so one that replicated goes on replicating.
+Its member and its hunting entry say whether it replicated, so one that
+replicated goes on replicating (`docs/gameplay/saves.md`, "What moved").
 
 ## Saves
 

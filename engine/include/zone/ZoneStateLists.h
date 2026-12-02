@@ -92,6 +92,8 @@ struct HuntingZoneEntry
     PersistentEntityId Quarry;
     // Where its root stood when it started or last went through a dock, so travel times read no record.
     Vec3d Position = Vec3d::Zero();
+    // It replicated when it left, which nothing it is made again from says.
+    bool Replicated = false;
 
     friend bool operator==(const HuntingZoneEntry&, const HuntingZoneEntry&) = default;
 };
@@ -112,7 +114,8 @@ struct GainedZoneMember
 
 // Each form's payload is the member's persistent id, then JSON text: its entity record for `whole`; its
 // source, root transform and patch against the source's root for `from_source`; for `moved`, an authored
-// entity another zone made, that zone, its parent's id, its place in its parent's frame and its record.
+// entity another zone made, that zone, its parent's id, its place in its parent's frame, its record and
+// whether it replicated.
 inline constexpr std::string_view kWholeGainedForm = "whole";
 inline constexpr std::string_view kSourceGainedForm = "from_source";
 inline constexpr std::string_view kMovedGainedForm = "moved";
@@ -148,6 +151,8 @@ struct MovedGainedMember
     Transform3f Place = Transform3f::Identity();
     // Its entity record, without LocalTransform; an object.
     JsonValue Record;
+    // It replicated when it was written, which its record cannot say: replication is marked at run time.
+    bool Replicated = false;
 };
 
 [[nodiscard]] GainedZoneMember EncodeMovedGainedMember(const MovedGainedMember& member);

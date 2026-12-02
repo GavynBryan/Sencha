@@ -2472,9 +2472,9 @@ without an origin; `ZonePlacement` gains
 `SourceFollowing` and `FocusSubjects`, which `LoadedLevel` answers from
 `FocusSourceFollowing` and the new `FocusFollowedEntities`
 (`app/SessionParticipantProjection.h`). The save container stays format 2:
-the list is additive. `NetReplicated` gains a saved form (`NetReplicated`,
-chunk `NREP`), so an entity made again from a zone record replicates as it did;
-a record or patch may now name it.
+the list is additive. `NetReplicated` stays unsaved; `MovedGainedMember` and
+`HuntingZoneEntry` gain `Replicated`, so an entity made again from a `moved`
+member or a hunt replicates as it did.
 
 The review fixes to membership and hunts change these as well. A one-way dock
 refuses a passage against its direction for every entity:
