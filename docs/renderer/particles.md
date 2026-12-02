@@ -87,6 +87,11 @@ Code: `render/extract/ParticleExtraction.h`, `render/feature/ParticleRenderFeatu
   serial (which changes on reload). A texture not yet resident draws as a plain
   square and is asked for again next frame. The texture is kept alive by the
   effect's data-asset dependency, which the runtime's effect lease holds.
+- **Meshes.** A mesh emitter's mesh path resolves to a `StaticMeshHandle`
+  through `ParticleMeshSource::Find` the same way, cached beside the texture, and
+  the handle is read through `ParticleMeshSource::Get` each frame. A mesh not
+  resident is asked for again next frame; the effect's dependency keeps a
+  resident one alive, so its handle holds while the slot holds the effect.
 
 ### Extraction across workers
 

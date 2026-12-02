@@ -3,6 +3,7 @@
 #include <graphics/BufferHandle.h>
 #include <math/Vec.h>
 #include <particles/ParticleEffect.h>
+#include <render/static_mesh/StaticMeshHandle.h>
 
 #include <array>
 #include <cstddef>
@@ -16,6 +17,7 @@ class ParticleRuntime;
 struct ParticleEmitterFrame;
 struct ParticleEmitterState;
 struct GpuStaticMesh;
+class StaticMeshCache;
 class TextureCache;
 struct CameraRenderData;
 
@@ -119,15 +121,17 @@ struct ParticleRenderFrame
     void ClearCounts();
 };
 
-// Where mesh particles' meshes come from, and how many a frame draws.
+// Where mesh particles' meshes come from, and how many a frame draws; the
+// engine's look in its StaticMeshCache. With none, mesh particles count unresolved.
 struct ParticleMeshSource
 {
-    // A mesh's residency by its asset path, null when it is not resident; the
-    // engine's looks in its StaticMeshCache. With none, mesh particles are not
-    // drawn and count unresolved.
-    std::function<const GpuStaticMesh*(std::string_view path)> Find;
+    // A null handle while the mesh is not resident. Asked once per effect slot and emitter.
+    std::function<StaticMeshHandle(std::string_view path)> Find;
+    std::function<const GpuStaticMesh*(StaticMeshHandle mesh)> Get;
     std::uint32_t Budget = 0;
 };
+
+[[nodiscard]] ParticleMeshSource ParticleMeshSourceOf(const StaticMeshCache& meshes, std::uint32_t budget);
 
 // Copies the visible particles of a ParticleRuntime into a ParticleRenderFrame,
 // planned on the calling thread and written in fixed ranges, across `jobs` when
@@ -161,11 +165,12 @@ private:
         Vec3d Centre = Vec3d::Zero();
     };
 
-    // What an effect slot's emitters' textures resolved to, while the slot holds the same effect.
-    struct SlotTextures
+    // What an effect slot's emitters' texture and mesh resolved to, while the slot holds the same effect.
+    struct SlotResources
     {
         std::uint32_t Serial = 0;
         std::array<std::uint32_t, kMaxParticleEmitters> Bindless{};
+        std::array<StaticMeshHandle, kMaxParticleEmitters> Meshes{};
     };
 
     // A ribbon's joint before it is packed: a particle, or the head.
@@ -223,7 +228,9 @@ private:
 
     [[nodiscard]] static KeptRecords KeepNearest(const std::vector<Unit>& units, const std::vector<std::uint32_t>& order,
                                                  std::uint32_t budget);
+    [[nodiscard]] SlotResources& ResourcesOf(const Unit& unit);
     [[nodiscard]] std::uint32_t TextureOf(const Unit& unit, const TextureCache* textures);
+    [[nodiscard]] const GpuStaticMesh* MeshOf(const Unit& unit, const ParticleMeshSource& source);
     void PlanQuads(const ParticleRuntime& runtime, const TextureCache* textures, std::uint32_t budget,
                    ParticleRenderFrame& out);
     void PlanMeshes(const ParticleRuntime& runtime, const TextureCache* textures, const ParticleMeshSource& source,
@@ -245,5 +252,5 @@ private:
     std::vector<std::uint64_t> OrderKeys;
     std::vector<WriteRange> Ranges;
     std::vector<Scratch> Scratches;
-    std::vector<SlotTextures> Textures;
+    std::vector<SlotResources> Resolved;
 };

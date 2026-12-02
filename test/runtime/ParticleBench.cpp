@@ -853,7 +853,8 @@ void MeasureMesh(std::uint32_t particles, std::string_view orient)
     chunk.IndexBuffer = BufferHandle{ 2, 1 };
     chunk.IndexCount = 36;
     chunk.LocalBounds = Aabb3d(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
-    const ParticleMeshSource meshes{ .Find = [&](std::string_view) { return &chunk; },
+    const ParticleMeshSource meshes{ .Find = [](std::string_view) { return StaticMeshHandle{ 1, 1 }; },
+                                     .Get = [&](StaticMeshHandle) { return &chunk; },
                                      .Budget = std::numeric_limits<std::uint32_t>::max() };
     ParticleExtractor extractor;
     ParticleRenderFrame frame;
@@ -939,7 +940,8 @@ void MeasureWorkers(std::uint32_t particles, std::string_view variant)
     chunk.IndexBuffer = BufferHandle{ 2, 1 };
     chunk.IndexCount = 36;
     chunk.LocalBounds = Aabb3d(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
-    const ParticleMeshSource meshes{ .Find = [&](std::string_view) { return &chunk; },
+    const ParticleMeshSource meshes{ .Find = [](std::string_view) { return StaticMeshHandle{ 1, 1 }; },
+                                     .Get = [&](StaticMeshHandle) { return &chunk; },
                                      .Budget = std::numeric_limits<std::uint32_t>::max() };
     const std::uint32_t budget = sparse ? 65536u : std::numeric_limits<std::uint32_t>::max();
     const CameraRenderData camera = WideCamera();

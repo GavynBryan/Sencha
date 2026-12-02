@@ -412,10 +412,11 @@ void ParticleWorkspace::ShowStage()
     const double meshBudget = ReadCVarDouble(&console, "render.particles.max_mesh_instances",
                                              static_cast<double>(kDefaultParticleMeshInstanceBudget));
     const StaticMeshCache* meshes = EngineRef.Content().Assets().StaticMeshes.get();
+    const auto meshInstances = static_cast<std::uint32_t>(std::max(meshBudget, 0.0));
     Extractor.Extract(Player->Runtime(), camera, EngineRef.Content().Assets().Textures.get(),
                       static_cast<std::uint32_t>(std::max(budget, 0.0)), Stage->Particles(),
-                      { .Find = [meshes](std::string_view path) { return meshes->Get(meshes->Find(path)); },
-                        .Budget = static_cast<std::uint32_t>(std::max(meshBudget, 0.0)) });
+                      meshes != nullptr ? ParticleMeshSourceOf(*meshes, meshInstances)
+                                        : ParticleMeshSource{ .Find = {}, .Get = {}, .Budget = meshInstances });
     Stage->SetCamera(camera);
     Stage->SetBackdrop(static_cast<float>(ReadCVarDouble(&console, kBackdrop, 0.03)));
     ParticlePreviewMarkSettings marks = Controls->Marks();

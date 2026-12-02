@@ -255,10 +255,11 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
                                              static_cast<double>(kDefaultParticleInstanceBudget));
         const double meshBudget = ReadCVarDouble(Console, "render.particles.max_mesh_instances",
                                                  static_cast<double>(kDefaultParticleMeshInstanceBudget));
+        const auto meshInstances = static_cast<std::uint32_t>(std::max(meshBudget, 0.0));
         ParticleExtraction.Extract(*runtime, Camera, Textures, static_cast<std::uint32_t>(std::max(budget, 0.0)),
                                    Particles,
-                                   { .Find = [meshes = Meshes](std::string_view path) { return meshes->Get(meshes->Find(path)); },
-                                     .Budget = static_cast<std::uint32_t>(std::max(meshBudget, 0.0)) },
+                                   Meshes != nullptr ? ParticleMeshSourceOf(*Meshes, meshInstances)
+                                                     : ParticleMeshSource{ .Find = {}, .Get = {}, .Budget = meshInstances },
                                    Jobs);
     }
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)

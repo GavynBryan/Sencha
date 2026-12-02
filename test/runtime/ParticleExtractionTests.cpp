@@ -183,7 +183,8 @@ TEST(ParticleExtraction, RecordsWrittenAcrossWorkersAreTheSerialRecords)
     chunk.IndexBuffer = BufferHandle{ 2, 1 };
     chunk.IndexCount = 36;
     chunk.LocalBounds = Aabb3d(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
-    const ParticleMeshSource meshes{ .Find = [&](std::string_view) { return &chunk; }, .Budget = 15000 };
+    const ParticleMeshSource meshes{ .Find = [](std::string_view) { return StaticMeshHandle{ 1, 1 }; },
+                                     .Get = [&](StaticMeshHandle) { return &chunk; }, .Budget = 15000 };
     const CameraRenderData camera = CameraAtOrigin();
     ParticleExtractor serialExtractor;
     ParticleRenderFrame serial;

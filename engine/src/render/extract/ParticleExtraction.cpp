@@ -11,6 +11,7 @@
 #include <render/BackToFrontOrder.h>
 #include <render/extract/Camera.h>
 #include <render/static_mesh/GpuStaticMesh.h>
+#include <render/static_mesh/StaticMeshCache.h>
 
 #include <algorithm>
 #include <cmath>
@@ -276,19 +277,32 @@ void ParticleExtractor::Extract(const ParticleRuntime& runtime, const CameraRend
     WriteAll(runtime, out, jobs);
 }
 
-std::uint32_t ParticleExtractor::TextureOf(const Unit& unit, const TextureCache* textures)
+ParticleMeshSource ParticleMeshSourceOf(const StaticMeshCache& meshes, std::uint32_t budget)
 {
-    if (unit.Definition->Texture.empty() || textures == nullptr)
-        return kParticleNoTexture;
-    if (Textures.size() <= unit.EffectSlot)
-        Textures.resize(unit.EffectSlot + 1);
-    SlotTextures& slot = Textures[unit.EffectSlot];
+    return { .Find = [&meshes](std::string_view path) { return meshes.Find(path); },
+             .Get = [&meshes](StaticMeshHandle mesh) { return meshes.Get(mesh); },
+             .Budget = budget };
+}
+
+ParticleExtractor::SlotResources& ParticleExtractor::ResourcesOf(const Unit& unit)
+{
+    if (Resolved.size() <= unit.EffectSlot)
+        Resolved.resize(unit.EffectSlot + 1);
+    SlotResources& slot = Resolved[unit.EffectSlot];
     if (slot.Serial != unit.EffectSerial)
     {
         slot.Serial = unit.EffectSerial;
         slot.Bindless.fill(kUnresolvedTexture);
+        slot.Meshes.fill(StaticMeshHandle{});
     }
-    std::uint32_t& bindless = slot.Bindless[unit.Emitter];
+    return slot;
+}
+
+std::uint32_t ParticleExtractor::TextureOf(const Unit& unit, const TextureCache* textures)
+{
+    if (unit.Definition->Texture.empty() || textures == nullptr)
+        return kParticleNoTexture;
+    std::uint32_t& bindless = ResourcesOf(unit).Bindless[unit.Emitter];
     if (bindless == kUnresolvedTexture)
     {
         // Not resident yet is not cached: the next frame asks again.
@@ -298,6 +312,20 @@ std::uint32_t ParticleExtractor::TextureOf(const Unit& unit, const TextureCache*
         bindless = index.Value;
     }
     return bindless;
+}
+
+// The effect's dependency lease keeps its mesh resident, so its handle holds for the slot's serial.
+const GpuStaticMesh* ParticleExtractor::MeshOf(const Unit& unit, const ParticleMeshSource& source)
+{
+    if (!source.Find || !source.Get)
+        return nullptr;
+    StaticMeshHandle& mesh = ResourcesOf(unit).Meshes[unit.Emitter];
+    if (!mesh.IsValid())
+        mesh = source.Find(unit.Definition->Mesh);
+    const GpuStaticMesh* resident = mesh.IsValid() ? source.Get(mesh) : nullptr;
+    if (resident == nullptr)
+        mesh = {};
+    return resident;
 }
 
 void ParticleExtractor::PlanQuads(const ParticleRuntime& runtime, const TextureCache* textures, std::uint32_t budget,
@@ -335,7 +363,7 @@ void ParticleExtractor::PlanMeshes(const ParticleRuntime& runtime, const Texture
     {
         const Unit& unit = MeshUnits[Order[position]];
         const std::uint32_t skip = position == kept.First ? kept.Skip : 0;
-        const GpuStaticMesh* mesh = source.Find ? source.Find(unit.Definition->Mesh) : nullptr;
+        const GpuStaticMesh* mesh = MeshOf(unit, source);
         const float radius = mesh != nullptr ? MeshRadius(mesh->LocalBounds) : 0.0f;
         if (mesh == nullptr || mesh->IndexCount == 0 || !(radius > 0.0f))
         {

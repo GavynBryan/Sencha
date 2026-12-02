@@ -41,13 +41,22 @@ struct Meshes
         Shard.LocalBounds = Aabb3d(Vec3d(-0.1f, -0.1f, -2.0f), Vec3d(0.1f, 0.1f, 0.0f));
     }
 
+    mutable std::uint32_t Finds = 0;
+
     ParticleMeshSource Source(std::uint32_t budget = kEverything) const
     {
-        return { .Find = [this](std::string_view path) -> const GpuStaticMesh* {
-                     return path == kCube ? &Cube : path == kShard ? &Shard : nullptr;
+        return { .Find = [this](std::string_view path) {
+                     ++Finds;
+                     return path == kCube ? kCubeHandle : path == kShard ? kShardHandle : StaticMeshHandle{};
+                 },
+                 .Get = [this](StaticMeshHandle mesh) -> const GpuStaticMesh* {
+                     return mesh == kCubeHandle ? &Cube : mesh == kShardHandle ? &Shard : nullptr;
                  },
                  .Budget = budget };
     }
+
+    static constexpr StaticMeshHandle kCubeHandle{ 1, 1 };
+    static constexpr StaticMeshHandle kShardHandle{ 2, 1 };
 };
 
 std::string MeshEffect(std::string_view mesh, std::string_view extra = {}, std::string_view spin = "[-200, 200]")
@@ -220,6 +229,21 @@ TEST(ParticleMesh, AMeshThatIsNotResidentIsCountedNotDrawn)
     EXPECT_EQ(frame.MeshParticlesUnresolved + frame.MeshParticlesOverBudget, 16u)
         << "with no meshes and no budget, none is drawn and every one is counted";
     EXPECT_TRUE(frame.MeshInstances.empty());
+}
+
+TEST(ParticleMesh, AnEffectsMeshIsFoundByItsPathOnceWhileItPlays)
+{
+    const Meshes meshes;
+    ParticleTestContent content;
+    (void)content.Emit(content.Add("asset://fx/cubes.sdata", MeshEffect(kCube)));
+    (void)content.Emit(content.Add("asset://fx/lost.sdata", MeshEffect("asset://meshes/missing.smesh")),
+                       Vec3d(1.0f, 0.0f, 0.0f));
+    ParticleExtractor extractor;
+    ParticleRenderFrame frame;
+    for (int drawn = 0; drawn < 3; ++drawn)
+        extractor.Extract(content.Runtime, kView, nullptr, kEverything, frame, meshes.Source());
+    EXPECT_EQ(frame.MeshInstances.size(), 8u);
+    EXPECT_EQ(meshes.Finds, 4u) << "the resident cube once; the missing mesh each frame until it is resident";
 }
 
 TEST(ParticleMesh, TheCompilerAsksForAMeshAndRefusesWhatAnOpaqueMeshCannotShow)

@@ -581,7 +581,8 @@ TEST(ParticleCollision, ARestingParticleHoldsItsTurn)
     cube.IndexBuffer = BufferHandle{ 2, 1 };
     cube.IndexCount = 36;
     cube.LocalBounds = Aabb3d(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
-    const ParticleMeshSource meshes{ .Find = [&](std::string_view) { return &cube; },
+    const ParticleMeshSource meshes{ .Find = [](std::string_view) { return StaticMeshHandle{ 1, 1 }; },
+                                     .Get = [&](StaticMeshHandle) { return &cube; },
                                      .Budget = std::numeric_limits<std::uint32_t>::max() };
     ParticleTestContent content;
     const std::string spin = R"(, "size": [0.1, 0.1], "rotation": [0, 360], "spin": [300, 600])";
