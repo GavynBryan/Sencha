@@ -243,8 +243,10 @@ one of the workspace's problems.
 Data workspace (`editor/data_editor/src/`): `DataWorkspace` presents the
 active document whole, as a sheet (`WorkspaceSelectionFacet::Primary`): its
 fields laid out by the schema through `data/DataProperties` (a property per
-JSON path; array and record verbs; validation errors as notes beside their
-field and as problems), or its JSON through `DataSourceText` (View Source).
+JSON path; record verbs, and the array verbs of `data/DataArrayEdit`, which
+add and duplicate only while the array holds fewer than its schema's
+`MaxElements`; validation errors as notes beside their field and as problems),
+or its JSON through `DataSourceText` (View Source).
 A new asset is a `DataCreation` card; files move by their path property
 (`properties/FilePathProperty`, shared with Materials). Above the fields, `data/DataEnvelopeProperties` chooses what the
 definition extends and includes and whether it is abstract. A definition that
@@ -277,7 +279,8 @@ were laid out is not a change (`PropertySheet` settles for one presentation).
 
 Particle workspace (`editor/particle_editor/src/`): `ParticleWorkspace`
 shows the open effect's selected emitter on the card (`DataProperties` scoped to
-its path, refined by `ParticleSubtypeAuthoring`), its curves over life as
+its path, refined by `ParticleSubtypeAuthoring`), its emitters added,
+duplicated, removed and moved by the same `data/DataArrayEdit` verbs, its curves over life as
 `CurveLanes` over the preview, edited through `ParticleLifeCurves`, and the
 effect played by `ParticlePreviewSession` (the engine's `ParticleRuntime`,
 staged through a `DataAssetLoader` into a cache of the preview's own, on

@@ -7,9 +7,11 @@
 #include <string>
 #include <string_view>
 
-// Edits to a particle effect's data object, each one step when the workbench
-// applies it. An edit that moves emitters keys every one that has none; a
-// refused edit leaves `data` unchanged.
+struct DataFieldSchema;
+struct DataSchema;
+
+// Reads of a particle effect's data object, and the edits that are its own; adding,
+// duplicating, removing and moving emitters are the data arrays' (data/DataArrayEdit.h).
 
 [[nodiscard]] std::size_t ParticleEmitterCount(const JsonValue& data);
 [[nodiscard]] const JsonValue* ParticleEmitterAt(const JsonValue& data, std::size_t index);
@@ -24,15 +26,13 @@
 // Mints a key for every emitter without one; whether any was minted.
 bool KeyParticleEmitters(JsonValue& data);
 
-// A small burst of sparks, after the emitter `after` or last; its index, or
-// none at the effect's emitter limit.
-[[nodiscard]] std::optional<std::size_t> AddParticleEmitter(JsonValue& data, std::optional<std::size_t> after);
-// A copy just after it, keyed afresh and named as a copy; its index.
-[[nodiscard]] std::optional<std::size_t> DuplicateParticleEmitter(JsonValue& data, std::size_t index);
-bool RemoveParticleEmitter(JsonValue& data, std::size_t index);
-// Moved one place earlier (negative) or later; false at either end.
-bool MoveParticleEmitter(JsonValue& data, std::size_t index, int places);
 bool SetParticleEmitterEnabled(JsonValue& data, std::size_t index, bool enabled);
 
+// The array an effect's emitters are laid out by, and the record each is; null when absent.
+[[nodiscard]] const DataFieldSchema* ParticleEmittersField(const DataSchema& effect);
+[[nodiscard]] const DataFieldSchema* ParticleEmitterSchema(const DataSchema& effect);
+
+// A small burst of sparks, keyed: what an added emitter starts as.
+[[nodiscard]] JsonValue NewParticleEmitter();
 // What a new effect starts as: one emitter, so it compiles and shows at once.
 [[nodiscard]] JsonValue NewParticleEffectData();

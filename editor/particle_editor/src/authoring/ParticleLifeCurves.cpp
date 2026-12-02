@@ -4,6 +4,7 @@
 #include "authoring/ParticleEmitterEdits.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
 #include "data/DataDocument.h"
+#include "data/DataDocumentStore.h"
 #include "data/JsonObjectEdit.h"
 
 #include <particles/ParticleEffect.h>
@@ -154,9 +155,11 @@ void ParticleLifeCurves::Refresh()
     const JsonValue* emitter = data != nullptr && selected ? ParticleEmitterAt(*data, *selected) : nullptr;
     if (emitter == nullptr)
         return;
+    const DataSchema* schema = Bench.Documents.Store().SchemaOf(*effect);
+    const DataFieldSchema* emitterSchema = schema != nullptr ? ParticleEmitterSchema(*schema) : nullptr;
     std::vector<const CurveField*> offered;
     for (const CurveField& field : kCurves)
-        if (IsParticleEmitterFieldOffered(*emitter, field.Member))
+        if (emitterSchema == nullptr || IsParticleEmitterFieldOffered(*emitter, *emitterSchema, field.Member))
             offered.push_back(&field);
     const std::vector<Rect2d> regions = StackCurveRegions(Area, offered.size(), kLaneGap);
     for (const CurveField* field : offered)

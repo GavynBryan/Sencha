@@ -252,6 +252,128 @@ void Fill(ParticleLifetimeTable<T>& table, const T& value)
     table.Samples.fill(value);
 }
 
+// The settings of an emitter that decide which of its other members it reads.
+struct EmitterChoices
+{
+    ParticleSpawnShape Shape = ParticleSpawnShape::Point;
+    ParticleRenderMode Render = ParticleRenderMode::Billboard;
+    ParticleFacing Facing = ParticleFacing::Camera;
+    float Additive = 0.0f;
+    float Turbulence = 0.0f;
+    bool Collides = false;
+    ParticleContactResponse Response = ParticleContactResponse::Bounce;
+    bool NamesContactEffect = false;
+};
+
+// A setting that cannot be read is left at its default; the emitter's own read refuses it.
+EmitterChoices ReadEmitterChoices(const JsonValue& emitter)
+{
+    std::string unread;
+    const FieldReader reader(emitter, {}, unread);
+    EmitterChoices choices;
+    std::string contactEffect;
+    (void)reader.Shape(choices.Shape);
+    (void)reader.Choice("render", choices.Render, kRenderModes, {});
+    (void)reader.Choice("facing", choices.Facing, kFacings, {});
+    (void)reader.Number("additive", choices.Additive, 0.0f, 1.0f);
+    (void)reader.Number("turbulence", choices.Turbulence, 0.0f, kMaxTurbulence);
+    (void)reader.Flag("collides", choices.Collides);
+    (void)reader.Choice("on_contact", choices.Response, kContactResponses, {});
+    (void)reader.Text("contact_effect", contactEffect);
+    choices.NamesContactEffect = !contactEffect.empty();
+    return choices;
+}
+
+constexpr ParticleFieldUse ReadIf(bool read, ParticleFieldUse otherwise)
+{
+    return read ? ParticleFieldUse::Read : otherwise;
+}
+
+bool IsQuad(const EmitterChoices& choices)
+{
+    return choices.Render == ParticleRenderMode::Billboard;
+}
+
+bool IsMesh(const EmitterChoices& choices)
+{
+    return choices.Render == ParticleRenderMode::Mesh;
+}
+
+// A quad facing the camera or lying flat, and a mesh, turn; a ribbon and a quad
+// standing upright or along its velocity keep their turn.
+bool Turns(const EmitterChoices& choices)
+{
+    return IsMesh(choices)
+        || (IsQuad(choices) && (choices.Facing == ParticleFacing::Camera || choices.Facing == ParticleFacing::Flat));
+}
+
+bool StretchesAlongVelocity(const EmitterChoices& choices)
+{
+    return IsQuad(choices) && choices.Facing == ParticleFacing::Velocity;
+}
+
+ParticleFieldUse WhileColliding(const EmitterChoices& choices)
+{
+    return ReadIf(choices.Collides, ParticleFieldUse::Idle);
+}
+
+ParticleFieldUse WhileBouncing(const EmitterChoices& choices)
+{
+    return choices.Response == ParticleContactResponse::Bounce ? WhileColliding(choices) : ParticleFieldUse::Refused;
+}
+
+struct EmitterFieldRule
+{
+    std::string_view Member;
+    ParticleFieldUse (*Use)(const EmitterChoices&);
+};
+
+constexpr ParticleFieldUse kRefused = ParticleFieldUse::Refused;
+constexpr ParticleFieldUse kIdle = ParticleFieldUse::Idle;
+
+// Every member not listed is always read.
+constexpr EmitterFieldRule kEmitterFieldRules[] = {
+    { "radius", [](const EmitterChoices& c) { return ReadIf(c.Shape == ParticleSpawnShape::Sphere, kRefused); } },
+    { "angle", [](const EmitterChoices& c) { return ReadIf(c.Shape == ParticleSpawnShape::Cone, kRefused); } },
+    { "rotation", [](const EmitterChoices& c) { return ReadIf(Turns(c), kRefused); } },
+    { "spin", [](const EmitterChoices& c) { return ReadIf(Turns(c), kRefused); } },
+    { "turbulence_frequency", [](const EmitterChoices& c) { return ReadIf(c.Turbulence > 0.0f, kIdle); } },
+    { "on_contact", WhileColliding },
+    { "restitution", WhileBouncing },
+    { "friction", WhileBouncing },
+    { "bounces_per_step", WhileBouncing },
+    { "hits_characters", WhileColliding },
+    { "max_rays", WhileColliding },
+    { "out_of_rays", WhileColliding },
+    { "contact_effect", WhileColliding },
+    { "contact_chance", [](const EmitterChoices& c) { return ReadIf(c.Collides && c.NamesContactEffect, kIdle); } },
+    { "opacity_over_life", [](const EmitterChoices& c) { return ReadIf(!IsMesh(c), kRefused); } },
+    { "flipbook", [](const EmitterChoices& c) { return ReadIf(IsQuad(c), kRefused); } },
+    { "additive", [](const EmitterChoices& c) { return ReadIf(!IsMesh(c), kRefused); } },
+    { "sort", [](const EmitterChoices& c) { return ReadIf(IsQuad(c) && c.Additive < 1.0f, kRefused); } },
+    { "mesh", [](const EmitterChoices& c) { return ReadIf(IsMesh(c), kRefused); } },
+    { "orient", [](const EmitterChoices& c) { return ReadIf(IsMesh(c), kRefused); } },
+    { "facing", [](const EmitterChoices& c) { return ReadIf(IsQuad(c), kRefused); } },
+    { "stretch", [](const EmitterChoices& c) { return ReadIf(StretchesAlongVelocity(c), kRefused); } },
+    { "max_stretch", [](const EmitterChoices& c) { return ReadIf(StretchesAlongVelocity(c), kRefused); } },
+};
+
+ParticleFieldUse EmitterFieldUseOf(const EmitterChoices& choices, std::string_view member)
+{
+    const auto rule = std::ranges::find(kEmitterFieldRules, member, &EmitterFieldRule::Member);
+    return rule == std::end(kEmitterFieldRules) ? ParticleFieldUse::Read : rule->Use(choices);
+}
+
+bool Refuses(const EmitterChoices& choices, std::string_view member)
+{
+    return EmitterFieldUseOf(choices, member) == ParticleFieldUse::Refused;
+}
+
+ParticleFieldUse FarRateUse(float farDistance)
+{
+    return ReadIf(farDistance > 0.0f, kRefused);
+}
+
 bool Bursts(const FieldReader& emitter, const JsonValue& object, ParticleEmitterDefinition& out, std::string& error)
 {
     const JsonValue* bursts = object.Find("bursts");
@@ -320,15 +442,15 @@ bool Emission(const FieldReader& reader, ParticleEmitterDefinition& out)
     return true;
 }
 
-bool Spawn(const FieldReader& reader, ParticleEmitterDefinition& out)
+bool Spawn(const FieldReader& reader, const EmitterChoices& choices, ParticleEmitterDefinition& out)
 {
     float angle = 180.0f;
     if (!reader.Shape(out.Shape) || !reader.Number("radius", out.Radius, 0.0f, 1000.0f)
         || !reader.Number("angle", angle, 0.0f, 180.0f))
         return false;
-    if (out.Shape != ParticleSpawnShape::Sphere && out.Radius > 0.0f)
+    if (out.Radius > 0.0f && Refuses(choices, "radius"))
         return reader.Fail("radius", "only a sphere has a radius");
-    if (out.Shape != ParticleSpawnShape::Cone && angle != 180.0f)
+    if (angle != 180.0f && Refuses(choices, "angle"))
         return reader.Fail("angle", "only a cone has an angle");
     out.ConeCosine = out.Shape == ParticleSpawnShape::Cone ? std::cos(ToRadians(angle)) : -1.0f;
     return true;
@@ -357,7 +479,7 @@ bool Motion(const FieldReader& reader, ParticleEmitterDefinition& out)
     return true;
 }
 
-bool Appearance(const FieldReader& reader, ParticleEmitterDefinition& out)
+bool Appearance(const FieldReader& reader, const EmitterChoices& choices, ParticleEmitterDefinition& out)
 {
     Fill(out.SizeOverLife, 1.0f);
     Fill(out.OpacityOverLife, 1.0f);
@@ -382,16 +504,13 @@ bool Appearance(const FieldReader& reader, ParticleEmitterDefinition& out)
         || !reader.Number("additive", out.Additive, 0.0f, 1.0f)
         || !reader.Number("emissive", out.Emissive, 0.0f, kMaxEmissive) || !reader.Flag("sort", out.SortParticles))
         return false;
-    if (out.SortParticles && out.Additive >= 1.0f)
-        return reader.Fail("sort", "an additive emitter is drawn the same in any order, so it is never sorted");
-    if (out.SortParticles && out.Render == ParticleRenderMode::Ribbon)
-        return reader.Fail("sort", "a ribbon is drawn in the order its particles spawned");
-    if (out.SortParticles && out.Render == ParticleRenderMode::Mesh)
-        return reader.Fail("sort", "a mesh particle is opaque, so its order does not matter");
-    if (out.Render == ParticleRenderMode::Mesh && out.Additive > 0.0f)
+    if (out.SortParticles && Refuses(choices, "sort"))
+        return reader.Fail("sort", "only a blended quad is sorted: a wholly additive one looks the same in any "
+                                   "order, a ribbon keeps the order its particles spawned and a mesh is opaque");
+    if (out.Additive > 0.0f && Refuses(choices, "additive"))
         return reader.Fail("additive", "a mesh particle is opaque");
     const auto solid = [](float opacity) { return opacity == 1.0f; };
-    if (out.Render == ParticleRenderMode::Mesh && !std::ranges::all_of(out.OpacityOverLife.Samples, solid))
+    if (!std::ranges::all_of(out.OpacityOverLife.Samples, solid) && Refuses(choices, "opacity_over_life"))
         return reader.Fail("opacity_over_life", "a mesh particle is opaque; shrink it away with size_over_life");
     const float largestScale = *std::max_element(out.SizeOverLife.Samples.begin(), out.SizeOverLife.Samples.end());
     const float halfWidth = out.Size.Max * largestScale * 0.5f;
@@ -410,20 +529,18 @@ bool IsStill(const ParticleRange& range)
     return range.Min == 0.0f && range.Max == 0.0f;
 }
 
-// Read after Emission and Motion, whose bursts, rates and turns a ribbon cannot
-// show: it joins its particles in the order they spawn, which is the order they
-// are stored in only while they spawn one instant at a time, by one rule.
-bool Rendering(const FieldReader& reader, ParticleEmitterDefinition& out)
+// Read after Emission, whose bursts and rates a ribbon cannot show: it joins its
+// particles in the order they spawn (docs/particles/runtime.md, "Ribbons").
+bool Rendering(const FieldReader& reader, const EmitterChoices& choices, ParticleEmitterDefinition& out)
 {
     if (!reader.Choice("render", out.Render, kRenderModes, "billboard, ribbon or mesh") || !reader.Text("mesh", out.Mesh)
         || !reader.Choice("orient", out.Orient, kMeshOrients, "tumble or velocity"))
         return false;
-    const bool mesh = out.Render == ParticleRenderMode::Mesh;
-    if (mesh && out.Mesh.empty())
+    if (out.Render == ParticleRenderMode::Mesh && out.Mesh.empty())
         return reader.Fail("mesh", "the mesh asset each particle draws");
-    if (!mesh && !out.Mesh.empty())
+    if (!out.Mesh.empty() && Refuses(choices, "mesh"))
         return reader.Fail("mesh", "only an emitter drawn as meshes draws one");
-    if (!mesh && out.Orient != ParticleMeshOrient::Tumble)
+    if (out.Orient != ParticleMeshOrient::Tumble && Refuses(choices, "orient"))
         return reader.Fail("orient", "only a mesh particle turns this way");
     if (out.Render != ParticleRenderMode::Ribbon)
         return true;
@@ -431,34 +548,27 @@ bool Rendering(const FieldReader& reader, ParticleEmitterDefinition& out)
         return reader.Fail("bursts", "a ribbon joins its particles one at a time in the order they spawn: no bursts");
     if (out.Rate > 0.0f && out.PerMetre > 0.0f)
         return reader.Fail("per_metre", "a ribbon joins its particles in the order they spawn: a rate or a per_metre, not both");
-    if (!IsStill(out.Rotation))
-        return reader.Fail("rotation", "a ribbon does not turn");
-    if (!IsStill(out.Spin))
-        return reader.Fail("spin", "a ribbon does not turn");
     return true;
 }
 
-// Read after Motion, whose rotation and spin a quad turned to its velocity or
-// standing upright cannot show.
-bool Facing(const FieldReader& reader, ParticleEmitterDefinition& out)
+// Read after Motion, whose rotation and spin only something that turns may hold.
+bool Facing(const FieldReader& reader, const EmitterChoices& choices, ParticleEmitterDefinition& out)
 {
     const ParticleEmitterDefinition defaults;
     if (!reader.Choice("facing", out.Facing, kFacings, "camera, velocity, upright or flat")
         || !reader.Number("stretch", out.Stretch, 0.0f, kMaxStretchSeconds)
         || !reader.Number("max_stretch", out.MaxStretch, 0.0f, kMaxStretchMetres))
         return false;
-    if (out.Render != ParticleRenderMode::Billboard && out.Facing != ParticleFacing::Camera)
+    if (out.Facing != ParticleFacing::Camera && Refuses(choices, "facing"))
         return reader.Fail("facing", "only a billboard's quad has a facing");
-    if (out.Facing != ParticleFacing::Velocity && out.Stretch != defaults.Stretch)
+    if (out.Stretch != defaults.Stretch && Refuses(choices, "stretch"))
         return reader.Fail("stretch", "only a quad facing its velocity stretches");
-    if (out.Facing != ParticleFacing::Velocity && out.MaxStretch != defaults.MaxStretch)
+    if (out.MaxStretch != defaults.MaxStretch && Refuses(choices, "max_stretch"))
         return reader.Fail("max_stretch", "only a quad facing its velocity stretches");
-    if (out.Facing != ParticleFacing::Velocity && out.Facing != ParticleFacing::Upright)
-        return true;
-    if (!IsStill(out.Rotation))
-        return reader.Fail("rotation", "a quad facing its velocity or standing upright keeps its turn");
-    if (!IsStill(out.Spin))
-        return reader.Fail("spin", "a quad facing its velocity or standing upright keeps its turn");
+    if (!IsStill(out.Rotation) && Refuses(choices, "rotation"))
+        return reader.Fail("rotation", "only a quad facing the camera or lying flat, or a mesh, turns");
+    if (!IsStill(out.Spin) && Refuses(choices, "spin"))
+        return reader.Fail("spin", "only a quad facing the camera or lying flat, or a mesh, turns");
     return true;
 }
 
@@ -468,12 +578,12 @@ bool Detail(const FieldReader& reader, ParticleDetail& out)
         || !reader.Number("far_distance", out.FarDistance, 0.0f, kMaxFarDistance)
         || !reader.Number("far_rate", out.FarRate, 0.0f, 1.0f))
         return false;
-    if (out.FarDistance <= 0.0f && out.FarRate != ParticleDetail{}.FarRate)
+    if (out.FarRate != ParticleDetail{}.FarRate && FarRateUse(out.FarDistance) == ParticleFieldUse::Refused)
         return reader.Fail("far_rate", "only an effect with a far distance emits less beyond it");
     return true;
 }
 
-bool Collision(const FieldReader& reader, ParticleCollisionDefinition& out)
+bool Collision(const FieldReader& reader, const EmitterChoices& choices, ParticleCollisionDefinition& out)
 {
     if (!reader.Flag("collides", out.Enabled)
         || !reader.Choice("on_contact", out.Response, kContactResponses, "bounce, stop or destroy")
@@ -486,14 +596,12 @@ bool Collision(const FieldReader& reader, ParticleCollisionDefinition& out)
         || !reader.Text("contact_effect", out.ContactEffect)
         || !reader.Number("contact_chance", out.ContactChance, 0.0f, 1.0f))
         return false;
-    if (out.Response == ParticleContactResponse::Bounce)
-        return true;
     const ParticleCollisionDefinition defaults;
-    if (out.Restitution != defaults.Restitution)
+    if (out.Restitution != defaults.Restitution && Refuses(choices, "restitution"))
         return reader.Fail("restitution", "only a bouncing emitter keeps speed off a surface");
-    if (out.Friction != defaults.Friction)
+    if (out.Friction != defaults.Friction && Refuses(choices, "friction"))
         return reader.Fail("friction", "only a bouncing emitter loses speed along a surface");
-    if (out.BouncesPerStep != defaults.BouncesPerStep)
+    if (out.BouncesPerStep != defaults.BouncesPerStep && Refuses(choices, "bounces_per_step"))
         return reader.Fail("bounces_per_step", "only a bouncing emitter bounces");
     return true;
 }
@@ -516,12 +624,14 @@ bool Emitter(const JsonValue& object, std::size_t index, ParticleEmitterDefiniti
     const FieldReader reader(object, std::format("$.data.emitters[{}]", index), error);
     if (!object.IsObject())
         return reader.Fail("", "an object");
+    const EmitterChoices choices = ReadEmitterChoices(object);
     bool enabled = true;
-    if (!Bursts(reader, object, out, error) || !Emission(reader, out) || !Spawn(reader, out) || !Motion(reader, out)
-        || !Collision(reader, out.Collision) || !Rendering(reader, out) || !Facing(reader, out)
-        || !Appearance(reader, out) || !Flipbook(reader, object, out, error) || !reader.Flag("enabled", enabled))
+    if (!Bursts(reader, object, out, error) || !Emission(reader, out) || !Spawn(reader, choices, out)
+        || !Motion(reader, out) || !Collision(reader, choices, out.Collision) || !Rendering(reader, choices, out)
+        || !Facing(reader, choices, out) || !Appearance(reader, choices, out) || !Flipbook(reader, object, out, error)
+        || !reader.Flag("enabled", enabled))
         return false;
-    if (out.Render != ParticleRenderMode::Billboard && out.FlipbookColumns * out.FlipbookRows > 1)
+    if (out.FlipbookColumns * out.FlipbookRows > 1 && Refuses(choices, "flipbook"))
         return reader.Fail("flipbook", "only a billboard shows a flipbook's frames");
     if (!enabled)
         Disable(out);
@@ -559,7 +669,10 @@ DataFieldSchema CurveField(std::string key, std::string display, std::string sum
     at.Numeric.Maximum = 1.0;
     DataFieldSchema keyRecord = Field({}, DataFieldKind::Record, "Key", {});
     keyRecord.Children = { std::move(at), std::move(value) };
-    return DataField::ArrayOf(std::move(key), std::move(display), std::move(summary), std::move(keyRecord));
+    DataFieldSchema keys =
+        DataField::ArrayOf(std::move(key), std::move(display), std::move(summary), std::move(keyRecord));
+    keys.MaxElements = static_cast<std::uint32_t>(kMaxParticleCurveKeys);
+    return keys;
 }
 
 DataFieldSchema EmitterSchema()
@@ -584,6 +697,9 @@ DataFieldSchema EmitterSchema()
     DataFieldSchema burst = Field({}, DataFieldKind::Record, "Burst", {});
     burst.Children = { Number("time", "Time", "Seconds after the effect starts.", 0.0, 0.0, kMaxSeconds, "s"),
                        std::move(burstCount) };
+
+    DataFieldSchema bursts = DataField::ArrayOf("bursts", "Bursts", "Particles spawned all at once.", std::move(burst));
+    bursts.MaxElements = static_cast<std::uint32_t>(kMaxParticleBursts);
 
     DataFieldSchema shape = DataField::Enum("shape", "Shape", "Where particles start and which way they go.",
                                             { { "point", "Point", "From the point, in every direction" },
@@ -703,7 +819,7 @@ DataFieldSchema EmitterSchema()
         std::move(loop),
         Number("inherit_velocity", "Inherit velocity", "The fraction of the emitter's velocity a particle starts with.",
                0.0, 0.0, 1.0),
-        DataField::ArrayOf("bursts", "Bursts", "Particles spawned all at once.", std::move(burst)),
+        std::move(bursts),
         std::move(shape),
         Number("radius", "Radius", "A sphere's size.", 0.0, 0.0, 1000.0, "m"),
         Number("angle", "Angle", "A cone's half angle around the normal.", 180.0, 0.0, 180.0, "deg"),
@@ -759,6 +875,7 @@ DataSchema MakeSchema()
                                                   EmitterSchema(), true);
     emitters.Editor.Widget = "cards";
     emitters.Editor.TitleKey = "name";
+    emitters.MaxElements = static_cast<std::uint32_t>(kMaxParticleEmitters);
 
     DataFieldSchema whenUnseen = DataField::Enum(
         "when_unseen", "When unseen",
@@ -830,6 +947,21 @@ bool CompileParticleEffect(const JsonValue& data, ParticleEffect& out, std::vect
         Depend(dependencies, AssetType::Data, emitter.Collision.ContactEffect);
     }
     return Detail(FieldReader(data, "$.data", error), out.Detail);
+}
+
+ParticleFieldUse ParticleEmitterFieldUse(const JsonValue& emitter, std::string_view member)
+{
+    return EmitterFieldUseOf(ReadEmitterChoices(emitter), member);
+}
+
+ParticleFieldUse ParticleEffectFieldUse(const JsonValue& effect, std::string_view member)
+{
+    if (member != "far_rate")
+        return ParticleFieldUse::Read;
+    std::string unread;
+    float farDistance = 0.0f;
+    (void)FieldReader(effect, {}, unread).Number("far_distance", farDistance, 0.0f, kMaxFarDistance);
+    return FarRateUse(farDistance);
 }
 
 void RegisterParticleEffectData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas)

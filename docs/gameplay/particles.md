@@ -240,6 +240,16 @@ velocity or standing upright, a `far_rate` without a `far_distance`, more than
 eight emitters, sixteen bursts or sixteen keys. Collision settings are kept, unread, while `collides` is off,
 so turning it off and on again loses nothing.
 
+Which members an emitter reads, given its other settings, is one table,
+`ParticleEmitterFieldUse` (and `ParticleEffectFieldUse` for the effect's
+`far_rate`) in `particles/ParticleEffect.h`. A member is read; idle, kept unread
+while what it serves is off (the collision settings without `collides`, the
+turbulence frequency without turbulence, the contact chance without a contact
+effect); or refused, unread under the emitter's other choices (an angle on
+anything but a cone), which the compiler refuses unless it holds its default.
+The compiler's refusals and the editors' choice of which fields to offer both
+read this table, and a field's default is the one its schema declares.
+
 Kyusu's particle workspace, Hoshi, edits effects: emitters added, duplicated,
 reordered and turned on and off, their fields on the card, their curves over
 life dragged as keys, and the effect played as it changes by the real runtime in

@@ -105,6 +105,7 @@ private:
     void Interrupt();
     bool OpenDocument(const std::string& path);
     void AddEmitter();
+    void ReportEmitterLimit();
     void MoveSelectedEmitter(int places);
 
     std::unique_ptr<ParticleEffectWorkbench> Workbench;

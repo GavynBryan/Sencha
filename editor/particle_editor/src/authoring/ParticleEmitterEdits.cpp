@@ -4,7 +4,7 @@
 #include "data/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
 
-#include <particles/ParticleEffect.h>
+#include <core/metadata/DataSchema.h>
 
 #include <format>
 #include <utility>
@@ -109,56 +109,6 @@ bool KeyParticleEmitters(JsonValue& data)
     return minted;
 }
 
-std::optional<std::size_t> AddParticleEmitter(JsonValue& data, std::optional<std::size_t> after)
-{
-    if (FindMember(data, "emitters") == nullptr)
-        SetMember(data, "emitters", JsonValue(JsonValue::Array{}));
-    JsonValue::Array* emitters = Emitters(data);
-    if (emitters == nullptr || emitters->size() >= kMaxParticleEmitters)
-        return std::nullopt;
-    (void)KeyParticleEmitters(data);
-    const std::size_t index = after && *after < emitters->size() ? *after + 1 : emitters->size();
-    emitters->insert(emitters->begin() + static_cast<std::ptrdiff_t>(index), Sparks());
-    return index;
-}
-
-std::optional<std::size_t> DuplicateParticleEmitter(JsonValue& data, std::size_t index)
-{
-    JsonValue::Array* emitters = Emitters(data);
-    if (emitters == nullptr || index >= emitters->size() || emitters->size() >= kMaxParticleEmitters)
-        return std::nullopt;
-    (void)KeyParticleEmitters(data);
-    JsonValue copy = (*emitters)[index];
-    SetMember(copy, "key", JsonValue(MintStableKey()));
-    SetMember(copy, "name", JsonValue(std::format("{} copy", ParticleEmitterLabel(data, index))));
-    emitters->insert(emitters->begin() + static_cast<std::ptrdiff_t>(index + 1), std::move(copy));
-    return index + 1;
-}
-
-bool RemoveParticleEmitter(JsonValue& data, std::size_t index)
-{
-    JsonValue::Array* emitters = Emitters(data);
-    if (emitters == nullptr || index >= emitters->size())
-        return false;
-    (void)KeyParticleEmitters(data);
-    emitters->erase(emitters->begin() + static_cast<std::ptrdiff_t>(index));
-    return true;
-}
-
-bool MoveParticleEmitter(JsonValue& data, std::size_t index, int places)
-{
-    JsonValue::Array* emitters = Emitters(data);
-    const std::ptrdiff_t to = static_cast<std::ptrdiff_t>(index) + places;
-    if (emitters == nullptr || index >= emitters->size() || places == 0 || to < 0
-        || to >= static_cast<std::ptrdiff_t>(emitters->size()))
-        return false;
-    (void)KeyParticleEmitters(data);
-    JsonValue moved = std::move((*emitters)[index]);
-    emitters->erase(emitters->begin() + static_cast<std::ptrdiff_t>(index));
-    emitters->insert(emitters->begin() + to, std::move(moved));
-    return true;
-}
-
 bool SetParticleEmitterEnabled(JsonValue& data, std::size_t index, bool enabled)
 {
     JsonValue::Array* emitters = Emitters(data);
@@ -170,6 +120,22 @@ bool SetParticleEmitterEnabled(JsonValue& data, std::size_t index, bool enabled)
     else
         SetMember((*emitters)[index], "enabled", JsonValue(false));
     return true;
+}
+
+const DataFieldSchema* ParticleEmittersField(const DataSchema& effect)
+{
+    return UnwrapDataField(FindChild(effect.Root, "emitters"));
+}
+
+const DataFieldSchema* ParticleEmitterSchema(const DataSchema& effect)
+{
+    const DataFieldSchema* emitters = ParticleEmittersField(effect);
+    return emitters != nullptr ? UnwrapDataField(DataFieldElement(*emitters)) : nullptr;
+}
+
+JsonValue NewParticleEmitter()
+{
+    return Sparks();
 }
 
 JsonValue NewParticleEffectData()

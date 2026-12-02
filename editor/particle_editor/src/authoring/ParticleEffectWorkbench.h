@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+struct DataFieldSchema;
+
 // The particle workspace's state, GUI-free (docs/editor/particle-workspace.md):
 // the project's effects, the one open, its selected emitter, and the edits
 // made to it, each a step of the document's journal or one live edit.
@@ -44,6 +46,8 @@ public:
     // `change` made to the open effect's data as one step; false, and nothing
     // changed, when it refuses or no effect is open.
     bool Edit(const std::function<bool(JsonValue& data)>& change);
+    // As Edit, made to the emitters array as its schema `field` lays it out.
+    bool EditEmitters(const std::function<bool(JsonValue& emitters, const DataFieldSchema& field)>& change);
     // One live edit: each preview lands in the document's open edit, which a
     // commit makes one step and a cancel puts back.
     bool PreviewEdit(const std::function<bool(JsonValue& data)>& change);

@@ -6,6 +6,7 @@
 #include <string_view>
 
 class DataSubtypeAuthoringRegistry;
+struct DataFieldSchema;
 
 // Where an emitter's curves over life are edited: as fields, or in lanes of
 // their own that show them, as the particle workspace's do.
@@ -21,6 +22,7 @@ enum class ParticleCurveFields : std::uint8_t
 void RegisterParticleSubtypeAuthoring(DataSubtypeAuthoringRegistry& registry,
                                       ParticleCurveFields curves = ParticleCurveFields::AsFields);
 
-// Whether an emitter's setting is shown: it applies to the emitter, or it holds
-// something other than its default, so the compiler's refusal has a row to stand beside.
-[[nodiscard]] bool IsParticleEmitterFieldOffered(const JsonValue& emitter, std::string_view member);
+// Whether an emitter's setting is shown: it applies (ParticleEmitterFieldUse), or it
+// holds something other than its schema default, so the compiler's refusal has a row.
+[[nodiscard]] bool IsParticleEmitterFieldOffered(const JsonValue& emitter, const DataFieldSchema& emitterSchema,
+                                                 std::string_view member);

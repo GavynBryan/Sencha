@@ -12,6 +12,7 @@
 #include "text/PathLeaf.h"
 
 #include "actions/ActionOffer.h"
+#include "data/DataArrayEdit.h"
 #include "data/DataCreation.h"
 #include "data/DataDocument.h"
 #include "data/DataDocumentSheet.h"
@@ -184,17 +185,21 @@ void ParticleWorkspace::DefineActions(ActionCatalog& catalog)
                 { .Invoke = [this] { AddEmitter(); }, .Enabled = effect });
     OfferAction(catalog, ActionHandlers, DuplicateAction(), { .Invoke = [this] {
                     const std::optional<std::size_t> emitter = Workbench->SelectedEmitter();
-                    std::optional<std::size_t> copy;
-                    if (emitter && Workbench->Edit([&](JsonValue& data) {
-                            copy = DuplicateParticleEmitter(data, *emitter);
-                            return copy.has_value();
+                    if (!emitter)
+                        return;
+                    if (Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema& field) {
+                            return DuplicateDataArrayElement(emitters, field, *emitter);
                         }))
-                        Workbench->SelectEmitter(copy);
+                        Workbench->SelectEmitter(*emitter + 1);
+                    else
+                        ReportEmitterLimit();
                 },
                 .Enabled = selected });
     OfferAction(catalog, ActionHandlers, DeleteAction(), { .Invoke = [this] {
                     const std::optional<std::size_t> emitter = Workbench->SelectedEmitter();
-                    if (emitter && Workbench->Edit([&](JsonValue& data) { return RemoveParticleEmitter(data, *emitter); }))
+                    if (emitter && Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema&) {
+                            return DeleteDataArrayElement(emitters, *emitter);
+                        }))
                     {
                         const JsonValue* data = Workbench->EffectData();
                         const std::size_t left = data != nullptr ? ParticleEmitterCount(*data) : 0;
@@ -300,22 +305,29 @@ void ParticleWorkspace::DefineExplorers(ActionCatalog& catalog)
 
 void ParticleWorkspace::AddEmitter()
 {
-    std::optional<std::size_t> added;
-    const std::optional<std::size_t> after = Workbench->SelectedEmitter();
-    if (Workbench->Edit([&](JsonValue& data) {
-            added = AddParticleEmitter(data, after);
-            return added.has_value();
+    const std::optional<std::size_t> selected = Workbench->SelectedEmitter();
+    std::size_t added = 0;
+    if (Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema& field) {
+            added = selected ? *selected + 1 : (emitters.IsArray() ? emitters.AsArray().size() : 0);
+            return InsertDataArrayElement(emitters, field, added, NewParticleEmitter());
         }))
         Workbench->SelectEmitter(added);
     else
-        Sheet->SetError(std::format("An effect holds at most {} emitters.", kMaxParticleEmitters));
+        ReportEmitterLimit();
+}
+
+void ParticleWorkspace::ReportEmitterLimit()
+{
+    Sheet->SetError(std::format("An effect holds at most {} emitters.", kMaxParticleEmitters));
 }
 
 void ParticleWorkspace::MoveSelectedEmitter(int places)
 {
     const std::optional<std::size_t> emitter = Workbench->SelectedEmitter();
     if (emitter)
-        (void)Workbench->Edit([&](JsonValue& data) { return MoveParticleEmitter(data, *emitter, places); });
+        (void)Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema&) {
+            return MoveDataArrayElement(emitters, *emitter, places);
+        });
 }
 
 void ParticleWorkspace::SyncPreview()

@@ -220,11 +220,23 @@ struct ParticleEffect
     ParticleDetail Detail;
 };
 
-// Reads an effect, needing no World and touching no file. False with `error`
-// naming the field when a value is out of range or two settings cannot be
-// combined; `dependencies` receives every texture, mesh and contact effect an
-// emitter names, each once, so they load with the effect.
+// Reads an effect without a World or a file; false with `error` naming the field it
+// refuses. `dependencies` receives each texture, mesh and contact effect once.
 [[nodiscard]] bool CompileParticleEffect(const JsonValue& data, ParticleEffect& out,
                                          std::vector<AssetRef>& dependencies, std::string& error);
+
+// How a member of an emitter, or of the effect, is used given the record's other
+// members: the one answer the compiler and the editors share (docs/gameplay/particles.md).
+enum class ParticleFieldUse : std::uint8_t
+{
+    Read,
+    // Unread while what it serves is off, and kept for when it is on again.
+    Idle,
+    // Unread under the record's choices; CompileParticleEffect refuses it unless at its default.
+    Refused,
+};
+
+[[nodiscard]] ParticleFieldUse ParticleEmitterFieldUse(const JsonValue& emitter, std::string_view member);
+[[nodiscard]] ParticleFieldUse ParticleEffectFieldUse(const JsonValue& effect, std::string_view member);
 
 void RegisterParticleEffectData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);

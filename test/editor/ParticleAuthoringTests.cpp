@@ -6,15 +6,19 @@
 
 #include "authoring/ParticleEmitterEdits.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
+#include "data/DataArrayEdit.h"
 #include "data/DataDocumentSheet.h"
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
 #include "data/JsonObjectEdit.h"
 #include "prompts/PromptQueue.h"
 
+#include <core/json/JsonParser.h>
+#include <core/metadata/DataSchema.h>
 #include <particles/ParticleEffect.h>
 
 #include <algorithm>
+#include <variant>
 
 namespace
 {
@@ -67,25 +71,44 @@ TEST_F(ParticleAuthoringTest, OpeningAnEffectSelectsItsFirstEmitter)
     EXPECT_EQ(Bench->SelectedEmitterPath(), "$.data.emitters[0]");
 }
 
+namespace
+{
+using EmittersChange = std::function<bool(JsonValue& emitters, const DataFieldSchema& field)>;
+
+bool AddEmitter(JsonValue& emitters, const DataFieldSchema& field)
+{
+    return InsertDataArrayElement(emitters, field, emitters.Size(), NewParticleEmitter());
+}
+} // namespace
+
 TEST_F(ParticleAuthoringTest, EveryEmitterEditIsOneStepThatUndoesAndRedoes)
 {
     struct Case
     {
         const char* Name;
-        std::function<bool(JsonValue&)> Change;
+        std::function<bool()> Change;
         std::size_t Count;
     };
+    const auto emitters = [this](EmittersChange change) {
+        return [this, change] { return Bench->EditEmitters(change); };
+    };
     const Case cases[] = {
-        { "add", [](JsonValue& data) { return AddParticleEmitter(data, 0).has_value(); }, 3 },
-        { "duplicate", [](JsonValue& data) { return DuplicateParticleEmitter(data, 1).has_value(); }, 3 },
-        { "remove", [](JsonValue& data) { return RemoveParticleEmitter(data, 0); }, 1 },
-        { "reorder", [](JsonValue& data) { return MoveParticleEmitter(data, 1, -1); }, 2 },
-        { "disable", [](JsonValue& data) { return SetParticleEmitterEnabled(data, 1, false); }, 2 },
+        { "add", emitters([](JsonValue& list, const DataFieldSchema& field) {
+              return InsertDataArrayElement(list, field, 1, NewParticleEmitter());
+          }), 3 },
+        { "duplicate", emitters([](JsonValue& list, const DataFieldSchema& field) {
+              return DuplicateDataArrayElement(list, field, 1);
+          }), 3 },
+        { "remove", emitters([](JsonValue& list, const DataFieldSchema&) { return DeleteDataArrayElement(list, 0); }), 1 },
+        { "reorder", emitters([](JsonValue& list, const DataFieldSchema&) { return MoveDataArrayElement(list, 1, -1); }),
+          2 },
+        { "disable",
+          [this] { return Bench->Edit([](JsonValue& data) { return SetParticleEmitterEnabled(data, 1, false); }); }, 2 },
     };
     for (const Case& test : cases)
     {
         const std::string before = Text();
-        ASSERT_TRUE(Bench->Edit(test.Change)) << test.Name;
+        ASSERT_TRUE(test.Change()) << test.Name;
         const std::string after = Text();
         EXPECT_EQ(ParticleEmitterCount(Data()), test.Count) << test.Name;
         Sources.Undo();
@@ -94,19 +117,17 @@ TEST_F(ParticleAuthoringTest, EveryEmitterEditIsOneStepThatUndoesAndRedoes)
         EXPECT_EQ(Text(), after) << test.Name;
         Sources.Undo();
     }
-    EXPECT_FALSE(Bench->Edit([](JsonValue& data) { return MoveParticleEmitter(data, 0, -1); }))
-        << "moving the first earlier is refused";
+    EXPECT_FALSE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema&) {
+        return MoveDataArrayElement(list, 0, -1);
+    })) << "moving the first earlier is refused";
 }
 
-TEST_F(ParticleAuthoringTest, ADuplicateIsKeyedAfreshAndNamedAsACopy)
+TEST_F(ParticleAuthoringTest, ADuplicateIsKeyedAfresh)
 {
-    std::optional<std::size_t> copy;
-    ASSERT_TRUE(Bench->Edit([&](JsonValue& data) {
-        copy = DuplicateParticleEmitter(data, 1);
-        return copy.has_value();
+    ASSERT_TRUE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema& field) {
+        return DuplicateDataArrayElement(list, field, 1);
     }));
-    ASSERT_EQ(copy, std::optional<std::size_t>(2));
-    EXPECT_EQ(ParticleEmitterLabel(Data(), 2), "sparks copy");
+    EXPECT_EQ(ParticleEmitterLabel(Data(), 2), "sparks") << "named as the emitter it copies";
     EXPECT_FALSE(ParticleEmitterKey(Data(), 2).empty());
     EXPECT_NE(ParticleEmitterKey(Data(), 2), ParticleEmitterKey(Data(), 1));
 }
@@ -114,17 +135,46 @@ TEST_F(ParticleAuthoringTest, ADuplicateIsKeyedAfreshAndNamedAsACopy)
 TEST_F(ParticleAuthoringTest, TheEffectHoldsAtMostItsEmitterLimit)
 {
     for (std::size_t added = ParticleEmitterCount(Data()); added < kMaxParticleEmitters; ++added)
-        ASSERT_TRUE(Bench->Edit([](JsonValue& data) { return AddParticleEmitter(data, std::nullopt).has_value(); }));
-    EXPECT_FALSE(Bench->Edit([](JsonValue& data) { return AddParticleEmitter(data, std::nullopt).has_value(); }));
-    EXPECT_FALSE(Bench->Edit([](JsonValue& data) { return DuplicateParticleEmitter(data, 0).has_value(); }));
+        ASSERT_TRUE(Bench->EditEmitters(AddEmitter));
+    EXPECT_FALSE(Bench->EditEmitters(AddEmitter));
+    EXPECT_FALSE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema& field) {
+        return DuplicateDataArrayElement(list, field, 0);
+    }));
     EXPECT_TRUE(Bench->Effect()->IsSemanticallyValid()) << "every added emitter compiles";
+}
+
+// The data sheet's own verbs, as the Data workspace offers them, keep the same limit.
+TEST_F(ParticleAuthoringTest, TheDataSheetsDuplicateRefusesPastTheEmitterLimit)
+{
+    DataProperties sheet(Bench->Documents, [this] { return Bench->Effect(); }, &Authoring);
+    for (std::size_t added = ParticleEmitterCount(Data()); added + 1 < kMaxParticleEmitters; ++added)
+        ASSERT_TRUE(Bench->EditEmitters(AddEmitter));
+    ASSERT_EQ(sheet.Act("$.data.emitters[0]", "duplicate", {}), PropertyEditResult::Applied) << "the last place";
+    ASSERT_EQ(ParticleEmitterCount(Data()), kMaxParticleEmitters);
+    EXPECT_EQ(sheet.Act("$.data.emitters[0]", "duplicate", {}), PropertyEditResult::Refused);
+    EXPECT_EQ(sheet.Act("$.data.emitters", "add", {}), PropertyEditResult::Refused);
+    EXPECT_EQ(ParticleEmitterCount(Data()), kMaxParticleEmitters) << "never a ninth the compiler would refuse";
+    const std::vector<PropertyNode> nodes = sheet.Nodes();
+    const PropertyNode* emitters = Find(nodes, "$.data.emitters");
+    ASSERT_NE(emitters, nullptr);
+    const auto offers = [](const PropertyNode& node, std::string_view verb) {
+        return std::ranges::any_of(node.Descriptor.Verbs,
+                                   [&](const PropertyVerb& offered) { return offered.Id == verb; });
+    };
+    EXPECT_FALSE(offers(*emitters, "add")) << "a full list offers no add";
+    const PropertyNode* first = Find(nodes, "$.data.emitters[0]");
+    ASSERT_NE(first, nullptr);
+    EXPECT_FALSE(offers(*first, "duplicate"));
+    EXPECT_TRUE(offers(*first, "delete"));
 }
 
 TEST_F(ParticleAuthoringTest, TheSelectionFollowsItsEmitterThroughReorderAndUndo)
 {
     ASSERT_TRUE(ParticleEmitterKey(Data(), 1).empty()) << "the fixture's emitters start without keys";
     Bench->SelectEmitter(1);
-    ASSERT_TRUE(Bench->Edit([](JsonValue& data) { return MoveParticleEmitter(data, 1, -1); }));
+    ASSERT_TRUE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema&) {
+        return MoveDataArrayElement(list, 1, -1);
+    }));
     ASSERT_EQ(Bench->SelectedEmitter(), std::optional<std::size_t>(0)) << "followed by the key the move minted";
     EXPECT_EQ(ParticleEmitterLabel(Data(), 0), "sparks");
     Sources.Undo();
@@ -133,12 +183,8 @@ TEST_F(ParticleAuthoringTest, TheSelectionFollowsItsEmitterThroughReorderAndUndo
     Sources.Redo();
     EXPECT_EQ(Bench->SelectedEmitter(), std::optional<std::size_t>(0));
 
-    std::optional<std::size_t> added;
-    ASSERT_TRUE(Bench->Edit([&](JsonValue& data) {
-        added = AddParticleEmitter(data, std::nullopt);
-        return added.has_value();
-    }));
-    Bench->SelectEmitter(added);
+    ASSERT_TRUE(Bench->EditEmitters(AddEmitter));
+    Bench->SelectEmitter(ParticleEmitterCount(Data()) - 1);
     Sources.Undo();
     EXPECT_FALSE(Bench->SelectedEmitter()) << "an emitter undone away is no longer selected";
 }
@@ -203,11 +249,55 @@ TEST_F(ParticleAuthoringTest, AFieldIsOfferedOnlyWhereItApplies)
     EXPECT_NE(blend->Descriptor.Label.find("Blend"), std::string::npos) << "named for what it does";
 }
 
+// Whether a field that does not apply is hidden reads the schema's default, so an
+// engine default that changes moves the editor with it.
+TEST_F(ParticleAuthoringTest, AFieldThatDoesNotApplyIsHiddenExactlyAtItsSchemaDefault)
+{
+    const DataSchema* schema = Store.SchemaOf(*Bench->Effect());
+    ASSERT_NE(schema, nullptr);
+    const DataFieldSchema* fields = ParticleEmitterSchema(*schema);
+    ASSERT_NE(fields, nullptr);
+    const auto otherThan = [](const DataFieldSchema& field, const JsonValue& value) -> JsonValue {
+        if (value.IsBool())
+            return JsonValue(!value.AsBool());
+        if (value.IsNumber())
+        {
+            const double highest = field.Numeric.Maximum.value_or(value.AsNumber() + 1.0);
+            return JsonValue(value.AsNumber() == highest ? field.Numeric.Minimum.value_or(0.0) : highest);
+        }
+        for (const DataEnumChoice& choice : field.EnumChoices)
+            if (choice.Value != value.AsString())
+                return JsonValue(choice.Value);
+        return JsonValue("other");
+    };
+    std::size_t pinned = 0;
+    for (const char* context : { R"({ "render": "ribbon", "rate": 10, "lifetime": [1, 1] })",
+                                 R"({ "render": "mesh", "rate": 10, "lifetime": [1, 1], "on_contact": "stop" })" })
+    {
+        const JsonValue base = *JsonParse(context);
+        for (const DataFieldSchema& field : fields->Children)
+        {
+            if (std::holds_alternative<std::monostate>(field.Default)
+                || ParticleEmitterFieldUse(base, field.Key) == ParticleFieldUse::Read)
+                continue;
+            JsonValue emitter = base;
+            const JsonValue fallback = CreateDefaultDataValue(field);
+            SetMember(emitter, field.Key, fallback);
+            EXPECT_FALSE(IsParticleEmitterFieldOffered(emitter, *fields, field.Key)) << field.Key << " at its default";
+            SetMember(emitter, field.Key, otherThan(field, fallback));
+            EXPECT_TRUE(IsParticleEmitterFieldOffered(emitter, *fields, field.Key)) << field.Key << " off its default";
+            ++pinned;
+        }
+    }
+    EXPECT_GE(pinned, 12u) << "the contexts reach the fields offered only where they apply";
+}
+
 TEST_F(ParticleAuthoringTest, AColourKeyIsPickedAsAColour)
 {
     const DataProperties key(Bench->Documents, [this] { return Bench->Effect(); }, &Authoring,
                              [] { return std::string("$.data.emitters[1].color_over_life[0]"); });
-    const PropertyNode* color = Find(key.Nodes(), "$.data.emitters[1].color_over_life[0].color");
+    const std::vector<PropertyNode> nodes = key.Nodes();
+    const PropertyNode* color = Find(nodes, "$.data.emitters[1].color_over_life[0].color");
     ASSERT_NE(color, nullptr);
     EXPECT_EQ(color->Descriptor.Kind, PropertyKind::Color);
     EXPECT_EQ(color->Value, "1, 0.9, 0.5");

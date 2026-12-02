@@ -33,11 +33,16 @@ the emitters list now has exactly one `StableKey` member, an effect that compose
 from another (`extends`, `includes`) merges emitters by key
 (`docs/assets/composition.md`).
 
-`ParticleEmitterEdits` are pure functions over the data object: add (a small
-burst of sparks after the selected emitter), duplicate (keyed afresh, named as a
-copy), remove, move one place earlier or later, and enable or disable. Each is
-one step through the workbench; a refused one is none. The effect holds at most
-`kMaxParticleEmitters` (8) emitters, and adding past it is refused and said.
+Adding (a small burst of sparks, `NewParticleEmitter`, after the selected
+emitter), duplicating (keyed afresh, under the same name), removing and moving
+an emitter one place earlier or later are the data arrays' own verbs
+(`data/DataArrayEdit`), the ones the Data workspace's sheet offers, made through
+`ParticleEffectWorkbench::EditEmitters`, which keys the emitters first as `Edit`
+does, so the selection follows the edit. Enabling or disabling is
+`ParticleEmitterEdits`' own. Each is one step through the workbench; a refused one
+is none. The schema's `emitters` field holds at most `kMaxParticleEmitters` (8)
+(`MaxElements`), so adding or duplicating past it is refused, by Hoshi with a
+note and by the data sheet, which offers neither verb on a full list.
 
 **Enabled.** An emitter's `enabled` flag, default true, is authored data the
 game honours too: a disabled emitter is checked like any other and kept in its
@@ -76,9 +81,13 @@ mesh; never a ribbon). The mesh is an asset field filtered to static meshes,
 picked from the Shelf like the texture. The
 contact effect is a data asset field, picked from the Shelf like any other
 reference to a `particle.effect`. Every label is the schema's designer term with
-its summary as the tooltip. A field that does
-not apply but holds something other than its default still shows, so the
-compiler's refusal of it has a row to stand beside. A curve key's colour is a
+its summary as the tooltip. Which fields apply is not Hoshi's to decide: it
+asks `ParticleEmitterFieldUse` and `ParticleEffectFieldUse`, the table the
+compiler's refusals read (`docs/gameplay/particles.md`, "Authoring an effect"),
+and a field is at its default when it holds what its schema declares
+(`IsDataValueAtDefault`). A field that does not apply but holds something other
+than its default still shows, so the compiler's refusal of it has a row to stand
+beside. A curve key's colour is a
 colour field (the schema's `color` widget hint). Hoshi registers it with
 `ParticleCurveFields::InLanes`, so the curves over life are left out of the card
 (the lanes edit them; a picked key's numbers are the card's Curve key section);

@@ -3,9 +3,11 @@
 #include "authoring/ParticleEmitterEdits.h"
 #include "data/DataDocument.h"
 #include "data/DataPath.h"
+#include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
 #include "data/JsonObjectEdit.h"
 
+#include <core/metadata/DataSchema.h>
 #include <particles/ParticleEffect.h>
 
 #include <algorithm>
@@ -18,172 +20,13 @@
 
 namespace
 {
-// A setting of a record (an emitter, or the effect) that applies only while
-// `Applies` holds; it still shows when it holds something other than its
-// default, so the compiler's refusal of it has a row to stand beside.
-struct ContextualField
-{
-    std::string_view Member;
-    std::string_view Label;
-    bool (*Applies)(const JsonValue& record);
-    bool (*AtDefault)(const JsonValue* value);
-};
+using FieldUseOf = ParticleFieldUse (*)(const JsonValue& record, std::string_view member);
 
-std::string ShapeOf(const JsonValue& emitter)
+bool IsOffered(const JsonValue& record, const DataFieldSchema& field, FieldUseOf use)
 {
-    const std::string shape = ReadMemberString(emitter, "shape");
-    return shape.empty() ? std::string("point") : shape;
+    return use(record, field.Key) == ParticleFieldUse::Read
+        || !IsDataValueAtDefault(FindMember(record, field.Key), field);
 }
-
-double NumberOr(const JsonValue* value, double fallback)
-{
-    return value != nullptr && value->IsNumber() ? value->AsNumber() : fallback;
-}
-
-bool Collides(const JsonValue& emitter)
-{
-    const JsonValue* collides = FindMember(emitter, "collides");
-    return collides != nullptr && collides->IsBool() && collides->AsBool();
-}
-
-bool Bounces(const JsonValue& emitter)
-{
-    const std::string response = ReadMemberString(emitter, "on_contact");
-    return Collides(emitter) && (response.empty() || response == "bounce");
-}
-
-bool NamesAContactEffect(const JsonValue& emitter)
-{
-    return Collides(emitter) && !ReadMemberString(emitter, "contact_effect").empty();
-}
-
-std::string FacingOf(const JsonValue& emitter)
-{
-    const std::string facing = ReadMemberString(emitter, "facing");
-    return facing.empty() ? std::string("camera") : facing;
-}
-
-std::string RenderOf(const JsonValue& emitter)
-{
-    const std::string render = ReadMemberString(emitter, "render");
-    return render.empty() ? std::string("billboard") : render;
-}
-
-bool IsBillboard(const JsonValue& emitter)
-{
-    return RenderOf(emitter) == "billboard";
-}
-
-bool IsMesh(const JsonValue& emitter)
-{
-    return RenderOf(emitter) == "mesh";
-}
-
-// A billboard's quad facing the camera or lying flat, and a mesh, turn; a
-// ribbon and a quad standing up or along its velocity do not.
-bool Turns(const JsonValue& emitter)
-{
-    if (!IsBillboard(emitter))
-        return IsMesh(emitter);
-    const std::string facing = FacingOf(emitter);
-    return facing == "camera" || facing == "flat";
-}
-
-bool Stretches(const JsonValue& emitter)
-{
-    return IsBillboard(emitter) && FacingOf(emitter) == "velocity";
-}
-
-bool IsAbsentOrStill(const JsonValue* value)
-{
-    if (value == nullptr)
-        return true;
-    if (!value->IsArray())
-        return false;
-    return std::ranges::all_of(value->AsArray(), [](const JsonValue& end) { return end.IsNumber() && end.AsNumber() == 0.0; });
-}
-
-bool IsAbsentOrFalse(const JsonValue* value)
-{
-    return value == nullptr || (value->IsBool() && !value->AsBool());
-}
-
-bool IsAbsentOrEmpty(const JsonValue* value)
-{
-    return value == nullptr || (value->IsString() && value->AsString().empty());
-}
-
-bool IsAbsent(const JsonValue* value)
-{
-    return value == nullptr;
-}
-
-bool IsAbsentOrSolid(const JsonValue* value)
-{
-    if (value == nullptr)
-        return true;
-    if (!value->IsArray())
-        return false;
-    return std::ranges::all_of(value->AsArray(), [](const JsonValue& key) {
-        const JsonValue* opacity = FindMember(key, "value");
-        return opacity != nullptr && opacity->IsNumber() && opacity->AsNumber() == 1.0;
-    });
-}
-
-template <const char* Default>
-bool IsNameOrAbsent(const JsonValue* value)
-{
-    return value == nullptr || (value->IsString() && value->AsString() == Default);
-}
-
-constexpr char kCamera[] = "camera";
-constexpr char kTumble[] = "tumble";
-
-template <double Default>
-bool IsNumberAt(const JsonValue* value)
-{
-    return NumberOr(value, Default) == Default;
-}
-
-const ContextualField kEmitterContextual[] = {
-    { "radius", "Radius", [](const JsonValue& emitter) { return ShapeOf(emitter) == "sphere"; }, IsNumberAt<0.0> },
-    { "angle", "Angle", [](const JsonValue& emitter) { return ShapeOf(emitter) == "cone"; }, IsNumberAt<180.0> },
-    { "sort", "Sort particles",
-      [](const JsonValue& emitter) {
-          return IsBillboard(emitter) && NumberOr(FindMember(emitter, "additive"), 0.0) < 1.0;
-      },
-      IsAbsentOrFalse },
-    { "mesh", "Mesh", IsMesh, IsAbsentOrEmpty },
-    { "orient", "Orient", IsMesh, IsNameOrAbsent<kTumble> },
-    { "facing", "Facing", IsBillboard, IsNameOrAbsent<kCamera> },
-    { "flipbook", "Flipbook", IsBillboard, IsAbsent },
-    { "additive", "Additive", [](const JsonValue& emitter) { return !IsMesh(emitter); }, IsNumberAt<0.0> },
-    { "opacity_over_life", "Opacity over life", [](const JsonValue& emitter) { return !IsMesh(emitter); },
-      IsAbsentOrSolid },
-    { "turbulence_frequency", "Turbulence frequency",
-      [](const JsonValue& emitter) { return NumberOr(FindMember(emitter, "turbulence"), 0.0) > 0.0; },
-      IsNumberAt<1.0> },
-    { "on_contact", "On contact", Collides,
-      [](const JsonValue* value) { return value == nullptr || (value->IsString() && value->AsString() == "bounce"); } },
-    { "restitution", "Bounciness", Bounces, IsNumberAt<0.5> },
-    { "friction", "Friction", Bounces, IsNumberAt<0.2> },
-    { "bounces_per_step", "Bounces per frame", Bounces, IsNumberAt<2.0> },
-    { "hits_characters", "Hits characters", Collides, IsAbsentOrFalse },
-    { "max_rays", "Rays per frame", Collides, IsNumberAt<0.0> },
-    { "out_of_rays", "Out of rays", Collides,
-      [](const JsonValue* value) { return value == nullptr || (value->IsString() && value->AsString() == "skip"); } },
-    { "contact_effect", "Contact effect", Collides, IsAbsentOrEmpty },
-    { "contact_chance", "Contact chance", NamesAContactEffect, IsNumberAt<1.0> },
-    { "rotation", "Rotation", Turns, IsAbsentOrStill },
-    { "spin", "Spin", Turns, IsAbsentOrStill },
-    { "stretch", "Stretch", Stretches, IsNumberAt<0.05> },
-    { "max_stretch", "Longest stretch", Stretches, IsNumberAt<1.0> },
-};
-
-const ContextualField kEffectContextual[] = {
-    { "far_rate", "Far rate",
-      [](const JsonValue& effect) { return NumberOr(FindMember(effect, "far_distance"), 0.0) > 0.0; }, IsNumberAt<0.0> },
-};
 
 constexpr std::string_view kBlendLabel = "Blend: alpha (0) to additive (1)";
 
@@ -268,19 +111,19 @@ void LeaveCurvesToTheLanes(PropertyNode& node)
                 std::erase(verb.Choices, std::string(label));
 }
 
-template <std::size_t N>
-void HideWhereItDoesNotApply(PropertyNode& node, const JsonValue& record, const ContextualField (&table)[N])
+void HideWhereItDoesNotApply(PropertyNode& node, const JsonValue& record, const DataFieldSchema& schema,
+                             FieldUseOf use)
 {
-    for (const ContextualField& field : table)
+    for (const DataFieldSchema& field : schema.Children)
     {
-        if (field.Applies(record))
+        if (use(record, field.Key) == ParticleFieldUse::Read)
             continue;
-        const std::string key = node.Key + "." + std::string(field.Member);
-        if (field.AtDefault(FindMember(record, field.Member)))
+        const std::string key = node.Key + "." + field.Key;
+        if (!IsOffered(record, field, use))
             std::erase_if(node.Children, [&](const PropertyNode& child) { return child.Key == key; });
         for (PropertyVerb& verb : node.Descriptor.Verbs)
             if (verb.Id == "add")
-                std::erase(verb.Choices, std::string(field.Label));
+                std::erase(verb.Choices, DataFieldDisplayName(field));
     }
 }
 
@@ -289,9 +132,10 @@ void DropEmptyAdd(PropertyNode& node)
     std::erase_if(node.Descriptor.Verbs, [](const PropertyVerb& verb) { return verb.Id == "add" && verb.Choices.empty(); });
 }
 
-void RefineEmitter(PropertyNode& node, const JsonValue& emitter, ParticleCurveFields curves)
+void RefineEmitter(PropertyNode& node, const JsonValue& emitter, const DataFieldSchema& schema,
+                   ParticleCurveFields curves)
 {
-    HideWhereItDoesNotApply(node, emitter, kEmitterContextual);
+    HideWhereItDoesNotApply(node, emitter, schema, ParticleEmitterFieldUse);
     if (curves == ParticleCurveFields::InLanes)
         LeaveCurvesToTheLanes(node);
     DropEmptyAdd(node);
@@ -301,28 +145,29 @@ void RefineEmitter(PropertyNode& node, const JsonValue& emitter, ParticleCurveFi
     Group(node, kEmitterGroups);
 }
 
-void RefineEffect(PropertyNode& node, const JsonValue& effect)
+void RefineEffect(PropertyNode& node, const JsonValue& effect, const DataFieldSchema& schema)
 {
-    HideWhereItDoesNotApply(node, effect, kEffectContextual);
+    HideWhereItDoesNotApply(node, effect, schema, ParticleEffectFieldUse);
     DropEmptyAdd(node);
     Group(node, kEffectGroups);
 }
 
-void Refine(std::vector<PropertyNode>& nodes, const JsonValue& data, ParticleCurveFields curves)
+void Refine(std::vector<PropertyNode>& nodes, const JsonValue& data, const DataSchema& schema,
+            const DataFieldSchema& emitterSchema, ParticleCurveFields curves)
 {
     for (PropertyNode& node : nodes)
     {
         if (node.Key == kDataPathRoot)
-            RefineEffect(node, data);
+            RefineEffect(node, data, schema.Root);
         const std::optional<std::string_view> parent = DataPathParent(node.Key);
         const std::optional<std::size_t> index = DataPathLastIndex(node.Key);
         if (parent && index && *parent == std::string(kDataPathRoot) + ".emitters")
         {
             if (const JsonValue* emitter = ParticleEmitterAt(data, *index))
-                RefineEmitter(node, *emitter, curves);
+                RefineEmitter(node, *emitter, emitterSchema, curves);
             continue;
         }
-        Refine(node.Children, data, curves);
+        Refine(node.Children, data, schema, emitterSchema, curves);
     }
 }
 
@@ -336,10 +181,12 @@ public:
 
     [[nodiscard]] std::string_view Subtype() const override { return kParticleEffectType; }
 
-    void Refine(std::vector<PropertyNode>& nodes, const DataDocument& document, const DataSchema&) const override
+    void Refine(std::vector<PropertyNode>& nodes, const DataDocument& document, const DataSchema& schema) const override
     {
-        if (const JsonValue* data = document.Composes() ? &document.ComposedData() : document.Data())
-            ::Refine(nodes, *data, Curves);
+        const JsonValue* data = document.Composes() ? &document.ComposedData() : document.Data();
+        const DataFieldSchema* emitterSchema = ParticleEmitterSchema(schema);
+        if (data != nullptr && emitterSchema != nullptr)
+            ::Refine(nodes, *data, schema, *emitterSchema, Curves);
     }
 
 private:
@@ -347,11 +194,11 @@ private:
 };
 } // namespace
 
-bool IsParticleEmitterFieldOffered(const JsonValue& emitter, std::string_view member)
+bool IsParticleEmitterFieldOffered(const JsonValue& emitter, const DataFieldSchema& emitterSchema,
+                                   std::string_view member)
 {
-    const auto field = std::ranges::find(kEmitterContextual, member, &ContextualField::Member);
-    return field == std::end(kEmitterContextual) || field->Applies(emitter)
-        || !field->AtDefault(FindMember(emitter, member));
+    const DataFieldSchema* field = FindChild(emitterSchema, member);
+    return field == nullptr || IsOffered(emitter, *field, ParticleEmitterFieldUse);
 }
 
 void RegisterParticleSubtypeAuthoring(DataSubtypeAuthoringRegistry& registry, ParticleCurveFields curves)

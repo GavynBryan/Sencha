@@ -18,6 +18,8 @@
 #include <numbers>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <variant>
 
 namespace
 {
@@ -28,6 +30,21 @@ bool Compiles(std::string_view json, std::string& error, std::vector<AssetRef>* 
     std::vector<AssetRef> listed;
     return data.has_value()
         && CompileParticleEffect(*data, effect, dependencies != nullptr ? *dependencies : listed, error);
+}
+
+JsonValue DefaultOf(const DataFieldSchema& field)
+{
+    return std::visit(
+        [](const auto& value) -> JsonValue {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, std::monostate>)
+                return JsonValue();
+            else if constexpr (std::is_same_v<T, std::int64_t>)
+                return JsonValue(static_cast<double>(value));
+            else
+                return JsonValue(value);
+        },
+        field.Default);
 }
 } // namespace
 
@@ -350,6 +367,81 @@ TEST(ParticleEffect, TheFixtureEffectsPassTheirSchemaAndCompile)
             EXPECT_TRUE(emitter.Texture.empty() || listed) << name << " names its textures";
         }
     }
+}
+
+// The schema's defaults are what an editor hides a field at; the compiler must take
+// each of them where the field does not apply, or a hidden field would be refused.
+TEST(ParticleEffect, EveryFieldThatDoesNotApplyIsAcceptedAtItsSchemaDefault)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    RegisterParticleEffectData(types, schemas);
+    const DataSchema& schema = *schemas.Find(kParticleEffectType);
+    const DataFieldSchema& emitter = *DataFieldElement(*FindChild(schema.Root, "emitters"));
+    std::size_t refused = 0;
+    for (const char* context : { R"({ "render": "ribbon", "rate": 10, "lifetime": [1, 1] })",
+                                 R"({ "render": "mesh", "mesh": "asset://meshes/chunk.smesh", "rate": 10,
+                                      "lifetime": [1, 1], "on_contact": "stop" })" })
+    {
+        const JsonValue base = *JsonParse(context);
+        for (const DataFieldSchema& field : emitter.Children)
+        {
+            if (std::holds_alternative<std::monostate>(field.Default)
+                || ParticleEmitterFieldUse(base, field.Key) != ParticleFieldUse::Refused)
+                continue;
+            JsonValue record = base;
+            record.AsObject().emplace_back(field.Key, DefaultOf(field));
+            JsonValue data(JsonValue::Object{ { "emitters", JsonValue(JsonValue::Array{ record }) } });
+            ParticleEffect effect;
+            std::vector<AssetRef> dependencies;
+            std::string error;
+            EXPECT_TRUE(CompileParticleEffect(data, effect, dependencies, error)) << field.Key << ": " << error;
+            ++refused;
+        }
+    }
+    EXPECT_GE(refused, 8u) << "the contexts reach the fields the compiler refuses";
+
+    const DataFieldSchema& farRate = *FindChild(schema.Root, "far_rate");
+    std::string error;
+    const std::optional<JsonValue> effect = JsonParse(R"({ "emitters": [ { "rate": 1, "lifetime": [1, 1] } ] })");
+    ASSERT_EQ(ParticleEffectFieldUse(*effect, "far_rate"), ParticleFieldUse::Refused);
+    JsonValue data = *effect;
+    data.AsObject().emplace_back("far_rate", DefaultOf(farRate));
+    ParticleEffect compiled;
+    std::vector<AssetRef> dependencies;
+    EXPECT_TRUE(CompileParticleEffect(data, compiled, dependencies, error)) << error;
+}
+
+TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)
+{
+    struct Case
+    {
+        const char* Record;
+        const char* Member;
+        ParticleFieldUse Use;
+    };
+    const Case cases[] = {
+        { R"({})", "angle", ParticleFieldUse::Refused },
+        { R"({ "shape": "cone" })", "angle", ParticleFieldUse::Read },
+        { R"({ "render": "ribbon" })", "rotation", ParticleFieldUse::Refused },
+        { R"({ "render": "mesh" })", "rotation", ParticleFieldUse::Read },
+        { R"({ "facing": "upright" })", "spin", ParticleFieldUse::Refused },
+        { R"({ "additive": 1 })", "sort", ParticleFieldUse::Refused },
+        { R"({})", "restitution", ParticleFieldUse::Idle },
+        { R"({ "collides": true })", "restitution", ParticleFieldUse::Read },
+        { R"({ "on_contact": "stop" })", "restitution", ParticleFieldUse::Refused },
+        { R"({ "collides": true })", "contact_chance", ParticleFieldUse::Idle },
+        { R"({ "collides": true, "contact_effect": "asset://effects/splash.sdata" })", "contact_chance",
+          ParticleFieldUse::Read },
+        { R"({})", "turbulence_frequency", ParticleFieldUse::Idle },
+        { R"({ "facing": "velocity" })", "stretch", ParticleFieldUse::Read },
+        { R"({ "render": "sideways" })", "facing", ParticleFieldUse::Read },
+        { R"({})", "lifetime", ParticleFieldUse::Read },
+    };
+    for (const Case& test : cases)
+        EXPECT_EQ(ParticleEmitterFieldUse(*JsonParse(test.Record), test.Member), test.Use)
+            << test.Member << " in " << test.Record;
+    EXPECT_EQ(ParticleEffectFieldUse(*JsonParse(R"({ "far_distance": 20 })"), "far_rate"), ParticleFieldUse::Read);
 }
 
 TEST(ParticleEffect, ADisabledEmitterKeepsItsPlaceAndSpawnsNothing)

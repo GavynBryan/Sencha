@@ -2,6 +2,7 @@
 
 #include "authoring/ParticleEmitterEdits.h"
 #include "data/DataDocument.h"
+#include "data/JsonObjectEdit.h"
 
 #include <particles/ParticleEffect.h>
 
@@ -110,6 +111,22 @@ bool ParticleEffectWorkbench::Edit(const std::function<bool(JsonValue& data)>& c
         return false;
     Documents.ApplyEdit(*effect, std::move(root), DataEdit::Step);
     return true;
+}
+
+bool ParticleEffectWorkbench::EditEmitters(
+    const std::function<bool(JsonValue& emitters, const DataFieldSchema& field)>& change)
+{
+    const DataDocument* effect = Effect();
+    const DataSchema* schema = effect != nullptr ? Documents.Store().SchemaOf(*effect) : nullptr;
+    const DataFieldSchema* field = schema != nullptr ? ParticleEmittersField(*schema) : nullptr;
+    if (field == nullptr)
+        return false;
+    return Edit([&](JsonValue& data) {
+        if (FindMember(data, "emitters") == nullptr)
+            SetMember(data, "emitters", JsonValue(JsonValue::Array{}));
+        JsonValue* emitters = FindMember(data, "emitters");
+        return emitters != nullptr && change(*emitters, *field);
+    });
 }
 
 bool ParticleEffectWorkbench::PreviewEdit(const std::function<bool(JsonValue& data)>& change)
