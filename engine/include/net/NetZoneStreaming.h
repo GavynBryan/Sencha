@@ -102,7 +102,6 @@ private:
     std::vector<ZoneId> Wanted_;
 };
 
-// The focus source the engine streams around `entity` under: the primary source for
-// this machine's local control subject, a peer's source for an entity a peer drives,
-// none otherwise. A game focusing its primary source elsewhere follows that itself.
-[[nodiscard]] std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity);
+// The source the authority streams around `entity` under when a remote peer drives it;
+// none for what the authority drives itself.
+[[nodiscard]] std::optional<FocusSourceId> PeerFocusSource(const World& world, EntityId entity);

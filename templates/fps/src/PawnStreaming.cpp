@@ -3,7 +3,7 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <ecs/World.h>
-#include <net/NetZoneStreaming.h>
+#include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterController.h>

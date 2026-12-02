@@ -453,7 +453,7 @@ becomes ready lets the same push cross.
 `LinkCrossings` record every tick:
 
 - **Focus.** A commit by an entity a streaming focus follows
-  (`FocusSourceFollowing`, `net/NetZoneStreaming.h`: the local control subject on
+  (`FocusSourceFollowing`, `app/SessionParticipantProjection.h`: the local control subject on
   the primary source, a peer's entity on its own) calls `WorldPartitionRuntime::RelocateFocus(source, zone, position)` with the
   link's destination zone; the position only restarts the dock sweep there.
   Following the position alone would sweep through every dock between the two

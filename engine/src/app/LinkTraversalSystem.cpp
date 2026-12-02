@@ -10,7 +10,7 @@
 #include <logic/ResponsesSystem.h>
 #include <movement/LinkCrossedEvent.h>
 #include <movement/components/LinkCrossing.h>
-#include <net/NetZoneStreaming.h>
+#include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
