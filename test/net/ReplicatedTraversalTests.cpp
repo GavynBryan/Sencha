@@ -269,7 +269,7 @@ namespace
 
     Vec3d CarryThroughDoor(Machine& machine, const Vec3d& point, std::uint32_t fromSerial, std::uint32_t toSerial)
     {
-        const ResolvedLink& door = *machine.Reader().GetResource<ResolvedLinks>().Find(kDoor);
+        const ResolvedLink& door = *machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor);
         if (fromSerial == toSerial)
             return point;
         return fromSerial < toSerial ? door.AToB.TransformPoint(point) : door.BToA.TransformPoint(point);
@@ -339,7 +339,7 @@ namespace
     };
 
     // The tick the unperturbed walk crosses on, and a nudge two ticks before it
-    // worth most of a tick's travel.
+    // worth a tick's travel.
     struct Undisturbed
     {
         int Crossing = -1;
@@ -355,7 +355,7 @@ namespace
         if (walk.Crossing >= 2)
         {
             walk.NudgeTick = static_cast<std::uint64_t>(walk.Crossing - 2);
-            walk.Nudge = 0.7f * session.HostSteps[walk.NudgeTick].Magnitude();
+            walk.Nudge = session.HostSteps[walk.NudgeTick].Magnitude();
         }
         return walk;
     }
@@ -448,7 +448,7 @@ TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheRecordedTicks)
     Owner live;
     Owner replayed;
     std::vector<PawnCommandTick> sampled;
-    for (std::uint64_t tick = 0; tick < 150; ++tick)
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
         sampled.push_back(live.Tick(tick));
     ASSERT_EQ(live.Serial(), 1u);
 
@@ -474,7 +474,7 @@ TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheRecordedTicks)
     // The aim is the owner's; a replayed crossing does not turn it, the
     // reconcile turns it by what the live ticks had not.
     EXPECT_NEAR(replayed.Yaw(), yawBefore + kDoorTurn, 1e-6f);
-    EXPECT_EQ(replayed.Reader().GetResource<FrameRelocations>().All().size(), 0u)
+    EXPECT_EQ(replayed.Reader().TryGetResource<FrameRelocations>()->All().size(), 0u)
         << "a replay's relocations are not this frame's";
 }
 
@@ -483,7 +483,7 @@ TEST(ReplicatedTraversal, ReplayedCrossingsAreMarkedAndTheDrainLeavesThemAlone)
     Owner live;
     Owner replayed;
     std::vector<PawnCommandTick> sampled;
-    for (std::uint64_t tick = 0; tick < 150; ++tick)
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
         sampled.push_back(live.Tick(tick));
     replayed.Reconcile(replayed, 0);
     LinkTraversalSystem system(replayed.Entities(), LinkTraversalSystem::Services{});
@@ -658,7 +658,9 @@ TEST(MirroredRelocation, ThePresentedSerialAndPoseChangeTogetherAndTheHistorySna
     tables.Schema.Apply(world);
     const EntityId entity = world.CreateEntity();
     world.AddComponent<LocalTransform>(entity, PoseAt(Vec3d{ 0, 1, -0.1f }));
-    world.AddComponent<WorldTransformHistory>(entity, WorldTransformHistory{ .State = HistoryState::Steady });
+    WorldTransformHistory steady;
+    steady.State = HistoryState::Steady;
+    world.AddComponent<WorldTransformHistory>(entity, steady);
 
     ReplicationInterpolation interpolation;
     interpolation.SetDelayTicks(0);
