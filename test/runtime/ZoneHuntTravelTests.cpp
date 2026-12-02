@@ -393,6 +393,35 @@ TEST_F(ZoneHuntTravelTest, AHuntKeepsWhereItsHunterStoodSoItsTravelReadsNoRecord
     EXPECT_NEAR(hunt->SecondsLeft, toTheDock - 1.0f / 60.0f, 1e-3f);
 }
 
+// The hunter's record cannot be placed beyond the dock, so it does not go; nor does what hangs off it, which
+// would otherwise wait in the next zone for a hunter that never comes.
+TEST_F(ZoneHuntTravelTest, AHunterThatCannotGoThroughADockKeepsItsPartyWithIt)
+{
+    HaveAWorldScene();
+    Import(kRoom, kThinking);
+    (void)Body(kPlayer, kPrimaryFocusSource, kGate);
+    EnsureZoneRules(Entities()).HuntQuarry.Register(&FirstSubject);
+    (void)MakeHunter(kSpeed);
+    Unload(kRoom);
+    ASSERT_EQ(Travel().Counts().Started, 1u);
+
+    constexpr PersistentEntityId kPart{ PersistentEntityIdRuntimeBit | 0x5 };
+    MovedGainedMember part;
+    part.Id = kPart;
+    part.Parent = kHunter;
+    part.Record = JsonValue(JsonValue::Object{});
+    const GainedZoneMember unplaced{ std::string(kWholeGainedForm),
+                                     EncodeGainedMember({ kHunter, JsonValue(JsonValue::Object{}) }) };
+    Store().RecordGained(Scope(kRoom), { GainedEntityState{ kHunter, ZoneStateForgetting::Never, unplaced },
+                                         GainedEntityState{ kPart, ZoneStateForgetting::Never,
+                                                            EncodeMovedGainedMember(part) } });
+    Frames(240);
+
+    EXPECT_EQ(Travel().Counts().Hops, 0u);
+    EXPECT_NE(Store().GainedMemberOf(Scope(kRoom), kPart), nullptr) << "the hunter's part went on without it";
+    EXPECT_EQ(Store().GainedMemberOf(Scope(kHall), kPart), nullptr);
+}
+
 TEST_F(ZoneHuntTravelTest, AHunterWhoseZoneHuntNamesNoSpeedTravelsAtItsOwnTopSpeed)
 {
     HaveAWorldScene();

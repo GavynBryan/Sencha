@@ -537,11 +537,9 @@ void ZoneHuntTravel::AdvanceRecord(const Step& step, ZoneStateScope at, HuntingZ
             WithGainedMemberPlace(recorded->Member, landing, WholeTransformKey(serializers));
         const ZoneStateScope next{ at.Level, dock->OtherZone };
         store.ForgetHunt(at, hunt.Id);
+        // Its party and what they hold go only once the hunter itself has, so a failed move splits nothing.
         Party = PartyOf(store, at, hunt.Id);
-        store.MoveHeld(at, next, HeldByParty(store, at, Party, serializers));
-        for (std::size_t part = 1; part < Party.size(); ++part)
-            if (const GainedEntityState* carried = store.GainedMemberOf(at, Party[part]))
-                (void)store.MoveMember(at, next, Party[part], carried->Member);
+        const std::vector<PersistentEntityId> held = HeldByParty(store, at, Party, serializers);
         if (!arriving.has_value() || !store.MoveMember(at, next, hunt.Id, std::move(*arriving)))
         {
             if (step.Log != nullptr)
@@ -549,6 +547,10 @@ void ZoneHuntTravel::AdvanceRecord(const Step& step, ZoneStateScope at, HuntingZ
                                 PersistentEntityIdToString(hunt.Id), ZoneIdToString(at.Zone));
             return;
         }
+        store.MoveHeld(at, next, held);
+        for (std::size_t part = 1; part < Party.size(); ++part)
+            if (const GainedEntityState* carried = store.GainedMemberOf(at, Party[part]))
+                (void)store.MoveMember(at, next, Party[part], carried->Member);
         ++Total.Hops;
         at = next;
         hunt.Position = landing.Position;
