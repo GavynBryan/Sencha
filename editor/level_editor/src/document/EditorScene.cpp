@@ -145,10 +145,10 @@ bool EditorScene::EnsurePersistentId(EntityId entity)
         // Through the index, or the old registration would keep resolving an
         // id this entity no longer carries.
         if (index != nullptr)
-            index->Unregister(id->Id, entity);
+            index->Unregister(id->Id, entity, world.GetEntityPartition(entity));
         id->Id = minted;
         if (index != nullptr)
-            (void)index->Register(minted, entity);
+            (void)index->Register(minted, entity, world.GetEntityPartition(entity));
     }
     else
     {
