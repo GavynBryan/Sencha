@@ -548,6 +548,35 @@ TEST_F(ZoneMovedEntity, AMovedMemberItsRoomDoesNotPointAtIsDroppedAndReported)
     EXPECT_TRUE(In(kCrate, kRoom));
 }
 
+// The hall's record of the crate no longer reads, so the hall cannot make it. Its room stops pointing at the
+// hall, and makes the crate at home, rather than both skipping it for good.
+TEST_F(ZoneMovedEntity, AMovedMemberWhoseRecordDoesNotReadIsMadeAtHomeAgain)
+{
+    JsonValue::Object record;
+    record.emplace_back("NoSuchComponent", JsonValue(JsonValue::Object{}));
+    JsonValue::Object member;
+    member.emplace_back("origin", JsonValue(ZoneIdToString(kRoom)));
+    member.emplace_back("place", ToJson(At(kInTheHall)));
+    member.emplace_back("record", JsonValue(std::move(record)));
+    const GainedZoneMember unreadable{ std::string(kMovedGainedForm),
+                                       EncodeGainedMember({ kCrate, JsonValue(std::move(member)) }) };
+    const ZoneStateList gained{ std::string(kGainedZoneList), kZoneListVersion,
+                                EncodeGainedList(std::span(&unreadable, 1)) };
+    const MovedZonePointer pointer{ kCrate, kHall };
+    const ZoneStateList moved{ std::string(kMovedZoneList), kZoneListVersion, EncodeMovedList(std::span(&pointer, 1)) };
+    Store().Install(std::vector{ DurableLevelState{
+        kLevel, { DurableZoneState{ kHall, EncodeZoneLists(std::span(&gained, 1)), nullptr },
+                  DurableZoneState{ kRoom, EncodeZoneLists(std::span(&moved, 1)), nullptr } } } });
+    ASSERT_EQ(Store().MovedHolderOf(Scope(kRoom), kCrate), kHall);
+
+    Import(kHall);
+    EXPECT_EQ(Live(kCrate), 0u);
+    EXPECT_FALSE(Store().MovedHolderOf(Scope(kRoom), kCrate).IsValid()) << "the room still points at the hall";
+    Import(kRoom);
+    EXPECT_TRUE(In(kCrate, kRoom)) << "the crate is made nowhere";
+    EXPECT_EQ(Live(kCrate), 1u);
+}
+
 TEST_F(ZoneMovedEntity, AClientRecordsNoTransfer)
 {
     Import(kRoom);
