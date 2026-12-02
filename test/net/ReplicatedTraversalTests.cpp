@@ -387,7 +387,7 @@ TEST(ReplicatedTraversal, TheAuthorityCrossingATickEarlyIsAgreedOnAfterABoundedC
 
     ASSERT_GE(session.HostCrossed, 0);
     EXPECT_LT(session.HostCrossed, session.OwnerCrossed) << "the nudge was meant to make the authority cross first";
-    EXPECT_LT(session.WorstCorrection, 0.25f);
+    EXPECT_LT(session.WorstCorrection, 1.5f * walk.Nudge) << "the correction is more than the nudge";
     EXPECT_EQ(session.Client.Serial(), 1u);
     EXPECT_NEAR(session.Client.Yaw(), kDoorTurn, 1e-5f);
     EXPECT_NEAR(session.Host.Yaw(), kDoorTurn, 1e-5f);
@@ -404,7 +404,7 @@ TEST(ReplicatedTraversal, TheAuthorityCrossingATickLateIsAgreedOnAfterABoundedCo
 
     ASSERT_GE(session.HostCrossed, 0);
     EXPECT_GT(session.HostCrossed, session.OwnerCrossed) << "the nudge was meant to make the authority cross last";
-    EXPECT_LT(session.WorstCorrection, 0.25f);
+    EXPECT_LT(session.WorstCorrection, 1.5f * walk.Nudge) << "the correction is more than the nudge";
     EXPECT_EQ(session.Client.Serial(), 1u);
     EXPECT_NEAR(session.Client.Yaw(), kDoorTurn, 1e-5f);
     EXPECT_NEAR(session.Host.Yaw(), kDoorTurn, 1e-5f);
