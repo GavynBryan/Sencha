@@ -294,15 +294,18 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
                     added.WireIndex = column.WireIndex;
                     added.Bytes.assign(scratch.begin(), scratch.end());
                     added.ChangedAt.assign(runs, generation);
-                    // A translated component's runs still at their default
-                    // are what a receiver stages anyway. Not for one coming
-                    // back: a peer never told it went still holds what it had.
+                    // A translated component's runs still at their default are
+                    // what a receiver stages anyway, as are any component's
+                    // owner-only runs; not for one coming back, which a peer still holds.
                     const std::vector<std::byte>& defaults = column.Layout->WireDefault;
+                    const bool translated = column.Layout->ToWire != nullptr;
                     if (!returning && defaults.size() == size)
                     {
                         for (std::size_t run = 0; run < runs; ++run)
                         {
                             const ReplicatedField& field = column.Layout->Fields[run];
+                            if (!translated && !field.OwnerOnly)
+                                continue;
                             const std::size_t width = field.Size * field.Count;
                             if (std::memcmp(scratch.data() + field.Offset, defaults.data() + field.Offset, width) == 0)
                                 added.ChangedAt[run] = 0;

@@ -1,5 +1,5 @@
 // A character crossing a link with an authority and a predicting owner, and a
-// mirror drawing it: docs/plans/networking.md, "Relocations across the wire".
+// mirror drawing it: docs/plans/networking.md, section 7.5.
 
 #include <app/LinkTraversalSystem.h>
 #include <controller/LookOrientation.h>

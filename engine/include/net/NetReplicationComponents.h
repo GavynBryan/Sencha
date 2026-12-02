@@ -71,7 +71,7 @@ static_assert(std::is_trivially_copyable_v<NetOwner>,
               "NetOwner must be trivially copyable to live in ECS chunks");
 
 // A peer's commands are carried through the relocations they missed by the turns
-// the owned entity keeps (docs/plans/networking.md, "Commands across a relocation").
+// the owned entity keeps (docs/plans/networking.md, section 7.5).
 template <>
 struct ComponentTraits<NetOwner>
 {

@@ -174,8 +174,9 @@ struct ReplicatedComponent
     // Set for a component that travels as a wire image rather than its bytes.
     ReplicationToWire ToWire = nullptr;
     ReplicationFromWire FromWire = nullptr;
-    // A receiver stages a translated component from this image of its
-    // defaults, so runs still at it when the component is first seen are not sent.
+    // The image of the component's defaults. A receiver stages a translated
+    // component from it, so runs still at it when the component is first seen
+    // are not sent; for one that travels as its bytes, only owner-only runs.
     std::vector<std::byte> WireDefault;
     // The owner's machine simulates this one for itself, so an applier holds
     // what arrives apart from the world's copy instead of overwriting it.
@@ -272,10 +273,10 @@ public:
                 std::memcpy(component.data(), wire.Bytes().data(), sizeof(T));
                 TranslateNamedLeaves(NamedLeavesOf<T>(), context, component, false);
             };
-            const T defaults{};
-            added.WireDefault.resize(sizeof(T));
-            std::memcpy(added.WireDefault.data(), &defaults, sizeof(T));
         }
+        const T defaults{};
+        added.WireDefault.resize(sizeof(T));
+        std::memcpy(added.WireDefault.data(), &defaults, sizeof(T));
         return true;
     }
 
