@@ -175,15 +175,15 @@ TEST(ParticleSystem, RegisteringSizesTheRuntimeFromWhatWasSetBeforeStartup)
 
     EXPECT_TRUE(console.SetCVar("particles.max_step", 0.25, { .Description = "test" }, ConsolePhase::EngineReady, true)
                     .Succeeded());
-    EXPECT_FLOAT_EQ(system.MaxStepSeconds, 0.25f) << "the step's clamp is live";
+    EXPECT_FLOAT_EQ(system.Settings.MaxStepSeconds, 0.25f) << "the step's clamp is live";
     EXPECT_TRUE(console.SetCVar("particles.max_collision_rays", std::int64_t{ 64 }, { .Description = "test" },
                                 ConsolePhase::SystemsRegistered, true)
                     .Succeeded());
-    EXPECT_EQ(system.MaxCollisionRays, 64u) << "the ray budget is live";
+    EXPECT_EQ(system.Settings.MaxCollisionRays, 64u) << "the ray budget is live";
     EXPECT_TRUE(console.SetCVar("particles.max_contact_effects", std::int64_t{ 5 }, { .Description = "test" },
                                 ConsolePhase::SystemsRegistered, true)
                     .Succeeded());
-    EXPECT_EQ(system.MaxContactEffects, 5u);
+    EXPECT_EQ(system.Settings.MaxContactEffects, 5u);
     EXPECT_FALSE(console.SetCVar("particles.capacity", std::int64_t{ 50 }, { .Description = "test" },
                                  ConsolePhase::SystemsRegistered, false)
                      .Succeeded())
@@ -222,6 +222,51 @@ TEST(ParticleVerbs, AttachQueuesAHeldEffectAndReleaseEndsItByItsPolicy)
 
     EXPECT_EQ(host.Attach(AttachCall(kSmokePath, target, holder, LeaseStep::Release)), VerbAdmission::Accepted);
     EXPECT_FALSE(runtime.Contains(held)) << "released, it ends as its release policy says: at once";
+}
+
+TEST(ParticleVerbs, AttachAcquiredAgainWithOtherArgumentsStartsOverWithThem)
+{
+    PresentingHost host;
+    const EntityId target = host.Entities.CreateEntity();
+    const LeaseOwner holder{ .Entity = target, .Key = 7 };
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    ASSERT_EQ(host.Attach(AttachCall(kSmokePath, target, holder)), VerbAdmission::Accepted);
+    runtime.Update(host.Effects, 0.0);
+    ASSERT_EQ(runtime.Started().size(), 1u);
+    ParticleEffectHandle held = runtime.Started()[0];
+
+    struct Change
+    {
+        const char* Name;
+        std::size_t Argument;
+        AuthoredValue Value;
+    };
+    const Change changes[] = {
+        { "offset", 3, VectorValue(Vec3d(0.0f, 1.0f, 0.0f)) },
+        { "release policy", 6, AuthoredValue::Enum("expire") },
+        { "target-lost policy", 7, AuthoredValue::Enum("destroy") },
+        { "seed", 8, AuthoredValue::Int(9) },
+    };
+    AttachCall call(kSmokePath, target, holder);
+    for (const Change& change : changes)
+    {
+        call.Arguments.Set(change.Argument, change.Value);
+        ASSERT_EQ(host.Attach(call), VerbAdmission::Accepted) << change.Name;
+        runtime.Update(host.Effects, 0.0);
+        ASSERT_EQ(runtime.Started().size(), 1u) << change.Name << " is a different acquire, so it starts afresh";
+        EXPECT_NE(runtime.Started()[0], held) << change.Name;
+        held = runtime.Started()[0];
+    }
+    const ParticleEffectInstance& instance = *runtime.Find(held);
+    EXPECT_EQ(instance.Anchor.Offset.Position, Vec3d(0.0f, 1.0f, 0.0f));
+    EXPECT_EQ(instance.OnRelease, ParticleEndPolicy::Expire);
+    EXPECT_EQ(instance.OnLost, ParticleEndPolicy::Destroy);
+    EXPECT_EQ(instance.Seed, 9u);
+
+    call.Arguments.Set(8, AuthoredValue::Int(0));
+    EXPECT_EQ(host.Attach(call), VerbAdmission::Accepted);
+    EXPECT_EQ(runtime.PendingRequests(), 0u) << "a seed of zero names none, so it matches the one playing";
+    EXPECT_TRUE(runtime.Contains(held));
 }
 
 TEST(ParticleVerbs, AttachRefusesWhatItCannotFollowAndARefusalHoldsNothing)

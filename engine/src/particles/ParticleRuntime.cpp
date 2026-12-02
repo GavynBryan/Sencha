@@ -866,18 +866,23 @@ std::size_t ParticleRuntime::Release(const LeaseOwner& holder)
 
 bool ParticleRuntime::Holds(const LeaseOwner& holder, const ParticleSpawnRequest& request) const
 {
-    const auto same = [&](DataAssetHandle effect, ParticleSimulationSpace space, const ParticleAnchor& anchor) {
-        return effect == request.Effect && space == request.Space && anchor.Entity == request.Anchor.Entity
-            && anchor.Socket == request.Anchor.Socket;
+    // A request's seed of zero picks one at the start, so it matches whichever was picked.
+    const auto same = [&](DataAssetHandle effect, std::uint64_t seed, ParticleSimulationSpace space,
+                          ParticleEndPolicy onRelease, ParticleEndPolicy onLost, const ParticleAnchor& anchor) {
+        return effect == request.Effect && (request.Seed == 0 || seed == request.Seed) && space == request.Space
+            && onRelease == request.OnRelease && onLost == request.OnLost && anchor.Entity == request.Anchor.Entity
+            && anchor.Socket == request.Anchor.Socket && anchor.Offset == request.Anchor.Offset;
     };
     for (const ParticleSpawnRequest& queued : Requests)
-        if (queued.Holder == holder && same(queued.Effect, queued.Space, queued.Anchor))
+        if (queued.Holder == holder
+            && same(queued.Effect, queued.Seed, queued.Space, queued.OnRelease, queued.OnLost, queued.Anchor))
             return true;
     bool held = false;
     Instances.ForEach([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
         held = held
             || (instance.Kind == ParticleInstanceKind::Held && instance.Holder == holder
-                && same(Effects[instance.EffectSlot].Asset, instance.Space, instance.Anchor));
+                && same(Effects[instance.EffectSlot].Asset, instance.Seed, instance.Space, instance.OnRelease,
+                        instance.OnLost, instance.Anchor));
     });
     return held;
 }

@@ -301,7 +301,7 @@ public:
     // Ends what `holder` holds by each instance's release policy, and drops its
     // requests not yet admitted. The number ended or dropped.
     std::size_t Release(const LeaseOwner& holder);
-    // A held instance or queued request of `holder` with this effect, anchor and space.
+    // A held instance or queued request of `holder` started with every argument `request` names.
     [[nodiscard]] bool Holds(const LeaseOwner& holder, const ParticleSpawnRequest& request) const;
     [[nodiscard]] ParticleEffectHandle PlacedBy(EntityId entity) const;
 

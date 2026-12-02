@@ -84,8 +84,7 @@ VerbAdmission ParticleOperations::Hold(ParticleRuntime* runtime, const LeaseOwne
                     .Socket = std::string(socket),
                     .Offset = Transform3f(position, Quatf::FromPitchYawRollDegrees(rotation), Vec3d::One()) },
     };
-    // Acquired again for the same holder, as a late joiner's first sight does:
-    // the same effect keeps playing rather than starting over.
+    // Acquired again with the same arguments, as a late joiner's first sight is, it keeps playing.
     if (runtime->Holds(holder, request))
         return VerbAdmission::Accepted;
     (void)runtime->Release(holder);

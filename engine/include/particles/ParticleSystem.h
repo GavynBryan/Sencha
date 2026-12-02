@@ -41,11 +41,8 @@ public:
 
     void PresentationUpdate(PresentationUpdateContext& ctx);
 
-    float MaxStepSeconds = 0.1f;
-    std::uint32_t MaxCollisionRays = ParticleSettings{}.MaxCollisionRays;
-    std::uint32_t MaxContactEffects = ParticleSettings{}.MaxContactEffects;
-    bool PauseUnseen = ParticleSettings{}.PauseUnseen;
-    float FarDistanceScale = ParticleSettings{}.FarDistanceScale;
+    // What the particles.* cvars set, handed to the runtime each frame.
+    ParticleSettings Settings;
 
 private:
     void ReportRefusals(const ParticleUpdateStats& stats);

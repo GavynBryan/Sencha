@@ -57,8 +57,12 @@ once; `continue` leaves the effect where it was last drawn to finish its
 emission there (an endless emitter stops). An acquire that is refused (the
 effect not resident, the target dead, a socket its rig lacks) holds nothing and
 lets go of whatever that holder held before. Acquiring again for the same
-holder with the same effect, target, socket and space keeps the effect playing
-rather than starting it over. While the target is not drawn (its zone is not
+holder with the same arguments (a seed of 0 matching whichever was picked) keeps
+the effect playing rather than starting it over, so a late joiner's first sight
+of a held lease changes nothing. An acquire that changes any argument (the
+offset, a policy, the seed) is a new one: the old effect ends by its release
+policy and the new one starts with what it names, as a camera shake or an audio
+loop starts afresh for each acquire. While the target is not drawn (its zone is not
 visible) the effect holds its emission, and it resumes without drawing a trail
 across wherever the target went meanwhile. The full rules are in
 [particles/runtime.md](../particles/runtime.md), "Instance kinds".

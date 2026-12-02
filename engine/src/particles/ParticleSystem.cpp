@@ -79,11 +79,7 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     const double elapsed = LastSeconds.has_value() ? now - *LastSeconds : 0.0;
     LastSeconds = now;
 
-    runtime->Settings.MaxStepSeconds = MaxStepSeconds;
-    runtime->Settings.MaxCollisionRays = MaxCollisionRays;
-    runtime->Settings.MaxContactEffects = MaxContactEffects;
-    runtime->Settings.PauseUnseen = PauseUnseen;
-    runtime->Settings.FarDistanceScale = FarDistanceScale;
+    runtime->Settings = Settings;
     // The camera extraction culls by this frame, published before presentation update.
     std::optional<ParticleViewer> viewer;
     if (ctx.Frame.Valid)
@@ -159,8 +155,8 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
         .Name = "particles.max_step",
         .Owner = "engine",
         .Type = CVarType::Double,
-        .DefaultValue = static_cast<double>(system.MaxStepSeconds),
-        .CurrentValue = static_cast<double>(system.MaxStepSeconds),
+        .DefaultValue = static_cast<double>(system.Settings.MaxStepSeconds),
+        .CurrentValue = static_cast<double>(system.Settings.MaxStepSeconds),
         .Flags = CVarFlags::None,
         .Help = "The most presentation time, in seconds, one frame advances particles. Time past it is dropped: "
                 "particles neither move, age nor emit for it.",
@@ -168,33 +164,35 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
         .Min = 0.001,
         .Max = 1.0,
         .OnChange = [&system](const CVarChangeContext& ctx) {
-            system.MaxStepSeconds = static_cast<float>(std::get<double>(ctx.NewValue));
+            system.Settings.MaxStepSeconds = static_cast<float>(std::get<double>(ctx.NewValue));
         },
     });
-    RegisterLiveLimit(console, "particles.max_collision_rays", system.MaxCollisionRays, 1048576.0,
+    RegisterLiveLimit(console, "particles.max_collision_rays", system.Settings.MaxCollisionRays, 1048576.0,
                       "The most collision rays every colliding emitter casts in one frame together. Each is promised "
                       "an equal share; a particle needing a ray past it moves by its emitter's out_of_rays choice.");
-    RegisterLiveLimit(console, "particles.max_contact_effects", system.MaxContactEffects, 4096.0,
+    RegisterLiveLimit(console, "particles.max_contact_effects", system.Settings.MaxContactEffects, 4096.0,
                       "The most contact effects colliding particles request in one frame. Past it they are refused "
                       "and counted.");
     (void)console.RegisterCVar({
         .Name = "particles.pause_unseen",
         .Owner = "engine",
         .Type = CVarType::Bool,
-        .DefaultValue = system.PauseUnseen,
-        .CurrentValue = system.PauseUnseen,
+        .DefaultValue = system.Settings.PauseUnseen,
+        .CurrentValue = system.Settings.PauseUnseen,
         .Flags = CVarFlags::None,
         .Help = "Lets placed and attached effects whose policy says so pause while nothing they hold or could "
                 "spawn is in view. Off, every effect simulates wherever it is.",
         .Source = { "engine" },
-        .OnChange = [&system](const CVarChangeContext& ctx) { system.PauseUnseen = std::get<bool>(ctx.NewValue); },
+        .OnChange = [&system](const CVarChangeContext& ctx) {
+            system.Settings.PauseUnseen = std::get<bool>(ctx.NewValue);
+        },
     });
     (void)console.RegisterCVar({
         .Name = "particles.far_distance_scale",
         .Owner = "engine",
         .Type = CVarType::Double,
-        .DefaultValue = static_cast<double>(system.FarDistanceScale),
-        .CurrentValue = static_cast<double>(system.FarDistanceScale),
+        .DefaultValue = static_cast<double>(system.Settings.FarDistanceScale),
+        .CurrentValue = static_cast<double>(system.Settings.FarDistanceScale),
         .Flags = CVarFlags::None,
         .Help = "Multiplies every effect's far_distance, past which placed and attached effects emit only their "
                 "far_rate. 0 turns far emission off.",
@@ -202,7 +200,7 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
         .Min = 0.0,
         .Max = 100.0,
         .OnChange = [&system](const CVarChangeContext& ctx) {
-            system.FarDistanceScale = static_cast<float>(std::get<double>(ctx.NewValue));
+            system.Settings.FarDistanceScale = static_cast<float>(std::get<double>(ctx.NewValue));
         },
     });
     return system;
