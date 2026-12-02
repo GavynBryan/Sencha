@@ -236,6 +236,9 @@ void RegisterNetSystems(EngineSchedule& schedule, PeerCommandRuntime& commands,
     schedule.Register<PeerCommandFeedSystem>(commands);
     schedule.Register<ReplicationInterpolationSystem>(interpolation, prediction, clock);
     schedule.Register<PawnCommandCaptureSystem>(prediction, clock);
+    // A pawn just adopted takes the authority's serial from the interpolation
+    // before its first command is framed in it.
+    schedule.After<PawnCommandCaptureSystem, ReplicationInterpolationSystem>();
 
     // The authority's ability pass walks a peer's input edges in the tick they arrive.
     if (schedule.Has<AbilitySystem>())

@@ -159,15 +159,14 @@ public:
     void CommitSerial(EntityId entity, const RelocationSerial& serial);
     [[nodiscard]] const RelocationSerial* TryAuthoritativeSerial(EntityId entity) const;
 
-    // The pose to hold at `presentTick`, or nothing when this entity has said
-    // nothing that can answer for it. Interpolates between the samples either
-    // side; holds the nearest one when the tick falls outside them, because
-    // guessing past the newest sample is a guess that gets taken back.
-    [[nodiscard]] std::optional<LocalTransform> Resolve(
-        EntityId entity, std::uint64_t presentTick) const;
+    // The authority's word on an intercepted component, as bytes; null when
+    // `type` is not intercepted or nothing has been said.
+    [[nodiscard]] const void* TryAuthoritativeBytes(EntityId entity, ComponentTypeId type) const;
 
-    // Resolve, with the pose's serial. Samples with different serials are never
-    // blended: the earlier holds until the presented tick reaches the later.
+    // The pose and its serial to hold at `presentTick`, or nothing when this
+    // entity has said nothing that can answer for it. Never extrapolates, and
+    // never blends two samples with different serials: the earlier holds until
+    // the presented tick reaches the later.
     struct PresentedPose
     {
         LocalTransform Pose;
@@ -281,6 +280,8 @@ public:
     void FixedLogic(FixedLogicContext& ctx);
 
 private:
+    void HandToPrediction(World& world, EntityId entity);
+
     ReplicationInterpolation* Interpolation = nullptr;
     const ClientPrediction* Prediction = nullptr;
     const NetTickEstimator* Clock = nullptr;

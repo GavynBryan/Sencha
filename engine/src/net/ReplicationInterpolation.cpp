@@ -98,13 +98,13 @@ const RelocationSerial* ReplicationInterpolation::TryAuthoritativeSerial(EntityI
     return &it->second.AuthoritativeSerial;
 }
 
-std::optional<LocalTransform> ReplicationInterpolation::Resolve(
-    EntityId entity, std::uint64_t presentTick) const
+const void* ReplicationInterpolation::TryAuthoritativeBytes(EntityId entity, ComponentTypeId type) const
 {
-    const std::optional<PresentedPose> presented = Present(entity, presentTick);
-    if (!presented)
-        return std::nullopt;
-    return presented->Pose;
+    if (InterceptsPose(type))
+        return TryAuthoritative(entity);
+    if (InterceptsSerial(type))
+        return TryAuthoritativeSerial(entity);
+    return nullptr;
 }
 
 std::optional<ReplicationInterpolation::PresentedPose> ReplicationInterpolation::Present(
@@ -204,6 +204,20 @@ std::uint64_t ReplicationInterpolation::PresentedAuthorityTick(const NetTickEsti
     return authorityNow > behind ? authorityNow - behind : 0;
 }
 
+// The serial the drawn pose was taken under may lag the authority's, and a
+// predicted pawn is not sent it again until it changes.
+void ReplicationInterpolationSystem::HandToPrediction(World& world, EntityId entity)
+{
+    const RelocationSerial* authoritative = Interpolation->TryAuthoritativeSerial(entity);
+    RelocationSerial* held = world.IsAlive(entity) && world.IsRegistered<RelocationSerial>()
+        ? world.TryGet<RelocationSerial>(entity)
+        : nullptr;
+    if (authoritative == nullptr || held == nullptr || held->Value == authoritative->Value)
+        return;
+    held->Value = authoritative->Value;
+    RequestTransformHistorySnap(world, entity);
+}
+
 void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
 {
     if (Interpolation == nullptr || Prediction == nullptr || Clock == nullptr)
@@ -227,6 +241,7 @@ void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
         // being predicted, the next snapshot starts the track again.
         if (Prediction->Predicts(entity))
         {
+            HandToPrediction(ctx.Entities, entity);
             Interpolation->Forget(entity);
             continue;
         }

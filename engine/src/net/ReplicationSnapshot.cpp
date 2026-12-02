@@ -1125,11 +1125,15 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 }
                 else if (!request.Prediction->HasAuthoritativeState(component->Type))
                 {
+                    // A mirror's world copy is what is drawn, not what the
+                    // authority said; the interpolation holds the latter.
                     const ComponentId column =
                         world.GetComponentIdByType(component->Type);
-                    const void* held = world.HasComponent(entity, column)
-                                           ? world.GetComponentRaw(entity, column)
-                                           : nullptr;
+                    const void* held = request.Interpolation != nullptr
+                        ? request.Interpolation->TryAuthoritativeBytes(entity, component->Type)
+                        : nullptr;
+                    if (held == nullptr && world.HasComponent(entity, column))
+                        held = world.GetComponentRaw(entity, column);
                     if (held != nullptr)
                     {
                         std::memcpy(target.data(), held, component->Size);
@@ -1179,9 +1183,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 // component types, so the staging buffer and the shadow are the
                 // same size by construction rather than by check.
                 assert(component->Size == (interceptsPose ? sizeof(LocalTransform) : sizeof(RelocationSerial)));
-                const void* shadow = spawned ? nullptr
-                    : interceptsPose         ? static_cast<const void*>(request.Interpolation->TryAuthoritative(entity))
-                                             : static_cast<const void*>(request.Interpolation->TryAuthoritativeSerial(entity));
+                const void* shadow =
+                    spawned ? nullptr : request.Interpolation->TryAuthoritativeBytes(entity, component->Type);
                 if (earlier != nullptr)
                 {
                     std::memcpy(target.data(), decoded.data() + earlier->Offset,
@@ -1449,18 +1452,24 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
         }
 
         // The serial first, whatever order the table gives: the pose this
-        // snapshot carries was sampled under it.
+        // snapshot carries was sampled under it. A track that has never held one
+        // starts from the world's, which is the authority's for a mirror.
+        std::optional<RelocationSerial> mirroredSerial;
+        bool mirroredPose = false;
         for (std::uint32_t c = 0; c < update.ComponentCount; ++c)
         {
             const PlannedComponent& slot = plannedComponents[update.FirstComponent + c];
-            if (slot.Sink == SnapshotSink::Interpolation
-                && request.Interpolation->InterceptsSerial(slot.Layout->Type))
-            {
-                RelocationSerial serial;
-                std::memcpy(&serial, decoded.data() + slot.Offset, sizeof(serial));
-                request.Interpolation->CommitSerial(entity, serial);
-            }
+            if (slot.Sink != SnapshotSink::Interpolation)
+                continue;
+            if (request.Interpolation->InterceptsSerial(slot.Layout->Type))
+                std::memcpy(&mirroredSerial.emplace(), decoded.data() + slot.Offset, sizeof(RelocationSerial));
+            else
+                mirroredPose = true;
         }
+        if (!mirroredSerial && mirroredPose && request.Interpolation->TryAuthoritativeSerial(entity) == nullptr)
+            mirroredSerial = RelocationSerial{ RelocationSerialOf(world, entity) };
+        if (mirroredSerial)
+            request.Interpolation->CommitSerial(entity, *mirroredSerial);
 
         for (std::uint32_t c = 0; c < update.ComponentCount; ++c)
         {

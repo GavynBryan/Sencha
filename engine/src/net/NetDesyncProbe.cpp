@@ -197,11 +197,8 @@ bool NetFoldLocalEntity(const World& world, const ReplicationLayout& layout,
         // entity. A mirrored transform is a presented value between two
         // authoritative ones, so folding it would report everything that moves
         // as divergent.
-        const void* authoritative = nullptr;
-        if (interpolation != nullptr && interpolation->InterceptsPose(component->Type))
-            authoritative = interpolation->TryAuthoritative(entity);
-        else if (interpolation != nullptr && interpolation->InterceptsSerial(component->Type))
-            authoritative = interpolation->TryAuthoritativeSerial(entity);
+        const void* authoritative =
+            interpolation != nullptr ? interpolation->TryAuthoritativeBytes(entity, component->Type) : nullptr;
 
         const auto* bytes = authoritative != nullptr
                                 ? static_cast<const std::byte*>(authoritative)

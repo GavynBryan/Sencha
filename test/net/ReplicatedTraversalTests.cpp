@@ -9,6 +9,9 @@
 #include <input/InputActionState.h>
 #include <input/InputFrame.h>
 #include <math/Angle.h>
+#include <participant/LocalControl.h>
+#include <physics/CollisionShape.h>
+#include <physics/PhysicsWorld.h>
 #include <movement/CharacterTickStep.h>
 #include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
@@ -42,6 +45,8 @@
 #include <world/transform/TransformHistory.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldConnectionComponents.h>
+#include <zone/WorldPartitionManifest.h>
+#include <zone/WorldPartitionRuntime.h>
 #include <zone/ZonePackageImporter.h>
 
 #include <gtest/gtest.h>
@@ -51,6 +56,8 @@
 #include <cstring>
 #include <numbers>
 #include <optional>
+#include <string>
+#include <tuple>
 #include <vector>
 
 namespace
@@ -200,6 +207,13 @@ namespace
         // A snapshot of the authority's pawn landing in the shadow, then the reconcile.
         PawnReplayResult Reconcile(Machine& authority, std::uint64_t ack)
         {
+            SeedShadowFrom(authority);
+            return Replay(ack);
+        }
+
+        // What a snapshot carrying the authority's pawn would put in the shadow.
+        void SeedShadowFrom(Machine& authority)
+        {
             const World& source = authority.Reader();
             for (const ReplicatedComponent& component : Layout.Components())
             {
@@ -212,6 +226,10 @@ namespace
                 std::memcpy(bytes.data(), source.GetComponentRaw(authority.Pawn, column), component.Size);
                 Prediction.MarkSeen(component.Type);
             }
+        }
+
+        PawnReplayResult Replay(std::uint64_t ack)
+        {
             PawnReplayRequest request;
             request.Entities = &Entities();
             request.Schema = &Schema;
@@ -442,64 +460,208 @@ TEST(ReplicatedTraversal, ARefusedCrossingPredictedAsAcceptedIsCorrected)
     EXPECT_LE(session.SideChanges, 1);
 }
 
-TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheRecordedTicks)
+TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheLiveTicksAndTurnsNothingAgain)
 {
-    // The owner's own live ticks, then the same commands replayed from the same start.
-    Owner live;
-    Owner replayed;
+    // The owner's live ticks cross; a replay of the same commands from the same
+    // start must reach the same place, and leave the aim the live crossing turned.
+    Owner owner;
+    owner.SeedShadowFrom(owner);
     std::vector<PawnCommandTick> sampled;
     for (std::uint64_t tick = 1000; tick < 1060; ++tick)
-        sampled.push_back(live.Tick(tick));
-    ASSERT_EQ(live.Serial(), 1u);
+        sampled.push_back(owner.Tick(tick));
+    ASSERT_EQ(owner.Serial(), 1u);
+    const Vec3d lived = owner.Centre();
+    ASSERT_NEAR(owner.Yaw(), kDoorTurn, 1e-6f);
 
-    replayed.Reconcile(replayed, 0);
-    for (const PawnCommandTick& command : sampled)
-        replayed.Prediction.Commands().Push(command);
-    const float yawBefore = replayed.Yaw();
-    PawnReplayRequest request;
-    request.Entities = &replayed.Entities();
-    request.Schema = &replayed.Schema;
-    request.Prediction = &replayed.Prediction;
-    request.AckTick = sampled.front().Tick - 1;
-    request.FixedDeltaSeconds = kDt;
-    request.Gravity = Vec3d::Zero();
-    const PawnReplayResult result = ReplayPawnState(request);
+    const PawnReplayResult result = owner.Replay(sampled.front().Tick - 1);
 
     ASSERT_FALSE(result.Snapped);
     EXPECT_EQ(result.TicksReplayed, sampled.size());
-    EXPECT_EQ(replayed.Serial(), live.Serial());
-    EXPECT_EQ(replayed.Centre().X, live.Centre().X);
-    EXPECT_EQ(replayed.Centre().Y, live.Centre().Y);
-    EXPECT_EQ(replayed.Centre().Z, live.Centre().Z);
-    // The aim is the owner's; a replayed crossing does not turn it, the
-    // reconcile turns it by what the live ticks had not.
-    EXPECT_NEAR(replayed.Yaw(), yawBefore + kDoorTurn, 1e-6f);
-    EXPECT_EQ(replayed.Reader().TryGetResource<FrameRelocations>()->All().size(), 0u)
+    EXPECT_EQ(owner.Serial(), 1u);
+    EXPECT_EQ(owner.Centre().X, lived.X);
+    EXPECT_EQ(owner.Centre().Y, lived.Y);
+    EXPECT_EQ(owner.Centre().Z, lived.Z);
+    EXPECT_NEAR(owner.Yaw(), kDoorTurn, 1e-6f) << "the replayed crossing turned the owner's aim a second time";
+    EXPECT_EQ(owner.Reader().TryGetResource<FrameRelocations>()->All().size(), 0u)
         << "a replay's relocations are not this frame's";
 }
 
-TEST(ReplicatedTraversal, ReplayedCrossingsAreMarkedAndTheDrainLeavesThemAlone)
+namespace
 {
+    WorldPartitionManifest RoomAndHallManifest()
+    {
+        WorldPartitionManifest manifest;
+        manifest.Name = "replicated traversal";
+        manifest.StartZone = kRoom;
+        constexpr GraphId kGraph{ 0x91 };
+        manifest.Graphs.push_back(GraphRecord{ .Id = kGraph, .Name = "graph" });
+        for (const auto& [zone, name, low, high] :
+             { std::tuple{ kRoom, "room", Vec3d{ -4, 0, -8 }, Vec3d{ 4, 4, 4 } },
+               std::tuple{ kHall, "hall", Vec3d{ 20, 0, -4 }, Vec3d{ 44, 4, 4 } } })
+        {
+            ZoneHeader header;
+            header.Id = zone;
+            header.Name = name;
+            header.Graph = kGraph;
+            header.SceneRef = std::string("levels/") + name + ".sscene";
+            header.CookedSceneRef = std::string("levels/") + name + ".smap";
+            header.Bounds = Aabb3d{ low, high };
+            manifest.Zones.push_back(header);
+        }
+        return manifest;
+    }
+
+    // The owner's streaming, a wall close behind the room's door, and the system
+    // answering crossings for the owner's pawn as its local subject.
+    struct OwnerStreaming
+    {
+        explicit OwnerStreaming(Owner& owner)
+        {
+            std::string error;
+            EXPECT_TRUE(Partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
+            BodyDesc wall;
+            wall.Shape = CollisionShape::MakeBox(Vec3d(2.0f, 2.0f, 0.1f));
+            wall.Position = Vec3d(0.0f, 1.0f, 0.3f);
+            wall.Motion = BodyMotion::Static;
+            wall.Layer = CollisionLayer::Static;
+            (void)Physics.AddBody(wall);
+            LinkTraversalSystem::Services services;
+            services.Physics = &Physics;
+            services.Streaming = [this] { return &Partition; };
+            Traversal.emplace(owner.Entities(), services);
+            (void)SetLocalControlSubject(owner.Entities(), owner.Pawn);
+            Partition.SetFocus(owner.Centre());
+        }
+
+        WorldPartitionRuntime Partition{ [](const ZoneHeader&) { return ZoneLoadRecipe{}; },
+                                         WorldPartitionStreamingConfig{} };
+        PhysicsWorld Physics;
+        std::optional<LinkTraversalSystem> Traversal;
+    };
+}
+
+TEST(ReplicatedTraversal, AReplayStoppingInsideAnOverlapTakesNoLeaseAndProbesNoRecess)
+{
+    // The commands that bring the owner's capsule into the aperture, and no further.
     Owner live;
-    Owner replayed;
     std::vector<PawnCommandTick> sampled;
-    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+    for (std::uint64_t tick = 1000; tick < 1100; ++tick)
+    {
         sampled.push_back(live.Tick(tick));
-    replayed.Reconcile(replayed, 0);
-    LinkTraversalSystem system(replayed.Entities(), LinkTraversalSystem::Services{});
+        if (live.Reader().TryGet<LinkCrossing>(live.Pawn)->Phase == CrossingPhase::Overlapping)
+            break;
+    }
+    ASSERT_EQ(live.Reader().TryGet<LinkCrossing>(live.Pawn)->Phase, CrossingPhase::Overlapping);
+
+    Owner replayed;
+    OwnerStreaming streaming(replayed);
+    replayed.SeedShadowFrom(replayed);
     for (const PawnCommandTick& command : sampled)
         replayed.Prediction.Commands().Push(command);
-    (void)replayed.Reconcile(replayed, sampled.front().Tick - 1);
+    (void)replayed.Replay(sampled.front().Tick - 1);
+    ASSERT_EQ(replayed.Reader().TryGet<LinkCrossing>(replayed.Pawn)->Phase, CrossingPhase::Overlapping);
 
     const LinkCrossings& log = EnsureLinkCrossings(replayed.Entities());
     ASSERT_FALSE(log.Events.empty());
     for (const LinkCrossingEvent& event : log.Events)
         EXPECT_EQ(event.Origin, LinkCrossingOrigin::Replayed);
-    EXPECT_EQ(log.Stats.Commits, 0u);
     EXPECT_EQ(log.Stats.OverlapStarts, 0u);
     EXPECT_GT(log.Stats.ReplayedEvents, 0u);
-    system.Drain();
-    EXPECT_TRUE(system.Straddlers().empty()) << "a replayed overlap took a lease";
+
+    streaming.Traversal->Drain();
+    EXPECT_TRUE(streaming.Traversal->Straddlers().empty());
+    EXPECT_EQ(streaming.Partition.ParticipationLeaseCount(), 0u) << "a replayed overlap took a lease";
+    EXPECT_EQ(EnsureLinkCrossings(replayed.Entities()).Stats.RecessTooShallow, 0u)
+        << "a replayed overlap probed the recess";
+}
+
+TEST(ReplicatedTraversal, AReplayedCommitTheLiveTicksAlreadyMadeMovesNoFocus)
+{
+    Owner owner;
+    OwnerStreaming streaming(owner);
+    owner.SeedShadowFrom(owner);
+    std::vector<PawnCommandTick> sampled;
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+    {
+        sampled.push_back(owner.Tick(tick));
+        streaming.Traversal->Drain();
+    }
+    ASSERT_EQ(owner.Serial(), 1u);
+    ASSERT_EQ(streaming.Partition.FocusZone(), kHall) << "the live commit carries the focus";
+
+    // Put somewhere a replayed commit would visibly move it from.
+    streaming.Partition.SetFocus(kRoom);
+    (void)owner.Replay(sampled.front().Tick - 1);
+    ASSERT_EQ(owner.Serial(), 1u) << "the replay agrees with the live ticks, so nothing reconciled";
+    streaming.Traversal->Drain();
+    EXPECT_EQ(streaming.Partition.FocusZone(), kRoom) << "a replayed commit relocated the focus";
+}
+
+TEST(ReplicatedTraversal, AReconcileAcrossALinkCarriesTheFocusEvenOnceTheCrossingHasCleared)
+{
+    // The authority crossed and cleared the exit before the snapshot that says so.
+    Authority host;
+    for (std::uint64_t tick = 0; tick < 60; ++tick)
+        host.Step(tick);
+    ASSERT_EQ(host.Serial(), 1u);
+    ASSERT_EQ(host.Reader().TryGet<LinkCrossing>(host.Pawn)->Phase, CrossingPhase::Clear);
+
+    Owner client;
+    OwnerStreaming streaming(client);
+    ASSERT_EQ(streaming.Partition.FocusZone(), kRoom);
+    (void)client.Reconcile(host, 1000);
+    ASSERT_EQ(client.Serial(), 1u);
+    streaming.Traversal->Drain();
+    EXPECT_EQ(streaming.Partition.FocusZone(), kHall);
+}
+
+TEST(ReplicatedTraversal, AReconcileWhoseReplayCrossesCarriesTheFocusToWhereTheReplayArrived)
+{
+    Owner live;
+    std::vector<PawnCommandTick> sampled;
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+        sampled.push_back(live.Tick(tick));
+    ASSERT_EQ(live.Reader().TryGet<LinkCrossing>(live.Pawn)->Phase, CrossingPhase::Clear);
+
+    Owner client;
+    OwnerStreaming streaming(client);
+    client.SeedShadowFrom(client);
+    for (const PawnCommandTick& command : sampled)
+        client.Prediction.Commands().Push(command);
+    (void)client.Replay(sampled.front().Tick - 1);
+    ASSERT_EQ(client.Serial(), 1u);
+    streaming.Traversal->Drain();
+    EXPECT_EQ(streaming.Partition.FocusZone(), kHall);
+}
+
+TEST(ReplicatedTraversal, AReplayPastTheTurnsKeptRunsAsSampledAndLeavesTheFacingCounted)
+{
+    for (const std::size_t relocations : { kRelocationTurnDepth, kRelocationTurnDepth + 2 })
+    {
+        Authority host;
+        const RigidRelocation turn{ .Mapping = Transform3f{ Vec3d::Zero(), Quatf::FromAxisAngle(Vec3d::Up(), 0.1f),
+                                                            Vec3d::One() } };
+        for (std::size_t index = 0; index < relocations; ++index)
+            ASSERT_EQ(RelocateEntity(host.Entities(), host.Pawn, turn).Outcome, RelocationOutcome::Relocated);
+
+        // Commands sampled before any of them, by an owner that predicted none.
+        Owner client;
+        for (std::uint64_t tick = 1001; tick <= 1003; ++tick)
+        {
+            PawnCommandTick command;
+            command.Tick = tick;
+            command.Intent.WishDir = Vec3d{ 0, 0, 1 };
+            client.Prediction.Commands().Push(command);
+        }
+        client.SeedShadowFrom(host);
+        const PawnReplayResult result = client.Replay(1000);
+
+        const bool beyond = relocations > kRelocationTurnDepth;
+        EXPECT_EQ(result.CommandsRunAsSampled, beyond ? 3u : 0u) << relocations;
+        EXPECT_EQ(result.FacingsUncorrected, beyond ? 1u : 0u) << relocations;
+        EXPECT_EQ(client.Prediction.UncarriedRelocations(), beyond ? 4u : 0u) << relocations;
+        EXPECT_NEAR(client.Yaw(), beyond ? 0.0f : 0.1f * static_cast<float>(relocations), 1e-5f) << relocations;
+    }
 }
 
 //=============================================================================

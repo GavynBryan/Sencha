@@ -1,6 +1,16 @@
 #include <world/relocation/RelocationTurns.h>
 
+#include <ecs/World.h>
+#include <world/relocation/RelocationSerial.h>
+
 #include <algorithm>
+
+void StartRelocationTurns(World& world, EntityId entity)
+{
+    RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(entity) : nullptr;
+    if (turns != nullptr && turns->Count == 0)
+        turns->Floor = RelocationSerialOf(world, entity);
+}
 
 void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, float yaw)
 {

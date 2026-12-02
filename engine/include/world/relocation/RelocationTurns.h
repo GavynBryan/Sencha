@@ -2,6 +2,7 @@
 
 #include <core/metadata/ScalarGroup.h>
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/EntityId.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -67,6 +68,12 @@ RelocationTurns
 };
 
 static_assert(std::is_trivially_copyable_v<RelocationTurns>);
+
+class World;
+
+// Begins an entity's turns at its current serial, so a relocation from before
+// it carried them is never counted as one that turned nothing.
+void StartRelocationTurns(World& world, EntityId entity);
 
 void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, float yaw);
 

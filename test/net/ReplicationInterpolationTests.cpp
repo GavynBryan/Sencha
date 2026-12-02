@@ -47,18 +47,18 @@ namespace
     [[nodiscard]] float XAt(const ReplicationInterpolation& interpolation,
                             std::uint64_t tick)
     {
-        const auto pose = interpolation.Resolve(kPawn, tick);
-        return pose.has_value() ? pose->Value.Position.X : -1.0f;
+        const auto presented = interpolation.Present(kPawn, tick);
+        return presented.has_value() ? presented->Pose.Value.Position.X : -1.0f;
     }
 }
 
 TEST(ReplicationInterpolation, SaysNothingAboutAnEntityItHasNotHeardOf)
 {
     ReplicationInterpolation interpolation;
-    EXPECT_FALSE(interpolation.Resolve(kPawn, 100).has_value());
+    EXPECT_FALSE(interpolation.Present(kPawn, 100).has_value());
 
     Walk(interpolation, 100);
-    EXPECT_FALSE(interpolation.Resolve(kOther, 100).has_value())
+    EXPECT_FALSE(interpolation.Present(kOther, 100).has_value())
         << "poses held for one entity say nothing about another";
 }
 
@@ -116,9 +116,9 @@ namespace
 
             if (wall > delayTicks)
             {
-                const auto pose = interpolation.Resolve(kPawn, wall - delayTicks);
+                const auto pose = interpolation.Present(kPawn, wall - delayTicks);
                 if (pose.has_value())
-                    presented.push_back(pose->Value.Position.X);
+                    presented.push_back(pose->Pose.Value.Position.X);
             }
             ++wall;
         }
@@ -228,7 +228,7 @@ TEST(ReplicationInterpolationWindow, ForgetsAnEntityThatIsGone)
 
     interpolation.Forget(kPawn);
     EXPECT_EQ(interpolation.TrackedCount(), 0u);
-    EXPECT_FALSE(interpolation.Resolve(kPawn, 10).has_value())
+    EXPECT_FALSE(interpolation.Present(kPawn, 10).has_value())
         << "a recycled handle would inherit the pose of whatever held it before";
 }
 
@@ -311,10 +311,10 @@ TEST(ReplicationInterpolation, AStillEntityIsPresentedWhereItStands)
     for (std::uint64_t tick : { std::uint64_t{ 2 }, std::uint64_t{ 200 },
                                 std::uint64_t{ 400 } })
     {
-        const std::optional<LocalTransform> pose = interpolation.Resolve(entity, tick);
-        ASSERT_TRUE(pose.has_value()) << "tick " << tick;
-        EXPECT_FLOAT_EQ(pose->Value.Position.X, 7.0f) << "tick " << tick;
-        EXPECT_FLOAT_EQ(pose->Value.Position.Y, 8.0f) << "tick " << tick;
-        EXPECT_FLOAT_EQ(pose->Value.Position.Z, 9.0f) << "tick " << tick;
+        const auto presented = interpolation.Present(entity, tick);
+        ASSERT_TRUE(presented.has_value()) << "tick " << tick;
+        EXPECT_FLOAT_EQ(presented->Pose.Value.Position.X, 7.0f) << "tick " << tick;
+        EXPECT_FLOAT_EQ(presented->Pose.Value.Position.Y, 8.0f) << "tick " << tick;
+        EXPECT_FLOAT_EQ(presented->Pose.Value.Position.Z, 9.0f) << "tick " << tick;
     }
 }

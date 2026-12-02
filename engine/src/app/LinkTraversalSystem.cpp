@@ -61,9 +61,10 @@ namespace
                                 "crossings, {} forced-teardown resolutions",
                                 stats.OverlapStarts, stats.Commits, stats.BackOuts, stats.Cleared, stats.Abandoned,
                                 stats.DeferredSecondCrossings, stats.ForcedTeardownResolutions));
-        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow",
+        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow; {} events "
+                                "re-derived by prediction replays",
                                 stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost,
-                                stats.RecessTooShallow));
+                                stats.RecessTooShallow, stats.ReplayedEvents));
         for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
             if (stats.Refusals[reason] > 0)
                 result.Info(std::format("refused, {}: {}",
@@ -297,8 +298,10 @@ void LinkTraversalSystem::Drain()
         // probes, events and focus follow the live crossings only.
         if (event.Origin == LinkCrossingOrigin::Replayed)
         {
-            if (event.Kind == LinkCrossingEventKind::Reconciled)
-                FollowFocusToCrossingSide(event.Entity);
+            if (event.Kind == LinkCrossingEventKind::Committed)
+                ReplayedArrivals.push_back(event);
+            else if (event.Kind == LinkCrossingEventKind::Reconciled)
+                FollowFocusAfterReplay(event.Entity);
             continue;
         }
         switch (event.Kind)
@@ -323,6 +326,7 @@ void LinkTraversalSystem::Drain()
         }
     }
     crossings->Events.clear();
+    ReplayedArrivals.clear();
 
     // A relocation from elsewhere ends a crossing without an event.
     for (std::size_t index = 0; index < Straddlers_.size();)
@@ -347,23 +351,37 @@ void LinkTraversalSystem::FollowFocus(const LinkCrossingEvent& commit)
         (void)partition->RelocateFocus(*source, commit.Destination, commit.Centre);
 }
 
-void LinkTraversalSystem::FollowFocusToCrossingSide(EntityId entity)
+// The zone the entity's crossing state names; else the zone the replay last
+// carried it into; else, for a crossing before the acknowledged tick that has
+// since cleared, the zone its position resolves to.
+void LinkTraversalSystem::FollowFocusAfterReplay(EntityId entity)
 {
     WorldPartitionRuntime* partition = CurrentStreaming();
-    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
-    const LinkCrossing* crossing =
-        Entities.IsAlive(entity) ? std::as_const(Entities).TryGet<LinkCrossing>(entity) : nullptr;
-    if (partition == nullptr || !partition->HasManifest() || links == nullptr || crossing == nullptr
-        || crossing->Phase == CrossingPhase::Clear)
-        return;
-    const ResolvedLink* link = links->Find(crossing->Link);
     const std::optional<FocusSourceId> source = FocusSourceFollowing(Entities, entity);
-    if (link == nullptr || !source)
+    if (partition == nullptr || !partition->HasManifest() || !source || !Entities.IsAlive(entity))
         return;
-    const DockSide on = crossing->Phase == CrossingPhase::Committed ? Other(crossing->Entered) : crossing->Entered;
-    const ZoneId zone = on == DockSide::A ? link->ZoneA : link->ZoneB;
-    if (partition->FocusZone(*source) != zone)
-        (void)partition->RelocateFocus(*source, zone, CentreOf(Entities, entity));
+    const Vec3d centre = CentreOf(Entities, entity);
+    const LinkCrossing* crossing = std::as_const(Entities).TryGet<LinkCrossing>(entity);
+    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
+    const ResolvedLink* link =
+        crossing != nullptr && crossing->Phase != CrossingPhase::Clear && links != nullptr ? links->Find(crossing->Link)
+                                                                                          : nullptr;
+    std::optional<ZoneId> zone;
+    if (link != nullptr)
+    {
+        const DockSide on = crossing->Phase == CrossingPhase::Committed ? Other(crossing->Entered) : crossing->Entered;
+        zone = on == DockSide::A ? link->ZoneA : link->ZoneB;
+    }
+    for (auto arrival = ReplayedArrivals.rbegin(); !zone && arrival != ReplayedArrivals.rend(); ++arrival)
+        if (arrival->Entity == entity)
+            zone = arrival->Destination;
+    if (!zone)
+    {
+        partition->RelocateFocus(*source, centre);
+        return;
+    }
+    if (partition->FocusZone(*source) != *zone)
+        (void)partition->RelocateFocus(*source, *zone, centre);
 }
 
 void LinkTraversalSystem::ReportCentreBehind(const LinkCrossingEvent& event)

@@ -209,6 +209,9 @@ namespace
         const std::vector<PeerId> peers = session.ConnectedPeers();
         Section(out, "peers");
         out += std::to_string(peers.size());
+        if (commands != nullptr)
+            out += Line("; %" PRIu64 " command(s) run as sampled across a relocation",
+                        commands->CommandsRunAsSampled());
         if (peers.empty())
             return;
 
@@ -284,10 +287,11 @@ namespace
             // centimetres is healthy, a rising floor is the two simulations
             // drifting apart faster than they are pulled together.
             out += Line("reset %.3f m, %u tick(s) replayed; %" PRIu64
-                        " reconcile(s), %" PRIu64 " snap(s)",
+                        " reconcile(s), %" PRIu64 " snap(s), %" PRIu64
+                        " uncarried across a relocation",
                         static_cast<double>(prediction.LastResetMeters()),
                         prediction.LastReplayedTicks(), prediction.Reconciles(),
-                        prediction.Snaps());
+                        prediction.Snaps(), prediction.UncarriedRelocations());
         }
     }
 
@@ -309,10 +313,10 @@ namespace
         // past the newest sample, which is the delay being too short for this
         // connection rather than anything going wrong here.
         out += Line("%zu mirrored, %u tick delay; %" PRIu64 " blended, %" PRIu64
-                    " held of %" PRIu64,
+                    " held of %" PRIu64 ", %" PRIu64 " held across a relocation",
                     interpolation.TrackedCount(), interpolation.DelayTicks(),
                     interpolation.Interpolated(), interpolation.Held(),
-                    interpolation.Resolved());
+                    interpolation.Resolved(), interpolation.HeldAcrossRelocation());
     }
 }
 

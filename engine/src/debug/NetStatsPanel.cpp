@@ -161,14 +161,15 @@ void NetStatsPanel::Draw()
             // few centimetres is healthy; a rising floor is the two simulations
             // drifting apart faster than they are pulled together.
             ImGui::Text("reset %.3f m  |  %u ticks replayed  |  %" PRIu64
-                        " reconciles, %" PRIu64 " snaps",
+                        " reconciles, %" PRIu64 " snaps, %" PRIu64 " uncarried",
                         static_cast<double>(Prediction.LastResetMeters()),
                         Prediction.LastReplayedTicks(), Prediction.Reconciles(),
-                        Prediction.Snaps());
+                        Prediction.Snaps(), Prediction.UncarriedRelocations());
             ImGui::SetItemTooltip(
                 "How far the pawn moved when the authority's state replaced "
                 "this machine's guess and the unanswered ticks were re-run. "
-                "Snaps are stalls too long to replay through.");
+                "Snaps are stalls too long to replay through. Uncarried are "
+                "commands and facings older than the relocation turns kept.");
         }
 
         ImGui::SeparatorText("Interpolation");
@@ -188,14 +189,15 @@ void NetStatsPanel::Draw()
             // the delay being too short for this connection rather than
             // anything going wrong here.
             ImGui::Text("%zu mirrored, %u tick delay  |  %" PRIu64
-                        " blended, %" PRIu64 " held of %" PRIu64,
+                        " blended, %" PRIu64 " held of %" PRIu64 "  |  %" PRIu64
+                        " held across a relocation",
                         Interpolation.TrackedCount(), Interpolation.DelayTicks(),
                         Interpolation.Interpolated(), Interpolation.Held(),
-                        Interpolation.Resolved());
+                        Interpolation.Resolved(), Interpolation.HeldAcrossRelocation());
             ImGui::SetItemTooltip(
                 "Poses resolved between two snapshots, against poses that ran "
                 "past the newest one and stopped. Raise net.interp_delay_ticks "
-                "if held is climbing.");
+                "if held is climbing. Relocation holds are never blended across.");
         }
     }
 
@@ -245,6 +247,8 @@ void NetStatsPanel::Draw()
     }
 
     ImGui::SeparatorText("Peers");
+    ImGui::Text("%" PRIu64 " commands run as sampled across a relocation", Commands.CommandsRunAsSampled());
+    ImGui::SetItemTooltip("Commands framed under a relocation older than the turns a pawn keeps.");
     const std::vector<PeerId> peers = session->ConnectedPeers();
     if (peers.empty())
     {
