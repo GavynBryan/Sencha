@@ -641,6 +641,29 @@ TEST_F(ZoneMovedEntity, AMovedMemberWhoseRecordDoesNotReadIsMadeAtHomeAgain)
     EXPECT_EQ(Live(kCrate), 1u);
 }
 
+// An import that is cancelled before it is published made the crate the hall holds, then lost it with its
+// partition. The store keeps nothing of that residency: no authored set and no member made.
+TEST_F(ZoneMovedEntity, ACancelledImportLeavesNothingOfItsResidencyInTheStore)
+{
+    Import(kRoom);
+    Import(kHall);
+    Push(kHall, kInTheHall);
+    Detach(kHall);
+    ZoneImportError error;
+    ASSERT_TRUE(ImportZonePackageHidden(Runtime, Schema, kHall, Package(kHall, CrateLifetime), Serializers, Context,
+                                        &error, Scope(kHall)))
+        << error.Message;
+    ASSERT_TRUE(Store().MovedMemberOf(Scope(kHall), kCrate).has_value());
+    ASSERT_TRUE(Runtime.CancelZoneImport(kHall));
+
+    EXPECT_FALSE(Store().MovedMemberOf(Scope(kHall), kCrate).has_value()) << "the hall still holds a crate it lost";
+    EXPECT_FALSE(Store().IsAuthoredBy(Scope(kHall), PersistentEntityId{ kBench.Value + kHall.Value }));
+    EXPECT_NE(Store().GainedMemberOf(Scope(kHall), kCrate), nullptr) << "the crate's record went with the import";
+    Import(kHall);
+    EXPECT_EQ(Live(kCrate), 1u);
+    EXPECT_TRUE(In(kCrate, kHall));
+}
+
 TEST_F(ZoneMovedEntity, AClientRecordsNoTransfer)
 {
     Import(kRoom);

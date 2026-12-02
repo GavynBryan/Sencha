@@ -139,6 +139,9 @@ public:
     // The held records `ids` names go from one zone to another, each still saved or session-only as it was.
     void MoveHeld(ZoneStateScope from, ZoneStateScope to, std::span<const PersistentEntityId> ids);
 
+    // An import into `scope` that never became resident: what it recorded of a residency (the authored set,
+    // the members it made) is forgotten, as a detach would, with no capture.
+    void AbandonResidency(ZoneStateScope scope);
     // A live authored entity moved between two zones of one level: docs/zone/membership.md, "Saves".
     void RecordTransfer(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id);
     // The zone that holds `id` instead of `origin`, which authored it; invalid while it is at home.

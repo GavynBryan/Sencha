@@ -243,6 +243,12 @@ its pointer names.
 In a game that keeps no level state a pointer holds for the session and is not
 saved, since no member is written: a restore makes the entity at home.
 
+An import cancelled before it is published (`RuntimeWorld::CancelZoneImport`)
+leaves nothing of its residency in the store: `ZoneStateStore::AbandonResidency`
+forgets the authored set and the members it made, as a detach would, with no
+capture, so a later capture of the zone cannot read the lost entities as
+destroyed.
+
 A hunter moves these records while their zones are away: its member goes from
 holder to holder and its origin's pointer follows (`docs/zone/hunting.md`). A
 hunter at home in its origin is held by it as its own member first, so its

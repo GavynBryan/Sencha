@@ -541,6 +541,19 @@ ZoneId ZoneStateStore::MovedHolderOf(ZoneStateScope origin, PersistentEntityId i
     return found != record->Moved.end() ? found->second.Holder : ZoneId{};
 }
 
+void ZoneStateStore::AbandonResidency(ZoneStateScope scope)
+{
+    ZoneRecord* record = Find(scope);
+    if (record == nullptr)
+        return;
+    record->Authored.clear();
+    record->Holding.clear();
+    record->GainedImages.clear();
+    Close(*record);
+    if (!record->Parsed && record->Encoded == nullptr && record->Held == nullptr && record->SessionHeld == nullptr)
+        Zones_.erase(KeyOf(scope));
+}
+
 bool ZoneStateStore::ForgetMovedPointer(ZoneStateScope origin, PersistentEntityId id, ZoneId holder)
 {
     ZoneRecord* record = Find(origin);

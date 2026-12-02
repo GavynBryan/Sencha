@@ -189,6 +189,8 @@ bool RuntimeWorld::CancelZoneImport(ZoneId zone)
     ParkHeldRecords(Entities_, record->StateScope, IdentifiedEntitiesIn(Entities_, partition));
     (void)DispatchPartitionMoves(Entities_);
     (void)Entities_.DestroyPartition(partition);
+    if (ZoneStateStore* store = Entities_.TryGetResource<ZoneStateStore>(); store != nullptr && record->StateScope.IsValid())
+        store->AbandonResidency(record->StateScope);
     [[maybe_unused]] const std::size_t erased = PartitionByZone_.erase(zone);
     assert(erased == 1 && "Cancelled import was missing from ZoneId index");
     ZonesByPartition_[partition.Value].reset();
