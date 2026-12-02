@@ -33,10 +33,8 @@ struct ParticleCurveKey
     T Value{};
 };
 
-// The table a curve's keys bake to, the one evaluation the runtime and every
-// view of the curve share: piecewise linear through the keys, flat before the
-// first and after the last. `keys` are ordered by At, strictly increasing; none
-// leaves the table at T{}.
+// The one evaluation of a curve, shared by the runtime and every view of it:
+// piecewise linear through `keys` (At strictly increasing), flat outside them, T{} for none.
 template <typename T>
 [[nodiscard]] ParticleLifetimeTable<T> BakeParticleLifetimeTable(std::span<const ParticleCurveKey<T>> keys)
 {

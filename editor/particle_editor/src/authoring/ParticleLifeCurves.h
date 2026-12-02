@@ -43,10 +43,8 @@ struct ParticleLifeKey
     friend bool operator==(const ParticleLifeKey&, const ParticleLifeKey&) = default;
 };
 
-// The selected emitter's curves over life, those it is offered
-// (IsParticleEmitterFieldOffered), as lanes edited by their keys: a drag
-// is one live edit, a step on release, nothing when cancelled; adding and
-// removing a key are steps (docs/editor/particle-workspace.md, "Curves").
+// The selected emitter's offered curves over life as lanes edited by their keys
+// (docs/editor/particle-workspace.md, "Curves").
 class ParticleLifeCurves
 {
 public:

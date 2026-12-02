@@ -33,11 +33,8 @@ struct ParticleMeshDrawResult
     std::uint64_t UploadBytes = 0;
 };
 
-// Draws a ParticleRenderFrame's mesh particles: each run one indexed instanced
-// draw of its mesh through MeshDrawSubmitter, opaque, depth tested and written,
-// lit by the ambient hemisphere alone. The instance stream is a partial scratch
-// grant: what does not fit is dropped from the front, the farthest, and every
-// mesh particle left undrawn is added to the frame's health.
+// Draws a ParticleRenderFrame's mesh particles, one instanced draw per run
+// (docs/renderer/particles.md, "Mesh particles", "Budget and scratch").
 class ParticleMeshPass
 {
 public:

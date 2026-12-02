@@ -329,10 +329,8 @@ struct DebugLineFigureSystem
     bool Drawn = false;
 };
 
-// One particle effect spawned through vfx.emit, the way content does, once it
-// is resident: the particle goldens' figure. The effect must be still (no
-// speed, spin or changing curves) so the capture does not depend on timing.
-// Owned by the game, so the lease is let go before the asset stack is.
+// The particle goldens' figure: one still effect spawned through vfx.emit once resident.
+// The game owns the lease, so it is let go before the asset stack is.
 struct ParticleFigure
 {
     std::string Path;

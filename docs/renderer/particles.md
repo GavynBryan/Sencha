@@ -68,7 +68,13 @@ Code: `render/extract/ParticleExtraction.h`, `render/feature/ParticleRenderFeatu
   farthest first, through the same function; others keep storage order. The
   function takes each squared distance once into a 64-bit key (its bits
   inverted above the index), so the sort compares integers and ties still break
-  by index. Sorting costs O(n log n) per sorted emitter per frame and is opt-in per emitter;
+  by index, which keeps the order deterministic whenever the caller's is.
+  Blending depends on order, so this is a correctness sort, not a state
+  optimisation. It sorts by distance rather than projected view depth because
+  distance needs nothing but the camera position (no forward axis to get wrong
+  per host), and the cases where either goes wrong (large coplanar surfaces
+  crossing at grazing angles) are the same for both. Its order and key vectors
+  are scratch the caller keeps, cleared and refilled, never shrunk. Sorting costs O(n log n) per sorted emitter per frame and is opt-in per emitter;
   additive emitters cannot ask for it, since order does not change them, and
   neither can ribbons (drawn in spawn order) or meshes (opaque). Mesh emitters
   are ordered the same way in a list of their own.

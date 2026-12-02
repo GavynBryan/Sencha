@@ -32,13 +32,8 @@ struct ParticleDrawResult
     std::uint64_t UploadBytes = 0;
 };
 
-// Draws a ParticleRenderFrame as quads facing the camera, along an axis or
-// across one, four vertices per instance expanded in the vertex shader,
-// sampling the bindless textures (set 1). Premultiplied output under (ONE, ONE_MINUS_SRC_ALPHA), so alpha and
-// additive particles share one pipeline and one ordered stream; depth tested,
-// never written. The instance stream is a partial scratch grant: what does not
-// fit is dropped from the front of the stream, which is the farthest, and every
-// dropped particle is added to the frame's health.
+// Draws a ParticleRenderFrame's quads and ribbons in one premultiplied stream
+// (docs/renderer/particles.md, "The pass", "Budget and scratch").
 class ParticlePass
 {
 public:

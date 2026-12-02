@@ -7,14 +7,8 @@
 #include <cstdint>
 #include <vector>
 
-// Fills `order` with 0..count-1, farthest `centreOf(index)` from `viewPosition`
-// first. Blending is order-dependent, so this is a correctness sort, not a state
-// optimization. Distance rather than a projected view depth because it needs
-// nothing but the camera position -- no forward axis to get wrong per host --
-// and the failure cases (large coplanar surfaces crossing at grazing angles)
-// are shared by both metrics. Ties break by index, so the order is
-// deterministic whenever the caller's order is. `order` and `keys` are
-// caller-retained scratch: cleared and refilled, never shrunk.
+// Fills `order` with 0..count-1, farthest `centreOf(index)` from `viewPosition` first,
+// ties by index; `order` and `keys` are the caller's scratch (docs/renderer/particles.md, "Order").
 template <typename CentreOf>
 void BuildBackToFrontOrder(std::uint32_t count, const Vec3d& viewPosition, CentreOf&& centreOf,
                            std::vector<std::uint32_t>& order, std::vector<std::uint64_t>& keys)

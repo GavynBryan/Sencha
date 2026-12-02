@@ -292,10 +292,8 @@ private:
         return ParticleHalfSize(Definition, seed, life);
     }
 
-    // Casts rays along the path of the particle's centre from `from` to `to`, a
-    // bounce at a time, each reaching `radius` further so its surface rather than
-    // its centre meets a surface, and leaves `to` and `velocity` where its
-    // contacts put them: a particle stopped or resting stands `radius` off the surface.
+    // Moves `to` and `velocity` to where the path's contacts leave them, a bounce at a
+    // time, its surface `radius` from its centre (docs/particles/runtime.md, "Collision").
     ContactOutcome Sweep(std::uint32_t seed, float radius, Vec3d from, Vec3d& to, Vec3d& velocity)
     {
         const ParticleCollisionDefinition& collision = Definition.Collision;

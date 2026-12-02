@@ -1,9 +1,7 @@
 #version 450
 
-// One quad per instance, its four corners from gl_VertexIndex drawn as a strip.
-// The instance layout and the quad shapes are ParticleRenderInstance and
-// ParticleQuadShape (render/extract/ParticleExtraction.h). Binding 1 is the
-// same stream one record on, so a ribbon joint reaches the joint after it.
+// Corners from gl_VertexIndex as a strip; the record is ParticleRenderInstance, and
+// binding 1 the same stream one record on (docs/renderer/particles.md, "The pass").
 
 layout(push_constant) uniform PushConstants {
     mat4 ViewProjection;

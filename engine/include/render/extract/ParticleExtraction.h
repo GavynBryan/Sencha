@@ -51,10 +51,8 @@ struct ParticleRenderInstance
     float HalfSize = 0.0f;
     // Square roots of premultiplied linear RGB, then coverage alpha, a byte each.
     std::uint32_t Color = 0;
-    // Low 16 bits the emissive scale as a half float. High 16 the turn in
-    // 1/65536ths of a revolution, for an axial quad the half float metres added
-    // to its half length, or for a ribbon joint how far through its life it is
-    // (the texture's v), in 1/65535ths.
+    // Low 16 bits the emissive half float; the high 16 by quad shape
+    // (docs/renderer/particles.md, "The instance record").
     std::uint32_t EmissiveShape = 0;
     // Axial and across quads' axis, or a ribbon's direction at its joint,
     // octahedral (math/OctahedralVector.h).

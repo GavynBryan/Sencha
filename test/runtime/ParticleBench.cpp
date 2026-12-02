@@ -885,10 +885,8 @@ void MeasureMesh(std::uint32_t particles, std::string_view orient)
     Recorder.Record(prefix + ".refused", "count", static_cast<double>(refused));
 }
 
-// The dense population in each way extraction writes it, extracted serially
-// (no job system) and across 3, 7 and 11 workers beside the caller: what
-// writing records across workers saves, its dispatch included. The 100k
-// sparse population at the default drawn budget (65536) is the engine's case.
+// Each way extraction writes the dense population, serially and across 3, 7 and 11
+// workers (docs/renderer/particles.md, "Extraction across workers").
 void MeasureWorkers(std::uint32_t particles, std::string_view variant)
 {
     const Scenario scenario{ std::format("workers_{}", variant), particles, 32 };
