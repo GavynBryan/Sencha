@@ -42,7 +42,20 @@ void NetZoneStreaming::Update(RuntimeWorld& world, NetSession* session,
                               WorldPartitionRuntime& partition, NetStats* traffic)
 {
     if (!partition.HasManifest())
+    {
+        if (!replication.StreamedZones().empty())
+            replication.SetStreamedZones({});
         return;
+    }
+
+    // Scope control applies only to rooms this world's manifest names, on both
+    // machines: a zone the streaming policy does not know is one no interest set
+    // can ever ask for, so a client confirms it itself instead of waiting for a
+    // grant that never comes.
+    Streamed_.clear();
+    for (const ZoneHeader& zone : partition.Manifest().Zones)
+        Streamed_.push_back(zone.Id);
+    replication.SetStreamedZones(Streamed_);
 
     const NetSessionRole role =
         session == nullptr ? NetSessionRole::Standalone : session->Role();
@@ -52,7 +65,7 @@ void NetZoneStreaming::Update(RuntimeWorld& world, NetSession* session,
     // every other player -- silent waste rather than a visible failure.
     FollowPeers(role == NetSessionRole::Host ? &world.Entities() : nullptr, partition);
     if (role == NetSessionRole::Host)
-        OfferInterest(*session, replication, partition, world, traffic);
+        OfferInterest(*session, replication, world, traffic);
 
     if (role == NetSessionRole::Client)
         LoadWhatWasGranted(replication.LocalZones(), partition);
@@ -159,18 +172,8 @@ void NetZoneStreaming::FollowPeers(const World* world,
 
 void NetZoneStreaming::OfferInterest(NetSession& session,
                                      ReplicationRuntime& replication,
-                                     WorldPartitionRuntime& partition,
                                      RuntimeWorld& world, NetStats* traffic)
 {
-    // Scope control applies only to rooms this world's manifest names. A zone
-    // the streaming policy does not know is one no interest set can ever ask
-    // for, and gating it would withhold it from everybody with no message that
-    // could undo it.
-    Streamed_.clear();
-    for (const ZoneHeader& zone : partition.Manifest().Zones)
-        Streamed_.push_back(zone.Id);
-    replication.SetStreamedZones(Streamed_);
-
     const ReplicationRuntime::ZoneScopeStats scope =
         replication.PublishZoneScope(session, Interest_, &world);
     if (traffic != nullptr && scope.BytesQueued > 0)

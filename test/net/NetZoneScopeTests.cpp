@@ -666,6 +666,8 @@ TEST(NetZoneScopePublish, ARevokeIsSentBeforeTheGrantThatReplacesIt)
 TEST(NetZoneScopePublish, AnAckForAnUngrantedZoneIsRefused)
 {
     ScopeSession session;
+    const std::vector<ZoneId> streamed = Zones({ kHub, kArena });
+    session.Replication.SetStreamedZones(streamed);
     const std::vector<ZoneId> wanted = Zones({ kHub });
     const NetPeerZoneInterest interest{ .Peer = session.FirstPeer(),
                                         .Zones = wanted };
@@ -678,6 +680,24 @@ TEST(NetZoneScopePublish, AnAckForAnUngrantedZoneIsRefused)
         session.Replication.PeerBaseline(session.FirstPeer());
     EXPECT_FALSE(baseline->Zones().CanReceive(kArena))
         << "a peer talked its way into a room the authority never offered it";
+}
+
+// A zone no grant gates is the peer's to say it holds; until it does, nothing in it is sent.
+TEST(NetZoneScopePublish, AnAckForAZoneOutsideScopeControlConfirmsIt)
+{
+    ScopeSession session;
+    const std::vector<ZoneId> streamed = Zones({ kHub });
+    session.Replication.SetStreamedZones(streamed);
+    const NetPeerZoneInterest interest{ .Peer = session.FirstPeer(), .Zones = {} };
+    (void)session.Reconcile(std::span{ &interest, 1 });
+    ASSERT_NE(session.Replication.PeerBaseline(session.FirstPeer()), nullptr);
+    EXPECT_FALSE(session.Replication.PeerBaseline(session.FirstPeer())->Zones().HasConfirmedUngated(kArena));
+
+    EXPECT_TRUE(session.Replication.AcknowledgeZone(session.FirstPeer(), kArena));
+
+    EXPECT_TRUE(session.Replication.PeerBaseline(session.FirstPeer())->Zones().HasConfirmedUngated(kArena));
+    EXPECT_FALSE(session.Replication.PeerBaseline(session.FirstPeer())->Zones().CanReceive(kArena))
+        << "confirming an ungated zone granted it";
 }
 
 TEST(NetZoneScopePublish, AnAckFromAPeerThisAuthorityDoesNotServeIsRefused)

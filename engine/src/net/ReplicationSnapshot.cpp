@@ -704,17 +704,17 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
     for (NetEntityId id : changes.Departed())
         peer.NoteDeparted(id);
 
-    // Whether an entity's zone is one this peer may currently be told about.
-    // Ungated unless the zone is under scope control: see
+    // Whether an entity's zone is one this peer may currently be told about:
+    // granted and acked under scope control, confirmed otherwise. See
     // SnapshotWriteRequest::StreamedZones.
     const std::span<const ZoneId> streamed = request.StreamedZones;
     const auto withheld = [&](ZoneId zone) {
-        if (!zone.IsValid() || streamed.empty())
+        if (!zone.IsValid())
             return false;
         const bool controlled = std::binary_search(
             streamed.begin(), streamed.end(), zone,
             [](ZoneId a, ZoneId b) { return a.Value < b.Value; });
-        return controlled && !peer.Zones().CanReceive(zone);
+        return controlled ? !peer.Zones().CanReceive(zone) : !peer.Zones().HasConfirmedUngated(zone);
     };
 
     // And anything it holds that it may no longer be told about. One the peer

@@ -263,6 +263,19 @@ void NetZoneScope::SetUnscopedAccounted(ZoneId zone, ZoneAccountIds told)
 void NetZoneScope::RetainUnscoped(std::span<const ZoneId> zones)
 {
     std::erase_if(Unscoped_, [&](const Entry& entry) { return std::ranges::find(zones, entry.Zone) == zones.end(); });
+    std::erase_if(Confirmed_, [&](ZoneId zone) { return std::ranges::find(zones, zone) == zones.end(); });
+}
+
+void NetZoneScope::ConfirmUngated(ZoneId zone)
+{
+    const auto at = std::ranges::lower_bound(Confirmed_, zone.Value, {}, &ZoneId::Value);
+    if (zone.IsValid() && (at == Confirmed_.end() || *at != zone))
+        Confirmed_.insert(at, zone);
+}
+
+bool NetZoneScope::HasConfirmedUngated(ZoneId zone) const
+{
+    return std::ranges::binary_search(Confirmed_, zone.Value, {}, &ZoneId::Value);
 }
 
 NetZoneScopeState NetZoneScope::StateOf(ZoneId zone) const

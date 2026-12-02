@@ -78,8 +78,7 @@ public:
 private:
     void FollowPeers(const World* world, WorldPartitionRuntime& partition);
     void OfferInterest(NetSession& session, ReplicationRuntime& replication,
-                       WorldPartitionRuntime& partition, RuntimeWorld& world,
-                       NetStats* traffic);
+                       RuntimeWorld& world, NetStats* traffic);
     void LoadWhatWasGranted(const NetZoneScope& scope,
                             WorldPartitionRuntime& partition);
 

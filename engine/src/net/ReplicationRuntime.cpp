@@ -630,7 +630,13 @@ bool ReplicationRuntime::AcknowledgeZone(PeerId peer, ZoneId zone)
     const auto it = Peers.find(peer);
     if (it == Peers.end())
         return false;
-    return it->second.Zones().Acknowledge(zone);
+    NetZoneScope& scope = it->second.Zones();
+    if (scope.Acknowledge(zone))
+        return true;
+    if (!zone.IsValid() || std::ranges::binary_search(StreamedZones_, zone.Value, {}, &ZoneId::Value))
+        return false;
+    scope.ConfirmUngated(zone);
+    return true;
 }
 
 void ReplicationRuntime::ReleaseRevokedZone(RuntimeWorld& world, ZoneId zone, INetPrefabSpawner* prefabs,
@@ -747,6 +753,28 @@ ReplicationRuntime::ZoneAckStats ReplicationRuntime::AcknowledgeResidentZones(
         stats.BytesQueued += size;
     }
 
+    // Zones no grant gates: confirmed once each, while resident.
+    std::vector<ZoneId> resident;
+    world.AppendResidentZones(resident);
+    std::ranges::sort(resident, {}, &ZoneId::Value);
+    std::erase_if(UngatedConfirmed_, [&](ZoneId zone) {
+        return !std::ranges::binary_search(resident, zone.Value, {}, &ZoneId::Value);
+    });
+    for (const ZoneId zone : resident)
+    {
+        if (std::ranges::binary_search(StreamedZones_, zone.Value, {}, &ZoneId::Value)
+            || std::ranges::binary_search(UngatedConfirmed_, zone.Value, {}, &ZoneId::Value))
+            continue;
+        const std::size_t size = NetEncodeZoneAck(zone, scratch);
+        if (size == 0
+            || !session.Send(session.LocalPeerId(), NetChannelKind::ReliableOrdered,
+                             std::span<const std::byte>(scratch).subspan(0, size)))
+            continue;
+        UngatedConfirmed_.insert(std::ranges::upper_bound(UngatedConfirmed_, zone.Value, {}, &ZoneId::Value), zone);
+        ++stats.Acks;
+        stats.BytesQueued += size;
+    }
+
     return stats;
 }
 
@@ -768,6 +796,7 @@ void ReplicationRuntime::Reset()
     Generation = 0;
     Peers.clear();
     LocalScope.Clear();
+    UngatedConfirmed_.clear();
     StreamedZones_.clear();
     AccountChurn = 0;
     AccountsOwed = false;

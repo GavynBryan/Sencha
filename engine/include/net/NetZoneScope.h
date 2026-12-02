@@ -149,8 +149,14 @@ public:
     // resident zone outside scope control. Null for one not yet told.
     [[nodiscard]] const ZoneAccountIds* UnscopedAccountedOf(ZoneId zone) const;
     void SetUnscopedAccounted(ZoneId zone, ZoneAccountIds told);
-    // Forgets every ungated zone not in `zones`.
+    // Forgets every ungated zone not in `zones`, its confirmation included.
     void RetainUnscoped(std::span<const ZoneId> zones);
+
+    // Authority side: the peer said it holds a zone outside scope control, so
+    // that zone's entities may be sent to it. Never revoked by the authority; an
+    // ungated zone it stops holding forgets it (RetainUnscoped).
+    void ConfirmUngated(ZoneId zone);
+    [[nodiscard]] bool HasConfirmedUngated(ZoneId zone) const;
 
     // The flow-control question, and the only one the snapshot writer asks.
     //
@@ -168,6 +174,7 @@ public:
     {
         Zones_.clear();
         Unscoped_.clear();
+        Confirmed_.clear();
     }
 
 private:
@@ -180,4 +187,6 @@ private:
     std::vector<Entry> Zones_;
     // Unordered and few: one per ungated zone.
     std::vector<Entry> Unscoped_;
+    // Ascending: ungated zones the peer said it holds. The writer asks once per entity.
+    std::vector<ZoneId> Confirmed_;
 };

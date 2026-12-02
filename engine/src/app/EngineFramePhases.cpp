@@ -30,6 +30,7 @@
 #include <zone/ZoneMembership.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
+#include <core/logging/RepeatedFailureLog.h>
 #include <movement/FreeLocomotionSystem.h>
 #include <net/NetCVarSync.h>
 #include <physics/CharacterMoverPool.h>
@@ -198,7 +199,7 @@ void Engine::RegisterNetFramePhases()
     // admission lands several round trips after `connect` returns, and a
     // headless client has no console view anyone watches.
     driver.Register(FramePhase::PumpNet,
-                    [&engine, wasClient = false, wasAdmitted = false](
+                    [&engine, wasClient = false, wasAdmitted = false, zoneDeferred = RepeatedFailureLog{}](
                         PhaseContext& ctx) mutable {
         NetSession* session = engine.TryNet();
         engine.PublishSimulationAuthority();
@@ -631,6 +632,15 @@ void Engine::RegisterNetFramePhases()
                          applied.PrefabsDeferred);
             }
 
+            // Only transient once ungated zones wait for this machine's word,
+            // so one that lasts is worth a line at each end.
+            if (applied.ZoneDeferred > 0 && zoneDeferred.Record())
+            {
+                log.Warn("net: snapshots name {} entit(ies) in zones not loaded here; "
+                         "they are not acknowledged until those zones load",
+                         applied.ZoneDeferred);
+            }
+
             if (!applied.Ok())
             {
                 // A snapshot that will not decode means the authority is
@@ -640,6 +650,11 @@ void Engine::RegisterNetFramePhases()
                 log.Warn("net: refused a snapshot ({})",
                          SnapshotApplyErrorToString(applied.Error));
             }
+        }
+        if (const auto ended = zoneDeferred.EndPeriod())
+        {
+            log.Info("net: snapshots are acknowledged again after naming unloaded zones "
+                     "{} time(s) over {} frame(s)", ended->Failures, ended->Periods);
         }
     });
 

@@ -241,6 +241,7 @@ namespace
             Authority.ImportWorldScene();
             Client.ImportWorldScene();
             Authority.Replication.SetStreamedZones(kZones);
+            Client.Replication.SetStreamedZones(kZones);
             ASSERT_TRUE(Authority.Session.Host(0, SyncIdentity()));
             ASSERT_TRUE(Client.Session.Connect(Authority.Session.LocalAddress(), SyncIdentity()));
             for (int frame = 0; frame < 30 && !Client.Session.IsConnected(); ++frame)
@@ -736,10 +737,13 @@ TEST_F(ZoneClientSyncTest, NothingTheAuthorityDestroyedOrMovedOutWhileAZoneWasRe
     EXPECT_TRUE(Client.Replication.LastApply().Complete());
 }
 
-// The attic is no grant's to gate, so what is spawned in it reaches the client before the client has loaded
-// it. Waiting is the answer: acknowledged as if made, it would never be described again.
+// The attic is no grant's to gate, so the client says it holds it once it has loaded it, and only then is
+// what is in it sent. Until then the client's snapshots go on completing: one naming the bat would wait
+// unacknowledged for as long as the attic is not loaded here, and every entity's floor with it.
 TEST_F(ZoneClientSyncTest, AnEntityInAZoneTheClientHasNotLoadedYetArrivesOnceItHas)
 {
+    Offer({ kHall });
+    Settle();
     Authority.Import(kAttic);
     World& world = Authority.Entities();
     const EntityId bat = world.CreateEntity(Authority.Runtime.FindZone(kAttic)->Partition);
@@ -747,7 +751,13 @@ TEST_F(ZoneClientSyncTest, AnEntityInAZoneTheClientHasNotLoadedYetArrivesOnceItH
     world.AddComponent<LocalTransform>(bat, LocalTransform{ At(Vec3d{ 0.0, 9.0, 0.0 }) });
     Settle(4);
     ASSERT_FALSE(Client.Runtime.IsZoneResident(kAttic));
-    EXPECT_FALSE(Client.Replication.LastApply().Complete()) << "the bat was let go before there was anywhere to put it";
+    EXPECT_FALSE(MirrorOf(bat).IsValid());
+    EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the bat was named before the client could hold it";
+    const EntityId bench = Authority.Resolve(PersistentEntityId{ 0xB000 + kHall.Value });
+    world.TryGet<LocalTransform>(bench)->Value = At(Vec3d{ 13.0, 0.0, 0.0 });
+    Settle(4);
+    EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(MirrorOf(bench))->Value.Position.X, 13.0f, 1e-3f)
+        << "the client stopped being brought up to date while it lacked the attic";
 
     LocalDemand = { kAttic };
     Settle(4);

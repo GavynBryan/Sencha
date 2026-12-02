@@ -221,8 +221,10 @@ public:
         return StreamedZones_;
     }
 
-    // A peer reports it has finished loading a zone. False when it names one it
-    // was never granted, which is a peer claiming a room nobody offered it.
+    // A peer reports it has finished loading a zone: one it was granted, or one
+    // outside scope control, which confirms it (NetZoneScope::ConfirmUngated).
+    // False when it names a zone under scope control it was never granted, which
+    // is a peer claiming a room nobody offered it.
     [[nodiscard]] bool AcknowledgeZone(PeerId peer, ZoneId zone);
 
     //-------------------------------------------------------------------------
@@ -288,6 +290,8 @@ public:
 
     // A zone resident before its grant was imported without the account, so
     // the account is applied to it (ApplyZoneAccount) before it is confirmed.
+    // Each resident zone outside scope control (SetStreamedZones, which a client
+    // sets from the same manifest) is confirmed once while it stays resident.
     ZoneAckStats AcknowledgeResidentZones(NetSession& session, RuntimeWorld& world);
 
     // Simulation ticks between snapshots. One publishes as fast as the world
@@ -395,6 +399,8 @@ private:
     std::unordered_map<PeerId, ReplicationPeerState> Peers;
     // A client has one authority, so it has one scope rather than a map.
     NetZoneScope LocalScope;
+    // Client side: resident zones outside scope control this machine has confirmed, ascending.
+    std::vector<ZoneId> UngatedConfirmed_;
     // Ascending: the writer binary-searches it once per entity per peer.
     std::vector<ZoneId> StreamedZones_;
     // PersistentEntityIndex::Changes at the last account pass, and whether a

@@ -225,18 +225,21 @@ TEST(ReplicationZoneScope, ThePersistentPartitionIsNeverGated)
 
 // A zone can be resident without being streamed: a map loaded whole is one
 // partition holding the level, and no policy names it, so nothing would ever
-// grant it. Gating it would withhold the entire level from every peer forever,
-// with no message that could undo it.
-TEST(ReplicationZoneScope, AZoneOutsideScopeControlIsNotGated)
+// grant it. The peer says it holds it instead, and is sent it from then on;
+// before that, a peer still loading it would leave every snapshot naming it
+// unacknowledged.
+TEST(ReplicationZoneScope, AZoneOutsideScopeControlIsSentOnceThePeerSaysItHoldsIt)
 {
     ScopedPair pair;
     const EntityId level = pair.Replicated(kUnstreamed);
 
     pair.Replicate();
+    EXPECT_FALSE(pair.ClientHas(level)) << "a level was sent to a peer that has not said it holds it";
 
+    pair.Peer.Zones().ConfirmUngated(kUnstreamed);
+    pair.Replicate();
     EXPECT_TRUE(pair.ClientHas(level))
-        << "a level nothing streams was withheld from a peer that can never ask "
-           "for it";
+        << "a level nothing streams was withheld from a peer that holds it";
 }
 
 // A revoked zone is the client's to unload, and what replication put in it

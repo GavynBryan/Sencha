@@ -262,9 +262,10 @@ in, and its imports follow the authority's account of each zone (net protocol
   then the zone as a variable width, zero for the persistent partition. The
   client makes a spawn in that zone's partition and moves a bound entity there
   with `MoveEntitiesToZones`, so what follows it goes too and a child is moved
-  by its parent. An entity whose zone is not resident on the client yet (a zone no grant
-  gates, still loading) is deferred: the snapshot goes unacknowledged and the
-  authority describes it again.
+  by its parent. An entity whose zone is not resident on the client (a stale
+  snapshot applied after the zone left) is deferred: the snapshot goes
+  unacknowledged and the authority describes it again. The client logs once
+  when snapshots start and stop naming zones it lacks.
 - **The account.** The authority grants a zone only once the zone is resident
   there, and the grant carries `AccountZone`: the zone's authored ids absent on
   the authority (authored minus live in its partition, so destroyed, moved
@@ -293,7 +294,18 @@ in, and its imports follow the authority's account of each zone (net protocol
   there.
 - **What no grant gates.** The persistent partition and any resident zone
   outside scope control (a scene level loaded whole) are held by every peer for
-  the session, and are accounted the same way from the moment a peer joins:
+  the session. Scope control is the world manifest's zones on both machines
+  (`NetZoneStreaming` sets it on host and client alike; none without a
+  manifest). The persistent partition is always sent. A zone outside scope
+  control is sent to a peer once that peer has said it holds it: the client
+  sends a `ZoneAck` for each such zone once it is resident
+  (`AcknowledgeResidentZones`), and the authority records it
+  (`NetZoneScope::ConfirmUngated`) instead of refusing it as ungranted. So a
+  client still loading the level, or one that never loads it, is not sent what
+  it cannot hold, and its acknowledgements go on. A client that lets such a
+  zone go while the authority keeps it is still sent it until the authority
+  lets it go too; both do so together when the level changes. These zones are
+  accounted the same way from the moment a peer joins:
   the persistent partition under `kWorldSceneZone` with the world scene's
   scope (`RuntimeWorld::PersistentStateScope`, which `LoadedLevel` sets), so a
   world scene's destroyed entities are absent and an authored entity carried
