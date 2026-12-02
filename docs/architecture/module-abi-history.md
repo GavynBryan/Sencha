@@ -2497,3 +2497,24 @@ zone is now that of the point. `world/FocusPartitions.h` is new
 partition filter, so its layout moves, and `Clear` takes the partitions that
 count. World validation gains `partition.graph.thinking_beyond_preload`. The
 save, scene and world manifest formats and the net protocol do not change.
+
+The networking and persistence fixes change these too. `ZoneTraversalTable`
+gains `Idle` and `Pending`. `PersistentEntityIndex::Register`, `Unregister`
+and `NoteMoved` take the partition and it gains `ChangedAt`, so its layout
+moves. `ZoneAccount` gains `Left`, and protocol 13's account verb carries it;
+`net/NetZoneScope.h` gains `kNetZoneAccountBudgetBytes` and
+`NetZoneAccountMemberFits`, `NetFitZoneAccount` keeps a lone large member, and
+`NetZoneScope` gains `ConfirmUngated` and `HasConfirmedUngated`, so its layout
+moves; a `ZoneAck` for a zone outside scope control now confirms it (protocol
+13 is new in this version, so its number stays). `ReplicationRuntime` gains
+`AccountTotals` (`ZoneAccountTotals`), `ZoneScopeStats` gains `MovedRefused`
+and `AccountsComputed`, `ApplyZoneScope` takes the prefab spawner and the
+interpolation, and its layout moves. `ReplicationClientIdentity::Bind` takes
+whether the binding is authored and it gains `IsAuthoredBinding`, so its layout
+moves; `ReplicationReleaseClientEntity` is new. `NetZoneStreaming` loses
+`AccountsLeftOut`, so its layout moves. `ZoneStateStore` gains
+`ForgetMovedPointer`, `AbandonResidency` and `MovedMembersOf`, and
+`IsZoneAuthored` reads an index, so its layout moves. `NetReplicated` stays
+unsaved: `MovedGainedMember` and `HuntingZoneEntry` gain `Replicated`, so the
+`moved` member gains an optional `replicated` key and the `hunting` list's
+encoding moves (both new in this version).
