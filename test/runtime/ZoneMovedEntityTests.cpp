@@ -416,6 +416,41 @@ TEST_F(ZoneMovedEntity, ASaveHoldsTheRoomsPointerAndTheHallsMemberAndAFreshWorld
     EXPECT_TRUE(Near(fresh.WhereIs(kCrate), kInTheHall));
 }
 
+// A restore read back and saved again before anything changes writes what was read, byte for byte, the moved
+// list, the moved member and a hunt included.
+TEST_F(ZoneMovedEntity, ASaveRestoredAndSavedAgainIsTheSameBytes)
+{
+    Import(kRoom);
+    Import(kHall);
+    Push(kHall, kInTheHall);
+    Capture(kRoom);
+    Capture(kHall);
+    Store().RecordHunt(Scope(kHall),
+                       HuntingZoneEntry{ .Id = kLid, .Next = DockId{ 0x101 }, .SecondsLeft = 1.5f, .Speed = 3.0f,
+                                         .Lift = 0.9f, .Profile = "navigation.profile.small", .Quarry = kCrate,
+                                         .Position = kInTheHall, .Replicated = true },
+                       ZoneStateForgetting::Never);
+    const auto bytesOf = [](const std::vector<DurableLevelState>& levels) {
+        std::vector<std::pair<std::uint64_t, std::vector<std::byte>>> zones;
+        for (const DurableLevelState& level : levels)
+            for (const DurableZoneState& zone : level.Zones)
+                zones.emplace_back(zone.Zone.Value, zone.Lists != nullptr ? *zone.Lists : std::vector<std::byte>{});
+        return zones;
+    };
+    const std::vector<DurableLevelState> saved = Store().ExportDurable();
+    ASSERT_EQ(bytesOf(saved).size(), 2u);
+
+    ManorWorld restored;
+    restored.Store().Install(saved);
+    EXPECT_EQ(bytesOf(restored.Store().ExportDurable()), bytesOf(saved)) << "installing alone changed the bytes";
+    restored.Import(kRoom);
+    restored.Import(kHall);
+    restored.Capture(kRoom);
+    restored.Capture(kHall);
+    EXPECT_EQ(bytesOf(restored.Store().ExportDurable()), bytesOf(saved))
+        << "the restored zones, captured unchanged, wrote other bytes";
+}
+
 TEST_F(ZoneMovedEntity, AMovedCratesRecordsKeepTheirIdsAcrossTheHallsRoundTripAndASave)
 {
     Import(kRoom);

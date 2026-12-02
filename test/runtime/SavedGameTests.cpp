@@ -110,6 +110,27 @@ namespace
         return saved;
     }
 
+    // The moved crate in the gallery is a replicated hunter on its way to its quarry.
+    SavedGame ExampleWithHunting()
+    {
+        SavedGame saved = ExampleWithMoved();
+        MovedGainedMember crate;
+        crate.Id = PersistentEntityId{ 0x50 };
+        crate.Origin = kCourtyard;
+        crate.Place.Position = Vec3d{ 9.0f, 0.0f, 2.0f };
+        crate.Record = JsonValue(JsonValue::Object{});
+        crate.Replicated = true;
+        const GainedZoneMember member = EncodeMovedGainedMember(crate);
+        const HuntingZoneEntry hunt{ .Id = PersistentEntityId{ 0x50 }, .Next = DockId{ 0x7171 }, .SecondsLeft = 2.5f,
+                                     .Speed = 4.0f, .Lift = 0.9f, .Profile = "navigation.profile.large",
+                                     .Quarry = PersistentEntityId{ 0x60 }, .Position = Vec3d{ 9.0f, 0.0f, 2.0f },
+                                     .Replicated = true };
+        saved.Levels[0].Zones[1].Lists =
+            Lists({ { std::string(kGainedZoneList), kZoneListVersion, EncodeGainedList(std::span(&member, 1)) },
+                    { std::string(kHuntingZoneList), kZoneListVersion, EncodeHuntingList(std::span(&hunt, 1)) } });
+        return saved;
+    }
+
     bool SameLists(const EncodedZoneLists& a, const EncodedZoneLists& b)
     {
         return (a == nullptr && b == nullptr) || (a != nullptr && b != nullptr && *a == *b);
@@ -261,6 +282,7 @@ namespace
 
     const std::filesystem::path kFixture = SENCHA_REPO_ROOT "/test/fixtures/saves/example.v2.ssav";
     const std::filesystem::path kMovedFixture = SENCHA_REPO_ROOT "/test/fixtures/saves/moved.v2.ssav";
+    const std::filesystem::path kHuntingFixture = SENCHA_REPO_ROOT "/test/fixtures/saves/hunting.v2.ssav";
 }
 
 TEST(SavedGame, WhatIsEncodedDecodesTheSame)
@@ -304,6 +326,34 @@ TEST(SavedGame, AMalformedMovedListFailsTheRead)
     saved.Levels[0].Zones[0].Lists = Lists({ { std::string(kMovedZoneList), kZoneListVersion, Bytes({ 1, 0, 0, 0, 7 }) } });
     const DecodedSavedGame decoded = DecodeSavedGame(EncodeSavedGame(saved));
     EXPECT_FALSE(decoded.Saved.has_value());
+}
+
+TEST(SavedGame, AMalformedHuntingListFailsTheRead)
+{
+    SavedGame saved = ExampleWithMoved();
+    saved.Levels[0].Zones[0].Lists = Lists({ { std::string(kHuntingZoneList), kZoneListVersion, Bytes({ 1, 0, 0, 0, 7 }) } });
+    const DecodedSavedGame decoded = DecodeSavedGame(EncodeSavedGame(saved));
+    EXPECT_FALSE(decoded.Saved.has_value()) << "a truncated hunting list was read";
+}
+
+TEST(SavedGame, TheHuntingFixtureReadsInTheSecondFormatAndIsWhatTheEncoderWrites)
+{
+    std::vector<std::byte> bytes;
+    ASSERT_TRUE(ReadFileBytes(kHuntingFixture, bytes)) << kHuntingFixture;
+    const DecodedSavedGame decoded = DecodeSavedGame(bytes);
+    ASSERT_TRUE(decoded.Saved.has_value()) << decoded.Error;
+    ExpectSame(*decoded.Saved, ExampleWithHunting());
+    EXPECT_EQ(EncodeSavedGame(ExampleWithHunting()), bytes);
+    EXPECT_EQ(EncodeSavedGame(*decoded.Saved), bytes) << "what was read is written back byte for byte";
+    const std::vector<ZoneStateList> gallery = *DecodeZoneLists(*decoded.Saved->Levels.at(0).Zones.at(1).Lists);
+    ASSERT_EQ(gallery.size(), 2u);
+    EXPECT_EQ(gallery[1].Name, kHuntingZoneList);
+    const std::optional<std::vector<HuntingZoneEntry>> hunts = DecodeHuntingList(gallery[1].Payload);
+    ASSERT_TRUE(hunts.has_value());
+    ASSERT_EQ(hunts->size(), 1u);
+    EXPECT_EQ(hunts->front().Quarry, PersistentEntityId{ 0x60 });
+    EXPECT_TRUE(hunts->front().Replicated);
+    EXPECT_TRUE(DecodeMovedGainedMember(DecodeGainedList(gallery[0].Payload)->front().Payload)->Replicated);
 }
 
 TEST(SavedGame, AFirstFormatFileIsRefusedByItsVersion)
