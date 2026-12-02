@@ -143,6 +143,9 @@ public:
     void RecordTransfer(ZoneStateScope from, ZoneStateScope to, PersistentEntityId id);
     // The zone that holds `id` instead of `origin`, which authored it; invalid while it is at home.
     [[nodiscard]] ZoneId MovedHolderOf(ZoneStateScope origin, PersistentEntityId id) const;
+    // Erases `origin`'s pointer to `holder` for `id`, so `origin` makes the entity at home again; false when
+    // it points elsewhere or nowhere.
+    bool ForgetMovedPointer(ZoneStateScope origin, PersistentEntityId id, ZoneId holder);
     // At import, for each member the holder made.
     void RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member);
     // Nullopt for an entity the zone authored or keeps.

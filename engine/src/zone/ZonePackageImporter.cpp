@@ -454,7 +454,15 @@ void MakeMovedMember(World& world, StoragePartitionId partition, const LevelEnti
     std::string failed;
     const EntityId entity = MakeMovedEntity(world, partition, *moved, *patches.Serializers, *patches.Context, failed);
     if (!entity.IsValid())
-        return drop("its '" + failed + "' does not read");
+    {
+        drop("its '" + failed + "' does not read");
+        // Its origin skips it while it points here, and nothing would ever make it again.
+        if (patches.Store->ForgetMovedPointer(ZoneStateScope{ patches.Scope.Level, *moved->Origin }, moved->Id,
+                                              patches.Scope.Zone))
+            log.Error("zone state: {} is made at home by zone {} from now on", named,
+                      ZoneIdToString(*moved->Origin));
+        return;
+    }
     patches.Store->RecordMovedMemberMade(patches.Scope, moved->Id, MovedMemberState{ *moved->Origin, member.Forgotten });
     patches.Store->RecordGainedImage(patches.Scope, member.Id, imager.Gained(entity));
     if (moved->Parent.has_value())

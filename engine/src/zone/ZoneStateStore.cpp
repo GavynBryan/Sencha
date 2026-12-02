@@ -541,6 +541,19 @@ ZoneId ZoneStateStore::MovedHolderOf(ZoneStateScope origin, PersistentEntityId i
     return found != record->Moved.end() ? found->second.Holder : ZoneId{};
 }
 
+bool ZoneStateStore::ForgetMovedPointer(ZoneStateScope origin, PersistentEntityId id, ZoneId holder)
+{
+    ZoneRecord* record = Find(origin);
+    if (record == nullptr)
+        return false;
+    const auto found = record->Moved.find(id.Value);
+    if (found == record->Moved.end() || found->second.Holder != holder)
+        return false;
+    record->Moved.erase(found);
+    record->Encoded = nullptr;
+    return true;
+}
+
 void ZoneStateStore::RecordMovedMemberMade(ZoneStateScope holder, PersistentEntityId id, MovedMemberState member)
 {
     if (!holder.IsValid() || !id.IsValid())

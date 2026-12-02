@@ -596,7 +596,10 @@ entity.
 - **Restore.** The origin's import does not make a pointed entity. The holder's
   import makes a member only while its origin's pointer names the holder and no
   live entity has its id; otherwise it is dropped and logged as an error naming
-  it. Members are made with the zone's gained members and get their parents by
+  it. A member its origin points at whose record does not read (a component a
+  later build renamed or removed) is dropped too, and the origin's pointer is
+  erased with it and logged, so the origin makes the entity at home again as
+  authored rather than nothing ever making it. Members are made with the zone's gained members and get their parents by
   id before its held records are made, so an authored container that moved
   gets back what it holds, with the same ids.
 - **A kept child.** A run-time entity its zone keeps (`KeptWithZone`) whose
