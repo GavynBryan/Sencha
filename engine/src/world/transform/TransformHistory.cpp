@@ -28,15 +28,20 @@ bool DrawnBeforeCrossing(const WorldTransformHistory& history, float t)
     return history.State == HistoryState::Crossing && t < history.CrossedAt;
 }
 
+bool IsSnapping(HistoryState state)
+{
+    return state == HistoryState::Snapping || state == HistoryState::SnappingCounted;
+}
+
 // A snap is drawn once the capture closing its tick takes the new pose.
 bool DrawnBeforeLatestJump(const WorldTransformHistory& history, float t)
 {
-    return history.State == HistoryState::Snapping || DrawnBeforeCrossing(history, t);
+    return history.State == HistoryState::SnappingCounted || DrawnBeforeCrossing(history, t);
 }
 
 void Roll(WorldTransformHistory& history, const Transform3f& pose, bool snapAll)
 {
-    if (snapAll || history.State == HistoryState::Snapping)
+    if (snapAll || IsSnapping(history.State))
     {
         history.Previous = pose;
         history.Current = pose;
@@ -73,6 +78,7 @@ void CarryWorldTransformHistory(WorldTransformHistory& history, const Transform3
     switch (history.State)
     {
     case HistoryState::Snapping:
+    case HistoryState::SnappingCounted:
         return;
     case HistoryState::Carrying:
     {
@@ -97,14 +103,17 @@ void RequestTransformHistorySnap(World& world, EntityId entity)
     if (!world.IsRegistered<WorldTransformHistory>())
         return;
     WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity);
-    if (history == nullptr || history->State == HistoryState::Snapping)
+    if (history == nullptr || IsSnapping(history->State))
         return;
     history->State = HistoryState::Snapping;
     // A client mirrors the authority's serial; its own snaps are corrections.
     if (!IsSimulationAuthority(world) || !world.IsRegistered<RelocationSerial>())
         return;
     if (RelocationSerial* serial = world.TryGet<RelocationSerial>(entity))
+    {
         ++serial->Value;
+        history->State = HistoryState::SnappingCounted;
+    }
 }
 
 void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::optional<Quatf> rotation)

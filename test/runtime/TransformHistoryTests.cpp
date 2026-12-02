@@ -224,6 +224,22 @@ TEST(TransformHistory, AClientsSnapLeavesTheAuthoritysSerialAlone)
     EXPECT_EQ(RelocationSerialOf(world.Entities, entity), 0u);
 }
 
+TEST(TransformHistory, AClientsCorrectionSeenBeforeItsCaptureKeepsTheSerialItIsDrawnAfter)
+{
+    HistoryWorld world;
+    world.Entities.SetResource(SimulationAuthority{ .Authoritative = false });
+    const EntityId entity = world.SpawnAt(0.0f);
+    world.Capture();
+    const auto drawn = [&] { return PresentationSampleOf(world.Entities, entity, 1.0).Serial; };
+    const std::uint32_t seen = drawn();
+
+    RequestTransformHistorySnap(world.Entities, entity);
+    world.MoveTo(entity, 40.0f);
+    EXPECT_EQ(drawn(), seen) << "a frame with no tick draws the old pose after the serial it always had";
+    world.Capture();
+    EXPECT_EQ(drawn(), seen) << "the correction moved no serial, so no consumer sees a jump at all";
+}
+
 TEST(TransformHistory, ASampleCarriesTheSerialOfTheEntityWhoseHistoryDecidesThePose)
 {
     HistoryWorld world;

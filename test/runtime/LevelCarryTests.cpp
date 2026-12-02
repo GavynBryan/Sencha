@@ -480,7 +480,7 @@ TEST(LevelCarry, ACarriedRootAndItsChildArriveTurnedWithTheLandmarkAndBothHistor
                      arrived + kQuarterTurn.RotateVector(Vec3d(0.0, 1.0, 0.0))));
     EXPECT_EQ(entities.GetEntityPartition(load), world.PartitionOf(kHall));
     for (const EntityId member : { cart, load })
-        EXPECT_EQ(entities.TryGet<WorldTransformHistory>(member)->State, HistoryState::Snapping)
+        EXPECT_EQ(entities.TryGet<WorldTransformHistory>(member)->State, HistoryState::SnappingCounted)
             << "out of every simulation for the load, so no motion is carried across";
     StoragePartitionSet hall;
     hall.Add(world.PartitionOf(kHall));

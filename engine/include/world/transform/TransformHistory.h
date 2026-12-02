@@ -38,6 +38,8 @@ enum class HistoryState : std::uint8_t
 {
     // The next capture collapses both poses onto the pose it samples.
     Snapping,
+    // As Snapping, for a snap that advanced the RelocationSerial.
+    SnappingCounted,
     Steady,
     // Relocated since the last capture.
     Carrying,

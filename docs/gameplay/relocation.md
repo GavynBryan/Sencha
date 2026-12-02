@@ -229,8 +229,10 @@ Only the simulation authority advances it on a snap (`IsSimulationAuthority`).
 A client mirrors the authority's serial, and a snap a client asks for is its own
 correction (a prediction replay, a mirrored projectile's first draw): advancing
 the mirrored value there could make it equal to the authority's next one and
-hide that jump. A presentation consumer on a client still sees a snap it draws
-before its capture (`PresentationSampleOf`, below), not one taken within a tick.
+hide that jump. So a presentation consumer on a client does not see its own
+correction as a jump: `PresentationSampleOf` (below) draws one serial behind
+only for a snap that advanced the serial (`HistoryState::SnappingCounted`), and a
+correction is drawn after the serial it already had, before its capture and after.
 
 ### The serial of a drawn pose
 
@@ -241,7 +243,7 @@ blend until the capture that closes its tick. `PresentationSampleOf`
 (`world/transform/TransformHistory.h`) returns the drawn pose with the serial of
 the entity whose pose decides it (its own history, or the nearest one up its
 parent chain), one behind while that history is drawn from before its latest
-jump. A consumer comparing that with the one it last saw sees the jump in the
+jump that advanced the serial. A consumer comparing that with the one it last saw sees the jump in the
 frame it is drawn, at any frame rate (`docs/core-systems-map.md`, "Pose
 discontinuities"); particle anchoring is the first such consumer
 (`docs/particles/runtime.md`, "Jumps").
