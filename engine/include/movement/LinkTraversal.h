@@ -107,6 +107,8 @@ struct LinkTraversalStats
     std::uint64_t LeasesLost = 0;
     std::uint64_t RecessTooShallow = 0;
     std::uint64_t ReplayedEvents = 0;
+    // A reconcile's focus left where it was: the pawn's position named more than one zone.
+    std::uint64_t AmbiguousFocusAfterReplay = 0;
 };
 
 // A World resource: crossings since the last drain, one event per transition, and

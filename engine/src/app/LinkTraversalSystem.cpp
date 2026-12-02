@@ -62,9 +62,9 @@ namespace
                                 stats.OverlapStarts, stats.Commits, stats.BackOuts, stats.Cleared, stats.Abandoned,
                                 stats.DeferredSecondCrossings, stats.ForcedTeardownResolutions));
         result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow; {} events "
-                                "re-derived by prediction replays",
+                                "re-derived by prediction replays, {} reconciled focuses left on an ambiguous position",
                                 stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost,
-                                stats.RecessTooShallow, stats.ReplayedEvents));
+                                stats.RecessTooShallow, stats.ReplayedEvents, stats.AmbiguousFocusAfterReplay));
         for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
             if (stats.Refusals[reason] > 0)
                 result.Info(std::format("refused, {}: {}",
@@ -372,10 +372,14 @@ void LinkTraversalSystem::FollowFocusAfterReplay(EntityId entity)
             zone = arrival->Destination;
     if (!zone)
     {
-        partition->RelocateFocus(*source, centre);
-        return;
+        // Overlapping bounds could name a zone on neither side of the link.
+        const ZoneContainmentResult at = partition->ResolveZoneAt(centre, partition->FocusZone(*source));
+        if (at.Ambiguous && at.Chosen != partition->FocusZone(*source))
+            ++EnsureLinkCrossings(Entities).Stats.AmbiguousFocusAfterReplay;
+        if (!at.Ambiguous && at.Chosen.IsValid())
+            zone = at.Chosen;
     }
-    if (partition->FocusZone(*source) != *zone)
+    if (zone && partition->FocusZone(*source) != *zone)
         (void)partition->RelocateFocus(*source, *zone, centre);
 }
 

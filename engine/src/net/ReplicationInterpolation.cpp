@@ -204,14 +204,18 @@ std::uint64_t ReplicationInterpolation::PresentedAuthorityTick(const NetTickEsti
     return authorityNow > behind ? authorityNow - behind : 0;
 }
 
-// The serial the drawn pose was taken under may lag the authority's, and a
-// predicted pawn is not sent it again until it changes.
+// The drawn pose and serial may lag the authority's, and a predicted pawn is
+// not sent its serial again until it changes; both change together here.
 void ReplicationInterpolationSystem::HandToPrediction(World& world, EntityId entity)
 {
+    if (!world.IsAlive(entity))
+        return;
+    const LocalTransform* pose = Interpolation->TryAuthoritative(entity);
+    LocalTransform* drawn = world.TryGet<LocalTransform>(entity);
+    if (pose != nullptr && drawn != nullptr)
+        *drawn = *pose;
     const RelocationSerial* authoritative = Interpolation->TryAuthoritativeSerial(entity);
-    RelocationSerial* held = world.IsAlive(entity) && world.IsRegistered<RelocationSerial>()
-        ? world.TryGet<RelocationSerial>(entity)
-        : nullptr;
+    RelocationSerial* held = world.IsRegistered<RelocationSerial>() ? world.TryGet<RelocationSerial>(entity) : nullptr;
     if (authoritative == nullptr || held == nullptr || held->Value == authoritative->Value)
         return;
     held->Value = authoritative->Value;

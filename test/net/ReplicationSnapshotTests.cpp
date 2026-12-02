@@ -3797,4 +3797,42 @@ TEST(ReplicatedRelocation, APawnAdoptedJustAfterARelocationFramesItsCommandsInTh
     EXPECT_FLOAT_EQ(rig.AuthorityAimAfterACommand(0.3f), 0.3f)
         << "the command was framed in the serial being drawn rather than the authority's";
     EXPECT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 2u);
+    EXPECT_NEAR(rig.pair.Client.TryGet<LocalTransform>(rig.mirror)->Value.Position.X, 20.0f, kWirePosition)
+        << "the serial was handed over without the pose it belongs to";
+}
+
+TEST(ReplicatedRelocation, ASnapshotJustAfterAdoptionSeedsTheShadowFromTheAuthorityNotTheDrawnPose)
+{
+    AdoptionRig rig;
+    for (int step = 1; step < 6; ++step)
+        rig.Snapshot(static_cast<float>(step));
+    (void)RelocateEntity(rig.pair.Authority, rig.pawn, kQuarterTurn);
+    rig.Snapshot(20.0f);
+    const Quatf turned = rig.pair.Authority.TryGet<LocalTransform>(rig.pawn)->Value.Rotation;
+    ASSERT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 1u) << "the drawn serial lags the authority's";
+
+    // Adopted, and a snapshot arrives before any tick hands the track over.
+    rig.prediction.SetPredicted(rig.mirror);
+    rig.pair.Authority.TryGet<LocalTransform>(rig.pawn)->Value.Position.X = 21.0f;
+    rig.pair.Replicate(5, nullptr, &rig.prediction, &rig.interpolation);
+
+    EXPECT_EQ(ShadowOf<RelocationSerial>(rig.prediction).Value, 2u);
+    const Quatf seeded = ShadowOf<LocalTransform>(rig.prediction).Value.Rotation;
+    EXPECT_NEAR(std::abs(seeded.Dot(turned)), 1.0f, 1e-3f) << "the shadow's rotation is the drawn one";
+}
+
+TEST(ReplicatedRelocation, OwnershipGrantedAfterARelocationKeepsNoTurnFromBeforeIt)
+{
+    Pair pair;
+    const EntityId pawn = pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<WorldTransformHistory>(pawn, WorldTransformHistory{});
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+
+    NetSetOwner(pair.Authority, pawn, PeerId{ 5 });
+    const RelocationTurns& turns = *pair.Authority.TryGet<RelocationTurns>(pawn);
+    EXPECT_EQ(turns.Floor, 2u);
+    EXPECT_FALSE(TurnBetween(turns, 0, 2).has_value())
+        << "two quarter turns from before the ring were read as no turn";
+    ASSERT_TRUE(TurnBetween(turns, 2, 2).has_value());
 }

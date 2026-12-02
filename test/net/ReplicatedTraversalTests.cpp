@@ -67,6 +67,7 @@ namespace
     constexpr ZoneParticipation kSeenOnly{ .Visible = true };
     constexpr ZoneId kRoom{ 0x81 };
     constexpr ZoneId kHall{ 0x82 };
+    constexpr ZoneId kAnnex{ 0x83 };
     constexpr LinkId kDoor{ 0xe1 };
     constexpr PersistentEntityId kRoomAperture{ 0x10 };
     constexpr PersistentEntityId kHallAperture{ 0x20 };
@@ -488,7 +489,8 @@ TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheLiveTicksAndTurnsNot
 
 namespace
 {
-    WorldPartitionManifest RoomAndHallManifest()
+    // `overlapping` stretches the room's bounds over the hall's.
+    WorldPartitionManifest RoomAndHallManifest(bool overlapping = false)
     {
         WorldPartitionManifest manifest;
         manifest.Name = "replicated traversal";
@@ -496,8 +498,9 @@ namespace
         constexpr GraphId kGraph{ 0x91 };
         manifest.Graphs.push_back(GraphRecord{ .Id = kGraph, .Name = "graph" });
         for (const auto& [zone, name, low, high] :
-             { std::tuple{ kRoom, "room", Vec3d{ -4, 0, -8 }, Vec3d{ 4, 4, 4 } },
-               std::tuple{ kHall, "hall", Vec3d{ 20, 0, -4 }, Vec3d{ 44, 4, 4 } } })
+             { std::tuple{ kRoom, "room", Vec3d{ -4, 0, -8 }, Vec3d{ overlapping ? 44.0f : 4.0f, 4, 4 } },
+               std::tuple{ kHall, "hall", Vec3d{ 20, 0, -4 }, Vec3d{ 44, 4, 4 } },
+               std::tuple{ kAnnex, "annex", Vec3d{ -60, 0, -4 }, Vec3d{ -50, 4, 4 } } })
         {
             ZoneHeader header;
             header.Id = zone;
@@ -515,10 +518,10 @@ namespace
     // answering crossings for the owner's pawn as its local subject.
     struct OwnerStreaming
     {
-        explicit OwnerStreaming(Owner& owner)
+        explicit OwnerStreaming(Owner& owner, bool overlapping = false)
         {
             std::string error;
-            EXPECT_TRUE(Partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
+            EXPECT_TRUE(Partition.LoadManifest(RoomAndHallManifest(overlapping), &error)) << error;
             BodyDesc wall;
             wall.Shape = CollisionShape::MakeBox(Vec3d(2.0f, 2.0f, 0.1f));
             wall.Position = Vec3d(0.0f, 1.0f, 0.3f);
@@ -623,8 +626,9 @@ TEST(ReplicatedTraversal, AReconcileWhoseReplayCrossesCarriesTheFocusToWhereTheR
         sampled.push_back(live.Tick(tick));
     ASSERT_EQ(live.Reader().TryGet<LinkCrossing>(live.Pawn)->Phase, CrossingPhase::Clear);
 
+    // Where it ends up, both zones' bounds hold it: only the replay's commit says which.
     Owner client;
-    OwnerStreaming streaming(client);
+    OwnerStreaming streaming(client, true);
     client.SeedShadowFrom(client);
     for (const PawnCommandTick& command : sampled)
         client.Prediction.Commands().Push(command);
@@ -632,6 +636,27 @@ TEST(ReplicatedTraversal, AReconcileWhoseReplayCrossesCarriesTheFocusToWhereTheR
     ASSERT_EQ(client.Serial(), 1u);
     streaming.Traversal->Drain();
     EXPECT_EQ(streaming.Partition.FocusZone(), kHall);
+}
+
+TEST(ReplicatedTraversal, AReconcileThatCannotTellTheZoneLeavesTheFocusAndCountsIt)
+{
+    Authority host;
+    for (std::uint64_t tick = 0; tick < 60; ++tick)
+        host.Step(tick);
+    ASSERT_EQ(host.Reader().TryGet<LinkCrossing>(host.Pawn)->Phase, CrossingPhase::Clear);
+
+    // A focus already in one of the zones holding the position stays; one in
+    // neither is not moved to a guess, and that is counted.
+    for (const ZoneId focus : { kRoom, kAnnex })
+    {
+        Owner client;
+        OwnerStreaming streaming(client, true);
+        streaming.Partition.SetFocus(focus);
+        (void)client.Reconcile(host, 1000);
+        streaming.Traversal->Drain();
+        EXPECT_EQ(streaming.Partition.FocusZone(), focus) << "an ambiguous position chose a zone for the focus";
+        EXPECT_EQ(EnsureLinkCrossings(client.Entities()).Stats.AmbiguousFocusAfterReplay, focus == kAnnex ? 1u : 0u);
+    }
 }
 
 TEST(ReplicatedTraversal, AReplayPastTheTurnsKeptRunsAsSampledAndLeavesTheFacingCounted)
