@@ -2026,7 +2026,9 @@ formats are unchanged.
 ## v99
 
 The CPU particle runtime (`docs/particles/runtime.md`, `docs/renderer/particles.md`,
-`docs/gameplay/particles.md`).
+`docs/gameplay/particles.md`). Scenes gain one optional component chunk, `PEMT`
+(`ParticleEmitterComponent`), so existing scenes load unchanged; save and wire
+formats are unchanged.
 
 **Particles.** New: `particles/` (`ParticleEffect`, `CompileParticleEffect`,
 `RegisterParticleEffectData`, the `particle.effect` data subtype; `ParticleRuntime`,
@@ -2144,3 +2146,22 @@ surfaces with its half size rather than as a point
 (`docs/particles/runtime.md`, "Collision"), which moves where sized colliding
 particles rest; no effect, scene, save or wire format changes, and the
 `particle.effect` schema is unchanged.
+
+**Review remediation** (the same unreleased version, a seventh stage).
+`ParticleFieldUse`, `ParticleEmitterFieldUse` and `ParticleEffectFieldUse`
+(`particles/ParticleEffect.h`) are new: the one table of which effect members
+apply, read by `CompileParticleEffect`'s refusals and by the editors.
+`DataFieldSchema` gains `MaxElements` (`core/metadata/DataSchema.h`), so its
+layout changes; `NormalizeDataValue` refuses an array longer than it, and the
+`particle.effect` schema sets it on `emitters`, `bursts` and curve keys, which
+the compiler already refused past those counts, so no effect that loaded before
+is refused now. `HistoryState` gains `SnappingCounted` after `Snapping`, so the
+later enumerators' values move (the component is never serialized):
+`PresentationSampleOf` draws one serial behind only for a snap that advanced the
+serial. `ParticleMeshSource::Find` answers a `StaticMeshHandle` and the source
+gains `Get`; `ParticleMeshSourceOf` builds one over a `StaticMeshCache`, and
+`ParticleExtractor` caches each emitter's mesh handle beside its texture, so its
+size changes. `ParticleSystem`'s five settings members become one
+`ParticleSettings Settings`. `ParticleRuntime::Holds` compares every argument a
+request names, so `vfx.attach` acquired again with a changed offset, policy or
+seed starts afresh.

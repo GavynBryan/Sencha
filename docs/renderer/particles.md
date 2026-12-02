@@ -307,7 +307,7 @@ against the scene and never written. The scene target is linear HDR, so
 
 | Limit | Value | Past it |
 |---|---|---|
-| Drawn particles per frame (quads and ribbon joints, a ribbon's head counting as one) | `render.particles.max_instances`, 65536 (2 MiB) | the farthest emitters' particles are left out first, a boundary emitter keeping its nearest; a boundary ribbon keeps its newest joints, head included, as one strip |
+| Drawn particles per frame (quads and ribbon joints, a ribbon's head counting as one) | `render.particles.max_instances`, 65536 (2 MiB) | the farthest emitters' particles are left out first; a boundary emitter keeps its last records in storage order, or its nearest when it sorts; a boundary ribbon keeps its newest joints, head included, as one strip |
 | Instance upload | `ScratchTag::ParticleInstances`, in the frame scratch's `Optional` pool (no floor), one record more than the stream | a partial grant: the instances that do not fit are dropped from the front of the stream, which is the farthest; a ribbon cut there starts at its first kept joint |
 | Drawn mesh particles per frame | `render.particles.max_mesh_instances`, 16384 (512 KiB) | the farthest mesh emitters' particles are left out first, a boundary emitter keeping its last; counted in `ParticleRenderFrame::MeshParticlesOverBudget` |
 | Mesh instance upload | `ScratchTag::ParticleMeshInstances`, `Optional` pool | a partial grant drops from the front of the mesh stream, the farthest |

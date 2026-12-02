@@ -2347,6 +2347,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the owner's walkthrough of Hoshi, or a designer timing several
   bursts against each other, which typing makes slow.
 
+## Placed particle emitters playing in the level viewport
+
+- **What:** a `ParticleEmitter` placed in Kyusu's level workspace shows as its
+  entity marker (the `particles` place icon) and nothing more: the level
+  viewport runs no `ParticleRuntime`, so the effect is seen only in Hoshi's
+  preview or in a running game. Lights, by contrast, light the viewport.
+- **Where:** `editor/level_editor/src/authoring/EntityMarkers.cpp` (the marker);
+  the viewport's render path in `editor/level_editor/src/render/`; the runtime
+  and extraction a preview would reuse are `ParticleRuntime`, `ParticleAnchoring`
+  and `ParticleExtractor`, as `ParticlePreviewSession` and
+  `ParticlePreviewRenderFeature` drive them for Hoshi.
+- **Consumer:** a designer placing and tuning ambient effects (steam vents,
+  dripping water, torches) against the level's geometry.
+- **Trigger:** the owner's walkthrough of placing an emitter in a level, or a
+  designer asking to see placed effects in place without launching the game.
+
 ## Pointing the particle preview's emitter
 
 - **What:** the preview's emitter starts at the origin facing up, so a cone

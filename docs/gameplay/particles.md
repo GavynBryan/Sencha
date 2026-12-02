@@ -80,7 +80,10 @@ From a phase's presented cue:
 An authored, placeable component (`ParticleEmitter` in a scene, chunk `PEMT`):
 the effect plays from its entity while the entity is drawn, so a vent placed in
 a room steams while the room is visible and stops when it is not. It is placed
-from the level editor's place tool like a light.
+from the level editor's place tool like a light, but the level viewport shows
+only its marker and does not play the effect (`docs/deferred.md`, "Placed
+particle emitters playing in the level viewport"); Hoshi's preview and the
+running game do.
 
 | Field | Default | Meaning |
 |---|---|---|
