@@ -15,7 +15,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <numbers>
+#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -458,6 +460,67 @@ TEST(ParticleEffect, ARefusedMemberIsAcceptedWhileWhatItHoldsChangesNothing)
     EXPECT_FALSE(IsParticleEffectValueRefused(*JsonParse(R"({ "far_rate": 0 })"), "far_rate"));
     EXPECT_TRUE(IsParticleEffectValueRefused(*JsonParse(R"({ "far_rate": 0.5 })"), "far_rate"));
     EXPECT_FALSE(IsParticleEffectValueRefused(*JsonParse(R"({ "far_distance": 20, "far_rate": 0.5 })"), "far_rate"));
+}
+
+// Each member the table can refuse pairs its use with a real inert test and a reason:
+// off its inert value it is refused, by name, saying why.
+TEST(ParticleEffect, EveryRefusableMemberIsRefusedOffItsInertValueWithAReason)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    RegisterParticleEffectData(types, schemas);
+    const DataFieldSchema& emitter = *DataFieldElement(*FindChild(schemas.Find(kParticleEffectType)->Root, "emitters"));
+    const std::map<std::string, std::string> written = {
+        { "rotation", "[0, 90]" },
+        { "spin", "[0, 90]" },
+        { "flipbook", R"({ "columns": 2, "rows": 1 })" },
+        { "opacity_over_life", R"([{ "at": 0, "value": 1 }, { "at": 1, "value": 0 }])" },
+        { "bursts", R"([{ "count": 2 }])" },
+        { "mesh", R"("asset://meshes/chunk.smesh")" },
+    };
+    const auto offInert = [&](const DataFieldSchema& field) -> JsonValue {
+        if (const auto found = written.find(field.Key); found != written.end())
+            return *JsonParse(found->second);
+        const JsonValue fallback = DefaultOf(field);
+        if (fallback.IsBool())
+            return JsonValue(!fallback.AsBool());
+        if (fallback.IsNumber())
+            return JsonValue(fallback.AsNumber() == field.Numeric.Maximum ? *field.Numeric.Minimum
+                                                                         : *field.Numeric.Maximum);
+        for (const DataEnumChoice& choice : field.EnumChoices)
+            if (choice.Value != fallback.AsString())
+                return JsonValue(choice.Value);
+        ADD_FAILURE() << field.Key << " has no value off its inert one; name one above";
+        return JsonValue();
+    };
+    std::set<std::string> refused;
+    for (const char* context :
+         { R"({ "render": "ribbon" })", R"({ "render": "mesh", "mesh": "asset://meshes/chunk.smesh", "on_contact": "stop" })",
+           R"({ "facing": "upright" })", R"({ "facing": "velocity" })", R"({ "additive": 1 })", R"({})" })
+    {
+        for (const DataFieldSchema& field : emitter.Children)
+        {
+            JsonValue record = *JsonParse(context);
+            if (ParticleEmitterFieldUse(record, field.Key) != ParticleFieldUse::Refused)
+                continue;
+            std::erase_if(record.AsObject(), [&](const auto& member) { return member.first == field.Key; });
+            record.AsObject().emplace_back(field.Key, offInert(field));
+            EXPECT_TRUE(IsParticleEmitterValueRefused(record, field.Key)) << field.Key << " in " << context;
+            record.AsObject().emplace_back("rate", JsonValue(10.0));
+            record.AsObject().emplace_back("lifetime", *JsonParse("[1, 1]"));
+            const JsonValue data(JsonValue::Object{ { "emitters", JsonValue(JsonValue::Array{ record }) } });
+            ParticleEffect effect;
+            std::vector<AssetRef> dependencies;
+            std::string error;
+            EXPECT_FALSE(CompileParticleEffect(data, effect, dependencies, error)) << field.Key << " in " << context;
+            const std::string named = "." + field.Key + ": ";
+            const std::size_t at = error.find(named);
+            EXPECT_TRUE(at != std::string::npos && error.size() > at + named.size())
+                << field.Key << " is refused by name, saying why: " << error;
+            refused.insert(field.Key);
+        }
+    }
+    EXPECT_EQ(refused.size(), 17u) << "a member the table refuses needs a context reaching it";
 }
 
 TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)
