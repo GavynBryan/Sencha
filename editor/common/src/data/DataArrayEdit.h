@@ -8,7 +8,7 @@
 struct DataFieldSchema;
 
 // What a verb made to an array came to; a refused verb changes nothing.
-enum class DataArrayEditResult : std::uint8_t
+enum class [[nodiscard]] DataArrayEditResult : std::uint8_t
 {
     Applied,
     // The array holds as many elements as its schema allows.

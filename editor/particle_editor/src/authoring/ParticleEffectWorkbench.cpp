@@ -10,6 +10,17 @@
 
 namespace
 {
+EmitterEditResult EmitterEditResultOf(DataArrayEditResult result)
+{
+    switch (result)
+    {
+    case DataArrayEditResult::Applied: return EmitterEditResult::Applied;
+    case DataArrayEditResult::Full: return EmitterEditResult::Full;
+    case DataArrayEditResult::OutOfRange: return EmitterEditResult::OutOfRange;
+    }
+    return EmitterEditResult::OutOfRange;
+}
+
 DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
 {
     return { .ContentRoot = roots.empty() ? std::filesystem::path{} : roots.front(),
@@ -118,27 +129,22 @@ bool ParticleEffectWorkbench::Edit(const std::function<bool(JsonValue& data)>& c
 EmitterEditResult ParticleEffectWorkbench::EditEmitters(
     const std::function<DataArrayEditResult(JsonValue& emitters, const DataFieldSchema& field)>& change)
 {
-    const DataDocument* effect = Effect();
-    if (effect == nullptr || effect->Data() == nullptr)
-        return EmitterEditResult::NoEffect;
-    const DataSchema* schema = Documents.Store().SchemaOf(*effect);
-    const DataFieldSchema* field = schema != nullptr ? ParticleEmittersField(*schema) : nullptr;
-    if (field == nullptr)
-        return EmitterEditResult::NoSchema;
-    DataArrayEditResult result = DataArrayEditResult::Applied;
-    (void)Edit([&](JsonValue& data) {
+    // Kept when Edit finds no effect and never runs the change.
+    EmitterEditResult refusal = EmitterEditResult::NoEffect;
+    const bool applied = Edit([&](JsonValue& data) {
+        const DataSchema* schema = Documents.Store().SchemaOf(*Effect());
+        const DataFieldSchema* field = schema != nullptr ? ParticleEmittersField(*schema) : nullptr;
+        if (field == nullptr)
+        {
+            refusal = EmitterEditResult::NoSchema;
+            return false;
+        }
         if (FindMember(data, "emitters") == nullptr)
             SetMember(data, "emitters", JsonValue(JsonValue::Array{}));
-        result = change(*FindMember(data, "emitters"), *field);
-        return result == DataArrayEditResult::Applied;
+        refusal = EmitterEditResultOf(change(*FindMember(data, "emitters"), *field));
+        return refusal == EmitterEditResult::Applied;
     });
-    switch (result)
-    {
-    case DataArrayEditResult::Applied: return EmitterEditResult::Applied;
-    case DataArrayEditResult::Full: return EmitterEditResult::Full;
-    case DataArrayEditResult::OutOfRange: return EmitterEditResult::OutOfRange;
-    }
-    return EmitterEditResult::OutOfRange;
+    return applied ? EmitterEditResult::Applied : refusal;
 }
 
 std::string EmitterEditRefusalText(EmitterEditResult result)
