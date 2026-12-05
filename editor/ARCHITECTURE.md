@@ -250,7 +250,7 @@ insertion, deletion and move of a JSON array element at a place in the editors
 goes through them (an insert into a list no schema limits, or whose owner holds
 the limit, takes no schema): the data sheet's, a keyed element's removal
 (`DataPatch`), an envelope's includes, an animation flow's sections and
-branches, a predicate's alternatives, a layer's mask steps, an ability's
+branches, a layer's mask steps, an ability's
 elements (a phase added or moved, an op inserted or moved, a move between lists
 being a delete and an insert, any element removed or duplicated) and a particle
 curve's keys. Only appending at the end

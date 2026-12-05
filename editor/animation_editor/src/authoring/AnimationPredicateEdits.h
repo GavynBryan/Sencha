@@ -9,9 +9,8 @@
 
 void AddAnimPredicateRow(JsonValue::Array& rows, JsonValue test);
 // A row is one test or an any-of group. Adding an alternative to a test makes
-// a group; removing the second-to-last alternative makes it a test again.
+// a group.
 bool AddAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, JsonValue test);
-bool RemoveAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, std::size_t alternative);
 
 [[nodiscard]] JsonValue MakeAnimFactTest(std::string fact, AnimFactKind kind);
 [[nodiscard]] JsonValue MakeAnimTagSetTest(std::string fact, std::string tag);

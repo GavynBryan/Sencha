@@ -1,7 +1,5 @@
 #include "authoring/AnimationPredicateEdits.h"
 
-#include "data/DataArrayEdit.h"
-
 void AddAnimPredicateRow(JsonValue::Array& rows, JsonValue test)
 {
     rows.push_back(std::move(test));
@@ -20,23 +18,6 @@ bool AddAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, JsonVa
         return true;
     }
     entry = JsonValue(JsonValue::Object{ { "any", JsonValue(JsonValue::Array{ std::move(entry), std::move(test) }) } });
-    return true;
-}
-
-bool RemoveAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, std::size_t alternative)
-{
-    if (row >= rows.size())
-        return false;
-    JsonValue* any = rows[row].Find("any");
-    if (any == nullptr || DeleteDataArrayElement(*any, alternative) != DataArrayEditResult::Applied)
-        return false;
-    JsonValue::Array& tests = any->AsArray();
-    // A group of one is just that test.
-    if (tests.size() == 1)
-    {
-        JsonValue remaining = std::move(tests.front());
-        rows[row] = std::move(remaining);
-    }
     return true;
 }
 
