@@ -28,6 +28,7 @@ const char* ToString(GpuScope scope)
     case GpuScope::UiTextures:      return "Ui/Textures";
     case GpuScope::Particles:       return "Particles";
     case GpuScope::ParticleMeshes:  return "ParticleMeshes";
+    case GpuScope::LinkedViews:     return "LinkedViews";
     case GpuScope::Count:           break;
     }
     return "?";

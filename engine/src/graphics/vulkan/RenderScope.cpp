@@ -27,6 +27,8 @@ FrameContext MakeScopeContext(const FrameContext& outer, const RenderScopeDesc& 
     inner.DepthFormat = desc.DepthFormat;
     inner.StencilFormat = desc.StencilFormat;
     inner.Phase = desc.Phase;
+    // A scissor is the scope's own: one set outside means nothing to this target.
+    inner.Scissor = {};
     return inner;
 }
 

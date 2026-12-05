@@ -15,7 +15,7 @@ Code: `engine/include/particles/`, `engine/src/particles/`.
 | `ParticleEffect` (`particle.effect` data subtype) | one effect's compiled emitters: checked values, baked lifetime tables, render settings |
 | `ParticleRuntime` (World resource) | every living particle, every effect instance, the frame's spawn requests, the leases on effects being played |
 | `ParticleSystem` (scheduled, `PresentationUpdate`) | the elapsed-time measurement, the `particles.*` live settings, the frame's `ParticleEnvironment`, refusal logging |
-| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the wind, and the `ParticleViewer` (the presented camera's frustum and position) |
+| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the wind, and the `ParticleViewer`s (each camera the frame draws particles for: the presented one first, then the one carried through each link it looks into) |
 | `ParticleBounds.h` | what an emitter draws covers (`ParticleDrawnBounds`, shared by extraction, the level of detail and Hoshi's marks; a ribbon's head included) and how far its particles can travel (`ParticleTravelBound`) |
 | `ParticleAnchoring` (owned by the system) | keeping anchored instances in step with the World each frame: starting placed emitters, placing, hiding and ending |
 | `ParticleOperations` (`vfx.emit`, `vfx.attach`) | turning a cosmetic verb or lease into a spawn request or a release; nothing else |
@@ -122,11 +122,17 @@ gap where it flew unseen (Level of detail, below).
 
 Each update, before anything steps, `ParticleRuntime::Attend` decides for every
 instance whether it steps and at what emission scale. It reads the frame's
-`ParticleViewer`, which `ParticleSystem` builds from the `PresentedFrame`
+`ParticleViewer`s, which `ParticleSystem` builds from the `PresentedFrame`
 published before presentation update: the same view-projection, and so the same
-frustum, that extraction culls by later in the frame. With no viewer (a frame
-with no camera, Hoshi's preview, the tests and benchmarks that step the runtime
-directly) every instance is seen and emits its whole rate.
+frustum, that extraction culls by later in the frame, then the camera carried
+through each link end the presented camera looks into, built by the selection
+and carried camera the renderer uses ([linked views](../renderer/linked-views.md#particle-detail)).
+Every link end that requests a view counts, past the renderer's cap or not, so
+the set never misses a view the renderer draws. An instance is seen when any
+viewer may see it, and is far only when it is past its far distance from every
+viewer. With no viewer (a frame with no camera, Hoshi's preview, the tests and
+benchmarks that step the runtime directly) every instance is seen and emits its
+whole rate.
 
 ### Pausing what cannot be seen
 
@@ -1027,12 +1033,10 @@ none of those.
   time zero, so a steady vent builds up over its particles' lifetime; so does
   one coming back inside its far distance with a `far_rate` of 0
   (`docs/deferred.md`, "Prewarming a placed emitter").
-- The level of detail sees from the one presented camera. Extraction culls by
-  the same one, so nothing else draws particles today; a second view of the
-  world would see a paused instance frozen (`docs/deferred.md`, "Particles seen
-  from more than one view"). Should the active camera change between presentation update
-  and extraction, an instance paused for the old view can draw frozen for one
-  frame.
+- The level of detail sees from the presented camera and the cameras carried
+  through the links it looks into, the views the renderer may draw. Should the
+  active camera change between presentation update and extraction, an instance
+  paused for the old view can draw frozen for one frame.
 - An effect that authors `when_unseen: pause` spawns nothing along the path its
   moving anchor covers while paused. The placed default pauses only a still
   anchor, so it leaves no gap; its saving is lost for a level full of moving

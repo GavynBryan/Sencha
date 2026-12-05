@@ -307,6 +307,26 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _particle_billboard_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/linked_view_surface.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _linked_view_surface_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_linked_view_surface_vert_spv}"
+        VAR_NAME kLinkedViewSurfaceVertSpv
+        OUT_HEADER _linked_view_surface_vert_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/linked_view_surface.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _linked_view_surface_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_linked_view_surface_frag_spv}"
+        VAR_NAME kLinkedViewSurfaceFragSpv
+        OUT_HEADER _linked_view_surface_frag_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.vert.glsl"
         STAGE vert
         OUTPUT_SPV _particle_mesh_vert_spv
@@ -487,6 +507,8 @@ if(SENCHA_ENABLE_VULKAN)
         "${_particle_billboard_frag_header}"
         "${_particle_mesh_vert_header}"
         "${_particle_mesh_frag_header}"
+        "${_linked_view_surface_vert_header}"
+        "${_linked_view_surface_frag_header}"
         "${_skin_pose_comp_header}"
         "${_fullscreen_vert_header}"
         "${_output_present_frag_header}"

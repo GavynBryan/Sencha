@@ -1,0 +1,131 @@
+#include <render/LinkedViewSelection.h>
+
+#include <render/LinkedViewCamera.h>
+
+#include <math/geometry/3d/Aabb3d.h>
+#include <world/RuntimeWorld.h>
+
+#include <algorithm>
+#include <optional>
+
+namespace
+{
+[[nodiscard]] Aabb3d RectangleBox(const ApertureFrame& frame)
+{
+    Aabb3d box = Aabb3d::Empty();
+    for (const Vec3d& point : CornersOf(frame).Points)
+        box.ExpandToInclude(point);
+    return box;
+}
+
+// An aperture whose front the eye stands before and whose rectangle reaches the
+// screen, with where it lands.
+struct SeenAperture
+{
+    NdcBounds Screen{};
+    float Area = 0.0f;
+};
+
+[[nodiscard]] std::optional<SeenAperture> SeeAperture(const ApertureFrame& frame, const CameraRenderData& eye)
+{
+    if (ClassifyApertureSide(frame, eye.Position) != ApertureSide::Front)
+        return std::nullopt;
+    if (!eye.ViewFrustum.IntersectsAabb(RectangleBox(frame)))
+        return std::nullopt;
+    const NdcBounds screen = ApertureScreenBounds(frame, eye.ViewProjection);
+    const float area = ScreenAreaFraction(screen);
+    if (!(area > 0.0f))
+        return std::nullopt;
+    return SeenAperture{ screen, area };
+}
+
+[[nodiscard]] bool AllowsLookingInto(const ResolvedLink& link, DockSide near)
+{
+    const std::uint32_t entering = near == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
+    return (link.Directions & entering) != 0;
+}
+} // namespace
+
+bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b)
+{
+    if (a.NearVolume != b.NearVolume)
+        return a.NearVolume;
+    if (a.Area != b.Area)
+        return a.Area > b.Area;
+    if (a.HeldLastFrame != b.HeldLastFrame)
+        return a.HeldLastFrame;
+    if (a.Key.Link.Value != b.Key.Link.Value)
+        return a.Key.Link.Value < b.Key.Link.Value;
+    return a.Key.Near == DockSide::A && b.Key.Near == DockSide::B;
+}
+
+void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span<const WaitingLinkEnd> waiting,
+                                 const CameraRenderData& eye, const StoragePartitionSet& visible,
+                                 const LinkedViewSettings& settings, std::span<const LinkedViewKey> heldLastFrame)
+{
+    Ranked.clear();
+    FlatSurfaces.clear();
+    ChosenCount = 0;
+
+    for (const ResolvedLink& link : active)
+    {
+        for (const DockSide near : { DockSide::A, DockSide::B })
+        {
+            const bool nearIsA = near == DockSide::A;
+            const ApertureFrame& nearFrame = nearIsA ? link.FrameA : link.FrameB;
+            if (!visible.Contains(nearIsA ? link.PartitionA : link.PartitionB))
+                continue;
+            const std::optional<SeenAperture> seen = SeeAperture(nearFrame, eye);
+            if (!seen)
+                continue;
+            const StoragePartitionId farPartition = nearIsA ? link.PartitionB : link.PartitionA;
+            if (!AllowsLookingInto(link, near) || !visible.Contains(farPartition) || seen->Area < settings.MinArea)
+            {
+                FlatSurfaces.push_back(nearFrame);
+                continue;
+            }
+            const LinkedViewKey key{ link.Id, near };
+            Ranked.push_back(LinkedViewRequest{
+                .Key = key,
+                .Near = nearFrame,
+                .Far = nearIsA ? link.FrameB : link.FrameA,
+                .Mapping = nearIsA ? link.AToB : link.BToA,
+                .FarZone = nearIsA ? link.ZoneB : link.ZoneA,
+                .FarPartition = farPartition,
+                .Screen = seen->Screen,
+                .Area = seen->Area,
+                .NearVolume = NearVolumeTouches(eye, nearFrame),
+                .HeldLastFrame = std::ranges::find(heldLastFrame, key) != heldLastFrame.end(),
+            });
+        }
+    }
+    for (const WaitingLinkEnd& end : waiting)
+        if (end.Participation.Visible && SeeAperture(end.Frame, eye))
+            FlatSurfaces.push_back(end.Frame);
+
+    std::ranges::sort(Ranked, RanksAhead);
+    ChosenCount = std::min<std::size_t>(Ranked.size(), settings.MaxViews);
+}
+
+void CollectAperturesSeenInView(std::span<const ResolvedLink> active, std::span<const WaitingLinkEnd> waiting,
+                                const CameraRenderData& eye, ZoneId zone, std::vector<ApertureFrame>& out)
+{
+    out.clear();
+    for (const ResolvedLink& link : active)
+    {
+        if (link.ZoneA == zone && SeeAperture(link.FrameA, eye))
+            out.push_back(link.FrameA);
+        if (link.ZoneB == zone && SeeAperture(link.FrameB, eye))
+            out.push_back(link.FrameB);
+    }
+    for (const WaitingLinkEnd& end : waiting)
+        if (end.Zone == zone && SeeAperture(end.Frame, eye))
+            out.push_back(end.Frame);
+}
+
+void PartitionsSeenThrough(const LinkedViewRequest& request, StoragePartitionSet& out)
+{
+    out.Clear();
+    out.Add(request.FarPartition);
+    out.Add(PersistentStoragePartition);
+}

@@ -7,9 +7,11 @@
 #include <render/RenderEntityKey.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 //=============================================================================
@@ -121,10 +123,33 @@ struct SkinnedPoseFrameData
         return slot;
     }
 
+    // Sorts the instances appended so far by key, so a later view extracting an
+    // entity an earlier view posed finds its slot instead of appending a second
+    // instance under the same key. Instances appended after it are not found.
+    void IndexInstances()
+    {
+        Index.clear();
+        for (std::uint32_t slot = 0; slot < Instances.size(); ++slot)
+            Index.emplace_back(Instances[slot].Key, slot);
+        std::sort(Index.begin(), Index.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    }
+
+    // The slot IndexInstances found for `key`, or UINT32_MAX.
+    [[nodiscard]] std::uint32_t FindInstance(const RenderEntityKey& key) const
+    {
+        const auto found = std::lower_bound(Index.begin(), Index.end(), key,
+                                            [](const auto& entry, const RenderEntityKey& wanted) { return entry.first < wanted; });
+        return found != Index.end() && found->first == key ? found->second : UINT32_MAX;
+    }
+
     void Reset()
     {
         Instances.clear();
         Palettes.clear();
         PosedBuffers.clear();
+        Index.clear();
     }
+
+private:
+    std::vector<std::pair<RenderEntityKey, std::uint32_t>> Index;
 };

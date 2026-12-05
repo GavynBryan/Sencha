@@ -38,6 +38,7 @@ enum class ScratchTag : std::uint8_t
     UiIndices,
     ParticleInstances,
     ParticleMeshInstances,
+    LinkedViewSurfaces,
     Count,
 };
 
@@ -59,6 +60,7 @@ enum class ScratchTag : std::uint8_t
     case ScratchTag::ImmediateVertices:
     case ScratchTag::ParticleInstances:
     case ScratchTag::ParticleMeshInstances:
+    case ScratchTag::LinkedViewSurfaces:
     case ScratchTag::Count:               return ScratchPool::Optional;
     }
     return ScratchPool::Optional;

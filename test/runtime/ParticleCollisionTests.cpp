@@ -395,7 +395,7 @@ TEST(ParticleCollision, APausedEmitterIsPromisedNoRays)
     content.Runtime.Admit(content.Effects);
     content.Runtime.Place(seen, ParticleTestContent::FrameAt(ahead), 0);
     content.Runtime.Place(unseen, ParticleTestContent::FrameAt(behind), 0);
-    content.Runtime.Advance(content.Effects, 0.05, { .Collision = &world.Queries, .Viewer = &viewer });
+    content.Runtime.Advance(content.Effects, 0.05, { .Collision = &world.Queries, .Viewers = std::span<const ParticleViewer>(&viewer, 1) });
     ASSERT_EQ(content.Runtime.LastUpdate().EffectsPaused, 1u);
     EXPECT_EQ(content.Runtime.LastUpdate().RaysCast, 40u) << "the whole budget goes to the emitter that can be seen";
     EXPECT_EQ(CountOf(content, seen), 40u);

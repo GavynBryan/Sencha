@@ -156,6 +156,30 @@ namespace EngineConsoleBuiltins
                              "dropped and counted; 32 bytes each come from the frame scratch's shared space.",
                              0.0, 1048576.0);
 
+        const LinkedViewSettings linkedViews;
+        const LinkedViewSurfaceLook linkedSurfaces;
+        registerRenderDouble("render.linked_views.max", static_cast<double>(linkedViews.MaxViews),
+                             "Views through links drawn per frame. Past it the lowest ranked apertures show the "
+                             "flat surface and are counted as dropped.",
+                             0.0, static_cast<double>(kMaxLinkedViews));
+        registerRenderDouble("render.linked_views.scale", 1.0,
+                             "A linked view's target as a share of the scene's extent, clamped to [0.25, 1].",
+                             0.25, 1.0);
+        registerRenderDouble("render.linked_views.min_area", static_cast<double>(linkedViews.MinArea),
+                             "Share of the screen an aperture must cover to ask for a view; below it, the flat "
+                             "surface.",
+                             0.0, 1.0);
+        registerRenderDouble("render.linked_views.surface_depth", static_cast<double>(linkedSurfaces.Depth),
+                             "Metres the surface drawn on an aperture reaches behind it, so the camera's near "
+                             "plane always meets it. Keep it inside the recess.",
+                             0.0, 2.0);
+        registerRenderDouble("render.linked_views.fallback_r", static_cast<double>(linkedSurfaces.FallbackColor.X),
+                             "Flat surface red, linear: an aperture with no view to show.", 0.0, 1.0);
+        registerRenderDouble("render.linked_views.fallback_g", static_cast<double>(linkedSurfaces.FallbackColor.Y),
+                             "Flat surface green, linear.", 0.0, 1.0);
+        registerRenderDouble("render.linked_views.fallback_b", static_cast<double>(linkedSurfaces.FallbackColor.Z),
+                             "Flat surface blue, linear.", 0.0, 1.0);
+
         registry.RegisterCVar({
             .Name = "render.tonemap",
             .Owner = "engine",

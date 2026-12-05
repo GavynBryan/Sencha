@@ -1,0 +1,173 @@
+#include "LinkedViewTestScene.h"
+
+#include <render/LinkedViewCamera.h>
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+using namespace LinkedViewTestScene;
+
+namespace
+{
+Vec4 Clip(const Mat4& viewProjection, const Vec3d& point)
+{
+    return viewProjection * Vec4(point.X, point.Y, point.Z, 1.0f);
+}
+
+bool AllFinite(const Mat4& m)
+{
+    for (int row = 0; row < 4; ++row)
+        for (int col = 0; col < 4; ++col)
+            if (!std::isfinite(m[row][col]))
+                return false;
+    return true;
+}
+
+// The near end faces +Z at the origin; the far end faces +X forty metres away.
+const ApertureFrame kNearEnd = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f);
+const ApertureFrame kFarEnd = Aperture(Vec3d{ 40.0f, 1.5f, 0.0f }, -90.0f);
+} // namespace
+
+TEST(ObliqueProjection, ThePlaneAtTheNearDistanceGivesBackTheProjection)
+{
+    const Mat4 projection = MakeVulkanPerspective(ToRadians(60.0f), 1.5f, kNear, kFar);
+    const Mat4 oblique = MakeObliqueProjection(projection, Vec4(0.0f, 0.0f, -1.0f, -kNear));
+    for (int row = 0; row < 4; ++row)
+        for (int col = 0; col < 4; ++col)
+            EXPECT_NEAR(oblique[row][col], projection[row][col], 1.0e-4f * std::max(1.0f, std::abs(projection[row][col])))
+                << row << "," << col;
+}
+
+TEST(ObliqueProjection, ThePlaneIsDepthZeroAndBehindItIsClipped)
+{
+    const Mat4 projection = MakeVulkanPerspective(ToRadians(60.0f), 1.5f, kNear, kFar);
+    // A plane tilted across the view, two metres ahead on the axis, keeping what is past it.
+    const Vec3d normal = Vec3d(0.3f, 0.0f, -1.0f).Normalized();
+    const Vec3d onPlane(0.0f, 0.0f, -2.0f);
+    const Vec4 plane(normal.X, normal.Y, normal.Z, -normal.Dot(onPlane));
+    const Mat4 oblique = MakeObliqueProjection(projection, plane);
+
+    const auto depth = [&](Vec3d point) {
+        const Vec4 clip = oblique * Vec4(point.X, point.Y, point.Z, 1.0f);
+        return clip.Z / clip.W;
+    };
+    EXPECT_NEAR(depth(onPlane), 0.0f, 1.0e-4f);
+    EXPECT_NEAR(depth(onPlane + Vec3d(0.0f, 0.5f, 0.0f)), 0.0f, 1.0e-4f);
+    EXPECT_LT(depth(Vec3d(0.0f, 0.0f, -1.0f)), 0.0f);
+    const float past = depth(Vec3d(0.0f, 0.0f, -20.0f));
+    EXPECT_GT(past, 0.0f);
+    EXPECT_LT(past, 1.0f);
+}
+
+TEST(CarriedCamera, TheFarSideLinesUpWithTheNearApertureOnScreen)
+{
+    const CameraRenderData eye = Eye(Vec3d{ 0.4f, 1.6f, 6.0f }, 10.0f);
+    const Transform3f mapping = ApertureMapping(kNearEnd, kFarEnd);
+    const CameraRenderData carried = CarryCameraThroughLink(eye, mapping, kFarEnd);
+
+    for (const Vec3d far : { Vec3d{ 43.0f, 1.0f, 0.5f }, Vec3d{ 47.0f, 2.5f, -1.0f }, Vec3d{ 41.0f, 1.5f, 0.0f } })
+    {
+        const Vec3d near = mapping.InverseTransformPoint(far);
+        const Vec4 seenNear = Clip(eye.ViewProjection, near);
+        const Vec4 seenFar = Clip(carried.ViewProjection, far);
+        EXPECT_NEAR(seenFar.X / seenFar.W, seenNear.X / seenNear.W, 1.0e-3f);
+        EXPECT_NEAR(seenFar.Y / seenFar.W, seenNear.Y / seenNear.W, 1.0e-3f);
+    }
+    const Vec3d carriedEye = mapping.TransformPoint(eye.Position);
+    EXPECT_NEAR((carried.Position - carriedEye).Magnitude(), 0.0f, 1.0e-4f);
+    EXPECT_FALSE(carried.ExcludedEntity.IsValid());
+}
+
+TEST(CarriedCamera, NothingBetweenTheEyeAndTheExitPlaneSurvives)
+{
+    const CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, 3.0f }, 0.0f);
+    const CameraRenderData carried = CarryCameraThroughLink(eye, ApertureMapping(kNearEnd, kFarEnd), kFarEnd);
+
+    // Behind the far end (the recess the carried eye stands in) and in front of it.
+    const Vec3d behind{ 39.0f, 1.5f, 0.0f };
+    const Vec3d past{ 45.0f, 1.5f, 0.0f };
+    const Vec4 behindClip = Clip(carried.ViewProjection, behind);
+    const Vec4 pastClip = Clip(carried.ViewProjection, past);
+    EXPECT_LT(behindClip.Z / behindClip.W, 0.0f);
+    EXPECT_GT(pastClip.Z / pastClip.W, 0.0f);
+    EXPECT_LT(pastClip.Z / pastClip.W, 1.0f);
+
+    // Culling agrees: the frustum's near plane is the exit plane.
+    EXPECT_FALSE(carried.ViewFrustum.IntersectsAabb(Aabb3d::FromCenterHalfExtent(behind, Vec3d(0.2f, 0.2f, 0.2f))));
+    EXPECT_TRUE(carried.ViewFrustum.IntersectsAabb(Aabb3d::FromCenterHalfExtent(past, Vec3d(0.2f, 0.2f, 0.2f))));
+}
+
+TEST(CarriedCamera, StaysFiniteWithTheEyeOnThePlaneOrGrazingIt)
+{
+    const Transform3f mapping = ApertureMapping(kNearEnd, kFarEnd);
+    // On the plane, a hair in front of it, and looking along it.
+    for (const CameraRenderData& eye : { Eye(Vec3d{ 0.0f, 1.5f, 0.0f }, 0.0f), Eye(Vec3d{ 0.2f, 1.5f, 1.0e-5f }, 0.0f),
+                                         Eye(Vec3d{ 0.0f, 1.5f, 0.05f }, 89.0f), Eye(Vec3d{ 0.0f, 1.5f, 2.0f }, 88.0f, 30.0f) })
+    {
+        const CameraRenderData carried = CarryCameraThroughLink(eye, mapping, kFarEnd);
+        EXPECT_TRUE(AllFinite(carried.Projection));
+        EXPECT_TRUE(AllFinite(carried.ViewProjection));
+        // The plane stands at least the named distance ahead of the carried eye.
+        EXPECT_LE(ApertureSignedDistance(kFarEnd, carried.Position), 1.0e-4f);
+        const float planeOffset = carried.ViewFrustum.Planes[Frustum::Near].SignedDistanceTo(carried.Position);
+        EXPECT_LE(planeOffset, -kLinkedViewMinPlaneDistance + 1.0e-5f);
+    }
+}
+
+TEST(LinkedViewScreen, TheAreaOfAnApertureSeenWholeAndFillingTheScreen)
+{
+    const CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, 4.0f }, 0.0f);
+    const NdcBounds seen = ApertureScreenBounds(kNearEnd, eye.ViewProjection);
+    const float area = ScreenAreaFraction(seen);
+    EXPECT_GT(area, 0.0f);
+    EXPECT_LT(area, 1.0f);
+
+    const CameraRenderData atThePlane = Eye(Vec3d{ 0.0f, 1.5f, 0.02f }, 0.0f);
+    EXPECT_FLOAT_EQ(ScreenAreaFraction(ApertureScreenBounds(kNearEnd, atThePlane.ViewProjection)), 1.0f);
+    EXPECT_FLOAT_EQ(ScreenAreaFraction(NdcBounds{}), 0.0f);
+}
+
+TEST(LinkedViewScreen, TheNearVolumeReachesAnApertureOnlyAtTheEye)
+{
+    EXPECT_TRUE(NearVolumeTouches(Eye(Vec3d{ 0.0f, 1.5f, 0.05f }, 0.0f), kNearEnd));
+    EXPECT_TRUE(NearVolumeTouches(Eye(Vec3d{ 1.05f, 1.5f, 0.05f }, 0.0f), kNearEnd));
+    EXPECT_FALSE(NearVolumeTouches(Eye(Vec3d{ 0.0f, 1.5f, 1.0f }, 0.0f), kNearEnd));
+    EXPECT_FALSE(NearVolumeTouches(Eye(Vec3d{ 3.0f, 1.5f, 0.05f }, 0.0f), kNearEnd));
+}
+
+TEST(LinkedViewScreen, AScissorHoldsItsBoundsWithAPixelToSpare)
+{
+    const RenderExtent extent{ 200, 100 };
+    NdcBounds bounds;
+    bounds.Min[0] = -0.5f;
+    bounds.Min[1] = 0.0f;
+    bounds.Max[0] = 0.5f;
+    bounds.Max[1] = 0.5f;
+    EXPECT_EQ(ScissorForBounds(bounds, extent), (PixelRect{ .X = 49, .Y = 49, .Width = 102, .Height = 27 }));
+
+    bounds.Min[0] = -3.0f;
+    bounds.Max[0] = 3.0f;
+    const PixelRect clipped = ScissorForBounds(bounds, extent);
+    EXPECT_EQ(clipped.X, 0);
+    EXPECT_EQ(clipped.Width, 200u);
+
+    EXPECT_EQ(ScissorForBounds(NdcBounds{ .WholeView = true }, extent), (PixelRect{ .X = 0, .Y = 0, .Width = 200, .Height = 100 }));
+    EXPECT_TRUE(ScissorForBounds(NdcBounds{}, extent).IsEmpty());
+    EXPECT_TRUE(ScissorForBounds(bounds, RenderExtent{}).IsEmpty());
+}
+
+TEST(LinkedViewTargetExtent, IsTheMainExtentScaledAndClamped)
+{
+    EXPECT_EQ(LinkedViewTargetExtent(RenderExtent{ 1920, 1080 }, 1.0f), (RenderExtent{ 1920, 1080 }));
+    EXPECT_EQ(LinkedViewTargetExtent(RenderExtent{ 1920, 1080 }, 0.5f), (RenderExtent{ 960, 540 }));
+    // Past either end of the scale's range it is clamped, not refused.
+    EXPECT_EQ(LinkedViewTargetExtent(RenderExtent{ 1920, 1080 }, 4.0f), (RenderExtent{ 1920, 1080 }));
+    EXPECT_EQ(LinkedViewTargetExtent(RenderExtent{ 1920, 1080 }, 0.01f), (RenderExtent{ 480, 270 }));
+    EXPECT_EQ(LinkedViewTargetExtent(RenderExtent{ 1920, 1080 }, std::nanf("")), (RenderExtent{ 1920, 1080 }));
+    EXPECT_EQ(LinkedViewTargetExtent(RenderExtent{ 8000, 30 }, 1.0f),
+              (RenderExtent{ LinkedViewTargetSize::kMaxSide, 30 }));
+    EXPECT_EQ(LinkedViewTargetExtent(RenderExtent{ 40, 8 }, 0.25f),
+              (RenderExtent{ LinkedViewTargetSize::kMinSide, LinkedViewTargetSize::kMinSide }));
+    EXPECT_TRUE(LinkedViewTargetExtent(RenderExtent{ 0, 1080 }, 1.0f).IsEmpty());
+}

@@ -2165,3 +2165,23 @@ size changes. `ParticleSystem`'s five settings members become one
 `ParticleSettings Settings`. `ParticleRuntime::Holds` compares every argument a
 request names, so `vfx.attach` acquired again with a changed offset, policy or
 seed starts afresh.
+
+## v101
+
+Linked views (100 is claimed by the replicated traversal branch). The runtime
+frame keeps its per-view state in `RenderViewFrame` records
+(`render/RenderViewFrame.h`): `DefaultRenderPipeline` loses its single queue,
+light set, camera, particle frame and shadow request members for a fixed array
+of records, and gains the linked-view selection, frame state and merged shadow
+requests, so its layout changes. `FrameContext` gains `Scissor`, and
+`ScissorOf` is new in `graphics/vulkan/Renderer.h`. `ScratchTag` gains
+`LinkedViewSurfaces`, `GpuScope` gains `LinkedViews` and `CpuScope` gains
+`LinkedViewExtraction`, each before `Count`. `RenderStats` gains the linked-view
+counters (capture schema 14). `ParticleEnvironment::Viewer` becomes `Viewers`, a
+span with the main camera first. `SkinnedPoseFrameData` gains a private key
+index (`IndexInstances`, `FindInstance`) and is no longer an aggregate.
+`ShadowResidency` gains `CopySlotRecords`. `EngineGraphicsConfig::ScratchViewFloorBytes`
+defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelection.h`,
+`render/LinkedViewFrame.h`, `render/ViewShadowRequests.h`,
+`graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
+and the two features. Save, scene, cooked and wire formats are unchanged.

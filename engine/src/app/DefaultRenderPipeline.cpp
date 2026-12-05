@@ -5,6 +5,8 @@
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <particles/ParticleRuntime.h>
+#include <render/LinkedViewCamera.h>
+#include <zone/ResolvedLinks.h>
 #include <render/RenderLightCVars.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderStats.h>
@@ -15,6 +17,8 @@
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
 #include <render/feature/DebugLineRenderFeature.h>
+#include <render/feature/LinkedViewCompositeFeature.h>
+#include <render/feature/LinkedViewRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
 #include <render/feature/OutputRenderFeature.h>
@@ -44,6 +48,45 @@ namespace
         return view;
     }
 #endif
+
+    [[nodiscard]] std::uint32_t ReadParticleBudget(const ConsoleRegistry* console)
+    {
+        return static_cast<std::uint32_t>(std::max(
+            ReadCVarDouble(console, "render.particles.max_instances", static_cast<double>(kDefaultParticleInstanceBudget)),
+            0.0));
+    }
+
+    [[nodiscard]] std::uint32_t ReadMeshParticleBudget(const ConsoleRegistry* console)
+    {
+        return static_cast<std::uint32_t>(std::max(ReadCVarDouble(console, "render.particles.max_mesh_instances",
+                                                                  static_cast<double>(kDefaultParticleMeshInstanceBudget)),
+                                                   0.0));
+    }
+
+    [[nodiscard]] LinkedViewSettings ReadLinkedViewSettings(const ConsoleRegistry* console)
+    {
+        const LinkedViewSettings defaults;
+        const double views = ReadCVarDouble(console, "render.linked_views.max", static_cast<double>(defaults.MaxViews));
+        const double area = ReadCVarDouble(console, "render.linked_views.min_area", static_cast<double>(defaults.MinArea));
+        return LinkedViewSettings{
+            .MaxViews = static_cast<std::uint32_t>(std::clamp(std::round(views), 0.0, static_cast<double>(kMaxLinkedViews))),
+            .MinArea = static_cast<float>(std::clamp(area, 0.0, 1.0)),
+        };
+    }
+
+    [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
+    {
+        const LinkedViewSurfaceLook defaults;
+        const auto read = [&](const char* name, float fallback) {
+            return static_cast<float>(ReadCVarDouble(console, name, static_cast<double>(fallback)));
+        };
+        return LinkedViewSurfaceLook{
+            .Depth = std::max(read("render.linked_views.surface_depth", defaults.Depth), 0.0f),
+            .FallbackColor = Vec3d(read("render.linked_views.fallback_r", defaults.FallbackColor.X),
+                                   read("render.linked_views.fallback_g", defaults.FallbackColor.Y),
+                                   read("render.linked_views.fallback_b", defaults.FallbackColor.Z)),
+        };
+    }
 
     void ApplyRendererTunables(const ConsoleRegistry* console, RenderLightSet& lights)
     {
@@ -115,7 +158,10 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     static constexpr std::string_view kMesh = "runtime_mesh";
     static constexpr std::string_view kParticleMeshes = "runtime_particle_meshes";
     static constexpr std::array<std::string_view, 1> kParticleMeshDeps{ kSky };
-    static constexpr std::array<std::string_view, 3> kMeshDeps{ kShadow, kSky, kParticleMeshes };
+    static constexpr std::string_view kLinkedViewSurfaces = "runtime_linked_view_surfaces";
+    static constexpr std::array<std::string_view, 2> kLinkedViewSurfaceDeps{ kSky, kParticleMeshes };
+    static constexpr std::array<std::string_view, 4> kMeshDeps{ kShadow, kSky, kParticleMeshes, kLinkedViewSurfaces };
+    static constexpr std::array<std::string_view, 2> kLinkedViewDeps{ kShadow, "runtime_mesh" };
     static constexpr std::string_view kOutput = "runtime_output";
     static constexpr std::array<std::string_view, 2> kDebugLineDeps{ kMesh, kOutput };
 
@@ -174,7 +220,8 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
 
     graphics.MainRenderer.StageFeature(
         std::make_unique<ShadowRenderFeature>(
-            bindings, main.Lights, ShadowCasters, *Meshes, Residency),
+            bindings, main.Lights, ShadowCasters, *Meshes, Residency, std::span<RenderViewFrame>(Views),
+            &ActiveViewCount),
         FeatureRegistration{ .Id = kShadow,
                              .DependsOn = SkinnedMeshes != nullptr
                                  ? std::span<const std::string_view>(kShadowDeps)
@@ -188,6 +235,16 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
                 SkinnedPoseBudget{ graphics.SkinnedPoseDispatchesPerFrame, graphics.SkinnedPaletteBytesPerFrame }),
             FeatureRegistration{ .Id = kPose });
     }
+
+    // Staged last, so the features above keep the order they resolved to before
+    // linked views existed; the dependencies alone place these two.
+    graphics.MainRenderer.StageFeature(
+        std::make_unique<LinkedViewCompositeFeature>(LinkedViews, main.Camera),
+        FeatureRegistration{ .Id = kLinkedViewSurfaces, .DependsOn = kLinkedViewSurfaceDeps });
+    graphics.MainRenderer.StageFeature(
+        std::make_unique<LinkedViewRenderFeature>(LinkedViews, std::span<RenderViewFrame>(Views), *mesh, *Meshes,
+                                                  *Materials, SkinnedMeshes),
+        FeatureRegistration{ .Id = "runtime_linked_views", .DependsOn = kLinkedViewDeps });
 
     if (!graphics.MainRenderer.CommitStagedFeatures())
         return false;
@@ -252,16 +309,7 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     }
     {
         CpuScopeTimer timer(scopes, CpuScope::ParticleExtract);
-        const double budget = ReadCVarDouble(Console, "render.particles.max_instances",
-                                             static_cast<double>(kDefaultParticleInstanceBudget));
-        const double meshBudget = ReadCVarDouble(Console, "render.particles.max_mesh_instances",
-                                                 static_cast<double>(kDefaultParticleMeshInstanceBudget));
-        const auto meshInstances = static_cast<std::uint32_t>(std::max(meshBudget, 0.0));
-        ParticleExtraction.Extract(*runtime, MainView().Camera, Textures,
-                                   static_cast<std::uint32_t>(std::max(budget, 0.0)), MainView().Particles,
-                                   Meshes != nullptr ? ParticleMeshSourceOf(*Meshes, meshInstances)
-                                                     : ParticleMeshSource{ .Find = {}, .Get = {}, .Budget = meshInstances },
-                                   Jobs);
+        ExtractViewParticles(*runtime, MainView(), ReadParticleBudget(Console), ReadMeshParticleBudget(Console));
     }
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
@@ -289,10 +337,97 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     stats.ParticleMeshesVisible = particles.MeshParticlesVisible;
 }
 
+void DefaultRenderPipeline::ExtractViewParticles(const ParticleRuntime& runtime, RenderViewFrame& view,
+                                                 std::uint32_t budget, std::uint32_t meshBudget)
+{
+    ParticleExtraction.Extract(runtime, view.Camera, Textures, budget, view.Particles,
+                               Meshes != nullptr ? ParticleMeshSourceOf(*Meshes, meshBudget)
+                                                 : ParticleMeshSource{ .Find = {}, .Get = {}, .Budget = meshBudget },
+                               Jobs);
+}
+
+void DefaultRenderPipeline::ExtractViewLights(const World& world, const StoragePartitionSet& partitions,
+                                              RenderViewFrame& view)
+{
+    // Back on by default before the tunables read, which takes the current
+    // value as its default: leaving the empty frame's cleared flag in place
+    // would latch the sky off for the rest of the session whenever the cvar
+    // is unset.
+    view.Lights.SkyEnabled = true;
+    ApplyRendererTunables(Console, view.Lights);
+    LightExtractor.Extract(world, partitions, view.Camera, view.Lights, view.SpotShadowRequests,
+                           view.PointShadowRequests, &view.LightCounts);
+    ProbeVolumes.AppendActive(partitions, view.Lights);
+}
+
+void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const StoragePartitionSet& visible,
+                                               double interpolationAlpha, RenderExtent extent)
+{
+    LinkedViews.BeginFrame();
+    ActiveViewCount = 1;
+    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
+    if (links == nullptr || (links->Active().empty() && links->Waiting().empty()))
+        return;
+
+    RenderViewFrame& main = MainView();
+    const LinkedViewSettings settings = ReadLinkedViewSettings(Console);
+    LinkedViews.Look = ReadLinkedViewLook(Console);
+    LinkedViews.SetTargetExtent(LinkedViewTargetExtent(
+        extent, static_cast<float>(ReadCVarDouble(Console, "render.linked_views.scale", 1.0))));
+    LinkedViewChoice.Select(links->Active(), links->Waiting(), main.Camera, visible, settings,
+                            LinkedViews.HeldLastFrame());
+    LinkedViews.NoteRequests(static_cast<std::uint32_t>(LinkedViewChoice.Requests().size()),
+                             static_cast<std::uint32_t>(LinkedViewChoice.OverCap().size()));
+    for (const ApertureFrame& flat : LinkedViewChoice.Flat())
+        LinkedViews.MainFlat().push_back(flat);
+    for (const LinkedViewRequest& dropped : LinkedViewChoice.OverCap())
+        LinkedViews.MainFlat().push_back(dropped.Near);
+
+    const ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>();
+    const std::uint32_t particleBudget = ReadParticleBudget(Console);
+    const std::uint32_t meshParticleBudget = ReadMeshParticleBudget(Console);
+    const RenderExtractCaches caches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes, Skeletons };
+    for (const LinkedViewRequest& request : LinkedViewChoice.Chosen())
+    {
+        const std::size_t record = ActiveViewCount;
+        StoragePartitionSet& partitions = LinkedViewPartitions[record - 1];
+        if (LinkedViews.AddView(request, record, ScissorForBounds(request.Screen, LinkedViews.TargetExtent()))
+            == nullptr)
+            break;
+        RenderViewFrame& view = Views[record];
+        view.Camera = CarryCameraThroughLink(main.Camera, request.Mapping, request.Far);
+        PartitionsSeenThrough(request, partitions);
+
+        if (SkinnedPoses != nullptr)
+            SkinnedPoses->IndexInstances();
+        RenderExtractor.Extract(world, partitions, caches, view.Camera, view.Queue, interpolationAlpha,
+                                SkinnedPoses.get(), nullptr);
+        view.Queue.SortOpaque();
+        ExtractViewLights(world, partitions, view);
+        if (particles != nullptr)
+        {
+            const std::span<const RenderViewFrame> earlier = std::span<const RenderViewFrame>(Views).first(record);
+            ExtractViewParticles(*particles, view, ParticleBudgetLeft(particleBudget, earlier),
+                                 MeshParticleBudgetLeft(meshParticleBudget, earlier));
+        }
+        CollectAperturesSeenInView(links->Active(), links->Waiting(), view.Camera, request.FarZone,
+                                   LinkedViews.FlatIn(record - 1));
+        ++ActiveViewCount;
+    }
+
+    if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
+        return;
+    for (const RenderViewFrame& view : ActiveViews().subspan(1))
+        Instrumentation->Stats->ParticlesDroppedFromLinkedViews +=
+            view.Particles.ParticlesOverBudget + view.Particles.MeshParticlesOverBudget;
+}
+
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
     for (RenderViewFrame& view : Views)
         view.Reset();
+    ActiveViewCount = 1;
+    LinkedViews.BeginFrame();
     if (SkinnedPoses != nullptr)
         SkinnedPoses->Reset();
     CasterEvents.clear();
@@ -351,12 +486,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::LightSelection);
-        // Back on by default before the tunables read, which takes the current
-        // value as its default: leaving the empty frame's cleared flag in place
-        // would latch the sky off for the rest of the session whenever the cvar
-        // is unset.
-        main.Lights.SkyEnabled = true;
-        ApplyRendererTunables(Console, main.Lights);
+        ExtractViewLights(world, ctx.Partitions, main);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
@@ -364,9 +494,11 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 #else
         Output = authored;
 #endif
-        LightExtractor.Extract(world, ctx.Partitions, main.Camera, main.Lights,
-                               main.SpotShadowRequests, main.PointShadowRequests, &main.LightCounts);
-        ProbeVolumes.AppendActive(ctx.Partitions, main.Lights);
+    }
+
+    {
+        CpuScopeTimer timer(scopes, CpuScope::LinkedViewExtraction);
+        ExtractLinkedViews(world, ctx.Partitions, ctx.Presentation.Alpha, extent);
     }
 
     {
@@ -389,9 +521,11 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::ShadowResidency);
-        Residency.Update(main.SpotShadowRequests, main.PointShadowRequests, CasterEvents,
+        ShadowRequests.Merge(ActiveViews());
+        Residency.Update(ShadowRequests.Spot(), ShadowRequests.Point(), CasterEvents,
                          EngineConsoleBuiltins::ReadShadowResidencyBudgets(Console));
-        Residency.ApplyGrants(main.Lights);
+        for (RenderViewFrame& view : ActiveViews())
+            ShadowRequests.ApplyGrants(Residency, view);
     }
 
     if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
