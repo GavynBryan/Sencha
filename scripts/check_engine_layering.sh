@@ -141,8 +141,8 @@ check "debug lines reach the renderer" \
 # modules tell it through ZoneRules, so zone/ reads no mover's or sensor's
 # state. Those modules do not know the zone layer either: physics/ is below it
 # (zone/ reads physics/SensorOverlaps.h), and movement and perception report
-# nothing to it themselves. They may read a resolved link and ask whether an
-# edge takes an entity (the crossing admission), with the ids those name; a
+# nothing to it themselves. Only link traversal and linked queries read a
+# resolved link and the crossing admission, with the ids those name, for a
 # link is geometry they move and query through. zone_rules/ is the one place
 # both sides are known, as participant_spawn/ is for bodies, and only the app
 # layer installs it.
@@ -151,7 +151,7 @@ check "zone/ reads a mover's components" \
       "$ENGINE/include/zone" "$ENGINE/src/zone"
 check_except "physics/, movement/ or perception/ knows the zone layer" \
       '#include[[:space:]]*["<](zone|zone_rules)/' \
-      '#include[[:space:]]*["<]zone/(ResolvedLinks|CrossingAdmission|CrossingRefusal|WorldPartitionIds|ZoneId)\.h[">]' \
+      'movement/components/LinkCrossing\.h:[0-9]+:#include[[:space:]]*["<]zone/(CrossingRefusal|WorldPartitionIds)\.h[">]|movement/LinkTraversal\.h:[0-9]+:#include[[:space:]]*["<]zone/(WorldPartitionIds|ZoneId)\.h[">]|movement/LinkTraversal\.cpp:[0-9]+:#include[[:space:]]*["<]zone/(CrossingAdmission|ResolvedLinks)\.h[">]|physics/LinkedPhysicsQueries\.h:[0-9]+:#include[[:space:]]*["<]zone/ResolvedLinks\.h[">]' \
       "$ENGINE/include/physics" "$ENGINE/src/physics" \
       "$ENGINE/include/movement" "$ENGINE/src/movement" \
       "$ENGINE/include/perception" "$ENGINE/src/perception"
