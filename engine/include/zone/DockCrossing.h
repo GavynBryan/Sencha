@@ -1,6 +1,7 @@
 #pragma once
 
 #include <math/Vec.h>
+#include <zone/CrossingAdmission.h>
 #include <zone/CrossingRefusal.h>
 #include <zone/WorldPartitionIndex.h>
 
@@ -47,10 +48,12 @@ struct DockTraversalResult
     std::uint32_t PlaneTests = 0;
     bool CapReached = false;
     CrossingRefusal Refusal = CrossingRefusal::None;
+    // With an admission: the zone the last dock crossed names as the one storing the entity after, if any.
+    std::optional<ZoneId> Transfer{};
 };
 
 // Asked at each dock a sweep would cross, from the zone it has reached so far.
-using DockAdmissionFn = CrossingRefusal (*)(const void* context, const DockEndpoint& dock);
+using DockAdmissionFn = CrossingAdmission (*)(const void* context, const DockEndpoint& dock);
 
 struct DockCrossingOptions
 {

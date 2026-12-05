@@ -5,7 +5,6 @@
 #include <movement/components/CharacterFacts.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterController.h>
-#include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/relocation/Relocation.h>
 #include <zone/CrossingAdmission.h>
@@ -185,7 +184,8 @@ namespace
     }
 
     // Relocates the character through the link and places it on the far side;
-    // false when the relocation refused, having changed nothing.
+    // false when the relocation refused, having changed nothing. A zone change
+    // the admission names is left for the system that owns the RuntimeWorld.
     bool Commit(World& world, CharacterMoverPool* movers, EntityId entity, const LinkEnd& entered,
                 const CrossingAdmission& admitted, const ApertureCrossing& crossing, const Capsule& capsule,
                 SweepSpan span, LinkCrossings& log, const ResolvedLinks& links, Vec3d& placed)
@@ -197,8 +197,10 @@ namespace
             .Mapping = mapping,
             .TickFraction = span.Begin + crossing.Fraction * (span.End - span.Begin),
         };
-        if (!CommitCrossing(world, entity, admitted, relocation))
+        if (RelocateEntity(world, entity, relocation).Outcome != RelocationOutcome::Relocated)
             return false;
+        if (admitted.Transfer.has_value())
+            log.Transfers.push_back(ZoneTransfer{ entity, *admitted.Transfer });
 
         const LinkEnd exit = EndOf(link, exitSide);
         const Vec3d carried = mapping.TransformPoint(capsule.Centre);

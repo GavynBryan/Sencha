@@ -325,3 +325,65 @@ TEST(DockCrossing, PlaneTestsCountTheDocksOfEveryZoneSwept)
     ZoneTraversalState through{ .From = Vec3d{ -1, 0, 0 } };
     EXPECT_EQ(AdvanceZoneTraversal(ZoneId{ 1 }, through, index, Vec3d{ 5, 0, 0 }).PlaneTests, 1u + 2u + 1u);
 }
+
+namespace
+{
+
+struct StubAdmission
+{
+    DockId Refuses{};
+    // The zone past each dock is stored in once crossed, unless it is the one named here.
+    ZoneId StaysStoredIn{};
+};
+
+CrossingAdmission Admit(const void* context, const DockEndpoint& dock)
+{
+    const StubAdmission& stub = *static_cast<const StubAdmission*>(context);
+    if (dock.Id == stub.Refuses)
+        return CrossingAdmission{ .Refusal = CrossingRefusal::DestinationNoLogic };
+    return CrossingAdmission{ .Transfer = dock.OtherZone == stub.StaysStoredIn ? std::nullopt
+                                                                              : std::optional(dock.OtherZone) };
+}
+
+} // namespace
+
+TEST(DockCrossing, ASweepNamesTheTransferOfTheLastDockItCrossed)
+{
+    const WorldPartitionIndex index = LineIndex(3, 4.0f);
+    const StubAdmission stub{};
+    ZoneTraversalState state{ .From = Vec3d{ -1, 0, 0 } };
+
+    const DockTraversalResult result = AdvanceZoneTraversal(
+        ZoneId{ 1 }, state, index, Vec3d{ 5, 0, 0 }, { .Admit = &Admit, .AdmitContext = &stub });
+
+    ASSERT_EQ(result.Status, DockTraversalStatus::Crossed);
+    EXPECT_EQ(result.Transfer, std::optional(ZoneId{ 3 }));
+}
+
+TEST(DockCrossing, ASweepRefusedAtASecondDockStillNamesTheTransferToTheZoneItReached)
+{
+    const WorldPartitionIndex index = LineIndex(3, 4.0f);
+    const StubAdmission stub{ .Refuses = DockId{ 0x102 } };
+    ZoneTraversalState state{ .From = Vec3d{ -1, 0, 0 } };
+
+    const DockTraversalResult result = AdvanceZoneTraversal(
+        ZoneId{ 1 }, state, index, Vec3d{ 5, 0, 0 }, { .Admit = &Admit, .AdmitContext = &stub });
+
+    EXPECT_EQ(result.Refusal, CrossingRefusal::DestinationNoLogic);
+    EXPECT_EQ(ZoneReached(ZoneId{ 1 }, result), ZoneId{ 2 });
+    EXPECT_EQ(result.Transfer, std::optional(ZoneId{ 2 }));
+}
+
+TEST(DockCrossing, ASweepThatEndsWhereTheAdmissionKeepsItStoredNamesNoTransfer)
+{
+    const WorldPartitionIndex index = LineIndex(3, 4.0f);
+    const StubAdmission stub{ .StaysStoredIn = ZoneId{ 3 } };
+    ZoneTraversalState state{ .From = Vec3d{ -1, 0, 0 } };
+
+    const DockTraversalResult result = AdvanceZoneTraversal(
+        ZoneId{ 1 }, state, index, Vec3d{ 5, 0, 0 }, { .Admit = &Admit, .AdmitContext = &stub });
+
+    ASSERT_EQ(result.Status, DockTraversalStatus::Crossed);
+    EXPECT_EQ(ZoneReached(ZoneId{ 1 }, result), ZoneId{ 3 });
+    EXPECT_FALSE(result.Transfer.has_value());
+}

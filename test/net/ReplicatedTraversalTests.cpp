@@ -44,6 +44,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/ResolvedLinks.h>
+#include <zone_rules/EngineZoneRules.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldPartitionRuntime.h>
@@ -114,6 +115,7 @@ namespace
         {
             World& world = Entities();
             InstallMovementVocabulary(world);
+            RegisterEngineZoneRules(world);
             world.AddResource<ResolvedLinks>();
             Import(kRoom, ApertureZone(kRoomAperture, Vec3d{ 0, 1, 0 }, 0.0f), kPlayed);
             Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, 1, 0 }, 90.0f), hall);
@@ -531,7 +533,7 @@ namespace
             LinkTraversalSystem::Services services;
             services.Physics = &Physics;
             services.Streaming = [this] { return &Partition; };
-            Traversal.emplace(owner.Entities(), services);
+            Traversal.emplace(owner.Runtime, services);
             (void)SetLocalControlSubject(owner.Entities(), owner.Pawn);
             Partition.SetFocus(owner.Centre());
         }

@@ -32,12 +32,26 @@ namespace
         const ZoneCrossingRow* Row = nullptr;
     };
 
-    CrossingRefusal AdmitThroughDock(const void* context, const DockEndpoint& dock)
+    // The dock end as an entity entering it meets it: the zone past it as `zones` holds it this frame.
+    CrossingEnd CrossingEndOf(const RuntimeWorld& runtime, const FrameZoneView& zones, const DockEndpoint& entered)
+    {
+        CrossingEnd end{ .Entered = entered.Side, .Directions = entered.Directions, .ExitZone = entered.OtherZone };
+        const RuntimeZoneRecord* exit = runtime.FindZone(entered.OtherZone);
+        if (exit == nullptr || exit->State != RuntimeZoneLoadState::Resident)
+            return end;
+        end.ExitPartition = exit->Partition;
+        end.ExitParticipation = ZoneParticipation{ .Visible = zones.Visible.Contains(exit->Partition),
+                                                   .Physics = zones.Physics.Contains(exit->Partition),
+                                                   .Logic = zones.Logic.Contains(exit->Partition),
+                                                   .Audio = zones.Audio.Contains(exit->Partition) };
+        return end;
+    }
+
+    CrossingAdmission AdmitThroughDock(const void* context, const DockEndpoint& dock)
     {
         const DockAdmission& asked = *static_cast<const DockAdmission*>(context);
         return AdmitCrossing(asked.Runtime->Entities(), asked.Entity, *asked.Row,
-                             CrossingEndOf(*asked.Runtime, *asked.Zones, dock))
-            .Refusal;
+                             CrossingEndOf(*asked.Runtime, *asked.Zones, dock));
     }
 }
 
@@ -163,8 +177,8 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
                     log->Warn("An entity crossed more than {} docks in one tick and stays in the last zone it reached",
                               kMaxDockCrossingsPerSweep);
             }
-            if (const ZoneId reached = ZoneReached(zone->Id, result); reached != zone->Id)
-                Transfers.push_back(ZoneTransfer{ entity, reached });
+            if (result.Transfer.has_value())
+                Transfers.push_back(ZoneTransfer{ entity, *result.Transfer });
             if (result.Refusal != CrossingRefusal::None)
                 Placements.push_back(Placement{ entity, result.SafeSourcePosition });
             Current.push_back(Entry{ entity, state.From.value_or(position), state.Suppressed });

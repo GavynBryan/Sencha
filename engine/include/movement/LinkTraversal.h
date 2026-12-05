@@ -3,6 +3,7 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <movement/components/LinkCrossing.h>
+#include <world/ZoneTransfer.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZoneId.h>
 
@@ -114,6 +115,8 @@ struct LinkTraversalStats
 struct LinkCrossings
 {
     std::vector<LinkCrossingEvent> Events;
+    // The zone changes the authority's crossings admitted, for the system that owns the RuntimeWorld to make.
+    std::vector<ZoneTransfer> Transfers;
     LinkTraversalStats Stats;
     LinkCrossingOrigin Recording = LinkCrossingOrigin::Live;
 };

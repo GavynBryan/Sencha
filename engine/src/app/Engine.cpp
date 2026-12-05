@@ -1625,7 +1625,7 @@ int Engine::Run(Game& game)
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         EngineSystems.Register<LinkTraversalSystem>(
-            RuntimeWorldState->Entities(),
+            *RuntimeWorldState,
             LinkTraversalSystem::Services{
                 .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
                 .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,

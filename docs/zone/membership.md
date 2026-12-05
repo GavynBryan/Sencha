@@ -88,7 +88,11 @@ every dock a sweep would cross (`DockCrossingOptions::Admit`); link traversal
 and projectiles ask it at every link end (`docs/zone/links.md`, "Who may
 cross"). `CrossingEnd` is what it reads of the end: the side entered, the
 edge's `Directions`, whether it is upright (a dock always is), and the zone
-past it with its partition and this frame's participation.
+past it with its partition and this frame's participation. A dock's end reads
+the zone's live residency from the `RuntimeWorld` the step owns; a link's, the
+partitions and participation `ResolvedLinks` refreshed at the head of the frame,
+which also rebuilds whenever a zone's residency changes or an aperture dies, and
+residency changes only before it.
 
 What it reads of the entity is its crossing row (`ZoneCrossingRow`), from the
 crossing rules in `ZoneRules` ("Rules other modules give", below), then
@@ -112,7 +116,8 @@ It refuses, in this order (`CrossingRefusal`):
 4. `BoundToZone`: a home-bound row that would leave the zone storing it.
 5. `DestinationNoPhysics`: the zone past the end is not in Physics.
 6. `DestinationNoLogic`: a row that carries its logic would move into a zone
-   not in Logic.
+   not in Logic. A client does not judge this, for where the authority runs a
+   zone's logic is not its own participation's to say.
 7. `TransferRefused`: it would move, but `MoveEntitiesToZones` would refuse it
    (`ZoneTransferRefusal`: a child or a held record).
 
@@ -122,7 +127,13 @@ persistent pawn crosses wherever an edge takes it, and a crossing that ends in
 the zone storing the entity is never refused for its row. An admitted crossing
 by a row that crosses and leaves its zone names that zone as its transfer;
 anything else stays stored where it is, a projectile included, so its logic
-runs in the zone that launched it.
+runs in the zone that launched it. The admission only names the transfer; the
+system that owns the `RuntimeWorld` makes it in the tick that crossed: the
+membership step from `DockTraversalResult::Transfer` (the last dock the sweep
+crossed), and `LinkTraversalSystem` from `LinkCrossings::Transfers`
+(`docs/zone/links.md`, "Commit"). Because refusal 7 and a resident exit are
+decided first, no crossing relocates or sweeps on and then fails to move. A
+client names no transfer: it mirrors the zone the authority stores the entity in.
 
 Each event vocabulary keeps its own name for a refusal: a dock reports
 `Direction` as `BlockedWrongWay`, `DestinationNotResident` and
@@ -136,7 +147,10 @@ Each event vocabulary keeps its own name for a refusal: a dock reports
 the zone layer asks of the modules that move and sense entities: crossing
 claims, and for hunts the traits, the quarry, the hand-off on arrival and the
 landing (`docs/zone/hunting.md`).
-Each kind is a `ZoneRuleTable` of plain functions. A rule is registered as the
+Each kind is a `ZoneRuleTable` of plain functions. A crossing rule reads a
+`ZoneCrossingChunk`, a run of rows of one chunk: the whole chunk for the
+membership sweep, one row for a single entity's admission
+(`ClassifyZoneCrossing`), which allocates nothing. A rule is registered as the
 game's (the default) or the engine's, and a table asks every game rule before
 any engine rule, each owner's in registration order, so a game replaces an
 engine default by registering its own, before or after the engine does. The
@@ -147,11 +161,14 @@ The engine's defaults live in `zone_rules/` (`RegisterEngineZoneRules`), the one
 place that knows both the zone layer and physics, movement, projectiles,
 navigation and perception, as `participant_spawn/` is for bodies. `Engine::Run`
 registers them; a host or test building its own World and running the
-membership step or hunts registers them itself. `scripts/check_engine_layering.sh`
+membership step, hunts, link traversal or projectiles registers them itself; a
+crossing admitted with none installed asserts, as every row would otherwise
+read as unclaimed. `scripts/check_engine_layering.sh`
 (rule I) keeps mover and sensor headers out of `zone/`, keeps `zone/` out of
-physics, movement and perception except for a resolved link and the crossing
-admission, which link traversal and linked queries read, and keeps
-`zone_rules/` out of every module it composes.
+physics, movement and perception except for the few headers link traversal
+(`movement/LinkTraversal`, `movement/components/LinkCrossing`) and linked
+physics queries read, which it lists by file, and keeps `zone_rules/` out of
+every module it composes.
 
 `CrossesZones` (`zone/CrossesZones.h`, `sencha.crosses_zones`) is an authored,
 zero-size tag. Nothing else in an entity's state says whether a character may
@@ -162,13 +179,14 @@ a navigation agent is routed through docks (`docs/navigation/runtime.md`,
 
 ## Outcomes
 
-- **Crossed and allowed:** a transfer to the zone reached is queued. Transfers
-  apply after the loop in one `MoveEntitiesToZones`.
+- **Crossed and allowed:** the transfer the last dock crossed named, if any, is
+  queued; none when the sweep ends where the entity is stored. Transfers apply
+  after the loop in one `MoveEntitiesToZones`.
 - **Refused:** membership is unchanged and the entity is placed at the
   crossing's `SafeSourcePosition`, clear of the plane by its capsule
   (`CharacterController` radius, and half-height on a sloped plane). If it had
   already crossed an earlier dock that tick, it is transferred to the zone it
-  reached. A destination that gains Physics (or Logic) lets the next push
+  reached (the transfer that last admitted dock named). A destination that gains Physics (or Logic) lets the next push
   through. No lease is taken.
 - **More docks than the cap** (`kMaxDockCrossingsPerSweep = 4` per entity per
   tick): the entity stays in the last zone it reached. `CapReached` is

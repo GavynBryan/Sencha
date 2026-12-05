@@ -3,10 +3,14 @@
 // a link that goes away. docs/zone/links.md, "Character traversal".
 
 #include <app/LinkTraversalSystem.h>
+#include <attach/Attachment.h>
 #include <participant/LocalControl.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldPartitionRuntime.h>
 #include <controller/LookOrientation.h>
+#include <inventory/Inventory.h>
+#include <inventory/InventoryComponents.h>
+#include <inventory/InventoryKit.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/ComponentPersistence.h>
@@ -27,6 +31,8 @@
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
+#include <world/SimulationAuthority.h>
+#include <world/held/HeldRecords.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/relocation/Relocation.h>
@@ -36,10 +42,12 @@
 #include <world/transform/TransformComponents.h>
 #include <world/held/Held.h>
 #include <zone/CrossesZones.h>
+#include <zone/CrossingAdmission.h>
 #include <zone/KeptWithZone.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZonePackageImporter.h>
+#include <zone/ZoneRules.h>
 #include <zone/ZoneStateStore.h>
 #include <zone_rules/EngineZoneRules.h>
 
@@ -131,6 +139,7 @@ namespace
         TraversalWorld()
             : Schema(EngineSchema())
             , Runtime(Schema)
+            , Traversal(Runtime, LinkTraversalSystem::Services{})
         {
             InstallMovementVocabulary(Entities());
             RegisterEngineZoneRules(Entities());
@@ -233,6 +242,7 @@ namespace
             Entities().TryGet<LocalTransform>(character)->Value.Position = to;
             Entities().TryGet<WorldTransform>(character)->Value.Position = to;
             AdvanceLinkCrossing(Entities(), nullptr, character, from, to);
+            Traversal.MoveCrossed();
         }
 
         // Successive sweeps through the given centres.
@@ -256,6 +266,7 @@ namespace
 
         WorldComponentSchema Schema;
         RuntimeWorld Runtime;
+        LinkTraversalSystem Traversal;
     };
 
     bool Near(const Vec3d& a, const Vec3d& b, float tolerance = 1e-4f) { return (a - b).Magnitude() < tolerance; }
@@ -799,6 +810,93 @@ TEST(LinkTraversal, ACharacterOfOneZoneIsRefusedALinkWithinAnother)
 }
 
 // A save holds what a body is and where it stands, never a crossing in progress.
+TEST(LinkTraversal, ACrossingRelocatesAtOnceAndLeavesTheZoneChangeToTheSystemThatOwnsTheRuntime)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    const EntityId visitor = fx.Character(Vec3d{ 0, 1, -1 }, fx.PartitionOf(kRoom));
+    fx.Entities().AddComponent<CrossesZones>(visitor);
+    const Vec3d to{ 0, 1, 0.2f };
+    fx.Entities().TryGet<LocalTransform>(visitor)->Value.Position = to;
+    fx.Entities().TryGet<WorldTransform>(visitor)->Value.Position = to;
+
+    AdvanceLinkCrossing(fx.Entities(), nullptr, visitor, Vec3d{ 0, 1, -1 }, to);
+
+    EXPECT_EQ(fx.Serial(visitor), 1u);
+    EXPECT_EQ(fx.Reader().GetEntityPartition(visitor), fx.PartitionOf(kRoom)) << "the movement module only relocates";
+    ASSERT_EQ(fx.Crossings().Transfers.size(), 1u);
+    EXPECT_EQ(fx.Crossings().Transfers.front().Entity, visitor);
+    EXPECT_EQ(fx.Crossings().Transfers.front().Destination, kHall);
+
+    fx.Traversal.MoveCrossed();
+    EXPECT_EQ(fx.Reader().GetEntityPartition(visitor), fx.PartitionOf(kHall));
+    EXPECT_TRUE(fx.Crossings().Transfers.empty());
+}
+
+TEST(LinkTraversal, ACrossingCharactersAttachmentAndHeldItemFollowIntoTheFarZone)
+{
+    TraversalWorld fx;
+    World& world = fx.Entities();
+    InstallAttachments(world, nullptr);
+    InstallInventoryVocabulary(world);
+    fx.RoomAndHall();
+    const ItemId arrows = world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
+                                                                  ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
+    const EntityId visitor = fx.Character(Vec3d{ 0, 1, -1 }, fx.PartitionOf(kRoom));
+    world.AddComponent<CrossesZones>(visitor);
+    world.AddComponent<ItemContainer>(visitor, ItemContainer{});
+    (void)Inventory(world, FixedSimTime{}).Give(visitor, arrows, 3);
+    SettleHeldRecords(world);
+    const EntityId badge = world.CreateEntity(fx.PartitionOf(kRoom));
+    const Transform3f origin = Transform3f::Identity();
+    world.AddComponent<LocalTransform>(badge, LocalTransform{ origin });
+    world.AddComponent<WorldTransform>(badge, WorldTransform{ origin });
+    ASSERT_EQ(AttachToOrigin(world, visitor, badge), AttachResult::Attached);
+    const std::vector<EntityId> held = ItemsIn(world, visitor);
+    ASSERT_EQ(held.size(), 1u);
+
+    fx.Walk(visitor, { Vec3d{ 0, 1, 0.2f } });
+
+    ASSERT_EQ(fx.Serial(visitor), 1u);
+    EXPECT_EQ(fx.Reader().GetEntityPartition(visitor), fx.PartitionOf(kHall));
+    EXPECT_EQ(fx.Reader().GetEntityPartition(badge), fx.PartitionOf(kHall));
+    EXPECT_EQ(fx.Reader().GetEntityPartition(held[0]), fx.PartitionOf(kHall));
+}
+
+TEST(LinkTraversal, ACrossingOnAClientJudgesNeitherTheDestinationsLogicNorTheStorageTheAuthorityDecides)
+{
+    TraversalWorld fx;
+    fx.Entities().AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    fx.RoomAndHall(DockDirectionBoth, kNeighbour);
+    const EntityId visitor = fx.Character(Vec3d{ 0, 1, -1 }, fx.PartitionOf(kRoom));
+    fx.Entities().AddComponent<CrossesZones>(visitor);
+
+    fx.Walk(visitor, { Vec3d{ 0, 1, 0.2f } });
+
+    EXPECT_EQ(fx.Serial(visitor), 1u) << "the destination's logic is the authority's to judge";
+    EXPECT_EQ(fx.Refusals(CrossingRefusal::DestinationNoLogic), 0u);
+    EXPECT_EQ(fx.Reader().GetEntityPartition(visitor), fx.PartitionOf(kRoom)) << "a client mirrors the zone it is told";
+    EXPECT_TRUE(fx.Crossings().Transfers.empty());
+
+    const EntityId bound = fx.Character(Vec3d{ 0.2f, 1, -1 }, fx.PartitionOf(kRoom));
+    fx.Walk(bound, { Vec3d{ 0.2f, 1, 0.2f } });
+    EXPECT_EQ(fx.Serial(bound), 0u) << "what the entity's own data says holds on a client as on the authority";
+    EXPECT_EQ(fx.Refusals(CrossingRefusal::BoundToZone), 1u);
+}
+
+#ifndef NDEBUG
+TEST(LinkTraversal, ACrossingAskedWithNoZoneRulesInstalledFailsLoudly)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    const ResolvedLink& door = *fx.Links().Find(kDoor);
+    const CrossingEnd entered = CrossingEndOf(EndOf(door, DockSide::A));
+    World bare;
+    EXPECT_DEATH((void)AdmitCrossing(bare, walker, entered), "ZoneRules");
+}
+#endif
+
 TEST(LinkTraversal, ASaveTakenMidCrossingRestoresTheCharacterClearOnItsSideAndItWalksOnThrough)
 {
     TraversalWorld fx;
@@ -899,7 +997,7 @@ TEST(LinkTraversalSystemTest, ALinkLostUnderACrossingCharacterPutsItInFrontOfThe
 {
     TraversalWorld fx;
     fx.RoomAndHall();
-    LinkTraversalSystem system(fx.Entities(), LinkTraversalSystem::Services{});
+    LinkTraversalSystem system(fx.Runtime, LinkTraversalSystem::Services{});
     const ResolvedLink door = *fx.Links().Find(kDoor);
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, 0.1f } });
@@ -924,7 +1022,7 @@ TEST(LinkTraversalSystemTest, AStraddlerIsForgottenWhenItBacksOutOrIsMovedElsewh
 {
     TraversalWorld fx;
     fx.RoomAndHall();
-    LinkTraversalSystem system(fx.Entities(), LinkTraversalSystem::Services{});
+    LinkTraversalSystem system(fx.Runtime, LinkTraversalSystem::Services{});
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
     system.Drain();
@@ -984,7 +1082,7 @@ TEST(LinkTraversalSystemTest, AStraddlerLeasesBothZonesUntilItsCrossingEnds)
     WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
     std::string error;
     ASSERT_TRUE(partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
-    LinkTraversalSystem system(fx.Entities(), StreamingFrom(partition));
+    LinkTraversalSystem system(fx.Runtime, StreamingFrom(partition));
 
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
@@ -1018,7 +1116,7 @@ TEST(LinkTraversalSystemTest, TheLocalSubjectsCrossingCarriesTheFocusToTheLinksZ
     WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
     std::string error;
     ASSERT_TRUE(partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
-    LinkTraversalSystem system(fx.Entities(), StreamingFrom(partition));
+    LinkTraversalSystem system(fx.Runtime, StreamingFrom(partition));
 
     const EntityId pawn = fx.Character(Vec3d{ 0, 1, -1 });
     (void)SetLocalControlSubject(fx.Entities(), pawn);
@@ -1040,7 +1138,7 @@ TEST(LinkTraversalSystemTest, AStraddlerWhoseCrossingAlreadyEndedIsNotPushedWhen
 {
     TraversalWorld fx;
     fx.RoomAndHall();
-    LinkTraversalSystem system(fx.Entities(), LinkTraversalSystem::Services{});
+    LinkTraversalSystem system(fx.Runtime, LinkTraversalSystem::Services{});
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, 0.1f } });
     system.Drain();
@@ -1069,7 +1167,7 @@ TEST(LinkTraversalSystemTest, ADestroyedStraddlerReleasesItsLeases)
     WorldPartitionRuntime partition([](const ZoneHeader&) { return ZoneLoadRecipe{}; }, WorldPartitionStreamingConfig{});
     std::string error;
     ASSERT_TRUE(partition.LoadManifest(RoomAndHallManifest(), &error)) << error;
-    LinkTraversalSystem system(fx.Entities(), StreamingFrom(partition));
+    LinkTraversalSystem system(fx.Runtime, StreamingFrom(partition));
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
     system.Drain();
@@ -1093,7 +1191,7 @@ TEST(LinkTraversalSystemTest, LeasesFromARuntimeThatWasReplacedAreDroppedNotRele
     WorldPartitionRuntime* current = &first;
     LinkTraversalSystem::Services services;
     services.Streaming = [&current] { return current; };
-    LinkTraversalSystem system(fx.Entities(), services);
+    LinkTraversalSystem system(fx.Runtime, services);
 
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });
@@ -1201,7 +1299,7 @@ TEST(LinkTraversalSystemTest, ANewRuntimeAtTheOldAddressIsStillANewRuntime)
     ASSERT_TRUE(runtime->LoadManifest(RoomAndHallManifest(), &error)) << error;
     LinkTraversalSystem::Services services;
     services.Streaming = [&runtime] { return runtime.has_value() ? &*runtime : nullptr; };
-    LinkTraversalSystem system(fx.Entities(), services);
+    LinkTraversalSystem system(fx.Runtime, services);
 
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, -0.1f } });

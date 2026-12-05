@@ -29,8 +29,9 @@ RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 
 It moves the pose and never the storage: every member stays in its partition.
 A crossing that also changes the entity's zone moves it afterwards with
-`MoveEntitiesToZones` (`CommitCrossing`, `zone/CrossingAdmission.h`), whose
-followers carry the group's held records. The operation never infers a zone
+`MoveEntitiesToZones` by the system that owns the `RuntimeWorld` (`MoveCrossed`
+for a link, `docs/zone/links.md`), whose followers carry the group's held
+records. The operation never infers a zone
 from a position.
 
 What moves is the root and its descendants through `Parent`

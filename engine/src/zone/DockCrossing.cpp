@@ -145,18 +145,20 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
             - endpoint.Frame.Normal * (support + HysteresisDistance);
         result.PlaneNormal = endpoint.Frame.Normal;
 
-        const CrossingRefusal refusal = options.Admit != nullptr ? options.Admit(options.AdmitContext, endpoint)
-            : DestinationResident(endpoint.OtherZone, options) ? CrossingRefusal::None
-                                                               : CrossingRefusal::DestinationNotResident;
-        if (refusal != CrossingRefusal::None)
+        const CrossingAdmission admitted = options.Admit != nullptr ? options.Admit(options.AdmitContext, endpoint)
+            : CrossingAdmission{ .Refusal = DestinationResident(endpoint.OtherZone, options)
+                                     ? CrossingRefusal::None
+                                     : CrossingRefusal::DestinationNotResident };
+        if (admitted.Refusal != CrossingRefusal::None)
         {
-            result.Status = StatusOf(refusal);
-            result.Refusal = refusal;
+            result.Status = StatusOf(admitted.Refusal);
+            result.Refusal = admitted.Refusal;
             state.From = result.SafeSourcePosition;
             return result;
         }
 
         result.Status = DockTraversalStatus::Crossed;
+        result.Transfer = admitted.Transfer;
         ++result.Crossings;
         zone = endpoint.OtherZone;
         state.Suppressed = endpoint.Id;

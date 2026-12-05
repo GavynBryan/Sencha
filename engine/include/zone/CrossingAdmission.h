@@ -10,12 +10,8 @@
 #include <cstdint>
 #include <optional>
 
-class RuntimeWorld;
 class World;
-struct DockEndpoint;
-struct FrameZoneView;
 struct ResolvedLinkEnd;
-struct RigidRelocation;
 struct ZoneCrossingRow;
 
 // One end of a dock or a link as an entity entering it meets it.
@@ -32,26 +28,18 @@ struct CrossingEnd
 };
 
 [[nodiscard]] CrossingEnd CrossingEndOf(const ResolvedLinkEnd& entered);
-// A dock end, the zone past it as `zones` holds it this frame.
-[[nodiscard]] CrossingEnd CrossingEndOf(const RuntimeWorld& runtime, const FrameZoneView& zones,
-                                        const DockEndpoint& entered);
 
 struct CrossingAdmission
 {
     CrossingRefusal Refusal = CrossingRefusal::None;
-    // The zone MoveEntitiesToZones moves the entity into once it has crossed.
+    // The zone the entity is moved into once it has crossed, by whoever owns the RuntimeWorld.
     std::optional<ZoneId> Transfer{};
 };
 
 // Whether `entity`, classified as `row`, may cross `entered`, and where it is
-// stored after: docs/zone/membership.md, "Who may cross".
+// stored after: docs/zone/membership.md, "Who may cross". A transfer it names
+// is one MoveEntitiesToZones will accept.
 [[nodiscard]] CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const ZoneCrossingRow& row,
                                               const CrossingEnd& entered);
-// The same, classifying `entity` by the World's ZoneRules.
+// The same, classifying `entity` by the World's ZoneRules, which must be installed.
 [[nodiscard]] CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const CrossingEnd& entered);
-
-// Relocates `entity` through the edge it was admitted at, then, on the
-// authority, moves it into the zone the admission names. False when the
-// relocation refused, having changed nothing, or the transfer after it did.
-[[nodiscard]] bool CommitCrossing(World& world, EntityId entity, const CrossingAdmission& admitted,
-                                  const RigidRelocation& relocation);

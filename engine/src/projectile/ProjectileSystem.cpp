@@ -565,7 +565,7 @@ bool ProjectileSystem::CrossLink(EntityId projectile, ProjectileMotion& state, c
     // The velocity the tick reached, so the relocation's own rule turns it.
     motion->Velocity = state.Velocity;
     const RigidRelocation relocation{ .Mapping = through.Mapping, .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
-    if (!CommitCrossing(world, projectile, admitted, relocation))
+    if (RelocateEntity(world, projectile, relocation).Outcome != RelocationOutcome::Relocated)
         return false;
     state.Velocity = std::as_const(world).TryGet<ProjectileMotion>(projectile)->Velocity;
     return true;

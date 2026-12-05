@@ -20,6 +20,7 @@
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <cassert>
 #include <format>
 #include <span>
 #include <string>
@@ -86,11 +87,12 @@ namespace
     }
 }
 
-LinkTraversalSystem::LinkTraversalSystem(World& world, Services services)
-    : Entities(world)
+LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services services)
+    : Runtime(runtime)
+    , Entities(runtime.Entities())
     , Host(std::move(services))
 {
-    (void)EnsureLinkCrossings(world);
+    (void)EnsureLinkCrossings(Entities);
     if (Host.Console == nullptr)
         return;
     Host.Console->RegisterCVar({
@@ -287,8 +289,21 @@ void LinkTraversalSystem::ResolveVanishedLinks()
     }
 }
 
+void LinkTraversalSystem::MoveCrossed()
+{
+    LinkCrossings* crossings = Entities.TryGetResource<LinkCrossings>();
+    if (crossings == nullptr || crossings->Transfers.empty())
+        return;
+    std::vector<ZoneTransferOutcome> outcomes(crossings->Transfers.size());
+    Runtime.MoveEntitiesToZones(crossings->Transfers, outcomes);
+    assert(std::ranges::all_of(outcomes, [](ZoneTransferOutcome outcome) { return outcome == ZoneTransferOutcome::Moved; })
+           && "the admission checked this transfer");
+    crossings->Transfers.clear();
+}
+
 void LinkTraversalSystem::Drain()
 {
+    MoveCrossed();
     LinkCrossings* crossings = Entities.TryGetResource<LinkCrossings>();
     if (crossings == nullptr)
         return;

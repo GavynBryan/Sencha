@@ -432,13 +432,16 @@ next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
 stops it, whatever its link allows and anywhere inside its rectangle, so a
 remainder never ends up behind a plane.
 
-The commit is `CommitCrossing` (`zone/CrossingAdmission.h`): the relocation
-moves the pose, then, on the authority, `MoveEntitiesToZones` moves the storage
-into the zone the admission named, so the same transfer, followers and moved
-records serve a link as a dock (`docs/zone/membership.md`). The admission has
-already checked that transfer, so a crossing never relocates and then fails
-to move; should the transfer refuse anyway, the commit reports
-`RelocationRefused` and the character is held.
+The commit moves the pose and nothing else: `RelocateEntity` runs in the
+movement module, which holds no `RuntimeWorld`. A zone change the admission
+named is recorded in `LinkCrossings::Transfers`, and `LinkTraversalSystem`
+(`MoveCrossed`, the head of its drain, in the tick that crossed) moves the
+storage into that zone with `MoveEntitiesToZones`, so the same transfer,
+followers and moved records serve a link as a dock (`docs/zone/membership.md`).
+The admission has already checked that transfer, so a crossing never relocates
+and then fails to move; the system asserts it. A host that steps characters by
+hand calls `Drain` (or `MoveCrossed`) after its ticks. A projectile's crossing
+names no transfer it acts on: it stays stored where it was launched.
 
 | The character | Commit |
 |---|---|
@@ -470,6 +473,14 @@ its crossing row, from `ZoneRules`:
 | zone-owned, exit in another zone | moves with `CrossesZones`; refused `BoundToZone` without it | stays stored where it was launched |
 | exit zone not in Physics | refused | refused |
 | moving into a zone not in Logic | refused, `DestinationNoLogic` | — |
+
+`AdmitCrossing` reads the World's `ZoneRules`, which must be installed
+(`RegisterEngineZoneRules`; a missing table asserts). A client takes the
+authority's word on where a zone-owned entity is stored: its admission names no
+transfer, and the logic of the zone it enters is not judged by the client's own
+participation, so a predicted zone-owned pawn is not held where the authority
+carries it. What the entity's own data decides (`BoundToZone`,
+`TransferRefused`) holds on both.
 
 ### Refusal
 
@@ -520,9 +531,11 @@ lets the same push cross.
   radius plus `RecessMargin` is counted and logged once per aperture with the
   depth found and the depth needed: that character can never commit there.
 
-The record is bounded by the characters swept between drains; a host that
-steps characters by hand drains it itself (`LinkTraversalSystem::Drain`), or
-empties it. The straddler table and its leases are bounded by the characters
+The record, events and zone changes alike, is bounded by the characters swept
+between drains; a host that steps characters by hand drains it itself
+(`LinkTraversalSystem::Drain`), or empties its events. It makes the zone
+changes either way (`MoveCrossed`), since a character that crossed already
+stands past the plane. The straddler table and its leases are bounded by the characters
 crossing at once: two leases each.
 
 ### Cost

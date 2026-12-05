@@ -32,6 +32,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformPropagation.h>
 #include <zone/ResolvedLinks.h>
+#include <zone_rules/EngineZoneRules.h>
 
 #include <memory>
 #include <utility>
@@ -78,12 +79,13 @@ struct NavAgentHarness
         RegisterNavigationAgents(Schedule, Runtime, Jobs.get(), &DataAssets, &Console.Registry());
         // As every engine host does: with no link resolved a tick costs a resource lookup.
         world.AddResource<ResolvedLinks>();
+        RegisterEngineZoneRules(world);
         PhysicsStepSystem& step = *Schedule.Get<PhysicsStepSystem>();
         InstallPhysicsBackendRelocation(world, step.GetSimulation(), step.GetCharacterMovers());
         LinkTraversalSystem::Services traversal;
         traversal.Movers = &step.GetCharacterMovers();
         traversal.Physics = &step.GetSimulation();
-        Schedule.Register<LinkTraversalSystem>(world, std::move(traversal));
+        Schedule.Register<LinkTraversalSystem>(Runtime, std::move(traversal));
         Schedule.After<LinkTraversalSystem, CharacterControllerSystem>();
         Schedule.After<SensorOverlapSystem, LinkTraversalSystem>();
         Schedule.Init();

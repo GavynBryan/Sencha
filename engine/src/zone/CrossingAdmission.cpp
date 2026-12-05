@@ -3,13 +3,12 @@
 #include <ecs/World.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
-#include <world/relocation/Relocation.h>
+#include <world/ZoneTransfer.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneRules.h>
 
 #include <cassert>
-#include <span>
 
 const char* CrossingRefusalName(CrossingRefusal refusal)
 {
@@ -45,20 +44,6 @@ CrossingEnd CrossingEndOf(const ResolvedLinkEnd& entered)
     };
 }
 
-CrossingEnd CrossingEndOf(const RuntimeWorld& runtime, const FrameZoneView& zones, const DockEndpoint& entered)
-{
-    CrossingEnd end{ .Entered = entered.Side, .Directions = entered.Directions, .ExitZone = entered.OtherZone };
-    const RuntimeZoneRecord* exit = runtime.FindZone(entered.OtherZone);
-    if (exit == nullptr || exit->State != RuntimeZoneLoadState::Resident)
-        return end;
-    end.ExitPartition = exit->Partition;
-    end.ExitParticipation = ZoneParticipation{ .Visible = zones.Visible.Contains(exit->Partition),
-                                               .Physics = zones.Physics.Contains(exit->Partition),
-                                               .Logic = zones.Logic.Contains(exit->Partition),
-                                               .Audio = zones.Audio.Contains(exit->Partition) };
-    return end;
-}
-
 CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const ZoneCrossingRow& row,
                                 const CrossingEnd& entered)
 {
@@ -76,32 +61,20 @@ CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const ZoneC
     if (!entered.ExitParticipation.Physics)
         return refused(CrossingRefusal::DestinationNoPhysics);
     const bool moves = leavesItsZone && row.Rule == ZoneCrossingRule::Crosses;
-    if (moves && row.CarriesLogic && !entered.ExitParticipation.Logic)
+    // Where the authority runs a zone's logic is not something a client's own participation says.
+    const bool authority = IsSimulationAuthority(world);
+    if (authority && moves && row.CarriesLogic && !entered.ExitParticipation.Logic)
         return refused(CrossingRefusal::DestinationNoLogic);
     if (moves && ZoneTransferRefusal(world, entity).has_value())
         return refused(CrossingRefusal::TransferRefused);
     return CrossingAdmission{ .Refusal = CrossingRefusal::None,
-                              .Transfer = moves ? std::optional(entered.ExitZone) : std::nullopt };
+                              .Transfer = moves && authority ? std::optional(entered.ExitZone) : std::nullopt };
 }
 
 CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const CrossingEnd& entered)
 {
     const ZoneRules* rules = world.TryGetResource<ZoneRules>();
-    return AdmitCrossing(world, entity, ClassifyZoneCrossing(world, rules != nullptr ? *rules : ZoneRules{}, entity),
-                         entered);
-}
-
-bool CommitCrossing(World& world, EntityId entity, const CrossingAdmission& admitted,
-                    const RigidRelocation& relocation)
-{
-    if (RelocateEntity(world, entity, relocation).Outcome != RelocationOutcome::Relocated)
-        return false;
-    // A client mirrors the zone the authority stores the entity in.
-    if (!admitted.Transfer.has_value() || !IsSimulationAuthority(world))
-        return true;
-    const ZoneTransfer transfer{ entity, *admitted.Transfer };
-    ZoneTransferOutcome outcome = ZoneTransferOutcome::Gone;
-    MoveEntitiesToZones(world, std::span(&transfer, 1), std::span(&outcome, 1));
-    assert(outcome == ZoneTransferOutcome::Moved && "the admission checked this transfer");
-    return outcome == ZoneTransferOutcome::Moved;
+    assert(rules != nullptr && "a crossing is admitted by the World's ZoneRules: RegisterEngineZoneRules installs them");
+    const ZoneCrossingRow row = rules != nullptr ? ClassifyZoneCrossing(world, *rules, entity) : ZoneCrossingRow{};
+    return AdmitCrossing(world, entity, row, entered);
 }
