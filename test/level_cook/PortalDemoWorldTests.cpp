@@ -1,5 +1,5 @@
 // The portal demo world (templates/fps/assets/portal_demo.sworld) as authored:
-// its links validate and keep up, every aperture has the recess traversal needs,
+// its links validate and keep up, every aperture has the room traversal needs,
 // both links resolve Active, and the camera poses the demo's stills use
 // (docs/renderer/linked-views.md, "Demo") see what the doc says they see.
 
@@ -14,6 +14,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/WorldComponentSchema.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <physics/components/CharacterController.h>
 #include <render/LinkedViewSelection.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
@@ -31,6 +32,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -44,8 +46,8 @@ namespace
 const std::filesystem::path kAssets = std::filesystem::path(SENCHA_REPO_ROOT) / "templates/fps/assets";
 constexpr LinkId kRoomLink{ 0x70d7a1e5e0000001 };
 constexpr LinkId kTurningLink{ 0x70d7a1e5e0000002 };
-// The capsule the fps pawn walks with, and the margin traversal asks beyond it.
-constexpr float kCapsuleRadius = 0.4f;
+// The fps pawn's capsule: its prefab states no dimensions, so it walks with the component's.
+const CharacterController kPawn{};
 
 struct DemoWorld
 {
@@ -175,27 +177,40 @@ TEST(PortalDemoWorld, ItsLinksValidateAndKeepUp)
         ADD_FAILURE() << record.RuleId << ": " << record.Message;
 }
 
-// Traversal moves a capsule's centre past the plane, so behind each aperture,
-// through its rectangle less the radius, there must be free space a radius plus
-// the margin deep.
-TEST(PortalDemoWorld, EveryApertureHasTheRecessTraversalNeeds)
+// Traversal commits once a capsule's centre passes the plane inside the
+// rectangle less its radius (docs/zone/links.md, "Character traversal"). Wherever
+// in that rectangle it passes, the whole capsule must be free a radius and the
+// margin behind the plane; and the rim must close the rectangle's edges within the
+// capsule's skin, or a centre passes behind the plane outside it and never commits.
+TEST(PortalDemoWorld, EveryApertureHasTheRoomTraversalNeeds)
 {
     DemoWorld demo;
     const std::vector<Aabb3d> brushes = BrushBoxes();
     ASSERT_FALSE(brushes.empty());
-    const float depth = kCapsuleRadius + ApertureTolerance::RecessMargin;
+    const float depth = kPawn.Radius + ApertureTolerance::RecessMargin;
+    const float rim = kPawn.SkinWidth - ApertureTolerance::CapsuleFit;
+    const auto solid = [&](const Vec3d& point) {
+        return std::ranges::any_of(brushes, [&](const Aabb3d& brush) { return brush.Contains(point); });
+    };
     for (const AuthoredApertureCookInput& aperture : demo.Apertures)
     {
         const ApertureFrame frame = MakeApertureFrame(aperture.Transform, aperture.Aperture.HalfExtents);
-        const Vec3d right = frame.Right * (frame.HalfExtents.X - kCapsuleRadius);
-        const Vec3d up = frame.Up * (frame.HalfExtents.Y - 0.05f);
-        Aabb3d recess = Aabb3d::Empty();
-        for (const float behind : { 0.01f, depth })
+        const Vec3d right = frame.Right * (frame.HalfExtents.X - ApertureTolerance::CapsuleFit);
+        const Vec3d up = frame.Up * (frame.HalfExtents.Y - ApertureTolerance::CapsuleFit);
+        Aabb3d swept = Aabb3d::Empty();
+        for (const float behind : { ApertureTolerance::CapsuleFit, depth })
             for (const float x : { -1.0f, 1.0f })
                 for (const float y : { -1.0f, 1.0f })
-                    recess.ExpandToInclude(frame.Origin - frame.Normal * behind + right * x + up * y);
+                    swept.ExpandToInclude(frame.Origin - frame.Normal * behind + right * x + up * y);
         for (const Aabb3d& brush : brushes)
-            EXPECT_FALSE(Overlaps(recess, brush)) << "aperture " << aperture.Id.Value << " meets a brush in its recess";
+            EXPECT_FALSE(Overlaps(swept, brush)) << "aperture " << aperture.Id.Value << " meets a brush in its recess";
+
+        const Vec3d inside = frame.Origin - frame.Normal * (kPawn.Radius * 0.5f);
+        const Vec3d edges[] = { frame.Right * (frame.HalfExtents.X + rim), frame.Right * -(frame.HalfExtents.X + rim),
+                                frame.Up * (frame.HalfExtents.Y + rim), frame.Up * -(frame.HalfExtents.Y + rim) };
+        for (const Vec3d& edge : edges)
+            EXPECT_TRUE(solid(inside + edge)) << "aperture " << aperture.Id.Value << " is open past its edge at ("
+                                              << edge.X << ", " << edge.Y << ", " << edge.Z << ")";
     }
 }
 

@@ -301,8 +301,13 @@ openings with a closet-deep recess behind them. The world authors no
 (0, 2, 0), and the render host, which registers no template components, loads
 the world too.
 `PortalDemoWorld.*` (level cook tests) checks that the links validate and stay
-upright, that every aperture has a recess a capsule radius plus margin deep,
-that both resolve Active, and what each still's pose sees.
+upright, that behind every aperture the fps pawn's whole capsule is free a radius
+plus margin deep wherever in the rectangle its centre may pass, that each
+opening's rim closes the rectangle's edges within the capsule's skin, that both
+resolve Active, and what each still's pose sees. `FpsPortalDemo.*` (template
+tests) walks the fps pawn through the real module and input path into each
+aperture from across its width, straight, angled, diagonally and jumping, and on
+out of the exit, with no recess reported too shallow.
 
 Cook (from the repository root, after building):
 

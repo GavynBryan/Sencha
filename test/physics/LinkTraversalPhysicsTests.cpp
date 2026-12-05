@@ -268,6 +268,38 @@ TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerApe
     }
 }
 
+// An opening exactly the aperture's size, its sides and top flush with the
+// rectangle's edges and running back a deep recess, is no shallow recess for a
+// character touching it off to one side or in the air.
+TEST(LinkTraversalBulkPass, AnOpeningFlushWithTheApertureIsNotReportedShallow)
+{
+    for (const Vec3d& touching : { Vec3d{ 0.75f, 1.0f, -0.25f }, Vec3d{ -0.75f, 1.0f, -0.25f },
+                                   Vec3d{ 0.0f, 2.2f, -0.25f } })
+    {
+        BulkWorld fx(true);
+        const auto wall = [&](const Vec3d& halfExtents, const Vec3d& centre) {
+            BodyDesc body;
+            body.Shape = CollisionShape::MakeBox(halfExtents);
+            body.Position = centre;
+            body.Motion = BodyMotion::Static;
+            body.Layer = CollisionLayer::Static;
+            (void)fx.Physics.AddBody(body);
+        };
+        // The room's aperture spans x -1..1, y -1..3 at z 0; its recess runs 1.5 m back.
+        wall(Vec3d(0.25f, 2.0f, 0.75f), Vec3d(-1.25f, 1.0f, 0.75f));
+        wall(Vec3d(0.25f, 2.0f, 0.75f), Vec3d(1.25f, 1.0f, 0.75f));
+        wall(Vec3d(1.0f, 0.25f, 0.75f), Vec3d(0.0f, 3.25f, 0.75f));
+        fx.Movers.RecordSweeps(true);
+
+        const EntityId character = fx.Character(touching, PersistentStoragePartition);
+        fx.Tick(character, Vec3d(0.0f, -2.0f, 0.0f));
+
+        ASSERT_EQ(fx.Traversal.Straddlers().size(), 1u) << touching.X << ", " << touching.Y;
+        EXPECT_EQ(EnsureLinkCrossings(fx.Runtime.Entities()).Stats.RecessTooShallow, 0u)
+            << touching.X << ", " << touching.Y;
+    }
+}
+
 TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSamePlace)
 {
     // The step a replay runs and the live bulk pass, given the same request every tick.

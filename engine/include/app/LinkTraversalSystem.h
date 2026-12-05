@@ -80,6 +80,7 @@ private:
     // After a replay moved an entity across a link from where its live ticks had it.
     void FollowFocusAfterReplay(EntityId entity);
     void ReportCentreBehind(const LinkCrossingEvent& event);
+    void ReportReverseHeld(const LinkCrossingEvent& event);
     [[nodiscard]] WorldPartitionRuntime* CurrentStreaming();
     void Announce(const LinkCrossingEvent& commit);
     void ProbeRecess(const Straddler& straddler);
@@ -93,6 +94,7 @@ private:
     std::vector<LinkCrossingEvent> ReplayedArrivals;
     std::vector<std::pair<LinkId, DockSide>> ReportedRecesses;
     std::vector<std::pair<LinkId, DockSide>> ReportedCentresBehind;
+    std::vector<std::pair<LinkId, DockSide>> ReportedReversesHeld;
     // The runtime epoch the straddlers' leases came from; zero for none.
     std::uint64_t LeasedEpoch = 0;
     bool Drawing = false;

@@ -527,9 +527,16 @@ lets the same push cross.
 - **Event.** A commit delivers `link.crossed`, the character as instigator, to
   both apertures through `ResponsesSystem`.
 - **Recess.** When a character first touches an aperture, its capsule is swept
-  into the recess through the rectangle it fits. A recess shallower than the
-  radius plus `RecessMargin` is counted and logged once per aperture with the
-  depth found and the depth needed: that character can never commit there.
+  into the recess through the rectangle it fits, lifted `RecessMargin` off what
+  it stands on and kept `RecessMargin` inside that rectangle, so an opening
+  whose rim is flush with the rectangle's edges is grazed by nothing. A recess
+  shallower than the radius plus `RecessMargin` is counted and logged once per
+  aperture with the depth found and the depth needed: that character can never
+  commit there.
+- **Turning back.** A character held for going back through an exit before
+  clearing it (`ReverseBeforeClear`) is logged once per aperture with how far
+  out in front its centre must get first; every hold is counted with the other
+  refusals.
 
 The record, events and zone changes alike, is bounded by the characters swept
 between drains; a host that steps characters by hand drains it itself

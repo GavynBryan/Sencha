@@ -2068,7 +2068,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a cook-time static-geometry query over a zone's collision
   (navigation or light baking may bring one), together with the character
   profiles a world declares. Run the runtime probe's sweep at cook against
-  every declared profile radius.
+  every declared profile radius, and check that the opening's rim closes the
+  rectangle's edges within the profile's skin width, which the runtime only
+  finds when a centre goes behind the plane outside the rectangle it fits.
+  `PortalDemoWorld.EveryApertureHasTheRoomTraversalNeeds`
+  (`test/level_cook/PortalDemoWorldTests.cpp`) checks both against the demo's
+  brush boxes, which is the shape the cook check would take.
 
 ## Characters through non-upright links
 

@@ -12,6 +12,7 @@
 #include <inventory/InventoryComponents.h>
 #include <inventory/InventoryKit.h>
 #include <core/json/JsonStringify.h>
+#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/ComponentPersistence.h>
 #include <ecs/WorldComponentSchema.h>
@@ -62,6 +63,7 @@
 #include <initializer_list>
 #include <optional>
 #include <tuple>
+#include <string>
 #include <vector>
 
 namespace
@@ -1042,6 +1044,46 @@ TEST(LinkTraversalSystemTest, AStraddlerIsForgottenWhenItBacksOutOrIsMovedElsewh
     EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Clear) << "a move from elsewhere ends a crossing";
     system.Drain();
     EXPECT_TRUE(system.Straddlers().empty());
+}
+
+namespace
+{
+    struct WarningLines final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+
+        std::vector<std::string> Lines;
+    };
+}
+
+TEST(LinkTraversalSystemTest, TurningBackBeforeClearingTheExitIsLoggedOncePerAperture)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    LoggingProvider logging;
+    WarningLines& warnings = logging.AddSink<WarningLines>();
+    LinkTraversalSystem::Services services;
+    services.Log = &logging.GetLogger<LinkTraversalSystem>();
+    LinkTraversalSystem system(fx.Entities(), services);
+    const ResolvedLink door = *fx.Links().Find(kDoor);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, 0.1f } });
+    system.Drain();
+    ASSERT_EQ(fx.Serial(walker), 1u);
+
+    for (int push = 0; push < 3; ++push)
+    {
+        fx.Walk(walker, { door.FrameB.Origin - door.FrameB.Normal * 0.2f });
+        system.Drain();
+    }
+    EXPECT_EQ(fx.Refusals(CrossingRefusal::ReverseBeforeClear), 3u);
+    ASSERT_EQ(warnings.Lines.size(), 1u);
+    EXPECT_NE(warnings.Lines[0].find("aperture B"), std::string::npos) << warnings.Lines[0];
+    EXPECT_NE(warnings.Lines[0].find("turned back before clearing it"), std::string::npos) << warnings.Lines[0];
 }
 
 namespace
