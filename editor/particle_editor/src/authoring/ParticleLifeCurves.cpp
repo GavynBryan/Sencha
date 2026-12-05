@@ -3,6 +3,7 @@
 #include "authoring/ParticleEffectWorkbench.h"
 #include "authoring/ParticleEmitterEdits.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
+#include "data/DataArrayEdit.h"
 #include "data/DataDocument.h"
 #include "data/JsonObjectEdit.h"
 
@@ -362,9 +363,7 @@ bool ParticleLifeCurves::Insert(Vec2d point)
                                                           : InsertKey(keys, place, kMaxParticleCurveKeys);
         if (!inserted)
             return !stated;
-        JsonValue::Array& held = FindMember(owner, member)->AsArray();
-        held.insert(held.begin() + static_cast<std::ptrdiff_t>(*inserted),
-                    KeyJson(lane.Curve, place.At, place.Value, color));
+        InsertDataArrayElement(*FindMember(owner, member), *inserted, KeyJson(lane.Curve, place.At, place.Value, color));
         return true;
     });
     if (applied && inserted)
@@ -386,9 +385,8 @@ bool ParticleLifeCurves::Remove(Vec2d point)
     const ParticleLifeCurve curve = lane->Curve;
     const bool removed = Bench.Edit([&](JsonValue& data) {
         JsonValue* held = CurveOf(data, *emitter, curve);
-        if (held == nullptr || !held->IsArray())
-            return false;
-        return RemoveKey(held->AsArray(), *index);
+        return held != nullptr && held->IsArray() && IsRemovableKey(held->Size(), *index)
+            && DeleteDataArrayElement(*held, *index) == DataArrayEditResult::Applied;
     });
     if (removed)
         Picked.reset();

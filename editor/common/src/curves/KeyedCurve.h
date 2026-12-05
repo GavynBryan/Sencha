@@ -79,13 +79,9 @@ std::optional<std::size_t> InsertKey(std::vector<Key>& keys, Key key, std::size_
 }
 
 // False for the last key, which a curve always keeps, or an index past the end.
-template <typename Key>
-bool RemoveKey(std::vector<Key>& keys, std::size_t index)
+[[nodiscard]] constexpr bool IsRemovableKey(std::size_t count, std::size_t index)
 {
-    if (keys.size() <= 1 || index >= keys.size())
-        return false;
-    keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(index));
-    return true;
+    return count > 1 && index < count;
 }
 
 // Moves key `index` toward `at`, held by HeldPlace, so it never passes a neighbour.
