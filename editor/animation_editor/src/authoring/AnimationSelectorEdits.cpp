@@ -1,10 +1,19 @@
 #include "authoring/AnimationSelectorEdits.h"
 
+#include "data/DataArrayEdit.h"
+
 #include <algorithm>
 #include <format>
 
 namespace
 {
+    JsonValue* RuleList(JsonValue& root)
+    {
+        JsonValue* data = root.Find("data");
+        JsonValue* rules = data != nullptr ? data->Find("rules") : nullptr;
+        return rules != nullptr && rules->IsArray() ? rules : nullptr;
+    }
+
     JsonValue* Rule(JsonValue& root, std::size_t rule)
     {
         JsonValue::Array* rules = AnimSelectorRules(root);
@@ -46,9 +55,8 @@ JsonValue::Array* AnimSelectorPredicate(JsonValue& root, std::size_t rule, std::
 
 JsonValue::Array* AnimSelectorRules(JsonValue& root)
 {
-    JsonValue* data = root.Find("data");
-    JsonValue* rules = data != nullptr ? data->Find("rules") : nullptr;
-    return rules != nullptr && rules->IsArray() ? &rules->AsArray() : nullptr;
+    JsonValue* rules = RuleList(root);
+    return rules != nullptr ? &rules->AsArray() : nullptr;
 }
 
 void AddAnimSelectorRule(JsonValue& root, std::string name, std::string behavior, int priority)
@@ -76,22 +84,14 @@ void AddAnimSelectorRule(JsonValue& root, std::string name, std::string behavior
 
 bool RemoveAnimSelectorRule(JsonValue& root, std::size_t rule)
 {
-    JsonValue::Array* rules = AnimSelectorRules(root);
-    if (rules == nullptr || rule >= rules->size())
-        return false;
-    rules->erase(rules->begin() + static_cast<std::ptrdiff_t>(rule));
-    return true;
+    JsonValue* rules = RuleList(root);
+    return rules != nullptr && DeleteDataArrayElement(*rules, rule) == DataArrayEditResult::Applied;
 }
 
-bool MoveAnimSelectorRule(JsonValue& root, std::size_t from, std::size_t to)
+bool MoveAnimSelectorRule(JsonValue& root, std::size_t rule, int places)
 {
-    JsonValue::Array* rules = AnimSelectorRules(root);
-    if (rules == nullptr || from >= rules->size() || to >= rules->size() || from == to)
-        return false;
-    JsonValue moved = std::move((*rules)[from]);
-    rules->erase(rules->begin() + static_cast<std::ptrdiff_t>(from));
-    rules->insert(rules->begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
-    return true;
+    JsonValue* rules = RuleList(root);
+    return rules != nullptr && MoveDataArrayElement(*rules, rule, places) == DataArrayEditResult::Applied;
 }
 
 bool SetAnimSelectorStay(JsonValue& root, std::size_t rule, bool present)

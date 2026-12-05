@@ -465,9 +465,9 @@ PropertyEditResult RemoveComposed(JsonValue& data, const DataFieldSchema& root, 
         const JsonValue* element = FindKeyedElement(*holder.Value, Unwrapped(*holder.Field), name);
         if (element == nullptr)
             return PropertyEditResult::Gone;
-        JsonValue::Array& elements = holder.Value->AsArray();
-        elements.erase(elements.begin() + (element - elements.data()));
-        return PropertyEditResult::Applied;
+        const auto index = static_cast<std::size_t>(element - holder.Value->AsArray().data());
+        return DeleteDataArrayElement(*holder.Value, index) == DataArrayEditResult::Applied ? PropertyEditResult::Applied
+                                                                                           : PropertyEditResult::Gone;
     }
     if (!holder.Value->IsObject())
         return PropertyEditResult::Gone;

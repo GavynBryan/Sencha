@@ -100,7 +100,7 @@ TEST(AnimationSelectorEdits, EachEditLeavesAValidSelector)
     // Back out of the group: the remaining test stands alone again.
     ASSERT_TRUE(RemoveAnimPredicateAlternative(*enter(0), 1, 1));
     ASSERT_TRUE(SetAnimSelectorStay(root, 0, false));
-    ASSERT_TRUE(MoveAnimSelectorRule(root, 1, 0));
+    ASSERT_TRUE(MoveAnimSelectorRule(root, 1, -1));
     selector = compiles();
     ASSERT_NE(selector, nullptr);
     EXPECT_EQ(selector->Rules[0].Name, "idle");
@@ -109,7 +109,7 @@ TEST(AnimationSelectorEdits, EachEditLeavesAValidSelector)
     ASSERT_TRUE(RemoveAnimSelectorRule(root, 0));
     EXPECT_EQ(compiles()->Rules.size(), 1u);
     EXPECT_EQ(AnimSelectorPredicate(root, 5, "enter"), nullptr);
-    EXPECT_FALSE(RemoveAnimPredicateRow(*enter(0), 7));
+    EXPECT_FALSE(RemoveAnimPredicateRow(*(*AnimSelectorRules(root))[0].Find("enter"), 7));
 }
 
 namespace
