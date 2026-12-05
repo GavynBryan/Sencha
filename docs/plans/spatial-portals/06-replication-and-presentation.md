@@ -415,4 +415,3 @@ departures from the text above:
 - Section 9's save is tested on the body patch a save captures and the
   character a restore builds from it (`LinkTraversal.ASaveTakenMidCrossing...`),
   not through a full template save and restore.
-
