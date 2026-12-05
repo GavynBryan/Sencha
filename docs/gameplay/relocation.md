@@ -50,8 +50,9 @@ In order, it:
 2. moves every member into the partition, when one is given;
 3. runs every `Maps` and `MapsWhenUpright` rule for every member, then every
    group rule once, then every `Mirrors` rule;
-4. advances each member's `RelocationSerial` and records each member's
-   relocation in `FrameRelocations`.
+4. advances each member's `RelocationSerial`, records each member's
+   relocation in `FrameRelocations`, and records its turn in the member's
+   `RelocationTurns` when it carries one.
 
 It runs on the owner thread outside any query. It is structural only when it
 moves partitions, or when a member has no `RelocationSerial` yet: the serial is
@@ -203,8 +204,15 @@ one on every relocation of the entity and of each entity below it, since each
 one's world pose jumped, and on every unmapped snap (below). A replicated entity drawn between ticks sends the zero
 once in its first snapshot; after that it costs nothing until it changes. A consumer that
 remembers the value it last saw knows the entity moved discontinuously since then
-when the two differ. Only equality means anything; it may wrap.
-`RelocationSerialOf` answers zero for an entity never relocated.
+when the two differ. It may wrap. Two serials close together are ordered by
+their wrapping difference (`SerialBefore`). `RelocationSerialOf` answers zero
+for an entity never relocated.
+
+It is predicted state: a client's own pawn advances it when the client predicts
+a crossing, and reconciliation restores the authority's value before replaying
+(`docs/plans/networking.md`, section 7.5). On a mirror, the value in the world is
+the serial of the pose being drawn, which changes on the same tick the drawn
+pose jumps.
 
 It answers the question for any clock: remote interpolation, pawn commands, and
 a presentation consumer that keeps its own history of an entity's pose
@@ -223,7 +231,7 @@ through. It advances once per capture: a request on a history already waiting
 to snap, including a new history's first snap, which has nothing drawn before
 it, adds nothing. A frame-wide temporal discontinuity snaps every history and
 advances nothing; it moves no entity. A relocation followed by a snap, as level
-carry does, advances it twice; only equality means anything.
+carry does, advances it twice.
 
 Only the simulation authority advances it on a snap (`IsSimulationAuthority`).
 A client mirrors the authority's serial, and a snap a client asks for is its own
@@ -248,6 +256,24 @@ frame it is drawn, at any frame rate (`docs/core-systems-map.md`, "Pose
 discontinuities"); particle anchoring is the first such consumer
 (`docs/particles/runtime.md`, "Jumps").
 
+## `RelocationTurns`
+
+A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the turn
+about world up of the entity's last `kRelocationTurnDepth` (8) relocations,
+keyed by the serial each one advanced to. Every serial after its `Floor` is
+accounted for: `NetSetOwner` starts the floor at the entity's current serial
+when ownership adds the ring (`StartRelocationTurns`), so a relocation from
+before it is never mistaken for one that turned nothing. A serial with an entry turned by that entry's yaw. A serial with
+no entry turned nothing, as a placement does. `TurnBetween` sums the turns from
+one serial to a later one. It answers nothing for a serial older than the floor,
+which an eviction raises, or for one the entity never reached. `NetOwner` owes
+it (its `DerivedComponents`), and it is sent to the owner only. Commands sampled
+under one serial and run under another are carried through it, and so is the
+owner's facing after a mispredicted crossing (`docs/plans/networking.md`,
+section 7.5). The limit is the ring's depth. A command older than that runs as
+sampled, and the run is counted where it happens. The cost is 72 bytes per
+owned entity, and a few bits on the wire when it changes.
+
 ## `FrameRelocations`
 
 A World resource listing the frame's relocations in order: entity, serial
@@ -269,6 +295,9 @@ count and the high-water mark are reported with the frame's timing sample
 (`TimingWorldCounts`): the timing panel shows them, and a frame capture writes
 them as `relocations_count` and `relocations_high_water_count`. There is no cap:
 each entry is an event something caused, and the work is proportional to it.
+A prediction replay drops the entries it recorded (`DropAfter`). They re-derive
+relocations the frame already reported, or the replay snaps the history
+instead.
 
 ## Presenting
 

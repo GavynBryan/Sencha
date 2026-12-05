@@ -633,6 +633,7 @@ no migration; this list is what each version changed.
 | 10 | An unreliable snapshot spans datagrams. |
 | 11 | Grant and equipment images reshaped when they moved off the row into pooled lists. |
 | 12 | The list grammar: `AbilityGrants` and `EquipmentState` cross as replicated lists, then `GameplayTagContainer` and `AttributeSet`. |
+| 13 | A command record names the relocation serial its aim is framed in (section 7.5). |
 
 ---
 
@@ -1351,6 +1352,139 @@ Deferred with recorded triggers: server-side lag compensation for hit validation
 forward-prediction (trigger: the same), ability full-prediction with rollback of
 effects (trigger: measured activation-feel complaints in the co-op slice; costs and
 cooldowns are predicted-display-only until then).
+
+### 7.5 Relocations across the wire
+
+A relocation (`docs/gameplay/relocation.md`) moves an entity discontinuously:
+a link crossing, or any later teleport. Each one advances the entity's
+replicated `RelocationSerial`. Three consumers on other machines need to know
+about it, and each uses the serial.
+
+**A mirror never draws the path between.** `ReplicationInterpolation` keeps a
+mirrored entity's serial with its pose. The applier routes an arriving
+`RelocationSerial` to the interpolation as well as the `LocalTransform`, and
+commits the serial before that snapshot's pose whatever order the table lists
+them in, so each sample is stamped with the serial it was taken under. When the
+two samples around the presented tick carry different serials, the earlier one
+holds until the presented tick reaches the later one, and the later one is
+then shown. The two are never blended (`HeldAcrossRelocation` counts these
+ticks). The world's `RelocationSerial` on a mirror is the serial of the pose
+presented, not the newest one received. The interpolation system writes it on
+the tick the presented pose jumps, and snaps the entity's transform history on
+the same tick, so a mirror's drawn pose and its serial change together. The
+desync probe folds the authority's serial, as it folds the authority's pose.
+
+The interpolation owns a mirror's authoritative serial in every case. A track
+that starts without one takes the world's value: a pawn that stops being
+predicted, a `Reset`, or interpolation switched on. A track that is handed to
+prediction gives its serial to the world first
+(`ReplicationInterpolationSystem`, ordered before `PawnCommandCaptureSystem`).
+This matters because the presented serial can lag the authority's, and a
+predicted pawn is not sent its serial again until it changes. A prediction
+shadow seeded for the first time takes an intercepted component from the
+interpolation's authoritative copy rather than the drawn one.
+
+Nothing here is specific to links. The plan's refinement, carrying the earlier
+sample through the mapping so the approach stays smooth, is in
+`docs/deferred.md`, "A mirror's approach to a relocation".
+
+**The owner predicts the crossing and does not repeat it.** The crossing runs
+in the shared character tick, so the owner predicts it on the tick it happens,
+and every replay that covers that tick crosses again. `RelocationSerial`,
+`LinkCrossing` and `RelocationTurns` are predicted state. They are restored
+from the authority's word and advanced again by the replay, like the rest of
+the resumed set (`CharacterTickResumes`). `LinkCrossing` is sent to the owner
+only. What a replayed crossing does beyond that state is discarded by
+`ReplayPawnState`:
+
+- The owner's `LookOrientation` is owner-local, so no snapshot restores it. The
+  replay puts back the aim the live ticks left, then turns it by the
+  difference between the two relocation histories: the turns since the last
+  serial on which the live and replayed `RelocationTurns` agree. When both
+  crossed the same link, the difference is zero. When the authority crossed
+  and the owner did not, or the reverse, the missing mapping's turn is applied
+  (plan 06 section 2.5). `PendingLookInput` is a displacement, not a heading,
+  so it is not turned (`docs/gameplay/relocation.md`, "State that needs no
+  rule").
+- The transform history the live ticks left is put back when the replay ends
+  on the same serial. When the serial differs, the history is snapped instead:
+  the correction moved the pawn through a link the drawn blend did not carry.
+- The replay's records in `FrameRelocations` are dropped. They re-derive
+  relocations this frame already reported, or replace ones the history snap
+  answers.
+- Crossing events recorded during the replay carry
+  `LinkCrossingOrigin::Replayed`. They count only in `ReplayedEvents`, and
+  `LinkTraversalSystem::Drain` takes no lease, runs no recess probe, delivers
+  no event and relocates no focus for them. When the replay ends on a
+  different serial from the live ticks, it records one `Reconciled` event, and
+  the drain moves a focus that follows the pawn. It goes to the zone of the
+  side the pawn's `LinkCrossing` names. If the crossing has already cleared, it
+  goes to the destination of the replay's last commit. If the crossing came
+  before the acknowledged tick and has cleared, it goes to the zone the pawn's
+  position resolves to. The pawn has no replicated zone, and links join disjoint
+  coordinates, so the position is unambiguous there.
+
+**The authority's refusal holds.** Traversability depends on zone
+participation, and the authority's is what counts. `LinkCrossing.Refusal`
+records why the plane last held the character at its aperture. On a machine
+that is not the simulation authority, a refusal restored from a snapshot holds
+at that aperture until the character leaves it or a snapshot clears it. The
+owner's own judgement never turns it into an acceptance, so a crossing the
+authority refused is not predicted again on every replay. The authority
+judges afresh at every sweep, so a destination that becomes ready lets the same
+push through.
+
+**Commands across a relocation.** A command's yaw and wish direction are in
+world space as the owner saw it. A command sampled before the pawn crossed and
+run after it, or the reverse, would steer the wrong way. Each
+`PawnCommandTick` records the serial it was sampled under (`Serial`). The pawn
+keeps `RelocationTurns`, a ring of its last `kRelocationTurnDepth` (8)
+relocations' turns about world up, keyed by serial. The ring is replicated to
+the owner and derived from `NetOwner`.
+
+- **On the wire.** A record names the newest serial the authority had
+  confirmed when it was sampled (`ConfirmedSerial`, read from the prediction
+  shadow). Its yaw is carried back into that frame through the owner's
+  predicted turns (`TurnSinceConfirmed`, `WireRecordOf`). The authority has
+  always reached a serial it confirmed, so on the authority a command is never
+  ahead of the pawn. The plan's "carry back" for a command ahead happens on the
+  owner instead, which is the only machine that knows a predicted mapping.
+- **On the authority.** `PeerCommandRuntime::Feed` adds the turn from the
+  record's serial to the pawn's before writing the aim. The game derives the
+  wish from that aim.
+- **In a replay.** A command whose `Serial` matches the pawn's runs exactly as
+  sampled, so a replay that agrees with the live ticks reproduces them to the
+  bit. Any other command has its wish direction turned by the turns from its
+  confirmed serial to the pawn's, less `TurnSinceConfirmed`.
+- **The limit.** A serial older than the ring's floor cannot be carried. That
+  command runs as sampled and is counted:
+  `PeerCommandRuntime::CommandsRunAsSampled` on the authority, and
+  `PawnReplayResult::CommandsRunAsSampled` and
+  `ClientPrediction::UncarriedRelocations` in a replay. A facing is left
+  unturned and counted in `FacingsUncorrected` when the older of the live and
+  replayed serials is behind either ring's floor. A divergence the rings no
+  longer hold, two different crossings both evicted, is not detected. The net
+  status text and the stats panel show all three counters, and
+  `world.links.traversal` shows `ReplayedEvents`. Eight relocations is more than a pawn makes in one
+  round trip: a crossing holds until its capsule clears the exit. A gap in the
+  ring, a serial advanced with no turn recorded, counts as no turn. That is
+  right for a placement, which turns nothing.
+
+This is a wire change (protocol 13): each record carries a presence bit, and
+32 bits of serial when the serial is nonzero.
+
+`RelocationTurns` is derived on every owned entity and travels as its bytes.
+The change store therefore no longer counts an owner-only run as owed when it
+is still at its default on first sight (`ReplicationChangeStore`). The owner
+stages that run from the same defaults. Before this change, only a translated
+component's runs were excused this way. Without it, an owner would be sent 72
+bytes of empty ring with every entity it owns. The encoding does not change.
+This relies on both machines creating a component's owner-only fields at the
+type's defaults (`T{}`). The client stages an arriving component from the
+schema's defaults, which the generator takes from `T{}`, and owner-only fields
+are never authored. An ownership move sends a gated run only once it has
+changed (`ReplicationOwedFields`), so an excused run is never sent later
+either.
 
 ---
 

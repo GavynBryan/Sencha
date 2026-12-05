@@ -506,13 +506,21 @@ own aperture, plus the other ends while it is clearing an exit. Measured in
 ### On a client
 
 The crossing runs inside the tick a client replays, so a predicting owner
-crosses on the tick it predicts. `RelocateEntity` is not gated by authority:
-the owner's serial advance is overwritten by the next snapshot, and replay
-applies the relocation again, turning `LookOrientation` again. Stage 5 of the
-plan decides how a predicted relocation and the replicated serial reconcile
-(`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 2).
-`KeepWithZone` is authority-only, so a client never moves a zone-owned
-character's partition.
+crosses on the tick it predicts, and each replay that covers that tick crosses
+again. `LinkCrossing` is predicted state, sent to the owner only, and replay
+resumes from the authority's copy of it. `docs/plans/networking.md` section 7.5
+says how a replayed crossing avoids turning the owner's facing again, how
+replayed `LinkCrossings` events are marked (`LinkCrossingOrigin::Replayed`) so
+`Drain` takes no lease, runs no probe and delivers no `link.crossed` for them,
+and how commands sampled on one side run on the other. `KeepWithZone` is
+authority-only, so a client never moves a zone-owned character's partition.
+
+`LinkCrossing.Refusal` records why the plane last held the character at the
+aperture it is crossing. The authority judges it afresh at every sweep that
+reaches the plane. A machine that is not the simulation authority
+(`IsSimulationAuthority`) keeps a held refusal at that aperture until the
+character leaves it or a snapshot says otherwise, so the authority's refusal
+outranks a client whose own participation would have let it through.
 
 ### Debug
 

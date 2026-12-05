@@ -2,6 +2,7 @@
 
 #include <ecs/World.h>
 #include <net/NetReplicationComponents.h>
+#include <world/relocation/RelocationTurns.h>
 
 namespace
 {
@@ -27,7 +28,10 @@ void NetSetOwner(World& world, EntityId entity, PeerId peer)
     if (NetOwner* owner = world.TryGet<NetOwner>(entity))
         owner->Peer = peer.Value;
     else
+    {
         world.AddComponent<NetOwner>(entity, NetOwner{ .Peer = peer.Value });
+        StartRelocationTurns(world, entity);
+    }
 
     // Whose input reaches it is deliberately not installed here. Ownership and
     // participant control agree for a player's own pawn and part company for a

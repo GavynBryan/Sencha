@@ -74,6 +74,8 @@ private:
     void Release(Straddler& straddler);
     void Forget(EntityId entity);
     void FollowFocus(const LinkCrossingEvent& commit);
+    // After a replay moved an entity across a link from where its live ticks had it.
+    void FollowFocusAfterReplay(EntityId entity);
     void ReportCentreBehind(const LinkCrossingEvent& event);
     [[nodiscard]] WorldPartitionRuntime* CurrentStreaming();
     void Announce(const LinkCrossingEvent& commit);
@@ -83,6 +85,8 @@ private:
     World& Entities;
     Services Host;
     std::vector<Straddler> Straddlers_;
+    // This drain's replayed commits, read by a reconcile later in the same batch.
+    std::vector<LinkCrossingEvent> ReplayedArrivals;
     std::vector<std::pair<LinkId, DockSide>> ReportedRecesses;
     std::vector<std::pair<LinkId, DockSide>> ReportedCentresBehind;
     // The runtime epoch the straddlers' leases came from; zero for none.

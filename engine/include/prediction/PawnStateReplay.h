@@ -104,6 +104,8 @@ struct PawnReplayResult
     // the ring, or rules this machine does not implement -- so the pawn was
     // moved outright instead. Honest, and visible.
     bool Snapped = false;
+    std::uint32_t CommandsRunAsSampled = 0;
+    std::uint32_t FacingsUncorrected = 0;
 };
 
 // Restores the pawn to the authority's last word and re-runs everything since.

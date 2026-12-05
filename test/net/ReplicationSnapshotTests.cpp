@@ -9,6 +9,19 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/CounterVocabulary.h>
 #include <movement/JumpState.h>
+#include <movement/components/LinkCrossing.h>
+#include <core/config/EngineConfig.h>
+#include <ecs/StoragePartitionSet.h>
+#include <input/InputActionState.h>
+#include <net/NetOwnership.h>
+#include <net/NetPlayerCommand.h>
+#include <net/NetTickEstimator.h>
+#include <net/PawnCommandCapture.h>
+#include <net/PeerCommandRuntime.h>
+#include <runtime/RuntimeFrameLoop.h>
+#include <world/relocation/Relocation.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/MovementTuning.h>
 #include <movement/MovementProfileData.h>
@@ -36,6 +49,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 #include <vector>
 
@@ -1251,9 +1265,9 @@ TEST(ReplicationInterpolationApply, AMirroredPoseIsHeldInsteadOfWritten)
         << "the applier never handed the pose to the buffer, so nothing will "
            "present it";
 
-    const auto held = interpolation.Resolve(mirror, moved);
+    const auto held = interpolation.Present(mirror, moved);
     ASSERT_TRUE(held.has_value());
-    EXPECT_NEAR(held->Value.Position.X, 9.0f, kWirePosition);
+    EXPECT_NEAR(held->Pose.Value.Position.X, 9.0f, kWirePosition);
 
     // And the world still holds whatever it did: writing the arriving pose here
     // is exactly the stepping the buffer exists to replace.
@@ -1287,11 +1301,11 @@ TEST(ReplicationInterpolationApply, TheHeldPoseComesFromTheWireNotTheWorld)
     const std::uint64_t moved = pair.Tick + 1;
     pair.Replicate(0, nullptr, nullptr, &interpolation);
 
-    const auto held = interpolation.Resolve(mirror, moved);
+    const auto held = interpolation.Present(mirror, moved);
     ASSERT_TRUE(held.has_value());
-    EXPECT_NEAR(held->Value.Position.X, 6.0f, kWirePosition);
-    EXPECT_NEAR(held->Value.Position.Y, 0.0f, kWirePosition);
-    EXPECT_NEAR(held->Value.Position.Z, 4.0f, kWirePosition);
+    EXPECT_NEAR(held->Pose.Value.Position.X, 6.0f, kWirePosition);
+    EXPECT_NEAR(held->Pose.Value.Position.Y, 0.0f, kWirePosition);
+    EXPECT_NEAR(held->Pose.Value.Position.Z, 4.0f, kWirePosition);
 }
 
 // Prediction off does not mean the local pawn becomes a mirrored one. It is
@@ -1328,10 +1342,10 @@ TEST(ReplicationInterpolationApply, TheOwnPawnIsNeverMirroredEvenWithPredictionO
     // pawn is its own until the ownership arrives, and the presenting system
     // drops it on the first tick after that. What must not happen is this
     // snapshot adding to it.
-    const auto held = interpolation.Resolve(mirror, pair.Tick);
+    const auto held = interpolation.Present(mirror, pair.Tick);
     if (held.has_value())
     {
-        EXPECT_NEAR(held->Value.Position.X, 0.0f, kWirePosition)
+        EXPECT_NEAR(held->Pose.Value.Position.X, 0.0f, kWirePosition)
             << "the own pawn's pose was fed to the buffer as well, so two "
                "mechanisms now hold an opinion about where it is";
     }
@@ -3576,4 +3590,289 @@ TEST(ReplicationSnapshot, AListsDeferredReferenceKeepsItsImage)
     EXPECT_EQ(held->Entries[1].Target, pair.Mirror(target));
     EXPECT_EQ(held->Entries[0].Value, 3u);
     EXPECT_EQ(held->Count, 2u);
+}
+
+//=============================================================================
+// Relocation state through the real snapshot path: docs/plans/networking.md, section 7.5.
+//=============================================================================
+
+namespace
+{
+    const RigidRelocation kQuarterTurn{ .Mapping = Transform3f{ Vec3d{ 10.0f, 0.0f, 0.0f },
+                                                                Quatf::FromAxisAngle(Vec3d::Up(), 0.25f),
+                                                                Vec3d::One() } };
+
+    EntityId SpawnRelocatablePawn(Pair& pair, std::uint32_t owner)
+    {
+        const EntityId pawn = pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
+        pair.Authority.AddComponent<WorldTransformHistory>(pawn, WorldTransformHistory{});
+        pair.Authority.AddComponent<LinkCrossing>(pawn, LinkCrossing{});
+        pair.Authority.AddComponent<LookOrientation>(pawn, LookOrientation{});
+        NetSetOwner(pair.Authority, pawn, PeerId{ owner });
+        return pawn;
+    }
+
+    template <typename T>
+    T ShadowOf(ClientPrediction& prediction)
+    {
+        T value{};
+        const std::span<std::byte> bytes = prediction.AuthoritativeBytes(ResolveComponentTypeId<T>());
+        EXPECT_EQ(bytes.size(), sizeof(T));
+        EXPECT_TRUE(prediction.HasAuthoritativeState(ResolveComponentTypeId<T>())) << ResolveComponentName<T>();
+        std::memcpy(&value, bytes.data(), sizeof(T));
+        return value;
+    }
+}
+
+TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowPossession)
+{
+    Pair pair;
+    ClientPrediction prediction;
+    prediction.Bind(pair.Layout);
+    ReplicationInterpolation interpolation;
+    const EntityId pawn = SpawnRelocatablePawn(pair, 5);
+    pair.Replicate(5, nullptr, &prediction, &interpolation);
+    const EntityId mirror = pair.Mirror(pawn);
+    ASSERT_TRUE(mirror.IsValid());
+    prediction.SetPredicted(mirror);
+
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+    *pair.Authority.TryGet<LinkCrossing>(pawn) = LinkCrossing{ .Link = LinkId{ 0xe1 },
+                                                               .Entered = DockSide::B,
+                                                               .Phase = CrossingPhase::Overlapping,
+                                                               .Refusal = LinkCrossingRefusal::DestinationNoPhysics };
+    pair.Replicate(5, nullptr, &prediction, &interpolation);
+
+    EXPECT_EQ(ShadowOf<RelocationSerial>(prediction).Value, 2u);
+    const RelocationTurns turns = ShadowOf<RelocationTurns>(prediction);
+    EXPECT_EQ(turns.Count, 2u);
+    EXPECT_EQ(turns.Serials.Values[1], 2u);
+    EXPECT_FLOAT_EQ(turns.Yaws.Values[1], 0.25f);
+    const LinkCrossing crossing = ShadowOf<LinkCrossing>(prediction);
+    EXPECT_EQ(crossing.Link, LinkId{ 0xe1 });
+    EXPECT_EQ(crossing.Entered, DockSide::B);
+    EXPECT_EQ(crossing.Phase, CrossingPhase::Overlapping);
+    EXPECT_EQ(crossing.Refusal, LinkCrossingRefusal::DestinationNoPhysics);
+    EXPECT_EQ(RelocationSerialOf(pair.Client, mirror), 0u) << "the owner's predicted serial was overwritten";
+
+    // Possession moves away: the serial is mirrored, the owner-only state stops.
+    NetSetOwner(pair.Authority, pawn, PeerId{ 6 });
+    prediction.SetPredicted(EntityId{});
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+    pair.Replicate(5, nullptr, &prediction, &interpolation);
+    ASSERT_NE(interpolation.TryAuthoritativeSerial(mirror), nullptr);
+    EXPECT_EQ(interpolation.TryAuthoritativeSerial(mirror)->Value, 3u);
+    EXPECT_EQ(pair.Client.TryGet<RelocationTurns>(mirror)->Count, 0u) << "another peer was sent the owner's turns";
+
+    // And back: the owner-only runs that moved while it was away are sent again.
+    NetSetOwner(pair.Authority, pawn, PeerId{ 5 });
+    prediction.SetPredicted(mirror);
+    pair.Replicate(5, nullptr, &prediction, &interpolation);
+    EXPECT_EQ(ShadowOf<RelocationTurns>(prediction).Count, 3u);
+    EXPECT_EQ(ShadowOf<LinkCrossing>(prediction).Link, LinkId{ 0xe1 });
+}
+
+TEST(ReplicatedRelocation, AnOwnershipMoveDoesNotSendOwnerOnlyRunsStillAtTheirDefault)
+{
+    std::size_t moved[2] = {};
+    for (const bool relocated : { false, true })
+    {
+        Pair pair;
+        const EntityId pawn = SpawnRelocatablePawn(pair, 6);
+        if (relocated)
+            (void)RelocateEntity(pair.Authority, pawn, kQuarterTurn);
+        pair.Replicate(5);
+        pair.Replicate(5);
+        NetSetOwner(pair.Authority, pawn, PeerId{ 5 });
+        moved[relocated ? 1 : 0] = pair.Replicate(5);
+        const RelocationTurns* seen = pair.Client.TryGet<RelocationTurns>(pair.Mirror(pawn));
+        ASSERT_NE(seen, nullptr);
+        EXPECT_EQ(seen->Count, relocated ? 1u : 0u) << "the new owner holds the turns the authority holds";
+    }
+    EXPECT_GE(moved[1], moved[0] + 2 * sizeof(RelocationTurnYaws))
+        << "the move carried the empty ring as though it had changed";
+}
+
+namespace
+{
+    // An adopted pawn's commands, framed and fed to the authority as the wire carries them.
+    struct AdoptionRig
+    {
+        AdoptionRig()
+        {
+            prediction.Bind(pair.Layout);
+            clock.Observe(100, 100, 0, 1.0 / 60.0);
+            pair.Authority.AddResource<InputActionState>().Configure(1);
+            pawn = SpawnRelocatablePawn(pair, 5);
+            (void)RelocateEntity(pair.Authority, pawn, kQuarterTurn);
+            pair.Replicate(5, nullptr, &prediction, &interpolation);
+            mirror = pair.Mirror(pawn);
+            partitions.Add(StoragePartitionId::Default());
+        }
+
+        void Snapshot(float x)
+        {
+            pair.Authority.TryGet<LocalTransform>(pawn)->Value.Position.X = x;
+            pair.Replicate(5, nullptr, &prediction, &interpolation);
+            FixedLogicContext context{ .Config = config,
+                                       .Runtime = frames,
+                                       .Time = FixedSimTime{ .DeltaSeconds = 1.0 / 60.0, .TickIndex = pair.Tick },
+                                       .Entities = pair.Client,
+                                       .Partitions = partitions };
+            presenting.FixedLogic(context);
+        }
+
+        // One adopted tick: the hand-off, the capture, the wire, the authority's feed.
+        float AuthorityAimAfterACommand(float clientYaw)
+        {
+            pair.Client.TryGet<LookOrientation>(mirror)->Yaw = clientYaw;
+            FixedLogicContext context{ .Config = config,
+                                       .Runtime = frames,
+                                       .Time = FixedSimTime{ .DeltaSeconds = 1.0 / 60.0, .TickIndex = pair.Tick },
+                                       .Entities = pair.Client,
+                                       .Partitions = partitions };
+            presenting.FixedLogic(context);
+            capture.FixedLogic(context);
+            return AuthorityAimAfter(prediction.Commands().Recent(0));
+        }
+
+        float AuthorityAimAfter(const PawnCommandTick& sampled)
+        {
+            NetPlayerCommand command;
+            command.RecordCount = 1;
+            command.Records[0] = WireRecordOf(sampled);
+            std::array<std::byte, 256> bytes{};
+            bytes[0] = static_cast<std::byte>(NetPayloadKind::Command);
+            NetBitWriter writer(std::span<std::byte>(bytes).subspan(1));
+            EXPECT_EQ(NetEncodePlayerCommand(command, writer), 1u);
+            EXPECT_TRUE(commands.Receive(PeerId{ 5 }, std::span<const std::byte>(bytes).subspan(0, 1 + writer.BytesWritten())));
+            commands.Feed(pair.Authority, pair.Tick);
+            return pair.Authority.TryGet<LookOrientation>(pawn)->Yaw;
+        }
+
+        Pair pair;
+        ClientPrediction prediction;
+        ReplicationInterpolation interpolation;
+        NetTickEstimator clock;
+        ReplicationInterpolationSystem presenting{ interpolation, prediction, clock };
+        PawnCommandCaptureSystem capture{ prediction, clock };
+        PeerCommandRuntime commands;
+        EngineConfig config;
+        RuntimeFrameLoop frames;
+        StoragePartitionSet partitions;
+        EntityId pawn;
+        EntityId mirror;
+    };
+}
+
+TEST(ReplicatedRelocation, APawnAdoptedAgainAfterBeingMirroredFramesItsCommandsInTheAuthoritysSerial)
+{
+    AdoptionRig rig;
+    ASSERT_TRUE(rig.mirror.IsValid());
+    rig.prediction.SetPredicted(rig.mirror);
+    rig.Snapshot(1.0f);
+
+    // No longer this machine's to predict; mirrored for a while as it moves.
+    rig.prediction.SetPredicted(EntityId{});
+    for (int step = 2; step < 8; ++step)
+        rig.Snapshot(static_cast<float>(step));
+    EXPECT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 1u) << "the restarted track drew the pawn under serial 0";
+
+    rig.prediction.SetPredicted(rig.mirror);
+    EXPECT_FLOAT_EQ(rig.AuthorityAimAfterACommand(0.3f), 0.3f)
+        << "the authority turned the command through a relocation the owner had already seen";
+    EXPECT_EQ(rig.commands.CommandsRunAsSampled(), 0u);
+}
+
+TEST(ReplicatedRelocation, APawnAdoptedJustAfterARelocationFramesItsCommandsInTheNewSerial)
+{
+    AdoptionRig rig;
+    for (int step = 1; step < 6; ++step)
+        rig.Snapshot(static_cast<float>(step));
+    ASSERT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 1u);
+
+    // Relocated within the interpolation delay of being adopted: the drawn
+    // serial still lags the authority's.
+    (void)RelocateEntity(rig.pair.Authority, rig.pawn, kQuarterTurn);
+    rig.Snapshot(20.0f);
+    ASSERT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 1u);
+
+    rig.prediction.SetPredicted(rig.mirror);
+    EXPECT_FLOAT_EQ(rig.AuthorityAimAfterACommand(0.3f), 0.3f)
+        << "the command was framed in the serial being drawn rather than the authority's";
+    EXPECT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 2u);
+    EXPECT_NEAR(rig.pair.Client.TryGet<LocalTransform>(rig.mirror)->Value.Position.X, 20.0f, kWirePosition)
+        << "the serial was handed over without the pose it belongs to";
+}
+
+TEST(ReplicatedRelocation, ASnapshotJustAfterAdoptionSeedsTheShadowFromTheAuthorityNotTheDrawnPose)
+{
+    AdoptionRig rig;
+    for (int step = 1; step < 6; ++step)
+        rig.Snapshot(static_cast<float>(step));
+    (void)RelocateEntity(rig.pair.Authority, rig.pawn, kQuarterTurn);
+    rig.Snapshot(20.0f);
+    const Quatf turned = rig.pair.Authority.TryGet<LocalTransform>(rig.pawn)->Value.Rotation;
+    ASSERT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 1u) << "the drawn serial lags the authority's";
+
+    // Adopted, and a snapshot arrives before any tick hands the track over.
+    rig.prediction.SetPredicted(rig.mirror);
+    rig.pair.Authority.TryGet<LocalTransform>(rig.pawn)->Value.Position.X = 21.0f;
+    rig.pair.Replicate(5, nullptr, &rig.prediction, &rig.interpolation);
+
+    EXPECT_EQ(ShadowOf<RelocationSerial>(rig.prediction).Value, 2u);
+    const Quatf seeded = ShadowOf<LocalTransform>(rig.prediction).Value.Rotation;
+    EXPECT_NEAR(std::abs(seeded.Dot(turned)), 1.0f, 1e-3f) << "the shadow's rotation is the drawn one";
+}
+
+TEST(ReplicatedRelocation, OwnershipGrantedAfterARelocationKeepsNoTurnFromBeforeIt)
+{
+    Pair pair;
+    const EntityId pawn = pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<WorldTransformHistory>(pawn, WorldTransformHistory{});
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+
+    NetSetOwner(pair.Authority, pawn, PeerId{ 5 });
+    const RelocationTurns& turns = *pair.Authority.TryGet<RelocationTurns>(pawn);
+    EXPECT_EQ(turns.Floor, 2u);
+    EXPECT_FALSE(TurnBetween(turns, 0, 2).has_value())
+        << "two quarter turns from before the ring were read as no turn";
+    ASSERT_TRUE(TurnBetween(turns, 2, 2).has_value());
+}
+
+TEST(ReplicatedRelocation, AnUnmappedSnapIsHeldAcrossOnMirrorsAndTurnsNoCommand)
+{
+    AdoptionRig rig;
+    for (int step = 1; step < 6; ++step)
+        rig.Snapshot(static_cast<float>(step));
+
+    // A placement on the authority: the serial advances, no turn is recorded.
+    rig.pair.Authority.TryGet<WorldTransformHistory>(rig.pawn)->State = HistoryState::Steady;
+    RequestTransformHistorySnap(rig.pair.Authority, rig.pawn);
+    ASSERT_EQ(RelocationSerialOf(rig.pair.Authority, rig.pawn), 2u);
+    ASSERT_EQ(rig.pair.Authority.TryGet<RelocationTurns>(rig.pawn)->Count, 1u);
+    for (int step = 50; step < 54; ++step)
+        rig.Snapshot(static_cast<float>(step));
+
+    for (std::uint64_t tick = 1; tick <= rig.pair.Tick; ++tick)
+    {
+        const auto presented = rig.interpolation.Present(rig.mirror, tick);
+        ASSERT_TRUE(presented.has_value());
+        const float x = presented->Pose.Value.Position.X;
+        EXPECT_TRUE((presented->Serial == 1 && x <= 5.0f + kWirePosition)
+                    || (presented->Serial == 2 && x >= 50.0f - kWirePosition))
+            << "tick " << tick << " drew x " << x << " under serial " << presented->Serial;
+    }
+
+    // A command framed before the snap is carried through it by no turn, and
+    // that is a carry, not a command run as sampled.
+    PawnCommandTick sampled;
+    sampled.Tick = 1000;
+    sampled.Serial = 1;
+    sampled.ConfirmedSerial = 1;
+    sampled.Yaw = 0.3f;
+    EXPECT_FLOAT_EQ(rig.AuthorityAimAfter(sampled), 0.3f);
+    EXPECT_EQ(rig.commands.CommandsRunAsSampled(), 0u);
 }

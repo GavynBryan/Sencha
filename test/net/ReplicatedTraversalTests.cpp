@@ -1,0 +1,885 @@
+// A character crossing a link with an authority and a predicting owner, and a
+// mirror drawing it: docs/plans/networking.md, section 7.5.
+
+#include <app/LinkTraversalSystem.h>
+#include <controller/LookOrientation.h>
+#include <core/config/EngineConfig.h>
+#include <ecs/StoragePartitionSet.h>
+#include <ecs/WorldComponentSchema.h>
+#include <input/InputActionState.h>
+#include <input/InputFrame.h>
+#include <math/Angle.h>
+#include <participant/LocalControl.h>
+#include <physics/CollisionShape.h>
+#include <physics/PhysicsWorld.h>
+#include <movement/CharacterTickStep.h>
+#include <movement/LinkTraversal.h>
+#include <movement/LocomotionMode.h>
+#include <movement/MovementIntent.h>
+#include <movement/MovementRegistration.h>
+#include <movement/components/CharacterFacts.h>
+#include <movement/components/CharacterMovement.h>
+#include <movement/components/LinkCrossing.h>
+#include <net/ClientPrediction.h>
+#include <net/NetPlayerCommand.h>
+#include <net/NetReplicationComponents.h>
+#include <net/NetTickEstimator.h>
+#include <net/PawnCommandCapture.h>
+#include <net/PeerCommandRuntime.h>
+#include <net/ReplicationInterpolation.h>
+#include <net/ReplicationLayout.h>
+#include <physics/components/CharacterController.h>
+#include <prediction/PawnStateReplay.h>
+#include <runtime/RuntimeFrameLoop.h>
+#include <world/ComponentRegistrar.h>
+#include <world/RuntimeComponentSchema.h>
+#include <world/RuntimeWorld.h>
+#include <world/SimulationAuthority.h>
+#include <world/build/EntityBuildPackage.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <world/relocation/Relocation.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
+#include <zone/ResolvedLinks.h>
+#include <zone/WorldConnectionComponents.h>
+#include <zone/WorldPartitionManifest.h>
+#include <zone/WorldPartitionRuntime.h>
+#include <zone/ZonePackageImporter.h>
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <numbers>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <vector>
+
+namespace
+{
+    constexpr float kDt = 1.0f / 60.0f;
+    constexpr ZoneParticipation kPlayed{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
+    constexpr ZoneParticipation kSeenOnly{ .Visible = true };
+    constexpr ZoneId kRoom{ 0x81 };
+    constexpr ZoneId kHall{ 0x82 };
+    constexpr ZoneId kAnnex{ 0x83 };
+    constexpr LinkId kDoor{ 0xe1 };
+    constexpr PersistentEntityId kRoomAperture{ 0x10 };
+    constexpr PersistentEntityId kHallAperture{ 0x20 };
+    constexpr PeerId kOwner{ 1 };
+    // Walking +Z through the room's door comes out walking -X from the hall's.
+    constexpr float kDoorTurn = -std::numbers::pi_v<float> / 2.0f;
+
+    struct Tables
+    {
+        Tables()
+        {
+            ComponentSerializerRegistry serializers;
+            ComponentRegistrar registrar(&Schema, &serializers, &Layout);
+            RegisterEngineComponents(registrar);
+            Schema.Seal();
+            Layout.Seal();
+        }
+
+        WorldComponentSchema Schema;
+        ReplicationLayout Layout;
+    };
+
+    EntityBuildPackage ApertureZone(PersistentEntityId id, const Vec3d& position, float yawDegrees)
+    {
+        EntityBuildPackage package;
+        const PackageEntityId entity = package.CreateEntity();
+        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
+        EXPECT_TRUE(package.SetPersistentId(entity, id));
+        const Transform3f pose{ position, Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yawDegrees)), Vec3d::One() };
+        EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
+        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ Vec2d{ 1.0f, 2.0f } }));
+        return package;
+    }
+
+    // What a game's action consumer does: the wish is the aim's forward.
+    Vec3d WishFromYaw(float yaw) { return Quatf::FromAxisAngle(Vec3d::Up(), yaw).RotateVector(Vec3d{ 0, 0, 1 }); }
+
+    // One machine with the room and the hall joined by the door, and one pawn
+    // the owner peer drives, standing in front of the room's door.
+    struct Machine : Tables
+    {
+        Machine(bool authority, ZoneParticipation hall = kPlayed, float startZ = -2.0f)
+            : Runtime(Schema)
+        {
+            World& world = Entities();
+            InstallMovementVocabulary(world);
+            world.AddResource<ResolvedLinks>();
+            Import(kRoom, ApertureZone(kRoomAperture, Vec3d{ 0, 1, 0 }, 0.0f), kPlayed);
+            Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, 1, 0 }, 90.0f), hall);
+            EntityBuildPackage links;
+            WorldLink door;
+            door.Id = kDoor;
+            door.ZoneA = kRoom;
+            door.ZoneB = kHall;
+            door.EndpointA.Target = kRoomAperture;
+            door.EndpointB.Target = kHallAperture;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), door));
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(world, Schema, links, PersistentStoragePartition, ZoneStateScope{},
+                                                   &error));
+            world.GetResource<ResolvedLinks>().Update(Runtime);
+            world.AdvanceFrame();
+
+            const Transform3f pose{ Vec3d{ 0.1f, 1, startZ }, Quatf::Identity(), Vec3d::One() };
+            Pawn = world.CreateEntity(PersistentStoragePartition);
+            world.AddComponent<LocalTransform>(Pawn, LocalTransform{ pose });
+            world.AddComponent<WorldTransform>(Pawn, WorldTransform{ pose });
+            world.AddComponent<WorldTransformHistory>(Pawn, WorldTransformHistory{});
+            world.AddComponent<CharacterController>(Pawn, CharacterController{ .Radius = 0.3f });
+            world.AddComponent<LookOrientation>(Pawn, LookOrientation{});
+            world.AddComponent<NetOwner>(Pawn, NetOwner{ .Peer = kOwner.Value });
+            world.AddComponent<CharacterMovement>(
+                Pawn, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
+            world.TryGet<SupportState>(Pawn)->Kind = SupportKind::Stable;
+
+            if (authority)
+                world.AddResource<InputActionState>().Configure(1);
+            else
+                world.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+        }
+
+        void Import(ZoneId zone, const EntityBuildPackage& package, ZoneParticipation participation)
+        {
+            ZoneImportError error;
+            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, participation, &error)) << error.Message;
+            Runtime.FlushLifecycleRequests();
+            (void)Runtime.BeginResidencyProcessing();
+            Runtime.FinalizeResidencyProcessing();
+        }
+
+        World& Entities() { return Runtime.Entities(); }
+        const World& Reader() { return Runtime.Entities(); }
+        Vec3d Centre() { return Reader().TryGet<LocalTransform>(Pawn)->Value.Position; }
+        float Yaw() { return Reader().TryGet<LookOrientation>(Pawn)->Yaw; }
+        std::uint32_t Serial() { return RelocationSerialOf(Reader(), Pawn); }
+
+        // The game's consumer, then the shared step: the live tick on either machine.
+        void Step(std::uint64_t tick)
+        {
+            World& world = Entities();
+            MovementIntent& intent = *world.TryGet<MovementIntent>(Pawn);
+            intent.WishDir = WishFromYaw(Yaw());
+            const MovementIntent sampled = intent;
+            StepCharacterTick(world, nullptr, Pawn, sampled, tick, kDt, Vec3d::Zero(), Vec3d::Up());
+            ClearFrameRelocations(world);
+        }
+
+        RuntimeWorld Runtime;
+        EntityId Pawn;
+    };
+
+    struct Owner : Machine
+    {
+        explicit Owner(ZoneParticipation hall = kPlayed)
+            : Machine(false, hall)
+        {
+            Prediction.Bind(Layout);
+            Prediction.SetPredicted(Pawn);
+            Clock.Observe(100, 100, 0, kDt);
+            Partitions.Add(PersistentStoragePartition);
+        }
+
+        // The look pass, the consumer, the capture, the step: one predicted tick.
+        PawnCommandTick Tick(std::uint64_t tick, float turn = 0.0f)
+        {
+            Entities().TryGet<LookOrientation>(Pawn)->Yaw += turn;
+            Entities().TryGet<MovementIntent>(Pawn)->WishDir = WishFromYaw(Yaw());
+            FixedLogicContext context{ .Config = Config,
+                                       .Runtime = Frames,
+                                       .Time = FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = tick },
+                                       .Entities = Entities(),
+                                       .Partitions = Partitions };
+            Capture.FixedLogic(context);
+            Step(tick);
+            return Prediction.Commands().Recent(0);
+        }
+
+        // A snapshot of the authority's pawn landing in the shadow, then the reconcile.
+        PawnReplayResult Reconcile(Machine& authority, std::uint64_t ack)
+        {
+            SeedShadowFrom(authority);
+            return Replay(ack);
+        }
+
+        // What a snapshot carrying the authority's pawn would put in the shadow.
+        void SeedShadowFrom(Machine& authority)
+        {
+            const World& source = authority.Reader();
+            for (const ReplicatedComponent& component : Layout.Components())
+            {
+                if (!component.Predicted)
+                    continue;
+                const ComponentId column = source.GetComponentIdByType(component.Type);
+                if (!source.HasComponent(authority.Pawn, column))
+                    continue;
+                const std::span<std::byte> bytes = Prediction.AuthoritativeBytes(component.Type);
+                std::memcpy(bytes.data(), source.GetComponentRaw(authority.Pawn, column), component.Size);
+                Prediction.MarkSeen(component.Type);
+            }
+        }
+
+        PawnReplayResult Replay(std::uint64_t ack)
+        {
+            PawnReplayRequest request;
+            request.Entities = &Entities();
+            request.Schema = &Schema;
+            request.Prediction = &Prediction;
+            request.AckTick = ack;
+            request.FixedDeltaSeconds = kDt;
+            request.Gravity = Vec3d::Zero();
+            const PawnReplayResult result = ReplayPawnState(request);
+            ClearFrameRelocations(Entities());
+            return result;
+        }
+
+        EngineConfig Config;
+        RuntimeFrameLoop Frames;
+        StoragePartitionSet Partitions;
+        ClientPrediction Prediction;
+        NetTickEstimator Clock;
+        PawnCommandCaptureSystem Capture{ Prediction, Clock };
+    };
+
+    struct Datagram
+    {
+        std::array<std::byte, 256> Bytes{};
+        std::size_t Size = 0;
+
+        explicit Datagram(const NetCommandRecord& record)
+        {
+            NetPlayerCommand command;
+            command.RecordCount = 1;
+            command.Records[0] = record;
+            Bytes[0] = static_cast<std::byte>(NetPayloadKind::Command);
+            NetBitWriter writer(std::span<std::byte>(Bytes).subspan(1));
+            Size = NetEncodePlayerCommand(command, writer) == 0 ? 0 : 1 + writer.BytesWritten();
+        }
+    };
+
+    struct Authority : Machine
+    {
+        explicit Authority(ZoneParticipation hall = kPlayed)
+            : Machine(true, hall)
+        {
+        }
+
+        // A command arriving over the wire and feeding the tick that consumes it.
+        void Tick(std::uint64_t tick, const PawnCommandTick& sampled)
+        {
+            const Datagram datagram(WireRecordOf(sampled));
+            ASSERT_TRUE(Commands.Receive(kOwner, std::span<const std::byte>(datagram.Bytes).subspan(0, datagram.Size)));
+            Commands.Feed(Entities(), tick);
+            Step(tick);
+        }
+
+        PeerCommandRuntime Commands;
+    };
+
+    Vec3d CarryThroughDoor(Machine& machine, const Vec3d& point, std::uint32_t fromSerial, std::uint32_t toSerial)
+    {
+        const ResolvedLink& door = *machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor);
+        if (fromSerial == toSerial)
+            return point;
+        return fromSerial < toSerial ? door.AToB.TransformPoint(point) : door.BToA.TransformPoint(point);
+    }
+
+    // The authority runs each command `latency` ticks after the owner predicted
+    // it, and its pawn reaches the owner before the owner's next tick. `nudge`
+    // moves the authority's pawn along Z, which the owner cannot predict.
+    struct Session
+    {
+        explicit Session(ZoneParticipation authorityHall = kPlayed)
+            : Host(authorityHall)
+        {
+        }
+
+        void Run(std::uint64_t ticks, std::uint64_t latency, std::uint64_t nudgeTick = ~0ull, float nudge = 0.0f)
+        {
+            for (std::uint64_t tick = 0; tick < ticks + latency; ++tick)
+            {
+                if (tick >= latency)
+                {
+                    const std::uint64_t served = tick - latency;
+                    if (served == nudgeTick)
+                        Host.Entities().TryGet<LocalTransform>(Host.Pawn)->Value.Position.Z += nudge;
+                    const Vec3d before = Host.Centre();
+                    const std::uint32_t serialBefore = Host.Serial();
+                    Host.Tick(served, Sampled[served]);
+                    HostSteps.push_back(Host.Centre() - CarryThroughDoor(Host, before, serialBefore, Host.Serial()));
+                    if (HostCrossed < 0 && Host.Serial() == 1u)
+                        HostCrossed = static_cast<int>(served);
+                    HostYaw.push_back(Host.Yaw());
+
+                    if (tick < ticks)
+                    {
+                        const Vec3d predicted = Client.Centre();
+                        const std::uint32_t predictedSerial = Client.Serial();
+                        const PawnReplayResult result = Client.Reconcile(Host, Sampled[served].Tick);
+                        EXPECT_FALSE(result.Snapped);
+                        const Vec3d corrected =
+                            CarryThroughDoor(Client, predicted, predictedSerial, Client.Serial());
+                        WorstCorrection = std::max(WorstCorrection, (corrected - Client.Centre()).Magnitude());
+                        if (predictedSerial != Client.Serial())
+                            ++SideChanges;
+                    }
+                }
+                if (tick < ticks)
+                {
+                    const std::uint32_t serialBefore = Client.Serial();
+                    Sampled.push_back(Client.Tick(tick));
+                    if (OwnerCrossed < 0 && serialBefore == 0 && Client.Serial() == 1u)
+                        OwnerCrossed = static_cast<int>(tick);
+                    OwnerYaw.push_back(Client.Yaw());
+                }
+            }
+        }
+
+        Owner Client;
+        Authority Host;
+        std::vector<PawnCommandTick> Sampled;
+        std::vector<Vec3d> HostSteps;
+        std::vector<float> HostYaw;
+        std::vector<float> OwnerYaw;
+        int HostCrossed = -1;
+        int OwnerCrossed = -1;
+        float WorstCorrection = 0.0f;
+        int SideChanges = 0;
+    };
+
+    // The tick the unperturbed walk crosses on, and a nudge two ticks before it
+    // worth a tick's travel.
+    struct Undisturbed
+    {
+        int Crossing = -1;
+        std::uint64_t NudgeTick = 0;
+        float Nudge = 0.0f;
+    };
+
+    Undisturbed UndisturbedWalk()
+    {
+        Session session;
+        session.Run(120, 3);
+        Undisturbed walk{ .Crossing = session.HostCrossed };
+        if (walk.Crossing >= 2)
+        {
+            walk.NudgeTick = static_cast<std::uint64_t>(walk.Crossing - 2);
+            walk.Nudge = session.HostSteps[walk.NudgeTick].Magnitude();
+        }
+        return walk;
+    }
+}
+
+TEST(ReplicatedTraversal, ThePredictedCrossingMatchesTheAuthorityWithNoCorrection)
+{
+    Session session;
+    session.Run(160, 3);
+
+    ASSERT_GE(session.HostCrossed, 0) << "the walk reached the door";
+    EXPECT_EQ(session.OwnerCrossed, session.HostCrossed);
+    EXPECT_EQ(session.SideChanges, 0);
+    EXPECT_LT(session.WorstCorrection, 1e-3f);
+    EXPECT_EQ(session.Client.Serial(), 1u);
+    EXPECT_EQ(session.Client.Prediction.UncarriedRelocations(), 0u);
+    // Turned once, by the door, and never again by the replays that re-ran the crossing.
+    EXPECT_NEAR(session.Client.Yaw(), kDoorTurn, 1e-5f);
+    EXPECT_NEAR(session.Host.Yaw(), kDoorTurn, 1e-5f);
+    EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f);
+}
+
+TEST(ReplicatedTraversal, TheAuthorityCrossingATickEarlyIsAgreedOnAfterABoundedCorrection)
+{
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
+    Session session;
+    session.Run(160, 4, walk.NudgeTick, walk.Nudge);
+
+    ASSERT_GE(session.HostCrossed, 0);
+    EXPECT_LT(session.HostCrossed, session.OwnerCrossed) << "the nudge was meant to make the authority cross first";
+    EXPECT_LT(session.WorstCorrection, 1.5f * walk.Nudge) << "the correction is more than the nudge";
+    EXPECT_EQ(session.Client.Serial(), 1u);
+    EXPECT_NEAR(session.Client.Yaw(), kDoorTurn, 1e-5f);
+    EXPECT_NEAR(session.Host.Yaw(), kDoorTurn, 1e-5f);
+    EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f);
+    EXPECT_EQ(session.Host.Commands.CommandsRunAsSampled(), 0u);
+}
+
+TEST(ReplicatedTraversal, TheAuthorityCrossingATickLateIsAgreedOnAfterABoundedCorrection)
+{
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
+    Session session;
+    session.Run(160, 4, walk.NudgeTick, -walk.Nudge);
+
+    ASSERT_GE(session.HostCrossed, 0);
+    EXPECT_GT(session.HostCrossed, session.OwnerCrossed) << "the nudge was meant to make the authority cross last";
+    EXPECT_LT(session.WorstCorrection, 1.5f * walk.Nudge) << "the correction is more than the nudge";
+    EXPECT_EQ(session.Client.Serial(), 1u);
+    EXPECT_NEAR(session.Client.Yaw(), kDoorTurn, 1e-5f);
+    EXPECT_NEAR(session.Host.Yaw(), kDoorTurn, 1e-5f);
+    EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f);
+}
+
+TEST(ReplicatedTraversal, ACommandSampledBeforeTheCrossingMovesThePawnTheWayThePlayerMeant)
+{
+    const Undisturbed walk = UndisturbedWalk();
+    Session session;
+    session.Run(160, 4, walk.NudgeTick, walk.Nudge);
+    ASSERT_LT(session.HostCrossed, session.OwnerCrossed);
+
+    // The tick after the authority crossed ran a command the owner sampled
+    // facing the room's door. Out of the hall's door is -X.
+    const PawnCommandTick& sampled = session.Sampled[static_cast<std::size_t>(session.HostCrossed + 1)];
+    EXPECT_EQ(sampled.Serial, 0u);
+    const Vec3d step = session.HostSteps[static_cast<std::size_t>(session.HostCrossed + 1)];
+    EXPECT_GT(-step.X, 10.0f * std::abs(step.Z)) << "walked " << step.X << ", " << step.Z;
+}
+
+TEST(ReplicatedTraversal, ARefusedCrossingPredictedAsAcceptedIsCorrected)
+{
+    // The authority's hall has no physics; the owner's does, so it predicts the crossing.
+    Session session(kSeenOnly);
+    session.Run(200, 3);
+
+    EXPECT_EQ(session.Host.Serial(), 0u);
+    EXPECT_GE(session.OwnerCrossed, 0) << "the owner was meant to predict the crossing";
+    EXPECT_EQ(session.Client.Serial(), 0u);
+    EXPECT_EQ(session.Client.Reader().TryGet<LinkCrossing>(session.Client.Pawn)->Refusal,
+              LinkCrossingRefusal::DestinationNoPhysics);
+    EXPECT_NEAR(session.Client.Yaw(), 0.0f, 1e-5f) << "the facing the predicted crossing turned is turned back";
+    EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f);
+    EXPECT_LE(session.SideChanges, 1);
+}
+
+TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheLiveTicksAndTurnsNothingAgain)
+{
+    // The owner's live ticks cross; a replay of the same commands from the same
+    // start must reach the same place, and leave the aim the live crossing turned.
+    Owner owner;
+    owner.SeedShadowFrom(owner);
+    std::vector<PawnCommandTick> sampled;
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+        sampled.push_back(owner.Tick(tick));
+    ASSERT_EQ(owner.Serial(), 1u);
+    const Vec3d lived = owner.Centre();
+    ASSERT_NEAR(owner.Yaw(), kDoorTurn, 1e-6f);
+
+    const PawnReplayResult result = owner.Replay(sampled.front().Tick - 1);
+
+    ASSERT_FALSE(result.Snapped);
+    EXPECT_EQ(result.TicksReplayed, sampled.size());
+    EXPECT_EQ(owner.Serial(), 1u);
+    EXPECT_EQ(owner.Centre().X, lived.X);
+    EXPECT_EQ(owner.Centre().Y, lived.Y);
+    EXPECT_EQ(owner.Centre().Z, lived.Z);
+    EXPECT_NEAR(owner.Yaw(), kDoorTurn, 1e-6f) << "the replayed crossing turned the owner's aim a second time";
+    EXPECT_EQ(owner.Reader().TryGetResource<FrameRelocations>()->All().size(), 0u)
+        << "a replay's relocations are not this frame's";
+}
+
+namespace
+{
+    // `overlapping` stretches the room's bounds over the hall's.
+    WorldPartitionManifest RoomAndHallManifest(bool overlapping = false)
+    {
+        WorldPartitionManifest manifest;
+        manifest.Name = "replicated traversal";
+        manifest.StartZone = kRoom;
+        constexpr GraphId kGraph{ 0x91 };
+        manifest.Graphs.push_back(GraphRecord{ .Id = kGraph, .Name = "graph" });
+        for (const auto& [zone, name, low, high] :
+             { std::tuple{ kRoom, "room", Vec3d{ -4, 0, -8 }, Vec3d{ overlapping ? 44.0f : 4.0f, 4, 4 } },
+               std::tuple{ kHall, "hall", Vec3d{ 20, 0, -4 }, Vec3d{ 44, 4, 4 } },
+               std::tuple{ kAnnex, "annex", Vec3d{ -60, 0, -4 }, Vec3d{ -50, 4, 4 } } })
+        {
+            ZoneHeader header;
+            header.Id = zone;
+            header.Name = name;
+            header.Graph = kGraph;
+            header.SceneRef = std::string("levels/") + name + ".sscene";
+            header.CookedSceneRef = std::string("levels/") + name + ".smap";
+            header.Bounds = Aabb3d{ low, high };
+            manifest.Zones.push_back(header);
+        }
+        return manifest;
+    }
+
+    // The owner's streaming, a wall close behind the room's door, and the system
+    // answering crossings for the owner's pawn as its local subject.
+    struct OwnerStreaming
+    {
+        explicit OwnerStreaming(Owner& owner, bool overlapping = false)
+        {
+            std::string error;
+            EXPECT_TRUE(Partition.LoadManifest(RoomAndHallManifest(overlapping), &error)) << error;
+            BodyDesc wall;
+            wall.Shape = CollisionShape::MakeBox(Vec3d(2.0f, 2.0f, 0.1f));
+            wall.Position = Vec3d(0.0f, 1.0f, 0.3f);
+            wall.Motion = BodyMotion::Static;
+            wall.Layer = CollisionLayer::Static;
+            (void)Physics.AddBody(wall);
+            LinkTraversalSystem::Services services;
+            services.Physics = &Physics;
+            services.Streaming = [this] { return &Partition; };
+            Traversal.emplace(owner.Entities(), services);
+            (void)SetLocalControlSubject(owner.Entities(), owner.Pawn);
+            Partition.SetFocus(owner.Centre());
+        }
+
+        WorldPartitionRuntime Partition{ [](const ZoneHeader&) { return ZoneLoadRecipe{}; },
+                                         WorldPartitionStreamingConfig{} };
+        PhysicsWorld Physics;
+        std::optional<LinkTraversalSystem> Traversal;
+    };
+}
+
+TEST(ReplicatedTraversal, AReplayStoppingInsideAnOverlapTakesNoLeaseAndProbesNoRecess)
+{
+    // The commands that bring the owner's capsule into the aperture, and no further.
+    Owner live;
+    std::vector<PawnCommandTick> sampled;
+    for (std::uint64_t tick = 1000; tick < 1100; ++tick)
+    {
+        sampled.push_back(live.Tick(tick));
+        if (live.Reader().TryGet<LinkCrossing>(live.Pawn)->Phase == CrossingPhase::Overlapping)
+            break;
+    }
+    ASSERT_EQ(live.Reader().TryGet<LinkCrossing>(live.Pawn)->Phase, CrossingPhase::Overlapping);
+
+    Owner replayed;
+    OwnerStreaming streaming(replayed);
+    replayed.SeedShadowFrom(replayed);
+    for (const PawnCommandTick& command : sampled)
+        replayed.Prediction.Commands().Push(command);
+    (void)replayed.Replay(sampled.front().Tick - 1);
+    ASSERT_EQ(replayed.Reader().TryGet<LinkCrossing>(replayed.Pawn)->Phase, CrossingPhase::Overlapping);
+
+    const LinkCrossings& log = EnsureLinkCrossings(replayed.Entities());
+    ASSERT_FALSE(log.Events.empty());
+    for (const LinkCrossingEvent& event : log.Events)
+        EXPECT_EQ(event.Origin, LinkCrossingOrigin::Replayed);
+    EXPECT_EQ(log.Stats.OverlapStarts, 0u);
+    EXPECT_GT(log.Stats.ReplayedEvents, 0u);
+
+    streaming.Traversal->Drain();
+    EXPECT_TRUE(streaming.Traversal->Straddlers().empty());
+    EXPECT_EQ(streaming.Partition.ParticipationLeaseCount(), 0u) << "a replayed overlap took a lease";
+    EXPECT_EQ(EnsureLinkCrossings(replayed.Entities()).Stats.RecessTooShallow, 0u)
+        << "a replayed overlap probed the recess";
+}
+
+TEST(ReplicatedTraversal, AReplayedCommitTheLiveTicksAlreadyMadeMovesNoFocus)
+{
+    Owner owner;
+    OwnerStreaming streaming(owner);
+    owner.SeedShadowFrom(owner);
+    std::vector<PawnCommandTick> sampled;
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+    {
+        sampled.push_back(owner.Tick(tick));
+        streaming.Traversal->Drain();
+    }
+    ASSERT_EQ(owner.Serial(), 1u);
+    ASSERT_EQ(streaming.Partition.FocusZone(), kHall) << "the live commit carries the focus";
+
+    // Put somewhere a replayed commit would visibly move it from.
+    streaming.Partition.SetFocus(kRoom);
+    (void)owner.Replay(sampled.front().Tick - 1);
+    ASSERT_EQ(owner.Serial(), 1u) << "the replay agrees with the live ticks, so nothing reconciled";
+    streaming.Traversal->Drain();
+    EXPECT_EQ(streaming.Partition.FocusZone(), kRoom) << "a replayed commit relocated the focus";
+}
+
+TEST(ReplicatedTraversal, AReconcileAcrossALinkCarriesTheFocusEvenOnceTheCrossingHasCleared)
+{
+    // The authority crossed and cleared the exit before the snapshot that says so.
+    Authority host;
+    for (std::uint64_t tick = 0; tick < 60; ++tick)
+        host.Step(tick);
+    ASSERT_EQ(host.Serial(), 1u);
+    ASSERT_EQ(host.Reader().TryGet<LinkCrossing>(host.Pawn)->Phase, CrossingPhase::Clear);
+
+    Owner client;
+    OwnerStreaming streaming(client);
+    ASSERT_EQ(streaming.Partition.FocusZone(), kRoom);
+    (void)client.Reconcile(host, 1000);
+    ASSERT_EQ(client.Serial(), 1u);
+    streaming.Traversal->Drain();
+    EXPECT_EQ(streaming.Partition.FocusZone(), kHall);
+}
+
+TEST(ReplicatedTraversal, AReconcileWhoseReplayCrossesCarriesTheFocusToWhereTheReplayArrived)
+{
+    Owner live;
+    std::vector<PawnCommandTick> sampled;
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+        sampled.push_back(live.Tick(tick));
+    ASSERT_EQ(live.Reader().TryGet<LinkCrossing>(live.Pawn)->Phase, CrossingPhase::Clear);
+
+    // Where it ends up, both zones' bounds hold it: only the replay's commit says which.
+    Owner client;
+    OwnerStreaming streaming(client, true);
+    client.SeedShadowFrom(client);
+    for (const PawnCommandTick& command : sampled)
+        client.Prediction.Commands().Push(command);
+    (void)client.Replay(sampled.front().Tick - 1);
+    ASSERT_EQ(client.Serial(), 1u);
+    streaming.Traversal->Drain();
+    EXPECT_EQ(streaming.Partition.FocusZone(), kHall);
+}
+
+TEST(ReplicatedTraversal, AReconcileThatCannotTellTheZoneLeavesTheFocusAndCountsIt)
+{
+    Authority host;
+    for (std::uint64_t tick = 0; tick < 60; ++tick)
+        host.Step(tick);
+    ASSERT_EQ(host.Reader().TryGet<LinkCrossing>(host.Pawn)->Phase, CrossingPhase::Clear);
+
+    // A focus already in one of the zones holding the position stays; one in
+    // neither is not moved to a guess, and that is counted.
+    for (const ZoneId focus : { kRoom, kAnnex })
+    {
+        Owner client;
+        OwnerStreaming streaming(client, true);
+        streaming.Partition.SetFocus(focus);
+        (void)client.Reconcile(host, 1000);
+        streaming.Traversal->Drain();
+        EXPECT_EQ(streaming.Partition.FocusZone(), focus) << "an ambiguous position chose a zone for the focus";
+        EXPECT_EQ(EnsureLinkCrossings(client.Entities()).Stats.AmbiguousFocusAfterReplay, focus == kAnnex ? 1u : 0u);
+    }
+}
+
+TEST(ReplicatedTraversal, AReplayPastTheTurnsKeptRunsAsSampledAndLeavesTheFacingCounted)
+{
+    for (const std::size_t relocations : { kRelocationTurnDepth, kRelocationTurnDepth + 2 })
+    {
+        Authority host;
+        const RigidRelocation turn{ .Mapping = Transform3f{ Vec3d::Zero(), Quatf::FromAxisAngle(Vec3d::Up(), 0.1f),
+                                                            Vec3d::One() } };
+        for (std::size_t index = 0; index < relocations; ++index)
+            ASSERT_EQ(RelocateEntity(host.Entities(), host.Pawn, turn).Outcome, RelocationOutcome::Relocated);
+
+        // Commands sampled before any of them, by an owner that predicted none.
+        Owner client;
+        for (std::uint64_t tick = 1001; tick <= 1003; ++tick)
+        {
+            PawnCommandTick command;
+            command.Tick = tick;
+            command.Intent.WishDir = Vec3d{ 0, 0, 1 };
+            client.Prediction.Commands().Push(command);
+        }
+        client.SeedShadowFrom(host);
+        const PawnReplayResult result = client.Replay(1000);
+
+        const bool beyond = relocations > kRelocationTurnDepth;
+        EXPECT_EQ(result.CommandsRunAsSampled, beyond ? 3u : 0u) << relocations;
+        EXPECT_EQ(result.FacingsUncorrected, beyond ? 1u : 0u) << relocations;
+        EXPECT_EQ(client.Prediction.UncarriedRelocations(), beyond ? 4u : 0u) << relocations;
+        EXPECT_NEAR(client.Yaw(), beyond ? 0.0f : 0.1f * static_cast<float>(relocations), 1e-5f) << relocations;
+    }
+}
+
+//=============================================================================
+// Commands across a relocation
+//=============================================================================
+
+TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
+{
+    RelocationTurns turns;
+    for (std::uint32_t serial = 1; serial <= kRelocationTurnDepth + 1; ++serial)
+        RecordRelocationTurn(turns, serial, 0.1f * static_cast<float>(serial));
+    const std::uint32_t newest = kRelocationTurnDepth + 1;
+    EXPECT_EQ(turns.Floor, 1u);
+
+    // The oldest serial still accounted for, and the one before it.
+    const std::optional<float> oldest = TurnBetween(turns, 1, newest);
+    ASSERT_TRUE(oldest.has_value());
+    float expected = 0.0f;
+    for (std::uint32_t serial = 2; serial <= newest; ++serial)
+        expected += 0.1f * static_cast<float>(serial);
+    EXPECT_FLOAT_EQ(*oldest, expected);
+    EXPECT_FALSE(TurnBetween(turns, 0, newest).has_value());
+
+    EXPECT_FLOAT_EQ(*TurnBetween(turns, newest, newest), 0.0f);
+    EXPECT_FALSE(TurnBetween(turns, newest, newest - 1).has_value()) << "a serial the entity never reached";
+}
+
+TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
+{
+    Authority host;
+    World& world = host.Entities();
+    const RigidRelocation turn{ .Mapping = Transform3f{ Vec3d::Zero(), Quatf::FromAxisAngle(Vec3d::Up(), 0.5f),
+                                                        Vec3d::One() } };
+    ASSERT_EQ(RelocateEntity(world, host.Pawn, turn).Outcome, RelocationOutcome::Relocated);
+    const RelocationTurns& turns = *host.Reader().TryGet<RelocationTurns>(host.Pawn);
+    ASSERT_EQ(turns.Count, 1u);
+    EXPECT_EQ(turns.Serials.Values[0], host.Serial());
+    EXPECT_NEAR(turns.Yaws.Values[0], 0.5f, 1e-6f);
+}
+
+TEST(CommandsAcrossARelocation, TheAuthorityCarriesAnAimThroughTheRelocationsItMissed)
+{
+    Authority host;
+    World& world = host.Entities();
+    const float turn = 0.75f;
+    (void)RelocateEntity(world, host.Pawn,
+                         RigidRelocation{ .Mapping = Transform3f{ Vec3d::Zero(), Quatf::FromAxisAngle(Vec3d::Up(), turn),
+                                                                  Vec3d::One() } });
+    PawnCommandTick sampled;
+    sampled.Tick = 10;
+    sampled.Yaw = 0.2f;
+    host.Tick(10, sampled);
+    EXPECT_NEAR(host.Yaw(), 0.2f + turn, 1e-6f);
+    EXPECT_EQ(host.Commands.CommandsRunAsSampled(), 0u);
+}
+
+TEST(CommandsAcrossARelocation, ACommandOlderThanTheTurnsKeptRunsAsSampledAndIsCounted)
+{
+    Authority host;
+    World& world = host.Entities();
+    const RigidRelocation turn{ .Mapping = Transform3f{ Vec3d::Zero(), Quatf::FromAxisAngle(Vec3d::Up(), 0.1f),
+                                                        Vec3d::One() } };
+    for (std::size_t index = 0; index < kRelocationTurnDepth + 1; ++index)
+        (void)RelocateEntity(world, host.Pawn, turn);
+    const std::uint32_t floor = host.Reader().TryGet<RelocationTurns>(host.Pawn)->Floor;
+    ASSERT_EQ(floor, 1u);
+
+    // At the floor: carried through every turn kept.
+    PawnCommandTick atFloor;
+    atFloor.Tick = 10;
+    atFloor.ConfirmedSerial = floor;
+    host.Tick(10, atFloor);
+    EXPECT_NEAR(host.Yaw(), 0.1f * static_cast<float>(kRelocationTurnDepth), 1e-5f);
+    EXPECT_EQ(host.Commands.CommandsRunAsSampled(), 0u);
+
+    // One older: its turn is gone, so it runs as sampled.
+    PawnCommandTick older;
+    older.Tick = 11;
+    older.ConfirmedSerial = floor - 1;
+    host.Tick(11, older);
+    EXPECT_NEAR(host.Yaw(), 0.0f, 1e-6f);
+    EXPECT_EQ(host.Commands.CommandsRunAsSampled(), 1u);
+}
+
+TEST(CommandsAcrossARelocation, TheSerialSurvivesTheWire)
+{
+    NetCommandRecord record;
+    record.Tick = 77;
+    record.Serial = 0xdeadbeefu;
+    record.Yaw = 1.25f;
+    const Datagram datagram(record);
+    ASSERT_GT(datagram.Size, 0u);
+    NetBitReader reader(std::span<const std::byte>(datagram.Bytes).subspan(1, datagram.Size - 1));
+    NetPlayerCommand decoded;
+    ASSERT_TRUE(NetDecodePlayerCommand(reader, decoded));
+    ASSERT_EQ(decoded.RecordCount, 1u);
+    EXPECT_EQ(decoded.Records[0].Serial, 0xdeadbeefu);
+    EXPECT_EQ(decoded.Records[0].Yaw, 1.25f);
+}
+
+TEST(CommandsAcrossARelocation, TheWireNamesTheConfirmedFrame)
+{
+    PawnCommandTick sampled;
+    sampled.Serial = 4;
+    sampled.Yaw = 1.0f;
+    sampled.ConfirmedSerial = 3;
+    sampled.TurnSinceConfirmed = 0.25f;
+    const NetCommandRecord record = WireRecordOf(sampled);
+    EXPECT_EQ(record.Serial, 3u);
+    EXPECT_FLOAT_EQ(record.Yaw, 0.75f);
+}
+
+//=============================================================================
+// A mirror drawing a relocated entity
+//=============================================================================
+
+namespace
+{
+    LocalTransform PoseAt(const Vec3d& position)
+    {
+        return LocalTransform{ Transform3f{ position, Quatf::Identity(), Vec3d::One() } };
+    }
+}
+
+TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
+{
+    const EntityId entity{ 7, 1 };
+    const Vec3d room{ 0, 1, -0.1f };
+    const Vec3d hall{ 39.9f, 1, 0 };
+    ReplicationInterpolation interpolation;
+    interpolation.CommitSerial(entity, RelocationSerial{ 0 });
+    interpolation.Commit(entity, 10, PoseAt(room - Vec3d{ 0, 0, 0.3f }));
+    interpolation.Commit(entity, 13, PoseAt(room));
+    interpolation.CommitSerial(entity, RelocationSerial{ 1 });
+    interpolation.Commit(entity, 16, PoseAt(hall));
+    interpolation.Commit(entity, 19, PoseAt(hall - Vec3d{ 0.3f, 0, 0 }));
+
+    for (std::uint64_t tick = 8; tick <= 21; ++tick)
+    {
+        const std::optional<ReplicationInterpolation::PresentedPose> presented = interpolation.Present(entity, tick);
+        ASSERT_TRUE(presented.has_value());
+        const Vec3d at = presented->Pose.Value.Position;
+        if (presented->Serial == 0)
+            EXPECT_LT(at.X, 1.0f) << "tick " << tick << " drew the room's side past it";
+        else
+            EXPECT_GT(at.X, 39.0f) << "tick " << tick << " drew the hall's side before it";
+        EXPECT_EQ(presented->Serial, tick < 16 ? 0u : 1u) << tick;
+    }
+    EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u);
+}
+
+TEST(MirroredRelocation, ThePresentedSerialAndPoseChangeTogetherAndTheHistorySnaps)
+{
+    Tables tables;
+    World world;
+    tables.Schema.Apply(world);
+    world.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    const EntityId entity = world.CreateEntity();
+    world.AddComponent<LocalTransform>(entity, PoseAt(Vec3d{ 0, 1, -0.1f }));
+    WorldTransformHistory steady;
+    steady.State = HistoryState::Steady;
+    world.AddComponent<WorldTransformHistory>(entity, steady);
+
+    ReplicationInterpolation interpolation;
+    interpolation.SetDelayTicks(0);
+    interpolation.CommitSerial(entity, RelocationSerial{ 0 });
+    interpolation.Commit(entity, 100, PoseAt(Vec3d{ 0, 1, -0.1f }));
+    interpolation.CommitSerial(entity, RelocationSerial{ 1 });
+    interpolation.Commit(entity, 104, PoseAt(Vec3d{ 39.9f, 1, 0 }));
+
+    ClientPrediction prediction;
+    NetTickEstimator clock;
+    clock.Observe(100, 100, 0, kDt);
+    ReplicationInterpolationSystem system(interpolation, prediction, clock);
+    EngineConfig config;
+    RuntimeFrameLoop frames;
+    StoragePartitionSet partitions;
+    bool changed = false;
+    for (std::uint64_t local = 98; local < 112; ++local)
+    {
+        world.TryGet<WorldTransformHistory>(entity)->State = HistoryState::Steady;
+        FixedLogicContext context{ .Config = config,
+                                   .Runtime = frames,
+                                   .Time = FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = local },
+                                   .Entities = world,
+                                   .Partitions = partitions };
+        system.FixedLogic(context);
+        const float x = world.TryGet<LocalTransform>(entity)->Value.Position.X;
+        const std::uint32_t serial = RelocationSerialOf(world, entity);
+        EXPECT_TRUE((serial == 0 && x < 1.0f) || (serial == 1 && x > 39.0f)) << local;
+        const bool snapped = world.TryGet<WorldTransformHistory>(entity)->State == HistoryState::Snapping;
+        EXPECT_EQ(snapped, serial == 1 && !changed) << local;
+        changed = changed || serial == 1;
+    }
+    EXPECT_TRUE(changed) << "the presented tick never reached the relocated sample";
+}

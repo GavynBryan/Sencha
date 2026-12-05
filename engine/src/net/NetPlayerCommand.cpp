@@ -65,7 +65,7 @@ namespace
                                          std::uint8_t actionCount,
                                          bool newest)
     {
-        std::size_t bits = (newest ? 0 : kTickDeltaBits) + kAimBits;
+        std::size_t bits = (newest ? 0 : kTickDeltaBits) + kAimBits + 1 + (record.Serial != 0 ? 32 : 0);
         for (std::uint8_t index = 0; index < actionCount; ++index)
         {
             bits += kFlagBits + 1;
@@ -84,6 +84,9 @@ namespace
     {
         writer.WriteFloat(record.Yaw);
         WritePitch(record.Pitch, writer);
+        writer.WriteBool(record.Serial != 0);
+        if (record.Serial != 0)
+            writer.WriteBits(record.Serial, 32);
 
         for (std::uint8_t index = 0; index < actionCount; ++index)
         {
@@ -126,6 +129,9 @@ namespace
         // A non-finite aim frames every wish direction derived from it, so it
         // is refused at the boundary rather than downstream.
         if (!std::isfinite(record.Yaw))
+            return false;
+        bool relocated = false;
+        if (!reader.ReadBool(relocated) || (relocated && !reader.ReadBits(32, record.Serial)))
             return false;
 
         for (std::uint8_t index = 0; index < actionCount; ++index)

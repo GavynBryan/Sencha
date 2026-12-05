@@ -128,4 +128,5 @@ void ClientPrediction::Reset()
     LastReplayed = 0;
     Reconciled = 0;
     SnapCount = 0;
+    Uncarried = 0;
 }

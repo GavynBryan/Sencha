@@ -45,6 +45,13 @@ struct PawnCommandTick
     float Yaw = 0.0f;
     float Pitch = 0.0f;
 
+    // The aim and intent are in Serial's frame. The wire names ConfirmedSerial,
+    // which the authority has always reached, and TurnSinceConfirmed is the turn
+    // from it to Serial (docs/plans/networking.md, section 7.5).
+    std::uint32_t Serial = 0;
+    std::uint32_t ConfirmedSerial = 0;
+    float TurnSinceConfirmed = 0.0f;
+
     // What the tick's input came to. This is what replay feeds the movement
     // step; the actions below are what the authority derives its own copy from.
     MovementIntent Intent{};
@@ -53,6 +60,9 @@ struct PawnCommandTick
     std::array<InputActionValue, kNetMaxCommandActions> Actions{};
     InputActionEdgeList Edges;
 };
+
+// The record as the wire carries it: its aim framed in the confirmed serial.
+[[nodiscard]] NetCommandRecord WireRecordOf(const PawnCommandTick& tick);
 
 class PawnCommandRing
 {
