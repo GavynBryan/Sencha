@@ -2542,6 +2542,27 @@ stored where they were launched. `DockCrossingOptions` loses `RefuseWrongWay`
 and gains `Admit` (`DockAdmissionFn`) and `AdmitContext`;
 `DockTraversalStatus` gains `Refused` and `DockTraversalResult` gains
 `Refusal`, so both layouts move. `ZoneTraversalTable` loses its resident
-physics list, so its layout moves. `world/RuntimeWorld.h` gains
-`ZoneTransferRefusal` and `MoveEntitiesToZones(World&, ...)`, which reaches the
-RuntimeWorld that drives the World. `World::LocateEntity` is const.
+physics list, so its layout moves. `World::LocateEntity` is const.
+
+`LinkTraversalStats::Refusals` goes from 9 entries to 10 (`CrossingRefusal::Count`
+gains `BoundToZone` and `TransferRefused` and loses `AuthoredZoneOwned`), so its
+layout and `LinkCrossings`' move. `world/relocation/Relocation.h` no longer
+includes `ecs/StoragePartitionId.h` or `<optional>`, so a header that took them
+from it includes them itself.
+
+The one crossing rule keeps the movement module free of the `RuntimeWorld`. A
+crossing's zone change is made by the system that owns it: `LinkCrossings` gains
+`Transfers`, `LinkTraversalSystem` is built from the `RuntimeWorld` rather than
+the World and gains `MoveCrossed` (`Drain` calls it first), and the membership
+step moves a dock sweep into `DockTraversalResult::Transfer`, a new member.
+`DockAdmissionFn` returns a `CrossingAdmission` rather than a `CrossingRefusal`.
+`CommitCrossing`, `CrossingEndOf` for a dock end and the free
+`MoveEntitiesToZones(World&, ...)` do not exist: a link crossing calls
+`RelocateEntity` itself, and no resource points a World back at its
+RuntimeWorld. `ZoneTransfer`, `ZoneTransferOutcome` and `ZoneTransferRefusal`
+live in `world/ZoneTransfer.h`, which `world/RuntimeWorld.h` includes.
+`ZoneCrossingChunk` is a class over a run of one chunk's rows, not the chunk
+view itself, so a crossing rule's signature reads the same and its `Count`,
+`Entity` and `TryRead` are the run's. `AdmitCrossing` asserts that `ZoneRules`
+is installed, and a client's admission names no transfer and does not judge
+`DestinationNoLogic`.
