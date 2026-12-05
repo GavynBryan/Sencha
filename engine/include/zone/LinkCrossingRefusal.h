@@ -22,4 +22,3 @@ enum class LinkCrossingRefusal : std::uint8_t
     RelocationRefused,
     Count,
 };
-

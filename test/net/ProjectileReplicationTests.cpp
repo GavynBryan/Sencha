@@ -272,4 +272,3 @@ TEST(ProjectileReplication, AMirroredProjectileCrossingALinkIsHeldAcrossItsSeria
     }
     EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u) << "the two samples around the crossing were not blended";
 }
-
