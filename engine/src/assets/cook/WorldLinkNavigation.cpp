@@ -1,6 +1,5 @@
 #include <assets/cook/WorldLinkNavigation.h>
 
-#include <core/hash/SplitMix64.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <navigation/NavLinkComponent.h>
@@ -12,14 +11,6 @@
 
 namespace
 {
-    // Stable across cooks, distinct per link and direction; a clash with an
-    // authored id is the cook's nav.link.id_duplicate.
-    NavLinkId NavLinkIdThrough(LinkId link, DockSide entered)
-    {
-        std::uint64_t state = link.Value * 2u + (entered == DockSide::B ? 1u : 0u);
-        return NavLinkId{ SplitMix64(state) | 1u };
-    }
-
     const LinkEndpoint* EndOf(const ZoneHeader& zone, LinkId link, DockSide side)
     {
         const auto found = std::ranges::find_if(zone.Links, [&](const LinkEndpoint& endpoint) {
@@ -49,7 +40,7 @@ std::vector<NavLinkRecord> WorldLinkNavLinks(const ZoneHeader& zone)
             const ApertureFrame& entry = entered == DockSide::A ? *a.Aperture : *b->Aperture;
             const ApertureFrame& exit = entered == DockSide::A ? *b->Aperture : *a.Aperture;
             records.push_back(NavLinkRecord{
-                .Id = NavLinkIdThrough(a.Id, entered),
+                .Id = NavWorldLinkId(a.Id, entered),
                 .Traversal = std::string(kNavWorldLinkTraversal),
                 .Directions = NavLinkDirectionForward,
                 // Walked to the plane and on from it: the stand-off each side.

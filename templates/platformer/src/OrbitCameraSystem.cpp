@@ -78,8 +78,7 @@ Transform3f OrbitCameraPose(const Vec3d& pivot, float yaw, float pitch, float di
     const std::optional<LinkContinuation> through = ContinueThroughLinks(links, pivot, end, LinkEntry::Sight);
     if (!through)
         return Transform3f{ end, rotation, Vec3d::One() };
-    const Transform3f& mapping = through->Entered == DockSide::A ? through->Link->AToB : through->Link->BToA;
-    return Transform3f{ through->End, mapping.Rotation * rotation, Vec3d::One() };
+    return Transform3f{ through->End, through->Mapping.Rotation * rotation, Vec3d::One() };
 }
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
@@ -133,10 +132,8 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     // that followed the tick pose would step while the body it follows glides.
     const PresentationSample drawn = PresentationSampleOf(world, Body, ctx.Presentation.Alpha);
     const Vec3d pivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit->PivotHeight, 0.0f };
-    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
     const Transform3f pose = OrbitCameraPose(pivot, DrawnOrbitYaw(*orbit, drawn.Serial), orbit->Pitch,
-                                             orbit->Distance,
-                                             links != nullptr ? links->Active() : std::span<const ResolvedLink>{});
+                                             orbit->Distance, ActiveLinksOf(world));
     transform->Value.Position = pose.Position;
     transform->Value.Rotation = pose.Rotation;
 }

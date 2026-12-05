@@ -3,6 +3,8 @@
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <navigation/NavigationIds.h>
+#include <zone/WorldPartitionIds.h>
 #include <navigation/NavigationTypes.h>
 
 #include <cstddef>
@@ -100,6 +102,8 @@ inline constexpr float kNavWorldLinkStandOff = 1.0f;
 // Where a navigation link through a world link begins or ends at `aperture`: on
 // the level of its lowest edge, kNavWorldLinkStandOff in front of it.
 [[nodiscard]] Vec3d NavWorldLinkAnchor(const ApertureFrame& aperture);
+// The id of the navigation link through `link` entered at `entered`: the same every cook.
+[[nodiscard]] NavLinkId NavWorldLinkId(LinkId link, DockSide entered);
 
 // The traversal kinds `agent` may plan through in `navigation`: those its tags
 // grant and an executor can carry out. Returns how many were written to `out`.

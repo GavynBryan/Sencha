@@ -422,21 +422,48 @@ ResolvedLinkEnd EndOf(const WaitingLinkEnd& end)
     return ResolvedLinkEnd{ .Id = end.Id, .Side = end.Side, .Frame = &end.Frame, .Participation = end.Participation };
 }
 
+const Transform3f& MappingFrom(const ResolvedLink& link, DockSide entered)
+{
+    return entered == DockSide::A ? link.AToB : link.BToA;
+}
+
+bool LetsTravellerIn(const ResolvedLink& link, DockSide entered)
+{
+    return (link.Directions & (entered == DockSide::A ? DockDirectionAToB : DockDirectionBToA)) != 0;
+}
+
+const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered)
+{
+    return entered == DockSide::A ? link.ParticipationB : link.ParticipationA;
+}
+
+StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered)
+{
+    return entered == DockSide::A ? link.PartitionB : link.PartitionA;
+}
+
+std::span<const ResolvedLink> ActiveLinksOf(const World& world)
+{
+    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
+    return links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
+}
+
 std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLink> links, const Vec3d& from,
                                                      const Vec3d& to, LinkEntry entry, float edgeTolerance)
 {
     const std::optional<LinkEndCrossing> first =
         FirstApertureCrossing(links, {}, from, to, edgeTolerance, [entry](const ResolvedLinkEnd& end) {
-            const std::uint32_t direction = end.Side == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
-            return entry == LinkEntry::Sight || (end.Link->Directions & direction) != 0;
+            return entry == LinkEntry::Sight
+                || (LetsTravellerIn(*end.Link, end.Side) && ExitParticipation(*end.Link, end.Side).Physics);
         });
     if (!first)
         return std::nullopt;
-    const Transform3f& mapping = first->End.Side == DockSide::A ? first->End.Link->AToB : first->End.Link->BToA;
+    const Transform3f& mapping = MappingFrom(*first->End.Link, first->End.Side);
     return LinkContinuation{
         .Link = first->End.Link,
         .Entered = first->End.Side,
         .Crossing = first->Crossing,
+        .Mapping = mapping,
         .Exit = mapping.TransformPoint(first->Crossing.Point),
         .End = mapping.TransformPoint(to),
     };

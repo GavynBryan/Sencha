@@ -48,7 +48,7 @@ namespace
         }
     }
 
-    std::optional<AbilityLocalType> LocalTypeFor(const DataFieldSchema& result)
+    std::optional<AbilityLocalType> LocalTypeFor(const DataFieldSchema& result, AbilityHitLayout* hit = nullptr)
     {
         switch (result.Kind)
         {
@@ -64,13 +64,21 @@ namespace
                 : std::nullopt;
         case DataFieldKind::Record:
         {
-            // A hit is read by position, so the record has to begin as one; what follows is not read.
-            constexpr std::string_view kHit[] = { "hit", "entity", "point", "normal" };
-            if (result.Children.size() < 4)
+            // A hit is any record with these members, wherever they stand; others are not read.
+            const auto member = [&result](std::string_view key, DataFieldKind kind) -> std::optional<std::uint8_t> {
+                for (std::size_t i = 0; i < result.Children.size() && i <= 0xff; ++i)
+                    if (result.Children[i].Key == key && result.Children[i].Kind == kind)
+                        return static_cast<std::uint8_t>(i);
                 return std::nullopt;
-            for (std::size_t i = 0; i < 4; ++i)
-                if (result.Children[i].Key != kHit[i])
-                    return std::nullopt;
+            };
+            const std::optional<std::uint8_t> struck = member("hit", DataFieldKind::Bool);
+            const std::optional<std::uint8_t> entity = member("entity", DataFieldKind::Entity);
+            const std::optional<std::uint8_t> point = member("point", DataFieldKind::Vector);
+            const std::optional<std::uint8_t> normal = member("normal", DataFieldKind::Vector);
+            if (!struck || !entity || !point || !normal)
+                return std::nullopt;
+            if (hit != nullptr)
+                *hit = AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal };
             return AbilityLocalType::Hit;
         }
         default: return std::nullopt;
@@ -568,7 +576,7 @@ namespace
                 {
                     op.Arguments =
                         OperationArguments(query->Name, query->Arguments, declared.Arguments, declared.Key, declared.Path);
-                    const std::optional<AbilityLocalType> answer = LocalTypeFor(query->Result);
+                    const std::optional<AbilityLocalType> answer = LocalTypeFor(query->Result, &op.HitFields);
                     const AbilityLocalType* into = LocalType(declared.Local);
                     const auto numeric = [](AbilityLocalType type) {
                         return type == AbilityLocalType::Int || type == AbilityLocalType::Float;

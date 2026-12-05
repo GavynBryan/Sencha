@@ -2206,14 +2206,21 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a probe ray that crosses a link continues against the linked
   halo's culled source triangles only, not the source zone's own neighbour
   halos, and bounces only the source lights the halo kept. Ambient occlusion
-  rays do not follow links. A standalone level cook (Kyusu's Cook button) has
-  no linked halos; only the world cook bakes light through links.
+  rays do not follow links. A standalone level cook (Kyusu's Cook button, and
+  `RecookComposedDependents` recooking a zone whose composed scene was saved)
+  is given no `WorldCookZoneInput`: it has no linked halos, so only the world
+  cook bakes light through links, and none of the navigation links a same-zone
+  world link gives the zone, so its navigation drops them until the next world
+  cook.
 - **Where:** `BuildLinkedBakeHalo` (`engine/src/assets/cook/LinkedLightTransport.cpp`),
-  `BuildLinkedBakeHalos` in `editor/level_editor/src/document/WorldCook.cpp`;
+  `BuildLinkedBakeHalos` and `WorldLinkNavLinks` in `editor/level_editor/src/document/WorldCook.cpp`,
+  `editor/level_editor/src/document/DocumentRecook.cpp`;
   the rules are in `docs/renderer/baked-lighting.md`, "Light through links".
 - **Trigger:** a source room whose look through an aperture depends on a
-  neighbouring zone's geometry, a visible AO seam at an aperture, or a
-  designer previewing link light from a single-zone cook.
+  neighbouring zone's geometry, a visible AO seam at an aperture, a designer
+  previewing link light from a single-zone cook, or an agent that stops using
+  a same-zone link after a recook. Then give a single-zone cook its world's
+  inputs, as `WorldDocument::WorldLinkNavLinksOf` already does for navigation.
 
 - **What:** `AdvanceZoneFocus` (`engine/src/zone/DockCrossing.cpp`) tests a
   swept position against a dock's rectangle with its own side and rectangle

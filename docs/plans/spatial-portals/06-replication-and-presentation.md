@@ -402,13 +402,22 @@ departures from the text above:
   a point order's point: in one world, a point names a place that did not move,
   and mapping it put a same-zone link's destination off the mesh. Level carry,
   whose level is gone, maps the point itself.
-- An authored zone-owned character crosses a link whose two apertures are in
-  its own zone; `AuthoredZoneOwned` now refuses only a link to another zone.
-  The section 11 done definition's navigating agent is usually authored.
+- An authored zone-owned character crosses a link whose exit aperture is in the
+  zone it is stored in; `AuthoredZoneOwned` refuses any other exit. The
+  section 11 done definition's navigating agent is usually authored.
+- Characters and projectiles share one admission rule, `AdmitLinkCrossing`,
+  differing by `LinkTraveller`. A projectile stays stored where it was launched,
+  as across a dock, rather than moving with the link; a far zone outside the
+  Physics set refuses it, as `LinkEntry::Travel` refuses a trace.
+- Section 5.1 named `physics.clear_path` beside the trace. It stays a plain
+  query: it asks whether a line reaches its end, which one through a link
+  never does.
+- The orbit boom's continuation presumes linked views (Stage 4); until they
+  land, the camera continued through an aperture shows the recess wall.
 - An emitted navigation link whose anchor is off walkable space is a cook
   warning, not an error, and is left out of that profile.
-- `physics.trace` answers `link` after its four hit members, so an ability's
-  hit local now reads any query record that begins with them.
+- `physics.trace` answers `link` beside its hit members, so an ability's hit
+  local finds `hit`, `entity`, `point` and `normal` by name when it resolves.
 - Kyusu's scenario analysis holds `navigation.traversal.world_link` unless the
   scenario denies it, as it walks docks.
 - `ProjectileFlightWire` carries the instigator and two ticks; a remote flight

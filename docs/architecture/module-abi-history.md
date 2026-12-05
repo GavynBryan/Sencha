@@ -2192,14 +2192,19 @@ first sight. Save and scene formats are unchanged.
 Gameplay consumers of world links. v101 is left to the linked-views stage
 running beside this one. `physics.trace`'s `PhysicsTraceAnswer` gains `link`,
 the `WorldLink` entity a trace came through, so its record has five members,
-and an ability's hit local takes a query record that begins with `hit`,
-`entity`, `point`, `normal` rather than one that is exactly those four;
-`PhysicsQueryOperations` is built over a `World` as well as a `PhysicsWorld`.
+and an ability's hit local finds `hit`, `entity`, `point` and `normal` by name
+(`AbilityOp::HitFields`, `AbilityHitLayout`); `PhysicsQueryOperations` is built
+over a `World` as well as a `PhysicsWorld`, and `physics.clear_path` stays a
+plain query. `LinkCrossingRefusal` moves to `zone/LinkCrossingRefusal.h`, and
+`AdmitLinkCrossing` (`zone/LinkAdmission.h`) decides crossings for characters
+and projectiles. `ResolvedLinks.h` gains `MappingFrom`, `LetsTravellerIn`,
+`ExitParticipation`, `ExitPartition`, `ActiveLinksOf`, and `LinkContinuation`
+its `Mapping`.
 `RaycastThroughLinks` and `SweepShapeThroughLinks`
 (`physics/LinkedPhysicsQueries.h`) are new. `ContinueThroughLinks` takes a
 `LinkEntry` before its edge tolerance. `navigation/NavTraversal.h` gains
 `NavTraverseThroughLink`, `kNavCrossThroughLink`, `kNavWorldLinkTraversal`,
-`kNavWorldLinkStandOff` and `NavWorldLinkAnchor`, and `RegisterNavigationAgents`
+`kNavWorldLinkStandOff`, `NavWorldLinkAnchor` and `NavWorldLinkId`, and `RegisterNavigationAgents`
 registers that kind's tag and executor. `NavigationCookInput` gains
 `WorldLinks`. `kCameraTiltMaxSpeed` is removed: tilt reads the subject's
 `RelocationSerial`. A relocation gives a point order again with its point

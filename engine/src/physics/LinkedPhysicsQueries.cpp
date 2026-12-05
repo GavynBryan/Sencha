@@ -13,7 +13,7 @@ namespace
             ContinueThroughLinks(links, origin, origin + unitDirection * maxDistance);
         if (!through)
             return std::nullopt;
-        const Transform3f& mapping = through->Entered == DockSide::A ? through->Link->AToB : through->Link->BToA;
+        const Transform3f& mapping = through->Mapping;
         return LinkPassage{ .Id = through->Link->Id,
                             .Link = through->Link->Link,
                             .Entered = through->Entered,

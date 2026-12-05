@@ -14,11 +14,6 @@ namespace
                                    .IgnoreEntities = ignore ? std::span(&*ignore, 1) : std::span<const EntityId>{} };
     }
 
-    std::span<const ResolvedLink> ActiveLinks(const World& entities)
-    {
-        const ResolvedLinks* links = entities.TryGetResource<ResolvedLinks>();
-        return links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
-    }
 }
 
 std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Vec3d direction, float range,
@@ -27,7 +22,7 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
     if (direction.SqrMagnitude() == 0.0)
         return std::nullopt;
     const LinkedRaycastHit traced =
-        RaycastThroughLinks(Physics, ActiveLinks(Entities), origin, direction.Normalized(), range, Filter(ignore));
+        RaycastThroughLinks(Physics, ActiveLinksOf(Entities), origin, direction.Normalized(), range, Filter(ignore));
     const RaycastHit& hit = traced.Hit;
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,
@@ -54,14 +49,12 @@ bool PhysicsQueryOperations::ClearPath(Vec3d from, Vec3d to, float radius, float
                                      .IgnoreEntities = ignore ? std::span(&*ignore, 1) : std::span<const EntityId>{},
                                      .IncludeCharacters = false };
     const Vec3d direction = delta / length;
-    const std::span<const ResolvedLink> links = ActiveLinks(Entities);
     constexpr float kLineEndInset = 0.25f;
     if (radius > 0.0f)
-        return !SweepShapeThroughLinks(Physics, links,
-                                       CollisionShape::MakeCapsule(radius, std::max(height * 0.5f - radius, 0.01f)),
-                                       from, Quatf::Identity(), direction, length, filter)
-                    .Hit.Hit;
+        return !Physics.SweepShape(CollisionShape::MakeCapsule(radius, std::max(height * 0.5f - radius, 0.01f)), from,
+                                   Quatf::Identity(), direction, length, filter)
+                    .Hit;
     if (length > kLineEndInset)
-        return !RaycastThroughLinks(Physics, links, from, direction, length - kLineEndInset, filter).Hit.Hit;
+        return !Physics.Raycast(from, direction, length - kLineEndInset, filter).Hit;
     return true;
 }

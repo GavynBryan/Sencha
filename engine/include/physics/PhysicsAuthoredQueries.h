@@ -39,7 +39,8 @@ struct SENCHA_RECORD PhysicsTraceAnswer
 
 // The physics queries, answered from a physics world. Triggers count for a trace and an
 // overlap, which report what is there; characters and triggers do not count for a clear path.
-// A trace and a clear path continue through one world link `entities` resolves.
+// A trace continues through one world link `entities` resolves. A clear path does not:
+// it asks whether a line reaches its end, which a line through a link never does.
 class PhysicsQueryOperations
 {
 public:
@@ -75,7 +76,7 @@ public:
     SENCHA_LABEL("Clear path")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("Whether a line, or an upright capsule centred on it, reaches the end without meeting anything "
-                       "solid, through a world link for one hop. Characters and triggers do not count.")
+                       "solid. Characters and triggers do not count.")
     bool ClearPath(
         SENCHA_ARG("from") SENCHA_LABEL("From") Vec3d from,
         SENCHA_ARG("to") SENCHA_LABEL("To") Vec3d to,

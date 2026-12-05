@@ -65,7 +65,10 @@ relocation's turn about world up (`FollowRelocations`), read from the body's
 takes the turn at the head of its tick, and the camera draws the boom in the
 yaw of the serial the body is drawn after (`DrawnOrbitYaw`), so neither waits
 for the other. The boom has no collision, at a link or anywhere: a boom passing
-beside an aperture's rectangle puts the camera behind the wall around it.
+beside an aperture's rectangle puts the camera behind the wall around it. The
+continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
+"Cameras"); without one the camera shows the recess wall for up to a boom's
+length after a crossing.
 
 **Fixed** (`templates/horror/src/FixedCameraSystem.cpp`). The level authors the
 camera. When the play zone attaches, `FirstAuthoredCamera` on that partition

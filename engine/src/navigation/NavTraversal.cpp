@@ -1,6 +1,7 @@
 #include <navigation/NavTraversal.h>
 
 #include <abilities/AbilityRegistry.h>
+#include <core/hash/SplitMix64.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <abilities/AbilityActivations.h>
 #include <ecs/World.h>
@@ -63,32 +64,14 @@ namespace
         return NavHasArrived(position, frame.Step.Exit, std::max(frame.Step.EntryRadius, kLandingRadius), frame.Height);
     }
 
-    // How far a step's projected ends may lie from the anchors its link's cook placed.
-    constexpr float kAnchorMatch = 1.0f;
-
-    // The aperture a step through a world link enters: the active end whose anchor
-    // is the step's entry and whose partner's is its exit, nearest first.
+    // The aperture a step through a world link enters, found by the link id the cook derived.
     const ApertureFrame* LinkEntryOf(const World& world, const NavRouteStep& step)
     {
-        const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
-        if (links == nullptr)
-            return nullptr;
-        const ApertureFrame* entered = nullptr;
-        float nearest = 2.0f * kAnchorMatch;
-        for (const ResolvedLink& link : links->Active())
+        for (const ResolvedLink& link : ActiveLinksOf(world))
             for (const DockSide side : { DockSide::A, DockSide::B })
-            {
-                const ApertureFrame& entry = side == DockSide::A ? link.FrameA : link.FrameB;
-                const ApertureFrame& exit = side == DockSide::A ? link.FrameB : link.FrameA;
-                const float toEntry = (NavWorldLinkAnchor(entry) - step.Entry).Magnitude();
-                const float toExit = (NavWorldLinkAnchor(exit) - step.Exit).Magnitude();
-                if (toEntry < kAnchorMatch && toExit < kAnchorMatch && toEntry + toExit < nearest)
-                {
-                    nearest = toEntry + toExit;
-                    entered = &entry;
-                }
-            }
-        return entered;
+                if (NavWorldLinkId(link.Id, side) == step.Link)
+                    return side == DockSide::A ? &link.FrameA : &link.FrameB;
+        return nullptr;
     }
 }
 
@@ -150,6 +133,13 @@ Vec3d NavWorldLinkAnchor(const ApertureFrame& aperture)
     const float drop = std::abs(aperture.Up.Dot(Vec3d::Up())) * aperture.HalfExtents.Y
                      + std::abs(aperture.Right.Dot(Vec3d::Up())) * aperture.HalfExtents.X;
     return aperture.Origin + aperture.Normal * kNavWorldLinkStandOff - Vec3d::Up() * drop;
+}
+
+NavLinkId NavWorldLinkId(LinkId link, DockSide entered)
+{
+    // A clash with an authored id is the cook's nav.link.id_duplicate.
+    std::uint64_t state = link.Value * 2u + (entered == DockSide::B ? 1u : 0u);
+    return NavLinkId{ SplitMix64(state) | 1u };
 }
 
 NavTraversalResult NavTraverseThroughLink(NavTraversalFrame& frame)

@@ -372,7 +372,7 @@ each direction an upright link lets a traveller go (`WorldLinkNavLinks`,
 edge, its exit the same in front of the other (`NavWorldLinkAnchor`), its kind
 `navigation.traversal.world_link` (`kNavWorldLinkTraversal`) and its cost the
 2 m walked to the plane and on from it. Its id is derived from the link id and
-the side entered, so it is the same every cook. Such a link is cheaper than its
+the side entered (`NavWorldLinkId`), so it is the same every cook. Such a link is cheaper than its
 span, so a request that may cross one searches without the distance heuristic
 (above). The cook checks it as an authored link, except that an anchor off
 walkable space is a warning and leaves the link out of that profile, since no
@@ -384,9 +384,8 @@ and a link between zones restales none.
 `kNavCrossThroughLink`: the engine emits these links, and walking into the
 aperture is the only way across. An agent plans through one only when it holds
 the kind, as for any kind, so a profile denies it by leaving it out. The
-executor finds the active link whose apertures' anchors are the step's entry
-and exit, steers through the aperture it enters, and is done once the agent's
-`RelocationSerial` changes: the character crossing (`docs/zone/links.md`,
+executor finds the aperture the step enters by its link id, steers through it,
+and is done once the agent's `RelocationSerial` changes: the character crossing (`docs/zone/links.md`,
 "Character traversal") relocated it. The relocation gives its order again with
 a fresh id and a point order's point where it was, since the point names a
 place in the world (`docs/gameplay/relocation.md`), so the route is planned

@@ -17,6 +17,7 @@
 #include <vector>
 
 class RuntimeWorld;
+class World;
 
 // One link while both of its apertures are resident and valid: every consumer
 // of a link reads this record and rebuilds none of it.
@@ -164,6 +165,15 @@ struct ResolvedLinkEnd
 };
 
 [[nodiscard]] ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side);
+
+// What entering `link` at `entered` leads to.
+[[nodiscard]] const Transform3f& MappingFrom(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] bool LetsTravellerIn(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered);
+
+// The World's active links; none when it resolves no links.
+[[nodiscard]] std::span<const ResolvedLink> ActiveLinksOf(const World& world);
 [[nodiscard]] ResolvedLinkEnd EndOf(const WaitingLinkEnd& end);
 
 // Every end of the active and waiting links, in link id order, side A first.
@@ -220,6 +230,8 @@ struct LinkContinuation
     // The aperture the segment entered through the front of.
     DockSide Entered = DockSide::A;
     ApertureCrossing Crossing{};
+    // The entered side's mapping.
+    Transform3f Mapping{};
     // The rest of the segment, carried through the mapping: from where it
     // leaves the other aperture to where its end lands.
     Vec3d Exit = Vec3d::Zero();
@@ -227,7 +239,8 @@ struct LinkContinuation
 };
 
 // Which apertures a continuation enters: a traveller only where its link's
-// Directions let one in, a line of sight either.
+// Directions let one in and the far zone takes part in physics, so what it
+// meets there exists; a line of sight either, wherever it leads.
 enum class LinkEntry : std::uint8_t
 {
     Travel,

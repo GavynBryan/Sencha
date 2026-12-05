@@ -114,12 +114,18 @@ aperture is met there. Otherwise the projectile is relocated through the link
 crossed: its velocity is turned by the relocation's own rule, its serial
 advances so no machine draws it between the two apertures, and the rest of the
 tick flies on from the other aperture, meeting, striking and splashing there.
-One link a tick: past one, or refused one, the rest of the tick flies straight,
-and a later tick may cross again. A projectile stored in the zone it entered
-from moves to the zone of the aperture it leaves; one in the persistent
-partition stays there. A relocation that refuses (a component of the prefab
-refuses relocation) leaves the projectile to fly on as though the link were not
-there, into whatever is behind the aperture. Gravity stays world space, so a
+One link a tick: past one, the rest of the tick flies on, but stops in front of
+any other aperture it would reach, to cross it on the next tick, as a character
+does; a refused one leaves the rest of the tick to fly straight. Whether it may
+cross is `AdmitLinkCrossing` with `LinkTraveller::Flight` (`docs/zone/links.md`,
+"Who may cross"): any valid link whose `Directions` let it in and whose far
+zone is in the Physics set. It stays stored where it was launched
+(`KeepInZoneAt`), as across a dock, so its logic runs where it ran and a far
+zone outside the Logic set does not stop it. A link into a zone outside the
+Physics set, or a relocation that refuses (a component of the prefab refuses
+relocation), leaves the projectile to fly on as though the link were not there,
+into whatever is behind the aperture. A crossing is instant, so it takes no
+participation lease. Gravity stays world space, so a
 falling projectile falls the far side's way, within the chord of one tick.
 Nothing on the wire changed: the pose and serial travel as for any mirrored
 entity, and the mirror holds across the serial change

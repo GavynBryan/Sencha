@@ -36,6 +36,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/KeptWithZone.h>
+#include <zone/LinkAdmission.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateMemory.h>
@@ -64,10 +65,19 @@ bool Finite(const Vec3d& v)
     return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z);
 }
 
-std::span<const ResolvedLink> ActiveLinks(const World& world)
+// One link a tick, as for a character: a remainder that reaches another aperture
+// stops in front of it and crosses it on the next tick.
+float ShortOfAnotherAperture(const World& world, const LinkPassage& through, const Vec3d& from,
+                             const Vec3d& direction, float length)
 {
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
-    return links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
+    if (links == nullptr)
+        return length;
+    const DockSide exit = through.Entered == DockSide::A ? DockSide::B : DockSide::A;
+    const std::optional<LinkEndCrossing> next = FirstApertureCrossing(
+        links->Active(), links->Waiting(), from, from + direction * length, ApertureTolerance::RectangleEdge,
+        [&](const ResolvedLinkEnd& end) { return end.Id != through.Id || end.Side != exit; });
+    return next ? std::max(next->Crossing.Fraction * length - ApertureTolerance::PlaneSide, 0.0f) : length;
 }
 
 bool Struck(const ProjectileMotion& motion, EntityId entity)
@@ -417,7 +427,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
     std::size_t passedCount = 0;
     const float path = remaining;
     // One link a tick: once crossed, or refused, the rest of the tick flies straight.
-    std::span<const ResolvedLink> links = ActiveLinks(world);
+    std::span<const ResolvedLink> links = ActiveLinksOf(world);
     Vec3d direction = straight;
     while (remaining > 0.0f && !ended)
     {
@@ -431,7 +441,9 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
                 continue;
             position = through.Exit;
             direction = through.ExitDirection;
-            remaining -= through.Distance;
+            remaining = ShortOfAnotherAperture(world, through, position, direction, remaining - through.Distance);
+            if (swept.Met && swept.Met->Distance > remaining)
+                continue;
         }
         const std::optional<Contact>& contact = swept.Met;
         if (!contact.has_value())
@@ -569,13 +581,15 @@ bool ProjectileSystem::CrossLink(EntityId projectile, ProjectileMotion& state, c
     ProjectileMotion* motion = world.TryGet<ProjectileMotion>(projectile);
     if (link == nullptr || motion == nullptr)
         return false;
+    const LinkAdmission admitted =
+        AdmitLinkCrossing(world, projectile, EndOf(*link, through.Entered), LinkTraveller::Flight);
+    if (admitted.Refusal != LinkCrossingRefusal::None)
+        return false;
     // The velocity the tick reached, so the relocation's own rule turns it.
     motion->Velocity = state.Velocity;
-    const StoragePartitionId entered = through.Entered == DockSide::A ? link->PartitionA : link->PartitionB;
-    const StoragePartitionId left = through.Entered == DockSide::A ? link->PartitionB : link->PartitionA;
-    RigidRelocation relocation{ .Mapping = through.Mapping, .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
-    if (world.GetEntityPartition(projectile) == entered && entered != PersistentStoragePartition)
-        relocation.Partition = left;
+    const RigidRelocation relocation{ .Mapping = through.Mapping,
+                                      .Partition = admitted.Partition,
+                                      .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
     if (RelocateEntity(world, projectile, relocation).Outcome != RelocationOutcome::Relocated)
         return false;
     state.Velocity = std::as_const(world).TryGet<ProjectileMotion>(projectile)->Velocity;

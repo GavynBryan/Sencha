@@ -96,9 +96,10 @@ choosing which ends count and the same tie rule for every caller.
 continuation that traces, projectiles, cameras and particles share; it is that
 search over active links. Given a segment and the resolved links, it returns the
 first aperture the segment enters from the front and the remainder carried
-through the mapping. `LinkEntry::Travel` enters only where the link's
-`Directions` let a traveller in; `LinkEntry::Sight`, a camera boom's, enters
-either aperture. The earliest crossing wins. A tie goes to the lower link id,
+through the mapping, with the entered side's mapping. `LinkEntry::Travel`
+enters only where the link's `Directions` let a traveller in and the far zone is
+in the Physics set, so what the remainder meets there exists;
+`LinkEntry::Sight`, a camera boom's, enters either aperture. The earliest crossing wins. A tie goes to the lower link id,
 then to side A. The remainder is not tested again.
 
 The bake keeps its own continuation (`FindLinkedRayCrossing`,
@@ -435,8 +436,25 @@ remainder never ends up behind a plane.
 |---|---|
 | in the persistent partition | relocated in place |
 | zone-owned, created at run time | relocated into the destination zone's partition and kept with that zone (`KeepWithZone`) |
-| zone-owned, authored, through a link within its zone | relocated in place: it stays in the zone that records it |
-| zone-owned, authored, through a link to another zone | refused, `AuthoredZoneOwned`: nothing records an authored entity leaving its zone yet |
+| zone-owned, authored, exit aperture in the zone it is stored in | relocated in place: it stays in the zone that records it |
+| zone-owned, authored, exit aperture in any other zone | refused, `AuthoredZoneOwned`: nothing records an authored entity leaving its zone yet |
+
+The exit zone is compared with the zone the entity is stored in, not with the
+link's other end: a guard that walked over a dock into another zone's area is
+still stored in its own, and a link within that other zone would move it out.
+
+### Who may cross
+
+`AdmitLinkCrossing` (`zone/LinkAdmission.h`) is the one answer to whether an
+entity may cross a link end and where it is stored afterwards, for characters
+and projectiles alike. It differs only by `LinkTraveller`:
+
+| | `Character` | `Flight` (a projectile) |
+|---|---|---|
+| link not upright | refused | carried |
+| `Directions` refuse the side | refused | refused |
+| exit zone not in Physics | refused | refused |
+| zone-owned, exit in another zone | moves into it; refused if authored, or if that zone is not in Logic | stays stored where it was launched, as across a dock; its logic runs there |
 
 ### Refusal
 
@@ -552,8 +570,13 @@ hop, and only active links: a query toward a link still awaiting its zone meets
 whatever is behind the aperture. With no link resolved it is the plain query
 and a resource lookup.
 
-It is opt-in per call site. `physics.trace` and `physics.clear_path` use it, and
-a trace answers `link`, the `WorldLink` entity it came through. A projectile's
+A query never continues into a zone outside the Physics set, where nothing
+would meet it: it meets whatever is behind the aperture instead.
+
+It is opt-in per call site. `physics.trace` uses it and answers `link`, the
+`WorldLink` entity it came through. `physics.clear_path` does not: it asks
+whether a line reaches its end, which a line through a link never does, so a
+line into an aperture meets the recess behind it and is not clear. A projectile's
 sweep uses it and relocates the projectile through the link
 (`docs/gameplay/projectiles.md`, "Through a world link"). Sensor sweeps, the
 character mover and `physics.overlap` do not: a character crosses by its own
@@ -563,7 +586,10 @@ traversal, and an overlap is where it is.
 
 The platformer's orbit camera runs its boom from the pivot back to the camera
 through `ContinueThroughLinks` with `LinkEntry::Sight`, and turns its yaw by
-the body's relocations (`docs/gameplay/camera.md`). Camera tilt treats a change
+the body's relocations (`docs/gameplay/camera.md`). The boom continuation
+presumes linked views (plan Stage 4): until a view is drawn through an
+aperture, a camera continued through one shows the near side's recess wall,
+and the body is out of sight until it is a boom's length past the exit. Camera tilt treats a change
 of its subject's drawn `RelocationSerial` as a jump. A first-person camera is
 parented to its body and needs nothing.
 
