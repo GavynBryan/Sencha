@@ -432,43 +432,52 @@ next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
 stops it, whatever its link allows and anywhere inside its rectangle, so a
 remainder never ends up behind a plane.
 
+The commit is `CommitCrossing` (`zone/CrossingAdmission.h`): the relocation
+moves the pose, then, on the authority, `MoveEntitiesToZones` moves the storage
+into the zone the admission named, so the same transfer, followers and moved
+records serve a link as a dock (`docs/zone/membership.md`). The admission has
+already checked that transfer, so a crossing never relocates and then fails
+to move; should the transfer refuse anyway, the commit reports
+`RelocationRefused` and the character is held.
+
 | The character | Commit |
 |---|---|
 | in the persistent partition | relocated in place |
-| zone-owned, created at run time, exit aperture in the zone it is stored in | relocated in place; its storage and what its zone keeps of it do not change |
-| zone-owned, created at run time, exit aperture in another zone | relocated into that zone's partition and kept with that zone (`KeepWithZone`) |
-| zone-owned, authored, exit aperture in the zone it is stored in | relocated in place: it stays in the zone that records it |
-| zone-owned, authored, exit aperture in any other zone | refused, `AuthoredZoneOwned`: nothing records an authored entity leaving its zone yet |
+| zone-owned, exit aperture in the zone it is stored in | relocated in place; its storage does not change |
+| zone-owned with `CrossesZones`, exit aperture in another zone | relocated, then moved into that zone; an authored one leaves a `moved` record as through a dock |
+| zone-owned without `CrossesZones`, exit aperture in another zone | refused, `BoundToZone` |
 
-Before the shared admission rule ("Who may cross"), a run-time character was
-kept with its zone after every crossing, even one that left it in the same
-zone; now only a crossing that moves its storage keeps it. The exit zone is
-compared with the zone the entity is stored in, not with the link's other end: a guard that walked over a dock into another zone's area is
-still stored in its own, and a link within that other zone would move it out.
+A crossing never marks what it moves `KeptWithZone`: whether a zone keeps a
+run-time entity is its own marker, wherever it walks. The exit zone is
+compared with the zone the entity is stored in, not with the link's other end:
+a guard stored in one zone and standing in another's area is refused a link
+within that other zone.
 
 ### Who may cross
 
-`AdmitLinkCrossing` (`zone/LinkAdmission.h`) is the one answer to whether an
-entity may cross a link end and where it is stored afterwards, for characters
-and projectiles alike. It differs only by `LinkTraveller`:
+`AdmitCrossing` (`zone/CrossingAdmission.h`) is the one answer to whether an
+entity may cross an edge and where it is stored afterwards, for a link end as
+for a dock end, for characters and projectiles alike (`docs/zone/membership.md`,
+"Who may cross"). A link end gives it `CrossingEndOf(ResolvedLinkEnd)`: the
+link's `Directions` and `Upright`, and the exit zone with its partition and
+participation; a waiting end has no exit partition. What differs by entity is
+its crossing row, from `ZoneRules`:
 
-| | `Character` | `Flight` (a projectile) |
+| | a character | a projectile |
 |---|---|---|
-| link not upright | refused | carried |
-| `Directions` refuse the side | refused | refused |
+| link not upright | refused, `NotUpright` | carried |
+| `Directions` refuse the side | refused, `Direction` | refused |
+| zone-owned, exit in another zone | moves with `CrossesZones`; refused `BoundToZone` without it | stays stored where it was launched |
 | exit zone not in Physics | refused | refused |
-| zone-owned, exit in another zone | moves into it; refused if authored, or if that zone is not in Logic | stays stored where it was launched, as across a dock; its logic runs there |
+| moving into a zone not in Logic | refused, `DestinationNoLogic` | — |
 
 ### Refusal
 
-An aperture is solid for a character when the link is not upright, its
-`Directions` do not carry travellers in from this side, the destination zone
-is not resident (a waiting end), not in the Physics set, or, for a zone-owned
-character whose logic moves with it, not in the Logic set. A persistent pawn's
-logic runs wherever it stands, so it needs no Logic there. A refused centre is
-held `PlaneSide` in front of the plane, its velocity into the plane removed, and
-the refusal counted by reason (`LinkCrossingRefusal`). A destination that
-becomes ready lets the same push cross.
+A refused centre is held `PlaneSide` in front of the plane, its velocity into
+the plane removed, and the refusal counted by reason (`CrossingRefusal`,
+`LinkTraversalStats::Refusals`). A persistent pawn's logic runs wherever it
+stands, so it needs no Logic past the link. A destination that becomes ready
+lets the same push cross.
 
 ### What the world answers
 
@@ -535,8 +544,9 @@ resumes from the authority's copy of it. `docs/plans/networking.md` section 7.5
 says how a replayed crossing avoids turning the owner's facing again, how
 replayed `LinkCrossings` events are marked (`LinkCrossingOrigin::Replayed`) so
 `Drain` takes no lease, runs no probe and delivers no `link.crossed` for them,
-and how commands sampled on one side run on the other. `KeepWithZone` is
-authority-only, so a client never moves a zone-owned character's partition.
+and how commands sampled on one side run on the other. The transfer is
+authority-only, so a client never moves a zone-owned character's partition: the
+authority's entity records name its zone (`docs/zone/membership.md`, "Client sync").
 
 `LinkCrossing.Refusal` records why the plane last held the character at the
 aperture it is crossing. The authority judges it afresh at every sweep that

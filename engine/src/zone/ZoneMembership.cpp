@@ -7,6 +7,7 @@
 #include <world/held/Held.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CrossingAdmission.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionIndex.h>
 #include <zone/ZonePlacement.h>
@@ -21,6 +22,22 @@ namespace
     bool ChunkHas(const auto& view)
     {
         return !view.template TryRead<T>().empty();
+    }
+
+    struct DockAdmission
+    {
+        const RuntimeWorld* Runtime = nullptr;
+        const FrameZoneView* Zones = nullptr;
+        EntityId Entity{};
+        const ZoneCrossingRow* Row = nullptr;
+    };
+
+    CrossingRefusal AdmitThroughDock(const void* context, const DockEndpoint& dock)
+    {
+        const DockAdmission& asked = *static_cast<const DockAdmission*>(context);
+        return AdmitCrossing(asked.Runtime->Entities(), asked.Entity, *asked.Row,
+                             CrossingEndOf(*asked.Runtime, *asked.Zones, dock))
+            .Refusal;
     }
 }
 
@@ -71,13 +88,9 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
         Cached = std::make_unique<Queries>(world);
 
     Swept.Clear();
-    ResidentPhysics.clear();
     for (const StoragePartitionId partition : zones.Physics.Members())
-        if (const RuntimeZoneRecord* record = runtime.FindPartition(partition))
-        {
-            ResidentPhysics.push_back(record->Id);
+        if (runtime.FindPartition(partition) != nullptr)
             Swept.Add(partition);
-        }
     for (const StoragePartitionId partition : zones.Logic.Members())
         if (runtime.FindPartition(partition) != nullptr)
             Swept.Add(partition);
@@ -133,23 +146,16 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
 
             ++Last.Swept;
             ZoneTraversalState state{ previous->Position, previous->Suppressed };
+            const DockAdmission asked{ .Runtime = &runtime, .Zones = &zones, .Entity = entity, .Row = &Rows[row] };
             const DockCrossingOptions options{
                 .CapsuleRadius = Rows[row].CapsuleRadius,
                 .CapsuleHalfHeight = Rows[row].CapsuleHalfHeight,
-                .ResidentPhysicsZones = ResidentPhysics,
-                .RequireResidentDestination = true,
-                .RefuseWrongWay = true,
-                .MaxCrossings = rule == ZoneCrossingRule::Crosses ? kMaxDockCrossingsPerSweep : 1u,
+                .Admit = &AdmitThroughDock,
+                .AdmitContext = &asked,
             };
             const DockTraversalResult result = AdvanceZoneTraversal(zone->Id, state, index, position, options);
             Last.PlaneTests += result.PlaneTests;
 
-            if (rule == ZoneCrossingRule::HomeBound && result.Status != DockTraversalStatus::None)
-            {
-                Placements.push_back(Placement{ entity, result.SafeSourcePosition });
-                Current.push_back(Entry{ entity, result.SafeSourcePosition, previous->Suppressed });
-                continue;
-            }
             if (result.CapReached)
             {
                 ++Last.CapReached;
@@ -159,8 +165,7 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
             }
             if (const ZoneId reached = ZoneReached(zone->Id, result); reached != zone->Id)
                 Transfers.push_back(ZoneTransfer{ entity, reached });
-            if (result.Status == DockTraversalStatus::BlockedDestinationNotReady
-                || result.Status == DockTraversalStatus::BlockedWrongWay)
+            if (result.Refusal != CrossingRefusal::None)
                 Placements.push_back(Placement{ entity, result.SafeSourcePosition });
             Current.push_back(Entry{ entity, state.From.value_or(position), state.Suppressed });
         }

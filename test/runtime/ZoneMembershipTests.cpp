@@ -331,32 +331,44 @@ TEST_F(ZoneMembership, KinematicAndStaticBodiesAndUntaggedEntitiesNeverChangeZon
     EXPECT_EQ(Table().LastTick().Candidates, 0u);
 }
 
-TEST_F(ZoneMembership, AnInFlightProjectileCrossesAndASpentOneDoesNot)
+TEST_F(ZoneMembership, AProjectileStaysStoredInTheZoneItWasLaunchedIn)
 {
     const EntityId flying = Placed(kA, Vec3d{ -1, 0, 0 });
     Entities().AddComponent<ProjectileFlight>(flying, ProjectileFlight{});
-    const EntityId spent = Placed(kA, Vec3d{ -1, 1, 0 });
-    Entities().AddComponent<ProjectileFlight>(spent, ProjectileFlight{ .EndTick = 3 });
     Tick();
     MoveTo(flying, Vec3d{ 1, 0, 0 });
-    MoveTo(spent, Vec3d{ 1, 1, 0 });
     Tick();
-    EXPECT_TRUE(In(flying, kB));
-    EXPECT_TRUE(In(spent, kA));
+    EXPECT_TRUE(In(flying, kA));
+    EXPECT_EQ(Table().LastTick().Candidates, 0u);
 }
 
 TEST_F(ZoneMembership, ASeededEntityCrossesOnItsFirstTickAndAnUnseededOneIsCountedAndMissed)
 {
     const EntityId seeded = Placed(kA, Vec3d{ 1, 0, 0 });
-    Entities().AddComponent<ProjectileFlight>(seeded, ProjectileFlight{});
+    Entities().AddComponent<CrossesZones>(seeded);
     SeedZoneTraversal(Entities(), seeded, Vec3d{ -1, 0, 0 });
     const EntityId unseeded = Placed(kA, Vec3d{ 1, 1, 0 });
-    Entities().AddComponent<ProjectileFlight>(unseeded, ProjectileFlight{});
+    Entities().AddComponent<CrossesZones>(unseeded);
     Tick();
 
     EXPECT_TRUE(In(seeded, kB));
     EXPECT_TRUE(In(unseeded, kA));
     EXPECT_EQ(Table().LastTick().Unseeded, 1u);
+}
+
+TEST_F(ZoneMembership, ACharacterThatMayCrossIsPutBackFromAZoneWhereItsLogicWouldStop)
+{
+    ASSERT_TRUE(Runtime.RequestParticipation(kB, ZoneParticipation{ .Visible = true, .Physics = true }));
+    Settle();
+    const EntityId stalker = Character(kA, Vec3d{ -1, 0, 0 }, true);
+    const EntityId crate = Crate(kA, Vec3d{ -1, 1, 0 });
+    Tick();
+    MoveTo(stalker, Vec3d{ 1, 0, 0 });
+    MoveTo(crate, Vec3d{ 1, 1, 0 });
+    Tick();
+    EXPECT_TRUE(In(stalker, kA));
+    EXPECT_LT(XOf(stalker), 0.0f);
+    EXPECT_TRUE(In(crate, kB)) << "a crate has no logic to stop";
 }
 
 TEST_F(ZoneMembership, AnUnreadyDestinationPutsTheCrateBackUntilTheTickItGainsPhysics)

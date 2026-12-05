@@ -3,6 +3,9 @@
 #include <ecs/World.h>
 #include <zone/CrossesZones.h>
 
+#include <cstdint>
+#include <vector>
+
 ZoneRules& EnsureZoneRules(World& world)
 {
     if (ZoneRules* rules = world.TryGetResource<ZoneRules>())
@@ -26,4 +29,21 @@ bool ClassifyZoneCrossings(const World& world, const ZoneRules& rules, const Zon
         any = any || row.Rule == ZoneCrossingRule::Crosses || row.Rule == ZoneCrossingRule::HomeBound;
     }
     return any;
+}
+
+ZoneCrossingRow ClassifyZoneCrossing(const World& world, const ZoneRules& rules, EntityId entity)
+{
+    const World::EntityChunkLocation location = world.LocateEntity(entity);
+    if (location.ChunkPtr == nullptr || !world.IsRegistered<WorldTransform>())
+        return ZoneCrossingRow{};
+    ZoneCrossingChunk chunk;
+    chunk.RawChunk = location.ChunkPtr;
+    chunk.Owner = &world;
+    chunk.Frame = world.CurrentFrame();
+    chunk.ColIndices[0] = location.ChunkPtr->FindColumn(world.GetComponentId<WorldTransform>());
+    if (chunk.ColIndices[0] == UINT32_MAX)
+        return ZoneCrossingRow{};
+    std::vector<ZoneCrossingRow> rows(chunk.Count());
+    (void)ClassifyZoneCrossings(world, rules, chunk, rows);
+    return rows[location.Row];
 }

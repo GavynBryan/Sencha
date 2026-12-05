@@ -5,8 +5,8 @@
 
 #include <type_traits>
 
-// Lets a character change zone through a dock: docs/zone/membership.md, "Who
-// may cross". A character without it is put back on its side of the plane.
+// Lets a character change zone through a dock or a link: docs/zone/membership.md,
+// "Who may cross". A character without it is held on its side of the plane.
 struct SENCHA_COMPONENT("sencha.crosses_zones")
        SENCHA_SCHEMA("CrossesZones")
        SENCHA_SCENE_CHUNK("XZON")

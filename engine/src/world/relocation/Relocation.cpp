@@ -1,6 +1,5 @@
 #include <world/relocation/Relocation.h>
 
-#include <ecs/PartitionFollowers.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <world/relocation/RelocationRules.h>
@@ -35,14 +34,6 @@ namespace
                         return meta != nullptr ? meta->Name : std::string_view{ "unnamed component" };
                     }
         return {};
-    }
-
-    void MoveToPartition(World& world, std::span<const EntityId> group, StoragePartitionId partition)
-    {
-        for (const EntityId member : group)
-            if (world.GetEntityPartition(member) != partition)
-                (void)world.MoveEntityToPartition(member, partition);
-        (void)DispatchPartitionMoves(world);
     }
 
     bool RunsInStage(RelocationRuleKind kind, RelocationRuleKind stage)
@@ -92,9 +83,6 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     const std::span<const ComponentRule> rules = RulesOf(world);
     if (const std::string_view refusing = RefusingName(world, rules, group); !refusing.empty())
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
-
-    if (relocation.Partition.has_value())
-        MoveToPartition(world, group, *relocation.Partition);
 
     const bool upright = IsUprightMapping(relocation.Mapping);
     const RelocationFrame frame{ .Mapping = relocation.Mapping,

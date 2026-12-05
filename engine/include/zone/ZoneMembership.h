@@ -85,7 +85,6 @@ private:
     std::vector<ZoneTransferOutcome> Outcomes;
     std::vector<Placement> Placements;
     std::vector<ZoneCrossingRow> Rows;
-    std::vector<ZoneId> ResidentPhysics;
     StoragePartitionSet Swept;
     ZoneMembershipCounts Last;
     std::uint64_t CapReachedSum = 0;

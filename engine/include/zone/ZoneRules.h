@@ -66,8 +66,9 @@ enum class ZoneCrossingRule : std::uint8_t
 {
     Unclaimed,
     Crosses,
-    // Crosses only with CrossesZones; otherwise put back at the plane.
+    // Crosses only with CrossesZones; otherwise held at the plane.
     HomeBound,
+    // Stays stored where it is, wherever it goes.
     Never,
 };
 
@@ -77,6 +78,10 @@ struct ZoneCrossingRow
     // The shape kept clear of the plane when the entity is put back.
     float CapsuleRadius = 0.0f;
     float CapsuleHalfHeight = 0.0f;
+    // Its facing is held about world up, so an edge that turns it otherwise refuses it.
+    bool Upright = false;
+    // Its logic runs in the zone that stores it, so it moves only into a zone in Logic.
+    bool CarriesLogic = false;
 
     void Claim(ZoneCrossingRule rule) { Rule = std::max(Rule, rule); }
 };
@@ -135,3 +140,5 @@ ZoneRules& EnsureZoneRules(World& world);
 // CrossesZones. False when no row is a candidate.
 bool ClassifyZoneCrossings(const World& world, const ZoneRules& rules, const ZoneCrossingChunk& chunk,
                            std::span<ZoneCrossingRow> rows);
+// The row `entity` has in its chunk's classification; Unclaimed when it has no WorldTransform.
+[[nodiscard]] ZoneCrossingRow ClassifyZoneCrossing(const World& world, const ZoneRules& rules, EntityId entity);

@@ -1,0 +1,28 @@
+#pragma once
+
+#include <cstdint>
+
+// Why a dock or link end would not take an entity (docs/zone/membership.md, "Who may cross").
+enum class CrossingRefusal : std::uint8_t
+{
+    None,
+    // The zone past the end is not resident.
+    DestinationNotResident,
+    NotUpright,
+    // The edge does not carry travellers in from this side.
+    Direction,
+    DestinationNoPhysics,
+    // A zone-owned character's logic would stop in the zone it enters.
+    DestinationNoLogic,
+    // A zone-owned entity without CrossesZones would leave the zone that stores it.
+    BoundToZone,
+    // MoveEntitiesToZones would not move it: a child, or held by another zone's record.
+    TransferRefused,
+    // Back through a link's exit before the capsule cleared it.
+    ReverseBeforeClear,
+    // The relocation, or the transfer after it, refused a member of the character's group.
+    RelocationRefused,
+    Count,
+};
+
+[[nodiscard]] const char* CrossingRefusalName(CrossingRefusal refusal);

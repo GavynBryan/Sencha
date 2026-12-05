@@ -79,6 +79,20 @@ PlaneCrossing FirstCrossing(std::span<const DockEndpoint> docks, DockId suppress
     return best;
 }
 
+DockTraversalStatus StatusOf(CrossingRefusal refusal)
+{
+    switch (refusal)
+    {
+    case CrossingRefusal::Direction:
+        return DockTraversalStatus::BlockedWrongWay;
+    case CrossingRefusal::DestinationNotResident:
+    case CrossingRefusal::DestinationNoPhysics:
+        return DockTraversalStatus::BlockedDestinationNotReady;
+    default:
+        return DockTraversalStatus::Refused;
+    }
+}
+
 } // namespace
 
 DockTraversalResult
@@ -111,7 +125,8 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
     {
         const std::span<const DockEndpoint> docks = index.DocksFrom(zone);
         result.PlaneTests += static_cast<std::uint32_t>(docks.size());
-        const PlaneCrossing crossing = FirstCrossing(docks, state.Suppressed, from, position, options.RefuseWrongWay);
+        const PlaneCrossing crossing =
+            FirstCrossing(docks, state.Suppressed, from, position, options.Admit != nullptr);
         if (crossing.Endpoint == nullptr)
             break;
         if (result.Crossings >= options.MaxCrossings)
@@ -130,11 +145,13 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
             - endpoint.Frame.Normal * (support + HysteresisDistance);
         result.PlaneNormal = endpoint.Frame.Normal;
 
-        const bool wrongWay = !LetsTravellerIn(endpoint.Side, endpoint.Directions);
-        if (wrongWay || !DestinationResident(endpoint.OtherZone, options))
+        const CrossingRefusal refusal = options.Admit != nullptr ? options.Admit(options.AdmitContext, endpoint)
+            : DestinationResident(endpoint.OtherZone, options) ? CrossingRefusal::None
+                                                               : CrossingRefusal::DestinationNotResident;
+        if (refusal != CrossingRefusal::None)
         {
-            result.Status = wrongWay ? DockTraversalStatus::BlockedWrongWay
-                                     : DockTraversalStatus::BlockedDestinationNotReady;
+            result.Status = StatusOf(refusal);
+            result.Refusal = refusal;
             state.From = result.SafeSourcePosition;
             return result;
         }

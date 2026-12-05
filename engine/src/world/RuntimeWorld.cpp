@@ -30,6 +30,12 @@
 
 namespace
 {
+    // How MoveEntitiesToZones(World&) reaches the RuntimeWorld that owns the World.
+    struct ZoneTransferRoute
+    {
+        RuntimeWorld* Runtime = nullptr;
+    };
+
     void NoteIdentifiedMoves(void*, World& world, std::span<const EntityPartitionMove> moves)
     {
         PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
@@ -102,6 +108,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     // that streams out and back does not resurrect consumed content.
     Entities_.AddResource<ZoneStateStore>();
     (void)Entities_.GetResource<PartitionFollowers>().Register(this, &RecordZoneTransfers);
+    Entities_.AddResource<ZoneTransferRoute>(ZoneTransferRoute{ this });
     (void)Entities_.GetResource<PartitionFollowers>().Register(nullptr, &NoteIdentifiedMoves);
 
     // Partition zero is persistent and never receives a RuntimeZoneRecord.
@@ -297,12 +304,8 @@ void RuntimeWorld::MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
     assert((outcomes.empty() || outcomes.size() == transfers.size())
            && "MoveEntitiesToZones: one outcome per transfer");
     const auto classify = [&](const ZoneTransfer& transfer) {
-        if (!Entities_.IsAlive(transfer.Entity))
-            return ZoneTransferOutcome::Gone;
-        if (Entities_.IsRegistered<Parent>() && Entities_.HasComponent<Parent>(transfer.Entity))
-            return ZoneTransferOutcome::Parented;
-        if (Entities_.IsRegistered<Held>() && Entities_.HasComponent<Held>(transfer.Entity))
-            return ZoneTransferOutcome::Held;
+        if (const std::optional<ZoneTransferOutcome> refused = ZoneTransferRefusal(Entities_, transfer.Entity))
+            return *refused;
         StoragePartitionId partition = PersistentStoragePartition;
         if (transfer.Destination.IsValid())
         {
@@ -324,6 +327,30 @@ void RuntimeWorld::MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
     }
     if (moved)
         (void)DispatchPartitionMoves(Entities_);
+}
+
+std::optional<ZoneTransferOutcome> ZoneTransferRefusal(const World& world, EntityId entity)
+{
+    if (!world.IsAlive(entity))
+        return ZoneTransferOutcome::Gone;
+    if (world.IsRegistered<Parent>() && world.HasComponent<Parent>(entity))
+        return ZoneTransferOutcome::Parented;
+    if (world.IsRegistered<Held>() && world.HasComponent<Held>(entity))
+        return ZoneTransferOutcome::Held;
+    return std::nullopt;
+}
+
+void MoveEntitiesToZones(World& world, std::span<const ZoneTransfer> transfers,
+                         std::span<ZoneTransferOutcome> outcomes)
+{
+    if (const ZoneTransferRoute* route = world.TryGetResource<ZoneTransferRoute>())
+    {
+        route->Runtime->MoveEntitiesToZones(transfers, outcomes);
+        return;
+    }
+    assert((outcomes.empty() || outcomes.size() == transfers.size())
+           && "MoveEntitiesToZones: one outcome per transfer");
+    std::fill(outcomes.begin(), outcomes.end(), ZoneTransferOutcome::DestinationNotResident);
 }
 
 bool RuntimeWorld::MoveEntityToZone(EntityId entity, ZoneId destination)

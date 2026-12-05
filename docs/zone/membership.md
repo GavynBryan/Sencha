@@ -72,7 +72,8 @@ candidate:
 An entity with no previous entry and no seed is entered where it stands and
 crosses nothing that tick (`ZoneMembershipCounts::Unseeded` counts these). A
 creator that knows where an entity started seeds it with `SeedZoneTraversal`;
-a projectile's launch seeds its origin. Entities that stop being candidates
+a projectile's launch seeds its origin, which counts only where a game's rule
+lets projectiles cross. Entities that stop being candidates
 drop out on the rebuild.
 
 Physics-only partitions get their `WorldTransform` at the head of the next
@@ -80,21 +81,54 @@ physics step, so they are swept one tick late. This is deterministic.
 
 ## Who may cross
 
-| Root in a zone partition | Rule |
+`AdmitCrossing` (`zone/CrossingAdmission.h`) is the one answer to whether an
+entity may cross an edge into another zone's space and where it is stored
+after, for a dock end and a link end alike. The membership step asks it at
+every dock a sweep would cross (`DockCrossingOptions::Admit`); link traversal
+and projectiles ask it at every link end (`docs/zone/links.md`, "Who may
+cross"). `CrossingEnd` is what it reads of the end: the side entered, the
+edge's `Directions`, whether it is upright (a dock always is), and the zone
+past it with its partition and this frame's participation.
+
+What it reads of the entity is its crossing row (`ZoneCrossingRow`), from the
+crossing rules in `ZoneRules` ("Rules other modules give", below), then
+`CrossesZones`:
+
+| Root | Row |
 |---|---|
 | Dynamic `RigidBody` | crosses |
-| In-flight projectile (`ProjectileFlight`, `EndTick == 0`) | crosses |
-| Character (`CharacterMovement`) with `CrossesZones` | crosses |
-| Character without `CrossesZones` | stays: put back at the plane |
+| Character (`CharacterMovement`) with `CrossesZones` | crosses; upright; carries its logic |
+| Character without `CrossesZones` | home-bound; upright; carries its logic |
 | Anything else with `CrossesZones` | crosses |
-| Kinematic or static `RigidBody`, an ended projectile, anything else | never swept |
+| A projectile, a kinematic or static `RigidBody`, anything else | stays stored where it is |
 
-The zone layer reads none of these components. It asks the crossing rules in
-`ZoneRules` ("Rules other modules give", below): the engine's claim rigid bodies
-and supply the character capsule, claim characters as home-bound, and claim
-projectile flights. Where two rules claim one entity the stricter holds (never,
-then home-bound, then crosses); `CrossesZones` then lets anything not refused
-outright cross.
+It refuses, in this order (`CrossingRefusal`):
+
+1. `DestinationNotResident`: the zone past the end is not resident.
+2. `NotUpright`: an upright row at an edge that turns more than world up.
+3. `Direction`: the edge does not carry travellers in from this side
+   (`LetsTravellerIn`, `zone/WorldPartitionManifest.h`, the one predicate for
+   docks, links, demand, routes and validation).
+4. `BoundToZone`: a home-bound row that would leave the zone storing it.
+5. `DestinationNoPhysics`: the zone past the end is not in Physics.
+6. `DestinationNoLogic`: a row that carries its logic would move into a zone
+   not in Logic.
+7. `TransferRefused`: it would move, but `MoveEntitiesToZones` would refuse it
+   (`ZoneTransferRefusal`: a child or a held record).
+
+An entity "leaves its zone" when it is stored in a zone partition and the
+zone past the end is another; the persistent partition leaves nothing, so a
+persistent pawn crosses wherever an edge takes it, and a crossing that ends in
+the zone storing the entity is never refused for its row. An admitted crossing
+by a row that crosses and leaves its zone names that zone as its transfer;
+anything else stays stored where it is, a projectile included, so its logic
+runs in the zone that launched it.
+
+Each event vocabulary keeps its own name for a refusal: a dock reports
+`Direction` as `BlockedWrongWay`, `DestinationNotResident` and
+`DestinationNoPhysics` as `BlockedDestinationNotReady`, and any other as
+`Refused` with `DockTraversalResult::Refusal`; a link records the
+`CrossingRefusal` itself.
 
 ### Rules other modules give
 
@@ -115,12 +149,13 @@ navigation and perception, as `participant_spawn/` is for bodies. `Engine::Run`
 registers them; a host or test building its own World and running the
 membership step or hunts registers them itself. `scripts/check_engine_layering.sh`
 (rule I) keeps mover and sensor headers out of `zone/`, keeps `zone/` out of
-physics, movement and perception, and keeps `zone_rules/` out of every module
-it composes.
+physics, movement and perception except for a resolved link and the crossing
+admission, which link traversal and linked queries read, and keeps
+`zone_rules/` out of every module it composes.
 
 `CrossesZones` (`zone/CrossesZones.h`, `sencha.crosses_zones`) is an authored,
 zero-size tag. Nothing else in an entity's state says whether a character may
-leave its zone, and that is a per-entity design choice. A `ZoneHunt`
+leave its zone, through a dock or a link, and that is a per-entity design choice. A `ZoneHunt`
 (`docs/zone/hunting.md`) implies it; `MayCrossZones` answers for both. It also decides whether
 a navigation agent is routed through docks (`docs/navigation/runtime.md`,
 "Through docks"); an agent without it is told `DestinationInOtherZone`.
@@ -129,17 +164,12 @@ a navigation agent is routed through docks (`docs/navigation/runtime.md`,
 
 - **Crossed and allowed:** a transfer to the zone reached is queued. Transfers
   apply after the loop in one `MoveEntitiesToZones`.
-- **Crossed by a character that may not cross:** membership is unchanged and
-  the character is placed at the crossing's `SafeSourcePosition`, clear of the
-  plane by its capsule (`CharacterController` radius, and half-height on a
-  sloped plane).
-- **Destination not ready** (its zone has no Physics):
-  `BlockedDestinationNotReady`. The entity is placed at `SafeSourcePosition`.
-  If it had already crossed an earlier dock that tick, it is transferred to
-  the zone it reached. It crosses on the first tick after the destination
-  gains Physics. No lease is taken.
-- **Through a one-way dock the wrong way:** `BlockedWrongWay`. Membership is
-  unchanged and the entity is placed at `SafeSourcePosition`, on its side.
+- **Refused:** membership is unchanged and the entity is placed at the
+  crossing's `SafeSourcePosition`, clear of the plane by its capsule
+  (`CharacterController` radius, and half-height on a sloped plane). If it had
+  already crossed an earlier dock that tick, it is transferred to the zone it
+  reached. A destination that gains Physics (or Logic) lets the next push
+  through. No lease is taken.
 - **More docks than the cap** (`kMaxDockCrossingsPerSweep = 4` per entity per
   tick): the entity stays in the last zone it reached. `CapReached` is
   counted, and one warning is logged at each end of an overload period.
@@ -148,12 +178,9 @@ Gates block physically and never change membership: a gate's body holds an
 entity short of the plane, and a body through the plane is in the next zone,
 gate or not.
 
-A one-way dock refuses a passage against its direction for every candidate,
-whatever its crossing rule, exactly as a closed passage would: the entity
-stays in its zone and is placed at the crossing's `SafeSourcePosition` on its
-own side (`BlockedWrongWay`; the membership step passes
-`DockCrossingOptions::RefuseWrongWay`). A focus is a streaming question and
-passes the closed side unrefused, so it never sees that status.
+A focus is a streaming question, not an entity's: it asks no admission, passes
+the closed side of a one-way dock unrefused, and is held only by a
+destination that is not resident (`RequireResidentDestination`).
 
 ## The kernel
 
@@ -164,10 +191,9 @@ membership step use (`docs/plans/world-partition/11-zone-runtime-model.md`
 is it.
 
 The kernel continues through further docks after a crossing, from the
-crossing point, up to `options.MaxCrossings`. The membership step passes 1 for
-a character that may not cross, so its refusal is placed against the first
-plane it met. `DockTraversalResult::PlaneTests` counts the endpoints it
-examined.
+crossing point, up to `options.MaxCrossings`, and stops at the first refusal,
+so a home-bound character's refusal is placed against the first plane it met.
+`DockTraversalResult::PlaneTests` counts the endpoints it examined.
 
 ## Placement
 
@@ -204,7 +230,7 @@ The fps template's threshold clamp for its pawn is a `PlaceEntity` call.
 A projectile gets its partition at spawn from the shared spawn rule
 (`ZonePartitionOf`, `zone/ZonePlacement.h`): the spawner's zone partition, else
 the zone of the focus that follows it, else the zone whose bounds hold the
-point. From the next tick, the membership step owns its zone.
+point. It stays stored there, through docks and links ("Who may cross").
 
 ## Saves
 
@@ -268,7 +294,8 @@ is an authored change again and its later captures are patches.
 
 A client never sweeps. It mirrors which zone the authority holds each entity
 in, and its imports follow the authority's account of each zone (net protocol
-13).
+14). A link crossing it predicts relocates the entity and leaves its storage
+to the authority's record.
 
 - **Where an entity is.** The change store stamps an entity's
   `ZoneChangedAt` when its zone changes, and on its first pass when a peer

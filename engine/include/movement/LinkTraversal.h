@@ -17,8 +17,6 @@ class World;
 
 // Character traversal through world links: docs/zone/links.md, "Character traversal".
 
-[[nodiscard]] const char* LinkCrossingRefusalName(LinkCrossingRefusal refusal);
-
 // What one sweep, or what follows from it, shows of the aperture a crossing is judged at.
 enum class CrossingInput : std::uint8_t
 {
@@ -83,7 +81,7 @@ struct LinkCrossingEvent
     EntityId Entity{};
     LinkId Link{};
     DockSide Entered = DockSide::A;
-    LinkCrossingRefusal Refusal = LinkCrossingRefusal::None;
+    CrossingRefusal Refusal = CrossingRefusal::None;
     // For a commit: the zone entered and where the centre landed.
     ZoneId Destination{};
     Vec3d Centre = Vec3d::Zero();
@@ -97,7 +95,7 @@ struct LinkTraversalStats
     std::uint64_t BackOuts = 0;
     std::uint64_t Cleared = 0;
     std::uint64_t Abandoned = 0;
-    std::array<std::uint64_t, static_cast<std::size_t>(LinkCrossingRefusal::Count)> Refusals{};
+    std::array<std::uint64_t, static_cast<std::size_t>(CrossingRefusal::Count)> Refusals{};
     // A commit whose carried remainder reached a second aperture; one hop a tick.
     std::uint64_t DeferredSecondCrossings = 0;
     std::uint64_t CentresBehind = 0;

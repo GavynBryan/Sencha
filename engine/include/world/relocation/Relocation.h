@@ -1,14 +1,12 @@
 #pragma once
 
 #include <ecs/EntityId.h>
-#include <ecs/StoragePartitionId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Transform3d.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -19,8 +17,6 @@ struct RigidRelocation
 {
     // Old space to new space; unit scale.
     Transform3f Mapping = Transform3f::Identity();
-    // Unset: every member stays where it is. Never inferred from a position.
-    std::optional<StoragePartitionId> Partition{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;
 };

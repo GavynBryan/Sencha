@@ -12,7 +12,6 @@
 #include <perception/ObservationMemorySystem.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/RigidBody.h>
-#include <projectile/ProjectileState.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldPartitionManifest.h>
@@ -43,16 +42,14 @@ namespace
 
     void ClassifyCharacters(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)
     {
-        if (!chunk.TryRead<CharacterMovement>().empty())
-            for (ZoneCrossingRow& row : rows)
-                row.Claim(ZoneCrossingRule::HomeBound);
-    }
-
-    void ClassifyFlights(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)
-    {
-        const auto flights = chunk.TryRead<ProjectileFlight>();
-        for (std::size_t row = 0; row < flights.size(); ++row)
-            rows[row].Claim(flights[row].EndTick == 0 ? ZoneCrossingRule::Crosses : ZoneCrossingRule::Never);
+        if (chunk.TryRead<CharacterMovement>().empty())
+            return;
+        for (ZoneCrossingRow& row : rows)
+        {
+            row.Claim(ZoneCrossingRule::HomeBound);
+            row.Upright = true;
+            row.CarriesLogic = true;
+        }
     }
 
     std::optional<ZoneHunterTraits> CharacterTraits(const World& world, EntityId hunter)
@@ -108,7 +105,6 @@ void RegisterEngineZoneRules(World& world)
     ZoneRules& rules = EnsureZoneRules(world);
     rules.Crossing.Register(&ClassifyBodies, ZoneRuleOwner::Engine);
     rules.Crossing.Register(&ClassifyCharacters, ZoneRuleOwner::Engine);
-    rules.Crossing.Register(&ClassifyFlights, ZoneRuleOwner::Engine);
     rules.HunterTraits.Register(&CharacterTraits, ZoneRuleOwner::Engine);
     rules.HuntQuarry.Register(&RememberedQuarry, ZoneRuleOwner::Engine);
     rules.HuntHandOff.Register(&TellWhomItHunts, ZoneRuleOwner::Engine);

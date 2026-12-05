@@ -20,23 +20,22 @@ too; none of them writes its own transfer. Its sibling without a mapping,
 ```cpp
 struct RigidRelocation
 {
-    Transform3f Mapping;                          // old space to new space
-    std::optional<StoragePartitionId> Partition;  // unset: stay where it is
-    float TickFraction = 0.0f;                    // where in the tick it crossed
+    Transform3f Mapping;      // old space to new space
+    float TickFraction = 0.0f; // where in the tick it crossed
 };
 
 RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
-The caller supplies the destination partition. A link takes it from the
-link's destination zone for a zone-owned character. The operation never infers
-a zone from a position.
+It moves the pose and never the storage: every member stays in its partition.
+A crossing that also changes the entity's zone moves it afterwards with
+`MoveEntitiesToZones` (`CommitCrossing`, `zone/CrossingAdmission.h`), whose
+followers carry the group's held records. The operation never infers a zone
+from a position.
 
 What moves is the root and its descendants through `Parent`
 (`RootAndDescendants`, `world/transform/TransformHierarchy.h`). An attachment is
-parented to what wears it, so it is one of them. Held records follow through the
-partition move's followers (`DispatchPartitionMoves`), as they do for every
-partition move.
+parented to what wears it, so it is one of them.
 
 In order, it:
 
@@ -45,15 +44,14 @@ In order, it:
    rigid (unit scale within `kRigidScaleTolerance`), and a group in which any
    member carries a component whose rule refuses. Nothing has changed when it
    refuses, and a refusal names the component by its stable name;
-2. moves every member into the partition, when one is given;
-3. runs every `Maps` and `MapsWhenUpright` rule for every member, then every
+2. runs every `Maps` and `MapsWhenUpright` rule for every member, then every
    group rule once, then every `Mirrors` rule;
-4. advances each member's `RelocationSerial`, records each member's
+3. advances each member's `RelocationSerial`, records each member's
    relocation in `FrameRelocations`, and records its turn in the member's
    `RelocationTurns` when it carries one.
 
-It runs on the owner thread outside any query. It is structural only when it
-moves partitions, or when a member has no `RelocationSerial` yet: the serial is
+It runs on the owner thread outside any query. It is structural only when a
+member has no `RelocationSerial` yet: the serial is
 owed by `WorldTransformHistory` (its `DerivedComponents`), so anything drawn
 between ticks, every character included, already carries it and is relocated in
 place. The cost is a scan of every `Parent` in the World to find the group, then

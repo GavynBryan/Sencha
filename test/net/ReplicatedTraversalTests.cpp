@@ -455,7 +455,7 @@ TEST(ReplicatedTraversal, ARefusedCrossingPredictedAsAcceptedIsCorrected)
     EXPECT_GE(session.OwnerCrossed, 0) << "the owner was meant to predict the crossing";
     EXPECT_EQ(session.Client.Serial(), 0u);
     EXPECT_EQ(session.Client.Reader().TryGet<LinkCrossing>(session.Client.Pawn)->Refusal,
-              LinkCrossingRefusal::DestinationNoPhysics);
+              CrossingRefusal::DestinationNoPhysics);
     EXPECT_NEAR(session.Client.Yaw(), 0.0f, 1e-5f) << "the facing the predicted crossing turned is turned back";
     EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f);
     EXPECT_LE(session.SideChanges, 1);

@@ -63,7 +63,7 @@ public:
         ApertureFrame Frame{};
         ParticipationLeaseId LeaseA{};
         ParticipationLeaseId LeaseB{};
-        LinkCrossingRefusal LastRefusal = LinkCrossingRefusal::None;
+        CrossingRefusal LastRefusal = CrossingRefusal::None;
         bool ReportedLoadFailure = false;
     };
 

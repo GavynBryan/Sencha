@@ -217,3 +217,12 @@ private:
     bool ResidencyProcessing_ = false;
     bool FrameViewLive_ = false;
 };
+
+// Why MoveEntitiesToZones would not move `entity` wherever it sent it, asked
+// before anything else acts on it; nullopt when it would.
+[[nodiscard]] std::optional<ZoneTransferOutcome> ZoneTransferRefusal(const World& world, EntityId entity);
+
+// MoveEntitiesToZones of the RuntimeWorld that drives `world`, for code that
+// holds only the World. A World no RuntimeWorld drives has no zone resident.
+void MoveEntitiesToZones(World& world, std::span<const ZoneTransfer> transfers,
+                         std::span<ZoneTransferOutcome> outcomes = {});

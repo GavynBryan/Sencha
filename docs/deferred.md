@@ -2072,7 +2072,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Characters through non-upright links
 
 - **What:** a link whose mapping tilts world up is solid to characters
-  (`LinkCrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
+  (`CrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
   world up and the character capsule never tilts.
 - **Where:** `Traversability` in `engine/src/movement/LinkTraversal.cpp`.
 - **Trigger:** a general up-axis facing model for `LookOrientation` and the

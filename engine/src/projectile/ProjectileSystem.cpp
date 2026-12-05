@@ -35,8 +35,8 @@
 #include <world/scene/SceneInstanceIndex.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
+#include <zone/CrossingAdmission.h>
 #include <zone/KeptWithZone.h>
-#include <zone/LinkAdmission.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/ZoneMembership.h>
 #include <zone/ZonePlacement.h>
@@ -558,16 +558,14 @@ bool ProjectileSystem::CrossLink(EntityId projectile, ProjectileMotion& state, c
     ProjectileMotion* motion = world.TryGet<ProjectileMotion>(projectile);
     if (link == nullptr || motion == nullptr)
         return false;
-    const LinkAdmission admitted =
-        AdmitLinkCrossing(world, projectile, EndOf(*link, through.Entered), LinkTraveller::Flight);
-    if (admitted.Refusal != LinkCrossingRefusal::None)
+    const CrossingAdmission admitted =
+        AdmitCrossing(world, projectile, CrossingEndOf(EndOf(*link, through.Entered)));
+    if (admitted.Refusal != CrossingRefusal::None)
         return false;
     // The velocity the tick reached, so the relocation's own rule turns it.
     motion->Velocity = state.Velocity;
-    const RigidRelocation relocation{ .Mapping = through.Mapping,
-                                      .Partition = admitted.Partition,
-                                      .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
-    if (RelocateEntity(world, projectile, relocation).Outcome != RelocationOutcome::Relocated)
+    const RigidRelocation relocation{ .Mapping = through.Mapping, .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
+    if (!CommitCrossing(world, projectile, admitted, relocation))
         return false;
     state.Velocity = std::as_const(world).TryGet<ProjectileMotion>(projectile)->Velocity;
     return true;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <math/Vec.h>
+#include <zone/CrossingRefusal.h>
 #include <zone/WorldPartitionIndex.h>
 
 #include <cstdint>
@@ -25,8 +26,10 @@ enum class DockTraversalStatus : uint8_t
     None,
     Crossed,
     BlockedDestinationNotReady,
-    // Through a one-way dock against its direction, with RefuseWrongWay.
+    // Through a one-way dock against its direction, when an admission is asked.
     BlockedWrongWay,
+    // Any other refusal by the admission; the result names it.
+    Refused,
 };
 
 // After a crossing, From is the zone last left and To the zone reached. When
@@ -43,7 +46,11 @@ struct DockTraversalResult
     std::uint32_t Crossings = 0;
     std::uint32_t PlaneTests = 0;
     bool CapReached = false;
+    CrossingRefusal Refusal = CrossingRefusal::None;
 };
+
+// Asked at each dock a sweep would cross, from the zone it has reached so far.
+using DockAdmissionFn = CrossingRefusal (*)(const void* context, const DockEndpoint& dock);
 
 struct DockCrossingOptions
 {
@@ -51,9 +58,12 @@ struct DockCrossingOptions
     float CapsuleHalfHeight = 0.0f;
     std::span<const ZoneId> ResidentPhysicsZones{};
     bool RequireResidentDestination = false;
-    // A passage the wrong way through a one-way dock is held back, not ignored.
-    bool RefuseWrongWay = false;
     std::uint32_t MaxCrossings = kMaxDockCrossingsPerSweep;
+    // With an admission every dock is asked, either way, in place of the two
+    // checks above, and a refusal holds the sweep back; without one a passage
+    // the wrong way through a one-way dock is ignored.
+    DockAdmissionFn Admit = nullptr;
+    const void* AdmitContext = nullptr;
 };
 
 [[nodiscard]] DockTraversalResult
@@ -71,6 +81,7 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
         return result.To;
     case DockTraversalStatus::BlockedDestinationNotReady:
     case DockTraversalStatus::BlockedWrongWay:
+    case DockTraversalStatus::Refused:
         return result.From;
     }
     return current;

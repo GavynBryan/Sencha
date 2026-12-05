@@ -3642,7 +3642,7 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     *pair.Authority.TryGet<LinkCrossing>(pawn) = LinkCrossing{ .Link = LinkId{ 0xe1 },
                                                                .Entered = DockSide::B,
                                                                .Phase = CrossingPhase::Overlapping,
-                                                               .Refusal = LinkCrossingRefusal::DestinationNoPhysics };
+                                                               .Refusal = CrossingRefusal::DestinationNoPhysics };
     pair.Replicate(5, nullptr, &prediction, &interpolation);
 
     EXPECT_EQ(ShadowOf<RelocationSerial>(prediction).Value, 2u);
@@ -3654,7 +3654,7 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     EXPECT_EQ(crossing.Link, LinkId{ 0xe1 });
     EXPECT_EQ(crossing.Entered, DockSide::B);
     EXPECT_EQ(crossing.Phase, CrossingPhase::Overlapping);
-    EXPECT_EQ(crossing.Refusal, LinkCrossingRefusal::DestinationNoPhysics);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::DestinationNoPhysics);
     EXPECT_EQ(RelocationSerialOf(pair.Client, mirror), 0u) << "the owner's predicted serial was overwritten";
 
     // Possession moves away: the serial is mirrored, the owner-only state stops.

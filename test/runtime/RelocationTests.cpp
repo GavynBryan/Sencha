@@ -1,10 +1,6 @@
 #include <abilities/AbilityKit.h>
-#include <attach/Attachment.h>
 #include <controller/LookOrientation.h>
 #include <ecs/WorldComponentSchema.h>
-#include <inventory/Inventory.h>
-#include <inventory/InventoryComponents.h>
-#include <inventory/InventoryKit.h>
 #include <line/ContactLine.h>
 #include <logic/decision/DecisionAgent.h>
 #include <math/geometry/3d/RigidMapping.h>
@@ -20,7 +16,6 @@
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
-#include <world/held/HeldRecords.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
@@ -44,7 +39,6 @@ SENCHA_DECLARE_COMPONENT_TYPE(TestAnchor, "test.relocation.anchor");
 namespace
 {
     constexpr StoragePartitionId kHere{ 5 };
-    constexpr StoragePartitionId kThere{ 6 };
     constexpr float kQuarter = std::numbers::pi_v<float> * 0.5f;
     const Quatf kQuarterTurn = Quatf::FromAxisAngle(Vec3d::Up(), kQuarter);
     const Transform3f kMapping{ Vec3d(100.0f, 0.0f, -20.0f), kQuarterTurn, Vec3d::One() };
@@ -99,10 +93,9 @@ namespace
             return child;
         }
 
-        RelocationResult Relocate(EntityId root, const Transform3f& mapping = kMapping,
-                                  std::optional<StoragePartitionId> partition = kThere)
+        RelocationResult Relocate(EntityId root, const Transform3f& mapping = kMapping)
         {
-            return RelocateEntity(Entities(), root, RigidRelocation{ .Mapping = mapping, .Partition = partition });
+            return RelocateEntity(Entities(), root, RigidRelocation{ .Mapping = mapping });
         }
 
         template <typename T>
@@ -196,7 +189,6 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     const NavAgentRequest& order = fx.Read<NavAgentRequest>(mover);
     EXPECT_NE(order.Id, first) << "the order is given again";
     EXPECT_TRUE(Near(order.Point, east)) << "a point order names a place in the world, which did not move";
-    EXPECT_EQ(world.GetEntityPartition(mover), kThere);
 }
 
 TEST(Relocation, TheTurnedYawFacesTheWayTheMappingTurnsTheBody)
@@ -393,7 +385,7 @@ TEST(Relocation, TheSerialAdvancesOncePerRelocationAndTheFrameRecordsEachMapping
 
     EXPECT_EQ(fx.Relocate(root).Serial, 1u);
     const Transform3f back = InverseRigidMapping(kMapping);
-    EXPECT_EQ(fx.Relocate(root, back, kHere).Serial, 2u);
+    EXPECT_EQ(fx.Relocate(root, back).Serial, 2u);
 
     EXPECT_EQ(RelocationSerialOf(world, root), 2u);
     EXPECT_EQ(RelocationSerialOf(world, child), 2u) << "a child's world pose jumped with its root's";
@@ -410,7 +402,7 @@ TEST(Relocation, TheSerialAdvancesOncePerRelocationAndTheFrameRecordsEachMapping
     EXPECT_TRUE(world.GetResource<FrameRelocations>().All().empty());
 }
 
-TEST(Relocation, ADescendantKeepsItsLocalPoseAndFollowsInWorldSpaceAndPartition)
+TEST(Relocation, ADescendantKeepsItsLocalPoseAndFollowsInWorldSpace)
 {
     RelocationWorld fx;
     const EntityId root = fx.Spawn(Vec3d(2.0f, 0.0f, 0.0f));
@@ -420,30 +412,6 @@ TEST(Relocation, ADescendantKeepsItsLocalPoseAndFollowsInWorldSpaceAndPartition)
 
     EXPECT_TRUE(Near(fx.Read<LocalTransform>(child).Value.Position, Vec3d(0.0f, 1.0f, 0.0f)));
     EXPECT_TRUE(Near(fx.Read<WorldTransform>(child).Value.Position, kMapping.TransformPoint(Vec3d(2.0f, 1.0f, 0.0f))));
-    EXPECT_EQ(world.GetEntityPartition(child), kThere);
-}
-
-TEST(Relocation, ThePartitionMoveCarriesAttachmentsAndHeldRecords)
-{
-    RelocationWorld fx;
-    World& world = fx.Entities();
-    InstallAttachments(world, nullptr);
-    InstallInventoryVocabulary(world);
-    const ItemId arrows =
-        world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata", ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
-    const EntityId crate = fx.Spawn(Vec3d::Zero());
-    world.AddComponent<ItemContainer>(crate, ItemContainer{});
-    (void)Inventory(world, FixedSimTime{}).Give(crate, arrows, 3);
-    SettleHeldRecords(world);
-    const EntityId badge = fx.Spawn(Vec3d(9.0f, 9.0f, 9.0f));
-    ASSERT_EQ(AttachToOrigin(world, crate, badge), AttachResult::Attached);
-    const std::vector<EntityId> held = ItemsIn(world, crate);
-    ASSERT_EQ(held.size(), 1u);
-
-    ASSERT_EQ(fx.Relocate(crate).Outcome, RelocationOutcome::Relocated);
-
-    EXPECT_EQ(world.GetEntityPartition(badge), kThere);
-    EXPECT_EQ(world.GetEntityPartition(held[0]), kThere);
 }
 
 TEST(Relocation, TheSensorPairsOfWhatMovedAreForgotten)
@@ -466,14 +434,16 @@ TEST(Relocation, TheSensorPairsOfWhatMovedAreForgotten)
     EXPECT_TRUE(std::ranges::any_of(pairs, [&](const SensorPair& pair) { return pair.Activator == bystander; }));
 }
 
-TEST(Relocation, WithNoPartitionEveryMemberStaysWhereItIs)
+TEST(Relocation, EveryMemberStaysInItsPartition)
 {
     RelocationWorld fx;
     const EntityId root = fx.Spawn(Vec3d::Zero());
+    const EntityId child = fx.SpawnChild(root, Vec3d(0.0f, 1.0f, 0.0f));
 
-    ASSERT_EQ(fx.Relocate(root, kMapping, std::nullopt).Outcome, RelocationOutcome::Relocated);
+    ASSERT_EQ(fx.Relocate(root).Outcome, RelocationOutcome::Relocated);
 
     EXPECT_EQ(fx.Entities().GetEntityPartition(root), kHere);
+    EXPECT_EQ(fx.Entities().GetEntityPartition(child), kHere);
 }
 
 TEST(Relocation, APlacementMovesTheGroupByOneOffsetAndRefusesAChild)
@@ -501,7 +471,7 @@ TEST(Relocation, WhatIsDrawnBetweenTicksIsRelocatedInPlaceWithoutAStructuralChan
     ASSERT_TRUE(world.HasComponent<RelocationSerial>(walker)) << "the history brings its serial";
     const std::uint64_t before = world.StructuralVersion();
 
-    ASSERT_EQ(fx.Relocate(walker, kMapping, std::nullopt).Serial, 1u);
+    ASSERT_EQ(fx.Relocate(walker).Serial, 1u);
 
     EXPECT_EQ(world.StructuralVersion(), before);
 }
@@ -515,7 +485,7 @@ TEST(Relocation, TheFrameRecordKeepsItsHighWaterAcrossAClear)
 
     (void)fx.Relocate(root);
     ClearFrameRelocations(world);
-    (void)fx.Relocate(root, InverseRigidMapping(kMapping), kHere);
+    (void)fx.Relocate(root, InverseRigidMapping(kMapping));
 
     EXPECT_EQ(world.GetResource<FrameRelocations>().All().size(), 2u);
     EXPECT_EQ(world.GetResource<FrameRelocations>().HighWater(), 2u) << "one relocation of a root and a child";
