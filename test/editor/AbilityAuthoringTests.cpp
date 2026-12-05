@@ -131,6 +131,34 @@ TEST(AbilityDocumentEdits, ACopyKeysEverythingInsideItAfresh)
     EXPECT_EQ(TransitionTo(data, copy), "p_fire");
 }
 
+// Places past either end clamp; a phase moved to where it is stays and the move
+// is still taken; an unknown key changes nothing.
+TEST(AbilityDocumentEdits, PlacesClampAndAnUnknownKeyChangesNothing)
+{
+    JsonValue data = Charge();
+    ASSERT_TRUE(MoveAbilityPhase(data, "p_charge", 99));
+    EXPECT_EQ(PhaseKeys(data), (std::vector<std::string>{ "p_fire", "p_recover", "p_charge" })) << "past the end is last";
+    ASSERT_TRUE(MoveAbilityPhase(data, "p_recover", 1));
+    EXPECT_EQ(PhaseKeys(data), (std::vector<std::string>{ "p_fire", "p_recover", "p_charge" })) << "where it is";
+    EXPECT_FALSE(MoveAbilityPhase(data, "p_missing", 0));
+
+    const std::string last = AddAbilityPhase(data, "Tail", "p_missing");
+    EXPECT_EQ(PhaseKeys(data).back(), last) << "after a phase that is not there is last";
+
+    const std::string op = InsertAbilityOp(data, "p_fire", AbilityOpList::Enter, 99,
+                                           JsonValue(JsonValue::Object{ { "op", JsonValue("cue") } }));
+    EXPECT_EQ(FindAbilityElement(data, op)->Path, "$.data.phases[0].enter[1]") << "past the end is last";
+    ASSERT_TRUE(MoveAbilityOp(data, op, "p_fire", AbilityOpList::Enter, 0));
+    EXPECT_EQ(FindAbilityElement(data, op)->Path, "$.data.phases[0].enter[0]") << "within its own list";
+    ASSERT_TRUE(MoveAbilityOp(data, "o_mark", "p_recover", AbilityOpList::Exit, 99));
+    EXPECT_EQ(FindAbilityElement(data, "o_mark")->Path, "$.data.phases[1].exit[0]");
+
+    ASSERT_TRUE(RemoveAbilityElement(data, "t_early"));
+    EXPECT_FALSE(FindAbilityElement(data, "t_early").has_value());
+    EXPECT_EQ(FindAbilityElement(data, "t_fire")->Index, 0u) << "its neighbour keeps its place";
+    EXPECT_FALSE(RemoveAbilityElement(data, "t_early"));
+}
+
 TEST(AbilityDocumentEdits, AGuardIsSetAndTakenAway)
 {
     JsonValue data = Charge();

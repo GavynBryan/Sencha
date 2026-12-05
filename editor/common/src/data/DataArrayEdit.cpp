@@ -15,13 +15,18 @@ bool DataArrayHasRoom(const DataFieldSchema& field, std::size_t count)
 DataArrayEditResult InsertDataArrayElement(JsonValue& array, const DataFieldSchema& field, std::size_t at,
                                            JsonValue element)
 {
+    if (!DataArrayHasRoom(field, array.IsArray() ? array.AsArray().size() : 0))
+        return DataArrayEditResult::Full;
+    InsertDataArrayElement(array, at, std::move(element));
+    return DataArrayEditResult::Applied;
+}
+
+void InsertDataArrayElement(JsonValue& array, std::size_t at, JsonValue element)
+{
     if (!array.IsArray())
         array = JsonValue(JsonValue::Array{});
     JsonValue::Array& elements = array.AsArray();
-    if (!DataArrayHasRoom(field, elements.size()))
-        return DataArrayEditResult::Full;
     elements.insert(elements.begin() + static_cast<std::ptrdiff_t>(std::min(at, elements.size())), std::move(element));
-    return DataArrayEditResult::Applied;
 }
 
 DataArrayEditResult DuplicateDataArrayElement(JsonValue& array, const DataFieldSchema& field, std::size_t index)

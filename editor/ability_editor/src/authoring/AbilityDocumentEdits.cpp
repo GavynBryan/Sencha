@@ -1,5 +1,6 @@
 #include "authoring/AbilityDocumentEdits.h"
 
+#include "data/DataArrayEdit.h"
 #include "data/DataPath.h"
 #include "data/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
@@ -9,7 +10,7 @@
 
 namespace
 {
-JsonValue::Array& ListIn(JsonValue& object, std::string_view member)
+JsonValue& ListIn(JsonValue& object, std::string_view member)
 {
     JsonValue* list = FindMember(object, member);
     if (list == nullptr || !list->IsArray())
@@ -17,7 +18,7 @@ JsonValue::Array& ListIn(JsonValue& object, std::string_view member)
         SetMember(object, member, JsonValue(JsonValue::Array{}));
         list = FindMember(object, member);
     }
-    return list->AsArray();
+    return *list;
 }
 
 JsonValue* PhaseNamed(JsonValue& data, std::string_view key)
@@ -31,7 +32,7 @@ JsonValue* PhaseNamed(JsonValue& data, std::string_view key)
     return nullptr;
 }
 
-JsonValue::Array& OpsIn(JsonValue& phase, AbilityOpList list)
+JsonValue& OpsIn(JsonValue& phase, AbilityOpList list)
 {
     if (list != AbilityOpList::While)
         return ListIn(phase, AbilityOpListName(list));
@@ -76,9 +77,13 @@ std::optional<Holder> HolderOf(JsonValue& data, std::string_view key)
     return Holder{ .Owner = container, .Member = element->List };
 }
 
-std::size_t Clamped(std::size_t index, const JsonValue::Array& list)
+std::optional<std::size_t> IndexOfKey(const JsonValue& list, std::string_view key)
 {
-    return std::min(index, list.size());
+    const JsonValue::Array& elements = list.AsArray();
+    const auto found =
+        std::ranges::find_if(elements, [&](const JsonValue& element) { return ReadMemberString(element, "key") == key; });
+    return found == elements.end() ? std::nullopt
+                                   : std::optional<std::size_t>(static_cast<std::size_t>(found - elements.begin()));
 }
 } // namespace
 
@@ -86,10 +91,9 @@ std::string AddAbilityPhase(JsonValue& data, std::string name, std::string_view 
 {
     JsonValue phase = Keyed(JsonValue(JsonValue::Object{ { "name", JsonValue(std::move(name)) } }));
     std::string key = ReadMemberString(phase, "key");
-    JsonValue::Array& phases = ListIn(data, "phases");
-    const auto previous = std::ranges::find_if(
-        phases, [&](const JsonValue& existing) { return ReadMemberString(existing, "key") == after; });
-    phases.insert(after.empty() || previous == phases.end() ? phases.end() : previous + 1, std::move(phase));
+    JsonValue& phases = ListIn(data, "phases");
+    const std::optional<std::size_t> previous = after.empty() ? std::nullopt : IndexOfKey(phases, after);
+    InsertDataArrayElement(phases, previous ? *previous + 1 : phases.Size(), std::move(phase));
     return key;
 }
 
@@ -118,15 +122,14 @@ bool RemoveAbilityPhase(JsonValue& data, std::string_view phase)
 
 bool MoveAbilityPhase(JsonValue& data, std::string_view phase, std::size_t index)
 {
-    JsonValue::Array& phases = ListIn(data, "phases");
-    const auto found =
-        std::ranges::find_if(phases, [&](const JsonValue& existing) { return ReadMemberString(existing, "key") == phase; });
-    if (found == phases.end())
+    JsonValue& phases = ListIn(data, "phases");
+    const std::optional<std::size_t> found = IndexOfKey(phases, phase);
+    if (!found)
         return false;
-    JsonValue moved = std::move(*found);
-    phases.erase(found);
-    phases.insert(phases.begin() + static_cast<std::ptrdiff_t>(Clamped(index, phases)), std::move(moved));
-    return true;
+    const std::size_t target = std::min(index, phases.Size() - 1);
+    return target == *found
+        || MoveDataArrayElement(phases, *found, static_cast<int>(target) - static_cast<int>(*found))
+               == DataArrayEditResult::Applied;
 }
 
 std::string InsertAbilityOp(JsonValue& data, std::string_view phase, AbilityOpList list, std::size_t index, JsonValue op)
@@ -136,8 +139,7 @@ std::string InsertAbilityOp(JsonValue& data, std::string_view phase, AbilityOpLi
         return {};
     op = Keyed(std::move(op));
     std::string key = ReadMemberString(op, "key");
-    JsonValue::Array& ops = OpsIn(*target, list);
-    ops.insert(ops.begin() + static_cast<std::ptrdiff_t>(Clamped(index, ops)), std::move(op));
+    InsertDataArrayElement(OpsIn(*target, list), index, std::move(op));
     return key;
 }
 
@@ -149,11 +151,10 @@ bool MoveAbilityOp(JsonValue& data, std::string_view op, std::string_view phase,
     const std::optional<Holder> holder = HolderOf(data, op);
     if (!holder || holder->List == nullptr)
         return false;
-    JsonValue::Array& from = holder->List->AsArray();
-    JsonValue moved = std::move(from[holder->Index]);
-    from.erase(from.begin() + static_cast<std::ptrdiff_t>(holder->Index));
-    JsonValue::Array& to = OpsIn(*PhaseNamed(data, phase), list);
-    to.insert(to.begin() + static_cast<std::ptrdiff_t>(Clamped(index, to)), std::move(moved));
+    JsonValue moved = holder->List->AsArray()[holder->Index];
+    if (DeleteDataArrayElement(*holder->List, holder->Index) != DataArrayEditResult::Applied)
+        return false;
+    InsertDataArrayElement(OpsIn(*PhaseNamed(data, phase), list), index, std::move(moved));
     return true;
 }
 
@@ -168,7 +169,7 @@ std::string AddAbilityTransition(JsonValue& data, std::string_view phase, std::s
         SetMember(transition, "on", JsonValue(std::string(trigger)));
     SetMember(transition, "to", JsonValue(std::string(to)));
     std::string key = ReadMemberString(transition, "key");
-    ListIn(*from, "then").push_back(std::move(transition));
+    ListIn(*from, "then").AsArray().push_back(std::move(transition));
     return key;
 }
 
@@ -177,7 +178,7 @@ std::string AddAbilityLocal(JsonValue& data, std::string name, std::string_view 
     JsonValue local = Keyed(JsonValue(JsonValue::Object{ { "name", JsonValue(std::move(name)) },
                                                          { "type", JsonValue(std::string(type)) } }));
     std::string key = ReadMemberString(local, "key");
-    ListIn(data, "locals").push_back(std::move(local));
+    ListIn(data, "locals").AsArray().push_back(std::move(local));
     return key;
 }
 
@@ -220,9 +221,7 @@ bool RemoveAbilityElement(JsonValue& data, std::string_view element)
         EraseMember(*holder->Owner, holder->Member);
         return true;
     }
-    JsonValue::Array& list = holder->List->AsArray();
-    list.erase(list.begin() + static_cast<std::ptrdiff_t>(holder->Index));
-    return true;
+    return DeleteDataArrayElement(*holder->List, holder->Index) == DataArrayEditResult::Applied;
 }
 
 std::string DuplicateAbilityElement(JsonValue& data, std::string_view element)
@@ -230,11 +229,10 @@ std::string DuplicateAbilityElement(JsonValue& data, std::string_view element)
     const std::optional<Holder> holder = HolderOf(data, element);
     if (!holder || holder->List == nullptr)
         return {};
-    JsonValue::Array& list = holder->List->AsArray();
-    JsonValue copy = list[holder->Index];
+    JsonValue copy = holder->List->AsArray()[holder->Index];
     RemintAbilityKeys(copy);
     std::string key = ReadMemberString(copy, "key");
-    list.insert(list.begin() + static_cast<std::ptrdiff_t>(holder->Index + 1), std::move(copy));
+    InsertDataArrayElement(*holder->List, holder->Index + 1, std::move(copy));
     return key;
 }
 
