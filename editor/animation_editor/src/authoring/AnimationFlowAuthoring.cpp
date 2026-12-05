@@ -3,6 +3,7 @@
 
 #include "data/DataDocument.h"
 #include "data/DataPath.h"
+#include "properties/PropertyMoveVerbs.h"
 
 #include <anim/AnimFlowData.h>
 #include <core/metadata/DataSchema.h>
@@ -128,11 +129,8 @@ public:
     {
         if (const std::optional<SectionPlace> place = SectionOf(key); place && place->Rest.empty())
         {
-            if (verb == "up")
-                return DataSubtypeEditOf(place->Section > 0
-                                         && MoveAnimFlowSection(data, place->Section, place->Section - 1));
-            if (verb == "down")
-                return DataSubtypeEditOf(MoveAnimFlowSection(data, place->Section, place->Section + 1));
+            if (const int places = MoveVerbPlaces(verb); places != 0)
+                return DataSubtypeEditOf(MoveAnimFlowSection(data, place->Section, places));
             if (verb == "delete")
                 return DataSubtypeEditOf(RemoveAnimFlowSection(data, place->Section));
         }

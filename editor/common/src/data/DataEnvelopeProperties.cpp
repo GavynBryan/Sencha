@@ -1,5 +1,6 @@
 #include "data/DataEnvelopeProperties.h"
 
+#include "data/DataArrayEdit.h"
 #include "data/DataDocument.h"
 #include "properties/SettingProperties.h"
 
@@ -222,9 +223,9 @@ PropertyEditResult DataEnvelopeProperties::Act(std::string_view key, std::string
             return true;
         }
         const std::optional<std::size_t> index = IncludeIndex(key);
-        if (verb != "delete" || !index || listed == nullptr || !listed->IsArray() || *index >= listed->AsArray().size())
+        if (verb != "delete" || !index || listed == nullptr
+            || DeleteDataArrayElement(*listed, *index) != DataArrayEditResult::Applied)
             return false;
-        listed->AsArray().erase(listed->AsArray().begin() + static_cast<std::ptrdiff_t>(*index));
         if (listed->AsArray().empty())
             EraseMember(envelope, "includes");
         return true;

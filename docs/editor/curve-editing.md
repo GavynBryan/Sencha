@@ -15,8 +15,10 @@ window rectangle a curve is drawn in and the values it spans bottom to top).
 - A press finds the nearest key within a radius (`CurveKeyNear`); a stop is found
   by where along the band it sits (`ColorStopNear`).
 - `InsertKey` puts a key in order and refuses one off the span, one within
-  `kCurveKeyGap` of another, or one past the curve's capacity. `RemoveKey`
-  refuses a curve's last key. `MoveKey` and `MoveCurveKey` hold a dragged key
+  `kCurveKeyGap` of another, or one past the curve's capacity, and says where
+  it went, so an owner inserts its stored key at that place
+  (`InsertDataArrayElement`). `IsRemovableKey` refuses a curve's last key, and
+  the owner removes the stored key (`DeleteDataArrayElement`). `MoveKey` and `MoveCurveKey` hold a dragged key
   between its neighbours, `kCurveKeyGap` clear of each, and on the span, and a
   value to the frame, so a drag can never reorder keys or put two at one place.
 

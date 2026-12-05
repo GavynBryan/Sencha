@@ -105,6 +105,8 @@ TEST_F(FlowLens, TheSheetKeepsControlGoingForward)
     EXPECT_EQ(sections()[1].Find("tag")->AsString(), "Anim.Reload.Exit");
     EXPECT_EQ(sheet.Act("$.data.sections[1]", "up", ""), PropertyEditResult::Refused);
     EXPECT_EQ(sections()[0].Find("tag")->AsString(), "Anim.Reload.Enter");
+    EXPECT_EQ(sheet.Act("$.data.sections[0]", "up", ""), PropertyEditResult::Refused) << "the first has nowhere earlier";
+    EXPECT_EQ(sheet.Act("$.data.sections[2]", "down", ""), PropertyEditResult::Refused) << "the last has nowhere later";
 
     // A loop's kind drops what another kind needed.
     ASSERT_TRUE(sheet.BeginEdit("$.data.sections[2].loop"));

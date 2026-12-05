@@ -2470,3 +2470,19 @@ described in `docs/navigation/runtime.md`, "Agents".
   point lights (dark chunks in a lit room, chunks glowing in a dark one). Then
   share the forward path's view uniforms and lighting set with the mesh particle
   pass rather than writing a second lit path: the lit shading is one mechanism.
+
+## Re-keying a duplicated ability element by schema
+
+- **What:** duplicating an ability phase, op or transition re-mints every
+  string `key` member anywhere in the copy, walking the JSON itself, instead of
+  the schema's declared `StableKey` fields as the data sheet's duplicate does.
+  The ability schema leaves an op's `when` conditions and its arguments open,
+  yet conditions carry their own `key`, so a schema walk would leave copies
+  sharing identity with the originals.
+- **Where:** `RemintAbilityKeys` in
+  `editor/ability_editor/src/authoring/AbilityDocumentEdits.cpp`; the shared
+  walk is `RemintStableKeys` in `editor/common/src/data/DataDocument.cpp`.
+- **Trigger:** the ability schema (`engine/src/abilities/AbilityDefinitionData.cpp`
+  `MakeSchema`) declaring the shape of conditions and arguments. Then
+  `DuplicateAbilityElement`
+  uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.

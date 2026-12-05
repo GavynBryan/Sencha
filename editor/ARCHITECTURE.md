@@ -245,7 +245,19 @@ active document whole, as a sheet (`WorkspaceSelectionFacet::Primary`): its
 fields laid out by the schema through `data/DataProperties` (a property per
 JSON path; record verbs, and the array verbs of `data/DataArrayEdit`, which
 add and duplicate only while the array holds fewer than its schema's
-`MaxElements`; validation errors as notes beside their field and as problems),
+`MaxElements` and say what they came to (`DataArrayEditResult`). Every
+insertion, deletion and move of a JSON array element at a place in the editors
+goes through them (an insert into a list no schema limits, or whose owner holds
+the limit, takes no schema): the data sheet's, a keyed element's removal
+(`DataPatch`), an envelope's includes, an animation flow's sections and
+branches, a predicate's alternatives, a layer's mask steps, an ability's
+elements (a phase added or moved, an op inserted or moved, a move between lists
+being a delete and an insert, any element removed or duplicated) and a particle
+curve's keys. Only appending at the end
+(`push_back`) and dropping elements by value (a flow's branches to a removed
+section) are written by each list's owner;
+a list element's moves offered and named alike in every list (`properties/PropertyMoveVerbs`);
+validation errors as notes beside their field and as problems),
 or its JSON through `DataSourceText` (View Source).
 A new asset is a `DataCreation` card; files move by their path property
 (`properties/FilePathProperty`, shared with Materials). Above the fields, `data/DataEnvelopeProperties` chooses what the

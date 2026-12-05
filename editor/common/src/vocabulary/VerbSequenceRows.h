@@ -36,7 +36,7 @@ struct VerbSequenceVocabulary
                                                             std::string_view key, std::string_view value);
 
 // The sequence after a list verb: "add" (with the verb or condition chosen),
-// "remove", "up", "down".
+// "remove", or a move (kMoveEarlierVerb, kMoveLaterVerb).
 [[nodiscard]] std::optional<JsonValue> ActOnVerbSequence(const JsonValue& sequence,
                                                          const VerbSequenceVocabulary& vocabulary,
                                                          std::string_view key, std::string_view verb,

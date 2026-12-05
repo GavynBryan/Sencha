@@ -232,11 +232,16 @@ enum class ParticleFieldUse : std::uint8_t
     Read,
     // Unread while what it serves is off, and kept for when it is on again.
     Idle,
-    // Unread under the record's choices; CompileParticleEffect refuses it unless at its default.
+    // Unread under the record's choices; CompileParticleEffect refuses it unless it is inert.
     Refused,
 };
 
 [[nodiscard]] ParticleFieldUse ParticleEmitterFieldUse(const JsonValue& emitter, std::string_view member);
 [[nodiscard]] ParticleFieldUse ParticleEffectFieldUse(const JsonValue& effect, std::string_view member);
+
+// Whether CompileParticleEffect refuses what a Refused member holds: anything but an
+// inert value, one that reads as the member's absence would.
+[[nodiscard]] bool IsParticleEmitterValueRefused(const JsonValue& emitter, std::string_view member);
+[[nodiscard]] bool IsParticleEffectValueRefused(const JsonValue& effect, std::string_view member);
 
 void RegisterParticleEffectData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);

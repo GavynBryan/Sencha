@@ -5,7 +5,6 @@
 #include "data/DataPath.h"
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
-#include "data/JsonObjectEdit.h"
 
 #include <core/metadata/DataSchema.h>
 #include <particles/ParticleEffect.h>
@@ -20,12 +19,19 @@
 
 namespace
 {
-using FieldUseOf = ParticleFieldUse (*)(const JsonValue& record, std::string_view member);
-
-bool IsOffered(const JsonValue& record, const DataFieldSchema& field, FieldUseOf use)
+// What the compiler makes of a kind of record's members.
+struct RecordFieldRules
 {
-    return use(record, field.Key) == ParticleFieldUse::Read
-        || !IsDataValueAtDefault(FindMember(record, field.Key), field);
+    ParticleFieldUse (*Use)(const JsonValue& record, std::string_view member);
+    bool (*Refused)(const JsonValue& record, std::string_view member);
+};
+
+constexpr RecordFieldRules kEmitterRules{ ParticleEmitterFieldUse, IsParticleEmitterValueRefused };
+constexpr RecordFieldRules kEffectRules{ ParticleEffectFieldUse, IsParticleEffectValueRefused };
+
+bool IsOffered(const JsonValue& record, std::string_view member, RecordFieldRules rules)
+{
+    return rules.Use(record, member) == ParticleFieldUse::Read || rules.Refused(record, member);
 }
 
 constexpr std::string_view kBlendLabel = "Blend: alpha (0) to additive (1)";
@@ -112,14 +118,14 @@ void LeaveCurvesToTheLanes(PropertyNode& node)
 }
 
 void HideWhereItDoesNotApply(PropertyNode& node, const JsonValue& record, const DataFieldSchema& schema,
-                             FieldUseOf use)
+                             RecordFieldRules rules)
 {
     for (const DataFieldSchema& field : schema.Children)
     {
-        if (use(record, field.Key) == ParticleFieldUse::Read)
+        if (rules.Use(record, field.Key) == ParticleFieldUse::Read)
             continue;
         const std::string key = node.Key + "." + field.Key;
-        if (!IsOffered(record, field, use))
+        if (!rules.Refused(record, field.Key))
             std::erase_if(node.Children, [&](const PropertyNode& child) { return child.Key == key; });
         for (PropertyVerb& verb : node.Descriptor.Verbs)
             if (verb.Id == "add")
@@ -135,7 +141,7 @@ void DropEmptyAdd(PropertyNode& node)
 void RefineEmitter(PropertyNode& node, const JsonValue& emitter, const DataFieldSchema& schema,
                    ParticleCurveFields curves)
 {
-    HideWhereItDoesNotApply(node, emitter, schema, ParticleEmitterFieldUse);
+    HideWhereItDoesNotApply(node, emitter, schema, kEmitterRules);
     if (curves == ParticleCurveFields::InLanes)
         LeaveCurvesToTheLanes(node);
     DropEmptyAdd(node);
@@ -147,7 +153,7 @@ void RefineEmitter(PropertyNode& node, const JsonValue& emitter, const DataField
 
 void RefineEffect(PropertyNode& node, const JsonValue& effect, const DataFieldSchema& schema)
 {
-    HideWhereItDoesNotApply(node, effect, schema, ParticleEffectFieldUse);
+    HideWhereItDoesNotApply(node, effect, schema, kEffectRules);
     DropEmptyAdd(node);
     Group(node, kEffectGroups);
 }
@@ -194,11 +200,9 @@ private:
 };
 } // namespace
 
-bool IsParticleEmitterFieldOffered(const JsonValue& emitter, const DataFieldSchema& emitterSchema,
-                                   std::string_view member)
+bool IsParticleEmitterFieldOffered(const JsonValue& emitter, std::string_view member)
 {
-    const DataFieldSchema* field = FindChild(emitterSchema, member);
-    return field == nullptr || IsOffered(emitter, *field, ParticleEmitterFieldUse);
+    return IsOffered(emitter, member, kEmitterRules);
 }
 
 void RegisterParticleSubtypeAuthoring(DataSubtypeAuthoringRegistry& registry, ParticleCurveFields curves)

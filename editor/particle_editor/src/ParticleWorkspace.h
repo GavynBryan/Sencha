@@ -30,6 +30,7 @@ class DataProperties;
 class DocumentSourceSet;
 class Engine;
 class ParticleEffectWorkbench;
+enum class EmitterEditResult : std::uint8_t;
 class ParticleLifeCurves;
 class ParticlePreviewControls;
 class ParticlePreviewReadout;
@@ -105,7 +106,7 @@ private:
     void Interrupt();
     bool OpenDocument(const std::string& path);
     void AddEmitter();
-    void ReportEmitterLimit();
+    void ReportRefusedEmitterEdit(EmitterEditResult result);
     void MoveSelectedEmitter(int places);
 
     std::unique_ptr<ParticleEffectWorkbench> Workbench;

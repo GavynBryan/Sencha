@@ -422,12 +422,6 @@ void RemintStableKeys(JsonValue& value, const DataFieldSchema& field)
     }
 }
 
-bool IsDataValueAtDefault(const JsonValue* value, const DataFieldSchema& field)
-{
-    return value == nullptr
-        || (field.Kind != DataFieldKind::StableKey && JsonEquals(*value, CreateDefaultDataValue(field)));
-}
-
 JsonValue CreateDefaultDataValue(const DataFieldSchema& field)
 {
     if (HasExplicitDefault(field.Default))

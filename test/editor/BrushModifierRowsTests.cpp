@@ -3,6 +3,7 @@
 #include "authoring/BrushModifierRows.h"
 #include "authoring/ComponentPropertySource.h"
 #include "brush/BrushModifier.h"
+#include "properties/PropertyMoveVerbs.h"
 
 #include <gtest/gtest.h>
 
@@ -85,4 +86,23 @@ TEST_F(BrushModifierRowsTest, AChosenKindIsAddedAsOneStepAndReadsAsItself)
     Commands.Undo();
     Commands.Undo();
     EXPECT_EQ(Find("brush:m0"), nullptr) << "undoing both leaves the stack as it was";
+}
+
+TEST_F(BrushModifierRowsTest, AModifierMovesAsEveryListsElementDoes)
+{
+    ASSERT_EQ(Components.Act("brush:stack", "add", "Array"), PropertyEditResult::Applied);
+    ASSERT_EQ(Components.Act("brush:stack", "add", "Mirror"), PropertyEditResult::Applied);
+    const auto labels = [this](std::string_view key) {
+        std::vector<std::string> named;
+        for (const PropertyVerb& verb : Find(key)->Descriptor.Verbs)
+            named.push_back(verb.Label);
+        return named;
+    };
+    EXPECT_EQ(labels("brush:m0"), (std::vector<std::string>{ "Move later", "Remove" }));
+    EXPECT_EQ(labels("brush:m1"), (std::vector<std::string>{ "Move earlier", "Remove" }));
+
+    EXPECT_EQ(Components.Act("brush:m1", std::string(kMoveEarlierVerb), {}), PropertyEditResult::Applied);
+    EXPECT_TRUE(Find("brush:m0")->Descriptor.Label.starts_with("Mirror")) << Find("brush:m0")->Descriptor.Label;
+    EXPECT_EQ(Components.Act("brush:m0", std::string(kMoveEarlierVerb), {}), PropertyEditResult::Refused)
+        << "the first cannot move earlier";
 }

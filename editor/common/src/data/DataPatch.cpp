@@ -1,5 +1,6 @@
 #include "data/DataPatch.h"
 
+#include "data/DataArrayEdit.h"
 #include "data/DataDocument.h"
 #include "data/DataPath.h"
 
@@ -36,10 +37,10 @@ void EraseMember(JsonValue& record, std::string_view key)
     std::erase_if(record.AsObject(), [&](const auto& member) { return member.first == key; });
 }
 
-void EraseElement(JsonValue& list, const JsonValue& element)
+bool EraseElement(JsonValue& list, const JsonValue& element)
 {
-    JsonValue::Array& elements = list.AsArray();
-    elements.erase(elements.begin() + (&element - elements.data()));
+    const auto index = static_cast<std::size_t>(&element - list.AsArray().data());
+    return DeleteDataArrayElement(list, index) == DataArrayEditResult::Applied;
 }
 
 bool Erase(JsonValue& node, const DataFieldSchema* field, std::span<const DataPathStep> steps)
@@ -74,10 +75,9 @@ bool Erase(JsonValue& node, const DataFieldSchema* field, std::span<const DataPa
         return true;
     if (step.Kind == DataPathStepKind::Index)
         return !last;
-    if (node.IsObject())
-        EraseMember(node, step.Key);
-    else
-        EraseElement(node, *child);
+    if (!node.IsObject())
+        return EraseElement(node, *child);
+    EraseMember(node, step.Key);
     return true;
 }
 } // namespace

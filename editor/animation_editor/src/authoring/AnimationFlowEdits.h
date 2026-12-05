@@ -14,7 +14,8 @@
 void AddAnimFlowSection(JsonValue& data, std::string tag, std::string clip);
 // Also removes branches to the section, and the cancel when it was the cancel section.
 bool RemoveAnimFlowSection(JsonValue& data, std::size_t section);
-bool MoveAnimFlowSection(JsonValue& data, std::size_t from, std::size_t to);
+// Moved `places` earlier (negative) or later, refused past either end.
+bool MoveAnimFlowSection(JsonValue& data, std::size_t section, int places);
 
 // "once", "while" or "count".
 bool SetAnimFlowLoop(JsonValue& data, std::size_t section, std::string_view loop);

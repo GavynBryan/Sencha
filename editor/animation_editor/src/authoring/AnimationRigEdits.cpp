@@ -1,5 +1,7 @@
 #include "authoring/AnimationRigEdits.h"
 
+#include "data/DataArrayEdit.h"
+
 namespace
 {
     JsonValue* Layer(JsonValue& root, std::size_t layer)
@@ -8,7 +10,7 @@ namespace
         return layers != nullptr && layer < layers->size() && (*layers)[layer].IsObject() ? &(*layers)[layer] : nullptr;
     }
 
-    JsonValue::Array* Mask(JsonValue& root, std::size_t layer, bool create)
+    JsonValue* Mask(JsonValue& root, std::size_t layer, bool create)
     {
         JsonValue* entry = Layer(root, layer);
         if (entry == nullptr)
@@ -19,7 +21,7 @@ namespace
             entry->AsObject().emplace_back("mask", JsonValue(JsonValue::Array{}));
             mask = &entry->AsObject().back().second;
         }
-        return mask != nullptr && mask->IsArray() ? &mask->AsArray() : nullptr;
+        return mask != nullptr && mask->IsArray() ? mask : nullptr;
     }
 }
 
@@ -32,7 +34,7 @@ JsonValue::Array* AnimRigLayers(JsonValue& root)
 
 bool AddAnimMaskStep(JsonValue& root, std::size_t layer, std::string joint, bool exclude, bool subtree)
 {
-    JsonValue::Array* mask = Mask(root, layer, true);
+    JsonValue* mask = Mask(root, layer, true);
     if (mask == nullptr || joint.empty())
         return false;
     JsonValue::Object step{ { "joint", JsonValue(std::move(joint)) } };
@@ -40,18 +42,17 @@ bool AddAnimMaskStep(JsonValue& root, std::size_t layer, std::string joint, bool
         step.emplace_back("exclude", JsonValue(true));
     if (!subtree)
         step.emplace_back("subtree", JsonValue(false));
-    mask->emplace_back(std::move(step));
+    mask->AsArray().emplace_back(std::move(step));
     return true;
 }
 
 bool RemoveAnimMaskStep(JsonValue& root, std::size_t layer, std::size_t step)
 {
-    JsonValue::Array* mask = Mask(root, layer, false);
-    if (mask == nullptr || step >= mask->size())
+    JsonValue* mask = Mask(root, layer, false);
+    if (mask == nullptr || DeleteDataArrayElement(*mask, step) != DataArrayEditResult::Applied)
         return false;
-    mask->erase(mask->begin() + static_cast<std::ptrdiff_t>(step));
     // No steps left is no mask.
-    if (mask->empty())
+    if (mask->AsArray().empty())
         (void)ClearAnimMask(root, layer);
     return true;
 }
