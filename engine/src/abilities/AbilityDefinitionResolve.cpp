@@ -64,9 +64,9 @@ namespace
                 : std::nullopt;
         case DataFieldKind::Record:
         {
-            // A hit is read by position, so the record has to be laid out as one.
+            // A hit is read by position, so the record has to begin as one; what follows is not read.
             constexpr std::string_view kHit[] = { "hit", "entity", "point", "normal" };
-            if (result.Children.size() != 4)
+            if (result.Children.size() < 4)
                 return std::nullopt;
             for (std::size_t i = 0; i < 4; ++i)
                 if (result.Children[i].Key != kHit[i])

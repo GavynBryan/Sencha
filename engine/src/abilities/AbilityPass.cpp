@@ -417,8 +417,8 @@ AbilityPass::CuePlace AbilityPass::PlaceOf(const AuthoredValue& at)
         return read;
     };
     CuePlace place;
-    // A hit is {hit, entity, point, normal}; an entity or a point stands alone.
-    if (at.Kind() == AuthoredValueKind::Record && at.Children().size() == 4)
+    // A hit begins {hit, entity, point, normal}; an entity or a point stands alone.
+    if (at.Kind() == AuthoredValueKind::Record && at.Children().size() >= 4)
     {
         (void)at.Children()[1].TryGetEntity(place.Target);
         place.Point = vector(at.Children()[2]);
