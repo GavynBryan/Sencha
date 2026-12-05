@@ -219,7 +219,6 @@ private:
     };
 
     std::optional<std::uint32_t> Resolve(AssetId prefab, EntityId root);
-    void KeepInZoneOf(EntityId root, EntityId instigator, const Vec3d& origin);
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
     void Fly(EntityId projectile, const FixedSimTime& now);
@@ -275,3 +274,4 @@ private:
 // game's systems: projectiles fly the tick they are launched on.
 ProjectileSystem& RegisterProjectileSystem(class EngineSchedule& schedule, World& world,
                                            const ProjectileSystem::Services& services);
+

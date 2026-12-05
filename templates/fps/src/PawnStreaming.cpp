@@ -5,8 +5,8 @@
 #include <ecs/World.h>
 #include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
-#include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterController.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionRuntime.h>
@@ -75,6 +75,7 @@ void PawnStreaming::FixedLogic(FixedLogicContext& ctx)
         return;
     }
 
-    PlaceCharacterCentre(world, Movers, pawn, *PendingSafePosition, CharacterPlacement::Snapped);
+    const Vec3d safe = *PendingSafePosition;
     PendingSafePosition.reset();
+    (void)PlaceEntity(world, pawn, safe);
 }

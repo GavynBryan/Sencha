@@ -31,6 +31,7 @@
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZoneStateLifetime.h>
 #include <zone/ZoneStateLists.h>
+#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include <gtest/gtest.h>
@@ -311,6 +312,26 @@ TEST_F(HeldRecordParking, AnAuthoredStackTheBodyTakesWholeLeavesItsZoneWithARunt
     EXPECT_TRUE(ItemsIn(Entities(), Resolve(kChest)).empty());
     EXPECT_EQ(ItemsIn(Entities(), body), std::vector{ stack });
     EXPECT_EQ(CountOf(stack), 12u);
+}
+
+TEST_F(HeldRecordParking, AnAuthoredStackCarriedIntoAnotherZoneByItsChestTakesARuntimeIdAndItsZoneRecordsItDestroyed)
+{
+    constexpr ZoneId kYard{ 0x42 };
+    ImportPackage(CellarWithArrows());
+    (void)Runtime.AttachZone(kYard, kLogic);
+    Finish();
+    const EntityId chest = Resolve(kChest);
+    const EntityId stack = Resolve(kStack);
+
+    ASSERT_TRUE(Runtime.MoveEntityToZone(chest, kYard));
+
+    EXPECT_EQ(Runtime.ZoneOf(stack), kYard) << "the stack follows its chest";
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(stack))) << "an authored record outside its zone keeps no authored id";
+    EXPECT_EQ(ItemsIn(Entities(), chest), std::vector{ stack });
+    const ZoneStateScope cellar = ScopeIn(LevelNamed("cellar"));
+    CaptureZoneState(Entities(), cellar, IdentifiedEntitiesIn(Entities(), Runtime.FindZone(kCellar)->Partition),
+                     ZoneCapture::Live);
+    EXPECT_TRUE(Store().IsRecordedDestroyed(cellar, kStack)) << "the cellar never makes its stack again";
 }
 
 TEST_F(HeldRecordParking, TwoThousandItemsAcrossTwentyLevelsLeaveOnlyTheLoadedLevelsRecordsAlive)

@@ -30,6 +30,7 @@
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
+#include <world/identity/PersistentEntityIndex.h>
 
 #include <filesystem>
 #include <memory>
@@ -43,6 +44,22 @@ namespace
 {
     ZoneStateStore* store = runtime.Entities().TryGetResource<ZoneStateStore>();
     return store != nullptr ? store->Scope(level, zone) : ZoneStateScope{};
+}
+
+// What a world scene's capture reads: what it imported, and the authored entities other zones authored that
+// it holds, carried into the persistent partition (docs/zone/membership.md, "Saves").
+[[nodiscard]] std::vector<EntityId> WorldSceneHeld(const World& world, ZoneStateScope scope,
+                                                   std::span<const EntityId> imported)
+{
+    std::vector<EntityId> held(imported.begin(), imported.end());
+    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
+    const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+    if (store == nullptr || identities == nullptr || !scope.IsValid())
+        return held;
+    for (const PersistentEntityId member : store->MovedMembersOf(scope))
+        if (const EntityId entity = identities->TryResolve(member); world.IsAlive(entity))
+            held.push_back(entity);
+    return held;
 }
 
 // A cooked-manifest scene ref ("<.cooked-relative or root-relative path>") as
@@ -92,6 +109,23 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
             const std::optional<FocusSourceId> source =
                 FocusSourceFollowing(std::as_const(Host.World().Entities()), subject);
             return source.has_value() ? partitionOf(FocusZoneOf(*source)) : std::nullopt;
+        },
+        .RelocateFocusFollowing =
+            [this](EntityId subject, const Vec3d& position) {
+                if (!Partition.has_value())
+                    return;
+                if (const std::optional<FocusSourceId> source =
+                        FocusSourceFollowing(std::as_const(Host.World().Entities()), subject))
+                    Partition->RelocateFocus(*source, position);
+            },
+        .SourceFollowing = [this](EntityId subject) { return HeldSourceFollowing(subject); },
+        .FocusSubjects =
+            [this](std::vector<EntityId>& out) {
+                FocusFollowedEntities(std::as_const(Host.World().Entities()), out);
+                std::erase_if(out, [this](EntityId subject) { return !HeldSourceFollowing(subject).has_value(); });
+            },
+        .Topology = [this]() -> const WorldPartitionRuntime* {
+            return Partition.has_value() && Partition->HasManifest() ? &*Partition : nullptr;
         },
     });
 }
@@ -160,8 +194,9 @@ void LoadedLevel::CaptureState()
     if (Partition.has_value() && Partition->HasManifest())
         for (const ZoneHeader& header : Partition->Manifest().Zones)
             capture(header.Id);
-    if (!WorldSceneEntities.empty())
-        CaptureZoneState(runtime.Entities(), WorldSceneScope, WorldSceneEntities, ZoneCapture::Live);
+    if (WorldSceneScope.IsValid())
+        CaptureZoneState(runtime.Entities(), WorldSceneScope,
+                         WorldSceneHeld(runtime.Entities(), WorldSceneScope, WorldSceneEntities), ZoneCapture::Live);
 }
 
 ZoneId LoadedLevel::ZoneAt(const Vec3d& point) const
@@ -180,6 +215,15 @@ ZoneId LoadedLevel::ZoneAt(const Vec3d& point) const
         return innermost->Id;
     const ZoneId focus = Partition->FocusZone();
     return resident(focus) ? focus : ZoneId{};
+}
+
+std::optional<FocusSourceId> LoadedLevel::HeldSourceFollowing(EntityId subject) const
+{
+    const std::optional<FocusSourceId> source = FocusSourceFollowing(std::as_const(Host.World().Entities()), subject);
+    if (!source.has_value() || !Partition.has_value() || !Partition->HasManifest()
+        || !Partition->FocusZone(*source).IsValid())
+        return std::nullopt;
+    return source;
 }
 
 ZoneId LoadedLevel::FocusZoneOf(FocusSourceId source) const
@@ -431,6 +475,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
             .ResidentZoneCap = runtimeConfig.StreamingResidentZoneCap,
             .NeighborVisible = runtimeConfig.StreamingNeighborVisible,
             .NeighborPhysics = runtimeConfig.StreamingNeighborPhysics,
+            .NeighborLogicHops = runtimeConfig.StreamingNeighborLogicHops,
             .Radius = runtimeConfig.StreamingRadius,
         });
 
@@ -473,6 +518,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
         }
 
         WorldSceneScope = StateScopeOf(Host.World(), level, kWorldSceneZone);
+        Host.World().SetPersistentStateScope(WorldSceneScope);
         ZoneImportError importError;
         if (!ImportPackageIntoPartition(
                 Host.World().Entities(),
@@ -644,7 +690,8 @@ void LoadedLevel::Unload(UnloadedState state)
 
     ParkHeldRecords(runtime.Entities(), WorldSceneScope, WorldSceneEntities);
     if (captured)
-        CaptureZoneState(runtime.Entities(), WorldSceneScope, WorldSceneEntities, ZoneCapture::Detach);
+        CaptureZoneState(runtime.Entities(), WorldSceneScope,
+                         WorldSceneHeld(runtime.Entities(), WorldSceneScope, WorldSceneEntities), ZoneCapture::Detach);
     // Only what a world scene imported. The persistent partition also holds
     // whatever the game put there, and this owns none of that.
     for (EntityId entity : WorldSceneEntities)
@@ -654,6 +701,7 @@ void LoadedLevel::Unload(UnloadedState state)
     }
     WorldSceneEntities.clear();
     WorldSceneScope = {};
+    runtime.SetPersistentStateScope({});
     if (SensorOverlaps* overlaps = runtime.Entities().TryGetResource<SensorOverlaps>())
         overlaps->ForgetAwaitedIf([](const SensorSeed&) { return true; });
 

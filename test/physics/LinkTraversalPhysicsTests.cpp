@@ -27,7 +27,9 @@
 #include <world/relocation/RelocationSerial.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CrossesZones.h>
 #include <zone/ResolvedLinks.h>
+#include <zone_rules/EngineZoneRules.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZonePackageImporter.h>
 
@@ -91,12 +93,13 @@ namespace
             : Schema(EngineSchema())
             , Runtime(Schema)
             , Movers(Physics)
-            , Traversal(Runtime.Entities(), TraversalServices(Movers, Physics))
+            , Traversal(Runtime, TraversalServices(Movers, Physics))
         {
             World& world = Runtime.Entities();
             InstallMovementVocabulary(world);
             InstallPhysicsBackendRelocation(world, Physics, Movers);
             world.AddResource<ResolvedLinks>();
+            RegisterEngineZoneRules(world);
             AddFloor(Physics, Vec3d::Zero());
             if (hallFloor)
                 AddFloor(Physics, Vec3d(36.0f, 0.0f, 0.0f));
@@ -229,6 +232,7 @@ TEST(LinkTraversalBulkPass, AZoneOwnedCharacterKeepsItsIdAndMoverInTheFarZone)
     BulkWorld fx(true);
     fx.Movers.RecordSweeps(true);
     const EntityId visitor = fx.Character(Vec3d{ 0, 1.0f, -2 }, fx.PartitionOf(kRoom));
+    fx.Runtime.Entities().AddComponent<CrossesZones>(visitor);
     fx.Tick(visitor, Vec3d(0.0f, -2.0f, 0.0f));
     const CharacterMoverLink before = *fx.Runtime.Entities().TryGet<CharacterMoverLink>(visitor);
     fx.WalkForward(visitor, 120);

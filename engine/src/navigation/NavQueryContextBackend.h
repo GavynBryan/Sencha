@@ -60,6 +60,8 @@ struct NavQueryContext::Backend
     std::vector<unsigned char> StraightFlags;
     std::vector<dtPolyRef> StraightRefs;
     std::vector<dtPolyRef> RaycastPath;
+    // Polygons a box query touched, for NavApertureMouth.
+    std::vector<dtPolyRef> Gathered;
 
     explicit Backend(const NavQueryContextConfig& config);
     ~Backend();

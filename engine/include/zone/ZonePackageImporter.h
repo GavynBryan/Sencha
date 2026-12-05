@@ -1,11 +1,15 @@
 #pragma once
 
+#include <core/identity/Id.h>
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
+#include <zone/ZoneAccount.h>
 #include <zone/ZoneId.h>
 #include <zone/ZoneParticipation.h>
 #include <zone/ZoneStateScope.h>
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -99,3 +103,23 @@ struct ZoneImportError
     ZoneParticipation participation = {},
     ZoneImportError* error = nullptr,
     ZoneStateScope stateScope = {});
+
+// Makes `ids`, gained members of `scope`'s zone, resident in `partition`, and the records the zone holds, as
+// the zone's import makes them; a member written from its source is asked of the spawn service. False unless
+// every one is made or asked.
+[[nodiscard]] bool MakeZoneGainedMembers(World& world, StoragePartitionId partition, ZoneStateScope scope,
+                                         std::span<const PersistentEntityId> ids,
+                                         const ComponentSerializerRegistry& serializers,
+                                         SceneSerializationContext& sceneContext);
+
+struct ZoneAccountOutcome
+{
+    std::size_t Removed = 0;
+    std::size_t Made = 0;
+};
+
+// Brings a resident zone a client imported into line with the authority's account of it: removes what
+// it lists absent and, given serializers and a context, makes its members. docs/zone/membership.md.
+ZoneAccountOutcome ApplyZoneAccount(World& world, StoragePartitionId partition, const ZoneAccount& account,
+                                    const ComponentSerializerRegistry* serializers,
+                                    SceneSerializationContext* sceneContext);

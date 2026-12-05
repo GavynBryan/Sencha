@@ -10,9 +10,9 @@
 #include "document/WorldDocument.h"
 
 #include <core/metadata/DataSchemaFields.h>
+#include <navigation/DockNavigation.h>
 #include <navigation/NavQueryContext.h>
 #include <navigation/NavigationQuery.h>
-#include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <navigation/tooling/NavMeshSnapshot.h>
 #include <world/registry/Registry.h>
@@ -29,17 +29,10 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace
 {
-    // How far past a dock's rectangle, and in front of or behind its plane,
-    // walkable surface still reaches its mouth.
-    constexpr float kMouthReach = 0.75f;
-    constexpr float kMouthDepth = 1.0f;
-    // How far below a dock the floor it drops onto may lie.
-    constexpr float kLandingDrop = 20.0f;
     constexpr float kEverywhere = 1.0e9f;
 
     struct ZoneWalk
@@ -47,7 +40,6 @@ namespace
         ZoneId Zone;
         std::unique_ptr<LevelNavigation> Navigation;
         NavMeshSnapshot Snapshot;
-        std::unordered_map<std::uint64_t, std::uint32_t> PolygonOf;
     };
 
     enum class Side : std::uint8_t
@@ -89,6 +81,14 @@ namespace
                 return Frame(side).Rotation.RotateVector(Vec3d::Forward());
             const Vec3d normal = FrameA.Rotation.RotateVector(Vec3d{ 0, 0, 1 });
             return side == Side::B ? normal : normal * -1.0f;
+        }
+        // `side`'s rectangle, its normal pointing into that side's zone.
+        [[nodiscard]] ApertureFrame Facing(Side side) const
+        {
+            const Transform3f& frame = Frame(side);
+            return ApertureFrame{ .Origin = frame.Position, .Normal = Into(side),
+                                  .Right = frame.Rotation.RotateVector(Vec3d::Right()),
+                                  .Up = frame.Rotation.RotateVector(Vec3d::Up()), .HalfExtents = Half };
         }
     };
 
@@ -171,7 +171,7 @@ namespace
                 continue;
             readGates(*document);
             EditorOperationOutcome unwalkable;
-            ZoneWalk walk{ header.Id, BuildLevelNavigation(*document, arguments, unwalkable), {}, {} };
+            ZoneWalk walk{ header.Id, BuildLevelNavigation(*document, arguments, unwalkable), {} };
             if (walk.Navigation == nullptr)
             {
                 if (unwalkable.Code != "nav.unavailable")
@@ -182,8 +182,6 @@ namespace
                 continue;
             }
             walk.Snapshot = SnapshotNavMesh(walk.Navigation->Navigation, walk.Navigation->ProfileIndex);
-            for (std::uint32_t index = 0; index < walk.Snapshot.Polygons.size(); ++index)
-                walk.PolygonOf.emplace(walk.Snapshot.Polygons[index].Region.Ref, index);
             for (const std::string& kind : walk.Navigation->Unknown)
                 if (std::ranges::find(graph.Unknown, kind) == graph.Unknown.end())
                     graph.Unknown.push_back(kind);
@@ -270,55 +268,23 @@ namespace
         return possible && !gates.Closed.contains(connection.Dock.Value);
     }
 
-    // Where the reached polygon of `zone` nearest the middle of `side`'s
-    // rectangle meets its mouth: the middle of the part of that polygon inside
-    // the box the rectangle reaches, so a long edge across a narrow rectangle
-    // counts, and the place to route to lies on the polygon.
-    std::optional<NavLocation> Mouth(const ZoneWalk& zone, const std::set<std::uint64_t>& reached, const Connection& connection,
-                                     Side side)
+    std::optional<NavLocation> Mouth(const ZoneWalk& zone, NavQueryContext& context, const std::set<std::uint64_t>& reached,
+                                     const Connection& connection, Side side)
     {
-        const Transform3f& frame = connection.Frame(side);
-        // A dock is walked into from either side of its plane; an aperture only
-        // from its front, which is local -Z.
-        const float behind = connection.Link.IsValid() ? 0.0f : kMouthDepth;
-        const Aabb3d mouth(Vec3d{ -(connection.Half.X + kMouthReach), -(connection.Half.Y + kMouthReach), -kMouthDepth },
-                           Vec3d{ connection.Half.X + kMouthReach, connection.Half.Y + kMouthReach, behind });
-        std::optional<NavLocation> best;
-        float bestDistance = 0.0f;
-        std::vector<Vec3d> local;
-        for (const std::uint64_t ref : reached)
-        {
-            const NavSnapshotPolygon& polygon = zone.Snapshot.Polygons[zone.PolygonOf.at(ref)];
-            local.clear();
-            for (std::uint32_t v = 0; v < polygon.VertexCount; ++v)
-                local.push_back(frame.InverseTransformPoint(zone.Snapshot.Vertices[polygon.FirstVertex + v]));
-            const std::vector<Vec3d> inside = ClipConvexPolygon(local, mouth);
-            if (inside.empty())
-                continue;
-            Vec3d middle = Vec3d::Zero();
-            for (const Vec3d& point : inside)
-                middle = middle + point;
-            middle = frame.TransformPoint(middle * (1.0f / static_cast<float>(inside.size())));
-            const float distance = (middle - frame.Position).Magnitude();
-            if (best && distance >= bestDistance)
-                continue;
-            best = NavLocation{ polygon.Region.Zone, polygon.Region.Generation, polygon.Region.Profile, 0, ref, middle };
-            bestDistance = distance;
-        }
-        return best;
+        const std::vector<std::uint64_t> within(reached.begin(), reached.end());
+        if (within.empty())
+            return std::nullopt;
+        return NavApertureMouth(zone.Navigation->Navigation, context, zone.Navigation->Request(zone.Navigation->Possible),
+                                connection.Facing(side),
+                                connection.Link.IsValid() ? NavApertureSides::Front : NavApertureSides::Both, within);
     }
 
-    // Where crossing into `side`'s zone puts you: the middle of that side's
-    // rectangle carried a step into the zone, dropped onto the floor below it.
+    // Where crossing into `side`'s zone puts you.
     std::optional<NavLocation> Landing(const ZoneWalk& zone, NavQueryContext& context, const Connection& connection,
                                        Side side, bool possible)
     {
-        const Vec3d into = connection.Into(side);
-        const float across = std::max(connection.Half.X, connection.Half.Y) + kMouthReach;
-        const NavProjectResult landed = NavProjectPoint(zone.Navigation->Navigation, context,
-            zone.Navigation->Request(Capabilities(zone, possible)), connection.Frame(side).Position + into * kMouthDepth,
-            Vec3d{ across, kLandingDrop, across });
-        return landed.Status == NavStatus::Success ? std::optional<NavLocation>(landed.Location) : std::nullopt;
+        return NavApertureLanding(zone.Navigation->Navigation, context,
+                                  zone.Navigation->Request(Capabilities(zone, possible)), connection.Facing(side));
     }
 
     // Whether a walk got to `side` of the dock: to its mouth there, or, for a
@@ -326,7 +292,7 @@ namespace
     bool SideReached(const ZoneWalk& zone, const std::set<std::uint64_t>& reached, const Connection& connection,
                      Side side, NavQueryContext& context)
     {
-        if (Mouth(zone, reached, connection, side))
+        if (Mouth(zone, context, reached, connection, side))
             return true;
         const std::optional<NavLocation> landed = Landing(zone, context, connection, side, false);
         return landed && reached.contains(landed->Ref);
@@ -368,7 +334,7 @@ namespace
                 for (const Side side : { Side::A, Side::B })
                 {
                     if (connection.Zone(side) != zone.Zone || !connection.Leaves(side)
-                        || !Mouth(zone, reached, connection, side))
+                        || !Mouth(zone, context, reached, connection, side))
                         continue;
                     const Side arriving = Other(side);
                     const auto beyond = std::ranges::find(graph.Zones, connection.Zone(arriving), &ZoneWalk::Zone);
@@ -462,7 +428,7 @@ namespace
             {
                 const Arrival& onward = walked.Arrivals[chain[step + 1]];
                 docks.push_back(onward.Through);
-                end = Mouth(zone, walked.Reached[arrival.Zone], graph.Connections[onward.Through], onward.Departed)
+                end = Mouth(zone, context, walked.Reached[arrival.Zone], graph.Connections[onward.Through], onward.Departed)
                           .value_or(arrival.At);
             }
             Leg leg{ zone.Zone, {} };

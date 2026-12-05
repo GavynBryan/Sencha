@@ -228,6 +228,10 @@ namespace
             read = DecodeEntityList(list.Payload).has_value();
         else if (list.Name == kGainedZoneList)
             read = DecodeGainedList(list.Payload).has_value();
+        else if (list.Name == kMovedZoneList)
+            read = DecodeMovedList(list.Payload).has_value();
+        else if (list.Name == kHuntingZoneList)
+            read = DecodeHuntingList(list.Payload).has_value();
         return { .Malformed = !read, .Newer = {} };
     }
 

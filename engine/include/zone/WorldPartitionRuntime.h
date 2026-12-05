@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ecs/StoragePartitionSet.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -96,9 +98,10 @@ public:
     // case, not a conflict.
     //-------------------------------------------------------------------------
 
-    // The one policy input. The first position resolves against coarse Zone
-    // AABBs. Later movement is swept through authored dock planes during
-    // Update, where destination physics residency can be verified.
+    // The one policy input. The first position, and the first after a focus set
+    // by zone, resolves against coarse Zone AABBs. Later movement is swept
+    // through authored dock planes during Update, where destination physics
+    // residency can be verified.
     void SetFocus(Vec3d position) { SetFocus(kPrimaryFocusSource, position); }
     void SetFocus(FocusSourceId source, Vec3d position);
     // Optional runtime-only focus shape for conservative late-residency
@@ -110,7 +113,8 @@ public:
     }
     void SetFocusCapsule(FocusSourceId source, float radius, float height);
     // Explicit placement/recovery path for teleports, save restore, and
-    // out-of-world fallback. Resolves coarse AABBs instead of sweeping docks.
+    // out-of-world fallback. Resolves coarse AABBs instead of sweeping docks,
+    // keeping the current zone while its bounds still hold the position.
     void RelocateFocus(Vec3d position)
     {
         RelocateFocus(kPrimaryFocusSource, position);
@@ -133,7 +137,10 @@ public:
 
     [[nodiscard]] ZoneId FocusZone() const { return FocusZone(kPrimaryFocusSource); }
     [[nodiscard]] ZoneId FocusZone(FocusSourceId source) const;
+    // The partitions of the resident zones a held source is in, replacing what `out` held.
+    void FocusPartitions(const RuntimeWorld& runtime, StoragePartitionSet& out) const;
     [[nodiscard]] std::size_t FocusSourceCount() const { return Sources_.size(); }
+    [[nodiscard]] const WorldPartitionIndex& Index() const { return Index_; }
     [[nodiscard]] std::span<const DockEndpoint> DocksFrom(ZoneId zone) const;
     [[nodiscard]] std::span<const LinkEndpoint> LinksFrom(ZoneId zone) const;
     [[nodiscard]] const GraphRecord* FindGraph(GraphId graph) const;
@@ -262,8 +269,9 @@ private:
         // Where the dock sweep last ran from, which is not the same as the
         // focus position: a crossing held back for an unready destination
         // leaves the focus at a safe point while the sweep remembers where it
-        // actually got to.
-        Vec3d SweepPosition{};
+        // actually got to. Empty while the source has no real sample to sweep
+        // from, so its next position is placed instead.
+        std::optional<Vec3d> SweepPosition{};
         Vec3d PendingPosition{};
         bool HasPendingPosition = false;
         float CapsuleRadius = 0.0f;

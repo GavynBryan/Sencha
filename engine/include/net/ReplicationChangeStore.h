@@ -87,6 +87,10 @@ public:
         // is the name a grant can be written in and the name both machines
         // already agree on.
         ZoneId Zone;
+        // When the zone last changed, or the first pass for an entity a peer
+        // would not place there unaided; zero for one at home or persistent
+        // (docs/zone/membership.md, "Client sync").
+        std::uint64_t ZoneChangedAt = 0;
         // Ordered by wire index, so a snapshot writes components in a fixed
         // order without sorting per peer.
         std::vector<ComponentState> Components;

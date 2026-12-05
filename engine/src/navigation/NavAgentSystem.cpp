@@ -16,6 +16,8 @@
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/MotionChannels.h>
 #include <movement/components/MovementTuning.h>
+#include <navigation/DockNavigation.h>
+#include <zone/DockRoute.h>
 #include <navigation/NavAgent.h>
 #include <navigation/NavRouteFollowing.h>
 #include <navigation/NavRoutePlanning.h>
@@ -29,6 +31,9 @@
 #include <world/SimulationAuthority.h>
 #include <world/identity/PendingReferences.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CrossesZones.h>
+#include <zone/WorldPartitionRuntime.h>
+#include <zone/ZonePlacement.h>
 
 #include <algorithm>
 #include <cmath>
@@ -122,6 +127,8 @@ namespace
     const Vec4 kSelectedColor{ 1.0f, 1.0f, 0.3f, 1.0f };
     constexpr float kMarkerSize = 0.3f;
     constexpr float kLift = 0.05f;
+    // Metres an agent held at a zone's edge stands back from the dock's plane past its own half width.
+    constexpr float kEdgeClearance = 0.1f;
 
     void RegisterCVars(ConsoleRegistry& console)
     {
@@ -152,7 +159,8 @@ namespace
     bool IsActivePhase(NavAgentPhase phase)
     {
         return phase == NavAgentPhase::Planning || phase == NavAgentPhase::Moving
-            || phase == NavAgentPhase::Traversing || phase == NavAgentPhase::Holding;
+            || phase == NavAgentPhase::Traversing || phase == NavAgentPhase::Holding
+            || phase == NavAgentPhase::HeldAtZoneEdge;
     }
 
     NavAgentFailure FailureForSearchStatus(NavStatus status, bool aroundFailedCrossing)
@@ -229,6 +237,7 @@ struct NavAgentSystem::State
     NavPolicyBindings Policies;
     NavRoutePlanner Planner;
     NavRouteSlots Slots;
+    NavQueryContext DockQueries;
     NavPlanQueue Queue;
     std::optional<Query<Read<NavAgent>>> Agents;
     std::uint64_t StructuralVersion = ~std::uint64_t{ 0 };
@@ -311,6 +320,16 @@ struct NavAgentSystem::State
             return std::nullopt;
         const WorldTransform* transform = world.TryGet<WorldTransform>(order.Target);
         return transform != nullptr ? std::optional<Vec3d>(transform->Value.Position) : std::nullopt;
+    }
+
+    // The zone the order's target is in, by the zone rule spawns use: a point's
+    // is the innermost resident zone holding it. Nullopt where no zone answers.
+    std::optional<ZoneId> TargetZone(const World& world, const NavAgentRequest& order, const Vec3d& target) const
+    {
+        const EntityId entity = order.Kind == NavDestinationKind::Entity ? order.Target : EntityId{};
+        const std::optional<StoragePartitionId> partition = ZonePartitionOf(world, entity, target);
+        const RuntimeZoneRecord* record = partition ? Runtime.FindPartition(*partition) : nullptr;
+        return record != nullptr ? std::optional<ZoneId>(record->Id) : std::nullopt;
     }
 
     static bool AwaitsTarget(const World& world, EntityId agent, const NavAgentRequest& order)
@@ -476,14 +495,20 @@ struct NavAgentSystem::State
                 End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::TargetLost);
             return;
         }
-        if (order->Kind == NavDestinationKind::Entity)
+        const std::optional<ZoneId> targetZone = TargetZone(world, *order, *target);
+        const bool elsewhere = targetZone && *targetZone != *zone;
+        if (elsewhere && order->Kind != NavDestinationKind::Entity && !MayCrossZones(world, agent))
         {
-            const std::optional<ZoneId> targetZone = Runtime.ZoneOf(order->Target);
-            if (targetZone && *targetZone != *zone)
-            {
-                End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::DestinationInOtherZone);
-                return;
-            }
+            End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::DestinationInOtherZone);
+            return;
+        }
+        if (progress->Phase == NavAgentPhase::HeldAtZoneEdge)
+        {
+            const float radius = order->ArriveRadius > 0.0f ? order->ArriveRadius : Settings.ArriveRadius;
+            if (!elsewhere || *targetZone != slot->Dock.Toward
+                || NavPlanarDistance(*target, slot->Dock.Target) > radius * Settings.FollowHysteresis)
+                Replan(world, agent, *progress, *slot, NavRepathReason::TargetMoved);
+            return;
         }
 
         if (progress->Phase == NavAgentPhase::Holding)
@@ -507,6 +532,11 @@ struct NavAgentSystem::State
             Replan(world, agent, *progress, *slot, NavRepathReason::ZoneChanged);
             return;
         }
+        if (slot->Dock.Active != elsewhere || (elsewhere && !slot->Dock.Crossing && *targetZone != slot->Dock.Toward))
+        {
+            Replan(world, agent, *progress, *slot, NavRepathReason::TargetMoved);
+            return;
+        }
         const NavRouteValidity validity = NavigationQuery(Runtime).ValidateRoute(slot->Route);
         if (validity != NavRouteValidity::Valid)
         {
@@ -524,7 +554,7 @@ struct NavAgentSystem::State
             return;
         }
         if (order->Kind == NavDestinationKind::Entity && progress->Phase == NavAgentPhase::Moving
-            && Queue.Find(agent) == nullptr)
+            && !slot->Dock.Crossing && Queue.Find(agent) == nullptr)
         {
             const float moved = NavPlanarDistance(*target, slot->PlannedTarget);
             const float threshold =
@@ -587,7 +617,68 @@ struct NavAgentSystem::State
             if (slot->Avoid[i].IsValid() && slot->AvoidUntilTick[i] > Tick)
                 input.AvoidLinks[input.AvoidLinkCount++] = slot->Avoid[i];
         input.CapabilityCount = CollectNavCapabilities(world, agent, *navigation, input.Capabilities);
+
+        slot->Dock = NavDockLeg{};
+        if (const std::optional<ZoneId> targetZone = TargetZone(world, *order, *target);
+            targetZone && *targetZone != *zone)
+        {
+            const bool edge = !MayCrossZones(world, agent);
+            if (edge && order->Kind != NavDestinationKind::Entity)
+                return fail(NavAgentFailure::DestinationInOtherZone);
+            const std::optional<Vec3d> mouth = PlanDockLeg(world, input, *zone, *targetZone, *target, edge, *slot);
+            if (!mouth)
+                return fail(NavAgentFailure::NoPath);
+            slot->Dock.Target = *target;
+            input.To = *mouth;
+        }
         return true;
+    }
+
+    // Points the slot's dock leg at the first dock toward `targetZone` and
+    // returns that dock's mouth on this zone's surface. An edge leg holds
+    // instead where the dock's opening comes nearest the target, a body's
+    // width short of its plane.
+    std::optional<Vec3d> PlanDockLeg(const World& world, const NavPlanInput& input, ZoneId zone, ZoneId targetZone,
+                                     const Vec3d& target, bool edge, NavRouteSlot& slot)
+    {
+        const ZonePlacement* placement = world.TryGetResource<ZonePlacement>();
+        const WorldPartitionRuntime* topology =
+            placement != nullptr && placement->Topology ? placement->Topology() : nullptr;
+        const DockEndpoint* dock =
+            topology != nullptr ? FirstDockToward(topology->Manifest(), topology->Index(), zone, targetZone) : nullptr;
+        if (dock == nullptr)
+            return std::nullopt;
+        if (edge)
+        {
+            slot.Dock.Active = true;
+            slot.Dock.Edge = true;
+            slot.Dock.Toward = targetZone;
+            return EdgeStand(dock->Frame, target, input.Extents.X * 0.5f);
+        }
+        NavQueryRequest request;
+        request.Zone = zone;
+        request.Profile = input.Profile;
+        request.Policy = input.Policy;
+        request.Capabilities = std::span(input.Capabilities.data(), input.CapabilityCount);
+        const std::optional<NavLocation> mouth =
+            NavApertureMouth(*input.Zone, DockQueries, request, dock->Frame, NavApertureSides::Both);
+        if (!mouth)
+            return std::nullopt;
+
+        request.Capabilities = {};
+        slot.Dock.Beyond =
+            NavDockArrival(FindZoneNavigation(Runtime, dock->OtherZone), DockQueries, request, *dock).Position;
+        slot.Dock.Active = true;
+        slot.Dock.Toward = targetZone;
+        return mouth->Position;
+    }
+
+    static Vec3d EdgeStand(const ApertureFrame& frame, const Vec3d& target, float halfWidth)
+    {
+        const Vec2d at = ApertureCoordinates(frame, target);
+        const float across = std::clamp(at.X, -frame.HalfExtents.X, frame.HalfExtents.X);
+        const float up = std::clamp(at.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y);
+        return frame.Origin + frame.Right * across + frame.Up * up - frame.Normal * (halfWidth + kEdgeClearance);
     }
 
     void Commit(World& world, EntityId agent, const NavPlanInput& input, std::size_t index)
@@ -609,7 +700,7 @@ struct NavAgentSystem::State
             slot->Stuck = NavStuckWindow{};
             slot->OffMesh = false;
             slot->ReplanningAroundFailedCrossing = false;
-            slot->PlannedTarget = input.To;
+            slot->PlannedTarget = slot->Dock.Active ? slot->Dock.Target : input.To;
             slot->PlanTick = Tick;
             progress->Phase = NavAgentPhase::Moving;
             progress->Destination = input.To;
@@ -712,12 +803,17 @@ struct NavAgentSystem::State
         NavRouteSlot* slot = SlotOf(agent, *progress);
         const WorldTransform* self = std::as_const(world).TryGet<WorldTransform>(agent);
         if (slot == nullptr || self == nullptr || !slot->HasRoute || progress->Phase == NavAgentPhase::Planning
-            || progress->Phase == NavAgentPhase::Holding)
+            || progress->Phase == NavAgentPhase::Holding || progress->Phase == NavAgentPhase::HeldAtZoneEdge)
         {
             ZeroIntent(world, agent);
             return;
         }
         const Vec3d position = self->Value.Position;
+        if (slot->Dock.Crossing)
+        {
+            WalkThroughDock(world, agent, *order, *progress, *slot, position);
+            return;
+        }
         const NavFollowTolerances tolerances{ Settings.CornerRadius, Settings.Deviation, slot->Height };
         const float arriveRadius = order->ArriveRadius > 0.0f ? order->ArriveRadius : Settings.ArriveRadius;
         const auto steps = slot->Route.Steps();
@@ -728,9 +824,11 @@ struct NavAgentSystem::State
             ++slot->Step;
         if (slot->Step >= steps.size())
         {
-            if (HasArrived(world, *order, position, slot->Route.Corners().empty() ? position
-                                                                                  : slot->Route.Corners().back(),
-                           arriveRadius, slot->Height))
+            if (slot->Dock.Active)
+                ReachDockMouth(world, agent, *order, *progress, *slot, position);
+            else if (HasArrived(world, *order, position, slot->Route.Corners().empty() ? position
+                                                                                       : slot->Route.Corners().back(),
+                                arriveRadius, slot->Height))
                 Arrive(world, agent, *order, *progress, *slot);
             else
                 Replan(world, agent, *progress, *slot,
@@ -773,7 +871,15 @@ struct NavAgentSystem::State
             }
         }
         float magnitude = order->SpeedScale;
-        if (lastCorner && finalLeg)
+        if (lastCorner && finalLeg && slot->Dock.Active)
+        {
+            if (NavHasArrived(position, leg.back(), std::max(arriveRadius, Settings.CornerRadius), slot->Height))
+            {
+                ReachDockMouth(world, agent, *order, *progress, *slot, position);
+                return;
+            }
+        }
+        else if (lastCorner && finalLeg)
         {
             const Vec3d end = leg.back();
             if (HasArrived(world, *order, position, end, arriveRadius, slot->Height))
@@ -794,6 +900,33 @@ struct NavAgentSystem::State
         progress->Remaining = RouteRemaining(slot->Route, slot->Step, slot->Corner, position);
         if (ObserveStuck(world, agent, *progress, *slot, magnitude))
             return;
+    }
+
+    // At the mouth of the leg's dock: an agent that may not cross holds there;
+    // any other walks on through it.
+    void ReachDockMouth(World& world, EntityId agent, const NavAgentRequest& order, NavAgentProgress& progress,
+                        NavRouteSlot& slot, const Vec3d& position)
+    {
+        if (!slot.Dock.Edge)
+        {
+            WalkThroughDock(world, agent, order, progress, slot, position);
+            return;
+        }
+        progress.Phase = NavAgentPhase::HeldAtZoneEdge;
+        progress.Remaining = 0.0f;
+        slot.HasRoute = false;
+        ZeroIntent(world, agent);
+    }
+
+    // On through the leg's dock, off the mesh, until the membership step moves
+    // the agent into the zone beyond and Sweep replans.
+    void WalkThroughDock(World& world, EntityId agent, const NavAgentRequest& order, NavAgentProgress& progress,
+                         NavRouteSlot& slot, const Vec3d& position)
+    {
+        slot.Dock.Crossing = true;
+        Steer(world, agent, position, slot.Dock.Beyond, order.SpeedScale);
+        progress.Remaining = NavPlanarDistance(position, slot.Dock.Beyond);
+        (void)ObserveStuck(world, agent, progress, slot, order.SpeedScale);
     }
 
     void Cross(World& world, EntityId agent, NavAgentProgress& progress, NavRouteSlot& slot, const NavRouteStep& step,

@@ -356,7 +356,7 @@ struct StrikeHarness
             FixedLogicContext logic{ .Config = Config, .Runtime = Loop, .Time = time, .Entities = world,
                                      .Partitions = zones.Logic };
             Schedule.RunFixedLogic(logic);
-            PhysicsContext physics{ Config, Loop, time, world, zones.Physics };
+            PhysicsContext physics{ Config, Loop, time, world, zones.Physics, &zones.Logic };
             Schedule.RunPhysics(physics);
             PropagateTransforms(world, zones.Logic, TransformPropagationDomain::Simulation);
             Runtime.EndFrameView();

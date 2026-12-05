@@ -122,17 +122,15 @@ TEST(WorldTopologyCookSeam, AuthoredDocksSurviveCookSerializationAndDriveACrossi
 
     // And a sweep across the authored plane moves the focus, which only happens
     // if the endpoint the runtime reads faces the way the cook meant.
-    ZoneFocusState state;
-    state.Current = StressZoneAt(0);
-    state.PreviousPosition = StressZoneCenter(spec, 0);
+    ZoneTraversalState state{ .From = StressZoneCenter(spec, 0) };
 
     const DockTraversalResult result =
-        AdvanceZoneFocus(state, index, StressZoneCenter(spec, 1));
+        AdvanceZoneTraversal(StressZoneAt(0), state, index, StressZoneCenter(spec, 1));
 
     EXPECT_EQ(result.Status, DockTraversalStatus::Crossed);
     EXPECT_EQ(result.From, StressZoneAt(0));
     EXPECT_EQ(result.To, StressZoneAt(1));
-    EXPECT_EQ(state.Current, StressZoneAt(1));
+    EXPECT_EQ(ZoneReached(StressZoneAt(0), result), StressZoneAt(1));
 }
 
 // The cook emits side B by negating the normal and the right vector and keeping

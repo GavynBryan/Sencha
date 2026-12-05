@@ -2,7 +2,6 @@
 
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <gameplay_tags/GameplayTagQuery.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <world/transform/TransformComponents.h>
 
@@ -65,30 +64,71 @@ std::uint32_t CountGroupMembers(const World& world, GameplayTagId group, const G
 {
     if (!group.IsValid() || !world.IsRegistered<GameplayTagContainer>())
         return 0;
-    GameplayTagQuery query;
-    query.AddAll(group, GameplayTagMatchMode::Hierarchical);
     std::uint32_t members = 0;
     world.ForEachComponent<GameplayTagContainer>([&](EntityId, const GameplayTagContainer& held) {
-        if (query.Matches(held, tags))
+        if (held.HasDescendantOf(tags, group))
             ++members;
     });
     return members;
 }
 
-void CollectGroupMembersWithin(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
-                               const Vec3d& centre, float radius, std::vector<EntityId>& out)
+void CollectGroupMembers(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
+                         std::vector<EntityId>& out)
 {
     out.clear();
     if (!group.IsValid() || !world.IsRegistered<GameplayTagContainer>())
         return;
-    GameplayTagQuery query;
-    query.AddAll(group, GameplayTagMatchMode::Hierarchical);
     world.ForEachComponent<GameplayTagContainer>([&](EntityId member, const GameplayTagContainer& held) {
-        const WorldTransform* pose = world.TryGet<WorldTransform>(member);
-        if (pose != nullptr && (pose->Value.Position - centre).Magnitude() <= radius && query.Matches(held, tags))
+        if (held.HasDescendantOf(tags, group))
             out.push_back(member);
     });
     std::ranges::sort(out);
+}
+
+namespace
+{
+    [[nodiscard]] bool StandsWithin(const World& world, EntityId member, const Vec3d& centre, float radius)
+    {
+        const WorldTransform* pose = world.TryGet<WorldTransform>(member);
+        return pose != nullptr && (pose->Value.Position - centre).Magnitude() <= radius;
+    }
+}
+
+void CollectGroupMembersWithin(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
+                               const Vec3d& centre, float radius, std::vector<EntityId>& out)
+{
+    CollectGroupMembers(world, group, tags, out);
+    if (!world.IsRegistered<WorldTransform>())
+        out.clear();
+    std::erase_if(out, [&](EntityId member) { return !StandsWithin(world, member, centre, radius); });
+}
+
+void CollectGroupMembersWithin(const World& world, std::span<const EntityId> members, const Vec3d& centre,
+                               float radius, std::vector<EntityId>& out)
+{
+    out.clear();
+    if (!world.IsRegistered<WorldTransform>())
+        return;
+    for (const EntityId member : members)
+        if (StandsWithin(world, member, centre, radius))
+            out.push_back(member);
+}
+
+std::span<const EntityId> GroupRoster::Members(const World& world, GameplayTagId group, const GameplayTagRegistry& tags)
+{
+    for (std::size_t index = 0; index < Used; ++index)
+        if (Entries[index].Group == group)
+            return Entries[index].Members;
+    if (Used == Entries.size())
+        Entries.emplace_back();
+    Entry& entry = Entries[Used++];
+    entry.Group = group;
+    CollectGroupMembers(world, group, tags, entry.Members);
+    if (Partitions != nullptr)
+        std::erase_if(entry.Members,
+                      [&](EntityId member) { return !Partitions->Contains(world.GetEntityPartition(member)); });
+    ++WalkCount;
+    return entry.Members;
 }
 
 std::uint32_t ClaimCapacity(std::uint32_t count, float share, std::uint32_t members)

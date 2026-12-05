@@ -46,7 +46,7 @@ public:
     // the partition's primary focus itself. This owns the session half only:
     // keeping the ground under every peer's body and offering each peer its own
     // neighbourhood.
-    void Update(const World& world, NetSession* session,
+    void Update(RuntimeWorld& world, NetSession* session,
                 ReplicationRuntime& replication, WorldPartitionRuntime& partition,
                 NetStats* traffic);
 
@@ -78,7 +78,7 @@ public:
 private:
     void FollowPeers(const World* world, WorldPartitionRuntime& partition);
     void OfferInterest(NetSession& session, ReplicationRuntime& replication,
-                       WorldPartitionRuntime& partition, NetStats* traffic);
+                       RuntimeWorld& world, NetStats* traffic);
     void LoadWhatWasGranted(const NetZoneScope& scope,
                             WorldPartitionRuntime& partition);
 

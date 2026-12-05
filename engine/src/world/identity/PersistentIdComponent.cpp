@@ -14,7 +14,7 @@ void ComponentTraits<PersistentIdComponent>::OnAdd(PersistentIdComponent& compon
     if (!component.Id.IsValid())
         return;
     auto* index = world.TryGetResource<PersistentEntityIndex>();
-    if (index == nullptr || !index->Register(component.Id, entity))
+    if (index == nullptr || !index->Register(component.Id, entity, world.GetEntityPartition(entity)))
         return;
     if (auto* held = world.TryGetResource<HeldRecordIndex>())
         held->HolderArrived(component.Id, entity);
@@ -30,7 +30,7 @@ void ComponentTraits<PersistentIdComponent>::OnRemove(const PersistentIdComponen
     if (!component.Id.IsValid())
         return;
     if (auto* index = world.TryGetResource<PersistentEntityIndex>())
-        index->Unregister(component.Id, entity);
+        index->Unregister(component.Id, entity, world.GetEntityPartition(entity));
 }
 
 bool SceneFieldCodec<PersistentEntityId>::Save(IWriteArchive& archive, std::string_view key,

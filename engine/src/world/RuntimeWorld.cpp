@@ -14,6 +14,11 @@
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/scene/SceneInstanceIndex.h>
+#include <world/held/Held.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <world/SimulationAuthority.h>
+#include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHierarchy.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
@@ -22,6 +27,48 @@
 #include <algorithm>
 #include <cassert>
 #include <limits>
+
+namespace
+{
+    void NoteIdentifiedMoves(void*, World& world, std::span<const EntityPartitionMove> moves)
+    {
+        PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
+        if (index == nullptr || !world.IsRegistered<PersistentIdComponent>())
+            return;
+        for (const EntityPartitionMove& move : moves)
+            if (world.IsAlive(move.Entity) && world.HasComponent<PersistentIdComponent>(move.Entity))
+                index->NoteMoved(move.Previous, move.Current);
+    }
+
+    // An authored entity changing zone tells the store where it is: docs/zone/membership.md, "Saves". The
+    // persistent partition is the world scene's scope, so an authored entity an attachment carries there is
+    // held by the world scene as any zone holds a member.
+    void RecordZoneTransfers(void* context, World& world, std::span<const EntityPartitionMove> moves)
+    {
+        const RuntimeWorld& runtime = *static_cast<const RuntimeWorld*>(context);
+        ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
+        if (store == nullptr || !world.IsRegistered<PersistentIdComponent>() || !IsSimulationAuthority(world))
+            return;
+        const auto scopeOf = [&](StoragePartitionId partition) {
+            if (partition == PersistentStoragePartition)
+                return runtime.PersistentStateScope();
+            const RuntimeZoneRecord* zone = runtime.FindPartition(partition);
+            return zone != nullptr ? zone->StateScope : ZoneStateScope{};
+        };
+        const bool holds = world.IsRegistered<Held>();
+        for (const EntityPartitionMove& move : moves)
+        {
+            const ZoneStateScope from = scopeOf(move.Previous);
+            const ZoneStateScope to = scopeOf(move.Current);
+            if (!from.IsValid() || !to.IsValid() || !world.IsAlive(move.Entity)
+                || (holds && world.HasComponent<Held>(move.Entity)))
+                continue;
+            const PersistentIdComponent* identity = world.TryGet<PersistentIdComponent>(move.Entity);
+            if (identity != nullptr && IsAuthoredPersistentEntityId(identity->Id))
+                store->RecordTransfer(from, to, identity->Id);
+        }
+    }
+}
 
 RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
 {
@@ -42,6 +89,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     // component's hooks maintain the index as zones import and detach.
     Entities_.AddResource<PersistentEntityIndex>();
     InstallHeldRecords(Entities_);
+    InstallParentFollower(Entities_);
 
     RegisterEngineRelocation(Entities_);
 
@@ -53,6 +101,8 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     // entities and the detach path below captures the deviation, so a zone
     // that streams out and back does not resurrect consumed content.
     Entities_.AddResource<ZoneStateStore>();
+    (void)Entities_.GetResource<PartitionFollowers>().Register(this, &RecordZoneTransfers);
+    (void)Entities_.GetResource<PartitionFollowers>().Register(nullptr, &NoteIdentifiedMoves);
 
     // Partition zero is persistent and never receives a RuntimeZoneRecord.
     ZonesByPartition_.resize(1);
@@ -147,6 +197,8 @@ bool RuntimeWorld::CancelZoneImport(ZoneId zone)
     ParkHeldRecords(Entities_, record->StateScope, IdentifiedEntitiesIn(Entities_, partition));
     (void)DispatchPartitionMoves(Entities_);
     (void)Entities_.DestroyPartition(partition);
+    if (ZoneStateStore* store = Entities_.TryGetResource<ZoneStateStore>(); store != nullptr && record->StateScope.IsValid())
+        store->AbandonResidency(record->StateScope);
     [[maybe_unused]] const std::size_t erased = PartitionByZone_.erase(zone);
     assert(erased == 1 && "Cancelled import was missing from ZoneId index");
     ZonesByPartition_[partition.Value].reset();
@@ -239,19 +291,66 @@ std::size_t RuntimeWorld::ZoneCount() const
     return count;
 }
 
+void RuntimeWorld::MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
+                                       std::span<ZoneTransferOutcome> outcomes)
+{
+    assert((outcomes.empty() || outcomes.size() == transfers.size())
+           && "MoveEntitiesToZones: one outcome per transfer");
+    const auto classify = [&](const ZoneTransfer& transfer) {
+        if (const std::optional<ZoneTransferOutcome> refused = ZoneTransferRefusal(Entities_, transfer.Entity))
+            return *refused;
+        StoragePartitionId partition = PersistentStoragePartition;
+        if (transfer.Destination.IsValid())
+        {
+            const RuntimeZoneRecord* record = FindZone(transfer.Destination);
+            if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+                return ZoneTransferOutcome::DestinationNotResident;
+            partition = record->Partition;
+        }
+        return Entities_.MoveEntityToPartition(transfer.Entity, partition) ? ZoneTransferOutcome::Moved
+                                                                           : ZoneTransferOutcome::AlreadyThere;
+    };
+    bool moved = false;
+    for (std::size_t index = 0; index < transfers.size(); ++index)
+    {
+        const ZoneTransferOutcome outcome = classify(transfers[index]);
+        moved = moved || outcome == ZoneTransferOutcome::Moved;
+        if (!outcomes.empty())
+            outcomes[index] = outcome;
+    }
+    if (moved)
+        (void)DispatchPartitionMoves(Entities_);
+}
+
+std::optional<ZoneTransferOutcome> ZoneTransferRefusal(const World& world, EntityId entity)
+{
+    if (!world.IsAlive(entity))
+        return ZoneTransferOutcome::Gone;
+    if (world.IsRegistered<Parent>() && world.HasComponent<Parent>(entity))
+        return ZoneTransferOutcome::Parented;
+    if (world.IsRegistered<Held>() && world.HasComponent<Held>(entity))
+        return ZoneTransferOutcome::Held;
+    return std::nullopt;
+}
+
 bool RuntimeWorld::MoveEntityToZone(EntityId entity, ZoneId destination)
 {
-    const RuntimeZoneRecord* record = FindZone(destination);
-    if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
-        return false;
-    return Entities_.MoveEntityToPartition(entity, record->Partition);
+    const ZoneTransfer transfer{ entity, destination };
+    ZoneTransferOutcome outcome = ZoneTransferOutcome::Gone;
+    MoveEntitiesToZones(std::span{ &transfer, 1 }, std::span{ &outcome, 1 });
+    return outcome == ZoneTransferOutcome::Moved;
+}
+
+void RuntimeWorld::AppendResidentZones(std::vector<ZoneId>& out) const
+{
+    for (const std::unique_ptr<RuntimeZoneRecord>& record : ZonesByPartition_)
+        if (record != nullptr && record->State == RuntimeZoneLoadState::Resident)
+            out.push_back(record->Id);
 }
 
 bool RuntimeWorld::MoveEntityToPersistent(EntityId entity)
 {
-    return Entities_.MoveEntityToPartition(
-        entity,
-        PersistentStoragePartition);
+    return MoveEntityToZone(entity, ZoneId{});
 }
 
 bool RuntimeWorld::RequestParticipation(

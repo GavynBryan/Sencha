@@ -14,6 +14,9 @@
 
 #include <gtest/gtest.h>
 
+#include <span>
+#include <vector>
+
 namespace
 {
     struct ClaimWorld
@@ -137,4 +140,39 @@ TEST(Claims, ContentHoldsAPlaceThroughTheLeaseAndLetsGo)
     bool holds = false;
     ASSERT_TRUE(answer.TryGetBool(holds));
     EXPECT_TRUE(holds);
+}
+
+TEST(Claims, ARosterWalksTheWorldOnceForAGroupUntilCleared)
+{
+    ClaimWorld world;
+    world.Entities.RegisterComponent<WorldTransform>();
+    const auto at = [&](EntityId entity, float x) {
+        Transform3f pose = Transform3f::Identity();
+        pose.Position = Vec3d(x, 0.0f, 0.0f);
+        world.Entities.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
+        return entity;
+    };
+    const EntityId near = at(world.Member(), 3.0f);
+    (void)at(world.Member(), 30.0f);
+    (void)at(world.Entities.CreateEntity(), 1.0f);
+
+    GroupRoster roster;
+    const std::span<const EntityId> members = roster.Members(world.Entities, world.Squad, *world.Tags);
+    EXPECT_EQ(members.size(), CountGroupMembers(world.Entities, world.Squad, *world.Tags));
+    (void)roster.Members(world.Entities, world.Squad, *world.Tags);
+    EXPECT_EQ(roster.Walks(), 1u);
+
+    std::vector<EntityId> fromList;
+    std::vector<EntityId> fromWorld;
+    CollectGroupMembersWithin(world.Entities, members, Vec3d::Zero(), 5.0f, fromList);
+    CollectGroupMembersWithin(world.Entities, world.Squad, *world.Tags, Vec3d::Zero(), 5.0f, fromWorld);
+    EXPECT_EQ(fromList, (std::vector<EntityId>{ near }));
+    EXPECT_EQ(fromList, fromWorld);
+
+    const EntityId joined = at(world.Member(), 1.0f);
+    roster.Clear();
+    CollectGroupMembersWithin(world.Entities, roster.Members(world.Entities, world.Squad, *world.Tags), Vec3d::Zero(),
+                              5.0f, fromList);
+    EXPECT_EQ(fromList, (std::vector<EntityId>{ near, joined }));
+    EXPECT_EQ(roster.Walks(), 2u);
 }

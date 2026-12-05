@@ -80,7 +80,7 @@ what a projectile's does.
 
 A kept projectile, in a game that keeps level state, is built the same way and
 then moved, with the rest of its prefab, into its instigator's zone by the rule
-every run-time spawn follows (`SpawnPartition`, `docs/gameplay/inventory.md`,
+every run-time spawn follows (`ZonePartitionOf`, `docs/gameplay/inventory.md`,
 "Where a drop lands"): the instigator's zone partition, else the zone of the
 focus that follows it, else the zone whose bounds hold the origin. It is marked
 `KeptWithZone`, which gives it a runtime persistent id ("Kept in a save"). One
@@ -119,10 +119,10 @@ tick flies on from the other aperture, meeting, striking and splashing there.
 One link a tick: past one, the rest of the tick flies on, but stops in front of
 any other aperture it would reach, to cross it on the next tick, as a character
 does; a refused one leaves the rest of the tick to fly straight. Whether it may
-cross is `AdmitLinkCrossing` with `LinkTraveller::Flight` (`docs/zone/links.md`,
-"Who may cross"): any valid link whose `Directions` let it in and whose far
-zone is in the Physics set. It stays stored where it was launched
-(`KeepInZoneAt`), as across a dock, so its logic runs where it ran and a far
+cross is `AdmitCrossing` (`docs/zone/links.md`, "Who may cross"), which no
+crossing rule claims a projectile for: any valid link whose `Directions` let it
+in and whose far zone is in the Physics set. It stays stored where it was
+launched (`KeepInZoneAt`), at a link as at a dock, so its logic runs where it ran and a far
 zone outside the Logic set does not stop it. A link into a zone outside the
 Physics set, or a relocation that refuses (a component of the prefab refuses
 relocation), leaves the projectile to fly on as though the link were not there,

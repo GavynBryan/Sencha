@@ -131,6 +131,28 @@ TEST(SceneSpawnService, SpawnPublishesTransientEntitiesWithGroupIdentity)
     (void)group;
 }
 
+// Consumers that run before the next propagation, such as streaming focus,
+// read the root's world pose; it must already be the placement.
+TEST(SceneSpawnService, ASpawnedRootStandsAtItsPlacementBeforePropagation)
+{
+    SpawnHarness h;
+    TempSmapScene scene(h.Registry, h.Serializers, MakeSpawnContents(), "placed");
+
+    Transform3f root = Transform3f::Identity();
+    root.Position = Vec3d(10.0f, 0.0f, 0.0f);
+    const SceneSpawnId id = h.Service.RequestSpawn(scene.Path, root);
+    h.Turn();
+    ASSERT_EQ(h.Service.Status(id), SceneSpawnStatus::Live);
+
+    const EntityId spawned = h.Service.Root(id);
+    ASSERT_TRUE(spawned.IsValid());
+    const WorldTransform* world = h.World.Entities().TryGet<WorldTransform>(spawned);
+    ASSERT_NE(world, nullptr);
+    EXPECT_FLOAT_EQ(world->Value.Position.X, 11.0f);
+    EXPECT_FLOAT_EQ(world->Value.Position.Y, 2.0f);
+    EXPECT_FLOAT_EQ(world->Value.Position.Z, 3.0f);
+}
+
 TEST(SceneSpawnService, PublishesInRequestOrderWhenBothAreReady)
 {
     SpawnHarness h;

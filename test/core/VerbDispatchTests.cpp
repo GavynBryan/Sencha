@@ -515,14 +515,14 @@ TEST_F(VerbDispatchTest, AnEntityConstantResolvesAtEachInvocationAgainstTheLiveI
     EXPECT_EQ(dispatcher.Invoke(binding, {}).Status, VerbAdmission::UnresolvedReference);
 
     const EntityId first{ .Index = 4, .Generation = 1 };
-    ASSERT_TRUE(index.Register(identity, first));
+    ASSERT_TRUE(index.Register(identity, first, StoragePartitionId::Default()));
     ASSERT_TRUE(dispatcher.Invoke(binding, {}).Accepted());
 
     // Streamed out and back with a new generation: the same binding reaches
     // the new incarnation, and the operation never saw the identity itself.
-    index.Unregister(identity, first);
+    index.Unregister(identity, first, StoragePartitionId::Default());
     const EntityId second{ .Index = 4, .Generation = 2 };
-    ASSERT_TRUE(index.Register(identity, second));
+    ASSERT_TRUE(index.Register(identity, second, StoragePartitionId::Default()));
     ASSERT_TRUE(dispatcher.Invoke(binding, {}).Accepted());
 
     ASSERT_EQ(operation.Seen.size(), 2u);

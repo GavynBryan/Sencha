@@ -42,6 +42,22 @@ check() {
     fi
 }
 
+# As check, but a hit that also matches `allowed` is not one.
+check_except() {
+    local desc="$1" pattern="$2" allowed="$3"
+    shift 3
+    local hits
+    hits="$(grep -rnE "$pattern" "$@" 2>/dev/null \
+            | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' \
+            | grep -vE "$allowed")"
+    if [ -n "$hits" ]; then
+        echo "VIOLATION: $desc"
+        echo "$hits"
+        echo
+        status=1
+    fi
+}
+
 # A. No engine, example, or editor source includes a game module's sources. The
 # game directories are named explicitly rather than by wildcard so that adding a
 # game is a deliberate edit here.
@@ -120,5 +136,31 @@ check "perception/ acts on, presents, or hosts what it senses" \
 check "debug lines reach the renderer" \
       '#include[[:space:]]*["<](graphics|render)/' \
       "$ENGINE/include/debug/DebugLines.h" "$ENGINE/src/debug/DebugLines.cpp"
+
+# I. The zone layer decides membership and hunts from docks and what other
+# modules tell it through ZoneRules, so zone/ reads no mover's or sensor's
+# state. Those modules do not know the zone layer either: physics/ is below it
+# (zone/ reads physics/SensorOverlaps.h), and movement and perception report
+# nothing to it themselves. Only link traversal and linked queries read a
+# resolved link and the crossing admission, with the ids those name, for a
+# link is geometry they move and query through. zone_rules/ is the one place
+# both sides are known, as participant_spawn/ is for bodies, and only the app
+# layer installs it.
+check "zone/ reads a mover's components" \
+      '#include[[:space:]]*["<](movement|projectile|navigation|perception|abilities|physics/components|zone_rules)/' \
+      "$ENGINE/include/zone" "$ENGINE/src/zone"
+check_except "physics/, movement/ or perception/ knows the zone layer" \
+      '#include[[:space:]]*["<](zone|zone_rules)/' \
+      'movement/components/LinkCrossing\.h:[0-9]+:#include[[:space:]]*["<]zone/(CrossingRefusal|WorldPartitionIds)\.h[">]|movement/LinkTraversal\.h:[0-9]+:#include[[:space:]]*["<]zone/(WorldPartitionIds|ZoneId)\.h[">]|movement/LinkTraversal\.cpp:[0-9]+:#include[[:space:]]*["<]zone/(CrossingAdmission|ResolvedLinks)\.h[">]|physics/LinkedPhysicsQueries\.h:[0-9]+:#include[[:space:]]*["<]zone/ResolvedLinks\.h[">]' \
+      "$ENGINE/include/physics" "$ENGINE/src/physics" \
+      "$ENGINE/include/movement" "$ENGINE/src/movement" \
+      "$ENGINE/include/perception" "$ENGINE/src/perception"
+check "a module the zone rules compose installs them itself" \
+      '#include[[:space:]]*["<]zone_rules/' \
+      "$ENGINE/include/projectile" "$ENGINE/src/projectile" \
+      "$ENGINE/include/navigation" "$ENGINE/src/navigation"
+check "zone_rules/ decides a game or host policy" \
+      '#include[[:space:]]*["<](app|net|camera|controller|input|participant|participant_spawn|core/config)/' \
+      "$ENGINE/include/zone_rules" "$ENGINE/src/zone_rules"
 
 exit $status

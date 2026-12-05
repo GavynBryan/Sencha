@@ -20,21 +20,6 @@
 
 namespace
 {
-    void FollowHolders(void*, World& world, std::span<const EntityPartitionMove> moves)
-    {
-        const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
-        if (index == nullptr)
-            return;
-        std::vector<EntityId> records;
-        for (const EntityPartitionMove& move : moves)
-        {
-            const std::span<const EntityId> held = index->RecordsOf(move.Entity);
-            records.assign(held.begin(), held.end());
-            for (const EntityId record : records)
-                if (world.IsAlive(record) && world.GetEntityPartition(record) != move.Current)
-                    (void)world.MoveEntityToPartition(record, move.Current);
-        }
-    }
 
     void AnchorTo(World& world, EntityId record, std::optional<EntityId> anchor)
     {
@@ -86,6 +71,30 @@ namespace
             if (identity.IsValid())
                 NameHeldHolder(world, inner);
             LeaveAuthoredSelf(world, index, inner, leaving, depth + 1);
+        }
+    }
+
+    // An authored record leaves its zone only by leaving its authored identity
+    // first, so an authored record is always in its authoring zone's partition.
+    void FollowHolders(void*, World& world, std::span<const EntityPartitionMove> moves)
+    {
+        const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
+        if (index == nullptr)
+            return;
+        const bool authority = IsSimulationAuthority(world);
+        std::vector<EntityId> records;
+        for (const EntityPartitionMove& move : moves)
+        {
+            const std::span<const EntityId> held = index->RecordsOf(move.Entity);
+            records.assign(held.begin(), held.end());
+            for (const EntityId record : records)
+            {
+                if (!world.IsAlive(record) || world.GetEntityPartition(record) == move.Current)
+                    continue;
+                if (authority && HasAuthoredPersistentId(world, record))
+                    LeaveAuthoredSelf(world, *index, record, Leaving::GroupAndIdentity, 0);
+                (void)world.MoveEntityToPartition(record, move.Current);
+            }
         }
     }
 
@@ -313,6 +322,18 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
         for (auto record = closure->rbegin(); record != closure->rend(); ++record)
             if (world.IsAlive(*record))
                 world.DestroyEntity(*record);
+}
+
+void LeaveAuthoredHeldRecords(World& world, EntityId holder)
+{
+    const HeldRecordIndex* index = world.TryGetResource<HeldRecordIndex>();
+    if (index == nullptr || !IsSimulationAuthority(world))
+        return;
+    const std::span<const EntityId> listed = index->RecordsOf(holder);
+    const std::vector<EntityId> records(listed.begin(), listed.end());
+    for (const EntityId record : records)
+        if (world.IsAlive(record) && HasAuthoredPersistentId(world, record))
+            LeaveAuthoredSelf(world, *index, record, Leaving::GroupAndIdentity, 0);
 }
 
 std::size_t DropRecordsAwaiting(World& world, PersistentEntityId holder)

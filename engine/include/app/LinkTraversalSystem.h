@@ -15,6 +15,7 @@ class ConsoleRegistry;
 class Logger;
 class PhysicsWorld;
 class ResponsesSystem;
+class RuntimeWorld;
 class World;
 struct FixedLogicContext;
 struct PhysicsContext;
@@ -37,7 +38,7 @@ public:
         Logger* Log = nullptr;
     };
 
-    LinkTraversalSystem(World& world, Services services);
+    LinkTraversalSystem(RuntimeWorld& runtime, Services services);
 
     // After links resolve: decides whether this frame's sweeps are recorded.
     void PreSimulate(PreSimulateContext& ctx);
@@ -51,6 +52,8 @@ public:
     // Crossings recorded since the last drain, acted on; a host that steps
     // characters by hand calls it after its own ticks.
     void Drain();
+    // The zone changes recorded crossings were admitted for, made in the tick that crossed.
+    void MoveCrossed();
     void ResolveVanishedLinks();
     // Lets each straddler learn that its lease was lost or its zone failed to load.
     void PollLeases();
@@ -63,7 +66,7 @@ public:
         ApertureFrame Frame{};
         ParticipationLeaseId LeaseA{};
         ParticipationLeaseId LeaseB{};
-        LinkCrossingRefusal LastRefusal = LinkCrossingRefusal::None;
+        CrossingRefusal LastRefusal = CrossingRefusal::None;
         bool ReportedLoadFailure = false;
     };
 
@@ -82,6 +85,7 @@ private:
     void ProbeRecess(const Straddler& straddler);
     void Draw();
 
+    RuntimeWorld& Runtime;
     World& Entities;
     Services Host;
     std::vector<Straddler> Straddlers_;

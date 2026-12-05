@@ -20,6 +20,7 @@
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <cassert>
 #include <format>
 #include <span>
 #include <string>
@@ -68,7 +69,7 @@ namespace
         for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
             if (stats.Refusals[reason] > 0)
                 result.Info(std::format("refused, {}: {}",
-                                        LinkCrossingRefusalName(static_cast<LinkCrossingRefusal>(reason)),
+                                        CrossingRefusalName(static_cast<CrossingRefusal>(reason)),
                                         stats.Refusals[reason]));
         for (const LinkTraversalSystem::Straddler& straddler : straddlers)
         {
@@ -78,19 +79,20 @@ namespace
             line += std::format(" {} link {} side {}", PhaseName(crossing != nullptr ? crossing->Phase
                                                                                       : CrossingPhase::Clear),
                                 LinkIdToString(straddler.Link), straddler.On == DockSide::A ? "A" : "B");
-            if (straddler.LastRefusal != LinkCrossingRefusal::None)
-                line += std::format(", held: {}", LinkCrossingRefusalName(straddler.LastRefusal));
+            if (straddler.LastRefusal != CrossingRefusal::None)
+                line += std::format(", held: {}", CrossingRefusalName(straddler.LastRefusal));
             result.Info(std::move(line));
         }
         return result;
     }
 }
 
-LinkTraversalSystem::LinkTraversalSystem(World& world, Services services)
-    : Entities(world)
+LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services services)
+    : Runtime(runtime)
+    , Entities(runtime.Entities())
     , Host(std::move(services))
 {
-    (void)EnsureLinkCrossings(world);
+    (void)EnsureLinkCrossings(Entities);
     if (Host.Console == nullptr)
         return;
     Host.Console->RegisterCVar({
@@ -287,8 +289,21 @@ void LinkTraversalSystem::ResolveVanishedLinks()
     }
 }
 
+void LinkTraversalSystem::MoveCrossed()
+{
+    LinkCrossings* crossings = Entities.TryGetResource<LinkCrossings>();
+    if (crossings == nullptr || crossings->Transfers.empty())
+        return;
+    std::vector<ZoneTransferOutcome> outcomes(crossings->Transfers.size());
+    Runtime.MoveEntitiesToZones(crossings->Transfers, outcomes);
+    assert(std::ranges::all_of(outcomes, [](ZoneTransferOutcome outcome) { return outcome == ZoneTransferOutcome::Moved; })
+           && "the admission checked this transfer");
+    crossings->Transfers.clear();
+}
+
 void LinkTraversalSystem::Drain()
 {
+    MoveCrossed();
     LinkCrossings* crossings = Entities.TryGetResource<LinkCrossings>();
     if (crossings == nullptr)
         return;
@@ -306,12 +321,12 @@ void LinkTraversalSystem::Drain()
         {
         case LinkCrossingEventKind::OverlapBegan: ProbeRecess(Track(event.Entity, event.Link, event.Entered)); break;
         case LinkCrossingEventKind::Committed:
-            Track(event.Entity, event.Link, Other(event.Entered)).LastRefusal = LinkCrossingRefusal::None;
+            Track(event.Entity, event.Link, Other(event.Entered)).LastRefusal = CrossingRefusal::None;
             FollowFocus(event);
             Announce(event);
             break;
         case LinkCrossingEventKind::Held:
-            Track(event.Entity, event.Link, event.Refusal == LinkCrossingRefusal::ReverseBeforeClear
+            Track(event.Entity, event.Link, event.Refusal == CrossingRefusal::ReverseBeforeClear
                                                 ? Other(event.Entered)
                                                 : event.Entered)
                 .LastRefusal = event.Refusal;
@@ -481,7 +496,7 @@ void LinkTraversalSystem::Draw()
         lines.AddOnTop(centre + frame.Normal * (reach.Near - ahead), centre + frame.Normal * (reach.Far - ahead),
                        color);
         AppendMarker(lines, centre - frame.Normal * ahead, kMarkerSize, color);
-        if (straddler.LastRefusal == LinkCrossingRefusal::None)
+        if (straddler.LastRefusal == CrossingRefusal::None)
             continue;
         const Vec3d right = frame.Right * frame.HalfExtents.X;
         const Vec3d up = frame.Up * frame.HalfExtents.Y;

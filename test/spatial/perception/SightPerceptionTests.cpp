@@ -3,6 +3,7 @@
 
 #include "PerceptionHarness.h"
 
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <world/SimulationAuthority.h>
 
 #include <algorithm>
@@ -12,6 +13,20 @@
 namespace
 {
     constexpr float kHalfTurn = std::numbers::pi_v<float>;
+
+    GameplayTagId Tag(PerceptionHarness& harness, std::string_view name)
+    {
+        if (!harness.Entities.HasResource<GameplayTagRegistry>())
+            harness.Entities.AddResource<GameplayTagRegistry>();
+        return *harness.Entities.GetResource<GameplayTagRegistry>().RegisterTag(name);
+    }
+
+    void Carry(PerceptionHarness& harness, EntityId entity, GameplayTagId tag)
+    {
+        GameplayTagContainer tags{};
+        ASSERT_EQ(tags.Grant(tag), GameplayTagWrite::Added);
+        harness.Entities.AddComponent<GameplayTagContainer>(entity, tags);
+    }
 }
 
 TEST(SightPerception, SeesATargetInRangeAndNotOnceItLeaves)
@@ -159,6 +174,57 @@ TEST(SightPerception, TheCapIsPerObserverSoNoObserverStarves)
     harness.Step();
     for (const EntityId eye : eyes)
         EXPECT_EQ(harness.Frame().ScansOf(eye)[0].Count, 1u) << "observer " << eye.Index;
+}
+
+TEST(SightPerception, ACrowdThatSeesItselfCastsTheBudgetPerObserverWhateverItsSize)
+{
+    constexpr std::uint32_t kBudget = 4;
+    for (const std::uint32_t size : { 8u, 32u, 128u })
+    {
+        PerceptionHarness harness;
+        harness.SetCVar("perception.sight.rays_per_observer", CVarValue{ std::int64_t{ kBudget } });
+        for (std::uint32_t index = 0; index < size; ++index)
+        {
+            const EntityId member = harness.Observer(Vec3d(static_cast<float>(index % 8), 0, -static_cast<float>(index / 8)),
+                                                     50.0f, kHalfTurn);
+            harness.Entities.AddComponent<SightTarget>(member, SightTarget{ .SampleOffset = Vec3d::Zero() });
+        }
+
+        harness.Step();
+        const SightStats& stats = harness.System.LastSightStats();
+        EXPECT_EQ(stats.Raycasts, size * kBudget) << size << " members";
+        EXPECT_EQ(stats.Seen, size * kBudget) << size << " members";
+        EXPECT_EQ(stats.PartialScans, size) << size << " members";
+    }
+}
+
+TEST(SightPerception, AnObserverLookingForATagSpendsRaysOnlyOnTargetsCarryingIt)
+{
+    PerceptionHarness harness;
+    harness.SetCVar("perception.sight.rays_per_observer", CVarValue{ std::int64_t{ 2 } });
+    const GameplayTagId player = Tag(harness, "faction.player");
+    const GameplayTagId leader = Tag(harness, "faction.player.leader");
+    const GameplayTagId prayer = Tag(harness, "faction.prayer");
+    const EntityId filtered = harness.Observer(Vec3d(-1, 0, 0), 50.0f, kHalfTurn);
+    harness.Entities.TryGet<SightSensor>(filtered)->LooksFor = player;
+    const EntityId unfiltered = harness.Observer(Vec3d(1, 0, 0), 50.0f, kHalfTurn);
+    for (int index = 0; index < 6; ++index)
+        Carry(harness, harness.Target(Vec3d(0, 0, -2.0f - static_cast<float>(index))), prayer);
+    (void)harness.Target(Vec3d(0, 0, -9));
+    const EntityId seeker = harness.Target(Vec3d(0, 0, -10));
+    Carry(harness, seeker, player);
+    const EntityId head = harness.Target(Vec3d(0, 0, -11));
+    Carry(harness, head, leader);
+
+    harness.Step();
+    EXPECT_TRUE(harness.Sees(filtered, seeker));
+    EXPECT_TRUE(harness.Sees(filtered, head)) << "a tag beneath the one looked for counts";
+    EXPECT_EQ(harness.Frame().ScansOf(filtered)[0].Count, 2u) << "no ally seen";
+    EXPECT_EQ(harness.Frame().CoverageOf(filtered), ScanCoverage::Complete) << "allies spent none of the budget";
+    EXPECT_EQ(harness.Frame().ScansOf(unfiltered)[0].Count, 2u);
+    EXPECT_EQ(harness.Frame().CoverageOf(unfiltered), ScanCoverage::Partial) << "the unfiltered one is unchanged";
+    EXPECT_EQ(harness.System.LastSightStats().Candidates, 2u + 9u);
+    EXPECT_EQ(harness.System.LastSightStats().Raycasts, 4u);
 }
 
 TEST(SightPerception, ADestroyedTargetLeavesNoObservation)

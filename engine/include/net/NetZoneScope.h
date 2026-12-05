@@ -1,5 +1,7 @@
 #pragma once
 
+#include <net/NetChannel.h>
+#include <zone/ZoneAccount.h>
 #include <zone/ZoneId.h>
 
 #include <cstddef>
@@ -18,7 +20,7 @@
 //
 // So residency is negotiated rather than assumed, in three messages:
 //
-//   Grant   authority -> peer   "hold this zone"
+//   Grant   authority -> peer   "hold this zone", with the zone's account
 //   Ack     peer -> authority   "I have it, attached and finalized"
 //   Revoke  authority -> peer   "you can let it go"
 //
@@ -37,13 +39,46 @@ enum class NetZoneScopeVerb : std::uint8_t
 {
     Grant = 1,
     Revoke = 2,
+    // A held zone's account changed: its absent ids as they now are, and the
+    // members another zone authored that arrived since the peer was told.
+    Account = 3,
 };
 
 struct NetZoneScopeUpdate
 {
     ZoneId Zone;
     NetZoneScopeVerb Verb = NetZoneScopeVerb::Grant;
+    // A grant carries the authority's account of the zone, which the peer's
+    // import of it follows, and an account verb what was added to it; a revoke
+    // carries none.
+    ZoneAccount Account;
 };
+
+// What a grant or account verb is fitted to: a quarter of the reliable window, so
+// one never waits for the whole window to drain and the window keeps room for
+// the reliable traffic it shares. docs/zone/membership.md, "Client sync".
+inline constexpr std::size_t kNetZoneAccountBudgetBytes = kNetMaxReliableMessageBytes / 4;
+
+// What fitting an update left out. Absent ids are kept first, then members in
+// the order the account holds them.
+struct NetZoneAccountLeftOut
+{
+    std::size_t Absent = 0;
+    std::size_t Moved = 0;
+};
+
+// The bytes an update encodes to, its payload-kind byte included.
+[[nodiscard]] std::size_t NetZoneScopeUpdateBytes(const NetZoneScopeUpdate& update);
+
+// Whether a member can travel at all: alone in an account verb with nothing
+// else, within one reliable message. One that cannot is refused, never owed.
+[[nodiscard]] bool NetZoneAccountMemberFits(std::span<const std::byte> payload);
+
+// Trims an update's account until it encodes within `budget` bytes: members
+// from the back, then absent ids. A lone first member larger than the budget is
+// kept while the update still fits one reliable message, so it goes in a
+// message of its own.
+NetZoneAccountLeftOut NetFitZoneAccount(NetZoneScopeUpdate& update, std::size_t budget);
 
 // One kind carrying a verb rather than two kinds. They are the same fact about
 // the same zone read in two directions, and one decoder is one place for a
@@ -82,6 +117,8 @@ public:
     {
         ZoneId Zone;
         NetZoneScopeState State = NetZoneScopeState::None;
+        // Authority side: what this peer has been told of the zone's account.
+        ZoneAccountIds Accounted;
     };
 
     // Authority side. Each returns whether the call changed anything, which is
@@ -102,6 +139,25 @@ public:
 
     [[nodiscard]] NetZoneScopeState StateOf(ZoneId zone) const;
 
+    // Authority side: what this peer has been told of a held zone's account;
+    // null for a zone it does not hold.
+    [[nodiscard]] const ZoneAccountIds* AccountedOf(ZoneId zone) const;
+    void SetAccounted(ZoneId zone, ZoneAccountIds told);
+
+    // Authority side: the same for what no grant gates, which every peer holds
+    // with the session: the persistent partition (as kWorldSceneZone) and any
+    // resident zone outside scope control. Null for one not yet told.
+    [[nodiscard]] const ZoneAccountIds* UnscopedAccountedOf(ZoneId zone) const;
+    void SetUnscopedAccounted(ZoneId zone, ZoneAccountIds told);
+    // Forgets every ungated zone not in `zones`, its confirmation included.
+    void RetainUnscoped(std::span<const ZoneId> zones);
+
+    // Authority side: the peer said it holds a zone outside scope control, so
+    // that zone's entities may be sent to it. Never revoked by the authority; an
+    // ungated zone it stops holding forgets it (RetainUnscoped).
+    void ConfirmUngated(ZoneId zone);
+    [[nodiscard]] bool HasConfirmedUngated(ZoneId zone) const;
+
     // The flow-control question, and the only one the snapshot writer asks.
     //
     // An invalid zone is the persistent partition, which every peer has by
@@ -114,7 +170,12 @@ public:
     [[nodiscard]] std::span<const Entry> Entries() const { return Zones_; }
     [[nodiscard]] std::size_t Size() const { return Zones_.size(); }
 
-    void Clear() { Zones_.clear(); }
+    void Clear()
+    {
+        Zones_.clear();
+        Unscoped_.clear();
+        Confirmed_.clear();
+    }
 
 private:
     [[nodiscard]] Entry* Find(ZoneId zone);
@@ -124,4 +185,8 @@ private:
     // bounded by the streaming cap -- so this is a scan over a cache line or
     // two rather than a hash probe, and it makes the order a contract.
     std::vector<Entry> Zones_;
+    // Unordered and few: one per ungated zone.
+    std::vector<Entry> Unscoped_;
+    // Ascending: ungated zones the peer said it holds. The writer asks once per entity.
+    std::vector<ZoneId> Confirmed_;
 };

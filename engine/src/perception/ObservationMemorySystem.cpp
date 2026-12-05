@@ -129,6 +129,13 @@ namespace
     }
 }
 
+void RememberObservation(const World& world, ObservationMemory& memory, const Observation& observation)
+{
+    ObservationPreference preferences;
+    preferences.BeginTick();
+    Remember(memory, preferences, observation, FacingOf(world, observation.Subject), world);
+}
+
 void ObservationPreference::BeginTick()
 {
     ++Stamp;
@@ -159,6 +166,7 @@ void ObservationMemorySystem::FixedLogic(FixedLogicContext& ctx)
     if (QueriedWorld != &world)
     {
         Memories.emplace(world);
+        Sharers.reset();
         QueriedWorld = &world;
         InFlight.clear();
     }
@@ -188,7 +196,7 @@ void ObservationMemorySystem::FixedLogic(FixedLogicContext& ctx)
     });
 }
 
-void ObservationMemorySystem::Share(World& world, const FixedLogicContext&)
+void ObservationMemorySystem::Share(World& world, const FixedLogicContext& ctx)
 {
     const PerceptionFrame& frame = world.GetResource<PerceptionFrame>();
     const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
@@ -202,23 +210,28 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext&)
         GameplayTagId Group;
         Vec3d Position;
         const ObservationSharing* Sharing;
+        ObservationMemory* Memory = nullptr;
     };
+    if (!Sharers)
+        Sharers.emplace(world);
     std::vector<Member> members;
-    const World& view = world;
-    view.ForEachComponent<ObservationSharing>([&](EntityId entity, const ObservationSharing& sharing) {
-        const WorldTransform* pose = view.TryGet<WorldTransform>(entity);
-        const GameplayTagId group = tags->FindTag(sharing.Group.View());
-        if (pose != nullptr && group.IsValid() && view.HasComponent<ObservationMemory>(entity))
-            members.push_back({ entity, group, pose->Value.Position, &sharing });
+    Sharers->ForEachChunkIn(ctx.Partitions, [&](auto& chunk) {
+        const auto sharing = chunk.template Read<ObservationSharing>();
+        const auto poses = chunk.template Read<WorldTransform>();
+        for (std::uint32_t row = 0; row < chunk.Count(); ++row)
+            if (const GameplayTagId group = tags->FindTag(sharing[row].Group.View()); group.IsValid())
+                members.push_back({ chunk.Entity(row), group, poses[row].Value.Position, &sharing[row] });
     });
     // In identity order, so what arrives where is the same on every run.
     std::ranges::sort(members, {}, &Member::Entity);
 
-    // Members already know where the group is; only what lies outside it is passed on.
+    // Members already know where the group is, wherever they are; only what lies outside it is passed on.
+    const World& view = world;
     const auto inGroup = [&](EntityId subject, GameplayTagId group) {
-        return std::ranges::any_of(members, [&](const Member& other) {
-            return other.Entity == subject && other.Group == group;
-        });
+        const ObservationSharing* sharing =
+            subject.IsValid() && view.IsAlive(subject) ? view.TryGet<ObservationSharing>(subject) : nullptr;
+        return sharing != nullptr && view.HasComponent<WorldTransform>(subject)
+            && view.HasComponent<ObservationMemory>(subject) && tags->FindTag(sharing->Group.View()) == group;
     };
     for (const Member& member : members)
         for (const SenseScan& scan : frame.ScansOf(member.Entity))
@@ -246,18 +259,17 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext&)
     {
         Observation passed = arrival.Seen;
         passed.Sense = shared;
-        for (const Member& member : members)
+        for (Member& member : members)
         {
             if (member.Group != arrival.Group || member.Entity == arrival.From)
                 continue;
             if (arrival.Radius > 0.0f
                 && (member.Position - arrival.FromPosition).SqrMagnitude() > arrival.Radius * arrival.Radius)
                 continue;
-            if (ObservationMemory* memory = world.TryGet<ObservationMemory>(member.Entity))
-            {
-                passed.Observer = member.Entity;
-                Remember(*memory, Preferences, passed, arrival.Facing, world);
-            }
+            if (member.Memory == nullptr)
+                member.Memory = world.TryGet<ObservationMemory>(member.Entity);
+            passed.Observer = member.Entity;
+            Remember(*member.Memory, Preferences, passed, arrival.Facing, world);
         }
     }
 }

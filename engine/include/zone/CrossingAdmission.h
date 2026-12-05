@@ -1,0 +1,45 @@
+#pragma once
+
+#include <ecs/EntityId.h>
+#include <ecs/StoragePartitionId.h>
+#include <zone/CrossingRefusal.h>
+#include <zone/WorldPartitionIds.h>
+#include <zone/ZoneId.h>
+#include <zone/ZoneParticipation.h>
+
+#include <cstdint>
+#include <optional>
+
+class World;
+struct ResolvedLinkEnd;
+struct ZoneCrossingRow;
+
+// One end of a dock or a link as an entity entering it meets it.
+struct CrossingEnd
+{
+    DockSide Entered = DockSide::A;
+    std::uint32_t Directions = 0;
+    // False when the edge turns a traveller about more than world up; a dock never does.
+    bool Upright = true;
+    ZoneId ExitZone{};
+    // Empty while the zone past the end is not resident.
+    std::optional<StoragePartitionId> ExitPartition{};
+    ZoneParticipation ExitParticipation{};
+};
+
+[[nodiscard]] CrossingEnd CrossingEndOf(const ResolvedLinkEnd& entered);
+
+struct CrossingAdmission
+{
+    CrossingRefusal Refusal = CrossingRefusal::None;
+    // The zone the entity is moved into once it has crossed, by whoever owns the RuntimeWorld.
+    std::optional<ZoneId> Transfer{};
+};
+
+// Whether `entity`, classified as `row`, may cross `entered`, and where it is
+// stored after: docs/zone/membership.md, "Who may cross". A transfer it names
+// is one MoveEntitiesToZones will accept.
+[[nodiscard]] CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const ZoneCrossingRow& row,
+                                              const CrossingEnd& entered);
+// The same, classifying `entity` by the World's ZoneRules, which must be installed.
+[[nodiscard]] CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const CrossingEnd& entered);

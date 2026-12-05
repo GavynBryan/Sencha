@@ -5,6 +5,7 @@
 #include <zone/ZoneStateScope.h>
 #include <zone/ZoneStateStore.h>
 
+#include <cstddef>
 #include <span>
 #include <vector>
 
@@ -17,5 +18,18 @@ class World;
 [[nodiscard]] std::vector<EntityId> IdentifiedEntitiesIn(World& world, StoragePartitionId partition);
 
 // Records how `identified`, all of `scope`'s zone, deviate from what it authored:
-// docs/plans/runtime-stable-identity.md, "Zone state memory".
+// docs/plans/runtime-stable-identity.md, "Zone state memory". Only the authority captures.
 void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const EntityId> identified, ZoneCapture capture);
+
+// On the authority, the account of `scope`'s zone, resident in `partition`, that a machine importing it
+// as authored is sent: docs/zone/membership.md, "Client sync".
+[[nodiscard]] ZoneAccount AccountZone(World& world, ZoneStateScope scope, StoragePartitionId partition);
+
+// The ids that account names, without writing a member. An invalid scope authored nothing, which is the
+// persistent partition of a level that imported nothing there.
+[[nodiscard]] ZoneAccountIds AccountIdsOf(World& world, ZoneStateScope scope, StoragePartitionId partition);
+
+// The `moved` gained payloads of `members`, authored entities `scope` did not author and its partition holds;
+// one whose move no record names is written without an origin.
+[[nodiscard]] std::vector<std::vector<std::byte>> MovedMemberPayloads(const World& world, ZoneStateScope scope,
+                                                                      std::span<const PersistentEntityId> members);

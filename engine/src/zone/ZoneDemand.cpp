@@ -28,13 +28,6 @@ GraphId GraphOf(const WorldPartitionManifest& manifest, ZoneId zone)
     return header != nullptr ? header->Graph : GraphId{};
 }
 
-bool EndpointAllowsOutgoing(DockSide side, uint32_t directions)
-{
-    constexpr uint32_t aToB = 1u << 0;
-    constexpr uint32_t bToA = 1u << 1;
-    return side == DockSide::A ? (directions & aToB) != 0 : (directions & bToA) != 0;
-}
-
 void AddReason(std::vector<ZoneDemandReasonRecord>& reasons,
                ZoneDemandReasonRecord reason)
 {
@@ -74,6 +67,8 @@ ResolveGraphStreamingConfig(const WorldPartitionManifest& manifest, ZoneId focus
             resolved.Radius = *graph.Streaming.Radius;
         if (graph.Streaming.ResidentZoneCap)
             resolved.ResidentZoneCap = *graph.Streaming.ResidentZoneCap;
+        if (graph.Streaming.NeighborLogicHops)
+            resolved.NeighborLogicHops = *graph.Streaming.NeighborLogicHops;
         break;
     }
     return resolved;
@@ -203,7 +198,7 @@ std::vector<ZoneHopRank> ComputeZoneHopRanks(const WorldPartitionManifest& manif
                 return;
             const GraphId destinationGraph = destinationHeader->Graph;
             const bool crossGraph = currentGraph != destinationGraph;
-            if (crossGraph && currentGraph != focusGraph)
+            if (!ZoneGraphMayExpand(focusGraph, currentGraph, destinationGraph))
                 return;
             if (current.Remaining <= 0 && !crossGraph)
                 return;
@@ -238,10 +233,10 @@ std::vector<ZoneHopRank> ComputeZoneHopRanks(const WorldPartitionManifest& manif
         };
 
         for (const DockEndpoint& endpoint : index.DocksFrom(current.Zone))
-            if (EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions))
+            if (LetsTravellerIn(endpoint.Side, endpoint.Directions))
                 consider(endpoint.OtherZone, endpoint.Id.Value);
         for (const LinkEndpoint& endpoint : index.LinksFrom(current.Zone))
-            if (EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions))
+            if (LetsTravellerIn(endpoint.Side, endpoint.Directions))
                 consider(endpoint.OtherZone, endpoint.Id.Value);
     }
 
@@ -286,6 +281,12 @@ namespace
 
     const ZoneParticipation preload{ .Visible = config.NeighborVisible,
                                      .Physics = config.NeighborPhysics };
+    const auto preloadAt = [&](int32_t hop)
+    {
+        ZoneParticipation desired = preload;
+        desired.Logic = hop <= focusConfig.NeighborLogicHops;
+        return desired;
+    };
 
     std::vector<DemandEntry> entries;
     entries.reserve(ranks.size());
@@ -302,7 +303,7 @@ namespace
         }
         else
         {
-            entry.Desired = preload;
+            entry.Desired = preloadAt(rank.Hop);
             AddReason(entry.Reasons, { rank.Reason, rank.SourceZone,
                                        rank.SourceEndpoint, rank.Hop, {} });
         }

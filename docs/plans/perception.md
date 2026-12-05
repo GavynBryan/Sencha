@@ -34,11 +34,19 @@ points.
 
 ## Components
 
-`SightSensor { Range, HalfAngle, EyeOffset }`. The half-angle is stored in
+`SightSensor { Range, HalfAngle, EyeOffset, LooksFor }`. The half-angle is stored in
 radians and authored in degrees. The eye faces the entity's world forward axis
 (-Z). A sensor is usable when the range is positive and finite, the half-angle
 is in (0, pi], and the offset is finite. An unusable sensor is counted in the
 diagnostics and sees nothing.
+
+`SightSensor::LooksFor` is an optional gameplay tag. When set, the scan drops
+every target not carrying it or a tag beneath it before range, cone and ray,
+so those targets are not candidates and spend none of the observer's ray
+budget; a target without tags carries none. Unset, the sensor looks for every
+target. The filter belongs to the observer because what matters depends on
+who is looking; candidate measures, which ask whether a point is in view, do
+not read it.
 
 `SightTarget { SampleOffset }`. A target needs a `WorldTransform` and nothing
 else: no sensor and no body. An observer never sees itself.
@@ -198,7 +206,11 @@ other member's memory after `delay_seconds`, if that member stands within
 Sightings of the group's own members are not passed on: the group already
 knows where its members are. A member's own sight in the same tick is never
 overwritten by what it is told, so a reader that asks whether a subject is in view still checks for
-sight. Members are visited in entity order, so sharing is deterministic. A
+sight. Only members in the tick's thinking partitions (`FixedLogicContext::Partitions`,
+which hold the persistent partition) send or receive; a member in a zone that
+does not think is told nothing, just as its memory neither ages nor forgets
+there. Sightings of a member are kept back wherever it stands. Members are visited in
+entity order, so sharing is deterministic. A
 squad's radio is a radius and half a second; a hive is zero and zero.
 
 They answer `Unavailable` off the authority or for an observer with no

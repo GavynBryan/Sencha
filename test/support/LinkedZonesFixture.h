@@ -18,6 +18,7 @@
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZonePackageImporter.h>
+#include <zone_rules/EngineZoneRules.h>
 
 #include <gtest/gtest.h>
 
@@ -105,6 +106,7 @@ namespace linked_zones
         {
             if (!Entities().HasResource<ResolvedLinks>())
                 Entities().AddResource<ResolvedLinks>();
+            RegisterEngineZoneRules(Entities());
         }
 
         World& Entities() { return Runtime.Entities(); }

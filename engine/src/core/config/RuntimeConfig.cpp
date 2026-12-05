@@ -139,6 +139,8 @@ std::optional<EngineRuntimeConfig> DeserializeRuntimeConfig(
             config.StreamingNeighborVisible, sectionError)
         || !ReadBoolEither(root, "streamingNeighborPhysics", "streaming_neighbor_physics",
             config.StreamingNeighborPhysics, sectionError)
+        || !ReadIntEither(root, "streamingNeighborLogicHops", "streaming_neighbor_logic_hops",
+            config.StreamingNeighborLogicHops, sectionError)
         || !ReadDoubleEither(root, "streamingRadius", "streaming_radius",
             config.StreamingRadius, sectionError)
         || !ReadBoolEither(root, "hasLocalPlayer", "has_local_player",
@@ -203,6 +205,12 @@ std::optional<EngineRuntimeConfig> DeserializeRuntimeConfig(
     if (config.StreamingResidentZoneCap < 1)
     {
         if (error) error->Message = "runtime config: 'streamingResidentZoneCap' must be at least 1";
+        return std::nullopt;
+    }
+
+    if (config.StreamingNeighborLogicHops < 0)
+    {
+        if (error) error->Message = "runtime config: 'streamingNeighborLogicHops' must be zero (focus zone only) or positive";
         return std::nullopt;
     }
 

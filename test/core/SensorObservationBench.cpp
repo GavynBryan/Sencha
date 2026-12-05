@@ -126,7 +126,7 @@ public:
         }
         for (auto entity : Movers)
             Entities.TryGet<MotionRequest>(entity)->Velocity = Vec3d(speed, 0, 0);
-        PhysicsContext context{ Config, Runtime, { Delta, Tick }, Entities, Partitions };
+        PhysicsContext context{ Config, Runtime, { Delta, Tick }, Entities, Partitions, nullptr };
         const auto before = AllocationCount();
         const auto start = Bench::Clock::now();
         Physics.Physics(context);
@@ -137,7 +137,7 @@ public:
 
     double Observe()
     {
-        PhysicsContext context{ Config, Runtime, { Delta, Tick }, Entities, Partitions };
+        PhysicsContext context{ Config, Runtime, { Delta, Tick }, Entities, Partitions, nullptr };
         const auto start = Bench::Clock::now();
         Observations.Physics(context);
         return Bench::MillisecondsSince(start);

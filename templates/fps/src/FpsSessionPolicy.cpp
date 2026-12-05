@@ -115,8 +115,6 @@ void FpsSessionPolicy::RegisterSystems(SystemRegisterContext& ctx)
     // stays out of rooms that are not ready. Both are this game's decisions.
     PawnStreaming& streaming = ctx.Schedule.Register<PawnStreaming>();
     streaming.Owner = &Host;
-    if (PhysicsStepSystem* step = ctx.Schedule.Get<PhysicsStepSystem>())
-        streaming.Movers = &step->GetCharacterMovers();
 }
 
 

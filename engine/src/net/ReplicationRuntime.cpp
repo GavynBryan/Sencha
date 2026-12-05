@@ -3,13 +3,68 @@
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
 #include <world/RuntimeWorld.h>
+#include <world/identity/PersistentEntityIndex.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <zone/ZonePackageImporter.h>
+#include <zone/ZoneStateMemory.h>
+#include <zone/ZoneStateStore.h>
 
 #include <algorithm>
+#include <iterator>
 #include <array>
 #include <cassert>
 
 namespace
 {
+    std::vector<PersistentEntityId> MemberIdsOf(const ZoneAccount& account)
+    {
+        std::vector<PersistentEntityId> ids;
+        for (const std::vector<std::byte>& payload : account.Moved)
+            if (const std::optional<PersistentEntityId> id = GainedMemberId(payload))
+                ids.push_back(*id);
+        std::ranges::sort(ids, {}, &PersistentEntityId::Value);
+        return ids;
+    }
+
+    // What a client may remove of an account's absences: an entity replication has bound is the
+    // snapshots' to move or destroy, and may only not have been moved out yet.
+    ZoneAccount UnboundAbsences(const ZoneAccount& account, const World& world,
+                                const ReplicationClientIdentity& bound)
+    {
+        ZoneAccount unbound;
+        unbound.Moved = account.Moved;
+        const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+        for (const PersistentEntityId id : account.Absent)
+            if (identities == nullptr || !bound.TryFind(identities->TryResolve(id)).IsValid())
+                unbound.Absent.push_back(id);
+        return unbound;
+    }
+
+    // Takes out the members no reliable message can carry, which are refused for good rather than owed,
+    // and returns how many.
+    std::size_t RefuseUnsendable(ZoneAccount& account, std::vector<PersistentEntityId>& refused)
+    {
+        const std::size_t before = account.Moved.size();
+        std::erase_if(account.Moved, [&](const std::vector<std::byte>& payload) {
+            if (NetZoneAccountMemberFits(payload))
+                return false;
+            if (const std::optional<PersistentEntityId> id = GainedMemberId(payload))
+                refused.push_back(*id);
+            return true;
+        });
+        return before - account.Moved.size();
+    }
+
+    void ApplyAccountTo(RuntimeWorld& world, StoragePartitionId partition, const ZoneAccount& account,
+                        const ReplicationClientIdentity& bound)
+    {
+        ::World& entities = world.Entities();
+        const ZoneStateSerialization* serialization = entities.TryGetResource<ZoneStateSerialization>();
+        (void)ApplyZoneAccount(entities, partition, UnboundAbsences(account, entities, bound),
+                               serialization != nullptr ? serialization->Serializers : nullptr,
+                               serialization != nullptr ? serialization->Context : nullptr);
+    }
+
     // Folds one peer's costliest entity into the publish-wide list, keeping the
     // largest a single peer paid and never counting an entity twice.
     void MergeCost(std::array<SnapshotWriteResult::EntityCost,
@@ -171,7 +226,8 @@ SnapshotApplyResult ReplicationRuntime::Apply(std::span<const std::byte> payload
                                               const ReplicationLayout& layout,
                                               INetPrefabSpawner* prefabs,
                                               ClientPrediction* prediction,
-                                              ReplicationInterpolation* interpolation)
+                                              ReplicationInterpolation* interpolation,
+                                              RuntimeWorld* zones)
 {
     SnapshotApplyResult result;
     if (payload.size() < kNetPayloadKindBytes)
@@ -190,6 +246,7 @@ SnapshotApplyResult ReplicationRuntime::Apply(std::span<const std::byte> payload
     request.Prefabs = prefabs;
     request.Prediction = prediction;
     request.Interpolation = interpolation;
+    request.Zones = zones;
 
     const SnapshotApplyResult applied =
         ReplicationApplySnapshot(request, payload.subspan(kNetPayloadKindBytes));
@@ -211,15 +268,48 @@ SnapshotApplyResult ReplicationRuntime::Apply(std::span<const std::byte> payload
 }
 
 ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneScope(
-    NetSession& session, std::span<const NetPeerZoneInterest> interest)
+    NetSession& session, std::span<const NetPeerZoneInterest> interest,
+    RuntimeWorld* zones)
 {
     ZoneScopeStats stats;
     if (session.Role() != NetSessionRole::Host)
         return stats;
 
-    // Small and fixed: one verb and one zone id.
-    std::array<std::byte, 32> scratch{};
+    std::vector<std::byte> scratch;
     std::vector<ZoneId> revoking;
+    // Built once per zone and shared by every peer granted it this call, with what a peer is then told:
+    // every absent id, since one left out is not sent again, and the members sent or refused, since the
+    // rest are owed.
+    struct Granted
+    {
+        ZoneId Zone;
+        NetZoneScopeUpdate Update;
+        ZoneAccountIds Told;
+        NetZoneAccountLeftOut Left;
+        std::size_t Refused = 0;
+    };
+    std::vector<Granted> grants;
+    const auto grantOf = [&](ZoneId zone) -> const Granted* {
+        for (const Granted& granted : grants)
+            if (granted.Zone == zone)
+                return &granted;
+        Granted granted{ zone, NetZoneScopeUpdate{ .Zone = zone, .Verb = NetZoneScopeVerb::Grant, .Account = {} },
+                         {}, {}, 0 };
+        if (zones != nullptr)
+        {
+            const RuntimeZoneRecord* record = zones->FindZone(zone);
+            if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+                return nullptr;
+            granted.Update.Account = AccountZone(zones->Entities(), record->StateScope, record->Partition);
+            granted.Told.Absent = granted.Update.Account.Absent;
+            granted.Refused = RefuseUnsendable(granted.Update.Account, granted.Told.Moved);
+            granted.Left = NetFitZoneAccount(granted.Update, kNetZoneAccountBudgetBytes);
+            const std::vector<PersistentEntityId> sent = MemberIdsOf(granted.Update.Account);
+            granted.Told.Moved.insert(granted.Told.Moved.end(), sent.begin(), sent.end());
+            std::ranges::sort(granted.Told.Moved, {}, &PersistentEntityId::Value);
+        }
+        return &grants.emplace_back(std::move(granted));
+    };
 
     for (const PeerId peer : session.ConnectedPeers())
     {
@@ -247,9 +337,9 @@ ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneScope(
                && std::adjacent_find(wanted.begin(), wanted.end()) == wanted.end()
                && "a peer's interest set must be sorted by zone id and unique");
 
-        const auto send = [&](ZoneId zone, NetZoneScopeVerb verb) {
-            const std::size_t size = NetEncodeZoneScopeUpdate(
-                NetZoneScopeUpdate{ .Zone = zone, .Verb = verb }, scratch);
+        const auto send = [&](const NetZoneScopeUpdate& update) {
+            scratch.resize(NetZoneScopeUpdateBytes(update));
+            const std::size_t size = NetEncodeZoneScopeUpdate(update, scratch);
             if (size == 0)
                 return false;
             if (!session.Send(peer, NetChannelKind::ReliableOrdered,
@@ -277,7 +367,7 @@ ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneScope(
         // what it may let go before it is told to take more on.
         for (const ZoneId zone : revoking)
         {
-            if (!send(zone, NetZoneScopeVerb::Revoke))
+            if (!send(NetZoneScopeUpdate{ .Zone = zone, .Verb = NetZoneScopeVerb::Revoke, .Account = {} }))
                 continue;
             (void)scope.Revoke(zone);
             ++stats.Revokes;
@@ -287,17 +377,175 @@ ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneScope(
         {
             if (!zone.IsValid() || scope.StateOf(zone) != NetZoneScopeState::None)
                 continue;
+            // Not yet resident here, so there is no account to give: granted
+            // on a later call, once it is.
+            const Granted* grant = grantOf(zone);
+            if (grant == nullptr)
+                continue;
             // Sent before the state moves: a grant the channel refused would
             // otherwise leave the authority believing a room is loading that
             // the peer was never told about, and nothing would ever say it
             // again.
-            if (!send(zone, NetZoneScopeVerb::Grant))
+            if (!send(grant->Update))
                 continue;
             (void)scope.Grant(zone);
+            scope.SetAccounted(zone, grant->Told);
+            stats.AbsentLeftOut += grant->Left.Absent;
+            stats.MovedLeftOut += grant->Left.Moved;
+            stats.MovedRefused += grant->Refused;
+            AccountsOwed = AccountsOwed || grant->Left.Moved > 0;
             ++stats.Grants;
         }
     }
 
+    AccountTotals_.AbsentLeftOut += stats.AbsentLeftOut;
+    AccountTotals_.MovedDeferred += stats.MovedLeftOut;
+    AccountTotals_.MovedRefused += stats.MovedRefused;
+    return stats;
+}
+
+ReplicationRuntime::ZoneScopeStats ReplicationRuntime::PublishZoneAccounts(NetSession& session,
+                                                                         RuntimeWorld& zones)
+{
+    ZoneScopeStats stats;
+    if (session.Role() != NetSessionRole::Host)
+        return stats;
+    ::World& world = zones.Entities();
+    const PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
+    const std::uint64_t churn = index != nullptr ? index->Changes() : 0;
+    const std::vector<PeerId> peers = session.ConnectedPeers();
+    if (churn == AccountChurn && !AccountsOwed && peers == AccountedPeers)
+        return stats;
+    AccountChurn = churn;
+    AccountsOwed = false;
+    AccountedPeers = peers;
+
+    // What no grant gates: the persistent partition, and every resident zone
+    // outside scope control.
+    std::vector<ZoneId> unscoped{ kWorldSceneZone };
+    std::vector<ZoneId> resident;
+    zones.AppendResidentZones(resident);
+    for (const ZoneId zone : resident)
+        if (!std::ranges::binary_search(StreamedZones_, zone.Value, {}, &ZoneId::Value))
+            unscoped.push_back(zone);
+
+    // Each account once a call, however many peers hold it, and computed again only for a partition
+    // whose identified entities changed since it was last computed.
+    std::vector<std::pair<ZoneId, const ZoneAccountIds*>> current;
+    const auto partitionOf = [&](ZoneId zone) -> std::optional<std::pair<ZoneStateScope, StoragePartitionId>> {
+        if (zone == kWorldSceneZone)
+            return std::pair{ zones.PersistentStateScope(), PersistentStoragePartition };
+        const RuntimeZoneRecord* record = zones.FindZone(zone);
+        if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+            return std::nullopt;
+        return std::pair{ record->StateScope, record->Partition };
+    };
+    const auto currentOf = [&](ZoneId zone) -> const ZoneAccountIds* {
+        for (const auto& [held, ids] : current)
+            if (held == zone)
+                return ids;
+        const auto where = partitionOf(zone);
+        if (!where.has_value())
+            return nullptr;
+        const auto [scope, partition] = *where;
+        auto cached = std::ranges::find(AccountCache_, zone, &CachedAccount::Zone);
+        if (cached == AccountCache_.end())
+            cached = AccountCache_.insert(AccountCache_.end(), CachedAccount{ zone, {}, {}, 0, {} });
+        const std::uint64_t changed = index != nullptr ? index->ChangedAt(partition) : churn;
+        if (cached->Stamp == 0 || cached->Partition != partition || cached->Scope != scope || changed > cached->Stamp)
+        {
+            cached->Partition = partition;
+            cached->Scope = scope;
+            cached->Stamp = std::max<std::uint64_t>(churn, 1);
+            cached->Ids = AccountIdsOf(world, scope, partition);
+            ++stats.AccountsComputed;
+        }
+        return current.emplace_back(zone, &cached->Ids).second;
+    };
+
+    const auto byValue = &PersistentEntityId::Value;
+    const ZoneAccountIds untold;
+    std::vector<std::byte> scratch;
+    // What changed since `told` goes out; returns what the peer has now been told.
+    const auto tell = [&](PeerId peer, ZoneId zone, const ZoneAccountIds& now,
+                          const ZoneAccountIds& told) -> std::optional<ZoneAccountIds> {
+        std::vector<PersistentEntityId> added;
+        std::ranges::set_difference(now.Moved, told.Moved, std::back_inserter(added), {}, byValue, byValue);
+        std::vector<PersistentEntityId> left;
+        std::ranges::set_difference(told.Moved, now.Moved, std::back_inserter(left), {}, byValue, byValue);
+        ZoneAccountIds accounted{ .Absent = now.Absent, .Moved = {} };
+        std::ranges::set_intersection(told.Moved, now.Moved, std::back_inserter(accounted.Moved), {}, byValue,
+                                      byValue);
+        if (added.empty() && left.empty() && now.Absent == told.Absent)
+            return accounted;
+        NetZoneScopeUpdate update{ .Zone = zone, .Verb = NetZoneScopeVerb::Account, .Account = {} };
+        update.Account.Absent = now.Absent;
+        update.Account.Left = std::move(left);
+        update.Account.Moved = MovedMemberPayloads(world, partitionOf(zone)->first, added);
+        // A member that could not be written has no payload, and is refused as one too large is.
+        std::vector<PersistentEntityId> refused;
+        std::ranges::set_difference(added, MemberIdsOf(update.Account), std::back_inserter(refused), {}, byValue,
+                                    byValue);
+        (void)RefuseUnsendable(update.Account, refused);
+        // Members that do not fit stay unaccounted, so they go in a later message; absent ids left out are
+        // counted and not sent again.
+        const NetZoneAccountLeftOut fit = NetFitZoneAccount(update, kNetZoneAccountBudgetBytes);
+        scratch.resize(NetZoneScopeUpdateBytes(update));
+        const std::size_t size = NetEncodeZoneScopeUpdate(update, scratch);
+        if (size == 0
+            || !session.Send(peer, NetChannelKind::ReliableOrdered,
+                             std::span<const std::byte>(scratch).subspan(0, size)))
+        {
+            AccountsOwed = true;
+            return std::nullopt;
+        }
+        stats.BytesQueued += size;
+        stats.AbsentLeftOut += fit.Absent;
+        stats.MovedLeftOut += fit.Moved;
+        stats.MovedRefused += refused.size();
+        const std::vector<PersistentEntityId> sent = MemberIdsOf(update.Account);
+        accounted.Moved.insert(accounted.Moved.end(), sent.begin(), sent.end());
+        accounted.Moved.insert(accounted.Moved.end(), refused.begin(), refused.end());
+        std::ranges::sort(accounted.Moved, {}, byValue);
+        AccountsOwed = AccountsOwed || fit.Moved > 0;
+        return accounted;
+    };
+
+    std::vector<ZoneId> held;
+    for (const PeerId peer : peers)
+    {
+        NetZoneScope& scope = Peers[peer].Zones();
+        held.clear();
+        for (const NetZoneScope::Entry& entry : scope.Entries())
+            held.push_back(entry.Zone);
+        for (const ZoneId zone : held)
+        {
+            const ZoneAccountIds* now = currentOf(zone);
+            const ZoneAccountIds* told = scope.AccountedOf(zone);
+            if (now == nullptr || told == nullptr || *now == *told)
+                continue;
+            if (std::optional<ZoneAccountIds> accounted = tell(peer, zone, *now, *told))
+                scope.SetAccounted(zone, std::move(*accounted));
+        }
+
+        scope.RetainUnscoped(unscoped);
+        for (const ZoneId zone : unscoped)
+        {
+            const ZoneAccountIds* now = currentOf(zone);
+            const ZoneAccountIds* told = scope.UnscopedAccountedOf(zone);
+            if (now == nullptr || (told != nullptr && *now == *told))
+                continue;
+            if (std::optional<ZoneAccountIds> accounted = tell(peer, zone, *now, told != nullptr ? *told : untold))
+                scope.SetUnscopedAccounted(zone, std::move(*accounted));
+        }
+    }
+    std::erase_if(AccountCache_, [&](const CachedAccount& cached) {
+        return std::ranges::find(current, cached.Zone, &std::pair<ZoneId, const ZoneAccountIds*>::first)
+            == current.end();
+    });
+    AccountTotals_.AbsentLeftOut += stats.AbsentLeftOut;
+    AccountTotals_.MovedDeferred += stats.MovedLeftOut;
+    AccountTotals_.MovedRefused += stats.MovedRefused;
     return stats;
 }
 
@@ -382,24 +630,83 @@ bool ReplicationRuntime::AcknowledgeZone(PeerId peer, ZoneId zone)
     const auto it = Peers.find(peer);
     if (it == Peers.end())
         return false;
-    return it->second.Zones().Acknowledge(zone);
+    NetZoneScope& scope = it->second.Zones();
+    if (scope.Acknowledge(zone))
+        return true;
+    if (!zone.IsValid() || std::ranges::binary_search(StreamedZones_, zone.Value, {}, &ZoneId::Value))
+        return false;
+    scope.ConfirmUngated(zone);
+    return true;
 }
 
-void ReplicationRuntime::ApplyZoneScope(const NetZoneScopeUpdate& update)
+void ReplicationRuntime::ReleaseRevokedZone(RuntimeWorld& world, ZoneId zone, INetPrefabSpawner* prefabs,
+                                            ReplicationInterpolation* interpolation)
 {
+    const RuntimeZoneRecord* record = world.FindZone(zone);
+    if (record == nullptr || record->State != RuntimeZoneLoadState::Resident)
+        return;
+    ::World& entities = world.Entities();
+    const ZoneStateStore* store = entities.TryGetResource<ZoneStateStore>();
+    const ZoneAccount* account = store != nullptr ? store->AccountOf(zone) : nullptr;
+    const std::vector<PersistentEntityId> members =
+        account != nullptr ? MemberIdsOf(*account) : std::vector<PersistentEntityId>{};
+    const auto isMember = [&](EntityId entity) {
+        const PersistentIdComponent* identity =
+            entities.IsRegistered<PersistentIdComponent>() ? entities.TryGet<PersistentIdComponent>(entity) : nullptr;
+        return identity != nullptr && std::ranges::binary_search(members, identity->Id.Value, {}, &PersistentEntityId::Value);
+    };
+
+    // An entity the level made here and replication only bound is kept, unbound: the next grant's account
+    // removes it if it is absent by then, and a snapshot binds it again by its authored identity. Anything
+    // else replication put here, or another zone's member the account made, nothing would ever name again.
+    std::vector<std::pair<NetEntityId, bool>> releasing;
+    for (const auto& [id, entity] : ClientMap.All())
+        if (entities.IsAlive(entity) && entities.GetEntityPartition(entity) == record->Partition)
+            releasing.emplace_back(id, !ClientMap.IsAuthoredBinding(id) || isMember(entity));
+    std::ranges::sort(releasing, {}, [](const auto& entry) { return entry.first.Value; });
+    for (const auto& [id, destroy] : releasing)
+        (void)ReplicationReleaseClientEntity(ClientMap, id, entities, prefabs, interpolation, destroy);
+
+    if (const PersistentEntityIndex* identities = entities.TryGetResource<PersistentEntityIndex>())
+        for (const PersistentEntityId member : members)
+            if (const EntityId entity = identities->TryResolve(member);
+                entities.IsAlive(entity) && entities.GetEntityPartition(entity) == record->Partition)
+                entities.DestroyEntity(entity);
+}
+
+void ReplicationRuntime::ApplyZoneScope(const NetZoneScopeUpdate& update, RuntimeWorld* world,
+                                        INetPrefabSpawner* prefabs, ReplicationInterpolation* interpolation)
+{
+    ZoneStateStore* store = world != nullptr ? world->Entities().TryGetResource<ZoneStateStore>() : nullptr;
     switch (update.Verb)
     {
+    case NetZoneScopeVerb::Account:
+        if (store == nullptr)
+            break;
+        store->UpdateAccount(update.Zone, update.Account);
+        if (update.Zone == kWorldSceneZone)
+            ApplyAccountTo(*world, PersistentStoragePartition, update.Account, ClientMap);
+        else if (const RuntimeZoneRecord* record = world->FindZone(update.Zone);
+                 record != nullptr && record->State == RuntimeZoneLoadState::Resident)
+            ApplyAccountTo(*world, record->Partition, update.Account, ClientMap);
+        break;
     case NetZoneScopeVerb::Grant:
         (void)LocalScope.Grant(update.Zone);
+        if (store != nullptr)
+            store->RecordAccount(update.Zone, update.Account);
         break;
     case NetZoneScopeVerb::Revoke:
         (void)LocalScope.Revoke(update.Zone);
+        if (world != nullptr)
+            ReleaseRevokedZone(*world, update.Zone, prefabs, interpolation);
+        if (store != nullptr)
+            store->ForgetAccount(update.Zone);
         break;
     }
 }
 
 ReplicationRuntime::ZoneAckStats ReplicationRuntime::AcknowledgeResidentZones(
-    NetSession& session, const RuntimeWorld& world)
+    NetSession& session, RuntimeWorld& world)
 {
     ZoneAckStats stats;
     if (session.Role() != NetSessionRole::Client || !session.IsConnected())
@@ -419,8 +726,14 @@ ReplicationRuntime::ZoneAckStats ReplicationRuntime::AcknowledgeResidentZones(
         }
     }
 
+    const ZoneStateStore* store = world.Entities().TryGetResource<ZoneStateStore>();
     for (const ZoneId zone : ready)
     {
+        // An import that ran before the grant arrived is put right before the
+        // authority starts filling the zone, which it never does with absences.
+        if (const ZoneAccount* account = store != nullptr ? store->AccountOf(zone) : nullptr)
+            ApplyAccountTo(world, world.FindZone(zone)->Partition, *account, ClientMap);
+
         const std::size_t size = NetEncodeZoneAck(zone, scratch);
         if (size == 0)
             continue;
@@ -436,6 +749,28 @@ ReplicationRuntime::ZoneAckStats ReplicationRuntime::AcknowledgeResidentZones(
         // send is retried next frame rather than leaving the authority waiting
         // on an ack that was never written.
         (void)LocalScope.Acknowledge(zone);
+        ++stats.Acks;
+        stats.BytesQueued += size;
+    }
+
+    // Zones no grant gates: confirmed once each, while resident.
+    std::vector<ZoneId> resident;
+    world.AppendResidentZones(resident);
+    std::ranges::sort(resident, {}, &ZoneId::Value);
+    std::erase_if(UngatedConfirmed_, [&](ZoneId zone) {
+        return !std::ranges::binary_search(resident, zone.Value, {}, &ZoneId::Value);
+    });
+    for (const ZoneId zone : resident)
+    {
+        if (std::ranges::binary_search(StreamedZones_, zone.Value, {}, &ZoneId::Value)
+            || std::ranges::binary_search(UngatedConfirmed_, zone.Value, {}, &ZoneId::Value))
+            continue;
+        const std::size_t size = NetEncodeZoneAck(zone, scratch);
+        if (size == 0
+            || !session.Send(session.LocalPeerId(), NetChannelKind::ReliableOrdered,
+                             std::span<const std::byte>(scratch).subspan(0, size)))
+            continue;
+        UngatedConfirmed_.insert(std::ranges::upper_bound(UngatedConfirmed_, zone.Value, {}, &ZoneId::Value), zone);
         ++stats.Acks;
         stats.BytesQueued += size;
     }
@@ -461,7 +796,13 @@ void ReplicationRuntime::Reset()
     Generation = 0;
     Peers.clear();
     LocalScope.Clear();
+    UngatedConfirmed_.clear();
     StreamedZones_.clear();
+    AccountChurn = 0;
+    AccountsOwed = false;
+    AccountCache_.clear();
+    AccountTotals_ = {};
+    AccountedPeers.clear();
     ClientMap.Clear();
     Applied = SnapshotApplyResult{};
     AppliedTick = 0;

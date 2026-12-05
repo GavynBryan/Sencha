@@ -68,7 +68,7 @@ namespace
 
         RelocationResult Relocate(EntityId entity)
         {
-            return RelocateEntity(Entities, entity, RigidRelocation{ .Mapping = kMapping, .Partition = kThere });
+            return RelocateEntity(Entities, entity, RigidRelocation{ .Mapping = kMapping });
         }
     };
 }
@@ -120,4 +120,30 @@ TEST(PhysicsRelocation, ACharacterMoverFollowsItsTransformAndKeepsItsMover)
     EXPECT_TRUE(Near(fx.Entities.TryGet<LocalTransform>(walker)->Value.Position,
                      kMapping.TransformPoint(Vec3d(0.0f, 2.0f, 0.0f))))
         << "a sweep starts from where the mover was moved to, not from the side it left";
+}
+
+TEST(PhysicsRelocation, APlacementTellsTheBodyAndTheMoverThroughTheSameMirrors)
+{
+    PhysicsRelocationWorld fx;
+    const EntityId crate = fx.Spawn(Vec3d(0.0f, 5.0f, 0.0f));
+    fx.Entities.AddComponent<Collider>(crate, Collider{ CollisionShape::MakeSphere(0.25f) });
+    RigidBody body;
+    body.GravityScale = 0.0f;
+    fx.Entities.AddComponent<RigidBody>(crate, body);
+    fx.Bodies.SyncToPhysics(fx.Entities, fx.Active);
+    const PhysicsBodyId id = fx.Entities.TryGet<PhysicsBodyLink>(crate)->Body;
+    const EntityId walker = fx.Spawn(Vec3d(0.0f, 2.0f, 0.0f));
+    fx.Entities.AddComponent<CharacterController>(walker, CharacterController{});
+    fx.Entities.AddComponent<MotionRequest>(walker, MotionRequest{});
+    fx.Entities.AddComponent<KinematicState>(walker, KinematicState{});
+    fx.Entities.AddComponent<SupportState>(walker, SupportState{});
+    fx.Movers.Reconcile(fx.Entities, fx.Active);
+
+    ASSERT_EQ(PlaceEntity(fx.Entities, crate, Vec3d(3.0f, 5.0f, 0.0f)), PlacementOutcome::Placed);
+    ASSERT_EQ(PlaceEntity(fx.Entities, walker, Vec3d(-3.0f, 2.0f, 0.0f)), PlacementOutcome::Placed);
+
+    EXPECT_TRUE(Near(fx.Physics.GetBodyTransform(id).Position, Vec3d(3.0f, 5.0f, 0.0f)));
+    ASSERT_TRUE(fx.Movers.Step(fx.Entities, walker, MotionRequest{ .GravityScale = 0.0f }, 1.0f / 60.0f, Vec3d::Zero()));
+    EXPECT_TRUE(Near(fx.Entities.TryGet<LocalTransform>(walker)->Value.Position, Vec3d(-3.0f, 2.0f, 0.0f)))
+        << "the mover sweeps from where it was placed";
 }

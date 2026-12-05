@@ -49,5 +49,5 @@ void RegisterPhysicsComponents(ComponentRegistrar& registrar);
 void RegisterPhysicsComponents(World& world);
 
 void RegisterPhysicsRelocation(World& world);
-// `simulation` and `movers` must outlive every relocation in `world`.
+// `simulation` and `movers` must outlive every relocation and placement in `world`.
 void InstallPhysicsBackendRelocation(World& world, PhysicsWorld& simulation, CharacterMoverPool& movers);

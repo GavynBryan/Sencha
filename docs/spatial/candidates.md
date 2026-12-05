@@ -193,7 +193,11 @@ rather than trusting the caller:
 
 ### Zones and navigation
 
-Navigation answers only within the querier's zone (`Navigation.Zone`). Three
+Navigation answers only within one zone (`Navigation.Zone`): the querier's.
+A decision agent that may cross zones (`MayCrossZones`) names instead the zone
+that holds what it places itself about (its target, or its last contact), so
+its places lie beside that target even across a dock, and navigation routes it
+there through the dock (`docs/navigation/runtime.md`, "Through docks"). Three
 cases differ:
 
 - **The querier's zone is not resident.** The run fails with `QuerierZoneUnavailable`.

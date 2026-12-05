@@ -54,8 +54,15 @@ public:
     template<class Predicate>
     void ForgetIf(Predicate&& predicate)
     {
-        std::erase_if(Active, predicate);
+        ForgetPairsIf(predicate);
         std::erase_if(Seeded, predicate);
+    }
+
+    // Leaves the seeds, which wait for a sample that can see their pair.
+    template<class Predicate>
+    void ForgetPairsIf(Predicate&& predicate)
+    {
+        std::erase_if(Active, predicate);
         ForgetOccurrencesIf(predicate);
     }
 

@@ -595,7 +595,9 @@ do the work and delete the entry.
 
 - **What:** a spatial candidate query for sight. Every sensor is tested
   against every target for range and cone each tick, O(sensors x targets)
-  before any ray; the per-observer ray cap bounds rays, not this.
+  before any ray; the per-observer ray cap bounds rays, not this. In a
+  crowd of 64 observers that are also targets, these tests are about 5% of
+  sight time; the rest is rays, which stop growing per observer at the cap.
 - **Where:** `SightScan::Run` in `engine/src/perception/SightScan.cpp`, which
   gathers targets once per tick in id order.
 - **Trigger:** `SightStats::Candidates` in a representative encounter putting
@@ -648,12 +650,13 @@ do the work and delete the entry.
 - **What:** `world.reachable` and `world.bypasses`
   (`editor/level_editor/src/operations/WorldReachability.cpp`) walk a world
   zone by zone themselves: within a zone with `NavCollectReachable`, between
-  zones through the authored docks (a dock's mouth reached on one side, its
-  landing projected on the other). That is zone-graph search, which the
+  zones through the authored docks and links (an opening's mouth reached on one
+  side, its landing projected on the other, both asked of the engine's
+  `NavApertureMouth` and `NavApertureLanding`). That is zone-graph search, which the
   roadmap's hierarchical cross-zone planner (`docs/plans/engine-roadmap.md`,
   Track A item 6) will own. Its design is not settled, so the analysis does
   not wait for it.
-- **Where:** `WorldReachability.cpp` (`Walk`, `Mouth`, `Landing`, `LinkCrossing`).
+- **Where:** `WorldReachability.cpp` (`Walk`, `LinkCrossing`).
 - **Trigger:** the cross-zone planner lands. The analysis then asks it rather
   than walking docks itself, keeping its sure and possible scenarios, gate
   assumptions and one-way drops. Spatial world links are already walked like
@@ -697,16 +700,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **A parallel follow pass.**
   - *What:* steering runs serially.
   - *Trigger:* the follow pass measured over ~1 ms in a real encounter.
-- **Cross-zone orders.**
-  - *What:* an agent in the persistent partition fails with `NoZone`, and a
-    target in another zone fails with `DestinationInOtherZone`. A world link
-    between two zones gives neither zone a navigation link, so no route crosses
-    one; only a link within one zone is routed (`WorldLinkNavLinks`,
-    `docs/navigation/runtime.md`, "Through a world link").
-  - *Trigger:* the cross-zone planner (roadmap Track A item 6). It takes a
-    cross-zone link's two frames from the cooked manifest, where they have been
-    since links gained endpoints, and crosses it with the same executor,
-    `kNavCrossThroughLink`.
+- **Cross-zone orders through links.**
+  - *What:* an agent with `CrossesZones` goes through docks to an entity or a
+    point in another zone (`docs/navigation/runtime.md`, "Through docks"). A
+    world link between two zones gives neither zone a navigation link, so no
+    route crosses one; only a link within one zone is routed
+    (`WorldLinkNavLinks`, `docs/navigation/runtime.md`, "Through a world link").
+    Two smaller gaps stay with it: an agent in the persistent partition fails
+    with `NoZone`, and the dock chosen is the one on the way through the fewest
+    docks, with no in-zone path cost per hop.
+  - *Where:* `FirstDockToward` (`zone/DockRoute.cpp`) and
+    `TargetZone` in `NavAgentSystem.cpp`.
+  - *Trigger:* the cross-zone planner (roadmap Track A item 6) for links: it
+    takes a cross-zone link's two frames from the cooked manifest and crosses
+    it with the same executor, `kNavCrossThroughLink`. An agent in the
+    persistent partition given an order, or a route measurably longer than a
+    dock path with more hops, for the rest.
 - **Navigation for a client-predicted pawn.**
   - *What:* click-to-move for the local pawn. The authority re-derives a pawn's
     intent from its actions, so the order itself would have to travel.
@@ -2063,7 +2072,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Characters through non-upright links
 
 - **What:** a link whose mapping tilts world up is solid to characters
-  (`LinkCrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
+  (`CrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
   world up and the character capsule never tilts.
 - **Where:** `Traversability` in `engine/src/movement/LinkTraversal.cpp`.
 - **Trigger:** a general up-axis facing model for `LookOrientation` and the
@@ -2188,20 +2197,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   previewing link light from a single-zone cook, or an agent that stops using
   a same-zone link after a recook. Then give a single-zone cook its world's
   inputs, as `WorldDocument::WorldLinkNavLinksOf` already does for navigation.
-
-- **What:** `AdvanceZoneFocus` (`engine/src/zone/DockCrossing.cpp`) tests a
-  swept position against a dock's rectangle with its own side and rectangle
-  arithmetic, while `math/geometry/3d/ApertureFrame.h` (`CrossAperture`,
-  `ApertureSignedDistance`, `InsideApertureRectangle`) answers the same
-  questions for links. Two implementations of one crossing. Moving dock focus
-  onto the kernel now would change focus behaviour: dock focus keeps a
-  side epsilon, a plane-departure rule and hysteresis that the kernel's
-  half-open crossing does not have.
-- **Where:** `engine/src/zone/DockCrossing.cpp`; `engine/src/math/geometry/3d/ApertureFrame.cpp`.
-- **Trigger:** character traversal through links (spatial portals Stage 3),
-  which needs the same crossing math beside dock focus and brings the
-  hysteresis tolerances to the kernel. Fold dock focus onto those primitives
-  there, with its focus tests as the guard.
 
 ## Cosmetic events originated on the authority reaching other machines
 
@@ -2483,51 +2478,105 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
 
-## Entity zone membership
+## Routing around a closed gate
 
-- **What:** an entity that crosses a dock keeps its origin zone's storage
-  partition: nothing moves it into the zone it entered, so it leaves with its
-  origin zone and is rebuilt there. Two mechanisms are missing. Membership
-  itself (a crossing moves the entity, and what follows it, into the entered
-  zone's partition) and the cross-zone residency record that
-  `docs/plans/runtime-stable-identity.md` section 4 defers ("Cross-zone
-  residency transfer": `MoveEntityToPartition` plus a residency record in the
-  store), without which a moved authored entity is captured by no list: its
-  origin records it destroyed, the zone it entered has no baseline for it and
-  refuses an authored id as a gained member.
-- **Where:** `RuntimeWorld`, `ZoneStateStore`, `ZonePackageImporter`; the
-  proposal is `docs/plans/zone-membership-execution.md` (not approved).
-- **Tests waiting on it:** in `test/templates/SavedGamesTests.cpp`,
-  - `DISABLED_ACratePushedThroughADock...` (A) and
-    `DISABLED_ACratePushedBackAndForthThroughADock...` (F) need membership to
-    pass their crossing steps, and their restore halves need the residency
-    record as well;
-  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B) needs membership and
-    also Logic in the zone behind the player, since a neighbour zone gets
-    none, so an NPC there does not move.
-  Run with `--gtest_also_run_disabled_tests`, each fails first where its
-  crossing is checked: A, "the crate crossed the dock but still belongs to the
-  zone that authored it"; B, "the npc did not follow the player through the
-  dock" (a following `NavAgent` stops at x = 4.1, short of the dock at x = 8);
-  F, after each outward crossing (1, 3 and 5) "the crate belongs to the wrong
-  zone".
-- **Consumer:** the first design need that moves an authored entity between
-  zones at run time: a pushed crate, a following companion, a stalker.
-- **Trigger:** that design need, or approval of the membership spec. Then
-  enable the three tests and delete this entry.
+- **What:** `FirstDockToward` (`zone/DockRoute.h`), the route navigation and
+  zone hunts share, does not read gates. A navigation agent is sent to the
+  fewest-docks dock even when a door bound to it (`DockGateBinding`) blocks it:
+  it walks into the door, is stuck, and replans to the same dock. A hunt, which
+  travels as a record, goes through as the contract says a gate never changes
+  membership.
+- **Where:** `engine/src/zone/DockRoute.cpp`; `DockGateBinding`
+  (`engine/include/zone/WorldConnectionComponents.h`).
+- **Why it waits:** the runtime holds no open or closed state for a gate. A
+  gate is a world-scene entity whose body blocks; `DockGateBinding` names the
+  dock it guards and nothing more, and the editor's reachability takes gate
+  states as scenario assumptions. A route cannot skip a closed gate until
+  something says it is closed.
+- **Consumer:** the first content with a door that closes on a dock. Loss
+  Function has none.
+- **Trigger:** that content, or a run-time gate state (a door's open fraction,
+  a component the door's logic sets). Then skip a dock whose bound gate is
+  closed in the search, for agents; a hunt keeps ignoring gates.
 
-## A spawner's zone is its storage partition
+## A tooltip on a component as a whole
 
-- **What:** `SpawnPartition` (`engine/src/zone/ZonePlacement.cpp`), the one rule
-  `inventory.drop` and kept projectiles use, takes a spawner's zone from its
-  storage partition first. That is its current zone only while entities never
-  change partition on their own: an authored NPC that has walked through a dock
-  still sits in its origin partition, so what it drops or fires joins the
-  origin zone and leaves with it. The zone-bounds step for a spawner with no
-  zone (a world-scene entity, a body no focus follows, no spawner) is the
-  contract's placement rule for such entities, not a stand-in, and stays.
-- **Where:** `SpawnPartition`; nothing in it changes when the trigger lands.
-- **Consumer:** entity zone membership (the "Entity zone membership" entry),
-  which keeps every crossing entity's partition equal to its current zone.
-- **Trigger:** zone membership landing. Then add a regression test that an NPC
-  which walked into the next zone drops into that zone, and delete this entry.
+- **What:** a designer adding `CrossesZones` (or `ZoneHunt`) in Kyusu sees its
+  name and no explanation, since a tag has no field to carry a tooltip.
+  `SENCHA_TOOLTIP` is a field annotation only: the codegen
+  (`tools/component-codegen/ComponentCodegen.cpp`) rejects it on a struct,
+  `ComponentDefinition` has no description, `IComponentSerializer` exposes
+  none, and the inspector (`ComponentPropertySource.cpp`) has nothing to show
+  on the component's group or in the Add Component menu's notes.
+- **Where:** those three, plus the module ABI (a virtual on the serializer
+  interface).
+- **Consumer:** `CrossesZones`, `ZoneHunt`, and every tag component.
+- **Trigger:** the next change to the component codegen or the serializer
+  interface, or the first content to put a tag component on a character in
+  Kyusu. Then carry a struct-level `SENCHA_TOOLTIP` through
+  `ComponentDefinition::Tooltip` and the serializer to the inspector, and give
+  `CrossesZones` its text ("Lets this character follow through docks into
+  other zones; without it, it stays in its own").
+
+## A zone transfer from inside a query
+
+- **What:** `RuntimeWorld::MoveEntitiesToZones` runs on the owner thread
+  outside any query. There is no `CommandBuffer` form.
+- **Where:** `RuntimeWorld::MoveEntitiesToZones`.
+- **Consumer:** none yet; the membership step queues its transfers and applies
+  them after its loop.
+- **Trigger:** a game system that must change an entity's zone from inside a
+  query.
+
+## A children index for the Parent follower
+
+- **What:** the `Parent` partition follower and `RootAndDescendants` scan every
+  `Parent` once per dispatch round that has moves, so a transfer that moves
+  children costs a second round whose scan finds nothing new.
+- **Where:** `engine/src/world/transform/TransformHierarchy.cpp`.
+- **Consumer:** every zone transfer.
+- **Trigger:** a profile where that scan shows in a tick with transfers, for
+  example a crowded zone with many parented entities while things cross. Then
+  keep a parent-to-children index in `Parent`'s hooks.
+
+## An opt-out from crossing for dynamic props
+
+- **What:** every dynamic rigid body in a zone partition changes zone when it
+  goes through a dock. Nothing authored keeps one at home.
+- **Where:** the engine's body crossing rule (`ClassifyBodies`,
+  `engine/src/zone_rules/EngineZoneRules.cpp`); `docs/zone/membership.md`,
+  "Who may cross".
+- **Consumer:** none yet.
+- **Trigger:** content that needs a pushable prop to stay in its room. Then
+  add an authored tag that refuses the crossing and places the body back, as
+  for a character without `CrossesZones`.
+
+## Entities in the persistent partition never change zone
+
+- **What:** the membership step never sweeps the persistent partition, so a
+  body there (a player's pawn, anything spawned into partition 0) belongs to no
+  zone wherever it walks; only its focus follows the docks.
+- **Where:** `ZoneTraversalTable::Advance`.
+- **Consumer:** the residency record (`docs/zone/membership.md`, "Saves"),
+  which records a move into or out of partition 0 against the world scene's
+  scope, so an attachment's carry already survives a save.
+- **Trigger:** a game that wants a persistent-partition entity to join a zone,
+  or a zone entity to leave for partition 0, through a dock.
+
+## Replication of a whole member
+
+- **What:** a kept run-time entity with no source and no identified parent is
+  written as a `whole` member, whose payload is its entity record alone. Its
+  record cannot say it replicated (`NetReplicated` is marked at run time and
+  has no saved form), so an entity made again from one stops replicating. The
+  `moved` form and the hunting entry carry a `replicated` flag; `whole` does
+  not, because it is a released form whose record an older build reads key by
+  key and would refuse.
+- **Where:** `RecordGained`'s `whole` branch (`engine/src/zone/ZoneStateMemory.cpp`);
+  `MakeGainedMember` in `engine/src/zone/ZonePackageImporter.cpp`.
+- **Consumer:** none yet: no shipped content keeps a replicated run-time entity
+  without a source.
+- **Trigger:** a networked game whose kept run-time entities without a source
+  must replicate after their zone reloads. Then `whole` gains a versioned
+  wrapper (a format decision) or such entities are written `moved` without an
+  origin, as kept children already are.

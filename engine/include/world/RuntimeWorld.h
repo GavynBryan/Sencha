@@ -4,6 +4,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <world/ResourceRegistry.h>
+#include <world/ZoneTransfer.h>
 #include <zone/ZoneId.h>
 #include <zone/ZoneParticipation.h>
 #include <zone/ZoneStateScope.h>
@@ -116,11 +117,21 @@ public:
     [[nodiscard]] std::optional<ZoneId> ZoneOf(EntityId entity) const;
 
     [[nodiscard]] bool IsZoneResident(ZoneId zone) const;
+    // Appends every resident zone.
+    void AppendResidentZones(std::vector<ZoneId>& out) const;
+
+    // The zone store scope of what the level imported into the persistent
+    // partition (its world scene), or invalid when it imported nothing there.
+    void SetPersistentStateScope(ZoneStateScope scope) { PersistentStateScope_ = scope; }
+    [[nodiscard]] ZoneStateScope PersistentStateScope() const { return PersistentStateScope_; }
     [[nodiscard]] std::size_t ZoneCount() const;
 
-    // Structural ownership migration. The entity keeps its generational id and
-    // component signature; World publishes one EntityPartitionMove for backend
-    // secondary-index repair.
+    // Owner thread, outside any query. Each moved root keeps its generational id
+    // and signature; what follows it (PartitionFollowers) moves in the same
+    // call. `outcomes`, when not empty, is the size of `transfers`. A move into
+    // the persistent partition is refused for the same reasons as any other.
+    void MoveEntitiesToZones(std::span<const ZoneTransfer> transfers,
+                             std::span<ZoneTransferOutcome> outcomes = {});
     bool MoveEntityToZone(EntityId entity, ZoneId destination);
     bool MoveEntityToPersistent(EntityId entity);
 
@@ -173,6 +184,7 @@ private:
     // contains a RuntimeZoneRecord.
     std::unordered_map<ZoneId, StoragePartitionId> PartitionByZone_;
     std::vector<std::unique_ptr<RuntimeZoneRecord>> ZonesByPartition_;
+    ZoneStateScope PersistentStateScope_;
     std::vector<std::uint16_t> FreePartitions_;
 
     std::vector<ParticipationRequest> ParticipationRequests_;

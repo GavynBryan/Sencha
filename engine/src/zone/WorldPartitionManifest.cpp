@@ -453,6 +453,8 @@ ReadWorldPartitionManifest(const JsonValue& root, std::string* error)
                     return std::nullopt;
                 if (!readInt("resident_zone_cap", record.Streaming.ResidentZoneCap))
                     return std::nullopt;
+                if (!readInt("neighbor_logic_hops", record.Streaming.NeighborLogicHops))
+                    return std::nullopt;
                 if (const JsonValue* radius = streaming->Find("radius"))
                 {
                     if (!radius->IsNumber())
@@ -687,7 +689,7 @@ JsonValue WriteWorldPartitionManifest(const WorldPartitionManifest& manifest)
         entry.emplace_back("id", JsonValue{ GraphIdToString(record.Id) });
         entry.emplace_back("name", JsonValue{ record.Name });
         const GraphStreamingConfig& streaming = record.Streaming;
-        if (streaming.HopCount || streaming.Radius || streaming.ResidentZoneCap)
+        if (streaming != GraphStreamingConfig{})
         {
             JsonValue::Object object;
             if (streaming.HopCount)
@@ -696,6 +698,8 @@ JsonValue WriteWorldPartitionManifest(const WorldPartitionManifest& manifest)
                 object.emplace_back("radius", JsonValue{ *streaming.Radius });
             if (streaming.ResidentZoneCap)
                 object.emplace_back("resident_zone_cap", JsonValue{ *streaming.ResidentZoneCap });
+            if (streaming.NeighborLogicHops)
+                object.emplace_back("neighbor_logic_hops", JsonValue{ *streaming.NeighborLogicHops });
             entry.emplace_back("streaming", JsonValue{ std::move(object) });
         }
         WriteOptionalPresentation(entry, record.Presentation);

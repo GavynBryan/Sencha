@@ -134,6 +134,9 @@ struct PhysicsContext
     FixedSimTime Time;
     World& Entities;
     const StoragePartitionSet& Partitions;
+    // Where characters move themselves; elsewhere they hold still, since
+    // nothing composes their motion there. Null: wherever they have Physics.
+    const StoragePartitionSet* Logic = nullptr;
 };
 
 struct PostFixedContext

@@ -424,6 +424,7 @@ TEST(RigidBodyBinding, StepSystemOwnsSingleSimulationBinding)
         .Time = FixedSimTime{},
         .Entities = world,
         .Partitions = ActivePartitions(),
+        .Logic = nullptr,
     };
     step.Physics(context);
 

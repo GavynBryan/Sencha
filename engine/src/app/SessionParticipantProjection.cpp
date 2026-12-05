@@ -324,3 +324,17 @@ std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId e
         return kPrimaryFocusSource;
     return PeerFocusSource(world, entity);
 }
+
+void FocusFollowedEntities(const World& world, std::vector<EntityId>& out)
+{
+    out.clear();
+    const EntityId local = LocalControlSubjectOf(world);
+    if (local.IsValid())
+        out.push_back(local);
+    if (!world.IsRegistered<NetOwner>())
+        return;
+    world.ForEachComponent<NetOwner>([&](EntityId entity, const NetOwner&) {
+        if (entity != local && PeerFocusSource(world, entity).has_value())
+            out.push_back(entity);
+    });
+}

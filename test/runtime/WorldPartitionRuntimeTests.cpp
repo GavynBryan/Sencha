@@ -10,6 +10,9 @@
 #include <world/serialization/SceneSerializationContext.h>
 #include <zone/AsyncZoneLoader.h>
 #include <zone/WorldPartitionRuntime.h>
+#include <zone/ZonePlacement.h>
+#include <world/relocation/Relocation.h>
+#include <world/transform/TransformComponents.h>
 #include <world/build/EntityBuildPackage.h>
 
 #include "ZoneDockFixture.h"
@@ -248,7 +251,7 @@ TEST_F(WorldPartitionRuntimeTest, FocusAndNeighborAttachHiddenThenConvergePartic
     ASSERT_NE(Zone(kHallway), nullptr);
     EXPECT_TRUE(Zone(kHallway)->Participation.Visible);
     EXPECT_TRUE(Zone(kHallway)->Participation.Physics);
-    EXPECT_FALSE(Zone(kHallway)->Participation.Logic);
+    EXPECT_TRUE(Zone(kHallway)->Participation.Logic) << "a zone one hop from the focus does not think";
     EXPECT_FALSE(Zone(kHallway)->Participation.Audio);
 }
 
@@ -267,7 +270,7 @@ TEST_F(WorldPartitionRuntimeTest, FocusChangePromotesNewFocusAndDemotesOldFocus)
     ASSERT_NE(Zone(kHub), nullptr);
     EXPECT_TRUE(Zone(kHub)->Participation.Visible);
     EXPECT_TRUE(Zone(kHub)->Participation.Physics);
-    EXPECT_FALSE(Zone(kHub)->Participation.Logic);
+    EXPECT_TRUE(Zone(kHub)->Participation.Logic);
     EXPECT_FALSE(Zone(kHub)->Participation.Audio);
 }
 
@@ -295,6 +298,31 @@ TEST_F(WorldPartitionRuntimeTest, DockCrossingWaitsForDestinationPhysicsResidenc
     EXPECT_EQ(Partition.FocusZone(), kHallway);
 }
 
+// A world load focuses its start zone before any pawn exists. The pawn's first
+// position is placed, not swept from that zone's centre: the line from the
+// Arena's centre to the Hub crosses the Arena-Hallway dock and would strand
+// the focus in the Hallway.
+TEST_F(WorldPartitionRuntimeTest, FirstPositionAfterAZoneFocusIsPlacedNotSwept)
+{
+    LoadFixture();
+    Partition.SetFocus(kArena);
+    Step();
+    Step();
+    ASSERT_TRUE(Zone(kHallway) != nullptr && Zone(kHallway)->Participation.Physics);
+
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    Step();
+    EXPECT_EQ(Partition.FocusZone(), kHub);
+    EXPECT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::None);
+
+    // From here movement is continuous and sweeps docks as usual.
+    Step();
+    Partition.SetFocus(Vec3d{ 10, 1, 0 });
+    Step();
+    EXPECT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::Crossed);
+    EXPECT_EQ(Partition.FocusZone(), kHallway);
+}
+
 TEST_F(WorldPartitionRuntimeTest, CrossingRecordsTraversalGraceReason)
 {
     LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 1, .LingerSeconds = 2.0 });
@@ -314,6 +342,45 @@ TEST_F(WorldPartitionRuntimeTest, CrossingRecordsTraversalGraceReason)
     EXPECT_TRUE(std::any_of(source->Reasons.begin(), source->Reasons.end(),
                             [](const ZoneDemandReasonRecord& reason)
                             { return reason.Reason == ZoneDemandReason::TraversalGrace; }));
+}
+
+TEST_F(WorldPartitionRuntimeTest, TheZoneJustLeftThinksThroughItsGraceAndSleepsWhileItLingers)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0, .LingerSeconds = 2.0 });
+    Partition.PinZone(kHallway, ZoneParticipation{ .Physics = true });
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    Step();
+    Step();
+
+    Partition.SetFocus(Vec3d{ 10, 1, 0 });
+    Step(0.1);
+    ASSERT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::Crossed);
+    Step(0.1);
+    ASSERT_NE(Zone(kHub), nullptr);
+    EXPECT_TRUE(Zone(kHub)->Participation.Logic) << "the zone just left stopped thinking at once";
+
+    Step(1.0);
+    Step(1.0);
+    Step();
+    ASSERT_NE(Zone(kHub), nullptr) << "the zone left behind went before it lingered";
+    EXPECT_FALSE(Zone(kHub)->Participation.Any()) << "a lingering zone still takes part";
+}
+
+TEST_F(WorldPartitionRuntimeTest, NoNeighborLogicHopsLeavesTheGraceRecordWithoutLogic)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0, .LingerSeconds = 2.0, .NeighborLogicHops = 0 });
+    Partition.PinZone(kHallway, ZoneParticipation{ .Physics = true });
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    Step();
+    Step();
+
+    Partition.SetFocus(Vec3d{ 10, 1, 0 });
+    Step(0.1);
+    ASSERT_EQ(Partition.LastTraversal().Status, DockTraversalStatus::Crossed);
+    Step(0.1);
+    ASSERT_NE(Zone(kHub), nullptr);
+    EXPECT_TRUE(Zone(kHub)->Participation.Physics);
+    EXPECT_FALSE(Zone(kHub)->Participation.Logic);
 }
 
 TEST_F(WorldPartitionRuntimeTest, LingerExpiresThroughQueuedFinalDetach)
@@ -359,6 +426,28 @@ TEST_F(WorldPartitionRuntimeTest, RedemandResetsLingerClock)
     EXPECT_NE(Zone(kHallway), nullptr);
     Step(1.0);
     EXPECT_EQ(Zone(kHallway), nullptr);
+}
+
+TEST_F(WorldPartitionRuntimeTest, AZoneDemandedWhileItDetachesIsLoadedAgainOnceItHasGone)
+{
+    LoadFixture(WorldPartitionStreamingConfig{ .HopCount = 0 });
+    Partition.SetFocus(kHub);
+    Partition.PinZone(kHallway, ZoneParticipation{});
+    Step();
+    ASSERT_NE(Zone(kHallway), nullptr);
+
+    ASSERT_TRUE(RuntimeWorldState.RequestDetach(kHallway));
+    RuntimeWorldState.FlushLifecycleRequests();
+    ASSERT_EQ(Zone(kHallway)->State, RuntimeZoneLoadState::Detaching);
+    Partition.Update(0.0, Loader, RuntimeWorldState);
+    EXPECT_FALSE(Loader.IsLoading(kHallway)) << "a load began for a zone still in the world";
+
+    ProcessResidency();
+    ASSERT_EQ(Zone(kHallway), nullptr);
+    Step();
+    Step();
+    ASSERT_NE(Zone(kHallway), nullptr);
+    EXPECT_EQ(Zone(kHallway)->State, RuntimeZoneLoadState::Resident);
 }
 
 TEST_F(WorldPartitionRuntimeTest, UndemandedQueuedLoadCancelsBeforePackageBuild)
@@ -787,6 +876,47 @@ TEST_F(WorldPartitionRuntimeTest, EveryPlayersOwnZoneIsSimulated)
         EXPECT_TRUE(record->Participation.Logic)
             << "zone " << zone.Value << " has a player in it and is not simulated";
     }
+}
+
+// The hook LoadedLevel installs, against this fixture's partition, with the player as the followed entity.
+TEST_F(WorldPartitionRuntimeTest, PuttingTheFollowedEntityInAnotherZoneWithoutCrossingADockMovesItsFocusThere)
+{
+    LoadFixture({});
+    World entities;
+    entities.RegisterComponent<LocalTransform>();
+    entities.RegisterComponent<WorldTransform>();
+    entities.RegisterComponent<Parent>();
+    const EntityId player = entities.CreateEntity();
+    entities.AddComponent<LocalTransform>(player, LocalTransform{});
+    Partition.SetFocus(Vec3d{ 0, 1, 0 });
+    entities.SetResource(ZonePlacement{
+        .PartitionAt = {},
+        .PartitionOfFocusFollowing = {},
+        .RelocateFocusFollowing =
+            [this, player](EntityId subject, const Vec3d& position) {
+                if (subject == player)
+                    Partition.RelocateFocus(kPrimaryFocusSource, position);
+            },
+        .SourceFollowing = {},
+        .FocusSubjects = {},
+        .Topology = {},
+    });
+    ASSERT_EQ(Partition.FocusZone(), kHub);
+
+    ASSERT_EQ(PlaceEntity(entities, player, Vec3d{ 30, 1, 0 }), PlacementOutcome::Placed);
+
+    EXPECT_EQ(Partition.FocusZone(), kArena);
+}
+
+TEST_F(WorldPartitionRuntimeTest, RelocatingAFocusWhereItsBoundsStillHoldItKeepsItsZone)
+{
+    WorldPartitionManifest manifest = FixtureManifest();
+    manifest.Zones[1].Bounds = Aabb3d::FromMinMax(Vec3d{ 7, 0, -2 }, Vec3d{ 20, 4, 2 });
+    std::string error;
+    ASSERT_TRUE(Partition.LoadManifest(std::move(manifest), &error)) << error;
+    Partition.SetFocus(kHub);
+    Partition.RelocateFocus(Vec3d{ 7.5, 1, 0 });
+    EXPECT_EQ(Partition.FocusZone(), kHub) << "in both zones' bounds, the focus stays where it was, not in the smaller";
 }
 
 // A player leaving releases what they alone were holding -- through linger,

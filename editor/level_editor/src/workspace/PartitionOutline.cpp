@@ -321,6 +321,10 @@ std::vector<PropertyNode> PartitionOutline::GraphNodes(GraphId id) const
                                          authored.HopCount.has_value(), "How many connections out zones preload"));
     group.Children.push_back(Inheritable("cap", "Resident cap", std::to_string(resolved.ResidentZoneCap),
                                          authored.ResidentZoneCap.has_value(), "Most zones resident at once"));
+    group.Children.push_back(Inheritable("logic_hops", "Thinking hops", std::to_string(resolved.NeighborLogicHops),
+                                         authored.NeighborLogicHops.has_value(),
+                                         "How many connections out zones also run their logic. Only zones it "
+                                         "preloads can think, so a value past the preload hops does nothing"));
     const PresentationLayerStack below = PresentationLayersAt(GameLayer(), &manifest, ZoneId{}, nullptr);
     return { std::move(group), PresentationProperties(graph->Presentation, below.Layers()) };
 }
@@ -525,13 +529,17 @@ PropertyEditResult PartitionOutline::CommitEdit(std::string_view key, std::strin
             return radius.has_value() ? applied(Edit([&] { return world.SetGraphRadius(graph, *radius); }))
                                       : PropertyEditResult::Refused;
         }
-        if (key == "hops" || key == "cap")
+        if (key == "hops" || key == "cap" || key == "logic_hops")
         {
-            const std::optional<std::optional<int32_t>> parsed = count(value, key == "hops" ? 0 : 1);
+            const std::optional<std::optional<int32_t>> parsed = count(value, key == "cap" ? 1 : 0);
             if (!parsed.has_value())
                 return PropertyEditResult::Refused;
             return applied(Edit([&] {
-                return key == "hops" ? world.SetGraphHopCount(graph, *parsed) : world.SetGraphResidentCap(graph, *parsed);
+                if (key == "hops")
+                    return world.SetGraphHopCount(graph, *parsed);
+                if (key == "cap")
+                    return world.SetGraphResidentCap(graph, *parsed);
+                return world.SetGraphNeighborLogicHops(graph, *parsed);
             }));
         }
         return PropertyEditResult::Gone;

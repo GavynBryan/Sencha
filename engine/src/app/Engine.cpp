@@ -94,6 +94,7 @@
 #include <physics/CharacterControllerSystem.h>
 #include <physics/SensorOverlapSystem.h>
 #include <zone/ResolvedLinksSystem.h>
+#include <zone_rules/EngineZoneRules.h>
 
 #ifdef SENCHA_ENABLE_VULKAN
 #include <graphics/vulkan/GraphicsServices.h>
@@ -1224,6 +1225,9 @@ int Engine::Run(Game& game)
         // The engine's character facts read movement's and the aim's components; a
         // game without them has no entity they answer for.
         (void)BindMovementAnimFacts(entities.GetResource<AnimFactProviders>());
+        // The engine's defaults for what the zone layer asks; a game's own
+        // rules are asked before them whenever it registers them.
+        RegisterEngineZoneRules(entities);
         (void)BindLookAnimFacts(entities.GetResource<AnimFactProviders>());
         RegisterAnimationConsole(ConsoleState->Registry(), entities);
         InstallAuthoredVocabulary(entities);
@@ -1621,7 +1625,7 @@ int Engine::Run(Game& game)
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         EngineSystems.Register<LinkTraversalSystem>(
-            RuntimeWorldState->Entities(),
+            *RuntimeWorldState,
             LinkTraversalSystem::Services{
                 .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
                 .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,

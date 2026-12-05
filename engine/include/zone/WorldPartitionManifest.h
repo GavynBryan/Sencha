@@ -16,6 +16,13 @@
 
 class JsonValue;
 
+// Whether a dock or link whose `directions` are DockDirection bits carries a
+// traveller that enters at side `entered` through to the other side.
+[[nodiscard]] constexpr bool LetsTravellerIn(DockSide entered, uint32_t directions)
+{
+    return (directions & (entered == DockSide::A ? 1u : 2u)) != 0;
+}
+
 struct DockEndpoint
 {
     DockId Id{};
@@ -84,6 +91,7 @@ struct GraphStreamingConfig
     std::optional<int32_t> HopCount;        // >= 0
     std::optional<double>  Radius;          // finite, >= 0
     std::optional<int32_t> ResidentZoneCap; // >= 1
+    std::optional<int32_t> NeighborLogicHops; // >= 0
 
     friend bool operator==(const GraphStreamingConfig&,
                            const GraphStreamingConfig&) = default;

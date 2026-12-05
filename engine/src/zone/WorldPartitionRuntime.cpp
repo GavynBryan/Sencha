@@ -144,6 +144,14 @@ ZoneId WorldPartitionRuntime::FocusZone(FocusSourceId source) const
     return held == nullptr ? ZoneId{} : held->Focus;
 }
 
+void WorldPartitionRuntime::FocusPartitions(const RuntimeWorld& runtime, StoragePartitionSet& out) const
+{
+    out.Clear();
+    for (const FocusSource& held : Sources_)
+        if (const RuntimeZoneRecord* record = held.Focus.IsValid() ? runtime.FindZone(held.Focus) : nullptr)
+            out.Add(record->Partition);
+}
+
 const DockTraversalResult& WorldPartitionRuntime::LastTraversal(
     FocusSourceId source) const
 {
@@ -198,19 +206,13 @@ void WorldPartitionRuntime::SetFocus(FocusSourceId source, Vec3d position)
     if (!HasManifest_ || !source.IsValid())
         return;
     FocusSource& held = SourceFor(source);
-    if (!held.Focus.IsValid())
+    if (!held.SweepPosition.has_value())
     {
-        held.Focus = ResolveFocusZone(Manifest_, position, {});
-        held.Position = position;
-        held.SweepPosition = position;
-        held.HasPosition = true;
-        held.HasPendingPosition = false;
+        RestartSource(held, ResolveFocusZone(Manifest_, position, held.Focus), position);
+        return;
     }
-    else
-    {
-        held.PendingPosition = position;
-        held.HasPendingPosition = true;
-    }
+    held.PendingPosition = position;
+    held.HasPendingPosition = true;
 }
 
 void WorldPartitionRuntime::SetFocusCapsule(FocusSourceId source, float radius,
@@ -241,7 +243,12 @@ void WorldPartitionRuntime::RelocateFocus(FocusSourceId source, Vec3d position)
 {
     if (!HasManifest_ || !source.IsValid())
         return;
-    RestartSource(SourceFor(source), ResolveFocusZone(Manifest_, position, {}), position);
+    FocusSource& held = SourceFor(source);
+    // Where a held-back crossing already left it: the wait for that zone stands.
+    if (held.Focus.IsValid() && held.HasPosition && held.SweepPosition == position
+        && ResolveFocusZone(Manifest_, position, held.Focus) == held.Focus)
+        return;
+    RestartSource(held, ResolveFocusZone(Manifest_, position, held.Focus), position);
 }
 
 bool WorldPartitionRuntime::RelocateFocus(FocusSourceId source, ZoneId zone, Vec3d position)
@@ -268,11 +275,11 @@ void WorldPartitionRuntime::SetFocus(FocusSourceId source, ZoneId zone)
     held.Entering = {};
     held.Grace = {};
     held.HasPendingPosition = false;
+    held.SweepPosition.reset();
     if (const ZoneHeader* header = FindHeader(zone); header != nullptr
         && header->Bounds.IsValid())
     {
         held.Position = header->Bounds.Center();
-        held.SweepPosition = held.Position;
         held.HasPosition = true;
     }
 }
@@ -485,10 +492,9 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         if (!HasManifest_ || !held.Focus.IsValid() || !held.HasPendingPosition)
             continue;
 
-        ZoneFocusState state{ held.Focus, {}, held.SuppressedDock,
-                              held.SweepPosition };
-        held.LastTraversal = AdvanceZoneFocus(
-            state, Index_, held.PendingPosition,
+        ZoneTraversalState state{ held.SweepPosition, held.SuppressedDock };
+        held.LastTraversal = AdvanceZoneTraversal(
+            held.Focus, state, Index_, held.PendingPosition,
             DockCrossingOptions{
                 .CapsuleRadius = held.CapsuleRadius,
                 .CapsuleHalfHeight = held.CapsuleCylinderHalfHeight,
@@ -505,9 +511,9 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         {
             held.Entering = {};
         }
-        held.Focus = state.Current;
-        held.SuppressedDock = state.SuppressedDock;
-        held.SweepPosition = state.PreviousPosition;
+        held.Focus = ZoneReached(held.Focus, held.LastTraversal);
+        held.SuppressedDock = state.Suppressed;
+        held.SweepPosition = state.From;
         held.Position = held.LastTraversal.Status
                 == DockTraversalStatus::BlockedDestinationNotReady
             ? held.LastTraversal.SafeSourcePosition : held.PendingPosition;
@@ -600,6 +606,7 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
             record.Desired = ZoneParticipation{
                 .Visible = Config_.NeighborVisible,
                 .Physics = Config_.NeighborPhysics,
+                .Logic = ResolveGraphStreamingConfig(Manifest_, held.Focus, Config_).NeighborLogicHops >= 1,
             };
             demand.push_back(std::move(record));
             previous = &demand.back();
@@ -631,12 +638,12 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         return nullptr;
     };
 
-    // Load: desired zones neither loaded nor in flight, closest policy rank
-    // first into the single task queue. Pinned zones beyond
-    // hop range have no rank and sort last among equals.
+    // Load: desired zones absent from the world (a detaching one loads once it
+    // has gone) and not in flight, closest policy rank first into the single
+    // task queue. Pinned zones beyond hop range have no rank and sort last.
     std::vector<const ZoneDemandRecord*> toLoad;
     for (const ZoneDemandRecord& record : demand)
-        if (!world.IsZoneResident(record.Zone) && !loader.IsLoading(record.Zone)
+        if (world.FindZone(record.Zone) == nullptr && !loader.IsLoading(record.Zone)
             && !IsZoneLoadSuppressed(record.Zone))
             toLoad.push_back(&record);
     std::sort(toLoad.begin(), toLoad.end(),

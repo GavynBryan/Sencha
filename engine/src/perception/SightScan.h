@@ -25,7 +25,7 @@ struct SightScanSettings
     EntityId TracedObserver;
 };
 
-// Every SightSensor against every SightTarget in the given partitions, in
+// Every SightSensor against every SightTarget it looks for in the given partitions, in
 // ascending id order on both sides. Owner thread, FixedLogic only.
 class SightScan
 {
@@ -41,6 +41,7 @@ public:
     {
         EntityId Entity;
         std::optional<SightObserver> Eye;
+        GameplayTagId LooksFor;
     };
     [[nodiscard]] std::span<const PlacedObserver> PlacedObservers() const { return Placed; }
 
@@ -60,6 +61,8 @@ private:
     };
 
     void Gather(const World& world, const StoragePartitionSet& partitions);
+    // Per placed target, whether it carries `tag` or one beneath it; worked out once a tick per tag.
+    [[nodiscard]] std::span<const std::uint8_t> TargetsCarrying(const World& world, GameplayTagId tag);
     // An observer's last scan, which stands until its next.
     struct HeldScan
     {
@@ -80,6 +83,13 @@ private:
     std::optional<Query<Read<WorldTransform>, Read<SightTarget>>> Targets;
     std::vector<PlacedObserver> Placed;
     std::vector<PlacedTarget> PlacedTargets;
+    struct TaggedTargets
+    {
+        GameplayTagId Tag;
+        std::vector<std::uint8_t> Carrying;
+    };
+    std::vector<TaggedTargets> Tagged;
+    std::size_t TaggedThisTick = 0;
     std::vector<EntityId> ObserverIds;
     std::vector<SightOutcome> Geometry;
     std::vector<std::uint32_t> InView;

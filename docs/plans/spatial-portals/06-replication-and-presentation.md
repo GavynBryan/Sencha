@@ -308,8 +308,9 @@ It is opt-in per call site. Sensor sweeps and the character mover do not use it.
 
 ### 5.2 Projectiles
 
-`ProjectileSystem` flies each projectile with its own per-tick sweep and already moves
-a projectile into its zone (`KeepInZoneOf`). The flight's sweep uses the wrapper. When
+`ProjectileSystem` flies each projectile with its own per-tick sweep. A projectile spawns
+in the spawn rule's zone, and the membership step moves it between zones through docks
+(`docs/zone/membership.md`). The flight's sweep uses the wrapper. When
 it passes through an aperture, the projectile's position and velocity are carried by
 `RelocateEntity`, so its serial advances and remote clients do not see it blend across.
 
@@ -402,13 +403,16 @@ departures from the text above:
   a point order's point: in one world, a point names a place that did not move,
   and mapping it put a same-zone link's destination off the mesh. Level carry,
   whose level is gone, maps the point itself.
-- An authored zone-owned character crosses a link whose exit aperture is in the
-  zone it is stored in; `AuthoredZoneOwned` refuses any other exit. The
-  section 11 done definition's navigating agent is usually authored.
-- Characters and projectiles share one admission rule, `AdmitLinkCrossing`,
-  differing by `LinkTraveller`. A projectile stays stored where it was launched,
-  as across a dock, rather than moving with the link; a far zone outside the
-  Physics set refuses it, as `LinkEntry::Travel` refuses a trace.
+- A zone-owned character crosses a link whose exit aperture is in the zone it
+  is stored in; any other exit takes `CrossesZones`, and without it the link
+  refuses it (`BoundToZone`), as a dock does. An authored one that crosses
+  leaves a `moved` record, as through a dock. The section 11 done definition's
+  navigating agent is usually authored.
+- Characters, projectiles and dock crossings share one admission rule,
+  `AdmitCrossing` (`zone/CrossingAdmission.h`), differing by the entity's
+  crossing row. A projectile stays stored where it was launched, at a link as
+  at a dock, rather than moving with the link; a far zone outside the Physics
+  set refuses it, as `LinkEntry::Travel` refuses a trace.
 - Section 5.1 named `physics.clear_path` beside the trace. It stays a plain
   query: it asks whether a line reaches its end, which one through a link
   never does.

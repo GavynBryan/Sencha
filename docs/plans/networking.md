@@ -634,6 +634,7 @@ no migration; this list is what each version changed.
 | 11 | Grant and equipment images reshaped when they moved off the row into pooled lists. |
 | 12 | The list grammar: `AbilityGrants` and `EquipmentState` cross as replicated lists, then `GameplayTagContainer` and `AttributeSet`. |
 | 13 | A command record names the relocation serial its aim is framed in (section 7.5). |
+| 14 | An entity record names its zone while a peer may hold it elsewhere; a zone grant carries the zone's account (its absent authored ids and the members another zone authored), and an account verb sends members that arrive later (`docs/zone/membership.md`, "Client sync"). An acknowledgement sent with no input is credited. |
 
 ---
 
@@ -1031,6 +1032,14 @@ which zone they belong to. That is why revoking a zone destroys its entities for
 that peer explicitly -- unloading the zone on the client would not take them
 with it. Putting them in the granted zone's partition needs the zone on the
 wire, and buys storage tidiness rather than correctness.*
+
+*Superseded 2026-11-29 (protocol 13): once entities change zone it is
+correctness. A record names the entity's zone while a peer may hold it
+elsewhere, and the client makes or moves it in that zone's partition; a grant
+carries the zone's account, so a client's import neither remakes what the
+authority destroyed or moved away nor lacks what another zone moved in
+(`docs/zone/membership.md`, "Client sync"). Revoking a zone forgets what the
+peer holds in it, which its unload takes, rather than destroying it.*
 
 *Also landed 2026-08-11: a snapshot is decoded in full before any of it is
 applied, so a truncated or corrupted one leaves the world and the identity map

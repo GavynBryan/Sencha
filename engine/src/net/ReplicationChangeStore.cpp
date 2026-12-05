@@ -6,6 +6,7 @@
 #include <net/ReplicationCodec.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <zone/ZoneStateStore.h>
 
 #include <algorithm>
 #include <cassert>
@@ -179,6 +180,7 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
     const bool hasOwners = world.IsRegistered(ResolveComponentTypeId<NetOwner>());
     const bool hasPersistentIds =
         world.IsRegistered(ResolveComponentTypeId<PersistentIdComponent>());
+    const ZoneStateStore* zoneStates = world.TryGetResource<ZoneStateStore>();
 
     // Reused for every component of every entity. Most components have not
     // moved on most publishes, and that case must not pay an allocation just to
@@ -193,12 +195,14 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
         // Once per chunk. Zone residency is expressed as storage partitions and
         // a chunk lives in exactly one, so every row here shares an answer.
         ZoneId chunkZone;
+        ZoneStateScope chunkScope = zones != nullptr ? zones->PersistentStateScope() : ZoneStateScope{};
         if (zones != nullptr && view.Partition() != PersistentStoragePartition)
         {
             if (const RuntimeZoneRecord* record =
                     zones->FindPartition(view.Partition()))
             {
                 chunkZone = record->Id;
+                chunkScope = record->StateScope;
             }
         }
 
@@ -207,10 +211,10 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
             const EntityId entity = view.Entity(row);
             const NetEntityId id = identity.IdFor(entity);
 
-            EntityState& state = Published[id];
+            const auto [found, firstSight] = Published.try_emplace(id);
+            EntityState& state = found->second;
             state.Id = id;
             state.SeenAt = generation;
-            state.Zone = chunkZone;
 
             // Read every pass rather than once: an entity's authored identity
             // does not change, but which entity a NetEntityId names can, and
@@ -222,6 +226,19 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
                     authorityOnly, [&](ComponentId column) { return reading.HasComponent(entity, column); });
                 state.Persistent = authored != nullptr && !materialized ? authored->Id : PersistentEntityId{};
             }
+
+            if (firstSight)
+            {
+                const bool away = IsAuthoredPersistentEntityId(state.Persistent)
+                    ? zones != nullptr && zoneStates != nullptr && !zoneStates->IsAuthoredBy(chunkScope, state.Persistent)
+                    : chunkZone.IsValid();
+                state.ZoneChangedAt = away ? generation : 0;
+            }
+            else if (state.Zone != chunkZone)
+            {
+                state.ZoneChangedAt = generation;
+            }
+            state.Zone = chunkZone;
 
             const NetRelevanceAnchor* anchor = hasAnchors ? reading.TryGet<NetRelevanceAnchor>(entity) : nullptr;
             state.Anchored = anchor != nullptr;

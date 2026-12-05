@@ -1,7 +1,7 @@
 #pragma once
 
 #include <ecs/ComponentAnnotations.h>
-#include <zone/LinkCrossingRefusal.h>
+#include <zone/CrossingRefusal.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <cstdint>
@@ -43,7 +43,7 @@ LinkCrossing
     // is not the authority keeps the authority's answer (docs/zone/links.md, "On a client").
     SENCHA_FIELD("refusal")
     SENCHA_OWNER_ONLY
-    LinkCrossingRefusal Refusal = LinkCrossingRefusal::None;
+    CrossingRefusal Refusal = CrossingRefusal::None;
 };
 
 static_assert(std::is_trivially_copyable_v<LinkCrossing>);

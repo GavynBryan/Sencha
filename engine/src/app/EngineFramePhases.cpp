@@ -20,13 +20,17 @@
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/GainedMemberSpawns.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <world/FocusPartitions.h>
 #include <world/RuntimeWorld.h>
 #include <time/TimingHistory.h>
 #include <world/relocation/Relocation.h>
 #include <zone/AsyncZoneLoader.h>
 #include <zone/WorldPartitionRuntime.h>
+#include <zone/ZoneHunting.h>
+#include <zone/ZoneMembership.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
+#include <core/logging/RepeatedFailureLog.h>
 #include <movement/FreeLocomotionSystem.h>
 #include <net/NetCVarSync.h>
 #include <physics/CharacterMoverPool.h>
@@ -195,7 +199,7 @@ void Engine::RegisterNetFramePhases()
     // admission lands several round trips after `connect` returns, and a
     // headless client has no console view anyone watches.
     driver.Register(FramePhase::PumpNet,
-                    [&engine, wasClient = false, wasAdmitted = false](
+                    [&engine, wasClient = false, wasAdmitted = false, zoneDeferred = RepeatedFailureLog{}](
                         PhaseContext& ctx) mutable {
         NetSession* session = engine.TryNet();
         engine.PublishSimulationAuthority();
@@ -440,7 +444,8 @@ void Engine::RegisterNetFramePhases()
             {
                 NetZoneScopeUpdate update;
                 if (NetDecodeZoneScopeUpdate(delivery.Payload, update))
-                    engine.Replication().ApplyZoneScope(update);
+                    engine.Replication().ApplyZoneScope(update, &engine.World(), &engine.NetPrefabs(),
+                                                        &engine.Interpolation());
                 else
                     log.Warn("net: refused a zone scope update from the authority");
                 continue;
@@ -544,7 +549,8 @@ void Engine::RegisterNetFramePhases()
                                            engine.ReplicatedComponents(),
                                            &engine.NetPrefabs(),
                                            &engine.Prediction(),
-                                           &engine.Interpolation());
+                                           &engine.Interpolation(),
+                                           &engine.World());
 
             // Predicted animation requests the authority has decided are dropped;
             // the rest are reissued on top of the sets that just arrived. The
@@ -626,6 +632,15 @@ void Engine::RegisterNetFramePhases()
                          applied.PrefabsDeferred);
             }
 
+            // Only transient once ungated zones wait for this machine's word,
+            // so one that lasts is worth a line at each end.
+            if (applied.ZoneDeferred > 0 && zoneDeferred.Record())
+            {
+                log.Warn("net: snapshots name {} entit(ies) in zones not loaded here; "
+                         "they are not acknowledged until those zones load",
+                         applied.ZoneDeferred);
+            }
+
             if (!applied.Ok())
             {
                 // A snapshot that will not decode means the authority is
@@ -636,9 +651,17 @@ void Engine::RegisterNetFramePhases()
                          SnapshotApplyErrorToString(applied.Error));
             }
         }
+        if (const auto ended = zoneDeferred.EndPeriod())
+        {
+            log.Info("net: snapshots are acknowledged again after naming unloaded zones "
+                     "{} time(s) over {} frame(s)", ended->Failures, ended->Periods);
+        }
     });
 
-    driver.Register(FramePhase::FlushNet, [&engine](PhaseContext& ctx) {
+    // What zone accounts have left out is logged when it grows, which is once
+    // per zone change that did not fit, not once a frame.
+    driver.Register(FramePhase::FlushNet, [&engine, accountsLogged = ReplicationRuntime::ZoneAccountTotals{}](
+                                              PhaseContext& ctx) mutable {
         NetSession* session = engine.TryNet();
         if (session == nullptr)
             return;
@@ -650,6 +673,19 @@ void Engine::RegisterNetFramePhases()
         if (session->Role() == NetSessionRole::Host)
         {
             ::World& world = engine.World().Entities();
+            const ReplicationRuntime::ZoneScopeStats accounts =
+                engine.Replication().PublishZoneAccounts(*session, engine.World());
+            if (accounts.BytesQueued > 0)
+                traffic.RecordOut(NetTrafficKind::Zone, accounts.BytesQueued);
+            if (const ReplicationRuntime::ZoneAccountTotals& totals = engine.Replication().AccountTotals();
+                totals.AbsentLeftOut != accountsLogged.AbsentLeftOut || totals.MovedRefused != accountsLogged.MovedRefused)
+            {
+                engine.Logging().GetLogger<Engine>().Warn(
+                    "net: zone accounts have left out {} absent id(s) and refused {} member(s) a reliable message "
+                    "cannot carry this session; those peers' imports disagree with the authority (net_zones)",
+                    totals.AbsentLeftOut, totals.MovedRefused);
+                accountsLogged = totals;
+            }
             // Stamped with the simulation tick, not the frame counter: it is
             // the label a client compares its own prediction of that moment
             // against, and frames and ticks are not the same count.
@@ -761,7 +797,7 @@ void Engine::RegisterSimulationFramePhases()
         if (WorldPartitionRuntime* partition = engine.WorldStreaming())
         {
             engine.ZoneStreaming().Update(
-                runtimeWorld.Entities(), engine.TryNet(),
+                runtimeWorld, engine.TryNet(),
                 engine.Replication(), *partition, &engine.NetTraffic());
             if (AsyncZoneLoader* loader = engine.WorldStreamingLoader())
             {
@@ -776,8 +812,28 @@ void Engine::RegisterSimulationFramePhases()
             .Entities = runtimeWorld.Entities(),
             .Changes = runtimeWorld.BeginResidencyProcessing(),
         };
+        const WorldPartitionRuntime* hunted = engine.WorldStreaming();
+        if (hunted != nullptr && !hunted->HasManifest())
+            hunted = nullptr;
+        if (hunted != nullptr)
+            EnsureZoneHuntTravel(runtimeWorld.Entities())
+                .Start(runtimeWorld, *hunted, residency.Changes, &engine.Logging().GetLogger<ZoneHuntTravel>());
         engine.Schedule().RunZoneResidency(residency);
         runtimeWorld.FinalizeResidencyProcessing();
+        auto& entities = runtimeWorld.Entities();
+        FocusPartitions& focus = entities.HasResource<FocusPartitions>() ? entities.GetResource<FocusPartitions>()
+                                                                          : entities.AddResource<FocusPartitions>();
+        if (hunted != nullptr)
+            hunted->FocusPartitions(runtimeWorld, focus.Partitions);
+        else
+            focus.Partitions.Clear();
+        if (hunted != nullptr)
+        {
+            const FixedSimulationLoop& clock = ctx.Runtime->GetSimulationClock();
+            EnsureZoneHuntTravel(runtimeWorld.Entities())
+                .Advance(runtimeWorld, *hunted, clock.GetTickIndex(), clock.GetFixedDt(),
+                         &engine.Logging().GetLogger<ZoneHuntTravel>());
+        }
         engine.LevelChanges().Advance();
         engine.Saves().Advance();
     });
@@ -831,6 +887,7 @@ void Engine::RegisterSimulationFramePhases()
             .Time = ctx.CurrentTick,
             .Entities = entities,
             .Partitions = zones.Physics,
+            .Logic = &zones.Logic,
         };
         engine.Schedule().RunPhysics(physics);
 
@@ -848,6 +905,19 @@ void Engine::RegisterSimulationFramePhases()
             .Partitions = zones.Logic,
         };
         engine.Schedule().RunPostFixed(postFixed);
+
+        // After every movement source of the tick, before its pose is captured.
+        if (const WorldPartitionRuntime* partition = engine.WorldStreaming();
+            partition != nullptr && partition->HasManifest())
+        {
+            EnsureZoneTraversalTable(entities).Advance(
+                engine.World(), partition->Index(), zones,
+                &engine.Logging().GetLogger<ZoneTraversalTable>());
+        }
+        else if (ZoneTraversalTable* table = entities.TryGetResource<ZoneTraversalTable>())
+        {
+            table->Idle();
+        }
 
         // Last thing in the tick, so the captured pose is the one this tick
         // finished with. A frame-wide discontinuity has no meaningful previous

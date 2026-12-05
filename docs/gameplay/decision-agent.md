@@ -25,11 +25,24 @@ The engine owns:
 - **Binding the table.** Inputs are bound by the names the game registers.
 - **Running an option.** This covers claims within the agent's group, ruling
   out an option that has no ability or whose claim is full, and cancelling the
-  old ability and activating the new one.
+  old ability and activating the new one. A pass walks the World for each group's
+  members once, when something first asks, so a crowd deciding on one tick
+  walks it once per group, not once per agent and option. Only members in the
+  pass's thinking partitions count: an ally frozen in a zone that does not
+  think is no ally in rosters, claim shares or rallies. Hooks read the same
+  list through `GroupMembers`; nothing that changes group tags runs inside a
+  pass, so it holds for the whole pass.
 - **Choosing a place.** Slots are filled by registered providers, a stale place
   is chosen again, and a group remembers the places its members have visited.
+  An agent that may cross zones looks for places in the zone holding its
+  target (`docs/spatial/candidates.md`, "Zones and navigation").
+- **Sight.** A profile whose `hostile` tag is neither at nor beneath what its
+  agent's sight sensor looks for (`SightSensor::LooksFor`), nor above it, can
+  never see a target; the first decision of such an agent logs one warning
+  per profile.
 - **The record.** The last decision is kept for `Describe`, debug drawing and
-  a cost figure.
+  a cost figure. `Stats` counts ticks, decisions, waits for a place run and
+  group counts, so a test bounds the work without a clock.
 
 The game owns:
 
@@ -128,5 +141,17 @@ may also replace a built-in slot by registering the same name.
 
 It runs on the simulation authority only. Due agents decide in entity order.
 Table and place runs are seeded from the agent and its decision count. Place
-runs share a budget per tick (`DecisionRunSettings::PlaceRuns`); an agent over
-the budget keeps its option and asks again on the next tick.
+runs share a budget per tick (`DecisionRunSettings::PlaceRuns`). An agent that
+finds the budget spent keeps its option and waits in line. Only the place
+waits: the waiter still decides on its own clock, and if it now chooses an
+option that needs no place (a strike, a reaction to being hurt) it takes it at
+once and leaves the line; choosing the same option again keeps its turn. Each
+tick the budget goes first to waiters standing where a focus is
+(`FocusPartitions`, refreshed from streaming each frame), then to the rest,
+each oldest first, so a fight in the player's zone is never queued behind its
+neighbours' sieges, and with `n` waiting and a budget of `b` none waits more
+than about `n / b` ticks. A waiter decides afresh instead, at once, when its option is
+ruled out, when it would choose another target, or when its target has moved
+as far as would make a chosen place stale (the option's
+`reposition_distance`); one the pass no longer sees (gone, or in a zone that
+does not think) leaves the line. One the game holds this tick keeps its place.

@@ -67,7 +67,7 @@ VerbRefusal<InventoryRefusal> InventoryOperations::Drop(const VerbInvocation& in
         where.Position = *at;
     else if (const WorldTransform* placed = held ? Entities->TryGet<WorldTransform>(holder) : nullptr)
         where.Position = placed->Value.Position;
-    const std::optional<StoragePartitionId> partition = SpawnPartition(*Entities, holder, where.Position);
+    const std::optional<StoragePartitionId> partition = ZonePartitionOf(*Entities, holder, where.Position);
     if (!partition.has_value())
         return InventoryRefusal::NoZone;
     const InventoryResult dropped = Inventory(*Entities, Clock->TimeOfTick(invocation.Tick))

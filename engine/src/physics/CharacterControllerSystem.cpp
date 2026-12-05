@@ -20,7 +20,7 @@ void CharacterControllerSystem::Physics(PhysicsContext& ctx)
     movers.Reconcile(ctx.Entities, ctx.Partitions);
     movers.Drive(
         ctx.Entities,
-        ctx.Partitions,
+        ctx.Logic != nullptr ? *ctx.Logic : ctx.Partitions,
         static_cast<float>(ctx.Time.DeltaSeconds),
         Gravity);
 }

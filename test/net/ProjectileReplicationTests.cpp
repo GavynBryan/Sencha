@@ -28,6 +28,7 @@
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
+#include <zone_rules/EngineZoneRules.h>
 #include <zone/ZonePackageImporter.h>
 
 #include <memory>
@@ -219,6 +220,7 @@ TEST(ProjectileReplication, AMirroredProjectileCrossingALinkIsHeldAcrossItsSeria
     ASSERT_TRUE(ImportPackageIntoPartition(pair.Authority, pair.Schema, links, PersistentStoragePartition,
                                            ZoneStateScope{}, &error))
         << error.Message;
+    RegisterEngineZoneRules(pair.Authority);
     ResolvedLinks& resolved = pair.Authority.AddResource<ResolvedLinks>();
     resolved.Update(runtime);
     ASSERT_EQ(resolved.Active().size(), 1u);

@@ -17,10 +17,12 @@
 #include <span>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class ReplicationChangeStore;
 class ReplicationInterpolation;
+class RuntimeWorld;
 class World;
 class WorldComponentSchema;
 
@@ -254,12 +256,16 @@ public:
     // which is exactly the set a client is not entitled to name.
     [[nodiscard]] NetEntityId TryFind(EntityId entity) const;
 
-    void Bind(NetEntityId id, EntityId entity);
+    // `authored`: the entity is the one this machine's level made, recognised by
+    // its authored identity, rather than one replication made.
+    void Bind(NetEntityId id, EntityId entity, bool authored = false);
     void Unbind(NetEntityId id);
+    [[nodiscard]] bool IsAuthoredBinding(NetEntityId id) const { return AuthoredBindings.contains(id); }
     void Clear()
     {
         Entries.clear();
         Names.clear();
+        AuthoredBindings.clear();
         Waiting.Clear();
     }
 
@@ -275,8 +281,16 @@ public:
 private:
     std::unordered_map<NetEntityId, EntityId> Entries;
     std::unordered_map<EntityId, NetEntityId, EntityIdHash> Names;
+    std::unordered_set<NetEntityId> AuthoredBindings;
     ReplicationDeferredReferences Waiting;
 };
+
+// Client side: unbinds `id`, forgetting what waits on or smooths its entity, and
+// with `destroy` destroys the entity too (a prefab body as its group). Returns
+// whether a live entity was destroyed.
+bool ReplicationReleaseClientEntity(ReplicationClientIdentity& identity, NetEntityId id, World& world,
+                                    INetPrefabSpawner* prefabs, ReplicationInterpolation* interpolation,
+                                    bool destroy);
 
 //-----------------------------------------------------------------------------
 // Bounds. Every count a decoder reads is checked against one of these before it
@@ -320,6 +334,10 @@ struct ReplicationSnapshotWire
     // datagram than the removals it described ever would.
     static constexpr std::uint8_t AuthoredPresentBits = 1;
     static constexpr std::uint8_t RemovalsPresentBits = 1;
+    // Whether the record names the entity's zone, which it does only while the
+    // peer may hold it somewhere else (ReplicationChangeStore::ZoneChangedAt).
+    // The zone follows as a variable width; zero is the persistent partition.
+    static constexpr std::uint8_t ZonePresentBits = 1;
 };
 
 [[nodiscard]] const ReplicationCaps& ReplicationDefaultCaps();
@@ -350,16 +368,14 @@ struct SnapshotWriteRequest
     // replay owes. Without it a client cannot tell which of its own guesses the
     // state it just received already accounts for.
     std::uint64_t CommandAck = 0;
-    // The zones under scope control, ascending. Only these are gated by the
-    // peer's grants; an entity in any other zone is sent as it always was.
-    //
-    // The distinction is not pedantic. A zone can be resident without being
-    // streamed -- a map attached whole is one storage partition holding the
-    // level -- and nothing computes interest for a zone no streaming policy
-    // names, so nothing would ever grant it. Gating it would withhold that
-    // level from every peer, permanently, with no message that could ever undo
-    // it. Empty means no zone is gated, which is every session that loads a map
-    // rather than streaming a world.
+    // The zones under scope control, ascending. These are gated by the peer's
+    // grants. Any other zone is gated by the peer saying it holds it, unbidden
+    // (NetZoneScope::ConfirmUngated): nothing computes interest for a zone no
+    // streaming policy names, so nothing would ever grant it, and a peer still
+    // loading it, or that never loads it, would otherwise defer its entities and
+    // acknowledge no snapshot while it lacked them. Empty means every zone is
+    // ungated, which is every session that loads a map rather than streaming a
+    // world.
     std::span<const ZoneId> StreamedZones;
 };
 
@@ -470,6 +486,10 @@ struct SnapshotApplyRequest
     // Where newly spawned entities are created. Partition zero is the
     // persistent one and is where a session's pawns live.
     std::uint16_t Partition = 0;
+    // With it, an entity whose record names its zone is made in or moved to
+    // that zone's partition, and deferred while the zone is not resident here;
+    // null leaves every entity where it was made.
+    RuntimeWorld* Zones = nullptr;
 };
 
 struct SnapshotApplyResult
@@ -511,6 +531,12 @@ struct SnapshotApplyResult
     // were there: a removal for a component this client never gained describes
     // a state it is already in.
     std::uint32_t ComponentsRemoved = 0;
+    // Entities moved to the zone the authority holds them in.
+    std::uint32_t ZoneMoves = 0;
+    // Entities not made, or not moved, because the zone the authority holds
+    // them in is not resident here yet; the snapshot is incomplete, so the
+    // authority describes them again once it is.
+    std::uint32_t ZoneDeferred = 0;
     // Whether this snapshot should drive a reconcile of the predicted pawn.
     // True for every snapshot a predicting client applies, not only ones that
     // carried the pawn's own state: the shadow holds the authority's last word
@@ -530,7 +556,7 @@ struct SnapshotApplyResult
     // client would never get another chance to recognise its own copy.
     [[nodiscard]] bool Complete() const
     {
-        return Ok() && AuthoredDeferred == 0 && PrefabsDeferred == 0;
+        return Ok() && AuthoredDeferred == 0 && PrefabsDeferred == 0 && ZoneDeferred == 0;
     }
 };
 

@@ -1,5 +1,11 @@
 #include "TemplateModuleRun.h"
 
+#include <abilities/AbilityDefinitionData.h>
+#include <abilities/AbilityDefinitionResolve.h>
+#include <abilities/AbilityGrantEntries.h>
+#include <abilities/AbilityGrants.h>
+#include <abilities/AbilityRegistry.h>
+#include <abilities/AbilityRequestQueue.h>
 #include <app/LevelChange.h>
 #include <app/VocabularyCommands.h>
 #include <core/console/ConsoleService.h>
@@ -21,6 +27,7 @@
 #include <jobs/AsyncTaskQueue.h>
 #include <inventory/InventoryComponents.h>
 #include <logic/CounterVocabulary.h>
+#include <math/Quat.h>
 #include <movement/LocomotionMode.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
@@ -31,6 +38,13 @@
 #include <navigation/NavAgentRequests.h>
 #include <physics/components/CharacterController.h>
 #include <participant/LocalControl.h>
+#include <core/logging/ILogSink.h>
+#include <core/logging/LoggingProvider.h>
+#include <perception/HearingSensor.h>
+#include <perception/ObservationMemory.h>
+#include <perception/PerceptionFrame.h>
+#include <perception/PerceptionStimuli.h>
+#include <perception/PerceptionVocabulary.h>
 #include <participant/ParticipantControl.h>
 #include <participant/ParticipantLifecycle.h>
 #include <participant_spawn/RestoredBodies.h>
@@ -41,6 +55,7 @@
 #include <physics/SensorOverlaps.h>
 #include <save/SavedGame.h>
 #include <save/SavedGames.h>
+#include <spatial/sight/SightComponents.h>
 #include <world/ArrivalPoint.h>
 #include <world/held/Held.h>
 #include <zone/WorldPartitionRuntime.h>
@@ -50,7 +65,12 @@
 #include <world/identity/PersistentIdComponent.h>
 #include <world/identity/PersistentIdMint.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CrossesZones.h>
 #include <zone/KeptWithZone.h>
+#include <zone/ZoneHunt.h>
+#include <zone/ZoneHunting.h>
+#include <zone/ZoneStateLifetime.h>
+#include <zone/ZoneStateStore.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZoneStateLists.h>
 
@@ -64,6 +84,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <thread>
@@ -1535,6 +1556,8 @@ namespace
             {
                 restored.Stance = Stance(world);
                 restored.Free = world.GetResource<LocomotionModeRegistry>().FreeMode();
+                // No tick may move the body between its restore and the read below.
+                engine.Runtime().SetSimulationTimescale(0.0f);
                 EXPECT_EQ(engine.Saves().RequestRestore(std::string(slot)), SaveAdmission::Accepted);
                 stage = 1;
             }
@@ -3913,7 +3936,7 @@ namespace
     }
 }
 
-TEST(SavedGames, DISABLED_ACratePushedThroughADockBelongsToTheZoneItEnteredAndIsThereOnceAfterItsFirstZoneUnloadsAndASaveRestores)
+TEST(SavedGames, ACratePushedThroughADockBelongsToTheZoneItEnteredAndIsThereOnceAfterItsFirstZoneUnloadsAndASaveRestores)
 {
     const std::filesystem::path root = RootFor("scenario_crate_through_dock");
     std::optional<CrateState> left;
@@ -4026,6 +4049,12 @@ namespace
         return agent;
     }
 
+    // Fixed ticks a follower has to catch up: the test moves the player far
+    // faster than anything walks.
+    constexpr std::uint64_t kFollowTicks = 480;
+
+    std::uint64_t TickNow(Engine& engine) { return engine.Runtime().GetSimulationClock().GetTickIndex(); }
+
     float Distance(const World& world, EntityId a, EntityId b)
     {
         const WorldTransform* from = world.IsAlive(a) ? world.TryGet<WorldTransform>(a) : nullptr;
@@ -4034,7 +4063,7 @@ namespace
     }
 }
 
-TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityItsStateAndWhomItFollowsAfterTheZoneItLeftUnloads)
+TEST(SavedGames, AnNpcFollowingThePlayerThroughADockKeepsItsIdentityItsStateAndWhomItFollowsAfterTheZoneItLeftUnloads)
 {
     const std::filesystem::path root = RootFor("scenario_npc_through_dock");
     EntityId npc;
@@ -4049,10 +4078,10 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
     std::int32_t kept = 0;
     bool stillOrdered = false;
     float behind = 1e9f;
-    int waited = 0;
+    std::uint64_t since = 0;
     int stage = 0;
     RunFps(
-        kFirst.Name, 8000, root,
+        kFirst.Name, 20000, root,
         [&](Engine& engine, World& world, int) {
             const EntityId body = LocalControlSubjectOf(world);
             if (stage == 0 && HasBody(world))
@@ -4064,6 +4093,7 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
             {
                 npc = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
                                     Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, 0.0f });
+                world.AddComponent<CrossesZones>(npc);
                 ASSERT_TRUE(KeepWithZone(world, npc));
                 npcId = world.TryGet<PersistentIdComponent>(npc)->Id;
                 trust = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.trust");
@@ -4074,21 +4104,22 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
             }
             else if (stage == 2 && WalkTowards(engine, world, kPastTheFirstDock + 4.0f))
             {
+                since = TickNow(engine);
                 stage = 3;
             }
-            else if (stage == 3 && (Distance(world, npc, body) < 3.0f || ++waited == 900))
+            else if (stage == 3 && (Distance(world, npc, body) < 3.0f || TickNow(engine) > since + kFollowTicks))
             {
                 if (const WorldTransform* at = world.IsAlive(npc) ? world.TryGet<WorldTransform>(npc) : nullptr)
                     reachedX = at->Value.Position.X;
                 crossed = InZone(engine, world, npcId, kRoomTwo);
-                waited = 0;
                 stage = 4;
             }
             else if (stage == 4 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
             {
+                since = TickNow(engine);
                 stage = 5;
             }
-            else if (stage == 5 && ++waited == 300)
+            else if (stage == 5 && (Distance(world, npc, body) < 3.0f || TickNow(engine) > since + kFollowTicks))
             {
                 alive = world.IsAlive(npc);
                 copies = LiveWithId(world, npcId);
@@ -4108,6 +4139,57 @@ TEST(SavedGames, DISABLED_AnNpcFollowingThePlayerThroughADockKeepsItsIdentityIts
     EXPECT_EQ(kept, 3) << "the npc lost what it held";
     EXPECT_TRUE(stillOrdered) << "the npc no longer has its order to follow";
     EXPECT_LT(behind, 6.0f) << "the npc stopped following the player";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AnNpcFollowingThePlayerIsLeftBehindAtTheDockWhenOnlyThePlayersZoneThinks)
+{
+    const std::filesystem::path root = RootFor("scenario_npc_left_behind");
+    EntityId npc;
+    float farthest = -1e9f;
+    bool stayedHome = true;
+    std::uint64_t since = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 10000, root,
+        [&](Engine& engine, World& world, int) {
+            const EntityId body = LocalControlSubjectOf(world);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                npc = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
+                                    Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, 0.0f });
+                world.AddComponent<CrossesZones>(npc);
+                (void)RequestNavigation(world, npc, NavDestination::AtEntity(body, true));
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, kPastTheFirstDock + 4.0f))
+            {
+                since = TickNow(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                const WorldTransform* at = world.IsAlive(npc) ? world.TryGet<WorldTransform>(npc) : nullptr;
+                farthest = std::max(farthest, at != nullptr ? at->Value.Position.X : farthest);
+                stayedHome = stayedHome && world.IsAlive(npc)
+                    && world.GetEntityPartition(npc) == engine.World().FindZone(kStartZone)->Partition;
+                if (TickNow(engine) > since + kFollowTicks)
+                    stage = 4;
+            }
+        },
+        60.0f,
+        [](EngineConfig& config) {
+            StreamBriskly(config);
+            config.Runtime.StreamingNeighborLogicHops = 0;
+        });
+    ASSERT_EQ(stage, 4) << "the player did not walk through the dock";
+    EXPECT_LT(farthest, 8.0f) << "the npc followed through the dock with no thinking behind the player";
+    EXPECT_TRUE(stayedHome) << "the npc left the zone that stopped thinking";
     std::filesystem::remove_all(root);
 }
 
@@ -4327,7 +4409,7 @@ namespace
     }
 }
 
-TEST(SavedGames, DISABLED_ACratePushedBackAndForthThroughADockKeepsOneIdentityInTheZoneItIsInAndOneRecord)
+TEST(SavedGames, ACratePushedBackAndForthThroughADockKeepsOneIdentityInTheZoneItIsInAndOneRecord)
 {
     const std::filesystem::path root = RootFor("scenario_crate_back_and_forth");
     constexpr int kCrossings = 5;
@@ -4417,6 +4499,1133 @@ TEST(SavedGames, DISABLED_ACratePushedBackAndForthThroughADockKeepsOneIdentityIn
     ASSERT_EQ(stage, 2);
     EXPECT_EQ(restored, 1u) << "the restore made the crate more than once, or not at all";
     EXPECT_TRUE(restoredInRoomTwo) << "the restore did not put the crate in the zone it was last pushed into";
+    std::filesystem::remove_all(root);
+}
+
+namespace
+{
+    constexpr float kJustPastTheFirstDock = 10.0f;
+    constexpr float kMonsterX = 5.0f;
+    constexpr float kFirstDock = 8.0f;
+    constexpr std::string_view kStruck = "test.struck";
+
+    // Built from engine components alone: the template ships no monster content.
+    EntityId SpawnMonster(Engine& engine, World& world, Vec3d feet)
+    {
+        const EntityId monster = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition, feet);
+        const Quatf towardThePath = Quatf::FromAxisAngle(Vec3d::Up(), -std::numbers::pi_v<float> / 2.0f);
+        world.TryGet<LocalTransform>(monster)->Value.Rotation = towardThePath;
+        world.TryGet<WorldTransform>(monster)->Value.Rotation = towardThePath;
+        world.AddComponent<SightSensor>(monster, SightSensor{});
+        world.AddComponent<HearingSensor>(monster, HearingSensor{});
+        world.AddComponent<AbilityGrants>(monster, AbilityGrants{});
+        return monster;
+    }
+
+    AbilityId DefineStrike(World& world, float reach = 6.0f)
+    {
+        (void)world.GetResource<GameplayTagRegistry>().RegisterTag(kStruck);
+        std::string text = R"({
+            "locals": [ { "key": "l_hit", "type": "hit" } ],
+            "phases": [ { "key": "p_strike",
+                "enter": [
+                  { "key": "o_reach", "op": "query", "query": "physics.trace", "into": "l_hit",
+                    "arguments": { "origin": { "port": "aim.origin" }, "direction": { "port": "aim.direction" },
+                                   "range": { "const": REACH }, "ignore": { "port": "actor" } } },
+                  { "key": "o_wound", "op": "invoke", "verb": "tags.grant",
+                    "when": { "key": "w_hit", "entity": { "of": { "local": "l_hit", "field": "entity" },
+                                                          "has": ["sencha.gameplay_tag_container"] } },
+                    "arguments": { "target": { "local": "l_hit", "field": "entity" }, "tag": { "tag": "test.struck" } } } ],
+                "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+        text.replace(text.find("REACH"), 5, std::format("{}", reach));
+        const std::optional<JsonValue> data = JsonParse(text);
+        AbilityDeclaration declaration;
+        std::vector<AssetRef> dependencies;
+        std::vector<AbilityDiagnostic> diagnostics;
+        AbilityDefinition definition;
+        const bool compiled = data.has_value() && CompileAbilityDeclaration(*data, declaration, dependencies, diagnostics)
+            && ResolveAbilityDeclaration(declaration, "asset://abilities/strike.sdata",
+                                         MakeAbilityResolveEnvironment(world), definition, diagnostics);
+        for (const AbilityDiagnostic& diagnostic : diagnostics)
+            ADD_FAILURE() << diagnostic.Code << " " << diagnostic.ElementKey << ": " << diagnostic.Message;
+        return compiled ? world.GetResource<AbilityRegistry>().Define("asset://abilities/strike.sdata", std::move(definition))
+                        : AbilityId{};
+    }
+
+    void GrantStrike(World& world, EntityId monster, AbilityId strike)
+    {
+        const std::uint16_t entry = world.GetResource<AbilityGrantEntries>().Intern({ "g_strike", strike, {} });
+        (void)GrantAbility(world, monster, strike, AbilityGrantKind::Authored, entry);
+    }
+
+    bool Struck(const World& world, EntityId body)
+    {
+        const GameplayTagRegistry& tags = *world.TryGetResource<GameplayTagRegistry>();
+        const GameplayTagContainer* held = world.TryGet<GameplayTagContainer>(body);
+        return held != nullptr && held->HasExact(tags.FindTag(kStruck));
+    }
+
+    void MakeSeeable(World& world, EntityId body)
+    {
+        if (!world.HasComponent<SightTarget>(body))
+            world.AddComponent<SightTarget>(body, SightTarget{});
+    }
+
+    bool InZone(const Engine& engine, const World& world, EntityId entity, ZoneId zone)
+    {
+        const RuntimeZoneRecord* record = engine.World().FindZone(zone);
+        return world.IsAlive(entity) && record != nullptr && world.GetEntityPartition(entity) == record->Partition;
+    }
+
+    bool StepTowards(Engine& engine, World& world, EntityId entity, Vec3d feet)
+    {
+        const Vec3d at = world.TryGet<LocalTransform>(entity)->Value.Position - Vec3d(0.0f, kCapsuleCentre, 0.0f);
+        Vec3d toward = feet - at;
+        toward.Y = 0.0f;
+        if (toward.Magnitude() < 0.3f)
+            return true;
+        const Vec3d next = at + toward.Normalized() * std::min(0.25f, toward.Magnitude());
+        (void)engine.Schedule().Get<PhysicsStepSystem>()->GetCharacterMovers().SetPosition(
+            world, entity, next + Vec3d(0.0f, kCapsuleCentre, 0.0f));
+        return false;
+    }
+
+    // As a melee monster's content turns it to its prey before it swings.
+    void FaceTowards(World& world, EntityId entity, Vec3d at)
+    {
+        const Vec3d from = world.TryGet<WorldTransform>(entity)->Value.Position;
+        const Quatf facing = Quatf::FromAxisAngle(Vec3d::Up(), std::atan2(-(at.X - from.X), -(at.Z - from.Z)));
+        world.TryGet<LocalTransform>(entity)->Value.Rotation = facing;
+        world.TryGet<WorldTransform>(entity)->Value.Rotation = facing;
+    }
+
+    float XOf(const World& world, EntityId entity)
+    {
+        const LocalTransform* at = world.IsAlive(entity) ? world.TryGet<LocalTransform>(entity) : nullptr;
+        return at != nullptr ? at->Value.Position.X : -1e9f;
+    }
+
+    bool PlayerInRoomTwoBesideTheStartZone(Engine& engine, World& world)
+    {
+        return WalkTowards(engine, world, kJustPastTheFirstDock) && engine.Level().PlayZone() == kRoomTwo
+            && Resident(engine, kStartZone) && !engine.World().FindZone(kStartZone)->Participation.Audio;
+    }
+
+    std::uint64_t TickOf(Engine& engine) { return engine.Runtime().GetSimulationClock().GetTickIndex(); }
+
+    // Frames outrun fixed ticks here, so what a test drives or reads per tick
+    // waits for the tick to move.
+    bool NewTick(Engine& engine, std::uint64_t& last)
+    {
+        const std::uint64_t now = TickOf(engine);
+        if (now == last)
+            return false;
+        last = now;
+        return true;
+    }
+}
+
+TEST(SavedGames, AMonsterInTheZoneBehindThePlayerSeesAndHearsThePlayerThroughTheDoorway)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_perceives");
+    EntityId monster;
+    bool stayedHome = true;
+    bool seen = false;
+    bool heard = false;
+    std::uint64_t from = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            const EntityId body = LocalControlSubjectOf(world);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX, 0.0f, 0.0f });
+                MakeSeeable(world, body);
+                stage = 2;
+            }
+            else if (stage == 2 && PlayerInRoomTwoBesideTheStartZone(engine, world))
+            {
+                from = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                (void)StagePerceptionStimulus(world, PerceptionStimulus{ .Source = body,
+                                                                         .Position = BodyPosition(world),
+                                                                         .Radius = 12.0f });
+                stayedHome = stayedHome && InZone(engine, world, monster, kStartZone);
+                const PerceptionSenses& senses = EnsurePerceptionSenses(world);
+                const PerceptionFrame* frame = world.TryGetResource<PerceptionFrame>();
+                if (frame != nullptr && frame->Tick() > from)
+                {
+                    seen = seen || frame->Find(monster, senses.Sight, body) != nullptr;
+                    heard = heard || frame->Find(monster, senses.Hearing, body) != nullptr;
+                }
+                if ((seen && heard) || TickOf(engine) > from + 60)
+                    stage = 4;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4) << "the player did not walk into the next zone with the monster's zone still loaded";
+    EXPECT_TRUE(stayedHome) << "the monster left its zone";
+    EXPECT_TRUE(seen) << "the monster in the zone behind the player did not see the player through the doorway";
+    EXPECT_TRUE(heard) << "the monster in the zone behind the player did not hear the player through the doorway";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterInTheZoneBehindThePlayerStrikesThePlayerThroughTheDoorway)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_strikes");
+    EntityId monster;
+    AbilityId strike;
+    bool struckBeforeCrossing = false;
+    bool struck = false;
+    std::uint64_t from = 0;
+    std::uint64_t last = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            const EntityId body = LocalControlSubjectOf(world);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX, 0.0f, 0.0f });
+                strike = DefineStrike(world);
+                GrantStrike(world, monster, strike);
+                stage = strike.IsValid() ? 2 : 5;
+            }
+            else if (stage == 2 && PlayerInRoomTwoBesideTheStartZone(engine, world))
+            {
+                struckBeforeCrossing = Struck(world, body);
+                from = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                if (NewTick(engine, last) && last % 10 == 0)
+                    world.GetResource<AbilityRequestQueue>().Push(
+                        { .Kind = AbilityRequestKind::Activate, .Actor = monster, .Ability = strike });
+                struck = Struck(world, body);
+                if (struck || TickOf(engine) > from + 60)
+                    stage = 4;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4) << "the player did not walk into the next zone with the monster's zone still loaded";
+    EXPECT_FALSE(struckBeforeCrossing) << "the player was struck before the monster was asked to strike";
+    EXPECT_TRUE(struck) << "the monster's strike did not reach the player through the doorway";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterDrivenAtTheDoorwayStaysOnItsSideOfTheDockAndInItsZone)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_threshold");
+    EntityId monster;
+    float farthest = -1e9f;
+    bool stayedHome = true;
+    std::uint64_t last = 0;
+    int driven = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX, 0.0f, kBesideThePath });
+                stage = 2;
+            }
+            else if (stage == 2 && PlayerInRoomTwoBesideTheStartZone(engine, world))
+            {
+                stage = 3;
+            }
+            else if (stage == 3 && NewTick(engine, last))
+            {
+                farthest = std::max(farthest, XOf(world, monster));
+                stayedHome = stayedHome && InZone(engine, world, monster, kStartZone);
+                (void)StepTowards(engine, world, monster, Vec3d{ kPastTheFirstDock, 0.0f, kBesideThePath });
+                if (++driven == 40)
+                    stage = 4;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4) << "the player did not walk into the next zone with the monster's zone still loaded";
+    EXPECT_LT(farthest, kFirstDock + 0.1f) << "the monster walked through the dock into the next zone's space";
+    EXPECT_TRUE(stayedHome) << "the monster left its zone";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterSentAfterThePlayerInTheNextZoneComesUpToTheDoorwayAndHoldsThereOnItsSide)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_order");
+    EntityId monster;
+    NavRequestId order;
+    NavRequestState outcome;
+    float farthest = -1e9f;
+    float heldAt = -1e9f;
+    bool stayedHome = true;
+    std::uint64_t from = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            const EntityId body = LocalControlSubjectOf(world);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX, 0.0f, 0.0f });
+                stage = 2;
+            }
+            else if (stage == 2 && PlayerInRoomTwoBesideTheStartZone(engine, world))
+            {
+                order = RequestNavigation(world, monster, NavDestination::AtEntity(body, true));
+                from = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                farthest = std::max(farthest, XOf(world, monster));
+                stayedHome = stayedHome && InZone(engine, world, monster, kStartZone);
+                outcome = ReadNavigation(world, monster, order);
+                if (outcome.Phase == NavAgentPhase::HeldAtZoneEdge || outcome.Phase == NavAgentPhase::Failed
+                    || TickOf(engine) > from + 240)
+                {
+                    heldAt = XOf(world, monster);
+                    stage = 4;
+                }
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4) << "the player did not walk into the next zone with the monster's zone still loaded";
+    ASSERT_TRUE(order.IsValid()) << "the monster took no order";
+    EXPECT_EQ(outcome.Phase, NavAgentPhase::HeldAtZoneEdge)
+        << "the monster's order to the player in the next zone did not hold at the doorway";
+    EXPECT_GT(heldAt, kFirstDock - 1.5f) << "the monster did not come up to the doorway";
+    EXPECT_LT(farthest, kFirstDock + 0.1f) << "the monster walked through the dock after the player";
+    EXPECT_TRUE(stayedHome);
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterThatMustCloseToStrikeComesUpToTheDoorwayAndStrikesThePlayerJustBeyondIt)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_closes_and_strikes");
+    constexpr float kMeleeReach = 1.8f;
+    EntityId monster;
+    AbilityId strike;
+    NavRequestId chase;
+    bool struck = false;
+    bool struckFromAfar = false;
+    NavAgentPhase phase = NavAgentPhase::Idle;
+    Vec3d monsterAt;
+    Vec3d playerAt;
+    int swings = 0;
+    std::uint64_t from = 0;
+    std::uint64_t last = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 12000, root,
+        [&](Engine& engine, World& world, int) {
+            const EntityId body = LocalControlSubjectOf(world);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX - 2.0f, 0.0f, 0.0f });
+                strike = DefineStrike(world, kMeleeReach);
+                GrantStrike(world, monster, strike);
+                stage = strike.IsValid() ? 2 : 6;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, kFirstDock + 0.9f) && engine.Level().PlayZone() == kRoomTwo
+                     && Resident(engine, kStartZone))
+            {
+                world.GetResource<AbilityRequestQueue>().Push(
+                    { .Kind = AbilityRequestKind::Activate, .Actor = monster, .Ability = strike });
+                from = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3 && TickOf(engine) > from + 10)
+            {
+                struckFromAfar = Struck(world, body);
+                chase = RequestNavigation(world, monster, NavDestination::AtEntity(body, true));
+                from = TickOf(engine);
+                stage = 4;
+            }
+            else if (stage == 4 && NewTick(engine, last))
+            {
+                phase = ReadNavigation(world, monster, chase).Phase;
+                monsterAt = world.TryGet<WorldTransform>(monster)->Value.Position;
+                playerAt = BodyPosition(world);
+                if (phase == NavAgentPhase::HeldAtZoneEdge && last % 10 == 0)
+                {
+                    ++swings;
+                    FaceTowards(world, monster, BodyPosition(world));
+                    world.GetResource<AbilityRequestQueue>().Push(
+                        { .Kind = AbilityRequestKind::Activate, .Actor = monster, .Ability = strike });
+                }
+                struck = Struck(world, body);
+                if (struck || TickOf(engine) > from + 300)
+                    stage = 5;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 5) << "the player did not stop just past the doorway with the monster's zone still loaded";
+    EXPECT_FALSE(struckFromAfar) << "the strike reached the player before the monster closed the distance";
+    EXPECT_TRUE(struck) << "the monster did not come up to the doorway and strike the player just beyond it; it was "
+                        << NavEnumName(phase) << " at " << monsterAt.X << ", " << monsterAt.Y << ", " << monsterAt.Z
+                        << " with the player at " << playerAt.X << ", " << playerAt.Y << ", " << playerAt.Z << " after "
+                        << swings << " swings";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterSentToAPointInTheNextZoneIsToldTheDestinationIsInAnotherZone)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_point_order");
+    EntityId monster;
+    NavRequestId order;
+    NavRequestState outcome;
+    float farthest = -1e9f;
+    std::uint64_t from = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX, 0.0f, 0.0f });
+                stage = 2;
+            }
+            else if (stage == 2 && PlayerInRoomTwoBesideTheStartZone(engine, world))
+            {
+                order = RequestNavigation(world, monster, NavDestination::AtPoint(Vec3d{ kPastTheFirstDock, 0.0f, 0.0f }));
+                from = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                farthest = std::max(farthest, XOf(world, monster));
+                outcome = ReadNavigation(world, monster, order);
+                if (outcome.Phase == NavAgentPhase::Failed || outcome.Phase == NavAgentPhase::Arrived
+                    || TickOf(engine) > from + 240)
+                    stage = 4;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4);
+    EXPECT_EQ(outcome.Phase, NavAgentPhase::Failed) << "a point in the next zone was walked to as if it were here";
+    EXPECT_EQ(outcome.Failure, NavAgentFailure::DestinationInOtherZone);
+    EXPECT_LT(farthest, kFirstDock + 0.1f);
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerThatMayCrossZonesIsSentToAPointInTheNextZoneAndWalksThroughTheDockToIt)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_point_order");
+    const Vec3d point{ kPastTheFirstDock + 2.0f, 0.0f, kBesideThePath };
+    EntityId stalker;
+    NavRequestId order;
+    NavRequestState outcome;
+    bool crossed = false;
+    std::uint64_t from = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 10000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                stalker = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
+                                        Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, 0.0f });
+                world.AddComponent<CrossesZones>(stalker);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, kPastTheFirstDock + 4.0f) && Resident(engine, kStartZone))
+            {
+                order = RequestNavigation(world, stalker, NavDestination::AtPoint(point));
+                from = TickNow(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                crossed = crossed || InZone(engine, world, stalker, kRoomTwo);
+                outcome = ReadNavigation(world, stalker, order);
+                if (outcome.Phase == NavAgentPhase::Arrived || outcome.Phase == NavAgentPhase::Failed
+                    || TickNow(engine) > from + kFollowTicks)
+                    stage = 4;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 4);
+    EXPECT_EQ(outcome.Phase, NavAgentPhase::Arrived) << NavEnumName(outcome.Failure);
+    EXPECT_TRUE(crossed) << "the stalker did not go through the dock into the zone that holds the point";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AMonsterHeldAtTheDoorwayIsInItsZoneOnceWithItsCounterAfterASaveRestores)
+{
+    const std::filesystem::path root = RootFor("scenario_monster_saved");
+    EntityId monster;
+    PersistentEntityId monsterId;
+    GameplayTagId rage;
+    float farthest = -1e9f;
+    std::uint64_t last = 0;
+    int driven = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                monster = SpawnMonster(engine, world, Vec3d{ kMonsterX, 0.0f, kBesideThePath });
+                ASSERT_TRUE(KeepWithZone(world, monster));
+                monsterId = world.TryGet<PersistentIdComponent>(monster)->Id;
+                rage = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.rage");
+                (void)WriteCounter(world, rage, monster, 2);
+                stage = 2;
+            }
+            else if (stage == 2 && PlayerInRoomTwoBesideTheStartZone(engine, world))
+            {
+                stage = 3;
+            }
+            else if (stage == 3 && NewTick(engine, last))
+            {
+                farthest = std::max(farthest, XOf(world, monster));
+                (void)StepTowards(engine, world, monster, Vec3d{ kPastTheFirstDock, 0.0f, kBesideThePath });
+                if (++driven == 40)
+                {
+                    EXPECT_EQ(engine.Saves().RequestWrite("monster"), SaveAdmission::Accepted);
+                    stage = 4;
+                }
+            }
+            else if (stage == 4 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            {
+                stage = 5;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 5) << "the monster was not driven at the doorway and the game not saved";
+    EXPECT_LT(farthest, kFirstDock + 0.1f) << "the monster walked through the dock into the next zone's space";
+
+    std::size_t restored = 0;
+    bool restoredHome = false;
+    float restoredX = 1e9f;
+    std::int32_t kept = 0;
+    stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0)
+            {
+                rage = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.rage");
+                stage = 1;
+            }
+            else if (stage == 1 && HasBody(world))
+            {
+                EXPECT_EQ(engine.Saves().RequestRestore("monster"), SaveAdmission::Accepted);
+                stage = 2;
+            }
+            else if (stage == 2 && RestoreArrived(engine) && Resident(engine, kStartZone) && Resolves(world, monsterId))
+            {
+                const EntityId back = Live(world, monsterId);
+                restored = LiveWithId(world, monsterId);
+                restoredHome = InZone(engine, world, back, kStartZone);
+                restoredX = XOf(world, back);
+                kept = CounterValue(world, rage, back);
+                stage = 3;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 3) << "the restore did not bring the monster back";
+    EXPECT_EQ(restored, 1u);
+    EXPECT_TRUE(restoredHome) << "the restored monster is not in the zone it never left";
+    EXPECT_LT(restoredX, kFirstDock + 0.1f) << "the restored monster stands in the next zone's space";
+    EXPECT_EQ(kept, 2) << "the restored monster lost its counter";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerThatMayCrossZonesFollowsThroughADockAndIsThereOnceWithItsCounterAfterItsFirstZoneUnloadsAndASaveRestores)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_through_dock");
+    EntityId stalker;
+    PersistentEntityId stalkerId;
+    GameplayTagId hunger;
+    float reachedX = -1e9f;
+    bool crossed = false;
+    bool alive = false;
+    std::size_t copies = 0;
+    std::int32_t kept = 0;
+    bool keptInRoomTwo = false;
+    bool ordered = false;
+    std::uint64_t since = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                stalker = SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition,
+                                        Vec3d{ BodyPosition(world).X - 2.0f, 0.0f, kBesideThePath });
+                world.AddComponent<CrossesZones>(stalker);
+                ASSERT_TRUE(KeepWithZone(world, stalker));
+                stalkerId = world.TryGet<PersistentIdComponent>(stalker)->Id;
+                hunger = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.hunger");
+                (void)WriteCounter(world, hunger, stalker, 3);
+                ordered = RequestNavigation(world, stalker, NavDestination::AtEntity(LocalControlSubjectOf(world), true))
+                              .IsValid();
+                stage = 2;
+            }
+            else if (stage == 2)
+            {
+                const bool there = WalkTowards(engine, world, kPastTheFirstDock + 4.0f);
+                if (there && since == 0)
+                    since = TickNow(engine);
+                const bool behind = Distance(world, stalker, LocalControlSubjectOf(world)) < 3.0f;
+                if (there && (behind || TickNow(engine) > since + kFollowTicks))
+                {
+                    reachedX = XOf(world, stalker);
+                    crossed = InZone(engine, world, stalker, kRoomTwo);
+                    stage = 3;
+                }
+            }
+            else if (stage == 3 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                alive = world.IsAlive(stalker);
+                copies = LiveWithId(world, stalkerId);
+                kept = alive ? CounterValue(world, hunger, stalker) : 0;
+                keptInRoomTwo = InZone(engine, world, stalker, kRoomTwo);
+                EXPECT_EQ(engine.Saves().RequestWrite("stalker"), SaveAdmission::Accepted);
+                stage = 4;
+            }
+            else if (stage == 4 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            {
+                stage = 5;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 5) << "the player did not walk through the dock and on with the stalker behind";
+    ASSERT_TRUE(ordered) << "the stalker took no order to follow";
+    EXPECT_GT(reachedX, kFirstDock) << "the stalker did not follow the player through the dock";
+    EXPECT_TRUE(crossed) << "the stalker walked through the dock but still belongs to the zone it started in";
+    EXPECT_TRUE(alive) << "the stalker went when the zone it had left unloaded";
+    EXPECT_EQ(copies, 1u);
+    EXPECT_EQ(kept, 3) << "the stalker lost its counter";
+    EXPECT_TRUE(keptInRoomTwo);
+
+    std::size_t restored = 0;
+    bool restoredInRoomTwo = false;
+    std::int32_t restoredCount = 0;
+    stage = 0;
+    RunFps(
+        kFirst.Name, 4000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0)
+            {
+                hunger = *world.GetResource<GameplayTagRegistry>().RegisterTag("test.hunger");
+                stage = 1;
+            }
+            else if (stage == 1 && HasBody(world))
+            {
+                EXPECT_EQ(engine.Saves().RequestRestore("stalker"), SaveAdmission::Accepted);
+                stage = 2;
+            }
+            else if (stage == 2 && RestoreArrived(engine) && Resident(engine, kRoomTwo) && !Resident(engine, kStartZone))
+            {
+                const EntityId back = Live(world, stalkerId);
+                restored = LiveWithId(world, stalkerId);
+                restoredInRoomTwo = InZone(engine, world, back, kRoomTwo);
+                restoredCount = back.IsValid() ? CounterValue(world, hunger, back) : 0;
+                stage = 3;
+            }
+        },
+        60.0f, StreamBriskly);
+    ASSERT_EQ(stage, 3);
+    EXPECT_EQ(restored, 1u) << "the restore did not bring the stalker back once";
+    EXPECT_TRUE(restoredInRoomTwo) << "the restore did not put the stalker in the zone it followed the player into";
+    EXPECT_EQ(restoredCount, 3);
+    std::filesystem::remove_all(root);
+}
+
+namespace
+{
+    // The hunter starts beside the path in the start zone, ten metres short of its dock.
+    constexpr float kHunterX = -2.0f;
+    constexpr float kHuntSpeed = 2.0f;
+    const Vec3d kStartDockMiddle{ 8.0f, 1.5f, 0.0f };
+
+    // A follower the start zone keeps, which hunts through zones that are not loaded.
+    EntityId SpawnHunter(Engine& engine, World& world, float speed)
+    {
+        const EntityId hunter =
+            SpawnFollower(world, engine.World().FindZone(kStartZone)->Partition, Vec3d{ kHunterX, 0.0f, kBesideThePath });
+        world.AddComponent<ZoneHunt>(hunter, ZoneHunt{ speed });
+        EXPECT_TRUE(KeepWithZone(world, hunter));
+        return hunter;
+    }
+
+    // What the hunter's perception holds once it has seen the player: the hunt follows what it remembers.
+    void RememberThePlayer(World& world, EntityId hunter)
+    {
+        ObservationMemory memory;
+        memory.RetainSeconds = 1e6f;
+        memory.Count = 1;
+        memory.Entries[0].Subject = LocalControlSubjectOf(world);
+        memory.Entries[0].Position = BodyPosition(world);
+        if (ObservationMemory* held = world.TryGet<ObservationMemory>(hunter))
+            *held = memory;
+        else
+            world.AddComponent<ObservationMemory>(hunter, memory);
+    }
+
+    std::uint64_t TravelTicks(Vec3d from, float speed, double tickRate)
+    {
+        return static_cast<std::uint64_t>(Apart(from, kStartDockMiddle) / speed * tickRate);
+    }
+
+    std::vector<HuntingZoneEntry> HuntsIn(const SavedGame& saved, const LevelReference& level, ZoneId zone)
+    {
+        const DurableLevelState* state = LevelIn(saved, level);
+        if (state == nullptr)
+            return {};
+        for (const DurableZoneState& held : state->Zones)
+            if (held.Zone == zone && held.Lists != nullptr)
+                for (const ZoneStateList& list : DecodeZoneLists(*held.Lists).value_or(std::vector<ZoneStateList>{}))
+                    if (list.Name == kHuntingZoneList)
+                        return DecodeHuntingList(list.Payload).value_or(std::vector<HuntingZoneEntry>{});
+        return {};
+    }
+
+    struct WarningLines final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+        std::vector<std::string> Lines;
+    };
+}
+
+TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrivesLiveInThePlayersNeighbourZoneThenWalksIn)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunts");
+    EntityId hunter;
+    PersistentEntityId hunterId;
+    Vec3d lastSeen;
+    std::uint64_t leftAt = 0;
+    std::uint64_t arrivedAt = 0;
+    std::uint64_t orderedAt = 0;
+    std::uint32_t started = 0;
+    std::size_t copiesWhileAway = 0;
+    std::size_t copies = 0;
+    bool arrivedInRoomTwo = false;
+    float arrivedX = 0.0f;
+    float arrivedY = 0.0f;
+    bool walkedIn = false;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                hunter = SpawnHunter(engine, world, kHuntSpeed);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2)
+            {
+                if (world.IsAlive(hunter))
+                    lastSeen = world.TryGet<WorldTransform>(hunter)->Value.Position;
+                if (WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+                {
+                    leftAt = TickOf(engine);
+                    started = EnsureZoneHuntTravel(world).Counts().Started;
+                    stage = 3;
+                }
+            }
+            else if (stage == 3)
+            {
+                const std::size_t live = LiveWithId(world, hunterId);
+                if (live == 0)
+                {
+                    ++copiesWhileAway;
+                    return;
+                }
+                hunter = Live(world, hunterId);
+                arrivedAt = TickOf(engine);
+                copies = live;
+                arrivedInRoomTwo = InZone(engine, world, hunter, kRoomTwo);
+                arrivedX = XOf(world, hunter);
+                arrivedY = world.TryGet<LocalTransform>(hunter)->Value.Position.Y;
+                orderedAt = arrivedAt;
+                stage = 4;
+            }
+            else if (stage == 4)
+            {
+                walkedIn = InZone(engine, world, hunter, kFarZone);
+                copies = std::max(copies, LiveWithId(world, hunterId));
+                if (walkedIn || TickOf(engine) > orderedAt + 2 * kFollowTicks)
+                    stage = 5;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_GE(stage, 4) << "the stalker never came back";
+    EXPECT_EQ(started, 1u) << "the stalker did not start hunting when its zone unloaded";
+    EXPECT_GT(copiesWhileAway, 0u) << "the stalker was alive again before its zone or its destination loaded";
+    EXPECT_EQ(copies, 1u);
+    EXPECT_TRUE(arrivedInRoomTwo) << "the stalker did not arrive in the zone beside the player";
+    EXPECT_GT(arrivedX, kFirstDock) << "the stalker did not arrive through the dock it hunted toward";
+    EXPECT_LT(arrivedX, kFirstDock + 2.5f);
+    EXPECT_NEAR(arrivedY, kCapsuleCentre, 0.15f) << "the stalker did not arrive standing on the floor beyond the dock";
+    const std::uint64_t expected = TravelTicks(lastSeen, kHuntSpeed, 60.0);
+    EXPECT_GE(arrivedAt - leftAt + 2, expected) << "the stalker arrived sooner than its speed allows";
+    EXPECT_LE(arrivedAt - leftAt, expected + 6) << "the stalker arrived later than its speed says";
+    EXPECT_TRUE(walkedIn) << "the stalker did not navigate by itself from where it arrived into the player's zone";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerHuntingThroughALoadedZoneThatDoesNotThinkGoesOnIntoThePlayersZone)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunts_past_a_still_zone");
+    PersistentEntityId hunterId;
+    bool reachedThePlayersZone = false;
+    std::uint64_t leftAt = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kHuntSpeed);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                leftAt = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3)
+            {
+                reachedThePlayersZone = InZone(engine, world, Live(world, hunterId), kFarZone);
+                if (reachedThePlayersZone || TickOf(engine) > leftAt + 3000)
+                    stage = 4;
+            }
+        },
+        60.0,
+        [](EngineConfig& config) {
+            StreamBriskly(config);
+            config.Runtime.StreamingNeighborLogicHops = 0;
+        });
+    ASSERT_EQ(stage, 4);
+    EXPECT_TRUE(reachedThePlayersZone) << "the stalker stopped in the loaded zone beside the player, which does not think";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerSavedMidHuntResumesItsHuntFromTheRestoreAndArrivesOnce)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunt_saved");
+    constexpr float kSlowHunt = 1.0f;
+    // About half the ten metres to the dock.
+    constexpr std::uint64_t kHalfWay = 300;
+    PersistentEntityId hunterId;
+    EntityId hunter;
+    std::uint64_t leftAt = 0;
+    std::vector<HuntingZoneEntry> savedHunt;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                hunter = SpawnHunter(engine, world, kSlowHunt);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                leftAt = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3 && TickOf(engine) > leftAt + kHalfWay && LiveWithId(world, hunterId) == 0
+                     && !engine.World().Entities().GetResource<ZoneStateStore>().HuntsOf(
+                             engine.World().PersistentStateScope().Level).empty())
+            {
+                EXPECT_EQ(engine.Saves().RequestWrite("hunting"), SaveAdmission::Accepted);
+                stage = 4;
+            }
+            else if (stage == 4 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            {
+                stage = 5;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 5) << "the stalker did not start hunting, or the save was not written";
+    const std::optional<SavedGame> saved = ReadSave(SlotFile(root, "hunting"));
+    ASSERT_TRUE(saved.has_value());
+    savedHunt = HuntsIn(*saved, kWorld, kStartZone);
+    ASSERT_EQ(savedHunt.size(), 1u) << "the save does not hold the hunt with the zone holding the stalker";
+    EXPECT_EQ(savedHunt.front().Id, hunterId);
+    EXPECT_EQ(savedHunt.front().Speed, kSlowHunt);
+    EXPECT_GT(savedHunt.front().SecondsLeft, 0.0f);
+
+    std::size_t aliveAtRestore = 0;
+    std::size_t copies = 0;
+    bool arrivedInRoomTwo = false;
+    std::uint64_t restoredAt = 0;
+    std::uint64_t arrivedAt = 0;
+    stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                EXPECT_EQ(engine.Saves().RequestRestore("hunting"), SaveAdmission::Accepted);
+                stage = 1;
+            }
+            else if (stage == 1 && RestoreArrived(engine) && Resident(engine, kRoomTwo) && !Resident(engine, kStartZone))
+            {
+                aliveAtRestore = LiveWithId(world, hunterId);
+                restoredAt = TickOf(engine);
+                stage = 2;
+            }
+            else if (stage == 2 && LiveWithId(world, hunterId) > 0)
+            {
+                copies = LiveWithId(world, hunterId);
+                arrivedInRoomTwo = InZone(engine, world, Live(world, hunterId), kRoomTwo);
+                arrivedAt = TickOf(engine);
+                stage = 3;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 3) << "the restored hunt never brought the stalker back";
+    EXPECT_EQ(aliveAtRestore, 0u) << "the restore made a stalker that was still hunting";
+    EXPECT_EQ(copies, 1u);
+    EXPECT_TRUE(arrivedInRoomTwo);
+    EXPECT_LT(savedHunt.front().SecondsLeft, 6.0f) << "the save was written before the hunt was half done";
+    const auto left = static_cast<std::uint64_t>(savedHunt.front().SecondsLeft * 60.0f);
+    EXPECT_LE(arrivedAt - restoredAt, left + 12) << "the restored hunt started over rather than resuming";
+    EXPECT_GE(arrivedAt - restoredAt + 12, left) << "the restored hunt arrived sooner than what was left of it";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerWhoseZoneLoadsAgainMidHuntIsMadeThereOnceAndDoesNotArriveAsWell)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunt_interrupted");
+    constexpr float kSlowHunt = 1.0f;
+    PersistentEntityId hunterId;
+    std::size_t mostCopies = 0;
+    bool backInTheStartZone = false;
+    std::uint64_t leftAt = 0;
+    std::uint32_t arrivals = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            mostCopies = std::max(mostCopies, hunterId.IsValid() ? LiveWithId(world, hunterId) : 0u);
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kSlowHunt);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                leftAt = TickOf(engine);
+                stage = 3;
+            }
+            else if (stage == 3 && WalkTowards(engine, world, kPastTheFirstDock) && Resident(engine, kStartZone))
+            {
+                backInTheStartZone = InZone(engine, world, Live(world, hunterId), kStartZone);
+                stage = 4;
+            }
+            else if (stage == 4
+                     && TickOf(engine) > leftAt + TravelTicks(Vec3d{ kHunterX, kCapsuleCentre, kBesideThePath }, kSlowHunt, 60.0) + 60)
+            {
+                arrivals = EnsureZoneHuntTravel(world).Counts().Arrived;
+                stage = 5;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 5);
+    EXPECT_TRUE(backInTheStartZone) << "the start zone did not make the stalker it held when it loaded again";
+    EXPECT_EQ(mostCopies, 1u) << "the stalker was made by its zone and arrived by its hunt as well";
+    EXPECT_EQ(arrivals, 0u) << "the hunt went on after the zone holding the stalker loaded";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerWhoseZoneForgetsItAtUnloadWarnsThatItCannotHunt)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_at_detach");
+    PersistentEntityId hunterId;
+    WarningLines* warnings = nullptr;
+    std::vector<std::string> said;
+    std::uint32_t started = 0;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                warnings = &engine.Logging().AddSink<WarningLines>();
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kHuntSpeed);
+                world.AddComponent<ZoneStateLifetime>(hunter, ZoneStateLifetime{ ZoneStateForgetting::AtDetach });
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                said = warnings->Lines;
+                started = EnsureZoneHuntTravel(world).Counts().Started;
+                stage = 3;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 3);
+    EXPECT_EQ(started, 0u);
+    const std::string named = PersistentEntityIdToString(hunterId);
+    EXPECT_EQ(std::ranges::count_if(said, [&](const std::string& line) {
+                  return line.find(named) != std::string::npos && line.find("at_detach") != std::string::npos;
+              }),
+              1)
+        << "no warning named the stalker and its lifetime";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, AStalkerHuntsWithWhatItHoldsAndWhatHangsOffItAndArrivesWithBoth)
+{
+    const std::filesystem::path root = RootFor("scenario_stalker_hunts_laden");
+    PersistentEntityId hunterId;
+    PersistentEntityId partId;
+    PersistentEntityId heldId;
+    std::uint32_t started = 0;
+    std::size_t parts = 0;
+    bool partOnTheStalker = false;
+    std::size_t heldRecords = 0;
+    bool heldTheSame = false;
+    int stage = 0;
+    RunFps(
+        kFirst.Name, 15000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone))
+            {
+                const EntityId hunter = SpawnHunter(engine, world, kHuntSpeed);
+                hunterId = world.TryGet<PersistentIdComponent>(hunter)->Id;
+                RememberThePlayer(world, hunter);
+                const EntityId part = world.CreateEntity(world.GetEntityPartition(hunter));
+                Transform3f onItsBack = Transform3f::Identity();
+                onItsBack.Position = Vec3d{ 0.0f, 0.5f, -0.3f };
+                world.AddComponent<LocalTransform>(part, LocalTransform{ onItsBack });
+                world.AddComponent<WorldTransform>(part, WorldTransform{ onItsBack });
+                world.AddComponent<Parent>(part, Parent{ hunter });
+                const EntityId held = world.CreateEntity(world.GetEntityPartition(hunter));
+                HoldRecord(world, held, hunter);
+                SettleHeldRecords(world);
+                heldId = world.TryGet<PersistentIdComponent>(held)->Id;
+                stage = 2;
+            }
+            else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
+            {
+                started = EnsureZoneHuntTravel(world).Counts().Started;
+                stage = 3;
+            }
+            else if (stage == 3 && LiveWithId(world, hunterId) > 0)
+            {
+                const EntityId hunter = Live(world, hunterId);
+                world.ForEachComponent<Parent>([&](EntityId part, const Parent& parent) {
+                    if (parent.Entity == hunter)
+                    {
+                        ++parts;
+                        partOnTheStalker = world.GetEntityPartition(part) == world.GetEntityPartition(hunter);
+                    }
+                });
+                const std::span<const EntityId> records = world.GetResource<HeldRecordIndex>().RecordsOf(hunter);
+                heldRecords = records.size();
+                heldTheSame = records.size() == 1 && world.TryGet<PersistentIdComponent>(records[0])->Id == heldId;
+                stage = 4;
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(started, 1u) << "a stalker that holds something or has a part did not hunt";
+    ASSERT_EQ(stage, 4) << "the stalker never arrived";
+    EXPECT_EQ(parts, 1u) << "the stalker arrived without the part that hangs off it";
+    EXPECT_TRUE(partOnTheStalker);
+    EXPECT_EQ(heldRecords, 1u) << "the stalker arrived without what it held";
+    EXPECT_TRUE(heldTheSame) << "what the stalker held arrived as something else";
     std::filesystem::remove_all(root);
 }
 

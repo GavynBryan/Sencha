@@ -12,30 +12,31 @@ drawn without a streak or a hitch.
 
 Character traversal through a world link calls it on every commit
 (`docs/zone/links.md`, "Character traversal"), and any later teleport calls it
-too; none of them writes its own transfer.
+too; none of them writes its own transfer. Its sibling without a mapping,
+`PlaceEntity` ("Placement" below), shares its group and its `Mirrors` rules.
 
 ## The operation
 
 ```cpp
 struct RigidRelocation
 {
-    Transform3f Mapping;                          // old space to new space
-    std::optional<StoragePartitionId> Partition;  // unset: stay where it is
-    float TickFraction = 0.0f;                    // where in the tick it crossed
+    Transform3f Mapping;      // old space to new space
+    float TickFraction = 0.0f; // where in the tick it crossed
 };
 
 RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
-The caller supplies the destination partition. A link takes it from the
-link's destination zone for a zone-owned character. The operation never infers
-a zone from a position.
+It moves the pose and never the storage: every member stays in its partition.
+A crossing that also changes the entity's zone moves it afterwards with
+`MoveEntitiesToZones` by the system that owns the `RuntimeWorld` (`MoveCrossed`
+for a link, `docs/zone/links.md`), whose followers carry the group's held
+records. The operation never infers a zone
+from a position.
 
 What moves is the root and its descendants through `Parent`
 (`RootAndDescendants`, `world/transform/TransformHierarchy.h`). An attachment is
-parented to what wears it, so it is one of them. Held records follow through the
-partition move's followers (`DispatchPartitionMoves`), as they do for every
-partition move.
+parented to what wears it, so it is one of them.
 
 In order, it:
 
@@ -44,19 +45,32 @@ In order, it:
    rigid (unit scale within `kRigidScaleTolerance`), and a group in which any
    member carries a component whose rule refuses. Nothing has changed when it
    refuses, and a refusal names the component by its stable name;
-2. moves every member into the partition, when one is given;
-3. runs every `Maps` and `MapsWhenUpright` rule for every member, then every
+2. runs every `Maps` and `MapsWhenUpright` rule for every member, then every
    group rule once, then every `Mirrors` rule;
-4. advances each member's `RelocationSerial`, records each member's
+3. advances each member's `RelocationSerial`, records each member's
    relocation in `FrameRelocations`, and records its turn in the member's
    `RelocationTurns` when it carries one.
 
-It runs on the owner thread outside any query. It is structural only when it
-moves partitions, or when a member has no `RelocationSerial` yet: the serial is
+It runs on the owner thread outside any query. It is structural only when a
+member has no `RelocationSerial` yet: the serial is
 owed by `WorldTransformHistory` (its `DerivedComponents`), so anything drawn
 between ticks, every character included, already carries it and is relocated in
 place. The cost is a scan of every `Parent` in the World to find the group, then
 rules times members: a one-off for an event, never a per-frame walk.
+
+### Placement
+
+`PlaceEntity(World&, EntityId root, Vec3d)` puts a root at a position without a
+mapping: a teleport, a refused crossing put back at a dock's plane, a pawn held
+at a zone that is not ready. It refuses a root that is gone, has a parent or has
+no `LocalTransform`. The root and its descendants move by the same offset, each
+member's transform history snaps instead of being carried, the `Mirrors` rules
+run for the group as they do at the end of a relocation (so the physics body and
+the character mover are told by the same two rules), and the focus that follows
+the root, if any, moves with it (`ZonePlacement::RelocateFocusFollowing`). It
+runs no `Maps` or group rule and records nothing in `FrameRelocations`; its
+snaps advance each member's `RelocationSerial` at the next capture, as every
+snap does.
 
 ### Policy stays with the caller
 

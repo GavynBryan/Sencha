@@ -882,7 +882,7 @@ public:
         StoragePartitionId Partition = StoragePartitionId::Default();
     };
 
-    EntityChunkLocation LocateEntity(EntityId entity)
+    EntityChunkLocation LocateEntity(EntityId entity) const
     {
         if (!Entities.IsAlive(entity)) return {};
         const EntityLocation loc = Entities.GetLocation(entity);

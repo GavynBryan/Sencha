@@ -28,6 +28,11 @@ inline void CopyToDetour(const Vec3d& v, float* out)
     out[2] = v.Z;
 }
 
+inline Vec3d FromDetour(const float* v)
+{
+    return Vec3d{ v[0], v[1], v[2] };
+}
+
 // The stretch of `poly`'s edge that `link` crosses, as fractions along it:
 // the whole edge inside a tile, the part the neighbour shares at a tile border.
 struct NavEdgeSpan

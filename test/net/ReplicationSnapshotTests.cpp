@@ -1877,6 +1877,7 @@ TEST(ReplicationSnapshotHostile, AnUnknownComponentKeyIsRefused)
     writer.WriteBits(1, Wire::CountBits);    // one entity
     writer.WriteVarUInt(1);                  // its identity
     writer.WriteBits(0, Wire::AuthoredPresentBits);  // not an authored entity
+    writer.WriteBits(0, Wire::ZonePresentBits);      // where the peer holds it
     writer.WriteBits(1, Wire::ComponentCountBits);
     writer.WriteBits(0xFE, Wire::ComponentIndexBits);  // a key this build lacks
 
@@ -3641,7 +3642,7 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     *pair.Authority.TryGet<LinkCrossing>(pawn) = LinkCrossing{ .Link = LinkId{ 0xe1 },
                                                                .Entered = DockSide::B,
                                                                .Phase = CrossingPhase::Overlapping,
-                                                               .Refusal = LinkCrossingRefusal::DestinationNoPhysics };
+                                                               .Refusal = CrossingRefusal::DestinationNoPhysics };
     pair.Replicate(5, nullptr, &prediction, &interpolation);
 
     EXPECT_EQ(ShadowOf<RelocationSerial>(prediction).Value, 2u);
@@ -3653,7 +3654,7 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     EXPECT_EQ(crossing.Link, LinkId{ 0xe1 });
     EXPECT_EQ(crossing.Entered, DockSide::B);
     EXPECT_EQ(crossing.Phase, CrossingPhase::Overlapping);
-    EXPECT_EQ(crossing.Refusal, LinkCrossingRefusal::DestinationNoPhysics);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::DestinationNoPhysics);
     EXPECT_EQ(RelocationSerialOf(pair.Client, mirror), 0u) << "the owner's predicted serial was overwritten";
 
     // Possession moves away: the serial is mirrored, the owner-only state stops.

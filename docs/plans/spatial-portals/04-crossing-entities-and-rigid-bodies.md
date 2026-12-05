@@ -271,7 +271,7 @@ of mass crosses, and the proxy stays alive through a clear band so contacts do n
 vanish that tick.
 
 Storage partition changes at the next point outside a query after the authority change,
-through `MoveEntityToZone`. Both zones are pinned in Physics by lease from activation to
+through `RuntimeWorld::MoveEntitiesToZones` (`docs/zone/membership.md`). Both zones are pinned in Physics by lease from activation to
 clear (`02`, section 3.7). The partition label never decides which contacts are valid.
 
 ### 6.5 The long pole

@@ -2322,3 +2322,247 @@ lifecycle hooks, named members or not; `ComponentHasNamedIdField` goes.
 `CounterWire`) instead of as its bytes, so it is no longer
 `SENCHA_REPLICATED`. Its wire image and the replication table hash are the
 pinned ones, so the net protocol stays 13.
+
+## v104
+
+A demanded zone within `NeighborLogicHops` hops of a focus also gets Logic, so
+what stands one room from the player sees, hears, moves and acts.
+`WorldPartitionStreamingConfig` gains `NeighborLogicHops` (default 1; 0 keeps
+only the focus thinking) and `GraphStreamingConfig` its per-graph override,
+so both layouts move. `RuntimeConfig` gains `StreamingNeighborLogicHops`, read
+as `streamingNeighborLogicHops` or `streaming_neighbor_logic_hops`; a world
+manifest's graph `streaming` object gains the optional `neighbor_logic_hops`.
+Zones demanded by radius alone, and lingering zones, still do not think. The
+world manifest format stays 4, the scene format 3 and the save format 2; the
+net protocol moves to 14 below. `WorldPartitionRuntime`'s focus source keeps
+its sweep position as optional, so its layout moves.
+
+`SightSensor` gains `LooksFor`, an optional `GameplayTagId` named field
+(`looks_for`): when set, sight drops targets not carrying it or a tag beneath
+it before range, cone and ray. `SightSensor`'s layout and schema fingerprint
+move, so cooked scenes holding it are recooked; an absent `looks_for` reads as
+none, which looks for every target as before. `ObservationMemorySystem` gains a
+cached query of sharers (only members in thinking partitions share), and
+`SensorOverlaps` gains `ForgetPairsIf`, so both layouts move. `logic/Claims.h`
+gains `CollectGroupMembers`, a `CollectGroupMembersWithin` over a member span,
+and `GroupRoster`; `DecisionAgentSystem` gains `GroupMembers`, `Stats` and
+`DecisionRunStats`, and its layout moves, so a decision pass walks each group's
+members once and waits in line for a place run when the tick's are spent.
+
+An entity that moves through a dock now changes zone (`docs/zone/membership.md`).
+`AdvanceZoneFocus` and `ZoneFocusState` become `AdvanceZoneTraversal` and
+`ZoneTraversalState` (`From`, still optional, and `Suppressed`); the zone is
+passed in, the sweep reads `DockEndpoint::Frame` through the aperture kernel's
+side and rectangle tests (`ApertureSignedDistance`, `InsideApertureRectangle`),
+and it continues through up
+to `kMaxDockCrossingsPerSweep` docks. `DockTraversalResult` gains `Crossings`,
+`PlaneTests` and `CapReached`, and `DockCrossingOptions` gains `MaxCrossings`,
+so both layouts move; `DockTraversalStatus` and `SafeSourcePosition` keep their
+names. `RuntimeWorld` gains `MoveEntitiesToZones` with `ZoneTransfer` and
+`ZoneTransferOutcome`, and `MoveEntityToZone` now dispatches partition
+followers. `WorldPartitionRuntime` gains `Index()`, and `RelocateFocus` keeps
+the current zone while its bounds hold the position. `ZonePlacement` gains
+`RelocateFocusFollowing`. New in `world/relocation/Relocation.h`: `PlaceEntity`
+and `PlacementOutcome`, the relocation operation without a mapping, which runs
+the relocation `Mirrors` rules, so `InstallPhysicsBackendRelocation`'s mirrors
+serve both. `RigidRelocation::Partition` goes, so `RigidRelocation`'s layout
+moves and a relocation never changes a storage partition; a link crossing's
+zone change goes through `MoveEntitiesToZones` (below).
+`RootAndDescendants` takes a span of roots, and `InstallParentFollower` is new
+(`world/transform/TransformHierarchy.h`); `InstallAttachments` installs it and
+attachments no longer register a follower of their own. New: the membership step
+`ZoneTraversalTable`, `ZoneMembershipCounts`, `EnsureZoneTraversalTable` and
+`SeedZoneTraversal` (`zone/ZoneMembership.h`). `ZoneTransfer` with an invalid
+destination names the persistent partition, and `MoveEntityToPersistent` goes
+through `MoveEntitiesToZones` with its refusals. New authored component:
+`CrossesZones` (`sencha.crosses_zones`, chunk `XZON`), additive to scene
+format 3; it and `ZoneHunt` join `ZoneComponents`, so the registered set moves. `ProjectileSystem::KeepInZoneOf` goes: a projectile spawns in the
+spawn rule's partition.
+
+What the zone layer asks of other modules is one World resource, `ZoneRules`
+(new, `zone/ZoneRules.h`): `ZoneRuleTable`s of crossing claims
+(`ZoneCrossingRule`, `ZoneCrossingRow`, `ZoneCrossingClassifyFn`), hunter
+traits (`ZoneHunterTraits`), hunt quarries and landings, with `ZoneRuleOwner`
+so a game's rules are asked before the engine's, and `EnsureZoneRules` and
+`ClassifyZoneCrossings`. The engine's defaults are registered by
+`RegisterEngineZoneRules` (new, `zone_rules/EngineZoneRules.h`), which
+`Engine::Run` calls; a game that builds its own World and runs the step calls
+it itself.
+
+A navigation agent finds its way through docks (`docs/navigation/runtime.md`,
+"Through docks"). `SpawnPartition` is renamed `ZonePartitionOf`, since
+navigation asks it where an order's target is as spawns ask it where to join.
+`ZonePlacement` gains `Topology`, the loaded `WorldPartitionRuntime`, so its
+layout moves. New: `navigation/DockNavigation.h` (`NavApertureMouth` and
+`NavApertureLanding` on an `ApertureFrame`, `NavApertureSides`, and
+`NavDockArrival` with `NavDockArrivalPoint`), `zone/DockRoute.h`
+(`FirstDockToward`, taking the manifest), `ZoneGraphMayExpand`
+(`zone/ZoneDemand.h`), and `LetsTravellerIn(DockSide, directions)`
+(`zone/WorldPartitionManifest.h`), the one direction predicate for docks and
+links, so `LetsTravellerIn(const ResolvedLink&, DockSide)` goes from
+`zone/ResolvedLinks.h`. An order to an entity in another zone ends
+`DestinationInOtherZone` for an agent without `CrossesZones`, whether the
+target is in a zone partition or followed by a focus; an agent with it is
+routed through the docks.
+
+`PhysicsContext` gains `Logic`, the partitions where characters move
+themselves, so its layout moves; the engine passes its frame's Logic set. A
+character in a zone with Physics and no Logic now holds still instead of
+moving on with the last motion its logic composed.
+
+An authored entity that changes zone is saved where it went
+(`docs/zone/membership.md`, "Saves"). `ZoneStateStore` gains `RecordTransfer`,
+`MovedHolderOf`, `RecordMovedMemberMade` and `MovedMemberOf`, with
+`MovedMemberState` (new); `AuthoredEntityState` gains `Made`, so its layout
+moves. `ZoneStateLists.h` gains the `moved` list (`kMovedZoneList`,
+`MovedZonePointer`, `EncodeMovedList`, `DecodeMovedList`) and the `moved`
+gained form (`kMovedGainedForm`). The save container stays format 2: the list
+and the form are additive, and an older build carries both unread.
+
+A client holds each entity in the zone the authority holds it in
+(`docs/zone/membership.md`, "Client sync"), so `kNetProtocolVersion` is 14 (13 is link replication, v103).
+An entity record gains a zone bit and, when set, the zone
+(`ReplicationSnapshotWire::ZonePresentBits`), sent while the peer's floor is
+below `ReplicationChangeStore::EntityState::ZoneChangedAt` (new), so that
+layout moves. A zone grant carries the zone's account and
+`NetZoneScopeVerb::Account` (new) what is added to it: `NetZoneScopeUpdate`
+gains `Account` (`ZoneAccount`, new, `zone/ZoneAccount.h`), and
+`NetZoneScope::Entry` gains `Accounted` (`ZoneAccountIds`, new), so both
+layouts move, and `NetZoneScope` gains `AccountedOf`, `SetAccounted`,
+`UnscopedAccountedOf`, `SetUnscopedAccounted` and `RetainUnscoped`; new are
+`NetZoneScopeUpdateBytes`, `NetFitZoneAccount` and `NetZoneAccountLeftOut`.
+`SnapshotApplyRequest` gains `Zones` and `SnapshotApplyResult` gains
+`ZoneMoves` and `ZoneDeferred` (counted against `Complete`); `ReplicationRuntime::ZoneScopeStats` gains
+`AbsentLeftOut` and `MovedLeftOut`. `ReplicationRuntime::PublishZoneScope` and
+`Apply` take an optional `RuntimeWorld*`, `ApplyZoneScope` an optional
+`RuntimeWorld*`, and `AcknowledgeResidentZones` a non-const `RuntimeWorld&`;
+`NetZoneStreaming::Update` takes the `RuntimeWorld` and gains
+`AccountsLeftOut`. With a world, a zone is granted only once it is resident
+on the authority. `ReplicationRuntime` gains `PublishZoneAccounts`, which keeps
+every held account current and accounts for the persistent partition (as
+`kWorldSceneZone`) and zones outside scope control with the session; a revoke
+forgets what the peer was told stands in the zone instead of destroying it.
+`RuntimeWorld` gains `PersistentStateScope`, `SetPersistentStateScope` and
+`AppendResidentZones`; `PersistentEntityIndex` gains `Changes` and `NoteMoved`.
+`ZoneStateStore` gains `AbsentAuthored`, `IsAuthoredBy`, `IsZoneAuthored`,
+`RecordAccount`, `UpdateAccount`, `ForgetAccount` and `AccountOf`;
+`ZoneStateMemory.h` gains `AccountZone`, `AccountIdsOf` and `MovedMemberPayloads`, and
+`ZonePackageImporter.h` gains `ApplyZoneAccount` and `ZoneAccountOutcome`.
+`CaptureZoneState` does nothing on a machine that is not the authority, and
+such a machine's import follows the account instead of a record of its own.
+`RuntimeWorld::MoveEntityToPersistent` now dispatches partition followers.
+`NetPeerCommandBuffer` credits an acknowledgement that arrives with no input,
+which it dropped before. The save, scene and world manifest formats do not
+change.
+
+A stalker hunts through zones that are not loaded (`docs/zone/hunting.md`).
+`ZoneHunt` (`zone/ZoneHunt.h`, `sencha.zone_hunt`) is a new authored component
+and implies `CrossesZones` (`MayCrossZones`, new, `zone/CrossesZones.h`).
+`zone/ZoneHunting.h` is new (`ZoneHuntTravel`, `EnsureZoneHuntTravel`,
+`ZoneHuntCounts`); a hunt's quarry, traits and landing come from `ZoneRules`,
+and perception's `FreshestRemembered` (`perception/ObservationMemory.h`) is the
+engine's quarry. `FocusSourceId` moves to `zone/FocusSourceId.h`. `ZoneStateStore` gains `HoldAtHome`, `MoveMember`,
+`RecordHunt`, `ForgetHunt` and `HuntsOf`, so its layout moves;
+`ZoneStateLists.h` gains the `hunting` list (`kHuntingZoneList`,
+`HuntingZoneEntry`, with its traits' profile and lift, `EncodeHuntingList`,
+`DecodeHuntingList`) and the gained-member codec (`MovedGainedMember`,
+`SourceGainedMember`, their encoders and decoders, `GainedMemberPlace`,
+`WithGainedMemberPlace`);
+`ZonePackageImporter.h` gains `MakeZoneGainedMembers`; `ZoneStateStore` also
+gains `HeldOf` and `MoveHeld`, `HeldRecords.h` gains `LeaveAuthoredHeldRecords`
+and `HeldRecordForms.h` `SavedHolderOf`, and a kept child is written `moved`
+without an origin; `ZonePlacement` gains
+`SourceFollowing` and `FocusSubjects`, which `LoadedLevel` answers from
+`FocusSourceFollowing` and the new `FocusFollowedEntities`
+(`app/SessionParticipantProjection.h`). The save container stays format 2:
+the list is additive. `NetReplicated` stays unsaved; `MovedGainedMember` and
+`HuntingZoneEntry` gain `Replicated`, so an entity made again from a `moved`
+member or a hunt replicates as it did.
+
+The review fixes to membership and hunts change these as well. A one-way dock
+refuses a passage against its direction for every entity:
+`DockTraversalStatus` gains `BlockedWrongWay`. `PlaceEntity` reseeds the membership
+step: `ZoneTraversalTable` gains `Reseed` and its layout moves, and
+`zone/ZonePlacement.h` gains `ReseedZoneTraversal`. A hunt keeps its quarry by
+persistent identity and where its hunter stood: `HuntingZoneEntry` loses
+`Target` and gains `Quarry` and `Position`, so its layout and the `hunting`
+list's encoding move (both are new in this version). `ZoneRules` gains
+`HuntHandOff` (`ZoneHuntHandOffFn`) and `ZoneHunterTraits` gains `Speed`, so
+both layouts move; `ZoneHunt::Speed` is optional and defaults to zero, the
+hunter's own top speed. `ZoneHuntTravel`'s layout moves. `ZoneStateStore`
+gains `HuntOf`, `HuntForgetting` and an overload of `HuntsOf` that fills a
+vector. `perception/ObservationMemorySystem.h` gains `RememberObservation`.
+`NavAgentPhase` gains `HeldAtZoneEdge` (`held_at_zone_edge`); a point order's
+zone is now that of the point. `world/FocusPartitions.h` is new
+(`FocusPartitions`, a World resource the frame refreshes) and
+`WorldPartitionRuntime` gains `FocusPartitions`; `GroupRoster` gains a
+partition filter, so its layout moves, and `Clear` takes the partitions that
+count. World validation gains `partition.graph.thinking_beyond_preload`. The
+save, scene and world manifest formats and the net protocol do not change.
+
+The networking and persistence fixes change these too. `ZoneTraversalTable`
+gains `Idle` and `Pending`. `PersistentEntityIndex::Register`, `Unregister`
+and `NoteMoved` take the partition and it gains `ChangedAt`, so its layout
+moves. `ZoneAccount` gains `Left`, and protocol 14's account verb carries it;
+`net/NetZoneScope.h` gains `kNetZoneAccountBudgetBytes` and
+`NetZoneAccountMemberFits`, `NetFitZoneAccount` keeps a lone large member, and
+`NetZoneScope` gains `ConfirmUngated` and `HasConfirmedUngated`, so its layout
+moves; a `ZoneAck` for a zone outside scope control now confirms it (protocol
+14 is new in this version, so its number stays). `ReplicationRuntime` gains
+`AccountTotals` (`ZoneAccountTotals`), `ZoneScopeStats` gains `MovedRefused`
+and `AccountsComputed`, `ApplyZoneScope` takes the prefab spawner and the
+interpolation, and its layout moves. `ReplicationClientIdentity::Bind` takes
+whether the binding is authored and it gains `IsAuthoredBinding`, so its layout
+moves; `ReplicationReleaseClientEntity` is new. `NetZoneStreaming` loses
+`AccountsLeftOut`, so its layout moves. `ZoneStateStore` gains
+`ForgetMovedPointer`, `AbandonResidency` and `MovedMembersOf`, and
+`IsZoneAuthored` reads an index, so its layout moves. `NetReplicated` stays
+unsaved: `MovedGainedMember` and `HuntingZoneEntry` gain `Replicated`, so the
+`moved` member gains an optional `replicated` key and the `hunting` list's
+encoding moves (both new in this version).
+
+One rule decides a crossing at a dock and at a link (`docs/zone/membership.md`,
+"Who may cross"). `zone/LinkAdmission.h` becomes `zone/CrossingAdmission.h`:
+`AdmitLinkCrossing`, `LinkAdmission` and `LinkTraveller` give way to
+`AdmitCrossing` (by a `ZoneCrossingRow`, or classifying the entity by the
+World's `ZoneRules`), `CrossingAdmission` (its `Transfer` a zone, not a
+partition), `CrossingEnd` with two `CrossingEndOf` (a link end, a dock end),
+and `CommitCrossing`. `zone/LinkCrossingRefusal.h` becomes
+`zone/CrossingRefusal.h`: `LinkCrossingRefusal` is `CrossingRefusal`, and
+`LinkCrossingRefusalName` (`movement/LinkTraversal.h`) is `CrossingRefusalName`;
+`AuthoredZoneOwned` goes and `BoundToZone` and `TransferRefused` are new, so
+the values after `DestinationNoLogic` renumber, and `LinkCrossing::Refusal`
+and `LinkTraversalStats::Refusals` carry them (`LinkCrossing` is sent to its
+owner, under protocol 14). A zone-owned run-time character without
+`CrossesZones` is refused at a link into another zone, and one that crosses is
+not marked `KeptWithZone`. `ZoneCrossingRow` gains `Upright` and
+`CarriesLogic`, so its layout moves, and `ClassifyZoneCrossing` (one entity)
+is new; the engine's crossing rules no longer claim projectiles, which stay
+stored where they were launched. `DockCrossingOptions` loses `RefuseWrongWay`
+and gains `Admit` (`DockAdmissionFn`) and `AdmitContext`;
+`DockTraversalStatus` gains `Refused` and `DockTraversalResult` gains
+`Refusal`, so both layouts move. `ZoneTraversalTable` loses its resident
+physics list, so its layout moves. `World::LocateEntity` is const.
+
+`LinkTraversalStats::Refusals` goes from 9 entries to 10 (`CrossingRefusal::Count`
+gains `BoundToZone` and `TransferRefused` and loses `AuthoredZoneOwned`), so its
+layout and `LinkCrossings`' move. `world/relocation/Relocation.h` no longer
+includes `ecs/StoragePartitionId.h` or `<optional>`, so a header that took them
+from it includes them itself.
+
+The one crossing rule keeps the movement module free of the `RuntimeWorld`. A
+crossing's zone change is made by the system that owns it: `LinkCrossings` gains
+`Transfers`, `LinkTraversalSystem` is built from the `RuntimeWorld` rather than
+the World and gains `MoveCrossed` (`Drain` calls it first), and the membership
+step moves a dock sweep into `DockTraversalResult::Transfer`, a new member.
+`DockAdmissionFn` returns a `CrossingAdmission` rather than a `CrossingRefusal`.
+`CommitCrossing`, `CrossingEndOf` for a dock end and the free
+`MoveEntitiesToZones(World&, ...)` do not exist: a link crossing calls
+`RelocateEntity` itself, and no resource points a World back at its
+RuntimeWorld. `ZoneTransfer`, `ZoneTransferOutcome` and `ZoneTransferRefusal`
+live in `world/ZoneTransfer.h`, which `world/RuntimeWorld.h` includes.
+`ZoneCrossingChunk` is a class over a run of one chunk's rows, not the chunk
+view itself, so a crossing rule's signature reads the same and its `Count`,
+`Entity` and `TryRead` are the run's. `AdmitCrossing` asserts that `ZoneRules`
+is installed, and a client's admission names no transfer and does not judge
+`DestinationNoLogic`.

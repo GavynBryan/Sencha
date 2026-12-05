@@ -35,9 +35,10 @@
 #include <world/scene/SceneInstanceIndex.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
+#include <zone/CrossingAdmission.h>
 #include <zone/KeptWithZone.h>
-#include <zone/LinkAdmission.h>
 #include <zone/ResolvedLinks.h>
+#include <zone/ZoneMembership.h>
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateMemory.h>
 
@@ -240,9 +241,10 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     if (known == definitions.ByPrefab.end() && Host.Prefabs->Prepare(launch.Prefab) != NetPrefabReadiness::Ready)
         return refuse(ProjectileLaunchResult::Unresolved);
 
-    const StoragePartitionId partition = launch.Instigator.IsValid()
-        ? world.GetEntityPartition(launch.Instigator)
-        : StoragePartitionId::Default();
+    const StoragePartitionId partition = ZonePartitionOf(world, launch.Instigator, launch.Origin)
+                                             .value_or(launch.Instigator.IsValid()
+                                                           ? world.GetEntityPartition(launch.Instigator)
+                                                           : StoragePartitionId::Default());
     const EntityId root = Host.Prefabs->Instantiate(launch.Prefab, world, partition);
     if (!root.IsValid())
         return refuse(ProjectileLaunchResult::Unresolved);
@@ -254,7 +256,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     }
     const ResolvedProjectile& definition = world.GetResource<ProjectileDefinitions>().Entries[*index];
     if (definition.Definition.Kept && KeepsLevelState(world))
-        KeepInZoneOf(root, launch.Instigator, launch.Origin);
+        (void)KeepWithZone(world, root);
 
     const Vec3d direction = ScatterInCone(launch.Direction.Normalized(), launch.SpreadDegrees, launch.Seed);
     world.AddComponent<ProjectileFlight>(root, ProjectileFlight{ .Instigator = launch.Instigator,
@@ -272,6 +274,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
                                 .SplashScale = launch.SplashScale,
                                 .Definition = *index });
     PlaceSpawnedRoot(world, root, launch.Origin, FacingRotation(direction));
+    SeedZoneTraversal(world, root, launch.Origin);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
     if (!world.HasComponent<NetReplicated>(root))
@@ -327,28 +330,6 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
     for (const EntityId ended : Scratch)
         if (world.IsAlive(ended))
             Host.Prefabs != nullptr ? Host.Prefabs->Despawn(world, ended) : world.DestroyEntity(ended);
-}
-
-void ProjectileSystem::KeepInZoneOf(EntityId root, EntityId instigator, const Vec3d& origin)
-{
-    World& world = *Entities;
-    const std::optional<StoragePartitionId> zone = SpawnPartition(world, instigator, origin);
-    if (!zone.has_value())
-        return;
-    const SceneInstance* instance = world.IsRegistered<SceneInstance>() ? world.TryGet<SceneInstance>(root) : nullptr;
-    const SceneInstanceIndex* groups = world.TryGetResource<SceneInstanceIndex>();
-    std::vector<EntityId> group;
-    if (instance != nullptr && groups != nullptr)
-    {
-        const std::span<const EntityId> members = groups->Entities(instance->Id);
-        group.assign(members.begin(), members.end());
-    }
-    else
-        group.push_back(root);
-    for (const EntityId member : group)
-        if (world.IsAlive(member) && world.GetEntityPartition(member) != *zone)
-            (void)world.MoveEntityToPartition(member, *zone);
-    (void)KeepWithZone(world, root);
 }
 
 bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
@@ -577,15 +558,13 @@ bool ProjectileSystem::CrossLink(EntityId projectile, ProjectileMotion& state, c
     ProjectileMotion* motion = world.TryGet<ProjectileMotion>(projectile);
     if (link == nullptr || motion == nullptr)
         return false;
-    const LinkAdmission admitted =
-        AdmitLinkCrossing(world, projectile, EndOf(*link, through.Entered), LinkTraveller::Flight);
-    if (admitted.Refusal != LinkCrossingRefusal::None)
+    const CrossingAdmission admitted =
+        AdmitCrossing(world, projectile, CrossingEndOf(EndOf(*link, through.Entered)));
+    if (admitted.Refusal != CrossingRefusal::None)
         return false;
     // The velocity the tick reached, so the relocation's own rule turns it.
     motion->Velocity = state.Velocity;
-    const RigidRelocation relocation{ .Mapping = through.Mapping,
-                                      .Partition = admitted.Partition,
-                                      .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
+    const RigidRelocation relocation{ .Mapping = through.Mapping, .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
     if (RelocateEntity(world, projectile, relocation).Outcome != RelocationOutcome::Relocated)
         return false;
     state.Velocity = std::as_const(world).TryGet<ProjectileMotion>(projectile)->Velocity;

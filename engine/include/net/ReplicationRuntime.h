@@ -6,6 +6,7 @@
 #include <net/NetDesyncProbe.h>
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationSnapshot.h>
+#include <zone/ZoneStateScope.h>
 
 #include <array>
 #include <cstdint>
@@ -155,6 +156,16 @@ public:
         std::uint32_t Grants = 0;
         std::uint32_t Revokes = 0;
         std::size_t BytesQueued = 0;
+        // What grants' accounts left out to fit one reliable message: absent
+        // ids the peer's import will make, and members it will not.
+        std::size_t AbsentLeftOut = 0;
+        std::size_t MovedLeftOut = 0;
+        // Members no reliable message can carry, or that could not be written:
+        // never sent, and not owed.
+        std::size_t MovedRefused = 0;
+        // Zone accounts computed afresh, as against reused because nothing identified in their
+        // partition changed.
+        std::uint32_t AccountsComputed = 0;
     };
 
     // Brings every connected peer's scope into agreement with its interest set,
@@ -168,8 +179,32 @@ public:
     //
     // Each interest list must be sorted ascending and free of duplicates, which
     // is what a zone demand set already is.
+    //
+    // With `zones`, a zone is granted once resident here, with its account
+    // (AccountZone); without, at once and with none.
     ZoneScopeStats PublishZoneScope(NetSession& session,
-                                    std::span<const NetPeerZoneInterest> interest);
+                                    std::span<const NetPeerZoneInterest> interest,
+                                    RuntimeWorld* zones = nullptr);
+
+    // Keeps what each peer was told of each account current, sending an account
+    // verb where it changed: for every granted zone, and for what no grant gates
+    // (the persistent partition and zones outside scope control). Cheap when no
+    // identified entity was made, destroyed or moved and no peer joined. A grant's
+    // members that did not fit are owed, and go one message a zone a frame.
+    ZoneScopeStats PublishZoneAccounts(NetSession& session, RuntimeWorld& zones);
+
+    // What grants and account verbs have left out over the session: absent ids
+    // not sent (those peers' imports make the entities), members sent a frame
+    // or more later, and members refused for good.
+    struct ZoneAccountTotals
+    {
+        std::size_t AbsentLeftOut = 0;
+        std::size_t MovedDeferred = 0;
+        std::size_t MovedRefused = 0;
+
+        friend bool operator==(const ZoneAccountTotals&, const ZoneAccountTotals&) = default;
+    };
+    [[nodiscard]] const ZoneAccountTotals& AccountTotals() const { return AccountTotals_; }
 
     // Which zones scope control applies to: everything the streaming manifest
     // names. Replaces whatever was set; empty means no zone is gated.
@@ -186,8 +221,10 @@ public:
         return StreamedZones_;
     }
 
-    // A peer reports it has finished loading a zone. False when it names one it
-    // was never granted, which is a peer claiming a room nobody offered it.
+    // A peer reports it has finished loading a zone: one it was granted, or one
+    // outside scope control, which confirms it (NetZoneScope::ConfirmUngated).
+    // False when it names a zone under scope control it was never granted, which
+    // is a peer claiming a room nobody offered it.
     [[nodiscard]] bool AcknowledgeZone(PeerId peer, ZoneId zone);
 
     //-------------------------------------------------------------------------
@@ -222,8 +259,14 @@ public:
         const ReplicationInterpolation* interpolation, PeerId self,
         std::uint64_t* reportedTick = nullptr);
 
-    // Client side: one grant or revoke from the authority, recorded.
-    void ApplyZoneScope(const NetZoneScopeUpdate& update);
+    // Client side: one grant, revoke or account from the authority. Accounts go
+    // to `world`'s zone store, which the zone's import reads; what an account
+    // verb adds is made at once in a zone already resident. A revoke unbinds
+    // everything replication bound in a zone this machine keeps, and destroys
+    // what its level did not make there (`prefabs` and `interpolation` as a
+    // snapshot's destroys use them), so the next grant fills it afresh.
+    void ApplyZoneScope(const NetZoneScopeUpdate& update, RuntimeWorld* world = nullptr,
+                        INetPrefabSpawner* prefabs = nullptr, ReplicationInterpolation* interpolation = nullptr);
 
     // What the authority has told this machine to hold. Granted means it has
     // been asked for and not yet confirmed; acked means the confirmation has
@@ -245,8 +288,11 @@ public:
         std::size_t BytesQueued = 0;
     };
 
-    ZoneAckStats AcknowledgeResidentZones(NetSession& session,
-                                          const RuntimeWorld& world);
+    // A zone resident before its grant was imported without the account, so
+    // the account is applied to it (ApplyZoneAccount) before it is confirmed.
+    // Each resident zone outside scope control (SetStreamedZones, which a client
+    // sets from the same manifest) is confirmed once while it stays resident.
+    ZoneAckStats AcknowledgeResidentZones(NetSession& session, RuntimeWorld& world);
 
     // Simulation ticks between snapshots. One publishes as fast as the world
     // moves; higher trades freshness for bandwidth, which is the trade that
@@ -283,7 +329,8 @@ public:
                               const ReplicationLayout& layout,
                               INetPrefabSpawner* prefabs = nullptr,
                               ClientPrediction* prediction = nullptr,
-                              ReplicationInterpolation* interpolation = nullptr);
+                              ReplicationInterpolation* interpolation = nullptr,
+                              RuntimeWorld* zones = nullptr);
 
     // Client side. What the last snapshot this machine applied did to it:
     // spawned, updated, destroyed, components removed, authored entities bound
@@ -340,6 +387,9 @@ public:
     [[nodiscard]] const ReplicationPeerState* PeerBaseline(PeerId peer) const;
 
 private:
+    void ReleaseRevokedZone(RuntimeWorld& world, ZoneId zone, INetPrefabSpawner* prefabs,
+                            ReplicationInterpolation* interpolation);
+
     ReplicationAuthorityIdentity Identity;
     ReplicationChangeStore Changes;
     // Counts publishes, and is what "since" means in every floor and every
@@ -349,8 +399,28 @@ private:
     std::unordered_map<PeerId, ReplicationPeerState> Peers;
     // A client has one authority, so it has one scope rather than a map.
     NetZoneScope LocalScope;
+    // Client side: resident zones outside scope control this machine has confirmed, ascending.
+    std::vector<ZoneId> UngatedConfirmed_;
     // Ascending: the writer binary-searches it once per entity per peer.
     std::vector<ZoneId> StreamedZones_;
+    // PersistentEntityIndex::Changes at the last account pass, and whether a
+    // change could not be sent then.
+    std::uint64_t AccountChurn = 0;
+    bool AccountsOwed = false;
+    // Each accounted zone's ids as last computed, and the index's count then.
+    struct CachedAccount
+    {
+        ZoneId Zone;
+        StoragePartitionId Partition;
+        ZoneStateScope Scope;
+        std::uint64_t Stamp = 0;
+        ZoneAccountIds Ids;
+    };
+    std::vector<CachedAccount> AccountCache_;
+    ZoneAccountTotals AccountTotals_;
+    // The peers that pass served, since a peer joining is owed every ungated
+    // account however quiet the world is.
+    std::vector<PeerId> AccountedPeers;
     ReplicationClientIdentity ClientMap;
     SnapshotApplyResult Applied;
     std::uint64_t AppliedTick = 0;

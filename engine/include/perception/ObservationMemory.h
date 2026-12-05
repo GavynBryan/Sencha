@@ -7,6 +7,7 @@
 #include <math/Vec.h>
 
 #include <cstdint>
+#include <span>
 
 inline constexpr std::uint32_t kObservationMemoryCapacity = 8;
 
@@ -52,6 +53,11 @@ ObservationMemory
 };
 
 [[nodiscard]] const ObservationMemoryEntry* FindRemembered(const ObservationMemory& memory, EntityId subject);
+
+class World;
+
+// Of `subjects`, the one `observer` observed most recently; invalid when it remembers none.
+[[nodiscard]] EntityId FreshestRemembered(const World& world, EntityId observer, std::span<const EntityId> subjects);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <perception/ObservationMemory.sencha.h>

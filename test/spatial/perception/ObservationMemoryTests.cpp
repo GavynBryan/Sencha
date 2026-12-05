@@ -403,3 +403,24 @@ TEST(ObservationMemory, AGroupDoesNotPassOnSightingsOfItsOwnMembers)
     ASSERT_NE(harness.Entry(spotter, member), nullptr) << "the spotter sees its fellow member";
     EXPECT_EQ(harness.Entry(listener, member), nullptr) << "and does not tell the group where it is";
 }
+
+TEST(ObservationMemory, OnlyMembersInAThinkingZoneAreTold)
+{
+    MemoryHarness harness;
+    const Quatf away = Quatf::FromAxisAngle(Vec3d::Up(), std::numbers::pi_v<float>);
+    const EntityId spotter = harness.RememberingObserver(Vec3d::Zero(), 30.0f);
+    const EntityId awake = harness.Observer(Vec3d(10, 0, 0), 50.0f, std::numbers::pi_v<float> / 4.0f, away);
+    harness.Entities.AddComponent<ObservationMemory>(awake, ObservationMemory{ .RetainSeconds = 30.0f });
+    const EntityId frozen = harness.Observer(Vec3d(-10, 0, 0), 50.0f, std::numbers::pi_v<float> / 4.0f, away);
+    harness.Entities.AddComponent<ObservationMemory>(frozen, ObservationMemory{ .RetainSeconds = 30.0f });
+    harness.Share(spotter, "squad.red", 0.0f, 0.0f);
+    harness.Share(awake, "squad.red", 0.0f, 0.0f);
+    harness.Share(frozen, "squad.red", 0.0f, 0.0f);
+    ASSERT_TRUE(harness.Entities.MoveEntityToPartition(frozen, StoragePartitionId{ 3 }));
+    const EntityId target = harness.Target(Vec3d(0, 0, -5));
+
+    harness.Ticks(3);
+    ASSERT_NE(harness.Entry(spotter, target), nullptr);
+    EXPECT_NE(harness.Entry(awake, target), nullptr) << "a member whose zone thinks is told";
+    EXPECT_EQ(harness.Entry(frozen, target), nullptr) << "a member whose zone does not think is not";
+}

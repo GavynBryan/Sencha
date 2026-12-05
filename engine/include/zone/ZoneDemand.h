@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include <zone/FocusSourceId.h>
 #include <zone/WorldPartitionIndex.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneParticipation.h>
@@ -78,6 +79,10 @@ struct WorldPartitionStreamingConfig
     // real space and threshold crossings land on resident colliders.
     bool    NeighborVisible = true;
     bool    NeighborPhysics = true;
+    // Demanded zones within this many hops of a focus also get Logic, so what
+    // stands one room away can see, hear and act through the doorway. 0 = only
+    // the focus thinks. Zones demanded by Radius alone never do.
+    int32_t NeighborLogicHops = 1;
     // Proximity demand: zones whose bounds lie within this distance of the
     // focus position join the demand set. 0 = graph hops only.
     double  Radius = 0.0;
@@ -105,6 +110,14 @@ struct ZoneHopRank
     ZoneId SourceZone;
     uint64_t SourceEndpoint = 0;
 };
+
+// The graph-boundary rule every walk of the zone graph shares: a walk that
+// began in graph `origin` may go on within any graph it is in, but crosses into
+// another graph only from the origin's, never onward into a third.
+[[nodiscard]] constexpr bool ZoneGraphMayExpand(GraphId origin, GraphId current, GraphId destination)
+{
+    return current == destination || current == origin;
+}
 
 // Pure. BFS over outgoing edges only, up to hopCount hops from the focus. Gate
 // state never removes topology or residency demand. Empty for an invalid or
@@ -139,20 +152,6 @@ struct ZoneContainmentResult
 [[nodiscard]] ZoneId ResolveFocusZone(const WorldPartitionManifest& manifest,
                                       Vec3d position, ZoneId previous);
 
-// Who a residency demand is on behalf of.
-//
-// A zone-layer identity on purpose: an authority streams around every player at
-// once, but "player" is a networking word and this module does not have one. The
-// net layer maps a PeerId onto a source id and the policy never learns which is
-// which, so the same merge serves a server holding sixteen neighborhoods, an
-// editor previewing one, and a split-screen game that has no session at all.
-using FocusSourceId = StrongId<struct FocusSourceIdTag, uint32_t>;
-
-// What a single-focus caller is: source one. Named so the single-source
-// overloads and the span ones describe the same thing rather than two things
-// that happen to agree.
-inline constexpr FocusSourceId kPrimaryFocusSource{ 1 };
-
 struct ZoneFocusSource
 {
     FocusSourceId Source;
@@ -177,8 +176,9 @@ struct ZoneFocusSource
 
 // Pure. The demand set for one focus: the focus zone at full participation,
 // its graph neighbors within HopCount hops at the config's preload
-// participation, zones within Radius of the focus position likewise (when a
-// position is supplied), plus pins at their minimum. Linger is runtime state
+// participation (with Logic within NeighborLogicHops), zones within Radius of
+// the focus position at preload without Logic (when a position is supplied),
+// plus pins at their minimum. Linger is runtime state
 // and is layered on by WorldPartitionRuntime::Update, never computed here.
 // Deterministic: records ascend by zone id value.
 [[nodiscard]] std::vector<ZoneDemandRecord>

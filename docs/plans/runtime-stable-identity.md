@@ -216,10 +216,11 @@ registration before doing any work. Nothing here runs per frame.
 - **Changed-field capture and off-thread overlay serialization** stay with
   Track C item 5 (stateful detach). The capture point it needs is the one this
   slice added in `FinalizeResidencyProcessing`.
-- **Cross-zone residency transfer** ("the NPC is in another zone right now")
-  rides `MoveEntityToPartition` plus a residency record in the store. Trigger:
-  the first design need that moves an authored entity between zones at
-  runtime.
+- **Cross-zone residency transfer** ("the crate is in another zone right
+  now") shipped: the transfer (`RuntimeWorld::MoveEntitiesToZones`) and its
+  record in the store, a `moved` pointer in the origin and a `moved` member in
+  the holding zone (`docs/zone/membership.md`, "Saves";
+  `docs/gameplay/saves.md`, "What moved").
 - **Runtime mint allocator**: shipped (`MintRuntimePersistentId`, above). A
   hand-edited cooked scene can no longer carry a reserved id into the runtime
   index: the importer refuses the package. The counter is not saved, because
