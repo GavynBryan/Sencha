@@ -412,6 +412,54 @@ TEST(ParticleEffect, EveryFieldThatDoesNotApplyIsAcceptedAtItsSchemaDefault)
     EXPECT_TRUE(CompileParticleEffect(data, compiled, dependencies, error)) << error;
 }
 
+// The editors' question and the compiler's refusal are one answer: a member that does
+// not apply is refused exactly when it holds something other than an inert value.
+TEST(ParticleEffect, ARefusedMemberIsAcceptedWhileWhatItHoldsChangesNothing)
+{
+    struct Case
+    {
+        const char* Emitter;
+        const char* Member;
+        bool Refused;
+    };
+    const Case cases[] = {
+        { R"({ "render": "mesh", "mesh": "asset://meshes/chunk.smesh",
+               "opacity_over_life": [ { "at": 0, "value": 1 }, { "at": 1, "value": 1 } ] })",
+          "opacity_over_life", false },
+        { R"({ "render": "mesh", "mesh": "asset://meshes/chunk.smesh",
+               "opacity_over_life": [ { "at": 0, "value": 1 }, { "at": 1, "value": 0 } ] })",
+          "opacity_over_life", true },
+        { R"({ "render": "ribbon", "rotation": [0, 0] })", "rotation", false },
+        { R"({ "render": "ribbon", "rotation": [0, 90] })", "rotation", true },
+        { R"({ "flipbook": { "columns": 1, "rows": 1 }, "render": "ribbon" })", "flipbook", false },
+        { R"({ "flipbook": { "columns": 2, "rows": 1 }, "render": "ribbon" })", "flipbook", true },
+        { R"({ "angle": 180 })", "angle", false },
+        { R"({ "angle": 40 })", "angle", true },
+        { R"({ "on_contact": "stop", "friction": 0.2 })", "friction", false },
+        { R"({ "on_contact": "stop", "friction": 0.5 })", "friction", true },
+        { R"({ "render": "ribbon", "bursts": [] })", "bursts", false },
+        { R"({ "facing": "upright", "spin": [0, 0] })", "spin", false },
+        { R"({ "turbulence_frequency": 3 })", "turbulence_frequency", false },
+    };
+    for (const Case& test : cases)
+    {
+        JsonValue emitter = *JsonParse(test.Emitter);
+        EXPECT_EQ(IsParticleEmitterValueRefused(emitter, test.Member), test.Refused) << test.Emitter;
+        emitter.AsObject().emplace_back("rate", JsonValue(10.0));
+        emitter.AsObject().emplace_back("lifetime", *JsonParse("[1, 1]"));
+        const JsonValue data(JsonValue::Object{ { "emitters", JsonValue(JsonValue::Array{ emitter }) } });
+        ParticleEffect effect;
+        std::vector<AssetRef> dependencies;
+        std::string error;
+        const bool compiled = CompileParticleEffect(data, effect, dependencies, error);
+        EXPECT_EQ(compiled, !test.Refused) << test.Emitter << ": " << error;
+        EXPECT_EQ(error.find(test.Member) != std::string::npos, test.Refused) << error;
+    }
+    EXPECT_FALSE(IsParticleEffectValueRefused(*JsonParse(R"({ "far_rate": 0 })"), "far_rate"));
+    EXPECT_TRUE(IsParticleEffectValueRefused(*JsonParse(R"({ "far_rate": 0.5 })"), "far_rate"));
+    EXPECT_FALSE(IsParticleEffectValueRefused(*JsonParse(R"({ "far_distance": 20, "far_rate": 0.5 })"), "far_rate"));
+}
+
 TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)
 {
     struct Case

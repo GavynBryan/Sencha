@@ -249,9 +249,9 @@ TEST_F(ParticleAuthoringTest, AFieldIsOfferedOnlyWhereItApplies)
     EXPECT_NE(blend->Descriptor.Label.find("Blend"), std::string::npos) << "named for what it does";
 }
 
-// Whether a field that does not apply is hidden reads the schema's default, so an
-// engine default that changes moves the editor with it.
-TEST_F(ParticleAuthoringTest, AFieldThatDoesNotApplyIsHiddenExactlyAtItsSchemaDefault)
+// A field that does not apply is hidden at its schema default, and otherwise shows
+// only where the compiler refuses what it holds: an idle field keeps its value unseen.
+TEST_F(ParticleAuthoringTest, AFieldThatDoesNotApplyIsOfferedExactlyWhereTheCompilerRefusesIt)
 {
     const DataSchema* schema = Store.SchemaOf(*Bench->Effect());
     ASSERT_NE(schema, nullptr);
@@ -270,39 +270,61 @@ TEST_F(ParticleAuthoringTest, AFieldThatDoesNotApplyIsHiddenExactlyAtItsSchemaDe
                 return JsonValue(choice.Value);
         return JsonValue("other");
     };
-    std::size_t pinned = 0;
+    std::size_t refused = 0;
+    std::size_t idle = 0;
     for (const char* context : { R"({ "render": "ribbon", "rate": 10, "lifetime": [1, 1] })",
                                  R"({ "render": "mesh", "rate": 10, "lifetime": [1, 1], "on_contact": "stop" })" })
     {
         const JsonValue base = *JsonParse(context);
         for (const DataFieldSchema& field : fields->Children)
         {
-            if (std::holds_alternative<std::monostate>(field.Default)
-                || ParticleEmitterFieldUse(base, field.Key) == ParticleFieldUse::Read)
+            const ParticleFieldUse use = ParticleEmitterFieldUse(base, field.Key);
+            if (std::holds_alternative<std::monostate>(field.Default) || use == ParticleFieldUse::Read)
                 continue;
             JsonValue emitter = base;
             const JsonValue fallback = CreateDefaultDataValue(field);
             SetMember(emitter, field.Key, fallback);
-            EXPECT_FALSE(IsParticleEmitterFieldOffered(emitter, *fields, field.Key)) << field.Key << " at its default";
+            EXPECT_FALSE(IsParticleEmitterFieldOffered(emitter, field.Key)) << field.Key << " at its default";
             SetMember(emitter, field.Key, otherThan(field, fallback));
-            EXPECT_TRUE(IsParticleEmitterFieldOffered(emitter, *fields, field.Key)) << field.Key << " off its default";
-            ++pinned;
+            EXPECT_EQ(IsParticleEmitterFieldOffered(emitter, field.Key), use == ParticleFieldUse::Refused)
+                << field.Key << " off its default";
+            ++(use == ParticleFieldUse::Refused ? refused : idle);
         }
     }
-    EXPECT_GE(pinned, 12u) << "the contexts reach the fields offered only where they apply";
+    EXPECT_GE(refused, 8u) << "the contexts reach the fields the compiler refuses";
+    EXPECT_GE(idle, 4u) << "the contexts reach the fields kept idle";
+}
+
+TEST_F(ParticleAuthoringTest, AMeshIsOfferedNoOpacityOverLifeWhileItStaysSolid)
+{
+    ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
+        JsonValue& sparks = EmitterOf(data, 1);
+        SetMember(sparks, "render", JsonValue("mesh"));
+        SetMember(sparks, "mesh", JsonValue("asset://meshes/chunk.smesh"));
+        EraseMember(sparks, "angle");
+        SetMember(sparks, "shape", JsonValue("point"));
+        SetMember(sparks, "opacity_over_life", *JsonParse(R"([{ "at": 0, "value": 1 }, { "at": 1, "value": 1 }])"));
+        return true;
+    }));
+    Bench->SelectEmitter(1);
+    const std::string_view row = "$.data.emitters[1].opacity_over_life";
+    EXPECT_FALSE(IsParticleEmitterFieldOffered(*ParticleEmitterAt(Data(), 1), "opacity_over_life"));
+    EXPECT_EQ(Find(Emitter->Nodes(), row), nullptr) << "a solid curve changes nothing on an opaque mesh";
+    ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
+        SetMember(EmitterOf(data, 1), "opacity_over_life",
+                  *JsonParse(R"([{ "at": 0, "value": 1 }, { "at": 1, "value": 0 }])"));
+        return true;
+    }));
+    EXPECT_NE(Find(Emitter->Nodes(), row), nullptr) << "a fading curve is refused, so it keeps its row";
 }
 
 TEST_F(ParticleAuthoringTest, ARibbonIsOfferedNoBurstsUntilItHoldsOne)
 {
-    const DataSchema* schema = Store.SchemaOf(*Bench->Effect());
-    ASSERT_NE(schema, nullptr);
-    const DataFieldSchema* fields = ParticleEmitterSchema(*schema);
-    ASSERT_NE(fields, nullptr);
     JsonValue ribbon = *JsonParse(R"({ "render": "ribbon", "rate": 10, "lifetime": [1, 1] })");
-    EXPECT_FALSE(IsParticleEmitterFieldOffered(ribbon, *fields, "bursts"));
+    EXPECT_FALSE(IsParticleEmitterFieldOffered(ribbon, "bursts"));
     SetMember(ribbon, "bursts", *JsonParse(R"([{ "count": 4 }])"));
-    EXPECT_TRUE(IsParticleEmitterFieldOffered(ribbon, *fields, "bursts")) << "a refused burst keeps its row";
-    EXPECT_TRUE(IsParticleEmitterFieldOffered(*JsonParse(R"({ "rate": 10 })"), *fields, "bursts"));
+    EXPECT_TRUE(IsParticleEmitterFieldOffered(ribbon, "bursts")) << "a refused burst keeps its row";
+    EXPECT_TRUE(IsParticleEmitterFieldOffered(*JsonParse(R"({ "rate": 10 })"), "bursts"));
 }
 
 TEST_F(ParticleAuthoringTest, AColourKeyIsPickedAsAColour)

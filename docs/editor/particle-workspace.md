@@ -83,11 +83,14 @@ contact effect is a data asset field, picked from the Shelf like any other
 reference to a `particle.effect`. Every label is the schema's designer term with
 its summary as the tooltip. Which fields apply is not Hoshi's to decide: it
 asks `ParticleEmitterFieldUse` and `ParticleEffectFieldUse`, the table the
-compiler's refusals read (`docs/gameplay/particles.md`, "Authoring an effect"),
-and a field is at its default when it holds what its schema declares
-(`IsDataValueAtDefault`). A field that does not apply but holds something other
-than its default still shows, so the compiler's refusal of it has a row to stand
-beside. A curve key's colour is a
+compiler's refusals read (`docs/gameplay/particles.md`, "Authoring an effect").
+Nor is whether a value that does not apply matters: a field that does not apply
+shows only while the compiler refuses what it holds
+(`IsParticleEmitterValueRefused`, the compiler's own check), so the refusal has a
+row to stand beside and to be fixed from. Anything else stays hidden: an inert
+value (a mesh's opacity over life that stays solid, a ribbon's rotation of
+nothing) changes nothing, and an idle one (a collision setting while the emitter
+does not collide) is kept for when it applies again. A curve key's colour is a
 colour field (the schema's `color` widget hint). Hoshi registers it with
 `ParticleCurveFields::InLanes`, so the curves over life are left out of the card
 (the lanes edit them; a picked key's numbers are the card's Curve key section);
