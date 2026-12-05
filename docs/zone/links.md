@@ -435,12 +435,15 @@ remainder never ends up behind a plane.
 | The character | Commit |
 |---|---|
 | in the persistent partition | relocated in place |
-| zone-owned, created at run time | relocated into the destination zone's partition and kept with that zone (`KeepWithZone`) |
+| zone-owned, created at run time, exit aperture in the zone it is stored in | relocated in place; its storage and what its zone keeps of it do not change |
+| zone-owned, created at run time, exit aperture in another zone | relocated into that zone's partition and kept with that zone (`KeepWithZone`) |
 | zone-owned, authored, exit aperture in the zone it is stored in | relocated in place: it stays in the zone that records it |
 | zone-owned, authored, exit aperture in any other zone | refused, `AuthoredZoneOwned`: nothing records an authored entity leaving its zone yet |
 
-The exit zone is compared with the zone the entity is stored in, not with the
-link's other end: a guard that walked over a dock into another zone's area is
+Before the shared admission rule ("Who may cross"), a run-time character was
+kept with its zone after every crossing, even one that left it in the same
+zone; now only a crossing that moves its storage keeps it. The exit zone is
+compared with the zone the entity is stored in, not with the link's other end: a guard that walked over a dock into another zone's area is
 still stored in its own, and a link within that other zone would move it out.
 
 ### Who may cross

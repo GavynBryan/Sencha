@@ -166,8 +166,12 @@ struct ResolvedLinkEnd
 
 [[nodiscard]] ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side);
 
+[[nodiscard]] constexpr DockSide OtherSide(DockSide side) { return side == DockSide::A ? DockSide::B : DockSide::A; }
+
 // What entering `link` at `entered` leads to.
 [[nodiscard]] const Transform3f& MappingFrom(const ResolvedLink& link, DockSide entered);
+// Whether the far zone is in the Physics set: past this end, only then does anything meet what crosses.
+[[nodiscard]] bool ExitInPhysics(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] bool LetsTravellerIn(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered);
@@ -223,6 +227,13 @@ template <typename Accept>
     });
     return first;
 }
+
+// The first aperture, active or waiting, a segment from the exit of `link`
+// entered at `entered` reaches, that exit aside: where a one-hop traversal
+// stops for the tick, to cross it on the next.
+[[nodiscard]] std::optional<LinkEndCrossing> NextApertureAfterExit(const ResolvedLinks& links, LinkId link,
+                                                                   DockSide entered, const Vec3d& from,
+                                                                   const Vec3d& to);
 
 struct LinkContinuation
 {

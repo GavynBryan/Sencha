@@ -20,11 +20,10 @@ LinkAdmission AdmitLinkCrossing(const World& world, EntityId entity, const Resol
     const StoragePartitionId exit = ExitPartition(link, entered.Side);
     if (moves && exit != stored && HasAuthoredPersistentId(world, entity))
         return refused(LinkCrossingRefusal::AuthoredZoneOwned);
-    const ZoneParticipation& arriving = ExitParticipation(link, entered.Side);
-    if (!arriving.Physics)
+    if (!ExitInPhysics(link, entered.Side))
         return refused(LinkCrossingRefusal::DestinationNoPhysics);
     // Stored in the zone it enters, its logic runs only where that zone's does.
-    if (moves && !arriving.Logic)
+    if (moves && !ExitParticipation(link, entered.Side).Logic)
         return refused(LinkCrossingRefusal::DestinationNoLogic);
     return LinkAdmission{ .Refusal = LinkCrossingRefusal::None,
                           .Partition = moves && exit != stored ? std::optional(exit) : std::nullopt };

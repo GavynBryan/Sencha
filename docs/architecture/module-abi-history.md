@@ -2198,8 +2198,8 @@ over a `World` as well as a `PhysicsWorld`, and `physics.clear_path` stays a
 plain query. `LinkCrossingRefusal` moves to `zone/LinkCrossingRefusal.h`, and
 `AdmitLinkCrossing` (`zone/LinkAdmission.h`) decides crossings for characters
 and projectiles. `ResolvedLinks.h` gains `MappingFrom`, `LetsTravellerIn`,
-`ExitParticipation`, `ExitPartition`, `ActiveLinksOf`, and `LinkContinuation`
-its `Mapping`.
+`ExitParticipation`, `ExitPartition`, `ExitInPhysics`, `OtherSide`,
+`NextApertureAfterExit`, `ActiveLinksOf`, and `LinkContinuation` its `Mapping`.
 `RaycastThroughLinks` and `SweepShapeThroughLinks`
 (`physics/LinkedPhysicsQueries.h`) are new. `ContinueThroughLinks` takes a
 `LinkEntry` before its edge tolerance. `navigation/NavTraversal.h` gains

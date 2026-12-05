@@ -427,6 +427,19 @@ const Transform3f& MappingFrom(const ResolvedLink& link, DockSide entered)
     return entered == DockSide::A ? link.AToB : link.BToA;
 }
 
+bool ExitInPhysics(const ResolvedLink& link, DockSide entered)
+{
+    return ExitParticipation(link, entered).Physics;
+}
+
+std::optional<LinkEndCrossing> NextApertureAfterExit(const ResolvedLinks& links, LinkId link, DockSide entered,
+                                                     const Vec3d& from, const Vec3d& to)
+{
+    const DockSide exit = OtherSide(entered);
+    return FirstApertureCrossing(links.Active(), links.Waiting(), from, to, ApertureTolerance::RectangleEdge,
+                                 [&](const ResolvedLinkEnd& end) { return end.Id != link || end.Side != exit; });
+}
+
 bool LetsTravellerIn(const ResolvedLink& link, DockSide entered)
 {
     return (link.Directions & (entered == DockSide::A ? DockDirectionAToB : DockDirectionBToA)) != 0;
@@ -454,7 +467,7 @@ std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLin
     const std::optional<LinkEndCrossing> first =
         FirstApertureCrossing(links, {}, from, to, edgeTolerance, [entry](const ResolvedLinkEnd& end) {
             return entry == LinkEntry::Sight
-                || (LetsTravellerIn(*end.Link, end.Side) && ExitParticipation(*end.Link, end.Side).Physics);
+                || (LetsTravellerIn(*end.Link, end.Side) && ExitInPhysics(*end.Link, end.Side));
         });
     if (!first)
         return std::nullopt;

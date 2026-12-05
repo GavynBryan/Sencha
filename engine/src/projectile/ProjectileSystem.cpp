@@ -73,10 +73,8 @@ float ShortOfAnotherAperture(const World& world, const LinkPassage& through, con
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
     if (links == nullptr)
         return length;
-    const DockSide exit = through.Entered == DockSide::A ? DockSide::B : DockSide::A;
-    const std::optional<LinkEndCrossing> next = FirstApertureCrossing(
-        links->Active(), links->Waiting(), from, from + direction * length, ApertureTolerance::RectangleEdge,
-        [&](const ResolvedLinkEnd& end) { return end.Id != through.Id || end.Side != exit; });
+    const std::optional<LinkEndCrossing> next =
+        NextApertureAfterExit(*links, through.Id, through.Entered, from, from + direction * length);
     return next ? std::max(next->Crossing.Fraction * length - ApertureTolerance::PlaneSide, 0.0f) : length;
 }
 
