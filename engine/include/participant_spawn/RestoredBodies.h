@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/identity/Id.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 
@@ -9,10 +10,10 @@
 // Where a body stands and what it keeps over its prefab when it comes back.
 struct RestoredBody
 {
-    Transform3f Root = Transform3f::Identity();
+    // None when the body stands at Arrival instead, or its saved place did not read.
+    std::optional<Transform3f> Root;
     SceneSpawnOverlay Overlay;
-    // Carried, not resolved: the body stands at Root.
-    std::string Arrival;
+    PersistentEntityId Arrival;
 };
 
 // World resource: the local participant's next body, taken by its next spawn.

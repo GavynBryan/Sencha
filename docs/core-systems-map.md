@@ -388,8 +388,11 @@ name's wire key. Every reader takes the fact from there:
   translated image of its own size and offsets: each named leaf is sent as its
   name's wire key and read back as the receiver's id, so two machines that
   registered names in different orders agree. A leaf whose vocabulary has no
-  wire functions travels as its bytes. Lifecycle hooks are allowed on a
-  component that has a named member, since what reaches them is translated.
+  wire functions travels as its bytes. A component that declares lifecycle
+  hooks still travels only through a `ReplicationCodec`, named members or not:
+  the translated image covers named leaves alone, and its hooks would be handed
+  whatever else it holds as another machine wrote it (`Counter` and `Held` have
+  codecs).
 - **Inspector.** Kyusu's generic inspector draws a named leaf as a choice among
   the vocabulary's names, with "None" first for an optional field, and commits
   the chosen name's id through the ordinary component edit, undoable like any

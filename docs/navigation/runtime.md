@@ -250,11 +250,9 @@ not resident yet (a body lands frames after its zone) is awaited in
 in `Planning` instead of ending it as `TargetLost`. A new order forgets what
 the load left waiting.
 
-An agent a level change carries keeps its order through the load untouched,
-since nothing runs on it while it is held, and on arrival the order is
-requested again with a fresh id, a point moved with the landmark, so the route
-is planned in the level it entered (`docs/gameplay/game-module.md`,
-"Carrying").
+A relocated agent's order is requested again with a fresh id, a point order's
+point mapped, so the route is planned where it arrived
+(`docs/gameplay/relocation.md`).
 
 ### Who writes `MovementIntent`
 

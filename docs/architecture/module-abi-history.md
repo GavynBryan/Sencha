@@ -2210,3 +2210,115 @@ registers that kind's tag and executor. `NavigationCookInput` gains
 `RelocationSerial`. A relocation gives a point order again with its point
 unmapped. Save format, scene format, cooked formats and net protocol are
 unchanged.
+
+## v103
+
+Carrying entities other than a body across a level change is removed.
+`app/LevelCarry.h` goes (`LevelCarry`, `CarryRefusal`, `RefuseCarrying`), and
+with it `LevelChangeRequest::Carrying`, `Carried` and `CarryLandmark` and the
+`LevelChange` member that held them, so both layouts move.
+`LevelChangeAdmission` loses `NoLandmark` and `NotCarriable`, its last two
+values; the others keep theirs. `level.change` loses `landmark` and
+`carry_within` and the refusals `no_landmark` and `not_carriable`;
+`LevelChangeOperations` takes only the `LevelChange`, so its layout moves. The
+`level.arrived` event (`LevelArrived`, `kLevelArrivedEvent`) and
+`DeclareLevelChangeEvents` go. `RuntimeWorld::HoldingPartition` goes, so
+`RuntimeWorld`'s layout moves. `KeepArrivedWithZone`,
+`LoadedLevel::ScopeOfEntity`, `ZoneStateStore::RecordDeparted` and
+`IsRecordedDeparted`, and `kDepartedZoneList` go; `RelocateEntity` stays, called by
+link traversal, and `ForgetDecisionPlace` stays as the
+`DecisionAgent` relocation rule; `ForgetLevel` forgets every
+zone record of the level again. A gained member naming any authored id is
+refused again, not only one its zone authored. The save format stays 2: a
+`departed` list in an older save is now a list this build does not read, kept
+and written back. The net protocol stays 13 and the scene format 3.
+
+A save names its arrival by identity. `SavedGames::RequestWrite` takes the
+arrival as an `EntityId` and `WritingArrival` answers a `PersistentEntityId`,
+so `SavedGames`' layout moves; `SaveAdmission` gains `NoArrival` as its last
+value. `save.write`'s `arrival` is an entity, resolved by
+`FindLevelLandmarkOf` (new, beside a `FindLevelLandmark` overload by
+persistent id). `RestoredBody::Arrival` is a `PersistentEntityId`. The
+`sencha.bodies` section goes to version 2, whose arrival is the landmark's
+persistent id. The save format stays 2.
+
+`LevelLandmark` is renamed `ArrivalPoint` (`world/ArrivalPoint.h`), with its
+component identity (`sencha.arrival_point`), scene key (`ArrivalPoint`), chunk
+(`ARVP`) and placeable name ("Arrival Point"); `LevelLandmarkPlace`,
+`FindLevelLandmark` and `FindLevelLandmarkOf` become `ArrivalPointPlace`,
+`FindArrivalPoint` and `FindArrivalPointOf`. No alias reads the old key: every
+scene in the engine's templates and in Loss Function was rewritten, and a
+scene still naming `LevelLandmark` fails to load as any unregistered component
+does. The scene format stays 3, since its structure is unchanged, and the save
+format 2, since a save holds an arrival point's persistent id, not its
+component.
+
+Run-time spawns join a zone by one rule, `SpawnPartition` (new,
+`zone/ZonePlacement.h`), which `inventory.drop` and a kept projectile both
+use: the spawner's zone partition, else the zone of the streaming focus that
+follows it, else the zone whose bounds hold the point. `ZonePlacement` gains
+`PartitionOfFocusFollowing` (by entity), so its layout moves; `LoadedLevel`
+answers it with `FocusSourceFollowing` and gains `FocusZoneOf`.
+`InventoryRefusal` gains `NoZone` (`no_zone`) as its last value: a drop no zone
+answers for is refused rather than left in the persistent partition. With no
+`at`, a drop lands where its holder stands.
+
+A zone keeps what its authored holders hold one way. `LoadedLevel` installs
+`ZoneStateSerialization` with the serializers whether or not the game keeps
+level state; its layout is unchanged. Whether level state is kept is policy of
+the store it decides: `ZoneStateStore` gains `KeepLevelState` and
+`KeepsLevelState` and a member, so its layout moves, and
+`SavedGames::KeepLevelState` sets it on the store `RuntimeWorld` always
+installs. `HeldRecordIndex` loses `Await`,
+`SetAside`, `Resume`, both `SetAsideRecords` and `AwaitingScopeOf`, so its
+layout moves; `SetAsideHeldRecords`, `ResumeHeldRecords` and
+`DestroySetAsideHeldRecords` go. The save format stays 2: a zone's `held` list
+is the one it already wrote.
+
+Level transitions go; the level change stays for what replaces a whole level
+(a death restart, the `map` and `world` commands, a restore, a new game). The
+`level.change` verb (`app/LevelChangeVocabulary.h`, `LevelChangeOperations`)
+and `EngineVocabularyBindings::BindLevelChanges` are removed, so
+`EngineVocabularyBindings`' layout moves. `LevelChangeBodies` goes and
+`LevelChangeRequest::Travel` takes only the level and its memory; `At` and the
+arrival name go, so `LevelChangeRequest`'s layout moves. `LevelChangeAdmission`
+loses `BodyInZone`, its last value. `participant_spawn/LevelArrival.h`
+(`LevelArrival`, `KeptArrival`) goes, and `LevelChange` and
+`ParticipantBodySpawns` lose their kept-body and named-arrival members.
+`ArrivalPoint` loses `Name` and is a tag, so its layout moves; the level-wide
+`FindArrivalPoint` by name goes. `RestoredBody` loses `ArrivalName` and its
+`Root` is optional, so its layout moves: a `sencha.bodies` version 1 section's
+arrival name is no longer resolved, and its body, like one whose version 2
+arrival id does not parse, arrives at the game's spawn. The save format stays
+2 and the scene format 3.
+
+The exported `HoldRecord` and `NoteHeldRecordChanged` change what they do to an
+authored held record. In a game that keeps level state, a record changed in
+place, or moved to another authored holder of its own storage partition, keeps
+its authored id, since the zone's patch carries the change; only a move to any
+other holder (a body, a holder in another zone, a run-time holder, the world)
+gives it and what it holds a runtime id. In a game that does not keep level
+state, a change in place and any move give it a runtime id, as before.
+`NoteHeldRecordChanged` no longer checks for the authority itself when nothing
+is re-minted. `KeepingOfHeld` and `HeldRecordKeeping` (new,
+`world/held/HeldRecords.h`) are the one rule both a zone's detach and a save use
+for how long a holder's records are kept: they follow the holder's lifetime, so
+an `at_restore` authored holder's records are no longer written into its zone's
+`held` list.
+
+A zone's import skips an authored package entity whose persistent id a live
+entity already has, and logs it. `SavedGames::RequestWrite` refuses
+`InSession` inside a network session, and `save.write` answers `no_arrival`
+rather than `invalid_arguments`. A verb may declare the subset of its reason
+enum it answers with `SENCHA_REFUSES` (`authored/AuthoredAnnotations.h`;
+`VerbRefusalsNamed`, new in `authored/VerbRegistry.h`): the save verbs name
+theirs, so none lists `bad_slot`, only `save.write` lists `no_arrival` and
+`nothing_loaded`, and only `inventory.drop` lists `no_zone`. Codes are
+unchanged.
+
+`ReplicationLayout::Add<T>` again refuses any component that declares
+lifecycle hooks, named members or not; `ComponentHasNamedIdField` goes.
+`Counter` travels through a `ReplicationCodec` (`logic/CounterWire.h`,
+`CounterWire`) instead of as its bytes, so it is no longer
+`SENCHA_REPLICATED`. Its wire image and the replication table hash are the
+pinned ones, so the net protocol stays 13.

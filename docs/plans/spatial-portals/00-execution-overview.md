@@ -4,6 +4,12 @@ Status: approved execution plan, revision 2 (2026-11-27), written against `main`
 `fbe262a3`. The owner approved implementation as written on 2026-11-27, which rules D2,
 D14 and D15 as recommended. Stages 1 and 2 are in progress.
 
+Corrected 2026-11-28: landmark carry (`LevelCarry` and its keep-with-zone path) is
+removed, and areas of one game are zones of one world. How an entity changes zone, by
+dock or by link, is the zone membership specification, `zone-membership-execution.md`
+(proposed 2026-11-28, awaiting owner approval). This suite cites it by section and does
+not restate it. Stage 1 merged as PR #230 and Stage 2 as PR #229.
+
 This revision supersedes the suite on `origin/agent/spatial-portals-plan` (`7c47ea8c`,
 2026-07-22). That suite was written before the unified runtime merged and assumed
 contracts by name. This one is written against what merged. Section 3 lists what
@@ -77,7 +83,9 @@ A second invariant carries the transfer:
 > Moving an entity discontinuously is one operation with one owner. It transforms or
 > resets every piece of spatial state the entity holds, advances the entity's
 > relocation serial, and records the mapping. Link traversal and any later teleport call
-> that operation.
+> that operation. A link crossing changes the entity's zone through the zone membership
+> transfer after relocating, not through the operation (`zone-membership-execution.md`
+> §3.3).
 
 ## 3. What changed from revision 1
 
@@ -86,7 +94,7 @@ A second invariant carries the transfer:
 | `StableEntityRef { ZoneId, PersistentEntityId }` with resolution epochs | `PersistableRef { EntityId, PersistentEntityId }` (`engine/include/world/identity/PersistableRef.h`), ids unique across the world, one `PersistentEntityIndex` per `World` | Use `PersistableRef`. No epochs: a dead generational `EntityId` is the staleness check. Partition-slot aliasing cannot happen and its tests are dropped. |
 | A new relationship entity type | `WorldLink` with `LinkKind::Teleport` (`engine/include/zone/WorldConnectionComponents.h`) already lives in the world scene and already feeds streaming demand | The link is a `WorldLink` that gains two endpoint references (D2). |
 | Portal demand built on participation leases | Links are demand edges in `ComputeZoneDemand`; the linked zone is a one-hop neighbour. Leases exist in `WorldPartitionRuntime` but have no production holder, no denial signal and no forced-teardown wiring | Demand comes from the existing edge. Leases are used only to pin a straddle, and their gaps are closed as general work when first used. |
-| A portal-specific transfer | `LevelCarry::Arrive` placed, turned velocity, rezoned, snapped history, cleared perception memory and reissued navigation orders for entities carried across a level change. The owner removed landmark carry on 2026-11-28 | Stage 2 extracted that work as the relocation operation before the removal. Its rules stay; link traversal is its first caller (D10). |
+| A portal-specific transfer | `LevelCarry::Arrive` placed, turned velocity, rezoned, snapped history, cleared perception memory and reissued navigation orders for entities carried across a level change. The owner removed landmark carry on 2026-11-28 | Stage 2 extracted that work as the relocation operation before the removal. Its rules stay; link traversal is its first caller (D10). Zone change goes through the membership transfer, shared with docks (D12). |
 | A migration journal read by physics | `World::MoveEntityToPartition` records `EntityPartitionMove` for registered followers (attachments, held records). Physics reconciles by partition set and keeps a body moved between two active zones | No journal work. One missing test: a character mover moved between active zones. |
 | `PhysicsScene` with record families, angular impulses, constraints, contact hooks | `PhysicsStepSystem` owns `PhysicsWorld`, `RigidBodyBinding`, `CharacterMoverPool`. The facade has velocity get and set, `TeleportBody`, `WakeBody` and a one-way driven-pose drive. No impulses, mass, inertia, centre of mass, motion quality, contact listener or per-pair filter | Coupled bodies need a facade stage first (`04`, Stage 9). v0.2 adds an uncoupled tier that needs none of it. |
 | Extraction and one forward pass per frame extended in place | The runtime frame has one camera, one `RenderQueue`, one light set (`DefaultRenderPipeline`). The editor already draws several views through `FrameComposition` and `RenderTargetStore` | The runtime adopts `FrameComposition`; a linked view is a second view (`03`). |
@@ -182,15 +190,24 @@ records. Neither is an entity.
 ### D10. One relocation operation
 
 Link traversal does not get its own transfer code. The relocation operation in `02`
-owns it. It was extracted from landmark carry, which the owner has since removed, so
-until Stage 3 lands it has no caller and is carried by its own tests: planned
-infrastructure with a named consumer. Each component that holds world-space state
+owns it. It was extracted from landmark carry, which the owner has since removed; link
+traversal (Stage 3 here) is its caller. Zone membership Stage 3 adds placing a refused
+character back on its side and removes `RigidRelocation::Partition`, through which the
+operation can still move a group's storage partition (`zone-membership-execution.md`
+§5). Each component that holds world-space state
 registers how it relocates, so a later component adds an entry instead of editing the
 operation.
 
 ### D11. Each side lights its own half
 
-### D12. Zone migration keeps identity and uses the existing keep-with-zone path
+### D12. Zone migration keeps identity and is the zone membership transfer
+
+A link crossing changes zone through the same transfer, followers, saved record and
+crossing rule as a dock crossing: `RelocateEntity`, then the membership transfer, with
+the destination zone taken from the link (`zone-membership-execution.md` §2, "One mechanism
+or two"; §3.3; §3.4; saved record §3.6). There is no link-specific migration. Who may
+change zone is the spec's rule, so characters cross into another zone only with
+`CrossesZones`.
 
 ### D13. Budgets come from measurement, limits are stated up front
 
@@ -236,14 +253,14 @@ depends on unmerged work waits for it or is folded into it.
 |---|---|---|
 | 0 | Owner rulings on D2, D14, D15. Fixtures. Zero-link baselines. | `07` |
 | 1 | Geometry kernel. `LinkAperture`, `WorldLink` endpoints, `ResolvedLinks`, cook, validation, authoring, debug draw. | `01`, `02` |
-| 2 | Relocation operation. `RelocationSerial`. History that presents a relocation correctly. | `02` |
+| 2 | Relocation operation. `RelocationSerial`. History that presents a relocation correctly. Merged (PR #229); its partition move is removed by zone membership Stage 3. | `02` |
 | 3 | Character traversal on one machine: crossing in the shared tick, straddle, refusal, focus, demand. | `02` |
 | 4 | Linked views: runtime `FrameComposition`, targets, oblique clip, composite, sky per view. | `03` |
 | 5 | Replicated traversal: serial on the wire, interpolation, command frames, replay. | `06` |
 | 6 | Presentation and gameplay consumers: orbit camera, traces and projectiles, navigation links. | `06` |
 | 6P | Particle compatibility: particles drawn per view, particle crossing, attached emitters. | `03` section 4.2, `06` section 4 |
 | | **v0.1 complete** | |
-| 7 | Uncoupled body transfer. Zone migration for zone-owned entities. | `04` |
+| 7 | Uncoupled body transfer. Zone migration for zone-owned entities through the membership transfer (waits on zone membership Stages 3 and 5). | `04` |
 | 8 | Clipped crossing representations, device clip distance. | `04` |
 | | **v0.2 complete** | |
 | 9 | Physics facade prerequisites. | `04` |
@@ -254,9 +271,9 @@ depends on unmerged work waits for it or is folded into it.
 | 14 | Hardening: teardown, caps, sanitizers, sweeps, documentation. | `07` |
 | | **v1.0 complete** | |
 
-Stage 2 has no dependency on Stage 1 and may land first. It also resolves the
-`docs/deferred.md` entry "Presentation consumers observing a teleport", which the next
-particle phase is waiting on. Whichever of the two efforts reaches it first does it once.
+Stages 1 and 2 have merged (PR #230, PR #229). Stage 2 resolved the `docs/deferred.md`
+entry "Presentation consumers observing a teleport", which the next particle phase was
+waiting on.
 
 The particle system is being built at the same time. Stages 1 to 6 are written to
 avoid particle code, so they proceed now. Stage 6P is everything that touches it and
@@ -271,7 +288,8 @@ Stages 12 and 13 do not depend on 9 to 11 and may be reordered.
 Unresolved because a zone is not resident is distinct from malformed. Nothing authored,
 cooked or saved contains an `EntityId` or a storage partition id.
 
-**Relocation.** One operation, and every discontinuous move calls it. Every registered component
+**Relocation.** One operation, and every discontinuous move calls it. A link crossing
+changes zone only through the membership transfer, never through the operation. Every registered component
 relocates or resets; an entity holding an unregistered world-space component is refused
 with its name. The serial advances exactly once per relocation.
 
@@ -320,7 +338,9 @@ Stop and ask the owner when:
 
 1. A public SDK or game-module ABI change becomes necessary.
 2. A persisted or cooked format needs a change that is not additive.
-3. The relocation operation would need a branch for one particular caller.
+3. The relocation operation would need a branch for one particular caller, or link
+   traversal needs it to change an entity's zone, or needs a zone change other than the
+   membership transfer (`zone-membership-execution.md` §3.3).
 4. A link would need to become streaming policy inside `WorldPartitionRuntime` beyond
    the demand edge it already is.
 5. Straddle pinning cannot be expressed with participation leases once their gaps are

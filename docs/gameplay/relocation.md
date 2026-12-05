@@ -12,10 +12,7 @@ drawn without a streak or a hitch.
 
 Character traversal through a world link calls it on every commit
 (`docs/zone/links.md`, "Character traversal"), and any later teleport calls it
-too; none of them writes its own transfer. Until
-landmark carry is removed, which the owner has ruled, a level change's carried
-entities arrive through it (`app/LevelCarry.h`, `docs/gameplay/game-module.md`,
-"Carrying"); that caller is slated for removal, and the rules it relied on stay.
+too; none of them writes its own transfer.
 
 ## The operation
 
@@ -31,8 +28,8 @@ RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
 The caller supplies the destination partition. A link takes it from the
-link's destination zone for a zone-owned character; level carry, while it exists, takes it from
-`ZonePlacement::PartitionAt`. The operation never infers a zone from a position.
+link's destination zone for a zone-owned character. The operation never infers
+a zone from a position.
 
 What moves is the root and its descendants through `Parent`
 (`RootAndDescendants`, `world/transform/TransformHierarchy.h`). An attachment is
@@ -66,15 +63,7 @@ rules times members: a one-off for an event, never a per-frame walk.
 The operation decides what a relocation does to state. Who may be relocated and
 where to is the caller's. Link traversal refuses what it cannot carry through
 a link: a tilted link, an authored zone-owned character, a destination not
-ready for it. Level carry, the current caller until its removal, refuses
-bodies, held records, parented
-entities and childed entities that are not scene instance roots, takes a runtime
-id when the level it enters holds the same one, moves a point order's point with
-the landmark (the level it named is gone), keeps the arrival with its zone,
-delivers `level.arrived`, and snaps the history of every member of the group
-because they were out of every simulation during the load. A refusal loses the
-entity and the log names the refusing component. None of that is in the
-operation.
+ready for it. None of that is in the operation.
 
 ## Rules
 
@@ -122,7 +111,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `LookOrientation.Yaw` | the mapping's turn about world up added (`MapsWhenUpright`) |
 | `RigidBody` linear and angular velocity | turned |
 | `ProjectileMotion.Velocity` | turned |
-| `ObservationMemory` | emptied, as the level change always did |
+| `ObservationMemory` | emptied |
 | `DecisionAgent` | `ForgetDecisionPlace`: claim, target, destination and contact let go |
 | `NavAgentRequest` | given again with a fresh id, so its route is planned from where the agent now is; a point order's point stays where it was, since it names a place in the world |
 | sensor pairs touching the group | forgotten (group rule) |
@@ -223,16 +212,16 @@ saved: a load is a discontinuity of its own.
 It is the one discontinuity signal: nothing else counts jumps.
 
 A move that places an entity rather than carrying it through a mapping (a
-spawn's placement, `CharacterMoverPool::SetPosition` for a debug, dock-clamp or
-level-change placement, a level change placing a body) snaps the history.
+spawn's placement, `CharacterMoverPool::SetPosition` for a debug or dock-clamp
+placement) snaps the history.
 `RequestTransformHistorySnap` is where every such snap is asked for, and it
 advances the serial there, so a new caller gets it without asking. It records
 nothing in `FrameRelocations`, since there is no mapping to carry anything
 through. It advances once per capture: a request on a history already waiting
 to snap, including a new history's first snap, which has nothing drawn before
 it, adds nothing. A frame-wide temporal discontinuity snaps every history and
-advances nothing; it moves no entity. A relocation followed by a snap, as level
-carry does, advances it twice.
+advances nothing; it moves no entity. A relocation followed by a snap advances
+it twice.
 
 Only the simulation authority advances it on a snap (`IsSimulationAuthority`).
 A client mirrors the authority's serial, and a snap a client asks for is its own

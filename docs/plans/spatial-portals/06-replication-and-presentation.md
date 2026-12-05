@@ -309,7 +309,7 @@ It is opt-in per call site. Sensor sweeps and the character mover do not use it.
 ### 5.2 Projectiles
 
 `ProjectileSystem` flies each projectile with its own per-tick sweep and already moves
-a projectile between zones (`KeepInZoneAt`). The flight's sweep uses the wrapper. When
+a projectile into its zone (`KeepInZoneOf`). The flight's sweep uses the wrapper. When
 it passes through an aperture, the projectile's position and velocity are carried by
 `RelocateEntity`, so its serial advances and remote clients do not see it blend across.
 
@@ -333,7 +333,7 @@ return `CrossZoneUnsupported`.
   upright link, entry in front of one aperture, exit in front of the other, with a
   traversal kind tag of its own so a profile can deny it. An agent walks into the
   aperture, the character crossing relocates it, and its order is reissued by the
-  relocation. The planner already falls back from the
+  relocation (`02`, section 2.3). The planner already falls back from the
   straight-line heuristic when a link is cheaper than its span.
 - **Cross-zone link.** Not routable until the cross-zone planner exists. The link's
   positions are in the manifest from Stage 1 for that planner to use.

@@ -70,6 +70,9 @@ template<typename E>
     return reasons;
 }
 
+[[nodiscard]] std::vector<VerbRefusalReason> VerbRefusalsNamed(std::vector<VerbRefusalReason> reasons,
+                                                               std::string_view commaSeparatedNames);
+
 // What a verb is called, what it takes, and how an authoring surface should
 // say it. The name is the persisted contract; everything else but the argument
 // schema, kind and classification is presentation.

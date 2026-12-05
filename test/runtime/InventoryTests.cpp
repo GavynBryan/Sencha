@@ -33,6 +33,8 @@
 #include <inventory/InventoryVocabulary.h>
 #include <inventory/ItemCostProvider.h>
 #include <inventory/ItemDefinitionData.h>
+#include <logic/Counter.h>
+#include <logic/CounterVocabulary.h>
 #include <net/NetReplicationComponents.h>
 #include <save/HeldRecordSaves.h>
 #include <time/ActorTimeSystem.h>
@@ -283,6 +285,10 @@ struct InventoryWorld
         world.AddComponent<NetOwner>(Hero, NetOwner{ .Peer = 1 });
         world.AddComponent<AttributeSet>(Hero);
         world.TryGet<AttributeSet>(Hero)->Add(Ammo, 0.0f);
+
+        ComponentRegistrar registrar(nullptr, &Serializers, nullptr);
+        RegisterEngineComponents(registrar);
+        world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
     }
 
     World& Entities() { return Runtime.Entities(); }
@@ -336,12 +342,16 @@ struct InventoryWorld
     void Import(ZoneId zone, const EntityBuildPackage& package)
     {
         ZoneImportError error;
-        ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kLogic, &error, ScopeOf(zone))) << error.Message;
+        ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, Serializers, Context, kLogic, &error, ScopeOf(zone)))
+            << error.Message;
         FinishResidency();
     }
 
     WorldComponentSchema Schema;
     RuntimeWorld Runtime;
+    ComponentSerializerRegistry Serializers;
+    LoggingProvider Logging;
+    SceneSerializationContext Context{ Logging };
     GameplayTagId Wearable;
     AttributeId Ammo;
     ItemId Arrows;
@@ -942,7 +952,8 @@ TEST_F(InventoryVocabularyTest, TheVerbsChangeWhatTheCountSays)
               VerbAdmission::Accepted);
     EXPECT_EQ(CountIn(Hero, arrows), 25);
 
-    const EntityId chest = Container();
+    const EntityId chest = Entities().CreateEntity(Runtime.AttachZone(ZoneId{ 40 }).Partition);
+    Entities().AddComponent<ItemContainer>(chest, ItemContainer{});
     EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Transfer, { { "entry", Held(Hero)[0] }, { "into", chest } }, { Count(4) }),
               VerbAdmission::Accepted);
     EXPECT_EQ(CountIn(Hero, arrows), 21);
@@ -979,17 +990,29 @@ TEST_F(InventoryVocabularyTest, AGiveRefusesAnItemNobodyDeclaredAndCannotAuthorA
     EXPECT_NE(errors.front().find("count"), std::string::npos) << errors.front();
 }
 
-TEST_F(InventoryVocabularyTest, ADropLandsInTheZoneWhereItFallsAndIsKeptThereUnlessToldNot)
+namespace
+{
+    struct DropPlacement
+    {
+        StoragePartitionId Bounds;
+        std::optional<StoragePartitionId> Focus;
+    };
+}
+
+TEST_F(InventoryVocabularyTest, ADropLandsInItsDroppersZoneAndIsKeptThereUnlessToldNot)
 {
     const StoragePartitionId room = Runtime.AttachZone(ZoneId{ 41 }).Partition;
-    Entities().SetResource(ZonePlacement{ .PartitionAt = [room](const Vec3d& point) {
-        return point.X > 0.0f ? std::optional<StoragePartitionId>(room) : std::nullopt;
-    } });
-    const auto drop = [&](float x, std::optional<bool> keep) {
-        const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(Hero, Cloak, 1).Entry;
+    const StoragePartitionId hall = Runtime.AttachZone(ZoneId{ 42 }).Partition;
+    DropPlacement placement{ .Bounds = hall, .Focus = room };
+    Entities().SetResource(ZonePlacement{
+        .PartitionAt = [&placement](const Vec3d&) { return std::optional<StoragePartitionId>(placement.Bounds); },
+        .PartitionOfFocusFollowing = [&](EntityId subject) { return subject == Hero ? placement.Focus : std::nullopt; },
+    });
+    const auto drop = [&](EntityId dropper, std::optional<bool> keep) {
+        const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(dropper, Cloak, 1).Entry;
         std::vector<VerbBindingArgument> literals(1);
         literals[0].Key = "at";
-        literals[0].Literal = *JsonParse("[" + std::to_string(x) + ", 0, 0]");
+        literals[0].Literal = *JsonParse("[3, 0, 0]");
         if (keep.has_value())
         {
             literals.emplace_back();
@@ -1000,18 +1023,61 @@ TEST_F(InventoryVocabularyTest, ADropLandsInTheZoneWhereItFallsAndIsKeptThereUnl
         return Index().HolderOf(entry);
     };
 
-    const EntityId kept = drop(3.0f, std::nullopt);
-    EXPECT_EQ(Entities().GetEntityPartition(kept), room) << "not the holder's partition, the zone where it fell";
+    const EntityId kept = drop(Hero, std::nullopt);
+    EXPECT_EQ(Entities().GetEntityPartition(kept), room)
+        << "a body in the persistent partition drops into the zone it streams around, not the one whose bounds hold the point";
     EXPECT_TRUE(Entities().HasComponent<KeptWithZone>(kept)) << "kept unless told not";
     EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(kept)));
 
-    const EntityId passing = drop(3.0f, false);
+    const EntityId passing = drop(Hero, false);
     EXPECT_EQ(Entities().GetEntityPartition(passing), room);
     EXPECT_FALSE(Entities().HasComponent<KeptWithZone>(passing));
 
-    const EntityId nowhere = drop(-3.0f, std::nullopt);
-    EXPECT_EQ(Entities().GetEntityPartition(nowhere), Entities().GetEntityPartition(Hero))
-        << "with no zone where it falls, it lands beside its holder";
+    const EntityId guard = Entities().CreateEntity(hall);
+    Entities().AddComponent<ItemContainer>(guard, ItemContainer{});
+    placement.Bounds = room;
+    EXPECT_EQ(Entities().GetEntityPartition(drop(guard, std::nullopt)), hall)
+        << "a dropper in a zone's partition drops into that zone";
+
+    placement.Focus = std::nullopt;
+    EXPECT_EQ(Entities().GetEntityPartition(drop(Hero, std::nullopt)), room)
+        << "with no focus that answers for the dropper, the zone whose bounds hold the point";
+}
+
+TEST_F(InventoryVocabularyTest, ADropNoZoneAnswersForIsRefusedRatherThanLeftInThePersistentPartition)
+{
+    Entities().SetResource(ZonePlacement{
+        .PartitionAt = [](const Vec3d&) { return std::optional<StoragePartitionId>{}; },
+        .PartitionOfFocusFollowing = [](EntityId) { return std::optional<StoragePartitionId>{}; },
+    });
+    const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(Hero, Cloak, 1).Entry;
+
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Drop, { { "entry", entry } }), VerbAdmission::Refused);
+    EXPECT_EQ(LastAnswer(), "refused: no_zone");
+    EXPECT_EQ(Index().HolderOf(entry), Hero);
+}
+
+TEST_F(InventoryVocabularyTest, ADropWithNoPlaceLandsWhereItsHolderStands)
+{
+    const StoragePartitionId room = Runtime.AttachZone(ZoneId{ 43 }).Partition;
+    Entities().SetResource(ZonePlacement{ .PartitionAt = [room](const Vec3d&) { return std::optional(room); },
+                                          .PartitionOfFocusFollowing = {} });
+    Transform3f stands = Transform3f::Identity();
+    stands.Position = Vec3d{ 4.0f, 1.0f, -2.0f };
+    Entities().AddComponent<WorldTransform>(Hero, WorldTransform{ stands });
+    const EntityId bag = BagIn(Hero);
+    const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(bag, Cloak, 1).Entry;
+
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Drop, { { "entry", entry } }, {}),
+              VerbAdmission::Accepted);
+
+    const EntityId pickup = Index().HolderOf(entry);
+    ASSERT_TRUE(Entities().HasComponent<ItemPickup>(pickup));
+    const LocalTransform* placed = Entities().TryGet<LocalTransform>(pickup);
+    ASSERT_NE(placed, nullptr);
+    EXPECT_NEAR(placed->Value.Position.X, 4.0f, 1e-5f) << "it landed at the world origin, not where its holder stands";
+    EXPECT_NEAR(placed->Value.Position.Y, 1.0f, 1e-5f);
+    EXPECT_NEAR(placed->Value.Position.Z, -2.0f, 1e-5f);
 }
 
 TEST_F(InventoryVocabularyTest, TheCountTakesADefinitionOrATagAndCanLookInsideWhatIsHeld)
@@ -1405,28 +1471,51 @@ TEST_F(InventoryTest, SplittingAnAuthoredStackKeepsTheRemainderAcrossItsZonesRou
     EXPECT_EQ(CountOf(left[0]), 7u);
 }
 
-TEST_F(InventoryTest, WhatADepositIntoAnAuthoredChestHoldsSurvivesItsZonesRoundTrip)
+TEST_F(InventoryTest, ADepositMergedIntoAnAuthoredStackIsKeptAcrossItsZonesRoundTrip)
 {
-    const Cellar cellar;
+    Cellar cellar;
+    cellar.Sword = Arrows;
+    cellar.Count = 12;
     Import(cellar.Zone, cellar.Package());
     Inventory inventory(Entities(), FixedSimTime{});
-    const EntityId bag = BagIn(Resolve(Cellar::kChest));
-    const EntityId arrows = inventory.Give(bag, Arrows, 9).Entry;
-    const PersistentEntityId bagId = IdOf(bag);
+    const EntityId carried = inventory.Give(Hero, Arrows, 5).Entry;
+    ASSERT_EQ(inventory.Transfer(carried, Resolve(Cellar::kChest), 0).Refusal, InventoryRefusal::None);
+    const std::vector<EntityId> merged = Held(Resolve(Cellar::kChest));
+    ASSERT_EQ(merged.size(), 1u);
+    EXPECT_EQ(CountOf(merged[0]), 17u);
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(merged[0])));
 
     Detach(cellar.Zone);
-    ASSERT_TRUE(Entities().IsAlive(bag));
-    EXPECT_EQ(Index().AwaitedHolderOf(bag), Cellar::kChest);
-    EXPECT_EQ(Entities().GetEntityPartition(arrows), PersistentStoragePartition);
-    EXPECT_FALSE(Entities().TryGet<NetRelevanceAnchor>(bag)->Anchor.IsValid()) << "it reaches nobody while it waits";
-
     Import(cellar.Zone, cellar.Package());
+
+    const std::vector<EntityId> back = Held(Resolve(Cellar::kChest));
+    ASSERT_EQ(back.size(), 1u) << "the authored stack is not made again in place of the merged one";
+    EXPECT_EQ(CountOf(back[0]), 17u) << "the deposit is not lost";
+}
+
+TEST_F(InventoryTest, AnAuthoredCounterChangedInPlaceKeepsItsValueAcrossItsZonesRoundTrip)
+{
+    const GameplayTagId visits = *Entities().GetResource<GameplayTagRegistry>().RegisterTag("cellar.visits");
+    const Cellar cellar;
+    EntityBuildPackage package = cellar.Package();
+    const PackageEntityId tally = package.CreateEntity();
+    constexpr PersistentEntityId kTally{ 0x7A11 };
+    ASSERT_TRUE(package.AddComponent<PersistentIdComponent>(tally, { kTally }));
+    ASSERT_TRUE(package.SetPersistentId(tally, kTally));
+    ASSERT_TRUE(package.AddComponent<Counter>(tally, Counter{ .Name = visits, .Value = 3 }));
+    ASSERT_TRUE(package.AddComponent<::Held>(tally, ::Held{ .Holder = { .Entity = {}, .Target = Cellar::kChest } }));
+    Import(cellar.Zone, package);
+    ASSERT_EQ(CounterValue(Entities(), visits, Resolve(Cellar::kChest)), 3);
+
+    ASSERT_TRUE(WriteCounter(Entities(), visits, Resolve(Cellar::kChest), 7).Changed);
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(FindCounter(Entities(), visits, Resolve(Cellar::kChest)))));
+
+    Detach(cellar.Zone);
+    Import(cellar.Zone, package);
+
     const EntityId chest = Resolve(Cellar::kChest);
-    EXPECT_EQ(Held(chest), std::vector{ bag });
-    EXPECT_EQ(IdOf(bag), bagId);
-    EXPECT_EQ(Held(bag), std::vector{ arrows });
-    EXPECT_EQ(Entities().GetEntityPartition(arrows), Entities().GetEntityPartition(chest));
-    EXPECT_EQ(Entities().TryGet<NetRelevanceAnchor>(bag)->Anchor, chest);
+    EXPECT_EQ(Index().RecordsOf(chest).size(), 1u) << "the authored counter is not made again beside the changed one";
+    EXPECT_EQ(CounterValue(Entities(), visits, chest), 7) << "the change is not reset";
 }
 
 TEST_F(InventoryTest, AChestForgottenAtDetachKeepsNothingPutInIt)

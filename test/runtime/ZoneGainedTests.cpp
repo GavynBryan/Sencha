@@ -93,6 +93,7 @@ namespace
             Arrows = world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
                                                               ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
             world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.GetResource<ZoneStateStore>().KeepLevelState();
             Hero = world.CreateEntity();
             world.AddComponent<ItemContainer>(Hero, ItemContainer{});
         }
@@ -296,7 +297,8 @@ TEST_F(ZoneGained, APickupDroppedWithoutBeingKeptIsNotKept)
 
 TEST_F(ZoneGained, AGameThatKeepsNoLevelStateKeepsNothingAZoneGained)
 {
-    Entities().SetResource(ZoneStateSerialization{});
+    Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+    Entities().GetResource<ZoneStateStore>().KeepLevelState(false);
     Import();
     const EntityId pickup = Drop(3, kSpot);
     const PersistentEntityId id = IdOf(pickup);
@@ -361,15 +363,21 @@ TEST_F(ZoneGained, AMemberThatDoesNotReadWholeIsDroppedWithWhatItHeldAndReported
 
 TEST_F(ZoneGained, AMemberNamingAnAuthoredIdIsRefused)
 {
-    const GainedZoneMember authored{ std::string(kWholeGainedForm),
-                                     EncodeGainedMember({ kShelf, *JsonParse(R"({"ItemPickup":{}})") }) };
-    const ZoneStateList list{ std::string(kGainedZoneList), kZoneListVersion, EncodeGainedList(std::span(&authored, 1)) };
+    const PersistentEntityId elsewhere{ 0x20 };
+    const std::vector<GainedZoneMember> authored{
+        { std::string(kWholeGainedForm), EncodeGainedMember({ kShelf, *JsonParse(R"({"ItemPickup":{}})") }) },
+        { std::string(kWholeGainedForm), EncodeGainedMember({ elsewhere, *JsonParse(R"({"ItemPickup":{}})") }) },
+    };
+    const ZoneStateList list{ std::string(kGainedZoneList), kZoneListVersion, EncodeGainedList(authored) };
     Store().Install(std::vector{ DurableLevelState{
         kLevel, { DurableZoneState{ kRoom, EncodeZoneLists(std::span(&list, 1)), nullptr } } } });
     const std::size_t before = Entities().GetAliveEntities().size();
     Import();
     EXPECT_EQ(Entities().GetAliveEntities().size(), before + 1) << "only what the level authored";
     EXPECT_EQ(Log.Mentioning(Log.Errors, PersistentEntityIdToString(kShelf)), 1u);
+    EXPECT_EQ(Log.Mentioning(Log.Errors, PersistentEntityIdToString(elsewhere)), 1u)
+        << "an authored id another zone authored is refused too";
+    EXPECT_FALSE(Resolve(elsewhere).IsValid());
 }
 
 TEST_F(ZoneGained, AClientNeitherMakesNorRecordsWhatAZoneGained)

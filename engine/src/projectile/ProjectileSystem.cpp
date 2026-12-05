@@ -254,7 +254,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     }
     const ResolvedProjectile& definition = world.GetResource<ProjectileDefinitions>().Entries[*index];
     if (definition.Definition.Kept && KeepsLevelState(world))
-        KeepInZoneAt(root, launch.Origin);
+        KeepInZoneOf(root, launch.Instigator, launch.Origin);
 
     const Vec3d direction = ScatterInCone(launch.Direction.Normalized(), launch.SpreadDegrees, launch.Seed);
     world.AddComponent<ProjectileFlight>(root, ProjectileFlight{ .Instigator = launch.Instigator,
@@ -329,12 +329,10 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
             Host.Prefabs != nullptr ? Host.Prefabs->Despawn(world, ended) : world.DestroyEntity(ended);
 }
 
-void ProjectileSystem::KeepInZoneAt(EntityId root, const Vec3d& origin)
+void ProjectileSystem::KeepInZoneOf(EntityId root, EntityId instigator, const Vec3d& origin)
 {
     World& world = *Entities;
-    const ZonePlacement* zones = world.TryGetResource<ZonePlacement>();
-    const std::optional<StoragePartitionId> zone =
-        zones != nullptr && zones->PartitionAt ? zones->PartitionAt(origin) : std::nullopt;
+    const std::optional<StoragePartitionId> zone = SpawnPartition(world, instigator, origin);
     if (!zone.has_value())
         return;
     const SceneInstance* instance = world.IsRegistered<SceneInstance>() ? world.TryGet<SceneInstance>(root) : nullptr;

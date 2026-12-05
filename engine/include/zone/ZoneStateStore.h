@@ -68,7 +68,7 @@ struct ResidentEntityState
     ZoneCaptureImage* Image = nullptr;
 };
 
-// World resource SavedGames::KeepLevelState installs; without it a zone keeps destroyed sets only.
+// World resource LoadedLevel installs.
 struct ZoneStateSerialization
 {
     const ComponentSerializerRegistry* Serializers = nullptr;
@@ -91,6 +91,10 @@ enum class ZoneCapture : std::uint8_t
 class ZoneStateStore
 {
 public:
+    // Set through SavedGames::KeepLevelState.
+    void KeepLevelState(bool keeps = true) { KeepsLevelState_ = keeps; }
+    [[nodiscard]] bool KeepsLevelState() const { return KeepsLevelState_; }
+
     [[nodiscard]] ZoneStateScope Scope(const LevelReference& level, ZoneId zone);
     [[nodiscard]] ZoneStateLevelId Level(const LevelReference& level);
 
@@ -123,11 +127,7 @@ public:
     void RecordOccupied(ZoneStateScope scope, std::vector<SensorSeed> pairs);
     [[nodiscard]] std::vector<SensorSeed> OccupiedOf(ZoneStateScope scope) const;
 
-    // Gone from the zone for good, whatever its lifetime; only Clear and Install forget it.
-    void RecordDeparted(ZoneStateScope scope, PersistentEntityId id);
-
     [[nodiscard]] bool IsRecordedDestroyed(ZoneStateScope scope, PersistentEntityId id) const;
-    [[nodiscard]] bool IsRecordedDeparted(ZoneStateScope scope, PersistentEntityId id) const;
     [[nodiscard]] std::size_t RecordedDestroyedCount(ZoneStateScope scope) const;
     // Never for an entity this store has no record of.
     [[nodiscard]] ZoneStateForgetting ForgettingOf(ZoneStateScope scope, PersistentEntityId id) const;
@@ -138,7 +138,6 @@ public:
 
     [[nodiscard]] const LevelReference* LevelOf(ZoneStateLevelId level) const;
 
-    // What the level's zones keep; what departed from them stays.
     void ForgetLevel(const LevelReference& level);
     void Clear() { Zones_.clear(); }
 
@@ -193,7 +192,6 @@ private:
         std::vector<GainedEntityState> Gained;
         std::unordered_map<std::uint64_t, ZoneCaptureImage> GainedImages;
         std::vector<OccupiedRecord> Occupied;
-        std::vector<std::uint64_t> Departed;
         std::vector<ZoneStateList> Carried;
         // The never-forgotten part as a save holds it; null when stale or empty.
         EncodedZoneLists Encoded;
@@ -213,4 +211,5 @@ private:
 
     std::vector<LevelReference> Levels_;
     mutable std::unordered_map<ScopeKey, ZoneRecord, ScopeKeyHash> Zones_;
+    bool KeepsLevelState_ = false;
 };

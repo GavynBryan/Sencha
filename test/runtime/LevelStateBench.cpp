@@ -69,6 +69,7 @@ namespace
             (void)world.GetResource<AttributeRegistry>().RegisterAttribute("Health");
             (void)world.GetResource<AttributeRegistry>().RegisterAttribute("Armor");
             world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.GetResource<ZoneStateStore>().KeepLevelState();
             Scope = world.GetResource<ZoneStateStore>().Scope(kLevel, kZone);
         }
 
@@ -361,11 +362,11 @@ namespace
             store.Install(remembered);
             withPatches.push_back(bench.Import(package));
             bench.Detach();
-            bench.Runtime.Entities().SetResource(ZoneStateSerialization{});
+            store.KeepLevelState(false);
             store.Install({});
             unkept.push_back(bench.Import(package));
             bench.Detach();
-            bench.Runtime.Entities().SetResource(ZoneStateSerialization{ .Serializers = &bench.Serializers, .Context = &bench.Context });
+            store.KeepLevelState();
         }
         const double plainMs = Bench::Median(plain);
         const double patchedMs = Bench::Median(withPatches);

@@ -7,6 +7,7 @@
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <app/RuntimeContent.h>
+#include <app/SessionParticipantProjection.h>
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetLease.h>
@@ -20,6 +21,7 @@
 #include <physics/ZoneCollisionLoader.h>
 #include <render/ProbeVolumeSet.h>
 #include <render/ZonePresentation.h>
+#include <runtime/spawn/SceneSpawnOverlay.h>
 #include <world/RuntimeWorld.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/held/HeldRecords.h>
@@ -29,7 +31,6 @@
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
-#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <span>
@@ -72,17 +73,33 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
         engine.SceneSerializers(),
         content.SceneContext(),
         engine.Runtime());
+    const auto partitionOf = [this](ZoneId zone) -> std::optional<StoragePartitionId> {
+        const RuntimeZoneRecord* record = zone.IsValid() ? Host.World().FindZone(zone) : nullptr;
+        return record != nullptr ? std::optional<StoragePartitionId>(record->Partition) : std::nullopt;
+    };
+    engine.World().Entities().SetResource(ZoneStateSerialization{
+        .Serializers = &engine.SceneSerializers(),
+        .Context = &content.SceneContext(),
+        .SourcePackage = [this](AssetId source) {
+            RuntimeAssets& assets = Content.Assets();
+            return SpawnSourcePackage(assets.Assets, assets.Scenes, Host.SceneSerializers(), source);
+        },
+    });
     engine.World().Entities().SetResource(ZonePlacement{
-        .PartitionAt = [this](const Vec3d& point) -> std::optional<StoragePartitionId> {
-            const ZoneId zone = ZoneAt(point);
-            const RuntimeZoneRecord* record = zone.IsValid() ? Host.World().FindZone(zone) : nullptr;
-            return record != nullptr ? std::optional<StoragePartitionId>(record->Partition) : std::nullopt;
-        } });
+        .PartitionAt = [this, partitionOf](const Vec3d& point) { return partitionOf(ZoneAt(point)); },
+        .PartitionOfFocusFollowing =
+            [this, partitionOf](EntityId subject) -> std::optional<StoragePartitionId> {
+            const std::optional<FocusSourceId> source =
+                FocusSourceFollowing(std::as_const(Host.World().Entities()), subject);
+            return source.has_value() ? partitionOf(FocusZoneOf(*source)) : std::nullopt;
+        },
+    });
 }
 
 LoadedLevel::~LoadedLevel()
 {
     Host.World().Entities().SetResource(ZonePlacement{});
+    Host.World().Entities().SetResource(ZoneStateSerialization{});
 }
 
 std::string LoadedLevel::WorldManifestPath(std::string_view worldName) const
@@ -147,17 +164,6 @@ void LoadedLevel::CaptureState()
         CaptureZoneState(runtime.Entities(), WorldSceneScope, WorldSceneEntities, ZoneCapture::Live);
 }
 
-ZoneStateScope LoadedLevel::ScopeOfEntity(EntityId entity) const
-{
-    const RuntimeWorld& runtime = Host.World();
-    if (!runtime.Entities().IsAlive(entity))
-        return {};
-    if (const RuntimeZoneRecord* record = runtime.FindPartition(runtime.Entities().GetEntityPartition(entity)))
-        return record->StateScope;
-    return std::ranges::find(WorldSceneEntities, entity) != WorldSceneEntities.end() ? WorldSceneScope
-                                                                                     : ZoneStateScope{};
-}
-
 ZoneId LoadedLevel::ZoneAt(const Vec3d& point) const
 {
     const RuntimeWorld& runtime = Host.World();
@@ -174,6 +180,15 @@ ZoneId LoadedLevel::ZoneAt(const Vec3d& point) const
         return innermost->Id;
     const ZoneId focus = Partition->FocusZone();
     return resident(focus) ? focus : ZoneId{};
+}
+
+ZoneId LoadedLevel::FocusZoneOf(FocusSourceId source) const
+{
+    const ZoneId zone = source == kPrimaryFocusSource                        ? PlayZone()
+                      : Partition.has_value() && Partition->HasManifest() ? Partition->FocusZone(source)
+                                                                          : ZoneId{};
+    const RuntimeZoneRecord* record = zone.IsValid() ? Host.World().FindZone(zone) : nullptr;
+    return record != nullptr && record->State == RuntimeZoneLoadState::Resident ? zone : ZoneId{};
 }
 
 ZoneId LoadedLevel::PlayZone() const
@@ -627,10 +642,6 @@ void LoadedLevel::Unload(UnloadedState state)
     Host.Schedule().RunZoneResidency(residency);
     runtime.FinalizeResidencyProcessing();
 
-    std::erase_if(WorldSceneEntities, [&](EntityId entity) {
-        return runtime.Entities().IsAlive(entity)
-            && runtime.Entities().GetEntityPartition(entity) != PersistentStoragePartition;
-    });
     ParkHeldRecords(runtime.Entities(), WorldSceneScope, WorldSceneEntities);
     if (captured)
         CaptureZoneState(runtime.Entities(), WorldSceneScope, WorldSceneEntities, ZoneCapture::Detach);

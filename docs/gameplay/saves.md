@@ -34,10 +34,8 @@ what a save keeps is decided per entity by its zone state lifetime
   authored entities changed for good ("Level entities"); `gained`, the
   run-time entities the zone keeps, such as a dropped item ("What a zone
   gained"); `held`, the runtime records whose holder is an entity of that
-  zone, resident or waiting ("Held records"); `occupied`, what was inside each
-  of the zone's sensors (`docs/physics/sensor-overlaps.md`, "Across a load");
-  `departed`, the zone's entities a level change carried to another level
-  (`docs/gameplay/game-module.md`, "Carrying").
+  zone, resident or away ("Held records"); `occupied`, what was inside each
+  of the zone's sensors (`docs/physics/sensor-overlaps.md`, "Across a load").
   Only what is never forgotten is written; `at_restore` state stays
   in the session and `at_detach` state goes when its zone unloads. A list this
   build does not read is carried and written back.
@@ -379,7 +377,8 @@ derives it again (`docs/gameplay/equipment.md`, "Records").
 
 On restore the section fills `RestoredBodies`; the local participant's next body
 spawn (`ParticipantBodySpawns`) takes it: the spawn stands at the save's
-arrival landmark, or where the body stood when the save names none,
+arrival point, found by its persistent id, or where the body stood when the save names none
+(the game's spawn when the save names neither in a form this build reads),
 the patch is composed over the prefab's root before import, and the root gets
 its saved id once published. Every level change clears `RestoredBodies` before
 the restore's sections run, and a failed change clears it again, so a body a
@@ -422,7 +421,8 @@ effects").
 
 A level entity is kept the way a body is, as an entity patch against what the
 level authored, when the game asks (`SavedGames::KeepLevelState()`, which the
-fps template and Loss Function call): its baseline is the cooked records of its
+fps template and Loss Function call, and which sets the policy on the world's
+`ZoneStateStore`): its baseline is the cooked records of its
 `Saved` components, recorded at import, and the patch is taken whenever its zone
 is captured, at detach and for a save, on the authority only
 (`docs/plans/runtime-stable-identity.md`, "Zone state memory"). An entity with
@@ -432,7 +432,16 @@ response. A patch that no longer fits a retuned level does not refuse the zone,
 which has to load: what a retune set aside is a warning and the scene decides; a
 member that no longer fits follows content, is logged as an error naming the
 entity and component, and leaves the store. A game that does not keep level
-state keeps destroyed sets only, records no baseline and diffs nothing.
+state keeps destroyed sets and what its authored holders hold
+(`docs/gameplay/held-records.md`), records no baseline and diffs nothing.
+
+A zone's import never makes an authored entity whose persistent id a live
+entity already has: one persistent id names at most one live entity. An
+authored entity can still be alive outside its zone when the zone returns (an
+`at_detach` entity an attachment moved onto a body in the persistent
+partition is not recorded destroyed when its zone leaves); the import skips it
+and logs a warning naming it, as the makers of held records and gained members
+already do.
 
 An entity forgotten at detach (`at_detach`) records no baseline and is not
 diffed: nothing about it outlives its zone, and a patch is only ever composed
@@ -482,8 +491,7 @@ projectile, a spawned effect) alike; the marker is what tells them apart.
 runtime persistent id (bit 63) if it has none; it refuses a level entity, which
 its patch already keeps, and a held record, which its holder keeps.
 `inventory.drop` marks the pickup it makes unless told `keep: false`, and puts
-it in the zone where it lands (`docs/gameplay/inventory.md`, "Where a drop
-lands").
+it in its holder's zone (`docs/gameplay/inventory.md`, "Where a drop lands").
 
 - **Capture.** With the zone's capture, at detach and for a save, on the
   authority and only when the game keeps level state, every live marked entity
@@ -514,12 +522,9 @@ lands").
   forgotten. One carrying the component follows it: `at_restore` is kept
   across its zone's unload and forgotten at a restore and not written to a
   save; `at_detach` is not captured at all.
-- **Identity.** Its id is a runtime one, but for an entity a level change
-  carried from another level, which keeps its authored id
-  (`docs/gameplay/game-module.md`, "Carrying"). The importer refuses runtime
-  ids in a package, and refuses a member naming an id the zone's own package
-  authored, so a gained entity cannot take an authored one's place; the saved
-  id counter keeps later mints clear of restored ones.
+- **Identity.** Its id is a runtime one; the importer refuses runtime ids in a
+  package, so a gained entity cannot take an authored one's place, and the
+  saved id counter keeps later mints clear of restored ones.
 - **What it holds.** Its records (the entry under a dropped pickup) are
   written into the zone's `held` list at detach and made again after it at
   import, exactly as an authored chest's are ("Held records"), except that what
@@ -534,9 +539,8 @@ lands").
   is dropped from the store and logged as an error naming it and the
   component; the records it held are then dropped as records whose holder did
   not arrive, logged with their count, rather than left waiting for it. A
-  member naming an id its zone authored is refused the same way, and one the
-  zone's `departed` list names is forgotten; one whose id a live entity already
-  has is left in the store and not made. A client imports its
+  member naming an authored id is refused the same way; one whose id a live
+  entity already has is left in the store and not made. A client imports its
   zone as authored and makes none.
 - **A member from its source lands later**, as a body does. The import puts it
   in `GainedSpawnRequests` (`zone/GainedSpawnRequests.h`), and the engine's
@@ -637,15 +641,16 @@ participant's body; the members are the records made at run time that the
 held-record index lists under a root or as waiting for a holder that is no
 level entity, then what those records hold, to the nesting bound
 (`docs/gameplay/held-records.md`). What a level entity or a gained entity holds (a placed
-chest's contents, a dropped item's entry), resident or waiting for its zone, is
+chest's contents, a dropped item's entry), resident or away with its zone, is
 the same closure from that holder, written in the `held` list of the holder's
-level and zone (`CaptureLevelHeldRecords` for resident holders and live waiting
-records; the zone store's own list for an absent zone, `docs/gameplay/held-records.md`,
-"Records of authored holders"). A restore installs every zone's `held` list
+level and zone (`CaptureLevelHeldRecords` for resident holders; the zone
+store's own list for an absent zone, `docs/gameplay/held-records.md`, "Records
+of authored holders"). A restore installs every zone's `held` list
 into the zone store with the rest of the save's levels, and each zone's
 records are made when it imports. Counters and inventory are kept this way. A
-record content authored is not saved, since its zone makes it again; a record
-that stopped being what content authored took a runtime id when it changed.
+record content authored is not saved, since its zone makes it again (its
+zone's patch keeps a change); a record that left its zone took a runtime id
+when it left.
 
 Each record is kept whole, not as a patch: its persistent id, and its entity
 record (`WriteEntityRecord` for `Authored` and `Saved` components, so every
@@ -687,27 +692,37 @@ settle does. The result is encoded and written on the async lane, and held in
 memory only until it is on disk. `WriteStatus()` moves from `Pending` through
 `Working` to `Done` or `Failed`.
 
-`RequestWrite(slot, arrival)` and `save.write`'s optional `arrival` name where
-the saved body comes back: the level's `LevelLandmark` of that name
-(`docs/gameplay/game-module.md`, "Arrivals"). With one, the body's record holds
-the name and no transform, and its patch keeps no motion: the `KinematicState`
-and `CharacterMovement` members are left out, so the body comes back at the
-landmark at rest in its prefab's mode, never mid-fall or crouched. Without one
-(a quicksave), the record holds where the body stood and how it was moving. A write with an arrival in a
-world sets the save's focus to the zone the landmark stands in, so a restore
-streams that zone in first even when the player stood in a neighbouring one; a
-landmark that is not loaded when the save is written is logged, the focus stays
-the player's zone, and the restore falls back to the game's spawn if the
-landmark is not loaded around it either. The name is read back into
-`RestoredBody::Arrival`.
+`RequestWrite(slot, arrival)` and `save.write`'s optional `arrival` entity say
+where the saved body comes back: the `ArrivalPoint` that entity is, or else the
+one arrival point placed in the same scene instance as it
+(`FindArrivalPointOf`; `docs/gameplay/game-module.md`, "Arrivals"). A station
+prefab passes its own entity (`{"port": "self"}`), so each placed station names
+its own arrival point however many share a level. An entity that resolves to no
+arrival point with a persistent id, or to two in its placement, is refused
+(`SaveAdmission::NoArrival`, which the verb answers as `no_arrival`). With an arrival, the body's record holds the arrival point's persistent
+id and no transform, and its patch keeps no motion: the `KinematicState` and
+`CharacterMovement` members are left out, so the body comes back at the
+arrival point at rest in its prefab's mode, never mid-fall or crouched. Without one
+(a quicksave), the record holds where the body stood and how it was moving. A
+write with an arrival in a world sets the save's focus to the zone the arrival point
+stands in, so a restore streams that zone in first even when the player stood
+in a neighbouring one; an arrival point no longer loaded when the save is captured is
+logged, the focus stays the player's zone, and the restore falls back to the
+game's spawn if the arrival point is not loaded around it either. The id is read
+back into `RestoredBody::Arrival` and resolved through the
+`PersistentEntityIndex`. Body section version 1 kept an arrival point's name
+instead and no transform. Nothing resolves an arrival point by name, so such a
+save's body, and one whose arrival id does not parse, arrives at the game's
+spawn, with a warning; the rest of the save restores as written.
 
 A write captures only a level that stands whole: resident, with no level
 change under way or one that has given every participant its body back. A
 request made while a level change is pending or loading, or before its bodies
 arrive, is accepted and held `Pending` until then, so a save asked for during
-a transition is a save of where the transition arrives; if the change fails
-the write fails with that reason. A request with nothing loaded and no change
-under way is refused (`NothingLoaded`).
+a change is a save of the level it brings in; if the change fails the write
+fails with that reason. A request with nothing loaded and no change
+under way is refused (`NothingLoaded`), and so is one inside a network session
+(`InSession`), as a restore is: peers would not share what it captured.
 
 A write needs the local participant's body. When a local participant exists
 and has no body on a settled level (it died, or its body was released and not
@@ -814,7 +829,7 @@ payload. No record refers to bytes outside itself, so an unchanged zone's
 bytes are copied from one save into the next without decoding: the zone store
 holds a zone that is not loaded as that encoded blob (`EncodedZoneLists`) and
 parses it only when the zone imports, and a write copies the pointer; the
-records its entities held, in a game that keeps level state, are a second blob,
+records its entities held are a second blob,
 the zone's `held` list, copied the same way. A zone holding `at_restore` state
 stays parsed while it is away, since that state is not in the blob. The known lists, at version 1:
 
@@ -825,7 +840,6 @@ stays parsed while it is away, since that state is not in the blob. The known li
 | `held` | count, then each record's id and its components as JSON text |
 | `gained` | count, then each member as a length, a form name and a payload: `whole` and `from_source` members by id, after any member of a form this build does not make |
 | `occupied` | count, then each sensor's id and its occupant's id, sorted; a pair is forgotten with its sensor |
-| `departed` | count, then each id, sorted: an entity of the zone carried away by a level change; its import makes none of them, and neither `ForgetLevel` nor any lifetime forgets one, only `Clear` (a new game) and `Install` (a restore) |
 
 A list whose name this build does not know is kept as bytes and written back.
 A known list at a newer version than this build reads makes the file one a

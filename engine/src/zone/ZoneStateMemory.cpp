@@ -203,8 +203,9 @@ namespace
 
 bool KeepsLevelState(const World& world)
 {
+    const ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
     const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
-    return serialization != nullptr && serialization->Serializers != nullptr;
+    return store != nullptr && store->KeepsLevelState() && serialization != nullptr && serialization->Serializers != nullptr;
 }
 
 std::vector<EntityId> IdentifiedEntitiesIn(World& world, StoragePartitionId partition)
@@ -243,8 +244,7 @@ void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const Entity
         }
 
     if (const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
-        serialization != nullptr && serialization->Serializers != nullptr && serialization->Context != nullptr
-        && IsSimulationAuthority(world))
+        KeepsLevelState(world) && serialization->Context != nullptr && IsSimulationAuthority(world))
     {
         ZoneCaptureImager imager(world, *serialization->Serializers);
         RecordPatches(world, *store, *serialization, imager, scope, alive);

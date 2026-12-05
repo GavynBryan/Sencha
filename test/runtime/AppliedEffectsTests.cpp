@@ -45,7 +45,10 @@ namespace
             Entities.RegisterComponent<PersistentIdComponent>();
             Entities.AddResource<PersistentEntityIndex>();
             if (keepsLevelState)
+            {
                 Entities.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+                Entities.AddResource<ZoneStateStore>().KeepLevelState();
+            }
             (void)Serializers.Register(MakeAppliedEffectsSerializer());
             Partitions.Add(StoragePartitionId::Default());
             GameplayTagRegistry& tags = Entities.GetResource<GameplayTagRegistry>();

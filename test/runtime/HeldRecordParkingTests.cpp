@@ -1,4 +1,5 @@
 #include <abilities/AbilityKit.h>
+#include <core/json/JsonParser.h>
 #include <core/json/JsonValue.h>
 #include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
@@ -28,6 +29,7 @@
 #include <world/transform/TransformComponents.h>
 #include <zone/KeptWithZone.h>
 #include <zone/ZonePackageImporter.h>
+#include <zone/ZoneStateLifetime.h>
 #include <zone/ZoneStateLists.h>
 #include <zone/ZoneStateStore.h>
 
@@ -42,6 +44,8 @@ namespace
     constexpr ZoneParticipation kLogic{ .Visible = false, .Physics = false, .Logic = true, .Audio = false };
     constexpr ZoneId kCellar{ 0x41 };
     constexpr PersistentEntityId kChest{ 0xC4E5 };
+    constexpr PersistentEntityId kShelf{ 0x5E1F };
+    constexpr PersistentEntityId kStack{ 0xA770 };
 
     struct Lines final : ILogSink
     {
@@ -91,8 +95,8 @@ namespace
             Arrows = world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
                                                               ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
             Bag = world.GetResource<ItemRegistry>().Define("asset://items/bag.sdata", ItemDefinition{ .Name = "Bag" });
-            if (keepsLevelState)
-                world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            world.SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            Store().KeepLevelState(keepsLevelState);
         }
 
         World& Entities() { return Runtime.Entities(); }
@@ -112,6 +116,43 @@ namespace
             EXPECT_TRUE(package.AddComponent<ItemContainer>(chest, ItemContainer{}));
             return package;
         }
+
+        EntityBuildPackage CellarWithArrows() const
+        {
+            EntityBuildPackage package = Cellar();
+            const PackageEntityId shelf = package.CreateEntity();
+            EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(shelf, { kShelf }));
+            EXPECT_TRUE(package.SetPersistentId(shelf, kShelf));
+            EXPECT_TRUE(package.AddComponent<ItemContainer>(shelf, ItemContainer{}));
+            const PackageEntityId stack = package.CreateEntity();
+            EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(stack, { kStack }));
+            EXPECT_TRUE(package.SetPersistentId(stack, kStack));
+            EXPECT_TRUE(package.SetSerializedComponent(
+                stack, ResolveComponentTypeId<ItemEntry>(),
+                *JsonParse(R"({"definition":"asset://items/arrow.sdata","count":12})")));
+            EXPECT_TRUE(package.SetSerializedComponent(stack, ResolveComponentTypeId<::Held>(),
+                                                       *JsonParse(R"({"holder":")" + PersistentEntityIdToString(kChest)
+                                                                  + R"(","position":0})")));
+            return package;
+        }
+
+        void ImportPackage(const EntityBuildPackage& package)
+        {
+            ZoneImportError error;
+            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, kCellar, package, Serializers, Context, kLogic, &error,
+                                          ScopeIn(LevelNamed("cellar"))))
+                << error.Message;
+            Finish();
+        }
+
+        EntityId Body()
+        {
+            const EntityId body = Entities().CreateEntity();
+            Entities().AddComponent<ItemContainer>(body, ItemContainer{});
+            return body;
+        }
+
+        std::uint32_t CountOf(EntityId entry) { return Entities().TryGet<ItemEntry>(entry)->Count; }
 
         void Finish()
         {
@@ -213,6 +254,65 @@ TEST_F(HeldRecordParking, AChestsContentsLeaveTheWorldWithItsZoneAndComeBackWith
     ExpectContents(*this, stocked);
 }
 
+TEST_F(HeldRecordParking, AnAuthoredStackSpentDownInItsChestKeepsItsIdAndItsCountAcrossItsZonesRoundTrip)
+{
+    ImportPackage(CellarWithArrows());
+    const EntityId body = Body();
+    const EntityId stack = Resolve(kStack);
+    ASSERT_EQ(Items().Transfer(stack, body, 5).Refusal, InventoryRefusal::None);
+    Finish();
+    EXPECT_EQ(IdOf(stack), kStack) << "spent down in its own chest, the stack is still what its zone authored";
+    EXPECT_EQ(CountOf(stack), 7u);
+    const std::vector<EntityId> taken = ItemsIn(Entities(), body);
+    ASSERT_EQ(taken.size(), 1u);
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(taken[0])));
+
+    Detach();
+    ImportPackage(CellarWithArrows());
+
+    const EntityId back = Resolve(kStack);
+    ASSERT_TRUE(back.IsValid());
+    EXPECT_EQ(ItemsIn(Entities(), Resolve(kChest)), std::vector{ back }) << "one stack, not the authored one beside it";
+    EXPECT_EQ(CountOf(back), 7u);
+    EXPECT_EQ(CountOf(ItemsIn(Entities(), body).front()), 5u);
+}
+
+TEST_F(HeldRecordParking, AnAuthoredStackMovedToAnotherChestOfItsZoneKeepsItsIdAndIsInThatChestAfterTheRoundTrip)
+{
+    ImportPackage(CellarWithArrows());
+    const EntityId stack = Resolve(kStack);
+    ASSERT_EQ(Items().Transfer(stack, Resolve(kShelf), 0).Refusal, InventoryRefusal::None);
+    Finish();
+    EXPECT_EQ(IdOf(stack), kStack);
+
+    Detach();
+    ImportPackage(CellarWithArrows());
+
+    const EntityId back = Resolve(kStack);
+    ASSERT_TRUE(back.IsValid());
+    EXPECT_EQ(ItemsIn(Entities(), Resolve(kShelf)), std::vector{ back });
+    EXPECT_TRUE(ItemsIn(Entities(), Resolve(kChest)).empty()) << "the stack was made again where content put it";
+    EXPECT_EQ(CountOf(back), 12u);
+}
+
+TEST_F(HeldRecordParking, AnAuthoredStackTheBodyTakesWholeLeavesItsZoneWithARuntimeIdAndIsNotMadeAgain)
+{
+    ImportPackage(CellarWithArrows());
+    const EntityId body = Body();
+    const EntityId stack = Resolve(kStack);
+    ASSERT_EQ(Items().Transfer(stack, body, 0).Refusal, InventoryRefusal::None);
+    Finish();
+    EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(stack)));
+
+    Detach();
+    ImportPackage(CellarWithArrows());
+
+    EXPECT_FALSE(Resolve(kStack).IsValid()) << "a second stack beside the one the body took";
+    EXPECT_TRUE(ItemsIn(Entities(), Resolve(kChest)).empty());
+    EXPECT_EQ(ItemsIn(Entities(), body), std::vector{ stack });
+    EXPECT_EQ(CountOf(stack), 12u);
+}
+
 TEST_F(HeldRecordParking, TwoThousandItemsAcrossTwentyLevelsLeaveOnlyTheLoadedLevelsRecordsAlive)
 {
     std::vector<std::vector<PersistentEntityId>> stocked;
@@ -239,12 +339,10 @@ TEST_F(HeldRecordParking, AChestsContentsComeBackAfterLeavingAndReenteringItsLev
     Import(LevelNamed("cellar"));
     const ChestContents stocked = Stock(*this);
     Detach();
-    SetAsideHeldRecords(Entities(), ScopeIn(LevelNamed("cellar")).Level);
 
     Import(LevelNamed("attic"));
     EXPECT_TRUE(HeldIds(Resolve(kChest)).empty()) << "a level sharing the chest's id has its own chest";
     Detach();
-    ResumeHeldRecords(Entities(), ScopeIn(LevelNamed("cellar")).Level);
 
     Import(LevelNamed("cellar"));
     ExpectContents(*this, stocked);
@@ -283,6 +381,63 @@ TEST_F(HeldRecordParking, WhatAResidentChestHoldsIsSavedBesideItsZoneAndComesBac
     ExpectContents(fresh, stocked);
 }
 
+namespace
+{
+    EntityBuildPackage CellarWhoseChestIsForgotten(ZoneStateForgetting forgotten)
+    {
+        EntityBuildPackage package = ParkingWorld::Cellar();
+        EXPECT_TRUE(package.AddComponent<ZoneStateLifetime>(PackageEntityId{ 0 }, ZoneStateLifetime{ .Forgotten = forgotten }));
+        return package;
+    }
+
+    std::vector<ScopedHeldRecords> SaveCellar(ParkingWorld& world)
+    {
+        return CaptureLevelHeldRecords(
+            world.Entities(), [&](EntityId) { return world.ScopeIn(LevelNamed("cellar")); }, world.Serializers,
+            world.Context);
+    }
+}
+
+TEST_F(HeldRecordParking, WhatAChestForgottenAtDetachHoldsIsLeftOutOfASaveAsItIsLeftBehindAtDetach)
+{
+    ImportPackage(CellarWhoseChestIsForgotten(ZoneStateForgetting::AtDetach));
+    (void)Stock(*this);
+
+    EXPECT_TRUE(SaveCellar(*this).empty()) << "a save written while the zone is resident keeps what its detach would not";
+    Detach();
+    EXPECT_EQ(LiveRecords(), 0u);
+}
+
+TEST_F(HeldRecordParking, WhatAChestForgottenAtARestHoldsIsKeptWhileItsZoneIsAwayButNeverSaved)
+{
+    ImportPackage(CellarWhoseChestIsForgotten(ZoneStateForgetting::AtRestore));
+    const ChestContents stocked = Stock(*this);
+
+    EXPECT_TRUE(SaveCellar(*this).empty()) << "a save keeps what follows its holder's lifetime";
+    Detach();
+    for (const DurableLevelState& level : Store().ExportDurable())
+        for (const DurableZoneState& zone : level.Zones)
+            EXPECT_EQ(zone.Held, nullptr) << "nor is it written into the zone's held list";
+    ImportPackage(CellarWhoseChestIsForgotten(ZoneStateForgetting::AtRestore));
+    ExpectContents(*this, stocked);
+}
+
+TEST(HeldRecordParkingWithoutLevelState, ASaveLeavesOutWhatADroppedPickupHoldsAsItLeavesOutThePickup)
+{
+    ParkingWorld world(false);
+    world.Import();
+    const EntityId body = world.Body();
+    const EntityId entry = world.Items().Give(body, world.Arrows, 4).Entry;
+    const InventoryResult dropped =
+        world.Items().Drop(entry, Transform3f::Identity(), world.Runtime.FindZone(kCellar)->Partition);
+    ASSERT_EQ(dropped.Refusal, InventoryRefusal::None);
+    ASSERT_TRUE(KeepWithZone(world.Entities(), dropped.Entry));
+    world.Finish();
+
+    EXPECT_TRUE(SaveCellar(world).empty())
+        << "without kept level state the pickup is not saved, so its entry would wait for it on every restore";
+}
+
 TEST_F(HeldRecordParking, ForgettingALevelDropsWhatItsChestsHeld)
 {
     Import();
@@ -313,13 +468,25 @@ TEST_F(HeldRecordParking, ACancelledImportLosesNothing)
     ExpectContents(*this, stocked);
 }
 
-TEST(HeldRecordParkingAlive, ACancelledImportLosesNothingInAGameThatKeepsNoLevelState)
+TEST(HeldRecordParkingWithoutLevelState, AChestsContentsAreBytesWhileItsZoneIsAwayAndComeBackWithIt)
 {
     ParkingWorld world(false);
     world.Import();
     const ChestContents stocked = Stock(world);
     world.Detach();
-    ASSERT_EQ(world.LiveRecords(), 5u) << "without kept level state a chest away keeps live records";
+    EXPECT_EQ(world.LiveRecords(), 0u) << "a chest away holds bytes in its zone's record whether or not level state is kept";
+    EXPECT_EQ(world.Index().Count(), 0u);
+
+    world.Import();
+    ExpectContents(world, stocked);
+}
+
+TEST(HeldRecordParkingWithoutLevelState, ACancelledImportLosesNothing)
+{
+    ParkingWorld world(false);
+    world.Import();
+    const ChestContents stocked = Stock(world);
+    world.Detach();
 
     ZoneImportError error;
     ASSERT_TRUE(ImportZonePackageHidden(world.Runtime, world.Schema, kCellar, ParkingWorld::Cellar(), world.Serializers,
@@ -328,10 +495,50 @@ TEST(HeldRecordParkingAlive, ACancelledImportLosesNothingInAGameThatKeepsNoLevel
     world.Finish();
     ASSERT_TRUE(world.Runtime.CancelZoneImport(kCellar));
     world.Finish();
-    EXPECT_EQ(world.LiveRecords(), 5u) << "a cancelled import keeps what it was given";
+    EXPECT_EQ(world.LiveRecords(), 0u) << "a cancelled import writes back what it was given";
 
     world.Import();
     ExpectContents(world, stocked);
+}
+
+TEST(HeldRecordParkingWithoutLevelState, AChestsContentsComeBackInAFreshWorldFromASave)
+{
+    ParkingWorld world(false);
+    world.Import();
+    const ChestContents stocked = Stock(world);
+    world.Detach();
+    const std::vector<DurableLevelState> saved = world.Store().ExportDurable();
+
+    ParkingWorld fresh(false);
+    fresh.Store().Install(saved);
+    fresh.Import();
+    ExpectContents(fresh, stocked);
+}
+
+TEST(HeldRecordParkingWithoutAnEncoder, AZoneWhoseChestHoldsRecordsRefusesToDetachSilently)
+{
+#ifdef NDEBUG
+    GTEST_SKIP() << "The missing encoder is asserted in debug builds.";
+#else
+    EXPECT_DEATH(
+        {
+            ParkingWorld world(false);
+            world.Import();
+            (void)Stock(world);
+            world.Entities().SetResource(ZoneStateSerialization{});
+            world.Detach();
+        },
+        "no ZoneStateSerialization can write them");
+#endif
+}
+
+TEST(HeldRecordParkingWithoutAnEncoder, AZoneWhoseChestsHoldNothingDetachesWithoutOne)
+{
+    ParkingWorld world(false);
+    world.Import();
+    world.Entities().SetResource(ZoneStateSerialization{});
+    world.Detach();
+    EXPECT_EQ(world.LiveRecords(), 0u);
 }
 
 TEST_F(HeldRecordParking, RecordsWhoseHolderDoesNotArriveAreDroppedNotLeftWaiting)

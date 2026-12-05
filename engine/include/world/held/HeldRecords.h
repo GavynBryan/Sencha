@@ -13,6 +13,7 @@
 
 class HeldRecordIndex;
 class World;
+class ZoneStateStore;
 
 HeldRecordIndex& InstallHeldRecords(World& world);
 
@@ -29,13 +30,18 @@ void NoteHeldRecordChanged(World& world, EntityId record);
 // Owner thread, outside any query.
 void SettleHeldRecords(World& world);
 
+enum class HeldRecordKeeping : std::uint8_t
+{
+    None,
+    Session,
+    Durable,
+};
+
+[[nodiscard]] HeldRecordKeeping KeepingOfHeld(const World& world, const ZoneStateStore& store, ZoneStateScope scope,
+                                              EntityId holder);
+
 void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityId> holders);
 // Destroys the records waiting for `holder`, which will not arrive; answers how many.
 std::size_t DropRecordsAwaiting(World& world, PersistentEntityId holder);
-
-// A level's waiting records leave every lookup while another level is loaded.
-void SetAsideHeldRecords(World& world, ZoneStateLevelId level);
-void ResumeHeldRecords(World& world, ZoneStateLevelId level);
-void DestroySetAsideHeldRecords(World& world, ZoneStateLevelId level);
 
 void DestroyHeldRecords(World& world);

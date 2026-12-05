@@ -368,7 +368,7 @@ TEST(Counters, ACounterIsFoundUnderTheHolderItIsListedUnderAndNeverUnderTheWorld
     const EntityId record = FindCounter(world.Entities, world.Boss, body);
     ASSERT_TRUE(record.IsValid());
 
-    world.Index->Await(record, PersistentEntityId{ 0x99 });
+    (void)world.Entities.ReplaceComponent<Held>(record, Held{ .Holder = { .Entity = {}, .Target = PersistentEntityId{ 0x99 } } });
     EXPECT_FALSE(FindCounter(world.Entities, world.Boss, body).IsValid());
     EXPECT_FALSE(FindCounter(world.Entities, world.Boss, EntityId{}).IsValid()) << "waiting is not the world";
 

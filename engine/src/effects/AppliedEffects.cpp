@@ -228,7 +228,7 @@ public:
 std::size_t SettleAppliedEffects(World& world)
 {
     const ZoneStateSerialization* serialization = world.TryGetResource<ZoneStateSerialization>();
-    if (serialization == nullptr || !world.IsRegistered<AppliedEffects>())
+    if (!KeepsLevelState(world) || !world.IsRegistered<AppliedEffects>())
         return 0;
     LoggingProvider* logging = serialization->Context != nullptr ? serialization->Context->Logging : nullptr;
     KeptEffectsByTarget kept = ReadKeptEffects(world);

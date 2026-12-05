@@ -79,10 +79,12 @@ launches change it. The cone itself is `ScatterInCone`
 what a projectile's does.
 
 A kept projectile, in a game that keeps level state, is built the same way and
-then moved, with the rest of its prefab, into the zone whose bounds hold its
-origin (`ZonePlacement`, the rule a drop uses), and marked `KeptWithZone`, which
-gives it a runtime persistent id ("Kept in a save"). One launched where no zone
-is resident stays in the instigator's partition, unmarked.
+then moved, with the rest of its prefab, into its instigator's zone by the rule
+every run-time spawn follows (`SpawnPartition`, `docs/gameplay/inventory.md`,
+"Where a drop lands"): the instigator's zone partition, else the zone of the
+focus that follows it, else the zone whose bounds hold the origin. It is marked
+`KeptWithZone`, which gives it a runtime persistent id ("Kept in a save"). One
+launched where no zone answers stays where it was built, unmarked.
 
 A projectile flies on the tick it is launched: the system runs after the ability
 pass, where most launches come from, and before attributes resolve, so what it

@@ -194,7 +194,9 @@ a refusal leaves the World as it was.
 
 **Refusals.** `Missing` (something named is gone or is not what the operation
 needs), `NotAccepted` (the container does not accept it, or it would go inside
-itself), `ContainerFull`, `TooDeep`, `NotPermitted` and `Withheld`.
+itself), `ContainerFull`, `TooDeep`, `NotPermitted` and `Withheld`; the
+`inventory.drop` verb also refuses `NoZone` when no zone answers for its pickup
+("Where a drop lands").
 
 **Requested or forced.** A transfer or drop is `ItemChangeClass::Requested`
 unless the World decides it (`Forced`, a verb's `force`). Only a requested one
@@ -256,7 +258,7 @@ change to that function alone (`docs/deferred.md`, "Shared containers").
 | `inventory.take` | `pickup`, `into` | `Take`; answers the entry it went into, absent for an item that is not kept |
 | `inventory.give` | `into`, `definition`, `count` (1) | `Give`; answers the entry the units went into |
 | `inventory.transfer` | `entry`, `into`, `count` (0: all), `force` | `Transfer` |
-| `inventory.drop` | `entry`, `at`, `force`, `keep` (true) | `Drop`, into the zone where it lands; a kept pickup stays with that zone |
+| `inventory.drop` | `entry`, `at` (where its holder stands), `force`, `keep` (true) | `Drop`, into its holder's zone; a kept pickup stays with that zone |
 | `inventory.use` | `entry`, `user` (its holder) | `Use` |
 | `inventory.count` (query, int) | `container`, `definition?`, `tag?`, `within` (false) | Units held, spent entries not counted, of that definition and carrying that tag; `within` counts what entries hold too |
 | `inventory.property` (query, number) | `entry`, `property` | The number the entry's item states for the property (`ItemNumberOf`); unavailable when it states none or a value that is not a number |
@@ -298,26 +300,50 @@ runs; an ability's `query` op stores the same answer in a local.
 
 ## Authored entries and zones
 
-An entry authored in a zone keeps its authored id only while it is what the
-zone authored. Moving it to another holder, or changing its count, gives it a
-runtime id (`docs/gameplay/held-records.md`, "Authored records"), so the zone
-records the authored one gone and never makes it again beside the one the
-player carries.
+In a game that keeps level state, an entry authored in a zone keeps its
+authored id while an authored holder of its zone holds it: a count spent down or
+a move to another chest of the zone is a change its zone's patch keeps. In a
+game that does not, any change to its count and any move give it a runtime id,
+since nothing else would keep the change. Taken by anything else, the player
+above all, it gets a runtime id in either kind of game (`docs/gameplay/held-records.md`, "Authored records"), so
+the zone records the authored one gone and never makes it again beside the one
+the player carries.
 
 What is put into an authored chest is a runtime record of an authored holder:
-while the chest's zone is away it is bytes in the zone's record in a game that
-keeps level state, and a live entity waiting in the persistent partition in one
-that does not; a save keeps it either way (`docs/gameplay/held-records.md`,
+while the chest's zone is away it is bytes in the zone's record, whether or not
+the game keeps level state, and a save keeps it (`docs/gameplay/held-records.md`,
 "Records of authored holders").
 
-**Where a drop lands.** `inventory.drop` puts its pickup in the zone at `at`,
-not in the partition of whoever held the entry: the play zone of a scene
-level; in a world, the innermost resident zone whose manifest bounds hold the
-point, else the focus zone (`LoadedLevel::ZoneAt`, answered to the verb through
-the `ZonePlacement` World resource). With no level loaded (an editor preview, a
-test world) it lands beside its holder. So a drop by a body in the persistent
-partition goes with its zone when the level is left and never follows the
-player into the next one. With `keep` (the default) the pickup is marked
+**Where a drop lands.** `inventory.drop` puts its pickup at `at`, or, with no
+`at`, where the entry's holder stands (its `WorldTransform`, the outermost
+holder when the entry is in a bag). The pickup joins a zone by the one rule
+every run-time entity a spawner makes follows, `SpawnPartition`
+(`zone/ZonePlacement.h`), which a kept projectile follows too with its
+instigator as the spawner:
+
+1. the spawner's own partition, when that is a zone's;
+2. for a spawner in the persistent partition, the resident zone of the
+   streaming focus that follows it (`FocusSourceFollowing`,
+   `app/SessionParticipantProjection.h`: the primary source for the local
+   control subject, a peer's source for that peer's body). The rule asks
+   `LoadedLevel` through the `ZonePlacement` World resource and never knows how
+   bodies map to sources;
+3. otherwise the zone at the point (`LoadedLevel::ZoneAt`: the innermost
+   resident zone whose manifest bounds hold it, else the focus zone; the scene
+   level's zone when a scene is loaded).
+
+The third step is the placement rule for an entity that has no zone of its
+own: a world-scene entity, a body no focus follows, a drop with no holder. It is
+the contract's rule for them, not a stand-in for something later. When no step
+answers (no level loaded, or no zone resident), the drop is refused with
+`no_zone`: a pickup in the persistent partition would belong to no zone's
+capture, be lost at a save and outlive the level. So a drop by a body goes with
+the zone the body stood in when the level is left and never follows the player
+into the next one. The first step reads the spawner's storage partition, which
+is its current zone only while entities never change partition on their own; an
+authored NPC that has walked through a dock still sits in its origin partition
+and drops into that zone (`docs/deferred.md`, "Entity zone membership"). With
+`keep` (the default) the pickup is marked
 `KeptWithZone`: it stays where it fell across its zone's unload and in saves,
 with its entry and count, until it is taken (`docs/gameplay/saves.md`, "What a
 zone gained"). With `keep: false` it is a passing thing, destroyed with its

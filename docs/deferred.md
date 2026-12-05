@@ -1881,7 +1881,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** two level files copied from one share authored ids. Waiting held
   records are scoped by level, so they never cross, but a bare `PersistableRef`
-  from an entity that outlives a level (a kept body, a world record) to a level
+  from an entity that outlives a level (a body, a world record) to a level
   entity resolves by id against whatever is live and could find the twin.
   Nothing holds such a reference today, and no cook pass sees every level.
 - **Where:** `editor/level_editor/src/document/WorldCook.cpp` (the world cook
@@ -1905,40 +1905,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   one not yet visited.
 - **Where:** `engine/src/zone/ZoneStateStore.cpp`, `engine/src/save/SavedGame.cpp`.
 - **Trigger:** a shipped game that renames levels between releases.
-
-## Keeping a body that lives in a zone's partition
-
-- **What:** a `Travel` that keeps its bodies is refused (`BodyInZone`) when a
-  body lives in a zone's partition rather than the persistent one; the change
-  does not move it there with its spawn group, because a partition move carries
-  held records and attachments but not a spawn group's other entities.
-- **Where:** `engine/src/app/LevelChange.cpp` (`Request`, `HoldKeptBodies`);
-  the group is `SceneSpawnService::Entities`.
-- **Trigger:** a game that spawns its bodies in a zone's partition and keeps
-  them across a level change. Then move the group with the body at the commit,
-  and refuse only a group that cannot be moved.
-
-## Finding an arrival in a zone that is not loaded
-
-- **What:** an arrival name is resolved against the loaded landmarks when the
-  body is placed, once the play zone is resident. A save in a world records the
-  zone its landmark stands in as its focus, so a restore streams it in; a level
-  change into a world focuses its start zone (or the zone `Focused` names) and
-  finds only a landmark in that zone's neighbourhood or the world scene, and a
-  save whose landmark was not loaded when it was written cannot find its zone.
-  An index of each zone's landmark names in the cooked world manifest, which
-  the world cook would fill as it fills docks and links, would let either
-  focus the right zone first. A carry's landmark is found the same way, and
-  what a level change carries is lost, with an error, when its landmark is not
-  loaded once the level is resident (`docs/gameplay/game-module.md`,
-  "Carrying").
-- **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`
-  (`ArrivalRoot`), `engine/src/app/LevelCarry.cpp` (`LevelCarry::Arrive`),
-  `engine/src/save/SavedGames.cpp` (the focus of a save with an arrival),
-  `editor/level_editor/src/document/WorldCook.cpp`.
-- **Trigger:** a game of separate worlds joined by `level.change` whose doors
-  arrive outside the start zone's neighbourhood, or a save naming an arrival
-  far from where it is written.
 
 ## A sequence branching on a command's refusal reason
 
@@ -2193,8 +2159,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   the type that owns joining participant and session state) states that the
   primary focus source follows this machine's local control subject and a peer's
   source follows that peer's entity (`PeerFocusSource`, `net/NetZoneStreaming.h`).
-  `PawnStreaming` and link traversal read it; the primary half is fixed, not
-  declared by the game.
+  `PawnStreaming`, link traversal and run-time spawn placement
+  (`ZonePlacement::PartitionOfFocusFollowing`, answered by `LoadedLevel`) read it; the
+  primary half is fixed, not declared by the game.
 - **Where:** `engine/src/app/SessionParticipantProjection.cpp`.
 - **Trigger:** a game whose primary focus follows something other than its
   controlled entity (a spectator target, a camera rig). Make the followed entity
@@ -2515,3 +2482,52 @@ described in `docs/navigation/runtime.md`, "Agents".
   `MakeSchema`) declaring the shape of conditions and arguments. Then
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
+
+## Entity zone membership
+
+- **What:** an entity that crosses a dock keeps its origin zone's storage
+  partition: nothing moves it into the zone it entered, so it leaves with its
+  origin zone and is rebuilt there. Two mechanisms are missing. Membership
+  itself (a crossing moves the entity, and what follows it, into the entered
+  zone's partition) and the cross-zone residency record that
+  `docs/plans/runtime-stable-identity.md` section 4 defers ("Cross-zone
+  residency transfer": `MoveEntityToPartition` plus a residency record in the
+  store), without which a moved authored entity is captured by no list: its
+  origin records it destroyed, the zone it entered has no baseline for it and
+  refuses an authored id as a gained member.
+- **Where:** `RuntimeWorld`, `ZoneStateStore`, `ZonePackageImporter`; the
+  proposal is `docs/plans/zone-membership-execution.md` (not approved).
+- **Tests waiting on it:** in `test/templates/SavedGamesTests.cpp`,
+  - `DISABLED_ACratePushedThroughADock...` (A) and
+    `DISABLED_ACratePushedBackAndForthThroughADock...` (F) need membership to
+    pass their crossing steps, and their restore halves need the residency
+    record as well;
+  - `DISABLED_AnNpcFollowingThePlayerThroughADock...` (B) needs membership and
+    also Logic in the zone behind the player, since a neighbour zone gets
+    none, so an NPC there does not move.
+  Run with `--gtest_also_run_disabled_tests`, each fails first where its
+  crossing is checked: A, "the crate crossed the dock but still belongs to the
+  zone that authored it"; B, "the npc did not follow the player through the
+  dock" (a following `NavAgent` stops at x = 4.1, short of the dock at x = 8);
+  F, after each outward crossing (1, 3 and 5) "the crate belongs to the wrong
+  zone".
+- **Consumer:** the first design need that moves an authored entity between
+  zones at run time: a pushed crate, a following companion, a stalker.
+- **Trigger:** that design need, or approval of the membership spec. Then
+  enable the three tests and delete this entry.
+
+## A spawner's zone is its storage partition
+
+- **What:** `SpawnPartition` (`engine/src/zone/ZonePlacement.cpp`), the one rule
+  `inventory.drop` and kept projectiles use, takes a spawner's zone from its
+  storage partition first. That is its current zone only while entities never
+  change partition on their own: an authored NPC that has walked through a dock
+  still sits in its origin partition, so what it drops or fires joins the
+  origin zone and leaves with it. The zone-bounds step for a spawner with no
+  zone (a world-scene entity, a body no focus follows, no spawner) is the
+  contract's placement rule for such entities, not a stand-in, and stays.
+- **Where:** `SpawnPartition`; nothing in it changes when the trigger lands.
+- **Consumer:** entity zone membership (the "Entity zone membership" entry),
+  which keeps every crossing entity's partition equal to its current zone.
+- **Trigger:** zone membership landing. Then add a regression test that an NPC
+  which walked into the next zone drops into that zone, and delete this entry.

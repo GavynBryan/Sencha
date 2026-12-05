@@ -75,12 +75,13 @@ they cross in v0.1 through that sweep (`06`, section 5), not by this rule.
 
 ### 2.5 Zone ownership
 
-A zone-owned body that commits moves to the destination zone's partition and is kept
-with that zone (`02`, section 3.8). For an authored body, the residency record is built
-here: `ZoneStateStore` records the entity as having left its authored zone and arrived
-in the other, so unload, reload, save and load all find it where it went. The `departed`
-list that landmark carry used was removed with it; build the record with the
-zone-membership work, as one mechanism for every runtime zone change.
+A zone-owned body that commits into another zone changes zone through the membership
+transfer after the relocation, as a character does (`02`, section 3.8); dynamic bodies
+cross by default under the membership rule (`zone-membership-execution.md` §3.3, §3.4). Its
+saved record is the spec's record for moved entities (§3.6 there), so unload, reload,
+save and load all find it where it went. The `departed` list that landmark carry used
+was removed with it and is not revived. This step waits on zone membership Stages 3
+and 5; this suite builds no record of its own.
 
 Active to active keeps the body. Active to a zone not in Physics is refused: the
 aperture is not traversable for a body whose destination cannot simulate it.

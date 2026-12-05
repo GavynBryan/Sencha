@@ -104,8 +104,6 @@ public:
 
     // What a loaded world's world scene is captured under; invalid otherwise.
     [[nodiscard]] ZoneStateScope WorldSceneStateScope() const { return WorldSceneScope; }
-    // What the zone or world scene an entity of the loaded level belongs to is captured under; invalid otherwise.
-    [[nodiscard]] ZoneStateScope ScopeOfEntity(EntityId entity) const;
 
     // The zone a loaded scene occupies, or the world's focus zone. Invalid
     // with nothing loaded.
@@ -113,6 +111,9 @@ public:
 
     // Where a run-time entity at `point` belongs: docs/gameplay/inventory.md, "Where a drop lands".
     [[nodiscard]] ZoneId ZoneAt(const Vec3d& point) const;
+
+    // PlayZone for the primary source; invalid when not resident.
+    [[nodiscard]] ZoneId FocusZoneOf(FocusSourceId source) const;
 
     // The loaded world's manifest; null for a single scene or nothing loaded.
     [[nodiscard]] const WorldPartitionManifest* Manifest() const;

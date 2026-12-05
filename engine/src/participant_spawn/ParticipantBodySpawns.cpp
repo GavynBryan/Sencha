@@ -1,10 +1,9 @@
 #include <participant_spawn/ParticipantBodySpawns.h>
 
 #include <core/logging/Logger.h>
-#include <participant_spawn/LevelArrival.h>
 #include <participant_spawn/RestoredBodies.h>
 #include <ecs/World.h>
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 
 #include <algorithm>
 #include <cassert>
@@ -50,19 +49,14 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     Transform3f root = selected->Root;
     SceneSpawnOverlay overlay;
     bool fromRestore = false;
-    LevelArrival* arrival = Entities.TryGetResource<LevelArrival>();
-    const bool arriving = arrival != nullptr && std::erase(arrival->Spawning, participant) > 0;
     if (RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
         restored != nullptr && restored->Local.has_value() && participant == LocalParticipantOf(Entities))
     {
-        root = restored->Local->Arrival.empty() ? restored->Local->Root
-                                                : ArrivalRoot(restored->Local->Arrival, selected->Root);
+        root = RestoredRoot(*restored->Local, selected->Root);
         overlay = std::move(restored->Local->Overlay);
         restored->Local.reset();
         fromRestore = true;
     }
-    else if (arriving)
-        root = ArrivalRoot(arrival->Name, selected->Root);
     const SceneSpawnId spawn = Spawns.RequestSpawn(
         selected->ScenePath, root, selected->Partition,
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));
@@ -75,7 +69,6 @@ void ParticipantBodySpawns::Update()
         return;
     assert(!Entities.InQueryScope() && !Updating);
     Updating = true;
-    PlaceKeptBodies();
 
     Settling.clear();
     for (const auto& [participant, pending] : Pending)
@@ -92,25 +85,19 @@ void ParticipantBodySpawns::Update()
     Updating = false;
 }
 
-void ParticipantBodySpawns::PlaceKeptBodies()
+Transform3f ParticipantBodySpawns::RestoredRoot(const RestoredBody& restored, const Transform3f& fallback) const
 {
-    LevelArrival* arrival = Entities.TryGetResource<LevelArrival>();
-    if (arrival == nullptr)
-        return;
-    for (KeptArrival& kept : arrival->Kept)
-        if (!kept.Place.has_value() && LivingBodyOf(Entities, kept.Participant).IsValid())
-            if (const std::optional<ParticipantBodySpawnRequest> selected =
-                    Select(std::as_const(Entities), kept.Participant))
-                kept.Place = ArrivalRoot(arrival->Name, selected->Root);
-}
-
-Transform3f ParticipantBodySpawns::ArrivalRoot(std::string_view arrival, const Transform3f& fallback) const
-{
-    if (arrival.empty())
+    if (restored.Arrival.IsValid())
+    {
+        if (const std::optional<ArrivalPointPlace> point = FindArrivalPoint(Entities, restored.Arrival))
+            return point->Place;
+        Log.Warn("The saved arrival {} is no loaded arrival point; the body arrives at the game's spawn",
+                 PersistentEntityIdToString(restored.Arrival));
         return fallback;
-    if (const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(Entities, arrival))
-        return landmark->Place;
-    Log.Warn("Participant arrival '{}' names no loaded landmark; the body arrives at the game's spawn", arrival);
+    }
+    if (restored.Root.has_value())
+        return *restored.Root;
+    Log.Warn("The saved body names no place this build can stand it at; it arrives at the game's spawn");
     return fallback;
 }
 

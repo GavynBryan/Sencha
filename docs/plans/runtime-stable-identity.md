@@ -150,7 +150,7 @@ this document. `SerializedEntityId` was removed with no consumers.
   a zone of a world is two levels with separate records. The world cook and
   the manifest reader refuse a zone with either reserved id.
 - Changed entities: when the game keeps level state
-  (`SavedGames::KeepLevelState`, which installs `ZoneStateSerialization`), the
+  (`SavedGames::KeepLevelState`, which sets `ZoneStateSerialization::KeepsLevelState`), the
   importer records each authored entity's baseline beside its id: the cooked
   records of its `Saved` components (a component cooked as bytes has no record,
   is not diffed, and is reported once per zone and type). Capture diffs each
@@ -164,7 +164,8 @@ this document. `SerializedEntityId` was removed with no consumers.
   error naming the entity and the component, and leaves the store; a member
   naming a component this build lacks is carried untouched. Only the authority
   records or applies patches: a client imports its zone as authored. Without
-  `ZoneStateSerialization` a zone keeps destroyed sets only.
+  kept level state a zone keeps destroyed sets and what its authored holders
+  hold (`docs/gameplay/held-records.md`), nothing else.
 - Gained entities: under the same condition, capture writes every live
   run-time entity of the zone marked `KeptWithZone` whole into the zone's
   `gained` members with its lifetime (`ZoneStateStore::RecordGained`, which

@@ -112,19 +112,37 @@ what those hold on the next round.
 ## Authored records
 
 A record a scene authored carries an authored persistent id, which its zone
-uses to tell what it made from what is gone. Once the record is no longer what
-the scene authored, it must not keep that id, or the zone would make the
-authored one again beside it (after a rest, or the zone streaming back in):
+uses to tell what it made from what is gone. A record that keeps that id is
+made again from content whenever its zone imports, so it may keep it only while
+something carries what changed about it. Only its zone's patch can, and only in
+a game that keeps level state (`docs/gameplay/saves.md`, "Level entities"):
 
-- `HoldRecord` moving a record to another holder, and `NoteHeldRecordChanged`,
-  give a record carrying an authored id a runtime one from the mint, and so
-  for what it holds, whose `Held` follows the new id;
-- moving to another holder also takes the record and what it holds out of the
+- **Level state kept.** While an authored entity of its own storage partition
+  holds it, the record stays the zone's content: spent down in place, or moved
+  to another authored holder of its zone (a sword carried from one chest to
+  another), it keeps its id, and the zone's patch keeps its count and its
+  holder.
+- **Level state not kept.** No patch is recorded, so a change in place
+  (`NoteHeldRecordChanged`: a stack split or merged, a counter set) and any move
+  to another holder give the record a runtime id. Otherwise the zone would make
+  the authored stack again beside the 5 arrows a player took from it, or in
+  place of the 5 a player put into it.
+
+Once anything else takes it (a body, a holder in another zone, a run-time holder
+such as a dropped pickup, or the world) the record has left its zone and must
+not keep that id in either kind of game, or the zone would make the authored one
+again beside it (after a rest, or the zone streaming back in):
+
+- `HoldRecord` moving a record to such a holder, and a change to a record that
+  may not keep its id, give a record carrying an authored id a runtime one from
+  the mint, and so for what it holds, whose `Held` follows the new id;
+- moving to any other holder takes the record and what it holds out of the
   spawn group they were placed with, so a guard despawning does not take a
   purse a thief now holds.
 
 The zone then records the authored id destroyed at its next capture, and the
-record is a runtime record from then on.
+record is a runtime record from then on, parked with its holder's other records
+below.
 
 ## Records of authored holders
 
@@ -133,31 +151,36 @@ by a run-time entity its zone keeps (`KeptWithZone`, such as a dropped pickup:
 `docs/gameplay/saves.md`, "What a zone gained"), is part of how the zone
 differs from its content, and is kept with it:
 
+- **How long.** A holder's records follow the holder's lifetime, by one rule
+  that detach and a save both ask (`KeepingOfHeld`): a holder never forgotten
+  keeps them for good, a holder forgotten at a restore (`ZoneStateLifetime`
+  until restore) keeps them only while the session lasts, and a holder
+  forgotten at detach keeps nothing. A kept holder in a game that keeps no
+  level state keeps nothing either, since nothing would bring it back. The
+  records of an authored holder are kept whether or not the game keeps level
+  state: what a chest holds is part of the world, not of a save.
 - **Detach.** Before a zone's partition is destroyed, `ParkHeldRecords` takes
   each runtime record held by such a holder there. A record the zone authored
-  is not taken: the zone makes it again. A holder its zone forgets at detach
-  (`ZoneStateLifetime` until detach) keeps nothing, and neither does a kept
-  holder in a game that keeps no level state, since nothing would bring it
-  back. A world scene's entities are parked the same way, under the world
-  scene's scope, when `LoadedLevel::Unload` destroys them, so a chest in a
+  is not taken: the zone makes it again.
+  A world scene's entities are parked the same way, under the world scene's
+  scope, when `LoadedLevel::Unload` destroys them, so a chest in a
   world scene keeps its contents across a level change that remembers the
   level. `ParkHeldRecords` takes the holders to look at, not a partition: a
   zone passes every identified entity of its partition, the world scene the
   entities it imported into the persistent partition.
-- **Away, in a game that keeps level state** (`SavedGames::KeepLevelState()`):
-  each record and what it holds, to the nesting bound, is written in scene form
-  (its persistent id and its entity record, `world/held/HeldRecordForms.h`)
-  into the zone store under the holder's level and zone, and destroyed. A chest
-  away costs its bytes in the zone's record, not entities, so a session's live
-  records are those of the zones loaded. The records of a kept holder its zone
-  forgets at a restore are written apart and never into a save.
-- **Away, in a game that does not**, a record is listed as awaiting its
-  holder's id under the zone's state scope and moved to the persistent
-  partition, what it holds following it: a live entity, anchored to nothing,
-  reaching no peer and doing no work. The index can set a level's waiting
-  records aside (`HeldRecordIndex::SetAside`): they are in no lookup while
-  another level is loaded, so an id two levels share (a copied level file)
-  never finds the other level's holder, and `Resume` puts them back.
+- **Away**: each record and what it holds, to the nesting bound, is written in
+  scene form (its persistent id and its entity record,
+  `world/held/HeldRecordForms.h`) into the zone store under the holder's level
+  and zone, and destroyed. The serializers come from `ZoneStateSerialization`,
+  which `LoadedLevel` installs whether or not the game keeps level state. A
+  chest away costs its bytes in the zone's record, not entities, so a session's
+  live records are those of the zones loaded, and an id two levels share (a
+  copied level file) never finds the other level's chest, since the store keys
+  its records by level. The records of a holder its zone forgets at a restore
+  are written apart and never into a save. A world that detaches a
+  zone whose holders hold records with no `ZoneStateSerialization` installed
+  would lose them, so `ParkHeldRecords` asserts; a zone whose holders hold
+  nothing needs none.
 - **Import.** Inside the zone's hidden import, once its authored entities and
   what it gained exist, each record the store holds for the zone is made in the
   zone's partition with its id and components, and the store forgets it; its
@@ -170,14 +193,15 @@ differs from its content, and is kept with it:
   spawn service publishes it (`docs/gameplay/saves.md`, "What a zone gained"),
   and the record is listed under it then. If its spawn fails, the record is
   dropped and logged the same way; if the zone detaches first, the waiting
-  record is written back into the zone's `held` list with the member. A live
-  waiting record is listed under its holder when the holder's identity arrives.
+  record is written back into the zone's `held` list with the member.
 - **A cancelled import** parks what its hidden partition holds before the
   partition goes (`RuntimeWorld::CancelZoneImport`), as a detach does, so a
   record the import made, or one that moved under a holder in it, is written
-  back or waits again rather than being destroyed with it.
-- **Saves** write runtime records of resident authored and kept holders, and
-  live waiting ones, in the `held` list of the holder's level and zone
+  back rather than being destroyed with it.
+- **Saves** write the runtime records of resident holders that keep them for
+  good, by the same rule as detach, in the `held` list of the holder's level
+  and zone, so what a save holds does not depend on whether the zone was
+  resident when it was written
   (`docs/gameplay/saves.md`, "Held records"); what the store holds for an
   absent zone is that list already, and a write copies it. A restore installs
   every zone's `held` list into the store, and each is made when its zone

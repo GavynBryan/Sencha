@@ -1,7 +1,28 @@
 #include <authored/VerbRegistry.h>
 
 #include <algorithm>
+#include <cassert>
 #include <format>
+
+std::vector<VerbRefusalReason> VerbRefusalsNamed(std::vector<VerbRefusalReason> reasons,
+                                                 std::string_view commaSeparatedNames)
+{
+    std::vector<std::string_view> wanted;
+    for (std::size_t start = 0; start <= commaSeparatedNames.size();)
+    {
+        const std::size_t comma = std::min(commaSeparatedNames.find(',', start), commaSeparatedNames.size());
+        if (comma > start)
+            wanted.push_back(commaSeparatedNames.substr(start, comma - start));
+        start = comma + 1;
+    }
+    for ([[maybe_unused]] const std::string_view name : wanted)
+        assert(std::ranges::find(reasons, name, &VerbRefusalReason::Name) != reasons.end()
+               && "VerbRefusalsNamed: a named refusal is not a reason of the verb's return type");
+    std::erase_if(reasons, [&](const VerbRefusalReason& reason) {
+        return std::ranges::find(wanted, std::string_view(reason.Name)) == wanted.end();
+    });
+    return reasons;
+}
 
 void VerbCatalogTraits::Validate(const VerbDefinition& definition, std::vector<std::string>& errors)
 {

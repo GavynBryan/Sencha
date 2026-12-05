@@ -80,6 +80,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_COSMETIC` | verb, lease | `Scope = Cosmetic`, `Prediction = Presentation`. |
 | `SENCHA_PREDICTION(p)` | verb, lease | `AuthorityOnly` (the default) or `Simulation`. A cosmetic verb names none. |
 | `SENCHA_COMPLETES` | lease | `Completes = true`: the hold can finish while held. |
+| `SENCHA_REFUSES("a,b")` | verb | Of the reasons its return type's enum names, only these: `Refusals` lists them and no others. |
 | `SENCHA_RESULT(key[, C])` | verb | The result a `VerbResult<T, E>` answers, by its key; `C` is the component an entity result is expected to carry. |
 | `SENCHA_QUERY(id)` | const method | A question content may ask. |
 | `SENCHA_QUERY(name)` | component member | Readable as `<component identity>.<name>`. |
@@ -345,7 +346,11 @@ no detail, and `Bind` takes either.
   `VerbDefinition::Refusals`, each a code and a name; `VerbRefusalsOf<E>()` lists
   every non-zero value of an enum with an `EnumSchema`, and `VerbAnswerOf(reason)`
   answers `Accepted` for its zero value and `Refused` with the code otherwise.
-  The codes and names are part of the contract. The detail is only a number: a
+  A verb whose method returns a reason enum it shares with others declares the
+  reasons it actually answers with `SENCHA_REFUSES("busy,in_session")`
+  (`VerbRefusalsNamed`), so the catalog and the generated reference list only
+  those; a name its enum does not have is asserted. The codes and names are
+  part of the contract. The detail is only a number: a
   trace record outlives the module that declared the verb, so a reader resolves
   the name against the verb's catalog entry when it reads, and prints the number
   once that entry is retired.

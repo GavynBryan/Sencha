@@ -62,6 +62,7 @@ namespace
             , Runtime(Schema)
         {
             Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+            Entities().GetResource<ZoneStateStore>().KeepLevelState();
         }
 
         World& Entities() { return Runtime.Entities(); }

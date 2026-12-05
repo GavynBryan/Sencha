@@ -225,8 +225,7 @@ namespace
                 if (lost.IsValid())
                     world.DestroyEntity(lost);
                 Admission = Host->LevelChanges().Request(
-                    LevelChangeRequest::Travel({ .Kind = LevelKind::Scene, .Name = "levels/room_2" }, LevelMemory::Authored,
-                                               LevelChangeBodies::Fresh));
+                    LevelChangeRequest::Travel({ .Kind = LevelKind::Scene, .Name = "levels/room_2" }, LevelMemory::Authored));
                 StatusOnRequest = Host->LevelChanges().Status();
             }
             if (Frames > 120 && (Seen.empty() || Seen.back() != status))

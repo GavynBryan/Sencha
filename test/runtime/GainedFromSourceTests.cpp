@@ -192,7 +192,8 @@ namespace
             world.SetResource(ZonePlacement{ .PartitionAt = [this](const Vec3d&) -> std::optional<StoragePartitionId> {
                 const RuntimeZoneRecord* record = Runtime.FindZone(kRoom);
                 return record != nullptr ? std::optional(record->Partition) : std::nullopt;
-            } });
+            },
+                                             .PartitionOfFocusFollowing = {} });
             System = std::make_unique<ProjectileSystem>(
                 world, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &Prefabs, .Logging = &Logging });
         }
@@ -203,6 +204,7 @@ namespace
                 .Serializers = &Serializers, .Context = &Context, .SourcePackage = [this](AssetId source) {
                     return SpawnSourcePackage(Assets, Scenes, Serializers, source);
                 } });
+            Entities().GetResource<ZoneStateStore>().KeepLevelState();
         }
 
         World& Entities() { return Runtime.Entities(); }
@@ -331,11 +333,12 @@ namespace
             }
         }
 
-        EntityId Launch(AssetId prefab)
+        EntityId Launch(AssetId prefab, EntityId instigator = {})
         {
             ProjectileLaunchResult result = ProjectileLaunchResult::Refused;
             const EntityId shot = System->Launch(ProjectileLaunch{ .Prefab = prefab,
-                                                                   .Instigator = Shooter(),
+                                                                   .Instigator = instigator.IsValid() ? instigator
+                                                                                                      : Shooter(),
                                                                    .Origin = Vec3d::Zero(),
                                                                    .Direction = Vec3d(1.0f, 0.0f, 0.0f),
                                                                    .Tick = Tick + 1 },
@@ -427,6 +430,23 @@ TEST(GainedFromSource, AMarkedPrefabSpawnReturnsWithItsChildrenAfterItsZonesRoun
     fresh.Import();
     fresh.Drain();
     ExpectCrateBack(fresh, id, 10.0f);
+}
+
+TEST(GainedFromSource, AMemberFromItsSourceReadsItsSavedPlaceAsItsWorldTransformTheFrameItLands)
+{
+    SourceWorld world;
+    world.Import();
+    const PersistentEntityId id = world.IdOf(world.SpawnCrate(Vec3d{ 2.0, 0.0, 3.0 }));
+    world.Entities().TryGet<LocalTransform>(world.Resolve(id))->Value.Position = kLeftAt;
+    world.Detach();
+
+    world.Import();
+    world.Drain();
+    const EntityId crate = world.Resolve(id);
+    ASSERT_TRUE(crate.IsValid());
+    const WorldTransform* placed = world.Entities().TryGet<WorldTransform>(crate);
+    ASSERT_NE(placed, nullptr);
+    EXPECT_EQ(placed->Value.Position, kLeftAt) << "a consumer before the next propagation reads a stale place";
 }
 
 TEST(GainedFromSource, ARetunedPrefabReachesIt)
@@ -592,10 +612,27 @@ TEST(KeptProjectile, AProjectileWhosePrefabDoesNotSayKeptIsNeverMarkedAndGetsNoI
     EXPECT_TRUE(world.Members().empty());
 }
 
+TEST(KeptProjectile, AKeptProjectileFromABodyInThePersistentPartitionFliesInTheZoneItsFocusStandsIn)
+{
+    SourceWorld world;
+    world.Import();
+    const StoragePartitionId hall = world.Runtime.AttachZone(ZoneId{ 0x4A11 }).Partition;
+    const EntityId body = world.Entities().CreateEntity();
+    world.Entities().GetResource<ZonePlacement>().PartitionOfFocusFollowing = [&](EntityId subject) {
+        return subject == body ? std::optional<StoragePartitionId>(hall) : std::nullopt;
+    };
+
+    const EntityId shot = world.Launch(kGrenade, body);
+
+    EXPECT_EQ(world.Entities().GetEntityPartition(shot), hall)
+        << "the zone its instigator streams around, not the one whose bounds hold its origin";
+    EXPECT_TRUE(world.Entities().HasComponent<KeptWithZone>(shot));
+}
+
 TEST(KeptProjectile, AKeptProjectileInAGameThatKeepsNoLevelStateIsNeverMarked)
 {
     SourceWorld world;
-    world.Entities().SetResource(ZoneStateSerialization{});
+    world.Entities().GetResource<ZoneStateStore>().KeepLevelState(false);
     world.Import();
     const EntityId shot = world.Launch(kGrenade);
     EXPECT_FALSE(world.Entities().HasComponent<KeptWithZone>(shot));

@@ -12,6 +12,7 @@
 
 class Logger;
 class World;
+struct RestoredBody;
 
 struct ParticipantBodySpawnRequest
 {
@@ -47,7 +48,6 @@ public:
 
     // For a participant with no living body and no attempt in flight.
     void StartSpawn(EntityId participant);
-    // Settles landed spawns, and says where each body a level change kept stands (LevelArrival).
     void Update();
 
     // A published group still awaiting assignment is destroyed at the next pump.
@@ -69,8 +69,7 @@ private:
     };
 
     bool NeedsBody(EntityId participant) const;
-    void PlaceKeptBodies();
-    [[nodiscard]] Transform3f ArrivalRoot(std::string_view arrival, const Transform3f& fallback) const;
+    [[nodiscard]] Transform3f RestoredRoot(const RestoredBody& restored, const Transform3f& fallback) const;
     bool MatchesPending(EntityId participant, SceneSpawnId spawn) const;
     void Settle(const Attempt& attempt);
 

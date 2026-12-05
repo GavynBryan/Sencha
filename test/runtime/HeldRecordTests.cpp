@@ -10,6 +10,8 @@
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+#include <zone/ZoneStateStore.h>
 
 #include <gtest/gtest.h>
 
@@ -46,6 +48,21 @@ namespace
             return record;
         }
 
+        EntityId Authored(StoragePartitionId partition, std::uint64_t id)
+        {
+            const EntityId entity = Entities.CreateEntity(partition);
+            Entities.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ PersistentEntityId{ id } });
+            return entity;
+        }
+
+        PersistentEntityId IdOf(EntityId entity) const { return Entities.TryGet<PersistentIdComponent>(entity)->Id; }
+
+        void KeepLevelState()
+        {
+            Entities.AddResource<ZoneStateStore>().KeepLevelState();
+            Entities.SetResource(ZoneStateSerialization{ .Serializers = &Serializers });
+        }
+
         std::vector<EntityId> RecordsOf(EntityId holder) const
         {
             const std::span<const EntityId> records = Index->RecordsOf(holder);
@@ -53,6 +70,7 @@ namespace
         }
 
         WorldComponentSchema Schema;
+        ComponentSerializerRegistry Serializers;
         World Entities;
         HeldRecordIndex* Index = nullptr;
     };
@@ -301,6 +319,72 @@ TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordGivesItARuntimeId)
     EXPECT_EQ(RecordsOf(chest), std::vector{ stack });
 }
 
+TEST_F(HeldRecordTest, AChangeToAnAuthoredRecordInAGameThatKeepsLevelStateKeepsItsAuthoredId)
+{
+    KeepLevelState();
+    const StoragePartitionId zone{ 3 };
+    const EntityId chest = Authored(zone, 0xC4E5);
+    const EntityId stack = Authored(zone, 0xA770);
+    HoldRecord(Entities, stack, chest);
+    const std::uint32_t before = Index->Revision(chest);
+
+    NoteHeldRecordChanged(Entities, stack);
+
+    EXPECT_EQ(IdOf(stack), PersistentEntityId{ 0xA770 }) << "its zone patches a change; only leaving the zone re-mints";
+    EXPECT_NE(Index->Revision(chest), before);
+    EXPECT_EQ(RecordsOf(chest), std::vector{ stack });
+}
+
+TEST_F(HeldRecordTest, AnAuthoredRecordMovedToAnotherAuthoredHolderOfItsZoneKeepsItsIdAndSoDoesWhatItHolds)
+{
+    KeepLevelState();
+    const StoragePartitionId zone{ 3 };
+    const EntityId chest = Authored(zone, 0xC4E5);
+    const EntityId shelf = Authored(zone, 0x5E1F);
+    const EntityId purse = Authored(zone, 0x9E5E);
+    HoldRecord(Entities, purse, chest);
+    const EntityId coin = Authored(zone, 0xC014);
+    HoldRecord(Entities, coin, purse);
+
+    HoldRecord(Entities, purse, shelf);
+
+    EXPECT_EQ(IdOf(purse), PersistentEntityId{ 0x9E5E });
+    EXPECT_EQ(IdOf(coin), PersistentEntityId{ 0xC014 });
+    EXPECT_EQ(Entities.TryGet<Held>(purse)->Holder.Target, PersistentEntityId{ 0x5E1F });
+    EXPECT_EQ(RecordsOf(shelf), std::vector{ purse });
+    EXPECT_TRUE(RecordsOf(chest).empty());
+    EXPECT_EQ(Entities.GetResource<PersistentEntityIndex>().TryResolve(PersistentEntityId{ 0x9E5E }), purse);
+}
+
+TEST_F(HeldRecordTest, AnAuthoredRecordTakesARuntimeIdWhenWhatTakesItIsNotAnAuthoredHolderOfItsZone)
+{
+    KeepLevelState();
+    const StoragePartitionId zone{ 3 };
+    struct Case
+    {
+        const char* Name;
+        EntityId Taker;
+    };
+    const Case cases[] = {
+        { "an authored holder of another zone", Authored(StoragePartitionId{ 4 }, 0x0715) },
+        { "a run-time holder of its own zone", Holder(zone) },
+        { "the world", EntityId{} },
+    };
+    std::uint64_t next = 0x100;
+    for (const Case& c : cases)
+    {
+        const EntityId chest = Authored(zone, ++next);
+        const EntityId stack = Authored(zone, ++next);
+        HoldRecord(Entities, stack, chest);
+
+        HoldRecord(Entities, stack, c.Taker);
+
+        EXPECT_FALSE(IsAuthoredPersistentEntityId(IdOf(stack))) << c.Name;
+        EXPECT_FALSE(Entities.GetResource<PersistentEntityIndex>().TryResolve(PersistentEntityId{ next }).IsValid())
+            << c.Name;
+    }
+}
+
 TEST_F(HeldRecordTest, DestroyingTheRecordsLeavesWhatContentAuthored)
 {
     const EntityId chest = Holder();
@@ -313,41 +397,6 @@ TEST_F(HeldRecordTest, DestroyingTheRecordsLeavesWhatContentAuthored)
 
     EXPECT_TRUE(Entities.IsAlive(authored));
     EXPECT_FALSE(Entities.IsAlive(made));
-}
-
-TEST_F(HeldRecordTest, ALevelsWaitingRecordsAreSetAsideResumedAndDestroyedAlone)
-{
-    const EntityId body = Holder();
-    const EntityId held = HeldBy(body);
-    const PersistentEntityId chest{ 0xC4E57 };
-    const ZoneStateScope cellar{ .Level = ZoneStateLevelId{ 1 }, .Zone = ZoneId{ 0x51 } };
-    const ZoneStateScope copy{ .Level = ZoneStateLevelId{ 2 }, .Zone = ZoneId{ 0x51 } };
-    const auto waitingIn = [&](ZoneStateScope scope) {
-        const EntityId record = Entities.CreateEntity();
-        Entities.AddComponent<Held>(record, Held{ .Holder = { .Entity = {}, .Target = chest } });
-        Index->Await(record, chest, scope);
-        return record;
-    };
-    const EntityId inCellar = waitingIn(cellar);
-    const EntityId inCopy = waitingIn(copy);
-
-    SetAsideHeldRecords(Entities, cellar.Level);
-    EXPECT_EQ(Index->AwaitingRecords(), std::vector{ inCopy }) << "set aside, it is in no lookup";
-    EXPECT_EQ(Index->SetAsideRecords(cellar.Level), std::vector{ inCellar });
-    const EntityId arrived = Entities.CreateEntity();
-    Entities.AddComponent<PersistentIdComponent>(arrived, PersistentIdComponent{ chest });
-    EXPECT_EQ(RecordsOf(arrived), std::vector{ inCopy }) << "the other level's record does not find this holder";
-    Entities.DestroyEntity(arrived);
-    SettleHeldRecords(Entities);
-
-    ResumeHeldRecords(Entities, cellar.Level);
-    EXPECT_EQ(Index->AwaitedHolderOf(inCellar), chest);
-    EXPECT_TRUE(Index->SetAsideRecords(cellar.Level).empty());
-
-    SetAsideHeldRecords(Entities, cellar.Level);
-    DestroySetAsideHeldRecords(Entities, cellar.Level);
-    EXPECT_FALSE(Entities.IsAlive(inCellar));
-    EXPECT_TRUE(Entities.IsAlive(held));
 }
 
 TEST_F(HeldRecordTest, AHolderWhoseRecordsAreAllGoneKeepsNoRevision)

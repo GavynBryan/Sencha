@@ -4,7 +4,6 @@
 #include <app/LevelChange.h>
 #include <app/LoadedLevel.h>
 #include <app/RuntimeContent.h>
-#include <assets/runtime/RuntimeAssets.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/EntityText.h>
@@ -13,13 +12,13 @@
 #include <net/NetSession.h>
 #include <participant/ParticipantLifecycle.h>
 #include <participant_spawn/RestoredBodies.h>
-#include <runtime/spawn/SceneSpawnOverlay.h>
 #include <save/HeldRecordSaves.h>
 #include <world/RuntimeWorld.h>
-#include <world/LevelLandmark.h>
+#include <world/ArrivalPoint.h>
 #include <world/SimulationAuthority.h>
 #include <world/held/HeldRecordIndex.h>
 #include <world/held/HeldRecords.h>
+#include <world/identity/PersistentIdComponent.h>
 #include <world/identity/PersistentIdMint.h>
 #include <zone/ZoneStateStore.h>
 
@@ -186,19 +185,20 @@ namespace
         mint->Next = std::max(mint->Next, next);
     }
 
-    std::optional<ZoneId> ArrivalZone(Engine& engine, const std::string& arrival)
+    std::optional<ZoneId> ArrivalZone(Engine& engine, PersistentEntityId arrival)
     {
-        if (arrival.empty())
+        if (!arrival.IsValid())
             return std::nullopt;
         const World& world = engine.World().Entities();
-        const std::optional<LevelLandmarkPlace> landmark = FindLevelLandmark(world, arrival);
-        if (!landmark.has_value())
+        const std::optional<ArrivalPointPlace> point = FindArrivalPoint(world, arrival);
+        if (!point.has_value())
         {
             engine.Logging().GetLogger<SavedGames>().Warn(
-                "save: no loaded landmark is named '{}'; a restore looks for it once its level arrives", arrival);
+                "save: arrival point {} is no longer loaded; a restore looks for it once its level arrives",
+                PersistentEntityIdToString(arrival));
             return std::nullopt;
         }
-        const RuntimeZoneRecord* zone = engine.World().FindPartition(world.GetEntityPartition(landmark->Entity));
+        const RuntimeZoneRecord* zone = engine.World().FindPartition(world.GetEntityPartition(point->Entity));
         return zone != nullptr ? std::optional<ZoneId>(zone->Id) : std::nullopt;
     }
 }
@@ -220,13 +220,7 @@ SavedGames::~SavedGames()
 
 void SavedGames::KeepLevelState()
 {
-    Host.World().Entities().SetResource(ZoneStateSerialization{
-        .Serializers = &Host.SceneSerializers(),
-        .Context = &Host.Content().SceneContext(),
-        .SourcePackage = [this](AssetId source) {
-            RuntimeAssets& assets = Host.Content().Assets();
-            return SpawnSourcePackage(assets.Assets, assets.Scenes, Host.SceneSerializers(), source);
-        } });
+    Host.World().Entities().GetResource<ZoneStateStore>().KeepLevelState();
 }
 
 bool SavedGames::RegisterSection(SavedGameSectionDefinition section)
@@ -244,18 +238,30 @@ void SavedGames::UnregisterSection(std::string_view name)
     std::erase_if(Sections, [&](const SavedGameSectionDefinition& section) { return section.Name == name; });
 }
 
-SaveAdmission SavedGames::RequestWrite(std::string slot, std::string arrival)
+SaveAdmission SavedGames::RequestWrite(std::string slot, EntityId arrival)
 {
     if (!SaveSlotFiles::IsSlotName(slot))
         return SaveAdmission::BadSlot;
     if (WriteWaiting.has_value() || Writing == SaveStatus::Working)
         return SaveAdmission::Busy;
-    if (!IsSimulationAuthority(Host.World().Entities()))
+    const World& world = Host.World().Entities();
+    if (!IsSimulationAuthority(world))
         return SaveAdmission::NotAuthority;
+    if (const NetSession* session = Host.TryNet(); session != nullptr && session->Role() != NetSessionRole::Standalone)
+        return SaveAdmission::InSession;
     if (!Host.Level().Loaded().has_value() && !LevelChanging(Host.LevelChanges().Status()))
         return SaveAdmission::NothingLoaded;
+    PersistentEntityId point;
+    if (arrival.IsValid())
+    {
+        const std::optional<ArrivalPointPlace> found = FindArrivalPointOf(world, arrival);
+        const PersistentIdComponent* id = found.has_value() ? world.TryGet<PersistentIdComponent>(found->Entity) : nullptr;
+        if (id == nullptr || !id->Id.IsValid())
+            return SaveAdmission::NoArrival;
+        point = id->Id;
+    }
     WriteWaiting = std::move(slot);
-    ArrivalWaiting = std::move(arrival);
+    ArrivalWaiting = point;
     Writing = SaveStatus::Pending;
     return SaveAdmission::Accepted;
 }
@@ -407,7 +413,7 @@ void SavedGames::Commit()
             return CommitRestore();
         const std::optional<std::string> refused = WriteRefusal();
         const std::string slot = std::move(*WriteWaiting);
-        const std::string arrival = std::exchange(ArrivalWaiting, std::string());
+        const PersistentEntityId arrival = std::exchange(ArrivalWaiting, PersistentEntityId{});
         WriteWaiting.reset();
         if (refused.has_value())
             FailWrite(*refused);
@@ -462,7 +468,7 @@ std::optional<std::string> SavedGames::WriteRefusal() const
     return std::nullopt;
 }
 
-std::shared_ptr<const SavedGame> SavedGames::Capture(const std::string& slot, const std::string& arrival)
+std::shared_ptr<const SavedGame> SavedGames::Capture(const std::string& slot, PersistentEntityId arrival)
 {
     World& world = Host.World().Entities();
     SettleHeldRecords(world);
@@ -502,7 +508,7 @@ std::shared_ptr<const SavedGame> SavedGames::Capture(const std::string& slot, co
     for (const SavedGameSectionDefinition& section : Sections)
         if (section.Capture)
             saved->Sections.push_back(SavedGameSection{ section.Name, section.Version, section.Capture(world) });
-    CapturingArrival.clear();
+    CapturingArrival = {};
     saved->Sections.insert(saved->Sections.end(), Unclaimed.begin(), Unclaimed.end());
     saved->Sections.push_back(CapturePersistentIds(world));
     saved->Carried = UnclaimedChunks;
@@ -550,7 +556,7 @@ void SavedGames::Finish()
         const std::optional<std::string> refused =
             LevelSettling() ? std::optional<std::string>("the game quit while the level was changing") : WriteRefusal();
         const std::string slot = std::move(*WriteWaiting);
-        const std::string arrival = std::exchange(ArrivalWaiting, std::string());
+        const PersistentEntityId arrival = std::exchange(ArrivalWaiting, PersistentEntityId{});
         WriteWaiting.reset();
         if (refused.has_value())
             return FailWrite(*refused);
