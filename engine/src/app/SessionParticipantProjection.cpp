@@ -7,6 +7,7 @@
 #include <net/NetParticipantIdentity.h>
 #include <net/NetPeerInputSource.h>
 #include <net/NetReplicationComponents.h>
+#include <net/NetZoneStreaming.h>
 #include <participant/LocalControl.h>
 #include <participant/ParticipantControl.h>
 #include <world/identity/PersistentIdMint.h>
@@ -314,4 +315,11 @@ void SessionParticipantProjection::ReconcileClientControl(
     const LocalControlChange change = SetLocalControlSubject(world, subject);
     if (change.Changed)
         prediction.SetPredicted(subject);
+}
+
+std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity)
+{
+    if (entity.IsValid() && LocalControlSubjectOf(world) == entity)
+        return kPrimaryFocusSource;
+    return PeerFocusSource(world, entity);
 }

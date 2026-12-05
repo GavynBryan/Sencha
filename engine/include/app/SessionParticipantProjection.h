@@ -3,8 +3,18 @@
 #include <net/NetSession.h>
 #include <participant/ParticipantLifecycle.h>
 
+#include <ecs/EntityId.h>
+#include <zone/ZoneDemand.h>
+
+#include <optional>
+
 class ClientPrediction;
 class World;
+
+// The focus source the engine streams around `entity` under: the primary source for
+// this machine's local control subject, a peer's source for an entity a peer drives,
+// none otherwise. A game focusing its primary source elsewhere follows that itself.
+[[nodiscard]] std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity);
 
 struct SessionParticipantAdmission
 {

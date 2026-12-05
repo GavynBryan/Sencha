@@ -2144,16 +2144,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Where the rule a focus follows an entity by lives
 
-- **What:** `FocusSourceFollowing` (`net/NetZoneStreaming.h`) states that the
-  primary focus source follows this machine's local control subject and a
-  peer's source follows that peer's entity. `PawnStreaming`, `NetZoneStreaming`
-  and link traversal read it. It lives in `net/` because the peer half does; the
-  primary half is not a networking rule.
-- **Where:** `engine/src/net/NetZoneStreaming.cpp`.
+- **What:** `FocusSourceFollowing` (`app/SessionParticipantProjection.h`, beside
+  the type that owns joining participant and session state) states that the
+  primary focus source follows this machine's local control subject and a peer's
+  source follows that peer's entity (`PeerFocusSource`, `net/NetZoneStreaming.h`).
+  `PawnStreaming` and link traversal read it; the primary half is fixed, not
+  declared by the game.
+- **Where:** `engine/src/app/SessionParticipantProjection.cpp`.
 - **Trigger:** a game whose primary focus follows something other than its
-  controlled entity (a spectator target, a camera rig). Move the rule to `zone/`
-  or `participant/`, or make the followed entity a binding the game declares, so
-  a link crossing relocates whatever the game's focus actually follows.
+  controlled entity (a spectator target, a camera rig). Make the followed entity
+  a binding the game declares, so a link crossing relocates whatever the game's
+  focus actually follows.
 
 ## What a probe ray sees past a link
 

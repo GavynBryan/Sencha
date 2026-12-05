@@ -4,7 +4,6 @@
 #include <net/NetOwnership.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetStats.h>
-#include <participant/LocalControl.h>
 #include <physics/components/CharacterController.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldPartitionRuntime.h>
@@ -26,12 +25,10 @@ FocusSourceId NetZoneStreaming::SourceFor(EntityId entity)
     return FocusSourceId{ kPeerSourceBit | entity.Index };
 }
 
-std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity)
+std::optional<FocusSourceId> PeerFocusSource(const World& world, EntityId entity)
 {
     if (!entity.IsValid())
         return std::nullopt;
-    if (LocalControlSubjectOf(world) == entity)
-        return kPrimaryFocusSource;
     // Peer zero is the authority itself: what it owns it is only simulating.
     const NetOwner* owner = world.IsRegistered<NetOwner>() ? world.TryGet<NetOwner>(entity) : nullptr;
     if (owner != nullptr && owner->Peer != kNetAuthorityPeer)
@@ -79,10 +76,8 @@ void NetZoneStreaming::FollowPeers(const World* world,
         world->ForEachComponent<NetOwner>(
             [&](EntityId entity, const NetOwner& owner)
             {
-                // What the authority drives itself is followed on the primary
-                // source, by the game.
-                const std::optional<FocusSourceId> followed = FocusSourceFollowing(*world, entity);
-                if (!followed || *followed == kPrimaryFocusSource)
+                const std::optional<FocusSourceId> followed = PeerFocusSource(*world, entity);
+                if (!followed)
                     return;
                 const WorldTransform* transform =
                     world->TryGet<WorldTransform>(entity);
