@@ -6,7 +6,7 @@
 #include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
 #include <physics/components/CharacterController.h>
-#include <world/relocation/EntityPlacement.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionRuntime.h>

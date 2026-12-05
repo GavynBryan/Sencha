@@ -5,7 +5,7 @@
 #include <ecs/World.h>
 #include <world/SimulationAuthority.h>
 #include <world/held/Held.h>
-#include <world/relocation/EntityPlacement.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/DockCrossing.h>
 #include <zone/WorldPartitionIndex.h>

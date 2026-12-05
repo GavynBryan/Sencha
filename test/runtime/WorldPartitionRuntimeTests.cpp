@@ -11,7 +11,7 @@
 #include <zone/AsyncZoneLoader.h>
 #include <zone/WorldPartitionRuntime.h>
 #include <zone/ZonePlacement.h>
-#include <world/relocation/EntityPlacement.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <world/build/EntityBuildPackage.h>
 

@@ -650,12 +650,13 @@ do the work and delete the entry.
 - **What:** `world.reachable` and `world.bypasses`
   (`editor/level_editor/src/operations/WorldReachability.cpp`) walk a world
   zone by zone themselves: within a zone with `NavCollectReachable`, between
-  zones through the authored docks (a dock's mouth reached on one side, its
-  landing projected on the other). That is zone-graph search, which the
+  zones through the authored docks and links (an opening's mouth reached on one
+  side, its landing projected on the other, both asked of the engine's
+  `NavApertureMouth` and `NavApertureLanding`). That is zone-graph search, which the
   roadmap's hierarchical cross-zone planner (`docs/plans/engine-roadmap.md`,
   Track A item 6) will own. Its design is not settled, so the analysis does
   not wait for it.
-- **Where:** `WorldReachability.cpp` (`Walk`, `Mouth`, `Landing`, `LinkCrossing`).
+- **Where:** `WorldReachability.cpp` (`Walk`, `LinkCrossing`).
 - **Trigger:** the cross-zone planner lands. The analysis then asks it rather
   than walking docks itself, keeping its sure and possible scenarios, gate
   assumptions and one-way drops. Spatial world links are already walked like
@@ -2198,20 +2199,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   a same-zone link after a recook. Then give a single-zone cook its world's
   inputs, as `WorldDocument::WorldLinkNavLinksOf` already does for navigation.
 
-- **What:** `AdvanceZoneFocus` (`engine/src/zone/DockCrossing.cpp`) tests a
-  swept position against a dock's rectangle with its own side and rectangle
-  arithmetic, while `math/geometry/3d/ApertureFrame.h` (`CrossAperture`,
-  `ApertureSignedDistance`, `InsideApertureRectangle`) answers the same
-  questions for links. Two implementations of one crossing. Moving dock focus
-  onto the kernel now would change focus behaviour: dock focus keeps a
-  side epsilon, a plane-departure rule and hysteresis that the kernel's
-  half-open crossing does not have.
-- **Where:** `engine/src/zone/DockCrossing.cpp`; `engine/src/math/geometry/3d/ApertureFrame.cpp`.
-- **Trigger:** character traversal through links (spatial portals Stage 3),
-  which needs the same crossing math beside dock focus and brings the
-  hysteresis tolerances to the kernel. Fold dock focus onto those primitives
-  there, with its focus tests as the guard.
-
 ## Cosmetic events originated on the authority reaching other machines
 
 - **What:** a cosmetic operation run by an authority-only system runs on the
@@ -2492,37 +2479,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
 
-## Dock crossings on the aperture kernel
-
-- **What:** `AdvanceZoneTraversal` (`engine/src/zone/DockCrossing.cpp`) keeps
-  its own bounded-plane math. The link-aperture work (PR #230,
-  `ApertureFrame` and `CrossAperture`) carries the same plane test for links;
-  two copies of one mechanism once both are in the tree.
-- **Where:** `FirstCrossing` in `DockCrossing.cpp`.
-- **Consumer:** link crossing (spatial portals stage 3), which also changes
-  membership through the transfer.
-- **Trigger:** PR #230 landing. Then build `AdvanceZoneTraversal` on
-  `ApertureFrame`, keeping its continuation and cap, and resolve that PR's own
-  entry "Dock focus crossings on the aperture kernel".
-
-## Placement shared with relocation
-
-- **What:** `PlaceEntity` (`engine/src/world/relocation/EntityPlacement.cpp`)
-  and its `PlacementMirrors` (body teleport and mover position,
-  `engine/src/physics/PhysicsPlacement.cpp`) are the one discontinuous-move
-  operation without a mapping. PR #229's `RelocateEntity` carries its own
-  mirror rules for the same two backends (`MirrorBody`, `MirrorMover`) and does
-  not yet re-resolve a followed focus.
-- **Where:** `PlaceEntity`, `PlacementMirrors`, `InstallPhysicsPlacement`.
-- **Consumer:** PR #229 reworked (its partition move removed), and link
-  traversal after it.
-- **Trigger:** PR #229 landing on top of this. Then `RelocateEntity`'s backend
-  mirrors become `PlacementMirrors` entries (or the reverse, one table either
-  way), `RelocateEntity` ends by calling `ZonePlacement::RelocateFocusFollowing`
-  as `PlaceEntity` does, its `RootAndDescendants` becomes `AppendDescendants`,
-  and whether a placement advances `RelocationSerial` is settled there (its
-  entry "Discontinuous moves without a mapping").
-
 ## A zone transfer from inside a query
 
 - **What:** `RuntimeWorld::MoveEntitiesToZones` runs on the owner thread
@@ -2535,8 +2491,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## A children index for the Parent follower
 
-- **What:** the `Parent` partition follower and `AppendDescendants` scan every
-  `Parent` once per dispatch round that has moves.
+- **What:** the `Parent` partition follower and `RootAndDescendants` scan every
+  `Parent` once per dispatch round that has moves, so a transfer that moves
+  children costs a second round whose scan finds nothing new.
 - **Where:** `engine/src/world/transform/TransformHierarchy.cpp`.
 - **Consumer:** every zone transfer.
 - **Trigger:** a profile where that scan shows in a tick with transfers, for

@@ -21,8 +21,9 @@ namespace
                         DockSide side = DockSide::A, std::uint32_t directions = 3)
     {
         return DockEndpoint{ .Id = DockId{ id }, .OwnerZone = from, .OtherZone = to, .Side = side,
-                             .Origin = Vec3d{ x, 1.5f, 5.0f }, .Normal = Vec3d{ 1, 0, 0 },
-                             .Right = Vec3d{ 0, 0, 1 }, .Up = Vec3d{ 0, 1, 0 }, .HalfExtents = Vec2d{ 1.0f, 1.5f },
+                             .Frame = ApertureFrame{ .Origin = Vec3d{ x, 1.5f, 5.0f }, .Normal = Vec3d{ 1, 0, 0 },
+                                                     .Right = Vec3d{ 0, 0, 1 }, .Up = Vec3d{ 0, 1, 0 },
+                                                     .HalfExtents = Vec2d{ 1.0f, 1.5f } },
                              .Directions = directions };
     }
 
@@ -94,7 +95,7 @@ TEST(DockNavigation, AMouthIsOnTheZonesOwnSurfaceBesideTheDockAndALandingIsBeyon
     const NavQueryRequest request = f.Request();
     const DockEndpoint dock = DockAt(10.0f, f.Zone, f.Zone);
 
-    const std::optional<NavLocation> mouth = NavDockMouth(here, context, request, dock);
+    const std::optional<NavLocation> mouth = NavApertureMouth(here, context, request, dock.Frame, NavApertureSides::Both);
     ASSERT_TRUE(mouth.has_value());
     EXPECT_GT(mouth->Position.X, 9.0f) << "the mouth is not against the dock";
     EXPECT_LT(mouth->Position.X, 10.0f) << "the mouth is past the dock's plane";
@@ -102,7 +103,7 @@ TEST(DockNavigation, AMouthIsOnTheZonesOwnSurfaceBesideTheDockAndALandingIsBeyon
     EXPECT_NEAR(mouth->Position.Y, 0.0f, 0.3f);
 
     const ZoneNavigation beyond = f.Load(FloorFrom(10.0f, 20.0f));
-    const std::optional<NavLocation> landing = NavDockLanding(beyond, context, request, dock);
+    const std::optional<NavLocation> landing = NavApertureLanding(beyond, context, request, dock.Frame);
     ASSERT_TRUE(landing.has_value());
     EXPECT_GT(landing->Position.X, 10.0f);
     EXPECT_LT(landing->Position.X, 12.0f);
@@ -116,15 +117,33 @@ TEST(DockNavigation, ADockAwayFromEveryPolygonHasNoMouthAndSoHasOneOutsideTheGiv
     NavQueryContext context;
     const NavQueryRequest request = f.Request();
 
-    EXPECT_FALSE(NavDockMouth(here, context, request, DockAt(30.0f, f.Zone, f.Zone)).has_value());
+    EXPECT_FALSE(NavApertureMouth(here, context, request, DockAt(30.0f, f.Zone, f.Zone).Frame, NavApertureSides::Both).has_value());
 
     const DockEndpoint dock = DockAt(10.0f, f.Zone, f.Zone);
-    const std::optional<NavLocation> mouth = NavDockMouth(here, context, request, dock);
+    const std::optional<NavLocation> mouth = NavApertureMouth(here, context, request, dock.Frame, NavApertureSides::Both);
     ASSERT_TRUE(mouth.has_value());
     const std::vector<std::uint64_t> elsewhere{ mouth->Ref + 1000000 };
-    EXPECT_FALSE(NavDockMouth(here, context, request, dock, elsewhere).has_value());
+    EXPECT_FALSE(NavApertureMouth(here, context, request, dock.Frame, NavApertureSides::Both, elsewhere).has_value());
     const std::vector<std::uint64_t> only{ mouth->Ref };
-    const std::optional<NavLocation> limited = NavDockMouth(here, context, request, dock, only);
+    const std::optional<NavLocation> limited = NavApertureMouth(here, context, request, dock.Frame, NavApertureSides::Both, only);
     ASSERT_TRUE(limited.has_value());
     EXPECT_EQ(limited->Ref, mouth->Ref);
+}
+
+TEST(DockNavigation, ALinkApertureIsWalkedIntoFromItsFrontOnly)
+{
+    NavZoneFixture f;
+    const ZoneNavigation here = f.Load(FloorFrom(0.0f, 10.0f));
+    NavQueryContext context;
+    const NavQueryRequest request = f.Request();
+    ApertureFrame facingAway = DockAt(10.0f, f.Zone, f.Zone).Frame;
+    ApertureFrame facingFloor = facingAway;
+    facingFloor.Normal = Vec3d{ -1, 0, 0 };
+
+    EXPECT_FALSE(NavApertureMouth(here, context, request, facingAway, NavApertureSides::Front).has_value())
+        << "the floor is behind the aperture";
+    EXPECT_TRUE(NavApertureMouth(here, context, request, facingAway, NavApertureSides::Both).has_value());
+    const std::optional<NavLocation> mouth = NavApertureMouth(here, context, request, facingFloor, NavApertureSides::Front);
+    ASSERT_TRUE(mouth.has_value());
+    EXPECT_LT(mouth->Position.X, 10.0f);
 }

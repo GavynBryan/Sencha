@@ -40,15 +40,15 @@ namespace
         std::vector<dtPolyRef>& Out;
     };
 
-    Vec3d Local(const DockEndpoint& dock, const Vec3d& point)
+    Vec3d Local(const ApertureFrame& frame, const Vec3d& point)
     {
-        const Vec3d offset = point - dock.Origin;
-        return Vec3d{ offset.Dot(dock.Right), offset.Dot(dock.Up), offset.Dot(dock.Normal) };
+        const Vec2d across = ApertureCoordinates(frame, point);
+        return Vec3d{ across.X, across.Y, ApertureSignedDistance(frame, point) };
     }
 
-    Vec3d FromLocal(const DockEndpoint& dock, const Vec3d& local)
+    Vec3d FromLocal(const ApertureFrame& frame, const Vec3d& local)
     {
-        return dock.Origin + dock.Right * local.X + dock.Up * local.Y + dock.Normal * local.Z;
+        return frame.Origin + frame.Right * local.X + frame.Up * local.Y + frame.Normal * local.Z;
     }
 
     float Spread(float right, float up, float normal, const Vec3d& half)
@@ -57,23 +57,23 @@ namespace
     }
 }
 
-std::optional<NavLocation> NavDockMouth(const ZoneNavigation& zone, NavQueryContext& context,
-                                        const NavQueryRequest& request, const DockEndpoint& dock,
-                                        std::span<const std::uint64_t> within)
+std::optional<NavLocation> NavApertureMouth(const ZoneNavigation& zone, NavQueryContext& context,
+                                            const NavQueryRequest& request, const ApertureFrame& frame,
+                                            NavApertureSides sides, std::span<const std::uint64_t> within)
 {
     NavQueryContext::Backend& ctx = context.GetBackend();
     NavQueryPlan plan;
     if (PlanNavQuery(zone, ctx, request, plan) != NavStatus::Success)
         return std::nullopt;
 
-    const Vec3d half{ dock.HalfExtents.X + kMouthReach, dock.HalfExtents.Y + kMouthReach, kMouthDepth };
-    const Aabb3d mouth(half * -1.0f, half);
+    const Vec3d half{ frame.HalfExtents.X + kMouthReach, frame.HalfExtents.Y + kMouthReach, kMouthDepth };
+    const Aabb3d mouth(Vec3d{ -half.X, -half.Y, sides == NavApertureSides::Front ? 0.0f : -kMouthDepth }, half);
     float center[3];
-    CopyToDetour(dock.Origin, center);
+    CopyToDetour(frame.Origin, center);
     const float extents[3] = {
-        Spread(dock.Right.X, dock.Up.X, dock.Normal.X, half),
-        Spread(dock.Right.Y, dock.Up.Y, dock.Normal.Y, half),
-        Spread(dock.Right.Z, dock.Up.Z, dock.Normal.Z, half),
+        Spread(frame.Right.X, frame.Up.X, frame.Normal.X, half),
+        Spread(frame.Right.Y, frame.Up.Y, frame.Normal.Y, half),
+        Spread(frame.Right.Z, frame.Up.Z, frame.Normal.Z, half),
     };
     ctx.Gathered.clear();
     GatherPolygons gather(ctx.Gathered);
@@ -94,15 +94,15 @@ std::optional<NavLocation> NavDockMouth(const ZoneNavigation& zone, NavQueryCont
             continue;
         local.clear();
         for (int v = 0; v < poly->vertCount; ++v)
-            local.push_back(Local(dock, FromDetour(&tile->verts[poly->verts[v] * 3])));
+            local.push_back(Local(frame, FromDetour(&tile->verts[poly->verts[v] * 3])));
         const std::vector<Vec3d> inside = ClipConvexPolygon(local, mouth);
         if (inside.empty())
             continue;
         Vec3d middle = Vec3d::Zero();
         for (const Vec3d& point : inside)
             middle = middle + point;
-        middle = FromLocal(dock, middle * (1.0f / static_cast<float>(inside.size())));
-        const float distance = (middle - dock.Origin).Magnitude();
+        middle = FromLocal(frame, middle * (1.0f / static_cast<float>(inside.size())));
+        const float distance = (middle - frame.Origin).Magnitude();
         if (best && distance >= bestDistance)
             continue;
         best = NavLocation{ plan.Zone->Zone, plan.Zone->Generation, plan.ProfileIndex, 0, ref, middle };
@@ -111,11 +111,11 @@ std::optional<NavLocation> NavDockMouth(const ZoneNavigation& zone, NavQueryCont
     return best;
 }
 
-std::optional<NavLocation> NavDockLanding(const ZoneNavigation& beyond, NavQueryContext& context,
-                                          const NavQueryRequest& request, const DockEndpoint& dock)
+std::optional<NavLocation> NavApertureLanding(const ZoneNavigation& beyond, NavQueryContext& context,
+                                              const NavQueryRequest& request, const ApertureFrame& frame)
 {
-    const float across = std::max(dock.HalfExtents.X, dock.HalfExtents.Y) + kMouthReach;
-    const NavProjectResult landed = NavProjectPoint(beyond, context, request, dock.Origin + dock.Normal * kMouthDepth,
+    const float across = std::max(frame.HalfExtents.X, frame.HalfExtents.Y) + kMouthReach;
+    const NavProjectResult landed = NavProjectPoint(beyond, context, request, frame.Origin + frame.Normal * kMouthDepth,
                                                     Vec3d{ across, kLandingDrop, across });
     return landed.Status == NavStatus::Success ? std::optional<NavLocation>(landed.Location) : std::nullopt;
 }
@@ -130,7 +130,7 @@ std::optional<Vec3d> NavZoneLanding(const RuntimeWorld& runtime, const DockEndpo
     request.Zone = dock.OtherZone;
     request.Profile = tags->FindTag(beyond->ProfileName(0));
     NavQueryContext context;
-    const std::optional<NavLocation> landed = NavDockLanding(*beyond, context, request, dock);
+    const std::optional<NavLocation> landed = NavApertureLanding(*beyond, context, request, dock.Frame);
     return landed.has_value() ? std::optional(landed->Position) : std::nullopt;
 }
 

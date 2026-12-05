@@ -477,6 +477,22 @@ TEST(Relocation, WithNoPartitionEveryMemberStaysWhereItIs)
     EXPECT_EQ(fx.Entities().GetEntityPartition(root), kHere);
 }
 
+TEST(Relocation, APlacementMovesTheGroupByOneOffsetAndRefusesAChild)
+{
+    RelocationWorld fx;
+    World& world = fx.Entities();
+    const EntityId root = fx.Spawn(Vec3d(1.0f, 0.0f, 0.0f));
+    const EntityId child = fx.SpawnChild(root, Vec3d(0.0f, 1.0f, 0.0f));
+
+    ASSERT_EQ(PlaceEntity(world, root, Vec3d(5.0f, 0.0f, 2.0f)), PlacementOutcome::Placed);
+
+    EXPECT_TRUE(Near(fx.Read<LocalTransform>(root).Value.Position, Vec3d(5.0f, 0.0f, 2.0f)));
+    EXPECT_TRUE(Near(fx.Read<WorldTransform>(root).Value.Position, Vec3d(5.0f, 0.0f, 2.0f)));
+    EXPECT_TRUE(Near(fx.Read<WorldTransform>(child).Value.Position, Vec3d(5.0f, 1.0f, 2.0f)));
+    EXPECT_TRUE(Near(fx.Read<LocalTransform>(child).Value.Position, Vec3d(0.0f, 1.0f, 0.0f)));
+    EXPECT_EQ(PlaceEntity(world, child, Vec3d::Zero()), PlacementOutcome::Parented);
+}
+
 TEST(Relocation, WhatIsDrawnBetweenTicksIsRelocatedInPlaceWithoutAStructuralChange)
 {
     RelocationWorld fx;

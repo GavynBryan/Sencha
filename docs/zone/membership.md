@@ -27,7 +27,7 @@ form. It runs on the owner thread, outside any query.
   - held records (`world/held/HeldRecords.cpp`);
   - `Parent` descendants (`world/transform/TransformHierarchy.cpp`). The
     follower builds one child map from a single `Parent` scan per dispatch
-    round that has moves (`AppendDescendants`).
+    round that has moves (`RootAndDescendants`).
 - Scene-instance groups are not followers: an unparented member moves on its
   own.
 - An authored held record that follows its holder into another partition first
@@ -137,13 +137,15 @@ examined.
 
 ## Placement
 
-`PlaceEntity(World&, EntityId root, Vec3d)` (`world/relocation/EntityPlacement.h`)
-puts a root somewhere without crossing what lies between.
-- It writes `LocalTransform` and `WorldTransform` and collapses the
+`PlaceEntity(World&, EntityId root, Vec3d)` (`world/relocation/Relocation.h`)
+puts a root somewhere without crossing what lies between. It is the relocation
+operation's sibling without a mapping (`docs/gameplay/relocation.md`,
+"Placement").
+- It moves the root and its descendants by one offset and snaps their
   presentation history.
-- It tells every registered `PlacementMirrors` entry. Physics registers the
-  body teleport and the mover position (`InstallPhysicsPlacement`), so the
-  next physics step cannot restore the old position.
+- It runs the relocation `Mirrors` rules. Physics registers the body teleport
+  and the mover position there (`InstallPhysicsBackendRelocation`), so the next
+  physics step cannot restore the old position.
 - It re-resolves the focus that follows the entity, if one does
   (`ZonePlacement::RelocateFocusFollowing`, installed by `LoadedLevel` from
   `FocusSourceFollowing`, `app/SessionParticipantProjection.h`).

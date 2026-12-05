@@ -340,7 +340,10 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime& p
             }
             family.clear();
             if (std::ranges::binary_search(parents, hunter.Entity))
-                AppendDescendants(world, std::span(&hunter.Entity, 1), family);
+            {
+                family = RootAndDescendants(world, std::span(&hunter.Entity, 1));
+                family.erase(family.begin());
+            }
             if (!KeepsItsParts(world, *store, scope, family))
             {
                 refuse("a part of it is authored by another zone and not held here, so nothing can carry it");
@@ -420,7 +423,7 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
                 if (dock == nullptr || !place.has_value())
                     break;
                 hunt.Next = dock->Id;
-                hunt.SecondsLeft += Vec3d::Distance(place->Position, dock->Origin) / hunt.Speed;
+                hunt.SecondsLeft += Vec3d::Distance(place->Position, dock->Frame.Origin) / hunt.Speed;
             }
             if (hunt.SecondsLeft > budget)
             {
@@ -435,7 +438,7 @@ void ZoneHuntTravel::Advance(RuntimeWorld& runtime, const WorldPartitionRuntime&
                 continue;
             const RuntimeZoneRecord* reached = runtime.FindZone(dock->OtherZone);
             Transform3f landing = place.value_or(Transform3f::Identity());
-            landing.Position = dock->Origin + dock->Normal * kLandingStep;
+            landing.Position = dock->Frame.Origin + dock->Frame.Normal * kLandingStep;
             if (const std::optional<Vec3d> floor =
                     landings != nullptr && reached != nullptr && reached->State == RuntimeZoneLoadState::Resident
                         ? landings->Of(runtime, *dock)

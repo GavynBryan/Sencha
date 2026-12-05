@@ -63,18 +63,16 @@ is its caller with a mapping.
 struct RigidRelocation
 {
     Transform3f Mapping;                              // old space to new space
-    std::optional<StoragePartitionId> Partition;      // unset: stay where it is
     float TickFraction = 1.0f;                        // where in the tick it happened
 };
 
 RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
-The operation never infers a zone from a position (D1). As merged,
-`RigidRelocation::Partition` moves the whole group into the given partition and
-dispatches its followers. That is a second way to change zone, and zone membership
-Stage 3 removes it with the group move (`zone-membership-execution.md` §5). A caller
-that also changes the entity's zone then calls the membership transfer,
+The operation never infers a zone from a position (D1) and never changes a storage
+partition: zone membership removed the merged `RigidRelocation::Partition` and its
+group move (`zone-membership-execution.md` §5). A caller that also changes the
+entity's zone calls the membership transfer,
 `RuntimeWorld::MoveEntitiesToZones`, after relocating; a link takes the destination
 zone from the link (§3.3 there).
 

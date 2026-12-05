@@ -12,7 +12,8 @@ drawn without a streak or a hitch.
 
 Character traversal through a world link calls it on every commit
 (`docs/zone/links.md`, "Character traversal"), and any later teleport calls it
-too; none of them writes its own transfer.
+too; none of them writes its own transfer. Its sibling without a mapping,
+`PlaceEntity` ("Placement" below), shares its group and its `Mirrors` rules.
 
 ## The operation
 
@@ -57,6 +58,20 @@ owed by `WorldTransformHistory` (its `DerivedComponents`), so anything drawn
 between ticks, every character included, already carries it and is relocated in
 place. The cost is a scan of every `Parent` in the World to find the group, then
 rules times members: a one-off for an event, never a per-frame walk.
+
+### Placement
+
+`PlaceEntity(World&, EntityId root, Vec3d)` puts a root at a position without a
+mapping: a teleport, a refused crossing put back at a dock's plane, a pawn held
+at a zone that is not ready. It refuses a root that is gone, has a parent or has
+no `LocalTransform`. The root and its descendants move by the same offset, each
+member's transform history snaps instead of being carried, the `Mirrors` rules
+run for the group as they do at the end of a relocation (so the physics body and
+the character mover are told by the same two rules), and the focus that follows
+the root, if any, moves with it (`ZonePlacement::RelocateFocusFollowing`). It
+runs no `Maps` or group rule and records nothing in `FrameRelocations`; its
+snaps advance each member's `RelocationSerial` at the next capture, as every
+snap does.
 
 ### Policy stays with the caller
 

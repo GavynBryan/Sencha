@@ -1674,11 +1674,7 @@ int Engine::Run(Game& game)
     // exist when these are added.
     ContentState->RegisterSystems(EngineSystems);
     if (PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>())
-    {
         physics->SetLog(&LoggingState.GetLogger<PhysicsStepSystem>());
-        InstallPhysicsPlacement(RuntimeWorldState->Entities(), physics->GetSimulation(),
-                                physics->GetCharacterMovers());
-    }
     EngineSystems.Init();
     console.AdvancePhase(ConsolePhase::SystemsRegistered);
 

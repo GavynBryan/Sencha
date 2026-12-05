@@ -8,6 +8,8 @@
 #include <world/relocation/RelocationTurns.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
+#include <world/transform/TransformHistory.h>
+#include <zone/ZonePlacement.h>
 
 #include <algorithm>
 
@@ -86,7 +88,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     if (!IsRigidMapping(relocation.Mapping))
         return RelocationResult{ .Outcome = RelocationOutcome::NotRigid };
 
-    const std::vector<EntityId> group = RootAndDescendants(world, root);
+    const std::vector<EntityId> group = RootAndDescendants(world, std::span(&root, 1));
     const std::span<const ComponentRule> rules = RulesOf(world);
     if (const std::string_view refusing = RefusingName(world, rules, group); !refusing.empty())
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
@@ -123,6 +125,33 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
             result.Serial = serial;
     }
     return result;
+}
+
+PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
+{
+    if (!world.IsAlive(root))
+        return PlacementOutcome::Gone;
+    if (world.IsRegistered<Parent>() && world.HasComponent<Parent>(root))
+        return PlacementOutcome::Parented;
+    LocalTransform* local = world.IsRegistered<LocalTransform>() ? world.TryGet<LocalTransform>(root) : nullptr;
+    if (local == nullptr)
+        return PlacementOutcome::NoTransform;
+
+    const Vec3d offset = position - local->Value.Position;
+    local->Value.Position = position;
+    const std::vector<EntityId> group = RootAndDescendants(world, std::span(&root, 1));
+    const bool placedTransforms = world.IsRegistered<WorldTransform>();
+    for (const EntityId member : group)
+    {
+        if (WorldTransform* placed = placedTransforms ? world.TryGet<WorldTransform>(member) : nullptr)
+            placed->Value.Position = member == root ? position : placed->Value.Position + offset;
+        RequestTransformHistorySnap(world, member);
+    }
+    const RelocationFrame frame{ .Mapping = Transform3f{ offset, Quatf::Identity(), Vec3d::One() }, .Group = group };
+    (void)RunComponentRules(world, RulesOf(world), group, frame, RelocationRuleKind::Mirrors);
+    if (const ZonePlacement* zones = world.TryGetResource<ZonePlacement>(); zones != nullptr && zones->RelocateFocusFollowing)
+        zones->RelocateFocusFollowing(root, position);
+    return PlacementOutcome::Placed;
 }
 
 void ClearFrameRelocations(World& world)

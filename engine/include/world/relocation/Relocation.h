@@ -2,6 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
+#include <math/Vec.h>
 #include <math/geometry/3d/Transform3d.h>
 
 #include <algorithm>
@@ -45,6 +46,22 @@ struct RelocationResult
 
 // Owner thread, outside any query. Nothing changes when it refuses.
 RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocation& relocation);
+
+enum class PlacementOutcome : std::uint8_t
+{
+    Placed,
+    Gone,
+    // A child is placed by its parent.
+    Parented,
+    NoTransform,
+};
+
+// Puts a root at `position` without carrying it through a mapping or crossing
+// what lies between: it and its descendants move by the same offset, their
+// presentation history snaps, the Mirrors rules tell each backend, and a focus
+// that follows the root moves with it (docs/zone/membership.md, "Placement").
+// Owner thread, outside any query.
+PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position);
 
 // A World resource: the frame's relocations in order, emptied at the end of the
 // frame (docs/gameplay/relocation.md, "FrameRelocations").

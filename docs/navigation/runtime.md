@@ -414,9 +414,10 @@ their focus is in. A point order stays in the agent's zone.
   zone hunts share (`docs/zone/hunting.md`), finds the first dock on
   a way through the fewest docks, each gone through a way it allows; a link
   between zones is not walked ("Through a world link"). The route then ends at that
-  dock's mouth on the agent's zone (`NavDockMouth`), and the slot remembers a
-  point beyond it, the dock's landing on the next zone's surface
-  (`NavDockLanding`) or a step past the plane when that zone has no navigation.
+  dock's mouth on the agent's zone (`NavApertureMouth` on the dock's frame),
+  and the slot remembers a point beyond it, the dock's landing on the next
+  zone's surface (`NavApertureLanding`) or a step past the plane when that zone
+  has no navigation.
   At the mouth the agent walks on toward that point. The membership step
   (`docs/zone/membership.md`) moves it into the next zone once it is through
   the plane, and the sweep's zone check replans it on that zone's mesh. A way
@@ -424,12 +425,14 @@ their focus is in. A point order stays in the agent's zone.
 - A dock whose zone beyond is not ready refuses the crossing and puts the
   agent back; it pushes until the stuck rule fails the order `Stuck`.
 
-`NavDockMouth` is the middle of the part of the polygon nearest the dock's
-middle that lies within 0.75 m of its rectangle and a metre either side of its
-plane. `NavDockLanding` projects the dock's middle a metre into the next zone
-onto the floor up to 20 m below. Both read the resident navigation, so nothing
-is cooked for them; the editor's `world.reachable` and `world.bypasses` ask the
-same two functions. They run when an agent with a cross-zone order plans, and
+Both take an `ApertureFrame`, a dock's (`DockEndpoint::Frame`) or a link
+aperture's. `NavApertureMouth` is the middle of the part of the polygon nearest
+the opening's middle that lies within 0.75 m of its rectangle and a metre from
+its plane: either side for a dock, in front only for a link aperture
+(`NavApertureSides`). `NavApertureLanding` projects the opening's middle a metre
+along its normal onto the floor up to 20 m below. Both read the resident
+navigation, so nothing is cooked for them; the editor's `world.reachable` and
+`world.bypasses` ask the same two functions for docks and links. They run when an agent with a cross-zone order plans, and
 allocate (the polygons near the dock and their clipped outlines).
 
 ### Route storage

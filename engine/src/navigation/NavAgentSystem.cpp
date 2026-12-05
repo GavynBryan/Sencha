@@ -638,16 +638,17 @@ struct NavAgentSystem::State
         request.Profile = input.Profile;
         request.Policy = input.Policy;
         request.Capabilities = std::span(input.Capabilities.data(), input.CapabilityCount);
-        const std::optional<NavLocation> mouth = NavDockMouth(*input.Zone, DockQueries, request, *dock);
+        const std::optional<NavLocation> mouth =
+            NavApertureMouth(*input.Zone, DockQueries, request, dock->Frame, NavApertureSides::Both);
         if (!mouth)
             return std::nullopt;
 
         constexpr float kStepBeyond = 1.0f;
-        slot.Dock.Beyond = dock->Origin + dock->Normal * kStepBeyond;
+        slot.Dock.Beyond = dock->Frame.Origin + dock->Frame.Normal * kStepBeyond;
         request.Zone = dock->OtherZone;
         request.Capabilities = {};
         if (const ZoneNavigation* beyond = FindZoneNavigation(Runtime, dock->OtherZone))
-            if (const std::optional<NavLocation> landing = NavDockLanding(*beyond, DockQueries, request, *dock))
+            if (const std::optional<NavLocation> landing = NavApertureLanding(*beyond, DockQueries, request, dock->Frame))
                 slot.Dock.Beyond = landing->Position;
         slot.Dock.Active = true;
         return mouth->Position;
