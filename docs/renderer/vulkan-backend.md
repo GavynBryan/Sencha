@@ -223,11 +223,11 @@ Every allocation is charged to a pool, `PoolOf(ScratchTag)`:
 
 | Pool | Tags | Floor | Past its floor |
 |---|---|---|---|
-| Main view | Forward view uniforms | 16 KiB | Shared pool, then a bug |
+| Main view | Forward view uniforms | 24 KiB: the main view, two linked views and a spare | Shared pool; a linked view that would leave the main view's block unservable is dropped first ([linked-views.md](linked-views.md#limits)) |
 | World | Forward instance data | 400 KiB | Shared pool, then a counted prefix drop |
 | UI | UI vertices and indices | 800 KiB | Shared pool, then counted drops |
 | Skinning | Palettes | 528 KiB, capped at 1 MiB | Selection shrinks and instances hold |
-| Optional | Shadows, outlines, immediate draws, particle instances | None | Shared pool only |
+| Optional | Shadows, outlines, immediate draws, particle instances, linked-view surfaces | None | Shared pool only |
 
 A pool under its floor always succeeds, whatever else allocated first. The
 cursor equals the bytes charged to every pool, padding included, and charges are

@@ -80,6 +80,9 @@ public:
     // Writes the frame's grants onto the packed light set: shadow indices for
     // granted lights, the slot high waters, and the last-rendered slot records.
     void ApplyGrants(RenderLightSet& lights) const;
+    // The slot records and high waters alone, which every view of the frame
+    // samples whichever of its lights were granted.
+    void CopySlotRecords(RenderLightSet& lights) const;
 
     // The GPU record for one slot as last rendered; meaningful only for
     // slots referenced by a grant.

@@ -158,12 +158,23 @@ struct FrameContext
     // renderer may still be reading stamps it from here and frees it once this
     // reports it retired, rather than counting frames itself.
     GpuFrameRetirement Retirement;
+    // The part of the target the passes in this scope draw; an empty extent is
+    // the whole target. A linked view draws only around its aperture.
+    VkRect2D Scissor{};
 
     [[nodiscard]] AttachmentFormatKey AttachmentFormats() const
     {
         return { TargetFormat, DepthFormat, StencilFormat };
     }
 };
+
+// The scissor a pass in `frame`'s scope sets: the scope's, or the whole target.
+[[nodiscard]] inline VkRect2D ScissorOf(const FrameContext& frame)
+{
+    if (frame.Scissor.extent.width == 0 || frame.Scissor.extent.height == 0)
+        return VkRect2D{ {}, frame.TargetExtent };
+    return frame.Scissor;
+}
 
 // The attachment formats the swapchain scope binds, for a pass compiling its
 // pipelines at load rather than on the first frame that records them.

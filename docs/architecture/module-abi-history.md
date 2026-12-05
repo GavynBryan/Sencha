@@ -2566,3 +2566,23 @@ view itself, so a crossing rule's signature reads the same and its `Count`,
 `Entity` and `TryRead` are the run's. `AdmitCrossing` asserts that `ZoneRules`
 is installed, and a client's admission names no transfer and does not judge
 `DestinationNoLogic`.
+
+## v105
+
+Linked views; v101, left for this stage, is unused. The runtime
+frame keeps its per-view state in `RenderViewFrame` records
+(`render/RenderViewFrame.h`): `DefaultRenderPipeline` loses its single queue,
+light set, camera, particle frame and shadow request members for a fixed array
+of records, and gains the linked-view selection, frame state and merged shadow
+requests, so its layout changes. `FrameContext` gains `Scissor`, and
+`ScissorOf` is new in `graphics/vulkan/Renderer.h`. `ScratchTag` gains
+`LinkedViewSurfaces`, `GpuScope` gains `LinkedViews` and `CpuScope` gains
+`LinkedViewExtraction`, each before `Count`. `RenderStats` gains the linked-view
+counters (capture schema 14). `ParticleEnvironment::Viewer` becomes `Viewers`, a
+span with the main camera first. `SkinnedPoseFrameData` gains a private key
+index (`IndexInstances`, `FindInstance`) and is no longer an aggregate.
+`ShadowResidency` gains `CopySlotRecords`. `EngineGraphicsConfig::ScratchViewFloorBytes`
+defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelection.h`,
+`render/LinkedViewFrame.h`, `render/ViewShadowRequests.h`,
+`graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
+and the two features. Save, scene, cooked and wire formats are unchanged.

@@ -100,7 +100,7 @@ backend defines its own behind the same forward declarations.
 `render.profile.mode`. Cache the bundle, re-read its members per frame, never
 cache the members.
 
-## The two built-in features
+## The built-in features
 
 ### `ShadowRenderFeature` (Offscreen)
 
@@ -175,6 +175,20 @@ mesh particles' depth. It holds its backend pass by value, licensed in
 `cmake/CheckRenderIsolation.cmake`'s driver-backend pairs as the billboard
 feature is; the recording set is unchanged. See [particles.md](particles.md),
 "Mesh particles".
+
+### `LinkedViewRenderFeature` (Offscreen) and `LinkedViewCompositeFeature` (MainColor)
+
+The two halves of linked views, sharing one `LinkedViewFrame`
+([linked-views.md](linked-views.md)). The Offscreen feature depends on
+`runtime_shadow` and `runtime_mesh` (whose forward pass it draws through) and
+records each chosen view into its target through `LinkedViewRecorder`, declared
+as views of a `FrameComposition`, under one `LinkedViews` GPU scope. The
+composite feature (`runtime_linked_view_surfaces`) depends on `runtime_sky` and
+`runtime_particle_meshes`, and `runtime_mesh` depends on it, so it draws each
+aperture's surface with depth after the background and before the meshes. With
+no link in view neither records anything. Both hold their backend type by value,
+licensed in `cmake/CheckRenderIsolation.cmake`; the Offscreen one is also a pass
+driver for `MeshForwardPass`.
 
 ## `RenderQueue`
 

@@ -541,8 +541,7 @@ void MeshForwardPass::BindFrameState(const FrameContext& frame, VkDeviceSize uni
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
 
-    VkRect2D scissor{};
-    scissor.extent = frame.TargetExtent;
+    const VkRect2D scissor = ScissorOf(frame);
 
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);

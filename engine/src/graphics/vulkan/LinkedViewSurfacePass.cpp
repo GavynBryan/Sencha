@@ -1,0 +1,165 @@
+#include <graphics/vulkan/LinkedViewSurfacePass.h>
+
+#include <graphics/GpuFrameScratch.h>
+#include <graphics/vulkan/VulkanBufferService.h>
+#include <graphics/vulkan/VulkanDebugLabels.h>
+#include <graphics/vulkan/VulkanDescriptorCache.h>
+#include <graphics/vulkan/VulkanDeviceService.h>
+#include <graphics/vulkan/VulkanPipelineCache.h>
+#include <shaders/kLinkedViewSurfaceFragSpv.h>
+#include <shaders/kLinkedViewSurfaceVertSpv.h>
+
+#include <cstddef>
+#include <cstring>
+
+static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 64);
+static_assert(sizeof(LinkedViewSurfacePushConstants) == 80);
+static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
+static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
+static_assert(offsetof(LinkedViewSurfaceInstance, Color) == 28);
+static_assert(offsetof(LinkedViewSurfaceInstance, Up) == 32);
+static_assert(offsetof(LinkedViewSurfaceInstance, Back) == 48);
+
+namespace
+{
+constexpr std::uint32_t kBoxVertices = 36;
+}
+
+void LinkedViewSurfacePass::Setup(const RendererServices& services)
+{
+    Pipelines = services.Pipelines;
+    Shaders = services.Shaders;
+    Descriptors = services.Descriptors;
+    Buffers = services.Buffers;
+    Scratch = services.Scratch;
+    Log = services.Logging != nullptr ? &services.Logging->GetLogger<LinkedViewSurfacePass>() : nullptr;
+    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
+    if (Device == VK_NULL_HANDLE || Shaders == nullptr || Descriptors == nullptr || Buffers == nullptr
+        || Scratch == nullptr)
+    {
+        if (Log != nullptr)
+            Log->Error("Linked view surface pass setup skipped: a backend service is missing; apertures draw nothing");
+        return;
+    }
+
+    VertexShader = Shaders->CreateModuleFromSpirv(kLinkedViewSurfaceVertSpv, kLinkedViewSurfaceVertSpvWordCount,
+                                                  "Linked view surface vertex");
+    FragmentShader = Shaders->CreateModuleFromSpirv(kLinkedViewSurfaceFragSpv, kLinkedViewSurfaceFragSpvWordCount,
+                                                    "Linked view surface fragment");
+
+    VkPushConstantRange push{};
+    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    push.offset = 0;
+    push.size = sizeof(LinkedViewSurfacePushConstants);
+    // Set 0 is never read; it is declared so the bindless array keeps its index.
+    const VkDescriptorSetLayout setLayouts[] = { Descriptors->GetFrameSetLayout(), Descriptors->GetBindlessSetLayout() };
+    VkPipelineLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layoutInfo.setLayoutCount = 2;
+    layoutInfo.pSetLayouts = setLayouts;
+    layoutInfo.pushConstantRangeCount = 1;
+    layoutInfo.pPushConstantRanges = &push;
+    if (vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &PipelineLayout) != VK_SUCCESS)
+    {
+        PipelineLayout = VK_NULL_HANDLE;
+        if (Log != nullptr)
+            Log->Error("Linked view surface pipeline layout creation failed; apertures draw nothing");
+    }
+}
+
+bool LinkedViewSurfacePass::EnsurePipeline(const FrameContext& frame)
+{
+    if (PipelineLayout == VK_NULL_HANDLE || frame.TargetFormat == VK_FORMAT_UNDEFINED
+        || frame.DepthFormat == VK_FORMAT_UNDEFINED)
+        return false;
+
+    return Pipeline.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
+        GraphicsPipelineDesc desc{};
+        desc.VertexShader = VertexShader;
+        desc.FragmentShader = FragmentShader;
+        desc.Layout = PipelineLayout;
+        desc.Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        // The eye may stand inside the box.
+        desc.CullMode = VK_CULL_MODE_NONE;
+        desc.VertexBindings = { { 0, sizeof(LinkedViewSurfaceInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
+        desc.VertexAttributes = {
+            { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Origin) },
+            { 1, 0, VK_FORMAT_R32_UINT, offsetof(LinkedViewSurfaceInstance, Target) },
+            { 2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Right) },
+            { 3, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(LinkedViewSurfaceInstance, Color) },
+            { 4, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Up) },
+            { 5, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Back) },
+        };
+        desc.DepthTest = true;
+        desc.DepthWrite = true;
+        desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+        desc.ColorBlend = { ColorBlendAttachmentDesc{} };
+        desc.ColorFormats = { frame.TargetFormat };
+        desc.DepthFormat = frame.DepthFormat;
+        desc.StencilFormat = frame.StencilFormat;
+
+        const VkPipeline pipeline = Pipelines->GetGraphicsPipeline(desc);
+        if (pipeline != VK_NULL_HANDLE)
+            VulkanDebugLabels::NameObject(Device, VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<std::uint64_t>(pipeline),
+                                          "LinkedViews/Surface");
+        return pipeline;
+    });
+}
+
+LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& frame, const Mat4& viewProjection,
+                                                        std::span<const LinkedViewSurfaceInstance> surfaces)
+{
+    LinkedViewSurfaceDrawResult result;
+    if (surfaces.empty() || frame.TargetExtent.width == 0 || frame.TargetExtent.height == 0
+        || !EnsurePipeline(frame))
+        return result;
+
+    const std::uint64_t bytes = surfaces.size_bytes();
+    const GpuFrameScratch::Allocation grant = Scratch->AllocateVertex(bytes, ScratchTag::LinkedViewSurfaces);
+    if (!grant.IsValid())
+        return result;
+    std::memcpy(grant.Mapped, surfaces.data(), bytes);
+
+    VkViewport viewport{};
+    viewport.width = static_cast<float>(frame.TargetExtent.width);
+    viewport.height = static_cast<float>(frame.TargetExtent.height);
+    viewport.minDepth = 0.0f;
+    viewport.maxDepth = 1.0f;
+    const VkRect2D scissor = ScissorOf(frame);
+
+    LinkedViewSurfacePushConstants push{};
+    push.ViewProjection = viewProjection.Transposed();
+    push.InverseExtent = Vec4(1.0f / static_cast<float>(frame.TargetExtent.width),
+                              1.0f / static_cast<float>(frame.TargetExtent.height), 0.0f, 0.0f);
+
+    const VkBuffer buffer = Buffers->GetBuffer(grant.Buffer);
+    const VkDeviceSize offset = grant.Offset;
+    const VkDescriptorSet bindless = Descriptors->GetBindlessSet();
+    vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Pipeline.Get(0));
+    vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
+    vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
+    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 1, 1, &bindless, 0, nullptr);
+    vkCmdBindVertexBuffers(frame.Cmd, 0, 1, &buffer, &offset);
+    vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                       sizeof(push), &push);
+    vkCmdDraw(frame.Cmd, kBoxVertices, static_cast<std::uint32_t>(surfaces.size()), 0, 0);
+    result.Drawn = static_cast<std::uint32_t>(surfaces.size());
+    result.DrawCalls = 1;
+    return result;
+}
+
+void LinkedViewSurfacePass::Teardown()
+{
+    if (Shaders != nullptr)
+    {
+        Shaders->Destroy(VertexShader);
+        Shaders->Destroy(FragmentShader);
+    }
+    VertexShader = {};
+    FragmentShader = {};
+    Pipeline.Reset();
+    if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
+        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
+    PipelineLayout = VK_NULL_HANDLE;
+    Device = VK_NULL_HANDLE;
+}

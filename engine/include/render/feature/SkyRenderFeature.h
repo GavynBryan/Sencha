@@ -8,9 +8,8 @@
 // SkyRenderFeature
 //
 // IRenderFeature that draws the background gradient. Runs in
-// RenderPhase::MainColor and must be registered before MeshRenderFeature:
-// registration order is draw order within a phase, and the pass fills the whole
-// view without a depth test.
+// RenderPhase::MainColor; the mesh feature declares a dependency on it, since
+// the pass fills the whole view without a depth test.
 //
 // The bridge, and the only place that decides where the gradient's colours come
 // from. The pass takes a matrix and two colours; this reads them off the frame's

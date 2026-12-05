@@ -11,8 +11,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <limits>
+#include <span>
 #include <vector>
 
 namespace
@@ -42,7 +44,7 @@ void Frame(ParticleTestContent& content, const std::vector<std::pair<ParticleEff
     content.Runtime.Admit(content.Effects);
     for (const auto& [handle, at] : placed)
         content.Runtime.Place(handle, ParticleTestContent::FrameAt(at), 0);
-    content.Runtime.Advance(content.Effects, seconds, { .Viewer = &viewer });
+    content.Runtime.Advance(content.Effects, seconds, { .Viewers = std::span<const ParticleViewer>(&viewer, 1) });
 }
 
 struct Snapshot
@@ -247,7 +249,7 @@ TEST(ParticleDetail, PausingHidesNothingASimulatedTwinWouldShow)
             content->Runtime.Admit(content->Effects);
             for (const auto& [handle, at] : *placed)
                 content->Runtime.Place(handle, ParticleTestContent::FrameAt(at), 0);
-            content->Runtime.Advance(content->Effects, 1.0 / 30.0, { .Wind = wind, .Viewer = &viewer });
+            content->Runtime.Advance(content->Effects, 1.0 / 30.0, { .Wind = wind, .Viewers = std::span<const ParticleViewer>(&viewer, 1) });
         }
         for (std::size_t n = 0; n < paused.size(); ++n)
         {
@@ -327,7 +329,7 @@ TEST(ParticleDetail, APausedStillEmitterStepsFromWhereItStoodOnceItMoves)
         const ParticleViewer viewer = ParticleTestContent::ViewerOf(kAway);
         content.Runtime.Admit(content.Effects);
         content.Runtime.Place(bolt, ParticleTestContent::FrameAt(at), serial);
-        content.Runtime.Advance(content.Effects, kFrame, { .Viewer = &viewer });
+        content.Runtime.Advance(content.Effects, kFrame, { .Viewers = std::span<const ParticleViewer>(&viewer, 1) });
     };
     for (int frame = 0; frame < 3; ++frame)
         place(0);
@@ -406,7 +408,7 @@ TEST(ParticleDetail, AFreshPlacedBurstStartedUnseenFiresTheFrameItIsSeen)
     const ParticleEffectHandle puff = content.Runtime.Started().front();
     content.Runtime.Place(puff, ParticleTestContent::FrameAt(kVentAt), 0);
     const ParticleViewer away = ParticleTestContent::ViewerOf(kAway);
-    content.Runtime.Advance(content.Effects, kFrame, { .Viewer = &away });
+    content.Runtime.Advance(content.Effects, kFrame, { .Viewers = std::span<const ParticleViewer>(&away, 1) });
     EXPECT_EQ(ActivityOf(content, puff), ParticleActivity::Paused) << "placed out of view the frame it starts";
     for (int frame = 0; frame < 10; ++frame)
         Frame(content, { { puff, kVentAt } }, kAway);
@@ -456,4 +458,38 @@ TEST(ParticleDetail, PastItsFarDistanceAnEffectEmitsItsFarRate)
         EXPECT_NEAR(static_cast<double>(spawned), 400.0 * test.Share, 2.0) << test.Why;
         EXPECT_EQ(far, test.Share < 1.0 ? 20u : 0u) << test.Why;
     }
+}
+
+// A view through a link is a second camera: an instance only it can see is
+// seen, and one near only it emits its whole rate.
+TEST(ParticleDetail, AnInstanceAnyViewMaySeeIsSeenAndNearestViewDecidesFar)
+{
+    ParticleTestContent content;
+    const DataAssetHandle effect = content.Add("asset://fx/vent.sdata", WithDetail(R"("far_distance": 50, "far_rate": 0.25)"));
+    ASSERT_TRUE(content.Runtime.Enqueue({ .Effect = effect, .Seed = 1, .Kind = ParticleInstanceKind::Placed,
+                                          .Anchor = { .Entity = EntityId{ 3, 1 } } }));
+    content.Runtime.Admit(content.Effects);
+    const ParticleEffectHandle vent = content.Runtime.Started().front();
+
+    const std::array<ParticleViewer, 2> awayThenFacing{ ParticleTestContent::ViewerOf(kAway),
+                                                        ParticleTestContent::ViewerOf(kFacing) };
+    const ParticleViewer farAway{ .View = awayThenFacing[1].View, .Position = Vec3d(0.0f, 0.0f, 400.0f) };
+    const auto step = [&](std::span<const ParticleViewer> viewers) {
+        content.Runtime.Admit(content.Effects);
+        content.Runtime.Place(vent, ParticleTestContent::FrameAt(kVentAt), 0);
+        content.Runtime.Advance(content.Effects, kFrame, { .Viewers = viewers });
+    };
+
+    step(std::span<const ParticleViewer>(awayThenFacing).first(1));
+    EXPECT_EQ(ActivityOf(content, vent), ParticleActivity::Paused) << "the main camera alone looks away";
+    step(awayThenFacing);
+    EXPECT_EQ(ActivityOf(content, vent), ParticleActivity::Stepping) << "the second view sees it";
+    EXPECT_EQ(content.Runtime.LastUpdate().EffectsFar, 0u);
+
+    const std::array<ParticleViewer, 2> bothFar{ farAway, farAway };
+    step(bothFar);
+    EXPECT_EQ(content.Runtime.LastUpdate().EffectsFar, 1u) << "past its far distance from every view";
+    const std::array<ParticleViewer, 2> oneNear{ farAway, awayThenFacing[1] };
+    step(oneNear);
+    EXPECT_EQ(content.Runtime.LastUpdate().EffectsFar, 0u) << "near one view is near enough";
 }

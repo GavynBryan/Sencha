@@ -689,3 +689,81 @@ TEST(CrowdRendering, ASmallSliceLosesOnlyOptionalWork)
     EXPECT_EQ(counters->InstancesDropped, 0.0);
     EXPECT_EQ(counters->Refreshed, 128.0);
 }
+
+// Linked views (docs/renderer/linked-views.md). Each places a same-zone link in
+// the shadow probe level through render_host.link; the far side is drawn from the
+// camera carried through the link and composited onto the near aperture.
+TEST(GoldenImage, ALinkSeenHeadOnShowsItsFarSide)
+{
+    CheckScene({ .Name = "linked_head_on", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.link head_on" });
+}
+
+TEST(GoldenImage, ALinkSeenObliquelyShowsItsFarSideLinedUp)
+{
+    CheckScene({ .Name = "linked_oblique", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.link oblique" });
+}
+
+TEST(GoldenImage, ALinkSeenAtAGrazingAngle)
+{
+    CheckScene({ .Name = "linked_grazing", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.link grazing" });
+}
+
+TEST(GoldenImage, ALinkAPixelAcross)
+{
+    CheckScene({ .Name = "linked_one_pixel", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.link one_pixel" });
+}
+
+TEST(GoldenImage, ALinkFillingTheScreen)
+{
+    CheckScene({ .Name = "linked_full_screen", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.link full_screen" });
+}
+
+// The floor crosses the far aperture's plane: nothing behind the plane shows.
+TEST(GoldenImage, NothingBehindTheExitPlaneShowsThroughALink)
+{
+    CheckScene({ .Name = "linked_exit_plane", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.link exit_plane" });
+}
+
+// One hop: a link seen through a link shows the flat surface.
+TEST(GoldenImage, ALinkSeenThroughALinkShowsTheFlatSurface)
+{
+    CheckScene({ .Name = "linked_through_link", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.link link_through_link" });
+}
+
+// The particle figure drawn twice: directly, and from behind through the link.
+TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
+{
+    CheckScene({ .Name = "linked_particles", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_particles.sdata "
+                              "+set render_host.link particles" });
+}
+
+TEST(GoldenImage, AShadowedLightOnTheFarSideOfALink)
+{
+    CheckScene({ .Name = "linked_far_shadow", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.link far_shadow" });
+}
+
+// With no view to spare the aperture shows the flat surface; at half scale the
+// view is drawn into a smaller target and stretched over the same rectangle.
+TEST(GoldenImage, ALinkPastTheViewCapShowsTheFlatSurface)
+{
+    CheckScene({ .Name = "linked_cap_zero", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.link head_on +set render.linked_views.max 0" });
+}
+
+TEST(GoldenImage, ALinkedViewAtHalfScale)
+{
+    CheckScene({ .Name = "linked_half_scale", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.link head_on +set render.linked_views.scale 0.5" });
+}
+
+// A live view rescaled, capped to nothing and back, and its link destroyed and
+// placed again before the capture, which shows head_on at half scale.
+TEST(GoldenImage, ALinkedViewChangedWhileLiveRecovers)
+{
+    CheckScene({ .Name = "linked_lifecycle", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.link lifecycle" });
+}

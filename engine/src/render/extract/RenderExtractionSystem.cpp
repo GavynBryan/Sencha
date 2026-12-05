@@ -307,9 +307,12 @@ void RenderExtractionSystem::EmitSkinnedMeshes(
             std::uint32_t poseSlot = UINT32_MAX;
             if (skinnedPoses != nullptr)
             {
+                // The view that registers an instance ranks it by its own depth;
+                // a later view finding it keeps that rank.
+                const std::size_t registered = skinnedPoses->Instances.size();
                 poseSlot = RegisterSkinnedPose(world, caches, renderer,
                                                view.Entity(i), poseAlpha, *skinnedPoses);
-                if (poseSlot != UINT32_MAX)
+                if (poseSlot != UINT32_MAX && poseSlot >= registered)
                     skinnedPoses->Instances[poseSlot].CameraDepth = -cameraSpaceCenter.Z;
             }
 
@@ -370,9 +373,11 @@ std::uint32_t RenderExtractionSystem::RegisterSkinnedPose(
     const MeshSkinning* skinning = skinnedMeshes.GetSkinning(renderer.Mesh);
     if (skinning == nullptr || skinning->JointCount == 0)
         return UINT32_MAX;
+    const RenderEntityKey key{ .Entity = entity };
+    if (const std::uint32_t posed = skinnedPoses.FindInstance(key); posed != UINT32_MAX)
+        return posed;
 
-    const std::uint32_t poseSlot = skinnedPoses.AppendInstance(
-        renderer.Mesh, RenderEntityKey{ .Entity = entity }, skinning->JointCount);
+    const std::uint32_t poseSlot = skinnedPoses.AppendInstance(renderer.Mesh, key, skinning->JointCount);
     const std::uint32_t paletteOffset =
         skinnedPoses.Instances[poseSlot].PaletteOffset;
 

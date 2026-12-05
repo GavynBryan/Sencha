@@ -16,7 +16,10 @@
 #include <render/extract/RenderExtractionSystem.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
+#include <render/LinkedViewFrame.h>
+#include <render/LinkedViewSelection.h>
 #include <render/RenderViewFrame.h>
+#include <render/ViewShadowRequests.h>
 #include <render/extract/ShadowCasterExtractionSystem.h>
 #include <render/SkinnedPoseFrameData.h>
 #include <render/ShadowCasterSet.h>
@@ -31,6 +34,7 @@ struct GraphicsServices;
 class ConsoleRegistry;
 class CpuScopeTimings;
 class JobSystem;
+class ParticleRuntime;
 class VulkanSwapchainService;
 
 // The particles drawn per frame unless render.particles.max_instances says otherwise:
@@ -93,8 +97,20 @@ private:
     [[nodiscard]] RenderViewFrame& MainView() { return Views[kMainRenderView]; }
     [[nodiscard]] const RenderViewFrame& MainView() const { return Views[kMainRenderView]; }
 
+    [[nodiscard]] std::span<RenderViewFrame> ActiveViews()
+    {
+        return std::span<RenderViewFrame>(Views).first(ActiveViewCount);
+    }
+
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
+    void ExtractViewParticles(const ParticleRuntime& runtime, RenderViewFrame& view, std::uint32_t budget,
+                              std::uint32_t meshBudget);
+    void ExtractViewLights(const World& world, const StoragePartitionSet& partitions, RenderViewFrame& view);
+    // Chooses the frame's linked views from the resolved links and extracts each
+    // into the next view record. docs/renderer/linked-views.md.
+    void ExtractLinkedViews(const World& world, const StoragePartitionSet& visible, double interpolationAlpha,
+                            RenderExtent extent);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract
@@ -106,6 +122,12 @@ private:
     // The frame's views; the main view is first. A feature drawing a view binds
     // its record, whose address is fixed for the pipeline's life.
     std::array<RenderViewFrame, kMaxRenderViews> Views;
+    // The main view, then this frame's linked views.
+    std::size_t ActiveViewCount = 1;
+    LinkedViewSelection LinkedViewChoice;
+    LinkedViewFrame LinkedViews;
+    std::array<StoragePartitionSet, kMaxLinkedViews> LinkedViewPartitions;
+    ViewShadowRequests ShadowRequests;
     OutputTransformParams Output;
     const PostEffectCatalog* PostEffects = nullptr;
     PostEffectFrame PostEffectsThisFrame;

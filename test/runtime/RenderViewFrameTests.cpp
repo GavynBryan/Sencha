@@ -1,5 +1,7 @@
 #include <render/RenderViewFrame.h>
 
+#include <array>
+
 #include <gtest/gtest.h>
 
 // What a frame that extracts nothing leaves in a view: empty outputs, no
@@ -36,4 +38,21 @@ TEST(RenderViewFrame, ResetEmptiesWhatExtractionFillsAndKeepsTheTunables)
 
     EXPECT_FLOAT_EQ(view.Lights.AmbientSky.X, 0.5f);
     EXPECT_FLOAT_EQ(view.Lights.DiffuseWrap, 0.75f);
+}
+
+// The drawn-particle budget is the frame's: the main view fills first and each
+// linked view takes what the views before it left.
+TEST(RenderViewFrame, ParticleBudgetIsFilledByTheMainViewFirst)
+{
+    std::array<RenderViewFrame, 3> views;
+    views[0].Particles.Instances.resize(60);
+    views[0].Particles.MeshInstances.resize(5);
+    views[1].Particles.Instances.resize(30);
+
+    EXPECT_EQ(ParticleBudgetLeft(100, std::span<const RenderViewFrame>(views).first(1)), 40u);
+    EXPECT_EQ(ParticleBudgetLeft(100, std::span<const RenderViewFrame>(views).first(2)), 10u);
+    EXPECT_EQ(ParticleBudgetLeft(80, std::span<const RenderViewFrame>(views).first(2)), 0u);
+    EXPECT_EQ(ParticleBudgetLeft(100, {}), 100u);
+    EXPECT_EQ(MeshParticleBudgetLeft(8, std::span<const RenderViewFrame>(views).first(2)), 3u);
+    EXPECT_EQ(MeshParticleBudgetLeft(4, std::span<const RenderViewFrame>(views).first(1)), 0u);
 }

@@ -383,6 +383,8 @@ void ShadowDepthPass::FailSpotView(const SpotShadowViewJob& view,
     if (ctx.Residency != nullptr)
         ctx.Residency->MarkViewFailed(view.SlotIndex);
     RevokeGrant(ctx.Lights, GpuLightType::Spot, view.SlotIndex);
+    for (RenderLightSet* other : ctx.OtherViews)
+        RevokeGrant(*other, GpuLightType::Spot, view.SlotIndex);
 }
 
 void ShadowDepthPass::FailPointFace(const PointShadowFaceJob& face,
@@ -391,6 +393,8 @@ void ShadowDepthPass::FailPointFace(const PointShadowFaceJob& face,
     if (ctx.Residency != nullptr)
         ctx.Residency->MarkPointFaceFailed(face.SlotIndex, face.Face);
     RevokeGrant(ctx.Lights, GpuLightType::Point, face.SlotIndex);
+    for (RenderLightSet* other : ctx.OtherViews)
+        RevokeGrant(*other, GpuLightType::Point, face.SlotIndex);
 }
 
 void ShadowDepthPass::DrawSpotViews(const FrameContext& frame,

@@ -287,7 +287,7 @@ struct AnchoredBench
         const double anchor = Bench::MillisecondsSince(start);
         start = Bench::Clock::now();
         const ParticleViewer viewer = ParticleTestContent::ViewerOf(Camera);
-        Content.Runtime.Advance(Content.Effects, kFrame, { .Viewer = Seen ? &viewer : nullptr });
+        Content.Runtime.Advance(Content.Effects, kFrame, { .Viewers = Seen ? std::span<const ParticleViewer>(&viewer, 1) : std::span<const ParticleViewer>{} });
         const double simulate = Bench::MillisecondsSince(start);
         Zones.EndFrameView();
         start = Bench::Clock::now();
