@@ -1,0 +1,34 @@
+{
+  "id": "d4eb42f19fe9e78a",
+  "type": "particle.effect",
+  "version": 1,
+  "data": {
+    "emitters": [
+      {
+        "name": "leaves",
+        "max_particles": 64,
+        "rate": 5,
+        "shape": "sphere",
+        "radius": 3,
+        "lifetime": [7, 9],
+        "speed": [0, 0.2],
+        "size": [0.12, 0.2],
+        "rotation": [0, 360],
+        "spin": [-120, 120],
+        "gravity": 0.08,
+        "drag": 1.2,
+        "wind": 1,
+        "turbulence": 0.5,
+        "turbulence_frequency": 0.6,
+        "collides": true,
+        "on_contact": "stop",
+        "max_rays": 64,
+        "color_over_life": [ { "at": 0, "color": [0.75, 0.5, 0.15] }, { "at": 1, "color": [0.45, 0.28, 0.1] } ],
+        "opacity_over_life": [ { "at": 0, "value": 0 }, { "at": 0.05, "value": 1 }, { "at": 0.9, "value": 1 }, { "at": 1, "value": 0 } ],
+        "flipbook": { "columns": 2, "rows": 2, "start_frame": [0, 3] },
+        "texture": "asset://textures/particles/smoke_puffs.png",
+        "sort": true
+      }
+    ]
+  }
+}

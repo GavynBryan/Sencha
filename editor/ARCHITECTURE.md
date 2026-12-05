@@ -20,6 +20,7 @@ of editing it offers is a workspace library:
 | `editor/data_editor/` | `data_editor` (static lib) | The Data workspace: schema-laid sheets over typed `.sdata` documents. |
 | `editor/animation_editor/` | `animation_authoring` + `animation_editor` (static libs) | The Animation workspace: rig, selector and clip-event authoring over a live skinned preview and a scenario lab. |
 | `editor/ability_editor/` | `ability_authoring` + `ability_editor` (static libs) | The Abilities workspace (the Ability Workbench, `docs/editor/ability-workbench.md`): `ability.definition` documents edited as elements selected by key, checked against the project's names as they change. The authoring library (element model, edits, checks, recipes, `AbilityWorkbench`) is GUI-free; the workspace library holds `AbilityWorkspace` alone. |
+| `editor/particle_editor/` | `particle_authoring` + `particle_editor` (static libs) | The particle workspace, Hoshi to designers (`docs/editor/particle-workspace.md`): `particle.effect` documents whose emitters are edited on the card, whose curves over life are dragged as keys, and which the real particle runtime plays in a preview of its own, on its own fixed clock and cache. The authoring library (`ParticleEffectWorkbench`, `ParticleEmitterEdits`, `ParticleLifeCurves`, `ParticlePreviewSession`, `ParticlePreviewControls`, `ParticlePreviewMarks`, `ParticleExplorers`, `ParticleSubtypeAuthoring`) is GUI-free; the workspace library holds `ParticleWorkspace` and `ParticlePreviewRenderFeature`. |
 | `editor/material_editor/` | `material_editor` (static lib) | The Materials workspace: browse, edit and save `.smat` with a live MeshForwardPass preview. |
 | `editor/project_browser/` | `project_browser` (static lib) | The Project workspace: recent projects, create project, project settings. Opening a project starts Kyusu again on it and ends the choosing process. Kyusu opens on it when started without a project. |
 | `editor/ui_preview/` | `ui_preview_authoring` + `ui_preview` (static libs) | The UI Preview workspace: renders an `.rml` document through the engine's own UI pass into a host image that fills the content (`ContentPicture`), at a chosen resolution, display scale and zoom, and re-cooks and rebuilds it on save. Interact hands the document the pointer; Inspect picks elements, which the card describes. With nothing picked the card is the surface and the bindings the model misses, and the details are the preview model, saved as the sidecar, a document of the journal like any other. The library, the element tree and the vocabulary are explorers, the layer's diagnostics and unresolved bindings are problems, and raised actions are notices. The authoring library (`DocumentLibrary`, `UiPreviewModel` and its `.preview.json` sidecar, `UiPreviewSession`, `BindingMisses`, `PreviewFraming`, `PreviewReports`, `ElementOutline`, `LibraryOutline`, `VocabularyOutline`, `ElementProperties`, `SurfaceProperties`, `PreviewModelProperties`, `BindingMissProperties`) is GUI-free; the workspace library holds `UiPreviewWorkspace` alone. |
@@ -186,7 +187,8 @@ Shared shell (`editor/common/src/`):
 | `resources/` | `ActiveResources`: what the person is holding, per asset kind, with a stash; changes reach the tool in hand through `ToolRegistry`. `ResourceActions` offers the stash as actions. | tools, workspaces |
 | `problems/`, `notices/` | `ProblemList` (every located problem, republished whole by each source) and `NoticeQueue` (brief word that something happened). | the shell |
 | `prompts/` | `PromptQueue` (questions that hold an operation, answered one at a time; an `Asker` withdraws its questions when it goes) and the document questions over it: `AskAboutChanges`, `AskAboutDocuments` (the one prompt listing the changed documents a close would drop), `DocumentExitHold` (exit waits on changed documents) and `DocumentSaveFollowUp` (a failed save is a problem, a conflict is a question). | workspaces, Kyusu |
-| `presenters/` | Neutral models as what a document shows: `PropertySheet` turns property nodes into rows and a row's edit back into its source (a property's kind chooses its control -- a choice a drop-down, a number a box to type or drag, a vector its numbers side by side, a switch a toggle, a plot bars, an asset a key that picks from the Shelf, an entity reference a key reading as its target that opens the choices its source lists and with Ctrl selects the target, anything else a field; a group is a section that stays folded as it was left; a typed field holds the rows still and commits once focus leaves); `ContentPicture` shows a host image full bleed with picked marks and frames; `PlanePad` shows a 2D value as a pad the workspace drags; `StageOrbit` turns a press on a stage into a click or turntable orbit; `ColorPicker` edits a colour property on a hue and saturation wheel with a value bar, through the property's edit session. Used by the shell and by documents a workspace owns. | shell, workspaces |
+| `curves/` | `KeyedCurve`: a curve over a unit span authored as keys, and the edits a view makes to it (map a point, find a key, insert, remove, drag held in order and on the span), in plain values (`docs/editor/curve-editing.md`). | -- |
+| `presenters/` | Neutral models as what a document shows: `PropertySheet` turns property nodes into rows and a row's edit back into its source, a row's verbs offered at its right end and never as a row of buttons (`OfferedVerbs`: add a plus, removal a cross, a verb asking for a choice as itself, one other verb as itself, several others gathered under one control) (a property's kind chooses its control -- a choice a drop-down, a number a box to type or drag, a vector its numbers side by side, a switch a toggle, a plot bars, an asset a key that picks from the Shelf, an entity reference a key reading as its target that opens the choices its source lists and with Ctrl selects the target, anything else a field; a group is a section that stays folded as it was left; a typed field holds the rows still and commits once focus leaves); `ContentPicture` shows a host image full bleed with picked marks and frames; `PlanePad` shows a 2D value as a pad the workspace drags; `StageOrbit` turns a press on a stage into a click or turntable orbit; `ColorPicker` edits a colour property on a hue and saturation wheel with a value bar, through the property's edit session; `CurveLanes` shows curves authored as keys stacked on a content surface, the workspace taking the pointer. Used by the shell and by documents a workspace owns. | shell, workspaces |
 | `shell/` | The replaceable presentation policy's home (`docs/editor/interaction-grammar.md`); today `ShellWindow`, `TimelineDeck`, `CommandPalette`, `PromptDialog`, `ThemeSheet`, `SurfacePlacement` (the explorer opens in free space, the selection at its place; both moved by the header and sized by the corner), `TransientSurfaces`, the generic open/dismiss/Escape mechanism its popovers, drawers and explorers are presets of, and the `Shelf` (the project's content along a window's bottom, or alone in a window of its own: tiles to open, carry and drop, its file verbs, a tile's wheel and `NewContentWheel`). Workspaces never include it. | Kyusu |
 | `ipc/` | `LineSocketServer` and `LineSocketClient`: a local Unix domain socket carrying lines, never blocking, its directory private to the user; `DefaultEditorSocketPath`. | -- |
 | `operations/` | Named operations with typed contracts, the one surface every editing client calls (Kyusu's tools, the console, `kyusu_batch`, external agents): `EditorOperations` over an `AuthoredCatalog` of `EditorOperationDefinition`s (each a query, a mutation of the document, which a draft records and a proposal may replay, or a session operation on the editor around it), arguments checked and defaulted by `NormalizeDataValue`, answers checked against the declared result and returned as one JSON object; `OperationArgumentsFromText`, `AnswerOperationLine` and `RunOperationScript`, `OperationReference` (the catalog as compact markdown; `OperationContract`, one operation's entry, which a proposal file digests), events (`Listen`/`Emit`: a selection, a save, a draft accepted), and `OperationSocket` (the operations and their events over a local `ipc/LineSocket`, polled on the owner's thread). Knows nothing about levels. Distinct from `actions/`: an action takes no arguments and acts on the selection. | a provider's `Register` |
@@ -194,7 +196,7 @@ Shared shell (`editor/common/src/`):
 | `ui/` | The theme palette (`EditorUiStyle`, loaded from `editor/themes/*.json` by `EditorThemeFile`) and its stylesheet (`AuthoredThemeStyleSheet`), the display scale choice (`UiScaleChoice`), material thumbnails as host images, and the wheel's screen (`RadialMenuScreen`). | a palette entry; an SVG in `editor/ui/icons/` |
 | `icons/` | `IconId`, the leaf enum a tool or control names an icon by. | -- |
 | `workspaces/` | The workspace model: `IWorkspace`, the `WorkspaceKind` row, `WorkspaceHost` (open, close, activate, window placement, requests at the frame boundary; headless-tested), and `ExplorerTable` (a workspace's explorers as rows: each its action, its entry and its paging and choosing). | a row in `WorkspaceKinds.cpp` |
-| `render/` | Display-driven offscreen target lifetime (`DisplayLedger`, `DisplayedTargets`), publishing a target as a host image (`TargetImagePublish`), a workspace's feature attached and detached (`AttachRenderFeature`, `DetachRenderFeature`), the overlay pipelines every workspace draws with (`EditorWideLinePipeline` and its `EditorLineSegment`, built on the engine's `ImmediatePipeline`), `DetachRenderFeature`. | -- |
+| `render/` | Display-driven offscreen target lifetime (`DisplayLedger`, `DisplayedTargets`), publishing a target as a host image (`TargetImagePublish`), a workspace's feature attached and detached (`AttachRenderFeature`, `DetachRenderFeature`), the overlay pipelines every workspace draws with (`EditorWideLinePipeline` and its `EditorLineSegment`, built on the engine's `ImmediatePipeline`), `LineShapes` (wire shapes, and the engine's debug line shapes as strokes), `DetachRenderFeature`. | -- |
 | `viewport/` | `ViewportId`. | -- |
 | `project/` | Project descriptor + resolution + mounting + spawning (`Project`, `ProjectArgs`, `ProjectContentMount`, `ProcessLaunch`, `MaterialLibrary`); the project's files as content (`ProjectFiles`, `AssetQuery`, `ReferenceIndex`), every file stating its id (`AssetAdoption`), and moving, copying, trashing and importing them as journal steps (`ProjectFileSteps`, which open documents follow). | a step kind in `ProjectFileSteps` |
 
@@ -241,8 +243,10 @@ one of the workspace's problems.
 Data workspace (`editor/data_editor/src/`): `DataWorkspace` presents the
 active document whole, as a sheet (`WorkspaceSelectionFacet::Primary`): its
 fields laid out by the schema through `data/DataProperties` (a property per
-JSON path; array and record verbs; validation errors as notes beside their
-field and as problems), or its JSON through `DataSourceText` (View Source).
+JSON path; record verbs, and the array verbs of `data/DataArrayEdit`, which
+add and duplicate only while the array holds fewer than its schema's
+`MaxElements`; validation errors as notes beside their field and as problems),
+or its JSON through `DataSourceText` (View Source).
 A new asset is a `DataCreation` card; files move by their path property
 (`properties/FilePathProperty`, shared with Materials). Above the fields, `data/DataEnvelopeProperties` chooses what the
 definition extends and includes and whether it is abstract. A definition that
@@ -272,6 +276,17 @@ condition row as it reads, add tests of the facts and requests the project's
 schemas declare, widen a row with an "or", and choose facts, intents and
 parameters among the declared ones. A control whose value moved while its rows
 were laid out is not a change (`PropertySheet` settles for one presentation).
+
+Particle workspace (`editor/particle_editor/src/`): `ParticleWorkspace`
+shows the open effect's selected emitter on the card (`DataProperties` scoped to
+its path, refined by `ParticleSubtypeAuthoring`), its emitters added,
+duplicated, removed and moved by the same `data/DataArrayEdit` verbs, its curves over life as
+`CurveLanes` over the preview, edited through `ParticleLifeCurves`, and the
+effect played by `ParticlePreviewSession` (the engine's `ParticleRuntime`,
+staged through a `DataAssetLoader` into a cache of the preview's own, on
+`FixedTickPreview`) into `ParticlePreviewRenderFeature`'s picture, which
+extracts with `ParticleExtractor` and draws with `ParticlePass`. Its transport
+is the deck's `timeline.*` actions.
 
 Project workspace (`editor/project_browser/src/`, flat): `ProjectWorkspace`,
 `ProjectCatalog` (recent projects JSON in the user config dir,
@@ -366,9 +381,9 @@ format boundary; the editor's own types use document/scene vocabulary.
 - Editor depends on engine, never the reverse.
 - `editor_common` never includes an application-only subsystem; applications
   link `editor_common`, never each other.
-- Workspace trees (level, material, data, animation, UI preview, project
-  browser) never include one another's headers; only `editor/kyusu` composes
-  them.
+- Workspace trees (level, material, data, animation, ability, particle, UI
+  preview, project browser) never include one another's headers; only
+  `editor/kyusu` composes them.
 - Each application's `app/` (or services) layer sits on top; it composes
   everything and is depended on by nothing.
 - Core abstractions (`commands/`, `selection/`, `tools/`, `interaction/`,

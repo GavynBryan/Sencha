@@ -108,6 +108,28 @@ TEST(PresentationSettings, EachLayerOverridesOnlyTheFieldsItSets)
     EXPECT_EQ(settings.Bloom.Spread, 1.0f);
 }
 
+TEST(PresentationSettings, TheWindIsLayeredLikeAnyOtherFieldAndBlowsTowardItsHeading)
+{
+    const PresentationSettingsLayer game = Parse(R"({ "wind": { "speed": 4, "heading": 90 } })");
+    PresentationSettingsLayer back;
+    std::string error;
+    ASSERT_TRUE(ReadPresentationSettingsLayer(WritePresentationSettingsLayer(game), back, error)) << error;
+    EXPECT_EQ(back, game);
+    EXPECT_NE(Refusal(R"({ "wind": { "speed": -1 } })").find("speed"), std::string::npos);
+    EXPECT_NE(Refusal(R"({ "wind": { "heading": 400 } })").find("heading"), std::string::npos);
+
+    PresentationSettings settings;
+    EXPECT_EQ(WindVelocity(settings.Wind), Vec3d::Zero()) << "still air unless a layer says otherwise";
+    ApplyPresentationSettingsLayer(settings, game);
+    ApplyPresentationSettingsLayer(settings, Parse(R"({ "wind": { "speed": 2 } })"));
+    const Vec3d wind = WindVelocity(settings.Wind);
+    EXPECT_NEAR(wind.X, 2.0f, 1.0e-5f) << "a scene's speed over the game's heading, toward +X";
+    EXPECT_NEAR(wind.Y, 0.0f, 1.0e-5f);
+    EXPECT_NEAR(wind.Z, 0.0f, 1.0e-5f);
+    settings.Wind.Heading = 0.0f;
+    EXPECT_NEAR(WindVelocity(settings.Wind).Z, 2.0f, 1.0e-5f) << "heading 0 blows toward +Z";
+}
+
 TEST(PresentationLayers, AZoneSeesTheGameThenItsWorldThenItsGraphThenItsScene)
 {
     WorldPartitionManifest world;

@@ -100,7 +100,7 @@ std::vector<PropertyNode> DataEnvelopeProperties::Nodes() const
             const std::string key = std::format("{}[{}]", kIncludes, index);
             includes.Children.push_back(
                 ReferenceRow(key, std::format("Include {}", index + 1), PathOf(&listed->AsArray()[index]), {}));
-            includes.Children.back().Descriptor.Verbs.push_back({ .Id = "delete", .Label = "Delete" });
+            includes.Children.back().Descriptor.Verbs.push_back({ .Id = "delete", .Label = "Delete", .Removes = true });
             AppendProblems(includes.Children, *document, key);
         }
     nodes.push_back(std::move(includes));

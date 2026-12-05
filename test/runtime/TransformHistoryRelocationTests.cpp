@@ -106,6 +106,25 @@ TEST(TransformHistoryRelocation, AtAndAfterTheCrossingFractionItIsDrawnOnTheFarS
                     .Rotation.NearlyEquals(kMapping.Rotation, 1e-5f));
 }
 
+// A consumer keeping its own record of the drawn pose sees the jump in the
+// frame the drawn pose crosses, not before it.
+TEST(TransformHistoryRelocation, ASampleCarriesTheSerialOfTheSideItIsDrawnOn)
+{
+    WalkWorld world;
+    world.Capture();
+    const std::uint32_t before = PresentationSampleOf(world.Entities, world.Walker, 1.0).Serial;
+    world.WalkAndCross();
+    const std::uint32_t after = RelocationSerialOf(world.Entities, world.Walker);
+    ASSERT_NE(after, before);
+    EXPECT_EQ(PresentationSampleOf(world.Entities, world.Walker, 0.0).Serial, after)
+        << "drawn before the next capture: carried across already";
+
+    world.Capture();
+    EXPECT_EQ(PresentationSampleOf(world.Entities, world.Walker, 0.125).Serial, before);
+    EXPECT_EQ(PresentationSampleOf(world.Entities, world.Walker, kCrossedAt).Serial, after);
+    EXPECT_EQ(PresentationSampleOf(world.Entities, world.Walker, 1.0).Serial, after);
+}
+
 TEST(TransformHistoryRelocation, TheCaptureAfterThatBlendsInTheNewSpaceAlone)
 {
     WalkWorld world;

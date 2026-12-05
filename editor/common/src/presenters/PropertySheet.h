@@ -17,6 +17,17 @@
 class ActionCatalog;
 class ActionContextStack;
 
+// The verb a row's add control names, drawn as a compact plus on its header.
+inline constexpr std::string_view kAddVerb = "add";
+// The one control a row's other verbs are gathered under when it has several,
+// each chosen from it by its id (editor/ui/parts/sheet_rows.rmlpart).
+inline constexpr std::string_view kMoreVerbs = "sheet.more";
+
+// What a row offers beside it: adding and removing as their own compact
+// controls, a verb that asks for a choice as itself, one other verb as itself,
+// several others gathered under one, and removal always last.
+[[nodiscard]] std::vector<PropertyVerb> OfferedVerbs(std::span<const PropertyVerb> verbs);
+
 //=============================================================================
 // PropertySheet
 // Property nodes as rows, and a row's edit back into its source by row index.

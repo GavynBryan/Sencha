@@ -142,15 +142,9 @@ private:
 };
 
 // Fills `order` with indices into `items`, farthest bounds centre from
-// `viewPosition` first. Blending is order-dependent, so this is a correctness
-// sort, not a state optimization: the opaque path may reorder freely for bind
-// efficiency, this one may not. Distance rather than a projected view depth
-// because it needs nothing but the camera position -- no forward axis to get
-// wrong per host -- and the failure cases (large coplanar surfaces crossing at
-// grazing angles) are shared by both metrics. Ties break by queue index, so
-// the order is deterministic whenever extraction order is.
-//
-// `order` is caller-retained scratch: cleared and refilled, never shrunk.
+// `viewPosition` first: BuildBackToFrontOrder (render/BackToFrontOrder.h) over
+// the items' world bounds. `order` and `keys` are caller-retained scratch.
 void BuildTransparentOrder(std::span<const RenderQueueItem> items,
                            const Vec3d& viewPosition,
-                           std::vector<uint32_t>& order);
+                           std::vector<uint32_t>& order,
+                           std::vector<uint64_t>& keys);

@@ -257,6 +257,7 @@ private:
     // Per-view draw order for the transparent list, retained across frames so
     // the per-view sort does not reallocate.
     std::vector<std::uint32_t> TransparentOrder;
+    std::vector<std::uint64_t> TransparentKeys;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     // The debug families carry the cull and alpha-mask axes and drop the
     // lit/unlit one -- the channel itself is a frame-uniform value, not a

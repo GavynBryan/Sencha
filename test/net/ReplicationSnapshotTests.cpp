@@ -3734,9 +3734,14 @@ namespace
                                        .Partitions = partitions };
             presenting.FixedLogic(context);
             capture.FixedLogic(context);
+            return AuthorityAimAfter(prediction.Commands().Recent(0));
+        }
+
+        float AuthorityAimAfter(const PawnCommandTick& sampled)
+        {
             NetPlayerCommand command;
             command.RecordCount = 1;
-            command.Records[0] = WireRecordOf(prediction.Commands().Recent(0));
+            command.Records[0] = WireRecordOf(sampled);
             std::array<std::byte, 256> bytes{};
             bytes[0] = static_cast<std::byte>(NetPayloadKind::Command);
             NetBitWriter writer(std::span<std::byte>(bytes).subspan(1));
@@ -3835,4 +3840,39 @@ TEST(ReplicatedRelocation, OwnershipGrantedAfterARelocationKeepsNoTurnFromBefore
     EXPECT_FALSE(TurnBetween(turns, 0, 2).has_value())
         << "two quarter turns from before the ring were read as no turn";
     ASSERT_TRUE(TurnBetween(turns, 2, 2).has_value());
+}
+
+TEST(ReplicatedRelocation, AnUnmappedSnapIsHeldAcrossOnMirrorsAndTurnsNoCommand)
+{
+    AdoptionRig rig;
+    for (int step = 1; step < 6; ++step)
+        rig.Snapshot(static_cast<float>(step));
+
+    // A placement on the authority: the serial advances, no turn is recorded.
+    rig.pair.Authority.TryGet<WorldTransformHistory>(rig.pawn)->State = HistoryState::Steady;
+    RequestTransformHistorySnap(rig.pair.Authority, rig.pawn);
+    ASSERT_EQ(RelocationSerialOf(rig.pair.Authority, rig.pawn), 2u);
+    ASSERT_EQ(rig.pair.Authority.TryGet<RelocationTurns>(rig.pawn)->Count, 1u);
+    for (int step = 50; step < 54; ++step)
+        rig.Snapshot(static_cast<float>(step));
+
+    for (std::uint64_t tick = 1; tick <= rig.pair.Tick; ++tick)
+    {
+        const auto presented = rig.interpolation.Present(rig.mirror, tick);
+        ASSERT_TRUE(presented.has_value());
+        const float x = presented->Pose.Value.Position.X;
+        EXPECT_TRUE((presented->Serial == 1 && x <= 5.0f + kWirePosition)
+                    || (presented->Serial == 2 && x >= 50.0f - kWirePosition))
+            << "tick " << tick << " drew x " << x << " under serial " << presented->Serial;
+    }
+
+    // A command framed before the snap is carried through it by no turn, and
+    // that is a carry, not a command run as sampled.
+    PawnCommandTick sampled;
+    sampled.Tick = 1000;
+    sampled.Serial = 1;
+    sampled.ConfirmedSerial = 1;
+    sampled.Yaw = 0.3f;
+    EXPECT_FLOAT_EQ(rig.AuthorityAimAfter(sampled), 0.3f);
+    EXPECT_EQ(rig.commands.CommandsRunAsSampled(), 0u);
 }

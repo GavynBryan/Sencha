@@ -184,6 +184,32 @@ or a frame-wide temporal discontinuity. A relocation through a rigid mapping
 space and the entity is drawn on the side it came from until the alpha at which
 it crossed (`docs/gameplay/relocation.md`, "Presenting").
 
+**Pose discontinuities.** One signal says an entity moved discontinuously:
+its `RelocationSerial` (`world/relocation/RelocationSerial.h`,
+`docs/gameplay/relocation.md`, "RelocationSerial"). Every relocation through a
+mapping advances it (`RelocateEntity`), and so does every snap requested of a
+history without one (`RequestTransformHistorySnap`, so `PlaceSpawnedRoot`,
+`CharacterMoverPool::SetPosition`, a level change's placement and anything
+later get it), once per capture and only on the simulation authority. A frame-wide
+temporal discontinuity (`snapAll`) moves no entity and advances nothing; nor
+does the first snap of a new history, which has nothing drawn before it. A
+presentation consumer that keeps its own record of an entity's drawn pose
+across frames (a particle trail, an emitter's velocity) remembers the serial
+of the pose it last drew and treats the pose as discontinuous whenever it
+differs. `PresentationSampleOf` returns the drawn pose with that serial: the
+serial of the entity whose pose decides it (the entity's own history or the
+nearest one up its parent chain, an attachment's coming from its body; else
+the root of the chain), one behind while that history is still drawn from
+before its latest jump, which is a snap that advanced the serial waiting for
+the capture that takes the new pose, or a crossing drawn at an alpha before its tick fraction. So the
+serial changes exactly in the frame the drawn pose jumps; several ticks in one
+frame, several requests before one capture, a frame with no tick and a
+consumer that skipped frames all read correctly. The serial replicates, so a
+teleport on the authority reaches every mirror, and a mirror's interpolation
+holds the pose taken under the old serial until the presented tick reaches the
+new one, then changes pose and serial together (`docs/plans/networking.md`,
+section 7.5).
+
 Input edges follow from the same rule. A frame's ordered transitions are
 attributed to actions once, before its ticks, and the first tick of the frame
 takes them all; later ticks of a catch-up burst see held state only, and a frame

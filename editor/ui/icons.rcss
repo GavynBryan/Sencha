@@ -37,6 +37,7 @@
 .icon-light { decorator: image(icons/light.svg contain); }
 .icon-light-bulb { decorator: image(icons/light-bulb.svg contain); }
 .icon-light-spot { decorator: image(icons/light-spot.svg contain); }
+.icon-particles { decorator: image(icons/particles.svg contain); }
 .icon-lock { decorator: image(icons/lock.svg contain); }
 .icon-local { decorator: image(icons/local.svg contain); }
 .icon-mode-edge { decorator: image(icons/mode-edge.svg contain); }

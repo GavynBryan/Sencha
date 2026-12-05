@@ -1,0 +1,31 @@
+{
+  "id": "a2988e6cd5300aba",
+  "type": "particle.effect",
+  "version": 1,
+  "data": {
+    "emitters": [
+      {
+        "name": "steam",
+        "max_particles": 128,
+        "rate": 30,
+        "shape": "cone",
+        "angle": 12,
+        "lifetime": [1.5, 2.5],
+        "speed": [2, 3],
+        "size": [0.2, 0.4],
+        "rotation": [0, 360],
+        "spin": [-20, 20],
+        "gravity": -0.1,
+        "drag": 0.6,
+        "size_over_life": [ { "at": 0, "value": 0.5 }, { "at": 1, "value": 2.5 } ],
+        "color_over_life": [ { "at": 0, "color": [0.9, 0.9, 0.92] } ],
+        "opacity_over_life": [ { "at": 0, "value": 0 }, { "at": 0.1, "value": 0.35 }, { "at": 1, "value": 0 } ],
+        "texture": "asset://textures/particles/smoke_puffs.png",
+        "flipbook": { "columns": 2, "rows": 2, "start_frame": [0, 3] },
+        "sort": true
+      }
+    ],
+    "far_distance": 40,
+    "far_rate": 0.25
+  }
+}

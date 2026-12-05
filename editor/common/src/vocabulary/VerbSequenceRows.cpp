@@ -357,9 +357,9 @@ void ArgumentRows(const std::string& prefix, const DataFieldSchema& contract, co
 PropertyNode Movable(PropertyNode row, std::size_t index, std::size_t count)
 {
     if (index > 0)
-        row.Descriptor.Verbs.push_back({ .Id = "up", .Label = "Up" });
+        row.Descriptor.Verbs.push_back({ .Id = "up", .Label = "Move earlier" });
     if (index + 1 < count)
-        row.Descriptor.Verbs.push_back({ .Id = "down", .Label = "Down" });
+        row.Descriptor.Verbs.push_back({ .Id = "down", .Label = "Move later" });
     row.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
     return row;
 }

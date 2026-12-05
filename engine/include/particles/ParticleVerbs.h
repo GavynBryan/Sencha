@@ -1,0 +1,92 @@
+#pragma once
+
+#include <authored/AuthoredAnnotations.h>
+#include <authored/AuthoredApiDefinition.h>
+#include <authored/VerbInvocation.h>
+#include <ecs/EntityId.h>
+#include <ecs/LeaseOwner.h>
+#include <math/Vec.h>
+#include <particles/ParticleAnchorPolicy.h>
+#include <particles/ParticleEffect.h>
+
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
+class ParticleRuntime;
+class VerbDispatcher;
+class World;
+
+// The particle operations' provider. Cosmetic: they only queue requests for the
+// World's ParticleRuntime, which a machine that presents nothing lacks. A held
+// effect whose holder dies ends by its release policy (ParticleAnchoring).
+class ParticleOperations
+{
+public:
+    ParticleOperations(World& world, const VerbDispatcher& verbs)
+        : Entities(&world)
+        , Verbs(&verbs)
+    {
+    }
+
+    SENCHA_VERB("vfx.emit")
+    SENCHA_LABEL("Emit particles")
+    SENCHA_CATEGORY("Particles")
+    SENCHA_DESCRIPTION("Plays a particle effect once, where it is told; it ends by itself, so an endless effect is refused.")
+    SENCHA_COSMETIC
+    VerbAdmission Emit(SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it spawns.")
+                           SENCHA_DATA_ASSET(kParticleEffectType) AuthoredDataRef effect,
+                       SENCHA_ARG("point") SENCHA_LABEL("Point") SENCHA_DESCRIPTION("Where, in world space.")
+                           Vec3d point,
+                       SENCHA_ARG("normal") SENCHA_LABEL("Normal")
+                           SENCHA_DESCRIPTION("Which way a cone faces; up when unset or zero.")
+                               SENCHA_WIDGET("direction") std::optional<Vec3d> normal = std::nullopt,
+                       SENCHA_ARG("seed") SENCHA_LABEL("Seed")
+                           SENCHA_DESCRIPTION("Picks the particles: the same seed spawns the same ones, 0 new ones each time.")
+                               std::int64_t seed = 0);
+
+    SENCHA_LEASE("vfx.attach")
+    SENCHA_LABEL("Attach particles")
+    SENCHA_CATEGORY("Particles")
+    SENCHA_DESCRIPTION("Plays a particle effect on the target, following it or one of its sockets, while held.")
+    SENCHA_COSMETIC
+    VerbAdmission Attach(
+        const VerbInvocation& invocation,
+        SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it plays.")
+            SENCHA_DATA_ASSET(kParticleEffectType) AuthoredDataRef effect,
+        SENCHA_ARG("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The entity it follows.") EntityId target,
+        SENCHA_ARG("socket") SENCHA_LABEL("Socket")
+            SENCHA_DESCRIPTION("The rig socket it follows; the target's origin when absent or empty.")
+                std::optional<std::string_view> socket = std::nullopt,
+        SENCHA_ARG("position") SENCHA_LABEL("Offset") SENCHA_DESCRIPTION("Metres from the socket, in its space.")
+            std::optional<Vec3d> position = std::nullopt,
+        SENCHA_ARG("rotation") SENCHA_LABEL("Turn")
+            SENCHA_DESCRIPTION("Pitch, yaw and roll from the socket, in degrees; a cone faces the turned up axis.")
+                std::optional<Vec3d> rotation = std::nullopt,
+        SENCHA_ARG("space") SENCHA_LABEL("Simulation space")
+            SENCHA_DESCRIPTION("World leaves particles behind as the target moves; local keeps them with it, and is refused for an effect that collides.")
+                ParticleSimulationSpace space = ParticleSimulationSpace::World,
+        SENCHA_ARG("on_release") SENCHA_LABEL("On release")
+            SENCHA_DESCRIPTION("How it ends when let go, or when its holder is gone.")
+                ParticleEndPolicy onRelease = ParticleEndPolicy::Expire,
+        SENCHA_ARG("on_target_lost") SENCHA_LABEL("On target destroyed")
+            SENCHA_DESCRIPTION("How it ends when the target is destroyed.")
+                ParticleEndPolicy onTargetLost = ParticleEndPolicy::Expire,
+        SENCHA_ARG("seed") SENCHA_LABEL("Seed")
+            SENCHA_DESCRIPTION("Picks the particles: the same seed spawns the same ones, 0 new ones each time.")
+                std::int64_t seed = 0);
+    SENCHA_LEASE_RELEASE("vfx.attach")
+    VerbAdmission EndAttach(const VerbInvocation& invocation);
+
+private:
+    VerbAdmission Hold(ParticleRuntime* runtime, const LeaseOwner& holder, AuthoredDataRef effect, EntityId target,
+                       std::string_view socket, Vec3d position, Vec3d rotation, ParticleSimulationSpace space,
+                       ParticleEndPolicy onRelease, ParticleEndPolicy onTargetLost, std::int64_t seed);
+
+    World* Entities;
+    const VerbDispatcher* Verbs;
+};
+
+#if !defined(SENCHA_CODEGEN)
+#  include <particles/ParticleVerbs.sencha.h>
+#endif

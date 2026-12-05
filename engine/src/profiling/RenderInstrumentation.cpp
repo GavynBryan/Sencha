@@ -26,6 +26,8 @@ const char* ToString(GpuScope scope)
     case GpuScope::SkinPose:    return "Skin/Pose";
     case GpuScope::ForwardOpaque:   return "Forward/Opaque";
     case GpuScope::UiTextures:      return "Ui/Textures";
+    case GpuScope::Particles:       return "Particles";
+    case GpuScope::ParticleMeshes:  return "ParticleMeshes";
     case GpuScope::Count:           break;
     }
     return "?";

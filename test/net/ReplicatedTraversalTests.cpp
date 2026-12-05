@@ -843,6 +843,7 @@ TEST(MirroredRelocation, ThePresentedSerialAndPoseChangeTogetherAndTheHistorySna
     Tables tables;
     World world;
     tables.Schema.Apply(world);
+    world.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
     const EntityId entity = world.CreateEntity();
     world.AddComponent<LocalTransform>(entity, PoseAt(Vec3d{ 0, 1, -0.1f }));
     WorldTransformHistory steady;

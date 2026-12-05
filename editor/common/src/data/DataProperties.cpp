@@ -1,5 +1,6 @@
 #include "data/DataProperties.h"
 
+#include "data/DataArrayEdit.h"
 #include "data/DataDocument.h"
 #include "data/DataDocumentSet.h"
 #include "data/DataPatch.h"
@@ -251,7 +252,8 @@ public:
             const std::size_t first = out.size();
             Field(out, shown, member, memberPath, Label(member));
             if (!member.Required && first < out.size())
-                out[first].Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove" });
+                out[first].Descriptor.Verbs.push_back(
+                    { .Id = "remove", .Label = "Remove: back to its default", .Removes = true });
         }
     }
 
@@ -271,6 +273,8 @@ public:
         PropertyNode node;
         node.Key = path;
         node.Descriptor.Kind = KindOf(field);
+        if (field.Kind == DataFieldKind::Vector && field.VectorLength == 3 && field.Editor.Widget == "color")
+            node.Descriptor.Kind = PropertyKind::Color;
         node.Descriptor.Label = std::move(label);
         Describe(node, field);
         if (field.Kind == DataFieldKind::Record)
@@ -368,14 +372,16 @@ private:
         const DataFieldSchema* element = DataFieldElement(field);
         if (element == nullptr)
             return;
-        array.Descriptor.Verbs.push_back({ .Id = "add", .Label = "Add " + ElementName(field) });
+        const std::size_t count = value.IsArray() || value.IsObject() ? value.Size() : 0;
+        const bool room = DataArrayHasRoom(field, count);
+        if (room)
+            array.Descriptor.Verbs.push_back({ .Id = "add", .Label = "Add " + ElementName(field) });
         if (const DataFieldSchema* key = Composing != nullptr ? ArrayMergeKey(field) : nullptr)
         {
             KeyedElements(array, value, field, *element, *key, path);
             return;
         }
-        const std::size_t count = value.IsArray() ? value.AsArray().size() : 0;
-        for (std::size_t index = 0; index < count; ++index)
+        for (std::size_t index = 0; value.IsArray() && index < count; ++index)
         {
             const JsonValue& item = value.AsArray()[index];
             const std::size_t first = array.Children.size();
@@ -383,13 +389,15 @@ private:
                   ElementLabel(field, item, NumberedLabel(field, index)));
             if (first >= array.Children.size())
                 continue;
+            array.Children[first].Descriptor.Folded = field.Editor.Widget == "cards";
             std::vector<PropertyVerb>& verbs = array.Children[first].Descriptor.Verbs;
-            verbs.push_back({ .Id = "duplicate", .Label = "Duplicate" });
-            verbs.push_back({ .Id = "delete", .Label = "Delete" });
+            if (room)
+                verbs.push_back({ .Id = "duplicate", .Label = "Duplicate" });
             if (index > 0)
-                verbs.push_back({ .Id = "up", .Label = "Up" });
+                verbs.push_back({ .Id = "up", .Label = "Move earlier" });
             if (index + 1 < count)
-                verbs.push_back({ .Id = "down", .Label = "Down" });
+                verbs.push_back({ .Id = "down", .Label = "Move later" });
+            verbs.push_back({ .Id = "delete", .Label = "Delete", .Removes = true });
         }
     }
 
@@ -411,11 +419,12 @@ private:
             if (first >= array.Children.size())
                 continue;
             PropertyNode& card = array.Children[first];
+            card.Descriptor.Folded = field.Editor.Widget == "cards";
             const bool isInherited = inherited != nullptr && FindKeyedElement(*inherited, field, name) != nullptr;
             if (appendOnly && isInherited)
                 Freeze(card);
             else
-                card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove" });
+                card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
             if (isInherited)
                 for (PropertyNode& row : card.Children)
                     if (row.Key == elementPath + "." + key.Key)
@@ -735,10 +744,8 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
                     held.AsObject().emplace_back(name, std::move(fresh));
                     return true;
                 }
-                if (!held.IsArray())
-                    held = JsonValue(JsonValue::Array{});
-                held.AsArray().push_back(std::move(fresh));
-                return true;
+                const std::size_t end = held.IsArray() ? held.AsArray().size() : 0;
+                return InsertDataArrayElement(held, field, end, std::move(fresh));
             }
             const auto member = std::ranges::find_if(field.Children, [choice](const DataFieldSchema& child) {
                 return DataFieldDisplayName(child) == choice;
@@ -763,26 +770,14 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
             std::erase_if(held.AsObject(), [&](const auto& member) { return member.first == step.Key; });
             return true;
         }
-        if (step.Kind != DataPathStepKind::Index || !held.IsArray() || step.Index >= held.AsArray().size())
+        if (step.Kind != DataPathStepKind::Index)
             return false;
-        JsonValue::Array& array = held.AsArray();
-        const std::size_t index = step.Index;
-        const auto at = array.begin() + static_cast<std::ptrdiff_t>(index);
         if (verb == "duplicate")
-        {
-            JsonValue copy = *at;
-            if (const DataFieldSchema* element = DataFieldElement(Unwrapped(described)))
-                RemintStableKeys(copy, *element);
-            array.insert(at + 1, std::move(copy));
-        }
-        else if (verb == "delete")
-            array.erase(at);
-        else if (verb == "up" && index > 0)
-            std::swap(array[index], array[index - 1]);
-        else if (verb == "down" && index + 1 < array.size())
-            std::swap(array[index], array[index + 1]);
-        else
-            return false;
-        return true;
+            return DuplicateDataArrayElement(held, Unwrapped(described), step.Index);
+        if (verb == "delete")
+            return DeleteDataArrayElement(held, step.Index);
+        if (verb == "up" || verb == "down")
+            return MoveDataArrayElement(held, step.Index, verb == "up" ? -1 : 1);
+        return false;
     }, DataEdit::Step);
 }

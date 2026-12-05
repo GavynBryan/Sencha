@@ -18,6 +18,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <input/InputBindingCache.h>
+#include <particles/ParticleRuntime.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <movement/MovementProfileBindingCache.h>
 #include <runtime/spawn/NetPrefabSpawner.h>
@@ -221,6 +222,8 @@ void RuntimeContent::Disconnect(World& world)
     {
         bindings->Clear();
     }
+    if (ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>())
+        particles->Clear();
     ReleaseContentVocabulary(world);
 
     // The prefab spawner holds a scene reference per resident prefab for the

@@ -6,10 +6,12 @@
 #include "AnimationWorkspace.h"
 #include "DataWorkspace.h"
 #include "MaterialWorkspace.h"
+#include "ParticleWorkspace.h"
 #include "ProjectWorkspace.h"
 #include "SubtypeEditors.h"
 #include "UiPreviewWorkspace.h"
 #include "authoring/AnimationPredicateAuthoring.h"
+#include "authoring/ParticleSubtypeAuthoring.h"
 
 #include <memory>
 
@@ -22,6 +24,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
     const DataSubtypeAuthoringSetup authorings = [](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
         RegisterAnimationSubtypeAuthoring(registry);
+        RegisterParticleSubtypeAuthoring(registry);
     };
     kinds.push_back(WorkspaceKind{
         .Id = "level",
@@ -80,6 +83,18 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         },
         .Opens = { { ".sdata", "ability.definition" } },
         .Creates = { NewAbilityAction() },
+    });
+    kinds.push_back(WorkspaceKind{
+        .Id = "particles",
+        // The name designers know the particle workspace by.
+        .DisplayName = "Hoshi",
+        .Create = [&engine, &session, &prompts, &actions, &problems, authorings] {
+            return std::make_unique<ParticleWorkspace>(engine, *session.Project(), session.Documents(),
+                                                       session.DataDocuments(), session.Files(), prompts, actions,
+                                                       problems, authorings);
+        },
+        .Opens = { { ".sdata", "particle.effect" } },
+        .Creates = { NewParticleEffectAction() },
     });
     kinds.push_back(WorkspaceKind{
         .Id = "ui_preview",

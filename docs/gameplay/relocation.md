@@ -176,8 +176,10 @@ holds no world-space state at all:
   yaw has turned.
 
 Pose state held outside components (the animation pose pool's model-space poses,
-the camera's presentation state) is not the operation's: the pose pool is local
-to the skeleton, and the cameras answer a relocation in their own stage.
+the camera's presentation state, the particle runtime's anchored instances) is
+not the operation's: the pose pool is local to the skeleton, the cameras answer
+a relocation in their own stage, and an anchored particle instance sees the
+serial change and jumps (`docs/particles/runtime.md`, "Jumps").
 
 ## Facing and a tilted mapping
 
@@ -199,7 +201,7 @@ link's policy, not the operation's.
 A replicated per-entity counter (`world/relocation/RelocationSerial.h`), owed by
 `WorldTransformHistory` and otherwise added by the first relocation, advanced by
 one on every relocation of the entity and of each entity below it, since each
-one's world pose jumped. A replicated entity drawn between ticks sends the zero
+one's world pose jumped, and on every unmapped snap (below). A replicated entity drawn between ticks sends the zero
 once in its first snapshot; after that it costs nothing until it changes. A consumer that
 remembers the value it last saw knows the entity moved discontinuously since then
 when the two differ. It may wrap. Two serials close together are ordered by
@@ -217,10 +219,42 @@ a presentation consumer that keeps its own history of an entity's pose
 (an emitter that emits along an entity's path) can each compare it. It is not
 saved: a load is a discontinuity of its own.
 
-Moves that are not a mapping do not advance it: placing a spawn, a debug or
-level-change body placement (`CharacterMoverPool::SetPosition`), a reconciliation
-restore. They snap the history instead (`docs/deferred.md`, "Discontinuous
-moves without a mapping").
+It is the one discontinuity signal: nothing else counts jumps.
+
+A move that places an entity rather than carrying it through a mapping (a
+spawn's placement, `CharacterMoverPool::SetPosition` for a debug, dock-clamp or
+level-change placement, a level change placing a body) snaps the history.
+`RequestTransformHistorySnap` is where every such snap is asked for, and it
+advances the serial there, so a new caller gets it without asking. It records
+nothing in `FrameRelocations`, since there is no mapping to carry anything
+through. It advances once per capture: a request on a history already waiting
+to snap, including a new history's first snap, which has nothing drawn before
+it, adds nothing. A frame-wide temporal discontinuity snaps every history and
+advances nothing; it moves no entity. A relocation followed by a snap, as level
+carry does, advances it twice.
+
+Only the simulation authority advances it on a snap (`IsSimulationAuthority`).
+A client mirrors the authority's serial, and a snap a client asks for is its own
+correction (a prediction replay, a mirrored projectile's first draw): advancing
+the mirrored value there could make it equal to the authority's next one and
+hide that jump. So a presentation consumer on a client does not see its own
+correction as a jump: `PresentationSampleOf` (below) draws one serial behind
+only for a snap that advanced the serial (`HistoryState::SnappingCounted`), and a
+correction is drawn after the serial it already had, before its capture and after.
+
+### The serial of a drawn pose
+
+The serial moves when the jump is made, which is not always the frame the drawn
+pose jumps. A relocation is drawn across at once, but a crossing is drawn on the
+side it came from until the alpha it crossed at, and a snap is drawn at the old
+blend until the capture that closes its tick. `PresentationSampleOf`
+(`world/transform/TransformHistory.h`) returns the drawn pose with the serial of
+the entity whose pose decides it (its own history, or the nearest one up its
+parent chain), one behind while that history is drawn from before its latest
+jump that advanced the serial. A consumer comparing that with the one it last saw sees the jump in the
+frame it is drawn, at any frame rate (`docs/core-systems-map.md`, "Pose
+discontinuities"); particle anchoring is the first such consumer
+(`docs/particles/runtime.md`, "Jumps").
 
 ## `RelocationTurns`
 

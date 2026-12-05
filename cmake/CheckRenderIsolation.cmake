@@ -27,7 +27,7 @@
 # RENDER_PASS_DRIVERS are the files licensed to drive the recording set: the
 # render/feature/ units, whose whole job is handing render-domain state to a
 # pass, plus ProbeVolumeSet.cpp, which publishes probe images into the
-# lighting bindings. Five feature headers additionally hold a backend pass by
+# lighting bindings. The feature headers in RENDER_DRIVER_BACKEND_PAIRS hold a backend pass by
 # value (the SkyRenderFeature precedent: the pass takes plain data and names
 # no render-domain type, so the recording set did not grow); each is licensed
 # for exactly the one pass header it owns, nothing else.
@@ -94,6 +94,8 @@ set(RENDER_DRIVER_BACKEND_PAIRS
     "/engine/include/render/feature/UiTextureRenderFeature.h=graphics/vulkan/UiTextureTargets.h"
     "/engine/include/render/feature/SkinnedPoseRenderFeature.h=graphics/vulkan/SkinnedPosePass.h"
     "/engine/include/render/feature/DebugLineRenderFeature.h=graphics/vulkan/DebugLinePass.h"
+    "/engine/include/render/feature/ParticleRenderFeature.h=graphics/vulkan/ParticlePass.h"
+    "/engine/include/render/feature/ParticleMeshRenderFeature.h=graphics/vulkan/ParticleMeshPass.h"
 )
 
 set(VIOLATIONS "")

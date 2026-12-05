@@ -5,6 +5,8 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+
 #include <cinttypes>
 
 RenderStatsPanel::RenderStatsPanel(const RenderProfileMode& activeMode,
@@ -94,6 +96,33 @@ void RenderStatsPanel::Draw()
 	// frame is a document re-minting an atlas it already had.
 	ImGui::Text("  texture uploads %u  (%.1f KiB)", stats->UiTextureUploads,
 	            static_cast<float>(stats->UiTextureUploadBytes) / 1024.0f);
+
+	ImGui::Separator();
+	ImGui::Text("Particles");
+	ImGui::Text("  live %u / %u  (%.1f MiB)  effects %u  emitters %u", stats->ParticlesLive,
+	            stats->ParticleCapacity, static_cast<float>(stats->ParticleMemoryBytes) / (1024.0f * 1024.0f),
+	            stats->ParticleEffectsActive, stats->ParticleEmittersActive);
+	ImGui::Text("  spawned %u  expired %u  visible %u  drawn %u  (%.1f KiB)", stats->ParticlesSpawned,
+	            stats->ParticlesExpired, stats->ParticlesVisible, stats->ParticlesDrawn,
+	            static_cast<float>(stats->ParticleUploadBytes) / 1024.0f);
+	ImGui::Text("  emitters culled %u  effects paused %u  far %u", stats->ParticleEmittersCulled,
+	            stats->ParticleEffectsPaused, stats->ParticleEffectsFar);
+	if (stats->ParticleMeshesVisible > 0)
+		ImGui::Text("  meshes visible %u  drawn %u  draws %u  (%.1f KiB)", stats->ParticleMeshesVisible,
+		            stats->ParticleMeshesDrawn, stats->ParticleMeshDrawCalls,
+		            static_cast<float>(stats->ParticleMeshUploadBytes) / 1024.0f);
+	if (stats->ParticleRaysCast > 0 || stats->ParticleRaysRefused > 0)
+		ImGui::Text("  rays %u  out of rays %u (%u gone)  contacts %u  contact effects %u (%u refused)",
+		            stats->ParticleRaysCast, stats->ParticleRaysRefused, stats->ParticlesDestroyedOutOfRays,
+		            stats->ParticleCollisions, stats->ParticleContactEffects, stats->ParticleContactEffectsRefused);
+	const std::uint32_t undrawn = stats->ParticlesVisible - std::min(stats->ParticlesDrawn, stats->ParticlesVisible)
+	                            + stats->ParticleMeshesVisible
+	                            - std::min(stats->ParticleMeshesDrawn, stats->ParticleMeshesVisible);
+	if (stats->ParticlesRefused > 0 || stats->ParticleEffectsRefused > 0 || undrawn > 0)
+	{
+		ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "  refused %u  effects refused %u  not drawn %u",
+		                   stats->ParticlesRefused, stats->ParticleEffectsRefused, undrawn);
+	}
 
 	ImGui::Separator();
 	ImGui::Text("Shadows");

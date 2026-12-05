@@ -1,0 +1,60 @@
+{
+  "id": "b54c5fd5ef022e02",
+  "type": "particle.effect",
+  "version": 1,
+  "data": {
+    "emitters": [
+      {
+        "name": "flash",
+        "max_particles": 1,
+        "bursts": [ { "time": 0, "count": 1 } ],
+        "lifetime": [0.08, 0.1],
+        "size": [0.6, 0.7],
+        "rotation": [0, 360],
+        "size_over_life": [ { "at": 0, "value": 1 }, { "at": 1, "value": 1.6 } ],
+        "color_over_life": [ { "at": 0, "color": [1, 0.85, 0.6] } ],
+        "opacity_over_life": [ { "at": 0, "value": 1 }, { "at": 1, "value": 0 } ],
+        "texture": "asset://textures/particles/soft_dot.png",
+        "additive": 1,
+        "emissive": 6
+      },
+      {
+        "name": "sparks",
+        "max_particles": 48,
+        "bursts": [ { "time": 0, "count": 40 } ],
+        "shape": "cone",
+        "angle": 70,
+        "lifetime": [0.25, 0.5],
+        "speed": [6, 12],
+        "size": [0.03, 0.06],
+        "gravity": 1,
+        "drag": 2,
+        "color_over_life": [ { "at": 0, "color": [1, 0.9, 0.5] }, { "at": 1, "color": [1, 0.35, 0.1] } ],
+        "opacity_over_life": [ { "at": 0, "value": 1 }, { "at": 0.7, "value": 1 }, { "at": 1, "value": 0 } ],
+        "texture": "asset://textures/particles/soft_dot.png",
+        "additive": 1,
+        "emissive": 4
+      },
+      {
+        "name": "smoke",
+        "max_particles": 12,
+        "bursts": [ { "time": 0.02, "count": 10 } ],
+        "shape": "sphere",
+        "radius": 0.15,
+        "lifetime": [1.2, 2.0],
+        "speed": [0.3, 0.8],
+        "size": [0.3, 0.5],
+        "rotation": [0, 360],
+        "spin": [-30, 30],
+        "gravity": -0.05,
+        "drag": 1,
+        "size_over_life": [ { "at": 0, "value": 0.6 }, { "at": 1, "value": 1.8 } ],
+        "color_over_life": [ { "at": 0, "color": [0.35, 0.33, 0.3] }, { "at": 1, "color": [0.5, 0.5, 0.5] } ],
+        "opacity_over_life": [ { "at": 0, "value": 0 }, { "at": 0.15, "value": 0.5 }, { "at": 1, "value": 0 } ],
+        "texture": "asset://textures/particles/smoke_puffs.png",
+        "flipbook": { "columns": 2, "rows": 2, "start_frame": [0, 3] },
+        "sort": true
+      }
+    ]
+  }
+}

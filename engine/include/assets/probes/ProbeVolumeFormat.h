@@ -61,11 +61,6 @@ struct ProbeVolumeFile
 [[nodiscard]] bool WriteProbeVolumeFile(BinaryWriter& writer, const ProbeVolumeFile& file);
 [[nodiscard]] bool ReadProbeVolumeFile(BinaryReader& reader, ProbeVolumeFile& file);
 
-// Deterministic float -> fp16 with round-to-nearest-even, and its inverse.
-// The bake quantizes through these so double-cook byte equality holds.
-std::uint16_t FloatToHalf(float value);
-float HalfToFloat(std::uint16_t value);
-
 // One bit per input byte (nonzero = set), LSB-first within each output byte.
 std::vector<std::uint8_t> PackValidityBits(std::span<const std::uint8_t> flags);
 bool ValidityBitSet(std::span<const std::uint8_t> bits, std::uint32_t index);

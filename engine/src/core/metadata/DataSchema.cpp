@@ -303,6 +303,11 @@ bool NormalizeDataValue(const JsonValue* value,
             return false;
         }
         bool valid = true;
+        if (field.MaxElements && value->AsArray().size() > *field.MaxElements)
+        {
+            AddError(errors, path, std::format("at most {} elements", *field.MaxElements));
+            valid = false;
+        }
         JsonValue::Array elements;
         for (size_t index = 0; index < value->AsArray().size(); ++index)
         {

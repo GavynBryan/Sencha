@@ -16,6 +16,7 @@
 #include <logic/ResponseVerbs.h>
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
+#include <particles/ParticleVerbs.h>
 #include <line/ContactLineSystem.h>
 #include <logic/ClaimVocabulary.h>
 #include <logic/CounterVocabulary.h>
@@ -45,6 +46,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , AttachedLights(std::make_unique<AttachedLightOperations>(entities, clock))
     , FovScale(std::make_unique<CameraFovScaleOperations>(entities, clock))
     , Shake(std::make_unique<CameraShakeOperations>(entities, clock, verbs))
+    , Particles(std::make_unique<ParticleOperations>(entities, verbs))
     , Responses(std::make_unique<ResponseOperations>(entities, clock))
     , Perception(std::make_unique<PerceptionOperations>(entities))
     , Claims(std::make_unique<ClaimOperations>(entities))
@@ -61,6 +63,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *AttachedLights));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *FovScale));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Shake));
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Particles));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Responses));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Perception));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Claims));

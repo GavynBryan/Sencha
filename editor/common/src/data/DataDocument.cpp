@@ -6,6 +6,7 @@
 
 #include "commands/ICommand.h"
 
+#include <core/json/JsonEquals.h>
 #include <core/json/JsonFormat.h>
 #include <core/json/JsonParser.h>
 
@@ -419,6 +420,12 @@ void RemintStableKeys(JsonValue& value, const DataFieldSchema& field)
     default:
         return;
     }
+}
+
+bool IsDataValueAtDefault(const JsonValue* value, const DataFieldSchema& field)
+{
+    return value == nullptr
+        || (field.Kind != DataFieldKind::StableKey && JsonEquals(*value, CreateDefaultDataValue(field)));
 }
 
 JsonValue CreateDefaultDataValue(const DataFieldSchema& field)
