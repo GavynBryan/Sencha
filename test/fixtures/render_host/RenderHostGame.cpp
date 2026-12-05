@@ -43,8 +43,10 @@
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZoneId.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -113,6 +115,54 @@ struct ScriptedCameraPathSystem
     static constexpr double kHeight = 3.0;
     static constexpr float kPitch = -0.35f;
     static constexpr float kPi = 3.14159265358979323846f;
+};
+
+// A fixed camera pose chosen from the command line for capturing stills of any
+// level: "x,y,z,yaw,pitch", metres and degrees, yaw about up from -Z, then pitch.
+struct CameraPose
+{
+    bool Set = false;
+    Transform3f Pose{};
+};
+
+[[nodiscard]] CameraPose ParseCameraPose(std::string text)
+{
+    std::ranges::replace(text, ',', ' ');
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+    if (std::sscanf(text.c_str(), "%f %f %f %f %f", &x, &y, &z, &yaw, &pitch) < 4)
+        return {};
+    constexpr float kDegrees = 3.14159265358979323846f / 180.0f;
+    CameraPose pose{ .Set = true };
+    pose.Pose.Position = Vec3d{ x, y, z };
+    pose.Pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), yaw * kDegrees)
+                       * Quatf::FromAxisAngle(Vec3d::Right(), pitch * kDegrees);
+    return pose;
+}
+
+struct CameraPoseSystem
+{
+    CameraPoseSystem(const EntityId& camera, const CameraPose& pose)
+        : Camera(camera)
+        , Pose(pose)
+    {
+    }
+
+    void FrameUpdate(FrameUpdateContext& ctx)
+    {
+        if (!Pose.Set)
+            return;
+        if (LocalTransform* local = ctx.Entities.TryGet<LocalTransform>(Camera))
+            local->Value = Pose.Pose;
+        if (WorldTransform* world = ctx.Entities.TryGet<WorldTransform>(Camera))
+            world->Value = Pose.Pose;
+    }
+
+    const EntityId& Camera;
+    const CameraPose& Pose;
 };
 
 // A texture the host shows where a document names `host:golden.picture`: the
@@ -580,6 +630,19 @@ public:
         });
 
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.camera.pose",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "Hold the camera at \"x,y,z,yaw,pitch\" (metres, degrees; yaw about up from -Z) instead of "
+                    "the golden pose, for stills of any level. Empty keeps the golden pose.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Pose = ParseCameraPose(std::get<std::string>(ctx.NewValue)); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.debug_lines",
             .Owner = "render_host",
             .Type = CVarType::Bool,
@@ -731,6 +794,7 @@ public:
     {
         ctx.Schedule.Register<PostEffectFigureSystem>(GetEngine(), PostFade, PostDisplace, PostBloom, DisplaceEffect);
         ctx.Schedule.Register<ScriptedCameraPathSystem>(Camera, ScriptedCamera);
+        ctx.Schedule.Register<CameraPoseSystem>(Camera, Pose);
         ctx.Schedule.Register<UiHostSystem>(GetEngine(), UiPackagePath, Picture);
         ctx.Schedule.Register<DebugLineFigureSystem>(DebugLineFigure);
         ctx.Schedule.Register<OutlineFigureSystem>(OutlineFigure);
@@ -758,6 +822,7 @@ public:
 private:
     EntityId Camera;
     bool ScriptedCamera = false;
+    CameraPose Pose;
     bool DebugLineFigure = false;
     bool OutlineFigure = false;
     double PostFade = 0.0;

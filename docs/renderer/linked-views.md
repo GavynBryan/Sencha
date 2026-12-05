@@ -269,3 +269,57 @@ scope `LinkedViews`. With profiling off nothing is recorded.
 for. `ParticleSystem` builds it from the presented camera and the camera carried
 through every link end that requests a view, capped or not, so an instance only a
 link can see is not paused, and one near any view emits its whole rate.
+
+## Demo
+
+`templates/fps/assets/portal_demo.sworld` is a one-zone world made to show space
+that is not Euclidean. A bright courtyard (40 m square, gray floor, low green
+walls) holds two freestanding gray arches:
+
+- **The room arch**, 8 m north of the start (aperture at z -7.8, facing south).
+  Through it is a small, dim room with blue walls, a green and gray tiled floor
+  and a red pillar, 200 m east of the courtyard and entered through its south
+  wall. Around and behind the arch is plain courtyard, and a blue cube.
+- **The turning arch**, 10 m east of the room arch (aperture at x 10, z -5.8,
+  facing south). Walking north through it comes out heading east, through the
+  west wall of a long green hall 400 m away, with red pillars along its north
+  side. A yaw of 90 degrees, so the link stays upright and characters cross it.
+
+Both links are `WorldLink`s in `levels/portal_demo_world.sscene` naming
+`LinkAperture`s in `levels/portal_demo.sscene`; the remote ends stand in wall
+openings with a closet-deep recess behind them. The world authors no
+`player_start`, so the fps template starts its pawn at its default position,
+(0, 2, 0), and the render host, which registers no template components, loads
+the world too.
+`PortalDemoWorld.*` (level cook tests) checks that the links validate and stay
+upright, that every aperture has a recess a capsule radius plus margin deep,
+that both resolve Active, and what each still's pose sees.
+
+Cook (from the repository root, after building):
+
+```sh
+R=$PWD/templates/fps/assets
+SENCHA_COOK_WORLD=$R/portal_demo.sworld SENCHA_COOK_ROOT=$R build/test/level_cook_tests --gtest_filter=CookWorld.Generate
+SENCHA_COOK_LEVEL=$R/prefabs/player_pawn.sscene SENCHA_COOK_ROOT=$R build/test/level_cook_tests --gtest_filter=CookLevel.Generate
+```
+
+Play (the dev build writes the template's module to `templates/fps/build/game.so`):
+
+```sh
+cd templates/fps && ../../build/app/app --game build/game.so +world portal_demo
+```
+
+Stills, through the render host and `render_host.camera.pose` (`x,y,z,yaw,pitch`,
+yaw about up from -Z), each written to `/tmp`:
+
+```sh
+cd templates/fps
+still() { SENCHA_PRESENT_MODE=IMMEDIATE ../../build/test/fixtures/render_host/app --settings none \
+    +world portal_demo +set render_host.camera.pose "$1" \
+    +render.screenshot "/tmp/portal_demo_$2.png" 150 +set app.exit_after_frames 300; }
+still 0,1.7,-2,0,0 a_arch       # (a) facing the arch: the room through it
+still 6,1.7,-8,90,0 b_side      # (b) beside the arch, along its thickness: a thin frame
+still 0,1.7,-14.5,180,0 c_back  # (c) behind the arch: courtyard only
+still 11,1.7,-1,0,0 d_turn      # (d) facing the turning arch: the hall, heading east
+still 200,1.7,2,180,0 e_inside  # (e) in the room after crossing, looking back: the courtyard
+```
