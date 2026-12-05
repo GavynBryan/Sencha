@@ -7,11 +7,6 @@ void AddAnimPredicateRow(JsonValue::Array& rows, JsonValue test)
     rows.push_back(std::move(test));
 }
 
-bool RemoveAnimPredicateRow(JsonValue& rows, std::size_t row)
-{
-    return DeleteDataArrayElement(rows, row) == DataArrayEditResult::Applied;
-}
-
 bool AddAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, JsonValue test)
 {
     if (row >= rows.size())

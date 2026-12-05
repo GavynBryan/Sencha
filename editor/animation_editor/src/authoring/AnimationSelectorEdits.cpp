@@ -1,19 +1,10 @@
 #include "authoring/AnimationSelectorEdits.h"
 
-#include "data/DataArrayEdit.h"
-
 #include <algorithm>
 #include <format>
 
 namespace
 {
-    JsonValue* RuleList(JsonValue& root)
-    {
-        JsonValue* data = root.Find("data");
-        JsonValue* rules = data != nullptr ? data->Find("rules") : nullptr;
-        return rules != nullptr && rules->IsArray() ? rules : nullptr;
-    }
-
     JsonValue* Rule(JsonValue& root, std::size_t rule)
     {
         JsonValue::Array* rules = AnimSelectorRules(root);
@@ -55,8 +46,9 @@ JsonValue::Array* AnimSelectorPredicate(JsonValue& root, std::size_t rule, std::
 
 JsonValue::Array* AnimSelectorRules(JsonValue& root)
 {
-    JsonValue* rules = RuleList(root);
-    return rules != nullptr ? &rules->AsArray() : nullptr;
+    JsonValue* data = root.Find("data");
+    JsonValue* rules = data != nullptr ? data->Find("rules") : nullptr;
+    return rules != nullptr && rules->IsArray() ? &rules->AsArray() : nullptr;
 }
 
 void AddAnimSelectorRule(JsonValue& root, std::string name, std::string behavior, int priority)
@@ -80,18 +72,6 @@ void AddAnimSelectorRule(JsonValue& root, std::string name, std::string behavior
         { "enter", JsonValue(JsonValue::Array{}) },
         { "behavior", JsonValue(std::move(behavior)) },
     });
-}
-
-bool RemoveAnimSelectorRule(JsonValue& root, std::size_t rule)
-{
-    JsonValue* rules = RuleList(root);
-    return rules != nullptr && DeleteDataArrayElement(*rules, rule) == DataArrayEditResult::Applied;
-}
-
-bool MoveAnimSelectorRule(JsonValue& root, std::size_t rule, int places)
-{
-    JsonValue* rules = RuleList(root);
-    return rules != nullptr && MoveDataArrayElement(*rules, rule, places) == DataArrayEditResult::Applied;
 }
 
 bool SetAnimSelectorStay(JsonValue& root, std::size_t rule, bool present)

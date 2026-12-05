@@ -11,10 +11,6 @@
 [[nodiscard]] JsonValue::Array* AnimSelectorRules(JsonValue& root);
 
 void AddAnimSelectorRule(JsonValue& root, std::string name, std::string behavior, int priority);
-bool RemoveAnimSelectorRule(JsonValue& root, std::size_t rule);
-// Priority, not position, orders evaluation, so this only reorders rules of equal priority.
-// Moved `places` earlier (negative) or later; refused past either end.
-bool MoveAnimSelectorRule(JsonValue& root, std::size_t rule, int places);
 
 // Adding copies the enter rows; without a stay the rule stays on enter.
 bool SetAnimSelectorStay(JsonValue& root, std::size_t rule, bool present);
