@@ -750,6 +750,48 @@ TEST(LinkTraversal, AnAuthoredZoneOwnedCharacterCrossesALinkWithinItsOwnZone)
     EXPECT_NEAR(fx.Centre(guard).X, 20.0f - 0.2f, 0.05f);
 }
 
+TEST(LinkTraversal, AnAuthoredGuardOfOneZoneIsRefusedALinkWithinAnother)
+{
+    TraversalWorld fx;
+    constexpr PersistentEntityId kHallInner{ 0x22 };
+    constexpr PersistentEntityId kHallFar{ 0x23 };
+    fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+    fx.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }, 90.0f) },
+                             { kHallInner, At(Vec3d{ 40, 1, 20 }) },
+                             { kHallFar, At(Vec3d{ 60, 1, 20 }, 90.0f) } }));
+    fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture),
+                Link(kWindow, kHall, kHallInner, kHall, kHallFar) });
+    fx.Update();
+    EntityBuildPackage guards;
+    const PackageEntityId authored = guards.CreateEntity();
+    EXPECT_TRUE(guards.AddComponent<PersistentIdComponent>(authored, { kAuthoredGuard }));
+    EXPECT_TRUE(guards.SetPersistentId(authored, kAuthoredGuard));
+    ZoneImportError error;
+    ASSERT_TRUE(ImportPackageIntoPartition(fx.Entities(), fx.Schema, guards, fx.PartitionOf(kRoom), ZoneStateScope{},
+                                           &error))
+        << error.Message;
+    EntityId guard{};
+    fx.Entities().ForEachComponent<PersistentIdComponent>([&](EntityId entity, const PersistentIdComponent& id) {
+        if (id.Id == kAuthoredGuard)
+            guard = entity;
+    });
+    ASSERT_TRUE(guard.IsValid());
+    // Stored in the room, standing in the hall's area: it came over a dock, which keeps its partition.
+    World& world = fx.Entities();
+    const Transform3f pose{ Vec3d{ 40, 1, 19 }, Quatf::Identity(), Vec3d::One() };
+    world.AddComponent<LocalTransform>(guard, LocalTransform{ pose });
+    world.AddComponent<WorldTransform>(guard, WorldTransform{ pose });
+    world.AddComponent<CharacterController>(guard, CharacterController{ .Radius = kRadius });
+    world.AddComponent<CharacterMovement>(
+        guard, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
+
+    fx.Walk(guard, { Vec3d{ 40, 1, 20.2f } });
+    EXPECT_EQ(fx.Serial(guard), 0u);
+    EXPECT_EQ(fx.Refusals(LinkCrossingRefusal::AuthoredZoneOwned), 1u)
+        << "the link is within one zone, but not the one that records the guard";
+    EXPECT_EQ(world.GetEntityPartition(guard), fx.PartitionOf(kRoom));
+}
+
 // A save holds what a body is and where it stands, never a crossing in progress.
 TEST(LinkTraversal, ASaveTakenMidCrossingRestoresTheCharacterClearOnItsSideAndItWalksOnThrough)
 {

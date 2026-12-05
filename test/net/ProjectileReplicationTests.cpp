@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include "StubPrefabSpawner.h"
+#include "../support/LinkedZonesFixture.h"
 
 #include <core/config/EngineConfig.h>
 #include <ecs/StoragePartitionSet.h>
@@ -24,8 +25,13 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
+#include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/ResolvedLinks.h>
+#include <zone/ZonePackageImporter.h>
 
+#include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -47,13 +53,40 @@ std::vector<EntityId> BuildBolt(World& world, StoragePartitionId partition)
     return { root };
 }
 
-// Two worlds from one sealed schema, with a snapshot carried between them as
-// bytes; see ReplicationSnapshotTests for the harness this is the shape of.
-struct Pair
+struct SealedTables
 {
+    SealedTables()
+    {
+        ComponentRegistrar components(&Schema, nullptr, &Layout);
+        RegisterEngineComponents(components);
+        Schema.Seal();
+        Layout.Seal();
+    }
+
     WorldComponentSchema Schema;
     ReplicationLayout Layout;
-    World Authority;
+};
+
+// Two worlds from one sealed schema, with a snapshot carried between them as
+// bytes; see ReplicationSnapshotTests for the harness this is the shape of. The
+// authority is a runtime world, with zones and links, when asked for one.
+struct Pair
+{
+    explicit Pair(bool runtime = false)
+        : Runtime(runtime ? std::make_unique<RuntimeWorld>(Tables.Schema) : nullptr)
+        , Authority(Runtime != nullptr ? Runtime->Entities() : Plain)
+    {
+        if (Runtime == nullptr)
+            Schema.Apply(Plain);
+        Schema.Apply(Client);
+    }
+
+    SealedTables Tables;
+    WorldComponentSchema& Schema = Tables.Schema;
+    ReplicationLayout& Layout = Tables.Layout;
+    std::unique_ptr<RuntimeWorld> Runtime;
+    World Plain;
+    World& Authority;
     World Client;
     ReplicationAuthorityIdentity Identity;
     ReplicationChangeStore Changes;
@@ -62,16 +95,6 @@ struct Pair
     ReplicationClientIdentity ClientIdentity;
     NetSnapshotAck ClientAck;
     std::vector<std::byte> Scratch = std::vector<std::byte>(kSnapshotBytes);
-
-    Pair()
-    {
-        ComponentRegistrar components(&Schema, nullptr, &Layout);
-        RegisterEngineComponents(components);
-        Schema.Seal();
-        Schema.Apply(Authority);
-        Schema.Apply(Client);
-        Layout.Seal();
-    }
 
     void Replicate(std::uint64_t tick, INetPrefabSpawner& prefabs, ReplicationInterpolation& interpolation)
     {
@@ -170,3 +193,83 @@ TEST(ProjectileReplication, AClientBuildsTheProjectilesPrefabAndKnowsWhoLaunched
     EXPECT_FALSE(pair.Authority.IsAlive(bolt));
     EXPECT_FALSE(pair.Client.IsAlive(mirror)) << "and it goes when the authority lets it go";
 }
+
+TEST(ProjectileReplication, AMirroredProjectileCrossingALinkIsHeldAcrossItsSerialChangeAndNeverDrawnBetween)
+{
+    using namespace linked_zones;
+    constexpr ZoneId kRoom{ 0x81 };
+    constexpr ZoneId kHall{ 0x82 };
+    constexpr PersistentEntityId kRoomAperture{ 0x10 };
+    constexpr PersistentEntityId kHallAperture{ 0x20 };
+    Pair pair(true);
+    RuntimeWorld& runtime = *pair.Runtime;
+    const auto import = [&](ZoneId zone, const EntityBuildPackage& package) {
+        ZoneImportError error;
+        ASSERT_TRUE(ImportZonePackage(runtime, pair.Schema, zone, package, kPlayed, &error)) << error.Message;
+        runtime.FlushLifecycleRequests();
+        (void)runtime.BeginResidencyProcessing();
+        runtime.FinalizeResidencyProcessing();
+    };
+    import(kRoom, ZoneWith({ { kRoomAperture, At(Vec3d(0.0f, 1.0f, 0.0f)) } }));
+    import(kHall, ZoneWith({ { kHallAperture, At(Vec3d(40.0f, 1.0f, 0.0f), 90.0f) } }));
+    EntityBuildPackage links;
+    EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(),
+                                              Link(LinkId{ 0xe1 }, kRoom, kRoomAperture, kHall, kHallAperture)));
+    ZoneImportError error;
+    ASSERT_TRUE(ImportPackageIntoPartition(pair.Authority, pair.Schema, links, PersistentStoragePartition,
+                                           ZoneStateScope{}, &error))
+        << error.Message;
+    ResolvedLinks& resolved = pair.Authority.AddResource<ResolvedLinks>();
+    resolved.Update(runtime);
+    ASSERT_EQ(resolved.Active().size(), 1u);
+
+    StubPrefabSpawner authorityPrefabs;
+    StubPrefabSpawner clientPrefabs;
+    authorityPrefabs.Register(kBolt, BuildBolt);
+    clientPrefabs.Register(kBolt, BuildBolt);
+    ReplicationInterpolation interpolation;
+    PhysicsWorld physics;
+    ProjectileSystem system(pair.Authority,
+                            ProjectileSystem::Services{ .Physics = &physics, .Prefabs = &authorityPrefabs });
+    const EntityId shooter = pair.Authority.CreateEntity(PersistentStoragePartition);
+    pair.Authority.AddComponent<NetReplicated>(shooter);
+    pair.Authority.AddComponent<LocalTransform>(shooter, LocalTransform{});
+
+    EngineConfig config;
+    RuntimeFrameLoop frames;
+    StoragePartitionSet logic;
+    logic.Add(PersistentStoragePartition);
+    const EntityId bolt = system.Launch(ProjectileLaunch{ .Prefab = kBolt,
+                                                          .Instigator = shooter,
+                                                          .Origin = Vec3d(0.0f, 1.0f, -1.5f),
+                                                          .Direction = Vec3d(0.0f, 0.0f, 1.0f),
+                                                          .Tick = 1 });
+    ASSERT_TRUE(bolt.IsValid());
+    // 1 m a tick from 1.5 m in front of the room's aperture: it crosses halfway through
+    // the second tick, between the snapshots of the first and the third.
+    for (std::uint64_t tick = 1; tick <= 3; ++tick)
+    {
+        FixedLogicContext fixed{ .Config = config,
+                                 .Runtime = frames,
+                                 .Time = FixedSimTime{ .DeltaSeconds = 0.1, .TickIndex = tick },
+                                 .Entities = pair.Authority,
+                                 .Partitions = logic };
+        system.FixedLogic(fixed);
+        if (tick % 2 == 1)
+            pair.Replicate(tick, clientPrefabs, interpolation);
+    }
+    ASSERT_EQ(RelocationSerialOf(pair.Authority, bolt), 1u) << "the authority relocated it through the link";
+
+    const EntityId mirror = pair.Mirror(bolt);
+    ASSERT_TRUE(mirror.IsValid());
+    for (std::uint64_t tick = 1; tick <= 3; ++tick)
+    {
+        const std::optional<ReplicationInterpolation::PresentedPose> presented = interpolation.Present(mirror, tick);
+        ASSERT_TRUE(presented.has_value()) << tick;
+        const Vec3d at = presented->Pose.Value.Position;
+        EXPECT_TRUE(presented->Serial == 0 ? at.X < 1.0f && at.Z < 0.0f : at.X > 39.0f)
+            << "tick " << tick << " drew it at " << at.X << ", " << at.Z << " under serial " << presented->Serial;
+    }
+    EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u) << "the two samples around the crossing were not blended";
+}
+

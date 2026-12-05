@@ -46,6 +46,8 @@ namespace linked_zones
         link.BToA = InverseRigidMapping(link.AToB);
         link.Directions = directions;
         link.Upright = IsUprightMapping(link.AToB);
+        link.ParticipationA = kPlayed;
+        link.ParticipationB = kPlayed;
         return link;
     }
 
@@ -112,6 +114,18 @@ namespace linked_zones
         {
             ZoneImportError error;
             ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kPlayed, &error)) << error.Message;
+            FinishResidency();
+        }
+
+        // Takes effect for links at the next Resolve.
+        void Participate(ZoneId zone, ZoneParticipation participation)
+        {
+            ASSERT_TRUE(Runtime.RequestParticipation(zone, participation));
+            FinishResidency();
+        }
+
+        void FinishResidency()
+        {
             Runtime.FlushLifecycleRequests();
             (void)Runtime.BeginResidencyProcessing();
             Runtime.FinalizeResidencyProcessing();

@@ -25,6 +25,7 @@
 #include <time/SimClock.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
+#include <zone/ZonePackageImporter.h>
 
 #include <functional>
 
@@ -237,14 +238,60 @@ TEST_F(ProjectileThroughLinkTest, BesideTheApertureItStrikesTheWall)
     EXPECT_FLOAT_EQ(HealthOf(Target), 100.0f);
 }
 
-TEST_F(ProjectileThroughLinkTest, AProjectileOfTheZoneItCrossesFromMovesToTheOther)
+TEST_F(ProjectileThroughLinkTest, AProjectileStaysStoredWhereItWasLaunchedAndFliesOnIntoAZoneWithNoLogic)
 {
+    Zones.Participate(kHall, ZoneParticipation{ .Visible = true, .Physics = true });
+    Zones.Resolve();
+    Logic = StoragePartitionSet{};
+    Logic.Add(PersistentStoragePartition);
+    Logic.Add(Zones.PartitionOf(kRoom));
     const EntityId guard = Entities().CreateEntity(Zones.PartitionOf(kRoom));
     Entities().AddComponent<LocalTransform>(guard, LocalTransform{});
     Entities().AddComponent<WorldTransform>(guard, WorldTransform{});
     const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, -4.5f), guard);
     ASSERT_EQ(Entities().GetEntityPartition(bolt), Zones.PartitionOf(kRoom));
     Ticks(5);
-    EXPECT_EQ(Entities().GetEntityPartition(bolt), Zones.PartitionOf(kHall));
+    EXPECT_EQ(Entities().GetEntityPartition(bolt), Zones.PartitionOf(kRoom))
+        << "stored in the zone it was launched in, as across a dock";
     EXPECT_NEAR(Position(bolt).X, 39.5f, 1e-3f);
+    Tick();
+    EXPECT_NEAR(Position(bolt).X, 38.5f, 1e-3f) << "its logic runs where it is stored, so it flies on";
+}
+
+TEST_F(ProjectileThroughLinkTest, AZoneOutsideThePhysicsSetIsNotEnteredAndTheWallBehindIsStruck)
+{
+    Zones.Participate(kHall, ZoneParticipation{ .Visible = true, .Logic = true });
+    Zones.Resolve();
+    const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, -4.5f));
+    Ticks(12);
+    EXPECT_FALSE(Flying(bolt));
+    EXPECT_FLOAT_EQ(HealthOf(Wall), 90.0f) << "nothing over there would meet it";
+    EXPECT_FLOAT_EQ(HealthOf(Target), 100.0f);
+    EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 0u);
+}
+
+TEST_F(ProjectileThroughLinkTest, ARemainderReachingASecondApertureStopsInFrontOfItAndCrossesNextTick)
+{
+    constexpr ZoneId kAnnex{ 0x83 };
+    constexpr LinkId kWindow{ 0xe2 };
+    constexpr PersistentEntityId kHallWindow{ 0x21 };
+    constexpr PersistentEntityId kAnnexWindow{ 0x30 };
+    Zones.Import(kAnnex, ZoneWith({ { kAnnexWindow, At(Vec3d(80.0f, 1.0f, 0.0f)) } }));
+    EntityBuildPackage window = ZoneWith({ { kHallWindow, At(Vec3d(39.7f, 1.0f, 0.0f), -90.0f) } });
+    ZoneImportError error;
+    ASSERT_TRUE(ImportPackageIntoPartition(Entities(), Zones.Schema, window, Zones.PartitionOf(kHall),
+                                           ZoneStateScope{}, &error))
+        << error.Message;
+    Zones.Author({ Link(kWindow, kHall, kHallWindow, kAnnex, kAnnexWindow) });
+    Zones.Resolve();
+    ASSERT_EQ(Zones.Links().Active().size(), 2u);
+    Logic.Add(Zones.PartitionOf(kAnnex));
+
+    const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, -4.5f));
+    Ticks(5);
+    EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 1u);
+    EXPECT_NEAR(Position(bolt).X, 39.7f, 1e-3f) << "it stopped in front of the window, not behind it";
+    Tick();
+    EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 2u) << "and crossed it on the next tick";
+    EXPECT_NEAR(Position(bolt).Z, -1.0f + 1e-4f, 1e-2f) << "a tick's flight out of the annex's window";
 }

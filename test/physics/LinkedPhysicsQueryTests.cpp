@@ -130,6 +130,18 @@ TEST(LinkedPhysicsQueries, AOneWayLinkIsNotEnteredFromItsExit)
     EXPECT_FALSE(traced.Through.has_value());
 }
 
+TEST(LinkedPhysicsQueries, ARayDoesNotContinueIntoAZoneOutsideThePhysicsSet)
+{
+    LinkedRange range;
+    range.Links[0].ParticipationB = ZoneParticipation{ .Visible = true, .Logic = true };
+    const LinkedRaycastHit traced = RaycastThroughLinks(PhysicsQueries(range.Physics), range.Links,
+                                                        Vec3d(0.0f, 1.0f, -5.0f), Vec3d(0.0f, 0.0f, 1.0f), 20.0f,
+                                                        kEverything);
+    ASSERT_TRUE(traced.Hit.Hit);
+    EXPECT_EQ(traced.Hit.Entity, kWall) << "nothing over there would meet it";
+    EXPECT_FALSE(traced.Through.has_value());
+}
+
 TEST(LinkedPhysicsQueries, ASweptShapeCrossesByItsCentreAndKeepsItsFraction)
 {
     LinkedRange range;
@@ -214,11 +226,11 @@ TEST(LinkedPhysicsQueries, TheAuthoredTraceAnswersThroughALinkAndNamesIt)
     EXPECT_EQ(link, range.Zones.Links().Active()[0].Link);
 }
 
-TEST(LinkedPhysicsQueries, TheAuthoredClearPathIsJudgedOnBothSidesOfALink)
+TEST(LinkedPhysicsQueries, TheAuthoredClearPathDoesNotContinueThroughALink)
 {
     AuthoredLinkedRange range;
-    EXPECT_FALSE(range.Queries.ClearPath(Vec3d(0.0f, 1.0f, -5.0f), Vec3d(0.0f, 1.0f, 15.0f), 0.0f, 0.0f, std::nullopt))
-        << "the path carries on in front of the hall's aperture, into the target there";
-    EXPECT_TRUE(range.Queries.ClearPath(Vec3d(0.0f, 1.0f, -5.0f), Vec3d(0.0f, 1.0f, 3.0f), 0.0f, 0.0f, std::nullopt))
-        << "short of the target, through the wall a straight line would meet";
+    EXPECT_FALSE(range.Queries.ClearPath(Vec3d(0.0f, 1.0f, -5.0f), Vec3d(0.0f, 1.0f, 3.0f), 0.0f, 0.0f, std::nullopt))
+        << "a line through a link never reaches its end; it meets the wall behind the aperture";
+    EXPECT_TRUE(range.Queries.ClearPath(Vec3d(0.0f, 1.0f, -5.0f), Vec3d(0.0f, 1.0f, 2.0f), 0.0f, 0.0f, std::nullopt))
+        << "short of that wall";
 }

@@ -130,6 +130,7 @@ TEST(NavAgentWorldLink, TheCookGivesTheZoneALinkEachWayInFrontOfEachAperture)
     EXPECT_EQ(fromRoom->Traversal, kNavWorldLinkTraversal);
     EXPECT_EQ(fromRoom->Directions, NavLinkDirectionForward);
     EXPECT_NE(through(Vec3d(31.5f, 0.0f, 5.0f)), links.end()) << "and back";
+    EXPECT_EQ(fromRoom->Id, NavWorldLinkId(kDoor, DockSide::A)) << "the id the executor finds its aperture by";
     EXPECT_NE(links[0].Id, links[1].Id);
     EXPECT_EQ(DoorNavigation(kHarnessZone)[0].Id, links[0].Id) << "the same link cooks to the same ids";
 }
