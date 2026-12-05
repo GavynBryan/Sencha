@@ -1,5 +1,6 @@
 #include "AllocationCounter.h"
 
+#include <app/DefaultRenderPipeline.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <render/LinkedViewFrame.h>
@@ -55,4 +56,19 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     EXPECT_TRUE(state.Views().empty());
     EXPECT_TRUE(main.FlatApertures.empty());
     EXPECT_EQ(state.DroppedCount(), 0u);
+}
+
+// The pipeline's wrapper reads no cvar, cache or resource when the world
+// resolves no links: with no asset stores set, reaching for one would
+// dereference null.
+TEST(LinkedViewFeatures, TheWrapperBuildsNoInputsForAWorldWithNoLinks)
+{
+    DefaultRenderPipeline pipeline;
+    World world;
+    pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
+    const std::size_t before = AllocationCount();
+    for (int repeat = 0; repeat < 3; ++repeat)
+        pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
+    EXPECT_EQ(AllocationCount(), before);
+    EXPECT_EQ(pipeline.ViewCount(), 1u);
 }

@@ -348,24 +348,34 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
 void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent)
 {
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
-    LinkedViews.Look = ReadLinkedViewLook(Console);
-    ActiveViewCount = Extraction.ExtractLinkedViews(
-        LinkedViewExtractInputs{
-            .Entities = world,
-            .Active = links != nullptr ? links->Active() : std::span<const ResolvedLink>{},
-            .Waiting = links != nullptr ? links->Waiting() : std::span<const WaitingLinkEnd>{},
-            .Caches = RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes, Skeletons },
-            .InterpolationAlpha = interpolationAlpha,
-            .Extent = extent,
-            .Settings = ReadLinkedViewSettings(Console),
-            .Scale = static_cast<float>(ReadCVarDouble(Console, "render.linked_views.scale", 1.0)),
-            .Particles = world.TryGetResource<ParticleRuntime>(),
-            .ParticleBudget = ReadParticleBudgets(Console),
-            .ParticleMeshes = &ParticleMeshes,
-            .Jobs = Jobs,
-            .Probes = &ProbeVolumes,
-        },
-        Views, LinkedViews, SkinnedPoses.get());
+    const std::span<const ResolvedLink> active = links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
+    const std::span<const WaitingLinkEnd> waiting =
+        links != nullptr ? links->Waiting() : std::span<const WaitingLinkEnd>{};
+    if (active.empty() && waiting.empty())
+    {
+        ActiveViewCount = Extraction.EndWithoutLinkedViews(LinkedViews);
+    }
+    else
+    {
+        LinkedViews.Look = ReadLinkedViewLook(Console);
+        ActiveViewCount = Extraction.ExtractLinkedViews(
+            LinkedViewExtractInputs{
+                .Entities = world,
+                .Active = active,
+                .Waiting = waiting,
+                .Caches = RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes, Skeletons },
+                .InterpolationAlpha = interpolationAlpha,
+                .Extent = extent,
+                .Settings = ReadLinkedViewSettings(Console),
+                .Scale = static_cast<float>(ReadCVarDouble(Console, "render.linked_views.scale", 1.0)),
+                .Particles = world.TryGetResource<ParticleRuntime>(),
+                .ParticleBudget = ReadParticleBudgets(Console),
+                .ParticleMeshes = &ParticleMeshes,
+                .Jobs = Jobs,
+                .Probes = &ProbeVolumes,
+            },
+            Views, LinkedViews, SkinnedPoses.get());
+    }
     RecordsInUse = std::max(RecordsInUse, ActiveViewCount);
     FrameViews = std::span<RenderViewFrame>(Views).first(ActiveViewCount);
 

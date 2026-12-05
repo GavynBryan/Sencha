@@ -16,15 +16,16 @@ namespace
 {
     return static_cast<std::size_t>(PoolOf(tag));
 }
+} // namespace
 
-// What drawing `view`'s forward pass takes, and what its particles and flat
-// surfaces take, each rounded to its binding's alignment.
-[[nodiscard]] LinkedViewScratchNeeds NeedsOf(const RenderViewFrame& view, std::size_t surfaces,
-                                             std::uint64_t uniformAlignment)
+LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces, std::uint64_t uniformAlignment)
 {
     constexpr std::uint64_t vertex = GpuFrameScratch::kVertexAlignment;
     LinkedViewScratchNeeds needs;
-    needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] = AlignUp(sizeof(MeshViewUniforms), uniformAlignment);
+    // The uniform block starts on its own alignment, after streams that end on a vertex alignment.
+    const std::uint64_t padding = uniformAlignment > vertex ? uniformAlignment - vertex : 0;
+    needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] =
+        AlignUp(sizeof(MeshViewUniforms), uniformAlignment) + padding;
     needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] =
         AlignUp((view.Queue.Opaque().size() + view.Queue.Transparent().size()) * sizeof(MeshInstanceData), vertex);
     const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
@@ -34,7 +35,6 @@ namespace
         + AlignUp(surfaces * sizeof(LinkedViewSurfaceInstance), vertex);
     return needs;
 }
-} // namespace
 
 LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, std::span<RenderViewFrame> views)
     : State(state)
@@ -58,11 +58,11 @@ void LinkedViewRenderFeature::Admit()
     const std::uint64_t uniformAlignment = Scratch->GetUniformAlignment();
     const RenderViewFrame& main = Views[kMainRenderView];
     const LinkedViewScratchNeeds mainNeeds =
-        NeedsOf(main, views.size() + main.FlatApertures.size(), uniformAlignment);
+        ScratchNeedsOf(main, views.size() + main.FlatApertures.size(), uniformAlignment);
     for (std::size_t slot = 0; slot < views.size(); ++slot)
     {
         const RenderViewFrame& record = Views[views[slot].Record];
-        Needs[slot] = NeedsOf(record, record.FlatApertures.size(), uniformAlignment);
+        Needs[slot] = ScratchNeedsOf(record, record.FlatApertures.size(), uniformAlignment);
     }
     AdmitLinkedViews(Scratch->Room(), CombinedNeed(mainNeeds.Essential, mainNeeds.Optional),
                      std::span<const LinkedViewScratchNeeds>(Needs).first(views.size()),

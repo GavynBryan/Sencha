@@ -73,6 +73,10 @@ public:
                         const SkeletonCache* skeletons = nullptr);
     bool AddMeshRenderFeature(GraphicsServices& graphics);
     void ExtractRender(RenderExtractContext& ctx);
+    // Chooses the frame's linked views and extracts each into the next record;
+    // a world with no resolved links reads nothing else.
+    void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent);
+    [[nodiscard]] std::size_t ViewCount() const { return ActiveViewCount; }
 
     // The engine's instrumentation bundle; extraction publishes its frame
     // counters through it while the mode is Counters or above.
@@ -100,8 +104,6 @@ private:
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
-    // Chooses the frame's linked views and extracts each into the next record.
-    void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract

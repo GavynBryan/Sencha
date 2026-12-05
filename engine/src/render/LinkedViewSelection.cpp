@@ -44,12 +44,6 @@ struct SeenAperture
         return std::nullopt;
     return SeenAperture{ screen, area };
 }
-
-[[nodiscard]] bool AllowsLookingInto(const ResolvedLink& link, DockSide near)
-{
-    const std::uint32_t entering = near == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
-    return (link.Directions & entering) != 0;
-}
 } // namespace
 
 bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b)
@@ -77,31 +71,28 @@ void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span
     {
         for (const DockSide near : { DockSide::A, DockSide::B })
         {
-            const bool nearIsA = near == DockSide::A;
-            const ApertureFrame& nearFrame = nearIsA ? link.FrameA : link.FrameB;
-            if (!(nearIsA ? link.ParticipationA : link.ParticipationB).Visible)
+            const ResolvedLinkEnd nearEnd = EndOf(link, near);
+            if (!nearEnd.Participation.Visible)
                 continue;
-            const std::optional<SeenAperture> seen = SeeAperture(nearFrame, eye);
+            const std::optional<SeenAperture> seen = SeeAperture(*nearEnd.Frame, eye);
             if (!seen)
                 continue;
-            const StoragePartitionId farPartition = nearIsA ? link.PartitionB : link.PartitionA;
-            const bool farVisible = (nearIsA ? link.ParticipationB : link.ParticipationA).Visible;
-            if (!AllowsLookingInto(link, near) || !farVisible || seen->Area < settings.MinArea)
+            if (!LetsTravellerIn(link, near) || !ExitParticipation(link, near).Visible || seen->Area < settings.MinArea)
             {
-                FlatSurfaces.push_back(nearFrame);
+                FlatSurfaces.push_back(*nearEnd.Frame);
                 continue;
             }
             const LinkedViewKey key{ link.Id, near };
             Ranked.push_back(LinkedViewRequest{
                 .Key = key,
-                .Near = nearFrame,
-                .Far = nearIsA ? link.FrameB : link.FrameA,
-                .Mapping = nearIsA ? link.AToB : link.BToA,
-                .FarZone = nearIsA ? link.ZoneB : link.ZoneA,
-                .FarPartition = farPartition,
+                .Near = *nearEnd.Frame,
+                .Far = *EndOf(link, OtherSide(near)).Frame,
+                .Mapping = MappingFrom(link, near),
+                .FarZone = ExitZone(link, near),
+                .FarPartition = ExitPartition(link, near),
                 .Screen = seen->Screen,
                 .Area = seen->Area,
-                .NearVolume = NearVolumeTouches(eye, nearFrame),
+                .NearVolume = NearVolumeTouches(eye, *nearEnd.Frame),
                 .HeldLastFrame = std::ranges::find(heldLastFrame, key) != heldLastFrame.end(),
             });
         }

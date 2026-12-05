@@ -15,9 +15,10 @@ editor does (`docs/deferred.md`, "Linked views in Kyusu viewports").
 `RenderViewFrame` records (`render/RenderViewFrame.h`), the main view first.
 A record is everything one camera's extraction produces: the camera and its
 untilted projection, the render queue, the light set (which carries the view's
-ambient and sky switch), the particle draw set, the shadow requests and the link
-apertures it draws flat. The main view is record zero; linked views take records
-1 to `kMaxLinkedViews`.
+ambient and sky switch), the particle draw set, the shadow requests, the link
+apertures it draws flat, and whether the frame's linked views show on its
+apertures (the main view's, when the frame chose any). The main view is record
+zero; linked views take records 1 to `kMaxLinkedViews`.
 
 | Piece | Where | Does |
 |---|---|---|
@@ -230,7 +231,9 @@ Linked views record before the main view, so `AdmitLinkedViews` admits each
 against the room the slice still has (`ScratchRoom`: each pool's unused floor,
 and the shared space counted once) beside everything the main view will take
 (its view uniforms, instance stream, particles, mesh particles and surfaces)
-and everything the views admitted before it take. A view that fits only
+and everything the views admitted before it take. Each view's need includes the
+worst-case padding the ring puts before its uniform block (the uniform alignment
+less the stream alignment), which it charges to the block's pool. A view that fits only
 without its optional work (particles, mesh particles, flat surfaces) draws
 without them, counted in `particles_dropped_from_linked_views_count`; one that
 does not fit at all is dropped. The main view's outlines and debug lines are not
@@ -240,11 +243,13 @@ starts and a line when it stops, and counts between (`LinkedViewFrame::FinishRec
 ## Cost
 
 With no resolved link and no waiting end, each frame costs: one resource lookup
-and an emptiness check in extraction; a CPU scope timer; `LinkedViewFrame`'s
+and an emptiness check in `DefaultRenderPipeline::ExtractLinkedViews`, which reads no
+cvar and no cache until a link exists; a CPU scope timer; `LinkedViewFrame`'s
 begin and finish (fixed arrays, a drop period closed); the offscreen feature
 quieting four empty target slots; and the composite's emptiness check. Only the
 main record is reset, and shadows take the direct path. No view, target, scratch
-block, pass or allocation follows (`LinkedViewFeatures.WithNoLinksNothingIsExtractedRecordedOrAllocated`).
+block, pass or allocation follows (`LinkedViewFeatures.WithNoLinksNothingIsExtractedRecordedOrAllocated`,
+`TheWrapperBuildsNoInputsForAWorldWithNoLinks`).
 Particle detail builds the main viewer as before and looks up the resolved
 links. None of this was measured; it is a handful of branches beside a frame's
 extraction.

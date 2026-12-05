@@ -32,15 +32,22 @@ void RenderViewExtraction::ExtractParticles(const ParticleRuntime& runtime, Rend
     Particles.Extract(runtime, view.Camera, textures, budget, view.Particles, meshes, jobs);
 }
 
+std::size_t RenderViewExtraction::EndWithoutLinkedViews(LinkedViewFrame& state)
+{
+    state.BeginFrame();
+    return 1;
+}
+
 std::size_t RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inputs,
                                                      std::span<RenderViewFrame> views, LinkedViewFrame& state,
                                                      SkinnedPoseFrameData* poses)
 {
-    state.BeginFrame();
     if (inputs.Active.empty() && inputs.Waiting.empty())
-        return 1;
+        return EndWithoutLinkedViews(state);
+    state.BeginFrame();
 
     RenderViewFrame& main = views[kMainRenderView];
+    main.ShowsLinkedViews = true;
     state.SetTargetExtent(LinkedViewTargetExtent(inputs.Extent, inputs.Scale));
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, inputs.Settings, state.HeldLastFrame());
     state.NoteRequests(static_cast<std::uint32_t>(Selection.Requests().size()),

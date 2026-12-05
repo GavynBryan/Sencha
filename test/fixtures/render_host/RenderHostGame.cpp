@@ -462,16 +462,20 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 {
     if (name == "head_on" || name == "lifecycle")
         return { { kInTheOpening, kIntoRoomB } };
+    // Turned 40 degrees from head on, so the carried eye turns with it; seen from
+    // the camera about 77 degrees off its normal.
     if (name == "oblique")
         return { { { Vec3d{ -2.6f, 2.0f, 6.5f }, 140.0f }, kIntoRoomB } };
+    // Front-facing, about 80 degrees off its normal from the camera at (0, 3, 10):
+    // 10 degrees from edge-on.
     if (name == "grazing")
-        return { { { Vec3d{ 2.5f, 2.0f, 6.5f }, 100.0f }, kIntoRoomB } };
+        return { { { Vec3d{ 2.5f, 2.0f, 6.5f }, 65.0f }, kIntoRoomB } };
     if (name == "one_pixel")
         return { { { Vec3d{ 0.0f, 3.6f, 4.25f }, 180.0f }, kIntoRoomB, Vec2d{ 0.004f, 0.004f } } };
     if (name == "full_screen")
         return { { { Vec3d{ 0.0f, 3.0f, 9.6f }, 180.0f }, kIntoRoomB, Vec2d{ 3.0f, 2.0f } } };
     if (name == "exit_plane")
-        return { { kInTheOpening, { Vec3d{ 40.0f, 2.0f, 9.6f }, 0.0f } } };
+        return { { kInTheOpening, { Vec3d{ 40.0f, 2.0f, 9.602f }, 0.0f } } };
     if (name == "link_through_link")
         return { { kInTheOpening, kIntoRoomB },
                  { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 1.6f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
