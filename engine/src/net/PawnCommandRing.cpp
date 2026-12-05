@@ -40,3 +40,17 @@ const PawnCommandTick& PawnCommandRing::Recent(std::size_t index) const
     // Newest first, counting back from the end of the window.
     return At(Count - 1 - index);
 }
+
+NetCommandRecord WireRecordOf(const PawnCommandTick& tick)
+{
+    NetCommandRecord record;
+    record.Tick = tick.Tick;
+    record.Serial = tick.ConfirmedSerial;
+    record.Yaw = tick.Yaw - tick.TurnSinceConfirmed;
+    record.Pitch = tick.Pitch;
+    record.ActionCount = tick.ActionCount;
+    for (std::uint8_t action = 0; action < record.ActionCount; ++action)
+        record.Actions[action] = tick.Actions[action];
+    record.Edges = tick.Edges;
+    return record;
+}

@@ -1,7 +1,9 @@
 #include "vocabulary/VerbSequenceRows.h"
 
+#include "data/DataArrayEdit.h"
 #include "data/JsonObjectEdit.h"
 #include "properties/EntityReferenceProperty.h"
+#include "properties/PropertyMoveVerbs.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/AuthoredConstantText.h"
@@ -356,10 +358,7 @@ void ArgumentRows(const std::string& prefix, const DataFieldSchema& contract, co
 
 PropertyNode Movable(PropertyNode row, std::size_t index, std::size_t count)
 {
-    if (index > 0)
-        row.Descriptor.Verbs.push_back({ .Id = "up", .Label = "Move earlier" });
-    if (index + 1 < count)
-        row.Descriptor.Verbs.push_back({ .Id = "down", .Label = "Move later" });
+    AppendMoveVerbs(row.Descriptor.Verbs, index, count);
     row.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
     return row;
 }
@@ -861,17 +860,12 @@ std::optional<JsonValue> ActOnVerbSequence(const JsonValue& sequence, const Verb
     const std::optional<EntryKey> entry = ParseEntryKey(key);
     if (!entry || !entry->Rest.empty())
         return std::nullopt;
-    JsonValue::Array& list = ListOf(edited, entry->List).AsArray();
-    if (entry->Index >= list.size())
-        return std::nullopt;
-    const auto at = list.begin() + static_cast<std::ptrdiff_t>(entry->Index);
-    if (verb == "remove")
-        list.erase(at);
-    else if (verb == "up" && entry->Index > 0)
-        std::iter_swap(at, at - 1);
-    else if (verb == "down" && entry->Index + 1 < list.size())
-        std::iter_swap(at, at + 1);
-    else
+    JsonValue& list = ListOf(edited, entry->List);
+    const int places = MoveVerbPlaces(verb);
+    const DataArrayEditResult result = verb == "remove" ? DeleteDataArrayElement(list, entry->Index)
+                                     : places != 0      ? MoveDataArrayElement(list, entry->Index, places)
+                                                        : DataArrayEditResult::OutOfRange;
+    if (result != DataArrayEditResult::Applied)
         return std::nullopt;
     return edited;
 }

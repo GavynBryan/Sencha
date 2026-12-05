@@ -1,16 +1,10 @@
 #include "authoring/AnimationPredicateEdits.h"
 
+#include "data/DataArrayEdit.h"
+
 void AddAnimPredicateRow(JsonValue::Array& rows, JsonValue test)
 {
     rows.push_back(std::move(test));
-}
-
-bool RemoveAnimPredicateRow(JsonValue::Array& rows, std::size_t row)
-{
-    if (row >= rows.size())
-        return false;
-    rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(row));
-    return true;
 }
 
 bool AddAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, JsonValue test)
@@ -34,10 +28,9 @@ bool RemoveAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, std
     if (row >= rows.size())
         return false;
     JsonValue* any = rows[row].Find("any");
-    if (any == nullptr || !any->IsArray() || alternative >= any->AsArray().size())
+    if (any == nullptr || DeleteDataArrayElement(*any, alternative) != DataArrayEditResult::Applied)
         return false;
     JsonValue::Array& tests = any->AsArray();
-    tests.erase(tests.begin() + static_cast<std::ptrdiff_t>(alternative));
     // A group of one is just that test.
     if (tests.size() == 1)
     {

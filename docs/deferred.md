@@ -2101,27 +2101,50 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first content that tethers a character to an entity near a
   link (a grapple through a portal).
 
-## A predicted link crossing on a client
+## A mirror's approach to a relocation
 
-- **What:** the crossing runs in the tick a client replays, and
-  `RelocateEntity` is not gated by authority. Each replay that crosses relocates
-  again: the client advances `RelocationSerial`, which the next snapshot
-  overwrites, and turns `LookOrientation` again, which no snapshot restores.
-  `LinkCrossing` is in the resumed set but is not replicated, so replay resumes
-  from the client's own crossing state.
-- **Where:** `engine/src/movement/LinkTraversal.cpp`,
-  `engine/src/prediction/PawnStateReplay.cpp`.
-- **Consumer:** replicated traversal, Stage 5 of the spatial portal suite
-  (`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 2).
-  Replayed commits also record `LinkCrossings` events, which
-  `LinkTraversalSystem::Drain` acts on as if they were live: it relocates the
-  client's streaming focus, acquires and releases leases on the client's
-  runtime and probes the recess again. Its `link.crossed` delivery is refused
-  on a client, since `ResponsesSystem::Deliver` admits only on the authority.
-- **Trigger:** that stage. Replicate `LinkCrossing` to the owner, decide how a
-  predicted relocation and the replicated serial reconcile, including the facing
-  turn a replay must not repeat, and mark replayed crossing events so the drain
-  suppresses what only a live crossing may do.
+- **What:** a mirror holds the last sample before a relocation until the
+  presented tick reaches the first sample after it, so for up to one snapshot
+  interval it stands still at the aperture it is entering. Carrying the earlier
+  sample through the mapping would keep both the approach and the departure
+  moving.
+- **Where:** `ReplicationInterpolation::Present`
+  (`engine/src/net/ReplicationInterpolation.cpp`); plan 06, section 2.2.
+- **Trigger:** the hold seen to matter at the snapshot rate a game ships with.
+  The mapping has to reach the mirror for this. `RelocationTurns` is sent to
+  the owner only and holds no translation, so the mapping either goes on the
+  wire with the serial or comes from the link the mirror resolves itself.
+
+## The relocation serial on every command record
+
+- **What:** each command record carries a presence bit and, once the pawn has
+  relocated, 32 bits of serial: about 33 bits a record, up to eight records a
+  command, roughly 2 KB/s upstream per client at 60 Hz.
+- **Where:** `NetEncodePlayerCommand` (`engine/src/net/NetPlayerCommand.cpp`).
+- **Trigger:** an upstream bandwidth budget, or a measurement showing the
+  serial matters. Encode it once per datagram with a per-record "changed" bit,
+  or as a delta from the newest record.
+
+## A lease for a crossing only a reconcile makes
+
+- **What:** a replayed crossing takes no participation lease on the client's
+  runtime. When a reconcile leaves the pawn straddling a link that its live
+  ticks never touched, nothing holds the far zone for it until its next live
+  overlap.
+- **Where:** `LinkTraversalSystem::Drain` (`engine/src/app/LinkTraversalSystem.cpp`).
+- **Trigger:** a client whose physics participation of a link's far zone is
+  observed to lapse while its pawn straddles after a reconcile. Then track the
+  straddler from the `Reconciled` event's final crossing state, not from replayed
+  overlaps.
+
+## Relocation turns on owned entities that never cross
+
+- **What:** `RelocationTurns` is derived on every `NetOwner` entity, a fixed
+  gun included: 72 bytes each that a thing which never relocates never uses.
+  Its default runs are not sent.
+- **Where:** `ComponentTraits<NetOwner>` (`engine/include/net/NetReplicationComponents.h`).
+- **Trigger:** a measured per-snapshot or per-chunk cost from it. Then add it on
+  an owned entity's first relocation instead, outside prediction replay.
 
 ## A spatial index over resolved link ends
 
@@ -2144,16 +2167,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Where the rule a focus follows an entity by lives
 
-- **What:** `FocusSourceFollowing` (`net/NetZoneStreaming.h`) states that the
-  primary focus source follows this machine's local control subject and a
-  peer's source follows that peer's entity. `PawnStreaming`, `NetZoneStreaming`
-  and link traversal read it. It lives in `net/` because the peer half does; the
-  primary half is not a networking rule.
-- **Where:** `engine/src/net/NetZoneStreaming.cpp`.
+- **What:** `FocusSourceFollowing` (`app/SessionParticipantProjection.h`, beside
+  the type that owns joining participant and session state) states that the
+  primary focus source follows this machine's local control subject and a peer's
+  source follows that peer's entity (`PeerFocusSource`, `net/NetZoneStreaming.h`).
+  `PawnStreaming` and link traversal read it; the primary half is fixed, not
+  declared by the game.
+- **Where:** `engine/src/app/SessionParticipantProjection.cpp`.
 - **Trigger:** a game whose primary focus follows something other than its
-  controlled entity (a spectator target, a camera rig). Move the rule to `zone/`
-  or `participant/`, or make the followed entity a binding the game declares, so
-  a link crossing relocates whatever the game's focus actually follows.
+  controlled entity (a spectator target, a camera rig). Make the followed entity
+  a binding the game declares, so a link crossing relocates whatever the game's
+  focus actually follows.
 
 ## What a probe ray sees past a link
 
@@ -2182,28 +2206,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   which needs the same crossing math beside dock focus and brings the
   hysteresis tolerances to the kernel. Fold dock focus onto those primitives
   there, with its focus tests as the guard.
-
-## A teleport drawn on the machines that mirror it
-
-- **What:** a teleport reaches every mirror through the replicated
-  `RelocationSerial` (`docs/core-systems-map.md`, "Pose discontinuities"), but
-  the serial is applied when its snapshot arrives while the pose is held and
-  blended by `ReplicationInterpolation`, which does not look at it. A mirrored
-  entity the authority teleported is still drawn sweeping through the space
-  between, after its serial has changed, so an anchored particle trail on it
-  breaks early and then draws a line across the sweep. A client's own snaps
-  (a prediction replay's correction) do not advance the authority's serial, so
-  one taken within a tick is no jump to a trail on the predicted pawn.
-- **Where:** `engine/src/net/ReplicationInterpolation.cpp`; the snapshot apply
-  in `engine/src/net/ReplicationSnapshot.cpp`.
-- **Consumer:** a networked game teleporting a player, an enemy or a projectile
-  other players watch, and the trails and meshes drawn on it; the spatial portal
-  suite's replicated traversal stage
-  (`docs/plans/spatial-portals/06-replication-and-presentation.md`).
-- **Trigger:** that stage, or the first networked teleport another player sees.
-  Hold the serial with the pose it arrived with, make interpolation hold rather
-  than blend across a change of it, and snap the mirror's history at the sample
-  that changes it, so the mirror's drawn pose and serial change together.
 
 ## Cosmetic events originated on the authority reaching other machines
 
@@ -2480,3 +2482,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Consumer:** content with two links facing each other.
 - **Trigger:** that content, and a measured budget for the depth. A view of a
   view is a view depending on its parent's target in the feature's composition.
+
+## Re-keying a duplicated ability element by schema
+
+- **What:** duplicating an ability phase, op or transition re-mints every
+  string `key` member anywhere in the copy, walking the JSON itself, instead of
+  the schema's declared `StableKey` fields as the data sheet's duplicate does.
+  The ability schema leaves an op's `when` conditions and its arguments open,
+  yet conditions carry their own `key`, so a schema walk would leave copies
+  sharing identity with the originals.
+- **Where:** `RemintAbilityKeys` in
+  `editor/ability_editor/src/authoring/AbilityDocumentEdits.cpp`; the shared
+  walk is `RemintStableKeys` in `editor/common/src/data/DataDocument.cpp`.
+- **Trigger:** the ability schema (`engine/src/abilities/AbilityDefinitionData.cpp`
+  `MakeSchema`) declaring the shape of conditions and arguments. Then
+  `DuplicateAbilityElement`
+  uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.

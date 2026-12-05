@@ -74,26 +74,6 @@ void AddAnimSelectorRule(JsonValue& root, std::string name, std::string behavior
     });
 }
 
-bool RemoveAnimSelectorRule(JsonValue& root, std::size_t rule)
-{
-    JsonValue::Array* rules = AnimSelectorRules(root);
-    if (rules == nullptr || rule >= rules->size())
-        return false;
-    rules->erase(rules->begin() + static_cast<std::ptrdiff_t>(rule));
-    return true;
-}
-
-bool MoveAnimSelectorRule(JsonValue& root, std::size_t from, std::size_t to)
-{
-    JsonValue::Array* rules = AnimSelectorRules(root);
-    if (rules == nullptr || from >= rules->size() || to >= rules->size() || from == to)
-        return false;
-    JsonValue moved = std::move((*rules)[from]);
-    rules->erase(rules->begin() + static_cast<std::ptrdiff_t>(from));
-    rules->insert(rules->begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
-    return true;
-}
-
 bool SetAnimSelectorStay(JsonValue& root, std::size_t rule, bool present)
 {
     JsonValue* entry = Rule(root, rule);

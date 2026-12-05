@@ -115,6 +115,9 @@ public:
     [[nodiscard]] std::uint32_t LastReplayedTicks() const { return LastReplayed; }
     [[nodiscard]] std::uint64_t Reconciles() const { return Reconciled; }
     [[nodiscard]] std::uint64_t Snaps() const { return SnapCount; }
+    // Commands and facings a reconcile could not carry through a relocation.
+    void NoteUncarried(std::uint32_t count) { Uncarried += count; }
+    [[nodiscard]] std::uint64_t UncarriedRelocations() const { return Uncarried; }
 
     // Session-transient, and also cleared when the predicted pawn changes: what
     // was kept for one entity says nothing about another. The bound set
@@ -157,4 +160,5 @@ private:
     std::uint32_t LastReplayed = 0;
     std::uint64_t Reconciled = 0;
     std::uint64_t SnapCount = 0;
+    std::uint64_t Uncarried = 0;
 };

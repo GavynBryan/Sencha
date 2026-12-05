@@ -54,6 +54,9 @@ inline constexpr std::size_t kNetMaxCommandRecords = 8;
 struct NetCommandRecord
 {
     std::uint64_t Tick = 0;
+    // The pawn's relocation serial whose frame the aim is in: one the authority
+    // has already reached, which carries the aim through any relocation since.
+    std::uint32_t Serial = 0;
     float Yaw = 0.0f;
     float Pitch = 0.0f;
     std::uint8_t ActionCount = 0;

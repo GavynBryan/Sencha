@@ -160,8 +160,6 @@ private:
 };
 
 [[nodiscard]] JsonValue CreateDefaultDataValue(const DataFieldSchema& field);
-// Whether `value`, null when left out, holds what the field is added with.
-[[nodiscard]] bool IsDataValueAtDefault(const JsonValue* value, const DataFieldSchema& field);
 // Gives every StableKey field under `value` a fresh key, for a copy that must not
 // share identities with the element it was copied from.
 void RemintStableKeys(JsonValue& value, const DataFieldSchema& field);

@@ -4,10 +4,13 @@
 #include <math/MathSchemas.h>
 #include <movement/JumpState.h>
 #include <movement/components/CharacterMovement.h>
+#include <movement/components/LinkCrossing.h>
 #include <movement/components/MovementTuning.h>
 #include <net/ReplicationLayout.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -428,6 +431,9 @@ TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
         ResolveComponentTypeId<SupportState>(),
         ResolveComponentTypeId<CharacterMovement>(),
         ResolveComponentTypeId<JumpState>(),
+        ResolveComponentTypeId<LinkCrossing>(),
+        ResolveComponentTypeId<RelocationSerial>(),
+        ResolveComponentTypeId<RelocationTurns>(),
     };
 
     EXPECT_EQ(predicted.size(), expected.size());

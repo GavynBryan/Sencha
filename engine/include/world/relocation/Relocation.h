@@ -65,6 +65,12 @@ public:
         MostInAFrame = std::max(MostInAFrame, Entries.size());
     }
     void Clear() { Entries.clear(); }
+    // A prediction replay drops the relocations it re-derived.
+    void DropAfter(std::size_t count)
+    {
+        if (count < Entries.size())
+            Entries.resize(count);
+    }
     [[nodiscard]] std::span<const FrameRelocation> All() const { return Entries; }
     [[nodiscard]] std::size_t HighWater() const { return MostInAFrame; }
 

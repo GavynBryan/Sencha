@@ -4,8 +4,37 @@
 #include <ecs/World.h>
 #include <input/InputActionState.h>
 #include <movement/MovementIntent.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 
 #include <algorithm>
+#include <cstring>
+
+namespace
+{
+    // Without a confirmed serial the turns reach, the sampled frame goes on the wire.
+    void FrameInConfirmedSerial(const World& world, ClientPrediction& prediction, EntityId pawn,
+                                PawnCommandTick& record)
+    {
+        record.Serial = RelocationSerialOf(world, pawn);
+        record.ConfirmedSerial = record.Serial;
+        record.TurnSinceConfirmed = 0.0f;
+        const ComponentTypeId serialType = ResolveComponentTypeId<RelocationSerial>();
+        const std::span<std::byte> confirmedBytes = prediction.AuthoritativeBytes(serialType);
+        const RelocationTurns* turns =
+            world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr;
+        if (!prediction.HasAuthoritativeState(serialType) || confirmedBytes.size() != sizeof(RelocationSerial)
+            || turns == nullptr)
+            return;
+        RelocationSerial confirmed;
+        std::memcpy(&confirmed, confirmedBytes.data(), sizeof(confirmed));
+        if (const std::optional<float> turn = TurnBetween(*turns, confirmed.Value, record.Serial))
+        {
+            record.ConfirmedSerial = confirmed.Value;
+            record.TurnSinceConfirmed = *turn;
+        }
+    }
+}
 
 void PawnCommandCaptureSystem::FixedLogic(FixedLogicContext& ctx)
 {
@@ -39,6 +68,8 @@ void PawnCommandCaptureSystem::FixedLogic(FixedLogicContext& ctx)
         record.Yaw = look->Yaw;
         record.Pitch = look->Pitch;
     }
+
+    FrameInConfirmedSerial(ctx.Entities, *Prediction, pawn, record);
 
     // The raw actions the authority re-derives its own intent from. What was
     // derived here travels beside them so a replay does not have to redo it,

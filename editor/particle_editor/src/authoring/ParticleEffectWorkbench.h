@@ -1,11 +1,13 @@
 #pragma once
 
+#include "data/DataArrayEdit.h"
 #include "data/DataDocumentSet.h"
 #include "project/ProjectFiles.h"
 
 #include <core/json/JsonValue.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -14,6 +16,22 @@
 #include <vector>
 
 struct DataFieldSchema;
+
+// What an edit to the open effect's emitters came to.
+enum class EmitterEditResult : std::uint8_t
+{
+    Applied,
+    // No effect is open, or the one open holds no data.
+    NoEffect,
+    // The effect's type has no schema to lay its emitters out.
+    NoSchema,
+    Full,
+    // No emitter where the edit asked for one.
+    OutOfRange,
+};
+
+// What a designer is told of an edit that did not apply.
+[[nodiscard]] std::string EmitterEditRefusalText(EmitterEditResult result);
 
 // The particle workspace's state, GUI-free (docs/editor/particle-workspace.md):
 // the project's effects, the one open, its selected emitter, and the edits
@@ -47,7 +65,8 @@ public:
     // changed, when it refuses or no effect is open.
     bool Edit(const std::function<bool(JsonValue& data)>& change);
     // As Edit, made to the emitters array as its schema `field` lays it out.
-    bool EditEmitters(const std::function<bool(JsonValue& emitters, const DataFieldSchema& field)>& change);
+    EmitterEditResult EditEmitters(
+        const std::function<DataArrayEditResult(JsonValue& emitters, const DataFieldSchema& field)>& change);
     // One live edit: each preview lands in the document's open edit, which a
     // commit makes one step and a cancel puts back.
     bool PreviewEdit(const std::function<bool(JsonValue& data)>& change);

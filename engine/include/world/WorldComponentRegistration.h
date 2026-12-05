@@ -5,6 +5,7 @@
 #include <world/LevelLandmark.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <world/scene/SceneInstance.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/TransformComponents.h>
@@ -39,8 +40,10 @@ using WorldComponents = ComponentSet<
     LevelLandmark,
     // A run-time entity its zone keeps: docs/gameplay/saves.md.
     KeptWithZone,
-    // How often it was moved discontinuously: docs/gameplay/relocation.md.
-    RelocationSerial>;
+    // How often it was moved discontinuously, and how each recent move turned it:
+    // docs/gameplay/relocation.md.
+    RelocationSerial,
+    RelocationTurns>;
 
 inline void RegisterWorldComponents(ComponentRegistrar& registrar)
 {

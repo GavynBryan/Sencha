@@ -8,7 +8,6 @@
 #include <string>
 
 void AddAnimPredicateRow(JsonValue::Array& rows, JsonValue test);
-bool RemoveAnimPredicateRow(JsonValue::Array& rows, std::size_t row);
 // A row is one test or an any-of group. Adding an alternative to a test makes
 // a group; removing the second-to-last alternative makes it a test again.
 bool AddAnimPredicateAlternative(JsonValue::Array& rows, std::size_t row, JsonValue test);

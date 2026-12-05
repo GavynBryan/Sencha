@@ -200,6 +200,10 @@ AnimationRigPlan PlanAnimationRig(const AnimationRigRecipe& recipe, const Animat
                                                               { "value", JsonValue(0.1) } }) },
                                    behaviors[1]));
         JsonValue::Array upper;
+        // Shown only while an action is asked for; otherwise the base layer's
+        // locomotion shows through.
+        if (preset == AnimationRigPreset::Character)
+            upper.push_back(Rule("rest", 0, {}, behaviors.front()));
         JsonValue::Array anyAction;
         for (std::size_t i = firstAction; i < behaviors.size(); ++i)
         {
@@ -215,9 +219,6 @@ AnimationRigPlan PlanAnimationRig(const AnimationRigRecipe& recipe, const Animat
                                      { "idle", JsonValue(behaviors.front()) } }));
         if (preset == AnimationRigPreset::Character)
         {
-            // Shown only while an action is asked for; otherwise the base
-            // layer's locomotion shows through.
-            upper.emplace(upper.begin(), Rule("rest", 0, {}, behaviors.front()));
             JsonValue shown = Rule("shown", 10, JsonValue::Array{ Object({ { "any", JsonValue(std::move(anyAction)) } }) }, {});
             shown.AsObject().emplace_back("weight", JsonValue(1.0));
             upper.push_back(std::move(shown));

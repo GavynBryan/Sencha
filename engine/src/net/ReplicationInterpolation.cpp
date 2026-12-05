@@ -1,12 +1,18 @@
 #include <net/ReplicationInterpolation.h>
 
 #include <ecs/World.h>
+#include <world/transform/TransformHistory.h>
 
 #include <algorithm>
 
 bool ReplicationInterpolation::InterceptsPose(ComponentTypeId type) const
 {
     return Enabled && type == ResolveComponentTypeId<LocalTransform>();
+}
+
+bool ReplicationInterpolation::InterceptsSerial(ComponentTypeId type) const
+{
+    return Enabled && type == ResolveComponentTypeId<RelocationSerial>();
 }
 
 void ReplicationInterpolation::Record(EntityId entity, std::uint64_t authorityTick,
@@ -49,7 +55,7 @@ void ReplicationInterpolation::Record(EntityId entity, std::uint64_t authorityTi
         --at;
     }
 
-    track.Samples[at] = Sample{ authorityTick, pose, true };
+    track.Samples[at] = Sample{ authorityTick, pose, track.AuthoritativeSerial.Value, true };
     ++track.Count;
 }
 
@@ -75,7 +81,33 @@ void ReplicationInterpolation::Commit(EntityId entity,
     Record(entity, authorityTick, pose);
 }
 
-std::optional<LocalTransform> ReplicationInterpolation::Resolve(
+void ReplicationInterpolation::CommitSerial(EntityId entity, const RelocationSerial& serial)
+{
+    if (!entity.IsValid())
+        return;
+    Track& track = Entities[entity];
+    track.AuthoritativeSerial = serial;
+    track.SeenSerial = true;
+}
+
+const RelocationSerial* ReplicationInterpolation::TryAuthoritativeSerial(EntityId entity) const
+{
+    const auto it = Entities.find(entity);
+    if (it == Entities.end() || !it->second.SeenSerial)
+        return nullptr;
+    return &it->second.AuthoritativeSerial;
+}
+
+const void* ReplicationInterpolation::TryAuthoritativeBytes(EntityId entity, ComponentTypeId type) const
+{
+    if (InterceptsPose(type))
+        return TryAuthoritative(entity);
+    if (InterceptsSerial(type))
+        return TryAuthoritativeSerial(entity);
+    return nullptr;
+}
+
+std::optional<ReplicationInterpolation::PresentedPose> ReplicationInterpolation::Present(
     EntityId entity, std::uint64_t presentTick) const
 {
     const auto it = Entities.find(entity);
@@ -90,7 +122,7 @@ std::optional<LocalTransform> ReplicationInterpolation::Resolve(
     if (presentTick <= track.Samples[0].Tick)
     {
         ++HeldTicks;
-        return track.Samples[0].Pose;
+        return PresentedPose{ track.Samples[0].Pose, track.Samples[0].Serial };
     }
 
     // Past everything held: the stream is further behind than the delay allows
@@ -100,7 +132,7 @@ std::optional<LocalTransform> ReplicationInterpolation::Resolve(
     if (presentTick >= newest.Tick)
     {
         ++HeldTicks;
-        return newest.Pose;
+        return PresentedPose{ newest.Pose, newest.Serial };
     }
 
     // Bracketed. The samples either side describe the path through whatever
@@ -113,6 +145,14 @@ std::optional<LocalTransform> ReplicationInterpolation::Resolve(
         if (presentTick < before.Tick || presentTick > after.Tick)
             continue;
 
+        if (before.Serial != after.Serial)
+        {
+            ++HeldTicks;
+            ++RelocationHeldTicks;
+            return presentTick == after.Tick ? PresentedPose{ after.Pose, after.Serial }
+                                             : PresentedPose{ before.Pose, before.Serial };
+        }
+
         const auto span = static_cast<double>(after.Tick - before.Tick);
         const auto into = static_cast<double>(presentTick - before.Tick);
         const float alpha =
@@ -122,11 +162,11 @@ std::optional<LocalTransform> ReplicationInterpolation::Resolve(
         LocalTransform blended;
         blended.Value =
             Transform3f::Interpolate(before.Pose.Value, after.Pose.Value, alpha);
-        return blended;
+        return PresentedPose{ blended, after.Serial };
     }
 
     ++HeldTicks;
-    return newest.Pose;
+    return PresentedPose{ newest.Pose, newest.Serial };
 }
 
 void ReplicationInterpolation::Tracked(std::vector<EntityId>& out) const
@@ -148,6 +188,7 @@ void ReplicationInterpolation::Reset()
     ResolvedTicks = 0;
     HeldTicks = 0;
     InterpolatedTicks = 0;
+    RelocationHeldTicks = 0;
 }
 
 std::uint64_t ReplicationInterpolation::PresentedAuthorityTick(const NetTickEstimator& clock,
@@ -161,6 +202,24 @@ std::uint64_t ReplicationInterpolation::PresentedAuthorityTick(const NetTickEsti
     // is left over for jitter.
     const auto behind = static_cast<std::uint64_t>(clock.FlightTicks()) + PresentationLagTicks();
     return authorityNow > behind ? authorityNow - behind : 0;
+}
+
+// A drawn serial that lags the authority's is handed over with its pose: a
+// predicted pawn is not sent its serial again until it changes.
+void ReplicationInterpolationSystem::HandToPrediction(World& world, EntityId entity)
+{
+    if (!world.IsAlive(entity))
+        return;
+    const RelocationSerial* authoritative = Interpolation->TryAuthoritativeSerial(entity);
+    RelocationSerial* held = world.IsRegistered<RelocationSerial>() ? world.TryGet<RelocationSerial>(entity) : nullptr;
+    if (authoritative == nullptr || held == nullptr || held->Value == authoritative->Value)
+        return;
+    const std::uint32_t serial = authoritative->Value;
+    RequestTransformHistorySnap(world, entity);
+    held->Value = serial;
+    const LocalTransform* pose = Interpolation->TryAuthoritative(entity);
+    if (LocalTransform* drawn = world.TryGet<LocalTransform>(entity); pose != nullptr && drawn != nullptr)
+        *drawn = *pose;
 }
 
 void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
@@ -186,6 +245,7 @@ void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
         // being predicted, the next snapshot starts the track again.
         if (Prediction->Predicts(entity))
         {
+            HandToPrediction(ctx.Entities, entity);
             Interpolation->Forget(entity);
             continue;
         }
@@ -196,12 +256,21 @@ void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
             continue;
         }
 
-        const std::optional<LocalTransform> pose =
-            Interpolation->Resolve(entity, present);
-        if (!pose.has_value())
+        const std::optional<ReplicationInterpolation::PresentedPose> presented =
+            Interpolation->Present(entity, present);
+        if (!presented.has_value())
             continue;
 
         if (LocalTransform* local = ctx.Entities.TryGet<LocalTransform>(entity))
-            *local = *pose;
+            *local = presented->Pose;
+        // A change of the presented serial is a move drawn without a blend.
+        const RelocationSerial* serial = ctx.Entities.IsRegistered<RelocationSerial>()
+            ? std::as_const(ctx.Entities).TryGet<RelocationSerial>(entity)
+            : nullptr;
+        if (serial != nullptr && serial->Value != presented->Serial)
+        {
+            RequestTransformHistorySnap(ctx.Entities, entity);
+            ctx.Entities.TryGet<RelocationSerial>(entity)->Value = presented->Serial;
+        }
     }
 }

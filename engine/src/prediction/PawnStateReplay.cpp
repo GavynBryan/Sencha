@@ -1,16 +1,154 @@
 #include <prediction/PawnStateReplay.h>
 
+#include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/LinkTraversal.h>
+#include <movement/MovementIntent.h>
 #include <time/ActorTimeSystem.h>
 #include <net/ClientPrediction.h>
 #include <net/ReplicationLayout.h>
 #include <physics/CharacterMoverPool.h>
+#include <world/relocation/Relocation.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>
+#include <cmath>
+#include <optional>
+
+namespace
+{
+    constexpr float kSameTurnRadians = 1.0e-5f;
+
+    // What the live ticks left that a replay must not repeat.
+    struct LiveState
+    {
+        std::uint32_t Serial = 0;
+        std::optional<RelocationTurns> Turns;
+        std::optional<LookOrientation> Look;
+        std::optional<WorldTransformHistory> History;
+        std::size_t Relocations = 0;
+    };
+
+    template <typename T>
+    std::optional<T> CopyOf(const World& world, EntityId entity)
+    {
+        const T* value = world.IsRegistered<T>() ? world.TryGet<T>(entity) : nullptr;
+        return value != nullptr ? std::optional<T>(*value) : std::nullopt;
+    }
+
+    LiveState CaptureLive(const World& world, EntityId pawn)
+    {
+        const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+        return LiveState{ .Serial = RelocationSerialOf(world, pawn),
+                          .Turns = CopyOf<RelocationTurns>(world, pawn),
+                          .Look = CopyOf<LookOrientation>(world, pawn),
+                          .History = CopyOf<WorldTransformHistory>(world, pawn),
+                          .Relocations = relocations != nullptr ? relocations->All().size() : 0 };
+    }
+
+    struct TurnEntry
+    {
+        std::uint32_t Serial = 0;
+        float Yaw = 0.0f;
+    };
+
+    std::vector<TurnEntry> EntriesAfter(const RelocationTurns& turns, std::uint32_t floor, std::uint32_t through)
+    {
+        std::vector<TurnEntry> entries;
+        for (std::uint32_t index = 0; index < std::min<std::uint32_t>(turns.Count, kRelocationTurnDepth); ++index)
+        {
+            const std::uint32_t serial = turns.Serials.Values[index];
+            if (SerialBefore(floor, serial) && !SerialBefore(through, serial))
+                entries.push_back(TurnEntry{ serial, turns.Yaws.Values[index] });
+        }
+        return entries;
+    }
+
+    // From the live ticks' frame to the replay's: zero when both histories agree.
+    std::optional<float> FacingCorrection(const std::optional<RelocationTurns>& live, std::uint32_t liveSerial,
+                                          const RelocationTurns* replayed, std::uint32_t replayedSerial)
+    {
+        if (!live || replayed == nullptr)
+            return liveSerial == replayedSerial ? std::optional<float>(0.0f) : std::nullopt;
+        const std::uint32_t floor = SerialBefore(live->Floor, replayed->Floor) ? replayed->Floor : live->Floor;
+        const std::uint32_t shared = SerialBefore(liveSerial, replayedSerial) ? liveSerial : replayedSerial;
+        if (SerialBefore(shared, floor))
+            return std::nullopt;
+        const std::vector<TurnEntry> a = EntriesAfter(*live, floor, shared);
+        const std::vector<TurnEntry> b = EntriesAfter(*replayed, floor, shared);
+        std::uint32_t agreedThrough = shared;
+        for (std::size_t index = 0; index < std::max(a.size(), b.size()); ++index)
+        {
+            const bool same = index < a.size() && index < b.size() && a[index].Serial == b[index].Serial
+                && std::abs(a[index].Yaw - b[index].Yaw) <= kSameTurnRadians;
+            if (same)
+                continue;
+            const std::uint32_t first = index >= a.size() ? b[index].Serial
+                : index >= b.size()                       ? a[index].Serial
+                : SerialBefore(a[index].Serial, b[index].Serial) ? a[index].Serial
+                                                                 : b[index].Serial;
+            agreedThrough = first - 1;
+            break;
+        }
+        const std::optional<float> toReplayed = TurnBetween(*replayed, agreedThrough, replayedSerial);
+        const std::optional<float> toLive = TurnBetween(*live, agreedThrough, liveSerial);
+        if (!toReplayed || !toLive)
+            return std::nullopt;
+        return *toReplayed - *toLive;
+    }
+
+    std::optional<MovementIntent> IntentAt(const World& world, EntityId pawn, const PawnCommandTick& command)
+    {
+        const std::uint32_t serial = RelocationSerialOf(world, pawn);
+        if (serial == command.Serial)
+            return command.Intent;
+        const RelocationTurns* turns =
+            world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr;
+        const std::optional<float> since =
+            turns != nullptr ? TurnBetween(*turns, command.ConfirmedSerial, serial) : std::nullopt;
+        if (!since)
+            return std::nullopt;
+        MovementIntent carried = command.Intent;
+        carried.WishDir =
+            Quatf::FromAxisAngle(Vec3d::Up(), *since - command.TurnSinceConfirmed).RotateVector(carried.WishDir);
+        return carried;
+    }
+
+    void PutBackLive(World& world, EntityId pawn, const LiveState& live, bool snapped,
+                     std::uint32_t& uncarried)
+    {
+        if (FrameRelocations* relocations = world.TryGetResource<FrameRelocations>())
+            relocations->DropAfter(live.Relocations);
+
+        const std::uint32_t serial = RelocationSerialOf(world, pawn);
+        if (live.Look)
+        {
+            LookOrientation& look = *world.TryGet<LookOrientation>(pawn);
+            const std::optional<float> correction = FacingCorrection(
+                live.Turns, live.Serial,
+                world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr, serial);
+            if (!correction)
+                ++uncarried;
+            look = *live.Look;
+            look.Yaw += correction.value_or(0.0f);
+        }
+
+        if (serial != live.Serial)
+        {
+            if (!snapped)
+                RequestTransformHistorySnap(world, pawn);
+            EnsureLinkCrossings(world).Events.push_back(LinkCrossingEvent{
+                .Kind = LinkCrossingEventKind::Reconciled, .Entity = pawn, .Origin = LinkCrossingOrigin::Replayed });
+        }
+        else if (!snapped && live.History)
+            *world.TryGet<WorldTransformHistory>(pawn) = *live.History;
+    }
+}
 
 void CollectUnresumedPredictedComponents(const ReplicationLayout& layout,
                                          std::vector<std::string_view>& out)
@@ -40,6 +178,8 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
 
     const LocalTransform* before = world.TryGet<LocalTransform>(pawn);
     const Vec3d start = before == nullptr ? Vec3d::Zero() : before->Value.Position;
+    const LiveState live = CaptureLive(world, pawn);
+    const LinkCrossingReplay replaying(world);
 
     // Everything the authority has said about this pawn, back onto the pawn.
     // Not the position alone: the velocity it was carrying and what it was
@@ -99,9 +239,13 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
                 request.AckTick, [&](const PawnCommandTick& command) {
                     // The predicted pawn lives on the command timeline, so a command's
                     // tick is the tick its animation and root motion ran on live.
-                    StepScaledCharacterTick(world, request.Movers, pawn, command.Intent, command.Tick,
-                                            request.FixedDeltaSeconds, ActorScaleOnTick(world, pawn, command.Tick),
-                                            request.Gravity, request.UpAxis);
+                    const std::optional<MovementIntent> carried = IntentAt(world, pawn, command);
+                    if (!carried)
+                        ++result.CommandsRunAsSampled;
+                    StepScaledCharacterTick(world, request.Movers, pawn, carried.value_or(command.Intent),
+                                            command.Tick, request.FixedDeltaSeconds,
+                                            ActorScaleOnTick(world, pawn, command.Tick), request.Gravity,
+                                            request.UpAxis);
                     ++replayed;
                 });
 
@@ -120,9 +264,12 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
         }
     }
 
+    PutBackLive(world, pawn, live, result.Snapped, result.FacingsUncorrected);
+
     if (const LocalTransform* after = world.TryGet<LocalTransform>(pawn))
         result.ResetMeters = (after->Value.Position - start).Magnitude();
     prediction.NoteReconcile(result.TicksReplayed, result.ResetMeters,
                              result.Snapped);
+    prediction.NoteUncarried(result.CommandsRunAsSampled + result.FacingsUncorrected);
     return result;
 }

@@ -249,9 +249,12 @@ Which members an emitter reads, given its other settings, is one table,
 while what it serves is off (the collision settings without `collides`, the
 turbulence frequency without turbulence, the contact chance without a contact
 effect); or refused, unread under the emitter's other choices (an angle on
-anything but a cone), which the compiler refuses unless it holds its default.
-The compiler's refusals and the editors' choice of which fields to offer both
-read this table, and a field's default is the one its schema declares.
+anything but a cone), which the compiler refuses unless what it holds is inert:
+read as its absence would be (an angle of 180, a curve that stays at 1, a
+rotation of nothing). Each refused member's inert test sits in the same table,
+and `IsParticleEmitterValueRefused` (and `IsParticleEffectValueRefused`) answers
+it for one member, so the compiler's refusals and the editors' choice of which
+fields to offer are one answer. The schema's defaults are all inert.
 
 Kyusu's particle workspace, Hoshi, edits effects: emitters added, duplicated,
 reordered and turned on and off, their fields on the card, their curves over

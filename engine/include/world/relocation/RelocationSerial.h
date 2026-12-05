@@ -9,10 +9,12 @@
 class World;
 
 // Advanced by every relocation and every unmapped history snap
-// (docs/gameplay/relocation.md). Only equality means anything, so it may wrap.
+// (docs/gameplay/relocation.md). It may wrap. Predicted: an owner advances its
+// own pawn's when it predicts a crossing.
 struct SENCHA_COMPONENT("sencha.relocation_serial")
        SENCHA_SCHEMA("RelocationSerial")
        SENCHA_REPLICATED
+       SENCHA_PREDICTED
 RelocationSerial
 {
     SENCHA_FIELD("value")

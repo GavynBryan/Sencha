@@ -205,9 +205,10 @@ the capture that takes the new pose, or a crossing drawn at an alpha before its 
 serial changes exactly in the frame the drawn pose jumps; several ticks in one
 frame, several requests before one capture, a frame with no tick and a
 consumer that skipped frames all read correctly. The serial replicates, so a
-teleport on the authority reaches every mirror; a mirror's pose interpolation
-does not yet hold across it (`docs/deferred.md`, "A teleport drawn on the
-machines that mirror it").
+teleport on the authority reaches every mirror, and a mirror's interpolation
+holds the pose taken under the old serial until the presented tick reaches the
+new one, then changes pose and serial together (`docs/plans/networking.md`,
+section 7.5).
 
 Input edges follow from the same rule. A frame's ordered transitions are
 attributed to actions once, before its ticks, and the first tick of the frame

@@ -54,12 +54,11 @@ TEST(KeyedCurve, AnInsertedKeyTakesItsPlaceInOrder)
 
 TEST(KeyedCurve, ACurveKeepsItsLastKey)
 {
-    std::vector<CurveKey> keys = { { 0.0f, 1.0f }, { 1.0f, 0.0f } };
-    EXPECT_FALSE(RemoveKey(keys, 2));
-    EXPECT_TRUE(RemoveKey(keys, 0));
-    ASSERT_EQ(keys.size(), 1u);
-    EXPECT_FLOAT_EQ(keys[0].At, 1.0f);
-    EXPECT_FALSE(RemoveKey(keys, 0));
+    EXPECT_FALSE(IsRemovableKey(2, 2)) << "past the end";
+    EXPECT_TRUE(IsRemovableKey(2, 0));
+    EXPECT_TRUE(IsRemovableKey(2, 1));
+    EXPECT_FALSE(IsRemovableKey(1, 0)) << "the last key stays";
+    EXPECT_FALSE(IsRemovableKey(0, 0));
 }
 
 TEST(KeyedCurve, ADraggedKeyStaysBetweenItsNeighboursAndOnTheSpan)

@@ -2166,6 +2166,27 @@ size changes. `ParticleSystem`'s five settings members become one
 request names, so `vfx.attach` acquired again with a changed offset, policy or
 seed starts afresh.
 
+## v100
+
+Replicated traversal through world links.
+`RelocationSerial` is predicted, and `RelocationTurns`
+(`world/relocation/RelocationTurns.h`), a replicated owner-only ring of each
+recent relocation's turn about world up by serial, joins `WorldComponents` last
+and `NetOwner`'s `DerivedComponents`; `RelocateEntity` records into it.
+`LinkCrossing` gains `Refusal`, becomes replicated owner-only and predicted, and
+`LinkCrossingRefusal` moves to its header. The replication table hash moves.
+`LinkCrossingEvent` gains `Origin` (`LinkCrossingOrigin`), `LinkCrossingEventKind`
+gains `Reconciled`, `LinkCrossings` gains `Recording` and `LinkTraversalStats`
+`ReplayedEvents`; `LinkCrossingReplay` is new. `PawnCommandTick` gains `Serial`,
+`ConfirmedSerial` and `TurnSinceConfirmed`, and `NetCommandRecord` `Serial`
+(net protocol 13). `PawnReplayResult` gains `CommandsRunAsSampled` and
+`FacingsUncorrected`; `ClientPrediction`, `PeerCommandRuntime` and
+`ReplicationInterpolation` gain counters; `ReplicationInterpolation` gains
+`InterceptsSerial`, `CommitSerial`, `TryAuthoritativeSerial` and `Present`.
+`FrameRelocations` gains `DropAfter`. `ReplicatedComponent::WireDefault` is set
+for every component, and the change store excuses owner-only runs still at it on
+first sight. Save and scene formats are unchanged.
+
 ## v101
 
 Linked views (100 is claimed by the replicated traversal branch). The runtime

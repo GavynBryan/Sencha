@@ -10,7 +10,7 @@
 #include <logic/ResponsesSystem.h>
 #include <movement/LinkCrossedEvent.h>
 #include <movement/components/LinkCrossing.h>
-#include <net/NetZoneStreaming.h>
+#include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
@@ -61,9 +61,10 @@ namespace
                                 "crossings, {} forced-teardown resolutions",
                                 stats.OverlapStarts, stats.Commits, stats.BackOuts, stats.Cleared, stats.Abandoned,
                                 stats.DeferredSecondCrossings, stats.ForcedTeardownResolutions));
-        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow",
+        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow; {} events "
+                                "re-derived by prediction replays, {} reconciled focuses left on an ambiguous position",
                                 stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost,
-                                stats.RecessTooShallow));
+                                stats.RecessTooShallow, stats.ReplayedEvents, stats.AmbiguousFocusAfterReplay));
         for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
             if (stats.Refusals[reason] > 0)
                 result.Info(std::format("refused, {}: {}",
@@ -293,6 +294,14 @@ void LinkTraversalSystem::Drain()
         return;
     for (const LinkCrossingEvent& event : crossings->Events)
     {
+        if (event.Origin == LinkCrossingOrigin::Replayed)
+        {
+            if (event.Kind == LinkCrossingEventKind::Committed)
+                ReplayedArrivals.push_back(event);
+            else if (event.Kind == LinkCrossingEventKind::Reconciled)
+                FollowFocusAfterReplay(event.Entity);
+            continue;
+        }
         switch (event.Kind)
         {
         case LinkCrossingEventKind::OverlapBegan: ProbeRecess(Track(event.Entity, event.Link, event.Entered)); break;
@@ -311,9 +320,11 @@ void LinkTraversalSystem::Drain()
         case LinkCrossingEventKind::Cleared:
         case LinkCrossingEventKind::Abandoned: Forget(event.Entity); break;
         case LinkCrossingEventKind::CentreBehind: ReportCentreBehind(event); break;
+        case LinkCrossingEventKind::Reconciled: break;
         }
     }
     crossings->Events.clear();
+    ReplayedArrivals.clear();
 
     // A relocation from elsewhere ends a crossing without an event.
     for (std::size_t index = 0; index < Straddlers_.size();)
@@ -336,6 +347,40 @@ void LinkTraversalSystem::FollowFocus(const LinkCrossingEvent& commit)
         return;
     if (const std::optional<FocusSourceId> source = FocusSourceFollowing(Entities, commit.Entity))
         (void)partition->RelocateFocus(*source, commit.Destination, commit.Centre);
+}
+
+void LinkTraversalSystem::FollowFocusAfterReplay(EntityId entity)
+{
+    WorldPartitionRuntime* partition = CurrentStreaming();
+    const std::optional<FocusSourceId> source = FocusSourceFollowing(Entities, entity);
+    if (partition == nullptr || !partition->HasManifest() || !source || !Entities.IsAlive(entity))
+        return;
+    const Vec3d centre = CentreOf(Entities, entity);
+    const LinkCrossing* crossing = std::as_const(Entities).TryGet<LinkCrossing>(entity);
+    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
+    const ResolvedLink* link =
+        crossing != nullptr && crossing->Phase != CrossingPhase::Clear && links != nullptr ? links->Find(crossing->Link)
+                                                                                          : nullptr;
+    std::optional<ZoneId> zone;
+    if (link != nullptr)
+    {
+        const DockSide on = crossing->Phase == CrossingPhase::Committed ? Other(crossing->Entered) : crossing->Entered;
+        zone = on == DockSide::A ? link->ZoneA : link->ZoneB;
+    }
+    for (auto arrival = ReplayedArrivals.rbegin(); !zone && arrival != ReplayedArrivals.rend(); ++arrival)
+        if (arrival->Entity == entity)
+            zone = arrival->Destination;
+    if (!zone)
+    {
+        // Overlapping bounds could name a zone on neither side of the link.
+        const ZoneContainmentResult at = partition->ResolveZoneAt(centre, partition->FocusZone(*source));
+        if (at.Ambiguous && at.Chosen != partition->FocusZone(*source))
+            ++EnsureLinkCrossings(Entities).Stats.AmbiguousFocusAfterReplay;
+        if (!at.Ambiguous && at.Chosen.IsValid())
+            zone = at.Chosen;
+    }
+    if (zone && partition->FocusZone(*source) != *zone)
+        (void)partition->RelocateFocus(*source, *zone, centre);
 }
 
 void LinkTraversalSystem::ReportCentreBehind(const LinkCrossingEvent& event)

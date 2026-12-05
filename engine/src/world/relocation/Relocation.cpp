@@ -5,6 +5,7 @@
 #include <math/geometry/3d/RigidMapping.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
 
@@ -113,6 +114,9 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     for (const EntityId member : group)
     {
         const std::uint32_t serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, member) : 0;
+        if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(member)
+                                                                           : nullptr)
+            RecordRelocationTurn(*turns, serial, frame.Yaw);
         record->Record(FrameRelocation{
             .Entity = member, .Serial = serial, .Mapping = frame.Mapping, .TickFraction = frame.TickFraction });
         if (member == root)
