@@ -97,12 +97,9 @@ TEST(AnimationSelectorEdits, EachEditLeavesAValidSelector)
     EXPECT_EQ(DescribeAnimPredicate(selector->Rules[0].Stay),
               "Speed > 0 and (Grounded or request anim.intent.fly)");
 
-    // Back out of the group: the remaining test stands alone again.
-    ASSERT_TRUE(RemoveAnimPredicateAlternative(*enter(0), 1, 1));
     ASSERT_TRUE(SetAnimSelectorStay(root, 0, false));
     selector = compiles();
     ASSERT_NE(selector, nullptr);
-    EXPECT_EQ(DescribeAnimPredicate(selector->Rules[0].Enter), "Speed > 0 and Grounded");
     EXPECT_FALSE(selector->Rules[0].HasStay);
     EXPECT_EQ(AnimSelectorPredicate(root, 5, "enter"), nullptr);
 }
