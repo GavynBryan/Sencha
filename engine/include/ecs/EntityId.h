@@ -1,5 +1,7 @@
 #pragma once
 
+#include <core/hash/SplitMix64.h>
+
 #include <compare>
 #include <cstddef>
 #include <cstdint>
@@ -22,13 +24,8 @@ struct EntityIdHash
 {
     [[nodiscard]] std::size_t operator()(EntityId entity) const noexcept
     {
-        std::uint64_t x = (static_cast<std::uint64_t>(entity.Index) << 32)
-                        | static_cast<std::uint64_t>(entity.Generation);
-        x ^= x >> 30;
-        x *= 0xbf58476d1ce4e5b9ULL;
-        x ^= x >> 27;
-        x *= 0x94d049bb133111ebULL;
-        x ^= x >> 31;
-        return static_cast<std::size_t>(x);
+        std::uint64_t state = (static_cast<std::uint64_t>(entity.Index) << 32)
+                            | static_cast<std::uint64_t>(entity.Generation);
+        return static_cast<std::size_t>(SplitMix64(state));
     }
 };
