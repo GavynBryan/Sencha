@@ -4,7 +4,6 @@
 #include <zone/CrossesZones.h>
 
 #include <cstdint>
-#include <vector>
 
 ZoneRules& EnsureZoneRules(World& world)
 {
@@ -36,14 +35,14 @@ ZoneCrossingRow ClassifyZoneCrossing(const World& world, const ZoneRules& rules,
     const World::EntityChunkLocation location = world.LocateEntity(entity);
     if (location.ChunkPtr == nullptr || !world.IsRegistered<WorldTransform>())
         return ZoneCrossingRow{};
-    ZoneCrossingChunk chunk;
-    chunk.RawChunk = location.ChunkPtr;
-    chunk.Owner = &world;
-    chunk.Frame = world.CurrentFrame();
-    chunk.ColIndices[0] = location.ChunkPtr->FindColumn(world.GetComponentId<WorldTransform>());
-    if (chunk.ColIndices[0] == UINT32_MAX)
+    ZoneCrossingChunk::View view;
+    view.RawChunk = location.ChunkPtr;
+    view.Owner = &world;
+    view.Frame = world.CurrentFrame();
+    view.ColIndices[0] = location.ChunkPtr->FindColumn(world.GetComponentId<WorldTransform>());
+    if (view.ColIndices[0] == UINT32_MAX)
         return ZoneCrossingRow{};
-    std::vector<ZoneCrossingRow> rows(chunk.Count());
-    (void)ClassifyZoneCrossings(world, rules, chunk, rows);
-    return rows[location.Row];
+    ZoneCrossingRow row;
+    (void)ClassifyZoneCrossings(world, rules, ZoneCrossingChunk(view, location.Row, 1), std::span(&row, 1));
+    return row;
 }

@@ -21,8 +21,10 @@
 #include <zone/WorldPartitionIndex.h>
 #include <zone/ZoneMembership.h>
 #include <zone/ZonePlacement.h>
+#include <zone/ZoneRules.h>
 #include <zone_rules/EngineZoneRules.h>
 
+#include "AllocationCounter.h"
 #include "ZoneDockFixture.h"
 
 #include <gtest/gtest.h>
@@ -161,6 +163,25 @@ namespace
         WorldPartitionManifest Manifest;
         WorldPartitionIndex Index;
     };
+}
+
+TEST_F(ZoneMembership, ACharactersCrossingRowIsItsOwnAndReadingItAllocatesNothing)
+{
+    const EntityId narrow = Character(kA, Vec3d{ -5, 0, 0 });
+    const EntityId wide = Character(kA, Vec3d{ -4, 0, 0 });
+    Entities().TryGet<CharacterController>(narrow)->Radius = 0.25f;
+    Entities().TryGet<CharacterController>(wide)->Radius = 0.75f;
+    const ZoneRules& rules = Entities().GetResource<ZoneRules>();
+    (void)ClassifyZoneCrossing(Entities(), rules, narrow);
+
+    const std::size_t before = AllocationCount();
+    const ZoneCrossingRow first = ClassifyZoneCrossing(Entities(), rules, narrow);
+    const ZoneCrossingRow second = ClassifyZoneCrossing(Entities(), rules, wide);
+    EXPECT_EQ(AllocationCount(), before);
+
+    EXPECT_EQ(first.Rule, ZoneCrossingRule::HomeBound);
+    EXPECT_FLOAT_EQ(first.CapsuleRadius, 0.25f);
+    EXPECT_FLOAT_EQ(second.CapsuleRadius, 0.75f);
 }
 
 TEST_F(ZoneMembership, ACrateMovedThroughADockBelongsToTheZoneItEnteredAndIsStillOneLiveEntity)

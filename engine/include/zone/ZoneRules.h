@@ -86,7 +86,35 @@ struct ZoneCrossingRow
     void Claim(ZoneCrossingRule rule) { Rule = std::max(Rule, rule); }
 };
 
-using ZoneCrossingChunk = ChunkView<Read<WorldTransform>>;
+// A run of rows of one chunk, as a crossing rule reads them: row `i` here is
+// `rows[i]` of the span the rule fills.
+class ZoneCrossingChunk
+{
+public:
+    using View = ChunkView<Read<WorldTransform>>;
+
+    ZoneCrossingChunk(const View& view) : Chunk(view), Rows(view.Count()) {}
+    ZoneCrossingChunk(const View& view, std::uint32_t first, std::uint32_t count)
+        : Chunk(view), First(first), Rows(count)
+    {
+    }
+
+    [[nodiscard]] std::uint32_t Count() const { return Rows; }
+    [[nodiscard]] EntityId Entity(std::uint32_t row) const { return Chunk.Entity(First + row); }
+
+    template <typename T>
+    [[nodiscard]] std::span<const T> TryRead() const
+    {
+        const std::span<const T> column = Chunk.template TryRead<T>();
+        return column.empty() ? column : column.subspan(First, Rows);
+    }
+
+private:
+    View Chunk;
+    std::uint32_t First = 0;
+    std::uint32_t Rows = 0;
+};
+
 // Claims the rows of `chunk` whose components the registering module owns.
 using ZoneCrossingClassifyFn = void (*)(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows);
 
@@ -140,5 +168,5 @@ ZoneRules& EnsureZoneRules(World& world);
 // CrossesZones. False when no row is a candidate.
 bool ClassifyZoneCrossings(const World& world, const ZoneRules& rules, const ZoneCrossingChunk& chunk,
                            std::span<ZoneCrossingRow> rows);
-// The row `entity` has in its chunk's classification; Unclaimed when it has no WorldTransform.
+// The row `entity` has, classified alone; Unclaimed when it has no WorldTransform.
 [[nodiscard]] ZoneCrossingRow ClassifyZoneCrossing(const World& world, const ZoneRules& rules, EntityId entity);
