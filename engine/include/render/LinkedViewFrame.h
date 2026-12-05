@@ -104,6 +104,10 @@ void AdmitLinkedViews(const ScratchRoom& room, const ScratchNeed& main, std::spa
 struct LinkedViewDropReport
 {
     std::uint32_t Dropped = 0;
+    // Dropped, by cause: past render.linked_views.max, no target, no frame scratch.
+    std::uint32_t OverCap = 0;
+    std::uint32_t NoTarget = 0;
+    std::uint32_t NoScratch = 0;
     bool Started = false;
     std::optional<RepeatedFailureLog::Episode> Ended;
 };

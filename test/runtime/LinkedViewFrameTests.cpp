@@ -223,6 +223,22 @@ TEST(LinkedViewFrame, DroppedCountsTheCapAndChosenViewsThatDidNotDraw)
     EXPECT_EQ(frame.DroppedCount(), 4u);
 }
 
+TEST(LinkedViewFrame, TheDropReportNamesEachCause)
+{
+    LinkedViewFrame frame;
+    frame.BeginFrame();
+    frame.NoteRequests(6, 2);
+    frame.AddView(RequestFor(1), 1, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
+    frame.AddView(RequestFor(2), 2, PixelRect{})->Outcome = LinkedViewOutcome::NoTarget;
+    frame.AddView(RequestFor(3), 3, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
+    frame.AddView(RequestFor(4), 4, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
+    const LinkedViewDropReport report = frame.FinishRecording();
+    EXPECT_EQ(report.Dropped, 5u);
+    EXPECT_EQ(report.OverCap, 2u);
+    EXPECT_EQ(report.NoTarget, 1u);
+    EXPECT_EQ(report.NoScratch, 2u);
+}
+
 TEST(LinkedViewFrame, ASteadyFrameAllocatesNothing)
 {
     LinkedViewFrame frame;

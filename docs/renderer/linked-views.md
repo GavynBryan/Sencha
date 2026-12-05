@@ -238,7 +238,11 @@ without its optional work (particles, mesh particles, flat surfaces) draws
 without them, counted in `particles_dropped_from_linked_views_count`; one that
 does not fit at all is dropped. The main view's outlines and debug lines are not
 reserved: they are small and have no count at admission time. Dropping logs a warning when it
-starts and a line when it stops, and counts between (`LinkedViewFrame::FinishRecording`).
+starts, splitting the frame's drops into those past the cap, those without a target and those
+without frame scratch, and a line when it stops, and counts between
+(`LinkedViewFrame::FinishRecording`). Ends drawn flat because their far side is waiting or not
+visible, their direction refuses the traveller, or they are under `render.linked_views.min_area`
+are not drops.
 
 ## Cost
 

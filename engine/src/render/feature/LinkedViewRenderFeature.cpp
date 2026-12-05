@@ -152,9 +152,9 @@ void LinkedViewRenderFeature::Publish(const LinkedViewDropReport& report)
     if (Log != nullptr)
     {
         if (report.Started)
-            Log->Warn("Linked views dropped to the flat surface: {} this frame (render.linked_views.max, the "
-                      "target or the frame scratch); counting until none are",
-                      report.Dropped);
+            Log->Warn("Linked views dropped to the flat surface: {} this frame ({} past render.linked_views.max, {} "
+                      "without a target, {} without frame scratch); counting until none are",
+                      report.Dropped, report.OverCap, report.NoTarget, report.NoScratch);
         if (report.Ended.has_value())
             Log->Info("Linked views are all drawn again after {} frames that dropped {} in all",
                       report.Ended->Periods, report.Ended->Failures);

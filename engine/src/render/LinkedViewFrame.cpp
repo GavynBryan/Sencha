@@ -95,6 +95,12 @@ LinkedViewDropReport LinkedViewFrame::FinishRecording()
 
     LinkedViewDropReport report;
     report.Dropped = DroppedCount();
+    report.OverCap = OverCap;
+    for (const LinkedView& view : Views())
+    {
+        report.NoTarget += view.Outcome == LinkedViewOutcome::NoTarget ? 1u : 0u;
+        report.NoScratch += view.Outcome == LinkedViewOutcome::NoScratch ? 1u : 0u;
+    }
     for (std::uint32_t dropped = 0; dropped < report.Dropped; ++dropped)
         report.Started = Drops.Record() || report.Started;
     report.Ended = Drops.EndPeriod();
