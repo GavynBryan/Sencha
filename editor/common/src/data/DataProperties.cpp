@@ -7,6 +7,7 @@
 #include "data/DataPath.h"
 #include "data/DataSubtypeAuthoring.h"
 #include "identity/RandomKey.h"
+#include "properties/PropertyMoveVerbs.h"
 #include "properties/SettingProperties.h"
 
 #include <core/assets/AssetRefCodec.h>
@@ -393,10 +394,7 @@ private:
             std::vector<PropertyVerb>& verbs = array.Children[first].Descriptor.Verbs;
             if (room)
                 verbs.push_back({ .Id = "duplicate", .Label = "Duplicate" });
-            if (index > 0)
-                verbs.push_back({ .Id = "up", .Label = "Move earlier" });
-            if (index + 1 < count)
-                verbs.push_back({ .Id = "down", .Label = "Move later" });
+            AppendMoveVerbs(verbs, index, count);
             verbs.push_back({ .Id = "delete", .Label = "Delete", .Removes = true });
         }
     }
@@ -745,7 +743,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
                     return true;
                 }
                 const std::size_t end = held.IsArray() ? held.AsArray().size() : 0;
-                return InsertDataArrayElement(held, field, end, std::move(fresh));
+                return InsertDataArrayElement(held, field, end, std::move(fresh)) == DataArrayEditResult::Applied;
             }
             const auto member = std::ranges::find_if(field.Children, [choice](const DataFieldSchema& child) {
                 return DataFieldDisplayName(child) == choice;
@@ -773,11 +771,11 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
         if (step.Kind != DataPathStepKind::Index)
             return false;
         if (verb == "duplicate")
-            return DuplicateDataArrayElement(held, Unwrapped(described), step.Index);
+            return DuplicateDataArrayElement(held, Unwrapped(described), step.Index) == DataArrayEditResult::Applied;
         if (verb == "delete")
-            return DeleteDataArrayElement(held, step.Index);
-        if (verb == "up" || verb == "down")
-            return MoveDataArrayElement(held, step.Index, verb == "up" ? -1 : 1);
+            return DeleteDataArrayElement(held, step.Index) == DataArrayEditResult::Applied;
+        if (const int places = MoveVerbPlaces(verb); places != 0)
+            return MoveDataArrayElement(held, step.Index, places) == DataArrayEditResult::Applied;
         return false;
     }, DataEdit::Step);
 }

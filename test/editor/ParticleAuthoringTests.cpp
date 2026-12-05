@@ -73,9 +73,9 @@ TEST_F(ParticleAuthoringTest, OpeningAnEffectSelectsItsFirstEmitter)
 
 namespace
 {
-using EmittersChange = std::function<bool(JsonValue& emitters, const DataFieldSchema& field)>;
+using EmittersChange = std::function<DataArrayEditResult(JsonValue& emitters, const DataFieldSchema& field)>;
 
-bool AddEmitter(JsonValue& emitters, const DataFieldSchema& field)
+DataArrayEditResult AddEmitter(JsonValue& emitters, const DataFieldSchema& field)
 {
     return InsertDataArrayElement(emitters, field, emitters.Size(), NewParticleEmitter());
 }
@@ -90,7 +90,7 @@ TEST_F(ParticleAuthoringTest, EveryEmitterEditIsOneStepThatUndoesAndRedoes)
         std::size_t Count;
     };
     const auto emitters = [this](EmittersChange change) {
-        return [this, change] { return Bench->EditEmitters(change); };
+        return [this, change] { return Bench->EditEmitters(change) == EmitterEditResult::Applied; };
     };
     const Case cases[] = {
         { "add", emitters([](JsonValue& list, const DataFieldSchema& field) {
@@ -117,16 +117,16 @@ TEST_F(ParticleAuthoringTest, EveryEmitterEditIsOneStepThatUndoesAndRedoes)
         EXPECT_EQ(Text(), after) << test.Name;
         Sources.Undo();
     }
-    EXPECT_FALSE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema&) {
+    EXPECT_EQ(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema&) {
         return MoveDataArrayElement(list, 0, -1);
-    })) << "moving the first earlier is refused";
+    }), EmitterEditResult::OutOfRange) << "moving the first earlier is refused";
 }
 
 TEST_F(ParticleAuthoringTest, ADuplicateIsKeyedAfresh)
 {
-    ASSERT_TRUE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema& field) {
+    ASSERT_EQ(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema& field) {
         return DuplicateDataArrayElement(list, field, 1);
-    }));
+    }), EmitterEditResult::Applied);
     EXPECT_EQ(ParticleEmitterLabel(Data(), 2), "sparks") << "named as the emitter it copies";
     EXPECT_FALSE(ParticleEmitterKey(Data(), 2).empty());
     EXPECT_NE(ParticleEmitterKey(Data(), 2), ParticleEmitterKey(Data(), 1));
@@ -135,12 +135,37 @@ TEST_F(ParticleAuthoringTest, ADuplicateIsKeyedAfresh)
 TEST_F(ParticleAuthoringTest, TheEffectHoldsAtMostItsEmitterLimit)
 {
     for (std::size_t added = ParticleEmitterCount(Data()); added < kMaxParticleEmitters; ++added)
-        ASSERT_TRUE(Bench->EditEmitters(AddEmitter));
-    EXPECT_FALSE(Bench->EditEmitters(AddEmitter));
-    EXPECT_FALSE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema& field) {
+        ASSERT_EQ(Bench->EditEmitters(AddEmitter), EmitterEditResult::Applied);
+    EXPECT_EQ(Bench->EditEmitters(AddEmitter), EmitterEditResult::Full);
+    EXPECT_EQ(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema& field) {
         return DuplicateDataArrayElement(list, field, 0);
-    }));
+    }), EmitterEditResult::Full);
     EXPECT_TRUE(Bench->Effect()->IsSemanticallyValid()) << "every added emitter compiles";
+}
+
+TEST_F(ParticleAuthoringTest, ARefusedEmitterEditSaysWhyItWasRefused)
+{
+    const auto duplicate = [](std::size_t index) {
+        return [index](JsonValue& list, const DataFieldSchema& field) {
+            return DuplicateDataArrayElement(list, field, index);
+        };
+    };
+    EXPECT_EQ(Bench->EditEmitters(duplicate(5)), EmitterEditResult::OutOfRange) << "no emitter there";
+    ParticleEffectWorkbench closed(Store, { Root });
+    EXPECT_EQ(closed.EditEmitters(AddEmitter), EmitterEditResult::NoEffect);
+    for (std::size_t added = ParticleEmitterCount(Data()); added < kMaxParticleEmitters; ++added)
+        ASSERT_EQ(Bench->EditEmitters(AddEmitter), EmitterEditResult::Applied);
+    EXPECT_EQ(Bench->EditEmitters(duplicate(0)), EmitterEditResult::Full);
+
+    const std::string limit = EmitterEditRefusalText(EmitterEditResult::Full);
+    EXPECT_NE(limit.find(std::to_string(kMaxParticleEmitters)), std::string::npos) << limit;
+    for (const EmitterEditResult other :
+         { EmitterEditResult::NoEffect, EmitterEditResult::NoSchema, EmitterEditResult::OutOfRange })
+    {
+        const std::string text = EmitterEditRefusalText(other);
+        EXPECT_FALSE(text.empty());
+        EXPECT_NE(text, limit) << "only a full effect is told of the limit";
+    }
 }
 
 // The data sheet's own verbs, as the Data workspace offers them, keep the same limit.
@@ -148,7 +173,7 @@ TEST_F(ParticleAuthoringTest, TheDataSheetsDuplicateRefusesPastTheEmitterLimit)
 {
     DataProperties sheet(Bench->Documents, [this] { return Bench->Effect(); }, &Authoring);
     for (std::size_t added = ParticleEmitterCount(Data()); added + 1 < kMaxParticleEmitters; ++added)
-        ASSERT_TRUE(Bench->EditEmitters(AddEmitter));
+        ASSERT_EQ(Bench->EditEmitters(AddEmitter), EmitterEditResult::Applied);
     ASSERT_EQ(sheet.Act("$.data.emitters[0]", "duplicate", {}), PropertyEditResult::Applied) << "the last place";
     ASSERT_EQ(ParticleEmitterCount(Data()), kMaxParticleEmitters);
     EXPECT_EQ(sheet.Act("$.data.emitters[0]", "duplicate", {}), PropertyEditResult::Refused);
@@ -172,9 +197,9 @@ TEST_F(ParticleAuthoringTest, TheSelectionFollowsItsEmitterThroughReorderAndUndo
 {
     ASSERT_TRUE(ParticleEmitterKey(Data(), 1).empty()) << "the fixture's emitters start without keys";
     Bench->SelectEmitter(1);
-    ASSERT_TRUE(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema&) {
+    ASSERT_EQ(Bench->EditEmitters([](JsonValue& list, const DataFieldSchema&) {
         return MoveDataArrayElement(list, 1, -1);
-    }));
+    }), EmitterEditResult::Applied);
     ASSERT_EQ(Bench->SelectedEmitter(), std::optional<std::size_t>(0)) << "followed by the key the move minted";
     EXPECT_EQ(ParticleEmitterLabel(Data(), 0), "sparks");
     Sources.Undo();
@@ -183,7 +208,7 @@ TEST_F(ParticleAuthoringTest, TheSelectionFollowsItsEmitterThroughReorderAndUndo
     Sources.Redo();
     EXPECT_EQ(Bench->SelectedEmitter(), std::optional<std::size_t>(0));
 
-    ASSERT_TRUE(Bench->EditEmitters(AddEmitter));
+    ASSERT_EQ(Bench->EditEmitters(AddEmitter), EmitterEditResult::Applied);
     Bench->SelectEmitter(ParticleEmitterCount(Data()) - 1);
     Sources.Undo();
     EXPECT_FALSE(Bench->SelectedEmitter()) << "an emitter undone away is no longer selected";

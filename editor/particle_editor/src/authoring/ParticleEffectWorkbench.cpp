@@ -6,6 +6,8 @@
 
 #include <particles/ParticleEffect.h>
 
+#include <format>
+
 namespace
 {
 DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
@@ -113,20 +115,44 @@ bool ParticleEffectWorkbench::Edit(const std::function<bool(JsonValue& data)>& c
     return true;
 }
 
-bool ParticleEffectWorkbench::EditEmitters(
-    const std::function<bool(JsonValue& emitters, const DataFieldSchema& field)>& change)
+EmitterEditResult ParticleEffectWorkbench::EditEmitters(
+    const std::function<DataArrayEditResult(JsonValue& emitters, const DataFieldSchema& field)>& change)
 {
     const DataDocument* effect = Effect();
-    const DataSchema* schema = effect != nullptr ? Documents.Store().SchemaOf(*effect) : nullptr;
+    if (effect == nullptr || effect->Data() == nullptr)
+        return EmitterEditResult::NoEffect;
+    const DataSchema* schema = Documents.Store().SchemaOf(*effect);
     const DataFieldSchema* field = schema != nullptr ? ParticleEmittersField(*schema) : nullptr;
     if (field == nullptr)
-        return false;
-    return Edit([&](JsonValue& data) {
+        return EmitterEditResult::NoSchema;
+    DataArrayEditResult result = DataArrayEditResult::Applied;
+    (void)Edit([&](JsonValue& data) {
         if (FindMember(data, "emitters") == nullptr)
             SetMember(data, "emitters", JsonValue(JsonValue::Array{}));
-        JsonValue* emitters = FindMember(data, "emitters");
-        return emitters != nullptr && change(*emitters, *field);
+        result = change(*FindMember(data, "emitters"), *field);
+        return result == DataArrayEditResult::Applied;
     });
+    switch (result)
+    {
+    case DataArrayEditResult::Applied: return EmitterEditResult::Applied;
+    case DataArrayEditResult::Full: return EmitterEditResult::Full;
+    case DataArrayEditResult::OutOfRange: return EmitterEditResult::OutOfRange;
+    }
+    return EmitterEditResult::OutOfRange;
+}
+
+std::string EmitterEditRefusalText(EmitterEditResult result)
+{
+    switch (result)
+    {
+    case EmitterEditResult::Applied: return {};
+    case EmitterEditResult::NoEffect: return "No effect is open.";
+    case EmitterEditResult::NoSchema:
+        return std::format("No schema lays out a {}, so its emitters cannot be edited.", kParticleEffectType);
+    case EmitterEditResult::Full: return std::format("An effect holds at most {} emitters.", kMaxParticleEmitters);
+    case EmitterEditResult::OutOfRange: return "That emitter is no longer in the effect.";
+    }
+    return {};
 }
 
 bool ParticleEffectWorkbench::PreviewEdit(const std::function<bool(JsonValue& data)>& change)

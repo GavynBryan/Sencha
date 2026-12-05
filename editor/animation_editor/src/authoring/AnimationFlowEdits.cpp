@@ -1,5 +1,7 @@
 #include "authoring/AnimationFlowEdits.h"
 
+#include "data/DataArrayEdit.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -22,6 +24,12 @@ namespace
     void Erase(JsonValue& object, std::string_view key)
     {
         std::erase_if(object.AsObject(), [&](const auto& member) { return member.first == key; });
+    }
+
+    JsonValue* SectionList(JsonValue& data)
+    {
+        JsonValue* sections = data.IsObject() ? data.Find("sections") : nullptr;
+        return sections != nullptr && sections->IsArray() ? sections : nullptr;
     }
 
     JsonValue* Section(JsonValue& data, std::size_t section)
@@ -58,8 +66,8 @@ namespace
 
 JsonValue::Array* AnimFlowSections(JsonValue& data)
 {
-    JsonValue* sections = data.IsObject() ? data.Find("sections") : nullptr;
-    return sections != nullptr && sections->IsArray() ? &sections->AsArray() : nullptr;
+    JsonValue* sections = SectionList(data);
+    return sections != nullptr ? &sections->AsArray() : nullptr;
 }
 
 void AddAnimFlowSection(JsonValue& data, std::string tag, std::string clip)
@@ -71,12 +79,13 @@ void AddAnimFlowSection(JsonValue& data, std::string tag, std::string clip)
 
 bool RemoveAnimFlowSection(JsonValue& data, std::size_t section)
 {
-    JsonValue::Array* sections = AnimFlowSections(data);
-    if (sections == nullptr || section >= sections->size())
+    JsonValue* sections = SectionList(data);
+    if (sections == nullptr || section >= sections->Size())
         return false;
-    const std::string tag = Text((*sections)[section], "tag");
-    sections->erase(sections->begin() + static_cast<std::ptrdiff_t>(section));
-    for (JsonValue& other : *sections)
+    const std::string tag = Text(sections->AsArray()[section], "tag");
+    if (DeleteDataArrayElement(*sections, section) != DataArrayEditResult::Applied)
+        return false;
+    for (JsonValue& other : sections->AsArray())
         if (JsonValue* branches = other.Find("branches"); branches != nullptr && branches->IsArray())
             std::erase_if(branches->AsArray(), [&](const JsonValue& branch) { return Text(branch, "to") == tag; });
     if (Text(data, "cancel") == tag)
@@ -86,14 +95,12 @@ bool RemoveAnimFlowSection(JsonValue& data, std::size_t section)
 
 bool MoveAnimFlowSection(JsonValue& data, std::size_t from, std::size_t to)
 {
-    JsonValue::Array* sections = AnimFlowSections(data);
-    if (sections == nullptr || from >= sections->size() || to >= sections->size() || from == to)
+    JsonValue* sections = SectionList(data);
+    if (sections == nullptr)
         return false;
-    JsonValue::Array moved = *sections;
-    JsonValue section = std::move(moved[from]);
-    moved.erase(moved.begin() + static_cast<std::ptrdiff_t>(from));
-    moved.insert(moved.begin() + static_cast<std::ptrdiff_t>(to), std::move(section));
-    if (!OnlyForward(moved))
+    JsonValue moved = *sections;
+    const int places = static_cast<int>(to) - static_cast<int>(from);
+    if (MoveDataArrayElement(moved, from, places) != DataArrayEditResult::Applied || !OnlyForward(moved.AsArray()))
         return false;
     *sections = std::move(moved);
     return true;
@@ -177,9 +184,8 @@ bool RemoveAnimFlowBranch(JsonValue& data, std::size_t section, std::size_t bran
 {
     JsonValue* entry = Section(data, section);
     JsonValue* branches = entry != nullptr ? entry->Find("branches") : nullptr;
-    if (branches == nullptr || !branches->IsArray() || branch >= branches->AsArray().size())
+    if (branches == nullptr || DeleteDataArrayElement(*branches, branch) != DataArrayEditResult::Applied)
         return false;
-    branches->AsArray().erase(branches->AsArray().begin() + static_cast<std::ptrdiff_t>(branch));
     if (branches->AsArray().empty())
         Erase(*entry, "branches");
     return true;

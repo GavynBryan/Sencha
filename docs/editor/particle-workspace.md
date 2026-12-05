@@ -40,9 +40,13 @@ an emitter one place earlier or later are the data arrays' own verbs
 `ParticleEffectWorkbench::EditEmitters`, which keys the emitters first as `Edit`
 does, so the selection follows the edit. Enabling or disabling is
 `ParticleEmitterEdits`' own. Each is one step through the workbench; a refused one
-is none. The schema's `emitters` field holds at most `kMaxParticleEmitters` (8)
-(`MaxElements`), so adding or duplicating past it is refused, by Hoshi with a
-note and by the data sheet, which offers neither verb on a full list.
+is none. The verbs say what they came to (`DataArrayEditResult`: applied, full, or
+no element there), and `EditEmitters` adds what stops it before them
+(`EmitterEditResult`: no effect open, no schema), so Hoshi's note for a refused
+add, duplicate or removal names its own reason (`EmitterEditRefusalText`). The
+schema's `emitters` field holds at most `kMaxParticleEmitters` (8)
+(`MaxElements`), so adding or duplicating past it is refused, by Hoshi with that
+limit as the note and by the data sheet, which offers neither verb on a full list.
 
 **Enabled.** An emitter's `enabled` flag, default true, is authored data the
 game honours too: a disabled emitter is checked like any other and kept in its

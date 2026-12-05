@@ -9,6 +9,7 @@
 #include "document/EditorScene.h"
 #include "document/commands/ValueCommand.h"
 #include "properties/PropertyTree.h"
+#include "properties/PropertyMoveVerbs.h"
 #include "properties/SettingProperties.h"
 
 #include <algorithm>
@@ -118,10 +119,7 @@ namespace
                         return std::string(ModifierText(params).Label) + "  " + ModifierSummary(params);
                     },
                     modifier.Params);
-                if (i > 0)
-                    row.Descriptor.Verbs.push_back({ .Id = "up", .Label = "Up" });
-                if (i + 1 < stack->size())
-                    row.Descriptor.Verbs.push_back({ .Id = "down", .Label = "Down" });
+                AppendMoveVerbs(row.Descriptor.Verbs, i, stack->size());
                 row.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
                 row.Children = FieldsOf(prefix, modifier);
                 if (failed == i)
@@ -166,12 +164,11 @@ namespace
             if (!row.has_value() || row->Index >= edited.size())
                 return PropertyEditResult::Gone;
             const auto at = static_cast<std::ptrdiff_t>(row->Index);
+            const std::ptrdiff_t to = at + MoveVerbPlaces(verb);
             if (verb == "remove")
                 edited.erase(edited.begin() + at);
-            else if (verb == "up" && row->Index > 0)
-                std::swap(edited[row->Index], edited[row->Index - 1]);
-            else if (verb == "down" && row->Index + 1 < edited.size())
-                std::swap(edited[row->Index], edited[row->Index + 1]);
+            else if (to != at && to >= 0 && to < static_cast<std::ptrdiff_t>(edited.size()))
+                std::swap(edited[row->Index], edited[static_cast<std::size_t>(to)]);
             else
                 return PropertyEditResult::Refused;
             return Commit(context, *stored, std::move(edited));

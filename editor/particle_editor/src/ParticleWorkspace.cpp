@@ -187,25 +187,33 @@ void ParticleWorkspace::DefineActions(ActionCatalog& catalog)
                     const std::optional<std::size_t> emitter = Workbench->SelectedEmitter();
                     if (!emitter)
                         return;
-                    if (Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema& field) {
+                    const EmitterEditResult result =
+                        Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema& field) {
                             return DuplicateDataArrayElement(emitters, field, *emitter);
-                        }))
+                        });
+                    if (result == EmitterEditResult::Applied)
                         Workbench->SelectEmitter(*emitter + 1);
                     else
-                        ReportEmitterLimit();
+                        ReportRefusedEmitterEdit(result);
                 },
                 .Enabled = selected });
     OfferAction(catalog, ActionHandlers, DeleteAction(), { .Invoke = [this] {
                     const std::optional<std::size_t> emitter = Workbench->SelectedEmitter();
-                    if (emitter && Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema&) {
+                    if (!emitter)
+                        return;
+                    const EmitterEditResult result =
+                        Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema&) {
                             return DeleteDataArrayElement(emitters, *emitter);
-                        }))
+                        });
+                    if (result != EmitterEditResult::Applied)
                     {
-                        const JsonValue* data = Workbench->EffectData();
-                        const std::size_t left = data != nullptr ? ParticleEmitterCount(*data) : 0;
-                        Workbench->SelectEmitter(left == 0 ? std::nullopt
-                                                           : std::optional<std::size_t>(std::min(*emitter, left - 1)));
+                        ReportRefusedEmitterEdit(result);
+                        return;
                     }
+                    const JsonValue* data = Workbench->EffectData();
+                    const std::size_t left = data != nullptr ? ParticleEmitterCount(*data) : 0;
+                    Workbench->SelectEmitter(left == 0 ? std::nullopt
+                                                       : std::optional<std::size_t>(std::min(*emitter, left - 1)));
                 },
                 .Enabled = selected });
     OfferAction(catalog, ActionHandlers,
@@ -307,18 +315,19 @@ void ParticleWorkspace::AddEmitter()
 {
     const std::optional<std::size_t> selected = Workbench->SelectedEmitter();
     std::size_t added = 0;
-    if (Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema& field) {
-            added = selected ? *selected + 1 : (emitters.IsArray() ? emitters.AsArray().size() : 0);
-            return InsertDataArrayElement(emitters, field, added, NewParticleEmitter());
-        }))
+    const EmitterEditResult result = Workbench->EditEmitters([&](JsonValue& emitters, const DataFieldSchema& field) {
+        added = selected ? *selected + 1 : (emitters.IsArray() ? emitters.AsArray().size() : 0);
+        return InsertDataArrayElement(emitters, field, added, NewParticleEmitter());
+    });
+    if (result == EmitterEditResult::Applied)
         Workbench->SelectEmitter(added);
     else
-        ReportEmitterLimit();
+        ReportRefusedEmitterEdit(result);
 }
 
-void ParticleWorkspace::ReportEmitterLimit()
+void ParticleWorkspace::ReportRefusedEmitterEdit(EmitterEditResult result)
 {
-    Sheet->SetError(std::format("An effect holds at most {} emitters.", kMaxParticleEmitters));
+    Sheet->SetError(EmitterEditRefusalText(result));
 }
 
 void ParticleWorkspace::MoveSelectedEmitter(int places)

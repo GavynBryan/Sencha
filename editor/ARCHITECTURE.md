@@ -245,7 +245,11 @@ active document whole, as a sheet (`WorkspaceSelectionFacet::Primary`): its
 fields laid out by the schema through `data/DataProperties` (a property per
 JSON path; record verbs, and the array verbs of `data/DataArrayEdit`, which
 add and duplicate only while the array holds fewer than its schema's
-`MaxElements`; validation errors as notes beside their field and as problems),
+`MaxElements` and say what they came to (`DataArrayEditResult`), and which every
+JSON array an editor edits by an element's place goes through, an envelope's
+includes and an animation flow's sections and branches among them; a list
+element's moves offered and named alike in every list (`properties/PropertyMoveVerbs`);
+validation errors as notes beside their field and as problems),
 or its JSON through `DataSourceText` (View Source).
 A new asset is a `DataCreation` card; files move by their path property
 (`properties/FilePathProperty`, shared with Materials). Above the fields, `data/DataEnvelopeProperties` chooses what the
