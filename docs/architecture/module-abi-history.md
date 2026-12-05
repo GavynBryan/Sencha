@@ -2321,4 +2321,4 @@ lifecycle hooks, named members or not; `ComponentHasNamedIdField` goes.
 `Counter` travels through a `ReplicationCodec` (`logic/CounterWire.h`,
 `CounterWire`) instead of as its bytes, so it is no longer
 `SENCHA_REPLICATED`. Its wire image and the replication table hash are the
-pinned ones, so the net protocol stays 12.
+pinned ones, so the net protocol stays 13.
