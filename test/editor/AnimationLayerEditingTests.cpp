@@ -213,8 +213,8 @@ TEST(AnimationFlowEdits, NoEditMakesControlGoBackward)
     EXPECT_EQ(flow->Sections[1].Loop, AnimFlowLoop::Count);
 
     // Moving C above A would turn A's branch backward.
-    EXPECT_FALSE(MoveAnimFlowSection(*root->Find("data"), 2, 0));
-    EXPECT_TRUE(MoveAnimFlowSection(*root->Find("data"), 1, 2));
+    EXPECT_FALSE(MoveAnimFlowSection(*root->Find("data"), 2, -2));
+    EXPECT_TRUE(MoveAnimFlowSection(*root->Find("data"), 1, 1));
     ASSERT_NE(compiles(), nullptr);
 
     // Back to once drops the count's fields; a removed section takes its

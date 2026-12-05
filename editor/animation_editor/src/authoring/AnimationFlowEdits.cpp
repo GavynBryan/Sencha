@@ -93,14 +93,13 @@ bool RemoveAnimFlowSection(JsonValue& data, std::size_t section)
     return true;
 }
 
-bool MoveAnimFlowSection(JsonValue& data, std::size_t from, std::size_t to)
+bool MoveAnimFlowSection(JsonValue& data, std::size_t section, int places)
 {
     JsonValue* sections = SectionList(data);
     if (sections == nullptr)
         return false;
     JsonValue moved = *sections;
-    const int places = static_cast<int>(to) - static_cast<int>(from);
-    if (MoveDataArrayElement(moved, from, places) != DataArrayEditResult::Applied || !OnlyForward(moved.AsArray()))
+    if (MoveDataArrayElement(moved, section, places) != DataArrayEditResult::Applied || !OnlyForward(moved.AsArray()))
         return false;
     *sections = std::move(moved);
     return true;
