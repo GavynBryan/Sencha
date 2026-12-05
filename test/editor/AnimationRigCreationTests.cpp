@@ -10,7 +10,11 @@
 
 #include <gtest/gtest.h>
 
+#include <core/json/JsonParser.h>
+
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 
 namespace
 {
@@ -187,6 +191,14 @@ TEST(AnimationRigCreation, ACharacterRigActsOverItsLocomotion)
         << (rig == nullptr || rig->Diagnostics.empty() ? "" : FormatAnimDiagnostic(rig->Diagnostics.front()));
     ASSERT_EQ(rig->Layers.size(), 2u);
     EXPECT_TRUE(rig->Layers[1].Masked());
+    std::ifstream upperFile(project.Root / "animation/hero/hero.upper.selector.sdata");
+    const std::optional<JsonValue> upper =
+        JsonParse(std::string(std::istreambuf_iterator<char>(upperFile), std::istreambuf_iterator<char>()));
+    ASSERT_TRUE(upper.has_value());
+    std::vector<std::string> ruleNames;
+    for (const JsonValue& rule : upper->Find("data")->Find("rules")->AsArray())
+        ruleNames.push_back(rule.Find("name")->AsString());
+    EXPECT_EQ(ruleNames, (std::vector<std::string>{ "rest", "Left_claw", "shown", "hidden" }));
 
     SetSpeed(workspace, 2.0);
     workspace.Rig.Simulation.Step();
