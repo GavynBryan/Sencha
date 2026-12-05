@@ -1,12 +1,9 @@
-// A query callback is game code, so it can throw. What the ECS owes in that
-// case is that its own bookkeeping survives: the structural-mutation guard is
-// released, and writes the callback completed stay visible to change detection.
-
 #include <ecs/Ecs.h>
 
 #include <gtest/gtest.h>
 
 #include <stdexcept>
+#include <utility>
 
 struct QueryScopeProbe
 {
@@ -97,3 +94,41 @@ TEST_F(QueryScopeTest, ThrowingCallbackPublishesTheWriteItCompleted)
 
     EXPECT_EQ(matchingChunks, 1);
 }
+
+TEST_F(QueryScopeTest, ForEachComponentEnforcesQueryScopeAndPublishesWriteOnThrow)
+{
+    World_.AdvanceFrame();
+    const uint32_t priorFrame = World_.CurrentFrame() - 1;
+
+    EXPECT_THROW(
+        World_.ForEachComponent<QueryScopeProbe>([&](EntityId, QueryScopeProbe& probe) {
+            EXPECT_TRUE(World_.InQueryScope());
+            probe.Value = 77;
+            throw std::runtime_error("for_each");
+        }),
+        std::runtime_error);
+
+    EXPECT_FALSE(World_.InQueryScope());
+    EXPECT_EQ(std::as_const(World_).TryGet<QueryScopeProbe>(Entity_)->Value, 77);
+
+    Query<Changed<QueryScopeProbe>> changed(World_);
+    int matchingChunks = 0;
+    changed.ForEachChunk([&](auto&) { ++matchingChunks; }, priorFrame);
+    EXPECT_EQ(matchingChunks, 1);
+
+    std::as_const(World_).ForEachComponent<QueryScopeProbe>([&](EntityId, const QueryScopeProbe&) {
+        EXPECT_TRUE(World_.InQueryScope());
+    });
+    EXPECT_FALSE(World_.InQueryScope());
+}
+
+#ifndef NDEBUG
+TEST_F(QueryScopeTest, StructuralMutationInsideForEachComponentAsserts)
+{
+    EXPECT_DEATH(
+        World_.ForEachComponent<QueryScopeProbe>([&](EntityId, QueryScopeProbe&) {
+            (void)World_.CreateEntity();
+        }),
+        "query/lifecycle hook is active");
+}
+#endif

@@ -4,12 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 
-// Generational entity handle.
-// Index identifies a slot; Generation distinguishes slot reuses.
-// Storage reads EntityIndex only; generation is checked at API boundaries.
 using EntityIndex = uint32_t;
 constexpr EntityIndex InvalidEntityIndex = UINT32_MAX;
 
+// Generational handle; storage indexes by Index and APIs validate Generation.
 struct EntityId
 {
     EntityIndex Index      = InvalidEntityIndex;
@@ -17,19 +15,20 @@ struct EntityId
 
     bool IsValid() const { return Index != InvalidEntityIndex; }
     bool operator==(const EntityId&) const = default;
-    // By index, then generation: a stable order for results that must not
-    // depend on chunk layout. It means nothing about age or importance.
     auto operator<=>(const EntityId&) const = default;
 };
 
-// For the unordered containers that key on an entity. Index and generation are
-// folded together rather than hashing the index alone, because a recycled slot
-// is a different entity and must not collide with the one it replaced.
 struct EntityIdHash
 {
-    [[nodiscard]] std::size_t operator()(EntityId entity) const
+    [[nodiscard]] std::size_t operator()(EntityId entity) const noexcept
     {
-        return (static_cast<std::size_t>(entity.Index) << 32)
-             ^ static_cast<std::size_t>(entity.Generation);
+        std::uint64_t x = (static_cast<std::uint64_t>(entity.Index) << 32)
+                        | static_cast<std::uint64_t>(entity.Generation);
+        x ^= x >> 30;
+        x *= 0xbf58476d1ce4e5b9ULL;
+        x ^= x >> 27;
+        x *= 0x94d049bb133111ebULL;
+        x ^= x >> 31;
+        return static_cast<std::size_t>(x);
     }
 };

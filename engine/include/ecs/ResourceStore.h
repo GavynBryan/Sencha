@@ -1,0 +1,138 @@
+#pragma once
+
+#include <cassert>
+#include <cstddef>
+#include <memory>
+#include <typeindex>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+// Owns type-indexed singleton resources; destroys in reverse insertion order and
+// nulls each slot before running its deleter so teardowns never observe UAF pointers.
+class ResourceStore
+{
+public:
+    ResourceStore() = default;
+    ~ResourceStore() { Clear(); }
+
+    ResourceStore(const ResourceStore&) = delete;
+    ResourceStore& operator=(const ResourceStore&) = delete;
+
+    ResourceStore(ResourceStore&& other) noexcept
+        : Slots(std::move(other.Slots))
+        , IndexByType(std::move(other.IndexByType))
+    {
+        other.Slots.clear();
+        other.IndexByType.clear();
+    }
+
+    ResourceStore& operator=(ResourceStore&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Clear();
+            Slots = std::move(other.Slots);
+            IndexByType = std::move(other.IndexByType);
+            other.Slots.clear();
+            other.IndexByType.clear();
+        }
+        return *this;
+    }
+
+    template <typename T, typename... Args>
+    T& Add(Args&&... args)
+    {
+        const std::type_index key(typeid(T));
+        assert(!IndexByType.contains(key) && "Resource already registered");
+        auto owned = std::make_unique<T>(std::forward<Args>(args)...);
+        T* raw = owned.get();
+        const std::size_t slotIndex = Slots.size();
+        Slots.push_back(Slot{ raw, [](void* p) { delete static_cast<T*>(p); } });
+        IndexByType.emplace(key, slotIndex);
+        owned.release();
+        return *raw;
+    }
+
+    template <typename T>
+    T& Set(T value)
+    {
+        if (T* existing = TryGet<T>())
+        {
+            *existing = std::move(value);
+            return *existing;
+        }
+        return Add<T>(std::move(value));
+    }
+
+    template <typename T, typename... Args>
+    T& Ensure(Args&&... args)
+    {
+        if (T* existing = TryGet<T>())
+            return *existing;
+        return Add<T>(std::forward<Args>(args)...);
+    }
+
+    template <typename T>
+    T& Get()
+    {
+        T* found = TryGet<T>();
+        assert(found != nullptr && "Resource not registered");
+        return *found;
+    }
+
+    template <typename T>
+    const T& Get() const
+    {
+        const T* found = TryGet<T>();
+        assert(found != nullptr && "Resource not registered");
+        return *found;
+    }
+
+    template <typename T>
+    T* TryGet()
+    {
+        const auto it = IndexByType.find(std::type_index(typeid(T)));
+        if (it == IndexByType.end())
+            return nullptr;
+        return static_cast<T*>(Slots[it->second].Instance);
+    }
+
+    template <typename T>
+    const T* TryGet() const
+    {
+        const auto it = IndexByType.find(std::type_index(typeid(T)));
+        if (it == IndexByType.end())
+            return nullptr;
+        return static_cast<const T*>(Slots[it->second].Instance);
+    }
+
+    template <typename T>
+    bool Has() const
+    {
+        return TryGet<T>() != nullptr;
+    }
+
+    void Clear() noexcept
+    {
+        for (std::size_t i = Slots.size(); i > 0; --i)
+        {
+            Slot& slot = Slots[i - 1];
+            void* instance = std::exchange(slot.Instance, nullptr);
+            if (instance != nullptr && slot.Destroy != nullptr)
+                slot.Destroy(instance);
+        }
+        Slots.clear();
+        IndexByType.clear();
+    }
+
+private:
+    struct Slot
+    {
+        void* Instance = nullptr;
+        void (*Destroy)(void*) = nullptr;
+    };
+
+    std::vector<Slot> Slots;
+    std::unordered_map<std::type_index, std::size_t> IndexByType;
+};

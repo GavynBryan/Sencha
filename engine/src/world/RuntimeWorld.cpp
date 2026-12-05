@@ -107,12 +107,6 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     // Partition zero is persistent and never receives a RuntimeZoneRecord.
     ZonesByPartition_.resize(1);
     FrameViewScratch_.Entities = &Entities_;
-
-    // Column version 0 is the "never written" sentinel Changed<T> compares
-    // against. Starting the driven world at epoch 1 keeps writes made before
-    // the first frame ends (startup, zone import) distinguishable from a
-    // column no one has ever written.
-    Entities_.AdvanceFrame();
 }
 
 RuntimeWorld::~RuntimeWorld()

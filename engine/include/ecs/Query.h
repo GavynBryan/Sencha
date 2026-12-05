@@ -15,8 +15,6 @@
 #include <utility>
 #include <vector>
 
-// ─── compile-time accessor index ─────────────────────────────────────────────
-
 template <typename A, typename... Ts>
 struct AccessorIndexOf;
 
@@ -31,11 +29,28 @@ struct AccessorIndexOf<A, Head, Tail...>
               : 1 + AccessorIndexOf<A, Tail...>::value>
 {};
 
-// ─── ChunkView ───────────────────────────────────────────────────────────────
-//
-// Typed view over one chunk, yielded to system callbacks during ForEachChunk.
-// ColIndices[i] is the column index in the chunk for accessor i.
-// UINT32_MAX means "no column" (With, Without, Changed — no data column).
+namespace QueryDetail
+{
+    template <typename T, typename... Ts>
+    constexpr size_t TypeCount = (size_t{ 0 } + ... + (std::is_same_v<T, Ts> ? 1u : 0u));
+
+    template <typename... Accessors>
+    constexpr bool HasUniqueAccessors = ((TypeCount<Accessors, Accessors...> == 1) && ...);
+
+    template <typename A>
+    constexpr bool IsNonTagColumnOrChanged =
+        !(IsRead<A>::value || IsWrite<A>::value || IsChanged<A>::value)
+        || !std::is_empty_v<typename A::Component>;
+
+    template <typename T, typename... Accessors>
+    constexpr bool ConflictsWithOthers =
+        (IsRead<T>::value && (TypeCount<Write<typename T::Component>, Accessors...> > 0))
+        || (IsWithout<T>::value && (
+            TypeCount<Read<typename T::Component>, Accessors...> > 0
+            || TypeCount<Write<typename T::Component>, Accessors...> > 0
+            || TypeCount<With<typename T::Component>, Accessors...> > 0
+            || TypeCount<Changed<typename T::Component>, Accessors...> > 0));
+} // namespace QueryDetail
 
 template <typename... Accessors>
 struct ChunkView
@@ -48,15 +63,16 @@ struct ChunkView
     std::array<uint32_t, NAcc> ColIndices{};
 
     const EntityIndex* Entities() const { return RawChunk->EntityIndices(); }
+
     EntityId Entity(uint32_t row) const
     {
         assert(Owner != nullptr && row < Count());
         return Owner->ResolveEntityIndex(Entities()[row]);
     }
-    uint32_t           Count()    const { return RawChunk->RowCount; }
+
+    uint32_t           Count()     const { return RawChunk->RowCount; }
     StoragePartitionId Partition() const { return RawChunk->Partition; }
 
-    // Returns const span. Column version is NOT bumped (Read is non-mutating).
     template <typename T>
     std::span<const T> Read() const
     {
@@ -67,22 +83,18 @@ struct ChunkView
         return RawChunk->ColumnSpan<const T>(col);
     }
 
-    // T's column when this chunk's archetype has one, else empty: data a query
-    // reads where present without filtering on it. Read-only, and T need not be
-    // registered.
+    // Optional read-only column lookup without filtering the query on T.
     template <typename T>
     std::span<const T> TryRead() const
     {
-        if (!Owner->template IsRegistered<T>())
+        static_assert(!std::is_empty_v<T>, "TryRead requires a non-tag component");
+        const ComponentId id = Owner->GetComponentIdByType(ResolveComponentTypeId<T>());
+        if (id == InvalidComponentId)
             return {};
-        const uint32_t col = RawChunk->FindColumn(Owner->template GetComponentId<T>());
+        const uint32_t col = RawChunk->FindColumn(id);
         return col == UINT32_MAX ? std::span<const T>{} : RawChunk->ColumnSpan<const T>(col);
     }
 
-    // Returns mutable span.
-    // Column version is bumped once per chunk by ForEachChunk when the callback
-    // ends, by return or by throw. Conservative semantics: the bump happens
-    // whether or not any row was actually written. See docs/ecs/decisions.md D0.9.
     template <typename T>
     std::span<T> Write()
     {
@@ -94,58 +106,50 @@ struct ChunkView
     }
 };
 
-// ─── Query ───────────────────────────────────────────────────────────────────
-//
-// Durable, cached query parameterized by accessor types.
-// Caches matching archetypes; rebuilds lazily when new archetypes are created.
-//
-// Usage:
-//   Query<Read<Position>, Write<Velocity>, Without<Frozen>> q(world);
-//   q.ForEachChunk([dt](auto& view) {
-//       auto pos = view.template Read<Position>();
-//       auto vel = view.template Write<Velocity>();
-//       for (uint32_t i = 0; i < view.Count(); ++i)
-//           vel[i].X += pos[i].X * dt;
-//   });
-
+// Cached archetype query; Write<T> queries require mutable World& and bump versions conservatively.
 template <typename... Accessors>
 class Query
 {
+    static_assert((IsQueryAccessor<Accessors> && ...),
+                  "Query parameters must be Read<T>, Write<T>, With<T>, Without<T>, or Changed<T>.");
+    static_assert((QueryDetail::IsNonTagColumnOrChanged<Accessors> && ...),
+                  "Read<T>, Write<T>, and Changed<T> cannot be used with empty tag components; use With<T>.");
+    static_assert(QueryDetail::HasUniqueAccessors<Accessors...>,
+                  "Duplicate accessor in Query parameter list.");
+    static_assert((!QueryDetail::ConflictsWithOthers<Accessors, Accessors...> && ...),
+                  "Conflicting accessors in Query parameter list (e.g. Read+Write or With+Without).");
+
 public:
     static constexpr size_t NAcc = sizeof...(Accessors);
+    static constexpr bool   IsReadOnly = (!IsWrite<Accessors>::value && ...);
 
-    explicit Query(const World& world) : W(&world)
+    explicit Query(World& world) : W(&world)
     {
-        BuildSignatures();
+        BuildSignatures(std::index_sequence_for<Accessors...>{});
         RebuildMatchingArchetypes();
     }
 
-    // Unfiltered chunk-level iteration. This remains the primary compatibility
-    // path and compiles without a partition-membership branch.
-    // referenceFrame is used only by Changed<T> accessors.
+    explicit Query(const World& world)
+        requires IsReadOnly
+        : W(&world)
+    {
+        BuildSignatures(std::index_sequence_for<Accessors...>{});
+        RebuildMatchingArchetypes();
+    }
+
     template <typename F>
     void ForEachChunk(F&& fn, uint32_t referenceFrame = 0)
     {
-        ForEachChunkImpl<false>(
-            nullptr,
-            std::forward<F>(fn),
-            referenceFrame);
+        ForEachChunkImpl<false>(nullptr, std::forward<F>(fn), referenceFrame);
     }
 
-    // Partition-filtered chunk iteration. Membership is checked once per chunk,
-    // never once per entity. The set is supplied by the frame/domain owner and
-    // remains external to the cached query so one query can serve several
-    // participation domains without rebuilding archetype matches.
     template <typename F>
     void ForEachChunkIn(
         const StoragePartitionSet& partitions,
         F&& fn,
         uint32_t referenceFrame = 0)
     {
-        ForEachChunkImpl<true>(
-            &partitions,
-            std::forward<F>(fn),
-            referenceFrame);
+        ForEachChunkImpl<true>(&partitions, std::forward<F>(fn), referenceFrame);
     }
 
     void RebuildMatchingArchetypes()
@@ -167,12 +171,9 @@ private:
     ArchetypeSignature ExcludedSig;
     ArchetypeSignature ChangedSig;
 
-    // ComponentIds resolved once at construction — no hash-map lookup per chunk.
-    // See decisions.md D0.5.
     std::array<ComponentId, NAcc> CachedIds{};
-
-    std::vector<uint32_t> MatchingArchetypes;
-    uint32_t              CachedArchetypeCount = 0;
+    std::vector<uint32_t>         MatchingArchetypes;
+    uint32_t                      CachedArchetypeCount = 0;
 
     template <bool FilterByPartition, typename F>
     void ForEachChunkImpl(
@@ -180,9 +181,6 @@ private:
         F&& fn,
         uint32_t referenceFrame)
     {
-        // A referenceFrame is only meaningful to Changed<T> accessors. Passing
-        // one without any Changed<T> in the query silently filters nothing —
-        // see docs/ecs/decisions.md D4.5 for the bug this caught.
         assert((referenceFrame == 0 || ChangedSig.any())
                && "referenceFrame passed to a query with no Changed<T> accessor.");
         if constexpr (FilterByPartition)
@@ -196,10 +194,9 @@ private:
         for (uint32_t archIdx : MatchingArchetypes)
         {
             Archetype& arch = *W->GetArchetypes()[archIdx];
-            if (arch.Chunks.empty()) continue;
+            if (arch.Chunks.empty())
+                continue;
 
-            // Column indices are identical for all chunks in the same archetype —
-            // compute once per archetype, not per chunk. See decisions.md D0.6.
             ChunkView<Accessors...> view;
             view.Owner = W;
             view.Frame = frame;
@@ -208,21 +205,17 @@ private:
             for (auto& chunkPtr : arch.Chunks)
             {
                 Chunk& chunk = *chunkPtr;
-                if (chunk.IsEmpty()) continue;
+                if (chunk.IsEmpty())
+                    continue;
                 if constexpr (FilterByPartition)
                 {
                     if (!partitions->Contains(chunk.Partition))
                         continue;
                 }
-                if (!PassesChangedFilter(chunk, referenceFrame)) continue;
+                if (!PassesChangedFilter(chunk, referenceFrame))
+                    continue;
 
                 view.RawChunk = &chunk;
-
-                // Rows the callback wrote before throwing are already in the
-                // column, so the version has to move with them. Change
-                // detection is chunk-conservative, so publishing a write the
-                // callback did not finish costs a re-read; withholding one it
-                // did finish hides the write from every Changed<T> consumer.
                 {
                     const ScopedWritePublish publish{ *this, chunk, view, frame };
                     fn(view);
@@ -244,44 +237,43 @@ private:
         uint32_t                       Frame;
     };
 
-    void BuildSignatures()
+    template <size_t... Is>
+    void BuildSignatures(std::index_sequence<Is...>)
     {
         RequiredSig.reset();
         ExcludedSig.reset();
         ChangedSig.reset();
-        (AddAccessorToSigs<Accessors>(), ...);
+        (AddAccessorToSigs<Is, Accessors>(), ...);
     }
 
-    template <typename A>
+    template <size_t I, typename A>
     void AddAccessorToSigs()
     {
+        const ComponentId id = W->template GetComponentId<typename A::Component>();
+        CachedIds[I] = id;
         if constexpr (IsRead<A>::value || IsWrite<A>::value || IsWith<A>::value)
         {
-            const ComponentId id = W->template GetComponentId<typename A::Component>();
             RequiredSig.set(id);
-            CachedIds[AccessorIndexOf<A, Accessors...>::value] = id;
         }
         else if constexpr (IsChanged<A>::value)
         {
-            const ComponentId id = W->template GetComponentId<typename A::Component>();
             RequiredSig.set(id);
             ChangedSig.set(id);
-            CachedIds[AccessorIndexOf<A, Accessors...>::value] = id;
         }
         else if constexpr (IsWithout<A>::value)
         {
-            const ComponentId id = W->template GetComponentId<typename A::Component>();
             ExcludedSig.set(id);
-            CachedIds[AccessorIndexOf<A, Accessors...>::value] = id;
         }
     }
 
     bool PassesChangedFilter(const Chunk& chunk, uint32_t referenceFrame) const
     {
-        if (ChangedSig.none()) return true;
+        if (ChangedSig.none())
+            return true;
         for (uint32_t c = 0; c < chunk.ColumnCount; ++c)
         {
-            if (!ChangedSig.test(chunk.Columns[c].Id)) continue;
+            if (!ChangedSig.test(chunk.Columns[c].Id))
+                continue;
             if (chunk.ColumnLastWrittenFrame(c) <= referenceFrame)
                 return false;
         }

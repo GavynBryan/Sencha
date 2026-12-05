@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
+
 struct SchemaPosition
 {
-    float X = 0.0f;
-    float Y = 0.0f;
+    float X = 3.0f;
+    float Y = 4.0f;
 };
 
 struct SchemaVelocity
@@ -28,7 +31,6 @@ struct SchemaCollisionB
     std::uint64_t Value = 0;
 };
 
-// Counts hook calls, so a write can be shown to make them as a replace does.
 struct SchemaHookCounts
 {
     static inline int Added = 0;
@@ -40,22 +42,55 @@ struct SchemaHooked
     int Value = 0;
 };
 
+struct SchemaCycleA { int V = 0; };
+struct SchemaCycleB { int V = 0; };
+
 template <>
 struct ComponentTraits<SchemaHooked>
 {
     static void OnAdd(SchemaHooked&, World&, EntityId) { ++SchemaHookCounts::Added; }
-    static void OnRemove(const SchemaHooked&, World&, EntityId)
-    {
-        ++SchemaHookCounts::Removed;
-    }
+    static void OnRemove(const SchemaHooked&, World&, EntityId) { ++SchemaHookCounts::Removed; }
 };
 
-SENCHA_DECLARE_COMPONENT_TYPE(SchemaHooked, "test.schema_hooked");
-SENCHA_DECLARE_COMPONENT_TYPE(SchemaPosition, "test.schema_position");
-SENCHA_DECLARE_COMPONENT_TYPE(SchemaVelocity, "test.schema_velocity");
-SENCHA_DECLARE_COMPONENT_TYPE(SchemaTag, "test.schema_tag");
+template <>
+struct ComponentTraits<SchemaCycleA>
+{
+    using DerivedComponents = std::tuple<SchemaCycleB>;
+};
+
+template <>
+struct ComponentTraits<SchemaCycleB>
+{
+    using DerivedComponents = std::tuple<SchemaCycleA>;
+};
+
+SENCHA_DECLARE_COMPONENT_TYPE(SchemaHooked,     "test.schema_hooked");
+SENCHA_DECLARE_COMPONENT_TYPE(SchemaPosition,   "test.schema_position");
+SENCHA_DECLARE_COMPONENT_TYPE(SchemaVelocity,   "test.schema_velocity");
+SENCHA_DECLARE_COMPONENT_TYPE(SchemaTag,        "test.schema_tag");
 SENCHA_DECLARE_COMPONENT_TYPE(SchemaCollisionA, "test.schema_collision");
 SENCHA_DECLARE_COMPONENT_TYPE(SchemaCollisionB, "test.schema_collision");
+SENCHA_DECLARE_COMPONENT_TYPE(SchemaCycleA,     "test.schema_cycle_a");
+SENCHA_DECLARE_COMPONENT_TYPE(SchemaCycleB,     "test.schema_cycle_b");
+
+namespace
+{
+std::span<const std::byte> BytesOf(const auto& value)
+{
+    return { reinterpret_cast<const std::byte*>(&value), sizeof(value) };
+}
+
+WorldComponentSchema SealedSchema()
+{
+    WorldComponentSchema schema;
+    schema.Add<SchemaPosition>();
+    schema.Add<SchemaVelocity>();
+    schema.Add<SchemaTag>();
+    schema.Add<SchemaHooked>();
+    schema.Seal();
+    return schema;
+}
+} // namespace
 
 TEST(WorldComponentSchema, AddRecordsOrderedStorageContracts)
 {
@@ -122,12 +157,8 @@ TEST(WorldComponentSchema, SameSchemaProducesSameIdsInIndependentWorlds)
     schema.Apply(first);
     schema.Apply(second);
 
-    EXPECT_EQ(
-        first.GetComponentId<SchemaPosition>(),
-        second.GetComponentId<SchemaPosition>());
-    EXPECT_EQ(
-        first.GetComponentId<SchemaVelocity>(),
-        second.GetComponentId<SchemaVelocity>());
+    EXPECT_EQ(first.GetComponentId<SchemaPosition>(), second.GetComponentId<SchemaPosition>());
+    EXPECT_EQ(first.GetComponentId<SchemaVelocity>(), second.GetComponentId<SchemaVelocity>());
 }
 
 TEST(WorldComponentSchema, MatchingRegisteredPrefixIsAccepted)
@@ -146,31 +177,57 @@ TEST(WorldComponentSchema, MatchingRegisteredPrefixIsAccepted)
     EXPECT_EQ(world.GetComponentId<SchemaVelocity>(), 1u);
 }
 
-//=============================================================================
-// SetComponentBytes
-//
-// The write path replication applies snapshots through. It changes a value on
-// an entity that already carries the component, and does nothing else: no add,
-// no remove, no lifecycle hook.
-//=============================================================================
-
-namespace
+TEST(WorldComponentSchema, WriteDefaultBytesWritesMemberInitializers)
 {
-    std::span<const std::byte> BytesOf(const auto& value)
-    {
-        return { reinterpret_cast<const std::byte*>(&value), sizeof(value) };
-    }
+    const WorldComponentSchema schema = SealedSchema();
+    std::array<std::byte, sizeof(SchemaPosition)> buf{};
+    ASSERT_TRUE(schema.WriteDefaultBytes(ResolveComponentTypeId<SchemaPosition>(), buf));
 
-    WorldComponentSchema SealedSchema()
-    {
-        WorldComponentSchema schema;
-        schema.Add<SchemaPosition>();
-        schema.Add<SchemaVelocity>();
-        schema.Add<SchemaTag>();
-        schema.Add<SchemaHooked>();
-        schema.Seal();
-        return schema;
-    }
+    SchemaPosition decoded{};
+    decoded.X = 0.0f;
+    decoded.Y = 0.0f;
+    std::memcpy(&decoded, buf.data(), sizeof(SchemaPosition));
+    EXPECT_FLOAT_EQ(decoded.X, 3.0f);
+    EXPECT_FLOAT_EQ(decoded.Y, 4.0f);
+
+    EXPECT_TRUE(schema.WriteDefaultBytes(ResolveComponentTypeId<SchemaTag>(), {}));
+    EXPECT_FALSE(schema.WriteDefaultBytes(ResolveComponentTypeId<SchemaTag>(), buf));
+    EXPECT_FALSE(schema.WriteDefaultBytes(MakeComponentTypeId("test.missing"), buf));
+}
+
+TEST(WorldComponentSchema, ImportInitializeAndRemoveRoundTripWithHooks)
+{
+    const WorldComponentSchema schema = SealedSchema();
+    World world;
+    schema.Apply(world);
+
+    SchemaHookCounts::Added = 0;
+    SchemaHookCounts::Removed = 0;
+
+    const EntityId imported = world.CreateEntity();
+    const SchemaHooked h{ 15 };
+    EXPECT_TRUE(schema.ImportComponent(world, imported, ResolveComponentTypeId<SchemaHooked>(), BytesOf(h)));
+    EXPECT_FALSE(schema.ImportComponent(world, imported, ResolveComponentTypeId<SchemaHooked>(), BytesOf(h)));
+    EXPECT_TRUE(schema.ImportComponent(world, imported, ResolveComponentTypeId<SchemaTag>(), {}));
+    EXPECT_EQ(SchemaHookCounts::Added, 1);
+    EXPECT_EQ(std::as_const(world).TryGet<SchemaHooked>(imported)->Value, 15);
+
+    EXPECT_TRUE(schema.RemoveComponent(world, imported, ResolveComponentTypeId<SchemaHooked>()));
+    EXPECT_FALSE(schema.RemoveComponent(world, imported, ResolveComponentTypeId<SchemaHooked>()));
+    EXPECT_EQ(SchemaHookCounts::Removed, 1);
+    EXPECT_FALSE(world.HasComponent<SchemaHooked>(imported));
+
+    ArchetypeSignature sig;
+    sig.set(world.GetComponentId<SchemaHooked>());
+    sig.set(world.GetComponentId<SchemaTag>());
+    const EntityId prebuilt = world.CreateEntityWithSignature(sig);
+    const SchemaHooked h2{ 27 };
+    EXPECT_TRUE(schema.InitializeComponent(world, prebuilt, ResolveComponentTypeId<SchemaHooked>(), BytesOf(h2)));
+    EXPECT_TRUE(schema.InitializeComponent(world, prebuilt, ResolveComponentTypeId<SchemaTag>(), {}));
+    EXPECT_FALSE(schema.InitializeComponent(world, prebuilt, ResolveComponentTypeId<SchemaPosition>(),
+                                            BytesOf(SchemaPosition{})));
+    EXPECT_EQ(SchemaHookCounts::Added, 2);
+    EXPECT_EQ(std::as_const(world).TryGet<SchemaHooked>(prebuilt)->Value, 27);
 }
 
 TEST(WorldComponentSchemaWrite, OverwritesAComponentThatIsAlreadyThere)
@@ -186,15 +243,12 @@ TEST(WorldComponentSchemaWrite, OverwritesAComponentThatIsAlreadyThere)
     EXPECT_TRUE(schema.SetComponentBytes(
         world, entity, ResolveComponentTypeId<SchemaPosition>(), BytesOf(incoming)));
 
-    const SchemaPosition* stored = world.TryGet<SchemaPosition>(entity);
+    const SchemaPosition* stored = std::as_const(world).TryGet<SchemaPosition>(entity);
     ASSERT_NE(stored, nullptr);
     EXPECT_FLOAT_EQ(stored->X, 7.0f);
     EXPECT_FLOAT_EQ(stored->Y, 8.0f);
 }
 
-// A snapshot must never change an entity's shape as a side effect. If the
-// component is not there, the write is refused and the caller decides -- which
-// for replication means a spawn, through the typed import path.
 TEST(WorldComponentSchemaWrite, RefusesToAddAComponentThatIsMissing)
 {
     const WorldComponentSchema schema = SealedSchema();
@@ -206,8 +260,7 @@ TEST(WorldComponentSchemaWrite, RefusesToAddAComponentThatIsMissing)
 
     EXPECT_FALSE(schema.SetComponentBytes(
         world, entity, ResolveComponentTypeId<SchemaPosition>(), BytesOf(incoming)));
-    EXPECT_FALSE(world.HasComponent<SchemaPosition>(entity))
-        << "a refused write must not have created the component";
+    EXPECT_FALSE(world.HasComponent<SchemaPosition>(entity));
 }
 
 TEST(WorldComponentSchemaWrite, RefusesTheWrongNumberOfBytes)
@@ -223,9 +276,9 @@ TEST(WorldComponentSchemaWrite, RefusesTheWrongNumberOfBytes)
     EXPECT_FALSE(schema.SetComponentBytes(
         world, entity, ResolveComponentTypeId<SchemaPosition>(), BytesOf(truncated)));
 
-    const SchemaPosition* stored = world.TryGet<SchemaPosition>(entity);
+    const SchemaPosition* stored = std::as_const(world).TryGet<SchemaPosition>(entity);
     ASSERT_NE(stored, nullptr);
-    EXPECT_FLOAT_EQ(stored->X, 1.0f) << "a refused write must leave the value alone";
+    EXPECT_FLOAT_EQ(stored->X, 1.0f);
 }
 
 TEST(WorldComponentSchemaWrite, RefusesAnUnknownComponentType)
@@ -237,12 +290,9 @@ TEST(WorldComponentSchemaWrite, RefusesAnUnknownComponentType)
     const EntityId entity = world.CreateEntity();
     const SchemaPosition incoming{ 7.0f, 8.0f };
     EXPECT_FALSE(schema.SetComponentBytes(
-        world, entity, MakeComponentTypeId("test.not_in_this_schema"),
-        BytesOf(incoming)));
+        world, entity, MakeComponentTypeId("test.not_in_this_schema"), BytesOf(incoming)));
 }
 
-// A hooked component is overwritten as a replace: its hooks see the new value
-// arrive and the old one leave, so what they keep stays balanced.
 TEST(WorldComponentSchemaWrite, RunsLifecycleHooksAsAReplace)
 {
     const WorldComponentSchema schema = SealedSchema();
@@ -260,13 +310,11 @@ TEST(WorldComponentSchemaWrite, RunsLifecycleHooksAsAReplace)
     EXPECT_TRUE(schema.SetComponentBytes(
         world, entity, ResolveComponentTypeId<SchemaHooked>(), BytesOf(incoming)));
 
-    EXPECT_EQ(world.TryGet<SchemaHooked>(entity)->Value, 99);
-    EXPECT_EQ(SchemaHookCounts::Added, 2) << "OnAdd runs for the value that arrived";
-    EXPECT_EQ(SchemaHookCounts::Removed, 1) << "OnRemove runs for the value it replaced";
+    EXPECT_EQ(std::as_const(world).TryGet<SchemaHooked>(entity)->Value, 99);
+    EXPECT_EQ(SchemaHookCounts::Added, 2);
+    EXPECT_EQ(SchemaHookCounts::Removed, 1);
 }
 
-// A value that arrives from the network has to look like a write to every
-// consumer downstream, or systems filtering on Changed<T> would miss it.
 TEST(WorldComponentSchemaWrite, PublishesTheWriteToChangeDetection)
 {
     const WorldComponentSchema schema = SealedSchema();
@@ -276,7 +324,6 @@ TEST(WorldComponentSchemaWrite, PublishesTheWriteToChangeDetection)
     const EntityId entity = world.CreateEntity();
     world.AddComponent<SchemaPosition>(entity, { 1.0f, 2.0f });
 
-    world.AdvanceFrame();
     const std::uint32_t reference = world.CurrentFrame();
     world.AdvanceFrame();
 
@@ -286,13 +333,10 @@ TEST(WorldComponentSchemaWrite, PublishesTheWriteToChangeDetection)
 
     Query<Changed<SchemaPosition>> changed(world);
     int seen = 0;
-    changed.ForEachChunk([&](auto& view) { seen += static_cast<int>(view.Count()); },
-                         reference);
-    EXPECT_EQ(seen, 1) << "a replicated write must be visible to Changed<T>";
+    changed.ForEachChunk([&](auto& view) { seen += static_cast<int>(view.Count()); }, reference);
+    EXPECT_EQ(seen, 1);
 }
 
-// A tag has no bytes: presence is its whole value, and changing that is
-// structural rather than a write.
 TEST(WorldComponentSchemaWrite, ATagIsWritableOnlyAsANoOp)
 {
     const WorldComponentSchema schema = SealedSchema();
@@ -302,15 +346,13 @@ TEST(WorldComponentSchemaWrite, ATagIsWritableOnlyAsANoOp)
     const EntityId entity = world.CreateEntity();
     const ComponentTypeId tag = ResolveComponentTypeId<SchemaTag>();
 
-    EXPECT_FALSE(schema.SetComponentBytes(world, entity, tag, {}))
-        << "a tag the entity does not carry is not writable";
+    EXPECT_FALSE(schema.SetComponentBytes(world, entity, tag, {}));
 
     world.AddComponent<SchemaTag>(entity);
     EXPECT_TRUE(schema.SetComponentBytes(world, entity, tag, {}));
 
     const SchemaPosition stray{};
-    EXPECT_FALSE(schema.SetComponentBytes(world, entity, tag, BytesOf(stray)))
-        << "a tag carries no payload, so bytes for one are malformed";
+    EXPECT_FALSE(schema.SetComponentBytes(world, entity, tag, BytesOf(stray)));
 }
 
 #ifndef NDEBUG
@@ -389,5 +431,17 @@ TEST(WorldComponentSchema, DoubleSealAsserts)
             schema.Seal();
         },
         "already sealed");
+}
+
+TEST(WorldComponentSchema, MutualDerivedCycleAssertsAtSeal)
+{
+    EXPECT_DEATH(
+        {
+            WorldComponentSchema schema;
+            schema.Add<SchemaCycleA>();
+            schema.Add<SchemaCycleB>();
+            schema.Seal();
+        },
+        "DerivedComponents closure includes itself");
 }
 #endif
