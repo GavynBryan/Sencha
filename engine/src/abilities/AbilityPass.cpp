@@ -417,14 +417,8 @@ AbilityPass::CuePlace AbilityPass::PlaceOf(const AuthoredValue& at)
         return read;
     };
     CuePlace place;
-    // A hit is {hit, entity, point, normal}; an entity or a point stands alone.
-    if (at.Kind() == AuthoredValueKind::Record && at.Children().size() == 4)
-    {
-        (void)at.Children()[1].TryGetEntity(place.Target);
-        place.Point = vector(at.Children()[2]);
-        place.Normal = vector(at.Children()[3]);
-    }
-    else if (!at.TryGetEntity(place.Target))
+    // A hit local is handed on as its entity, point or normal, never as its record.
+    if (!at.TryGetEntity(place.Target))
         place.Point = vector(at);
     return place;
 }
@@ -536,7 +530,7 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
         const AuthoredQueryStatus status = Host.Queries != nullptr
             ? Host.Queries->Evaluate(op.Query, Inputs, Answer)
             : AuthoredQueryStatus::Unbound;
-        Write(actor, slot, definition, op.Local, Answer, status == AuthoredQueryStatus::Value);
+        Write(actor, slot, definition, op.Local, Answer, status == AuthoredQueryStatus::Value, op.HitFields);
         traced.Answer = status == AuthoredQueryStatus::Value ? VerbAdmission::Accepted : VerbAdmission::Unavailable;
         Trace(traced);
         return Live(actor, slot);
@@ -583,7 +577,7 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
 }
 
 void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                        std::uint8_t local, const AuthoredValue& answer, bool answered)
+                        std::uint8_t local, const AuthoredValue& answer, bool answered, const AbilityHitLayout& hit)
 {
     if (local == kAbilityNoLocal)
         return;
@@ -623,14 +617,13 @@ void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const Abili
         break;
     case AbilityLocalType::Hit:
     {
-        // A hit is a record of {hit, entity, point, normal} in the query's declared order.
         const std::span<const AuthoredValue> fields = answer.Children();
-        if (fields.size() < 4)
+        if (fields.size() <= std::max({ hit.Hit, hit.Entity, hit.Point, hit.Normal }))
             break;
-        value.Set = fields[0].TryGetBool(value.Hit);
-        (void)fields[1].TryGetEntity(value.Entity);
-        (void)vector(fields[2], value.Point);
-        (void)vector(fields[3], value.Normal);
+        value.Set = fields[hit.Hit].TryGetBool(value.Hit);
+        (void)fields[hit.Entity].TryGetEntity(value.Entity);
+        (void)vector(fields[hit.Point], value.Point);
+        (void)vector(fields[hit.Normal], value.Normal);
         break;
     }
     case AbilityLocalType::Entities:

@@ -10,6 +10,7 @@
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 #include <physics/HitRegionResolver.h>
+#include <physics/LinkedPhysicsQueries.h>
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
 
@@ -210,16 +211,26 @@ private:
         Vec3d Direction = Vec3d::Forward();
     };
 
+    struct Swept
+    {
+        // Distance from where the sweep resumed past the link, when it passed one.
+        std::optional<Contact> Met;
+        std::optional<LinkPassage> Through;
+    };
+
     std::optional<std::uint32_t> Resolve(AssetId prefab, EntityId root);
     // A kept projectile flies in the zone it was launched in, so that zone's capture keeps it.
     void KeepInZoneAt(EntityId root, const Vec3d& origin);
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
     void Fly(EntityId projectile, const FixedSimTime& now);
-    // The nearest thing the sphere meets along `direction` within `distance`.
-    std::optional<Contact> Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition,
-                                 EntityId instigator, const Vec3d& from, const Vec3d& direction, float distance,
-                                 std::span<const EntityId> passed);
+    // The nearest thing the sphere meets along `direction` within `distance`, through one of `links`.
+    Swept Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,
+                const Vec3d& from, const Vec3d& direction, float distance, std::span<const EntityId> passed,
+                std::span<const ResolvedLink> links);
+    // Relocates the projectile `fraction` of the way through the tick, turning
+    // `state`'s velocity with it. False, with nothing changed, when it refused.
+    bool CrossLink(EntityId projectile, ProjectileMotion& state, const LinkPassage& through, float fraction);
     // Strikes `target`: its effects, its delivery, the cue. False if it was struck before.
     bool Strike(EntityId projectile, ProjectileMotion& motion, const ResolvedProjectile& definition,
                 EntityId instigator, const Contact& contact, const FixedSimTime& now);

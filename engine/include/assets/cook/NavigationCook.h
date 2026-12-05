@@ -25,6 +25,9 @@ struct NavigationCookInput
     std::span<const NavAreaVolume> AreaVolumes;
     // World-space anchors, resolved from each authoring entity's transform.
     std::span<const NavLinkRecord> Links;
+    // From WorldLinkNavLinks. Checked as authored links are, but an anchor off
+    // walkable space is a warning and leaves the link out of that profile.
+    std::span<const NavLinkRecord> WorldLinks;
 };
 
 struct NavigationCookResult

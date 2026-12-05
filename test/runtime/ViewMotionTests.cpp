@@ -11,6 +11,7 @@
 #include <ecs/World.h>
 #include <math/Angle.h>
 #include <movement/StrideCycleSystem.h>
+#include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -51,11 +52,13 @@ struct Views
         Entities.RegisterComponent<CameraBob>();
         Entities.RegisterComponent<CameraTilt>();
         Entities.RegisterComponent<StrideCycle>();
+        Entities.RegisterComponent<RelocationSerial>();
 
         Pawn = Entities.CreateEntity();
         Entities.AddComponent(Pawn, LocalTransform{});
         Entities.AddComponent(Pawn, WorldTransform{});
         Entities.AddComponent(Pawn, StrideCycle{});
+        Entities.AddComponent(Pawn, RelocationSerial{});
 
         Camera = Entities.CreateEntity();
         Entities.AddComponent(Camera, LocalTransform{});
@@ -318,7 +321,7 @@ TEST(CameraTilt, LeansIntoSidewaysMotionUpToItsMost)
     EXPECT_LT(ViewUp(left).X, 0.0f);
 }
 
-TEST(CameraTilt, ForwardMotionAndATeleportLeaveTheViewLevel)
+TEST(CameraTilt, ForwardMotionAndARelocationLeaveTheViewLevel)
 {
     Views views;
     (void)views.TiltAt(At(0));
@@ -327,8 +330,18 @@ TEST(CameraTilt, ForwardMotionAndATeleportLeaveTheViewLevel)
         views.MovePawn(Vec3d(0.0f, 0.0f, -7.0f * kTickF));
         EXPECT_NEAR(views.TiltAt(At(tick)).Rotation.Z, 0.0f, 1e-5f);
     }
-    views.MovePawn(Vec3d(50.0f, 0.0f, 0.0f));
+    // A short hop sideways through a link, slower between frames than any speed rule would catch.
+    views.MovePawn(Vec3d(1.0f, 0.0f, 0.0f));
+    views.Entities.TryGet<RelocationSerial>(views.Pawn)->Value += 1;
     EXPECT_NEAR(views.TiltAt(At(31)).Rotation.Z, 0.0f, 1e-5f);
+}
+
+TEST(CameraTilt, FastSidewaysMotionWithNoRelocationStillTilts)
+{
+    Views views;
+    (void)views.TiltAt(At(0));
+    views.MovePawn(Vec3d(150.0f * kTickF, 0.0f, 0.0f));
+    EXPECT_GT(std::abs(views.TiltAt(At(1)).Rotation.Z), 0.0f) << "a dash is motion, whatever its speed";
 }
 
 TEST(CameraTilt, ZeroScaleKeepsTheViewLevel)

@@ -1,5 +1,8 @@
 #include <physics/PhysicsAuthoredQueries.h>
 
+#include <ecs/World.h>
+#include <physics/LinkedPhysicsQueries.h>
+
 #include <algorithm>
 #include <span>
 
@@ -10,6 +13,7 @@ namespace
         return PhysicsQueryFilter{ .IncludeTriggers = true,
                                    .IgnoreEntities = ignore ? std::span(&*ignore, 1) : std::span<const EntityId>{} };
     }
+
 }
 
 std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Vec3d direction, float range,
@@ -17,8 +21,14 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
 {
     if (direction.SqrMagnitude() == 0.0)
         return std::nullopt;
-    const RaycastHit hit = Physics.Raycast(origin, direction.Normalized(), range, Filter(ignore));
-    return PhysicsTraceAnswer{ .Hit = hit.Hit, .Entity = hit.Entity, .Point = hit.Point, .Normal = hit.Normal };
+    const LinkedRaycastHit traced =
+        RaycastThroughLinks(Physics, ActiveLinksOf(Entities), origin, direction.Normalized(), range, Filter(ignore));
+    const RaycastHit& hit = traced.Hit;
+    return PhysicsTraceAnswer{ .Hit = hit.Hit,
+                               .Entity = hit.Entity,
+                               .Point = hit.Point,
+                               .Normal = hit.Normal,
+                               .Link = hit.Hit && traced.Through ? traced.Through->Link : EntityId{} };
 }
 
 std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radius, std::optional<EntityId> ignore) const

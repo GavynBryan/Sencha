@@ -195,7 +195,7 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     EXPECT_EQ(fx.Read<DecisionAgent>(mover).Option, 3u) << "only its places are forgotten";
     const NavAgentRequest& order = fx.Read<NavAgentRequest>(mover);
     EXPECT_NE(order.Id, first) << "the order is given again";
-    EXPECT_TRUE(Near(order.Point, kMapping.TransformPoint(east)));
+    EXPECT_TRUE(Near(order.Point, east)) << "a point order names a place in the world, which did not move";
     EXPECT_EQ(world.GetEntityPartition(mover), kThere);
 }
 

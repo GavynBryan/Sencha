@@ -362,6 +362,44 @@ anchored link that runs both ways (`nav.link.anchor_bidirectional`). A link must
 cost at least its span: one cheaper than the distance it covers reads as a
 teleport, and turns the search into Dijkstra.
 
+### Through a world link
+
+A world link whose two apertures stand in one zone (`docs/zone/links.md`) is a
+route within that zone. The world cook gives the zone one navigation link for
+each direction an upright link lets a traveller go (`WorldLinkNavLinks`,
+`assets/cook/WorldLinkNavigation.h`): its entry is `kNavWorldLinkStandOff`
+(1 m) in front of the aperture it enters, on the level of the aperture's lowest
+edge, its exit the same in front of the other (`NavWorldLinkAnchor`), its kind
+`navigation.traversal.world_link` (`kNavWorldLinkTraversal`) and its cost the
+2 m walked to the plane and on from it. Its id is derived from the link id and
+the side entered (`NavWorldLinkId`), so it is the same every cook. Such a link is cheaper than its
+span, so a request that may cross one searches without the distance heuristic
+(above). The cook checks it as an authored link, except that an anchor off
+walkable space is a warning and leaves the link out of that profile, since no
+one placed it. The links join the zone's document fingerprint through its
+navigation inputs, so a same-zone link's edit restales that zone's navigation
+and a link between zones restales none.
+
+`RegisterNavigationAgents` registers the kind's tag and its executor,
+`kNavCrossThroughLink`: the engine emits these links, and walking into the
+aperture is the only way across. An agent plans through one only when it holds
+the kind, as for any kind, so a profile denies it by leaving it out. The
+executor finds the aperture the step enters by its link id, steers through it,
+and is done once the agent's `RelocationSerial` changes: the character crossing (`docs/zone/links.md`,
+"Character traversal") relocated it. The relocation gives its order again with
+a fresh id and a point order's point where it was, since the point names a
+place in the world (`docs/gameplay/relocation.md`), so the route is planned
+again from the far side.
+
+A link between two zones gives no navigation link: a route across zones waits
+for the cross-zone planner (`docs/deferred.md`, "Navigation agents",
+"Cross-zone orders"), and the link's frames are in the manifest for it.
+
+Kyusu's `nav.reachable` and `space.graph` build the focused level's navigation
+with what its world's same-zone links give it
+(`WorldDocument::WorldLinkNavLinksOf`), and a scenario holds the kind unless it
+denies it, since a player walks a link as it walks a dock.
+
 ### Route storage
 
 Routes live in the system's route slots, not in components: a slot is taken on

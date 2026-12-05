@@ -10,13 +10,76 @@
 #include <ecs/World.h>
 #include <input/InputActionState.h>
 #include <math/Quat.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <participant/LocalControl.h>
 #include <world/RuntimeWorld.h>
+#include <world/relocation/Relocation.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>
+#include <optional>
+
+namespace
+{
+    // The turn about world up of the frame's relocations of `body` after `from`, up to `to`.
+    float RecordedTurn(const World& world, EntityId body, std::uint32_t from, std::uint32_t to)
+    {
+        const RelocationTurns* ring = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(body)
+                                                                            : nullptr;
+        if (ring != nullptr)
+            if (const std::optional<float> turn = TurnBetween(*ring, from, to))
+                return *turn;
+        float turn = 0.0f;
+        if (const FrameRelocations* frame = world.TryGetResource<FrameRelocations>())
+            for (const FrameRelocation& relocation : frame->All())
+                if (relocation.Entity == body && SerialBefore(from, relocation.Serial)
+                    && !SerialBefore(to, relocation.Serial))
+                    turn += YawAboutWorldUp(relocation.Mapping.Rotation);
+        return turn;
+    }
+}
+
+void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId body)
+{
+    const std::uint32_t serial = RelocationSerialOf(world, body);
+    if (body != orbit.Followed)
+    {
+        orbit.Followed = body;
+        orbit.FollowedSerial = serial;
+        orbit.LastTurn = 0.0f;
+        return;
+    }
+    if (serial == orbit.FollowedSerial)
+        return;
+    // A correction that took back the last relocation takes back its turn.
+    const float turn = SerialBefore(serial, orbit.FollowedSerial)
+        ? -orbit.LastTurn
+        : RecordedTurn(world, body, orbit.FollowedSerial, serial);
+    orbit.Yaw += turn;
+    orbit.LastTurn = turn;
+    orbit.FollowedSerial = serial;
+}
+
+float DrawnOrbitYaw(const OrbitCameraState& orbit, std::uint32_t drawnSerial)
+{
+    return drawnSerial == orbit.FollowedSerial ? orbit.Yaw : orbit.Yaw - orbit.LastTurn;
+}
+
+Transform3f OrbitCameraPose(const Vec3d& pivot, float yaw, float pitch, float distance,
+                            std::span<const ResolvedLink> links)
+{
+    const Quatf rotation = Quatf::FromAxisAngle(Vec3d::Up(), yaw) * Quatf::FromAxisAngle(Vec3d::Right(), pitch);
+    const Vec3d end = pivot + rotation.RotateVector(Vec3d::Backward()) * distance;
+    // The boom is a line of sight, so it passes either aperture whichever way the link lets travellers go.
+    const std::optional<LinkContinuation> through = ContinueThroughLinks(links, pivot, end, LinkEntry::Sight);
+    if (!through)
+        return Transform3f{ end, rotation, Vec3d::One() };
+    return Transform3f{ through->End, through->Mapping.Rotation * rotation, Vec3d::One() };
+}
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
 {
@@ -64,13 +127,13 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     if (transform == nullptr)
         return;
 
+    FollowRelocations(*orbit, world, Body);
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
-    const Transform3f target = PresentationPoseOf(world, Body, ctx.Presentation.Alpha);
-    const Vec3d pivot = target.Position + Vec3d{ 0.0f, orbit->PivotHeight, 0.0f };
-    const Quatf rotation = Quatf::FromAxisAngle(Vec3d::Up(), orbit->Yaw)
-                         * Quatf::FromAxisAngle(Vec3d::Right(), orbit->Pitch);
-    transform->Value.Position =
-        pivot + rotation.RotateVector(Vec3d::Backward()) * orbit->Distance;
-    transform->Value.Rotation = rotation;
+    const PresentationSample drawn = PresentationSampleOf(world, Body, ctx.Presentation.Alpha);
+    const Vec3d pivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit->PivotHeight, 0.0f };
+    const Transform3f pose = OrbitCameraPose(pivot, DrawnOrbitYaw(*orbit, drawn.Serial), orbit->Pitch,
+                                             orbit->Distance, ActiveLinksOf(world));
+    transform->Value.Position = pose.Position;
+    transform->Value.Rotation = pose.Rotation;
 }

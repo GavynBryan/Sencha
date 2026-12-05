@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/ComponentAnnotations.h>
+#include <zone/LinkCrossingRefusal.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <cstdint>
@@ -14,26 +15,6 @@ enum class CrossingPhase : std::uint8_t
     Overlapping,
     // Relocated through the link; held until the capsule clears the exit plane.
     Committed,
-};
-
-enum class LinkCrossingRefusal : std::uint8_t
-{
-    None,
-    // The link's other zone is not resident.
-    DestinationNotResident,
-    NotUpright,
-    // The link does not carry travellers in from this aperture.
-    Direction,
-    DestinationNoPhysics,
-    // A zone-owned character's logic would stop in the zone it enters.
-    DestinationNoLogic,
-    // Nothing records an authored entity leaving its zone yet.
-    AuthoredZoneOwned,
-    // Back through the exit before the capsule cleared it.
-    ReverseBeforeClear,
-    // The relocation itself refused a member of the character's group.
-    RelocationRefused,
-    Count,
 };
 
 // A character's passage through one link. Never saved; the link is looked up by

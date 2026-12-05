@@ -7,9 +7,9 @@
 #include <physics/components/CharacterController.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
-#include <world/identity/PersistentIdMint.h>
 #include <world/relocation/Relocation.h>
 #include <zone/KeptWithZone.h>
+#include <zone/LinkAdmission.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
@@ -29,8 +29,6 @@ namespace
     };
 
     using LinkEnd = ResolvedLinkEnd;
-
-    DockSide Other(DockSide side) { return side == DockSide::A ? DockSide::B : DockSide::A; }
 
     std::optional<LinkEnd> FindEnd(const ResolvedLinks& links, LinkId id, DockSide side)
     {
@@ -89,33 +87,6 @@ namespace
                                                   .Coordinates = coordinates,
                                                   .Direction = ApertureCrossingDirection::FrontToBack } };
         return Observation{ CrossingInput::CentreBehind };
-    }
-
-    bool PersistentlyStored(const World& world, EntityId entity)
-    {
-        return world.GetEntityPartition(entity) == PersistentStoragePartition;
-    }
-
-    LinkCrossingRefusal Traversability(const World& world, EntityId entity, const LinkEnd& entered)
-    {
-        if (entered.Link == nullptr)
-            return LinkCrossingRefusal::DestinationNotResident;
-        const ResolvedLink& link = *entered.Link;
-        if (!link.Upright)
-            return LinkCrossingRefusal::NotUpright;
-        const std::uint32_t direction = entered.Side == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
-        if ((link.Directions & direction) == 0)
-            return LinkCrossingRefusal::Direction;
-        const bool zoneOwned = !PersistentlyStored(world, entity);
-        if (zoneOwned && HasAuthoredPersistentId(world, entity))
-            return LinkCrossingRefusal::AuthoredZoneOwned;
-        const ZoneParticipation& destination =
-            entered.Side == DockSide::A ? link.ParticipationB : link.ParticipationA;
-        if (!destination.Physics)
-            return LinkCrossingRefusal::DestinationNoPhysics;
-        if (zoneOwned && !destination.Logic)
-            return LinkCrossingRefusal::DestinationNoLogic;
-        return LinkCrossingRefusal::None;
     }
 
     // Where a sweep that reached `to` stops so the centre stays in front of the plane.
@@ -217,22 +188,20 @@ namespace
     // Relocates the character through the link and places it on the far side;
     // false when the relocation refused, having changed nothing.
     bool Commit(World& world, CharacterMoverPool* movers, EntityId entity, const LinkEnd& entered,
-                const ApertureCrossing& crossing, const Capsule& capsule, SweepSpan span, LinkCrossings& log,
-                const ResolvedLinks& links, Vec3d& placed)
+                const LinkAdmission& admitted, const ApertureCrossing& crossing, const Capsule& capsule,
+                SweepSpan span, LinkCrossings& log, const ResolvedLinks& links, Vec3d& placed)
     {
         const ResolvedLink& link = *entered.Link;
-        const DockSide exitSide = Other(entered.Side);
-        const Transform3f& mapping = entered.Side == DockSide::A ? link.AToB : link.BToA;
-        const bool zoneOwned = !PersistentlyStored(world, entity);
-        RigidRelocation relocation{
+        const DockSide exitSide = OtherSide(entered.Side);
+        const Transform3f& mapping = MappingFrom(link, entered.Side);
+        const RigidRelocation relocation{
             .Mapping = mapping,
+            .Partition = admitted.Partition,
             .TickFraction = span.Begin + crossing.Fraction * (span.End - span.Begin),
         };
-        if (zoneOwned)
-            relocation.Partition = exitSide == DockSide::A ? link.PartitionA : link.PartitionB;
         if (RelocateEntity(world, entity, relocation).Outcome != RelocationOutcome::Relocated)
             return false;
-        if (zoneOwned)
+        if (admitted.Partition)
             (void)KeepWithZone(world, entity);
 
         const LinkEnd exit = EndOf(link, exitSide);
@@ -242,9 +211,8 @@ namespace
         if (ahead < ApertureTolerance::ExitSeparation)
             centre = centre + exit.Frame->Normal * (ApertureTolerance::ExitSeparation - ahead);
         // One hop a tick: a remainder that reaches a second aperture stops in front of it.
-        if (const std::optional<LinkEndCrossing> second = FirstApertureCrossing(
-                links.Active(), links.Waiting(), mapping.TransformPoint(crossing.Point), centre,
-                ApertureTolerance::RectangleEdge, [&](const LinkEnd& end) { return !SameEnd(end, exit.Id, exit.Side); }))
+        if (const std::optional<LinkEndCrossing> second =
+                NextApertureAfterExit(links, link.Id, entered.Side, mapping.TransformPoint(crossing.Point), centre))
         {
             centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
             if (log.Recording == LinkCrossingOrigin::Live)
@@ -361,7 +329,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     Candidate judged;
     if (before.Phase != CrossingPhase::Clear)
     {
-        const DockSide at = before.Phase == CrossingPhase::Committed ? Other(before.Entered) : before.Entered;
+        const DockSide at = before.Phase == CrossingPhase::Committed ? OtherSide(before.Entered) : before.Entered;
         const std::optional<LinkEnd> found = FindEnd(*links, before.Link, at);
         if (!found)
         {
@@ -394,12 +362,16 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     const bool sameAperture = before.Phase == CrossingPhase::Overlapping && before.Link == judged.End.Id
         && before.Entered == judged.End.Side;
     LinkCrossingRefusal refusal = LinkCrossingRefusal::None;
+    LinkAdmission admitted;
     if (atPlane && !entering)
         refusal = LinkCrossingRefusal::ReverseBeforeClear;
     else if (atPlane && sameAperture && before.Refusal != LinkCrossingRefusal::None && !IsSimulationAuthority(world))
         refusal = before.Refusal;
     else if (atPlane)
-        refusal = Traversability(world, entity, judged.End);
+    {
+        admitted = AdmitLinkCrossing(world, entity, judged.End, LinkTraveller::Character);
+        refusal = admitted.Refusal;
+    }
     if (judged.Seen.Input == CrossingInput::CentreBehind && entering)
         record(LinkCrossingEventKind::CentreBehind, judged.End.Id, judged.End.Side, refusal);
     CrossingStep step = StepCrossingPhase(before.Phase, judged.Seen.Input, refusal == LinkCrossingRefusal::None);
@@ -408,7 +380,8 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     if (step.Action == CrossingAction::Commit)
     {
         const bool relocated =
-            Commit(world, movers, entity, judged.End, *judged.Seen.Crossing, capsule, span, log, *links, centre);
+            Commit(world, movers, entity, judged.End, admitted, *judged.Seen.Crossing, capsule, span, log, *links,
+                   centre);
         if (!relocated)
             refusal = LinkCrossingRefusal::RelocationRefused;
         step = StepCrossingPhase(before.Phase,

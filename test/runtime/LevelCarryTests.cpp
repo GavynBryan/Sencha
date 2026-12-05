@@ -390,6 +390,26 @@ TEST(LevelCarry, AFollowerArrivesFollowingAgainAndForgetsTheLevelItLeft)
         << "a save after arrival keeps the order given again: " << saved;
 }
 
+TEST(LevelCarry, APointOrderArrivesWithItsPointMovedWithTheLandmark)
+{
+    CarryWorld world;
+    world.EnterCellar();
+    const EntityId guard = world.Resolve(kGuard);
+    world.Entities().AddComponent<NavAgent>(guard, NavAgent{});
+    const Vec3d point = kLiftAt + Vec3d(3.0f, 0.0f, 1.0f);
+    const NavRequestId first = RequestNavigation(world.Entities(), guard, NavDestination::AtPoint(point));
+    world.TakeOut({ guard });
+    world.Leave(kRoom);
+    world.EnterAttic();
+    world.Arrive();
+
+    const NavAgentRequest* order = world.Entities().TryGet<NavAgentRequest>(guard);
+    ASSERT_NE(order, nullptr);
+    EXPECT_NE(order->Id, first);
+    EXPECT_TRUE(Near(order->Point, kThereAt + kQuarterTurn.RotateVector(point - kLiftAt)))
+        << "the level its point was in is gone; the point keeps its place beside the landmark";
+}
+
 TEST(LevelCarry, ItTakesARuntimeIdOnlyWhenTheLevelItEntersHoldsItsOwn)
 {
     CarryWorld world;

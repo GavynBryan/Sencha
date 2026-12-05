@@ -23,11 +23,17 @@ namespace
                                               std::move(rule), std::move(message) });
     }
 
+    void AddLinkDiagnostic(std::vector<CookDiagnostic>& diagnostics, CookDiagnosticSeverity severity, NavLinkId link,
+                           std::string rule, std::string_view message)
+    {
+        diagnostics.push_back(CookDiagnostic{ severity, CookDiagnosticSource::NavLink, link.Value, std::move(rule),
+                                              std::format("navigation link {}: {}", NavLinkIdToString(link), message) });
+    }
+
     void AddLinkError(std::vector<CookDiagnostic>& diagnostics, NavLinkId link, std::string rule,
                       std::string_view message)
     {
-        AddError(diagnostics, CookDiagnosticSource::NavLink, link.Value, std::move(rule),
-                 std::format("navigation link {}: {}", NavLinkIdToString(link), message));
+        AddLinkDiagnostic(diagnostics, CookDiagnosticSeverity::Error, link, std::move(rule), message);
     }
 
     bool Finite(const Vec3d& v)
@@ -70,10 +76,12 @@ namespace
 
     // Valid links in id order, so the file and diagnostics are canonical
     // whatever order the entities were collected in.
-    std::vector<NavLinkRecord> ValidLinksInIdOrder(std::span<const NavLinkRecord> input,
+    std::vector<NavLinkRecord> ValidLinksInIdOrder(std::span<const NavLinkRecord> authored,
+                                                   std::span<const NavLinkRecord> emitted,
                                                    std::vector<CookDiagnostic>& diagnostics)
     {
-        std::vector<NavLinkRecord> links(input.begin(), input.end());
+        std::vector<NavLinkRecord> links(authored.begin(), authored.end());
+        links.insert(links.end(), emitted.begin(), emitted.end());
         std::ranges::sort(links, {}, [](const NavLinkRecord& link) { return link.Id.Value; });
         std::set<std::uint64_t> seenIds;
         std::erase_if(links, [&](const NavLinkRecord& link)
@@ -143,17 +151,22 @@ namespace
         return tiles;
     }
 
-    void CheckLinkAnchors(std::span<const NavLinkRecord> links, const NavTileMesh& mesh,
-                          std::string_view profileName, std::vector<CookDiagnostic>& diagnostics)
+    void CheckLinkAnchors(std::span<const NavLinkRecord> links, std::span<const NavLinkRecord> emitted,
+                          const NavTileMesh& mesh, std::string_view profileName,
+                          std::vector<CookDiagnostic>& diagnostics)
     {
         for (const NavLinkRecord& link : links)
         {
+            const bool emittedByWorldLink = std::ranges::any_of(
+                emitted, [&](const NavLinkRecord& record) { return record.Id == link.Id; });
             const auto check = [&](const Vec3d& anchor, const char* rule, const char* which)
             {
                 if (!mesh.AttachLinkAnchor(anchor, link.EntryRadius))
-                    AddLinkError(diagnostics, link.Id, rule,
-                                 std::format("{} does not reach walkable space for profile '{}'",
-                                             which, profileName));
+                    AddLinkDiagnostic(diagnostics,
+                                      emittedByWorldLink ? CookDiagnosticSeverity::Warning : CookDiagnosticSeverity::Error,
+                                      link.Id, rule,
+                                      std::format("{} does not reach walkable space for profile '{}'",
+                                                  which, profileName));
             };
             check(link.Entry, "nav.link.entry_unprojected", "entry");
             check(link.Exit, "nav.link.exit_unprojected", "exit");
@@ -194,7 +207,7 @@ NavigationCookResult CookZoneNavigation(const NavigationCookInput& input)
     file.Areas.insert(file.Areas.end(), settings->Areas.begin(), settings->Areas.end());
     file.Positions.assign(input.Positions.begin(), input.Positions.end());
     file.Indices.assign(input.Indices.begin(), input.Indices.end());
-    file.Links = ValidLinksInIdOrder(input.Links, diagnostics);
+    file.Links = ValidLinksInIdOrder(input.Links, input.WorldLinks, diagnostics);
 
     Aabb3d bounds = Aabb3d::Empty();
     for (const Vec3d& position : file.Positions)
@@ -220,7 +233,7 @@ NavigationCookResult CookZoneNavigation(const NavigationCookInput& input)
                                          diagnostics);
         result.TileCount += mesh.TileCount();
         result.PolygonCount += mesh.PolygonCount();
-        CheckLinkAnchors(file.Links, mesh, setting.Name, diagnostics);
+        CheckLinkAnchors(file.Links, input.WorldLinks, mesh, setting.Name, diagnostics);
     }
 
     if (hasGeometry && !result.HasErrors())

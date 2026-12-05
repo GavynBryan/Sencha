@@ -6,6 +6,7 @@
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <navigation/NavAgentRequests.h>
 #include <participant/ParticipantLifecycle.h>
 #include <world/LevelLandmark.h>
 #include <world/RuntimeWorld.h>
@@ -69,6 +70,20 @@ namespace
             for (const EntityId record : held)
                 NameHeldHolder(world, record);
         }
+    }
+
+    // The level a point order named is gone, so its point moves with the landmark,
+    // as the entity did. A relocation alone leaves an order's point where it was.
+    void CarryPointOrder(World& world, EntityId entity, const Transform3f& mapping)
+    {
+        const NavAgentRequest* order =
+            world.IsRegistered<NavAgentRequest>() ? std::as_const(world).TryGet<NavAgentRequest>(entity) : nullptr;
+        if (order == nullptr || order->Kind != NavDestinationKind::Point)
+            return;
+        NavDestination destination = NavDestination::AtPoint(mapping.TransformPoint(order->Point));
+        destination.ArriveRadius = order->ArriveRadius;
+        destination.SpeedScale = order->SpeedScale;
+        (void)RequestNavigation(world, entity, destination);
     }
 }
 
@@ -154,6 +169,7 @@ void LevelCarry::Arrive(RuntimeWorld& runtime, ResponsesSystem* responses, Logge
                                                              + ", which refuses relocation");
             continue;
         }
+        CarryPointOrder(world, carried.Root, mapping);
         // Out of every simulation for the load: no motion to carry across.
         for (const EntityId member : carried.Group)
             if (world.IsAlive(member))

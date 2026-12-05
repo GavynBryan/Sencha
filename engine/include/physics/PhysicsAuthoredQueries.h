@@ -10,8 +10,10 @@
 #include <vector>
 
 class PhysicsWorld;
+class World;
 
 // What physics.trace answers. `Entity` may be invalid on a hit, for a body no entity owns.
+// `Link` is the world link the ray passed through on its way, point and normal past it.
 struct SENCHA_RECORD PhysicsTraceAnswer
 {
     SENCHA_FIELD("hit")
@@ -29,22 +31,29 @@ struct SENCHA_RECORD PhysicsTraceAnswer
     SENCHA_FIELD("normal")
     SENCHA_LABEL("Normal")
     Vec3d Normal = Vec3d::Zero();
+
+    SENCHA_FIELD("link")
+    SENCHA_LABEL("Through link")
+    EntityId Link{};
 };
 
 // The physics queries, answered from a physics world. Triggers count for a trace and an
 // overlap, which report what is there; characters and triggers do not count for a clear path.
+// A trace continues through one world link `entities` resolves. A clear path does not:
+// it asks whether a line reaches its end, which a line through a link never does.
 class PhysicsQueryOperations
 {
 public:
-    explicit PhysicsQueryOperations(const PhysicsWorld& physics)
+    PhysicsQueryOperations(const PhysicsWorld& physics, const World& entities)
         : Physics(physics)
+        , Entities(entities)
     {
     }
 
     SENCHA_QUERY("physics.trace")
     SENCHA_LABEL("Trace")
     SENCHA_CATEGORY("Physics")
-    SENCHA_DESCRIPTION("The first body a ray strikes.")
+    SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop.")
     std::optional<PhysicsTraceAnswer> Trace(
         SENCHA_ARG("origin") SENCHA_LABEL("Origin") Vec3d origin,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,
@@ -80,6 +89,7 @@ public:
 
 private:
     PhysicsQueries Physics;
+    const World& Entities;
 };
 
 #if !defined(SENCHA_CODEGEN)

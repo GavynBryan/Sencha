@@ -189,7 +189,7 @@ private:
     [[nodiscard]] bool Predicts(const AbilityDefinition& definition, const AbilityOp& op) const;
     [[nodiscard]] LeaseOwner OwnerOf(const AbilityActor& actor, std::size_t slot, std::uint8_t op) const;
     void Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition, std::uint8_t local,
-               const AuthoredValue& answer, bool answered);
+               const AuthoredValue& answer, bool answered, const AbilityHitLayout& hit = {});
     int ClaimSlot(const AbilityActor& actor);
     [[nodiscard]] std::uint8_t NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op,
                                               EntityId target);

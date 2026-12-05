@@ -2189,7 +2189,7 @@ first sight. Save and scene formats are unchanged.
 
 ## v101
 
-Linked views, after main's v100. The runtime
+Shipped as v103: main took v102 first. Linked views, after main's v100. The runtime
 frame keeps its per-view state in `RenderViewFrame` records
 (`render/RenderViewFrame.h`): `DefaultRenderPipeline` loses its single queue,
 light set, camera, particle frame and shadow request members for a fixed array
@@ -2213,3 +2213,32 @@ defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelectio
 `render/LinkedViewFrame.h`, `render/ViewShadowRequests.h`,
 `graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
 and the two features. Save, scene, cooked and wire formats are unchanged.
+
+## v102
+
+Gameplay consumers of world links. v101 is left to the linked-views stage
+running beside this one. `physics.trace`'s `PhysicsTraceAnswer` gains `link`,
+the `WorldLink` entity a trace came through, so its record has five members,
+and an ability's hit local finds `hit`, `entity`, `point` and `normal` by name
+(`AbilityOp::HitFields`, `AbilityHitLayout`); `PhysicsQueryOperations` is built
+over a `World` as well as a `PhysicsWorld`, and `physics.clear_path` stays a
+plain query. `LinkCrossingRefusal` moves to `zone/LinkCrossingRefusal.h`, and
+`AdmitLinkCrossing` (`zone/LinkAdmission.h`) decides crossings for characters
+and projectiles. `ResolvedLinks.h` gains `MappingFrom`, `LetsTravellerIn`,
+`ExitParticipation`, `ExitPartition`, `ExitInPhysics`, `OtherSide`,
+`NextApertureAfterExit`, `ActiveLinksOf`, and `LinkContinuation` its `Mapping`.
+`RaycastThroughLinks` and `SweepShapeThroughLinks`
+(`physics/LinkedPhysicsQueries.h`) are new. `ContinueThroughLinks` takes a
+`LinkEntry` before its edge tolerance. `navigation/NavTraversal.h` gains
+`NavTraverseThroughLink`, `kNavCrossThroughLink`, `kNavWorldLinkTraversal`,
+`kNavWorldLinkStandOff`, `NavWorldLinkAnchor` and `NavWorldLinkId`, and `RegisterNavigationAgents`
+registers that kind's tag and executor. `NavigationCookInput` gains
+`WorldLinks`. `kCameraTiltMaxSpeed` is removed: tilt reads the subject's
+`RelocationSerial`. A relocation gives a point order again with its point
+unmapped. Save format, scene format, cooked formats and net protocol are
+unchanged.
+
+## v103
+
+Linked views, as v101 above, on top of main's v102. Save, scene, cooked and wire
+formats are unchanged.

@@ -1,6 +1,7 @@
 #include <navigation/NavTraversal.h>
 
 #include <abilities/AbilityRegistry.h>
+#include <core/hash/SplitMix64.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <abilities/AbilityActivations.h>
 #include <ecs/World.h>
@@ -10,9 +11,12 @@
 #include <movement/components/CharacterFacts.h>
 #include <navigation/NavRouteFollowing.h>
 #include <navigation/ZoneNavigation.h>
+#include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -58,6 +62,16 @@ namespace
     bool IsAtExit(const NavTraversalFrame& frame, const Vec3d& position)
     {
         return NavHasArrived(position, frame.Step.Exit, std::max(frame.Step.EntryRadius, kLandingRadius), frame.Height);
+    }
+
+    // The aperture a step through a world link enters, found by the link id the cook derived.
+    const ApertureFrame* LinkEntryOf(const World& world, const NavRouteStep& step)
+    {
+        for (const ResolvedLink& link : ActiveLinksOf(world))
+            for (const DockSide side : { DockSide::A, DockSide::B })
+                if (NavWorldLinkId(link.Id, side) == step.Link)
+                    return side == DockSide::A ? &link.FrameA : &link.FrameB;
+        return nullptr;
     }
 }
 
@@ -112,6 +126,40 @@ NavTraversalResult NavTraverseByJumping(NavTraversalFrame& frame)
     if (!footing.Standing)
         return NavTraversalResult::Running;
     return IsAtExit(frame, footing.Position) ? NavTraversalResult::Succeeded : NavTraversalResult::Failed;
+}
+
+Vec3d NavWorldLinkAnchor(const ApertureFrame& aperture)
+{
+    const float drop = std::abs(aperture.Up.Dot(Vec3d::Up())) * aperture.HalfExtents.Y
+                     + std::abs(aperture.Right.Dot(Vec3d::Up())) * aperture.HalfExtents.X;
+    return aperture.Origin + aperture.Normal * kNavWorldLinkStandOff - Vec3d::Up() * drop;
+}
+
+NavLinkId NavWorldLinkId(LinkId link, DockSide entered)
+{
+    // A clash with an authored id is the cook's nav.link.id_duplicate.
+    std::uint64_t state = link.Value * 2u + (entered == DockSide::B ? 1u : 0u);
+    return NavLinkId{ SplitMix64(state) | 1u };
+}
+
+NavTraversalResult NavTraverseThroughLink(NavTraversalFrame& frame)
+{
+    World& world = frame.Entities;
+    frame.Intent.Jump = false;
+    const std::uint32_t serial = RelocationSerialOf(world, frame.Agent);
+    if (frame.Ticks == 0)
+        frame.Memory = serial;
+    else if (serial != frame.Memory)
+    {
+        frame.Intent.WishDir = Vec3d::Zero();
+        return NavTraversalResult::Succeeded;
+    }
+    const ApertureFrame* entered = LinkEntryOf(world, frame.Step);
+    if (entered == nullptr)
+        return NavTraversalResult::Failed;
+    const Vec3d beyond = entered->Origin - entered->Normal * kNavWorldLinkStandOff;
+    frame.Intent.WishDir = NavPlanarDirection(FootingOf(world, frame.Agent).Position, beyond);
+    return NavTraversalResult::Running;
 }
 
 NavTraversalResult NavTraverseByAbility(NavTraversalFrame& frame)
