@@ -434,6 +434,14 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
             RESOURCE_LOCK FpsTemplateCook
             ENVIRONMENT
                 "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/traversal3.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
+        # The spatial portal demo (docs/renderer/linked-views.md, "Demo").
+        add_test(NAME CookFpsPortalDemoWorld
+            COMMAND level_cook_tests --gtest_filter=CookWorld.Generate)
+        set_tests_properties(CookFpsPortalDemoWorld PROPERTIES
+            FIXTURES_SETUP TemplateContent
+            RESOURCE_LOCK FpsTemplateCook
+            ENVIRONMENT
+                "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/portal_demo.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
     endif()
     foreach(_template platformer horror)
         if(TARGET ${_template}_game)
