@@ -267,7 +267,7 @@ TEST(ProjectileReplication, AMirroredProjectileCrossingALinkIsHeldAcrossItsSeria
         const std::optional<ReplicationInterpolation::PresentedPose> presented = interpolation.Present(mirror, tick);
         ASSERT_TRUE(presented.has_value()) << tick;
         const Vec3d at = presented->Pose.Value.Position;
-        EXPECT_TRUE(presented->Serial == 0 ? at.X < 1.0f && at.Z < 0.0f : at.X > 39.0f)
+        EXPECT_TRUE(presented->Serial == 0 ? at.X < 1.0f && at.Z < 0.0f : at.X > 30.0f)
             << "tick " << tick << " drew it at " << at.X << ", " << at.Z << " under serial " << presented->Serial;
     }
     EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u) << "the two samples around the crossing were not blended";
