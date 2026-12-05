@@ -7,11 +7,9 @@
 
 #include <vector>
 
-// Draws, in the scene, the surface of every aperture the main view sees: the
-// linked view's image where one was drawn, the flat surface where none was.
-// Depth tested and written before the meshes, so opaque surfaces in front of an
-// aperture cover it, the recess behind it is hidden, and blended surfaces and
-// particles draw over it afterwards. docs/renderer/linked-views.md.
+// Draws, in the scene and before the meshes, the surface of every aperture the
+// main view sees: its linked view's image, or the flat surface.
+// docs/renderer/linked-views.md, "The surface".
 class LinkedViewCompositeFeature final : public IRenderFeature
 {
 public:

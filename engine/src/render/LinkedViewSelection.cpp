@@ -3,6 +3,7 @@
 #include <render/LinkedViewCamera.h>
 
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Plane.h>
 #include <world/RuntimeWorld.h>
 
 #include <algorithm>
@@ -30,7 +31,12 @@ struct SeenAperture
 {
     if (ClassifyApertureSide(frame, eye.Position) != ApertureSide::Front)
         return std::nullopt;
-    if (!eye.ViewFrustum.IntersectsAabb(RectangleBox(frame)))
+    // An aperture the eye is about to step through is closer than the near plane;
+    // it is still seen, as the surface the near plane cuts.
+    Frustum beyondEye = eye.ViewFrustum;
+    const Vec3d forward = Vec3d(-eye.View[2][0], -eye.View[2][1], -eye.View[2][2]).Normalized();
+    beyondEye.Planes[Frustum::Near] = Plane::FromNormalAndPoint(forward, eye.Position);
+    if (!beyondEye.IntersectsAabb(RectangleBox(frame)))
         return std::nullopt;
     const NdcBounds screen = ApertureScreenBounds(frame, eye.ViewProjection);
     const float area = ScreenAreaFraction(screen);

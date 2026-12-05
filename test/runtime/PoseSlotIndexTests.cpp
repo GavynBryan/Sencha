@@ -12,7 +12,7 @@ RenderEntityKey KeyOf(std::uint32_t entity)
 
 // An entity both the main view and a linked view extract is posed once: the
 // later view finds the earlier view's slot by key.
-TEST(SkinnedPoseIndex, ALaterViewFindsTheSlotAnEarlierViewRegistered)
+TEST(PoseSlotIndex, ALaterViewFindsTheSlotAnEarlierViewRegistered)
 {
     SkinnedPoseFrameData poses;
     const std::uint32_t seenByMain = poses.AppendInstance(SkinnedMeshHandle{}, KeyOf(7), 4);

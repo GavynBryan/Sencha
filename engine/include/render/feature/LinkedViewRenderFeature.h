@@ -16,11 +16,9 @@ class MaterialCache;
 class SkinnedMeshCache;
 class StaticMeshCache;
 
-// Draws each linked view the frame chose into its own target before the scene:
-// sky, mesh particles, the apertures it meets, opaque and blended meshes through
-// the main view's forward pass, then particles, all with the view's camera.
-// Declares the views through a FrameComposition; shadow and pose are ready
-// because the feature depends on theirs. docs/renderer/linked-views.md.
+// Draws each linked view the frame chose into its own target before the scene,
+// declared through a FrameComposition; shadow and pose come first by feature
+// dependency. docs/renderer/linked-views.md, "What a view draws".
 class LinkedViewRenderFeature final : public IRenderFeature
 {
 public:

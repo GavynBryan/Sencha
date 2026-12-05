@@ -349,10 +349,8 @@ void DefaultRenderPipeline::ExtractViewParticles(const ParticleRuntime& runtime,
 void DefaultRenderPipeline::ExtractViewLights(const World& world, const StoragePartitionSet& partitions,
                                               RenderViewFrame& view)
 {
-    // Back on by default before the tunables read, which takes the current
-    // value as its default: leaving the empty frame's cleared flag in place
-    // would latch the sky off for the rest of the session whenever the cvar
-    // is unset.
+    // On before the tunables read, which defaults to the current value: the empty
+    // frame's cleared flag would otherwise latch the sky off while the cvar is unset.
     view.Lights.SkyEnabled = true;
     ApplyRendererTunables(Console, view.Lights);
     LightExtractor.Extract(world, partitions, view.Camera, view.Lights, view.SpotShadowRequests,

@@ -52,8 +52,8 @@ inline ResolvedLink Link(std::uint64_t id, const ApertureFrame& a, const Apertur
     link.Upright = true;
     link.PartitionA = partitionA;
     link.PartitionB = partitionB;
-    link.ZoneA = ZoneId{ partitionA.Value + 0x100 };
-    link.ZoneB = ZoneId{ partitionB.Value + 0x100 };
+    link.ZoneA = ZoneId{ static_cast<std::uint64_t>(partitionA.Value) + 0x100u };
+    link.ZoneB = ZoneId{ static_cast<std::uint64_t>(partitionB.Value) + 0x100u };
     link.ParticipationA.Visible = true;
     link.ParticipationB.Visible = true;
     return link;

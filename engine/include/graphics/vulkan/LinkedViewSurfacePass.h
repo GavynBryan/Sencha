@@ -28,10 +28,9 @@ struct LinkedViewSurfaceDrawResult
     std::uint32_t DrawCalls = 0;
 };
 
-// Draws the surfaces linked views are seen on, testing and writing depth: a
-// view's target sampled where each fragment lands, or a flat colour. Its own
-// pipeline, so the forward shaders know nothing of links.
-// docs/renderer/linked-views.md, "The surface".
+// Draws the surfaces linked views are seen on, with depth: a view's target sampled
+// where each fragment lands, or a flat colour. docs/renderer/linked-views.md,
+// "The surface".
 class LinkedViewSurfacePass
 {
 public:

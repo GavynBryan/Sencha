@@ -1,9 +1,7 @@
 #version 450
 
-// The surface a linked view is seen on: a box whose front is the aperture's
-// rectangle and whose other faces reach Back behind it, so a near plane that
-// cuts the front still meets a face. Thirty-six vertices from gl_VertexIndex,
-// one instance per aperture. docs/renderer/linked-views.md, "The surface".
+// A box whose front is the aperture's rectangle and whose other faces reach Back
+// behind it; one instance per aperture. docs/renderer/linked-views.md, "The surface".
 
 layout(push_constant) uniform SurfacePush
 {

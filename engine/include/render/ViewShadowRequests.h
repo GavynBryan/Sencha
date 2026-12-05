@@ -7,11 +7,9 @@
 #include <span>
 #include <vector>
 
-// Every view's shadow requests as the one ShadowResidency::Update a frame makes
-// reads them: the first view's in its order, then each light only a later view
-// asks for. A merged request's LightIndex is its own position, so a grant names
-// the request it answers, and each view's lights take the grant by the light's
-// key. docs/renderer/linked-views.md, "Shadows".
+// Every view's shadow requests merged for the frame's one ShadowResidency::Update,
+// each request's LightIndex its own position; views take grants by light key.
+// docs/renderer/linked-views.md, "Shadows".
 class ViewShadowRequests
 {
 public:
