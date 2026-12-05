@@ -33,19 +33,32 @@ LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, cons
     return surface;
 }
 
-bool AdmitLinkedViewScratch(std::uint64_t uniformAvailable, std::uint64_t instanceAvailable,
-                            const LinkedViewScratchNeed& view, const LinkedViewScratchNeed& main)
+void AdmitLinkedViews(const ScratchRoom& room, const ScratchNeed& main, std::span<const LinkedViewScratchNeeds> views,
+                      std::span<LinkedViewAdmission> out)
 {
-    return view.ViewUniformBytes + main.ViewUniformBytes <= uniformAvailable
-        && view.InstanceBytes + main.InstanceBytes <= instanceAvailable;
+    ScratchNeed reserved = main;
+    for (std::size_t view = 0; view < views.size() && view < out.size(); ++view)
+    {
+        const ScratchNeed essential = CombinedNeed(reserved, views[view].Essential);
+        const ScratchNeed whole = CombinedNeed(essential, views[view].Optional);
+        if (FitsScratch(room, whole))
+        {
+            out[view] = LinkedViewAdmission::Whole;
+            reserved = whole;
+        }
+        else if (FitsScratch(room, essential))
+        {
+            out[view] = LinkedViewAdmission::WithoutOptional;
+            reserved = essential;
+        }
+        else
+            out[view] = LinkedViewAdmission::Dropped;
+    }
 }
 
 void LinkedViewFrame::BeginFrame()
 {
-    for (std::size_t view = 0; view < ViewCount; ++view)
-        ViewFlatSurfaces[view].clear();
     ViewCount = 0;
-    MainFlatSurfaces.clear();
     Requested = 0;
     OverCap = 0;
 }

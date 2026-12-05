@@ -1,5 +1,7 @@
 #pragma once
 
+#include <math/Mat.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/ShadowResidencyTypes.h>
@@ -18,6 +20,9 @@
 struct RenderViewFrame
 {
     CameraRenderData Camera;
+    // The camera's projection before any oblique near plane: what the view's
+    // directions are read through, the sky's above all.
+    Mat4 DirectionProjection = Mat4::Identity();
     RenderQueue Queue;
     // The view's lights, ambient and sky. Its tunables persist across frames.
     RenderLightSet Lights;
@@ -25,6 +30,8 @@ struct RenderViewFrame
     std::vector<SpotShadowRequest> SpotShadowRequests;
     std::vector<PointShadowRequest> PointShadowRequests;
     LightExtractionCounts LightCounts;
+    // Link apertures this view draws as the flat surface.
+    std::vector<ApertureFrame> FlatApertures;
 
     // Empties what extraction fills, keeping storage and tunables. The sky is
     // switched off, so a view nothing extracts draws no background through a
@@ -38,6 +45,7 @@ struct RenderViewFrame
         SpotShadowRequests.clear();
         PointShadowRequests.clear();
         LightCounts = {};
+        FlatApertures.clear();
     }
 };
 
@@ -46,21 +54,26 @@ inline constexpr std::size_t kMainRenderView = 0;
 inline constexpr std::uint32_t kMaxLinkedViews = 4;
 inline constexpr std::size_t kMaxRenderViews = 1 + kMaxLinkedViews;
 
-// What the frame's drawn-particle budget leaves once `earlier` views took
-// theirs: the main view fills first, linked views take the rest in order.
-[[nodiscard]] inline std::uint32_t ParticleBudgetLeft(std::uint32_t budget, std::span<const RenderViewFrame> earlier)
+// The frame's drawn-particle budgets: quads and ribbon joints, and mesh particles.
+struct ParticleBudgets
 {
-    std::size_t taken = 0;
-    for (const RenderViewFrame& view : earlier)
-        taken += view.Particles.Instances.size();
-    return budget > taken ? static_cast<std::uint32_t>(budget - taken) : 0u;
-}
+    std::uint32_t Instances = 0;
+    std::uint32_t MeshInstances = 0;
+};
 
-[[nodiscard]] inline std::uint32_t MeshParticleBudgetLeft(std::uint32_t budget,
-                                                          std::span<const RenderViewFrame> earlier)
+// What `budget` leaves once `earlier` views took theirs: the main view fills
+// first, linked views take the rest in order.
+[[nodiscard]] inline ParticleBudgets ParticleBudgetsLeft(ParticleBudgets budget, std::span<const RenderViewFrame> earlier)
 {
-    std::size_t taken = 0;
+    std::size_t instances = 0;
+    std::size_t meshInstances = 0;
     for (const RenderViewFrame& view : earlier)
-        taken += view.Particles.MeshInstances.size();
-    return budget > taken ? static_cast<std::uint32_t>(budget - taken) : 0u;
+    {
+        instances += view.Particles.Instances.size();
+        meshInstances += view.Particles.MeshInstances.size();
+    }
+    const auto left = [](std::uint32_t total, std::size_t taken) {
+        return total > taken ? static_cast<std::uint32_t>(total - taken) : 0u;
+    };
+    return ParticleBudgets{ left(budget.Instances, instances), left(budget.MeshInstances, meshInstances) };
 }

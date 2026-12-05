@@ -49,10 +49,13 @@ TEST(RenderViewFrame, ParticleBudgetIsFilledByTheMainViewFirst)
     views[0].Particles.MeshInstances.resize(5);
     views[1].Particles.Instances.resize(30);
 
-    EXPECT_EQ(ParticleBudgetLeft(100, std::span<const RenderViewFrame>(views).first(1)), 40u);
-    EXPECT_EQ(ParticleBudgetLeft(100, std::span<const RenderViewFrame>(views).first(2)), 10u);
-    EXPECT_EQ(ParticleBudgetLeft(80, std::span<const RenderViewFrame>(views).first(2)), 0u);
-    EXPECT_EQ(ParticleBudgetLeft(100, {}), 100u);
-    EXPECT_EQ(MeshParticleBudgetLeft(8, std::span<const RenderViewFrame>(views).first(2)), 3u);
-    EXPECT_EQ(MeshParticleBudgetLeft(4, std::span<const RenderViewFrame>(views).first(1)), 0u);
+    const auto left = [&](ParticleBudgets budget, std::size_t earlier) {
+        return ParticleBudgetsLeft(budget, std::span<const RenderViewFrame>(views).first(earlier));
+    };
+    EXPECT_EQ(left({ 100, 8 }, 1).Instances, 40u);
+    EXPECT_EQ(left({ 100, 8 }, 2).Instances, 10u);
+    EXPECT_EQ(left({ 80, 8 }, 2).Instances, 0u);
+    EXPECT_EQ(left({ 100, 8 }, 0).Instances, 100u);
+    EXPECT_EQ(left({ 100, 8 }, 2).MeshInstances, 3u);
+    EXPECT_EQ(left({ 100, 4 }, 1).MeshInstances, 0u);
 }

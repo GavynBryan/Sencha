@@ -50,18 +50,23 @@ struct LinkedViewRequest
     bool HeldLastFrame = false;
 };
 
+// How much larger on screen a request must be to displace one that drew last
+// frame, so two similar apertures at the cap do not trade the view each frame.
+inline constexpr float kHeldViewAreaMargin = 1.25f;
+
 // Whether `a` ranks ahead of `b`: the eye's near volume reaching the aperture,
-// then projected area, then holding a view last frame, then link id, side A first.
+// then projected area (a held request's counting kHeldViewAreaMargin times), then
+// link id, side A first.
 [[nodiscard]] bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b);
 
 // The frame's requests in rank order and the apertures drawn flat: a link end
 // whose far side is not ready, not visible, not allowed this way, or too small.
-// Retains its storage; a world with no links allocates nothing.
+// Visibility is each zone's participation. Retains storage; no links, no allocation.
 class LinkedViewSelection
 {
 public:
     void Select(std::span<const ResolvedLink> active, std::span<const WaitingLinkEnd> waiting,
-                const CameraRenderData& eye, const StoragePartitionSet& visible, const LinkedViewSettings& settings,
+                const CameraRenderData& eye, const LinkedViewSettings& settings,
                 std::span<const LinkedViewKey> heldLastFrame);
 
     // Every request, in rank order.

@@ -14,6 +14,7 @@
 #include <render/MaterialSetCache.h>
 #include <render/ProbeVolumeSet.h>
 #include <render/extract/RenderExtractionSystem.h>
+#include <render/extract/RenderViewExtraction.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/LinkedViewFrame.h>
@@ -97,20 +98,10 @@ private:
     [[nodiscard]] RenderViewFrame& MainView() { return Views[kMainRenderView]; }
     [[nodiscard]] const RenderViewFrame& MainView() const { return Views[kMainRenderView]; }
 
-    [[nodiscard]] std::span<RenderViewFrame> ActiveViews()
-    {
-        return std::span<RenderViewFrame>(Views).first(ActiveViewCount);
-    }
-
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
-    void ExtractViewParticles(const ParticleRuntime& runtime, RenderViewFrame& view, std::uint32_t budget,
-                              std::uint32_t meshBudget);
-    void ExtractViewLights(const World& world, const StoragePartitionSet& partitions, RenderViewFrame& view);
-    // Chooses the frame's linked views from the resolved links and extracts each
-    // into the next view record. docs/renderer/linked-views.md.
-    void ExtractLinkedViews(const World& world, const StoragePartitionSet& visible, double interpolationAlpha,
-                            RenderExtent extent);
+    // Chooses the frame's linked views and extracts each into the next record.
+    void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract
@@ -124,10 +115,12 @@ private:
     std::array<RenderViewFrame, kMaxRenderViews> Views;
     // The main view, then this frame's linked views.
     std::size_t ActiveViewCount = 1;
-    LinkedViewSelection LinkedViewChoice;
+    std::span<RenderViewFrame> FrameViews{ Views.data(), 1 };
+    // Records any frame since the last reset filled.
+    std::size_t RecordsInUse = kMaxRenderViews;
     LinkedViewFrame LinkedViews;
-    std::array<StoragePartitionSet, kMaxLinkedViews> LinkedViewPartitions;
     ViewShadowRequests ShadowRequests;
+    ParticleMeshSource ParticleMeshes;
     OutputTransformParams Output;
     const PostEffectCatalog* PostEffects = nullptr;
     PostEffectFrame PostEffectsThisFrame;
@@ -160,8 +153,6 @@ private:
     bool LightCapWarned = false;
     VulkanSwapchainService* Swapchain = nullptr;
 
-    LightExtractionSystem LightExtractor;
     ShadowCasterExtractionSystem ShadowCasterExtractor;
-    RenderExtractionSystem RenderExtractor;
-    ParticleExtractor ParticleExtraction;
+    RenderViewExtraction Extraction;
 };

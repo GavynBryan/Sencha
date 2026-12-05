@@ -720,7 +720,7 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
         ;
     const PresentationSettings preview = gameLook ? PreviewSettings : PresentationSettings{};
     RecordSceneThenDisplay(
-        frame, targets, { { 0.05f, 0.09f, 0.12f, 1.0f } }, Output, ViewOutput,
+        frame, targets, kSceneClear.color, Output, ViewOutput,
         [&](const FrameContext& local) { DrawViewportScene(local, viewport, camera); },
         [&](const FrameContext& between) {
             PostEffects.Record(between, viewport.Id, preview, ViewOutput);

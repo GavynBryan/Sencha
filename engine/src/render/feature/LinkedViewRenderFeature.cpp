@@ -3,7 +3,6 @@
 #include <core/logging/LoggingProvider.h>
 #include <graphics/GpuFrameScratch.h>
 #include <profiling/RenderStats.h>
-#include <render/CameraProjection.h>
 #include <render/pass/MeshForwardPass.h>
 
 namespace
@@ -13,30 +12,33 @@ namespace
     return alignment == 0 ? value : (value + alignment - 1) / alignment * alignment;
 }
 
-[[nodiscard]] LinkedViewScratchNeed ForwardScratchNeed(const RenderQueue& queue, std::uint64_t uniformAlignment)
+[[nodiscard]] std::size_t PoolIndex(ScratchTag tag)
 {
-    return LinkedViewScratchNeed{
-        .ViewUniformBytes = AlignUp(sizeof(MeshViewUniforms), uniformAlignment),
-        .InstanceBytes = AlignUp((queue.Opaque().size() + queue.Transparent().size()) * sizeof(MeshInstanceData),
-                                 GpuFrameScratch::kVertexAlignment),
-    };
+    return static_cast<std::size_t>(PoolOf(tag));
 }
 
-[[nodiscard]] LinkedViewScratchNeed operator+(const LinkedViewScratchNeed& a, const LinkedViewScratchNeed& b)
+// What drawing `view`'s forward pass takes, and what its particles and flat
+// surfaces take, each rounded to its binding's alignment.
+[[nodiscard]] LinkedViewScratchNeeds NeedsOf(const RenderViewFrame& view, std::size_t surfaces,
+                                             std::uint64_t uniformAlignment)
 {
-    return { a.ViewUniformBytes + b.ViewUniformBytes, a.InstanceBytes + b.InstanceBytes };
+    constexpr std::uint64_t vertex = GpuFrameScratch::kVertexAlignment;
+    LinkedViewScratchNeeds needs;
+    needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] = AlignUp(sizeof(MeshViewUniforms), uniformAlignment);
+    needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] =
+        AlignUp((view.Queue.Opaque().size() + view.Queue.Transparent().size()) * sizeof(MeshInstanceData), vertex);
+    const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
+    needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] =
+        AlignUp(particles * sizeof(ParticleRenderInstance), vertex)
+        + AlignUp(view.Particles.MeshInstances.size() * sizeof(ParticleMeshInstance), vertex)
+        + AlignUp(surfaces * sizeof(LinkedViewSurfaceInstance), vertex);
+    return needs;
 }
 } // namespace
 
-LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, std::span<RenderViewFrame> views,
-                                                 MeshRenderFeature& mesh, StaticMeshCache& meshes,
-                                                 MaterialCache& materials, const SkinnedMeshCache* skinnedMeshes)
+LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, std::span<RenderViewFrame> views)
     : State(state)
     , Views(views)
-    , Mesh(mesh)
-    , Meshes(meshes)
-    , Materials(materials)
-    , SkinnedMeshes(skinnedMeshes)
 {
 }
 
@@ -50,27 +52,39 @@ bool LinkedViewRenderFeature::Setup(const RenderFeatureServices& services)
     return true;
 }
 
+void LinkedViewRenderFeature::Admit()
+{
+    const std::span<LinkedView> views = State.Views();
+    const std::uint64_t uniformAlignment = Scratch->GetUniformAlignment();
+    const RenderViewFrame& main = Views[kMainRenderView];
+    const LinkedViewScratchNeeds mainNeeds =
+        NeedsOf(main, views.size() + main.FlatApertures.size(), uniformAlignment);
+    for (std::size_t slot = 0; slot < views.size(); ++slot)
+    {
+        const RenderViewFrame& record = Views[views[slot].Record];
+        Needs[slot] = NeedsOf(record, record.FlatApertures.size(), uniformAlignment);
+    }
+    AdmitLinkedViews(Scratch->Room(), CombinedNeed(mainNeeds.Essential, mainNeeds.Optional),
+                     std::span<const LinkedViewScratchNeeds>(Needs).first(views.size()),
+                     std::span<LinkedViewAdmission>(Admissions).first(views.size()));
+}
+
 void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
 {
     Recorder.BeginFrame(frame.FrameInFlightIndex);
     Composition.Clear();
     Totals = {};
 
-    std::span<LinkedView> views = State.Views();
+    const std::span<LinkedView> views = State.Views();
     std::array<bool, kMaxLinkedViews> drawing{};
     if (!views.empty() && Scratch != nullptr)
     {
-        const std::uint64_t uniformAlignment = Scratch->GetUniformAlignment();
-        LinkedViewScratchNeed reserved = ForwardScratchNeed(Views[kMainRenderView].Queue, uniformAlignment);
+        Admit();
         for (std::size_t slot = 0; slot < views.size(); ++slot)
         {
             LinkedView& view = views[slot];
-            const RenderViewFrame& record = Views[view.Record];
-            const LinkedViewScratchNeed need = ForwardScratchNeed(record.Queue, uniformAlignment);
-            if (!AdmitLinkedViewScratch(Scratch->AvailableBytes(ScratchTag::ForwardViewUniforms, uniformAlignment),
-                                        Scratch->AvailableBytes(ScratchTag::ForwardInstanceData,
-                                                                GpuFrameScratch::kVertexAlignment),
-                                        need, reserved))
+            RenderViewFrame& record = Views[view.Record];
+            if (Admissions[slot] == LinkedViewAdmission::Dropped)
             {
                 view.Outcome = LinkedViewOutcome::NoScratch;
                 continue;
@@ -81,7 +95,13 @@ void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
                 view.Outcome = LinkedViewOutcome::NoTarget;
                 continue;
             }
-            reserved = reserved + need;
+            if (Admissions[slot] == LinkedViewAdmission::WithoutOptional)
+            {
+                Totals.ParticlesDropped += static_cast<std::uint32_t>(record.Particles.Instances.size()
+                                                                      + record.Particles.MeshInstances.size());
+                record.Particles.Clear();
+                record.FlatApertures.clear();
+            }
             view.Outcome = LinkedViewOutcome::Drawn;
             view.TargetBindless = target->Bindless;
             drawing[slot] = true;
@@ -110,55 +130,21 @@ void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
 
 void LinkedViewRenderFeature::RecordView(const RenderFrame& frame, const FrameView& declared)
 {
-    LinkedView& view = *static_cast<LinkedView*>(declared.User);
+    const LinkedView& view = *static_cast<const LinkedView*>(declared.User);
     const std::size_t slot = static_cast<std::size_t>(&view - State.Views().data());
-    const RenderViewFrame& record = Views[view.Record];
-    const RenderViewFrame& main = Views[kMainRenderView];
-
-    Surfaces.clear();
-    for (const ApertureFrame& flat : State.FlatIn(slot))
-        Surfaces.push_back(MakeLinkedViewSurface(flat, State.Look));
-
-    const RenderLightSet& lights = record.Lights;
-    const LinkedViewDrawInputs inputs{
-        .Scissor = view.Scissor,
-        .SkyEnabled = lights.SkyEnabled,
-        // The carried camera's projection differs from the main one in its depth
-        // row alone; the sky reads directions, so it takes the untilted one.
-        .InverseSkyViewProjection = MakeInverseSkyViewProjection(record.Camera.View, main.Camera.Projection),
-        .Sky = SkyGradientParams{ .Top = lights.AmbientSky, .Bottom = lights.AmbientGround },
-        .ViewProjection = record.Camera.ViewProjection,
-        .Particles = &record.Particles,
-        .ParticleMeshPush = ParticleMeshPushConstants{
-            .ViewProjection = record.Camera.ViewProjection,
-            .AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f),
-            .AmbientGround = Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z,
-                                  lights.MinAmbient),
-        },
-        .Surfaces = Surfaces,
-    };
-
-    Drawing = &record;
-    LinkedViewRecordResult result;
-    Recorder.Record(*frame.Backend, slot, inputs,
-                    [this](const FrameContext& context) { DrawViewMeshes(context); }, result);
+    Recording = &frame;
+    Drawing = &Views[view.Record];
+    Recorder.Record(*frame.Backend, slot, view.Scissor, [this](const FrameContext& context) { DrawContent(context); });
+    Recording = nullptr;
     Drawing = nullptr;
-    Totals.DrawCalls += result.Particles.DrawCalls + result.ParticleMeshes.DrawCalls + result.Surfaces.DrawCalls;
-    Totals.FlatSurfaces += result.Surfaces.Drawn;
 }
 
-void LinkedViewRenderFeature::DrawViewMeshes(const FrameContext& context)
+void LinkedViewRenderFeature::DrawContent(const FrameContext& context)
 {
-    MeshForwardPass& pass = Mesh.ForwardPass();
-    pass.Draw(context, MeshForwardPass::DrawContext{ .Camera = Drawing->Camera,
-                                                     .Lights = Drawing->Lights,
-                                                     .Queue = Drawing->Queue,
-                                                     .Meshes = Meshes,
-                                                     .Materials = Materials,
-                                                     .SkinnedMeshes = SkinnedMeshes });
-    const MeshForwardPass::DrawStats stats = pass.GetLastDrawStats();
-    Totals.QueueItems += stats.QueueItems;
-    Totals.DrawCalls += stats.DrawCalls;
+    RenderFrame inner = *Recording;
+    inner.Backend = &context;
+    for (ISceneViewContent* content : Content)
+        content->RecordView(inner, *Drawing, Totals.Draws);
 }
 
 void LinkedViewRenderFeature::Publish(const LinkedViewDropReport& report)
@@ -181,10 +167,11 @@ void LinkedViewRenderFeature::Publish(const LinkedViewDropReport& report)
     stats.LinkedViewsDropped = report.Dropped;
     stats.LinkedViewTargetPixels = Totals.TargetPixels;
     stats.LinkedViewTargetBytes = Totals.TargetBytes;
-    stats.LinkedViewQueueItems = Totals.QueueItems;
-    stats.LinkedViewDrawCalls = Totals.DrawCalls;
-    stats.LinkedViewFallbackDraws = Totals.FlatSurfaces;
+    stats.LinkedViewQueueItems = Totals.Draws.QueueItems;
+    stats.LinkedViewDrawCalls = Totals.Draws.DrawCalls;
+    stats.LinkedViewFallbackDraws = Totals.Draws.FlatSurfaces;
     stats.LinkedViewTargetsResident = static_cast<std::uint32_t>(Recorder.ResidentTargets());
+    stats.ParticlesDroppedFromLinkedViews += Totals.ParticlesDropped;
 }
 
 void LinkedViewRenderFeature::Teardown()

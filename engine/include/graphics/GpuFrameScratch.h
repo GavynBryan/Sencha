@@ -233,6 +233,7 @@ public:
 
     // Content bytes the consumer could be granted now, before anything else allocates.
     [[nodiscard]] std::uint64_t AvailableBytes(ScratchTag tag, std::uint64_t alignment) const;
+    [[nodiscard]] ScratchRoom Room() const { return Ring.Room(); }
 
     // -- Accessors ----------------------------------------------------------
 

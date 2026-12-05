@@ -42,7 +42,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Linked-view surface record | 64 bytes | `sizeof(LinkedViewSurfaceInstance)`, asserted | `linked_view_surface.vert.glsl` inputs |
 | Linked-view surface push constants | 80 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
 | Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
-| Carried eye to exit plane | at least 1 cm | `kLinkedViewMinPlaneDistance` | |
+| Carried eye to exit plane | at least the main camera's near distance, 1 cm when it names none | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |
 
 Runtime budgets, all cvars: `render.shadow.max_spot` (8),
 `render.shadow.max_point` (4), `render.shadow.max_views_per_frame` (12),
@@ -63,7 +63,7 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1, each side to 16..4096 | `linked_view_target_pixels_count` | `LinkedViewTargetExtent.IsTheMainExtentScaledAndClamped` |
 | Target bytes | extent x (8 + depth texel bytes) per view drawn: about 32 MiB for one 1080p view at scale 1 with a 64-bit depth, 24 MiB with a 32-bit one | derived from the two above | a view whose target cannot be made draws flat | `linked_view_target_bytes`, `linked_view_targets_resident_count`, `linked_views_dropped_count` | windowed: `GoldenImage.ALinkedViewChangedWhileLiveRecovers` |
 | Projected area | 0 (any nonzero share) | `render.linked_views.min_area`, live | no request: the flat surface | not a drop | `LinkedViewSelection.BelowTheAreaThresholdTheApertureIsDrawnFlat` |
-| Main view-uniform floor | 24 KiB, four 5888-byte blocks | `EngineGraphicsConfig::ScratchViewFloorBytes` | a linked view that would leave the main view's uniform block or instance stream unservable is dropped | `linked_views_dropped_count` | `LinkedViewScratch.LinkedViewsNeverStarveTheMainViewsUniformBlock` |
+| Main view-uniform floor | 24 KiB, four 5888-byte blocks | `EngineGraphicsConfig::ScratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its particles and flat surfaces, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
 view take what the main view left of `render.particles.max_instances`; the rest

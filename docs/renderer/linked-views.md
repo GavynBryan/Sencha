@@ -13,30 +13,41 @@ editor does (`docs/deferred.md`, "Linked views in Kyusu viewports").
 
 `DefaultRenderPipeline` holds the frame's views as a fixed array of
 `RenderViewFrame` records (`render/RenderViewFrame.h`), the main view first.
-A record is everything one camera's extraction produces: the camera, the render
-queue, the light set (which carries the view's ambient and sky switch), the
-particle draw set, and the shadow requests. The features drawing the main view
-bind record zero; the linked views take records 1 to `kMaxLinkedViews`.
+A record is everything one camera's extraction produces: the camera and its
+untilted projection, the render queue, the light set (which carries the view's
+ambient and sky switch), the particle draw set, the shadow requests and the link
+apertures it draws flat. The main view is record zero; linked views take records
+1 to `kMaxLinkedViews`.
 
 | Piece | Where | Does |
 |---|---|---|
+| `RenderViewExtraction` | `render/extract/` | fills records from the World: queue, lights, particles, and the linked views; needs no device |
 | `LinkedViewSelection` | `render/LinkedViewSelection.h` | ranks the frame's requests, picks the views, lists the apertures drawn flat |
 | `CarryCameraThroughLink` | `render/LinkedViewCamera.h` | the carried camera with the oblique near plane |
-| `LinkedViewFrame` | `render/LinkedViewFrame.h` | the frame's chosen views and flat surfaces; shared by the two features |
+| `LinkedViewFrame` | `render/LinkedViewFrame.h` | the chosen views and their outcomes; the scratch admission |
 | `ViewShadowRequests` | `render/ViewShadowRequests.h` | every view's shadow requests merged for the one residency update |
-| `LinkedViewRenderFeature` | `render/feature/`, Offscreen | draws each view into its target |
-| `LinkedViewCompositeFeature` | `render/feature/`, MainColor | draws each aperture's surface in the scene |
-| `LinkedViewRecorder` | `graphics/vulkan/` | the views' targets and the passes that draw a view's sky, particles and flat surfaces |
+| `ISceneViewContent` | `render/SceneViewContent.h` | what a MainColor feature draws, for any record |
+| `LinkedViewRenderFeature` | `render/feature/`, Offscreen | records each chosen view into its target through the content features |
+| `LinkedViewCompositeFeature` | `render/feature/`, MainColor | draws each aperture's surface, in the scene and in a view |
+| `LinkedViewRecorder` | `graphics/vulkan/` | the views' targets and the scope a view records in |
 | `LinkedViewSurfacePass` | `graphics/vulkan/` | the surface's own pipeline and box |
 
-The main view is not a `FrameComposition` view. It is drawn by the MainColor
-features inside the scene scope the renderer opens, and the presentation's scene
-target is not a store target a `FrameView` could name. The linked views are
-declared through a `FrameComposition` inside their feature, which orders them;
-their dependence on the shadow atlas and the posed skinned meshes is the feature's
-declared dependency on the shadow feature (and through it the pose feature),
-which is the mechanism `FeatureRegistrationOrder` already owns for work between
-features.
+What a scene view draws has one owner per part: the sky, mesh particle, surface,
+mesh and particle features each implement `ISceneViewContent::RecordView` for a
+record, and record the main view through it in their `OnDraw`. After the
+renderer commits the features, the pipeline hands the linked view feature those
+content features in the order the resolver gave them in MainColor
+(`Renderer::FeaturesInPhase`), so the order a view draws in is the feature
+graph's, written once. Outlines and debug lines are main-view only. The
+editor's viewports still compose their own scene (`docs/deferred.md`,
+"Editor viewports on the scene view content").
+
+The main view is not a `FrameComposition` view. It is drawn inside the scene
+scope the renderer opens, and the presentation's scene target is not a store
+target a `FrameView` could name. The linked views are declared through a
+`FrameComposition` inside their feature; their dependence on the shadow atlas
+and the posed skinned meshes is the feature's declared dependency on the shadow
+feature, the mechanism `FeatureRegistrationOrder` owns for work between features.
 
 ## Choosing views
 
@@ -49,21 +60,24 @@ are the same scene from the same place, so the crossing shows no cut.
 
 An end of an active link asks for a view when:
 
-- its zone's partition is in the frame's visible set,
+- its zone participates visibly (`ResolvedLink::Participation`, the frame's),
 - the eye is in front of it (`ClassifyApertureSide`, `PlaneSide`),
 - its rectangle meets the frustum and covers a nonzero share of the screen.
 
 It is drawn flat instead when its link's `Directions` do not carry a traveller in
-through it (a view shows where you would go), when the far zone's partition is
-not in the visible set (presentation transforms are propagated over that set
-only, so anything outside it would be stale), or when it covers less of the
+through it (a view shows where you would go), when the far zone does not participate
+visibly (presentation transforms are propagated over visible zones only, so
+anything outside them would be stale), or when it covers less of the
 screen than `render.linked_views.min_area`. The resident end of a link waiting
 on its other zone is drawn flat when its zone is visible.
 
 Requests rank by, in order: the eye's near volume reaching the aperture (the
-distance to the near plane's corners), projected area, whether the request drew
-last frame, link id, side A first. Nothing in the key depends on entity
-allocation or zone load order. The first `render.linked_views.max` requests get
+distance to the near plane's corners), projected area, link id, side A first. A
+request that drew last frame counts its area `kHeldViewAreaMargin` (1.25) times,
+so two similar apertures at the cap do not trade the view each frame. Nothing in
+the key depends on entity allocation or zone load order. Ranking ignores
+occlusion: an aperture hidden behind a wall still takes a view
+(`docs/deferred.md`, "Occlusion-aware linked view ranking"). The first `render.linked_views.max` requests get
 a view; the rest are drawn flat and counted as dropped.
 
 ## Extracting a view
@@ -76,19 +90,23 @@ For each chosen request, into the next record:
    image on screen. The carried camera excludes no entity: an eye seen through a
    link sees whoever stands there, its own body included.
 2. **Partitions.** The far zone's and the persistent partition
-   (`PartitionsSeenThrough`). Never every resident zone.
+   (`PartitionsSeenThrough`). Never every resident zone, so a zone beyond the
+   far zone (another room through a doorway past the exit) does not appear in
+   the view: its doorway shows whatever the far zone holds behind it, usually
+   the sky.
 3. **Queue.** `RenderExtractionSystem::Extract` with that camera and set into the
    record's own queue. Extraction culls and depth-keys against the camera it is
    given. No outlines: they are a main-view effect.
-4. **Lights.** `LightExtractionSystem::Extract`, the render cvars, and the far
-   zone's probe volumes, into the record's own light set.
+4. **Lights.** The main view's light set copied whole for its tunables, then
+   `LightExtractionSystem::Extract` and the far zone's probe volumes into it.
 5. **Particles.** Extracted and sorted for the carried camera, with what the
    main view and the views before it left of the drawn-particle budget
    (`ParticleBudgetLeft`). The oblique near plane clips particles behind the
    exit plane.
 6. **Apertures met.** `CollectAperturesSeenInView`: every end in the far zone in
-   front of the carried eye and on its screen is drawn flat in the view. The far
-   aperture itself is behind the carried eye and is never among them.
+   front of the carried eye and on its screen goes into the record's
+   `FlatApertures`. The far aperture itself is behind the carried eye and is
+   never among them.
 
 ### Shadows
 
@@ -100,8 +118,9 @@ its own position, so a grant names the request it answers, and
 `ViewShadowRequests::ApplyGrants` stamps it on each view's light by the light's
 key, then copies the slot records every view samples. The existing budgets
 apply; a linked view's light that gets no slot is unshadowed and counted as a
-denied request. With one view this is exactly the direct update and
-`ApplyGrants` (`ViewShadowRequests.OneViewIsGrantedExactlyAsTheDirectUpdate`).
+denied request. With only the main view the pipeline skips the merge and runs
+the direct update and `ApplyGrants`, which the merged path reproduces exactly
+for one view (`ViewShadowRequests.OneViewIsGrantedExactlyAsTheDirectUpdate`).
 
 A shadow view whose recording fails (frame scratch exhausted) is revoked from
 every view's lights: the shadow feature hands `ShadowDepthPass` the linked
@@ -113,11 +132,10 @@ Posed vertex buffers are keyed by `RenderEntityKey`, so an entity extracted by
 two views must have one pose instance. Before each linked view extracts,
 `SkinnedPoseFrameData::IndexInstances` sorts the instances so far, and a view
 meeting an entity an earlier view posed reuses its slot: two queue items share a
-`PoseSlot`. Pose selection then runs once over the union. An instance ranks by
-the depth of the view that registered it: the main view's when it sees it, the
-carried camera's when only a link does. Under the pose budget the main view's
-meshes keep their own rank; a linked-only mesh close to the carried camera can
-still outrank a far one in the main view.
+`PoseSlot`. Instances a linked view adds are marked `LinkedOnly`, and pose
+selection serves every main-view instance (never posed, longest waiting, then
+nearest) before any linked-only one, which then rank by their depth along the
+carried camera. Under the pose budget the main view wins.
 
 ## Targets
 
@@ -125,8 +143,9 @@ still outrank a far one in the main view.
 created the first time the slot draws:
 
 - colour `kSceneColorFormat` and the presentation's depth format, stencil
-  included when it has one, so the forward pipelines' single
-  `PipelineVariantSet` key serves both scopes;
+  included when it has one, opened by `MakeLinkedViewScopeDesc` in exactly the
+  scene scope's formats, so every pipeline's single `PipelineVariantSet` key
+  serves both scopes;
 - `WithinFrame` lifetime: written in Offscreen, sampled by the composite in
   MainColor, ordered by the session's barriers (`docs/renderer/resources.md`);
 - extent the main extent times `render.linked_views.scale`, each side clamped to
@@ -146,10 +165,11 @@ shader change. Depth stays `[0, 1]`; the oblique plane redistributes depth insid
 the view only, and nothing outside it reads that depth. The far plane tilts to
 pass through the original far corner opposite the near plane, so at steep angles
 distant geometry near one corner of the view is clipped earlier than in the main
-view. When the eye is closer to the plane than `kLinkedViewMinPlaneDistance`
-(1 cm) the plane is pushed to that distance, which keeps the projection finite;
-the cost is that a centimetre of the far side next to the aperture is clipped
-while the eye stands on the plane. The carried frustum's near plane is the exit
+view. When the eye is closer to the plane than that,
+the plane is held the main camera's near distance in front of it
+(`NearPlaneDistance`, 1 cm when the projection names none), which keeps the
+projection finite and clips exactly what the main view will clip once the eye
+has crossed, so the frames either side of a crossing agree. The carried frustum's near plane is the exit
 plane itself, so extraction culls what the GPU would clip.
 
 A per-draw clip plane is a different mechanism, for meshes straddling an
@@ -175,20 +195,24 @@ before the meshes: opaque surfaces in front of an aperture pass the depth test
 over it, those behind it fail, and blended surfaces and particles draw over it
 afterwards as over any opaque surface. Drawn before the opaque meshes rather than
 between the opaque and blended halves of the forward pass, which records both in
-one call, it gives the same image. The ordinary opaque shader knows nothing of
+one call, it gives the same image with two exceptions: under the Overdraw debug
+view the surface writes its own colour where the view expects the clear, and an
+opaque surface exactly coplanar with an aperture's front draws over it
+(`LESS_OR_EQUAL`, recorded later) where drawn after it would not. The ordinary opaque shader knows nothing of
 links. Linked views are not post-processed: they are composited into scene colour
 before post, so post applies once to the final image.
 
 ## What a view draws
 
-`LinkedViewRenderFeature` (Offscreen, after shadow and pose) clears the target,
-then draws with the view's camera, inside the scissor: the sky (from the
-untilted main projection, since the sky reads only directions), the mesh
+`LinkedViewRenderFeature` (Offscreen, after shadow and pose) clears the target
+to the scene clear (`kSceneClear`) and records, inside the scissor, every content
+feature's `RecordView` for the view's record, in MainColor order: the sky (from
+the untilted projection, since the sky reads only directions), the mesh
 particles, the flat surfaces of the apertures it meets, the opaque and blended
-meshes through the main view's `MeshForwardPass` with the view's
-`DrawContext`, then the particles. The forward pass overwrites its stats per
-draw, so the feature adds them up per view. One GPU scope, `LinkedViews`, brackets
-all the views; it is recorded only when a view draws.
+meshes through the main view's forward pass, then the particles. The forward
+pass overwrites its stats per draw, so the content features add them up per
+view. One GPU scope, `LinkedViews`, brackets all the views; it is recorded only
+when a view draws.
 
 ## Limits
 
@@ -200,21 +224,35 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1; each side to 16..4096 |
 | Target bytes | extent x (8 + depth texel) per view drawn | derived | a view whose target cannot be made draws flat; counted |
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat |
-| Main view-uniform floor | 24 KiB | `graphics.scratchViewFloorBytes` | a linked view that would leave the main view's block or instance stream unservable is dropped and counted |
+| Main view-uniform floor | 24 KiB | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
-Linked views record before the main view, so each is admitted against what the
-main view and the views admitted before it will take (`AdmitLinkedViewScratch`):
-the main view's uniform block is never starved. Dropping logs a warning when it
+Linked views record before the main view, so `AdmitLinkedViews` admits each
+against the room the slice still has (`ScratchRoom`: each pool's unused floor,
+and the shared space counted once) beside everything the main view will take
+(its view uniforms, instance stream, particles, mesh particles and surfaces)
+and everything the views admitted before it take. A view that fits only
+without its optional work (particles, mesh particles, flat surfaces) draws
+without them, counted in `particles_dropped_from_linked_views_count`; one that
+does not fit at all is dropped. The main view's outlines and debug lines are not
+reserved: they are small and have no count at admission time. Dropping logs a warning when it
 starts and a line when it stops, and counts between (`LinkedViewFrame::FinishRecording`).
 
 ## Cost
 
-With no resolved link and no waiting end, extraction costs one resource lookup;
-no view, target, scratch block, pass or allocation follows. With links, selection
-is linear in active link ends, and each drawn view costs a culled extraction of
-its far zone and the persistent partition, a light selection, a particle
-extraction, and the forward draws of what it sees inside its scissor. Nothing is
-proportional to total resident content.
+With no resolved link and no waiting end, each frame costs: one resource lookup
+and an emptiness check in extraction; a CPU scope timer; `LinkedViewFrame`'s
+begin and finish (fixed arrays, a drop period closed); the offscreen feature
+quieting four empty target slots; and the composite's emptiness check. Only the
+main record is reset, and shadows take the direct path. No view, target, scratch
+block, pass or allocation follows (`LinkedViewFeatures.WithNoLinksNothingIsExtractedRecordedOrAllocated`).
+Particle detail builds the main viewer as before and looks up the resolved
+links. None of this was measured; it is a handful of branches beside a frame's
+extraction.
+
+With links, selection is linear in active link ends, and each drawn view costs a
+culled extraction of its far zone and the persistent partition, a light
+selection, a particle extraction, and the forward draws of what it sees inside
+its scissor. Nothing is proportional to total resident content.
 
 ## Counters
 

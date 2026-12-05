@@ -2498,3 +2498,30 @@ described in `docs/navigation/runtime.md`, "Agents".
   `MakeSchema`) declaring the shape of conditions and arguments. Then
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
+
+## Occlusion-aware linked view ranking
+
+- **What:** linked views rank by the eye's near volume, projected area, last
+  frame's view and link id. An aperture hidden behind a wall still asks for a
+  view and can take the cap from a visible one.
+- **Where:** `RanksAhead`, `LinkedViewSelection::Select` (`render/LinkedViewSelection.h`).
+- **Consumer:** levels with more link ends in the frustum than
+  `render.linked_views.max`, some behind geometry.
+- **Trigger:** a level where a visible aperture shows the flat surface while a
+  hidden one holds a view (`linked_views_dropped_count` nonzero with a visible
+  flat aperture). Feed occlusion into the request: a conservative ray or
+  depth-pyramid test against the main view, ranking unseen requests last.
+
+## Editor viewports on the scene view content
+
+- **What:** a linked view records the runtime's scene content features through
+  `ISceneViewContent`, but Kyusu's viewports compose their own scene in
+  `EditorRenderFeature::RecordViewportView` (backdrop, grid, brush bodies,
+  chrome), a third description of what a scene view draws.
+- **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`,
+  `render/SceneViewContent.h`.
+- **Consumer:** the editor drawing linked views ("Linked views in Kyusu
+  viewports" above), or any change that must reach both the game's views and
+  the editor's.
+- **Trigger:** either of those. Move the viewport's scene half onto content
+  objects recording a `RenderViewFrame`, keeping editor chrome its own.

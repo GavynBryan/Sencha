@@ -541,7 +541,7 @@ draws a *linked view* from the main camera carried through the link's mapping,
 clipped at the far aperture's plane, and shows it on the near aperture
 ([`docs/renderer/linked-views.md`](../renderer/linked-views.md)). An end shows a
 view when its link carries a traveller in through it and the far zone is in the
-visible set; otherwise, and for the resident end of a link waiting on its other
+visible set (its zone participates visibly); otherwise, and for the resident end of a link waiting on its other
 zone, it shows a flat surface. One hop: an aperture seen through a link shows
 the flat surface. At most `render.linked_views.max` views a frame (2); the
 lowest ranked apertures past it show the flat surface and are counted. Particle
