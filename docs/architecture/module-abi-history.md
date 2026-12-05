@@ -2191,7 +2191,9 @@ first sight. Save and scene formats are unchanged.
 
 Gameplay consumers of world links. v101 is left to the linked-views stage
 running beside this one. `physics.trace`'s `PhysicsTraceAnswer` gains `link`,
-the `WorldLink` entity a trace came through, so its record has five members;
+the `WorldLink` entity a trace came through, so its record has five members,
+and an ability's hit local takes a query record that begins with `hit`,
+`entity`, `point`, `normal` rather than one that is exactly those four;
 `PhysicsQueryOperations` is built over a `World` as well as a `PhysicsWorld`.
 `RaycastThroughLinks` and `SweepShapeThroughLinks`
 (`physics/LinkedPhysicsQueries.h`) are new. `ContinueThroughLinks` takes a

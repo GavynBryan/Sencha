@@ -407,6 +407,8 @@ departures from the text above:
   The section 11 done definition's navigating agent is usually authored.
 - An emitted navigation link whose anchor is off walkable space is a cook
   warning, not an error, and is left out of that profile.
+- `physics.trace` answers `link` after its four hit members, so an ability's
+  hit local now reads any query record that begins with them.
 - Kyusu's scenario analysis holds `navigation.traversal.world_link` unless the
   scenario denies it, as it walks docks.
 - `ProjectileFlightWire` carries the instigator and two ticks; a remote flight
