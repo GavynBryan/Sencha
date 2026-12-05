@@ -233,10 +233,10 @@ std::vector<ZoneHopRank> ComputeZoneHopRanks(const WorldPartitionManifest& manif
         };
 
         for (const DockEndpoint& endpoint : index.DocksFrom(current.Zone))
-            if (EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions))
+            if (LetsTravellerIn(endpoint.Side, endpoint.Directions))
                 consider(endpoint.OtherZone, endpoint.Id.Value);
         for (const LinkEndpoint& endpoint : index.LinksFrom(current.Zone))
-            if (EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions))
+            if (LetsTravellerIn(endpoint.Side, endpoint.Directions))
                 consider(endpoint.OtherZone, endpoint.Id.Value);
     }
 

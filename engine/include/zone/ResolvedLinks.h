@@ -172,7 +172,6 @@ struct ResolvedLinkEnd
 [[nodiscard]] const Transform3f& MappingFrom(const ResolvedLink& link, DockSide entered);
 // Whether the far zone is in the Physics set: past this end, only then does anything meet what crosses.
 [[nodiscard]] bool ExitInPhysics(const ResolvedLink& link, DockSide entered);
-[[nodiscard]] bool LetsTravellerIn(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered);
 

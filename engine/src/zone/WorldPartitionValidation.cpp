@@ -436,20 +436,15 @@ ValidateWorldPartitionManifest(const WorldPartitionManifest& manifest,
                 if (reached.insert(transition.From.Value).second)
                     frontier.push_back(transition.From);
             }
-            const auto endpointOutgoing = [](DockSide side, uint32_t directions)
-            {
-                return side == DockSide::A ? (directions & 1u) != 0
-                                           : (directions & 2u) != 0;
-            };
             for (const DockEndpoint& endpoint : index.DocksFrom(zone))
             {
-                if (endpointOutgoing(endpoint.Side, endpoint.Directions)
+                if (LetsTravellerIn(endpoint.Side, endpoint.Directions)
                     && reached.insert(endpoint.OtherZone.Value).second)
                     frontier.push_back(endpoint.OtherZone);
             }
             for (const LinkEndpoint& endpoint : index.LinksFrom(zone))
             {
-                if (endpointOutgoing(endpoint.Side, endpoint.Directions)
+                if (LetsTravellerIn(endpoint.Side, endpoint.Directions)
                     && reached.insert(endpoint.OtherZone.Value).second)
                     frontier.push_back(endpoint.OtherZone);
             }

@@ -440,11 +440,6 @@ std::optional<LinkEndCrossing> NextApertureAfterExit(const ResolvedLinks& links,
                                  [&](const ResolvedLinkEnd& end) { return end.Id != link || end.Side != exit; });
 }
 
-bool LetsTravellerIn(const ResolvedLink& link, DockSide entered)
-{
-    return (link.Directions & (entered == DockSide::A ? DockDirectionAToB : DockDirectionBToA)) != 0;
-}
-
 const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered)
 {
     return entered == DockSide::A ? link.ParticipationB : link.ParticipationA;
@@ -467,7 +462,7 @@ std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLin
     const std::optional<LinkEndCrossing> first =
         FirstApertureCrossing(links, {}, from, to, edgeTolerance, [entry](const ResolvedLinkEnd& end) {
             return entry == LinkEntry::Sight
-                || (LetsTravellerIn(*end.Link, end.Side) && ExitInPhysics(*end.Link, end.Side));
+                || (LetsTravellerIn(end.Side, end.Link->Directions) && ExitInPhysics(*end.Link, end.Side));
         });
     if (!first)
         return std::nullopt;

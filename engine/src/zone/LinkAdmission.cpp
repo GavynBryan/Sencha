@@ -13,7 +13,7 @@ LinkAdmission AdmitLinkCrossing(const World& world, EntityId entity, const Resol
     const ResolvedLink& link = *entered.Link;
     if (traveller == LinkTraveller::Character && !link.Upright)
         return refused(LinkCrossingRefusal::NotUpright);
-    if (!LetsTravellerIn(link, entered.Side))
+    if (!LetsTravellerIn(entered.Side, link.Directions))
         return refused(LinkCrossingRefusal::Direction);
     const StoragePartitionId stored = world.GetEntityPartition(entity);
     const bool moves = traveller == LinkTraveller::Character && stored != PersistentStoragePartition;

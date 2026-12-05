@@ -35,7 +35,7 @@ const DockEndpoint* FirstDockToward(const WorldPartitionManifest& manifest, cons
         for (const DockEndpoint& dock : index.DocksFrom(at.Zone))
         {
             const ZoneHeader* beyond = FindHeader(manifest, dock.OtherZone);
-            if (beyond == nullptr || !EndpointAllowsOutgoing(dock.Side, dock.Directions)
+            if (beyond == nullptr || !LetsTravellerIn(dock.Side, dock.Directions)
                 || !ZoneGraphMayExpand(start->Graph, at.Graph, beyond->Graph)
                 || std::ranges::any_of(reached, [&](const Reached& r) { return r.Zone == dock.OtherZone; }))
                 continue;

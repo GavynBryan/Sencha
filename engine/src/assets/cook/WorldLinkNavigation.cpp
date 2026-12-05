@@ -34,8 +34,7 @@ std::vector<NavLinkRecord> WorldLinkNavLinks(const ZoneHeader& zone)
             continue;
         for (const DockSide entered : { DockSide::A, DockSide::B })
         {
-            const std::uint32_t direction = entered == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
-            if ((a.Directions & direction) == 0)
+            if (!LetsTravellerIn(entered, a.Directions))
                 continue;
             const ApertureFrame& entry = entered == DockSide::A ? *a.Aperture : *b->Aperture;
             const ApertureFrame& exit = entered == DockSide::A ? *b->Aperture : *a.Aperture;

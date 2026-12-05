@@ -44,7 +44,7 @@ PlaneCrossing FirstCrossing(std::span<const DockEndpoint> docks, DockId suppress
     float bestT = 2.0f;
     for (const DockEndpoint& endpoint : docks)
     {
-        if ((!wrongWay && !EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions)) || endpoint.Id == suppressed)
+        if ((!wrongWay && !LetsTravellerIn(endpoint.Side, endpoint.Directions)) || endpoint.Id == suppressed)
             continue;
         const float previousSide = ApertureSignedDistance(endpoint.Frame, from);
         const float currentSide = ApertureSignedDistance(endpoint.Frame, to);
@@ -130,7 +130,7 @@ AdvanceZoneTraversal(ZoneId current, ZoneTraversalState& state,
             - endpoint.Frame.Normal * (support + HysteresisDistance);
         result.PlaneNormal = endpoint.Frame.Normal;
 
-        const bool wrongWay = !EndpointAllowsOutgoing(endpoint.Side, endpoint.Directions);
+        const bool wrongWay = !LetsTravellerIn(endpoint.Side, endpoint.Directions);
         if (wrongWay || !DestinationResident(endpoint.OtherZone, options))
         {
             result.Status = wrongWay ? DockTraversalStatus::BlockedWrongWay

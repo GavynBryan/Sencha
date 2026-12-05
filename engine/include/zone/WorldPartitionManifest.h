@@ -16,9 +16,11 @@
 
 class JsonValue;
 
-[[nodiscard]] constexpr bool EndpointAllowsOutgoing(DockSide side, uint32_t directions)
+// Whether a dock or link whose `directions` are DockDirection bits carries a
+// traveller that enters at side `entered` through to the other side.
+[[nodiscard]] constexpr bool LetsTravellerIn(DockSide entered, uint32_t directions)
 {
-    return (directions & (side == DockSide::A ? 1u : 2u)) != 0;
+    return (directions & (entered == DockSide::A ? 1u : 2u)) != 0;
 }
 
 struct DockEndpoint
