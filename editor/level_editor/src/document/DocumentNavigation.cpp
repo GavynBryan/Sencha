@@ -10,7 +10,8 @@
 
 DocumentNavigation BuildDocumentNavigation(const EditorDocument& document,
                                            const std::filesystem::path& assetsRoot,
-                                           double cellSize)
+                                           double cellSize,
+                                           std::span<const NavLinkRecord> worldLinks)
 {
     DocumentNavigation result;
     NavigationSettingsLookup settings = FindNavigationSettings(assetsRoot);
@@ -29,6 +30,7 @@ DocumentNavigation BuildDocumentNavigation(const EditorDocument& document,
         .Settings = &*settings.Settings,
         .AreaVolumes = {},
         .Links = links,
+        .WorldLinks = worldLinks,
     });
     result.Diagnostics.insert(result.Diagnostics.end(), cooked.Diagnostics.begin(),
                               cooked.Diagnostics.end());

@@ -107,7 +107,8 @@ namespace
         if ((link.Directions & direction) == 0)
             return LinkCrossingRefusal::Direction;
         const bool zoneOwned = !PersistentlyStored(world, entity);
-        if (zoneOwned && HasAuthoredPersistentId(world, entity))
+        // A link within one zone keeps an authored entity in the zone that records it.
+        if (zoneOwned && link.ZoneA != link.ZoneB && HasAuthoredPersistentId(world, entity))
             return LinkCrossingRefusal::AuthoredZoneOwned;
         const ZoneParticipation& destination =
             entered.Side == DockSide::A ? link.ParticipationB : link.ParticipationA;

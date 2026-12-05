@@ -4,6 +4,7 @@
 
 #include <abilities/AbilityKit.h>
 #include <app/EngineSchedule.h>
+#include <app/LinkTraversalSystem.h>
 #include <app/GameContexts.h>
 #include <assets/data/DataAssetCache.h>
 #include <attributes/AttributeSet.h>
@@ -20,13 +21,17 @@
 #include <navigation/NavAgentRequests.h>
 #include <navigation/NavRouteFollowing.h>
 #include <navigation/NavigationSystem.h>
+#include <input/InputFrame.h>
+#include <physics/CharacterControllerSystem.h>
 #include <physics/PhysicsRegistration.h>
+#include <physics/SensorOverlapSystem.h>
 #include <physics/PhysicsStepSystem.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformPropagation.h>
+#include <zone/ResolvedLinks.h>
 
 #include <memory>
 #include <vector>
@@ -70,6 +75,15 @@ struct NavAgentHarness
         RegisterMovementSystems(Schedule, DataAssets);
         Schedule.Register<NavigationSystem>(Runtime, Jobs.get(), &Console.Registry());
         RegisterNavigationAgents(Schedule, Runtime, Jobs.get(), &DataAssets, &Console.Registry());
+        // As every engine host does: with no link resolved a tick costs a resource lookup.
+        world.AddResource<ResolvedLinks>();
+        PhysicsStepSystem& step = *Schedule.Get<PhysicsStepSystem>();
+        InstallPhysicsBackendRelocation(world, step.GetSimulation(), step.GetCharacterMovers());
+        Schedule.Register<LinkTraversalSystem>(
+            world, LinkTraversalSystem::Services{ .Movers = &step.GetCharacterMovers(),
+                                                  .Physics = &step.GetSimulation() });
+        Schedule.After<LinkTraversalSystem, CharacterControllerSystem>();
+        Schedule.After<SensorOverlapSystem, LinkTraversalSystem>();
         Schedule.Init();
 
         RuntimeZoneRecord& record = Runtime.BeginZoneImport(Zone);
@@ -155,7 +169,11 @@ struct NavAgentHarness
     void Step()
     {
         World& world = Entities();
+        world.GetResource<ResolvedLinks>().Update(Runtime);
         const FrameZoneView& zones = Runtime.BuildFrameView();
+        InputFrame input;
+        PreSimulateContext pre{ Config, Loop, input, world, zones.Logic };
+        Schedule.Get<LinkTraversalSystem>()->PreSimulate(pre);
         const FixedSimTime time{ .DeltaSeconds = kDt, .TickIndex = Tick };
         FixedLogicContext logic{ .Config = Config, .Runtime = Loop, .Time = time, .Entities = world,
                                  .Partitions = zones.Logic };

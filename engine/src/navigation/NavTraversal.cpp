@@ -10,9 +10,12 @@
 #include <movement/components/CharacterFacts.h>
 #include <navigation/NavRouteFollowing.h>
 #include <navigation/ZoneNavigation.h>
+#include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -58,6 +61,34 @@ namespace
     bool IsAtExit(const NavTraversalFrame& frame, const Vec3d& position)
     {
         return NavHasArrived(position, frame.Step.Exit, std::max(frame.Step.EntryRadius, kLandingRadius), frame.Height);
+    }
+
+    // How far a step's projected ends may lie from the anchors its link's cook placed.
+    constexpr float kAnchorMatch = 1.0f;
+
+    // The aperture a step through a world link enters: the active end whose anchor
+    // is the step's entry and whose partner's is its exit, nearest first.
+    const ApertureFrame* LinkEntryOf(const World& world, const NavRouteStep& step)
+    {
+        const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
+        if (links == nullptr)
+            return nullptr;
+        const ApertureFrame* entered = nullptr;
+        float nearest = 2.0f * kAnchorMatch;
+        for (const ResolvedLink& link : links->Active())
+            for (const DockSide side : { DockSide::A, DockSide::B })
+            {
+                const ApertureFrame& entry = side == DockSide::A ? link.FrameA : link.FrameB;
+                const ApertureFrame& exit = side == DockSide::A ? link.FrameB : link.FrameA;
+                const float toEntry = (NavWorldLinkAnchor(entry) - step.Entry).Magnitude();
+                const float toExit = (NavWorldLinkAnchor(exit) - step.Exit).Magnitude();
+                if (toEntry < kAnchorMatch && toExit < kAnchorMatch && toEntry + toExit < nearest)
+                {
+                    nearest = toEntry + toExit;
+                    entered = &entry;
+                }
+            }
+        return entered;
     }
 }
 
@@ -112,6 +143,33 @@ NavTraversalResult NavTraverseByJumping(NavTraversalFrame& frame)
     if (!footing.Standing)
         return NavTraversalResult::Running;
     return IsAtExit(frame, footing.Position) ? NavTraversalResult::Succeeded : NavTraversalResult::Failed;
+}
+
+Vec3d NavWorldLinkAnchor(const ApertureFrame& aperture)
+{
+    const float drop = std::abs(aperture.Up.Dot(Vec3d::Up())) * aperture.HalfExtents.Y
+                     + std::abs(aperture.Right.Dot(Vec3d::Up())) * aperture.HalfExtents.X;
+    return aperture.Origin + aperture.Normal * kNavWorldLinkStandOff - Vec3d::Up() * drop;
+}
+
+NavTraversalResult NavTraverseThroughLink(NavTraversalFrame& frame)
+{
+    World& world = frame.Entities;
+    frame.Intent.Jump = false;
+    const std::uint32_t serial = RelocationSerialOf(world, frame.Agent);
+    if (frame.Ticks == 0)
+        frame.Memory = serial;
+    else if (serial != frame.Memory)
+    {
+        frame.Intent.WishDir = Vec3d::Zero();
+        return NavTraversalResult::Succeeded;
+    }
+    const ApertureFrame* entered = LinkEntryOf(world, frame.Step);
+    if (entered == nullptr)
+        return NavTraversalResult::Failed;
+    const Vec3d beyond = entered->Origin - entered->Normal * kNavWorldLinkStandOff;
+    frame.Intent.WishDir = NavPlanarDirection(FootingOf(world, frame.Agent).Position, beyond);
+    return NavTraversalResult::Running;
 }
 
 NavTraversalResult NavTraverseByAbility(NavTraversalFrame& frame)

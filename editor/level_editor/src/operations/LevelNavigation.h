@@ -47,6 +47,9 @@ struct LevelNavigation
 
 // Null, with `refusal` set, when the level has no navigation (no project
 // settings, no walkable geometry, a build error) or the scenario is malformed.
+// `worldLinks` are what the world's same-zone links give the level; a world link
+// is walked as a dock is, so its kind is held unless the scenario denies it.
 [[nodiscard]] std::unique_ptr<LevelNavigation> BuildLevelNavigation(const EditorDocument& document,
                                                                     const JsonValue& arguments,
-                                                                    EditorOperationOutcome& refusal);
+                                                                    EditorOperationOutcome& refusal,
+                                                                    std::span<const NavLinkRecord> worldLinks = {});

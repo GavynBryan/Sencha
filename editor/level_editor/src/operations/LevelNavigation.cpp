@@ -4,6 +4,7 @@
 #include "document/EditorDocument.h"
 
 #include <core/metadata/DataSchemaFields.h>
+#include <navigation/NavTraversal.h>
 
 #include <algorithm>
 #include <set>
@@ -70,7 +71,8 @@ DataFieldSchema AssumptionsSchema()
 }
 
 std::unique_ptr<LevelNavigation> BuildLevelNavigation(const EditorDocument& document, const JsonValue& arguments,
-                                                      EditorOperationOutcome& refusal)
+                                                      EditorOperationOutcome& refusal,
+                                                      std::span<const NavLinkRecord> worldLinks)
 {
     if (document.ContentRoots().empty())
     {
@@ -78,7 +80,7 @@ std::unique_ptr<LevelNavigation> BuildLevelNavigation(const EditorDocument& docu
             "nav.unavailable", "navigation needs a project: no content root holds navigation.settings");
         return nullptr;
     }
-    DocumentNavigation built = BuildDocumentNavigation(document, document.ContentRoots().front());
+    DocumentNavigation built = BuildDocumentNavigation(document, document.ContentRoots().front(), 16.0, worldLinks);
     if (!built.File)
     {
         std::string why = "the project has no navigation.settings asset or the level has no walkable geometry";
@@ -100,6 +102,10 @@ std::unique_ptr<LevelNavigation> BuildLevelNavigation(const EditorDocument& docu
         kinds.insert(link.Traversal);
     level->Held = NamesFrom(arguments.Find("held"));
     level->Denied = NamesFrom(arguments.Find("denied"));
+    if (kinds.contains(std::string(kNavWorldLinkTraversal))
+        && std::ranges::find(level->Denied, kNavWorldLinkTraversal) == level->Denied.end()
+        && std::ranges::find(level->Held, kNavWorldLinkTraversal) == level->Held.end())
+        level->Held.emplace_back(kNavWorldLinkTraversal);
     for (const NavProfileRecord& profile : file.Profiles)
         (void)tags.RegisterTag(profile.Name);
     for (const std::string& area : file.Areas)

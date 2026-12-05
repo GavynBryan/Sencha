@@ -294,7 +294,7 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                           LoggingProvider* logging,
                           RuntimeAssets* assets,
                           const LightingCookParams& lightmapParams,
-                          const ZoneBakeHalo& halo,
+                          const WorldCookZoneInput& fromWorld,
                           const DocumentCookOptions& options)
 {
     // A sink-less local logger keeps the no-logging call headless and silent.
@@ -316,7 +316,7 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
         std::filesystem::relative(authoredLevelPath, assetsRoot, ec).generic_string();
     std::string inputError;
     std::optional<DocumentCookInput> input = CollectDocumentCookInput(
-        doc, assetsRoot, cellSize, log, assets, lightmapParams, halo, options,
+        doc, assetsRoot, cellSize, log, assets, lightmapParams, fromWorld, options,
         &inputError);
     if (!input.has_value())
     {

@@ -2,6 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <navigation/NavigationTypes.h>
 
 #include <cstddef>
@@ -80,9 +81,25 @@ NavTraversalResult NavTraverseByJumping(NavTraversalFrame& frame);
 NavTraversalResult NavTraverseByAbility(NavTraversalFrame& frame);
 void NavAbortAbilityTraversal(World& world, EntityId agent, const NavRouteStep& step, std::uint32_t memory);
 
+// Walks into the aperture of the world link the step's entry stands before, and is
+// over once the character crossing has relocated the agent through it.
+NavTraversalResult NavTraverseThroughLink(NavTraversalFrame& frame);
+
 inline constexpr NavTraversalExecutor kNavWalkAcross{ &NavTraverseByWalking, nullptr };
 inline constexpr NavTraversalExecutor kNavJumpAcross{ &NavTraverseByJumping, nullptr };
 inline constexpr NavTraversalExecutor kNavCrossByAbility{ &NavTraverseByAbility, &NavAbortAbilityTraversal };
+inline constexpr NavTraversalExecutor kNavCrossThroughLink{ &NavTraverseThroughLink, nullptr };
+
+// The traversal kind of the navigation links a same-zone world link gives its
+// zone (docs/navigation/runtime.md, "Through a world link"). An agent plans
+// through one only when it holds the kind, as for any kind.
+inline constexpr std::string_view kNavWorldLinkTraversal = "navigation.traversal.world_link";
+// Metres in front of an aperture that such a link begins and ends.
+inline constexpr float kNavWorldLinkStandOff = 1.0f;
+
+// Where a navigation link through a world link begins or ends at `aperture`: on
+// the level of its lowest edge, kNavWorldLinkStandOff in front of it.
+[[nodiscard]] Vec3d NavWorldLinkAnchor(const ApertureFrame& aperture);
 
 // The traversal kinds `agent` may plan through in `navigation`: those its tags
 // grant and an executor can carry out. Returns how many were written to `out`.

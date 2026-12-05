@@ -4,6 +4,7 @@
 #include <assets/cook/LightingCookParams.h>
 #include <assets/cook/CookControl.h>
 #include <assets/cook/LinkedLightTransport.h>
+#include <navigation/NavigationFile.h>
 #include <assets/cook/ProbeBake.h>
 #include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
@@ -66,11 +67,14 @@ struct DocumentCookOptions
     std::string OutputNamespace{};
 };
 
-// What the other zones of a world offer one zone's bake.
-struct ZoneBakeHalo
+// What the rest of a world offers one zone's cook: the other zones' bake halos,
+// the light its links carry in, and the navigation links its same-zone world
+// links give it (WorldLinkNavLinks).
+struct WorldCookZoneInput
 {
     std::span<const ProbeHaloZone> Zones;
     std::span<const LinkedBakeHalo> Links;
+    std::span<const NavLinkRecord> NavLinks;
 };
 
 class EditorDocument;
@@ -107,7 +111,7 @@ private:
     friend std::optional<DocumentCookInput> CollectDocumentCookInput(
         const EditorDocument&, const std::filesystem::path&, double,
         LoggingProvider&, RuntimeAssets*, const LightingCookParams&,
-        const ZoneBakeHalo&, const DocumentCookOptions&, std::string*);
+        const WorldCookZoneInput&, const DocumentCookOptions&, std::string*);
     friend DocumentCookResult ExecuteDocumentCook(
         DocumentCookInput, std::string_view, std::string_view,
         const std::filesystem::path&, LoggingProvider&);
@@ -120,7 +124,7 @@ private:
     LoggingProvider& logging,
     RuntimeAssets* assets = nullptr,
     const LightingCookParams& lightmapParams = {},
-    const ZoneBakeHalo& halo = {},
+    const WorldCookZoneInput& fromWorld = {},
     const DocumentCookOptions& options = {},
     std::string* error = nullptr);
 
@@ -140,15 +144,15 @@ private:
 // `logging` and `assets` are optional: null logging cooks silently (headless),
 // null assets cooks brush-only (passthrough asset-handle components need the
 // shared asset system to resolve their refs).
-// `halo` is what sibling zones offer; what the bake can reach joins its
-// occlusion, light and cook hash. A standalone level cook has none.
+// `fromWorld` is what the rest of a world offers; what the bake can reach joins
+// its occlusion, light and cook hash. A standalone level cook has none.
 [[nodiscard]] DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                                         const std::filesystem::path& assetsRoot,
                                         double cellSize,
                                         LoggingProvider* logging = nullptr,
                                         RuntimeAssets* assets = nullptr,
                                         const LightingCookParams& lightmapParams = {},
-                                        const ZoneBakeHalo& halo = {},
+                                        const WorldCookZoneInput& fromWorld = {},
                                         const DocumentCookOptions& options = {});
 
 // Collects the saved level's bake-occluding world geometry (brush faces plus

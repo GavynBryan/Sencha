@@ -205,3 +205,30 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     EXPECT_EQ(fingerprints.Probe, 0xf8e3623b86e71404ull);
     EXPECT_EQ(fingerprints.Document, 0x3ece46bc4801e7f5ull);
 }
+
+TEST(DocumentCookFingerprints, AWorldLinksNavigationRestalesTheDocumentOnlyWhenItCooksNavigation)
+{
+    DocumentCookSnapshot unlinked = MakeLitSnapshot();
+    unlinked.Navigation = NavigationSettings{};
+    NavLinkRecord through;
+    through.Id = NavLinkId{ 0x51 };
+    through.Traversal = "navigation.traversal.world_link";
+    through.Directions = NavLinkDirectionForward;
+    through.Entry = Vec3d(1.0f, 0.0f, 0.0f);
+    through.Exit = Vec3d(9.0f, 0.0f, 0.0f);
+    DocumentCookSnapshot linked = unlinked;
+    linked.WorldLinkNavLinks.push_back(through);
+    EXPECT_NE(Compute(unlinked).Document, Compute(linked).Document);
+    EXPECT_EQ(Compute(unlinked).Direct, Compute(linked).Direct) << "navigation restales no light";
+
+    DocumentCookSnapshot moved = linked;
+    moved.WorldLinkNavLinks[0].Exit.X += 1.0f;
+    EXPECT_NE(Compute(linked).Document, Compute(moved).Document);
+
+    DocumentCookSnapshot noNavigation = linked;
+    noNavigation.Navigation.reset();
+    DocumentCookSnapshot neither = unlinked;
+    neither.Navigation.reset();
+    EXPECT_EQ(Compute(noNavigation).Document, Compute(neither).Document)
+        << "a project that cooks no navigation is not restaled by a link";
+}
