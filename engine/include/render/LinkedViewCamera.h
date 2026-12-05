@@ -26,9 +26,8 @@ inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
 [[nodiscard]] Vec4 ViewSpacePlane(const Mat4& view, const Vec3d& normal, float offset);
 
 // `main` carried through `mapping` (near aperture to far) with `far`'s plane as
-// its near plane, pushed to kLinkedViewMinPlaneDistance when the eye is closer.
-// The carried view excludes no entity: an eye seen through a link sees whoever
-// stands there, its own body included.
+// its near plane, held kLinkedViewMinPlaneDistance ahead. It excludes no entity:
+// through a link the eye sees whoever stands there, its own body included.
 [[nodiscard]] CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Transform3f& mapping,
                                                       const ApertureFrame& far);
 

@@ -47,11 +47,9 @@ struct LinkedViewTarget
     std::uint32_t Bindless = kNoLinkedViewTarget;
 };
 
-// The backend half of the linked views: one colour and depth target per view
-// slot in the scene formats, written and sampled within the frame, and the
-// passes that draw a view's sky, particles and the apertures it meets. The
-// meshes are drawn by the caller's forward pass inside the scope Record opens.
-// docs/renderer/linked-views.md, "Targets".
+// The backend half of the linked views: a scene-format target per view slot and
+// the passes for a view's sky, particles and flat surfaces; the caller draws the
+// meshes inside the scope Record opens. docs/renderer/linked-views.md, "Targets".
 class LinkedViewRecorder
 {
 public:

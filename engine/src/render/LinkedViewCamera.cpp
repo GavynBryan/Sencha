@@ -57,8 +57,10 @@ CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Tran
     carried.Position = mapping.TransformPoint(main.Position);
     carried.View = main.View * mapping.ToMat4().AffineInverse();
 
+    // The carried eye stands behind the far plane; an eye nearer it than the
+    // named distance moves the plane forward, away from the eye.
     const float eyeDistance = ApertureSignedDistance(far, carried.Position);
-    const float pushed = std::min(eyeDistance, -kLinkedViewMinPlaneDistance) - eyeDistance;
+    const float pushed = std::max(eyeDistance + kLinkedViewMinPlaneDistance, 0.0f);
     const Vec3d planePoint = far.Origin + far.Normal * pushed;
     const Plane exit = Plane::FromNormalAndPoint(far.Normal, planePoint);
 

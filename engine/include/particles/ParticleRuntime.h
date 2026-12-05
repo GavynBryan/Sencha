@@ -72,8 +72,7 @@ struct ParticleEnvironment
     const PhysicsQueries* Collision = nullptr;
     // The air's velocity in world space, m/s.
     Vec3d Wind = Vec3d::Zero();
-    // Every camera the frame draws particles for, the main one first: an
-    // instance is seen when any may see it, and near by the nearest. With none,
+    // Every camera the frame draws particles for, the main one first. With none,
     // every instance is seen and none emits less for distance.
     std::span<const ParticleViewer> Viewers{};
     // The frame lane the step may move particles across; with none, or too

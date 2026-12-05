@@ -121,11 +121,8 @@ struct RenderStats
     std::uint32_t ParticleMeshDrawCalls = 0;
     std::uint64_t ParticleMeshUploadBytes = 0;
 
-    // Linked views (docs/renderer/linked-views.md). Requested apertures asked
-    // for a view; dropped ones were past the cap or could not get a target or
-    // the scratch, and showed the flat surface. Queue items and draw calls are
-    // totals over the linked views drawn; composite draws showed a view, flat
-    // draws a flat surface, in the scene or inside a linked view.
+    // Linked views; what each counts is in docs/renderer/linked-views.md,
+    // "Counters". Queue items and draw calls are totals over the views drawn.
     std::uint32_t LinkedViewsRequested = 0;
     std::uint32_t LinkedViewsDrawn = 0;
     std::uint32_t LinkedViewsDropped = 0;
