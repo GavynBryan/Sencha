@@ -25,15 +25,6 @@ constexpr StoragePartitionId kRoom{ 3 };
 constexpr StoragePartitionId kHall{ 4 };
 constexpr StoragePartitionId kCellar{ 5 };
 
-StoragePartitionSet Visible(std::initializer_list<StoragePartitionId> partitions)
-{
-    StoragePartitionSet set;
-    set.Add(PersistentStoragePartition);
-    for (const StoragePartitionId partition : partitions)
-        set.Add(partition);
-    return set;
-}
-
 // The eye stands at z = 6 looking down -Z at a row of apertures facing it.
 const CameraRenderData kEye = Eye(Vec3d{ 0.0f, 1.5f, 6.0f }, 0.0f);
 
@@ -59,9 +50,8 @@ std::vector<LinkedViewKey> KeysOf(std::span<const LinkedViewRequest> requests)
 TEST(LinkedViewSelection, NoLinksAskForNothingAndAllocateNothing)
 {
     LinkedViewSelection selection;
-    const StoragePartitionSet visible = Visible({ kRoom });
     const std::size_t before = AllocationCount();
-    selection.Select({}, {}, kEye, visible, LinkedViewSettings{}, {});
+    selection.Select({}, {}, kEye, LinkedViewSettings{}, {});
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_TRUE(selection.Requests().empty());
     EXPECT_TRUE(selection.Chosen().empty());
@@ -72,7 +62,7 @@ TEST(LinkedViewSelection, AnApertureInViewAsksForAView)
 {
     const std::vector<ResolvedLink> links{ Link(7, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     ASSERT_EQ(selection.Chosen().size(), 1u);
     const LinkedViewRequest& request = selection.Chosen()[0];
     EXPECT_EQ(request.Key, (LinkedViewKey{ LinkId{ 7 }, DockSide::A }));
@@ -90,7 +80,7 @@ TEST(LinkedViewSelection, AnApertureBehindTheEyeOrFacingAwayAsksForNothing)
         Link(2, Aperture(Vec3d{ 3.0f, 1.5f, 0.0f }, 0.0f), Elsewhere(50.0f), kRoom, kHall),
     };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     EXPECT_TRUE(selection.Requests().empty());
     EXPECT_TRUE(selection.Flat().empty());
 }
@@ -99,7 +89,7 @@ TEST(LinkedViewSelection, AnApertureOutsideTheFrustumAsksForNothing)
 {
     const std::vector<ResolvedLink> links{ Link(1, Facing(60.0f), Elsewhere(40.0f), kRoom, kHall) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     EXPECT_TRUE(selection.Requests().empty());
 }
 
@@ -108,7 +98,7 @@ TEST(LinkedViewSelection, BelowTheAreaThresholdTheApertureIsDrawnFlat)
     const std::vector<ResolvedLink> links{
         Link(1, Facing(0.0f, -200.0f, Vec2d{ 0.1f, 0.1f }), Elsewhere(40.0f), kRoom, kHall) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{ .MaxViews = 2, .MinArea = 0.01f },
+    selection.Select(links, {}, kEye, LinkedViewSettings{ .MaxViews = 2, .MinArea = 0.01f },
                      {});
     EXPECT_TRUE(selection.Requests().empty());
     ASSERT_EQ(selection.Flat().size(), 1u);
@@ -120,21 +110,24 @@ TEST(LinkedViewSelection, AOneWayLinkShowsNoViewIntoItsExit)
     // A traveller enters B and leaves A; the eye looks into A.
     const std::vector<ResolvedLink> links{ Link(1, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall, DockDirectionBToA) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     EXPECT_TRUE(selection.Requests().empty());
     ASSERT_EQ(selection.Flat().size(), 1u);
 }
 
 TEST(LinkedViewSelection, AFarZoneOutsideTheVisibleSetIsDrawnFlat)
 {
-    const std::vector<ResolvedLink> links{ Link(1, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall) };
+    std::vector<ResolvedLink> links{ Link(1, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall) };
+    links[0].ParticipationB.Visible = false;
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     EXPECT_TRUE(selection.Requests().empty());
     EXPECT_EQ(selection.Flat().size(), 1u);
 
     // And a near end whose own zone is not visible is not drawn at all.
-    selection.Select(links, {}, kEye, Visible({ kHall }), LinkedViewSettings{}, {});
+    links[0].ParticipationA.Visible = false;
+    links[0].ParticipationB.Visible = true;
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     EXPECT_TRUE(selection.Requests().empty());
     EXPECT_TRUE(selection.Flat().empty());
 }
@@ -148,7 +141,7 @@ TEST(LinkedViewSelection, AnEndWaitingOnItsOtherZoneIsDrawnFlat)
                         .Participation = { .Visible = false } },
     };
     LinkedViewSelection selection;
-    selection.Select({}, waiting, kEye, Visible({ kRoom }), LinkedViewSettings{}, {});
+    selection.Select({}, waiting, kEye, LinkedViewSettings{}, {});
     EXPECT_TRUE(selection.Requests().empty());
     ASSERT_EQ(selection.Flat().size(), 1u);
     EXPECT_EQ(selection.Flat()[0], waiting[0].Frame);
@@ -164,7 +157,7 @@ TEST(LinkedViewSelection, PastTheCapTheLowestRankedAreDrawnFlatAndCounted)
         Link(4, Facing(3.0f, -10.0f), Elsewhere(70.0f), kRoom, kHall),
     };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{ .MaxViews = 2 }, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{ .MaxViews = 2 }, {});
     ASSERT_EQ(selection.Requests().size(), 4u);
     EXPECT_EQ(KeysOf(selection.Chosen()),
               (std::vector<LinkedViewKey>{ { LinkId{ 2 }, DockSide::A }, { LinkId{ 3 }, DockSide::A } }));
@@ -172,13 +165,13 @@ TEST(LinkedViewSelection, PastTheCapTheLowestRankedAreDrawnFlatAndCounted)
               (std::vector<LinkedViewKey>{ { LinkId{ 1 }, DockSide::A }, { LinkId{ 4 }, DockSide::A } }));
 
     // One past the cap and at it.
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{ .MaxViews = 3 }, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{ .MaxViews = 3 }, {});
     EXPECT_EQ(selection.Chosen().size(), 3u);
     EXPECT_EQ(selection.OverCap().size(), 1u);
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{ .MaxViews = 4 }, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{ .MaxViews = 4 }, {});
     EXPECT_EQ(selection.Chosen().size(), 4u);
     EXPECT_TRUE(selection.OverCap().empty());
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{ .MaxViews = 0 }, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{ .MaxViews = 0 }, {});
     EXPECT_TRUE(selection.Chosen().empty());
     EXPECT_EQ(selection.OverCap().size(), 4u);
 }
@@ -198,8 +191,8 @@ TEST(LinkedViewSelection, ZonesLoadedTheOtherWayRoundChooseTheSameViews)
     LinkedViewSelection second;
     const std::vector<ResolvedLink> loadedFirst = links(kRoom, kHall);
     const std::vector<ResolvedLink> loadedSecond = links(kHall, kRoom);
-    first.Select(loadedFirst, {}, kEye, Visible({ kRoom, kHall, kCellar }), LinkedViewSettings{ .MaxViews = 2 }, {});
-    second.Select(loadedSecond, {}, kEye, Visible({ kRoom, kHall, kCellar }), LinkedViewSettings{ .MaxViews = 2 }, {});
+    first.Select(loadedFirst, {}, kEye, LinkedViewSettings{ .MaxViews = 2 }, {});
+    second.Select(loadedSecond, {}, kEye, LinkedViewSettings{ .MaxViews = 2 }, {});
     EXPECT_EQ(KeysOf(first.Chosen()), KeysOf(second.Chosen()));
     EXPECT_EQ(KeysOf(first.Requests()), KeysOf(second.Requests()));
     // Equal areas fall to the lower link id.
@@ -226,18 +219,45 @@ TEST(LinkedViewSelection, RankPutsTheNearVolumeFirstThenAreaThenLastFramesViews)
     EXPECT_TRUE(RanksAhead(small, sideB));
     EXPECT_FALSE(RanksAhead(sideB, small));
 
-    // Holding a view breaks a tie in area, as the selection reports it.
+    // A held request keeps the view against one up to kHeldViewAreaMargin larger.
+    LinkedViewRequest larger = small;
+    larger.Key = { LinkId{ 2 }, DockSide::A };
+    larger.Area = small.Area * 1.2f;
+    EXPECT_TRUE(RanksAhead(held, larger));
+    larger.Area = small.Area * 1.3f;
+    EXPECT_TRUE(RanksAhead(larger, held));
+}
+
+// Two apertures of nearly one size at the cap: as the eye drifts, the larger
+// one changes. The one that drew last frame keeps the view rather than trading
+// it every frame.
+TEST(LinkedViewSelection, TheViewStaysWithLastFramesApertureWhileTheirSizesCross)
+{
     const std::vector<ResolvedLink> links{
         Link(1, Facing(-1.5f, -4.0f), Elsewhere(40.0f), kRoom, kHall),
         Link(2, Facing(1.5f, -4.0f), Elsewhere(50.0f), kRoom, kHall),
     };
     LinkedViewSelection selection;
-    const LinkedViewKey wasHeld{ LinkId{ 2 }, DockSide::A };
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall }), LinkedViewSettings{ .MaxViews = 1 },
-                     std::span<const LinkedViewKey>(&wasHeld, 1));
-    ASSERT_EQ(selection.Chosen().size(), 1u);
-    EXPECT_EQ(selection.Chosen()[0].Key, wasHeld);
-    EXPECT_TRUE(selection.Chosen()[0].HeldLastFrame);
+    LinkedViewKey held{};
+    std::uint32_t changes = 0;
+    for (int frame = 0; frame < 9; ++frame)
+    {
+        // Turns a little either way, so each aperture is the larger on screen in turn.
+        const float sway = (frame % 2 == 0 ? 1.0f : -1.0f) * 4.0f;
+        const CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, 6.0f }, sway);
+        selection.Select(links, {}, eye, LinkedViewSettings{ .MaxViews = 1 },
+                         frame == 0 ? std::span<const LinkedViewKey>{} : std::span<const LinkedViewKey>(&held, 1));
+        ASSERT_EQ(selection.Chosen().size(), 1u);
+        const LinkedViewRequest& other = selection.OverCap()[0];
+        if (frame == 0)
+        {
+            ASSERT_NE(selection.Chosen()[0].Area, other.Area) << "the sway makes one strictly larger";
+        }
+        if (frame > 0 && !(selection.Chosen()[0].Key == held))
+            ++changes;
+        held = selection.Chosen()[0].Key;
+    }
+    EXPECT_EQ(changes, 0u) << "without the margin the view would move every frame";
 }
 
 TEST(LinkedViewSelection, AViewMeetsTheOtherEndOfItsLinkAsAFlatSurfaceAndAsksForNoView)
@@ -247,7 +267,7 @@ TEST(LinkedViewSelection, AViewMeetsTheOtherEndOfItsLinkAsAFlatSurfaceAndAsksFor
     const ApertureFrame far = Aperture(Vec3d{ 0.0f, 1.5f, 12.0f }, 0.0f);
     const std::vector<ResolvedLink> links{ Link(1, near, far, kRoom, kRoom) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     ASSERT_EQ(selection.Chosen().size(), 1u);
 
     const LinkedViewRequest& request = selection.Chosen()[0];
@@ -267,7 +287,7 @@ TEST(LinkedViewSelection, AViewSeesOnlyItsFarZoneAndThePersistentPartition)
 {
     const std::vector<ResolvedLink> links{ Link(1, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall, kCellar }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     ASSERT_EQ(selection.Chosen().size(), 1u);
     StoragePartitionSet seen;
     PartitionsSeenThrough(selection.Chosen()[0], seen);
@@ -283,7 +303,7 @@ TEST(LinkedViewSelection, AViewsLightsComeFromItsFarZoneAndThePersistentPartitio
 {
     const std::vector<ResolvedLink> links{ Link(1, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, Visible({ kRoom, kHall, kCellar }), LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     ASSERT_EQ(selection.Chosen().size(), 1u);
     const LinkedViewRequest& request = selection.Chosen()[0];
     const CameraRenderData carried = CarryCameraThroughLink(kEye, request.Mapping, request.Far);

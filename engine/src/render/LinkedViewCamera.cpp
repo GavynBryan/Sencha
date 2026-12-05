@@ -43,6 +43,12 @@ Mat4 MakeObliqueProjection(const Mat4& projection, const Vec4& viewPlane)
     return oblique;
 }
 
+float NearPlaneDistance(const Mat4& projection)
+{
+    const float near = projection[2][2] != 0.0f ? projection[2][3] / projection[2][2] : 0.0f;
+    return std::isfinite(near) && near > 0.0f ? near : kLinkedViewMinPlaneDistance;
+}
+
 Vec4 ViewSpacePlane(const Mat4& view, const Vec3d& normal, float offset)
 {
     return view.Inverse().Transposed() * Vec4(normal.X, normal.Y, normal.Z, offset);
@@ -57,10 +63,10 @@ CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Tran
     carried.Position = mapping.TransformPoint(main.Position);
     carried.View = main.View * mapping.ToMat4().AffineInverse();
 
-    // The carried eye stands behind the far plane; an eye nearer it than the
-    // named distance moves the plane forward, away from the eye.
+    // The carried eye stands behind the far plane; one nearer it than the main
+    // near distance moves the plane forward, away from the eye.
     const float eyeDistance = ApertureSignedDistance(far, carried.Position);
-    const float pushed = std::max(eyeDistance + kLinkedViewMinPlaneDistance, 0.0f);
+    const float pushed = std::max(eyeDistance + NearPlaneDistance(main.Projection), 0.0f);
     const Vec3d planePoint = far.Origin + far.Normal * pushed;
     const Plane exit = Plane::FromNormalAndPoint(far.Normal, planePoint);
 

@@ -13,9 +13,13 @@
 // The camera a linked view is drawn from, and the screen geometry it draws into.
 // Pure functions over explicit values. docs/renderer/linked-views.md.
 
-// Metres in front of the carried eye the exit plane is held at, at least: the
-// oblique projection degenerates as the eye reaches the plane.
+// Metres in front of the carried eye the exit plane is held at when the main
+// projection names no near distance of its own.
 inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
+
+// The near plane's distance a Vulkan projection (perspective or orthographic)
+// was built with, or kLinkedViewMinPlaneDistance when it reads as none.
+[[nodiscard]] float NearPlaneDistance(const Mat4& projection);
 
 // `projection` with its near plane replaced by `viewPlane`, a view-space plane
 // (normal xyz, offset w) whose positive side is kept. Depth stays [0, 1]; the far
@@ -25,9 +29,9 @@ inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
 // The view-space form of a world plane (normal, offset) under `view`.
 [[nodiscard]] Vec4 ViewSpacePlane(const Mat4& view, const Vec3d& normal, float offset);
 
-// `main` carried through `mapping` (near aperture to far) with `far`'s plane as
-// its near plane, held kLinkedViewMinPlaneDistance ahead. It excludes no entity:
-// through a link the eye sees whoever stands there, its own body included.
+// `main` carried through `mapping` with `far`'s plane as its near plane, held at
+// least main's near distance ahead, as the eye will see it once across. It
+// excludes no entity: through a link the eye sees whoever stands there.
 [[nodiscard]] CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Transform3f& mapping,
                                                       const ApertureFrame& far);
 

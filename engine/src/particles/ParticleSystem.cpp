@@ -105,16 +105,19 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
 void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
 {
     Viewers.clear();
-    // The camera extraction culls by this frame, published before presentation update.
-    CameraRenderData eye;
-    if (!CameraRenderDataSystem::Build(ctx.Frame, ctx.Entities, eye))
+    if (!ctx.Frame.Valid)
         return;
-    Viewers.push_back(ParticleViewer{ .View = eye.ViewFrustum, .Position = eye.Position });
+    // The camera extraction culls by this frame, published before presentation update.
+    Viewers.push_back(ParticleViewer{ .View = Frustum::FromViewProjection(ctx.Frame.ViewProjection),
+                                      .Position = ctx.Frame.View.Pose.Position });
 
     const ResolvedLinks* links = ctx.Entities.TryGetResource<ResolvedLinks>();
     if (links == nullptr || links->Active().empty())
         return;
-    LinkedViews.Select(links->Active(), {}, eye, ctx.Partitions, LinkedViewSettings{ .MaxViews = kMaxLinkedViews }, {});
+    CameraRenderData eye;
+    if (!CameraRenderDataSystem::Build(ctx.Frame, ctx.Entities, eye))
+        return;
+    LinkedViews.Select(links->Active(), {}, eye, LinkedViewSettings{ .MaxViews = kMaxLinkedViews }, {});
     for (const LinkedViewRequest& request : LinkedViews.Requests())
     {
         const CameraRenderData carried = CarryCameraThroughLink(eye, request.Mapping, request.Far);

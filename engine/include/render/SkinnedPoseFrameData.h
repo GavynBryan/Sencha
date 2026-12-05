@@ -76,6 +76,8 @@ struct SkinnedPoseInstance
     std::uint32_t PaletteOffset = 0;
     std::uint32_t JointCount = 0;
     float CameraDepth = 0.0f;
+    // No view but a linked one sees it; the pose budget serves it after the main view's.
+    bool LinkedOnly = false;
 };
 
 // Every visible skinned instance lands in exactly one of the first five.

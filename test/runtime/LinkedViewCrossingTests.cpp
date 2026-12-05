@@ -91,14 +91,11 @@ TEST(LinkedViewCrossing, TheFramesEitherSideOfACrossingShowTheSamePlace)
 {
     CrossingWalk walk;
     const std::vector<ResolvedLink> links{ Link(1, kEntry, kExit, kRoom, kHall) };
-    StoragePartitionSet visible;
-    visible.Add(kRoom);
-    visible.Add(kHall);
 
     // Before the crossing fraction the eye is drawn on the entry side and looks into the entry.
     const CameraRenderData before = walk.PresentedEye(kCrossedAt - 0.01);
     LinkedViewSelection selection;
-    selection.Select(links, {}, before, visible, LinkedViewSettings{}, {});
+    selection.Select(links, {}, before, LinkedViewSettings{}, {});
     ASSERT_EQ(selection.Chosen().size(), 1u) << "closer than the near plane, the aperture is still seen";
     EXPECT_EQ(selection.Chosen()[0].Key.Near, DockSide::A);
     EXPECT_TRUE(selection.Chosen()[0].NearVolume) << "a step from the plane, the near volume reaches it";
@@ -112,7 +109,7 @@ TEST(LinkedViewCrossing, TheFramesEitherSideOfACrossingShowTheSamePlace)
     EXPECT_GT(ApertureSignedDistance(kExit, after.Position), 0.0f);
 
     // And from there it asks for no view back through the entry it came out of.
-    selection.Select(links, {}, after, visible, LinkedViewSettings{}, {});
+    selection.Select(links, {}, after, LinkedViewSettings{}, {});
     for (const LinkedViewRequest& request : selection.Requests())
         EXPECT_NE(request.Key.Near, DockSide::A);
 }

@@ -105,6 +105,7 @@ void SkinnedPoseRenderFeature::RecordPoses(const RenderFrame& frame, SkinnedPose
             .JointCount = instance.JointCount,
             .FramesWaited = FrameCounter - slot.LastDispatchFrame,
             .NeverPosed = !slot.Versions.HasPose(),
+            .LinkedOnly = instance.LinkedOnly,
         });
     }
 

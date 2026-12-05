@@ -26,6 +26,34 @@ struct ScratchPoolBudget
 inline constexpr std::size_t kScratchPoolCount = static_cast<std::size_t>(ScratchPool::Count);
 using ScratchPoolBudgets = std::array<ScratchPoolBudget, kScratchPoolCount>;
 
+// Bytes per pool, for asking whether a set of allocations still fits.
+using ScratchNeed = std::array<std::uint64_t, kScratchPoolCount>;
+
+// What each pool's floor and the shared space can still grant.
+struct ScratchRoom
+{
+    ScratchNeed FloorLeft{};
+    std::uint64_t SharedLeft = 0;
+};
+
+// Whether `need` fits `room`: each pool from its floor first, what is past the
+// floors from the shared space, counted once. Alignment padding is the caller's.
+[[nodiscard]] constexpr bool FitsScratch(const ScratchRoom& room, const ScratchNeed& need)
+{
+    std::uint64_t shared = 0;
+    for (std::size_t pool = 0; pool < kScratchPoolCount; ++pool)
+        shared += need[pool] > room.FloorLeft[pool] ? need[pool] - room.FloorLeft[pool] : 0;
+    return shared <= room.SharedLeft;
+}
+
+[[nodiscard]] constexpr ScratchNeed CombinedNeed(const ScratchNeed& a, const ScratchNeed& b)
+{
+    ScratchNeed sum{};
+    for (std::size_t pool = 0; pool < kScratchPoolCount; ++pool)
+        sum[pool] = a[pool] + b[pool];
+    return sum;
+}
+
 // The largest offset alignment a descriptor binding into the ring can demand.
 // Vulkan caps both minUniformBufferOffsetAlignment and
 // minStorageBufferOffsetAlignment at 256 bytes, so no conformant device asks
@@ -105,6 +133,9 @@ public:
 
     // Content bytes `pool` could be granted right now at `alignment`.
     [[nodiscard]] std::uint64_t Available(ScratchPool pool, std::uint64_t alignment) const;
+    // Every pool's unused floor and the unclaimed shared space, for a caller
+    // deciding whether several allocations will fit before making any.
+    [[nodiscard]] ScratchRoom Room() const;
 
     // True when the configured floors did not fit the slice and were scaled down.
     [[nodiscard]] bool FloorsWereScaled() const { return FloorsScaled; }

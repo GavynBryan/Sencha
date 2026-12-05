@@ -56,18 +56,18 @@ bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b)
 {
     if (a.NearVolume != b.NearVolume)
         return a.NearVolume;
-    if (a.Area != b.Area)
-        return a.Area > b.Area;
-    if (a.HeldLastFrame != b.HeldLastFrame)
-        return a.HeldLastFrame;
+    const float areaA = a.HeldLastFrame ? a.Area * kHeldViewAreaMargin : a.Area;
+    const float areaB = b.HeldLastFrame ? b.Area * kHeldViewAreaMargin : b.Area;
+    if (areaA != areaB)
+        return areaA > areaB;
     if (a.Key.Link.Value != b.Key.Link.Value)
         return a.Key.Link.Value < b.Key.Link.Value;
     return a.Key.Near == DockSide::A && b.Key.Near == DockSide::B;
 }
 
 void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span<const WaitingLinkEnd> waiting,
-                                 const CameraRenderData& eye, const StoragePartitionSet& visible,
-                                 const LinkedViewSettings& settings, std::span<const LinkedViewKey> heldLastFrame)
+                                 const CameraRenderData& eye, const LinkedViewSettings& settings,
+                                 std::span<const LinkedViewKey> heldLastFrame)
 {
     Ranked.clear();
     FlatSurfaces.clear();
@@ -79,13 +79,14 @@ void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span
         {
             const bool nearIsA = near == DockSide::A;
             const ApertureFrame& nearFrame = nearIsA ? link.FrameA : link.FrameB;
-            if (!visible.Contains(nearIsA ? link.PartitionA : link.PartitionB))
+            if (!(nearIsA ? link.ParticipationA : link.ParticipationB).Visible)
                 continue;
             const std::optional<SeenAperture> seen = SeeAperture(nearFrame, eye);
             if (!seen)
                 continue;
             const StoragePartitionId farPartition = nearIsA ? link.PartitionB : link.PartitionA;
-            if (!AllowsLookingInto(link, near) || !visible.Contains(farPartition) || seen->Area < settings.MinArea)
+            const bool farVisible = (nearIsA ? link.ParticipationB : link.ParticipationA).Visible;
+            if (!AllowsLookingInto(link, near) || !farVisible || seen->Area < settings.MinArea)
             {
                 FlatSurfaces.push_back(nearFrame);
                 continue;

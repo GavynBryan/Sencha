@@ -1,8 +1,8 @@
 #pragma once
 
 #include <graphics/vulkan/SkyGradientPass.h>
-#include <render/extract/Camera.h>
-#include <render/RenderLight.h>
+#include <render/RenderViewFrame.h>
+#include <render/SceneViewContent.h>
 
 //=============================================================================
 // SkyRenderFeature
@@ -12,22 +12,22 @@
 // the pass fills the whole view without a depth test.
 //
 // The bridge, and the only place that decides where the gradient's colours come
-// from. The pass takes a matrix and two colours; this reads them off the frame's
+// from. The pass takes a matrix and two colours; this reads them off the view's
 // light set, which is where the cvars land today and where an authored
 // environment record would land tomorrow.
 //=============================================================================
-class SkyRenderFeature : public IRenderFeature
+class SkyRenderFeature : public IRenderFeature, public ISceneViewContent
 {
 public:
-    SkyRenderFeature(const CameraRenderData& camera, const RenderLightSet& lights);
+    explicit SkyRenderFeature(const RenderViewFrame& view);
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::MainColor; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
     void OnDraw(const RenderFrame& frame) override;
     void Teardown() override;
+    void RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws) override;
 
 private:
-    const CameraRenderData* Camera = nullptr;
-    const RenderLightSet* Lights = nullptr;
+    const RenderViewFrame& View;
     SkyGradientPass Pass;
 };

@@ -29,16 +29,14 @@ struct RenderFrameHealth;
 class ShadowRenderFeature final : public IRenderFeature
 {
 public:
-    // `linkedViews` and `linkedViewCount`, when given, are the frame's other
-    // view records and how many draw this frame; a failed shadow view is
-    // revoked from their lights as well as from `lights`.
+    // `frameViews`, when given, names the records the frame draws (the span is
+    // reread each frame); a failed shadow view is revoked from all their lights.
     ShadowRenderFeature(std::shared_ptr<LightBindings> bindings,
                         RenderLightSet& lights,
                         const ShadowCasterSet& casters,
                         StaticMeshCache& meshes,
                         ShadowResidency& residency,
-                        std::span<RenderViewFrame> linkedViews = {},
-                        const std::size_t* linkedViewCount = nullptr);
+                        const std::span<RenderViewFrame>* frameViews = nullptr);
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::Offscreen; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
@@ -51,8 +49,7 @@ private:
     const ShadowCasterSet& Casters;
     StaticMeshCache& Meshes;
     ShadowResidency& Residency;
-    std::span<RenderViewFrame> LinkedViews;
-    const std::size_t* LinkedViewCount = nullptr;
+    const std::span<RenderViewFrame>* FrameViews = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
     RenderFrameHealth* Health = nullptr;
     ShadowDepthPass Pass;

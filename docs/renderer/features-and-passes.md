@@ -180,9 +180,13 @@ feature is; the recording set is unchanged. See [particles.md](particles.md),
 
 The two halves of linked views, sharing one `LinkedViewFrame`
 ([linked-views.md](linked-views.md)). The Offscreen feature depends on
-`runtime_shadow` and `runtime_mesh` (whose forward pass it draws through) and
-records each chosen view into its target through `LinkedViewRecorder`, declared
-as views of a `FrameComposition`, under one `LinkedViews` GPU scope. The
+`runtime_shadow` and `runtime_mesh` and records each chosen view into its target
+through `LinkedViewRecorder`, declared as views of a `FrameComposition`, under
+one `LinkedViews` GPU scope. It draws nothing of its own: the sky, mesh
+particle, surface, mesh and particle features implement `ISceneViewContent`
+(`render/SceneViewContent.h`), record the main view through it, and record each
+linked view's `RenderViewFrame` when the Offscreen feature calls them in their
+resolved MainColor order. The
 composite feature (`runtime_linked_view_surfaces`) depends on `runtime_sky` and
 `runtime_particle_meshes`, and `runtime_mesh` depends on it, so it draws each
 aperture's surface with depth after the background and before the meshes. With

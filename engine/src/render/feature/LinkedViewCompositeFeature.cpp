@@ -2,9 +2,9 @@
 
 #include <profiling/RenderStats.h>
 
-LinkedViewCompositeFeature::LinkedViewCompositeFeature(const LinkedViewFrame& state, const CameraRenderData& camera)
+LinkedViewCompositeFeature::LinkedViewCompositeFeature(const LinkedViewFrame& state, const RenderViewFrame& main)
     : State(state)
-    , Camera(camera)
+    , Main(main)
 {
 }
 
@@ -17,25 +17,36 @@ bool LinkedViewCompositeFeature::Setup(const RenderFeatureServices& services)
 
 void LinkedViewCompositeFeature::OnDraw(const RenderFrame& frame)
 {
-    if (State.Views().empty() && State.MainFlat().empty())
+    if (State.Views().empty() && Main.FlatApertures.empty())
         return;
+    SceneViewDraws draws;
+    RecordView(frame, Main, draws);
+    if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
+        return;
+    Instrumentation->Stats->LinkedViewCompositeDraws = State.DrawnCount();
+    Instrumentation->Stats->LinkedViewFallbackDraws += draws.FlatSurfaces;
+}
 
+void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view,
+                                            SceneViewDraws& draws)
+{
     Surfaces.clear();
-    std::uint32_t composited = 0;
-    for (const LinkedView& view : State.Views())
-    {
-        const bool drawn = view.Outcome == LinkedViewOutcome::Drawn;
-        Surfaces.push_back(MakeLinkedViewSurface(view.Near, State.Look, drawn ? view.TargetBindless : kNoLinkedViewTarget));
-        composited += drawn ? 1u : 0u;
-    }
-    for (const ApertureFrame& flat : State.MainFlat())
+    std::uint32_t withTarget = 0;
+    if (&view == &Main)
+        for (const LinkedView& linked : State.Views())
+        {
+            const bool drawn = linked.Outcome == LinkedViewOutcome::Drawn;
+            Surfaces.push_back(MakeLinkedViewSurface(linked.Near, State.Look,
+                                                     drawn ? linked.TargetBindless : kNoLinkedViewTarget));
+            withTarget += drawn ? 1u : 0u;
+        }
+    for (const ApertureFrame& flat : view.FlatApertures)
         Surfaces.push_back(MakeLinkedViewSurface(flat, State.Look));
-
-    const LinkedViewSurfaceDrawResult drawn = Pass.Draw(*frame.Backend, Camera.ViewProjection, Surfaces);
-    if (Instrumentation == nullptr || Instrumentation->Stats == nullptr || drawn.Drawn == 0)
+    if (Surfaces.empty())
         return;
-    Instrumentation->Stats->LinkedViewCompositeDraws = composited;
-    Instrumentation->Stats->LinkedViewFallbackDraws += drawn.Drawn - composited;
+    const LinkedViewSurfaceDrawResult drawn = Pass.Draw(*frame.Backend, view.Camera.ViewProjection, Surfaces);
+    draws.DrawCalls += drawn.DrawCalls;
+    draws.FlatSurfaces += drawn.Drawn > withTarget ? drawn.Drawn - withTarget : 0u;
 }
 
 void LinkedViewCompositeFeature::Teardown()

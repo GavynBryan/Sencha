@@ -183,6 +183,8 @@ struct FrameContext
 // The scene scope's colour attachment, in every presentation. MainColor features
 // compile against this and the swapchain's depth and stencil.
 inline constexpr VkFormat kSceneColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+// What a scene target holds where nothing draws, in every view of it.
+inline constexpr VkClearValue kSceneClear{ .color = { { 0.05f, 0.09f, 0.12f, 1.0f } } };
 [[nodiscard]] FrameContext SceneScopeFormats(const RendererServices& services);
 
 struct RendererFrameTiming
@@ -263,6 +265,9 @@ public:
     // false tears down, in reverse order, every member already set up. False
     // means every pointer StageFeature handed back for this batch is dead.
     [[nodiscard]] bool CommitStagedFeatures();
+
+    // The committed features recording in `phase`, in the order they record.
+    [[nodiscard]] std::vector<const IRenderFeature*> FeaturesInPhase(RenderPhase phase) const;
 
     // Tears down a registered feature and drops it, with the GPU drained first.
     // Legal only for a feature nothing else declares a dependency on -- removing

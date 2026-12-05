@@ -1,44 +1,50 @@
 #include "AllocationCounter.h"
 
 #include <core/logging/LoggingProvider.h>
+#include <ecs/World.h>
 #include <render/LinkedViewFrame.h>
 #include <render/MaterialCache.h>
+#include <render/MaterialSetCache.h>
 #include <render/RenderViewFrame.h>
+#include <render/extract/RenderViewExtraction.h>
 #include <render/feature/LinkedViewCompositeFeature.h>
 #include <render/feature/LinkedViewRenderFeature.h>
-#include <render/feature/MeshRenderFeature.h>
-#include <render/pass/LightBindings.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
-#include <memory>
 
-// The zero-link frame through both features, without a device: a frame whose
-// extraction chose no view and drew nothing flat creates no target, declares no
-// composition view, opens no scope, takes no scratch and allocates nothing. Every
-// device call is behind a view existing, so reaching one here would dereference
-// the null backend.
-TEST(LinkedViewFeatures, WithNoLinksNeitherFeatureRecordsOrAllocates)
+// The zero-link frame through linked-view extraction and both features, without
+// a device: no view is chosen, no record is filled, no target is created, no
+// composition view is declared, no scope opens, no scratch is asked for and
+// nothing allocates. Every device call is behind a view existing, so reaching
+// one here would dereference the null backend.
+TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
 {
     LoggingProvider logging;
     StaticMeshCache meshes(logging, GpuBuffers{});
     MaterialCache materials;
+    MaterialSetCache materialSets;
+    World world;
     std::array<RenderViewFrame, kMaxRenderViews> views;
     RenderViewFrame& main = views[kMainRenderView];
-    MeshRenderFeature mesh(main.Queue, meshes, materials, main.Camera, main.Lights,
-                           std::make_shared<LightBindings>());
     LinkedViewFrame state;
-    LinkedViewRenderFeature offscreen(state, views, mesh, meshes, materials, nullptr);
-    LinkedViewCompositeFeature composite(state, main.Camera);
-
+    RenderViewExtraction extraction;
+    LinkedViewRenderFeature offscreen(state, views);
+    LinkedViewCompositeFeature composite(state, main);
     RenderFrame offscreenFrame;
     offscreenFrame.Phase = RenderPhase::Offscreen;
     RenderFrame sceneFrame;
     sceneFrame.Phase = RenderPhase::MainColor;
+
     const auto frame = [&] {
-        state.BeginFrame();
+        const std::size_t active = extraction.ExtractLinkedViews(
+            LinkedViewExtractInputs{ .Entities = world,
+                                     .Caches = RenderExtractCaches{ meshes, materials, materialSets },
+                                     .Extent = RenderExtent{ 1280, 720 } },
+            views, state, nullptr);
+        EXPECT_EQ(active, 1u);
         offscreen.OnDraw(offscreenFrame);
         composite.OnDraw(sceneFrame);
     };
@@ -46,6 +52,7 @@ TEST(LinkedViewFeatures, WithNoLinksNeitherFeatureRecordsOrAllocates)
     for (int repeat = 0; repeat < 3; ++repeat)
         frame();
     EXPECT_EQ(AllocationCount(), before);
-    EXPECT_TRUE(state.HeldLastFrame().empty());
+    EXPECT_TRUE(state.Views().empty());
+    EXPECT_TRUE(main.FlatApertures.empty());
     EXPECT_EQ(state.DroppedCount(), 0u);
 }

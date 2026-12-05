@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/logging/RepeatedFailureLog.h>
+#include <graphics/FrameScratchRing.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <graphics/RenderExtent.h>
@@ -75,19 +76,28 @@ static_assert(sizeof(LinkedViewSurfaceInstance) == 64);
                                                               const LinkedViewSurfaceLook& look,
                                                               std::uint32_t target = kNoLinkedViewTarget);
 
-// The frame scratch one view's forward draw takes: its view uniform block and its
-// instance stream.
-struct LinkedViewScratchNeed
+// The frame scratch one view takes: what it cannot draw without (its view
+// uniform block and instance stream) and what it can drop (particles, mesh
+// particles, flat surfaces).
+struct LinkedViewScratchNeeds
 {
-    std::uint64_t ViewUniformBytes = 0;
-    std::uint64_t InstanceBytes = 0;
+    ScratchNeed Essential{};
+    ScratchNeed Optional{};
 };
 
-// Whether a linked view may draw: what it takes and what the main view will take
-// after it must both fit what the pools can grant now. A linked view records
-// before the main view, so this is what keeps the main view's block.
-[[nodiscard]] bool AdmitLinkedViewScratch(std::uint64_t uniformAvailable, std::uint64_t instanceAvailable,
-                                          const LinkedViewScratchNeed& view, const LinkedViewScratchNeed& main);
+enum class LinkedViewAdmission : std::uint8_t
+{
+    Dropped,
+    // Drawn without its particles and flat surfaces.
+    WithoutOptional,
+    Whole,
+};
+
+// Admits `views` in rank order. A linked view records before the main view, so
+// each is admitted only beside everything the main view will take (`main`) and
+// everything the views admitted before it take; its optional work goes first.
+void AdmitLinkedViews(const ScratchRoom& room, const ScratchNeed& main, std::span<const LinkedViewScratchNeeds> views,
+                      std::span<LinkedViewAdmission> out);
 
 // Whether views were dropped this frame, and the start and end of a run of frames
 // that dropped some: one log line each.
@@ -111,12 +121,6 @@ public:
     {
         return std::span<const LinkedView>(Slots).first(ViewCount);
     }
-
-    // Apertures the main view draws flat, and those each linked view meets.
-    [[nodiscard]] std::vector<ApertureFrame>& MainFlat() { return MainFlatSurfaces; }
-    [[nodiscard]] const std::vector<ApertureFrame>& MainFlat() const { return MainFlatSurfaces; }
-    [[nodiscard]] std::vector<ApertureFrame>& FlatIn(std::size_t view) { return ViewFlatSurfaces[view]; }
-    [[nodiscard]] const std::vector<ApertureFrame>& FlatIn(std::size_t view) const { return ViewFlatSurfaces[view]; }
 
     void NoteRequests(std::uint32_t requested, std::uint32_t overCap)
     {
@@ -147,8 +151,6 @@ private:
     RenderExtent Extent{};
     std::array<LinkedView, kMaxLinkedViews> Slots{};
     std::size_t ViewCount = 0;
-    std::vector<ApertureFrame> MainFlatSurfaces;
-    std::array<std::vector<ApertureFrame>, kMaxLinkedViews> ViewFlatSurfaces;
     std::array<LinkedViewKey, kMaxLinkedViews> Held{};
     std::size_t HeldCount = 0;
     std::uint32_t Requested = 0;

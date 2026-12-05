@@ -1,15 +1,11 @@
 #include <graphics/vulkan/LinkedViewRecorder.h>
 
-#include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanFormat.h>
 #include <graphics/vulkan/VulkanSamplerCache.h>
 
 namespace
 {
-// The scene target's clear: a view whose sky is off shows what the main scene would.
-constexpr VkClearValue kViewClear{ .color = { { 0.05f, 0.09f, 0.12f, 1.0f } } };
-
 [[nodiscard]] std::uint64_t DepthTexelBytes(VkFormat format)
 {
     switch (format)
@@ -33,18 +29,10 @@ void LinkedViewRecorder::Setup(const RendererServices& services)
     Services = services;
     SceneFormats = SceneScopeFormats(services);
     Targets.Setup(services);
-    Sky.Setup(services);
-    Particles.Setup(services);
-    ParticleMeshes.Setup(services);
-    Surfaces.Setup(services);
 }
 
 void LinkedViewRecorder::Teardown()
 {
-    Surfaces.Teardown();
-    ParticleMeshes.Teardown();
-    Particles.Teardown();
-    Sky.Teardown();
     Targets.Teardown();
     Ids = {};
     Acquired = {};
@@ -92,42 +80,38 @@ void LinkedViewRecorder::NoteQuiet(std::size_t slot)
         Targets.Evict(Ids[slot]);
 }
 
-void LinkedViewRecorder::Record(const FrameContext& frame, std::size_t slot, const LinkedViewDrawInputs& inputs,
-                                const std::function<void(const FrameContext&)>& drawMeshes,
-                                LinkedViewRecordResult& result)
+RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const FrameContext& sceneFormats)
 {
-    if (slot >= Acquired.size() || !Acquired[slot].has_value() || inputs.Scissor.IsEmpty())
-        return;
-    const RenderTargetView& target = *Acquired[slot];
-
-    RenderTargetSession session(frame.Cmd, target.ColorImage, *target.ColorAccess, target.DepthImage,
-                                SceneFormats.DepthFormat);
     RenderScopeDesc desc{};
     desc.Area.extent = target.Extent;
-    desc.Color = { target.ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kViewClear };
+    desc.Color = { target.ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };
     VkClearValue depthClear{};
     depthClear.depthStencil = { 1.0f, 0 };
     desc.Depth = { target.DepthView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE, depthClear };
-    if (SceneFormats.StencilFormat != VK_FORMAT_UNDEFINED)
+    if (sceneFormats.StencilFormat != VK_FORMAT_UNDEFINED)
     {
         desc.Stencil = { target.DepthView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE, depthClear };
-        desc.StencilFormat = SceneFormats.StencilFormat;
+        desc.StencilFormat = sceneFormats.StencilFormat;
     }
-    desc.ColorFormat = kSceneColorFormat;
-    desc.DepthFormat = SceneFormats.DepthFormat;
+    desc.ColorFormat = sceneFormats.TargetFormat;
+    desc.DepthFormat = sceneFormats.DepthFormat;
     desc.Phase = RenderPhase::Offscreen;
+    return desc;
+}
+
+void LinkedViewRecorder::Record(const FrameContext& frame, std::size_t slot, const PixelRect& scissor,
+                                const std::function<void(const FrameContext&)>& draw)
+{
+    if (slot >= Acquired.size() || !Acquired[slot].has_value())
+        return;
+    const RenderTargetView& target = *Acquired[slot];
+    RenderTargetSession session(frame.Cmd, target.ColorImage, *target.ColorAccess, target.DepthImage,
+                                SceneFormats.DepthFormat);
     {
-        const RenderScope scope(frame, desc);
+        const RenderScope scope(frame, MakeLinkedViewScopeDesc(target, SceneFormats));
         FrameContext view = scope.Context();
-        view.Scissor = VkRect2D{ { inputs.Scissor.X, inputs.Scissor.Y }, { inputs.Scissor.Width, inputs.Scissor.Height } };
-        if (inputs.SkyEnabled)
-            Sky.Draw(view, inputs.InverseSkyViewProjection, inputs.Sky);
-        if (inputs.Particles != nullptr && !inputs.Particles->MeshInstances.empty())
-            result.ParticleMeshes = ParticleMeshes.Draw(view, inputs.ParticleMeshPush, *inputs.Particles);
-        result.Surfaces = Surfaces.Draw(view, inputs.ViewProjection, inputs.Surfaces);
-        drawMeshes(view);
-        if (inputs.Particles != nullptr && (!inputs.Particles->Instances.empty() || inputs.Particles->ParticlesOverBudget > 0))
-            result.Particles = Particles.Draw(view, inputs.ViewProjection, *inputs.Particles);
+        view.Scissor = VkRect2D{ { scissor.X, scissor.Y }, { scissor.Width, scissor.Height } };
+        draw(view);
     }
     session.End();
 }

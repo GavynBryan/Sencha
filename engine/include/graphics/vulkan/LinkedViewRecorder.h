@@ -2,43 +2,17 @@
 
 #include <graphics/RenderExtent.h>
 #include <graphics/RenderTargetId.h>
-#include <graphics/vulkan/LinkedViewSurfacePass.h>
-#include <graphics/vulkan/ParticleMeshPass.h>
-#include <graphics/vulkan/ParticlePass.h>
+#include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetStore.h>
 #include <graphics/vulkan/Renderer.h>
-#include <graphics/vulkan/SkyGradientPass.h>
-#include <math/Mat.h>
 #include <render/LinkedViewCamera.h>
 #include <render/LinkedViewFrame.h>
-#include <render/extract/ParticleExtraction.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
-#include <span>
-
-// What a linked view draws besides its meshes, as plain data.
-struct LinkedViewDrawInputs
-{
-    PixelRect Scissor{};
-    bool SkyEnabled = false;
-    Mat4 InverseSkyViewProjection = Mat4::Identity();
-    SkyGradientParams Sky{};
-    Mat4 ViewProjection = Mat4::Identity();
-    const ParticleRenderFrame* Particles = nullptr;
-    ParticleMeshPushConstants ParticleMeshPush{};
-    std::span<const LinkedViewSurfaceInstance> Surfaces{};
-};
-
-struct LinkedViewRecordResult
-{
-    ParticleDrawResult Particles{};
-    ParticleMeshDrawResult ParticleMeshes{};
-    LinkedViewSurfaceDrawResult Surfaces{};
-};
 
 struct LinkedViewTarget
 {
@@ -47,9 +21,13 @@ struct LinkedViewTarget
     std::uint32_t Bindless = kNoLinkedViewTarget;
 };
 
-// The backend half of the linked views: a scene-format target per view slot and
-// the passes for a view's sky, particles and flat surfaces; the caller draws the
-// meshes inside the scope Record opens. docs/renderer/linked-views.md, "Targets".
+// The scope a linked view records in: its target, cleared, in exactly the main
+// scene scope's formats, so every pipeline compiled for the scene serves it.
+[[nodiscard]] RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const FrameContext& sceneFormats);
+
+// The backend half of the linked views: one scene-format target per view slot,
+// written and sampled within the frame, and the scope a view records into.
+// What a view draws is the caller's. docs/renderer/linked-views.md, "Targets".
 class LinkedViewRecorder
 {
 public:
@@ -66,11 +44,10 @@ public:
     // interval passes, so a view that flickers out does not rebuild its target.
     void NoteQuiet(std::size_t slot);
 
-    // Opens the acquired slot's scope, scissored to the inputs, and records the
-    // sky, the mesh particles, the apertures it meets, `drawMeshes`, then the
-    // particles. Leaves the colour readable for the composite.
-    void Record(const FrameContext& frame, std::size_t slot, const LinkedViewDrawInputs& inputs,
-                const std::function<void(const FrameContext&)>& drawMeshes, LinkedViewRecordResult& result);
+    // Opens the acquired slot's scope scissored to `scissor`, records `draw`
+    // inside it, and leaves the colour readable for the composite.
+    void Record(const FrameContext& frame, std::size_t slot, const PixelRect& scissor,
+                const std::function<void(const FrameContext&)>& draw);
 
     [[nodiscard]] std::size_t ResidentTargets() const;
     // Colour and depth bytes one target of `extent` holds.
@@ -83,8 +60,4 @@ private:
     std::array<RenderTargetId, kMaxLinkedViews> Ids{};
     std::array<QuietInterval, kMaxLinkedViews> Quiet{};
     std::array<std::optional<RenderTargetView>, kMaxLinkedViews> Acquired{};
-    SkyGradientPass Sky;
-    ParticlePass Particles;
-    ParticleMeshPass ParticleMeshes;
-    LinkedViewSurfacePass Surfaces;
 };

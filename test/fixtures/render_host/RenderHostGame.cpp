@@ -339,6 +339,8 @@ struct DebugLineFigureSystem
 struct ParticleFigure
 {
     std::string Path;
+    // Where the effect is emitted, as a JSON array.
+    std::string Point = "[-0.5, 2.4, 5]";
     std::optional<DataAssetLease<ParticleEffect>> Effect;
     bool Emitted = false;
 };
@@ -369,7 +371,7 @@ struct ParticleFigureSystem
         desc.Arguments.push_back(
             { .Key = "effect", .Source = VerbArgumentSource::DataAsset, .Literal = {}, .Text = Figure.Path });
         desc.Arguments.push_back(
-            { .Key = "point", .Source = VerbArgumentSource::Literal, .Literal = *JsonParse("[-0.5, 2.4, 5]"), .Text = {} });
+            { .Key = "point", .Source = VerbArgumentSource::Literal, .Literal = JsonParse(Figure.Point).value_or(JsonValue{}), .Text = {} });
         desc.Arguments.push_back(
             { .Key = "seed", .Source = VerbArgumentSource::Literal, .Literal = JsonValue(11.0), .Text = {} });
         CompiledVerbBinding binding;
@@ -391,48 +393,42 @@ struct LinkFigureEnd
     Vec3d Position;
     float YawDegrees = 0.0f;
     float PitchDegrees = 0.0f;
-    Vec2d Half{ 1.2f, 0.9f };
 };
 
+// Both ends of a link are one size.
 struct LinkFigureLink
 {
     LinkFigureEnd A;
     LinkFigureEnd B;
+    Vec2d Half{ 1.5f, 1.2f };
 };
 
-// The far end most figures look out of: across the scene from its right.
-constexpr LinkFigureEnd kAcrossFromRight{ Vec3d{ 7.0f, 2.0f, 0.0f }, 90.0f };
+// Built for levels/golden_linked_views; its layout, and what each figure would
+// show were its claim broken, are written beside the goldens.
+constexpr LinkFigureEnd kInTheOpening{ Vec3d{ 0.0f, 2.0f, 4.2f }, 180.0f };
+constexpr LinkFigureEnd kIntoRoomB{ Vec3d{ 40.0f, 2.0f, 6.0f }, 0.0f };
 
 std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 {
-    if (name == "head_on")
-        return { { { Vec3d{ 0.0f, 2.2f, 5.0f }, 180.0f }, kAcrossFromRight } };
+    if (name == "head_on" || name == "lifecycle")
+        return { { kInTheOpening, kIntoRoomB } };
     if (name == "oblique")
-        return { { { Vec3d{ -1.5f, 2.2f, 5.0f }, 140.0f }, kAcrossFromRight } };
+        return { { { Vec3d{ -2.6f, 2.0f, 6.5f }, 140.0f }, kIntoRoomB } };
     if (name == "grazing")
-        return { { { Vec3d{ 0.0f, 2.2f, 5.0f }, 98.0f }, kAcrossFromRight } };
+        return { { { Vec3d{ 2.5f, 2.0f, 6.5f }, 100.0f }, kIntoRoomB } };
     if (name == "one_pixel")
-        return { { { Vec3d{ 0.0f, 2.5f, -60.0f }, 180.0f, 0.0f, Vec2d{ 0.04f, 0.04f } }, kAcrossFromRight } };
+        return { { { Vec3d{ 0.0f, 3.6f, 4.25f }, 180.0f }, kIntoRoomB, Vec2d{ 0.004f, 0.004f } } };
     if (name == "full_screen")
-        return { { { Vec3d{ 0.0f, 3.0f, 9.6f }, 180.0f, 0.0f, Vec2d{ 3.0f, 2.0f } }, kAcrossFromRight } };
-    // The far end's lower edge below the floor, so the floor crosses its plane.
+        return { { { Vec3d{ 0.0f, 3.0f, 9.6f }, 180.0f }, kIntoRoomB, Vec2d{ 3.0f, 2.0f } } };
     if (name == "exit_plane")
-        return { { { Vec3d{ 0.0f, 2.2f, 5.0f }, 180.0f }, { Vec3d{ 3.0f, 0.6f, 0.0f }, 90.0f } } };
-    // A second link's end stands in the first view: it shows the flat surface.
+        return { { kInTheOpening, { Vec3d{ 40.0f, 2.0f, 9.6f }, 0.0f } } };
     if (name == "link_through_link")
-        return { { { Vec3d{ 0.0f, 2.2f, 5.0f }, 180.0f }, kAcrossFromRight },
-                 { { Vec3d{ 2.0f, 2.0f, 0.0f }, -90.0f, 0.0f, Vec2d{ 0.8f, 0.8f } },
-                   { Vec3d{ 0.0f, 2.0f, -8.0f }, 0.0f, 0.0f, Vec2d{ 0.8f, 0.8f } } } };
-    // Looks back at render_host.particles' figure from behind it.
+        return { { kInTheOpening, kIntoRoomB },
+                 { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 1.6f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
     if (name == "particles")
-        return { { { Vec3d{ 2.6f, 2.4f, 6.5f }, 180.0f, 0.0f, Vec2d{ 1.0f, 0.8f } },
-                   { Vec3d{ -0.5f, 2.4f, 1.5f }, 180.0f } } };
-    // Looks down on the level's shadowed lights from above.
+        return { { kInTheOpening, kIntoRoomB } };
     if (name == "far_shadow")
-        return { { { Vec3d{ 0.0f, 2.2f, 5.0f }, 180.0f }, { Vec3d{ 0.0f, 6.0f, 5.0f }, 0.0f, -45.0f } } };
-    // head_on, then LinkFigureSystem::StepLifecycle changes it while its view is live.
-    if (name == "lifecycle")
-        return { { { Vec3d{ 0.0f, 2.2f, 5.0f }, 180.0f }, kAcrossFromRight } };
+        return { { kInTheOpening, { Vec3d{ 40.0f, 4.5f, 6.0f }, 0.0f, -35.0f } } };
     return {};
 }
 
@@ -509,8 +505,8 @@ struct LinkFigureSystem
             record.Id = LinkId{ nextLink++ };
             record.ZoneA = kSceneLevelZone;
             record.ZoneB = kSceneLevelZone;
-            record.EndpointA.Target = Place(world, zone->Partition, link.A, nextAperture++);
-            record.EndpointB.Target = Place(world, zone->Partition, link.B, nextAperture++);
+            record.EndpointA.Target = Place(world, zone->Partition, link.A, link.Half, nextAperture++);
+            record.EndpointB.Target = Place(world, zone->Partition, link.B, link.Half, nextAperture++);
             const EntityId entity = world.CreateEntity(PersistentStoragePartition);
             world.AddComponent<WorldLink>(entity, record);
             Figure.Entities.push_back(entity);
@@ -518,7 +514,8 @@ struct LinkFigureSystem
         Figure.Placed = true;
     }
 
-    PersistentEntityId Place(World& world, StoragePartitionId partition, const LinkFigureEnd& end, std::uint64_t id)
+    PersistentEntityId Place(World& world, StoragePartitionId partition, const LinkFigureEnd& end, Vec2d half,
+                             std::uint64_t id)
     {
         Transform3f pose;
         pose.Position = end.Position;
@@ -527,7 +524,7 @@ struct LinkFigureSystem
         const EntityId entity = world.CreateEntity(partition);
         world.AddComponent<LocalTransform>(entity, LocalTransform{ pose });
         world.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
-        world.AddComponent<LinkAperture>(entity, LinkAperture{ end.Half });
+        world.AddComponent<LinkAperture>(entity, LinkAperture{ half });
         world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ PersistentEntityId{ id } });
         Figure.Entities.push_back(entity);
         return PersistentEntityId{ id };
@@ -668,6 +665,18 @@ public:
             .OnChange = [this](const CVarChangeContext& ctx) {
                 Particles.Path = std::get<std::string>(ctx.NewValue);
             },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.particles.point",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string("[-0.5, 2.4, 5]"),
+            .CurrentValue = std::string("[-0.5, 2.4, 5]"),
+            .Flags = CVarFlags::Transient,
+            .Help = "Where render_host.particles emits, a JSON array of three numbers.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Particles.Point = std::get<std::string>(ctx.NewValue); },
         });
 
         engine.Console().Registry().RegisterCVar({

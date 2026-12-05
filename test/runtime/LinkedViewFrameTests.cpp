@@ -5,6 +5,8 @@
 #include <graphics/FrameScratchRing.h>
 #include <render/LinkedViewFrame.h>
 
+#include <array>
+
 #include <gtest/gtest.h>
 
 using namespace LinkedViewTestScene;
@@ -18,7 +20,6 @@ LinkedViewRequest RequestFor(std::uint64_t link, DockSide near = DockSide::A)
 
 // The view uniform block as the forward pass takes it: 5712 bytes on a 256-byte boundary.
 constexpr std::uint64_t kBlock = 5888;
-constexpr std::uint64_t kAlignment = 256;
 
 ScratchPoolBudgets MainViewFloor(std::uint64_t floor)
 {
@@ -28,41 +29,84 @@ ScratchPoolBudgets MainViewFloor(std::uint64_t floor)
 }
 } // namespace
 
-TEST(LinkedViewScratch, AViewIsAdmittedOnlyWhenTheMainViewStillFitsAfterIt)
+ScratchNeed Need(std::uint64_t mainView, std::uint64_t world, std::uint64_t optional)
 {
-    const LinkedViewScratchNeed main{ .ViewUniformBytes = kBlock, .InstanceBytes = 8000 };
-    const LinkedViewScratchNeed view{ .ViewUniformBytes = kBlock, .InstanceBytes = 2000 };
-    EXPECT_TRUE(AdmitLinkedViewScratch(2 * kBlock, 10000, view, main));
-    EXPECT_FALSE(AdmitLinkedViewScratch(2 * kBlock - 1, 10000, view, main));
-    EXPECT_FALSE(AdmitLinkedViewScratch(2 * kBlock, 9999, view, main));
+    ScratchNeed need{};
+    need[static_cast<std::size_t>(ScratchPool::MainView)] = mainView;
+    need[static_cast<std::size_t>(ScratchPool::World)] = world;
+    need[static_cast<std::size_t>(ScratchPool::Optional)] = optional;
+    return need;
 }
 
-// The order the frame takes: linked views record before the main view, so each is
-// admitted against what the main view and the views before it will take.
-TEST(LinkedViewScratch, LinkedViewsNeverStarveTheMainViewsUniformBlock)
+TEST(ScratchRoom, SharedSpaceIsCountedOnceAcrossPools)
 {
-    // Room for the main view and two linked views in the floor, and almost no shared space.
-    FrameScratchRing ring(1, 3 * kBlock + 512, MainViewFloor(3 * kBlock));
-    ring.BeginFrame();
-    const LinkedViewScratchNeed need{ .ViewUniformBytes = kBlock, .InstanceBytes = 0 };
-    LinkedViewScratchNeed reserved = need;
+    ScratchRoom room;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = 100;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::World)] = 100;
+    room.SharedLeft = 50;
+    EXPECT_TRUE(FitsScratch(room, Need(100, 100, 50)));
+    // Each pool alone would fit beside the shared 50; together they need 60 of it.
+    EXPECT_FALSE(FitsScratch(room, Need(130, 130, 0)));
+    EXPECT_TRUE(FitsScratch(room, Need(125, 125, 0)));
+}
 
-    std::uint32_t admitted = 0;
-    std::uint32_t dropped = 0;
-    for (int view = 0; view < 4; ++view)
+TEST(ScratchRoom, TheRingReportsWhatItsFloorsAndSharedSpaceStillHold)
+{
+    FrameScratchRing ring(1, 4096, MainViewFloor(1024));
+    ring.BeginFrame();
+    ASSERT_TRUE(ring.Allocate(512, 256, ScratchPool::MainView).IsValid());
+    ASSERT_TRUE(ring.Allocate(1024, 256, ScratchPool::Optional).IsValid());
+    const ScratchRoom room = ring.Room();
+    EXPECT_EQ(room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)], 512u);
+    EXPECT_EQ(room.SharedLeft, 4096u - 1024u - 1024u);
+}
+
+// Linked views record before the main view: each is admitted beside the whole
+// of the main view and of every view admitted before it, and sheds its own
+// optional work before the main view loses any.
+TEST(LinkedViewScratch, ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem)
+{
+    ScratchRoom room;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = 3 * kBlock;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::World)] = 8000;
+    room.SharedLeft = 6000;
+    const ScratchNeed main = Need(kBlock, 6000, 3000);
+    const std::array<LinkedViewScratchNeeds, 4> views{ {
+        { .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 2000) },
+        // Fits alone; beside the first view's optional work it does not, so it sheds its own.
+        { .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 1500) },
+        // No uniform block left in the floor or the shared space beside the three before it.
+        { .Essential = Need(kBlock, 0, 0), .Optional = Need(0, 0, 0) },
+        { .Essential = Need(0, 500, 0), .Optional = Need(0, 0, 0) },
+    } };
+    std::array<LinkedViewAdmission, 4> admitted{};
+    AdmitLinkedViews(room, main, views, admitted);
+    EXPECT_EQ(admitted[0], LinkedViewAdmission::Whole);
+    EXPECT_EQ(admitted[1], LinkedViewAdmission::WithoutOptional);
+    EXPECT_EQ(admitted[2], LinkedViewAdmission::Dropped);
+    EXPECT_EQ(admitted[3], LinkedViewAdmission::Whole);
+
+    // Whatever was admitted, the main view's whole need still fits after it.
+    ScratchNeed taken = main;
+    for (std::size_t view = 0; view < views.size(); ++view)
     {
-        if (!AdmitLinkedViewScratch(ring.Available(ScratchPool::MainView, kAlignment), UINT64_MAX, need, reserved))
-        {
-            ++dropped;
-            continue;
-        }
-        ASSERT_TRUE(ring.Allocate(kBlock, kAlignment, ScratchPool::MainView).IsValid());
-        ++admitted;
+        if (admitted[view] != LinkedViewAdmission::Dropped)
+            taken = CombinedNeed(taken, views[view].Essential);
+        if (admitted[view] == LinkedViewAdmission::Whole)
+            taken = CombinedNeed(taken, views[view].Optional);
     }
-    EXPECT_EQ(admitted, 2u);
-    EXPECT_EQ(dropped, 2u);
-    EXPECT_TRUE(ring.Allocate(kBlock, kAlignment, ScratchPool::MainView).IsValid())
-        << "the main view's block must survive every linked view admitted before it";
+    EXPECT_TRUE(FitsScratch(room, taken));
+}
+
+TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
+{
+    ScratchRoom room;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = kBlock;
+    room.SharedLeft = 0;
+    const std::array<LinkedViewScratchNeeds, 1> views{ { { .Essential = Need(kBlock, 0, 0) } } };
+    std::array<LinkedViewAdmission, 1> admitted{};
+    AdmitLinkedViews(room, Need(kBlock, 0, 0), views, admitted);
+    EXPECT_EQ(admitted[0], LinkedViewAdmission::Dropped);
 }
 
 TEST(LinkedViewFrame, PastTheViewSlotsAViewIsRefused)
@@ -143,8 +187,6 @@ TEST(LinkedViewFrame, ASteadyFrameAllocatesNothing)
     const auto fill = [&] {
         frame.BeginFrame();
         LinkedView* view = frame.AddView(RequestFor(1), 1, PixelRect{});
-        frame.FlatIn(0).push_back(Aperture(Vec3d{ 1.0f, 1.0f, 1.0f }, 0.0f));
-        frame.MainFlat().push_back(Aperture(Vec3d{ 2.0f, 1.0f, 1.0f }, 0.0f));
         view->Outcome = LinkedViewOutcome::Drawn;
         (void)frame.FinishRecording();
     };
