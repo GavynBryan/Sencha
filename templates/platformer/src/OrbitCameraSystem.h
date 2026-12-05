@@ -33,18 +33,15 @@ struct OrbitCameraState
 };
 
 // Turns the orbit by each relocation `body` made since it last looked, so held
-// input keeps pushing the way it pushed. The turn comes from the body's
-// RelocationTurns when it carries them, else from the frame's FrameRelocations.
+// input keeps pushing the way it pushed.
 void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId body);
 
 // The orbit's yaw in the frame of the serial the body is drawn after: one
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] float DrawnOrbitYaw(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
 
-// Where a camera orbiting `pivot` stands and how it faces: the boom from the
-// pivot back to the camera, continued through the first linked aperture it
-// enters, so a boom reaching back through an aperture puts the camera on the far
-// side looking through it.
+// The camera's pose for a boom from `pivot`, continued through the first linked
+// aperture it enters: on the far side, looking back through it.
 [[nodiscard]] Transform3f OrbitCameraPose(const Vec3d& pivot, float yaw, float pitch, float distance,
                                           std::span<const ResolvedLink> links);
 

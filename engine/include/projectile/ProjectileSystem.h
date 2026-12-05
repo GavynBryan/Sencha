@@ -211,10 +211,9 @@ private:
         Vec3d Direction = Vec3d::Forward();
     };
 
-    // What one sweep met, and the link it passed through before meeting it, if any.
     struct Swept
     {
-        // Distance is from where the sweep resumed past the link, when it passed one.
+        // Distance from where the sweep resumed past the link, when it passed one.
         std::optional<Contact> Met;
         std::optional<LinkPassage> Through;
     };
@@ -225,14 +224,12 @@ private:
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
     void Fly(EntityId projectile, const FixedSimTime& now);
-    // The nearest thing the sphere meets along `direction` within `distance`,
-    // continuing through the first of `links` it enters.
+    // The nearest thing the sphere meets along `direction` within `distance`, through one of `links`.
     Swept Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,
                 const Vec3d& from, const Vec3d& direction, float distance, std::span<const EntityId> passed,
                 std::span<const ResolvedLink> links);
-    // Relocates the projectile through the link it passed, `fraction` of the way
-    // through the tick, turning `state`'s velocity with it. False when the
-    // relocation refused, having changed nothing.
+    // Relocates the projectile `fraction` of the way through the tick, turning
+    // `state`'s velocity with it. False, with nothing changed, when it refused.
     bool CrossLink(EntityId projectile, ProjectileMotion& state, const LinkPassage& through, float fraction);
     // Strikes `target`: its effects, its delivery, the cue. False if it was struck before.
     bool Strike(EntityId projectile, ProjectileMotion& motion, const ResolvedProjectile& definition,

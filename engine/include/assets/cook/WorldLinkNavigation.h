@@ -5,10 +5,7 @@
 
 #include <vector>
 
-// The navigation links a zone's same-zone world links give its navigation: one
-// for each direction an upright link lets a traveller go, from in front of the
-// aperture it enters to in front of the one it leaves (NavWorldLinkAnchor), of
-// kind kNavWorldLinkTraversal. Read from the zone's cooked link endpoints, whose
-// frames the world's topology cook wrote. A link that leaves the zone gives
-// none: cross-zone routes wait for the cross-zone planner. In id order.
+// One navigation link for each way an upright link within the zone lets a
+// traveller through, from the zone's cooked link endpoints; a link leaving the
+// zone gives none (docs/navigation/runtime.md, "Through a world link").
 [[nodiscard]] std::vector<NavLinkRecord> WorldLinkNavLinks(const ZoneHeader& zone);

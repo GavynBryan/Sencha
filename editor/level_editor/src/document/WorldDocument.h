@@ -142,9 +142,8 @@ public:
     // The link apertures one zone's document holds, as the topology cook reads them.
     static void CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
                                          std::vector<AuthoredApertureCookInput>& apertures);
-    // What the world's same-zone links give `zone`'s navigation (WorldLinkNavLinks),
-    // with its apertures read from `zoneDocument`: the zone or a draft of it. None
-    // outside a world.
+    // WorldLinkNavLinks for `zone`, its apertures read from `zoneDocument` (the zone
+    // or a draft of it); none outside a world.
     [[nodiscard]] std::vector<NavLinkRecord> WorldLinkNavLinksOf(const EditorDocument& zoneDocument,
                                                                  ZoneId zone) const;
 

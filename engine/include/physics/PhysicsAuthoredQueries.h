@@ -39,8 +39,7 @@ struct SENCHA_RECORD PhysicsTraceAnswer
 
 // The physics queries, answered from a physics world. Triggers count for a trace and an
 // overlap, which report what is there; characters and triggers do not count for a clear path.
-// A trace and a clear path continue through a world link for one hop, with the links
-// `entities` resolves; an overlap stays where it is.
+// A trace and a clear path continue through one world link `entities` resolves.
 class PhysicsQueryOperations
 {
 public:

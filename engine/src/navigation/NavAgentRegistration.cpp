@@ -15,9 +15,8 @@ void RegisterNavigationAgents(EngineSchedule& schedule, RuntimeWorld& runtime, J
     assert(schedule.Get<FreeLocomotionSystem>() != nullptr
            && "RegisterNavigationAgents needs RegisterMovementSystems first");
     schedule.Register<NavAgentSystem>(NavAgentSystem::Services{ runtime, jobs, dataAssets, console });
-    // The engine emits world-link navigation links itself, and walking into the
-    // aperture is the only way across them; an agent still plans through one only
-    // when it holds the kind.
+    // The engine emits world-link navigation links, and walking through is the only
+    // way across; an agent still needs the kind to plan through one.
     World& world = runtime.Entities();
     if (GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>())
         if (const std::optional<GameplayTagId> kind = tags->RegisterTag(kNavWorldLinkTraversal))

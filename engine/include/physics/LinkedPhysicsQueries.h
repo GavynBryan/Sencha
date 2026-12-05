@@ -15,12 +15,10 @@
 struct LinkPassage
 {
     LinkId Id{};
-    // The link's WorldLink entity.
     EntityId Link{};
     DockSide Entered = DockSide::A;
     // Along the query, to where it entered the aperture.
     float Distance = 0.0f;
-    // Entry space to exit space.
     Transform3f Mapping = Transform3f::Identity();
     // Where it left the other aperture, and the direction it carried on in.
     Vec3d Exit = Vec3d::Zero();
@@ -42,11 +40,9 @@ struct LinkedSweepHit
     std::optional<LinkPassage> Through;
 };
 
-// A query that continues through the first world link it enters from the front,
-// in a direction the link lets a traveller go: the query up to the aperture, then
-// again from the other aperture with the length left. One hop. A swept shape
-// crosses by its centre. Opt-in per call site; with no link in the way it is the
-// plain query.
+// The query up to the first aperture it enters as a traveller, then again from
+// the other aperture with the length left: one hop, a swept shape crossing by its
+// centre. With no link in the way it is the plain query.
 [[nodiscard]] LinkedRaycastHit RaycastThroughLinks(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
                                                    const Vec3d& origin, const Vec3d& unitDirection, float maxDistance,
                                                    const PhysicsQueryFilter& filter);
