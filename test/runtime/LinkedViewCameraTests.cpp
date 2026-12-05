@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace LinkedViewTestScene;
@@ -112,7 +113,26 @@ TEST(CarriedCamera, StaysFiniteWithTheEyeOnThePlaneOrGrazingIt)
         EXPECT_LE(ApertureSignedDistance(kFarEnd, carried.Position), 1.0e-4f);
         const float planeOffset = carried.ViewFrustum.Planes[Frustum::Near].SignedDistanceTo(carried.Position);
         EXPECT_LE(planeOffset, -kLinkedViewMinPlaneDistance + 1.0e-5f);
+        // The main near distance is held: closer than that the plane is pushed
+        // forward to it, farther the plane stays on the far aperture.
+        const float held = std::max(kNear, -ApertureSignedDistance(kFarEnd, carried.Position));
+        EXPECT_NEAR(planeOffset, -held, 1.0e-4f);
     }
+}
+
+TEST(NearPlaneDistance, ReadsTheNearDistanceOfAPerspectiveProjection)
+{
+    EXPECT_NEAR(NearPlaneDistance(MakeVulkanPerspective(ToRadians(60.0f), 1.5f, kNear, kFar)), kNear, 1.0e-6f);
+}
+
+TEST(NearPlaneDistance, ReadsTheNearDistanceOfAnOrthographicProjection)
+{
+    EXPECT_NEAR(NearPlaneDistance(MakeVulkanOrthographic(-4.0f, 4.0f, -3.0f, 3.0f, 0.25f, kFar)), 0.25f, 1.0e-6f);
+}
+
+TEST(NearPlaneDistance, ANamelessProjectionGivesTheMinimumDistance)
+{
+    EXPECT_FLOAT_EQ(NearPlaneDistance(Mat4::Identity()), kLinkedViewMinPlaneDistance);
 }
 
 TEST(LinkedViewScreen, TheAreaOfAnApertureSeenWholeAndFillingTheScreen)

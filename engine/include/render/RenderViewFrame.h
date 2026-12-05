@@ -32,6 +32,8 @@ struct RenderViewFrame
     LightExtractionCounts LightCounts;
     // Link apertures this view draws as the flat surface.
     std::vector<ApertureFrame> FlatApertures;
+    // Whether the frame's linked views are shown on this view's apertures; the main view only.
+    bool ShowsLinkedViews = false;
 
     // Empties what extraction fills, keeping storage and tunables. The sky is
     // switched off, so a view nothing extracts draws no background through a
@@ -46,6 +48,7 @@ struct RenderViewFrame
         PointShadowRequests.clear();
         LightCounts = {};
         FlatApertures.clear();
+        ShowsLinkedViews = false;
     }
 };
 

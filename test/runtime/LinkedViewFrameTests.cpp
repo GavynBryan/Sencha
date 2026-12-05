@@ -3,7 +3,9 @@
 #include "AllocationCounter.h"
 
 #include <graphics/FrameScratchRing.h>
+#include <graphics/GpuFrameScratch.h>
 #include <render/LinkedViewFrame.h>
+#include <render/feature/LinkedViewRenderFeature.h>
 
 #include <array>
 
@@ -107,6 +109,46 @@ TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
     std::array<LinkedViewAdmission, 1> admitted{};
     AdmitLinkedViews(room, Need(kBlock, 0, 0), views, admitted);
     EXPECT_EQ(admitted[0], LinkedViewAdmission::Dropped);
+}
+
+// The ring pads a uniform block up to its alignment from wherever the streams
+// before it ended, and charges the padding to the block's pool: a need that
+// leaves it out admits a view the main view's block then cannot follow.
+TEST(LinkedViewScratch, ASliceWithinTheUniformPaddingOfFullStillLeavesTheMainViewItsBlock)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    constexpr std::uint64_t streamBytes = GpuFrameScratch::kVertexAlignment;
+    constexpr std::uint64_t padding = uniformAlignment - GpuFrameScratch::kVertexAlignment;
+    const RenderViewFrame empty;
+    const LinkedViewScratchNeeds needs = ScratchNeedsOf(empty, 0, uniformAlignment);
+    const std::size_t mainViewPool = static_cast<std::size_t>(ScratchPool::MainView);
+    const std::uint64_t block = needs.Essential[mainViewPool] - padding;
+    ASSERT_EQ(block % uniformAlignment, 0u);
+
+    struct Case
+    {
+        std::uint64_t Slice;
+        LinkedViewAdmission Admission;
+    };
+    const std::uint64_t padded = streamBytes + 2 * (block + padding);
+    for (const Case& slice : { Case{ padded - 1, LinkedViewAdmission::Dropped },
+                               Case{ padded, LinkedViewAdmission::Whole },
+                               Case{ uniformAlignment + 2 * block - streamBytes, LinkedViewAdmission::Dropped } })
+    {
+        FrameScratchRing ring(1, slice.Slice);
+        ring.BeginFrame();
+        ASSERT_TRUE(ring.Allocate(streamBytes, GpuFrameScratch::kVertexAlignment).IsValid());
+        std::array<LinkedViewAdmission, 1> admitted{};
+        AdmitLinkedViews(ring.Room(), CombinedNeed(needs.Essential, needs.Optional),
+                         std::array<LinkedViewScratchNeeds, 1>{ needs }, admitted);
+        EXPECT_EQ(admitted[0], slice.Admission) << "slice " << slice.Slice;
+        if (admitted[0] != LinkedViewAdmission::Dropped)
+        {
+            EXPECT_TRUE(ring.Allocate(block, uniformAlignment, ScratchPool::MainView).IsValid());
+        }
+        EXPECT_TRUE(ring.Allocate(block, uniformAlignment, ScratchPool::MainView).IsValid())
+            << "the main view starved at slice " << slice.Slice;
+    }
 }
 
 TEST(LinkedViewFrame, PastTheViewSlotsAViewIsRefused)

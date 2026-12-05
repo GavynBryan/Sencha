@@ -63,6 +63,9 @@ public:
     [[nodiscard]] std::size_t ExtractLinkedViews(const LinkedViewExtractInputs& inputs, std::span<RenderViewFrame> views,
                                                  LinkedViewFrame& state, SkinnedPoseFrameData* poses);
 
+    // The frame of a world that resolves no links: only the main view, no inputs read.
+    [[nodiscard]] static std::size_t EndWithoutLinkedViews(LinkedViewFrame& state);
+
     // The partitions the last call extracted linked view `slot` from.
     [[nodiscard]] const StoragePartitionSet& PartitionsOf(std::size_t slot) const { return Partitions[slot]; }
 

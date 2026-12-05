@@ -714,20 +714,23 @@ TEST(GoldenImage, ALinkSeenHeadOnShowsItsFarSide)
                  .ExtraArgs = "+set render_host.link head_on" });
 }
 
-// A free-standing end left of the opening, turned 40 degrees: the mapping turns
-// the carried eye 40 degrees, so room B is seen looking toward its -X side, the
-// back wall slanting across. Without the turn the framing is head_on's; with the
-// wrong sign it looks toward +X, where room B's floor runs out to sky.
-TEST(GoldenImage, ALinkSeenObliquelyShowsItsFarSideLinedUp)
+// A free-standing end left of the opening, turned 40 degrees from head on and
+// seen from the camera about 77 degrees off its normal, so the aperture is a
+// steep, narrow parallelogram: the mapping turns the carried eye 40 degrees, so
+// room B is seen looking toward its -X side, the back wall slanting across.
+// Without the turn the framing is head_on's; with the wrong sign it looks toward
+// +X, where room B's floor runs out to sky.
+TEST(GoldenImage, ALinkWhoseEndIsTurnedShowsItsFarSideTurnedWithIt)
 {
     CheckScene({ .Name = "linked_oblique", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link oblique" });
 }
 
-// Ten degrees from edge-on, right of the opening: a narrow sliver of room B, the
-// back wall and pillar compressed. A projection that fails near the plane shows
-// noise or the clear colour; a dropped view shows the flat surface.
-TEST(GoldenImage, ALinkSeenAtAGrazingAngle)
+// Right of the opening, facing front but seen about 80 degrees off its normal,
+// ten degrees from edge-on: a narrow sliver of room B, the back wall and pillar
+// compressed. A projection that fails near the plane shows noise or the clear
+// colour; a dropped view shows the flat surface.
+TEST(GoldenImage, ALinkSeenNearlyEdgeOnStillShowsItsFarSide)
 {
     CheckScene({ .Name = "linked_grazing", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link grazing" });
@@ -736,6 +739,8 @@ TEST(GoldenImage, ALinkSeenAtAGrazingAngle)
 // Eight millimetres across on the wall above the opening, about a pixel: one
 // pixel of room B's colour against the gray wall, or nothing if it is culled
 // below a pixel. A zero-area scissor that still draws shows a speck elsewhere.
+// The sample differs from the flat surface only by lighting, so a dropped view
+// is told from a drawn one by that one pixel's value, not by a visible shape.
 TEST(GoldenImage, ALinkAPixelAcross)
 {
     CheckScene({ .Name = "linked_one_pixel", .Map = "levels/golden_linked_views",
@@ -752,10 +757,12 @@ TEST(GoldenImage, ALinkFillingTheScreen)
                  .ExtraArgs = "+set render_host.link full_screen" });
 }
 
-// The far end moved back to z 9.6, the red cube's front face: the cube now lies
-// wholly in front of the plane and fills the opening's centre, its face exactly
-// on the plane. A clip a little forward of the plane cuts the cube open and
-// shows room B through it; head_on is the same scene with the cube clipped away.
+// The far end moved back to z 9.602, 2 mm in front of the red cube's front face
+// at 9.6: the cube lies wholly behind the plane, which is what the view shows, so
+// it fills the opening's centre. A clip forward of the plane (the head_on plane
+// at z 6, or the near end's) cuts the cube open or away and shows room B through
+// it. A missing clip changes nothing here, since nothing lies between the carried
+// eye and the plane; head_on is where the cube is clipped away.
 TEST(GoldenImage, NothingBehindTheExitPlaneShowsThroughALink)
 {
     CheckScene({ .Name = "linked_exit_plane", .Map = "levels/golden_linked_views",
@@ -764,7 +771,8 @@ TEST(GoldenImage, NothingBehindTheExitPlaneShowsThroughALink)
 
 // head_on, plus a second link whose end stands in room B left of the pillar, at
 // x 37, facing the carried eye: a flat dark square there. A view drawn through it
-// would show room A's wall from behind; a missing flat surface shows the back wall.
+// would show what its carried eye sees, clear colour and the floor's edge; a
+// missing flat surface shows the back wall.
 TEST(GoldenImage, ALinkSeenThroughALinkShowsTheFlatSurface)
 {
     CheckScene({ .Name = "linked_through_link", .Map = "levels/golden_linked_views",

@@ -455,6 +455,11 @@ StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered)
     return entered == DockSide::A ? link.PartitionB : link.PartitionA;
 }
 
+ZoneId ExitZone(const ResolvedLink& link, DockSide entered)
+{
+    return entered == DockSide::A ? link.ZoneB : link.ZoneA;
+}
+
 std::span<const ResolvedLink> ActiveLinksOf(const World& world)
 {
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();

@@ -32,7 +32,7 @@ void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, const Rend
 {
     Surfaces.clear();
     std::uint32_t withTarget = 0;
-    if (&view == &Main)
+    if (view.ShowsLinkedViews)
         for (const LinkedView& linked : State.Views())
         {
             const bool drawn = linked.Outcome == LinkedViewOutcome::Drawn;
