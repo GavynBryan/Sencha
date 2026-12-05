@@ -42,6 +42,22 @@ check() {
     fi
 }
 
+# As check, but a hit that also matches `allowed` is not one.
+check_except() {
+    local desc="$1" pattern="$2" allowed="$3"
+    shift 3
+    local hits
+    hits="$(grep -rnE "$pattern" "$@" 2>/dev/null \
+            | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' \
+            | grep -vE "$allowed")"
+    if [ -n "$hits" ]; then
+        echo "VIOLATION: $desc"
+        echo "$hits"
+        echo
+        status=1
+    fi
+}
+
 # A. No engine, example, or editor source includes a game module's sources. The
 # game directories are named explicitly rather than by wildcard so that adding a
 # game is a deliberate edit here.
@@ -125,13 +141,17 @@ check "debug lines reach the renderer" \
 # modules tell it through ZoneRules, so zone/ reads no mover's or sensor's
 # state. Those modules do not know the zone layer either: physics/ is below it
 # (zone/ reads physics/SensorOverlaps.h), and movement and perception report
-# nothing to it themselves. zone_rules/ is the one place both sides are known,
-# as participant_spawn/ is for bodies, and only the app layer installs it.
+# nothing to it themselves. They may read a resolved link and ask whether an
+# edge takes an entity (the crossing admission), with the ids those name; a
+# link is geometry they move and query through. zone_rules/ is the one place
+# both sides are known, as participant_spawn/ is for bodies, and only the app
+# layer installs it.
 check "zone/ reads a mover's components" \
       '#include[[:space:]]*["<](movement|projectile|navigation|perception|abilities|physics/components|zone_rules)/' \
       "$ENGINE/include/zone" "$ENGINE/src/zone"
-check "physics/, movement/ or perception/ knows the zone layer" \
+check_except "physics/, movement/ or perception/ knows the zone layer" \
       '#include[[:space:]]*["<](zone|zone_rules)/' \
+      '#include[[:space:]]*["<]zone/(ResolvedLinks|CrossingAdmission|CrossingRefusal|WorldPartitionIds|ZoneId)\.h[">]' \
       "$ENGINE/include/physics" "$ENGINE/src/physics" \
       "$ENGINE/include/movement" "$ENGINE/src/movement" \
       "$ENGINE/include/perception" "$ENGINE/src/perception"
