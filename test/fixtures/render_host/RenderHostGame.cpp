@@ -38,16 +38,23 @@
 #include <math/geometry/3d/Transform3d.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/TransformComponents.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
+#include <zone/ZoneId.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 //=============================================================================
 // The render host: what the golden-image comparison and the renderer A/B bench
@@ -108,6 +115,54 @@ struct ScriptedCameraPathSystem
     static constexpr double kHeight = 3.0;
     static constexpr float kPitch = -0.35f;
     static constexpr float kPi = 3.14159265358979323846f;
+};
+
+// A fixed camera pose chosen from the command line for capturing stills of any
+// level: "x,y,z,yaw,pitch", metres and degrees, yaw about up from -Z, then pitch.
+struct CameraPose
+{
+    bool Set = false;
+    Transform3f Pose{};
+};
+
+[[nodiscard]] CameraPose ParseCameraPose(std::string text)
+{
+    std::ranges::replace(text, ',', ' ');
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+    if (std::sscanf(text.c_str(), "%f %f %f %f %f", &x, &y, &z, &yaw, &pitch) < 4)
+        return {};
+    constexpr float kDegrees = 3.14159265358979323846f / 180.0f;
+    CameraPose pose{ .Set = true };
+    pose.Pose.Position = Vec3d{ x, y, z };
+    pose.Pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), yaw * kDegrees)
+                       * Quatf::FromAxisAngle(Vec3d::Right(), pitch * kDegrees);
+    return pose;
+}
+
+struct CameraPoseSystem
+{
+    CameraPoseSystem(const EntityId& camera, const CameraPose& pose)
+        : Camera(camera)
+        , Pose(pose)
+    {
+    }
+
+    void FrameUpdate(FrameUpdateContext& ctx)
+    {
+        if (!Pose.Set)
+            return;
+        if (LocalTransform* local = ctx.Entities.TryGet<LocalTransform>(Camera))
+            local->Value = Pose.Pose;
+        if (WorldTransform* world = ctx.Entities.TryGet<WorldTransform>(Camera))
+            world->Value = Pose.Pose;
+    }
+
+    const EntityId& Camera;
+    const CameraPose& Pose;
 };
 
 // A texture the host shows where a document names `host:golden.picture`: the
@@ -334,6 +389,8 @@ struct DebugLineFigureSystem
 struct ParticleFigure
 {
     std::string Path;
+    // Where the effect is emitted, as a JSON array.
+    std::string Point = "[-0.5, 2.4, 5]";
     std::optional<DataAssetLease<ParticleEffect>> Effect;
     bool Emitted = false;
 };
@@ -364,7 +421,7 @@ struct ParticleFigureSystem
         desc.Arguments.push_back(
             { .Key = "effect", .Source = VerbArgumentSource::DataAsset, .Literal = {}, .Text = Figure.Path });
         desc.Arguments.push_back(
-            { .Key = "point", .Source = VerbArgumentSource::Literal, .Literal = *JsonParse("[-0.5, 2.4, 5]"), .Text = {} });
+            { .Key = "point", .Source = VerbArgumentSource::Literal, .Literal = JsonParse(Figure.Point).value_or(JsonValue{}), .Text = {} });
         desc.Arguments.push_back(
             { .Key = "seed", .Source = VerbArgumentSource::Literal, .Literal = JsonValue(11.0), .Text = {} });
         CompiledVerbBinding binding;
@@ -376,6 +433,163 @@ struct ParticleFigureSystem
 
     Engine* EnginePtr;
     ParticleFigure& Figure;
+};
+
+// The linked-view goldens' figures: apertures in the level's zone joined by
+// same-zone links, made once the level is resident, so any golden level can
+// carry one. Each figure is a fixed list of poses; a figure's name says which.
+struct LinkFigureEnd
+{
+    Vec3d Position;
+    float YawDegrees = 0.0f;
+    float PitchDegrees = 0.0f;
+};
+
+// Both ends of a link are one size.
+struct LinkFigureLink
+{
+    LinkFigureEnd A;
+    LinkFigureEnd B;
+    Vec2d Half{ 1.5f, 1.2f };
+};
+
+// Built for levels/golden_linked_views; its layout, and what each figure would
+// show were its claim broken, are written beside the goldens.
+constexpr LinkFigureEnd kInTheOpening{ Vec3d{ 0.0f, 2.0f, 4.2f }, 180.0f };
+constexpr LinkFigureEnd kIntoRoomB{ Vec3d{ 40.0f, 2.0f, 6.0f }, 0.0f };
+
+std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
+{
+    if (name == "head_on" || name == "lifecycle")
+        return { { kInTheOpening, kIntoRoomB } };
+    // Turned 40 degrees from head on, so the carried eye turns with it; seen from
+    // the camera about 77 degrees off its normal.
+    if (name == "oblique")
+        return { { { Vec3d{ -2.6f, 2.0f, 6.5f }, 140.0f }, kIntoRoomB } };
+    // Front-facing, about 80 degrees off its normal from the camera at (0, 3, 10):
+    // 10 degrees from edge-on.
+    if (name == "grazing")
+        return { { { Vec3d{ 2.5f, 2.0f, 6.5f }, 65.0f }, kIntoRoomB } };
+    if (name == "one_pixel")
+        return { { { Vec3d{ 0.0f, 3.6f, 4.25f }, 180.0f }, kIntoRoomB, Vec2d{ 0.004f, 0.004f } } };
+    if (name == "full_screen")
+        return { { { Vec3d{ 0.0f, 3.0f, 9.6f }, 180.0f }, kIntoRoomB, Vec2d{ 3.0f, 2.0f } } };
+    if (name == "exit_plane")
+        return { { kInTheOpening, { Vec3d{ 40.0f, 2.0f, 9.602f }, 0.0f } } };
+    if (name == "link_through_link")
+        return { { kInTheOpening, kIntoRoomB },
+                 { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 1.6f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
+    if (name == "particles")
+        return { { kInTheOpening, kIntoRoomB } };
+    if (name == "far_shadow")
+        return { { kInTheOpening, { Vec3d{ 40.0f, 4.5f, 6.0f }, 0.0f, -35.0f } } };
+    return {};
+}
+
+struct LinkFigure
+{
+    std::string Name;
+    bool Placed = false;
+    std::vector<EntityId> Entities;
+    std::uint64_t FramesPlaced = 0;
+};
+
+struct LinkFigureSystem
+{
+    LinkFigureSystem(Engine& engine, LinkFigure& figure)
+        : EnginePtr(&engine)
+        , Figure(figure)
+    {
+    }
+
+    void FrameUpdate(FrameUpdateContext&)
+    {
+        if (Figure.Name.empty())
+            return;
+        if (Figure.Placed)
+        {
+            if (Figure.Name == "lifecycle")
+                StepLifecycle(++Figure.FramesPlaced);
+            return;
+        }
+        PlaceFigure();
+    }
+
+    // Changes a live view's scale and cap, then takes its link away and puts it
+    // back, all before the capture frame. What the capture shows is head_on at
+    // half scale; what the run proves is that nothing on the way faults.
+    void StepLifecycle(std::uint64_t frame)
+    {
+        ConsoleRegistry& console = EnginePtr->Console().Registry();
+        const auto set = [&](const char* name, double value) {
+            (void)console.SetCVar(name, value, { .Description = "render_host lifecycle" }, ConsolePhase::EngineReady, true);
+        };
+        World& world = EnginePtr->World().Entities();
+        switch (frame)
+        {
+        case 20: set("render.linked_views.scale", 0.5); break;
+        case 40: set("render.linked_views.max", 0.0); break;
+        case 60: set("render.linked_views.max", 2.0); break;
+        case 70:
+            for (const EntityId entity : Figure.Entities)
+                if (world.IsAlive(entity))
+                    world.DestroyEntity(entity);
+            Figure.Entities.clear();
+            break;
+        case 90:
+            Figure.Placed = false;
+            PlaceFigure();
+            break;
+        default: break;
+        }
+    }
+
+    void PlaceFigure()
+    {
+        RuntimeWorld& runtime = EnginePtr->World();
+        const RuntimeZoneRecord* zone = runtime.FindZone(kSceneLevelZone);
+        if (zone == nullptr)
+            return;
+        World& world = runtime.Entities();
+        std::uint64_t nextAperture = kFirstAperture;
+        std::uint64_t nextLink = kFirstLink;
+        for (const LinkFigureLink& link : LinksOfFigure(Figure.Name))
+        {
+            WorldLink record;
+            record.Id = LinkId{ nextLink++ };
+            record.ZoneA = kSceneLevelZone;
+            record.ZoneB = kSceneLevelZone;
+            record.EndpointA.Target = Place(world, zone->Partition, link.A, link.Half, nextAperture++);
+            record.EndpointB.Target = Place(world, zone->Partition, link.B, link.Half, nextAperture++);
+            const EntityId entity = world.CreateEntity(PersistentStoragePartition);
+            world.AddComponent<WorldLink>(entity, record);
+            Figure.Entities.push_back(entity);
+        }
+        Figure.Placed = true;
+    }
+
+    PersistentEntityId Place(World& world, StoragePartitionId partition, const LinkFigureEnd& end, Vec2d half,
+                             std::uint64_t id)
+    {
+        Transform3f pose;
+        pose.Position = end.Position;
+        pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), end.YawDegrees * kDegrees)
+                      * Quatf::FromAxisAngle(Vec3d::Right(), end.PitchDegrees * kDegrees);
+        const EntityId entity = world.CreateEntity(partition);
+        world.AddComponent<LocalTransform>(entity, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
+        world.AddComponent<LinkAperture>(entity, LinkAperture{ half });
+        world.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ PersistentEntityId{ id } });
+        Figure.Entities.push_back(entity);
+        return PersistentEntityId{ id };
+    }
+
+    static constexpr std::uint64_t kFirstAperture = 0x7E571100;
+    static constexpr std::uint64_t kFirstLink = 0x7E570001;
+    static constexpr float kDegrees = 3.14159265358979323846f / 180.0f;
+
+    Engine* EnginePtr;
+    LinkFigure& Figure;
 };
 
 class RenderHostGame final : public Game
@@ -417,6 +631,19 @@ public:
             .OnChange = [this](const CVarChangeContext& ctx) {
                 ScriptedCamera = std::get<bool>(ctx.NewValue);
             },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.camera.pose",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "Hold the camera at \"x,y,z,yaw,pitch\" (metres, degrees; yaw about up from -Z) instead of "
+                    "the golden pose, for stills of any level. Empty keeps the golden pose.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Pose = ParseCameraPose(std::get<std::string>(ctx.NewValue)); },
         });
 
         engine.Console().Registry().RegisterCVar({
@@ -508,6 +735,32 @@ public:
         });
 
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.particles.point",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string("[-0.5, 2.4, 5]"),
+            .CurrentValue = std::string("[-0.5, 2.4, 5]"),
+            .Flags = CVarFlags::Transient,
+            .Help = "Where render_host.particles emits, a JSON array of three numbers.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Particles.Point = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.link",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
+                    "one_pixel, full_screen, exit_plane, link_through_link, particles, far_shadow, lifecycle). Empty "
+                    "places none.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.ui.picture",
             .Owner = "render_host",
             .Type = CVarType::String,
@@ -545,10 +798,12 @@ public:
     {
         ctx.Schedule.Register<PostEffectFigureSystem>(GetEngine(), PostFade, PostDisplace, PostBloom, DisplaceEffect);
         ctx.Schedule.Register<ScriptedCameraPathSystem>(Camera, ScriptedCamera);
+        ctx.Schedule.Register<CameraPoseSystem>(Camera, Pose);
         ctx.Schedule.Register<UiHostSystem>(GetEngine(), UiPackagePath, Picture);
         ctx.Schedule.Register<DebugLineFigureSystem>(DebugLineFigure);
         ctx.Schedule.Register<OutlineFigureSystem>(OutlineFigure);
         ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles);
+        ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Links);
     }
 
     void OnShutdown(GameShutdownContext&) override
@@ -558,6 +813,10 @@ public:
         Picture.Texture.Reset();
         Particles.Effect.reset();
         World& world = GetEngine().World().Entities();
+        for (const EntityId entity : Links.Entities)
+            if (world.IsAlive(entity))
+                world.DestroyEntity(entity);
+        Links.Entities.clear();
         world.GetResource<ActiveCameraService>().SetActive(EntityId{});
         if (Camera.IsValid() && world.IsAlive(Camera))
             world.DestroyEntity(Camera);
@@ -567,6 +826,7 @@ public:
 private:
     EntityId Camera;
     bool ScriptedCamera = false;
+    CameraPose Pose;
     bool DebugLineFigure = false;
     bool OutlineFigure = false;
     double PostFade = 0.0;
@@ -575,6 +835,7 @@ private:
     PostEffectId DisplaceEffect;
     std::string UiPackagePath;
     ParticleFigure Particles;
+    LinkFigure Links;
     HostPicture Picture;
 };
 

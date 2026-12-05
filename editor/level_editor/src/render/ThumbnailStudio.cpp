@@ -123,7 +123,7 @@ bool ThumbnailStudio::RenderPass(const FrameContext& frame, ViewportId target,
                                        .DepthView = view->DepthView,
                                        .DepthFormat = DepthFormat };
     RecordSceneThenDisplay(
-        frame, targets, { { 0.05f, 0.09f, 0.12f, 1.0f } }, Output, OutputTransformParams{},
+        frame, targets, kSceneClear.color, Output, OutputTransformParams{},
         [&](const FrameContext& local) {
             // Studio look: sky gradient behind, full-bright neutral ambient over
             // the geometry -- readable materials with no dependence on any scene's

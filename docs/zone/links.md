@@ -9,7 +9,7 @@ rigid mapping. Designers call this a portal; engine identifiers use the
 mechanism names here, because "portal" already names a navmesh polygon edge.
 
 This document is the reference for what exists. The execution plan for the work
-still to come (views, replicated traversal, bodies, dynamic light) is
+still to come (replicated traversal, bodies, dynamic light) is
 `docs/plans/spatial-portals/`.
 
 ## Authored data
@@ -556,6 +556,19 @@ outranks a client whose own participation would have let it through.
   commits, back-outs, clears, abandons, refusals by reason, deferred second
   crossings, forced-teardown resolutions, lease acquisitions, releases and
   losses, and shallow recesses.
+
+## Seen through
+
+Looking into an aperture shows the space in front of the other one: the renderer
+draws a *linked view* from the main camera carried through the link's mapping,
+clipped at the far aperture's plane, and shows it on the near aperture
+([`docs/renderer/linked-views.md`](../renderer/linked-views.md)). An end shows a
+view when its link carries a traveller in through it and the far zone is in the
+visible set (its zone participates visibly); otherwise, and for the resident end of a link waiting on its other
+zone, it shows a flat surface. One hop: an aperture seen through a link shows
+the flat surface. At most `render.linked_views.max` views a frame (2); the
+lowest ranked apertures past it show the flat surface and are counted. Particle
+detail treats an instance any such view may see as seen.
 
 ## Queries through a link
 

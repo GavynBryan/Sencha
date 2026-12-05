@@ -175,6 +175,7 @@ struct ResolvedLinkEnd
 [[nodiscard]] bool LetsTravellerIn(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] ZoneId ExitZone(const ResolvedLink& link, DockSide entered);
 
 // The World's active links; none when it resolves no links.
 [[nodiscard]] std::span<const ResolvedLink> ActiveLinksOf(const World& world);

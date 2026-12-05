@@ -77,6 +77,9 @@ public:
         const ShadowCasterSet& Casters;
         StaticMeshCache& Meshes;
         ShadowResidency* Residency = nullptr;
+        // The frame's other views' light sets, which share the slots: a view
+        // that fails is revoked from them too.
+        std::span<RenderLightSet* const> OtherViews{};
     };
     void Draw(const FrameContext& frame, const DrawContext& ctx);
     void Teardown();

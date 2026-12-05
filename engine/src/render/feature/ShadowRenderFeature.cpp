@@ -1,5 +1,7 @@
 #include <render/feature/ShadowRenderFeature.h>
 
+#include <array>
+
 #include <core/logging/Logger.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderInstrumentation.h>
@@ -11,12 +13,14 @@ ShadowRenderFeature::ShadowRenderFeature(
     RenderLightSet& lights,
     const ShadowCasterSet& casters,
     StaticMeshCache& meshes,
-    ShadowResidency& residency)
+    ShadowResidency& residency,
+    const std::span<RenderViewFrame>* frameViews)
     : Bindings(std::move(bindings))
     , Lights(lights)
     , Casters(casters)
     , Meshes(meshes)
     , Residency(residency)
+    , FrameViews(frameViews)
 {
 }
 
@@ -47,6 +51,13 @@ bool ShadowRenderFeature::Setup(const RenderFeatureServices& services)
 
 void ShadowRenderFeature::OnDraw(const RenderFrame& frame)
 {
+    std::array<RenderLightSet*, kMaxRenderViews> others{};
+    std::size_t otherCount = 0;
+    if (FrameViews != nullptr)
+        for (RenderViewFrame& view : *FrameViews)
+            if (&view.Lights != &Lights && otherCount < others.size())
+                others[otherCount++] = &view.Lights;
+
     BeginGpuScope(frame, GpuScope::ShadowViews);
     {
         CpuScopeTimer timer(
@@ -59,7 +70,8 @@ void ShadowRenderFeature::OnDraw(const RenderFrame& frame)
                       .PointFaces = Residency.ScheduledPointFaces(),
                       .Casters = Casters,
                       .Meshes = Meshes,
-                      .Residency = &Residency });
+                      .Residency = &Residency,
+                      .OtherViews = std::span<RenderLightSet* const>(others).first(otherCount) });
     }
     EndGpuScope(frame, GpuScope::ShadowViews);
 

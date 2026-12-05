@@ -22,33 +22,48 @@ makes a frame lifecycle-only only when no other presentation can be shown
 
 `DefaultRenderPipeline::ExtractRender` runs in this fixed order. Each numbered
 step is wrapped in the `CpuScope` named beside it, so the profile panel and the
-capture attribute them separately.
+capture attribute them separately. Every view record is reset first, so a frame
+that stops early publishes empty views rather than last frame's.
 
-1. **Camera.** Walk `ctx.ActiveRegistries` for the first registry that has an
-   `ActiveCameraService` resource plus `CameraComponent` and `WorldTransform`
-   registered, and build `CameraRenderData` from it against the current
-   swapchain extent. No camera means `PacketWrite.Renderable = false` and an
-   early return: nothing else runs.
-2. **`CpuScope::Extraction`.** `RenderQueue::Reset`, then
-   `RenderExtractionSystem::Extract` once per active registry, then
-   `RenderQueue::SortOpaque`.
-3. **`CpuScope::LightSelection`.** `RenderLightSet::Reset`, apply the `render.*`
-   cvars onto the light set, `LightExtractionSystem::Extract` (which internally
-   calls `SelectForwardLights`), then `ProbeVolumeSet::AppendActive`.
-4. **`CpuScope::ShadowGather`.** Ask the arbiter whether any live slot uses the
+1. **Camera.** `EnsurePresentedFrame`, then `CameraRenderDataSystem::Build` into
+   the main view's record against the current swapchain extent. No camera means
+   an early return: nothing else runs.
+2. **`CpuScope::Extraction`.** `RenderExtractionSystem::Extract` over the
+   visible partitions into the main view's queue, then `RenderQueue::SortOpaque`.
+3. **`CpuScope::ParticleExtract`.** The main view's particles, with the whole
+   drawn-particle budget.
+4. **`CpuScope::LightSelection`.** Apply the `render.*` cvars onto the main
+   view's light set, `LightExtractionSystem::Extract` (which internally calls
+   `SelectForwardLights`), then `ProbeVolumeSet::AppendActive`.
+5. **`CpuScope::LinkedViewExtraction`.** Choose the frame's linked views and
+   extract each into the next record: queue, lights, particles with what the
+   budget has left ([linked-views.md](linked-views.md)). One resource lookup when
+   there are no links.
+6. **`CpuScope::ShadowGather`.** Ask the arbiter whether any live slot uses the
    `OnChange` policy. Extract the caster set, building the per-entity record
    table only if the answer was yes, then run `ShadowCasterDiff::Apply` to
    produce this frame's events.
-5. **`CpuScope::ShadowResidency`.** `ShadowResidency::Update` with the requests,
-   the events, and the budgets read from cvars, then `ApplyGrants` to stamp
-   shadow indices and slot records onto the light set.
-6. Publish extraction counters into `RenderStats` if the mode is Counters or
+7. **`CpuScope::ShadowResidency`.** Merge every view's requests
+   (`ViewShadowRequests`), run `ShadowResidency::Update` once with them, the
+   events and the budgets read from cvars, then stamp the grants and slot
+   records onto each view's light set.
+8. Publish extraction counters into `RenderStats` if the mode is Counters or
    above, and warn once when the 64-light cap actually dropped a candidate.
 
 The caster diff has a reseed rule worth knowing: a frame that did not build
 records leaves the retained table older than the gap, so the first frame after
 such a gap adopts the current set as the baseline instead of reporting every
 caster as new. `CasterRecordsWereBuilt` carries that state.
+
+## Views
+
+The frame's per-view state lives in `RenderViewFrame` records
+(`render/RenderViewFrame.h`): camera, queue, light set with its sky switch,
+particle draw set and shadow requests. `DefaultRenderPipeline` holds a fixed
+array of them, the main view first; a feature drawing a view binds its record,
+whose address does not move. The main view is drawn by the MainColor features
+inside the scene scope; linked views are drawn into their own targets in
+Offscreen and composited before the meshes ([linked-views.md](linked-views.md)).
 
 ## Record and present
 

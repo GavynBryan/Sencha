@@ -2336,18 +2336,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
   turn in the high half of `EmissiveShape`, so the record does not grow.
 
-## Particles seen from more than one view
-
-- **What:** particle culling and the level of detail each see from the one
-  presented camera. A second view of the world would cull by the first camera's
-  frustum and see an instance paused for it frozen.
-- **Where:** `DefaultRenderPipeline::ExtractParticles` (one `ParticleExtractor`
-  per frame), `ParticleSystem::PresentationUpdate` (one `ParticleViewer`).
-- **Consumer:** split screen, a second scene view, a mirror or a scene capture.
-- **Trigger:** the engine presenting a second view of the world. Extract once
-  per view, and let the level of detail treat an instance as seen when any
-  view may see it (`ParticleEnvironment` carrying the views).
-
 ## Colliding particles across workers
 
 - **What:** wandering particles move across `JobSystem` workers and records are
@@ -2500,6 +2488,30 @@ described in `docs/navigation/runtime.md`, "Agents".
   share the forward path's view uniforms and lighting set with the mesh particle
   pass rather than writing a second lit path: the lit shading is one mechanism.
 
+## Linked views in Kyusu viewports
+
+- **What:** a Kyusu viewport draws an aperture as its outline and an arrow, not
+  the view through it. Linked views are drawn by `DefaultRenderPipeline`'s
+  features; `EditorRenderFeature` composes its viewports itself.
+- **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`;
+  `docs/renderer/linked-views.md`.
+- **Consumer:** a designer judging a level's layout through its links without
+  play in editor.
+- **Trigger:** the first level whose layout cannot be judged from the aperture
+  overlay and play in editor. Declare each viewport's linked views as views of
+  the editor's composition, waiting on its shadow work, with the selection,
+  carried camera and surface pass the runtime uses.
+
+## Recursive linked views
+
+- **What:** a view never asks for another (one hop); an aperture seen through a
+  link shows the flat surface.
+- **Where:** `CollectAperturesSeenInView` (`render/LinkedViewSelection.h`),
+  `LinkedViewRenderFeature`.
+- **Consumer:** content with two links facing each other.
+- **Trigger:** that content, and a measured budget for the depth. A view of a
+  view is a view depending on its parent's target in the feature's composition.
+
 ## Re-keying a duplicated ability element by schema
 
 - **What:** duplicating an ability phase, op or transition re-mints every
@@ -2515,3 +2527,30 @@ described in `docs/navigation/runtime.md`, "Agents".
   `MakeSchema`) declaring the shape of conditions and arguments. Then
   `DuplicateAbilityElement`
   uses `DuplicateDataArrayElement` and `RemintAbilityKeys` is deleted.
+
+## Occlusion-aware linked view ranking
+
+- **What:** linked views rank by the eye's near volume, projected area, last
+  frame's view and link id. An aperture hidden behind a wall still asks for a
+  view and can take the cap from a visible one.
+- **Where:** `RanksAhead`, `LinkedViewSelection::Select` (`render/LinkedViewSelection.h`).
+- **Consumer:** levels with more link ends in the frustum than
+  `render.linked_views.max`, some behind geometry.
+- **Trigger:** a level where a visible aperture shows the flat surface while a
+  hidden one holds a view (`linked_views_dropped_count` nonzero with a visible
+  flat aperture). Feed occlusion into the request: a conservative ray or
+  depth-pyramid test against the main view, ranking unseen requests last.
+
+## Editor viewports on the scene view content
+
+- **What:** a linked view records the runtime's scene content features through
+  `ISceneViewContent`, but Kyusu's viewports compose their own scene in
+  `EditorRenderFeature::RecordViewportView` (backdrop, grid, brush bodies,
+  chrome), a third description of what a scene view draws.
+- **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`,
+  `render/SceneViewContent.h`.
+- **Consumer:** the editor drawing linked views ("Linked views in Kyusu
+  viewports" above), or any change that must reach both the game's views and
+  the editor's.
+- **Trigger:** either of those. Move the viewport's scene half onto content
+  objects recording a `RenderViewFrame`, keeping editor chrome its own.
