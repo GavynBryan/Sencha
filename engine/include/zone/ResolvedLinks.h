@@ -17,6 +17,7 @@
 #include <vector>
 
 class RuntimeWorld;
+class World;
 
 // One link while both of its apertures are resident and valid: every consumer
 // of a link reads this record and rebuilds none of it.
@@ -164,6 +165,19 @@ struct ResolvedLinkEnd
 };
 
 [[nodiscard]] ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side);
+
+[[nodiscard]] constexpr DockSide OtherSide(DockSide side) { return side == DockSide::A ? DockSide::B : DockSide::A; }
+
+// What entering `link` at `entered` leads to.
+[[nodiscard]] const Transform3f& MappingFrom(const ResolvedLink& link, DockSide entered);
+// Whether the far zone is in the Physics set: past this end, only then does anything meet what crosses.
+[[nodiscard]] bool ExitInPhysics(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] bool LetsTravellerIn(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered);
+
+// The World's active links; none when it resolves no links.
+[[nodiscard]] std::span<const ResolvedLink> ActiveLinksOf(const World& world);
 [[nodiscard]] ResolvedLinkEnd EndOf(const WaitingLinkEnd& end);
 
 // Every end of the active and waiting links, in link id order, side A first.
@@ -214,22 +228,40 @@ template <typename Accept>
     return first;
 }
 
+// The first aperture, active or waiting, a segment from the exit of `link`
+// entered at `entered` reaches, that exit aside: where a one-hop traversal
+// stops for the tick, to cross it on the next.
+[[nodiscard]] std::optional<LinkEndCrossing> NextApertureAfterExit(const ResolvedLinks& links, LinkId link,
+                                                                   DockSide entered, const Vec3d& from,
+                                                                   const Vec3d& to);
+
 struct LinkContinuation
 {
     const ResolvedLink* Link = nullptr;
     // The aperture the segment entered through the front of.
     DockSide Entered = DockSide::A;
     ApertureCrossing Crossing{};
+    // The entered side's mapping.
+    Transform3f Mapping{};
     // The rest of the segment, carried through the mapping: from where it
     // leaves the other aperture to where its end lands.
     Vec3d Exit = Vec3d::Zero();
     Vec3d End = Vec3d::Zero();
 };
 
-// The first aperture a segment passes through from the front, in a direction
-// its link allows, and the remainder of the segment carried through. Earliest
+// Which apertures a continuation enters: a traveller only where its link's
+// Directions let one in and the far zone takes part in physics, so what it
+// meets there exists; a line of sight either, wherever it leads.
+enum class LinkEntry : std::uint8_t
+{
+    Travel,
+    Sight,
+};
+
+// The first aperture a segment passes through from the front, that `entry`
+// may enter, and the remainder of the segment carried through. Earliest
 // crossing first; a tie goes to the lower link id, then side A. One hop: the
 // remainder is not tested again.
 [[nodiscard]] std::optional<LinkContinuation> ContinueThroughLinks(
-    std::span<const ResolvedLink> links, const Vec3d& from, const Vec3d& to,
+    std::span<const ResolvedLink> links, const Vec3d& from, const Vec3d& to, LinkEntry entry = LinkEntry::Travel,
     float edgeTolerance = ApertureTolerance::RectangleEdge);

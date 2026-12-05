@@ -699,8 +699,14 @@ described in `docs/navigation/runtime.md`, "Agents".
   - *Trigger:* the follow pass measured over ~1 ms in a real encounter.
 - **Cross-zone orders.**
   - *What:* an agent in the persistent partition fails with `NoZone`, and a
-    target in another zone fails with `DestinationInOtherZone`.
-  - *Trigger:* the cross-zone planner (roadmap Track A item 6).
+    target in another zone fails with `DestinationInOtherZone`. A world link
+    between two zones gives neither zone a navigation link, so no route crosses
+    one; only a link within one zone is routed (`WorldLinkNavLinks`,
+    `docs/navigation/runtime.md`, "Through a world link").
+  - *Trigger:* the cross-zone planner (roadmap Track A item 6). It takes a
+    cross-zone link's two frames from the cooked manifest, where they have been
+    since links gained endpoints, and crosses it with the same executor,
+    `kNavCrossThroughLink`.
 - **Navigation for a client-predicted pawn.**
   - *What:* click-to-move for the local pawn. The authority re-derives a pawn's
     intent from its actions, so the order itself would have to travel.
@@ -2052,6 +2058,22 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DockGateBinding` to name a link as well, with a link closed while its gate
   is shut, rather than adding a second gate.
 
+## Sight and hearing through a link
+
+- **What:** sight is a range and cone check and one straight ray; hearing is
+  straight-line distance. Neither follows a world link, so an observer standing
+  in front of an aperture is unaware of a target seen or heard through it.
+  `ObservationMemory` holds world positions, and a relocation empties the
+  relocated entity's memory.
+- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
+  `engine/src/perception/HearingScan.cpp`; plan
+  `docs/plans/spatial-portals/06-replication-and-presentation.md`, section 7.
+- **Trigger:** the first authored encounter that needs an agent to perceive
+  through a link. Then test the target's image carried through the mapping
+  (`ApertureMapping` from the observer's side) for links near the observer
+  only, its line checked with `RaycastThroughLinks`, and record the observation
+  in the observer's space.
+
 ## Recess depth behind a link aperture
 
 - **What:** a character's capsule centre must pass an aperture's plane, so the
@@ -2184,14 +2206,21 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a probe ray that crosses a link continues against the linked
   halo's culled source triangles only, not the source zone's own neighbour
   halos, and bounces only the source lights the halo kept. Ambient occlusion
-  rays do not follow links. A standalone level cook (Kyusu's Cook button) has
-  no linked halos; only the world cook bakes light through links.
+  rays do not follow links. A standalone level cook (Kyusu's Cook button, and
+  `RecookComposedDependents` recooking a zone whose composed scene was saved)
+  is given no `WorldCookZoneInput`: it has no linked halos, so only the world
+  cook bakes light through links, and none of the navigation links a same-zone
+  world link gives the zone, so its navigation drops them until the next world
+  cook.
 - **Where:** `BuildLinkedBakeHalo` (`engine/src/assets/cook/LinkedLightTransport.cpp`),
-  `BuildLinkedBakeHalos` in `editor/level_editor/src/document/WorldCook.cpp`;
+  `BuildLinkedBakeHalos` and `WorldLinkNavLinks` in `editor/level_editor/src/document/WorldCook.cpp`,
+  `editor/level_editor/src/document/DocumentRecook.cpp`;
   the rules are in `docs/renderer/baked-lighting.md`, "Light through links".
 - **Trigger:** a source room whose look through an aperture depends on a
-  neighbouring zone's geometry, a visible AO seam at an aperture, or a
-  designer previewing link light from a single-zone cook.
+  neighbouring zone's geometry, a visible AO seam at an aperture, a designer
+  previewing link light from a single-zone cook, or an agent that stops using
+  a same-zone link after a recook. Then give a single-zone cook its world's
+  inputs, as `WorldDocument::WorldLinkNavLinksOf` already does for navigation.
 
 - **What:** `AdvanceZoneFocus` (`engine/src/zone/DockCrossing.cpp`) tests a
   swept position against a dock's rectangle with its own side and rectangle

@@ -137,6 +137,6 @@ void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, Resp
 
 void EngineVocabularyBindings::BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries)
 {
-    Physics = std::make_unique<PhysicsQueryOperations>(physics);
+    Physics = std::make_unique<PhysicsQueryOperations>(physics, Entities);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Physics));
 }

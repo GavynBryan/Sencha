@@ -3,6 +3,7 @@
 #include "ZoneBounds.h"
 #include "project/ProjectFiles.h"
 
+#include <assets/cook/WorldLinkNavigation.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
@@ -1230,6 +1231,21 @@ void WorldDocument::CollectAuthoredApertures(const EditorDocument& zoneDocument,
             continue;
         apertures.push_back({ .Id = id->Id, .Zone = zone, .Aperture = *aperture, .Transform = *transform });
     }
+}
+
+std::vector<NavLinkRecord> WorldDocument::WorldLinkNavLinksOf(const EditorDocument& zoneDocument, ZoneId zone) const
+{
+    std::vector<AuthoredDockCookInput> docks;
+    std::vector<AuthoredLinkCookInput> links;
+    if (!WorldMode_ || !CollectAuthoredTopology(docks, links))
+        return {};
+    std::vector<AuthoredApertureCookInput> apertures;
+    CollectAuthoredApertures(zoneDocument, zone, apertures);
+    WorldPartitionManifest compiled = Manifest_;
+    if (!CookWorldTopology(compiled, docks, links, apertures))
+        return {};
+    const ZoneHeader* header = FindZoneHeader(compiled, zone);
+    return header != nullptr ? WorldLinkNavLinks(*header) : std::vector<NavLinkRecord>{};
 }
 
 std::span<const ApertureClaim> WorldDocument::ApertureClaims(PersistentEntityId aperture) const

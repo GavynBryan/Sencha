@@ -563,6 +563,8 @@ namespace
         link.FrameB = b;
         link.AToB = ApertureMapping(a, b);
         link.BToA = ApertureMapping(b, a);
+        link.ParticipationA = kPlayed;
+        link.ParticipationB = kPlayed;
         return link;
     }
 }

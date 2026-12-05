@@ -20,6 +20,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Simulated transforms written back by `RigidBodyBinding` (`engine/include/physics/RigidBodyBinding.h:32`): consumed by transform propagation and render.
 - `CharacterMoveResult` (`engine/include/physics/CharacterMover.h:84`): support and collision results, returned to the mover pool by `Move` (`engine/src/physics/CharacterMoverPool.cpp:237`).
 - `PhysicsQueries` (`engine/include/physics/PhysicsQueries.h:49`): rays and sweeps, consumed by projectile, perception, spatial and logic.
+- `RaycastThroughLinks`, `SweepShapeThroughLinks` (`engine/include/physics/LinkedPhysicsQueries.h`): the same continued through one world link, consumed by `physics.trace`, `physics.clear_path` and projectiles (`docs/zone/links.md`, "Queries through a link").
 - Sensor enter, stay and exit, `SensorOccurrence` (`engine/include/physics/SensorOverlaps.h:26`): consumed by logic responses.
 
 ## 4. Central decisions

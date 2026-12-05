@@ -3,6 +3,7 @@
 
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
+#include <ecs/World.h>
 #include <physics/PhysicsAuthoredQueries.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
@@ -57,7 +58,8 @@ protected:
     }
 
     PhysicsWorld Physics;
-    PhysicsQueryOperations Queries{ Physics };
+    World Entities;
+    PhysicsQueryOperations Queries{ Physics, Entities };
     AuthoredQueryRegistry Registry;
     AuthoredQueryDispatcher Dispatcher{ Registry };
     AuthoredApiBindings Bound;
@@ -69,7 +71,7 @@ TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
 {
     const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {} };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
-    ASSERT_EQ(Result.Children().size(), 4u);
+    ASSERT_EQ(Result.Children().size(), 5u);
     bool hit = false;
     EntityId entity;
     AuthoredVectorValue point;
@@ -79,6 +81,9 @@ TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
     EXPECT_TRUE(hit);
     EXPECT_EQ(entity, kBox);
     EXPECT_NEAR(point.Components[1], 1.0, 0.05);
+    EntityId link{ 9, 9 };
+    ASSERT_TRUE(Result.Children()[4].TryGetEntity(link));
+    EXPECT_FALSE(link.IsValid()) << "it reached what it struck through no link";
 }
 
 TEST_F(PhysicsAuthoredQueryTest, AMissIsAnAnswerNotAnAbsence)

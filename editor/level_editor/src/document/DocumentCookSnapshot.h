@@ -63,6 +63,8 @@ struct DocumentCookSnapshot
     // then publishes nothing.
     std::optional<NavigationSettings> Navigation;
     std::vector<NavLinkRecord> NavLinks;
+    // What the zone's same-zone world links give its navigation; from the world cook.
+    std::vector<NavLinkRecord> WorldLinkNavLinks;
     // Problems found while collecting (an invalid settings asset, more than
     // one); reported with the step's own diagnostics.
     std::vector<CookDiagnostic> NavigationDiagnostics;

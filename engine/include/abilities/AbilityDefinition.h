@@ -56,6 +56,15 @@ struct AbilityCondition
     std::vector<std::uint16_t> Children;
 };
 
+// Where a query's answer holds each member of a hit, found by name when it resolved.
+struct AbilityHitLayout
+{
+    std::uint8_t Hit = 0;
+    std::uint8_t Entity = 1;
+    std::uint8_t Point = 2;
+    std::uint8_t Normal = 3;
+};
+
 struct AbilityOp
 {
     std::string Key;
@@ -70,8 +79,9 @@ struct AbilityOp
     // Query: one value per declared argument.
     AuthoredQueryHandle Query;
     std::vector<AbilityValue> Arguments;
-    // Query: the local written. Set: the local set.
+    // Query: the local written, and where a hit's members are in the answer. Set: the local set.
     std::uint8_t Local = kAbilityNoLocal;
+    AbilityHitLayout HitFields;
     AbilityValue From;
     // Commit: a bit per cost group.
     std::uint8_t Groups = 0;

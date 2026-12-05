@@ -104,6 +104,33 @@ and stops the projectile, and is told nothing. A projectile then passes through
 what carries its `passes_through` tag while its hits last, and ends against
 anything else.
 
+### Through a world link
+
+A tick's sweep continues through the first linked aperture it enters from the
+front, in a direction the link lets a traveller go (`SweepShapeThroughLinks`,
+`docs/zone/links.md`, "Queries through a link"). Anything met before the
+aperture is met there. Otherwise the projectile is relocated through the link
+(`RelocateEntity`) at the fraction of the tick where its sphere's centre
+crossed: its velocity is turned by the relocation's own rule, its serial
+advances so no machine draws it between the two apertures, and the rest of the
+tick flies on from the other aperture, meeting, striking and splashing there.
+One link a tick: past one, the rest of the tick flies on, but stops in front of
+any other aperture it would reach, to cross it on the next tick, as a character
+does; a refused one leaves the rest of the tick to fly straight. Whether it may
+cross is `AdmitLinkCrossing` with `LinkTraveller::Flight` (`docs/zone/links.md`,
+"Who may cross"): any valid link whose `Directions` let it in and whose far
+zone is in the Physics set. It stays stored where it was launched
+(`KeepInZoneAt`), as across a dock, so its logic runs where it ran and a far
+zone outside the Logic set does not stop it. A link into a zone outside the
+Physics set, or a relocation that refuses (a component of the prefab refuses
+relocation), leaves the projectile to fly on as though the link were not there,
+into whatever is behind the aperture. A crossing is instant, so it takes no
+participation lease. Gravity stays world space, so a
+falling projectile falls the far side's way, within the chord of one tick.
+Nothing on the wire changed: the pose and serial travel as for any mirrored
+entity, and the mirror holds across the serial change
+(`docs/plans/networking.md`, section 7.5).
+
 A projectile ends where it stopped, or wherever it is when its lifetime runs
 out. Ending splashes if it has a splash -- when it struck, or on expiry if it was
 made to -- reaching, in identity order, the bodies and characters within the
@@ -223,7 +250,8 @@ written at every capture of its zone.
 ## What it costs
 
 A flying projectile costs one shape sweep against the physics world and one
-capsule test per character per tick, plus a sweep per pass-through. A launch
+capsule test per character per tick, plus a sweep per pass-through, plus one
+segment test per active link end, and a second sweep on a tick it crosses one. A launch
 builds a cached prefab package -- a decode of resident data, no file read -- and
 the prefab is resolved once. Capacity is a cvar; the default is 256
 (`kProjectileDefaultCapacity`).

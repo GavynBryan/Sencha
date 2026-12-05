@@ -8,6 +8,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/SpaceComponents.h"
+#include "document/WorldDocument.h"
 
 #include <core/metadata/DataSchemaFields.h>
 #include <navigation/NavQueryContext.h>
@@ -133,7 +134,9 @@ EditorOperationEntry SpaceGraphOperation(const LevelTarget& level)
     });
     entry.Execute = [&level](const JsonValue& arguments) {
         EditorOperationOutcome refusal;
-        const std::unique_ptr<LevelNavigation> navigation = BuildLevelNavigation(level.Document(), arguments, refusal);
+        const std::unique_ptr<LevelNavigation> navigation = BuildLevelNavigation(
+            level.Document(), arguments, refusal,
+            level.LevelWorld().WorldLinkNavLinksOf(level.Document(), level.LevelWorld().FocusZone()));
         if (navigation == nullptr)
             return refusal;
         const EditorDocument& document = level.Document();

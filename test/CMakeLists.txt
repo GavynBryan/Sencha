@@ -240,6 +240,7 @@ if(FRAMEWORK_TEST_SOURCES)
         ${CMAKE_SOURCE_DIR}/templates/fps/src/LocalLookFollow.cpp
         ${CMAKE_SOURCE_DIR}/templates/fps/src/PawnStreaming.cpp
         ${CMAKE_SOURCE_DIR}/templates/platformer/src/CameraRelativeSteeringSystem.cpp
+        ${CMAKE_SOURCE_DIR}/templates/platformer/src/OrbitCameraSystem.cpp
         ${CMAKE_SOURCE_DIR}/templates/horror/src/TankSteeringSystem.cpp
         ${CMAKE_SOURCE_DIR}/example/CubeDemo/CubeDemoSystems.cpp
         ${CMAKE_SOURCE_DIR}/example/CubeDemo/CubeDemoScene.cpp

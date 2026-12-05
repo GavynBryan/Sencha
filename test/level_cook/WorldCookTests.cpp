@@ -854,6 +854,68 @@ TEST_F(WorldCookTest, ALinkEditRestalesNoZone)
     EXPECT_EQ(after.Zones[0].Links[0].Directions, DockDirectionAToB);
 }
 
+TEST_F(WorldCookTest, OnlyAnEditToALinkWithinAZoneRestalesThatZonesNavigation)
+{
+    const fs::path settings = Root / "data/navigation.sdata";
+    fs::create_directories(settings.parent_path());
+    std::ofstream(settings, std::ios::trunc) << R"({
+        "type": "navigation.settings", "version": 1,
+        "data": {
+            "profiles": [ { "tag": "navigation.profile.humanoid", "radius": 0.3,
+                            "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
+                            "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
+            "areas": [] } })";
+
+    WorldDocument world(Logging);
+    const LinkedWorld linked = AuthorLinkedWorld(world);
+    ASSERT_TRUE(world.SetFocusZone(linked.First));
+    const PersistentEntityId c =
+        PlaceAperture(world.FocusDocument(), Transform3f{ Vec3d{ -5, 2, 4 }, Quatf::Identity(), Vec3d::One() });
+    const PersistentEntityId d = PlaceAperture(
+        world.FocusDocument(),
+        Transform3f{ Vec3d{ 5, 2, 4 }, Quatf::FromAxisAngle(Vec3d::Up(), 3.14159265f), Vec3d::One() });
+    EditorDocument& worldScene = world.WorldSceneDocument();
+    const EntityId withinEntity = worldScene.GetScene().CreateEntity(Vec3d{});
+    WorldLink within;
+    within.Id = world.MintLinkId();
+    within.ZoneA = linked.First;
+    within.ZoneB = linked.First;
+    within.EndpointA.Target = c;
+    within.EndpointB.Target = d;
+    worldScene.GetScene().GetRegistry().Components.AddComponent(withinEntity, within);
+    worldScene.MarkDirty();
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+
+    const auto cook = [&] {
+        const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
+        EXPECT_TRUE(cooked.Success) << cooked.Error;
+        return ParseCookedManifest(cooked.CookedManifestPath);
+    };
+    const auto directions = [&](EntityId entity, std::uint32_t value) {
+        world.WorldSceneDocument().GetScene().GetRegistry().Components.TryGet<WorldLink>(entity)->Directions = value;
+        world.WorldSceneDocument().MarkDirty();
+        ASSERT_TRUE(world.SaveWorld());
+    };
+    const WorldPartitionManifest before = cook();
+
+    directions(linked.LinkEntity, DockDirectionAToB);
+    const WorldPartitionManifest across = cook();
+    ASSERT_EQ(across.Zones.size(), 2u);
+    for (std::size_t zone = 0; zone < 2; ++zone)
+        EXPECT_EQ(across.Zones[zone].CookedContentHash, before.Zones[zone].CookedContentHash)
+            << "a link between zones gives neither zone's navigation anything";
+
+    directions(withinEntity, DockDirectionAToB);
+    const WorldPartitionManifest inside = cook();
+    const ZoneHeader* first = FindZoneHeader(inside, linked.First);
+    const ZoneHeader* second = FindZoneHeader(inside, linked.Second);
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+    EXPECT_NE(first->CookedContentHash, FindZoneHeader(across, linked.First)->CookedContentHash)
+        << "the link within the first zone lost a direction its navigation walked";
+    EXPECT_EQ(second->CookedContentHash, FindZoneHeader(across, linked.Second)->CookedContentHash);
+}
+
 // Live validation sees only open zones. A well-formed link inside a zone that
 // is closed compiles without frames, and that alone is no error.
 TEST_F(WorldCookTest, ASameZoneLinkInAClosedZoneIsNoLiveError)

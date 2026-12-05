@@ -178,9 +178,8 @@ namespace
                 .AddU32("tile_cells", profile.Build.TileCells);
         for (const std::string& area : snapshot.Navigation->Areas)
             fingerprint.AddString("area", area);
-        for (const NavLinkRecord& link : snapshot.NavLinks)
-        {
-            fingerprint.AddU64("link", link.Id.Value)
+        const auto addLink = [&fingerprint](std::string_view key, const NavLinkRecord& link) {
+            fingerprint.AddU64(key, link.Id.Value)
                 .AddString("traversal", link.Traversal)
                 .AddU32("directions", link.Directions)
                 .AddFloat("base_cost", link.BaseCost)
@@ -189,7 +188,12 @@ namespace
             AddVec3(fingerprint, "exit", link.Exit);
             fingerprint.AddU32("anchored", link.Anchored ? 1u : 0u);
             AddVec3(fingerprint, "anchor", link.Anchor);
-        }
+        };
+        for (const NavLinkRecord& link : snapshot.NavLinks)
+            addLink("link", link);
+        // Only a same-zone world link reaches here, so only its edits restale navigation.
+        for (const NavLinkRecord& link : snapshot.WorldLinkNavLinks)
+            addLink("world_link", link);
         return fingerprint.Value();
     }
     std::uint64_t HashComponentSchemas(const DocumentCookSnapshot& snapshot,

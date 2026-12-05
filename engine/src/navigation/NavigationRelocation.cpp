@@ -7,14 +7,15 @@
 
 namespace
 {
-    void OrderAgain(void*, World& world, EntityId agent, const RelocationFrame& frame)
+    void OrderAgain(void*, World& world, EntityId agent, const RelocationFrame&)
     {
         const NavAgentRequest* order = std::as_const(world).TryGet<NavAgentRequest>(agent);
         if (order == nullptr || order->Kind == NavDestinationKind::None)
             return;
         NavDestination destination;
         destination.Kind = order->Kind;
-        destination.Point = frame.MapPoint(order->Point);
+        // A point is a place in the world, not on the agent: it stays where it was.
+        destination.Point = order->Point;
         destination.Target = order->Target;
         destination.Follow = order->Follow;
         destination.ArriveRadius = order->ArriveRadius;

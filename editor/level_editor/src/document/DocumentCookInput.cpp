@@ -386,7 +386,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     LoggingProvider& logging,
     RuntimeAssets* assets,
     const LightingCookParams& lightmapParams,
-    const ZoneBakeHalo& halo,
+    const WorldCookZoneInput& fromWorld,
     const DocumentCookOptions& options,
     std::string* error)
 {
@@ -459,8 +459,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
 
     snapshot.Lighting = lightmapParams;
     snapshot.Lighting.Ao.Enabled = lightmapParams.Ao.Enabled && selectAo;
-    snapshot.Halo.assign(halo.Zones.begin(), halo.Zones.end());
-    snapshot.LinkedHalos.assign(halo.Links.begin(), halo.Links.end());
+    snapshot.Halo.assign(fromWorld.Zones.begin(), fromWorld.Zones.end());
+    snapshot.LinkedHalos.assign(fromWorld.Links.begin(), fromWorld.Links.end());
 
     AssetSystem* assetSystem = assets != nullptr ? &assets->Assets : nullptr;
     std::unordered_map<EntityIndex, std::uint32_t> sceneIndices;
@@ -521,6 +521,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         snapshot.Navigation = std::move(settings.Settings);
         snapshot.NavigationDiagnostics = std::move(settings.Diagnostics);
         snapshot.NavLinks = CollectNavLinks(document);
+        snapshot.WorldLinkNavLinks.assign(fromWorld.NavLinks.begin(), fromWorld.NavLinks.end());
     }
     snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
         ? std::vector<LightmapPlacement>{}

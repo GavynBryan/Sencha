@@ -5,6 +5,7 @@
 #include "WorldDocument.h"
 
 #include <assets/cook/LinkedLightTransport.h>
+#include <assets/cook/WorldLinkNavigation.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
@@ -310,6 +311,9 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     lightSources.clear();
     for (const std::vector<LinkedBakeHalo>& zoneHalos : linkedHalos)
         data->LinkedHaloCount += zoneHalos.size();
+    std::vector<std::vector<NavLinkRecord>> linkNavigation;
+    for (const ZoneHeader& zone : data->Manifest.Zones)
+        linkNavigation.push_back(WorldLinkNavLinks(zone));
 
     for (std::size_t zoneIndex = 0;
          zoneIndex < data->Manifest.Zones.size(); ++zoneIndex)
@@ -328,7 +332,8 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             *documents[zoneIndex], assetsRoot, cellSize, logging, assets,
             lightmapParams,
-            ZoneBakeHalo{ .Zones = neighbors, .Links = linkedHalos[zoneIndex] },
+            WorldCookZoneInput{ .Zones = neighbors, .Links = linkedHalos[zoneIndex],
+                                .NavLinks = linkNavigation[zoneIndex] },
             documentOptions, &inputError);
         std::swap(halos[zoneIndex], halos.back());
         if (!input.has_value())

@@ -3,6 +3,7 @@
 #include "LevelNavigation.h"
 
 #include "document/EditorDocument.h"
+#include "document/WorldDocument.h"
 #include "operations/LevelTarget.h"
 #include "operations/LevelJson.h"
 
@@ -140,7 +141,9 @@ EditorOperationEntry ReachabilityOperation(const LevelTarget& level)
 
     entry.Execute = [&level](const JsonValue& arguments) {
         EditorOperationOutcome refusal;
-        const std::unique_ptr<LevelNavigation> built = BuildLevelNavigation(level.Document(), arguments, refusal);
+        const std::unique_ptr<LevelNavigation> built = BuildLevelNavigation(
+            level.Document(), arguments, refusal,
+            level.LevelWorld().WorldLinkNavLinksOf(level.Document(), level.LevelWorld().FocusZone()));
         if (built == nullptr)
             return refusal;
         const ZoneNavigation& navigation = built->Navigation;

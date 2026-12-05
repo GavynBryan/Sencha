@@ -32,20 +32,23 @@ void CameraTiltState::Update(const World& world, EntityId camera, const CameraEf
         return;
     }
     const EntityId subject = CameraViewSubject(world, camera);
-    const Vec3d position = PresentationPoseOf(world, subject, now.Alpha).Position;
+    const PresentationSample drawn = PresentationSampleOf(world, subject, now.Alpha);
     const Vec3d right = PresentationPoseOf(world, camera, now.Alpha).Rotation.RotateVector(Vec3d::Right());
     if (!continues)
     {
         Roll = 0.0f;
-        LastSubjectPosition = position;
+        LastSubjectPosition = drawn.Pose.Position;
+        LastSubjectSerial = drawn.Serial;
         return;
     }
     if (seconds > 0.0)
     {
-        const Vec3d velocity = (position - LastSubjectPosition) / static_cast<float>(seconds);
-        const float sideways = velocity.Magnitude() <= kCameraTiltMaxSpeed ? velocity.Dot(right) : 0.0f;
+        const bool jumped = drawn.Serial != LastSubjectSerial;
+        const Vec3d velocity = (drawn.Pose.Position - LastSubjectPosition) / static_cast<float>(seconds);
+        const float sideways = jumped ? 0.0f : velocity.Dot(right);
         Roll = ApproachExponentially(Roll, CameraTiltRoll(*tilt, sideways), seconds, tilt->Response);
-        LastSubjectPosition = position;
+        LastSubjectPosition = drawn.Pose.Position;
+        LastSubjectSerial = drawn.Serial;
     }
     if (Settings.Scale > 0.0f)
         Presented.Rotation.Z = Roll * Settings.Scale;

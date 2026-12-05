@@ -1,8 +1,15 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <math/Vec.h>
+#include <math/geometry/3d/Transform3d.h>
+#include <zone/ResolvedLinks.h>
+
+#include <cstdint>
+#include <span>
 
 class Logger;
+class World;
 struct FrameUpdateContext;
 
 // Where the orbit is looking from. Written by the look action each frame, read
@@ -17,7 +24,26 @@ struct OrbitCameraState
     float MaxPitch = 0.2f;
     // Above the body's origin, so the boom pivots around its chest and not its feet.
     float PivotHeight = 1.0f;
+
+    // The body whose relocations Yaw follows, the RelocationSerial whose frame
+    // Yaw is in, and the turn its last change of serial took.
+    EntityId Followed;
+    std::uint32_t FollowedSerial = 0;
+    float LastTurn = 0.0f;
 };
+
+// Turns the orbit by each relocation `body` made since it last looked, so held
+// input keeps pushing the way it pushed.
+void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId body);
+
+// The orbit's yaw in the frame of the serial the body is drawn after: one
+// relocation behind while the body is still drawn from before its latest jump.
+[[nodiscard]] float DrawnOrbitYaw(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
+
+// The camera's pose for a boom from `pivot`, continued through the first linked
+// aperture it enters: on the far side, looking back through it.
+[[nodiscard]] Transform3f OrbitCameraPose(const Vec3d& pivot, float yaw, float pitch, float distance,
+                                          std::span<const ResolvedLink> links);
 
 //=============================================================================
 // OrbitCameraSystem

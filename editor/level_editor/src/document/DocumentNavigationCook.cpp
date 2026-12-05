@@ -76,6 +76,7 @@ bool CookDocumentNavigation(const DocumentCookContext& ctx,
             .Settings = &*snapshot.Navigation,
             .AreaVolumes = {},
             .Links = snapshot.NavLinks,
+            .WorldLinks = snapshot.WorldLinkNavLinks,
         });
         diagnostics.insert(diagnostics.end(), cooked.Diagnostics.begin(), cooked.Diagnostics.end());
         result.NavigationTileCount = cooked.TileCount;

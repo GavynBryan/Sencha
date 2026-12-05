@@ -95,6 +95,22 @@ AuthoredQueryStatus EvaluateReady(const Readiness& readiness, std::span<const Au
     return AuthoredQueryStatus::Value;
 }
 
+// A hit answered with its members out of the usual order and one more among them.
+AuthoredQueryStatus EvaluateProbe(const Readiness&, std::span<const AuthoredValue>, AuthoredValue& result)
+{
+    const auto vector = [](double x, double y, double z) {
+        AuthoredVectorValue value;
+        value.Length = 3;
+        value.Components[0] = x;
+        value.Components[1] = y;
+        value.Components[2] = z;
+        return AuthoredValue::Vector(value);
+    };
+    result = AuthoredValue::Record({ vector(0, 1, 0), AuthoredValue::Float(7.0), AuthoredValue::Bool(true),
+                                     vector(3, 4, 5), AuthoredValue::Entity(EntityId{}) });
+    return AuthoredQueryStatus::Value;
+}
+
 std::string Describe(const std::vector<AbilityDiagnostic>& diagnostics)
 {
     std::string text;
@@ -171,6 +187,17 @@ protected:
             ready.Name = "test.ready";
             ready.Result.Kind = DataFieldKind::Bool;
             (void)queries.Declare(std::move(ready));
+            AuthoredQueryDefinition probe;
+            probe.Name = "test.probe";
+            probe.Result.Kind = DataFieldKind::Record;
+            DataFieldSchema normal = MakeDataField(DataFieldKind::Vector, "normal", "Normal");
+            normal.VectorLength = 3;
+            DataFieldSchema point = MakeDataField(DataFieldKind::Vector, "point", "Point");
+            point.VectorLength = 3;
+            probe.Result.Children = { normal, MakeDataField(DataFieldKind::Float, "extra", "Extra"),
+                                      MakeDataField(DataFieldKind::Bool, "hit", "Hit"), point,
+                                      MakeDataField(DataFieldKind::Entity, "entity", "Entity") };
+            (void)queries.Declare(std::move(probe));
             EXPECT_TRUE(CommitTogether(verbs, queries));
         }
         EXPECT_TRUE(InstallEngineVocabulary(Entities));
@@ -188,6 +215,7 @@ protected:
         Generated.push_back(BindAuthoredApi(Verbs.get(), nullptr, Effects));
         Generated.push_back(BindAuthoredApi(Verbs.get(), nullptr, AbilityVerbs));
         QueryTokens.push_back(Queries->Bind<&EvaluateReady>(Queries->Registry().Find("test.ready"), std::as_const(Ready)));
+        QueryTokens.push_back(Queries->Bind<&EvaluateProbe>(Queries->Registry().Find("test.probe"), std::as_const(Ready)));
         Generated.push_back(BindAuthoredApi(nullptr, Queries.get(), Traces));
         Host = AbilityHost{ .Verbs = Verbs.get(), .Queries = Queries.get() };
     }
@@ -397,7 +425,7 @@ protected:
     AbilitySettings Settings;
 
     PhysicsWorld Physics;
-    PhysicsQueryOperations Traces{ Physics };
+    PhysicsQueryOperations Traces{ Physics, Entities };
     FixedSimulationLoop Clock{ kTickSeconds };
     EffectOperations Effects{ Entities, Clock };
     AbilityOperations AbilityVerbs{ Entities };
@@ -575,6 +603,26 @@ TEST_F(AbilityRuntime, EarlyReleaseRecoversWithoutCost)
     ASSERT_NE(LiveRecord(actor, charge), nullptr);
     Step();
     EXPECT_EQ(LiveRecord(actor, charge), nullptr) << "Recover lasts twenty ticks";
+}
+
+TEST_F(AbilityRuntime, AHitLocalFindsItsMembersByNameWhereverTheQueryPutsThem)
+{
+    const AbilityId probing = Define("asset://abilities/probing.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_hit", "name": "Hit", "type": "hit" } ],
+        "phases": [ { "key": "p_probe",
+            "enter": [ { "key": "o_probe", "op": "query", "query": "test.probe", "into": "l_hit" },
+                       { "key": "o_impact", "op": "cue", "cue": "cue.impact",
+                         "when": { "key": "w_struck", "hit": "l_hit" }, "at": { "local": "l_hit" } } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    ASSERT_TRUE(probing.IsValid());
+    Grant(Actor(), probing);
+    Step({ Press(kFire) });
+
+    const std::vector<AbilityTraceRecord> cues = Traced(AbilityTraceEvent::Cue);
+    ASSERT_EQ(cues.size(), 1u) << "the hit member, wherever it stands, said it struck";
+    EXPECT_NEAR(cues[0].At.X, 3.0f, 1e-5f) << "at the point member, not the third position";
+    EXPECT_NEAR(cues[0].At.Z, 5.0f, 1e-5f);
 }
 
 TEST_F(AbilityRuntime, MissSkipsDamageAndImpact)
