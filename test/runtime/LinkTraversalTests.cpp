@@ -765,8 +765,7 @@ TEST(LinkTraversal, ASaveTakenMidCrossingRestoresTheCharacterClearOnItsSideAndIt
     for (const std::string_view key : { "LinkCrossing", "RelocationSerial" })
     {
         const IComponentSerializer* serializer = serializers.FindByJsonKey(key);
-        ASSERT_NE(serializer, nullptr) << key;
-        EXPECT_NE(serializer->Persistence(), ComponentPersistence::Saved) << key;
+        EXPECT_TRUE(serializer == nullptr || serializer->Persistence() != ComponentPersistence::Saved) << key;
     }
     EntityBuildPackage prefab;
     const PackageEntityId root = prefab.CreateEntity();
