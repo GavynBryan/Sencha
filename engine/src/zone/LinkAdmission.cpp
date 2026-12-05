@@ -1,12 +1,13 @@
 #include <zone/LinkAdmission.h>
 
 #include <ecs/World.h>
+#include <world/RuntimeWorld.h>
 #include <world/identity/PersistentIdMint.h>
 
 LinkAdmission AdmitLinkCrossing(const World& world, EntityId entity, const ResolvedLinkEnd& entered,
                                 LinkTraveller traveller)
 {
-    const auto refused = [](LinkCrossingRefusal why) { return LinkAdmission{ .Refusal = why }; };
+    const auto refused = [](LinkCrossingRefusal why) { return LinkAdmission{ .Refusal = why, .Partition = {} }; };
     if (entered.Link == nullptr)
         return refused(LinkCrossingRefusal::DestinationNotResident);
     const ResolvedLink& link = *entered.Link;
@@ -25,5 +26,6 @@ LinkAdmission AdmitLinkCrossing(const World& world, EntityId entity, const Resol
     // Stored in the zone it enters, its logic runs only where that zone's does.
     if (moves && !arriving.Logic)
         return refused(LinkCrossingRefusal::DestinationNoLogic);
-    return LinkAdmission{ .Partition = moves && exit != stored ? std::optional(exit) : std::nullopt };
+    return LinkAdmission{ .Refusal = LinkCrossingRefusal::None,
+                          .Partition = moves && exit != stored ? std::optional(exit) : std::nullopt };
 }
