@@ -12,6 +12,7 @@
 #include <math/Quat.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementTags.h>
+#include <participant/LocalControl.h>
 #include <world/transform/TransformComponents.h>
 
 #include <cmath>
@@ -48,10 +49,13 @@ void CameraRelativeSteeringSystem::FixedLogic(FixedLogicContext& ctx)
     const MovementTags* tags = world.TryGetResource<MovementTags>();
     const PlatformerInputActions* actionIds =
         world.TryGetResource<PlatformerInputActions>();
-    const OrbitCameraState* orbit = world.TryGetResource<OrbitCameraState>();
+    OrbitCameraState* orbit = world.TryGetResource<OrbitCameraState>();
     if (tags == nullptr || actionIds == nullptr || orbit == nullptr)
         return;
 
+    // A body that crossed a link last tick has its orbit turned before this tick's
+    // wish is taken from it, whether or not a frame was drawn in between.
+    FollowRelocations(*orbit, world, LocalControlSubjectOf(world));
     const InputActionSources sources(world);
     const float cameraYaw = orbit->Yaw;
 

@@ -30,11 +30,13 @@
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <world/SimulationAuthority.h>
+#include <world/relocation/Relocation.h>
 #include <world/scene/SceneInstance.h>
 #include <world/scene/SceneInstanceIndex.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/KeptWithZone.h>
+#include <zone/ResolvedLinks.h>
 #include <zone/ZonePlacement.h>
 #include <zone/ZoneStateMemory.h>
 
@@ -60,6 +62,12 @@ constexpr std::size_t kMostPassedPerTick = 8;
 bool Finite(const Vec3d& v)
 {
     return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z);
+}
+
+std::span<const ResolvedLink> ActiveLinks(const World& world)
+{
+    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
+    return links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
 }
 
 bool Struck(const ProjectileMotion& motion, EntityId entity)
@@ -400,17 +408,32 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
     state.Velocity += gravity * dt;
     const Vec3d chord = target - start;
     float remaining = chord.Magnitude();
-    const Vec3d direction = remaining > 1.0e-6f ? chord / remaining : state.Velocity.Normalized();
+    const Vec3d straight = remaining > 1.0e-6f ? chord / remaining : state.Velocity.Normalized();
 
     bool ended = false;
-    Vec3d endNormal = -direction;
+    Vec3d endNormal = -straight;
     ProjectileStopKind stop = ProjectileStopKind::Expired;
     std::array<EntityId, kMostPassedPerTick> passed{};
     std::size_t passedCount = 0;
+    const float path = remaining;
+    // One link a tick: once crossed, or refused, the rest of the tick flies straight.
+    std::span<const ResolvedLink> links = ActiveLinks(world);
+    Vec3d direction = straight;
     while (remaining > 0.0f && !ended)
     {
-        const std::optional<Contact> contact =
-            Sweep(state, definition, instigator, position, direction, remaining, std::span(passed.data(), passedCount));
+        const Swept swept = Sweep(state, definition, instigator, position, direction, remaining,
+                                  std::span(passed.data(), passedCount), links);
+        if (swept.Through)
+        {
+            links = {};
+            const LinkPassage& through = *swept.Through;
+            if (!CrossLink(projectile, state, through, (path - remaining + through.Distance) / path))
+                continue;
+            position = through.Exit;
+            direction = through.ExitDirection;
+            remaining -= through.Distance;
+        }
+        const std::optional<Contact>& contact = swept.Met;
         if (!contact.has_value())
         {
             position += direction * remaining;
@@ -485,11 +508,10 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
     }
 }
 
-std::optional<ProjectileSystem::Contact> ProjectileSystem::Sweep(const ProjectileMotion& motion,
-                                                                 const ResolvedProjectile& definition,
-                                                                 EntityId instigator, const Vec3d& from,
-                                                                 const Vec3d& direction, float distance,
-                                                                 std::span<const EntityId> passed)
+ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition,
+                                                EntityId instigator, const Vec3d& from, const Vec3d& direction,
+                                                float distance, std::span<const EntityId> passed,
+                                                std::span<const ResolvedLink> links)
 {
     std::array<EntityId, kProjectileMaxHits + 1 + kMostPassedPerTick> ignored{};
     std::size_t count = 0;
@@ -503,28 +525,61 @@ std::optional<ProjectileSystem::Contact> ProjectileSystem::Sweep(const Projectil
                                      .IgnoreEntities = { ignored.data(), count },
                                      .IncludeCharacters = definition.Definition.HitsCharacters };
 
-    std::optional<Contact> nearest;
     const PhysicsQueries queries(*Host.Physics);
+    Swept swept;
+    RaycastHit hit;
     if (definition.Definition.Radius > 0.0f)
     {
-        const ShapeSweepHit hit = queries.SweepShape(CollisionShape::MakeSphere(definition.Definition.Radius), from,
-                                                     Quatf::Identity(), direction, distance, filter);
-        if (hit.Hit)
-            nearest = Contact{ .Entity = hit.Entity,
-                               .Distance = std::clamp(hit.Fraction, 0.0f, 1.0f) * distance,
-                               .Point = hit.Point,
-                               .Normal = hit.Normal,
-                               .From = from,
-                               .Direction = direction };
+        const LinkedSweepHit sweep =
+            SweepShapeThroughLinks(queries, links, CollisionShape::MakeSphere(definition.Definition.Radius), from,
+                                   Quatf::Identity(), direction, distance, filter);
+        swept.Through = sweep.Through;
+        hit = RaycastHit{ .Hit = sweep.Hit.Hit,
+                          .Entity = sweep.Hit.Entity,
+                          .Distance = std::clamp(sweep.Hit.Fraction, 0.0f, 1.0f) * distance,
+                          .Point = sweep.Hit.Point,
+                          .Normal = sweep.Hit.Normal };
     }
     else
     {
-        const RaycastHit hit = queries.Raycast(from, direction, distance, filter);
-        if (hit.Hit)
-            nearest = Contact{ .Entity = hit.Entity, .Distance = hit.Distance, .Point = hit.Point, .Normal = hit.Normal,
-                               .From = from, .Direction = direction };
+        const LinkedRaycastHit ray = RaycastThroughLinks(queries, links, from, direction, distance, filter);
+        swept.Through = ray.Through;
+        hit = ray.Hit;
     }
-    return nearest;
+    if (hit.Hit)
+    {
+        const Vec3d resumed = swept.Through ? swept.Through->Exit : from;
+        const Vec3d heading = swept.Through ? swept.Through->ExitDirection : direction;
+        swept.Met = Contact{ .Entity = hit.Entity,
+                             .Distance = hit.Distance - (swept.Through ? swept.Through->Distance : 0.0f),
+                             .Point = hit.Point,
+                             .Normal = hit.Normal,
+                             .From = resumed,
+                             .Direction = heading };
+    }
+    return swept;
+}
+
+bool ProjectileSystem::CrossLink(EntityId projectile, ProjectileMotion& state, const LinkPassage& through,
+                                 float fraction)
+{
+    World& world = *Entities;
+    const ResolvedLinks* resolved = std::as_const(world).TryGetResource<ResolvedLinks>();
+    const ResolvedLink* link = resolved != nullptr ? resolved->Find(through.Id) : nullptr;
+    ProjectileMotion* motion = world.TryGet<ProjectileMotion>(projectile);
+    if (link == nullptr || motion == nullptr)
+        return false;
+    // The velocity the tick reached, so the relocation's own rule turns it.
+    motion->Velocity = state.Velocity;
+    const StoragePartitionId entered = through.Entered == DockSide::A ? link->PartitionA : link->PartitionB;
+    const StoragePartitionId left = through.Entered == DockSide::A ? link->PartitionB : link->PartitionA;
+    RigidRelocation relocation{ .Mapping = through.Mapping, .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
+    if (world.GetEntityPartition(projectile) == entered && entered != PersistentStoragePartition)
+        relocation.Partition = left;
+    if (RelocateEntity(world, projectile, relocation).Outcome != RelocationOutcome::Relocated)
+        return false;
+    state.Velocity = std::as_const(world).TryGet<ProjectileMotion>(projectile)->Velocity;
+    return true;
 }
 
 bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, const ResolvedProjectile& definition,
