@@ -423,12 +423,12 @@ ResolvedLinkEnd EndOf(const WaitingLinkEnd& end)
 }
 
 std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLink> links, const Vec3d& from,
-                                                     const Vec3d& to, float edgeTolerance)
+                                                     const Vec3d& to, LinkEntry entry, float edgeTolerance)
 {
     const std::optional<LinkEndCrossing> first =
-        FirstApertureCrossing(links, {}, from, to, edgeTolerance, [](const ResolvedLinkEnd& end) {
+        FirstApertureCrossing(links, {}, from, to, edgeTolerance, [entry](const ResolvedLinkEnd& end) {
             const std::uint32_t direction = end.Side == DockSide::A ? DockDirectionAToB : DockDirectionBToA;
-            return (end.Link->Directions & direction) != 0;
+            return entry == LinkEntry::Sight || (end.Link->Directions & direction) != 0;
         });
     if (!first)
         return std::nullopt;

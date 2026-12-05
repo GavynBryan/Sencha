@@ -6,6 +6,7 @@
 
 #include <authored/AuthoredValue.h>
 #include <authored/AuthoredValueTraits.h>
+#include <ecs/World.h>
 
 #include <gtest/gtest.h>
 
@@ -16,7 +17,8 @@ namespace
 {
     bool Clear(const PhysicsWorld& world, const Vec3d& from, const Vec3d& to, float radius, float height)
     {
-        return PhysicsQueryOperations(world).ClearPath(from, to, radius, height, std::nullopt);
+        const World entities;
+        return PhysicsQueryOperations(world, entities).ClearPath(from, to, radius, height, std::nullopt);
     }
 
     void Wall(PhysicsWorld& world, const Vec3d& centre, const Vec3d& half)

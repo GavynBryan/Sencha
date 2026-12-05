@@ -10,8 +10,10 @@
 #include <vector>
 
 class PhysicsWorld;
+class World;
 
 // What physics.trace answers. `Entity` may be invalid on a hit, for a body no entity owns.
+// `Link` is the world link the ray passed through on its way, point and normal past it.
 struct SENCHA_RECORD PhysicsTraceAnswer
 {
     SENCHA_FIELD("hit")
@@ -29,22 +31,29 @@ struct SENCHA_RECORD PhysicsTraceAnswer
     SENCHA_FIELD("normal")
     SENCHA_LABEL("Normal")
     Vec3d Normal = Vec3d::Zero();
+
+    SENCHA_FIELD("link")
+    SENCHA_LABEL("Through link")
+    EntityId Link{};
 };
 
 // The physics queries, answered from a physics world. Triggers count for a trace and an
 // overlap, which report what is there; characters and triggers do not count for a clear path.
+// A trace and a clear path continue through a world link for one hop, with the links
+// `entities` resolves; an overlap stays where it is.
 class PhysicsQueryOperations
 {
 public:
-    explicit PhysicsQueryOperations(const PhysicsWorld& physics)
+    PhysicsQueryOperations(const PhysicsWorld& physics, const World& entities)
         : Physics(physics)
+        , Entities(entities)
     {
     }
 
     SENCHA_QUERY("physics.trace")
     SENCHA_LABEL("Trace")
     SENCHA_CATEGORY("Physics")
-    SENCHA_DESCRIPTION("The first body a ray strikes.")
+    SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop.")
     std::optional<PhysicsTraceAnswer> Trace(
         SENCHA_ARG("origin") SENCHA_LABEL("Origin") Vec3d origin,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,
@@ -67,7 +76,7 @@ public:
     SENCHA_LABEL("Clear path")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("Whether a line, or an upright capsule centred on it, reaches the end without meeting anything "
-                       "solid. Characters and triggers do not count.")
+                       "solid, through a world link for one hop. Characters and triggers do not count.")
     bool ClearPath(
         SENCHA_ARG("from") SENCHA_LABEL("From") Vec3d from,
         SENCHA_ARG("to") SENCHA_LABEL("To") Vec3d to,
@@ -80,6 +89,7 @@ public:
 
 private:
     PhysicsQueries Physics;
+    const World& Entities;
 };
 
 #if !defined(SENCHA_CODEGEN)

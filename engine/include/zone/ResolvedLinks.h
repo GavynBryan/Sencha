@@ -226,10 +226,18 @@ struct LinkContinuation
     Vec3d End = Vec3d::Zero();
 };
 
-// The first aperture a segment passes through from the front, in a direction
-// its link allows, and the remainder of the segment carried through. Earliest
+// Which apertures a continuation enters: a traveller only where its link's
+// Directions let one in, a line of sight either.
+enum class LinkEntry : std::uint8_t
+{
+    Travel,
+    Sight,
+};
+
+// The first aperture a segment passes through from the front, that `entry`
+// may enter, and the remainder of the segment carried through. Earliest
 // crossing first; a tie goes to the lower link id, then side A. One hop: the
 // remainder is not tested again.
 [[nodiscard]] std::optional<LinkContinuation> ContinueThroughLinks(
-    std::span<const ResolvedLink> links, const Vec3d& from, const Vec3d& to,
+    std::span<const ResolvedLink> links, const Vec3d& from, const Vec3d& to, LinkEntry entry = LinkEntry::Travel,
     float edgeTolerance = ApertureTolerance::RectangleEdge);
