@@ -125,9 +125,10 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     if (SkinnedMeshes != nullptr)
         SkinnedPoses = std::make_shared<SkinnedPoseFrameData>();
 
+    RenderViewFrame& main = MainView();
     MeshRenderFeature* mesh = graphics.MainRenderer.StageFeature(
         std::make_unique<MeshRenderFeature>(
-            Queue, *Meshes, *Materials, Camera, Lights, bindings,
+            main.Queue, *Meshes, *Materials, main.Camera, main.Lights, bindings,
             SkinnedMeshes, SkinnedPoses, &ProbeVolumes),
         FeatureRegistration{ .Id = kMesh, .DependsOn = kMeshDeps });
 
@@ -137,23 +138,23 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     static constexpr std::array<std::string_view, 1> kOutlineDeps{ kMesh };
     static constexpr std::array<std::string_view, 1> kPostDeps{ kOutline };
     graphics.MainRenderer.StageFeature(
-        std::make_unique<OutlineRenderFeature>(mesh->ForwardPass(), Outlines, Camera, *Meshes, *Materials,
+        std::make_unique<OutlineRenderFeature>(mesh->ForwardPass(), Outlines, main.Camera, *Meshes, *Materials,
                                                SkinnedMeshes),
         FeatureRegistration{ .Id = kOutline, .DependsOn = kOutlineDeps });
 
     graphics.MainRenderer.StageFeature(
-        std::make_unique<ParticleMeshRenderFeature>(Camera, Lights, Particles),
+        std::make_unique<ParticleMeshRenderFeature>(main.Camera, main.Lights, main.Particles),
         FeatureRegistration{ .Id = kParticleMeshes, .DependsOn = kParticleMeshDeps });
 
     // After the meshes, so particles test against the scene's depth and blend
     // over every surface, the blended ones included.
     static constexpr std::array<std::string_view, 1> kParticleDeps{ kMesh };
     graphics.MainRenderer.StageFeature(
-        std::make_unique<ParticleRenderFeature>(Camera, Particles),
+        std::make_unique<ParticleRenderFeature>(main.Camera, main.Particles),
         FeatureRegistration{ .Id = "runtime_particles", .DependsOn = kParticleDeps });
 
     graphics.MainRenderer.StageFeature(
-        std::make_unique<DebugLineRenderFeature>(Camera, DebugLines),
+        std::make_unique<DebugLineRenderFeature>(main.Camera, DebugLines),
         FeatureRegistration{ .Id = "runtime_debug_lines", .DependsOn = kDebugLineDeps });
 
     graphics.MainRenderer.StageFeature(
@@ -168,12 +169,12 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     }
 
     graphics.MainRenderer.StageFeature(
-        std::make_unique<SkyRenderFeature>(Camera, Lights),
+        std::make_unique<SkyRenderFeature>(main.Camera, main.Lights),
         FeatureRegistration{ .Id = kSky });
 
     graphics.MainRenderer.StageFeature(
         std::make_unique<ShadowRenderFeature>(
-            bindings, Lights, ShadowCasters, *Meshes, Residency),
+            bindings, main.Lights, ShadowCasters, *Meshes, Residency),
         FeatureRegistration{ .Id = kShadow,
                              .DependsOn = SkinnedMeshes != nullptr
                                  ? std::span<const std::string_view>(kShadowDeps)
@@ -202,13 +203,13 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
 #endif
 }
 
-void DefaultRenderPipeline::PublishExtractionStats(
-    RenderStats& stats, const LightExtractionCounts& lightCounts) const
+void DefaultRenderPipeline::PublishExtractionStats(RenderStats& stats) const
 {
-    stats.LightsVisible = lightCounts.Packed;
-    stats.LightsDroppedAtCap = lightCounts.DroppedAtCap();
+    const RenderViewFrame& main = MainView();
+    stats.LightsVisible = main.LightCounts.Packed;
+    stats.LightsDroppedAtCap = main.LightCounts.DroppedAtCap();
     stats.ShadowCastingLights = static_cast<std::uint32_t>(
-        ShadowRequests.size() + PointShadowRequests.size());
+        main.SpotShadowRequests.size() + main.PointShadowRequests.size());
     stats.CasterDiffEvents = static_cast<std::uint32_t>(CasterEvents.size());
 
     stats.ProbeVolumesResident =
@@ -256,8 +257,8 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
         const double meshBudget = ReadCVarDouble(Console, "render.particles.max_mesh_instances",
                                                  static_cast<double>(kDefaultParticleMeshInstanceBudget));
         const auto meshInstances = static_cast<std::uint32_t>(std::max(meshBudget, 0.0));
-        ParticleExtraction.Extract(*runtime, Camera, Textures, static_cast<std::uint32_t>(std::max(budget, 0.0)),
-                                   Particles,
+        ParticleExtraction.Extract(*runtime, MainView().Camera, Textures,
+                                   static_cast<std::uint32_t>(std::max(budget, 0.0)), MainView().Particles,
                                    Meshes != nullptr ? ParticleMeshSourceOf(*Meshes, meshInstances)
                                                      : ParticleMeshSource{ .Find = {}, .Get = {}, .Budget = meshInstances },
                                    Jobs);
@@ -282,28 +283,21 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     stats.ParticleContactEffectsRefused = update.RefusedContactEffects;
     stats.ParticleEffectsPaused = update.EffectsPaused;
     stats.ParticleEffectsFar = update.EffectsFar;
-    stats.ParticleEmittersCulled = Particles.EmittersCulled;
-    stats.ParticlesVisible = Particles.ParticlesVisible;
-    stats.ParticleMeshesVisible = Particles.MeshParticlesVisible;
+    const ParticleRenderFrame& particles = MainView().Particles;
+    stats.ParticleEmittersCulled = particles.EmittersCulled;
+    stats.ParticlesVisible = particles.ParticlesVisible;
+    stats.ParticleMeshesVisible = particles.MeshParticlesVisible;
 }
 
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
-    Queue.Reset();
+    for (RenderViewFrame& view : Views)
+        view.Reset();
     if (SkinnedPoses != nullptr)
         SkinnedPoses->Reset();
-    Lights.Reset();
-    // The sky is the one feature with no data dependency to fall empty: it
-    // draws from the ambient hemisphere whatever the queue holds. Clearing the
-    // flag is what makes it skip a frame with no camera, rather than paint the
-    // background through a stale view matrix.
-    Lights.SkyEnabled = false;
-    ShadowRequests.clear();
-    PointShadowRequests.clear();
     CasterEvents.clear();
     Residency.ClearFrameSchedule();
     DebugLines.Clear();
-    Particles.Clear();
     PostEffectsThisFrame.Entries.clear();
     Outlines.Reset();
 }
@@ -333,7 +327,8 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     const PresentedFrame& presented = EnsurePresentedFrame(
         world, ctx.Runtime.GetSimulationClock(), ctx.Presentation, extent, ctx.Partitions);
-    if (!CameraRenderDataSystem::Build(presented, world, Camera))
+    RenderViewFrame& main = MainView();
+    if (!CameraRenderDataSystem::Build(presented, world, main.Camera))
         return;
     ExtractOutlines(world, Outlines, ctx.PixelsPerDp);
 
@@ -346,33 +341,32 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
             world, ctx.Partitions,
             RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures,
                                  SkinnedMeshes, Skeletons },
-            Camera, Queue, ctx.Presentation.Alpha, SkinnedPoses.get(),
+            main.Camera, main.Queue, ctx.Presentation.Alpha, SkinnedPoses.get(),
             Outlines.IsEmpty() ? nullptr : &Outlines);
-        Queue.SortOpaque();
-        Outlines.Finish(Camera.ViewProjection);
+        main.Queue.SortOpaque();
+        Outlines.Finish(main.Camera.ViewProjection);
     }
 
     ExtractParticles(world, scopes);
 
-    LightExtractionCounts lightCounts;
     {
         CpuScopeTimer timer(scopes, CpuScope::LightSelection);
         // Back on by default before the tunables read, which takes the current
         // value as its default: leaving the empty frame's cleared flag in place
         // would latch the sky off for the rest of the session whenever the cvar
         // is unset.
-        Lights.SkyEnabled = true;
-        ApplyRendererTunables(Console, Lights);
+        main.Lights.SkyEnabled = true;
+        ApplyRendererTunables(Console, main.Lights);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-        Output = OutputTransformForView(authored, Lights.DebugView);
+        Output = OutputTransformForView(authored, main.Lights.DebugView);
 #else
         Output = authored;
 #endif
-        LightExtractor.Extract(world, ctx.Partitions, Camera, Lights,
-                               ShadowRequests, PointShadowRequests, &lightCounts);
-        ProbeVolumes.AppendActive(ctx.Partitions, Lights);
+        LightExtractor.Extract(world, ctx.Partitions, main.Camera, main.Lights,
+                               main.SpotShadowRequests, main.PointShadowRequests, &main.LightCounts);
+        ProbeVolumes.AppendActive(ctx.Partitions, main.Lights);
     }
 
     {
@@ -395,13 +389,13 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::ShadowResidency);
-        Residency.Update(ShadowRequests, PointShadowRequests, CasterEvents,
+        Residency.Update(main.SpotShadowRequests, main.PointShadowRequests, CasterEvents,
                          EngineConsoleBuiltins::ReadShadowResidencyBudgets(Console));
-        Residency.ApplyGrants(Lights);
+        Residency.ApplyGrants(main.Lights);
     }
 
     if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
-        PublishExtractionStats(*Instrumentation->Stats, lightCounts);
+        PublishExtractionStats(*Instrumentation->Stats);
 
     ExtractDebugLines(world, DebugLines);
     if (PostEffects != nullptr)
@@ -411,7 +405,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     if (Log != nullptr)
     {
         // Filling the cap exactly drops nothing; only candidates beyond it do.
-        const std::uint32_t dropped = lightCounts.DroppedAtCap();
+        const std::uint32_t dropped = main.LightCounts.DroppedAtCap();
         if (dropped > 0 && !LightCapWarned)
         {
             Log->Warn("Light cap ({}) reached; {} light(s) dropped this frame",

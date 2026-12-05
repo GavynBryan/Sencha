@@ -16,6 +16,7 @@
 #include <render/extract/RenderExtractionSystem.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
+#include <render/RenderViewFrame.h>
 #include <render/extract/ShadowCasterExtractionSystem.h>
 #include <render/SkinnedPoseFrameData.h>
 #include <render/ShadowCasterSet.h>
@@ -23,6 +24,7 @@
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
+#include <array>
 #include <vector>
 
 struct GraphicsServices;
@@ -52,11 +54,11 @@ public:
     explicit DefaultRenderPipeline(LoggingProvider* logging = nullptr,
                                    const ConsoleRegistry* console = nullptr);
 
-    [[nodiscard]] RenderQueue& GetRenderQueue() { return Queue; }
-    [[nodiscard]] const RenderQueue& GetRenderQueue() const { return Queue; }
+    [[nodiscard]] RenderQueue& GetRenderQueue() { return MainView().Queue; }
+    [[nodiscard]] const RenderQueue& GetRenderQueue() const { return MainView().Queue; }
 
-    [[nodiscard]] CameraRenderData& GetCameraData() { return Camera; }
-    [[nodiscard]] const CameraRenderData& GetCameraData() const { return Camera; }
+    [[nodiscard]] CameraRenderData& GetCameraData() { return MainView().Camera; }
+    [[nodiscard]] const CameraRenderData& GetCameraData() const { return MainView().Camera; }
 
     // Without `skeletons`, skinned instances render at bind pose.
     void SetAssetStores(StaticMeshCache& meshes, MaterialCache& materials,
@@ -88,8 +90,10 @@ public:
     [[nodiscard]] ProbeVolumeSet& GetProbeVolumes() { return ProbeVolumes; }
 
 private:
-    void PublishExtractionStats(RenderStats& stats,
-                                const LightExtractionCounts& lightCounts) const;
+    [[nodiscard]] RenderViewFrame& MainView() { return Views[kMainRenderView]; }
+    [[nodiscard]] const RenderViewFrame& MainView() const { return Views[kMainRenderView]; }
+
+    void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
 
     // Empties every per-frame collection the features read. Runs before any
@@ -99,8 +103,9 @@ private:
     // and re-dispatch stale skinning against a camera that no longer exists.
     void PublishEmptyFrameOutputs();
 
-    RenderQueue Queue;
-    RenderLightSet Lights;
+    // The frame's views; the main view is first. A feature drawing a view binds
+    // its record, whose address is fixed for the pipeline's life.
+    std::array<RenderViewFrame, kMaxRenderViews> Views;
     OutputTransformParams Output;
     const PostEffectCatalog* PostEffects = nullptr;
     PostEffectFrame PostEffectsThisFrame;
@@ -118,11 +123,7 @@ private:
     // not leaves the diff's retained table older than the gap, so the next one
     // that does must reseed rather than emit.
     bool CasterRecordsWereBuilt = false;
-    std::vector<SpotShadowRequest> ShadowRequests;
-    std::vector<PointShadowRequest> PointShadowRequests;
-    CameraRenderData Camera;
     DebugLineFrame DebugLines;
-    ParticleRenderFrame Particles;
     StaticMeshCache* Meshes = nullptr;
     const SkinnedMeshCache* SkinnedMeshes = nullptr;
     const SkeletonCache* Skeletons = nullptr;
