@@ -25,6 +25,7 @@
 #include <zone/ZoneStateStore.h>
 #include <zone_rules/EngineZoneRules.h>
 
+#include "FollowedFocus.h"
 #include "ZoneDockFixture.h"
 
 #include <gtest/gtest.h>
@@ -198,7 +199,7 @@ namespace
             Entities().AddComponent<LocalTransform>(body, LocalTransform{ At(Vec3d{ 20.0f, 0.0f, 0.0f }) });
             Entities().AddComponent<WorldTransform>(body, WorldTransform{ At(Vec3d{ 20.0f, 0.0f, 0.0f }) });
             Partition.SetFocus(source, standingIn);
-            Partition.SetFocusSubject(source, body);
+            Followed.Follow(source, body);
             return body;
         }
 
@@ -236,6 +237,7 @@ namespace
         WorldComponentSchema Schema;
         RuntimeWorld Runtime;
         WorldPartitionRuntime Partition;
+        FollowedFocus Followed{ Runtime.Entities(), Partition };
         const Logger& Logs;
         std::uint64_t Tick = 0;
     };

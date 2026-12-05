@@ -195,6 +195,8 @@ namespace
             },
                                              .PartitionOfFocusFollowing = {},
                                              .RelocateFocusFollowing = {},
+                                             .SourceFollowing = {},
+                                             .FocusSubjects = {},
                                              .Topology = {} });
             System = std::make_unique<ProjectileSystem>(
                 world, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &Prefabs, .Logging = &Logging });

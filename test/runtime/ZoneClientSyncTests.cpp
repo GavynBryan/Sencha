@@ -31,6 +31,7 @@
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
+#include "FollowedFocus.h"
 #include "ZoneDockFixture.h"
 
 #include <gtest/gtest.h>
@@ -873,7 +874,8 @@ TEST_F(ZoneClientSyncTest, AGamesQuarryRuleReplacesTheEnginesDefaultAndCanKeepAH
     World& world = Authority.Entities();
     const EntityId player = world.CreateEntity();
     partition.SetFocus(kPrimaryFocusSource, kHall);
-    partition.SetFocusSubject(kPrimaryFocusSource, player);
+    FollowedFocus followed(world, partition);
+    followed.Follow(kPrimaryFocusSource, player);
     EnsureZoneRules(world).HuntQuarry.Register(&FirstSubject, ZoneRuleOwner::Engine);
     EnsureZoneRules(world).HuntQuarry.Register(&NoQuarry);
     ZoneHuntTravel& travel = EnsureZoneHuntTravel(world);
@@ -899,7 +901,8 @@ TEST_F(ZoneClientSyncTest, AHunterTravellingFromAnUnloadedZoneIsSeenArrivingByTh
     World& world = Authority.Entities();
     const EntityId player = world.CreateEntity();
     partition.SetFocus(kPrimaryFocusSource, kHall);
-    partition.SetFocusSubject(kPrimaryFocusSource, player);
+    FollowedFocus followed(world, partition);
+    followed.Follow(kPrimaryFocusSource, player);
     EnsureZoneRules(world).HuntQuarry.Register(&FirstSubject);
     ZoneHuntTravel& travel = EnsureZoneHuntTravel(world);
     AuthorityFrame = [&] { travel.Advance(Authority.Runtime, partition, Tick, 1.0 / 60.0); };
