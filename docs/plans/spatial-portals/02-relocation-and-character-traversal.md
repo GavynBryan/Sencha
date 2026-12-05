@@ -51,11 +51,10 @@ perception memory and sensor pairs, and reissued a navigation order with its poi
 carried across. Link traversal needs the same operation with a different mapping.
 
 Stage 2 extracted it, with no dependency on links. The owner then removed landmark
-carry (2026-11-28): a level change moves bodies only, and moving through the world is
-zone streaming. The operation and its rules stay. It has no caller and is covered by its
-own tests. Zone membership Stage 3 gives it its first caller, placing a refused
-character back on its side, and removes its partition move (section 2.2); link
-traversal (Stage 3 here) is next (`zone-membership-execution.md` §5).
+carry (2026-11-28): a level change carries nothing across, and moving through the world
+is zone streaming. The operation and its rules stay. Link traversal (Stage 3 here) is
+its caller. Zone membership Stage 3 adds placing a refused character back on its side
+and removes its partition move (section 2.2, `zone-membership-execution.md` §5).
 
 ### 2.2 Shape
 
