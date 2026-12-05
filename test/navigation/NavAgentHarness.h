@@ -34,6 +34,7 @@
 #include <zone/ResolvedLinks.h>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 // A zone cooked from boxes the agents also collide with, run through the real
@@ -79,9 +80,10 @@ struct NavAgentHarness
         world.AddResource<ResolvedLinks>();
         PhysicsStepSystem& step = *Schedule.Get<PhysicsStepSystem>();
         InstallPhysicsBackendRelocation(world, step.GetSimulation(), step.GetCharacterMovers());
-        Schedule.Register<LinkTraversalSystem>(
-            world, LinkTraversalSystem::Services{ .Movers = &step.GetCharacterMovers(),
-                                                  .Physics = &step.GetSimulation() });
+        LinkTraversalSystem::Services traversal;
+        traversal.Movers = &step.GetCharacterMovers();
+        traversal.Physics = &step.GetSimulation();
+        Schedule.Register<LinkTraversalSystem>(world, std::move(traversal));
         Schedule.After<LinkTraversalSystem, CharacterControllerSystem>();
         Schedule.After<SensorOverlapSystem, LinkTraversalSystem>();
         Schedule.Init();

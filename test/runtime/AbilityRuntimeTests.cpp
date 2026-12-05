@@ -397,7 +397,7 @@ protected:
     AbilitySettings Settings;
 
     PhysicsWorld Physics;
-    PhysicsQueryOperations Traces{ Physics };
+    PhysicsQueryOperations Traces{ Physics, Entities };
     FixedSimulationLoop Clock{ kTickSeconds };
     EffectOperations Effects{ Entities, Clock };
     AbilityOperations AbilityVerbs{ Entities };
