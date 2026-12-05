@@ -246,10 +246,15 @@ fields laid out by the schema through `data/DataProperties` (a property per
 JSON path; record verbs, and the array verbs of `data/DataArrayEdit`, which
 add and duplicate only while the array holds fewer than its schema's
 `MaxElements` and say what they came to (`DataArrayEditResult`). Every
-deletion or move of a JSON array element an editor makes goes through them: a
-keyed element's removal, an envelope's includes, an animation flow's sections
-and branches, a selector's rules, a predicate's rows and alternatives and a
-layer's mask among them; an append outside a schema stays with its list's owner;
+insertion at a place, deletion and move of a JSON array element in the editors
+goes through them (an insert into a list no schema limits, or whose owner holds
+the limit, takes no schema): the data sheet's, a keyed element's removal
+(`DataPatch`), an envelope's includes, an animation flow's sections and
+branches, a predicate's alternatives, a layer's mask steps, an ability's
+elements (a phase added or moved, an op inserted or moved, a move between lists
+being a delete and an insert, any element removed or duplicated) and a particle
+curve's keys. Only appending at the end
+(`push_back`) is written by each list's owner;
 a list element's moves offered and named alike in every list (`properties/PropertyMoveVerbs`);
 validation errors as notes beside their field and as problems),
 or its JSON through `DataSourceText` (View Source).
