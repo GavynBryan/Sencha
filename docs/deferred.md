@@ -699,8 +699,14 @@ described in `docs/navigation/runtime.md`, "Agents".
   - *Trigger:* the follow pass measured over ~1 ms in a real encounter.
 - **Cross-zone orders.**
   - *What:* an agent in the persistent partition fails with `NoZone`, and a
-    target in another zone fails with `DestinationInOtherZone`.
-  - *Trigger:* the cross-zone planner (roadmap Track A item 6).
+    target in another zone fails with `DestinationInOtherZone`. A world link
+    between two zones gives neither zone a navigation link, so no route crosses
+    one; only a link within one zone is routed (`WorldLinkNavLinks`,
+    `docs/navigation/runtime.md`, "Through a world link").
+  - *Trigger:* the cross-zone planner (roadmap Track A item 6). It takes a
+    cross-zone link's two frames from the cooked manifest, where they have been
+    since links gained endpoints, and crosses it with the same executor,
+    `kNavCrossThroughLink`.
 - **Navigation for a client-predicted pawn.**
   - *What:* click-to-move for the local pawn. The authority re-derives a pawn's
     intent from its actions, so the order itself would have to travel.
@@ -2051,6 +2057,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first content that gates a link. Generalise
   `DockGateBinding` to name a link as well, with a link closed while its gate
   is shut, rather than adding a second gate.
+
+## Sight and hearing through a link
+
+- **What:** sight is a range and cone check and one straight ray; hearing is
+  straight-line distance. Neither follows a world link, so an observer standing
+  in front of an aperture is unaware of a target seen or heard through it.
+  `ObservationMemory` holds world positions, and a relocation empties the
+  relocated entity's memory.
+- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
+  `engine/src/perception/HearingScan.cpp`; plan
+  `docs/plans/spatial-portals/06-replication-and-presentation.md`, section 7.
+- **Trigger:** the first authored encounter that needs an agent to perceive
+  through a link. Then test the target's image carried through the mapping
+  (`ApertureMapping` from the observer's side) for links near the observer
+  only, its line checked with `RaycastThroughLinks`, and record the observation
+  in the observer's space.
 
 ## Recess depth behind a link aperture
 

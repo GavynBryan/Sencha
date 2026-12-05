@@ -5,6 +5,7 @@
 #include <math/geometry/3d/RigidMapping.h>
 #include <navigation/NavLinkComponent.h>
 #include <navigation/NavTraversal.h>
+#include <zone/WorldConnectionComponents.h>
 
 #include <algorithm>
 #include <string>

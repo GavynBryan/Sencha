@@ -2186,3 +2186,20 @@ gains `Reconciled`, `LinkCrossings` gains `Recording` and `LinkTraversalStats`
 `FrameRelocations` gains `DropAfter`. `ReplicatedComponent::WireDefault` is set
 for every component, and the change store excuses owner-only runs still at it on
 first sight. Save and scene formats are unchanged.
+
+## v102
+
+Gameplay consumers of world links. v101 is left to the linked-views stage
+running beside this one. `physics.trace`'s `PhysicsTraceAnswer` gains `link`,
+the `WorldLink` entity a trace came through, so its record has five members;
+`PhysicsQueryOperations` is built over a `World` as well as a `PhysicsWorld`.
+`RaycastThroughLinks` and `SweepShapeThroughLinks`
+(`physics/LinkedPhysicsQueries.h`) are new. `ContinueThroughLinks` takes a
+`LinkEntry` before its edge tolerance. `navigation/NavTraversal.h` gains
+`NavTraverseThroughLink`, `kNavCrossThroughLink`, `kNavWorldLinkTraversal`,
+`kNavWorldLinkStandOff` and `NavWorldLinkAnchor`, and `RegisterNavigationAgents`
+registers that kind's tag and executor. `NavigationCookInput` gains
+`WorldLinks`. `kCameraTiltMaxSpeed` is removed: tilt reads the subject's
+`RelocationSerial`. A relocation gives a point order again with its point
+unmapped. Save format, scene format, cooked formats and net protocol are
+unchanged.

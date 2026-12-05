@@ -69,7 +69,8 @@ a link: a tilted link, an authored zone-owned character, a destination not
 ready for it. Level carry, the current caller until its removal, refuses
 bodies, held records, parented
 entities and childed entities that are not scene instance roots, takes a runtime
-id when the level it enters holds the same one, keeps the arrival with its zone,
+id when the level it enters holds the same one, moves a point order's point with
+the landmark (the level it named is gone), keeps the arrival with its zone,
 delivers `level.arrived`, and snaps the history of every member of the group
 because they were out of every simulation during the load. A refusal loses the
 entity and the log names the refusing component. None of that is in the
@@ -123,7 +124,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `ProjectileMotion.Velocity` | turned |
 | `ObservationMemory` | emptied, as the level change always did |
 | `DecisionAgent` | `ForgetDecisionPlace`: claim, target, destination and contact let go |
-| `NavAgentRequest` | given again with a fresh id, a point order's point mapped |
+| `NavAgentRequest` | given again with a fresh id, so its route is planned from where the agent now is; a point order's point stays where it was, since it names a place in the world |
 | sensor pairs touching the group | forgotten (group rule) |
 | contact lines that are in the group or out from a member | drawn home through their own exit, `RetractContactLinesOf` (group rule); a line out from a member that stays behind has its tip, transforms and history carried through the mapping, so it draws home on the instigator's side |
 | `PhysicsBodyLink` | the live body teleported to the relocated pose; a dynamic, awake body's backend velocities set from the turned `RigidBody` (`Mirrors`) |

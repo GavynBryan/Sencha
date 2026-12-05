@@ -53,6 +53,20 @@ orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
 is the body, so effects for that player reach the boom. Steering reads the orbit's yaw
 back out of one resource, so the two agree.
 
+At a world link (`docs/zone/links.md`, "Cameras"), the boom from the pivot back
+to the camera is a line of sight continued through the first aperture it enters
+(`ContinueThroughLinks` with `LinkEntry::Sight`), so just after the body crosses,
+the camera stands on the side it came from and looks through the aperture at
+it; as the body walks on the boom stops reaching back and the camera follows it
+over. When the body's `RelocationSerial` changes, the orbit's yaw takes the
+relocation's turn about world up (`FollowRelocations`), read from the body's
+`RelocationTurns` when it carries them and otherwise from the frame's
+`FrameRelocations`, so a held stick keeps pushing the way it pushed. Steering
+takes the turn at the head of its tick, and the camera draws the boom in the
+yaw of the serial the body is drawn after (`DrawnOrbitYaw`), so neither waits
+for the other. The boom has no collision, at a link or anywhere: a boom passing
+beside an aperture's rectangle puts the camera behind the wall around it.
+
 **Fixed** (`templates/horror/src/FixedCameraSystem.cpp`). The level authors the
 camera. When the play zone attaches, `FirstAuthoredCamera` on that partition
 becomes active; when it detaches, nothing is. Nothing follows anybody. Cutting
@@ -188,8 +202,10 @@ one can turn it down and keep the other.
   sideways motion, up to `max_roll` at `full_speed`, following it over
   `response` seconds. The motion is read from where the subject is drawn from
   one frame to the next, so anything that carries it sideways tilts the view:
-  running, an air strafe, a push. A jump of more than `kCameraTiltMaxSpeed`
-  between frames is a teleport and tilts nothing.
+  running, an air strafe, a push. A frame across which the subject's drawn
+  `RelocationSerial` changed (`PresentationSampleOf`) is a jump, a link
+  crossing or a teleport, and tilts nothing; motion of any speed otherwise
+  tilts.
 
 Both ease on the fixed clock's presentation time (`CameraEffectStep`), so they
 follow the same at any frame rate and hold still while the simulation is

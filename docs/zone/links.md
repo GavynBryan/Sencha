@@ -93,12 +93,13 @@ earliest front-to-back crossing (`CrossApertureFromFront`) of the resolved links
 links and the waiting ends of links awaiting a zone, with a caller's predicate
 choosing which ends count and the same tie rule for every caller.
 `ContinueThroughLinks` (`zone/ResolvedLinks.h`) is the one-hop segment
-continuation that traces, projectiles and particles share; it is that search
-over active links whose direction allows the entry. Given a segment and
-the resolved links, it returns the first aperture the segment enters from the
-front, in a direction its link allows, and the remainder carried through the
-mapping. The earliest crossing wins. A tie goes to the lower link id, then to
-side A. The remainder is not tested again.
+continuation that traces, projectiles, cameras and particles share; it is that
+search over active links. Given a segment and the resolved links, it returns the
+first aperture the segment enters from the front and the remainder carried
+through the mapping. `LinkEntry::Travel` enters only where the link's
+`Directions` let a traveller in; `LinkEntry::Sight`, a camera boom's, enters
+either aperture. The earliest crossing wins. A tie goes to the lower link id,
+then to side A. The remainder is not tested again.
 
 The bake keeps its own continuation (`FindLinkedRayCrossing`,
 `assets/cook/LinkedLightTransport.h`) on the same `CrossApertureFromFront`
@@ -434,7 +435,8 @@ remainder never ends up behind a plane.
 |---|---|
 | in the persistent partition | relocated in place |
 | zone-owned, created at run time | relocated into the destination zone's partition and kept with that zone (`KeepWithZone`) |
-| zone-owned, authored | refused, `AuthoredZoneOwned`: nothing records an authored entity leaving its zone yet |
+| zone-owned, authored, through a link within its zone | relocated in place: it stays in the zone that records it |
+| zone-owned, authored, through a link to another zone | refused, `AuthoredZoneOwned`: nothing records an authored entity leaving its zone yet |
 
 ### Refusal
 
@@ -533,6 +535,52 @@ outranks a client whose own participation would have let it through.
   commits, back-outs, clears, abandons, refusals by reason, deferred second
   crossings, forced-teardown resolutions, lease acquisitions, releases and
   losses, and shallow recesses.
+
+## Queries through a link
+
+`RaycastThroughLinks` and `SweepShapeThroughLinks` (`physics/LinkedPhysicsQueries.h`)
+run a query up to the first aperture it enters with `LinkEntry::Travel`, and
+when nothing is met before it, run it again from the other aperture with the
+length left, the direction and a swept shape's rotation carried through the
+mapping. A hit's distance or fraction counts the whole path; its point and
+normal are in the space it was found in. `Through` names the link (its id and
+its `WorldLink` entity), the side entered, the distance to the aperture, the
+mapping, and where and which way the query left the other aperture; it is set
+on a miss that passed a link too. A swept shape crosses by its centre: one
+whose centre passes inside the rectangle crosses, whatever its edge clips. One
+hop, and only active links: a query toward a link still awaiting its zone meets
+whatever is behind the aperture. With no link resolved it is the plain query
+and a resource lookup.
+
+It is opt-in per call site. `physics.trace` and `physics.clear_path` use it, and
+a trace answers `link`, the `WorldLink` entity it came through. A projectile's
+sweep uses it and relocates the projectile through the link
+(`docs/gameplay/projectiles.md`, "Through a world link"). Sensor sweeps, the
+character mover and `physics.overlap` do not: a character crosses by its own
+traversal, and an overlap is where it is.
+
+## Cameras
+
+The platformer's orbit camera runs its boom from the pivot back to the camera
+through `ContinueThroughLinks` with `LinkEntry::Sight`, and turns its yaw by
+the body's relocations (`docs/gameplay/camera.md`). Camera tilt treats a change
+of its subject's drawn `RelocationSerial` as a jump. A first-person camera is
+parented to its body and needs nothing.
+
+## Navigation
+
+A link with both apertures in one zone gives that zone a navigation link each
+way it is upright and lets a traveller through, and an agent that holds
+`navigation.traversal.world_link` walks into the aperture and is carried on by
+its crossing (`docs/navigation/runtime.md`, "Through a world link"). A link
+between zones gives none until the cross-zone planner exists.
+
+## Perception
+
+Sight and hearing do not reach through a link: an observer in front of an
+aperture is unaware of a target seen through it (`docs/deferred.md`, "Sight
+and hearing through a link"). A relocation empties the relocated entity's
+observation memory.
 
 ## Reachability
 

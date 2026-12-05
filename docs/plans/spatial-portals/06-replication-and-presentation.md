@@ -382,3 +382,37 @@ Zone-owned entities that crossed are covered in `02`, section 3.8, and `04`,
 section 2.5.
 
 Test: save while overlapping, load, walk on through.
+
+## 10. Stage 6 as landed
+
+Stage 6 landed without particles (Stage 6P) as `docs/zone/links.md` ("Queries
+through a link", "Cameras", "Navigation", "Perception"),
+`docs/gameplay/camera.md`, `docs/gameplay/projectiles.md` and
+`docs/navigation/runtime.md` ("Through a world link") describe, with these
+departures from the text above:
+
+- `ContinueThroughLinks` takes a `LinkEntry`. The orbit boom is a line of
+  sight and enters either aperture (`LinkEntry::Sight`); honouring a one-way
+  link's `Directions` would leave the camera in the wall behind its exit.
+- The orbit's yaw is turned where it is read: at the head of the steering
+  tick, and in the camera's frame, each from the body's `RelocationTurns` when
+  it carries them, else from `FrameRelocations`. The boom is drawn in the yaw
+  of the serial the body is drawn after (`DrawnOrbitYaw`).
+- `NavAgentRequest`'s relocation rule gives the order again but no longer maps
+  a point order's point: in one world, a point names a place that did not move,
+  and mapping it put a same-zone link's destination off the mesh. Level carry,
+  whose level is gone, maps the point itself.
+- An authored zone-owned character crosses a link whose two apertures are in
+  its own zone; `AuthoredZoneOwned` now refuses only a link to another zone.
+  The section 11 done definition's navigating agent is usually authored.
+- An emitted navigation link whose anchor is off walkable space is a cook
+  warning, not an error, and is left out of that profile.
+- Kyusu's scenario analysis holds `navigation.traversal.world_link` unless the
+  scenario denies it, as it walks docks.
+- `ProjectileFlightWire` carries the instigator and two ticks; a remote flight
+  is drawn from the replicated pose, not extrapolated, so the wire did not
+  change. The crossing reaches mirrors as the serial does.
+- Section 9's save is tested on the body patch a save captures and the
+  character a restore builds from it (`LinkTraversal.ASaveTakenMidCrossing...`),
+  not through a full template save and restore.
+

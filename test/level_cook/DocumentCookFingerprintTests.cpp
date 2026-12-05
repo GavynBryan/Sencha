@@ -6,6 +6,8 @@
 #include "document/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
 
+#include <navigation/NavLinkComponent.h>
+
 #include <gtest/gtest.h>
 
 namespace
