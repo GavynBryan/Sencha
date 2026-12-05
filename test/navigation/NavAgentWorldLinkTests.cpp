@@ -8,11 +8,10 @@
 #include <assets/cook/WorldLinkNavigation.h>
 #include <math/Angle.h>
 #include <math/geometry/3d/ApertureFrame.h>
-#include <movement/components/LinkCrossing.h>
+#include <movement/LinkTraversal.h>
 #include <navigation/NavTraversal.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
-#include <world/relocation/RelocationSerial.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZonePackageImporter.h>
 
@@ -146,7 +145,7 @@ TEST(NavAgentWorldLink, AnAgentTakesTheLinkWhenItIsShorterAndCarriesOnFromTheFar
     ASSERT_TRUE(walk.Ended);
     EXPECT_EQ(harness.Progress(agent).Phase, NavAgentPhase::Arrived)
         << "failure " << static_cast<int>(harness.Progress(agent).Failure);
-    EXPECT_EQ(RelocationSerialOf(harness.Entities(), agent), 1u) << "it went through the aperture";
+    EXPECT_EQ(EnsureLinkCrossings(harness.Entities()).Stats.Commits, 1u) << "it went through the aperture";
     EXPECT_LT(walk.FarthestZ, 10.0f) << "never round by the corridor";
     EXPECT_NE(std::ranges::find(walk.Phases, NavAgentPhase::Traversing), walk.Phases.end());
     EXPECT_LT(NavPlanarDistance(harness.Position(agent), goal), 1.0f)
@@ -164,7 +163,7 @@ TEST(NavAgentWorldLink, AnAgentWithoutTheKindWalksRoundAndNeverCrosses)
     ASSERT_TRUE(walk.Ended);
     EXPECT_EQ(harness.Progress(agent).Phase, NavAgentPhase::Arrived)
         << "failure " << static_cast<int>(harness.Progress(agent).Failure);
-    EXPECT_EQ(RelocationSerialOf(harness.Entities(), agent), 0u);
+    EXPECT_EQ(EnsureLinkCrossings(harness.Entities()).Stats.Commits, 0u);
     EXPECT_GT(walk.FarthestZ, 14.0f) << "by the corridor";
 }
 
