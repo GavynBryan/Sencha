@@ -3,8 +3,6 @@
 #include <render/LinkedViewCamera.h>
 #include <render/ProbeVolumeSet.h>
 
-#include <algorithm>
-
 RenderViewExtraction::RenderViewExtraction(Logger* log)
     : Meshes(log)
 {
@@ -51,19 +49,9 @@ std::size_t RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInpu
     RenderViewFrame& main = views[kMainRenderView];
     main.ShowsLinkedViews = true;
     state.SetTargetExtent(LinkedViewTargetExtent(inputs.Extent, inputs.Scale));
-    const ApertureOcclusionInputs occlusion =
-        inputs.Physics != nullptr && inputs.Visible != nullptr
-            ? ApertureOcclusionInputs{ .Physics = inputs.Physics,
-                                       .Entities = &inputs.Entities,
-                                       .Visible = inputs.Visible,
-                                       .Seen = &main.Queue,
-                                       .Extent = inputs.Extent }
-            : ApertureOcclusionInputs{};
-    Selection.Select(inputs.Active, inputs.Waiting, main.Camera, inputs.Settings, state.HeldLastFrame(), occlusion);
-    // A hidden request drawn flat is seen by nobody, so it is no drop.
-    const auto seenOverCap =
-        std::ranges::count_if(Selection.OverCap(), [](const LinkedViewRequest& request) { return !request.Hidden; });
-    state.NoteRequests(static_cast<std::uint32_t>(Selection.Requests().size()), static_cast<std::uint32_t>(seenOverCap));
+    Selection.Select(inputs.Active, inputs.Waiting, main.Camera, inputs.Settings, state.HeldLastFrame());
+    state.NoteRequests(static_cast<std::uint32_t>(Selection.Requests().size()),
+                       static_cast<std::uint32_t>(Selection.OverCap().size()));
     for (const ApertureFrame& flat : Selection.Flat())
         main.FlatApertures.push_back(flat);
     for (const LinkedViewRequest& dropped : Selection.OverCap())

@@ -2612,3 +2612,20 @@ described in `docs/navigation/runtime.md`, "Agents".
   the editor's.
 - **Trigger:** either of those. Move the viewport's scene half onto content
   objects recording a `RenderViewFrame`, keeping editor chrome its own.
+
+## Occlusion-aware linked view ranking
+
+- **What:** linked views rank by the eye's near volume, projected area, last
+  frame's view and link id. An aperture hidden behind a wall still asks for a
+  view and can take the cap from a visible one.
+- **Where:** `RanksAhead`, `LinkedViewSelection::Select` (`render/LinkedViewSelection.h`).
+- **Consumer:** levels with more link ends in the frustum than
+  `render.linked_views.max`, some behind geometry.
+- **Trigger:** a level where a visible aperture shows the flat surface while a
+  hidden one holds a view (`linked_views_dropped_count` nonzero with a visible
+  flat aperture). Feed occlusion into the request and rank unseen requests
+  last. The occluders must be what the renderer draws (a depth pyramid of the
+  main view, or zone-to-zone sight through apertures), never physics collision:
+  a static collider with no mesh would hide an aperture the player can see, and
+  `render/` does not read `physics/`.
+

@@ -85,58 +85,14 @@ anything outside them would be stale), or when it covers less of the
 screen than `render.linked_views.min_area`. The resident end of a link waiting
 on its other zone is drawn flat when its zone is visible.
 
-Requests rank by, in order: whether the main view may see the aperture (one
-proven hidden ranks last, see below), the eye's near volume reaching the aperture
-(the distance to the near plane's corners), projected area, link id, side A first.
-A request that drew last frame counts its area `kHeldViewAreaMargin` (1.25) times,
+Requests rank by, in order: the eye's near volume reaching the aperture (the
+distance to the near plane's corners), projected area, link id, side A first. A
+request that drew last frame counts its area `kHeldViewAreaMargin` (1.25) times,
 so two similar apertures at the cap do not trade the view each frame. Nothing in
-the key depends on entity allocation or zone load order. The first
-`render.linked_views.max` requests get a view; the rest are drawn flat and counted
-as dropped, except a hidden one, which nobody sees drawn flat.
-
-### Hidden apertures
-
-An aperture behind a wall still asks for a view, and with more requests than the
-cap it could take a slot a visible one needs: far ends hundreds of metres away
-inside closed rooms do exactly that. So when, and only when, the frame has more
-requests than `render.linked_views.max`, `LinkedViewSelection` asks of each one
-whose near volume the eye does not reach whether the main view can see it at all
-(`ApertureHidden`, `render/ApertureOcclusion.h`). A hidden request still asks for
-a view and still gets one while a slot is free; it only ranks after every visible
-one, ties keeping the order above. Within the cap nothing is tested.
-
-The test is a grid of sight lines from the presented eye to the aperture's
-rectangle, cast with `TestSight` through `PhysicsQueries` against the level's
-collision during extraction, on the frame thread after the frame's ticks. An
-aperture is hidden only when every line first meets drawn level geometry: static
-collision (`IsLevelGeometry`) owned by an entity in a partition the frame draws,
-whose hit lies inside no blended or alpha-masked item of the main view's queue
-(`CollectSeeThroughBounds`, so glass and grates hide nothing). A line that reaches
-the aperture, or first meets a moving body, a character, a trigger, collision in a
-zone the frame does not draw, or a see-through surface, makes the aperture visible.
-False "hidden" would draw a visible aperture flat; false "visible" only costs a slot,
-so every doubt goes to visible:
-
-- the lines stand at the centres of a square grid over the rectangle, about
-  `kApertureSightSpacingPixels` (4) pixels apart at most across its unclipped screen
-  bounds, so a visible part narrower than that between two lines can be missed;
-- an aperture needing more than `kApertureSightLinesPerSide` (8) lines along a
-  side, larger than 32 pixels on screen, is not tested and counts as visible;
-- an aperture whose bounds take the whole view is not tested.
-
-Only collision can hide an aperture, so geometry drawn without collision hides
-nothing.
-
-Cost: nothing below the cap. Past it, per requesting aperture, one ray for a
-visible one in the usual case (the first line that reaches it ends the test) and
-up to 64 for a hidden one, plus one box test per see-through item for each line
-that hits level geometry. A far end 200 to 400 metres off is a few pixels tall and
-takes one to six lines. The alternative, a depth pyramid of the previous frame's
-main view, sees exactly what is drawn, but the renderer has none: it needs a
-reduction pass and a readback per frame in flight, answers two or three frames
-late (so an aperture coming out from behind a corner would rank hidden for those
-frames), and cannot run headless. Not measured: the rays are Jolt queries against
-the static broadphase, a few microseconds each.
+the key depends on entity allocation or zone load order. Ranking ignores
+occlusion: an aperture hidden behind a wall still takes a view
+(`docs/deferred.md`, "Occlusion-aware linked view ranking"). The first `render.linked_views.max` requests get
+a view; the rest are drawn flat and counted as dropped.
 
 ## Extracting a view
 
@@ -282,7 +238,6 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1; each side to 16..4096 |
 | Target bytes | extent x (8 + depth texel) per view drawn | derived | a view whose target cannot be made draws flat; counted |
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat |
-| Sight lines per aperture side | 8, 4 pixels apart | `kApertureSightLinesPerSide`, `kApertureSightSpacingPixels` | the aperture is not tested and counts as visible |
 | Main view-uniform floor | 24 KiB | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
 Linked views record before the main view, so `AdmitLinkedViews` admits each
@@ -296,7 +251,7 @@ without its optional work (particles, mesh particles, flat surfaces) draws
 without them, counted in `particles_dropped_from_linked_views_count`; one that
 does not fit at all is dropped. The main view's outlines and debug lines are not
 reserved: they are small and have no count at admission time. Dropping logs a warning when it
-starts, splitting the frame's drops into those past the cap (a hidden request past it is no drop), those without a target and those
+starts, splitting the frame's drops into those past the cap, those without a target and those
 without frame scratch, and a line when it stops, and counts between
 (`LinkedViewFrame::FinishRecording`). Ends drawn flat because their far side is waiting or not
 visible, their direction refuses the traveller, or they are under `render.linked_views.min_area`
@@ -365,8 +320,7 @@ opening's rim closes the rectangle's edges within the capsule's skin, that both
 resolve Active, and what each still's pose sees. `FpsPortalDemo.*` (template
 tests) walks the fps pawn through the real module and input path into each
 aperture from across its width, straight, angled, diagonally and jumping, and on
-out of the exit, with no recess reported too shallow. `PortalDemoWorld.TheRankingStillsFarRoomEndIsHiddenBehindTheRoomsWalls`
-checks still (f) with the brushes as level collision.
+out of the exit, with no recess reported too shallow.
 
 Cook (from the repository root, after building):
 
@@ -395,12 +349,4 @@ still 6,1.7,-8,90,0 b_side      # (b) beside the arch, along its thickness: a th
 still 0,1.7,-14.5,180,0 c_back  # (c) behind the arch: courtyard only
 still 11,1.7,-1,0,0 d_turn      # (d) facing the turning arch: the hall, heading east
 still 200,1.7,2,180,0 e_inside  # (e) in the room after crossing, looking back: the courtyard
-still -10,1.7,5,-64,0 f_rank    # (f) both arches and the room's far end ask, over the cap of two:
-                                #     the far end, hidden by the room's walls, is drawn flat, no drop logged
 ```
-
-An eye carried through a link ahead of its body needs a body and a bob, which the
-render host's camera has neither of, so no still shows it. In play, face east or west
-and strafe north through the room arch: the bob then sways the eye across the plane, and
-around the crossing the frame shows the room or the courtyard you came from, never the
-courtyard behind the arch.

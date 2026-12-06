@@ -14,13 +14,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/WorldComponentSchema.h>
 #include <math/geometry/3d/Aabb3d.h>
-#include <ecs/StoragePartitionSet.h>
-#include <physics/PhysicsQueries.h>
-#include <physics/PhysicsWorld.h>
-#include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
-#include <render/ApertureOcclusion.h>
-#include <render/RenderQueue.h>
 #include <render/LinkedViewSelection.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
@@ -254,47 +248,4 @@ TEST(PortalDemoWorld, EachStillsPoseSeesWhatTheDocSays)
     EXPECT_EQ(ViewsFrom(resolved, Eye(Vec3d{ 11.0f, 1.7f, -1.0f }, 0.0f)), std::vector<LinkedViewKey>{ turning });
     // (e) In the room, a few steps in from its aperture, looking back: the courtyard through it.
     EXPECT_EQ(ViewsFrom(resolved, Eye(Vec3d{ 200.0f, 1.7f, 2.0f }, 180.0f)), std::vector<LinkedViewKey>{ roomBack });
-}
-
-// Three ends ask for a view from the courtyard here, one more than the default cap:
-// both arches and, 210 m east and seen nearly edge-on, the room's far end, which the
-// room's own walls hide. With the brushes as level collision it is proven hidden and
-// is the one drawn flat.
-TEST(PortalDemoWorld, TheRankingStillsFarRoomEndIsHiddenBehindTheRoomsWalls)
-{
-    DemoWorld demo;
-    ResolvedDemo resolved(demo);
-    World& world = resolved.Runtime.Entities();
-    const StoragePartitionId zone = resolved.Runtime.FindZone(demo.Zones.front())->Partition;
-    PhysicsWorld physics;
-    for (const Aabb3d& brush : BrushBoxes())
-    {
-        BodyDesc body;
-        body.Shape = CollisionShape::MakeBox((brush.Max - brush.Min) * 0.5f);
-        body.Position = (brush.Min + brush.Max) * 0.5f;
-        body.Motion = BodyMotion::Static;
-        body.Layer = CollisionLayer::Static;
-        body.UserData = PackEntity(world.CreateEntity(zone));
-        (void)physics.AddBody(body);
-    }
-    StoragePartitionSet visible;
-    visible.Add(PersistentStoragePartition);
-    visible.Add(zone);
-    const RenderQueue seen;
-    const PhysicsQueries queries(physics);
-
-    LinkedViewSelection selection;
-    selection.Select(resolved.Resolved.Active(), resolved.Resolved.Waiting(), Eye(Vec3d{ -10.0f, 1.7f, 5.0f }, -64.0f),
-                     LinkedViewSettings{ .MaxViews = 2 }, {},
-                     ApertureOcclusionInputs{ .Physics = &queries,
-                                              .Entities = &world,
-                                              .Visible = &visible,
-                                              .Seen = &seen,
-                                              .Extent = RenderExtent{ 1280, 720 } });
-    ASSERT_EQ(selection.Requests().size(), 3u);
-    ASSERT_EQ(selection.OverCap().size(), 1u);
-    EXPECT_EQ(selection.OverCap()[0].Key, (LinkedViewKey{ kRoomLink, DockSide::B }));
-    EXPECT_TRUE(selection.OverCap()[0].Hidden);
-    for (const LinkedViewRequest& request : selection.Chosen())
-        EXPECT_FALSE(request.Hidden) << request.Key.Link.Value;
 }

@@ -2574,8 +2574,7 @@ frame keeps its per-view state in `RenderViewFrame` records
 (`render/RenderViewFrame.h`): `DefaultRenderPipeline` loses its single queue,
 light set, camera, particle frame and shadow request members for a fixed array
 of records, and gains the linked-view selection, frame state and merged shadow
-requests and the physics world linked view ranking reads (`SetPhysics`), so its
-layout changes; `ExtractLinkedViews` takes the frame's visible partitions. `FrameContext` gains `Scissor`, and
+requests, so its layout changes. `FrameContext` gains `Scissor`, and
 `ScissorOf` is new in `graphics/vulkan/Renderer.h`. `ScratchTag` gains
 `LinkedViewSurfaces`, `GpuScope` gains `LinkedViews` and `CpuScope` gains
 `LinkedViewExtraction`, each before `Count`. `RenderStats` gains the linked-view
@@ -2590,7 +2589,7 @@ mesh features take the `RenderViewFrame` they draw and implement the new
 `ScratchNeed`, `FitsScratch` and `CombinedNeed`. `SkinnedPoseInstance` and
 `SkinnedPoseCandidate` gain `LinkedOnly`. `render/extract/RenderViewExtraction.h`
 is new. `EngineGraphicsConfig::ScratchViewFloorBytes`
-defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelection.h`, `render/ApertureOcclusion.h`,
+defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelection.h`,
 `render/LinkedViewFrame.h`, `render/ViewShadowRequests.h`,
 `graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
 and the two features. Save, scene, cooked and wire formats are unchanged.

@@ -36,8 +36,6 @@ class ConsoleRegistry;
 class CpuScopeTimings;
 class JobSystem;
 class ParticleRuntime;
-class PhysicsWorld;
-class StoragePartitionSet;
 class VulkanSwapchainService;
 
 // The particles drawn per frame unless render.particles.max_instances says otherwise:
@@ -76,10 +74,8 @@ public:
     bool AddMeshRenderFeature(GraphicsServices& graphics);
     void ExtractRender(RenderExtractContext& ctx);
     // Chooses the frame's linked views and extracts each into the next record;
-    // a world with no resolved links reads nothing else. `visible` is the frame's
-    // drawn partitions, whose level collision can hide an aperture.
-    void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent,
-                            const StoragePartitionSet& visible);
+    // a world with no resolved links reads nothing else.
+    void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent);
     [[nodiscard]] std::size_t ViewCount() const { return ActiveViewCount; }
 
     // The engine's instrumentation bundle; extraction publishes its frame
@@ -88,8 +84,6 @@ public:
     void SetPostEffectCatalog(const PostEffectCatalog* catalog) { PostEffects = catalog; }
     // The frame lane extraction may write particle records across; none keeps it serial.
     void SetJobs(JobSystem* jobs) { Jobs = jobs; }
-    // The level collision linked view ranking reads on the frame thread; none ranks without occlusion.
-    void SetPhysics(const PhysicsWorld* physics) { Physics = physics; }
 
     void SetInstrumentation(const RenderInstrumentation* instrumentation)
     {
@@ -158,7 +152,6 @@ private:
     const ConsoleRegistry* Console = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
     JobSystem* Jobs = nullptr;
-    const PhysicsWorld* Physics = nullptr;
     bool LightCapWarned = false;
     VulkanSwapchainService* Swapchain = nullptr;
 

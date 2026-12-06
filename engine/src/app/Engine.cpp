@@ -1583,8 +1583,6 @@ int Engine::Run(Game& game)
             InstallPhysicsBackendRelocation(RuntimeWorldState->Entities(), physics->GetSimulation(),
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState);
-            if (DefaultRenderPipeline* pipeline = EngineSystems.Get<DefaultRenderPipeline>())
-                pipeline->SetPhysics(&physics->GetSimulation());
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
                 VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);
             // Projectiles fly through the physics the game registered, so a game

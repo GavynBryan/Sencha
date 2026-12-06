@@ -59,11 +59,10 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 
 | Limit | Default | Set by | Past it | Counted in | Tested by |
 |---|---|---|---|---|---|
-| Linked views per frame | 2 | `render.linked_views.max`, live, 0 to 4 | the lowest ranked requests draw the flat surface, those proven hidden first | `linked_views_dropped_count`, hidden ones excepted | `LinkedViewSelection.PastTheCapTheLowestRankedAreDrawnFlatAndCounted` |
+| Linked views per frame | 2 | `render.linked_views.max`, live, 0 to 4 | the lowest ranked requests draw the flat surface | `linked_views_dropped_count` | `LinkedViewSelection.PastTheCapTheLowestRankedAreDrawnFlatAndCounted` |
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1, each side to 16..4096 | `linked_view_target_pixels_count` | `LinkedViewTargetExtent.IsTheMainExtentScaledAndClamped` |
 | Target bytes | extent x (8 + depth texel bytes) per view drawn: about 32 MiB for one 1080p view at scale 1 with a 64-bit depth, 24 MiB with a 32-bit one | derived from the two above | a view whose target cannot be made draws flat | `linked_view_target_bytes`, `linked_view_targets_resident_count`, `linked_views_dropped_count` | windowed: `GoldenImage.ALinkedViewChangedWhileLiveRecovers` |
 | Projected area | 0 (any nonzero share) | `render.linked_views.min_area`, live | no request: the flat surface | not a drop | `LinkedViewSelection.BelowTheAreaThresholdTheApertureIsDrawnFlat` |
-| Sight lines per aperture side | 8, about 4 pixels apart at most: 64 rays for a hidden aperture, only past the cap | `kApertureSightLinesPerSide`, `kApertureSightSpacingPixels` | an aperture larger than 32 pixels on screen is not tested and ranks as visible | not counted: ranks as without occlusion | `LinkedViewOcclusion.AnApertureTooLargeOnScreenIsNeverProvenHidden` |
 | Main view-uniform floor | 24 KiB, four 5888-byte blocks | `EngineGraphicsConfig::ScratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its particles and flat surfaces, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
