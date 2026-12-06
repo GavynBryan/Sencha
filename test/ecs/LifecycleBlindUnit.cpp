@@ -1,3 +1,4 @@
+// Must not see ComponentTraits<BlindHooked>; an include that brings them in makes the tests pass vacuously.
 #include "LifecycleBlindUnit.h"
 
 #include <ecs/CommandBuffer.h>

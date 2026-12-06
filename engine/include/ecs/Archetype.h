@@ -19,7 +19,7 @@
 struct ComponentInfo
 {
     ComponentId Id;
-    size_t      Size;
+    size_t      Size;      // 0 for a tag
     size_t      Alignment;
 };
 
@@ -108,6 +108,7 @@ struct Archetype
         return EntityColumnOffset_ + sizeof(EntityIndex) * RowsPerChunk <= ChunkSizeBytes;
     }
 
+    // Every path that places a row comes here, and a new row stamps every column as written.
     std::pair<uint32_t, uint32_t> AddRow(
         EntityIndex entityIndex,
         StoragePartitionId partition = StoragePartitionId::Default(),
@@ -125,7 +126,11 @@ struct Archetype
         const uint32_t ri = chunk->RowCount++;
         chunk->EntityIndices()[ri] = entityIndex;
         if (chunk->IsFull())
+        {
             available.pop_back();
+            if (available.empty())
+                AvailableByPartition_.erase(partition.Value);
+        }
 
         for (uint32_t col = 0; col < chunk->ColumnCount; ++col)
             if (chunk->ColumnLastWrittenFrame(col) != frame)
@@ -257,6 +262,7 @@ private:
             AvailableByPartition_.erase(found);
     }
 
+    // Keeps the header at its index: EntityLocations name chunks by index, so nothing is compacted.
     void ReleaseChunk(uint32_t chunkIdx)
     {
         Chunk& chunk = *Chunks[chunkIdx];

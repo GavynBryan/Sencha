@@ -57,12 +57,20 @@ Each column is a contiguous array of one component type (SoA, not AoS). The enti
 column is last so component sweeps don't pollute cache lines with entity metadata.
 
 Capacity (rows per chunk) = `16384 / (sum of component strides + 4)`. For a
-`{LocalTransform, WorldTransform}` archetype (each 40 bytes) capacity is 195 rows.
+`{LocalTransform, WorldTransform}` archetype (each 40 bytes) capacity is 195 rows. A
+tag-only archetype has no columns, so its chunk holds `16384 / 4` entity indices.
 
 ### Archetype
 
 Metadata for one component signature: the column layout, rows-per-chunk, and the list of
-live chunks. Two or more chunks exist only when the first chunk is full.
+chunks. Each chunk belongs to one storage partition.
+
+A new row goes into a chunk of its partition that has room, so a chunk that lost rows is
+filled again before another chunk is allocated. A chunk that loses its last row returns
+its block to the `ChunkBlockPool` and its header waits on a free list for the next chunk
+any partition of the archetype needs. Chunks are never compacted or renumbered, because
+an `EntityLocation` names its chunk by index; reclaiming through a free list moves no
+live row.
 
 ### World
 
@@ -137,6 +145,14 @@ finishes iterating a chunk, the counter for column T is bumped to the current fr
 `World::TryGet<T>` and non-const `World::ForEachComponent<T>` follow the same rule:
 granting mutable access counts as a write. Use the const overloads (e.g. via
 `std::as_const(world)`) for reads that must not register as changes.
+
+A row arriving in a chunk, whether created, migrated between archetypes or moved between
+partitions, also counts as a write to every column of that chunk; otherwise a consumer
+that skips unchanged chunks would never see a new entity. `Archetype::AddRow` is the one
+path that places a row, so it stamps the columns there.
+
+Frames start at 1, and a column version of 0 means "never written", so a reference frame
+of 0 matches every chunk that holds rows, including those written on the first frame.
 
 `Changed<T>` in a query signature filters out chunks whose T column was not bumped since
 the reference frame. This lets downstream systems skip large chunks of unchanged data.
