@@ -19,7 +19,7 @@ TEST(SceneRegistryInitialization, RegistersManifestStoresAndResources)
     EXPECT_TRUE(registry.Components.IsRegistered<Parent>());
     EXPECT_TRUE(registry.Components.IsRegistered<StaticMeshComponent>());
     EXPECT_TRUE(registry.Components.IsRegistered<CameraComponent>());
-    EXPECT_TRUE(registry.Resources.Has<ActiveCameraService>());
+    EXPECT_TRUE(registry.Components.HasResource<ActiveCameraService>());
 }
 
 // Callers that only inspect structure pass no caches; the resources the

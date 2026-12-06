@@ -141,7 +141,7 @@ TEST_F(RegisteredLifecycleTest, TheTypeErasedAddFiresTheRegisteredHook)
     const ComponentMeta* meta = world.GetMeta(world.GetComponentId<BlindHooked>());
     ASSERT_NE(meta, nullptr);
 
-    world.AddComponentRaw(entity, meta->Id, &value, meta->Size, meta->Alignment);
+    world.AddComponentRaw(entity, meta->Id, &value, meta->Size);
 
     EXPECT_EQ(g_BlindAdds, 1);
     ASSERT_EQ(g_BlindAddedValues.size(), 1u);

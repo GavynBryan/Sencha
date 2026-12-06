@@ -123,6 +123,31 @@ void World::AssignEmptyEntitySignature(EntityId entity, const ArchetypeSignature
     Entities.SetLocation(entity, EntityLocation{ arch->Id, ci, ri, loc.Partition });
 }
 
+bool World::InitializeComponentRaw(EntityId entity, ComponentId id, const void* value)
+{
+    assert(QueryDepth == 0 && LifecycleHookDepth == 0
+           && "InitializeComponent called while a query/lifecycle hook is active.");
+    assert(Entities.IsAlive(entity));
+    if (!HasComponent(entity, id))
+        return false;
+
+    const ComponentMeta& meta = ComponentMetas[id];
+    if (!meta.IsTag)
+    {
+        assert(value != nullptr);
+        void* slot = GetComponentRaw(entity, id);
+        std::memcpy(slot, value, meta.Size);
+        if (meta.OnAddHook != nullptr)
+        {
+            ScopedLifecycleHook hookScope(*this);
+            meta.OnAddHook(slot, *this, entity);
+        }
+    }
+
+    ProvideDerivedComponents(entity, id);
+    return true;
+}
+
 bool World::ReplaceComponentRaw(EntityId entity, ComponentId id, const void* value)
 {
     assert(QueryDepth == 0 && LifecycleHookDepth == 0
@@ -386,8 +411,7 @@ void World::AddComponentRaw(
     EntityId entity,
     ComponentId id,
     const void* blob,
-    size_t size,
-    size_t /*align*/)
+    size_t size)
 {
     assert(QueryDepth == 0 && LifecycleHookDepth == 0
            && "Structural change during active query/lifecycle hook.");

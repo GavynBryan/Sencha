@@ -2580,3 +2580,20 @@ described in `docs/navigation/runtime.md`, "Agents".
   must replicate after their zone reloads. Then `whole` gains a versioned
   wrapper (a format decision) or such entities are written `moved` without an
   origin, as kept children already are.
+
+## Resource keys that hold across a module boundary
+
+- **What:** `ResourceStore` keys resources by `std::type_index(typeid(T))`.
+  That identity is only as stable as RTTI across shared libraries, and every
+  lookup hashes it.
+- **Where:** `engine/include/ecs/ResourceStore.h`, used by
+  `World::AddResource`/`TryGetResource` and by `ResourceRegistry` for
+  per-zone resources.
+- **Impact:** the engine and the game modules it loads today resolve the same
+  `type_info` for a shared resource type, so lookups agree. A module whose
+  `typeid` differs from the host's would not find the host's resource.
+- **Trigger:** a game module that registers or reads a resource type the host
+  also uses and is built so that RTTI is not merged across the boundary (hidden
+  visibility, a platform without vague-linkage merging), or a profile that
+  shows resource lookups on a per-frame path. The fix is a stable key per
+  resource type in the same spirit as `ComponentTypeId`.

@@ -13,7 +13,7 @@ void InitializeSceneRegistry(Registry& registry,
                              AssetStoreTable stores,
                              AudioSourceRuntime audio)
 {
-    registry.Resources.Register<ActiveCameraService>();
+    registry.Components.AddResource<ActiveCameraService>();
     // The same feature registrars the runtime composes its sealed vocabulary
     // from, aimed at this registry's World instead. An editor preview that knew
     // a different set of components than the runtime would render a different

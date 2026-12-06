@@ -2578,7 +2578,12 @@ delegates to the same store). `Archetype` replaces `LastChunkByPartition_`
 with `AvailableByPartition_` and sizes tag-only chunks to
 `ChunkSizeBytes / sizeof(EntityIndex)`. `CommandBuffer` drops
 `ComponentPayload::Align` and the redundant `CreateEntity()` overload and
-routes overwrites through `World::ReplaceComponentRaw`. `WorldComponentSchema`
-adds `IndexByType_` and routes `Entry::Write` through `World::ReplaceComponent`.
+routes overwrites through `World::ReplaceComponentRaw`. `World` gains
+`InitializeComponentRaw`, `AddComponentRaw` loses its unused alignment
+parameter, and `InitializeComponent<T>` / `ReplaceComponent<T>` forward to the
+raw forms. `WorldComponentSchema` adds `IndexByType_`, and its `Entry` keeps
+only `Register` and `Defaults`: import, initialize, write and remove go through
+`World`'s raw operations. `Registry` drops its second resource bag
+(`Registry::Resources`); a registry's resources live on `Registry::Components`.
 `Query(const World&)` requires `IsReadOnly`, and `Query` / `ChunkView::TryRead`
 reject empty tag types and duplicate or conflicting accessors at compile time.

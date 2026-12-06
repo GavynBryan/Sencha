@@ -186,60 +186,18 @@ public:
     template <typename T>
     bool InitializeComponent(EntityId entity, const T& value = T{})
     {
-        assert(QueryDepth == 0 && LifecycleHookDepth == 0
-               && "InitializeComponent called while a query/lifecycle hook is active.");
-        assert(Entities.IsAlive(entity));
-
-        const ComponentId id = GetComponentId<T>();
-        if constexpr (std::is_empty_v<T>)
-        {
-            const EntityLocation loc = Entities.GetLocation(entity);
-            if (!ArchetypeList[loc.ArchetypeId]->Signature.test(id))
-                return false;
-        }
-        else
-        {
-            T* slot = TryGet<T>(entity);
-            if (slot == nullptr)
-                return false;
-
-            std::memcpy(slot, &value, sizeof(T));
-            if (auto* onAdd = ComponentMetas[id].OnAddHook)
-            {
-                ScopedLifecycleHook hookScope(*this);
-                onAdd(slot, *this, entity);
-            }
-        }
-
-        ProvideDerivedComponents(entity, id);
-        return true;
+        return InitializeComponentRaw(entity, GetComponentId<T>(), &value);
     }
+
+    // Writes the first value into a column CreateEntityWithSignature left uninitialized.
+    bool InitializeComponentRaw(EntityId entity, ComponentId id, const void* value);
 
     // Overwrites T in place, firing new OnAdd before old OnRemove so shared handles stay alive.
     template <typename T>
     bool ReplaceComponent(EntityId entity, const T& value)
     {
         static_assert(!std::is_empty_v<T>, "a tag has no value to replace");
-        assert(QueryDepth == 0 && LifecycleHookDepth == 0
-               && "ReplaceComponent called while a query/lifecycle hook is active.");
-        T* slot = TryGet<T>(entity);
-        if (slot == nullptr)
-            return false;
-
-        const ComponentMeta& meta = ComponentMetas[GetComponentId<T>()];
-        const T previous = *slot;
-        *slot = value;
-        if (meta.OnAddHook != nullptr)
-        {
-            ScopedLifecycleHook hookScope(*this);
-            meta.OnAddHook(slot, *this, entity);
-        }
-        if (meta.OnRemoveHook != nullptr)
-        {
-            ScopedLifecycleHook hookScope(*this);
-            meta.OnRemoveHook(&previous, *this, entity);
-        }
-        return true;
+        return ReplaceComponentRaw(entity, GetComponentId<T>(), &value);
     }
 
     bool ReplaceComponentRaw(EntityId entity, ComponentId id, const void* value);
@@ -517,8 +475,7 @@ public:
         EntityId entity,
         ComponentId id,
         const void* blob,
-        size_t size,
-        size_t align = 1);
+        size_t size);
 
     void RemoveComponentRaw(EntityId entity, ComponentId id);
 

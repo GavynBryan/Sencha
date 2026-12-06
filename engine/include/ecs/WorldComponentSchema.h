@@ -36,16 +36,10 @@ public:
         std::vector<ComponentTypeId> DeclaredOwed;
 
         using RegisterFn = ComponentId (*)(World&);
-        using BytesFn    = bool (*)(World&, EntityId, std::span<const std::byte>);
         using DefaultsFn = bool (*)(std::span<std::byte>);
-        using RemoveFn   = bool (*)(World&, EntityId);
 
-        RegisterFn Register   = nullptr;
-        BytesFn    Import     = nullptr;
-        BytesFn    Initialize = nullptr;
-        BytesFn    Write      = nullptr;
-        DefaultsFn Defaults   = nullptr;
-        RemoveFn   Remove     = nullptr;
+        RegisterFn Register = nullptr;
+        DefaultsFn Defaults = nullptr;
 
         friend class WorldComponentSchema;
     };
@@ -84,49 +78,6 @@ public:
         entry.IsTag = isTag;
         entry.AuthorityMaterialized = ComponentIsAuthorityMaterialized<T>;
         entry.Register = [](World& world) { return world.RegisterComponent<T>(); };
-        entry.Import = [](World& world, EntityId entity, std::span<const std::byte> bytes) {
-            if (world.HasComponent<T>(entity))
-                return false;
-            if constexpr (std::is_empty_v<T>)
-            {
-                if (!bytes.empty())
-                    return false;
-                world.AddComponent<T>(entity);
-            }
-            else
-            {
-                if (bytes.size() != sizeof(T))
-                    return false;
-                T value{};
-                std::memcpy(&value, bytes.data(), sizeof(T));
-                world.AddComponent<T>(entity, value);
-            }
-            return true;
-        };
-        entry.Initialize = [](World& world, EntityId entity, std::span<const std::byte> bytes) {
-            if constexpr (std::is_empty_v<T>)
-                return bytes.empty() && world.InitializeComponent<T>(entity);
-            else
-            {
-                if (bytes.size() != sizeof(T))
-                    return false;
-                T value{};
-                std::memcpy(&value, bytes.data(), sizeof(T));
-                return world.InitializeComponent<T>(entity, value);
-            }
-        };
-        entry.Write = [](World& world, EntityId entity, std::span<const std::byte> bytes) {
-            if constexpr (std::is_empty_v<T>)
-                return bytes.empty() && world.HasComponent<T>(entity);
-            else
-            {
-                if (bytes.size() != sizeof(T))
-                    return false;
-                T value{};
-                std::memcpy(&value, bytes.data(), sizeof(T));
-                return world.ReplaceComponent<T>(entity, value);
-            }
-        };
         entry.Defaults = [](std::span<std::byte> bytes) {
             if constexpr (std::is_empty_v<T>)
                 return bytes.empty();
@@ -138,12 +89,6 @@ public:
                 std::memcpy(bytes.data(), &value, sizeof(T));
                 return true;
             }
-        };
-        entry.Remove = [](World& world, EntityId entity) {
-            if (!world.HasComponent<T>(entity))
-                return false;
-            world.RemoveComponent<T>(entity);
-            return true;
         };
         entry.DeclaredOwed = ::DeclaredOwedIds<T>();
 
@@ -184,8 +129,11 @@ public:
         std::span<const std::byte> bytes) const
     {
         assert(Sealed_ && "ImportComponent requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr && entry->Import != nullptr && entry->Import(world, entity, bytes);
+        const ComponentId id = ResolveBytes(world, type, bytes);
+        if (id == InvalidComponentId || world.HasComponent(entity, id))
+            return false;
+        world.AddComponentRaw(entity, id, bytes.empty() ? nullptr : bytes.data(), bytes.size());
+        return true;
     }
 
     bool InitializeComponent(
@@ -195,8 +143,8 @@ public:
         std::span<const std::byte> bytes) const
     {
         assert(Sealed_ && "InitializeComponent requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr && entry->Initialize != nullptr && entry->Initialize(world, entity, bytes);
+        const ComponentId id = ResolveBytes(world, type, bytes);
+        return id != InvalidComponentId && world.InitializeComponentRaw(entity, id, bytes.data());
     }
 
     bool SetComponentBytes(
@@ -206,15 +154,20 @@ public:
         std::span<const std::byte> bytes) const
     {
         assert(Sealed_ && "SetComponentBytes requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr && entry->Write != nullptr && entry->Write(world, entity, bytes);
+        const ComponentId id = ResolveBytes(world, type, bytes);
+        return id != InvalidComponentId && world.ReplaceComponentRaw(entity, id, bytes.data());
     }
 
     bool RemoveComponent(World& world, EntityId entity, ComponentTypeId type) const
     {
         assert(Sealed_ && "RemoveComponent requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr && entry->Remove != nullptr && entry->Remove(world, entity);
+        if (Find(type) == nullptr)
+            return false;
+        const ComponentId id = world.GetComponentIdByType(type);
+        if (!world.HasComponent(entity, id))
+            return false;
+        world.RemoveComponentRaw(entity, id);
+        return true;
     }
 
     [[nodiscard]] const Entry* Find(ComponentTypeId type) const
@@ -234,6 +187,16 @@ public:
     }
 
 private:
+    // InvalidComponentId when the schema or the World lacks the type, or the bytes are not one whole value.
+    [[nodiscard]] ComponentId ResolveBytes(
+        const World& world, ComponentTypeId type, std::span<const std::byte> bytes) const
+    {
+        const Entry* entry = Find(type);
+        if (entry == nullptr || bytes.size() != entry->Size)
+            return InvalidComponentId;
+        return world.GetComponentIdByType(type);
+    }
+
     void ComputeOwedClosures()
     {
         for (Entry& entry : Entries_)

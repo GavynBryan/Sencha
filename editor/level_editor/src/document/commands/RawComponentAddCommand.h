@@ -49,7 +49,7 @@ public:
         const void* blob = (meta->Size > 0 && InitialBytes.size() == meta->Size)
             ? InitialBytes.data()
             : nullptr;
-        world.AddComponentRaw(Entity, Component, blob, meta->Size, meta->Alignment);
+        world.AddComponentRaw(Entity, Component, blob, meta->Size);
 
         world.ComponentIdsOn(Entity, After);
         Provisioned.clear();
