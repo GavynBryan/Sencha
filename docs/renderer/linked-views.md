@@ -59,6 +59,19 @@ drawn on decides the view: before the crossing fraction the eye is still on the
 entry side and the view is the far side; after it the eye is there. Both images
 are the same scene from the same place, so the crossing shows no cut.
 
+The presented eye is not always where its body is. The bob sways it about a
+centimetre to each side and drops it at each footfall, a shake translates it, and a
+character may stand with its centre a hair in front of a plane, so the eye can be
+past a plane its body has not crossed. `PresentCameraView` decides that side, once:
+when the step from the camera's placed pose (on its body's side, from
+`PresentationPoseOf`) to the presented eye passes through an aperture's rectangle
+from the front, and that end shows its far side (`ShowsWayThrough`: a traveller may
+enter there and the far zone is drawn), the view, and the offset carried to what the
+camera holds, go through that link's mapping. The main view is then drawn from the
+camera a view through that aperture would have used, and selection runs from there
+like any other frame. An eye past the plane beside the rectangle, or behind an end
+drawn flat, is not carried. With no resolved link this costs one resource lookup.
+
 An end of an active link asks for a view when:
 
 - its zone participates visibly (`ResolvedLink::Participation`, the frame's),

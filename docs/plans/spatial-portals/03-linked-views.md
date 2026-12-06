@@ -192,9 +192,26 @@ so bloom and the rest apply once to the final image.
 
 ## 8. The camera at the aperture
 
-For v0.1 characters cross only upright links, and the first-person eye sits on the
-capsule's vertical axis, so the eye crosses the plane on the same tick the capsule
-centre does. There is no period with the eye through and the body not.
+For v0.1 characters cross only upright links, and the first-person camera sits on the
+capsule's vertical axis, so the camera crosses the plane on the same tick the capsule
+centre does. The eye the frame is drawn from does not: presented effects move the view
+off the camera (the bob sways it a centimetre or so to each side and drops it at each
+footfall, a shake translates it), presentation interpolates, and a character may stand
+with its centre a hair in front of the plane. So there are frames with the eye through
+and the body not, and drawn from where it stands the eye would see the plain space behind
+the aperture.
+
+The presented view decides the side instead (`PresentCameraView`, the one place the
+eye's final position is known). When the step from the camera's placed pose, the
+pose `PresentationPoseOf` put on its body's side, to the presented eye passes through an
+aperture's rectangle from its front, and that end shows its far side (a traveller may
+enter there and the far zone is drawn: `ShowsWayThrough`), the view and the offset
+carried to what the camera holds go through that link's mapping, the camera a linked
+view through that aperture would have drawn from. An eye that passes the plane beside
+the rectangle stays where it is, and an end drawn flat keeps the eye inside its flat
+surface. Every reader of the presented frame (extraction, view selection, particle
+viewers, anything laid over the frame) gets the carried view, so nothing in the renderer
+makes the choice a second time.
 
 Two things remain:
 
@@ -203,11 +220,11 @@ Two things remain:
   aperture as a shallow box extending back into the recess, so the near plane always
   meets a face that samples the linked view.
 - **The crossing frame.** Presentation interpolates between ticks. The side the camera
-  is drawn on comes from `PresentationPoseOf` and the relocation's crossing fraction
-  (`02`, section 2.5). View selection uses that presented pose, so on the frame where
-  the presented eye is still on the entry side the linked view is still the far side,
-  and on the next it is the main view. The two images are the same scene from the same
-  place; there is no cut.
+  is placed on comes from `PresentationPoseOf` and the relocation's crossing fraction
+  (`02`, section 2.5), and the presented eye is carried from there as above. View
+  selection uses that presented view, so on the frame where the presented eye is still
+  on the entry side the linked view is still the far side, and on the next it is the
+  main view. The two images are the same scene from the same place; there is no cut.
 
 The orbit camera is in `06`.
 

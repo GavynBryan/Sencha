@@ -77,7 +77,7 @@ void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span
             const std::optional<SeenAperture> seen = SeeAperture(*nearEnd.Frame, eye);
             if (!seen)
                 continue;
-            if (!LetsTravellerIn(link, near) || !ExitParticipation(link, near).Visible || seen->Area < settings.MinArea)
+            if (!ShowsWayThrough(link, near) || seen->Area < settings.MinArea)
             {
                 FlatSurfaces.push_back(*nearEnd.Frame);
                 continue;
