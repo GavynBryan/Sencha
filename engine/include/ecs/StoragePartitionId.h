@@ -3,14 +3,7 @@
 #include <compare>
 #include <cstdint>
 
-// Dense runtime identity for one storage partition inside an ECS World.
-//
-// The ECS layer deliberately does not know what a partition represents. Runtime
-// world partition maps resident zones to these ids; editor documents and tests
-// may use them for other disjoint storage lanes. Value zero is the default
-// partition used by every existing unqualified World API during migration.
-// The 16-bit representation bounds all partition-indexed tables and matches the
-// intended resident-zone slot model; authored ZoneId values are never stored here.
+// Dense runtime storage partition key inside one World; 0 is the persistent partition.
 struct StoragePartitionId
 {
     std::uint16_t Value = 0;

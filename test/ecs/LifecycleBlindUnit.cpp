@@ -1,8 +1,4 @@
-// The trait-blind unit. It includes the component's declaration and nothing
-// else: no ComponentTraits specialization is visible here, which is the whole
-// point of the unit. Adding an include that drags the traits in would make the
-// test pass for the wrong reason.
-
+// Must not see ComponentTraits<BlindHooked>; an include that brings them in makes the tests pass vacuously.
 #include "LifecycleBlindUnit.h"
 
 #include <ecs/CommandBuffer.h>
@@ -15,6 +11,11 @@ void AddBlindHookedFromBlindUnit(World& world, EntityId entity, int value)
 void RemoveBlindHookedFromBlindUnit(World& world, EntityId entity)
 {
     world.RemoveComponent<BlindHooked>(entity);
+}
+
+bool ReplaceBlindHookedFromBlindUnit(World& world, EntityId entity, int value)
+{
+    return world.ReplaceComponent<BlindHooked>(entity, BlindHooked{ value });
 }
 
 void AddBlindHookedViaCommandBufferFromBlindUnit(World& world, EntityId entity, int value)

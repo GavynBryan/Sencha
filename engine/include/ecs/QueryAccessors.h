@@ -2,16 +2,8 @@
 
 #include <type_traits>
 
-// Query accessor tags — the vocabulary for Query<...> parameter lists.
-// These are pure type-level markers; no runtime data.
-//
-// Read<T>    — const access to T column. Archetype must have T.
-// Write<T>   — mutable access to T column. Bumps column version on access (conservative).
-// With<T>    — archetype must have T; no accessor yielded (used for tags).
-// Without<T> — archetype must NOT have T.
-// Changed<T> — chunk-level filter: only visit chunks whose T column was written
-//              at or after the reference frame.
-
+// Query accessor vocabulary: Read<T>, Write<T>, With<T>, Without<T>, Changed<T>.
+// Changed<T> visits chunks whose T column was written strictly after referenceFrame.
 template <typename T> struct Read    { using Component = T; };
 template <typename T> struct Write   { using Component = T; };
 template <typename T> struct With    { using Component = T; };
@@ -32,6 +24,11 @@ template <typename T> struct IsWithout<Without<T>> : std::true_type {};
 
 template <typename>   struct IsChanged : std::false_type {};
 template <typename T> struct IsChanged<Changed<T>> : std::true_type {};
+
+template <typename A>
+constexpr bool IsQueryAccessor =
+    IsRead<A>::value || IsWrite<A>::value || IsWith<A>::value
+    || IsWithout<A>::value || IsChanged<A>::value;
 
 template <typename A>
 constexpr bool AccessorHasColumn = IsRead<A>::value || IsWrite<A>::value;

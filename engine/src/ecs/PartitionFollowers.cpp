@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdio>
 
 PartitionFollowerId PartitionFollowers::Register(void* context, PartitionFollowFn follow)
 {
@@ -18,15 +19,14 @@ void PartitionFollowers::Unregister(PartitionFollowerId id)
 
 void PartitionFollowers::Follow(World& world, std::span<const EntityPartitionMove> moves) const
 {
-    for (const Entry& entry : Entries)
+    // Copy so a follower that registers or unregisters does not invalidate iteration.
+    const std::vector<Entry> snapshot = Entries;
+    for (const Entry& entry : snapshot)
         entry.Fn(entry.Context, world, moves);
 }
 
 std::size_t DispatchPartitionMoves(World& world)
 {
-    // A follower moving an entity onto a partition it already left would make
-    // the rounds endless; each round is one level of following, and no real
-    // chain of dependents is this deep.
     constexpr int kMaxRounds = 64;
     std::size_t consumed = 0;
     for (int round = 0; round < kMaxRounds; ++round)
@@ -38,6 +38,13 @@ std::size_t DispatchPartitionMoves(World& world)
         if (const PartitionFollowers* followers = world.TryGetResource<PartitionFollowers>())
             followers->Follow(world, moves);
     }
+
+    if (world.PendingPartitionMoves().empty())
+        return consumed;
+
     assert(false && "partition followers kept moving entities after 64 rounds");
+    std::fprintf(stderr, "PartitionFollowers exceeded %d rounds; dropping remaining %zu moves.\n",
+                 kMaxRounds, world.PendingPartitionMoves().size());
+    (void)world.ConsumePartitionMoves();
     return consumed;
 }

@@ -5,7 +5,7 @@
 // SplitMix64: advances `state` and returns a well-mixed value from it. For
 // deterministic draws every machine reproduces from the same seed; not
 // cryptographic.
-[[nodiscard]] constexpr std::uint64_t SplitMix64(std::uint64_t& state)
+[[nodiscard]] constexpr std::uint64_t SplitMix64(std::uint64_t& state) noexcept
 {
     state += 0x9E3779B97F4A7C15ull;
     std::uint64_t z = state;

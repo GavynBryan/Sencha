@@ -6,11 +6,6 @@
 #include <span>
 #include <vector>
 
-// Entities that must share a storage partition with another one -- what is
-// attached to a body, what a container holds -- follow it through registered
-// operations. World records every partition move; DispatchPartitionMoves hands
-// each batch to every follower, which may move more entities, and repeats until
-// a batch adds nothing. See docs/architecture/runtime-world.md.
 using PartitionFollowFn = void (*)(void* context, World& world, std::span<const EntityPartitionMove> moves);
 
 struct PartitionFollowerId
@@ -21,7 +16,7 @@ struct PartitionFollowerId
     friend bool operator==(PartitionFollowerId, PartitionFollowerId) = default;
 };
 
-// A World resource. A follower runs on the owner thread, outside any query.
+// World resource; followers run on the owner thread outside any active query.
 class PartitionFollowers
 {
 public:
@@ -42,6 +37,5 @@ private:
     std::uint32_t NextId = 1;
 };
 
-// Consumes the World's partition moves, showing each batch to the followers
-// until none is left. Returns how many moves it consumed.
+// Drains World partition moves through registered followers until none remain.
 std::size_t DispatchPartitionMoves(World& world);

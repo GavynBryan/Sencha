@@ -117,7 +117,7 @@ EditorDocument::EditorDocument(LoggingProvider& logging)
     Registry_.Kind = RegistryKind::Transient;
     Registry_.Zone = ZoneId{};
 
-    Registry_.Resources.Register<ActiveCameraService>();
+    Registry_.Components.AddResource<ActiveCameraService>();
 
     // The document resolves authored identity the same way the runtime does, so
     // a stable id can be turned back into the entity holding it. The component's

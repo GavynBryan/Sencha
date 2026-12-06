@@ -87,7 +87,7 @@ private:
         const EntityId entity = Create(scene, serializer->Placement().Label);
         const std::vector<std::byte> defaults = serializer->DefaultBytes();
         world.AddComponentRaw(entity, component, defaults.size() == meta->Size ? defaults.data() : nullptr,
-                              meta->Size, meta->Alignment);
+                              meta->Size);
         return entity;
     }
 

@@ -1,8 +1,8 @@
 #pragma once
 
+#include <core/metadata/TypeSchema.h>
 #include <ecs/ComponentId.h>
 #include <ecs/ComponentTypeId.h>
-#include <core/metadata/TypeSchema.h>
 #include <ecs/World.h>
 
 #include <algorithm>
@@ -11,19 +11,12 @@
 #include <cstring>
 #include <span>
 #include <string_view>
-#include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
-// Frozen registration and import recipe for the complete component vocabulary
-// of one runtime World.
-//
-// Engine and game code add concrete component types during module setup, then
-// seal the schema. Any runtime World created from that game applies the same
-// ordered recipe before its first entity exists. Streamed content resolves
-// stable ComponentTypeId values against this schema; it never registers storage
-// on a worker or during import.
+// Frozen component registration and type-erased import recipe for one runtime World.
 class WorldComponentSchema
 {
 public:
@@ -36,38 +29,17 @@ public:
         bool IsTag = false;
         bool AuthorityMaterialized = false;
 
-        // Everything this component owes, transitively, computed at Seal from
-        // the ComponentTraits declarations. The typed add walks the same graph
-        // at compile time; this is the by-id copy, for a caller composing an
-        // entity's whole signature before its row exists.
+        // Transitive DerivedComponents closure computed at Seal.
         std::vector<ComponentTypeId> Owed;
 
     private:
-        // As declared, before the closure: what Seal folds together.
         std::vector<ComponentTypeId> DeclaredOwed;
 
         using RegisterFn = ComponentId (*)(World&);
-        using ImportFn = bool (*)(
-            World&,
-            EntityId,
-            std::span<const std::byte>);
+        using DefaultsFn = bool (*)(std::span<std::byte>);
 
         RegisterFn Register = nullptr;
-        ImportFn Import = nullptr;
-        // Same decode, but into a row that already carries the column. Null for
-        // no entry; see WorldComponentSchema::InitializeComponent.
-        ImportFn Initialize = nullptr;
-        // Overwrite in place on a row that already carries the column. See
-        // WorldComponentSchema::SetComponentBytes.
-        ImportFn Write = nullptr;
-        // The type's own default-constructed bytes. See
-        // WorldComponentSchema::WriteDefaultBytes.
-        using DefaultsFn = bool (*)(std::span<std::byte>);
         DefaultsFn Defaults = nullptr;
-        // Takes the column off the entity. See
-        // WorldComponentSchema::RemoveComponent.
-        using RemoveFn = bool (*)(World&, EntityId);
-        RemoveFn Remove = nullptr;
 
         friend class WorldComponentSchema;
     };
@@ -77,6 +49,8 @@ public:
     {
         static_assert(std::is_trivially_copyable_v<T>,
                       "WorldComponentSchema components must be trivially copyable.");
+        static_assert(alignof(T) <= kChunkBlockAlignment,
+                      "Component alignment exceeds chunk block alignment.");
         assert(!Sealed_ && "Cannot add components after WorldComponentSchema::Seal");
 
         const ComponentTypeId type = ResolveComponentTypeId<T>();
@@ -103,86 +77,10 @@ public:
         entry.Alignment = alignment;
         entry.IsTag = isTag;
         entry.AuthorityMaterialized = ComponentIsAuthorityMaterialized<T>;
-        entry.Register = [](World& world) {
-            return world.RegisterComponent<T>();
-        };
-        entry.Import = [](World& world,
-                          EntityId entity,
-                          std::span<const std::byte> bytes) {
-            if (world.HasComponent<T>(entity))
-                return false;
-
-            if constexpr (std::is_empty_v<T>)
-            {
-                if (!bytes.empty())
-                    return false;
-                world.AddComponent<T>(entity);
-            }
-            else
-            {
-                if (bytes.size() != sizeof(T))
-                    return false;
-                T value{};
-                std::memcpy(&value, bytes.data(), sizeof(T));
-                world.AddComponent<T>(entity, value);
-            }
-            return true;
-        };
-        entry.Initialize = [](World& world,
-                              EntityId entity,
-                              std::span<const std::byte> bytes) {
-            if constexpr (std::is_empty_v<T>)
-            {
-                if (!bytes.empty())
-                    return false;
-                return world.InitializeComponent<T>(entity);
-            }
-            else
-            {
-                if (bytes.size() != sizeof(T))
-                    return false;
-                T value{};
-                std::memcpy(&value, bytes.data(), sizeof(T));
-                return world.InitializeComponent<T>(entity, value);
-            }
-        };
-        entry.Write = [](World& world,
-                         EntityId entity,
-                         std::span<const std::byte> bytes) {
-            if constexpr (std::is_empty_v<T>)
-            {
-                // A tag carries nothing to overwrite; presence is its whole
-                // value, and changing that is structural, not a write.
-                return bytes.empty() && world.HasComponent<T>(entity);
-            }
-            else
-            {
-                if (bytes.size() != sizeof(T))
-                    return false;
-                if constexpr (ComponentHasOnAdd<T> || ComponentHasOnRemove<T>)
-                {
-                    T value{};
-                    std::memcpy(&value, bytes.data(), sizeof(T));
-                    return world.ReplaceComponent<T>(entity, value);
-                }
-                else
-                {
-                    // Non-const TryGet publishes the column's write version, so a
-                    // value arriving this way is visible to Changed<T> exactly as a
-                    // system's own write would be.
-                    T* target = world.TryGet<T>(entity);
-                    if (target == nullptr)
-                        return false;
-                    std::memcpy(target, bytes.data(), sizeof(T));
-                    return true;
-                }
-            }
-        };
+        entry.Register = [](World& world) { return world.RegisterComponent<T>(); };
         entry.Defaults = [](std::span<std::byte> bytes) {
             if constexpr (std::is_empty_v<T>)
-            {
                 return bytes.empty();
-            }
             else
             {
                 if (bytes.size() != sizeof(T))
@@ -192,13 +90,9 @@ public:
                 return true;
             }
         };
-        entry.Remove = [](World& world, EntityId entity) {
-            if (!world.HasComponent<T>(entity))
-                return false;
-            world.RemoveComponent<T>(entity);
-            return true;
-        };
         entry.DeclaredOwed = ::DeclaredOwedIds<T>();
+
+        IndexByType_.emplace(type, Entries_.size());
         Entries_.push_back(std::move(entry));
         return true;
     }
@@ -211,10 +105,6 @@ public:
         Sealed_ = true;
     }
 
-    // Applies the exact registration order. A World that already carries the
-    // same prefix is tolerated, which keeps editor/test construction flexible;
-    // any extra or differently ordered component makes the assigned id diverge
-    // and fails loudly.
     void Apply(World& world) const
     {
         assert(Sealed_ && "Apply requires a sealed WorldComponentSchema");
@@ -226,26 +116,12 @@ public:
         }
     }
 
-    // Fills `bytes` with a default-constructed instance of the component.
-    //
-    // What a field's absence means. A decoder that leaves unmentioned fields
-    // alone needs something underneath them, and for a value arriving on an
-    // entity that does not hold the component yet, zero is not it: zero is a
-    // number the type never chose, while the member initializers are the values
-    // it declares for exactly this case. Substituting zero silently produces a
-    // component that is valid, wrong, and inert -- the failure that reads as a
-    // feature not working rather than as data being missing.
     bool WriteDefaultBytes(ComponentTypeId type, std::span<std::byte> bytes) const
     {
         const Entry* entry = Find(type);
-        return entry != nullptr
-            && entry->Defaults != nullptr
-            && entry->Defaults(bytes);
+        return entry != nullptr && entry->Defaults != nullptr && entry->Defaults(bytes);
     }
 
-    // Imports one package component through the concrete component type that was
-    // registered during startup. This preserves typed AddComponent semantics,
-    // including OnAdd hooks, without putting function pointers in detached data.
     bool ImportComponent(
         World& world,
         EntityId entity,
@@ -253,15 +129,13 @@ public:
         std::span<const std::byte> bytes) const
     {
         assert(Sealed_ && "ImportComponent requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr
-            && entry->Import != nullptr
-            && entry->Import(world, entity, bytes);
+        const ComponentId id = ResolveBytes(world, type, bytes);
+        if (id == InvalidComponentId || world.HasComponent(entity, id))
+            return false;
+        world.AddComponentRaw(entity, id, bytes.empty() ? nullptr : bytes.data(), bytes.size());
+        return true;
     }
 
-    // Decodes into a row created at its final signature, firing OnAdd exactly as
-    // ImportComponent would. Returns false when the row does not carry the
-    // column, so the caller can fall back to ImportComponent.
     bool InitializeComponent(
         World& world,
         EntityId entity,
@@ -269,17 +143,10 @@ public:
         std::span<const std::byte> bytes) const
     {
         assert(Sealed_ && "InitializeComponent requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr
-            && entry->Initialize != nullptr
-            && entry->Initialize(world, entity, bytes);
+        const ComponentId id = ResolveBytes(world, type, bytes);
+        return id != InvalidComponentId && world.InitializeComponentRaw(entity, id, bytes.data());
     }
 
-    // Overwrites a component that is already on the entity, without adding or
-    // removing it. This is how replication applies a snapshot: the value
-    // changes, the entity's shape does not. A component with lifecycle hooks is
-    // overwritten as ReplaceComponent does, so its hooks see the old value leave
-    // and the new one arrive. Not a fallback for ImportComponent.
     bool SetComponentBytes(
         World& world,
         EntityId entity,
@@ -287,47 +154,32 @@ public:
         std::span<const std::byte> bytes) const
     {
         assert(Sealed_ && "SetComponentBytes requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr
-            && entry->Write != nullptr
-            && entry->Write(world, entity, bytes);
+        const ComponentId id = ResolveBytes(world, type, bytes);
+        return id != InvalidComponentId && world.ReplaceComponentRaw(entity, id, bytes.data());
     }
 
-    // Takes a component off an entity through its concrete type, so OnRemove
-    // runs exactly as a typed RemoveComponent would. False when the entity does
-    // not carry it, which a caller acting on someone else's account -- a
-    // snapshot saying a component is gone -- treats as already true rather than
-    // as a failure.
-    //
-    // Structural, like the typed call it wraps: not to be used inside a query.
     bool RemoveComponent(World& world, EntityId entity, ComponentTypeId type) const
     {
         assert(Sealed_ && "RemoveComponent requires a sealed schema");
-        const Entry* entry = Find(type);
-        return entry != nullptr
-            && entry->Remove != nullptr
-            && entry->Remove(world, entity);
+        if (Find(type) == nullptr)
+            return false;
+        const ComponentId id = world.GetComponentIdByType(type);
+        if (!world.HasComponent(entity, id))
+            return false;
+        world.RemoveComponentRaw(entity, id);
+        return true;
     }
 
     [[nodiscard]] const Entry* Find(ComponentTypeId type) const
     {
-        for (const Entry& entry : Entries_)
-            if (entry.Type == type)
-                return &entry;
-        return nullptr;
+        const auto it = IndexByType_.find(type);
+        return it != IndexByType_.end() ? &Entries_[it->second] : nullptr;
     }
 
-    [[nodiscard]] bool Contains(ComponentTypeId type) const
-    {
-        return Find(type) != nullptr;
-    }
-
+    [[nodiscard]] bool Contains(ComponentTypeId type) const { return IndexByType_.contains(type); }
     [[nodiscard]] bool IsSealed() const { return Sealed_; }
     [[nodiscard]] std::size_t Size() const { return Entries_.size(); }
-    [[nodiscard]] std::size_t RemainingCapacity() const
-    {
-        return MaxComponents - Entries_.size();
-    }
+    [[nodiscard]] std::size_t RemainingCapacity() const { return MaxComponents - Entries_.size(); }
 
     [[nodiscard]] std::span<const Entry> Entries() const
     {
@@ -335,14 +187,16 @@ public:
     }
 
 private:
-    // Folds each component's declared set into everything it owes transitively.
-    //
-    // The typed add reaches the same set by recursion and stops on what is
-    // already there, so a cycle terminates rather than hanging. It is still
-    // refused here: a component that owes something that owes it back describes
-    // two components that cannot be understood apart, which is a design to fix
-    // rather than a shape to support. Refused at composition, once, where the
-    // whole graph is visible.
+    // InvalidComponentId when the schema or the World lacks the type, or the bytes are not one whole value.
+    [[nodiscard]] ComponentId ResolveBytes(
+        const World& world, ComponentTypeId type, std::span<const std::byte> bytes) const
+    {
+        const Entry* entry = Find(type);
+        if (entry == nullptr || bytes.size() != entry->Size)
+            return InvalidComponentId;
+        return world.GetComponentIdByType(type);
+    }
+
     void ComputeOwedClosures()
     {
         for (Entry& entry : Entries_)
@@ -355,15 +209,11 @@ private:
                 pending.pop_back();
 
                 assert(next != entry.Type
-                       && "A component's DerivedComponents closure includes "
-                          "itself: two components that cannot be understood "
-                          "apart are one component.");
+                       && "A component's DerivedComponents closure includes itself.");
                 if (next == entry.Type)
                     continue;
 
-                const bool seen = std::find(entry.Owed.begin(), entry.Owed.end(), next)
-                    != entry.Owed.end();
-                if (seen)
+                if (std::find(entry.Owed.begin(), entry.Owed.end(), next) != entry.Owed.end())
                     continue;
                 entry.Owed.push_back(next);
 
@@ -372,22 +222,22 @@ private:
                                    owed->DeclaredOwed.begin(),
                                    owed->DeclaredOwed.end());
             }
-            // Registration order, so two builds of the same schema produce the
-            // same list and a signature built from it is the same signature.
             std::sort(entry.Owed.begin(), entry.Owed.end(),
-                      [this](ComponentTypeId a, ComponentTypeId b)
-                      { return IndexOf(a) < IndexOf(b); });
+                      [this](ComponentTypeId a, ComponentTypeId b) {
+                          const std::size_t ia = IndexOf(a);
+                          const std::size_t ib = IndexOf(b);
+                          return ia != ib ? ia < ib : a.Value < b.Value;
+                      });
         }
     }
 
     [[nodiscard]] std::size_t IndexOf(ComponentTypeId type) const
     {
-        for (std::size_t i = 0; i < Entries_.size(); ++i)
-            if (Entries_[i].Type == type)
-                return i;
-        return Entries_.size();
+        const auto it = IndexByType_.find(type);
+        return it != IndexByType_.end() ? it->second : Entries_.size();
     }
 
     std::vector<Entry> Entries_;
+    std::unordered_map<ComponentTypeId, std::size_t> IndexByType_;
     bool Sealed_ = false;
 };

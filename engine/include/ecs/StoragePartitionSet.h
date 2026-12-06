@@ -8,11 +8,7 @@
 #include <span>
 #include <vector>
 
-// Dense membership set for storage-partition filtering.
-//
-// Contains() is one indexed word test per chunk. Members() preserves insertion
-// order for deterministic domain iteration and backend orchestration. Clear()
-// retains allocated storage so a frame-owned set can be rebuilt without churn.
+// Dense membership set for O(1) per-chunk partition filtering; Clear() retains capacity.
 class StoragePartitionSet
 {
 public:
@@ -61,11 +57,7 @@ public:
     [[nodiscard]] bool Empty() const { return Members_.empty(); }
     [[nodiscard]] std::size_t Size() const { return Members_.size(); }
 
-    // Membership equality, insensitive to insertion order: the word bitmap is
-    // the identity and Members_ only records the order domains iterate in. Two
-    // sets can also carry different word-vector lengths when one of them once
-    // held a higher partition id, so the tail beyond the shorter set must be
-    // empty rather than merely absent.
+    // Order-insensitive membership equality across potentially differently sized word tails.
     [[nodiscard]] bool operator==(const StoragePartitionSet& other) const
     {
         const std::size_t shared = std::min(Words_.size(), other.Words_.size());
@@ -85,12 +77,7 @@ public:
         return true;
     }
 
-    // Insertion order, which is not a stable property of a zone. RuntimeWorld
-    // recycles partition slots most-recently-freed first, so which id a zone gets
-    // depends on the load/unload history before it. Fine for membership tests and
-    // per-chunk work; an accumulation whose result depends on visit order is not
-    // reproducible across differing streaming histories. Order by ZoneId when the
-    // result has to be stable.
+    // Insertion order; sort externally by ZoneId when cross-history determinism is required.
     [[nodiscard]] std::span<const StoragePartitionId> Members() const
     {
         return { Members_.data(), Members_.size() };
@@ -114,6 +101,6 @@ private:
             Words_.resize(required, std::uint64_t{ 0 });
     }
 
-    std::vector<std::uint64_t> Words_;
+    std::vector<std::uint64_t>      Words_;
     std::vector<StoragePartitionId> Members_;
 };

@@ -8,15 +8,12 @@
 #include <cstdint>
 #include <vector>
 
-// Entity location within archetype storage. Partition duplicates the owning
-// chunk's structural key so hot ownership lookup does not need to dereference
-// archetype storage. World mutations assert that both remain consistent.
 struct EntityLocation
 {
-    uint32_t ArchetypeId = UINT32_MAX;
-    uint32_t ChunkIndex  = UINT32_MAX;
-    uint32_t RowIndex    = UINT32_MAX;
-    StoragePartitionId Partition = StoragePartitionId::Default();
+    uint32_t           ArchetypeId = UINT32_MAX;
+    uint32_t           ChunkIndex  = UINT32_MAX;
+    uint32_t           RowIndex    = UINT32_MAX;
+    StoragePartitionId Partition   = StoragePartitionId::Default();
 
     bool IsValid() const { return ArchetypeId != UINT32_MAX; }
 };
@@ -28,9 +25,6 @@ struct EntityRecord
     bool           Alive = false;
 };
 
-// Owns the generational entity id table.
-// Generation lives here only — storage reads EntityIndex, not EntityId.
-// Generation checks happen at World API boundaries (TryGet, HasComponent, etc.).
 class EntityRegistry
 {
 public:
@@ -55,6 +49,8 @@ public:
         EntityRecord& rec = Records[entity.Index];
         rec.Alive    = false;
         ++rec.Generation;
+        if (rec.Generation == 0)
+            rec.Generation = 1;
         rec.Location = EntityLocation{};
         FreeList.push_back(entity.Index);
     }
@@ -78,7 +74,6 @@ public:
         Records[entity.Index].Location = loc;
     }
 
-    // Set location by raw index — used from World internals after swap-and-pop.
     void SetLocationByIndex(EntityIndex idx, EntityLocation loc)
     {
         assert(idx < Records.size());
@@ -99,9 +94,8 @@ public:
 
     size_t Count() const
     {
-        size_t n = 0;
-        for (const auto& r : Records) n += r.Alive ? 1 : 0;
-        return n;
+        assert(Records.size() >= FreeList.size());
+        return Records.size() - FreeList.size();
     }
 
     std::vector<EntityId> GetAliveEntities() const

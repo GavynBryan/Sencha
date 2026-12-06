@@ -176,18 +176,15 @@ TEST_F(StoragePartitionQueryTest, WriteVersionsBumpOnlyVisitedPartitions)
 {
     Add(StoragePartitionId{ 1 }, 10);
     Add(StoragePartitionId{ 2 }, 20);
+    const uint32_t initialFrame = World_.CurrentFrame();
     World_.AdvanceFrame();
+    const uint32_t writeFrame = World_.CurrentFrame();
 
     StoragePartitionSet active;
     active.Add(StoragePartitionId{ 1 });
 
     Query<Write<PartitionQueryValue>> query(World_);
-    query.ForEachChunkIn(
-        active,
-        [](auto&) {
-            // Conservative Write<T> semantics bump after the callback even when
-            // no row is modified.
-        });
+    query.ForEachChunkIn(active, [](auto&) {});
 
     const ComponentId valueId = World_.GetComponentId<PartitionQueryValue>();
     for (const auto& archetype : World_.GetArchetypes())
@@ -203,11 +200,11 @@ TEST_F(StoragePartitionQueryTest, WriteVersionsBumpOnlyVisitedPartitions)
             ASSERT_NE(column, UINT32_MAX);
             if (chunk->Partition == StoragePartitionId{ 1 })
             {
-                EXPECT_EQ(chunk->ColumnLastWrittenFrame(column), 1u);
+                EXPECT_EQ(chunk->ColumnLastWrittenFrame(column), writeFrame);
             }
             else if (chunk->Partition == StoragePartitionId{ 2 })
             {
-                EXPECT_EQ(chunk->ColumnLastWrittenFrame(column), 0u);
+                EXPECT_EQ(chunk->ColumnLastWrittenFrame(column), initialFrame);
             }
         }
     }
@@ -219,6 +216,7 @@ TEST_F(StoragePartitionQueryTest, ChangedAndPartitionFiltersCompose)
     const EntityId second = Add(StoragePartitionId{ 2 }, 20);
     (void)first;
 
+    const uint32_t priorFrame = World_.CurrentFrame();
     World_.AdvanceFrame();
     PartitionQueryValue* changed = World_.TryGet<PartitionQueryValue>(second);
     ASSERT_NE(changed, nullptr);
@@ -235,7 +233,7 @@ TEST_F(StoragePartitionQueryTest, ChangedAndPartitionFiltersCompose)
         {
             count += static_cast<int>(view.Count());
         },
-        0);
+        priorFrame);
     EXPECT_EQ(count, 0);
 
     active.Clear();
@@ -246,7 +244,7 @@ TEST_F(StoragePartitionQueryTest, ChangedAndPartitionFiltersCompose)
         {
             count += static_cast<int>(view.Count());
         },
-        0);
+        priorFrame);
     EXPECT_EQ(count, 1);
 }
 
