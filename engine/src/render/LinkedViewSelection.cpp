@@ -7,6 +7,7 @@
 #include <world/RuntimeWorld.h>
 
 #include <algorithm>
+#include <cassert>
 #include <optional>
 
 namespace
@@ -48,6 +49,8 @@ struct SeenAperture
 
 bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b)
 {
+    if (a.Hidden != b.Hidden)
+        return b.Hidden;
     if (a.NearVolume != b.NearVolume)
         return a.NearVolume;
     const float areaA = a.HeldLastFrame ? a.Area * kHeldViewAreaMargin : a.Area;
@@ -61,7 +64,8 @@ bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b)
 
 void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span<const WaitingLinkEnd> waiting,
                                  const CameraRenderData& eye, const LinkedViewSettings& settings,
-                                 std::span<const LinkedViewKey> heldLastFrame)
+                                 std::span<const LinkedViewKey> heldLastFrame,
+                                 const ApertureOcclusionInputs& occlusion)
 {
     Ranked.clear();
     FlatSurfaces.clear();
@@ -100,6 +104,16 @@ void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span
     for (const WaitingLinkEnd& end : waiting)
         if (end.Participation.Visible && SeeAperture(end.Frame, eye))
             FlatSurfaces.push_back(end.Frame);
+
+    // Only past the cap can whether an aperture is seen change what is drawn.
+    if (Ranked.size() > settings.MaxViews && occlusion.Physics != nullptr)
+    {
+        assert(occlusion.Seen != nullptr);
+        CollectSeeThroughBounds(*occlusion.Seen, SeeThrough);
+        for (LinkedViewRequest& request : Ranked)
+            request.Hidden =
+                !request.NearVolume && ApertureHidden(request.Near, request.Screen, eye.Position, occlusion, SeeThrough);
+    }
 
     std::ranges::sort(Ranked, RanksAhead);
     ChosenCount = std::min<std::size_t>(Ranked.size(), settings.MaxViews);

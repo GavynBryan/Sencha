@@ -65,10 +65,11 @@ TEST(LinkedViewFeatures, TheWrapperBuildsNoInputsForAWorldWithNoLinks)
 {
     DefaultRenderPipeline pipeline;
     World world;
-    pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
+    const StoragePartitionSet visible;
+    pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 }, visible);
     const std::size_t before = AllocationCount();
     for (int repeat = 0; repeat < 3; ++repeat)
-        pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
+        pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 }, visible);
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_EQ(pipeline.ViewCount(), 1u);
 }

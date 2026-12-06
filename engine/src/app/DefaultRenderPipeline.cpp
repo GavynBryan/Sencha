@@ -5,6 +5,7 @@
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <particles/ParticleRuntime.h>
+#include <physics/PhysicsQueries.h>
 #include <render/LinkedViewCamera.h>
 #include <zone/ResolvedLinks.h>
 #include <render/RenderLightCVars.h>
@@ -33,6 +34,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <variant>
@@ -345,7 +347,8 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     stats.ParticleMeshesVisible = particles.MeshParticlesVisible;
 }
 
-void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent)
+void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent,
+                                               const StoragePartitionSet& visible)
 {
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
     const std::span<const ResolvedLink> active = links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
@@ -358,6 +361,9 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interp
     else
     {
         LinkedViews.Look = ReadLinkedViewLook(Console);
+        std::optional<PhysicsQueries> collision;
+        if (Physics != nullptr)
+            collision.emplace(*Physics);
         ActiveViewCount = Extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{
                 .Entities = world,
@@ -373,6 +379,8 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interp
                 .ParticleMeshes = &ParticleMeshes,
                 .Jobs = Jobs,
                 .Probes = &ProbeVolumes,
+                .Physics = collision.has_value() ? &*collision : nullptr,
+                .Visible = &visible,
             },
             Views, LinkedViews, SkinnedPoses.get());
     }
@@ -468,7 +476,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::LinkedViewExtraction);
-        ExtractLinkedViews(world, ctx.Presentation.Alpha, extent);
+        ExtractLinkedViews(world, ctx.Presentation.Alpha, extent, ctx.Partitions);
     }
 
     {

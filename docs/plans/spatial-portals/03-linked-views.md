@@ -55,10 +55,12 @@ A link direction requests a view when:
 
 Requests are ranked by:
 
-1. the camera's near volume intersecting the aperture;
-2. projected area;
-3. whether it held a target last frame;
-4. `LinkId`, then side.
+1. whether the main view may see the aperture: past the cap, one proven hidden by the
+   level's collision ranks last (`docs/renderer/linked-views.md`, "Hidden apertures");
+2. the camera's near volume intersecting the aperture;
+3. projected area;
+4. whether it held a target last frame;
+5. `LinkId`, then side.
 
 The top `render.linked_views.max` requests get a view. The rest draw the fallback
 surface and are counted. Rank never depends on entity allocation or zone load order.

@@ -17,6 +17,7 @@
 
 class JobSystem;
 class Logger;
+class PhysicsQueries;
 struct OutlineFrame;
 class ParticleRuntime;
 class ProbeVolumeSet;
@@ -38,6 +39,10 @@ struct LinkedViewExtractInputs
     const ParticleMeshSource* ParticleMeshes = nullptr;
     JobSystem* Jobs = nullptr;
     ProbeVolumeSet* Probes = nullptr;
+    // The level's collision and the partitions the frame draws; with both, a request
+    // the main view cannot see ranks last.
+    const PhysicsQueries* Physics = nullptr;
+    const StoragePartitionSet* Visible = nullptr;
 };
 
 // Fills a frame's view records from the World, one record per camera: the main
