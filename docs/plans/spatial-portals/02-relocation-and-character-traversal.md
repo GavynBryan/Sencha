@@ -252,7 +252,11 @@ membership step's refusals both call; a refused link crossing uses it too.
   remainder of the tick's displacement is carried through and applied.
 - The capsule is placed a named separation in front of the exit plane.
 - The phase stays `Committed` until the capsule clears the exit plane by a hysteresis
-  distance. Reverse traversal is possible only after that.
+  distance. Amended: a centre passing straight back through the exit inside the
+  rectangle it fits is an ordinary crossing the other way at once; the exit separation
+  is what stops an accidental one. Holding every reverse until the capsule cleared
+  left a character that turned round on arrival held on the exit plane while it walked
+  back (`docs/zone/links.md`, "Commit").
 
 The capsule centre has to move behind the entry plane before it commits. The recess
 (D6) is the room for that.

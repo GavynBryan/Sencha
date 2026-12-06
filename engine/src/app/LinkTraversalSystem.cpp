@@ -429,8 +429,8 @@ void LinkTraversalSystem::ReportReverseHeld(const LinkCrossingEvent& event)
     const CharacterController* shape =
         Entities.IsRegistered<CharacterController>() ? Entities.TryGet<CharacterController>(event.Entity) : nullptr;
     const float clear = (shape != nullptr ? shape->Radius : 0.0f) + ApertureTolerance::ClearHysteresis;
-    Host.Log->Warn("link {} aperture {}: a character that just came out of it turned back before clearing it; it is "
-                   "held on the plane until its centre is {:.2f} m out in front",
+    Host.Log->Warn("link {} aperture {}: a character that just came out of it went back behind it outside the "
+                   "rectangle it fits; it is held on the plane until its centre is {:.2f} m out in front",
                    LinkIdToString(event.Link), SideName(exit), clear);
 }
 

@@ -319,9 +319,11 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
         judged.End = *found;
         judged.Seen = Observe(*found->Frame, from, capsule, ApertureTolerance::ClearHysteresis,
                               before.Phase == CrossingPhase::Overlapping);
-        // Leaving the exit through another aperture ends this crossing for that one.
-        if (before.Phase == CrossingPhase::Committed && judged.Seen.Input != CrossingInput::CentrePassed
-            && judged.Seen.Input != CrossingInput::CentreBehind)
+        // Straight back through the exit, inside the rectangle the capsule fits, is a
+        // crossing the other way; leaving it through another aperture is one there.
+        if (before.Phase == CrossingPhase::Committed && judged.Seen.Input == CrossingInput::CentrePassed)
+            end(LinkCrossingEventKind::Cleared);
+        else if (before.Phase == CrossingPhase::Committed && judged.Seen.Input != CrossingInput::CentreBehind)
         {
             const Candidate other = ChooseCandidate(*links, from, capsule, &judged.End);
             if (other.Seen.Input == CrossingInput::CentrePassed || other.Seen.Input == CrossingInput::CentreBehind)

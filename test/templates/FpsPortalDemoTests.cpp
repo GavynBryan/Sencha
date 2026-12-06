@@ -65,6 +65,11 @@ namespace
         // The walk frames during which jump is held, if any.
         int JumpFrom = -1;
         int JumpTo = -1;
+        // Frames the input stays held after crossing, then the frames it rests
+        // before walking back with Return, when there is one.
+        int LeaveFrames = kLeaveFrames;
+        int RestFrames = 0;
+        std::optional<Hands> Return{};
     };
 
     struct Outcome
@@ -75,6 +80,7 @@ namespace
         Vec3d End = Vec3d::Zero();
         CrossingPhase Phase = CrossingPhase::Clear;
         std::uint64_t RecessReports = 0;
+        bool CameBack = false;
     };
 
     void Press(InputFrame& input, const Hands& hands)
@@ -106,6 +112,8 @@ namespace
             Settling,
             Walking,
             Leaving,
+            Resting,
+            Returning,
             Finished,
         };
 
@@ -172,7 +180,9 @@ namespace
                 }
                 return;
             case Stage::Walking:
-            case Stage::Leaving: break;
+            case Stage::Leaving:
+            case Stage::Resting:
+            case Stage::Returning: break;
             case Stage::Finished: return;
             }
             const Vec3d centre = world.TryGet<LocalTransform>(pawn)->Value.Position;
@@ -183,7 +193,20 @@ namespace
                 Enter(Stage::Leaving);
             }
             const Approach& approach = Approaches[Current];
-            if ((At == Stage::Walking && InStage < kWalkFrames) || (At == Stage::Leaving && InStage < kLeaveFrames))
+            if (At == Stage::Leaving && InStage >= approach.LeaveFrames && approach.Return)
+                Enter(Stage::Resting);
+            if (At == Stage::Resting && InStage >= approach.RestFrames)
+                Enter(Stage::Returning);
+            const bool cameBack = commits > CommitsBefore + 1;
+            if (At == Stage::Resting)
+                return;
+            if (At == Stage::Returning && !cameBack && InStage < kWalkFrames)
+            {
+                Press(ctx.Input, *approach.Return);
+                return;
+            }
+            if ((At == Stage::Walking && InStage < kWalkFrames)
+                || (At == Stage::Leaving && InStage < approach.LeaveFrames))
             {
                 Hands hands = approach.Input;
                 hands.Jump = At == Stage::Walking && InStage >= approach.JumpFrom && InStage < approach.JumpTo;
@@ -196,7 +219,8 @@ namespace
                                         .Arrival = Arrival,
                                         .End = centre,
                                         .Phase = crossing != nullptr ? crossing->Phase : CrossingPhase::Clear,
-                                        .RecessReports = log != nullptr ? log->Stats.RecessTooShallow : 0 });
+                                        .RecessReports = log != nullptr ? log->Stats.RecessTooShallow : 0,
+                                        .CameBack = cameBack });
             Enter(++Current < Approaches.size() ? Stage::Placing : Stage::Finished);
         }
     };
@@ -370,4 +394,24 @@ TEST(FpsPortalDemo, TheHallEndCrossesFromAcrossItsWidth)
                                  .DiagonalBack = { .Forward = true, .Left = true } });
 }
 
+// Out of the turning arch into the hall, then straight back the way it came:
+// the moment it arrives, or a few frames on, it crosses back to the courtyard.
+TEST(FpsPortalDemo, TurningStraightBackOutOfTheTurningArchCrossesBack)
+{
+    std::vector<Approach> approaches;
+    for (const int leave : { 0, 1, 10 })
+        for (const int rest : { 0, 30 })
+            approaches.push_back(Approach{ .Name = std::format("leave {} rest {}", leave, rest),
+                                           .Start = { 10.0f, 0.95f, -3.8f },
+                                           .Input = { .Forward = true },
+                                           .LeaveFrames = leave,
+                                           .RestFrames = rest,
+                                           .Return = Hands{ .Back = true } });
+    for (const Outcome& outcome : WalkApproaches(std::move(approaches)))
+    {
+        ASSERT_TRUE(outcome.Crossed) << outcome.Name;
+        EXPECT_TRUE(outcome.CameBack) << outcome.Name << ": held at (" << outcome.End.X << ", " << outcome.End.Y
+                                      << ", " << outcome.End.Z << ") phase " << static_cast<int>(outcome.Phase);
+    }
+}
 #endif

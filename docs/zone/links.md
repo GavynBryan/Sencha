@@ -383,7 +383,7 @@ shows and what follows from it are its inputs:
 |---|---|---|---|---|---|
 | `Clear` | stays | `Overlapping` | commit, or `Overlapping` and held | `Overlapping`, held if solid | stays |
 | `Overlapping` | `Clear` (backed out) | stays | commit, or held | stays, held if solid | `Clear` |
-| `Committed` | `Clear` | stays | held | held | `Clear` |
+| `Committed` | `Clear` | stays | ends, and crosses back | held | `Clear` |
 
 A commit is stepped once more with the relocation's outcome: `Relocated` gives
 `Committed`, `RelocationRefused` holds the character in `Overlapping`. "Link
@@ -411,8 +411,10 @@ teardown both end a crossing through `EndLinkCrossing`, which steps it.
   candidate: the earliest passed centre wins, then a centre behind a plane, then
   the lowest link id the capsule touches, side A first. A crossing in progress is
   judged at its own aperture only (one link per character); a committed one at
-  the exit, except that a centre passing another aperture while the exit is
-  still clearing ends the committed crossing and is judged as a new one.
+  the exit, except that a centre passing back through the exit, or through
+  another aperture, while the exit is still clearing ends the committed crossing
+  and is judged as a new one. That is done before `StepCrossingPhase`, so the
+  table's `Committed` row never sees a passed centre at the exit.
 
 A relocation from anywhere else ends a crossing (`LinkCrossing`'s relocation
 rule).
@@ -424,8 +426,16 @@ mapping and the fraction of the tick at which the centre crossed. Everything
 past the plane is carried through, so the rest of the tick's displacement
 continues on the far side, and the centre is then placed at least
 `ExitSeparation` in front of the exit plane. The phase stays `Committed` until
-the capsule clears the exit by `ClearHysteresis`; going back through the exit
-before that is held, and afterwards it is an ordinary crossing the other way.
+the capsule clears the exit by `ClearHysteresis`. A character that turns
+straight back makes an ordinary crossing the other way as soon as its centre
+passes back through the exit inside the rectangle it fits; `ExitSeparation` is
+what keeps that from happening by accident, since the centre has to move back
+that far first, and no sweep crosses twice. Going back behind the exit outside
+that rectangle before clearing it is held (`ReverseBeforeClear`). This amends
+`docs/plans/spatial-portals/02-relocation-and-character-traversal.md` section
+3.5, which held every reverse until the capsule had cleared the exit: a
+character that turned round on arrival was held on the exit plane for as long
+as it walked back.
 If the remainder carried through reaches a second aperture, it is not followed
 (one hop a tick): the centre stops `PlaneSide` in front of that aperture, so the
 next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
@@ -533,10 +543,10 @@ lets the same push cross.
   shallower than the radius plus `RecessMargin` is counted and logged once per
   aperture with the depth found and the depth needed: that character can never
   commit there.
-- **Turning back.** A character held for going back through an exit before
-  clearing it (`ReverseBeforeClear`) is logged once per aperture with how far
-  out in front its centre must get first; every hold is counted with the other
-  refusals.
+- **Back behind an exit.** A character held for going back behind an exit
+  outside the rectangle it fits before clearing it (`ReverseBeforeClear`) is
+  logged once per aperture with how far out in front its centre must get first;
+  every hold is counted with the other refusals.
 
 The record, events and zone changes alike, is bounded by the characters swept
 between drains; a host that steps characters by hand drains it itself
