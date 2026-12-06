@@ -4,6 +4,8 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/CharacterMoverPool.h>
+#include <physics/CollisionShape.h>
+#include <physics/PhysicsQueries.h>
 #include <physics/components/CharacterController.h>
 #include <world/SimulationAuthority.h>
 #include <world/relocation/Relocation.h>
@@ -12,6 +14,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace
@@ -183,6 +186,16 @@ namespace
         }
     }
 
+    Vec3d ExitCentre(const ResolvedLink& link, DockSide entered, const Vec3d& centre)
+    {
+        const Vec3d carried = MappingFrom(link, entered).TransformPoint(centre);
+        const ApertureFrame& exit = *EndOf(link, OtherSide(entered)).Frame;
+        const float ahead = ApertureSignedDistance(exit, carried);
+        return ahead < ApertureTolerance::ExitSeparation
+            ? carried + exit.Normal * (ApertureTolerance::ExitSeparation - ahead)
+            : carried;
+    }
+
     // Relocates the character through the link and places it on the far side;
     // false when the relocation refused, having changed nothing. A zone change
     // the admission names is left for the system that owns the RuntimeWorld.
@@ -191,7 +204,6 @@ namespace
                 SweepSpan span, LinkCrossings& log, const ResolvedLinks& links, Vec3d& placed)
     {
         const ResolvedLink& link = *entered.Link;
-        const DockSide exitSide = OtherSide(entered.Side);
         const Transform3f& mapping = MappingFrom(link, entered.Side);
         const RigidRelocation relocation{
             .Mapping = mapping,
@@ -202,12 +214,8 @@ namespace
         if (admitted.Transfer.has_value())
             log.Transfers.push_back(ZoneTransfer{ entity, *admitted.Transfer });
 
-        const LinkEnd exit = EndOf(link, exitSide);
         const Vec3d carried = mapping.TransformPoint(capsule.Centre);
-        Vec3d centre = carried;
-        const float ahead = ApertureSignedDistance(*exit.Frame, centre);
-        if (ahead < ApertureTolerance::ExitSeparation)
-            centre = centre + exit.Frame->Normal * (ApertureTolerance::ExitSeparation - ahead);
+        Vec3d centre = ExitCentre(link, entered.Side, capsule.Centre);
         // One hop a tick: a remainder that reaches a second aperture stops in front of it.
         if (const std::optional<LinkEndCrossing> second =
                 NextApertureAfterExit(links, link.Id, entered.Side, mapping.TransformPoint(crossing.Point), centre))
@@ -221,6 +229,18 @@ namespace
         placed = centre;
         return true;
     }
+}
+
+bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
+                        const Vec3d& centre)
+{
+    const float radius = std::max(0.0f, shape.Radius - ApertureTolerance::CapsuleRoom);
+    const float halfSegment = std::max(0.0f, shape.Height * 0.5f - shape.Radius);
+    const PhysicsQueryFilter filter{ .IgnoreEntities = std::span(&entity, 1), .IncludeCharacters = false };
+    std::vector<EntityId> blocking;
+    PhysicsQueries(physics).OverlapShape(CollisionShape::MakeCapsule(radius, halfSegment), centre, Quatf::Identity(),
+                                         blocking, filter);
+    return blocking.empty();
 }
 
 CrossingStep StepCrossingPhase(CrossingPhase phase, CrossingInput input, bool traversable)
@@ -353,6 +373,11 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     {
         admitted = AdmitCrossing(world, entity, CrossingEndOf(judged.End));
         refusal = admitted.Refusal;
+        if (refusal == CrossingRefusal::None && judged.Seen.Input == CrossingInput::CentrePassed
+            && movers != nullptr
+            && !CharacterHasRoomAt(movers->Physics(), entity, *shape,
+                                   ExitCentre(*judged.End.Link, judged.End.Side, capsule.Centre)))
+            refusal = CrossingRefusal::ExitBlocked;
     }
     if (judged.Seen.Input == CrossingInput::CentreBehind && entering)
         record(LinkCrossingEventKind::CentreBehind, judged.End.Id, judged.End.Side, refusal);

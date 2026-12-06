@@ -3,6 +3,8 @@
 // side, finding support again there or falling where there is none.
 
 #include <app/LinkTraversalSystem.h>
+#include <core/logging/ILogSink.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
 #include <math/Angle.h>
@@ -34,6 +36,8 @@
 #include <zone/ZonePackageImporter.h>
 
 #include <gtest/gtest.h>
+
+#include <string>
 
 namespace
 {
@@ -78,11 +82,23 @@ namespace
         (void)physics.AddBody(floor);
     }
 
-    LinkTraversalSystem::Services TraversalServices(CharacterMoverPool& movers, PhysicsWorld& physics)
+    struct WarningLines final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+
+        std::vector<std::string> Lines;
+    };
+
+    LinkTraversalSystem::Services TraversalServices(CharacterMoverPool& movers, PhysicsWorld& physics, Logger& log)
     {
         LinkTraversalSystem::Services services;
         services.Movers = &movers;
         services.Physics = &physics;
+        services.Log = &log;
         return services;
     }
 
@@ -93,7 +109,8 @@ namespace
             : Schema(EngineSchema())
             , Runtime(Schema)
             , Movers(Physics)
-            , Traversal(Runtime, TraversalServices(Movers, Physics))
+            , Warnings(Logging.AddSink<WarningLines>())
+            , Traversal(Runtime, TraversalServices(Movers, Physics, Logging.GetLogger<LinkTraversalSystem>()))
         {
             World& world = Runtime.Entities();
             InstallMovementVocabulary(world);
@@ -182,6 +199,8 @@ namespace
         RuntimeWorld Runtime;
         PhysicsWorld Physics;
         CharacterMoverPool Movers;
+        LoggingProvider Logging;
+        WarningLines& Warnings;
         LinkTraversalSystem Traversal;
         StoragePartitionSet Partitions;
     };
@@ -243,6 +262,38 @@ TEST(LinkTraversalBulkPass, AZoneOwnedCharacterKeepsItsIdAndMoverInTheFarZone)
     ASSERT_NE(after, nullptr);
     EXPECT_EQ(after->MoverSlot, before.MoverSlot) << "moved between two active zones, the mover is kept";
     EXPECT_EQ(fx.Movers.MoverCount(), 1u);
+}
+
+// A box stands where the hall's door lets out. Pushing into the room's door
+// holds the character on the room's side, logged once; moving the box lets the
+// same push through.
+TEST(LinkTraversalBulkPass, AnExitWithNoRoomForTheCapsuleHoldsItOnItsOwnSide)
+{
+    BulkWorld fx(true);
+    BodyDesc box;
+    box.Shape = CollisionShape::MakeBox(Vec3d(0.4f, 1.0f, 1.0f));
+    box.Position = Vec3d(39.4f, 1.0f, 0.0f);
+    box.Motion = BodyMotion::Static;
+    box.Layer = CollisionLayer::Static;
+    const PhysicsBodyId blocking = fx.Physics.AddBody(box);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 120);
+
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    EXPECT_GT(stats.Refusals[static_cast<std::size_t>(CrossingRefusal::ExitBlocked)], 1u);
+    EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "held in front of the room's door";
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(walker);
+    EXPECT_EQ(crossing.Phase, CrossingPhase::Overlapping);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::ExitBlocked);
+    ASSERT_EQ(fx.Warnings.Lines.size(), 1u);
+    EXPECT_NE(fx.Warnings.Lines[0].find("would not have room where it comes out of aperture B"), std::string::npos)
+        << fx.Warnings.Lines[0];
+
+    fx.Physics.RemoveBody(blocking);
+    fx.WalkForward(walker, 30);
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
 }
 
 TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerAperture)

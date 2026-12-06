@@ -48,6 +48,9 @@ namespace ApertureTolerance
     inline constexpr float ClearHysteresis = 0.05f;
     // Metres of free volume behind an aperture beyond a capsule's radius.
     inline constexpr float RecessMargin = 0.05f;
+    // Metres a capsule is shrunk by when asked whether it has room, so the floor
+    // it stands on and a wall it brushes do not count against it.
+    inline constexpr float CapsuleRoom = 0.05f;
 }
 
 enum class ApertureFrameFault : std::uint8_t

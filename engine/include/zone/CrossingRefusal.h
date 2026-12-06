@@ -22,6 +22,8 @@ enum class CrossingRefusal : std::uint8_t
     ReverseBeforeClear,
     // The relocation, or the transfer after it, refused a member of the character's group.
     RelocationRefused,
+    // The capsule would not have room where it comes out.
+    ExitBlocked,
     Count,
 };
 

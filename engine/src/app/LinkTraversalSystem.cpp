@@ -344,6 +344,8 @@ void LinkTraversalSystem::Drain()
                 .LastRefusal = event.Refusal;
             if (event.Refusal == CrossingRefusal::ReverseBeforeClear)
                 ReportReverseHeld(event);
+            else if (event.Refusal == CrossingRefusal::ExitBlocked)
+                ReportExitBlocked(event);
             break;
         case LinkCrossingEventKind::BackedOut:
         case LinkCrossingEventKind::Cleared:
@@ -432,6 +434,15 @@ void LinkTraversalSystem::ReportReverseHeld(const LinkCrossingEvent& event)
     Host.Log->Warn("link {} aperture {}: a character that just came out of it went back behind it outside the "
                    "rectangle it fits; it is held on the plane until its centre is {:.2f} m out in front",
                    LinkIdToString(event.Link), SideName(exit), clear);
+}
+
+void LinkTraversalSystem::ReportExitBlocked(const LinkCrossingEvent& event)
+{
+    if (!FirstReport(ReportedExitsBlocked, event.Link, event.Entered) || Host.Log == nullptr)
+        return;
+    Host.Log->Warn("link {} aperture {}: a character's capsule would not have room where it comes out of aperture {}; "
+                   "it is held in front of the plane until the exit clears",
+                   LinkIdToString(event.Link), SideName(event.Entered), SideName(Other(event.Entered)));
 }
 
 void LinkTraversalSystem::Announce(const LinkCrossingEvent& commit)

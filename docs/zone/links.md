@@ -77,7 +77,8 @@ edge it must pass, and how close to the plane geometry covers the opening),
 `UnitScale` and `Upright` (the general rigid-mapping
 tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
 names), `MatchingExtents`, `Orthonormal`, and for character traversal
-`CapsuleFit`, `ExitSeparation`, `ClearHysteresis` and `RecessMargin`.
+`CapsuleFit`, `ExitSeparation`, `ClearHysteresis`, `RecessMargin` and
+`CapsuleRoom`.
 `CapsuleOverlapsApertureRectangle` says whether a capsule's shadow along the
 normal meets the rectangle.
 
@@ -500,6 +501,17 @@ the plane removed, and the refusal counted by reason (`CrossingRefusal`,
 stands, so it needs no Logic past the link. A destination that becomes ready
 lets the same push cross.
 
+A character the link admits is still held when its capsule would not have room
+where it comes out (`ExitBlocked`): before relocating, the capsule shrunk by
+`CapsuleRoom` is overlapped against the physics world at the carried centre
+placed `ExitSeparation` in front of the exit (`CharacterHasRoomAt`, through
+`PhysicsQueries::OverlapShape`), skipping triggers, characters and the
+character's own body. The shrink keeps the floor it would stand on and a rim it
+brushes from counting. It is asked only of a passed centre the link admits: one
+overlap a commit, and one a tick while a character pushes against a blocked
+exit, and only where the crossing has a mover pool: a host with no physics has
+nothing to block it. Once the exit clears, the same push crosses.
+
 ### What the world answers
 
 `LinkTraversalSystem` (`app/LinkTraversalSystem.h`) drains the
@@ -547,6 +559,9 @@ lets the same push cross.
   outside the rectangle it fits before clearing it (`ReverseBeforeClear`) is
   logged once per aperture with how far out in front its centre must get first;
   every hold is counted with the other refusals.
+- **Blocked exit.** A character held because its capsule would not have room at
+  the exit (`ExitBlocked`) is logged once per aperture it pushed into, naming
+  the exit.
 
 The record, events and zone changes alike, is bounded by the characters swept
 between drains; a host that steps characters by hand drains it itself

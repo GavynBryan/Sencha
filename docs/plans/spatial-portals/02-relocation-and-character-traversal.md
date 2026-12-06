@@ -247,6 +247,9 @@ membership step's refusals both call; a refused link crossing uses it too.
 - The crossing commits when the swept centre passes from front to back through the
   rectangle reduced by the capsule radius, so the centre cannot pass where the capsule
   would clip the rim. Authored geometry handles sliding along the rim.
+- Amended: before committing, the capsule is checked for room at the pose it would
+  come out at; with none it is held on the entry side (`ExitBlocked`) rather than
+  relocated into geometry (`docs/zone/links.md`, "Refusal").
 - On commit, `RelocateEntity` runs with the mapping and the crossing fraction; a
   zone-owned character crossing into another zone then changes zone (section 3.8). The
   remainder of the tick's displacement is carried through and applied.

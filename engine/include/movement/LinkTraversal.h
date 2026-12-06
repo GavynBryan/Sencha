@@ -14,9 +14,16 @@
 #include <vector>
 
 class CharacterMoverPool;
+class PhysicsWorld;
 class World;
+struct CharacterController;
 
 // Character traversal through world links: docs/zone/links.md, "Character traversal".
+
+// Whether the character's capsule, less ApertureTolerance::CapsuleRoom, meets no
+// solid body but its own standing at `centre`.
+[[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
+                                      const Vec3d& centre);
 
 // What one sweep, or what follows from it, shows of the aperture a crossing is judged at.
 enum class CrossingInput : std::uint8_t

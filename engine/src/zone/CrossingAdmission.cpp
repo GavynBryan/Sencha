@@ -24,6 +24,7 @@ const char* CrossingRefusalName(CrossingRefusal refusal)
     case CrossingRefusal::TransferRefused: return "transfer refused";
     case CrossingRefusal::ReverseBeforeClear: return "reverse before clearing";
     case CrossingRefusal::RelocationRefused: return "relocation refused";
+    case CrossingRefusal::ExitBlocked: return "exit blocked";
     case CrossingRefusal::Count: break;
     }
     return "unknown";
