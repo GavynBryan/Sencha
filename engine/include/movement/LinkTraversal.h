@@ -112,6 +112,8 @@ struct LinkTraversalStats
     std::uint64_t LeaseReleases = 0;
     std::uint64_t LeasesLost = 0;
     std::uint64_t RecessTooShallow = 0;
+    // Characters moved out in front of an aperture after standing behind its plane in the rim band.
+    std::uint64_t Rescues = 0;
     std::uint64_t ReplayedEvents = 0;
     // A reconcile's focus left where it was: the pawn's position named more than one zone.
     std::uint64_t AmbiguousFocusAfterReplay = 0;

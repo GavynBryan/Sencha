@@ -37,6 +37,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <string>
 
 namespace
@@ -176,6 +177,7 @@ namespace
             Movers.Drive(world, Partitions, kDt, kGravity);
             Traversal.CrossRecordedSweeps();
             Traversal.Drain();
+            Traversal.RescueStranded();
         }
 
         // Walks in the direction it is facing, carried through the door when it crosses.
@@ -294,6 +296,50 @@ TEST(LinkTraversalBulkPass, AnExitWithNoRoomForTheCapsuleHoldsItOnItsOwnSide)
     fx.Physics.RemoveBody(blocking);
     fx.WalkForward(walker, 30);
     EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+}
+
+// Off to the side of the room's door, past the rectangle the capsule fits, with
+// no rim to stop it: the centre walks behind the plane and stops there. After
+// StrandedTicks it is put back out in front, once, and that is logged.
+TEST(LinkTraversalBulkPass, ACharacterStandingBehindThePlaneInTheRimBandIsMovedOutInFront)
+{
+    BulkWorld fx(true);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0.85f, 1.0f, -0.4f }, PersistentStoragePartition);
+    int walked = 0;
+    while (fx.Centre(walker).Z <= 0.01f && walked++ < 60)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 1.0f));
+    ASSERT_GT(fx.Centre(walker).Z, 0.01f);
+    ASSERT_EQ(fx.Traversal.Straddlers().size(), 1u);
+    const int behind = fx.Traversal.Straddlers()[0].TicksBehind;
+    ASSERT_GE(behind, 1);
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(walker);
+    ASSERT_EQ(crossing.Phase, CrossingPhase::Overlapping);
+    ASSERT_EQ(crossing.Refusal, CrossingRefusal::None);
+    const Vec3d stopped = fx.Centre(walker);
+
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    for (int tick = behind + 1; tick < LinkTraversalSystem::StrandedTicks; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 0u);
+    EXPECT_GT(fx.Centre(walker).Z, 0.0f);
+
+    fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 1u);
+    EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "put in front of the plane";
+    EXPECT_NEAR(fx.Centre(walker).X, stopped.X, 1e-3f) << "straight out, where there is room";
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    const auto rescued = [&] {
+        return std::ranges::count_if(fx.Warnings.Lines, [](const std::string& line) {
+            return line.find("rim band") != std::string::npos && line.find("moved out in front") != std::string::npos;
+        });
+    };
+    EXPECT_EQ(rescued(), 1);
+
+    for (int tick = 0; tick < 2 * LinkTraversalSystem::StrandedTicks; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 1u) << "in front of the plane it is not stranded";
+    EXPECT_EQ(rescued(), 1);
 }
 
 TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerAperture)

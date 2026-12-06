@@ -57,6 +57,14 @@ public:
     void ResolveVanishedLinks();
     // Lets each straddler learn that its lease was lost or its zone failed to load.
     void PollLeases();
+    // After the drain, on the authority: moves a character that has stood behind the
+    // plane it entered, in the rim band, for StrandedTicks to the nearest pose in front
+    // with room for its capsule.
+    void RescueStranded();
+
+    // Half a second at 60 Hz: far longer than a walk through the rim band takes, so only
+    // a character that stopped there is moved.
+    static constexpr int StrandedTicks = 30;
 
     struct Straddler
     {
@@ -67,6 +75,7 @@ public:
         ParticipationLeaseId LeaseA{};
         ParticipationLeaseId LeaseB{};
         CrossingRefusal LastRefusal = CrossingRefusal::None;
+        int TicksBehind = 0;
         bool ReportedLoadFailure = false;
     };
 
@@ -82,6 +91,7 @@ private:
     void ReportCentreBehind(const LinkCrossingEvent& event);
     void ReportReverseHeld(const LinkCrossingEvent& event);
     void ReportExitBlocked(const LinkCrossingEvent& event);
+    void ReportRescue(const Straddler& straddler, bool moved);
     [[nodiscard]] WorldPartitionRuntime* CurrentStreaming();
     void Announce(const LinkCrossingEvent& commit);
     void ProbeRecess(const Straddler& straddler);
@@ -97,6 +107,7 @@ private:
     std::vector<std::pair<LinkId, DockSide>> ReportedCentresBehind;
     std::vector<std::pair<LinkId, DockSide>> ReportedReversesHeld;
     std::vector<std::pair<LinkId, DockSide>> ReportedExitsBlocked;
+    std::vector<std::pair<LinkId, DockSide>> ReportedRescues;
     // The runtime epoch the straddlers' leases came from; zero for none.
     std::uint64_t LeasedEpoch = 0;
     bool Drawing = false;

@@ -243,7 +243,10 @@ membership step's refusals both call; a refused link crossing uses it too.
 
 - Overlap begins when any part of the capsule is inside the aperture prism.
 - The character is on the entry side while its centre is.
-- It may stop and it may back out. Backing out relocates nothing.
+- It may stop and it may back out. Backing out relocates nothing. Amended: a character
+  that stops with its centre behind the entry plane in the rim band, where it can
+  neither commit nor be held, is moved out in front after a named number of ticks
+  (`docs/zone/links.md`, "Rescue").
 - The crossing commits when the swept centre passes from front to back through the
   rectangle reduced by the capsule radius, so the centre cannot pass where the capsule
   would clip the rim. Authored geometry handles sliding along the rim.

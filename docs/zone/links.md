@@ -562,6 +562,19 @@ nothing to block it. Once the exit clears, the same push crosses.
 - **Blocked exit.** A character held because its capsule would not have room at
   the exit (`ExitBlocked`) is logged once per aperture it pushed into, naming
   the exit.
+- **Rescue.** A straddler `Overlapping` its link, not refused, with its centre
+  behind the plane it entered (so in the rim band, where it can neither commit
+  nor be held) for `LinkTraversalSystem::StrandedTicks` ticks in a row is moved,
+  on the authority, to the nearest pose in front with room for its capsule
+  (`CharacterHasRoomAt`): straight out along the normal, or pulled inside the
+  rectangle it fits, `ExitSeparation`, half its radius, its radius or its radius
+  plus `RecessMargin` out. Thirty ticks is half a second at 60 Hz, far longer
+  than a walk through the rim band takes, so only a character that stopped there
+  is moved. It is counted (`Rescues`) and logged once per aperture; with no pose
+  in front that has room it is left where it stands, logged, and tried again
+  after as many ticks. Only straddlers are looked at, so nothing scans the world
+  for stuck characters, and nothing is damaged. A client leaves it to the
+  authority's snapshot.
 
 The record, events and zone changes alike, is bounded by the characters swept
 between drains; a host that steps characters by hand drains it itself
@@ -610,7 +623,7 @@ outranks a client whose own participation would have let it through.
 - `LinkCrossings::Stats` holds the counters for tools and tests: overlap starts,
   commits, back-outs, clears, abandons, refusals by reason, deferred second
   crossings, forced-teardown resolutions, lease acquisitions, releases and
-  losses, and shallow recesses.
+  losses, shallow recesses and rescues.
 
 ## Queries through a link
 

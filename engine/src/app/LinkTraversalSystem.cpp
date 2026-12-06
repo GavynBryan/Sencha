@@ -16,10 +16,12 @@
 #include <physics/PhysicsQueries.h>
 #include <physics/components/CharacterController.h>
 #include <world/RuntimeWorld.h>
+#include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <format>
 #include <span>
@@ -74,10 +76,12 @@ namespace
                                 "crossings, {} forced-teardown resolutions",
                                 stats.OverlapStarts, stats.Commits, stats.BackOuts, stats.Cleared, stats.Abandoned,
                                 stats.DeferredSecondCrossings, stats.ForcedTeardownResolutions));
-        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow; {} events "
-                                "re-derived by prediction replays, {} reconciled focuses left on an ambiguous position",
+        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow; {} rescued "
+                                "from behind a plane; {} events re-derived by prediction replays, {} reconciled "
+                                "focuses left on an ambiguous position",
                                 stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost,
-                                stats.RecessTooShallow, stats.ReplayedEvents, stats.AmbiguousFocusAfterReplay));
+                                stats.RecessTooShallow, stats.Rescues, stats.ReplayedEvents,
+                                stats.AmbiguousFocusAfterReplay));
         for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
             if (stats.Refusals[reason] > 0)
                 result.Info(std::format("refused, {}: {}",
@@ -149,6 +153,7 @@ void LinkTraversalSystem::Physics(PhysicsContext&)
 {
     CrossRecordedSweeps();
     Drain();
+    RescueStranded();
 }
 
 void LinkTraversalSystem::CrossRecordedSweeps()
@@ -371,6 +376,54 @@ void LinkTraversalSystem::Drain()
     }
 }
 
+void LinkTraversalSystem::RescueStranded()
+{
+    if (!IsSimulationAuthority(Entities) || !Entities.IsRegistered<CharacterController>())
+        return;
+    for (Straddler& straddler : Straddlers_)
+    {
+        const LinkCrossing* crossing = std::as_const(Entities).TryGet<LinkCrossing>(straddler.Entity);
+        const Vec3d centre = CentreOf(Entities, straddler.Entity);
+        const bool stranded = crossing != nullptr && crossing->Phase == CrossingPhase::Overlapping
+            && crossing->Link == straddler.Link && crossing->Refusal == CrossingRefusal::None
+            && ApertureSignedDistance(straddler.Frame, centre) < -ApertureTolerance::PlaneSide;
+        straddler.TicksBehind = stranded ? straddler.TicksBehind + 1 : 0;
+        if (straddler.TicksBehind < StrandedTicks)
+            continue;
+        straddler.TicksBehind = 0;
+        const CharacterController* shape = std::as_const(Entities).TryGet<CharacterController>(straddler.Entity);
+        if (shape == nullptr)
+            continue;
+
+        // Out along the normal, as it stands and pulled inside the rectangle the
+        // capsule fits; the nearest with room wins.
+        const ApertureFrame& frame = straddler.Frame;
+        const Vec3d onPlane = centre - frame.Normal * ApertureSignedDistance(frame, centre);
+        const Vec2d lateral = ApertureCoordinates(frame, onPlane);
+        const float fitX = std::max(0.0f, frame.HalfExtents.X - shape->Radius - ApertureTolerance::CapsuleFit);
+        const float fitY = std::max(0.0f, frame.HalfExtents.Y - shape->Radius - ApertureTolerance::CapsuleFit);
+        const Vec3d fitted = frame.Origin + frame.Right * std::clamp(lateral.X, -fitX, fitX)
+            + frame.Up * std::clamp(lateral.Y, -fitY, fitY);
+        std::array<Vec3d, 8> candidates{};
+        std::size_t count = 0;
+        for (const Vec3d& base : { onPlane, fitted })
+            for (const float out : { ApertureTolerance::ExitSeparation, shape->Radius * 0.5f, shape->Radius,
+                                     shape->Radius + ApertureTolerance::RecessMargin })
+                candidates[count++] = base + frame.Normal * out;
+        std::ranges::stable_sort(candidates, {},
+                                 [&](const Vec3d& candidate) { return (candidate - centre).SqrMagnitude(); });
+        const auto roomy = std::ranges::find_if(candidates, [&](const Vec3d& candidate) {
+            return Host.Physics == nullptr || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, candidate);
+        });
+        if (roomy != candidates.end())
+        {
+            PlaceCharacterCentre(Entities, Host.Movers, straddler.Entity, *roomy, CharacterPlacement::Continuous);
+            ++EnsureLinkCrossings(Entities).Stats.Rescues;
+        }
+        ReportRescue(straddler, roomy != candidates.end());
+    }
+}
+
 void LinkTraversalSystem::FollowFocus(const LinkCrossingEvent& commit)
 {
     WorldPartitionRuntime* partition = CurrentStreaming();
@@ -443,6 +496,20 @@ void LinkTraversalSystem::ReportExitBlocked(const LinkCrossingEvent& event)
     Host.Log->Warn("link {} aperture {}: a character's capsule would not have room where it comes out of aperture {}; "
                    "it is held in front of the plane until the exit clears",
                    LinkIdToString(event.Link), SideName(event.Entered), SideName(Other(event.Entered)));
+}
+
+void LinkTraversalSystem::ReportRescue(const Straddler& straddler, bool moved)
+{
+    if (!FirstReport(ReportedRescues, straddler.Link, straddler.On) || Host.Log == nullptr)
+        return;
+    if (moved)
+        Host.Log->Warn("link {} aperture {}: a character stood behind the plane in the rim band for {} ticks; it was "
+                       "moved out in front, where its capsule has room",
+                       LinkIdToString(straddler.Link), SideName(straddler.On), StrandedTicks);
+    else
+        Host.Log->Warn("link {} aperture {}: a character stood behind the plane in the rim band for {} ticks, and no "
+                       "pose in front had room for its capsule; it was left where it stands",
+                       LinkIdToString(straddler.Link), SideName(straddler.On), StrandedTicks);
 }
 
 void LinkTraversalSystem::Announce(const LinkCrossingEvent& commit)
