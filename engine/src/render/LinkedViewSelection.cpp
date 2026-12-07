@@ -44,7 +44,24 @@ struct SeenAperture
         return std::nullopt;
     return SeenAperture{ screen, area };
 }
+
+// As the main eye sees it: on the plane inside the rectangle the eye is stepping
+// through, and the opening is all it sees. A view's carried eye never is; on its
+// far end's plane it is behind it.
+[[nodiscard]] std::optional<SeenAperture> SeeApertureFromTheMainEye(const ApertureFrame& frame,
+                                                                    const CameraRenderData& eye)
+{
+    if (ClassifyApertureSide(frame, eye.Position) == ApertureSide::On
+        && InsideApertureRectangle(frame, ApertureCoordinates(frame, eye.Position), 0.0f))
+        return SeenAperture{ NdcBounds{ .WholeView = true }, 1.0f };
+    return SeeAperture(frame, eye);
+}
 } // namespace
+
+bool LooksBackAtTheRig(const CameraRenderData& eye, const LinkedViewKey& key)
+{
+    return eye.CarriedThrough.IsValid() && key == LinkedViewKey{ eye.CarriedThrough, eye.CarriedOutOf };
+}
 
 bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b)
 {
@@ -74,7 +91,7 @@ void LinkedViewSelection::Select(std::span<const ResolvedLink> active, std::span
             const ResolvedLinkEnd nearEnd = EndOf(link, near);
             if (!nearEnd.Participation.Visible)
                 continue;
-            const std::optional<SeenAperture> seen = SeeAperture(*nearEnd.Frame, eye);
+            const std::optional<SeenAperture> seen = SeeApertureFromTheMainEye(*nearEnd.Frame, eye);
             if (!seen)
                 continue;
             if (!ShowsWayThrough(link, near) || seen->Area < settings.MinArea)

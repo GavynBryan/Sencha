@@ -14,21 +14,21 @@
 
 namespace
 {
-// The mapping of the link the eye has passed through ahead of the pose it hangs
-// from: the first end whose rectangle the step from `placed` to `eye` crosses from
-// the front and that shows its far side. docs/renderer/linked-views.md, "Choosing views".
-std::optional<Transform3f> LinkTheEyeIsThrough(const World& world, const Vec3d& placed, const Vec3d& eye)
+// The end the eye has passed in through, away from its rig: the first whose
+// rectangle the step from `anchor` to `eye` crosses from the front and that shows
+// its far side. docs/renderer/linked-views.md, "Choosing views".
+std::optional<ResolvedLinkEnd> EndTheEyeIsThrough(const World& world, const Vec3d& anchor, const Vec3d& eye)
 {
     const std::span<const ResolvedLink> links = ActiveLinksOf(world);
-    if (links.empty() || placed == eye)
+    if (links.empty() || anchor == eye)
         return std::nullopt;
     const std::optional<LinkEndCrossing> crossing = FirstApertureCrossing(
-        links, {}, placed, eye, ApertureTolerance::RectangleEdge, [](const ResolvedLinkEnd& end) {
+        links, {}, anchor, eye, ApertureTolerance::RectangleEdge, [](const ResolvedLinkEnd& end) {
             return end.Link != nullptr && end.Participation.Visible && ShowsWayThrough(*end.Link, end.Side);
         });
     if (!crossing)
         return std::nullopt;
-    return MappingFrom(*crossing->End.Link, crossing->End.Side);
+    return crossing->End;
 }
 
 Transform3f MeasuredFrom(const Transform3f& base, const Transform3f& pose)
@@ -41,7 +41,8 @@ Transform3f MeasuredFrom(const Transform3f& base, const Transform3f& pose)
 PresentedView PresentCameraView(const World& world,
                                 EntityId camera,
                                 const CameraComponent& component,
-                                const Transform3f& placed)
+                                const Transform3f& placed,
+                                const Vec3d& rigAnchor)
 {
     // Presented effects scale the camera's own field of view, never replace it,
     // and move the view rather than the camera.
@@ -59,10 +60,12 @@ PresentedView PresentCameraView(const World& world,
         .FovYRadians = std::clamp(component.FovYRadians * (fovScale != nullptr ? fovScale->ScaleFor(camera) : 1.0f),
                                   ToRadians(1.0f), ToRadians(179.0f)),
     };
-    if (const std::optional<Transform3f> through = LinkTheEyeIsThrough(world, placed.Position, view.Pose.Position))
+    if (const std::optional<ResolvedLinkEnd> entered = EndTheEyeIsThrough(world, rigAnchor, view.Pose.Position))
     {
-        view.Pose = *through * view.Pose;
+        view.Pose = MappingFrom(*entered->Link, entered->Side) * view.Pose;
         view.Offset = MeasuredFrom(placed, view.Pose);
+        view.CarriedThrough = entered->Link->Id;
+        view.CarriedOutOf = OtherSide(entered->Side);
     }
     return view;
 }

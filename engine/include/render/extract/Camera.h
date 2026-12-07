@@ -8,6 +8,7 @@
 #include <math/geometry/3d/Frustum.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <graphics/RenderExtent.h>
+#include <zone/WorldPartitionIds.h>
 
 //=============================================================================
 // CameraRenderData
@@ -33,6 +34,12 @@ struct CameraRenderData
     // entity a viewer must not see is a property of where that viewer sits.
     // Shadow extraction ignores it, so an excluded entity still casts its shadow.
     EntityId ExcludedEntity;
+
+    // The link the eye was carried through, away from its camera's rig, and the
+    // end it came out of (PresentedView). A view back in through that end stands
+    // where the rig stands, so it excludes what this camera does.
+    LinkId CarriedThrough{};
+    DockSide CarriedOutOf = DockSide::A;
 
     // Whether this camera skips an entity drawn as part of `presentedWith` (its
     // PresentedWith root, or invalid when it has none) as well as the excluded one.

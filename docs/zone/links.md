@@ -423,10 +423,13 @@ rule).
 ### Commit
 
 The crossing relocates the character through `RelocateEntity` with the link's
-mapping and the fraction of the tick at which the centre crossed. Everything
-past the plane is carried through, so the rest of the tick's displacement
-continues on the far side, and the centre is then placed at least
-`ExitSeparation` in front of the exit plane. The phase stays `Committed` until
+mapping. Everything past the plane is carried through, so the rest of the
+tick's displacement continues on the far side, and the centre is then placed at
+least `ExitSeparation` in front of the exit plane. The tick fraction is where
+the presented pose, blended from the sweep's start to that placed centre, crosses
+the entry plane, not where the swept centre did: the placement moves the end of
+the blend, and timing the crossing from the sweep alone left a frame drawn from
+behind the aperture on a slow pass. The phase stays `Committed` until
 the capsule clears the exit by `ClearHysteresis`. A character that turns
 straight back makes an ordinary crossing the other way as soon as its centre
 passes back through the exit inside the rectangle it fits; `ExitSeparation` is

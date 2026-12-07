@@ -146,6 +146,25 @@ TEST(LinkedViewExtraction, EachChosenViewFillsTheNextRecordFromItsOwnZone)
     EXPECT_TRUE(scene.Views[kMainRenderView].FlatApertures.empty());
 }
 
+TEST(LinkedViewExtraction, OnlyTheViewBackAtTheEyesOwnRigHidesWhatTheEyeHides)
+{
+    TwoLinks scene;
+    const EntityId body = scene.Entities.CreateEntity(kHall);
+    CameraRenderData& eye = scene.Views[kMainRenderView].Camera;
+    eye.ExcludedEntity = body;
+    ASSERT_EQ(scene.Extract(2, ParticleBudgets{ 1000, 1000 }), 3u);
+    EXPECT_FALSE(scene.Views[1].Camera.ExcludedEntity.IsValid()) << "through a link the eye sees whoever stands there";
+    EXPECT_FALSE(scene.Views[2].Camera.ExcludedEntity.IsValid());
+
+    // The eye's offset carried it out of the first link's room end, away from its body in the hall.
+    eye.CarriedThrough = LinkId{ 1 };
+    eye.CarriedOutOf = DockSide::A;
+    ASSERT_EQ(scene.Extract(2, ParticleBudgets{ 1000, 1000 }), 3u);
+    ASSERT_EQ(scene.State.Views()[0].Key, (LinkedViewKey{ LinkId{ 1 }, DockSide::A }));
+    EXPECT_EQ(scene.Views[1].Camera.ExcludedEntity, body) << "its camera stands inside the body the eye hides";
+    EXPECT_FALSE(scene.Views[2].Camera.ExcludedEntity.IsValid()) << "another link still shows the body";
+}
+
 TEST(LinkedViewExtraction, TheParticleBudgetIsHandedOnFromTheMainViewInOrder)
 {
     TwoLinks scene;

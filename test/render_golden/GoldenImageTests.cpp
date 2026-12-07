@@ -726,21 +726,20 @@ TEST(GoldenImage, ALinkWhoseEndIsTurnedShowsItsFarSideTurnedWithIt)
                  .ExtraArgs = "+set render_host.link oblique" });
 }
 
-// Right of the opening, facing front but seen about 80 degrees off its normal,
-// ten degrees from edge-on: a narrow sliver of room B, the back wall and pillar
-// compressed. A projection that fails near the plane shows noise or the clear
-// colour; a dropped view shows the flat surface.
+// Right of the opening, turned 115 degrees from head on and seen about 80 degrees
+// off its normal, ten degrees from edge-on: oblique mirrored, room B's floor
+// running out to sky toward -X with the beam across the foot. A projection that
+// fails near the plane shows noise or the clear colour; a dropped view shows the
+// flat surface.
 TEST(GoldenImage, ALinkSeenNearlyEdgeOnStillShowsItsFarSide)
 {
     CheckScene({ .Name = "linked_grazing", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link grazing" });
 }
 
-// Eight millimetres across on the wall above the opening, about a pixel: one
-// pixel of room B's colour against the gray wall, or nothing if it is culled
-// below a pixel. A zero-area scissor that still draws shows a speck elsewhere.
-// The sample differs from the flat surface only by lighting, so a dropped view
-// is told from a drawn one by that one pixel's value, not by a visible shape.
+// Eight millimetres across on the wall above the opening, under a pixel: it
+// covers no pixel centre, so the image is the scene without it. A zero-area
+// scissor that still draws shows room B as a speck or patch elsewhere.
 TEST(GoldenImage, ALinkAPixelAcross)
 {
     CheckScene({ .Name = "linked_one_pixel", .Map = "levels/golden_linked_views",

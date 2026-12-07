@@ -14,6 +14,7 @@
 #include <ecs/World.h>
 #include <render/LinkedViewSelection.h>
 #include <render/extract/Camera.h>
+#include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
@@ -77,7 +78,8 @@ struct BobbingEye
 
     PresentedView ViewFrom(const Transform3f& placed)
     {
-        return PresentCameraView(Zones.Entities(), Camera, *Zones.Entities().TryGet<CameraComponent>(Camera), placed);
+        return PresentCameraView(Zones.Entities(), Camera, *Zones.Entities().TryGet<CameraComponent>(Camera), placed,
+                                 placed.Position);
     }
 
     const ResolvedLink& Door() { return Zones.Links().Active()[0]; }
@@ -113,6 +115,8 @@ TEST(PresentedViewThroughLink, AnEyeSwayedThroughTheRectangleIsDrawnFromWhereThe
     EXPECT_GT(ApertureSignedDistance(eye.Door().FrameB, view.Pose.Position), 0.0f) << "in front of the hall's end";
     EXPECT_TRUE(Near((placed * view.Offset).Position, view.Pose.Position, 1e-3f))
         << "what the camera holds is carried with the view";
+    EXPECT_EQ(view.CarriedThrough, eye.Door().Id);
+    EXPECT_EQ(view.CarriedOutOf, DockSide::B) << "the end it now stands before";
 }
 
 TEST(PresentedViewThroughLink, AnEyeBehindThePlaneBesideTheRectangleIsNotCarried)
@@ -167,6 +171,45 @@ TEST(PresentedViewThroughLink, TheBobSwayingAcrossThePlaneSwitchesTheSideTheFram
         EXPECT_NE(request.Key.Near, DockSide::A);
 }
 
+// The rig decides the side: an eye the rig holds ahead of itself is through the
+// aperture before the body that crosses it, with no presented effect at all.
+TEST(PresentedViewThroughLink, AnEyeHeldAheadOfItsBodyThroughTheRectangleIsCarried)
+{
+    BobbingEye eye;
+    World& world = eye.Zones.Entities();
+    // The body ten centimetres in front of the room's aperture, facing into it (+Z).
+    const Transform3f body = At(Vec3d(0.0f, 1.0f, -0.1f), 180.0f);
+    const EntityId pawn = world.CreateEntity();
+    world.AddComponent(pawn, LocalTransform{ body });
+    world.AddComponent(pawn, WorldTransform{ body });
+    // Its eye half a metre up and thirty centimetres ahead: twenty behind the plane.
+    const Transform3f held{ Vec3d(0.0f, 0.5f, -0.3f), Quatf::Identity(), Vec3d::One() };
+    const EntityId camera = world.CreateEntity();
+    world.AddComponent(camera, CameraComponent{});
+    world.AddComponent(camera, LocalTransform{ held });
+    world.AddComponent(camera, WorldTransform{ body * held });
+    world.AddComponent(camera, Parent{ pawn });
+    ASSERT_EQ(ClassifyApertureSide(eye.Door().FrameA, (body * held).Position), ApertureSide::Back);
+
+    const PresentedFrame frame = ResolvePresentedFrame(world, camera, RenderExtent{ 1280, 720 },
+                                                       PresentationTime{ .Alpha = 0.0, .FrameIndex = 1 });
+    ASSERT_TRUE(frame.Valid);
+    EXPECT_TRUE(Near(frame.View.Pose.Position, (eye.Door().AToB * body * held).Position));
+    EXPECT_GT(ApertureSignedDistance(eye.Door().FrameB, frame.View.Pose.Position), 0.0f) << "drawn in the hall";
+    EXPECT_EQ(frame.View.CarriedThrough, eye.Door().Id);
+
+    // A camera with no rig above it is its own anchor: where it stands is its side.
+    const EntityId alone = world.CreateEntity();
+    world.AddComponent(alone, CameraComponent{});
+    world.AddComponent(alone, LocalTransform{ body * held });
+    world.AddComponent(alone, WorldTransform{ body * held });
+    const PresentedFrame standing = ResolvePresentedFrame(world, alone, RenderExtent{ 1280, 720 },
+                                                          PresentationTime{ .Alpha = 0.0, .FrameIndex = 1 });
+    ASSERT_TRUE(standing.Valid);
+    EXPECT_FALSE(standing.View.CarriedThrough.IsValid());
+    EXPECT_TRUE(Near(standing.View.Pose.Position, (body * held).Position));
+}
+
 TEST(PresentedViewThroughLink, AnEyeSwayedBackThroughTheExitIsCarriedBack)
 {
     BobbingEye eye;
@@ -178,6 +221,8 @@ TEST(PresentedViewThroughLink, AnEyeSwayedBackThroughTheExitIsCarriedBack)
     const PresentedView view = eye.ViewFrom(placed);
     EXPECT_TRUE(Near(view.Pose.Position, (eye.Door().BToA * swayed).Position));
     EXPECT_GT(ApertureSignedDistance(eye.Door().FrameA, view.Pose.Position), 0.0f);
+    EXPECT_EQ(view.CarriedThrough, eye.Door().Id);
+    EXPECT_EQ(view.CarriedOutOf, DockSide::A);
 }
 
 TEST(PresentedViewThroughLink, WithNoLinkTheViewIsTheCamerasOwn)
@@ -188,5 +233,6 @@ TEST(PresentedViewThroughLink, WithNoLinkTheViewIsTheCamerasOwn)
     const Transform3f placed = AlongThePlane(0.0f, -0.005f);
     const PresentedView view = eye.ViewFrom(placed);
     EXPECT_EQ(view.Pose, ApplyCameraViewOffset(placed, eye.Offset()));
+    EXPECT_FALSE(view.CarriedThrough.IsValid());
     EXPECT_EQ(view.Offset, CameraViewOffsetTransform(eye.Offset()));
 }

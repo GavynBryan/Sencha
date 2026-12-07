@@ -63,17 +63,17 @@ CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Tran
     carried.Position = mapping.TransformPoint(main.Position);
     carried.View = main.View * mapping.ToMat4().AffineInverse();
 
-    // The carried eye stands behind the far plane; one nearer it than the main
-    // near distance moves the plane forward, away from the eye.
-    const float eyeDistance = ApertureSignedDistance(far, carried.Position);
-    const float pushed = std::max(eyeDistance + NearPlaneDistance(main.Projection), 0.0f);
-    const Vec3d planePoint = far.Origin + far.Normal * pushed;
-    const Plane exit = Plane::FromNormalAndPoint(far.Normal, planePoint);
-
-    carried.Projection = MakeObliqueProjection(main.Projection, ViewSpacePlane(carried.View, exit.Normal, exit.D));
+    // Nearer the exit plane than the near distance, only the empty recess lies
+    // between, and the main near plane serves.
+    const bool clipAtExit = -ApertureSignedDistance(far, carried.Position) >= NearPlaneDistance(main.Projection);
+    const Plane exit = Plane::FromNormalAndPoint(far.Normal, far.Origin);
+    carried.Projection = clipAtExit
+        ? MakeObliqueProjection(main.Projection, ViewSpacePlane(carried.View, exit.Normal, exit.D))
+        : main.Projection;
     carried.ViewProjection = carried.Projection * carried.View;
     carried.ViewFrustum = Frustum::FromViewProjection(carried.ViewProjection);
-    carried.ViewFrustum.Planes[Frustum::Near] = exit;
+    if (clipAtExit)
+        carried.ViewFrustum.Planes[Frustum::Near] = exit;
     return carried;
 }
 

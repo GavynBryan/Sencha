@@ -99,6 +99,33 @@ TEST(CarriedCamera, NothingBetweenTheEyeAndTheExitPlaneSurvives)
     EXPECT_TRUE(carried.ViewFrustum.IntersectsAabb(Aabb3d::FromCenterHalfExtent(past, Vec3d(0.2f, 0.2f, 0.2f))));
 }
 
+TEST(CarriedCamera, StandingInTheApertureTheFarFloorAtTheExitIsDrawn)
+{
+    const Transform3f mapping = ApertureMapping(kNearEnd, kFarEnd);
+    // Five centimetres behind the near end, just above its bottom edge: the far
+    // floor five centimetres past the exit.
+    const Vec3d near{ 0.6f, 0.02f, -0.05f };
+    const Vec3d far = mapping.TransformPoint(near);
+    for (const float inFront : { 0.0f, 0.02f })
+    {
+        const CameraRenderData eye = Eye(Vec3d{ -0.6f, 1.6f, inFront }, 0.0f, -60.0f);
+        const Vec4 seenNear = Clip(eye.ViewProjection, near);
+        ASSERT_GT(seenNear.W, 0.0f);
+        ASSERT_LT(std::abs(seenNear.X), seenNear.W) << "the main view's screen holds the point";
+        ASSERT_LT(std::abs(seenNear.Y), seenNear.W);
+        ASSERT_GT(seenNear.Z, 0.0f);
+
+        const CameraRenderData carried = CarryCameraThroughLink(eye, mapping, kFarEnd);
+        const Vec4 seenFar = Clip(carried.ViewProjection, far);
+        ASSERT_GT(seenFar.W, 0.0f);
+        EXPECT_GT(seenFar.Z / seenFar.W, 0.0f) << inFront << " m in front: the far floor at the exit is clipped";
+        EXPECT_LT(seenFar.Z / seenFar.W, 1.0f);
+        EXPECT_NEAR(seenFar.X / seenFar.W, seenNear.X / seenNear.W, 1.0e-3f);
+        EXPECT_NEAR(seenFar.Y / seenFar.W, seenNear.Y / seenNear.W, 1.0e-3f);
+        EXPECT_TRUE(carried.ViewFrustum.IntersectsAabb(Aabb3d::FromCenterHalfExtent(far, Vec3d(0.01f, 0.01f, 0.01f))));
+    }
+}
+
 TEST(CarriedCamera, StaysFiniteWithTheEyeOnThePlaneOrGrazingIt)
 {
     const Transform3f mapping = ApertureMapping(kNearEnd, kFarEnd);
@@ -109,14 +136,21 @@ TEST(CarriedCamera, StaysFiniteWithTheEyeOnThePlaneOrGrazingIt)
         const CameraRenderData carried = CarryCameraThroughLink(eye, mapping, kFarEnd);
         EXPECT_TRUE(AllFinite(carried.Projection));
         EXPECT_TRUE(AllFinite(carried.ViewProjection));
-        // The plane stands at least the named distance ahead of the carried eye.
-        EXPECT_LE(ApertureSignedDistance(kFarEnd, carried.Position), 1.0e-4f);
-        const float planeOffset = carried.ViewFrustum.Planes[Frustum::Near].SignedDistanceTo(carried.Position);
-        EXPECT_LE(planeOffset, -kLinkedViewMinPlaneDistance + 1.0e-5f);
-        // The main near distance is held: closer than that the plane is pushed
-        // forward to it, farther the plane stays on the far aperture.
-        const float held = std::max(kNear, -ApertureSignedDistance(kFarEnd, carried.Position));
-        EXPECT_NEAR(planeOffset, -held, 1.0e-4f);
+        // Nearer the plane than the near distance the main projection is kept;
+        // farther, the near plane is the far aperture's.
+        const float eyeBehind = -ApertureSignedDistance(kFarEnd, carried.Position);
+        EXPECT_GE(eyeBehind, -1.0e-4f);
+        if (eyeBehind < kNear)
+        {
+            for (int row = 0; row < 4; ++row)
+                for (int col = 0; col < 4; ++col)
+                    EXPECT_EQ(carried.Projection[row][col], eye.Projection[row][col]) << row << "," << col;
+        }
+        else
+        {
+            const float planeOffset = carried.ViewFrustum.Planes[Frustum::Near].SignedDistanceTo(carried.Position);
+            EXPECT_NEAR(planeOffset, -eyeBehind, 1.0e-4f);
+        }
     }
 }
 

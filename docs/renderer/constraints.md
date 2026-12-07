@@ -42,7 +42,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Linked-view surface record | 64 bytes | `sizeof(LinkedViewSurfaceInstance)`, asserted | `linked_view_surface.vert.glsl` inputs |
 | Linked-view surface push constants | 80 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
 | Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
-| Carried eye to exit plane | at least the main camera's near distance, 1 cm when it names none | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |
+| Carried eye to exit plane | nearer than the main camera's near distance (1 cm when it names none), the view keeps the main projection instead of clipping at the plane | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |
 
 Runtime budgets, all cvars: `render.shadow.max_spot` (8),
 `render.shadow.max_point` (4), `render.shadow.max_views_per_frame` (12),

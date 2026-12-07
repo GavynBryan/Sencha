@@ -85,6 +85,21 @@ TEST(LinkedViewSelection, AnApertureBehindTheEyeOrFacingAwayAsksForNothing)
     EXPECT_TRUE(selection.Flat().empty());
 }
 
+TEST(LinkedViewSelection, AnEyeWithinThePlaneToleranceOfAnApertureStillSeesIt)
+{
+    const std::vector<ResolvedLink> links{ Link(7, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall) };
+    constexpr float tolerance = ApertureTolerance::PlaneSide;
+    for (const float inFront : { 2.0f * tolerance, tolerance, 0.5f * tolerance, 0.0f, -0.5f * tolerance, -tolerance })
+    {
+        LinkedViewSelection selection;
+        selection.Select(links, {}, Eye(Vec3d{ 0.0f, 1.5f, inFront }, 0.0f), LinkedViewSettings{}, {});
+        EXPECT_EQ(selection.Chosen().size(), 1u) << inFront << " m in front";
+    }
+    LinkedViewSelection selection;
+    selection.Select(links, {}, Eye(Vec3d{ 0.0f, 1.5f, -2.0f * tolerance }, 0.0f), LinkedViewSettings{}, {});
+    EXPECT_TRUE(selection.Requests().empty()) << "behind the plane";
+}
+
 TEST(LinkedViewSelection, AnApertureOutsideTheFrustumAsksForNothing)
 {
     const std::vector<ResolvedLink> links{ Link(1, Facing(60.0f), Elsewhere(40.0f), kRoom, kHall) };
@@ -281,6 +296,23 @@ TEST(LinkedViewSelection, AViewMeetsTheOtherEndOfItsLinkAsAFlatSurfaceAndAsksFor
     std::vector<ApertureFrame> elsewhere;
     CollectAperturesSeenInView(links, {}, carried, ZoneId{ 0x999 }, elsewhere);
     EXPECT_TRUE(elsewhere.empty());
+}
+
+TEST(LinkedViewSelection, AViewFromAnEyeOnTheNearPlaneDoesNotMeetItsOwnFarEnd)
+{
+    const std::vector<ResolvedLink> links{ Link(1, Facing(0.0f), Elsewhere(40.0f), kRoom, kHall) };
+    for (const float inFront : { 0.9f * ApertureTolerance::PlaneSide, 0.0f, -0.9f * ApertureTolerance::PlaneSide })
+    {
+        const CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, inFront }, 0.0f);
+        LinkedViewSelection selection;
+        selection.Select(links, {}, eye, LinkedViewSettings{}, {});
+        ASSERT_EQ(selection.Chosen().size(), 1u) << inFront;
+        const LinkedViewRequest& request = selection.Chosen()[0];
+        const CameraRenderData carried = CarryCameraThroughLink(eye, request.Mapping, request.Far);
+        std::vector<ApertureFrame> seen;
+        CollectAperturesSeenInView(links, {}, carried, request.FarZone, seen);
+        EXPECT_TRUE(seen.empty()) << inFront << ": the far end would cover the view with its flat surface";
+    }
 }
 
 TEST(LinkedViewSelection, AViewSeesOnlyItsFarZoneAndThePersistentPartition)

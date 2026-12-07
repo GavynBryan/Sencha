@@ -466,8 +466,8 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
     // the camera about 77 degrees off its normal.
     if (name == "oblique")
         return { { { Vec3d{ -2.6f, 2.0f, 6.5f }, 140.0f }, kIntoRoomB } };
-    // Front-facing, about 80 degrees off its normal from the camera at (0, 3, 10):
-    // 10 degrees from edge-on.
+    // Turned 115 degrees from head on; about 80 degrees off its normal from the
+    // camera at (0, 3, 10), 10 degrees from edge-on.
     if (name == "grazing")
         return { { { Vec3d{ 2.5f, 2.0f, 6.5f }, 65.0f }, kIntoRoomB } };
     if (name == "one_pixel")

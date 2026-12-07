@@ -13,8 +13,7 @@
 // The camera a linked view is drawn from, and the screen geometry it draws into.
 // Pure functions over explicit values. docs/renderer/linked-views.md.
 
-// Metres in front of the carried eye the exit plane is held at when the main
-// projection names no near distance of its own.
+// The near distance, metres, assumed when a projection names none of its own.
 inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
 
 // The near plane's distance a Vulkan projection (perspective or orthographic)
@@ -29,9 +28,10 @@ inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
 // The view-space form of a world plane (normal, offset) under `view`.
 [[nodiscard]] Vec4 ViewSpacePlane(const Mat4& view, const Vec3d& normal, float offset);
 
-// `main` carried through `mapping` with `far`'s plane as its near plane, held at
-// least main's near distance ahead, as the eye will see it once across. It
-// excludes no entity: through a link the eye sees whoever stands there.
+// `main` carried through `mapping` with `far`'s plane as its near plane, or main's
+// own when the eye is nearer the plane than that, as the eye will see it once
+// across. It excludes no entity: through a link the eye sees whoever stands there,
+// except back at its own rig (LooksBackAtTheRig).
 [[nodiscard]] CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Transform3f& mapping,
                                                       const ApertureFrame& far);
 

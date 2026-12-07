@@ -196,35 +196,47 @@ namespace
             : carried;
     }
 
+    // Where along the sweep the drawn pose, blended from `from` to `placed` carried
+    // back, crosses the entry plane: what the presentation must agree with.
+    float FractionReachingExit(const ApertureFrame& entry, const ApertureFrame& exit, const Vec3d& from,
+                               const Vec3d& placed, float swept)
+    {
+        const float before = ApertureSignedDistance(entry, from);
+        const float after = ApertureSignedDistance(exit, placed);
+        return before + after > 0.0f ? std::clamp(before / (before + after), 0.0f, 1.0f) : swept;
+    }
+
     // Relocates the character through the link and places it on the far side;
     // false when the relocation refused, having changed nothing. A zone change
     // the admission names is left for the system that owns the RuntimeWorld.
     bool Commit(World& world, CharacterMoverPool* movers, EntityId entity, const LinkEnd& entered,
-                const CrossingAdmission& admitted, const ApertureCrossing& crossing, const Capsule& capsule,
-                SweepSpan span, LinkCrossings& log, const ResolvedLinks& links, Vec3d& placed)
+                const CrossingAdmission& admitted, const ApertureCrossing& crossing, const Vec3d& from,
+                const Capsule& capsule, SweepSpan span, LinkCrossings& log, const ResolvedLinks& links,
+                Vec3d& placed)
     {
         const ResolvedLink& link = *entered.Link;
         const Transform3f& mapping = MappingFrom(link, entered.Side);
+        Vec3d centre = ExitCentre(link, entered.Side, capsule.Centre);
+        // One hop a tick: a remainder that reaches a second aperture stops in front of it.
+        const std::optional<LinkEndCrossing> second =
+            NextApertureAfterExit(links, link.Id, entered.Side, mapping.TransformPoint(crossing.Point), centre);
+        if (second)
+            centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
+
+        const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
+        const float fraction = FractionReachingExit(*entered.Frame, exit, from, centre, crossing.Fraction);
         const RigidRelocation relocation{
             .Mapping = mapping,
-            .TickFraction = span.Begin + crossing.Fraction * (span.End - span.Begin),
+            .TickFraction = span.Begin + fraction * (span.End - span.Begin),
         };
         if (RelocateEntity(world, entity, relocation).Outcome != RelocationOutcome::Relocated)
             return false;
         if (admitted.Transfer.has_value())
             log.Transfers.push_back(ZoneTransfer{ entity, *admitted.Transfer });
+        if (second && log.Recording == LinkCrossingOrigin::Live)
+            ++log.Stats.DeferredSecondCrossings;
 
-        const Vec3d carried = mapping.TransformPoint(capsule.Centre);
-        Vec3d centre = ExitCentre(link, entered.Side, capsule.Centre);
-        // One hop a tick: a remainder that reaches a second aperture stops in front of it.
-        if (const std::optional<LinkEndCrossing> second =
-                NextApertureAfterExit(links, link.Id, entered.Side, mapping.TransformPoint(crossing.Point), centre))
-        {
-            centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
-            if (log.Recording == LinkCrossingOrigin::Live)
-                ++log.Stats.DeferredSecondCrossings;
-        }
-        if (centre != carried)
+        if (centre != mapping.TransformPoint(capsule.Centre))
             PlaceCharacterCentre(world, movers, entity, centre, CharacterPlacement::Continuous);
         placed = centre;
         return true;
@@ -387,7 +399,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     if (step.Action == CrossingAction::Commit)
     {
         const bool relocated =
-            Commit(world, movers, entity, judged.End, admitted, *judged.Seen.Crossing, capsule, span, log, *links,
+            Commit(world, movers, entity, judged.End, admitted, *judged.Seen.Crossing, from, capsule, span, log, *links,
                    centre);
         if (!relocated)
             refusal = CrossingRefusal::RelocationRefused;

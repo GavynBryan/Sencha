@@ -59,23 +59,31 @@ drawn on decides the view: before the crossing fraction the eye is still on the
 entry side and the view is the far side; after it the eye is there. Both images
 are the same scene from the same place, so the crossing shows no cut.
 
-The presented eye is not always where its body is. The bob sways it about a
-centimetre to each side and drops it at each footfall, a shake translates it, and a
-character may stand with its centre a hair in front of a plane, so the eye can be
-past a plane its body has not crossed. `PresentCameraView` decides that side, once:
-when the step from the camera's placed pose (on its body's side, from
-`PresentationPoseOf`) to the presented eye passes through an aperture's rectangle
+The presented eye is not always where its body is. The rig may hold it ahead of
+or above the body's centre, the bob sways it about a centimetre to each side and
+drops it at each footfall, a shake translates it, and a character may stand with
+its centre a hair in front of a plane, so the eye can be past a plane its body has
+not crossed. Nothing here names an effect: whatever moved the eye, the step from
+the rig to it says which side it is on. `PresentCameraView` decides that side, once:
+when the step from where the camera's rig root is drawn (`PresentationRootOf`,
+the entity a relocation moves, so the one whose side the simulation decides) to
+the presented eye passes through an aperture's rectangle
 from the front, and that end shows its far side (`ShowsWayThrough`: a traveller may
 enter there and the far zone is drawn), the view, and the offset carried to what the
 camera holds, go through that link's mapping. The main view is then drawn from the
 camera a view through that aperture would have used, and selection runs from there
 like any other frame. An eye past the plane beside the rectangle, or behind an end
-drawn flat, is not carried. With no resolved link this costs one resource lookup.
+drawn flat, is not carried. A camera with no parent, such as an orbit camera its
+own system stands on a link's far side, is its own anchor. With no resolved link
+this costs one resource lookup; with links, one crossing search a frame.
 
 An end of an active link asks for a view when:
 
 - its zone participates visibly (`ResolvedLink::Participation`, the frame's),
-- the eye is in front of it (`ClassifyApertureSide`, `PlaneSide`),
+- the eye is in front of it (`ClassifyApertureSide`, `PlaneSide`), or within that
+  tolerance of the plane inside the rectangle: that eye is stepping through, the
+  opening is its whole view, and dropping the aperture for the frame would show
+  the bare recess,
 - its rectangle meets the frustum and covers a nonzero share of the screen.
 
 It is drawn flat instead when its link's `Directions` do not carry a traveller in
@@ -102,7 +110,13 @@ For each chosen request, into the next record:
    composed with the inverse mapping, so the carried camera has the main
    projection apart from its near plane and its image lines up with the main
    image on screen. The carried camera excludes no entity: an eye seen through a
-   link sees whoever stands there, its own body included.
+   link sees whoever stands there, its own body included. The one exception is
+   the view back at the eye's own rig (`LooksBackAtTheRig`): when the eye was
+   carried through a link away from its camera, the view back in through the end
+   it came out of stands exactly where the camera stands, inside the body the
+   main view hides, so it hides that body too. `PresentedView` records the carry
+   (`CarriedThrough`, `CarriedOutOf`) from the same decision that moved the eye,
+   whatever offset caused it; nothing downstream names an effect.
 2. **Partitions.** The far zone's and the persistent partition
    (`PartitionsSeenThrough`). Never every resident zone, so a zone beyond the
    far zone (another room through a doorway past the exit) does not appear in
@@ -179,12 +193,18 @@ shader change. Depth stays `[0, 1]`; the oblique plane redistributes depth insid
 the view only, and nothing outside it reads that depth. The far plane tilts to
 pass through the original far corner opposite the near plane, so at steep angles
 distant geometry near one corner of the view is clipped earlier than in the main
-view. When the eye is closer to the plane than that,
-the plane is held the main camera's near distance in front of it
-(`NearPlaneDistance`, 1 cm when the projection names none), which keeps the
-projection finite and clips exactly what the main view will clip once the eye
-has crossed, so the frames either side of a crossing agree. The carried frustum's near plane is the exit
-plane itself, so extraction culls what the GPU would clip.
+view. The carried frustum's near plane is the exit plane itself, so extraction
+culls what the GPU would clip.
+
+An eye nearer the plane than the main camera's near distance (`NearPlaneDistance`,
+1 cm when the projection names none) keeps the main projection, near plane and
+all. An oblique plane that close would pass through the eye, and moving it
+forward to the near distance would clip a strip of the far side along the plane,
+which the surface's inner faces show as a seam at the aperture's edge while the
+eye stands in it. Nothing is lost by not clipping at the plane: a ray through the
+aperture crosses only the recess between the eye and the plane, the empty space
+a traveller passes through, so the view draws what the main view will draw once
+the eye has crossed, and the frames either side of a crossing agree.
 
 A per-draw clip plane is a different mechanism, for meshes straddling an
 aperture, and is not used here.

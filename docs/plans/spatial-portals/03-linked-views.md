@@ -147,7 +147,9 @@ aperture's plane in view space.
 - Depth is `[0, 1]`, not reversed. The oblique plane changes depth distribution inside
   the linked view only; nothing outside the view reads that depth.
 - The projection must stay finite when the camera is nearly on the plane. When the
-  camera is closer than a named distance, the plane is pushed to that distance.
+  camera is closer than the main camera's near distance, the view keeps the main
+  projection: only the empty recess lies between, and a pushed plane would clip the
+  far floor at the exit.
 
 A per-draw clip plane is a different mechanism, needed for straddling meshes. It is in
 `04` and is not used here.
