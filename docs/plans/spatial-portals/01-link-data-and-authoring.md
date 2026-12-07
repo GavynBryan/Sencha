@@ -180,8 +180,6 @@ Reported sorted by link id then rule:
 - half extents that differ between the two apertures beyond tolerance;
 - `ZoneA`/`ZoneB` disagreeing with the apertures' zones;
 - the two zones' content bounds overlapping without a dock between them (D1);
-- a recess shallower than a registered character profile needs (D6), as a warning that
-  names the profile;
 - a non-upright link, as a note that characters cannot use it (D4);
 - a `LinkAperture` in a zone with no link naming it, as a warning.
 
@@ -271,7 +269,7 @@ invalid.
 
 Through an `EditorComponentAdapter`, never a branch in generic code:
 
-- the aperture rectangle, its front normal, and its recess depth check;
+- the aperture rectangle and its front normal;
 - a line to the partner when both documents are loaded;
 - state colouring for linked, unlinked, invalid and not-upright;
 - selecting the link from either aperture.

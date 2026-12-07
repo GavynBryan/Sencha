@@ -148,8 +148,8 @@ aperture's plane in view space.
   the linked view only; nothing outside the view reads that depth.
 - The projection must stay finite when the camera is nearly on the plane. When the
   camera is closer than the main camera's near distance, the view keeps the main
-  projection: only the empty recess lies between, and a pushed plane would clip the
-  far floor at the exit.
+  projection: everything between the eye and the plane is nearer than the near plane
+  and clipped anyway, and a pushed plane would clip the far floor at the exit.
 
 A per-draw clip plane is a different mechanism, needed for straddling meshes. It is in
 `04` and is not used here.
@@ -218,9 +218,11 @@ makes the choice a second time.
 Two things remain:
 
 - **Near plane and the surface.** As the camera approaches, the main view's near plane
-  can cut the aperture rectangle and show the recess behind it. The composite draws the
-  aperture as a shallow box extending back into the recess, so the near plane always
-  meets a face that samples the linked view.
+  can cut the aperture rectangle and show whatever lies behind it. The composite draws
+  the aperture's rectangle with depth clamp, a feature the device already requires:
+  fragments the near plane would cut clamp to the nearest depth and still win, so
+  nothing behind the aperture needs to be empty (D6). Amended: this replaces a shallow
+  box drawn back into a recess, which a flush wall behind the aperture overdrew.
 - **The crossing frame.** Presentation interpolates between ticks. The side the camera
   is placed on comes from `PresentationPoseOf` and the relocation's crossing fraction
   (`02`, section 2.5), and the presented eye is carried from there as above. View

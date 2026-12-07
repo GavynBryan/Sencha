@@ -71,7 +71,7 @@ names include something unique per worktree so concurrent runs do not collide.
 
 | Fixture | Contents |
 |---|---|
-| Link world | Same-zone and cross-zone links; demand-only link; one-endpoint link; doubly claimed aperture; mismatched extents; overlapping zones; a shallow recess; a non-upright link; zone unload and reload controls |
+| Link world | Same-zone and cross-zone links; demand-only link; one-endpoint link; doubly claimed aperture; mismatched extents; overlapping zones; flush walls behind both apertures; a non-upright link; zone unload and reload controls |
 | Character world | Persistent pawn and a zone-owned character; links at 0, 90 and 180 degrees of yaw; a floor-to-wall link that must refuse; thin and thick rims; a ledge just past an exit; high-speed launch; participation controls; fixed input replay |
 | View world | Two rooms with asymmetric landmarks and different lighting; geometry touching and crossing the exit plane; a link seen through a link; scripted camera path; a moving marker; no randomness |
 | Replication world | The character world under the hosted authority plus client harness, with controllable latency and a forced one-tick misprediction |
@@ -120,7 +120,7 @@ straight after clear, oscillation.
 9. Destination loses participation before commit.
 10. Link invalidated while overlapping.
 11. Zone torn down while overlapping.
-12. Faster than the recess depth per tick.
+12. Faster than the capsule radius per tick.
 13. Two apertures on one segment.
 14. The same input at two render rates.
 15. A time-dilated character.

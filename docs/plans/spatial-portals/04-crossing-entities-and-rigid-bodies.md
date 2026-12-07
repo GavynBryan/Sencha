@@ -56,14 +56,15 @@ entity, holding only bodies currently near an aperture.
 
 ### 2.3 Limits, stated
 
-- A body collides with the recess while its centre is still on the entry side. A body
-  whose bounding radius exceeds the recess depth cannot get its centre across and stays
-  out. Cook reports recess depth; the designer sizes it for what must pass.
+- A body collides with what lies behind the entry plane while its centre is still on
+  the entry side. A body whose bounding radius exceeds the free depth there cannot get
+  its centre across and stays out. Cook reports that depth; the designer sizes it for
+  what must pass. Characters have no such limit (D6).
 - A body partway through does not collide with anything on the far side until it
   commits. Something standing just beyond the far aperture can be overlapped for a
   tick.
 - Rigid bodies do not collide with characters at all today; that is unchanged.
-- There is no continuous collision. A body moving more than the recess depth in one
+- There is no continuous collision. A body moving more than the free depth behind the plane in one
   tick is caught by the swept centre test, which is why detection is swept.
 
 These are the reasons coupling exists as v1.0. The tier is honest about them.
@@ -89,7 +90,7 @@ aperture is not traversable for a body whose destination cannot simulate it.
 ### 2.6 Tests
 
 Sphere, box, capsule and compound through links at 0, 90 and 180 degrees and floor to
-wall; velocity and angular velocity after; body larger than the recess stays out; body
+wall; velocity and angular velocity after; body larger than the free depth behind the entry plane stays out; body
 handle unchanged across the partition move; destination not in Physics refuses; save
 and load with a migrated body; 10,000 ticks of repeated traversal with bounded energy
 against a no-link control.
@@ -257,12 +258,15 @@ where it is valid.
 
 - The near representation keeps contacts in front of the near plane, with the wall
   outside the rectangle, and with the rim. It rejects contacts behind the plane inside
-  the rectangle: that region is the far space, and what is physically there is the
-  recess.
+  the rectangle: that region is the far space, and whatever is physically
+  there is not in the body's way.
 - The far representation mirrors that.
 - A body never contacts its own proxy.
 
-This is why a coupled body, unlike a Stage 7 body, is not limited by recess depth.
+This is why a coupled body, unlike a Stage 7 body, is not limited by the free depth
+behind the entry plane. Characters split contacts by the same predicate (D6): their
+controller can drop single contacts, while rigid-body contacts are validated per body
+pair, which is why bodies wait for coupling.
 
 ### 6.4 Authority and storage are separate
 

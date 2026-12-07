@@ -264,8 +264,26 @@ membership step's refusals both call; a refused link crossing uses it too.
   left a character that turned round on arrival held on the exit plane while it walked
   back (`docs/zone/links.md`, "Commit").
 
-The capsule centre has to move behind the entry plane before it commits. The recess
-(D6) is the room for that.
+The capsule centre has to move behind the entry plane before it commits. Amended (D6):
+nothing behind the plane has to make room for that. While the capsule overlaps the
+aperture's rectangle it straddles, and its contacts split into two domains:
+
+- On the side the character is on, contacts in front of the plane count, as do the wall
+  and rim outside the rectangle. A contact behind the plane inside the rectangle is far
+  space, and the controller's contact filter drops it.
+- The far space is swept instead: the capsule's pose carried through the mapping is swept
+  against the destination, keeping only contacts in front of the exit plane. The tick
+  moves by the shorter of the controller's move and that sweep. The destination must
+  already be in Physics, which commit requires anyway.
+- The exit room check counts only overlap in front of the exit plane.
+- After commit the same rules run mirrored, with the entry side as far space, until the
+  capsule clears the exit plane by `ClearHysteresis`.
+
+The cost is one extra shape cast per straddling character per tick and nothing for any
+character away from an aperture. The domain predicate is the one coupled bodies use
+(`04`, section 6.3). Verify at stage start that the controller can drop single contacts
+(`CharacterVirtual`'s contact-added callback with `mCanPushCharacter` cleared); the
+controller passes no listener or filters today.
 
 ### 3.6 Speed and multiple apertures
 
@@ -351,7 +369,9 @@ Headless, at the layer that owns each rule:
 - walk through and back; stop halfway; back out after several ticks;
 - centre exactly on the plane;
 - slide along the rim without crossing; approach a corner diagonally;
-- cross faster than the recess is deep per tick;
+- cross faster than the capsule radius per tick;
+- flush walls behind both apertures: walk through, turn round on arrival, walk back;
+- something standing just beyond the exit while the capsule straddles the entry;
 - velocity and facing after links at 90 and 180 degrees of yaw;
 - support is found again on arrival; exit over empty space falls;
 - non-upright link refuses; one-way link refuses the reverse;
