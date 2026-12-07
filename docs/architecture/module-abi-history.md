@@ -2594,9 +2594,16 @@ defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelectio
 `graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
 and the two features. Save, scene, cooked and wire formats are unchanged.
 
-`PresentedView` gains
-`CarriedThrough` and `CarriedOutOf`, and `PresentCameraView` takes the rig's
-anchor. `RenderTargetView` loses `ColorLayout` and `ColorAccess` for `Store`,
+`CrossingRefusal` gains `ExitBlocked` before `Count`, so the owner-only
+replicated `LinkCrossing.Refusal` byte keeps every earlier value.
+`CharacterHasRoomAt` is new in `movement/LinkTraversal.h`,
+`ApertureTolerance::CapsuleRoom` is new, `CharacterMoverPool` gains `Physics`,
+and `LinkTraversalStats` gains `Rescues`, so its layout moves.
+`LinkTraversalSystem` gains `RescueStranded` and `StrandedTicks`, and its
+straddler record and report lists grow, so its layout moves.
+
+`PresentedView` gains `CarriedThrough` and `CarriedOutOf`, and
+`PresentCameraView` takes the rig's anchor. `RenderTargetView` loses `ColorLayout` and `ColorAccess` for `Store`,
 `Id`, `DepthFormat` and `Lifetime`; `RenderTargetStore` gains `ColorAccessOf`,
 `CommitColorAccess` and `HoldsReadableColor`; `RenderTargetSession` has one
 constructor, over a view, with `RenderTargetPlanes`. `BloomPlane` is removed,
