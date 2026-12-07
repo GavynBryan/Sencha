@@ -1,8 +1,13 @@
 #include <graphics/vulkan/RenderTargetSession.h>
 
+#include <graphics/vulkan/RenderTargetStore.h>
+
 #include <graphics/vulkan/VulkanFormat.h>
 
 #include <graphics/vulkan/VulkanBarriers.h>
+
+#include <cassert>
+#include <optional>
 
 namespace
 {
@@ -61,38 +66,27 @@ void BeginDepth(VkCommandBuffer cmd, VkImage depth, VkFormat depthFormat)
 }
 } // namespace
 
-RenderTargetSession::RenderTargetSession(VkCommandBuffer cmd, VkImage color,
-                                         VkImageLayout* layout, VkImage depth,
-                                         VkFormat depthFormat)
+RenderTargetSession::RenderTargetSession(VkCommandBuffer cmd, const RenderTargetView& target,
+                                         RenderTargetPlanes planes)
     : Cmd(cmd)
-    , Color(color)
-    , Layout(layout)
+    , Color(target.ColorImage)
+    , Store(target.Store)
+    , Id(target.Id)
 {
-    if (Cmd == VK_NULL_HANDLE || Color == VK_NULL_HANDLE || Layout == nullptr)
+    const std::optional<RenderTargetAccess> last =
+        Store != nullptr ? Store->ColorAccessOf(Id) : std::optional<RenderTargetAccess>{};
+    assert(last.has_value() && "a session opens on a view acquired this frame");
+    if (Cmd == VK_NULL_HANDLE || Color == VK_NULL_HANDLE || !last.has_value())
     {
         Ended = true;
         return;
     }
-
-    BeginColor(Cmd, Color, *Layout);
-
-    BeginDepth(Cmd, depth, depthFormat);
-}
-
-RenderTargetSession::RenderTargetSession(VkCommandBuffer cmd, VkImage color, RenderTargetAccess& access,
-                                         VkImage depth, VkFormat depthFormat)
-    : Cmd(cmd)
-    , Color(color)
-    , Layout(&access.Layout)
-    , LastAccess(&access)
-{
-    if (Cmd == VK_NULL_HANDLE || Color == VK_NULL_HANDLE)
-    {
-        Ended = true;
-        return;
-    }
-    VulkanBarriers::TransitionImage(Cmd, WithinFrameWriteBarrier(Color, access));
-    BeginDepth(Cmd, depth, depthFormat);
+    if (target.Lifetime == RenderTargetLifetime::WithinFrame)
+        VulkanBarriers::TransitionImage(Cmd, WithinFrameWriteBarrier(Color, *last));
+    else
+        BeginColor(Cmd, Color, last->Layout);
+    if (planes == RenderTargetPlanes::ColourAndDepth)
+        BeginDepth(Cmd, target.DepthImage, target.DepthFormat);
 }
 
 void RenderTargetSession::End()
@@ -100,10 +94,6 @@ void RenderTargetSession::End()
     if (Ended)
         return;
     Ended = true;
-
     VulkanBarriers::TransitionImage(Cmd, WithinFrameReadBarrier(Color));
-    // The commit the callers used to owe by hand.
-    *Layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    if (LastAccess != nullptr)
-        *LastAccess = kAccessAfterWithinFrameRead;
+    Store->CommitColorAccess(Id, kAccessAfterWithinFrameRead);
 }

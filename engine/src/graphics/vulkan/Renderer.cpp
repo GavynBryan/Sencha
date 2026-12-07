@@ -745,7 +745,7 @@ void Renderer::RecordScenePhase(FrameContext& context, const AcquiredPresentatio
     const ScopeDepth depth = PrepareScopeDepth(context.Cmd, target, presentation.Extent);
 
     {
-        RenderTargetSession session(context.Cmd, scene->ColorImage, *scene->ColorAccess);
+        RenderTargetSession session(context.Cmd, *scene);
         RenderScopeDesc desc;
         desc.Area.extent = presentation.Extent;
         desc.Color = { scene->ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };

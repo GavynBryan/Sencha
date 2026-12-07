@@ -1,12 +1,11 @@
 #include "render/TargetImagePublish.h"
 
-void PublishTargetImage(UiTextureResidency& textures, UiHostImageId image, const VkImageLayout* colorLayout,
-                        std::uint32_t bindless)
+void PublishTargetImage(UiTextureResidency& textures, UiHostImageId image, const RenderTargetView& target)
 {
-    const bool readable = colorLayout != nullptr && *colorLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-                       && bindless != UINT32_MAX;
+    const bool readable = target.Store != nullptr && target.Store->HoldsReadableColor(target.Id)
+                       && target.BindlessIndex != UINT32_MAX;
     if (readable)
-        textures.PublishHostImage(image, BindlessImageIndex{ bindless });
+        textures.PublishHostImage(image, BindlessImageIndex{ target.BindlessIndex });
     else
         textures.WithdrawHostImage(image);
 }

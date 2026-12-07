@@ -156,11 +156,7 @@ void UiSurfaceTargetRenderFeature::OnDraw(const RenderFrame& renderFrame)
             continue;
         }
 
-        // Brackets the recording and commits the layout the store remembers.
-        // The depth format decides the aspects the barrier names; a combined
-        // image transitioned as depth alone leaves its stencil half behind.
-        RenderTargetSession session(frame.Cmd, target->ColorImage, target->ColorLayout,
-                                    target->DepthImage, Services.DepthFormat);
+        RenderTargetSession session(frame.Cmd, *target);
 
         const RenderScopeDesc scope = UiTargetScope(
             *target, kTargetColorFormat, Services,
@@ -174,6 +170,6 @@ void UiSurfaceTargetRenderFeature::OnDraw(const RenderFrame& renderFrame)
         }
         session.End();
         if (binding.Image.has_value() && Services.UiTextures != nullptr)
-            PublishTargetImage(*Services.UiTextures, *binding.Image, target->ColorLayout, target->BindlessIndex);
+            PublishTargetImage(*Services.UiTextures, *binding.Image, *target);
     }
 }

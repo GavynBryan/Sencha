@@ -43,8 +43,7 @@ public:
                     OutputTransformPass& output,
                     StaticMeshCache& meshes,
                     MaterialCache& materials,
-                    const SkinnedMeshCache* skinnedMeshes,
-                    VkFormat depthFormat);
+                    const SkinnedMeshCache* skinnedMeshes);
 
     // A fresh synthetic target id, distinct from every layout-minted viewport:
     // the layout counts up from one, the studio counts up from the top half.
@@ -80,6 +79,5 @@ private:
     StaticMeshCache& Meshes;
     MaterialCache& Materials;
     const SkinnedMeshCache* SkinnedMeshes = nullptr;
-    VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
     std::uint32_t NextTargetId = 0;
 };

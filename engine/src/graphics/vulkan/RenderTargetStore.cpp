@@ -7,6 +7,7 @@
 #include <graphics/vulkan/VulkanQueueService.h>
 
 #include <cassert>
+#include <utility>
 
 void RenderTargetStore::Setup(const RendererServices& services)
 {
@@ -44,21 +45,24 @@ void RenderTargetStore::BeginFrame(std::uint32_t frameInFlightIndex)
     CurrentSlot = ResolveTargetSlot(frameInFlightIndex, kMaxFramesInFlight);
 }
 
-RenderTargetStore::Target* RenderTargetStore::Resolve(RenderTargetId id)
+const RenderTargetStore::Target* RenderTargetStore::Resolve(RenderTargetId id) const
 {
     if (!id.IsValid() || id.Index >= Targets.size())
         return nullptr;
-    Target& target = Targets[id.Index];
+    const Target& target = Targets[id.Index];
     if (!target.Alive || target.Generation != id.Generation)
         return nullptr;
     return &target;
 }
 
-RenderTargetStore::Slot& RenderTargetStore::CurrentSlotOf(Target& target)
+RenderTargetStore::Target* RenderTargetStore::Resolve(RenderTargetId id)
 {
-    return target.Slots[target.Desc.Lifetime == RenderTargetLifetime::WithinFrame
-                            ? ResolveTargetSlot(CurrentSlot, kMaxFramesInFlight, RenderTargetLifetime::WithinFrame)
-                            : CurrentSlot];
+    return const_cast<Target*>(std::as_const(*this).Resolve(id));
+}
+
+std::uint32_t RenderTargetStore::CurrentSlotIndexOf(const Target& target) const
+{
+    return ResolveTargetSlot(CurrentSlot, kMaxFramesInFlight, target.Desc.Lifetime);
 }
 
 RenderTargetId RenderTargetStore::Create(const RenderTargetDesc& desc)
@@ -204,7 +208,7 @@ std::optional<RenderTargetView> RenderTargetStore::Acquire(RenderTargetId id)
     if (target->Desc.Extent.width == 0 || target->Desc.Extent.height == 0)
         return std::nullopt;
 
-    Slot& slot = CurrentSlotOf(*target);
+    Slot& slot = target->Slots[CurrentSlotIndexOf(*target)];
     if (TargetSlotNeedsRebuild(slot.Built, target->Desc, !slot.Color.IsNull()))
         BuildSlot(slot, target->Desc);
     return Peek(id);
@@ -216,22 +220,44 @@ std::optional<RenderTargetView> RenderTargetStore::Peek(RenderTargetId id)
     if (target == nullptr)
         return std::nullopt;
 
-    Slot& slot = CurrentSlotOf(*target);
+    const Slot& slot = target->Slots[CurrentSlotIndexOf(*target)];
     if (slot.Color.IsNull())
         return std::nullopt;
 
     return RenderTargetView{
+        .Store = this,
+        .Id = id,
         .ColorImage = Services.Images->GetImage(slot.Color),
         .ColorView = Services.Images->GetView(slot.Color),
         .DepthImage = slot.Depth.IsNull() ? VK_NULL_HANDLE
                                           : Services.Images->GetImage(slot.Depth),
         .DepthView = slot.Depth.IsNull() ? VK_NULL_HANDLE
                                          : Services.Images->GetView(slot.Depth),
+        .DepthFormat = slot.Built.DepthFormat,
         .Extent = slot.Built.Extent,
-        .ColorLayout = &slot.ColorAccess.Layout,
-        .ColorAccess = &slot.ColorAccess,
+        .Lifetime = slot.Built.Lifetime,
         .BindlessIndex = slot.Bindless.IsValid() ? slot.Bindless.Value : UINT32_MAX,
     };
+}
+
+std::optional<RenderTargetAccess> RenderTargetStore::ColorAccessOf(RenderTargetId id) const
+{
+    const Target* target = Resolve(id);
+    if (target == nullptr)
+        return std::nullopt;
+    return target->Slots[CurrentSlotIndexOf(*target)].ColorAccess;
+}
+
+void RenderTargetStore::CommitColorAccess(RenderTargetId id, const RenderTargetAccess& access)
+{
+    if (Target* target = Resolve(id))
+        target->Slots[CurrentSlotIndexOf(*target)].ColorAccess = access;
+}
+
+bool RenderTargetStore::HoldsReadableColor(RenderTargetId id) const
+{
+    const std::optional<RenderTargetAccess> access = ColorAccessOf(id);
+    return access.has_value() && access->Layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
 std::size_t RenderTargetStore::ResidentCount() const

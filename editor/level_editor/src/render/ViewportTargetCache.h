@@ -10,7 +10,9 @@
 #include <graphics/vulkan/Renderer.h>
 
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -37,32 +39,13 @@ public:
 
     struct RenderView
     {
-        // The display target these images belong to, for a caller that has to
-        // name the target rather than attach it -- a declared frame view says
-        // where it renders before anything resolves the images.
-        RenderTargetId Display;
         // What the UI samples: the scene through the output pass, then chrome.
-        VkImage       ColorImage = VK_NULL_HANDLE;
-        VkImage       DepthImage = VK_NULL_HANDLE;
-        VkImageView   ColorView = VK_NULL_HANDLE;
-        VkImageView   DepthView = VK_NULL_HANDLE;
-        VkExtent2D    Extent{};
-        VkImageLayout* ColorLayout = nullptr; // caller updates after its transitions
-        // The display colour's bindless index, readable once its layout is
-        // SHADER_READ_ONLY_OPTIMAL.
-        uint32_t      ColorBindless = UINT32_MAX;
+        RenderTargetView Display;
         // Scene-referred light, consumed by the output pass within the frame.
-        VkImage        SceneImage = VK_NULL_HANDLE;
-        VkImageView    SceneView = VK_NULL_HANDLE;
-        RenderTargetAccess* SceneAccess = nullptr;
-        uint32_t       SceneBindless = UINT32_MAX;
-        // Bloom scratch: two full-res ping-pong targets + the bindless sample indices.
-        VkImage        BloomImage[2]{ VK_NULL_HANDLE, VK_NULL_HANDLE };
-        VkImageView    BloomView[2]{ VK_NULL_HANDLE, VK_NULL_HANDLE };
-        // Within the frame: what last touched each plane, which its session reads.
-        RenderTargetAccess* BloomAccess[2]{ nullptr, nullptr };
-        VkExtent2D     BloomExtent{};
-        uint32_t       BloomBindless[2]{ UINT32_MAX, UINT32_MAX };
+        RenderTargetView Scene;
+        // Full-res ping-pong planes. Empty when either could not be built, and
+        // bloom degrades to off.
+        std::optional<std::array<RenderTargetView, 2>> Bloom;
     };
 
     // -- Render side (Offscreen phase), in this order ------------------------

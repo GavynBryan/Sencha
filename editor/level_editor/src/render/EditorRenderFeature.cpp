@@ -311,14 +311,12 @@ bool EditorRenderFeature::Setup(const RenderFeatureServices& featureServices)
     Targets.Setup(services);
     if (!PostEffects.Setup(services) && Log != nullptr)
         Log->Warn("Viewport post effects failed to set up; views show no bloom");
-    // After Targets and after Services carries the depth format the thumbnail
-    // scopes declare.
+    // After Targets, whose views the studio draws into.
     if (MaterialPath && RuntimeAssetsRef != nullptr)
     {
         Studio.emplace(Targets, Forward, Sky, Output, *RuntimeAssetsRef->StaticMeshes,
                        RuntimeAssetsRef->Materials,
-                       RuntimeAssetsRef->SkinnedMeshes.get(),
-                       VK_FORMAT_D32_SFLOAT);
+                       RuntimeAssetsRef->SkinnedMeshes.get());
         Thumbnails.emplace(*Studio, *RuntimeAssetsRef,
                            *RuntimeAssetsRef->StaticMeshes, *LoggingRef);
         Ghost.emplace(RuntimeAssetsRef, *LoggingRef);
@@ -502,10 +500,10 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
     {
         // Built once here rather than by each renderer inside the view: same
         // camera, same frame, one construction.
-        CameraRenderData camera = slot.Viewport->CameraForExtent(slot.Target.Extent.width, slot.Target.Extent.height);
+        CameraRenderData camera = slot.Viewport->CameraForExtent(slot.Target.Display.Extent.width, slot.Target.Display.Extent.height);
         camera.TimeSeconds = viewSeconds;
         Composition.AddView({
-            .View = { .Name = "viewport", .Target = slot.Target.Display, .Camera = camera, .User = &slot },
+            .View = { .Name = "viewport", .Target = slot.Target.Display.Id, .Camera = camera, .User = &slot },
             .Record = { [](void* self, const RenderFrame& context, const FrameView& view)
                         { static_cast<EditorRenderFeature*>(self)->RecordViewportView(*context.Backend, view); },
                         this },
@@ -532,7 +530,7 @@ void EditorRenderFeature::PublishViewImages()
         // A view the composition skipped is still in whatever layout it was
         // acquired in.
         if (slot != ViewSlots.end())
-            PublishTargetImage(*Services.UiTextures, image.Image, slot->Target.ColorLayout, slot->Target.ColorBindless);
+            PublishTargetImage(*Services.UiTextures, image.Image, slot->Target.Display);
         else
             Services.UiTextures->WithdrawHostImage(image.Image);
     }
@@ -688,20 +686,10 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     const Vec2d savedMin = viewport.RegionMin;
     const Vec2d savedMax = viewport.RegionMax;
     viewport.RegionMin = Vec2d(0.0f, 0.0f);
-    viewport.RegionMax = Vec2d(static_cast<float>(target.Extent.width),
-                                static_cast<float>(target.Extent.height));
+    viewport.RegionMax = Vec2d(static_cast<float>(target.Display.Extent.width),
+                                static_cast<float>(target.Display.Extent.height));
 
-    const SceneDisplayTargets targets{ .Extent = target.Extent,
-                                       .SceneImage = target.SceneImage,
-                                       .SceneView = target.SceneView,
-                                       .SceneAccess = target.SceneAccess,
-                                       .SceneBindless = target.SceneBindless,
-                                       .DisplayImage = target.ColorImage,
-                                       .DisplayView = target.ColorView,
-                                       .DisplayLayout = target.ColorLayout,
-                                       .DepthImage = target.DepthImage,
-                                       .DepthView = target.DepthView,
-                                       .DepthFormat = VK_FORMAT_D32_SFLOAT };
+    const SceneDisplayTargets targets{ .Scene = target.Scene, .Display = target.Display };
     ScenePostState post;
     const std::optional<ViewportTargetCache::OutlineViews> mask = MaterialPath && !SelectionOutlines.DrawOrder.empty()
         ? Targets.AcquireOutlineMask(viewport.Id)
@@ -728,12 +716,9 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
                 return;
             SelectionOutlines.UpdateScreenBounds(camera.ViewProjection);
             RecordOutlineMask(between,
-                              OutlineMaskAttachments{ .MaskImage = mask->Mask.ColorImage,
-                                                      .MaskView = mask->Mask.ColorView,
-                                                      .MaskAccess = mask->Mask.ColorAccess,
-                                                      .Extent = mask->Mask.Extent,
-                                                      .DepthView = target.DepthView,
-                                                      .DepthFormat = VK_FORMAT_D32_SFLOAT },
+                              OutlineMaskAttachments{ .Mask = mask->Mask,
+                                                      .DepthView = target.Display.DepthView,
+                                                      .DepthFormat = target.Display.DepthFormat },
                               [&](const FrameContext& scope) {
                                   Forward.DrawOutlineMask(scope, camera, *MeshCache, *MaterialStore,
                                                           SkinnedMeshCacheRef, SelectionOutlines);
@@ -742,7 +727,7 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
                                     OutlineCompositeTargets{ .MaskBindless = mask->Mask.BindlessIndex,
                                                              .StyleBindless = styleImage,
                                                              .Tiles = mask->Tiles },
-                                    SelectionOutlines.CompositeInputs(), camera.Projection, target.Extent);
+                                    SelectionOutlines.CompositeInputs(), camera.Projection, target.Display.Extent);
         },
         [&](const FrameContext& local) { DrawViewportChrome(local, viewport, camera); }, &post);
 
@@ -918,8 +903,11 @@ void EditorRenderFeature::RecordViewportBloom(const FrameContext& frame, EditorV
                                               const ViewportTargetCache::RenderView& target,
                                               const CameraRenderData& camera)
 {
-    if (target.BloomImage[0] == VK_NULL_HANDLE)
+    if (!target.Bloom.has_value())
         return;
+    const RenderTargetView& source = (*target.Bloom)[0];
+    const RenderTargetView& glow = (*target.Bloom)[1];
+    const RenderTargetView& display = target.Display;
 
     // Render the active wireframe ON TOP (no depth test) into the bloom source, so the
     // glow comes from the full line instead of the depth-tested scene copy (which clips
@@ -928,31 +916,28 @@ void EditorRenderFeature::RecordViewportBloom(const FrameContext& frame, EditorV
     // but untested (the wide-line pipeline expects a depth format). Then bloom it onto the
     // scene; the color ends in SHADER_READ_ONLY for the UI composite.
     {
-        // Single-plane: the scene session above already left the shared depth
-        // in DEPTH_ATTACHMENT_OPTIMAL, and this pass attaches it DONT_CARE
-        // without testing, so it has no depth of its own to bracket.
-        RenderTargetSession glowTarget(frame.Cmd, target.BloomImage[0], *target.BloomAccess[0]);
+        RenderTargetSession glowTarget(frame.Cmd, source);
 
         const Vec2d savedMin = viewport.RegionMin;
         const Vec2d savedMax = viewport.RegionMax;
         viewport.RegionMin = Vec2d(0.0f, 0.0f);
-        viewport.RegionMax = Vec2d(static_cast<float>(target.BloomExtent.width),
-                                    static_cast<float>(target.BloomExtent.height));
+        viewport.RegionMax = Vec2d(static_cast<float>(source.Extent.width),
+                                    static_cast<float>(source.Extent.height));
 
-        OrderViewDepthAccess(frame.Cmd, target.DepthImage, VK_FORMAT_D32_SFLOAT);
+        OrderViewDepthAccess(frame.Cmd, display.DepthImage, display.DepthFormat);
         // Depth is attached but neither loaded nor stored: the wide-line pipeline
         // expects a depth format, and this pass does not test against it.
         RenderScopeDesc glowScope{};
-        glowScope.Area.extent = target.BloomExtent;
-        glowScope.Color.View = target.BloomView[0];
+        glowScope.Area.extent = source.Extent;
+        glowScope.Color.View = source.ColorView;
         glowScope.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         glowScope.Color.Clear.color = { { 0.0f, 0.0f, 0.0f, 1.0f } };
         glowScope.ColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
-        glowScope.Depth.View = target.DepthView;
+        glowScope.Depth.View = display.DepthView;
         glowScope.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         glowScope.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         glowScope.Depth.Clear.depthStencil = { 1.0f, 0 };
-        glowScope.DepthFormat = VK_FORMAT_D32_SFLOAT;
+        glowScope.DepthFormat = display.DepthFormat;
         glowScope.Phase = RenderPhase::Offscreen;
 
         {
@@ -965,23 +950,17 @@ void EditorRenderFeature::RecordViewportBloom(const FrameContext& frame, EditorV
         viewport.RegionMax = savedMax;
     }
 
-    // Outside the session: the bloom chain samples bloom[0], which the session's
+    // Outside the session: the bloom chain samples the source, which the session's
     // exit is what makes readable.
-    if (target.BloomImage[0] == VK_NULL_HANDLE || target.BloomImage[1] == VK_NULL_HANDLE)
-        return;
-    const auto plane = [&](std::size_t i) {
-        return BloomPlane{ target.BloomImage[i], target.BloomView[i], target.BloomAccess[i], target.BloomBindless[i],
-                           target.BloomExtent };
-    };
-    Bloom.Blur(frame, target.BloomBindless[0], target.BloomExtent, plane(1), plane(0), BloomParamsCache);
+    Bloom.Blur(frame, source.BindlessIndex, source.Extent, glow, source, BloomParamsCache);
 
-    RenderTargetSession display(frame.Cmd, target.ColorImage, target.ColorLayout);
+    RenderTargetSession composite(frame.Cmd, display, RenderTargetPlanes::ColourOnly);
     RenderScopeDesc desc{};
-    desc.Area.extent = target.Extent;
-    desc.Color.View = target.ColorView;
+    desc.Area.extent = display.Extent;
+    desc.Color.View = display.ColorView;
     desc.ColorFormat = kSceneColorFormat;
     const RenderScope scope(frame, desc);
-    Bloom.Composite(scope.Context(), target.BloomBindless[1], UINT32_MAX, BloomParamsCache.Intensity);
+    Bloom.Composite(scope.Context(), glow.BindlessIndex, UINT32_MAX, BloomParamsCache.Intensity);
 }
 
 void EditorRenderFeature::Teardown()

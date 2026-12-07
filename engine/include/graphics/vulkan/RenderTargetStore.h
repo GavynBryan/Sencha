@@ -34,11 +34,10 @@
 // every frame onto slot 0, so the UI sampled the target the next frame was
 // rendering into.
 //
-// What stays with the caller: image layout tracking (the store hands out a
-// pointer to the layout it remembers, and the caller updates it after its own
-// transitions, because barrier granularity is pass policy), and any binding a
-// specific reader needs -- ImGui descriptor sets in particular, which is an
-// editor concern and must not reach the engine.
+// The store remembers what last touched each colour image, and only a
+// RenderTargetSession reads or commits it, by generation-checked id. What stays
+// with the caller is any binding a specific reader needs -- ImGui descriptor
+// sets in particular, which is an editor concern and must not reach the engine.
 //=============================================================================
 
 // How a target will be read once it has been rendered into. This is the axis
@@ -93,22 +92,21 @@ struct QuietInterval
     [[nodiscard]] bool NoteQuiet() { return ++Frames == kFrames; }
 };
 
-// One frame's worth of a target: what to attach, and where the store is
-// remembering its layout.
+class RenderTargetStore;
+
+// One frame's worth of a target, as values valid until that frame retires. What
+// last touched the colour image stays in the store, reached through `Id`.
 struct RenderTargetView
 {
+    RenderTargetStore* Store = nullptr;
+    RenderTargetId Id;
     VkImage ColorImage = VK_NULL_HANDLE;
     VkImageView ColorView = VK_NULL_HANDLE;
     VkImage DepthImage = VK_NULL_HANDLE;
     VkImageView DepthView = VK_NULL_HANDLE;
+    VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
     VkExtent2D Extent{};
-    // The layout the store believes the colour image is in. The caller updates
-    // it after transitioning, so the next frame's transition names the right
-    // old layout instead of discarding contents.
-    VkImageLayout* ColorLayout = nullptr;
-    // The same layout with what last touched the image, which a WithinFrame
-    // target's session reads and commits.
-    RenderTargetAccess* ColorAccess = nullptr;
+    RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
     // UINT32_MAX unless the descriptor asked for Bindless.
     std::uint32_t BindlessIndex = UINT32_MAX;
 };
@@ -181,6 +179,13 @@ public:
     // panel first appeared, before the render side has had a size to work with.
     [[nodiscard]] std::optional<RenderTargetView> Peek(RenderTargetId id);
 
+    // What last touched this frame's colour image; nullopt for a stale id.
+    [[nodiscard]] std::optional<RenderTargetAccess> ColorAccessOf(RenderTargetId id) const;
+    // Ignored for a stale id, so a session that outlived its target writes nothing.
+    void CommitColorAccess(RenderTargetId id, const RenderTargetAccess& access);
+    // Whether this frame's colour image was rendered and left sampleable.
+    [[nodiscard]] bool HoldsReadableColor(RenderTargetId id) const;
+
     [[nodiscard]] std::size_t ResidentCount() const;
 
 private:
@@ -203,7 +208,8 @@ private:
     };
 
     [[nodiscard]] Target* Resolve(RenderTargetId id);
-    [[nodiscard]] Slot& CurrentSlotOf(Target& target);
+    [[nodiscard]] const Target* Resolve(RenderTargetId id) const;
+    [[nodiscard]] std::uint32_t CurrentSlotIndexOf(const Target& target) const;
     void BuildSlot(Slot& slot, const RenderTargetDesc& desc);
     void ReleaseSlot(Slot& slot);
 

@@ -24,8 +24,7 @@ ThumbnailStudio::ThumbnailStudio(ViewportTargetCache& targets,
                                  OutputTransformPass& output,
                                  StaticMeshCache& meshes,
                                  MaterialCache& materials,
-                                 const SkinnedMeshCache* skinnedMeshes,
-                                 VkFormat depthFormat)
+                                 const SkinnedMeshCache* skinnedMeshes)
     : Targets(targets)
     , Forward(forward)
     , Sky(sky)
@@ -33,7 +32,6 @@ ThumbnailStudio::ThumbnailStudio(ViewportTargetCache& targets,
     , Meshes(meshes)
     , Materials(materials)
     , SkinnedMeshes(skinnedMeshes)
-    , DepthFormat(depthFormat)
 {
 }
 
@@ -50,10 +48,9 @@ void ThumbnailStudio::Show(ViewportId target)
 std::optional<std::uint32_t> ThumbnailStudio::ReadableImage(ViewportId target)
 {
     const std::optional<ViewportTargetCache::RenderView> view = Targets.AcquireForRender(target);
-    if (!view.has_value() || view->ColorLayout == nullptr
-        || *view->ColorLayout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+    if (!view.has_value() || !view->Display.Store->HoldsReadableColor(view->Display.Id))
         return std::nullopt;
-    return view->ColorBindless;
+    return view->Display.BindlessIndex;
 }
 
 int ThumbnailStudio::PassesPerTarget()
@@ -111,17 +108,7 @@ bool ThumbnailStudio::RenderPass(const FrameContext& frame, ViewportId target,
     if (!view.has_value())
         return false;
 
-    const SceneDisplayTargets targets{ .Extent = view->Extent,
-                                       .SceneImage = view->SceneImage,
-                                       .SceneView = view->SceneView,
-                                       .SceneAccess = view->SceneAccess,
-                                       .SceneBindless = view->SceneBindless,
-                                       .DisplayImage = view->ColorImage,
-                                       .DisplayView = view->ColorView,
-                                       .DisplayLayout = view->ColorLayout,
-                                       .DepthImage = view->DepthImage,
-                                       .DepthView = view->DepthView,
-                                       .DepthFormat = DepthFormat };
+    const SceneDisplayTargets targets{ .Scene = view->Scene, .Display = view->Display };
     RecordSceneThenDisplay(
         frame, targets, kSceneClear.color, Output, OutputTransformParams{},
         [&](const FrameContext& local) {

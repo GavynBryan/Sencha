@@ -105,8 +105,7 @@ void LinkedViewRecorder::Record(const FrameContext& frame, std::size_t slot, con
     if (slot >= Acquired.size() || !Acquired[slot].has_value())
         return;
     const RenderTargetView& target = *Acquired[slot];
-    RenderTargetSession session(frame.Cmd, target.ColorImage, *target.ColorAccess, target.DepthImage,
-                                SceneFormats.DepthFormat);
+    RenderTargetSession session(frame.Cmd, target);
     {
         const RenderScope scope(frame, MakeLinkedViewScopeDesc(target, SceneFormats));
         FrameContext view = scope.Context();

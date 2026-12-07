@@ -1,6 +1,6 @@
-// The two decisions inside RenderTargetStore that are about values rather than
-// images: which slot a frame renders into, and whether a slot's images can
-// still serve the descriptor asked for.
+// The decisions inside RenderTargetStore that are about values rather than
+// images: which slot a frame renders into, whether a slot's images can
+// still serve the descriptor asked for, and what last touched a target.
 //
 // Both have a bug history. Folding a frame onto slot 0 is what made the editor
 // sample the target the next frame was rendering into, and a rebuild rule that
@@ -176,4 +176,52 @@ TEST(TargetSlotNeedsRebuild, RebuildsAfterAFailedBuildLeftNoImages)
     // match.
     const RenderTargetDesc desc = Desc(800, 600);
     EXPECT_TRUE(TargetSlotNeedsRebuild(desc, desc, false));
+}
+
+// What last touched a target is reached by id, never by an address into the
+// store, so creating targets mid-frame cannot move it under a recording pass.
+TEST(RenderTargetStoreAccess, WhatTouchedATargetSurvivesTheStoreGrowing)
+{
+    RenderTargetStore store;
+    const RenderTargetId first = store.Create(Desc(64, 64));
+    store.CommitColorAccess(first, kAccessAfterWithinFrameRead);
+    for (int i = 0; i < 64; ++i)
+        ASSERT_TRUE(store.Create(Desc(64, 64)).IsValid());
+
+    const std::optional<RenderTargetAccess> access = store.ColorAccessOf(first);
+    ASSERT_TRUE(access.has_value());
+    EXPECT_EQ(access->Layout, kAccessAfterWithinFrameRead.Layout);
+    EXPECT_EQ(access->Stage, kAccessAfterWithinFrameRead.Stage);
+    EXPECT_EQ(access->Access, kAccessAfterWithinFrameRead.Access);
+    EXPECT_TRUE(store.HoldsReadableColor(first));
+}
+
+TEST(RenderTargetStoreAccess, AnIdOutlivingItsTargetNeitherReadsNorWritesTheNextOccupant)
+{
+    RenderTargetStore store;
+    const RenderTargetId gone = store.Create(Desc(64, 64));
+    store.Destroy(gone);
+    const RenderTargetId next = store.Create(Desc(64, 64));
+    ASSERT_EQ(next.Index, gone.Index);
+
+    store.CommitColorAccess(gone, kAccessAfterWithinFrameRead);
+
+    EXPECT_FALSE(store.ColorAccessOf(gone).has_value());
+    EXPECT_FALSE(store.HoldsReadableColor(gone));
+    ASSERT_TRUE(store.ColorAccessOf(next).has_value());
+    EXPECT_EQ(store.ColorAccessOf(next)->Layout, VK_IMAGE_LAYOUT_UNDEFINED);
+    EXPECT_FALSE(store.HoldsReadableColor(next));
+}
+
+TEST(RenderTargetStoreAccess, ATargetIsReadableOnlyOnceASessionLeftItSampled)
+{
+    RenderTargetStore store;
+    const RenderTargetId target = store.Create(Desc(64, 64));
+    EXPECT_FALSE(store.HoldsReadableColor(target));
+    store.CommitColorAccess(target, RenderTargetAccess{ VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT });
+    EXPECT_FALSE(store.HoldsReadableColor(target));
+    store.CommitColorAccess(target, kAccessAfterWithinFrameRead);
+    EXPECT_TRUE(store.HoldsReadableColor(target));
 }

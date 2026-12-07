@@ -136,7 +136,7 @@ void PostEffectChain::Record(const FrameContext& frame, const PostEffectFrame& e
     const auto intoPlane = [&](const auto& draw, bool sceneDepth = false) {
         const RenderTargetView& plane = *planes[target];
         {
-            RenderTargetSession session(frame.Cmd, plane.ColorImage, *plane.ColorAccess);
+            RenderTargetSession session(frame.Cmd, plane);
             RenderScopeDesc desc{};
             desc.Area.extent = plane.Extent;
             desc.Color.View = plane.ColorView;
@@ -165,7 +165,7 @@ void PostEffectChain::Record(const FrameContext& frame, const PostEffectFrame& e
     };
 
     const auto runBloom = [&](const PostEffectFrameEntry& entry) {
-        std::array<BloomPlane, 2> glow;
+        std::array<RenderTargetView, 2> glow;
         for (std::size_t i = 0; i < 2; ++i)
         {
             Planes.SetExtent(GlowPlane[i], { std::max(1u, frame.SceneExtent.width / 4),
@@ -173,14 +173,14 @@ void PostEffectChain::Record(const FrameContext& frame, const PostEffectFrame& e
             const std::optional<RenderTargetView> view = Planes.Acquire(GlowPlane[i]);
             if (!view.has_value())
                 return;
-            glow[i] = { view->ColorImage, view->ColorView, view->ColorAccess, view->BindlessIndex, view->Extent };
+            glow[i] = *view;
         }
         const BloomParams params{ .Threshold = entry.Params[0],
                                   .Intensity = entry.Params[1] * entry.Weight,
                                   .Radius = entry.Params[2] };
         Bloom.Blur(frame, input, frame.SceneExtent, glow[0], glow[1], params);
         const std::uint32_t scene = input;
-        intoPlane([&](const FrameContext& context) { Bloom.Composite(context, glow[0].Bindless, scene, params.Intensity); });
+        intoPlane([&](const FrameContext& context) { Bloom.Composite(context, glow[0].BindlessIndex, scene, params.Intensity); });
     };
 
     const auto runEffect = [&](const PostEffectFrameEntry& entry) {
