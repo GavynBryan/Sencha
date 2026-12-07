@@ -2594,6 +2594,13 @@ defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelectio
 `graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
 and the two features. Save, scene, cooked and wire formats are unchanged.
 
-Save, scene, cooked and wire
-formats are unchanged.
+`PresentedView` gains
+`CarriedThrough` and `CarriedOutOf`, and `PresentCameraView` takes the rig's
+anchor. `RenderTargetView` loses `ColorLayout` and `ColorAccess` for `Store`,
+`Id`, `DepthFormat` and `Lifetime`; `RenderTargetStore` gains `ColorAccessOf`,
+`CommitColorAccess` and `HoldsReadableColor`; `RenderTargetSession` has one
+constructor, over a view, with `RenderTargetPlanes`. `BloomPlane` is removed,
+`BloomPass::Blur` takes views, and `OutlineMaskAttachments` holds its mask as a
+view. `app/LevelCommands.h` gains `WorldTravelFor`; the `world` command takes an
+optional start zone. Save, scene, cooked and wire formats are unchanged.
 

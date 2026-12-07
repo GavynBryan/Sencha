@@ -56,7 +56,9 @@ bool PieDriver::PreparePlay(const std::string& map,
     }
     else if (!LastCookedWorld_.empty())
     {
-        startupArgs = { "+world", LastCookedWorld_, "+zone", LastCookedZone_ };
+        startupArgs = { "+world", LastCookedWorld_ };
+        if (!LastCookedZone_.empty())
+            startupArgs.push_back(LastCookedZone_);
         label = LastCookedWorld_ + " (zone " + LastCookedZone_ + ")";
     }
     else

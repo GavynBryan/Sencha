@@ -24,13 +24,16 @@ namespace
     return result;
 }
 
-[[nodiscard]] ConsoleResult ChangeLevel(Engine& engine, LevelReference level)
+[[nodiscard]] LevelChangeRequest FreshTravelTo(LevelReference level)
+{
+    return LevelChangeRequest::Travel(std::move(level), LevelMemory::Authored);
+}
+
+[[nodiscard]] ConsoleResult ChangeLevel(Engine& engine, LevelChangeRequest request)
 {
     ConsoleResult result;
-    const std::string name = level.Name;
-    const LevelChangeAdmission admission =
-        engine.LevelChanges().Request(
-            LevelChangeRequest::Travel(std::move(level), LevelMemory::Authored));
+    const std::string name = request.Level().Name;
+    const LevelChangeAdmission admission = engine.LevelChanges().Request(std::move(request));
     if (admission == LevelChangeAdmission::Accepted)
         result.Info("loading '" + name + "'");
     else
@@ -38,6 +41,27 @@ namespace
     return result;
 }
 } // namespace
+
+std::optional<LevelChangeRequest> WorldTravelFor(std::span<const std::string> args, std::string& problem)
+{
+    if (args.empty() || args.size() > 2)
+    {
+        problem = "usage: world <name> [16-hex start zone id]";
+        return std::nullopt;
+    }
+    LevelChangeRequest request = FreshTravelTo(LevelReference{ .Kind = LevelKind::World, .Name = args[0] });
+    if (args.size() == 2)
+    {
+        const std::optional<ZoneId> zone = ZoneIdFromString(args[1]);
+        if (!zone.has_value())
+        {
+            problem = "malformed zone id '" + args[1] + "'";
+            return std::nullopt;
+        }
+        request.Focused(*zone);
+    }
+    return request;
+}
 
 void RegisterLevelCommands(ConsoleService& console, Engine& engine)
 {
@@ -53,21 +77,21 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                                         std::span<const std::string> args) {
             if (args.size() != 1)
                 return Usage("usage: map <path>");
-            return ChangeLevel(engine, LevelReference{ .Kind = LevelKind::Scene, .Name = args[0] });
+            return ChangeLevel(engine, FreshTravelTo(LevelReference{ .Kind = LevelKind::Scene, .Name = args[0] }));
         },
     });
 
     registry.RegisterCommand({
         .Name = "world",
         .Owner = "engine",
-        .Usage = "world <name>",
-        .Help = "Change level to a cooked partitioned world, streaming its zones.",
+        .Usage = "world <name> [16-hex start zone id]",
+        .Help = "Change level to a cooked partitioned world, streaming its zones around the start zone.",
         .RequiredPhase = ConsolePhase::GameLoaded,
         .Callback = [&engine](ConsoleExecutionContext&,
                                         std::span<const std::string> args) {
-            if (args.size() != 1)
-                return Usage("usage: world <name>");
-            return ChangeLevel(engine, LevelReference{ .Kind = LevelKind::World, .Name = args[0] });
+            std::string problem;
+            std::optional<LevelChangeRequest> request = WorldTravelFor(args, problem);
+            return request.has_value() ? ChangeLevel(engine, std::move(*request)) : Usage(std::move(problem));
         },
     });
 
