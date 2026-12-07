@@ -447,7 +447,7 @@ const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide en
 
 bool ShowsWayThrough(const ResolvedLink& link, DockSide entered)
 {
-    return LetsTravellerIn(link, entered) && ExitParticipation(link, entered).Visible;
+    return LetsTravellerIn(entered, link.Directions) && ExitParticipation(link, entered).Visible;
 }
 
 StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered)

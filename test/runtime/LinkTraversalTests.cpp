@@ -1104,7 +1104,7 @@ TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedO
     WarningLines& warnings = logging.AddSink<WarningLines>();
     LinkTraversalSystem::Services services;
     services.Log = &logging.GetLogger<LinkTraversalSystem>();
-    LinkTraversalSystem system(fx.Entities(), services);
+    LinkTraversalSystem system(fx.Runtime, services);
     const ResolvedLink door = *fx.Links().Find(kDoor);
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, 0.1f } });
