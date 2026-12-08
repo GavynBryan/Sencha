@@ -26,14 +26,18 @@ void RenderTargetStore::Teardown()
 
 void RenderTargetStore::Release()
 {
-    for (Target& target : Targets)
+    for (std::uint32_t index = 1; index < Targets.size(); ++index)
     {
+        Target& target = Targets[index];
         for (Slot& slot : target.Slots)
             ReleaseSlot(slot);
+        if (!target.Alive)
+            continue;
+        // Generations are kept, so an id from before the release addresses nothing after it.
         target.Alive = false;
+        target.Desc = RenderTargetDesc{};
+        FreeList.push_back(index);
     }
-    Targets.assign(1, Target{});
-    FreeList.clear();
 }
 
 void RenderTargetStore::BeginFrame(std::uint32_t frameInFlightIndex)
@@ -211,19 +215,13 @@ std::optional<RenderTargetView> RenderTargetStore::Acquire(RenderTargetId id)
     Slot& slot = target->Slots[CurrentSlotIndexOf(*target)];
     if (TargetSlotNeedsRebuild(slot.Built, target->Desc, !slot.Color.IsNull()))
         BuildSlot(slot, target->Desc);
-    return Peek(id);
-}
-
-std::optional<RenderTargetView> RenderTargetStore::Peek(RenderTargetId id)
-{
-    Target* target = Resolve(id);
-    if (target == nullptr)
-        return std::nullopt;
-
-    const Slot& slot = target->Slots[CurrentSlotIndexOf(*target)];
     if (slot.Color.IsNull())
         return std::nullopt;
+    return ViewOf(id, slot);
+}
 
+RenderTargetView RenderTargetStore::ViewOf(RenderTargetId id, const Slot& slot)
+{
     return RenderTargetView{
         .Store = this,
         .Id = id,
@@ -238,6 +236,12 @@ std::optional<RenderTargetView> RenderTargetStore::Peek(RenderTargetId id)
         .Lifetime = slot.Built.Lifetime,
         .BindlessIndex = slot.Bindless.IsValid() ? slot.Bindless.Value : UINT32_MAX,
     };
+}
+
+bool RenderTargetStore::HoldsImages(RenderTargetId id) const
+{
+    const Target* target = Resolve(id);
+    return target != nullptr && !target->Slots[CurrentSlotIndexOf(*target)].Color.IsNull();
 }
 
 std::optional<RenderTargetAccess> RenderTargetStore::ColorAccessOf(RenderTargetId id) const

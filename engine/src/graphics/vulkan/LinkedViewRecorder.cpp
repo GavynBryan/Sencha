@@ -36,6 +36,7 @@ void LinkedViewRecorder::Teardown()
     Targets.Teardown();
     Ids = {};
     Acquired = {};
+    Quiet = {};
 }
 
 void LinkedViewRecorder::BeginFrame(std::uint32_t frameInFlightIndex)

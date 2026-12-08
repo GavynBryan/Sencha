@@ -196,6 +196,29 @@ namespace
             : carried;
     }
 
+    struct ExitPlacement
+    {
+        Vec3d Centre;
+        bool StoppedAtSecondAperture = false;
+    };
+
+    // Where a committing character comes out: ExitCentre, unless the tick's remainder
+    // reaches a second aperture, which it stops in front of (one hop a tick).
+    ExitPlacement PlaceAtExit(const ResolvedLinks& links, const LinkEnd& entered, const ApertureCrossing& crossing,
+                              const Vec3d& centre)
+    {
+        const ResolvedLink& link = *entered.Link;
+        ExitPlacement placement{ .Centre = ExitCentre(link, entered.Side, centre) };
+        const Vec3d crossedAt = MappingFrom(link, entered.Side).TransformPoint(crossing.Point);
+        if (const std::optional<LinkEndCrossing> second =
+                NextApertureAfterExit(links, link.Id, entered.Side, crossedAt, placement.Centre))
+        {
+            placement.Centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
+            placement.StoppedAtSecondAperture = true;
+        }
+        return placement;
+    }
+
     // Where along the sweep the drawn pose, blended from `from` to `placed` carried
     // back, crosses the entry plane: what the presentation must agree with.
     float FractionReachingExit(const ApertureFrame& entry, const ApertureFrame& exit, const Vec3d& from,
@@ -216,12 +239,8 @@ namespace
     {
         const ResolvedLink& link = *entered.Link;
         const Transform3f& mapping = MappingFrom(link, entered.Side);
-        Vec3d centre = ExitCentre(link, entered.Side, capsule.Centre);
-        // One hop a tick: a remainder that reaches a second aperture stops in front of it.
-        const std::optional<LinkEndCrossing> second =
-            NextApertureAfterExit(links, link.Id, entered.Side, mapping.TransformPoint(crossing.Point), centre);
-        if (second)
-            centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
+        const ExitPlacement exitPlacement = PlaceAtExit(links, entered, crossing, capsule.Centre);
+        const Vec3d centre = exitPlacement.Centre;
 
         const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
         const float fraction = FractionReachingExit(*entered.Frame, exit, from, centre, crossing.Fraction);
@@ -233,7 +252,7 @@ namespace
             return false;
         if (admitted.Transfer.has_value())
             log.Transfers.push_back(ZoneTransfer{ entity, *admitted.Transfer });
-        if (second && log.Recording == LinkCrossingOrigin::Live)
+        if (exitPlacement.StoppedAtSecondAperture && log.Recording == LinkCrossingOrigin::Live)
             ++log.Stats.DeferredSecondCrossings;
 
         if (centre != mapping.TransformPoint(capsule.Centre))
@@ -247,7 +266,7 @@ bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const Char
                         const Vec3d& centre)
 {
     const float radius = std::max(0.0f, shape.Radius - ApertureTolerance::CapsuleRoom);
-    const float halfSegment = std::max(0.0f, shape.Height * 0.5f - shape.Radius);
+    const float halfSegment = CapsuleHalfSegment(shape);
     const PhysicsQueryFilter filter{ .IgnoreEntities = std::span(&entity, 1), .IncludeCharacters = false };
     std::vector<EntityId> blocking;
     PhysicsQueries(physics).OverlapShape(CollisionShape::MakeCapsule(radius, halfSegment), centre, Quatf::Identity(),
@@ -323,7 +342,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
         return;
     const Capsule capsule{ .Centre = to,
                            .Radius = shape->Radius,
-                           .HalfSegment = std::max(0.0f, shape->Height * 0.5f - shape->Radius) };
+                           .HalfSegment = CapsuleHalfSegment(*shape) };
     LinkCrossings& log = EnsureLinkCrossings(world);
     LinkCrossing before = *held;
     const auto record = [&](LinkCrossingEventKind kind, LinkId link, DockSide entered, CrossingRefusal refusal) {
@@ -388,7 +407,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
         if (refusal == CrossingRefusal::None && judged.Seen.Input == CrossingInput::CentrePassed
             && movers != nullptr
             && !CharacterHasRoomAt(movers->Physics(), entity, *shape,
-                                   ExitCentre(*judged.End.Link, judged.End.Side, capsule.Centre)))
+                                   PlaceAtExit(*links, judged.End, *judged.Seen.Crossing, capsule.Centre).Centre))
             refusal = CrossingRefusal::ExitBlocked;
     }
     if (judged.Seen.Input == CrossingInput::CentreBehind && entering)

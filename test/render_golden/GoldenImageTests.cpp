@@ -690,98 +690,51 @@ TEST(CrowdRendering, ASmallSliceLosesOnlyOptionalWork)
     EXPECT_EQ(counters->Refreshed, 128.0);
 }
 
-// Linked views (docs/renderer/linked-views.md), in levels/golden_linked_views,
-// placed by render_host.link. The level: the camera at (0, 3, 10) looks down -Z
-// across room A (gray floor, a blue cube at its left) to a gray wall at z 4..4.2
-// with an opening x -1.5..1.5, y 0.8..3.2. Room B, at x 32..48, has a blue floor,
-// a gray back wall at z -6, a tall red pillar at x 38.9 z 1.3, a low green block
-// at x 40.8..42 z 2..3, a green beam at x 39.6..40.4 y 0.9..1.3 running z 4..8,
-// a red cube at (40, 2.2, 9), and a shadowed light at (41.5, 3.5, 3.5).
-// The far end for most figures stands at (40, 2, 6) looking -Z, so the carried
-// eye is at (40, 3, 11.8): the beam crosses its exit plane and the red cube lies
-// between the carried eye and that plane.
-// Each comment says what the image shows if the figure's claim were broken.
+// Linked views: docs/renderer/linked-views.md, "Golden figures", says what each
+// image shows and what a broken one would show instead.
 
-// The opening shows room B: blue floor, the red pillar a little left of centre,
-// the green block low right, the back wall above, the beam's front half at the
-// bottom ending at the plane. A wrong mapping shows the wall or room A's gray
-// floor; a mirrored one swaps pillar and block; a misaligned one shears room B
-// against the opening's edges; a wrong scale changes the pillar's height against
-// the opening; a missing clip fills the centre with the red cube.
 TEST(GoldenImage, ALinkSeenHeadOnShowsItsFarSide)
 {
     CheckScene({ .Name = "linked_head_on", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link head_on" });
 }
 
-// A free-standing end left of the opening, turned 40 degrees from head on and
-// seen from the camera about 77 degrees off its normal, so the aperture is a
-// steep, narrow parallelogram: the mapping turns the carried eye 40 degrees, so
-// room B is seen looking toward its -X side, the back wall slanting across.
-// Without the turn the framing is head_on's; with the wrong sign it looks toward
-// +X, where room B's floor runs out to sky.
 TEST(GoldenImage, ALinkWhoseEndIsTurnedShowsItsFarSideTurnedWithIt)
 {
     CheckScene({ .Name = "linked_oblique", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link oblique" });
 }
 
-// Right of the opening, turned 115 degrees from head on and seen about 80 degrees
-// off its normal, ten degrees from edge-on: oblique mirrored, room B's floor
-// running out to sky toward -X with the beam across the foot. A projection that
-// fails near the plane shows noise or the clear colour; a dropped view shows the
-// flat surface.
 TEST(GoldenImage, ALinkSeenNearlyEdgeOnStillShowsItsFarSide)
 {
     CheckScene({ .Name = "linked_grazing", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link grazing" });
 }
 
-// Eight millimetres across on the wall above the opening, under a pixel: it
-// covers no pixel centre, so the image is the scene without it. A zero-area
-// scissor that still draws shows room B as a speck or patch elsewhere.
 TEST(GoldenImage, ALinkAPixelAcross)
 {
     CheckScene({ .Name = "linked_one_pixel", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link one_pixel" });
 }
 
-// Forty centimetres from the camera and larger than the view: the whole frame is
-// room B from just behind its far end, pillar and block large. A near plane that
-// cuts the surface shows room A's wall in a band; a wrong near volume rank or a
-// failed oblique push shows clipped or missing geometry at the bottom.
 TEST(GoldenImage, ALinkFillingTheScreen)
 {
     CheckScene({ .Name = "linked_full_screen", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link full_screen" });
 }
 
-// The far end moved back to z 9.602, 2 mm in front of the red cube's front face
-// at 9.6: the cube lies wholly behind the plane, which is what the view shows, so
-// it fills the opening's centre. A clip forward of the plane (the head_on plane
-// at z 6, or the near end's) cuts the cube open or away and shows room B through
-// it. A missing clip changes nothing here, since nothing lies between the carried
-// eye and the plane; head_on is where the cube is clipped away.
 TEST(GoldenImage, NothingBehindTheExitPlaneShowsThroughALink)
 {
     CheckScene({ .Name = "linked_exit_plane", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link exit_plane" });
 }
 
-// head_on, plus a second link whose end stands in room B left of the pillar, at
-// x 37, facing the carried eye: a flat dark square there. A view drawn through it
-// would show what its carried eye sees, clear colour and the floor's edge; a
-// missing flat surface shows the back wall.
 TEST(GoldenImage, ALinkSeenThroughALinkShowsTheFlatSurface)
 {
     CheckScene({ .Name = "linked_through_link", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link link_through_link" });
 }
 
-// The particle figure emitted in room B between the pillar and the block, seen
-// only through the link. Particles drawn with the main camera land far from the
-// opening or not at all; unsorted for the carried camera, the puffs overlap in
-// the wrong order.
 TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
 {
     CheckScene({ .Name = "linked_particles", .Map = "levels/golden_linked_views",
@@ -789,35 +742,24 @@ TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
                               "+set render_host.particles.point [40,1.6,2.5] +set render_host.link particles" });
 }
 
-// The far end raised and pitched down 35 degrees over room B: the floor, the
-// pillar and its shadow from room B's light. Only the linked view asks for that
-// light's shadow; if its grant did not reach the view's lights the shadow is
-// missing, and with another light's slot it falls the wrong way.
 TEST(GoldenImage, AShadowedLightOnTheFarSideOfALink)
 {
     CheckScene({ .Name = "linked_far_shadow", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link far_shadow" });
 }
 
-// No view to spare: the opening shows the flat surface, a uniform dark colour.
-// Room B in the opening means the cap is not applied.
 TEST(GoldenImage, ALinkPastTheViewCapShowsTheFlatSurface)
 {
     CheckScene({ .Name = "linked_cap_zero", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link head_on +set render.linked_views.max 0" });
 }
 
-// head_on drawn into a half-size target: the same room B, softer. A target that
-// is not stretched back over the screen shows room B at half size in a corner.
 TEST(GoldenImage, ALinkedViewAtHalfScale)
 {
     CheckScene({ .Name = "linked_half_scale", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link head_on +set render.linked_views.scale 0.5" });
 }
 
-// A live view rescaled, capped to nothing and back, and its link destroyed and
-// placed again before the capture, which shows head_on at half scale. A stale
-// target shows last scale's image misaligned; a leaked view shows the flat surface.
 TEST(GoldenImage, ALinkedViewChangedWhileLiveRecovers)
 {
     CheckScene({ .Name = "linked_lifecycle", .Map = "levels/golden_linked_views",

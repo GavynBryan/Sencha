@@ -192,9 +192,7 @@ front, coloured by state: linked, unlinked, invalid, or not upright. A linked
 aperture draws a line to its other end and that end's outline when that end's
 zone is open. With the world scene focused, the link draws both apertures and
 the line between them, and clicking either aperture selects the link. The
-recess-depth indicator waits on the same collision query as the cook's check
-(`docs/deferred.md`, "Recess depth behind a link aperture"). The viewport does
-not draw the view through a link; play-in-editor shows it.
+viewport does not draw the view through a link; play-in-editor shows it.
 
 ## Cook
 
@@ -242,11 +240,9 @@ aperture, for the authored rules and for resolution alike. The world cook's
 files (`WorldTopologyCook`, `WorldLinkValidation`) build only with
 `SENCHA_ENABLE_COOK`.
 
-The recess-depth check (an aperture needs free volume behind it as deep as a
-character's radius) is not here. The cook has no character profiles and no
-collision query; the runtime diagnoses a shallow recess instead ("Character
-traversal" below), and `docs/deferred.md`, "Recess depth behind a link
-aperture", holds the cook-side check.
+The cook checks no recess behind an aperture. Until characters need none
+(`docs/deferred.md`, "Apertures with nothing behind them"), the runtime
+diagnoses a shallow one ("Character traversal" below).
 
 ### Cook identity
 

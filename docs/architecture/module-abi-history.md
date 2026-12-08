@@ -2597,17 +2597,17 @@ and the two features. Save, scene, cooked and wire formats are unchanged.
 `CrossingRefusal` gains `ExitBlocked` before `Count`, so the owner-only
 replicated `LinkCrossing.Refusal` byte keeps every earlier value.
 `CharacterHasRoomAt` is new in `movement/LinkTraversal.h`,
-`ApertureTolerance::CapsuleRoom` is new, `CharacterMoverPool` gains `Physics`,
+`ApertureTolerance::CapsuleRoom` is new, `CapsuleHalfSegment` is new in
+`physics/components/CharacterController.h`, `CharacterMoverPool` gains `Physics`,
 and `LinkTraversalStats` gains `Rescues`, so its layout moves.
 `LinkTraversalSystem` gains `RescueStranded` and `StrandedTicks`, and its
-straddler record and report lists grow, so its layout moves.
+straddler record grows and its five report lists become one, so its layout moves.
 
 `PresentedView` gains `CarriedThrough` and `CarriedOutOf`, and
 `PresentCameraView` takes the rig's anchor. `RenderTargetView` loses `ColorLayout` and `ColorAccess` for `Store`,
 `Id`, `DepthFormat` and `Lifetime`; `RenderTargetStore` gains `ColorAccessOf`,
-`CommitColorAccess` and `HoldsReadableColor`; `RenderTargetSession` has one
+`CommitColorAccess` and `HoldsReadableColor`, and `Peek` becomes `HoldsImages`; `RenderTargetSession` has one
 constructor, over a view, with `RenderTargetPlanes`. `BloomPlane` is removed,
 `BloomPass::Blur` takes views, and `OutlineMaskAttachments` holds its mask as a
 view. `app/LevelCommands.h` gains `WorldTravelFor`; the `world` command takes an
 optional start zone. Save, scene, cooked and wire formats are unchanged.
-

@@ -2050,30 +2050,29 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Recess depth behind a link aperture
+## Apertures with nothing behind them
 
-- **What:** a character's capsule centre must pass an aperture's plane, so the
-  aperture needs free volume behind it at least one capsule radius deep plus
-  `ApertureTolerance::RecessMargin`. The runtime diagnoses it: when a character
-  first touches an aperture, `LinkTraversalSystem` sweeps its capsule into the
-  recess and logs once per aperture when there is too little room. The cook
-  does not check: it has no registered character profiles to take a radius
-  from and no collision query over a zone's cooked geometry, so
-  `ValidateAuthoredLinks` checks no recess and a shallow one is found only by
-  walking into it.
-- **Where:** `engine/src/zone/WorldLinkValidation.cpp`;
-  `LinkTraversalSystem::ProbeRecess` (`engine/src/app/LinkTraversalSystem.cpp`);
-  `docs/plans/spatial-portals/01-link-data-and-authoring.md`, section 4.2.
-- **Consumer:** the editor's recess indicator (`01` section 5.5).
-- **Trigger:** a cook-time static-geometry query over a zone's collision
-  (navigation or light baking may bring one), together with the character
-  profiles a world declares. Run the runtime probe's sweep at cook against
-  every declared profile radius, and check that the opening's rim closes the
-  rectangle's edges within the profile's skin width, which the runtime only
-  finds when a centre goes behind the plane outside the rectangle it fits.
-  `PortalDemoWorld.EveryApertureHasTheRoomTraversalNeeds`
-  (`test/level_cook/PortalDemoWorldTests.cpp`) checks both against the demo's
-  brush boxes, which is the shape the cook check would take.
+- **What:** plan D6 (`docs/plans/spatial-portals/00-execution-overview.md`)
+  requires nothing behind an aperture; the code still needs a recess. A
+  character's capsule centre must pass the plane, so a flush wall behind the
+  aperture stops it short; `CharacterHasRoomAt` counts every overlap at the
+  exit, including what lies behind the exit plane; the composite surface is a
+  box drawn back into the recess, which a flush wall overdraws when the near
+  plane cuts the aperture. `LinkTraversalSystem::ProbeRecess` logs a shallow
+  recess in the meantime.
+- **Where:** `AdvanceLinkCrossing` and `CharacterHasRoomAt`
+  (`engine/src/movement/LinkTraversal.cpp`); `CharacterMover`
+  (`engine/src/physics/CharacterMover.cpp`), whose controller passes no contact
+  listener or filters; `LinkedViewSurfacePass`
+  (`engine/src/graphics/vulkan/LinkedViewSurfacePass.cpp`) and its shader.
+- **Consumer:** apertures set flat on a wall, as SenchaTest's portal test
+  level authors them.
+- **Trigger:** the D6 change, due after the linked-views PR merges. Then split
+  a straddling character's contacts into near and far domains with a sweep
+  carried through the mapping (plan `02` section 3.5), count only overlap in
+  front of the exit plane, draw the aperture's rectangle with depth clamp
+  (plan `03` section 8), and delete `ProbeRecess`, `RecessMargin`, the
+  shallow-recess log and this entry.
 
 ## Characters through non-upright links
 
@@ -2628,4 +2627,3 @@ described in `docs/navigation/runtime.md`, "Agents".
   main view, or zone-to-zone sight through apertures), never physics collision:
   a static collider with no mesh would hide an aperture the player can see, and
   `render/` does not read `physics/`.
-

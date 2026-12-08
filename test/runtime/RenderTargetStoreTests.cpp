@@ -213,6 +213,21 @@ TEST(RenderTargetStoreAccess, AnIdOutlivingItsTargetNeitherReadsNorWritesTheNext
     EXPECT_FALSE(store.HoldsReadableColor(next));
 }
 
+TEST(RenderTargetStoreAccess, AnIdFromBeforeAReleaseAddressesNothingAfterIt)
+{
+    RenderTargetStore store;
+    const RenderTargetId before = store.Create(Desc(64, 64));
+    store.Release();
+    const RenderTargetId after = store.Create(Desc(64, 64));
+    ASSERT_EQ(after.Index, before.Index);
+
+    store.CommitColorAccess(before, kAccessAfterWithinFrameRead);
+
+    EXPECT_FALSE(store.ColorAccessOf(before).has_value());
+    ASSERT_TRUE(store.ColorAccessOf(after).has_value());
+    EXPECT_EQ(store.ColorAccessOf(after)->Layout, VK_IMAGE_LAYOUT_UNDEFINED);
+}
+
 TEST(RenderTargetStoreAccess, ATargetIsReadableOnlyOnceASessionLeftItSampled)
 {
     RenderTargetStore store;

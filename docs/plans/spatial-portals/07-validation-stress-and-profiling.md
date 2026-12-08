@@ -126,6 +126,8 @@ straight after clear, oscillation.
 15. A time-dilated character.
 16. A session-based movement mode (tether, cling, flight) active at the crossing.
 17. Save while overlapping, load, continue.
+18. Back and forth across an exit plane every tick, between zones: a relocation, a zone
+    transfer and a lease release and acquire each tick. Measure that churn's cost.
 
 Assert: finite state; deterministic choice; no rim tunnelling; no double crossing;
 velocity and facing carried; support found again; serial advanced once; identical ticks

@@ -209,5 +209,5 @@ void OutlineMaskTargets::Publish(const FrameContext& frame, const OutlineComposi
 
 bool OutlineMaskTargets::HoldsMaskImage()
 {
-    return Targets.Peek(Mask).has_value();
+    return Targets.HoldsImages(Mask);
 }

@@ -50,6 +50,11 @@ namespace
     constexpr LinkId kDoor{ 0xe1 };
     constexpr PersistentEntityId kRoomAperture{ 0x10 };
     constexpr PersistentEntityId kHallAperture{ 0x20 };
+    constexpr ZoneId kAlcove{ 0x83 };
+    constexpr ZoneId kAnnex{ 0x84 };
+    constexpr LinkId kWindow{ 0xe2 };
+    constexpr PersistentEntityId kAlcoveAperture{ 0x30 };
+    constexpr PersistentEntityId kAnnexAperture{ 0x40 };
 
     WorldComponentSchema EngineSchema()
     {
@@ -150,6 +155,28 @@ namespace
         }
 
         StoragePartitionId PartitionOf(ZoneId zone) { return Runtime.FindZone(zone)->Partition; }
+
+        // A second link whose end stands `ahead` metres in front of the hall's door, facing it.
+        void AddWindowFacingTheHallDoor(float ahead)
+        {
+            Import(kAlcove, ApertureAt(kAlcoveAperture, Vec3d{ 40.0f - ahead, 1, 0 }, -90.0f));
+            Import(kAnnex, ApertureAt(kAnnexAperture, Vec3d{ 80, 1, 0 }, 0.0f));
+            EntityBuildPackage links;
+            WorldLink window;
+            window.Id = kWindow;
+            window.ZoneA = kAlcove;
+            window.ZoneB = kAnnex;
+            window.EndpointA.Target = kAlcoveAperture;
+            window.EndpointB.Target = kAnnexAperture;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), window));
+            World& world = Runtime.Entities();
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(world, Schema, links, PersistentStoragePartition, ZoneStateScope{},
+                                                   &error));
+            world.GetResource<ResolvedLinks>().Update(Runtime);
+            Partitions.Add(PartitionOf(kAlcove));
+            Partitions.Add(PartitionOf(kAnnex));
+        }
 
         EntityId Character(const Vec3d& centre, StoragePartitionId partition)
         {
@@ -296,6 +323,30 @@ TEST(LinkTraversalBulkPass, AnExitWithNoRoomForTheCapsuleHoldsItOnItsOwnSide)
     fx.Physics.RemoveBody(blocking);
     fx.WalkForward(walker, 30);
     EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+}
+
+// The remainder of a fast crossing reaches a second aperture just past the hall's
+// door and stops in front of it; the room check asks about that pose, not the one
+// the full remainder would have reached.
+TEST(LinkTraversalBulkPass, AnExitBlockedOnlyWhereASecondApertureStopsTheCharacterHoldsIt)
+{
+    BulkWorld fx(true);
+    fx.AddWindowFacingTheHallDoor(0.3f);
+    ASSERT_NE(fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kWindow), nullptr);
+    BodyDesc box;
+    box.Shape = CollisionShape::MakeBox(Vec3d(0.05f, 0.5f, 1.0f));
+    box.Position = Vec3d(39.85f, 1.0f, 0.0f);
+    box.Motion = BodyMotion::Static;
+    box.Layer = CollisionLayer::Static;
+    (void)fx.Physics.AddBody(box);
+    fx.Movers.RecordSweeps(true);
+    const EntityId runner = fx.Character(Vec3d{ 0, 1.0f, -0.5f }, PersistentStoragePartition);
+
+    fx.Tick(runner, Vec3d(0.0f, 0.0f, 60.0f));
+
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), runner), 0u);
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(runner);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::ExitBlocked);
 }
 
 // Off to the side of the room's door, past the rectangle the capsule fits, with

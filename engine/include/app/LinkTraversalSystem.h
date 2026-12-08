@@ -82,6 +82,35 @@ public:
     [[nodiscard]] const std::vector<Straddler>& Straddlers() const { return Straddlers_; }
 
 private:
+    enum class ApertureReport : std::uint8_t
+    {
+        ShallowRecess,
+        CentreBehind,
+        ReverseHeld,
+        ExitBlocked,
+        Rescue,
+    };
+
+    // Which apertures each diagnostic has named; every one logs once per aperture.
+    class ReportedApertures
+    {
+    public:
+        [[nodiscard]] bool Named(ApertureReport report, LinkId link, DockSide side) const;
+        void Name(ApertureReport report, LinkId link, DockSide side);
+        // Names the aperture; false when it was already named.
+        bool First(ApertureReport report, LinkId link, DockSide side);
+
+    private:
+        struct Entry
+        {
+            ApertureReport Report;
+            LinkId Link;
+            DockSide Side;
+            bool operator==(const Entry&) const = default;
+        };
+        std::vector<Entry> Entries;
+    };
+
     Straddler& Track(EntityId entity, LinkId link, DockSide on);
     void Release(Straddler& straddler);
     void Forget(EntityId entity);
@@ -103,11 +132,7 @@ private:
     std::vector<Straddler> Straddlers_;
     // This drain's replayed commits, read by a reconcile later in the same batch.
     std::vector<LinkCrossingEvent> ReplayedArrivals;
-    std::vector<std::pair<LinkId, DockSide>> ReportedRecesses;
-    std::vector<std::pair<LinkId, DockSide>> ReportedCentresBehind;
-    std::vector<std::pair<LinkId, DockSide>> ReportedReversesHeld;
-    std::vector<std::pair<LinkId, DockSide>> ReportedExitsBlocked;
-    std::vector<std::pair<LinkId, DockSide>> ReportedRescues;
+    ReportedApertures Reported;
     // The runtime epoch the straddlers' leases came from; zero for none.
     std::uint64_t LeasedEpoch = 0;
     bool Drawing = false;

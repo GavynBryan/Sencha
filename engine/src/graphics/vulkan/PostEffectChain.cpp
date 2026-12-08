@@ -100,7 +100,7 @@ std::size_t PostEffectChain::ResidentPlaneCount() const
 {
     std::size_t resident = 0;
     for (const RenderTargetId id : { Plane[0], Plane[1], GlowPlane[0], GlowPlane[1] })
-        resident += const_cast<RenderTargetStore&>(Planes).Peek(id).has_value() ? 1u : 0u;
+        resident += Planes.HoldsImages(id) ? 1u : 0u;
     return resident;
 }
 

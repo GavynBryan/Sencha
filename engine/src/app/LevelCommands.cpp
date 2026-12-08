@@ -40,6 +40,13 @@ namespace
         result.Error("cannot load '" + name + "': " + LevelChangeAdmissionReason(admission));
     return result;
 }
+[[nodiscard]] std::optional<ZoneId> ParseZoneArgument(const std::string& text, std::string& problem)
+{
+    std::optional<ZoneId> zone = ZoneIdFromString(text);
+    if (!zone.has_value())
+        problem = "malformed zone id '" + text + "'";
+    return zone;
+}
 } // namespace
 
 std::optional<LevelChangeRequest> WorldTravelFor(std::span<const std::string> args, std::string& problem)
@@ -52,12 +59,9 @@ std::optional<LevelChangeRequest> WorldTravelFor(std::span<const std::string> ar
     LevelChangeRequest request = FreshTravelTo(LevelReference{ .Kind = LevelKind::World, .Name = args[0] });
     if (args.size() == 2)
     {
-        const std::optional<ZoneId> zone = ZoneIdFromString(args[1]);
+        const std::optional<ZoneId> zone = ParseZoneArgument(args[1], problem);
         if (!zone.has_value())
-        {
-            problem = "malformed zone id '" + args[1] + "'";
             return std::nullopt;
-        }
         request.Focused(*zone);
     }
     return request;
@@ -105,10 +109,9 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                               std::span<const std::string> args) {
             if (args.size() != 1)
                 return Usage("usage: zone <16-hex zone id>");
-            const std::optional<ZoneId> zone = ZoneIdFromString(args[0]);
-            if (!zone.has_value())
-                return Usage("malformed zone id '" + args[0] + "'");
-            return engine.Level().FocusZone(*zone);
+            std::string problem;
+            const std::optional<ZoneId> zone = ParseZoneArgument(args[0], problem);
+            return zone.has_value() ? engine.Level().FocusZone(*zone) : Usage(std::move(problem));
         },
     });
 

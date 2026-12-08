@@ -170,14 +170,8 @@ public:
     // when the id is stale, the extent is still zero, or creation failed.
     [[nodiscard]] std::optional<RenderTargetView> Acquire(RenderTargetId id);
 
-    // This frame's images only if they already exist; never builds.
-    //
-    // For readers rather than renderers. A reader that builds would hand back
-    // an image in UNDEFINED layout that nothing has written, and sampling that
-    // is a validation error, not merely a blank frame -- which is exactly what
-    // happens when the UI asks for a viewport's texture in the same frame the
-    // panel first appeared, before the render side has had a size to work with.
-    [[nodiscard]] std::optional<RenderTargetView> Peek(RenderTargetId id);
+    // Whether this frame's images already exist; never builds them.
+    [[nodiscard]] bool HoldsImages(RenderTargetId id) const;
 
     // What last touched this frame's colour image; nullopt for a stale id.
     [[nodiscard]] std::optional<RenderTargetAccess> ColorAccessOf(RenderTargetId id) const;
@@ -210,6 +204,7 @@ private:
     [[nodiscard]] Target* Resolve(RenderTargetId id);
     [[nodiscard]] const Target* Resolve(RenderTargetId id) const;
     [[nodiscard]] std::uint32_t CurrentSlotIndexOf(const Target& target) const;
+    [[nodiscard]] RenderTargetView ViewOf(RenderTargetId id, const Slot& slot);
     void BuildSlot(Slot& slot, const RenderTargetDesc& desc);
     void ReleaseSlot(Slot& slot);
 
