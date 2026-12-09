@@ -689,3 +689,79 @@ TEST(CrowdRendering, ASmallSliceLosesOnlyOptionalWork)
     EXPECT_EQ(counters->InstancesDropped, 0.0);
     EXPECT_EQ(counters->Refreshed, 128.0);
 }
+
+// Linked views: docs/renderer/linked-views.md, "Golden figures", says what each
+// image shows and what a broken one would show instead.
+
+TEST(GoldenImage, ALinkSeenHeadOnShowsItsFarSide)
+{
+    CheckScene({ .Name = "linked_head_on", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link head_on" });
+}
+
+TEST(GoldenImage, ALinkWhoseEndIsTurnedShowsItsFarSideTurnedWithIt)
+{
+    CheckScene({ .Name = "linked_oblique", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link oblique" });
+}
+
+TEST(GoldenImage, ALinkSeenNearlyEdgeOnStillShowsItsFarSide)
+{
+    CheckScene({ .Name = "linked_grazing", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link grazing" });
+}
+
+TEST(GoldenImage, ALinkAPixelAcross)
+{
+    CheckScene({ .Name = "linked_one_pixel", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link one_pixel" });
+}
+
+TEST(GoldenImage, ALinkFillingTheScreen)
+{
+    CheckScene({ .Name = "linked_full_screen", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link full_screen" });
+}
+
+TEST(GoldenImage, NothingBehindTheExitPlaneShowsThroughALink)
+{
+    CheckScene({ .Name = "linked_exit_plane", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link exit_plane" });
+}
+
+TEST(GoldenImage, ALinkSeenThroughALinkShowsTheFlatSurface)
+{
+    CheckScene({ .Name = "linked_through_link", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link link_through_link" });
+}
+
+TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
+{
+    CheckScene({ .Name = "linked_particles", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_particles.sdata "
+                              "+set render_host.particles.point [40,1.6,2.5] +set render_host.link particles" });
+}
+
+TEST(GoldenImage, AShadowedLightOnTheFarSideOfALink)
+{
+    CheckScene({ .Name = "linked_far_shadow", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link far_shadow" });
+}
+
+TEST(GoldenImage, ALinkPastTheViewCapShowsTheFlatSurface)
+{
+    CheckScene({ .Name = "linked_cap_zero", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link head_on +set render.linked_views.max 0" });
+}
+
+TEST(GoldenImage, ALinkedViewAtHalfScale)
+{
+    CheckScene({ .Name = "linked_half_scale", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link head_on +set render.linked_views.scale 0.5" });
+}
+
+TEST(GoldenImage, ALinkedViewChangedWhileLiveRecovers)
+{
+    CheckScene({ .Name = "linked_lifecycle", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link lifecycle" });
+}

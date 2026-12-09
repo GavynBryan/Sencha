@@ -103,6 +103,10 @@ void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::o
 [[nodiscard]] Transform3f PresentationPoseOf(const World& world, EntityId entity,
                                              double alpha);
 
+// The top of `entity`'s chain of parents, itself when it has none: what a
+// relocation moves, so the one entity whose side of a link the simulation decides.
+[[nodiscard]] EntityId PresentationRootOf(const World& world, EntityId entity);
+
 // The drawn pose and the RelocationSerial it is drawn after: that of the
 // entity deciding it, one behind while that entity is still drawn from before
 // its latest jump (docs/core-systems-map.md, "Pose discontinuities").

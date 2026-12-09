@@ -107,8 +107,7 @@ void SkyGradientPass::Draw(const FrameContext& frame,
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
 
-    VkRect2D scissor{};
-    scissor.extent = frame.TargetExtent;
+    const VkRect2D scissor = ScissorOf(frame);
 
     SkyPushConstants push{};
     // Row-major here, column-major in GLSL, same as every other matrix the

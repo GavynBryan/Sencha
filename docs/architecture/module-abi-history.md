@@ -2566,3 +2566,48 @@ view itself, so a crossing rule's signature reads the same and its `Count`,
 `Entity` and `TryRead` are the run's. `AdmitCrossing` asserts that `ZoneRules`
 is installed, and a client's admission names no transfer and does not judge
 `DestinationNoLogic`.
+
+## v105
+
+Linked views; v101, left for this stage, is unused. The runtime
+frame keeps its per-view state in `RenderViewFrame` records
+(`render/RenderViewFrame.h`): `DefaultRenderPipeline` loses its single queue,
+light set, camera, particle frame and shadow request members for a fixed array
+of records, and gains the linked-view selection, frame state and merged shadow
+requests, so its layout changes. `FrameContext` gains `Scissor`, and
+`ScissorOf` is new in `graphics/vulkan/Renderer.h`. `ScratchTag` gains
+`LinkedViewSurfaces`, `GpuScope` gains `LinkedViews` and `CpuScope` gains
+`LinkedViewExtraction`, each before `Count`. `RenderStats` gains the linked-view
+counters (capture schema 14). `ParticleEnvironment::Viewer` becomes `Viewers`, a
+span with the main camera first. `SkinnedPoseFrameData` gains a private key
+index (`IndexInstances`, `FindInstance`) and is no longer an aggregate.
+`ShadowResidency` gains `CopySlotRecords`. The sky, particle, mesh particle and
+mesh features take the `RenderViewFrame` they draw and implement the new
+`ISceneViewContent` (`render/SceneViewContent.h`); `Renderer` gains
+`FeaturesInPhase`, and `kSceneClear` moves to `graphics/vulkan/Renderer.h`.
+`FrameScratchRing` and `GpuFrameScratch` gain `Room`, with `ScratchRoom`,
+`ScratchNeed`, `FitsScratch` and `CombinedNeed`. `SkinnedPoseInstance` and
+`SkinnedPoseCandidate` gain `LinkedOnly`. `render/extract/RenderViewExtraction.h`
+is new. `EngineGraphicsConfig::ScratchViewFloorBytes`
+defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelection.h`,
+`render/LinkedViewFrame.h`, `render/ViewShadowRequests.h`,
+`graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
+and the two features. Save, scene, cooked and wire formats are unchanged.
+
+`CrossingRefusal` gains `ExitBlocked` before `Count`, so the owner-only
+replicated `LinkCrossing.Refusal` byte keeps every earlier value.
+`CharacterHasRoomAt` is new in `movement/LinkTraversal.h`,
+`ApertureTolerance::CapsuleRoom` is new, `CapsuleHalfSegment` is new in
+`physics/components/CharacterController.h`, `CharacterMoverPool` gains `Physics`,
+and `LinkTraversalStats` gains `Rescues`, so its layout moves.
+`LinkTraversalSystem` gains `RescueStranded` and `StrandedTicks`, and its
+straddler record grows and its five report lists become one, so its layout moves.
+
+`PresentedView` gains `CarriedThrough` and `CarriedOutOf`, and
+`PresentCameraView` takes the rig's anchor. `RenderTargetView` loses `ColorLayout` and `ColorAccess` for `Store`,
+`Id`, `DepthFormat` and `Lifetime`; `RenderTargetStore` gains `ColorAccessOf`,
+`CommitColorAccess` and `HoldsReadableColor`, and `Peek` becomes `HoldsImages`; `RenderTargetSession` has one
+constructor, over a view, with `RenderTargetPlanes`. `BloomPlane` is removed,
+`BloomPass::Blur` takes views, and `OutlineMaskAttachments` holds its mask as a
+view. `app/LevelCommands.h` gains `WorldTravelFor`; the `world` command takes an
+optional start zone. Save, scene, cooked and wire formats are unchanged.

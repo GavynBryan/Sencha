@@ -18,10 +18,12 @@ enum class CrossingRefusal : std::uint8_t
     BoundToZone,
     // MoveEntitiesToZones would not move it: a child, or held by another zone's record.
     TransferRefused,
-    // Back through a link's exit before the capsule cleared it.
+    // Back behind a link's exit outside the rectangle it fits before the capsule cleared it.
     ReverseBeforeClear,
     // The relocation, or the transfer after it, refused a member of the character's group.
     RelocationRefused,
+    // The capsule would not have room where it comes out.
+    ExitBlocked,
     Count,
 };
 

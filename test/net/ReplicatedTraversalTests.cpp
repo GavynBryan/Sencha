@@ -293,7 +293,8 @@ namespace
         const ResolvedLink& door = *machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor);
         if (fromSerial == toSerial)
             return point;
-        return fromSerial < toSerial ? door.AToB.TransformPoint(point) : door.BToA.TransformPoint(point);
+        // The pawn starts in the room, so an odd serial has it out of the hall's door.
+        return toSerial % 2 == 1 ? door.AToB.TransformPoint(point) : door.BToA.TransformPoint(point);
     }
 
     // The authority runs each command `latency` ticks after the owner predicted
@@ -339,7 +340,8 @@ namespace
                 if (tick < ticks)
                 {
                     const std::uint32_t serialBefore = Client.Serial();
-                    Sampled.push_back(Client.Tick(tick));
+                    const bool turnBack = TurnBack && OwnerCrossed >= 0 && tick == static_cast<std::uint64_t>(OwnerCrossed) + 1;
+                    Sampled.push_back(Client.Tick(tick, turnBack ? std::numbers::pi_v<float> : 0.0f));
                     if (OwnerCrossed < 0 && serialBefore == 0 && Client.Serial() == 1u)
                         OwnerCrossed = static_cast<int>(tick);
                     OwnerYaw.push_back(Client.Yaw());
@@ -353,6 +355,8 @@ namespace
         std::vector<Vec3d> HostSteps;
         std::vector<float> HostYaw;
         std::vector<float> OwnerYaw;
+        // The owner turns round the tick after it crosses.
+        bool TurnBack = false;
         int HostCrossed = -1;
         int OwnerCrossed = -1;
         float WorstCorrection = 0.0f;
@@ -487,6 +491,60 @@ TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheLiveTicksAndTurnsNot
     EXPECT_NEAR(owner.Yaw(), kDoorTurn, 1e-6f) << "the replayed crossing turned the owner's aim a second time";
     EXPECT_EQ(owner.Reader().TryGetResource<FrameRelocations>()->All().size(), 0u)
         << "a replay's relocations are not this frame's";
+}
+
+TEST(ReplicatedTraversal, TurningStraightBackIsPredictedAndAgreedOnForBothCrossings)
+{
+    Session session;
+    session.TurnBack = true;
+    session.Run(160, 3);
+
+    ASSERT_GE(session.OwnerCrossed, 0);
+    EXPECT_EQ(session.Client.Serial(), 2u) << "the owner went straight back into the room";
+    EXPECT_EQ(session.Host.Serial(), 2u);
+    EXPECT_EQ(session.SideChanges, 0);
+    EXPECT_LT(session.WorstCorrection, 1e-3f);
+    EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f);
+    EXPECT_NEAR(session.Client.Yaw(), session.Host.Yaw(), 1e-5f);
+}
+
+TEST(ReplicatedTraversal, ReplayAcrossACrossingAndStraightBackReproducesTheLiveTicks)
+{
+    // The command ring keeps fewer ticks than the walk to the door, so the replay
+    // starts a few ticks before the crossing a first run of the same walk found.
+    std::uint64_t crossed = 0;
+    {
+        Owner scout;
+        for (std::uint64_t tick = 1000; crossed == 0 && tick < 1100; ++tick)
+            if (scout.Tick(tick); scout.Serial() == 1u)
+                crossed = tick;
+    }
+    ASSERT_NE(crossed, 0u);
+
+    Owner owner;
+    const std::uint64_t ack = crossed - 5;
+    bool turned = false;
+    for (std::uint64_t tick = 1000; tick < crossed + 40; ++tick)
+    {
+        const bool turnBack = !turned && owner.Serial() == 1u;
+        turned = turned || turnBack;
+        (void)owner.Tick(tick, turnBack ? std::numbers::pi_v<float> : 0.0f);
+        if (tick == ack)
+            owner.SeedShadowFrom(owner);
+    }
+    ASSERT_EQ(owner.Serial(), 2u);
+    const Vec3d lived = owner.Centre();
+    const float livedYaw = owner.Yaw();
+
+    const PawnReplayResult result = owner.Replay(ack);
+
+    ASSERT_FALSE(result.Snapped);
+    EXPECT_EQ(result.TicksReplayed, 44u);
+    EXPECT_EQ(owner.Serial(), 2u);
+    EXPECT_EQ(owner.Centre().X, lived.X);
+    EXPECT_EQ(owner.Centre().Y, lived.Y);
+    EXPECT_EQ(owner.Centre().Z, lived.Z);
+    EXPECT_NEAR(owner.Yaw(), livedYaw, 1e-6f) << "a replayed crossing turned the owner's aim again";
 }
 
 namespace

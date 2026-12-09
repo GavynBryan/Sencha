@@ -124,7 +124,7 @@ Names are provisional. Ownership is not.
 | `RelocationSerial` | Per-entity counter advanced by every relocation, replicated. |
 | linked view | A second scene view drawn from the main camera carried through a mapping. |
 | crossing record | Transient state for one entity overlapping one aperture. Never serialized. |
-| recess | The authored free volume behind an aperture that a capsule centre moves into. |
+| recess | Optional free volume behind an aperture. Characters need none (D6); Stage 7 bodies need one as deep as their bounding radius until coupling. |
 
 ## 5. Pinned decisions
 
@@ -166,14 +166,23 @@ tilts. A non-upright link is a solid boundary to a character and is reported at 
 
 ### D5. Static endpoints through v1.0
 
-### D6. Authored openings with a recess
+### D6. Authored openings; nothing required behind them (owner)
 
-The wall opening is authored geometry. A capsule centre must pass the aperture plane, so
-there must be free volume behind it: a recess at least one capsule radius deep plus a
-margin. In the level spatial model the recess is an ordinary small space joined by an
-ordinary opening, which keeps `opening.joins_one_space` satisfied and needs no change to
-that model. The composite surface hides the recess from the front. Cook validates recess
-depth against the registered character profiles.
+The wall opening is authored geometry. What lies behind the aperture plane is the
+designer's choice: a flush wall, a recess or open space all work.
+
+A character straddling an aperture has two contact domains, split by one predicate on the
+aperture frame, the same one coupled bodies use (`04`, section 6.3). The side it is on
+keeps contacts in front of its plane and with the wall and rim outside the rectangle.
+Contacts behind the plane inside the rectangle are far space: the character controller's
+contact filter, behind the physics firewall, drops them, and a sweep carried through the
+mapping finds what is really there (`02`, section 3.5). The composite surface draws with
+depth clamp, so nothing behind the plane shows from the front (`03`, section 8). Stage 7
+rigid bodies still need free depth behind the plane for their centre until coupling (D15).
+
+Amended: the first revision required a recess one capsule radius deep plus a margin,
+validated at cook against the character profiles. The owner ruled that a burden on level
+designers.
 
 ### D7. One hop
 
@@ -226,7 +235,8 @@ accept. Retrofitting touches the same step function, command format and interpol
 
 Revision 1 refused transform snapping as rigid-body physics. That stands for v1.0. v0.2
 adds bodies that cross whole, by centre of mass, as a named tier with a stated limit: a
-body larger than the recess cannot cross until coupling exists. Recommendation: accept.
+body larger than the free depth behind the entry plane cannot cross until coupling
+exists. Recommendation: accept.
 It delivers crates and props through portals without the physics facade work.
 
 ### D16. Stage-sized changes, no stacked branches

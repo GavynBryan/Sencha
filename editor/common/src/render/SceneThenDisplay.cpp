@@ -16,20 +16,20 @@ void RecordSceneThenDisplay(const FrameContext& frame, const SceneDisplayTargets
                             const std::function<void(const FrameContext&)>& drawBetween,
                             const std::function<void(const FrameContext&)>& drawDisplay, ScenePostState* post)
 {
-    RenderTargetSession displaySession(frame.Cmd, targets.DisplayImage, targets.DisplayLayout, targets.DepthImage,
-                                       targets.DepthFormat);
+    const RenderTargetView& displayTarget = targets.Display;
+    RenderTargetSession displaySession(frame.Cmd, displayTarget);
     if (!drawScene)
     {
         // Nothing emits light, so there is nothing to transform: the display clears.
         RenderScopeDesc desc{};
-        desc.Area.extent = targets.Extent;
+        desc.Area.extent = displayTarget.Extent;
         desc.ColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
-        desc.DepthFormat = targets.DepthFormat;
+        desc.DepthFormat = displayTarget.DepthFormat;
         desc.Phase = RenderPhase::Offscreen;
-        desc.Color.View = targets.DisplayView;
+        desc.Color.View = displayTarget.ColorView;
         desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         desc.Color.Clear.color = clear;
-        desc.Depth.View = targets.DepthView;
+        desc.Depth.View = displayTarget.DepthView;
         desc.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         desc.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         desc.Depth.Clear.depthStencil = { 1.0f, 0 };
@@ -42,15 +42,15 @@ void RecordSceneThenDisplay(const FrameContext& frame, const SceneDisplayTargets
     }
 
     RenderScopeDesc desc{};
-    desc.Area.extent = targets.Extent;
+    desc.Area.extent = displayTarget.Extent;
     desc.ColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
-    desc.DepthFormat = targets.DepthFormat;
+    desc.DepthFormat = displayTarget.DepthFormat;
     desc.Phase = RenderPhase::Offscreen;
-    desc.Depth.View = targets.DepthView;
+    desc.Depth.View = displayTarget.DepthView;
 
     {
-        RenderTargetSession sceneSession(frame.Cmd, targets.SceneImage, *targets.SceneAccess);
-        desc.Color.View = targets.SceneView;
+        RenderTargetSession sceneSession(frame.Cmd, targets.Scene);
+        desc.Color.View = targets.Scene.ColorView;
         desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         desc.Color.Clear.color = clear;
         desc.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -60,29 +60,29 @@ void RecordSceneThenDisplay(const FrameContext& frame, const SceneDisplayTargets
         drawScene(scene.Context());
     }
 
-    OrderViewDepthAccess(frame.Cmd, targets.DepthImage, targets.DepthFormat);
+    OrderViewDepthAccess(frame.Cmd, displayTarget.DepthImage, displayTarget.DepthFormat);
     if (drawBetween)
     {
         FrameContext between = frame;
-        between.SceneColorBindless = targets.SceneBindless;
-        between.SceneExtent = targets.Extent;
+        between.SceneColorBindless = targets.Scene.BindlessIndex;
+        between.SceneExtent = displayTarget.Extent;
         between.ScenePost = post;
-        between.DepthView = targets.DepthView;
-        between.DepthFormat = targets.DepthFormat;
-        between.StencilFormat = FormatHasStencil(targets.DepthFormat) ? targets.DepthFormat : VK_FORMAT_UNDEFINED;
+        between.DepthView = displayTarget.DepthView;
+        between.DepthFormat = displayTarget.DepthFormat;
+        between.StencilFormat = FormatHasStencil(displayTarget.DepthFormat) ? displayTarget.DepthFormat : VK_FORMAT_UNDEFINED;
         drawBetween(between);
-        OrderViewDepthAccess(frame.Cmd, targets.DepthImage, targets.DepthFormat);
+        OrderViewDepthAccess(frame.Cmd, displayTarget.DepthImage, displayTarget.DepthFormat);
     }
 
     {
-        desc.Color.View = targets.DisplayView;
+        desc.Color.View = displayTarget.ColorView;
         desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         desc.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         desc.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         const RenderScope display(frame, desc);
         FrameContext context = display.Context();
-        context.SceneColorBindless = targets.SceneBindless;
-        context.SceneExtent = targets.Extent;
+        context.SceneColorBindless = targets.Scene.BindlessIndex;
+        context.SceneExtent = displayTarget.Extent;
         context.ScenePost = post;
         output.Draw(context, params);
         drawDisplay(context);

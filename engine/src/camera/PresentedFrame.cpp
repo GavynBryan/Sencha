@@ -41,7 +41,10 @@ PresentedFrame ResolvePresentedFrame(const World& world,
         return frame;
 
     frame.Placed = PresentationPoseOf(world, camera, presentation.Alpha);
-    frame.View = PresentCameraView(world, camera, *component, frame.Placed);
+    const EntityId rig = PresentationRootOf(world, camera);
+    const Vec3d rigAnchor =
+        rig == camera ? frame.Placed.Position : PresentationPoseOf(world, rig, presentation.Alpha).Position;
+    frame.View = PresentCameraView(world, camera, *component, frame.Placed, rigAnchor);
     frame.Projection = component->Projection;
     frame.NearPlane = component->NearPlane;
     frame.FarPlane = component->FarPlane;

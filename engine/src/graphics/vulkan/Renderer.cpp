@@ -88,8 +88,6 @@ namespace
         return std::chrono::duration<double>(RendererClock::now() - start).count();
     }
 
-    constexpr VkClearValue kSceneClear{ .color = { { 0.05f, 0.09f, 0.12f, 1.0f } } };
-
     // Times one phase of one presentation. Phase timings are the primary's: a
     // scope is one entry per frame.
     class PhaseTiming
@@ -614,6 +612,14 @@ FrameContext SceneScopeFormats(const RendererServices& services)
     return formats;
 }
 
+std::vector<const IRenderFeature*> Renderer::FeaturesInPhase(RenderPhase phase) const
+{
+    std::vector<const IRenderFeature*> features;
+    for (const BucketEntry& entry : PhaseBuckets[static_cast<std::size_t>(phase)])
+        features.push_back(entry.Feature);
+    return features;
+}
+
 RendererServices Renderer::MakeSwapchainServices(const PresentationTarget& target) const
 {
     RendererServices services = Services;
@@ -739,7 +745,7 @@ void Renderer::RecordScenePhase(FrameContext& context, const AcquiredPresentatio
     const ScopeDepth depth = PrepareScopeDepth(context.Cmd, target, presentation.Extent);
 
     {
-        RenderTargetSession session(context.Cmd, scene->ColorImage, *scene->ColorAccess);
+        RenderTargetSession session(context.Cmd, *scene);
         RenderScopeDesc desc;
         desc.Area.extent = presentation.Extent;
         desc.Color = { scene->ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };

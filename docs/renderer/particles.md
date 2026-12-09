@@ -22,7 +22,10 @@ Code: `render/extract/ParticleExtraction.h`, `render/feature/ParticleRenderFeatu
    `FramePhase::ExtractRender`, after the meshes). `ParticleExtractor` reads the
    World's `ParticleRuntime` and writes a `ParticleRenderFrame` the feature
    holds by reference: the debug-line pattern (channels, extraction, frame). The
-   backend never reads the runtime's storage.
+   backend never reads the runtime's storage. Each view of the frame has its own
+   `ParticleRenderFrame`, extracted, culled and sorted for its own camera: the
+   main view's here, each linked view's after the main view's lights
+   ([linked-views.md](linked-views.md)), drawn in its target by the same passes.
 2. **Recording, mesh particles** (`ParticleMeshRenderFeature`,
    `RenderPhase::MainColor`, staged after `runtime_sky`; `runtime_mesh` depends
    on it). `ParticleMeshPass` uploads the frame's mesh instances and draws each
@@ -313,7 +316,7 @@ against the scene and never written. The scene target is linear HDR, so
 
 | Limit | Value | Past it |
 |---|---|---|
-| Drawn particles per frame (quads and ribbon joints, a ribbon's head counting as one) | `render.particles.max_instances`, 65536 (2 MiB) | the farthest emitters' particles are left out first; a boundary emitter keeps its last records in storage order, or its nearest when it sorts; a boundary ribbon keeps its newest joints, head included, as one strip |
+| Drawn particles per frame (quads and ribbon joints, a ribbon's head counting as one), every view together | `render.particles.max_instances`, 65536 (2 MiB); the main view fills first, then each linked view takes what is left and counts what it left out in `particles_dropped_from_linked_views_count` | the farthest emitters' particles are left out first; a boundary emitter keeps its last records in storage order, or its nearest when it sorts; a boundary ribbon keeps its newest joints, head included, as one strip |
 | Instance upload | `ScratchTag::ParticleInstances`, in the frame scratch's `Optional` pool (no floor), one record more than the stream | a partial grant: the instances that do not fit are dropped from the front of the stream, which is the farthest; a ribbon cut there starts at its first kept joint |
 | Drawn mesh particles per frame | `render.particles.max_mesh_instances`, 16384 (512 KiB) | the farthest mesh emitters' particles are left out first, a boundary emitter keeping its last; counted in `ParticleRenderFrame::MeshParticlesOverBudget` |
 | Mesh instance upload | `ScratchTag::ParticleMeshInstances`, `Optional` pool | a partial grant drops from the front of the mesh stream, the farthest |

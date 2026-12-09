@@ -152,8 +152,7 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const Mat4& vie
     viewport.height = static_cast<float>(frame.TargetExtent.height);
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
-    VkRect2D scissor{};
-    scissor.extent = frame.TargetExtent;
+    const VkRect2D scissor = ScissorOf(frame);
 
     ParticlePushConstants push{};
     push.ViewProjection = viewProjection.Transposed();

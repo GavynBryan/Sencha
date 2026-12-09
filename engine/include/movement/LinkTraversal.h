@@ -14,9 +14,16 @@
 #include <vector>
 
 class CharacterMoverPool;
+class PhysicsWorld;
 class World;
+struct CharacterController;
 
 // Character traversal through world links: docs/zone/links.md, "Character traversal".
+
+// Whether the character's capsule, less ApertureTolerance::CapsuleRoom, meets no
+// solid body but its own standing at `centre`.
+[[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
+                                      const Vec3d& centre);
 
 // What one sweep, or what follows from it, shows of the aperture a crossing is judged at.
 enum class CrossingInput : std::uint8_t
@@ -105,6 +112,8 @@ struct LinkTraversalStats
     std::uint64_t LeaseReleases = 0;
     std::uint64_t LeasesLost = 0;
     std::uint64_t RecessTooShallow = 0;
+    // Characters moved out in front of an aperture after standing behind its plane in the rim band.
+    std::uint64_t Rescues = 0;
     std::uint64_t ReplayedEvents = 0;
     // A reconcile's focus left where it was: the pawn's position named more than one zone.
     std::uint64_t AmbiguousFocusAfterReplay = 0;

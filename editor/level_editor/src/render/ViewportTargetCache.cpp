@@ -126,33 +126,9 @@ std::optional<ViewportTargetCache::RenderView> ViewportTargetCache::AcquireForRe
     // These two are what the viewport needs to render at all; bloom is an
     // effect that degrades to off, so a failed bloom plane is not fatal here.
     // The feature checks them before it records bloom.
-    const bool haveBloom = bloom0.has_value() && bloom1.has_value();
-
-    RenderView view{};
-    view.Display = entry->Display;
-    view.ColorImage = display->ColorImage;
-    view.DepthImage = display->DepthImage;
-    view.ColorView = display->ColorView;
-    view.DepthView = display->DepthView;
-    view.Extent = display->Extent;
-    view.ColorLayout = display->ColorLayout;
-    view.ColorBindless = display->BindlessIndex;
-    view.SceneImage = scene->ColorImage;
-    view.SceneView = scene->ColorView;
-    view.SceneAccess = scene->ColorAccess;
-    view.SceneBindless = scene->BindlessIndex;
-    if (haveBloom)
-    {
-        view.BloomImage[0] = bloom0->ColorImage;
-        view.BloomImage[1] = bloom1->ColorImage;
-        view.BloomView[0] = bloom0->ColorView;
-        view.BloomView[1] = bloom1->ColorView;
-        view.BloomAccess[0] = bloom0->ColorAccess;
-        view.BloomAccess[1] = bloom1->ColorAccess;
-        view.BloomExtent = bloom0->Extent;
-        view.BloomBindless[0] = bloom0->BindlessIndex;
-        view.BloomBindless[1] = bloom1->BindlessIndex;
-    }
+    RenderView view{ .Display = *display, .Scene = *scene, .Bloom = std::nullopt };
+    if (bloom0.has_value() && bloom1.has_value())
+        view.Bloom = std::array{ *bloom0, *bloom1 };
     return view;
 }
 

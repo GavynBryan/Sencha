@@ -135,6 +135,17 @@ namespace
 			{ "skinned_pose_failures_count", static_cast<double>(stats.SkinnedPoseFailures) },
 			{ "posed_buffers_count", static_cast<double>(stats.PosedBuffers) },
 			{ "posed_buffer_bytes", static_cast<double>(stats.PosedBufferBytes) },
+			{ "linked_views_requested_count", static_cast<double>(stats.LinkedViewsRequested) },
+			{ "linked_views_drawn_count", static_cast<double>(stats.LinkedViewsDrawn) },
+			{ "linked_views_dropped_count", static_cast<double>(stats.LinkedViewsDropped) },
+			{ "linked_view_target_pixels_count", static_cast<double>(stats.LinkedViewTargetPixels) },
+			{ "linked_view_target_bytes", static_cast<double>(stats.LinkedViewTargetBytes) },
+			{ "linked_view_targets_resident_count", static_cast<double>(stats.LinkedViewTargetsResident) },
+			{ "linked_view_queue_items_count", static_cast<double>(stats.LinkedViewQueueItems) },
+			{ "linked_view_draw_calls_count", static_cast<double>(stats.LinkedViewDrawCalls) },
+			{ "linked_view_composite_draws_count", static_cast<double>(stats.LinkedViewCompositeDraws) },
+			{ "linked_view_fallback_draws_count", static_cast<double>(stats.LinkedViewFallbackDraws) },
+			{ "particles_dropped_from_linked_views_count", static_cast<double>(stats.ParticlesDroppedFromLinkedViews) },
 		};
 		// Per-consumer slice columns, appended so the fixed set above keeps its
 		// order: a capture that shows the budget exhausted can then say which

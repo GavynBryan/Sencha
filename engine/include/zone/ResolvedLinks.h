@@ -173,7 +173,11 @@ struct ResolvedLinkEnd
 // Whether the far zone is in the Physics set: past this end, only then does anything meet what crosses.
 [[nodiscard]] bool ExitInPhysics(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide entered);
+// Whether an eye looking into the end at `entered` sees where a traveller would go:
+// the link lets one in that way and the far zone is drawn.
+[[nodiscard]] bool ShowsWayThrough(const ResolvedLink& link, DockSide entered);
 [[nodiscard]] StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered);
+[[nodiscard]] ZoneId ExitZone(const ResolvedLink& link, DockSide entered);
 
 // The World's active links; none when it resolves no links.
 [[nodiscard]] std::span<const ResolvedLink> ActiveLinksOf(const World& world);

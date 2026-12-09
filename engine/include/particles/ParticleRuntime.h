@@ -21,6 +21,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <span>
 #include <vector>
 
 class DataAssetCache;
@@ -57,7 +58,7 @@ struct ParticleSettings
     float FarDistanceScale = 1.0f;
 };
 
-// The camera the frame's particles are drawn for, as extraction will cull them.
+// A camera the frame's particles are drawn for, as extraction will cull them.
 struct ParticleViewer
 {
     Frustum View;
@@ -71,8 +72,9 @@ struct ParticleEnvironment
     const PhysicsQueries* Collision = nullptr;
     // The air's velocity in world space, m/s.
     Vec3d Wind = Vec3d::Zero();
-    // With none, every instance is seen and none emits less for distance.
-    const ParticleViewer* Viewer = nullptr;
+    // Every camera the frame draws particles for, the main one first. With none,
+    // every instance is seen and none emits less for distance.
+    std::span<const ParticleViewer> Viewers{};
     // The frame lane the step may move particles across; with none, or too
     // little wander to repay a dispatch, it moves them on the calling thread.
     JobSystem* Jobs = nullptr;

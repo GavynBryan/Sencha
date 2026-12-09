@@ -3,6 +3,8 @@
 // side, finding support again there or falling where there is none.
 
 #include <app/LinkTraversalSystem.h>
+#include <core/logging/ILogSink.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
 #include <math/Angle.h>
@@ -35,6 +37,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <string>
+
 namespace
 {
     constexpr float kDt = 1.0f / 60.0f;
@@ -45,6 +50,11 @@ namespace
     constexpr LinkId kDoor{ 0xe1 };
     constexpr PersistentEntityId kRoomAperture{ 0x10 };
     constexpr PersistentEntityId kHallAperture{ 0x20 };
+    constexpr ZoneId kAlcove{ 0x83 };
+    constexpr ZoneId kAnnex{ 0x84 };
+    constexpr LinkId kWindow{ 0xe2 };
+    constexpr PersistentEntityId kAlcoveAperture{ 0x30 };
+    constexpr PersistentEntityId kAnnexAperture{ 0x40 };
 
     WorldComponentSchema EngineSchema()
     {
@@ -78,11 +88,23 @@ namespace
         (void)physics.AddBody(floor);
     }
 
-    LinkTraversalSystem::Services TraversalServices(CharacterMoverPool& movers, PhysicsWorld& physics)
+    struct WarningLines final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+
+        std::vector<std::string> Lines;
+    };
+
+    LinkTraversalSystem::Services TraversalServices(CharacterMoverPool& movers, PhysicsWorld& physics, Logger& log)
     {
         LinkTraversalSystem::Services services;
         services.Movers = &movers;
         services.Physics = &physics;
+        services.Log = &log;
         return services;
     }
 
@@ -93,7 +115,8 @@ namespace
             : Schema(EngineSchema())
             , Runtime(Schema)
             , Movers(Physics)
-            , Traversal(Runtime, TraversalServices(Movers, Physics))
+            , Warnings(Logging.AddSink<WarningLines>())
+            , Traversal(Runtime, TraversalServices(Movers, Physics, Logging.GetLogger<LinkTraversalSystem>()))
         {
             World& world = Runtime.Entities();
             InstallMovementVocabulary(world);
@@ -133,6 +156,28 @@ namespace
 
         StoragePartitionId PartitionOf(ZoneId zone) { return Runtime.FindZone(zone)->Partition; }
 
+        // A second link whose end stands `ahead` metres in front of the hall's door, facing it.
+        void AddWindowFacingTheHallDoor(float ahead)
+        {
+            Import(kAlcove, ApertureAt(kAlcoveAperture, Vec3d{ 40.0f - ahead, 1, 0 }, -90.0f));
+            Import(kAnnex, ApertureAt(kAnnexAperture, Vec3d{ 80, 1, 0 }, 0.0f));
+            EntityBuildPackage links;
+            WorldLink window;
+            window.Id = kWindow;
+            window.ZoneA = kAlcove;
+            window.ZoneB = kAnnex;
+            window.EndpointA.Target = kAlcoveAperture;
+            window.EndpointB.Target = kAnnexAperture;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), window));
+            World& world = Runtime.Entities();
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(world, Schema, links, PersistentStoragePartition, ZoneStateScope{},
+                                                   &error));
+            world.GetResource<ResolvedLinks>().Update(Runtime);
+            Partitions.Add(PartitionOf(kAlcove));
+            Partitions.Add(PartitionOf(kAnnex));
+        }
+
         EntityId Character(const Vec3d& centre, StoragePartitionId partition)
         {
             World& world = Runtime.Entities();
@@ -159,6 +204,7 @@ namespace
             Movers.Drive(world, Partitions, kDt, kGravity);
             Traversal.CrossRecordedSweeps();
             Traversal.Drain();
+            Traversal.RescueStranded();
         }
 
         // Walks in the direction it is facing, carried through the door when it crosses.
@@ -182,6 +228,8 @@ namespace
         RuntimeWorld Runtime;
         PhysicsWorld Physics;
         CharacterMoverPool Movers;
+        LoggingProvider Logging;
+        WarningLines& Warnings;
         LinkTraversalSystem Traversal;
         StoragePartitionSet Partitions;
     };
@@ -245,6 +293,106 @@ TEST(LinkTraversalBulkPass, AZoneOwnedCharacterKeepsItsIdAndMoverInTheFarZone)
     EXPECT_EQ(fx.Movers.MoverCount(), 1u);
 }
 
+// A box stands where the hall's door lets out. Pushing into the room's door
+// holds the character on the room's side, logged once; moving the box lets the
+// same push through.
+TEST(LinkTraversalBulkPass, AnExitWithNoRoomForTheCapsuleHoldsItOnItsOwnSide)
+{
+    BulkWorld fx(true);
+    BodyDesc box;
+    box.Shape = CollisionShape::MakeBox(Vec3d(0.4f, 1.0f, 1.0f));
+    box.Position = Vec3d(39.4f, 1.0f, 0.0f);
+    box.Motion = BodyMotion::Static;
+    box.Layer = CollisionLayer::Static;
+    const PhysicsBodyId blocking = fx.Physics.AddBody(box);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 120);
+
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    EXPECT_GT(stats.Refusals[static_cast<std::size_t>(CrossingRefusal::ExitBlocked)], 1u);
+    EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "held in front of the room's door";
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(walker);
+    EXPECT_EQ(crossing.Phase, CrossingPhase::Overlapping);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::ExitBlocked);
+    ASSERT_EQ(fx.Warnings.Lines.size(), 1u);
+    EXPECT_NE(fx.Warnings.Lines[0].find("would not have room where it comes out of aperture B"), std::string::npos)
+        << fx.Warnings.Lines[0];
+
+    fx.Physics.RemoveBody(blocking);
+    fx.WalkForward(walker, 30);
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+}
+
+// The remainder of a fast crossing reaches a second aperture just past the hall's
+// door and stops in front of it; the room check asks about that pose, not the one
+// the full remainder would have reached.
+TEST(LinkTraversalBulkPass, AnExitBlockedOnlyWhereASecondApertureStopsTheCharacterHoldsIt)
+{
+    BulkWorld fx(true);
+    fx.AddWindowFacingTheHallDoor(0.3f);
+    ASSERT_NE(fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kWindow), nullptr);
+    BodyDesc box;
+    box.Shape = CollisionShape::MakeBox(Vec3d(0.05f, 0.5f, 1.0f));
+    box.Position = Vec3d(39.85f, 1.0f, 0.0f);
+    box.Motion = BodyMotion::Static;
+    box.Layer = CollisionLayer::Static;
+    (void)fx.Physics.AddBody(box);
+    fx.Movers.RecordSweeps(true);
+    const EntityId runner = fx.Character(Vec3d{ 0, 1.0f, -0.5f }, PersistentStoragePartition);
+
+    fx.Tick(runner, Vec3d(0.0f, 0.0f, 60.0f));
+
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), runner), 0u);
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(runner);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::ExitBlocked);
+}
+
+// Off to the side of the room's door, past the rectangle the capsule fits, with
+// no rim to stop it: the centre walks behind the plane and stops there. After
+// StrandedTicks it is put back out in front, once, and that is logged.
+TEST(LinkTraversalBulkPass, ACharacterStandingBehindThePlaneInTheRimBandIsMovedOutInFront)
+{
+    BulkWorld fx(true);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0.85f, 1.0f, -0.4f }, PersistentStoragePartition);
+    int walked = 0;
+    while (fx.Centre(walker).Z <= 0.01f && walked++ < 60)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 1.0f));
+    ASSERT_GT(fx.Centre(walker).Z, 0.01f);
+    ASSERT_EQ(fx.Traversal.Straddlers().size(), 1u);
+    const int behind = fx.Traversal.Straddlers()[0].TicksBehind;
+    ASSERT_GE(behind, 1);
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(walker);
+    ASSERT_EQ(crossing.Phase, CrossingPhase::Overlapping);
+    ASSERT_EQ(crossing.Refusal, CrossingRefusal::None);
+    const Vec3d stopped = fx.Centre(walker);
+
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    for (int tick = behind + 1; tick < LinkTraversalSystem::StrandedTicks; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 0u);
+    EXPECT_GT(fx.Centre(walker).Z, 0.0f);
+
+    fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 1u);
+    EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "put in front of the plane";
+    EXPECT_NEAR(fx.Centre(walker).X, stopped.X, 1e-3f) << "straight out, where there is room";
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    const auto rescued = [&] {
+        return std::ranges::count_if(fx.Warnings.Lines, [](const std::string& line) {
+            return line.find("rim band") != std::string::npos && line.find("moved out in front") != std::string::npos;
+        });
+    };
+    EXPECT_EQ(rescued(), 1);
+
+    for (int tick = 0; tick < 2 * LinkTraversalSystem::StrandedTicks; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 1u) << "in front of the plane it is not stranded";
+    EXPECT_EQ(rescued(), 1);
+}
+
 TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerAperture)
 {
     for (const auto& [wallDepth, reported] : { std::pair{ 0.2f, 1u }, std::pair{ 1.0f, 0u } })
@@ -265,6 +413,38 @@ TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerApe
 
         ASSERT_EQ(fx.Traversal.Straddlers().size(), 2u) << "both reach the plane";
         EXPECT_EQ(EnsureLinkCrossings(fx.Runtime.Entities()).Stats.RecessTooShallow, reported) << wallDepth;
+    }
+}
+
+// An opening exactly the aperture's size, its sides and top flush with the
+// rectangle's edges and running back a deep recess, is no shallow recess for a
+// character touching it off to one side or in the air.
+TEST(LinkTraversalBulkPass, AnOpeningFlushWithTheApertureIsNotReportedShallow)
+{
+    for (const Vec3d& touching : { Vec3d{ 0.75f, 1.0f, -0.25f }, Vec3d{ -0.75f, 1.0f, -0.25f },
+                                   Vec3d{ 0.0f, 2.2f, -0.25f } })
+    {
+        BulkWorld fx(true);
+        const auto wall = [&](const Vec3d& halfExtents, const Vec3d& centre) {
+            BodyDesc body;
+            body.Shape = CollisionShape::MakeBox(halfExtents);
+            body.Position = centre;
+            body.Motion = BodyMotion::Static;
+            body.Layer = CollisionLayer::Static;
+            (void)fx.Physics.AddBody(body);
+        };
+        // The room's aperture spans x -1..1, y -1..3 at z 0; its recess runs 1.5 m back.
+        wall(Vec3d(0.25f, 2.0f, 0.75f), Vec3d(-1.25f, 1.0f, 0.75f));
+        wall(Vec3d(0.25f, 2.0f, 0.75f), Vec3d(1.25f, 1.0f, 0.75f));
+        wall(Vec3d(1.0f, 0.25f, 0.75f), Vec3d(0.0f, 3.25f, 0.75f));
+        fx.Movers.RecordSweeps(true);
+
+        const EntityId character = fx.Character(touching, PersistentStoragePartition);
+        fx.Tick(character, Vec3d(0.0f, -2.0f, 0.0f));
+
+        ASSERT_EQ(fx.Traversal.Straddlers().size(), 1u) << touching.X << ", " << touching.Y;
+        EXPECT_EQ(EnsureLinkCrossings(fx.Runtime.Entities()).Stats.RecessTooShallow, 0u)
+            << touching.X << ", " << touching.Y;
     }
 }
 

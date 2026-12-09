@@ -85,6 +85,7 @@ public:
     [[nodiscard]] bool SetPosition(World& world, EntityId entity,
                                    const Vec3d& position);
 
+    [[nodiscard]] const PhysicsWorld& Physics() const { return *Simulation; }
     [[nodiscard]] size_t MoverCount() const;
     [[nodiscard]] uint64_t ReconcilePasses() const
     {

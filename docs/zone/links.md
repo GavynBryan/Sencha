@@ -9,7 +9,7 @@ rigid mapping. Designers call this a portal; engine identifiers use the
 mechanism names here, because "portal" already names a navmesh polygon edge.
 
 This document is the reference for what exists. The execution plan for the work
-still to come (views, replicated traversal, bodies, dynamic light) is
+still to come (replicated traversal, bodies, dynamic light) is
 `docs/plans/spatial-portals/`.
 
 ## Authored data
@@ -77,7 +77,8 @@ edge it must pass, and how close to the plane geometry covers the opening),
 `UnitScale` and `Upright` (the general rigid-mapping
 tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
 names), `MatchingExtents`, `Orthonormal`, and for character traversal
-`CapsuleFit`, `ExitSeparation`, `ClearHysteresis` and `RecessMargin`.
+`CapsuleFit`, `ExitSeparation`, `ClearHysteresis`, `RecessMargin` and
+`CapsuleRoom`.
 `CapsuleOverlapsApertureRectangle` says whether a capsule's shadow along the
 normal meets the rectangle.
 
@@ -191,9 +192,7 @@ front, coloured by state: linked, unlinked, invalid, or not upright. A linked
 aperture draws a line to its other end and that end's outline when that end's
 zone is open. With the world scene focused, the link draws both apertures and
 the line between them, and clicking either aperture selects the link. The
-recess-depth indicator waits on the same collision query as the cook's check
-(`docs/deferred.md`, "Recess depth behind a link aperture"). The viewport does
-not draw the view through a link; play-in-editor shows it.
+viewport does not draw the view through a link; play-in-editor shows it.
 
 ## Cook
 
@@ -241,11 +240,9 @@ aperture, for the authored rules and for resolution alike. The world cook's
 files (`WorldTopologyCook`, `WorldLinkValidation`) build only with
 `SENCHA_ENABLE_COOK`.
 
-The recess-depth check (an aperture needs free volume behind it as deep as a
-character's radius) is not here. The cook has no character profiles and no
-collision query; the runtime diagnoses a shallow recess instead ("Character
-traversal" below), and `docs/deferred.md`, "Recess depth behind a link
-aperture", holds the cook-side check.
+The cook checks no recess behind an aperture. Until characters need none
+(`docs/deferred.md`, "Apertures with nothing behind them"), the runtime
+diagnoses a shallow one ("Character traversal" below).
 
 ### Cook identity
 
@@ -383,7 +380,7 @@ shows and what follows from it are its inputs:
 |---|---|---|---|---|---|
 | `Clear` | stays | `Overlapping` | commit, or `Overlapping` and held | `Overlapping`, held if solid | stays |
 | `Overlapping` | `Clear` (backed out) | stays | commit, or held | stays, held if solid | `Clear` |
-| `Committed` | `Clear` | stays | held | held | `Clear` |
+| `Committed` | `Clear` | stays | ends, and crosses back | held | `Clear` |
 
 A commit is stepped once more with the relocation's outcome: `Relocated` gives
 `Committed`, `RelocationRefused` holds the character in `Overlapping`. "Link
@@ -411,8 +408,10 @@ teardown both end a crossing through `EndLinkCrossing`, which steps it.
   candidate: the earliest passed centre wins, then a centre behind a plane, then
   the lowest link id the capsule touches, side A first. A crossing in progress is
   judged at its own aperture only (one link per character); a committed one at
-  the exit, except that a centre passing another aperture while the exit is
-  still clearing ends the committed crossing and is judged as a new one.
+  the exit, except that a centre passing back through the exit, or through
+  another aperture, while the exit is still clearing ends the committed crossing
+  and is judged as a new one. That is done before `StepCrossingPhase`, so the
+  table's `Committed` row never sees a passed centre at the exit.
 
 A relocation from anywhere else ends a crossing (`LinkCrossing`'s relocation
 rule).
@@ -420,12 +419,23 @@ rule).
 ### Commit
 
 The crossing relocates the character through `RelocateEntity` with the link's
-mapping and the fraction of the tick at which the centre crossed. Everything
-past the plane is carried through, so the rest of the tick's displacement
-continues on the far side, and the centre is then placed at least
-`ExitSeparation` in front of the exit plane. The phase stays `Committed` until
-the capsule clears the exit by `ClearHysteresis`; going back through the exit
-before that is held, and afterwards it is an ordinary crossing the other way.
+mapping. Everything past the plane is carried through, so the rest of the
+tick's displacement continues on the far side, and the centre is then placed at
+least `ExitSeparation` in front of the exit plane. The tick fraction is where
+the presented pose, blended from the sweep's start to that placed centre, crosses
+the entry plane, not where the swept centre did: the placement moves the end of
+the blend, and timing the crossing from the sweep alone left a frame drawn from
+behind the aperture on a slow pass. The phase stays `Committed` until
+the capsule clears the exit by `ClearHysteresis`. A character that turns
+straight back makes an ordinary crossing the other way as soon as its centre
+passes back through the exit inside the rectangle it fits; `ExitSeparation` is
+what keeps that from happening by accident, since the centre has to move back
+that far first, and no sweep crosses twice. Going back behind the exit outside
+that rectangle before clearing it is held (`ReverseBeforeClear`). This amends
+`docs/plans/spatial-portals/02-relocation-and-character-traversal.md` section
+3.5, which held every reverse until the capsule had cleared the exit: a
+character that turned round on arrival was held on the exit plane for as long
+as it walked back.
 If the remainder carried through reaches a second aperture, it is not followed
 (one hop a tick): the centre stops `PlaneSide` in front of that aperture, so the
 next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
@@ -490,6 +500,17 @@ the plane removed, and the refusal counted by reason (`CrossingRefusal`,
 stands, so it needs no Logic past the link. A destination that becomes ready
 lets the same push cross.
 
+A character the link admits is still held when its capsule would not have room
+where it comes out (`ExitBlocked`): before relocating, the capsule shrunk by
+`CapsuleRoom` is overlapped against the physics world at the carried centre
+placed `ExitSeparation` in front of the exit (`CharacterHasRoomAt`, through
+`PhysicsQueries::OverlapShape`), skipping triggers, characters and the
+character's own body. The shrink keeps the floor it would stand on and a rim it
+brushes from counting. It is asked only of a passed centre the link admits: one
+overlap a commit, and one a tick while a character pushes against a blocked
+exit, and only where the crossing has a mover pool: a host with no physics has
+nothing to block it. Once the exit clears, the same push crosses.
+
 ### What the world answers
 
 `LinkTraversalSystem` (`app/LinkTraversalSystem.h`) drains the
@@ -527,9 +548,32 @@ lets the same push cross.
 - **Event.** A commit delivers `link.crossed`, the character as instigator, to
   both apertures through `ResponsesSystem`.
 - **Recess.** When a character first touches an aperture, its capsule is swept
-  into the recess through the rectangle it fits. A recess shallower than the
-  radius plus `RecessMargin` is counted and logged once per aperture with the
-  depth found and the depth needed: that character can never commit there.
+  into the recess through the rectangle it fits, lifted `RecessMargin` off what
+  it stands on and kept `RecessMargin` inside that rectangle, so an opening
+  whose rim is flush with the rectangle's edges is grazed by nothing. A recess
+  shallower than the radius plus `RecessMargin` is counted and logged once per
+  aperture with the depth found and the depth needed: that character can never
+  commit there.
+- **Back behind an exit.** A character held for going back behind an exit
+  outside the rectangle it fits before clearing it (`ReverseBeforeClear`) is
+  logged once per aperture with how far out in front its centre must get first;
+  every hold is counted with the other refusals.
+- **Blocked exit.** A character held because its capsule would not have room at
+  the exit (`ExitBlocked`) is logged once per aperture it pushed into, naming
+  the exit.
+- **Rescue.** A straddler `Overlapping` its link, not refused, with its centre
+  behind the plane it entered (so in the rim band, where it can neither commit
+  nor be held) for `LinkTraversalSystem::StrandedTicks` ticks in a row is moved,
+  on the authority, to the nearest pose in front with room for its capsule
+  (`CharacterHasRoomAt`): straight out along the normal, or pulled inside the
+  rectangle it fits, `ExitSeparation`, half its radius, its radius or its radius
+  plus `RecessMargin` out. Thirty ticks is half a second at 60 Hz, far longer
+  than a walk through the rim band takes, so only a character that stopped there
+  is moved. It is counted (`Rescues`) and logged once per aperture; with no pose
+  in front that has room it is left where it stands, logged, and tried again
+  after as many ticks. Only straddlers are looked at, so nothing scans the world
+  for stuck characters, and nothing is damaged. A client leaves it to the
+  authority's snapshot.
 
 The record, events and zone changes alike, is bounded by the characters swept
 between drains; a host that steps characters by hand drains it itself
@@ -578,7 +622,7 @@ outranks a client whose own participation would have let it through.
 - `LinkCrossings::Stats` holds the counters for tools and tests: overlap starts,
   commits, back-outs, clears, abandons, refusals by reason, deferred second
   crossings, forced-teardown resolutions, lease acquisitions, releases and
-  losses, and shallow recesses.
+  losses, shallow recesses and rescues.
 
 ## Queries through a link
 
@@ -633,6 +677,19 @@ Sight and hearing do not reach through a link: an observer in front of an
 aperture is unaware of a target seen through it (`docs/deferred.md`, "Sight
 and hearing through a link"). A relocation empties the relocated entity's
 observation memory.
+
+## Seen through
+
+Looking into an aperture shows the space in front of the other one: the renderer
+draws a *linked view* from the main camera carried through the link's mapping,
+clipped at the far aperture's plane, and shows it on the near aperture
+([`docs/renderer/linked-views.md`](../renderer/linked-views.md)). An end shows a
+view when its link carries a traveller in through it and the far zone is in the
+visible set (its zone participates visibly); otherwise, and for the resident end of a link waiting on its other
+zone, it shows a flat surface. One hop: an aperture seen through a link shows
+the flat surface. At most `render.linked_views.max` views a frame (2); the
+lowest ranked apertures past it show the flat surface and are counted. Particle
+detail treats an instance any such view may see as seen.
 
 ## Reachability
 

@@ -15,6 +15,7 @@ const char* ToString(CpuScope scope)
     case CpuScope::ParticleSimulate: return "Particles/Simulate";
     case CpuScope::ParticleExtract: return "Particles/Extract";
     case CpuScope::ParticleCollide: return "Particles/Collide";
+    case CpuScope::LinkedViewExtraction: return "Extract/LinkedViews";
     case CpuScope::Count:          break;
     }
     return "?";

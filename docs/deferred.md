@@ -119,6 +119,7 @@ do the work and delete the entry.
   `editor/kyusu/src/app/ProjectSession.cpp`.
 - **Trigger:** level files (`.sscene`, `.sworld`) being watched, for example
   by a scene-reload workflow.
+
 ## Sanitizers and benchmarks in CI
 
 - **What:** the `asan` and `tsan` presets and the gated benchmarks run only by
@@ -2049,25 +2050,29 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Recess depth behind a link aperture
+## Apertures with nothing behind them
 
-- **What:** a character's capsule centre must pass an aperture's plane, so the
-  aperture needs free volume behind it at least one capsule radius deep plus
-  `ApertureTolerance::RecessMargin`. The runtime diagnoses it: when a character
-  first touches an aperture, `LinkTraversalSystem` sweeps its capsule into the
-  recess and logs once per aperture when there is too little room. The cook
-  does not check: it has no registered character profiles to take a radius
-  from and no collision query over a zone's cooked geometry, so
-  `ValidateAuthoredLinks` checks no recess and a shallow one is found only by
-  walking into it.
-- **Where:** `engine/src/zone/WorldLinkValidation.cpp`;
-  `LinkTraversalSystem::ProbeRecess` (`engine/src/app/LinkTraversalSystem.cpp`);
-  `docs/plans/spatial-portals/01-link-data-and-authoring.md`, section 4.2.
-- **Consumer:** the editor's recess indicator (`01` section 5.5).
-- **Trigger:** a cook-time static-geometry query over a zone's collision
-  (navigation or light baking may bring one), together with the character
-  profiles a world declares. Run the runtime probe's sweep at cook against
-  every declared profile radius.
+- **What:** plan D6 (`docs/plans/spatial-portals/00-execution-overview.md`)
+  requires nothing behind an aperture; the code still needs a recess. A
+  character's capsule centre must pass the plane, so a flush wall behind the
+  aperture stops it short; `CharacterHasRoomAt` counts every overlap at the
+  exit, including what lies behind the exit plane; the composite surface is a
+  box drawn back into the recess, which a flush wall overdraws when the near
+  plane cuts the aperture. `LinkTraversalSystem::ProbeRecess` logs a shallow
+  recess in the meantime.
+- **Where:** `AdvanceLinkCrossing` and `CharacterHasRoomAt`
+  (`engine/src/movement/LinkTraversal.cpp`); `CharacterMover`
+  (`engine/src/physics/CharacterMover.cpp`), whose controller passes no contact
+  listener or filters; `LinkedViewSurfacePass`
+  (`engine/src/graphics/vulkan/LinkedViewSurfacePass.cpp`) and its shader.
+- **Consumer:** apertures set flat on a wall, as SenchaTest's portal test
+  level authors them.
+- **Trigger:** the D6 change, due after the linked-views PR merges. Then split
+  a straddling character's contacts into near and far domains with a sweep
+  carried through the mapping (plan `02` section 3.5), count only overlap in
+  front of the exit plane, draw the aperture's rectangle with depth clamp
+  (plan `03` section 8), and delete `ProbeRecess`, `RecessMargin`, the
+  shallow-recess log and this entry.
 
 ## Characters through non-upright links
 
@@ -2297,18 +2302,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   up, or the instance's normal, `ParticleEmitterFrame::Axis`, taken when the
   particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
   turn in the high half of `EmissiveShape`, so the record does not grow.
-
-## Particles seen from more than one view
-
-- **What:** particle culling and the level of detail each see from the one
-  presented camera. A second view of the world would cull by the first camera's
-  frustum and see an instance paused for it frozen.
-- **Where:** `DefaultRenderPipeline::ExtractParticles` (one `ParticleExtractor`
-  per frame), `ParticleSystem::PresentationUpdate` (one `ParticleViewer`).
-- **Consumer:** split screen, a second scene view, a mirror or a scene capture.
-- **Trigger:** the engine presenting a second view of the world. Extract once
-  per view, and let the level of detail treat an instance as seen when any
-  view may see it (`ParticleEnvironment` carrying the views).
 
 ## Colliding particles across workers
 
@@ -2580,3 +2573,57 @@ described in `docs/navigation/runtime.md`, "Agents".
   must replicate after their zone reloads. Then `whole` gains a versioned
   wrapper (a format decision) or such entities are written `moved` without an
   origin, as kept children already are.
+
+## Linked views in Kyusu viewports
+
+- **What:** a Kyusu viewport draws an aperture as its outline and an arrow, not
+  the view through it. Linked views are drawn by `DefaultRenderPipeline`'s
+  features; `EditorRenderFeature` composes its viewports itself.
+- **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`;
+  `docs/renderer/linked-views.md`.
+- **Consumer:** a designer judging a level's layout through its links without
+  play in editor.
+- **Trigger:** the first level whose layout cannot be judged from the aperture
+  overlay and play in editor. Declare each viewport's linked views as views of
+  the editor's composition, waiting on its shadow work, with the selection,
+  carried camera and surface pass the runtime uses.
+
+## Recursive linked views
+
+- **What:** a view never asks for another (one hop); an aperture seen through a
+  link shows the flat surface.
+- **Where:** `CollectAperturesSeenInView` (`render/LinkedViewSelection.h`),
+  `LinkedViewRenderFeature`.
+- **Consumer:** content with two links facing each other.
+- **Trigger:** that content, and a measured budget for the depth. A view of a
+  view is a view depending on its parent's target in the feature's composition.
+
+## Editor viewports on the scene view content
+
+- **What:** a linked view records the runtime's scene content features through
+  `ISceneViewContent`, but Kyusu's viewports compose their own scene in
+  `EditorRenderFeature::RecordViewportView` (backdrop, grid, brush bodies,
+  chrome), a third description of what a scene view draws.
+- **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`,
+  `render/SceneViewContent.h`.
+- **Consumer:** the editor drawing linked views ("Linked views in Kyusu
+  viewports" above), or any change that must reach both the game's views and
+  the editor's.
+- **Trigger:** either of those. Move the viewport's scene half onto content
+  objects recording a `RenderViewFrame`, keeping editor chrome its own.
+
+## Occlusion-aware linked view ranking
+
+- **What:** linked views rank by the eye's near volume, projected area, last
+  frame's view and link id. An aperture hidden behind a wall still asks for a
+  view and can take the cap from a visible one.
+- **Where:** `RanksAhead`, `LinkedViewSelection::Select` (`render/LinkedViewSelection.h`).
+- **Consumer:** levels with more link ends in the frustum than
+  `render.linked_views.max`, some behind geometry.
+- **Trigger:** a level where a visible aperture shows the flat surface while a
+  hidden one holds a view (`linked_views_dropped_count` nonzero with a visible
+  flat aperture). Feed occlusion into the request and rank unseen requests
+  last. The occluders must be what the renderer draws (a depth pyramid of the
+  main view, or zone-to-zone sight through apertures), never physics collision:
+  a static collider with no mesh would hide an aperture the player can see, and
+  `render/` does not read `physics/`.
