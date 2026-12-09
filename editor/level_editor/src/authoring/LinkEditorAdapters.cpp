@@ -472,6 +472,11 @@ public:
         return Commit(context, *link, after);
     }
 
+    void PrepareAdded(const EditorComponentInspectorContext& context, std::span<std::byte> added) const override
+    {
+        EditAddedAs<WorldLink>(added, [&](WorldLink& link) { link.Id = context.World.MintLinkId(); });
+    }
+
 private:
     // Apertures in a zone that no link names, and the end's own aperture, so
     // picking it again is not refused.

@@ -279,18 +279,17 @@ void SheetPanels::PickAsset(SheetPoint at, bool follows)
 
 void SheetPanels::PickReference(SheetPoint at, bool follows)
 {
-    // An entity is chosen among those the field admits; with Ctrl, its target
-    // becomes the selection.
+    // An entity is chosen among those the field admits; with Ctrl, or on a row
+    // that cannot be set, its target becomes the selection.
     PropertySheet& sheet = Sheet(at.Sheet);
-    if (follows)
+    const std::vector<PropertySection> sections = Host.Sections(at.Sheet);
+    if (sheet.ClickFollows(at.Row, follows))
     {
-        Act(at, EntityReferenceVerbs::Select, {});
+        if (sheet.Act(sections, at.Row, EntityReferenceVerbs::Select) != PropertyEditResult::Applied)
+            Host.Notices.Post("Nothing to go to", NoticeTone::Info, NoticeClockNow());
         return;
     }
-    const std::optional<UiRow> shown = Shown(at);
-    if (!shown.has_value() || !shown->Editable)
-        return;
-    const std::vector<EntityReferenceChoice> choices = sheet.ReferenceChoicesOf(Host.Sections(at.Sheet), at.Row);
+    const std::vector<EntityReferenceChoice> choices = sheet.ReferenceChoicesOf(sections, at.Row);
     if (choices.empty())
     {
         Host.Notices.Post(std::format("Nothing here can go in {}", sheet.LabelOf(at.Row)), NoticeTone::Info,
