@@ -2,6 +2,8 @@
 
 #include <iosfwd>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include <math/Vec.h>
 
@@ -31,5 +33,10 @@ std::ostream& operator<<(std::ostream& os, const Plane& plane);
 // share a line, judged by the triple product of the normals against `epsilon`.
 [[nodiscard]] std::optional<Vec3d> IntersectPlanes(const Plane& a, const Plane& b, const Plane& c,
                                                    float epsilon = 1e-6f);
+
+// The part of a convex, planar polygon on the plane's front, where
+// SignedDistanceTo is not negative, its boundary included, in the polygon's
+// winding; empty when none of it is.
+[[nodiscard]] std::vector<Vec3d> ClipConvexPolygon(std::span<const Vec3d> polygon, const Plane& plane);
 
 using Planef = Plane;
