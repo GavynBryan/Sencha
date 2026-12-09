@@ -2050,28 +2050,50 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Apertures with nothing behind them
+## Aperture surface on a flush wall
 
 - **What:** plan D6 (`docs/plans/spatial-portals/00-execution-overview.md`)
-  requires nothing behind an aperture; the code still needs a recess. A
-  character's capsule centre must pass the plane, so a flush wall behind the
-  aperture stops it short; `CharacterHasRoomAt` counts every overlap at the
-  exit, including what lies behind the exit plane; the composite surface is a
-  box drawn back into the recess, which a flush wall overdraws when the near
-  plane cuts the aperture. `LinkTraversalSystem::ProbeRecess` logs a shallow
-  recess in the meantime.
-- **Where:** `AdvanceLinkCrossing` and `CharacterHasRoomAt`
-  (`engine/src/movement/LinkTraversal.cpp`); `CharacterMover`
-  (`engine/src/physics/CharacterMover.cpp`), which collides with the level's
-  static geometry only; `LinkedViewSurfacePass`
+  requires nothing behind an aperture. Characters have that (local collision
+  sets, `docs/physics/local-collision.md`); the composite surface does not. It
+  is a box drawn back into the recess, which a flush wall behind the aperture
+  overdraws when the camera's near plane cuts the aperture.
+- **Where:** `LinkedViewSurfacePass`
   (`engine/src/graphics/vulkan/LinkedViewSurfacePass.cpp`) and its shader.
 - **Consumer:** apertures set flat on a wall, as SenchaTest's portal test
-  level authors them; after them, physics bodies and links made during play.
-- **Trigger:** plan Stage 6C, due now that linked views have merged. Build the
-  local collision set at each aperture of an active link (plan `04` section
-  7), have a character in an opening collide with it (plan `02` section 3.5),
-  draw the aperture's rectangle with depth clamp (plan `03` section 8), and
-  delete `ProbeRecess`, `RecessMargin`, the shallow-recess log and this entry.
+  level authors them.
+- **Trigger:** due now, as the change after Stage 6C. Draw the aperture's
+  rectangle with depth clamp (plan `03` section 8), retire the recess box, and
+  delete this entry.
+
+## Queries through a link at a flush wall
+
+- **What:** `RaycastThroughLinks` and `SweepShapeThroughLinks` run their near
+  leg against the level's static geometry, so a wall the aperture is set flat
+  on stops a ray at the plane and it never continues through the link
+  (measured: a ray into a flush-wall aperture hits the wall at the plane and
+  reports no passage). Characters do not have this problem; they collide with
+  the aperture's local collision set (`docs/physics/local-collision.md`).
+- **Where:** `engine/src/physics/LinkedPhysicsQueries.cpp`.
+- **Consumer:** projectiles, `physics.trace` and the orbit camera's boom
+  through apertures set flat on a wall.
+- **Trigger:** the first of those used through a flush-wall aperture. Name the
+  entry aperture's set in the near leg's `PhysicsQueryFilter::StaticCollision`
+  and the exit aperture's in the far leg, as `CharacterHasRoomAt` does.
+
+## Static bodies made near an aperture during play
+
+- **What:** a local collision set is built from the static bodies standing
+  when its link activates or a zone's residency changes. A static body made or
+  removed later within its reach (a collider spawned or destroyed at run time)
+  is not in the set until the next rebuild, so a character in the opening
+  passes through it or meets one that is gone.
+- **Where:** `LocalCollisionSets` (`engine/src/physics/LocalCollisionSets.cpp`),
+  `PhysicsStepSystem::ZoneResidency`, which is the only caller of `MarkStale`.
+- **Consumer:** links and static props made during play (plan Stage 15).
+- **Trigger:** the first content that makes or removes a static collider within
+  `LocalCollisionSets::ReachMargin` of an active link's aperture during play.
+  Have `RigidBodyBinding` mark the sets whose reach a static body it adds or
+  removes meets as stale.
 
 ## Characters through non-upright links
 

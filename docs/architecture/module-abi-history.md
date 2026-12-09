@@ -2611,3 +2611,26 @@ constructor, over a view, with `RenderTargetPlanes`. `BloomPlane` is removed,
 `BloomPass::Blur` takes views, and `OutlineMaskAttachments` holds its mask as a
 view. `app/LevelCommands.h` gains `WorldTravelFor`; the `world` command takes an
 optional start zone. Save, scene, cooked and wire formats are unchanged.
+
+## v106
+
+Local collision at apertures (plan Stage 6C). `CrossingRefusal` gains
+`NoLocalCollision` before `Count`, so the owner-only replicated
+`LinkCrossing.Refusal` byte keeps every earlier value. `CharacterMoveRequest`
+gains `StaticCollision` and `PhysicsQueryFilter` gains `StaticCollision`, both a
+`StaticCollisionSource`, new in `physics/PhysicsTypes.h`; `CollisionLayer` gains
+`LocalCollision` (4), and the backend's character-body object layer moves to 5.
+`CharacterMover` gains `ContactScanDistance`. `CharacterMoverPool` takes the
+sets in its constructor and gains `LocalCollision`, so its layout moves.
+`CharacterHasRoomAt` takes the static collision to judge against, and
+`StaticCollisionAt` is new, in `movement/LinkTraversal.h`; `CrossingApertureSide`
+is new in `movement/components/LinkCrossing.h`. `LinkTraversalStats` loses
+`RecessTooShallow`, so its layout moves; `ApertureTolerance::RecessMargin` is
+removed and `CollisionCut` is new. `LinkTraversalSystem::Services` gains
+`CollisionSets`, the system gains `ReconcileLocalCollision` and loses its recess
+probe. `PhysicsStepSystem` gains `GetLocalCollision`, so its layout moves.
+`CollisionShapeCache` gains `BuildMesh` and `Release`, `PhysicsWorld` gains
+`CollectStaticTriangles`, and `math/geometry/3d/Plane.h` gains a
+`ClipConvexPolygon` against a plane. New: `physics/LocalCollisionSets.h` and
+`math/geometry/3d/TriangleClip.h`. Save, scene, cooked and wire formats are
+unchanged.

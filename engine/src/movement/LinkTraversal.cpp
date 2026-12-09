@@ -4,6 +4,7 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/CharacterMoverPool.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/components/CharacterController.h>
@@ -263,15 +264,25 @@ namespace
 }
 
 bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                        const Vec3d& centre)
+                        const Vec3d& centre, StaticCollisionSource staticCollision)
 {
     const float radius = std::max(0.0f, shape.Radius - ApertureTolerance::CapsuleRoom);
     const float halfSegment = CapsuleHalfSegment(shape);
-    const PhysicsQueryFilter filter{ .IgnoreEntities = std::span(&entity, 1), .IncludeCharacters = false };
+    const PhysicsQueryFilter filter{ .IgnoreEntities = std::span(&entity, 1),
+                                     .IncludeCharacters = false,
+                                     .StaticCollision = staticCollision };
     std::vector<EntityId> blocking;
     PhysicsQueries(physics).OverlapShape(CollisionShape::MakeCapsule(radius, halfSegment), centre, Quatf::Identity(),
                                          blocking, filter);
     return blocking.empty();
+}
+
+std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool* movers, LinkId link, DockSide side)
+{
+    const LocalCollisionSets* sets = movers != nullptr ? movers->LocalCollision() : nullptr;
+    if (sets == nullptr)
+        return StaticCollisionSource{};
+    return sets->Find(LocalCollisionKey{ link, side });
 }
 
 CrossingStep StepCrossingPhase(CrossingPhase phase, CrossingInput input, bool traversable)
@@ -360,8 +371,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     Candidate judged;
     if (before.Phase != CrossingPhase::Clear)
     {
-        const DockSide at = before.Phase == CrossingPhase::Committed ? OtherSide(before.Entered) : before.Entered;
-        const std::optional<LinkEnd> found = FindEnd(*links, before.Link, at);
+        const std::optional<LinkEnd> found = FindEnd(*links, before.Link, CrossingApertureSide(before));
         if (!found)
         {
             end(LinkCrossingEventKind::Abandoned);
@@ -404,10 +414,16 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     {
         admitted = AdmitCrossing(world, entity, CrossingEndOf(judged.End));
         refusal = admitted.Refusal;
+        const std::optional<StaticCollisionSource> exitCollision =
+            refusal == CrossingRefusal::None ? StaticCollisionAt(movers, judged.End.Id, OtherSide(judged.End.Side))
+                                             : std::nullopt;
+        if (refusal == CrossingRefusal::None && !exitCollision)
+            refusal = CrossingRefusal::NoLocalCollision;
         if (refusal == CrossingRefusal::None && judged.Seen.Input == CrossingInput::CentrePassed
             && movers != nullptr
             && !CharacterHasRoomAt(movers->Physics(), entity, *shape,
-                                   PlaceAtExit(*links, judged.End, *judged.Seen.Crossing, capsule.Centre).Centre))
+                                   PlaceAtExit(*links, judged.End, *judged.Seen.Crossing, capsule.Centre).Centre,
+                                   *exitCollision))
             refusal = CrossingRefusal::ExitBlocked;
     }
     if (judged.Seen.Input == CrossingInput::CentreBehind && entering)

@@ -220,8 +220,9 @@ or writes the flat colour (`render.linked_views.fallback_r/g/b`, linear) when
 the aperture has no view. As the camera nears the aperture its near plane cuts the
 front face and meets the box's inner faces, which sample the same image, so the
 recess never shows. The depth must exceed the camera's near plane and stay inside
-the recess, which character traversal already requires to be a capsule radius
-plus margin deep.
+the recess. Character traversal needs no recess, so an aperture set flat on a wall
+overdraws it until the surface is drawn with depth clamp (`docs/deferred.md`,
+"Aperture surface on a flush wall").
 
 `LinkedViewCompositeFeature` draws, in the scene, every chosen view's aperture
 and every aperture drawn flat. It records after the sky and the mesh particles and
@@ -399,13 +400,12 @@ openings with a closet-deep recess behind them. The world authors no
 (0, 2, 0), and the render host, which registers no template components, loads
 the world too.
 `PortalDemoWorld.*` (level cook tests) checks that the links validate and stay
-upright, that behind every aperture the fps pawn's whole capsule is free a radius
-plus margin deep wherever in the rectangle its centre may pass, that each
-opening's rim closes the rectangle's edges within the capsule's skin, that both
-resolve Active, and what each still's pose sees. `FpsPortalDemo.*` (template
+upright, that a character walking into every aperture against the demo's brushes
+crosses and walks out of the far end, that both resolve Active, and what each
+still's pose sees. `FpsPortalDemo.*` (template
 tests) walks the fps pawn through the real module and input path into each
 aperture from across its width, straight, angled, diagonally and jumping, and on
-out of the exit, with no recess reported too shallow.
+out of the exit.
 
 Cook (from the repository root, after building):
 

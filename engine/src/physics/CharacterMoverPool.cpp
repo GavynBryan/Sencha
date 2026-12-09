@@ -1,5 +1,6 @@
 #include <physics/CharacterMoverPool.h>
 
+#include <algorithm>
 #include <optional>
 #include <vector>
 
@@ -9,8 +10,10 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <physics/CharacterMover.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
 #include <movement/components/CharacterFacts.h>
+#include <movement/components/LinkCrossing.h>
 #include <movement/components/MotionChannels.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
@@ -57,6 +60,12 @@ SupportKind ToSupportKind(CharacterSupportKind kind)
     }
     return SupportKind::None;
 }
+// Metres past its capsule the mover's update reads: step-up, floor-stick, skin and contact scan.
+float ProbeReachOf(const CharacterController& shape)
+{
+    return std::max(0.0f, shape.StepHeight) + std::max(0.0f, shape.GroundSnapDistance)
+        + std::max(0.0f, shape.SkinWidth) + CharacterMover::ContactScanDistance;
+}
 } // namespace
 
 struct CharacterMoverPool::State
@@ -71,6 +80,8 @@ struct CharacterMoverPool::State
     {
         EntityId Owner;
         std::optional<CharacterMover> Mover;
+        Vec3d CapsuleHalfExtents = Vec3d::Zero();
+        float ProbeReach = 0.0f;
     };
 
     std::vector<Slot> Slots;
@@ -127,8 +138,9 @@ struct CharacterMoverPool::State
     }
 };
 
-CharacterMoverPool::CharacterMoverPool(PhysicsWorld& world)
+CharacterMoverPool::CharacterMoverPool(PhysicsWorld& world, LocalCollisionSets* localCollision)
     : Simulation(&world)
+    , Sets(localCollision)
 {
 }
 
@@ -217,6 +229,10 @@ void CharacterMoverPool::Reconcile(
             config.GroundSnapDistance = controllers[index].GroundSnapDistance;
             config.SkinWidth = controllers[index].SkinWidth;
             config.Owner = entity;
+            const float radius = controllers[index].Radius;
+            state.Slots[slot].CapsuleHalfExtents =
+                Vec3d(radius, radius + CapsuleHalfSegment(controllers[index]), radius);
+            state.Slots[slot].ProbeReach = ProbeReachOf(controllers[index]);
             state.Slots[slot].Mover.emplace(
                 *Simulation,
                 config,
@@ -262,8 +278,31 @@ void CharacterMoverPool::Reconcile(
     LastStructuralVersion = world.StructuralVersion(partitions);
 }
 
+StaticCollisionSource CharacterMoverPool::ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
+                                                                const MotionRequest& request, float dt)
+{
+    if (Sets == nullptr || Sets->BuiltLinks() == 0)
+        return {};
+    const State::Slot& held = S->Slots[slot];
+    std::optional<LocalCollisionKey> crossing;
+    if (const LinkCrossing* state = world.IsRegistered<LinkCrossing>() ? world.TryGet<LinkCrossing>(entity) : nullptr;
+        state != nullptr && state->Phase != CrossingPhase::Clear)
+        crossing = LocalCollisionKey{ state->Link, CrossingApertureSide(*state) };
+    const Vec3d centre = held.Mover->GetPosition();
+    const float hysteresis = ApertureTolerance::ClearHysteresis;
+    const Vec3d half = held.CapsuleHalfExtents + Vec3d(hysteresis, hysteresis, hysteresis);
+    const Aabb3d swept = Aabb3d::FromCenterHalfExtent(centre, half)
+                             .ExpandedToInclude(Aabb3d::FromCenterHalfExtent(centre + request.Velocity * dt, half));
+    const Vec3d probe(held.ProbeReach, held.ProbeReach, held.ProbeReach);
+    return Sets->Choose(crossing, LocalCollisionMotion{ .Centre = centre,
+                                                        .Swept = swept,
+                                                        .Probed = Aabb3d(swept.Min - probe, swept.Max + probe) });
+}
+
 CharacterSweep CharacterMoverPool::Sweep(
-    CharacterMover& mover,
+    const World& world,
+    EntityId entity,
+    uint32_t slot,
     const MotionRequest& request,
     float dt,
     const Vec3d& gravity,
@@ -271,12 +310,14 @@ CharacterSweep CharacterMoverPool::Sweep(
     SupportState& support,
     LocalTransform& transform)
 {
+    CharacterMover& mover = *S->Slots[slot].Mover;
     CharacterMoveRequest move;
     move.Velocity = request.Velocity;
     move.UpAxis = request.UpAxis;
     move.GravityScale = request.GravityScale;
     move.Gravity = gravity;
     move.DeltaSeconds = dt;
+    move.StaticCollision = ChooseStaticCollision(world, entity, slot, request, dt);
 
     const Vec3d from = mover.GetPosition();
     const CharacterMoveResult result = mover.Move(move);
@@ -322,12 +363,12 @@ void CharacterMoverPool::Drive(
 
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
-            CharacterSweep swept = Sweep(*state.Slots[links[index].MoverSlot].Mover, requests[index],
-                                         dt, gravity, kinematics[index], supports[index],
-                                         transforms[index]);
+            const EntityId entity = view.Entity(index);
+            CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], dt, gravity,
+                                         kinematics[index], supports[index], transforms[index]);
             if (RecordingSweeps)
             {
-                swept.Entity = view.Entity(index);
+                swept.Entity = entity;
                 Sweeps.push_back(swept);
             }
         }
@@ -354,7 +395,8 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
     if (kinematics == nullptr || support == nullptr || transform == nullptr)
         return false;
 
-    CharacterSweep result = Sweep(*slot.Mover, request, dt, gravity, *kinematics, *support, *transform);
+    CharacterSweep result =
+        Sweep(world, entity, link->MoverSlot, request, dt, gravity, *kinematics, *support, *transform);
     if (swept != nullptr)
     {
         result.Entity = entity;

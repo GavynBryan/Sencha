@@ -8,8 +8,10 @@
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
 #include <math/Vec.h>
+#include <physics/PhysicsTypes.h>
 
 class CharacterMover;
+class LocalCollisionSets;
 class PhysicsWorld;
 class SensorOverlaps;
 class StoragePartitionSet;
@@ -33,7 +35,9 @@ struct CharacterSweep
 class CharacterMoverPool
 {
 public:
-    explicit CharacterMoverPool(PhysicsWorld& world);
+    // With `localCollision`, a character at an aperture collides with its local
+    // collision set in place of the level's static geometry.
+    explicit CharacterMoverPool(PhysicsWorld& world, LocalCollisionSets* localCollision = nullptr);
     ~CharacterMoverPool();
 
     CharacterMoverPool(const CharacterMoverPool&) = delete;
@@ -86,6 +90,7 @@ public:
                                    const Vec3d& position);
 
     [[nodiscard]] const PhysicsWorld& Physics() const { return *Simulation; }
+    [[nodiscard]] const LocalCollisionSets* LocalCollision() const { return Sets; }
     [[nodiscard]] size_t MoverCount() const;
     [[nodiscard]] uint64_t ReconcilePasses() const
     {
@@ -101,11 +106,14 @@ private:
     // The one place a character is swept and its results written back. Drive
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.
-    static CharacterSweep Sweep(CharacterMover& mover, const MotionRequest& request,
-                                float dt, const Vec3d& gravity, KinematicState& kinematics,
-                                SupportState& support, LocalTransform& transform);
+    CharacterSweep Sweep(const World& world, EntityId entity, uint32_t slot, const MotionRequest& request,
+                         float dt, const Vec3d& gravity, KinematicState& kinematics, SupportState& support,
+                         LocalTransform& transform);
+    [[nodiscard]] StaticCollisionSource ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
+                                                              const MotionRequest& request, float dt);
 
     PhysicsWorld* Simulation;
+    LocalCollisionSets* Sets = nullptr;
     bool RecordingSweeps = false;
     std::vector<CharacterSweep> Sweeps;
     std::unique_ptr<State> S;

@@ -13,6 +13,7 @@
 #include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
 #include <physics/CollisionShape.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/components/CharacterController.h>
 #include <world/RuntimeWorld.h>
@@ -65,12 +66,11 @@ namespace
                                 "crossings, {} forced-teardown resolutions",
                                 stats.OverlapStarts, stats.Commits, stats.BackOuts, stats.Cleared, stats.Abandoned,
                                 stats.DeferredSecondCrossings, stats.ForcedTeardownResolutions));
-        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} recesses too shallow; {} rescued "
-                                "from behind a plane; {} events re-derived by prediction replays, {} reconciled "
-                                "focuses left on an ambiguous position",
-                                stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost,
-                                stats.RecessTooShallow, stats.Rescues, stats.ReplayedEvents,
-                                stats.AmbiguousFocusAfterReplay));
+        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} rescued from behind a plane; {} "
+                                "events re-derived by prediction replays, {} reconciled focuses left on an "
+                                "ambiguous position",
+                                stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost, stats.Rescues,
+                                stats.ReplayedEvents, stats.AmbiguousFocusAfterReplay));
         for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
             if (stats.Refusals[reason] > 0)
                 result.Info(std::format("refused, {}: {}",
@@ -123,6 +123,7 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
 
 void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
 {
+    ReconcileLocalCollision();
     PollLeases();
     if (Host.Movers != nullptr)
     {
@@ -131,6 +132,28 @@ void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
                                   || (links != nullptr && (!links->Active().empty() || !links->Waiting().empty())));
     }
     Draw();
+}
+
+void LinkTraversalSystem::ReconcileLocalCollision()
+{
+    if (Host.CollisionSets == nullptr)
+        return;
+    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
+    if (links == nullptr)
+    {
+        Host.CollisionSets->Clear();
+        return;
+    }
+    for (const LinkTransition& transition : links->Transitions())
+        if (transition.From == LinkResolution::Active)
+            Host.CollisionSets->Remove(transition.Id);
+    for (const ResolvedLink& link : links->Active())
+    {
+        if (!link.ParticipationA.Physics || !link.ParticipationB.Physics)
+            Host.CollisionSets->Remove(link.Id);
+        else
+            Host.CollisionSets->Request(link);
+    }
 }
 
 void LinkTraversalSystem::FixedLogic(FixedLogicContext&)
@@ -325,7 +348,7 @@ void LinkTraversalSystem::Drain()
         }
         switch (event.Kind)
         {
-        case LinkCrossingEventKind::OverlapBegan: ProbeRecess(Track(event.Entity, event.Link, event.Entered)); break;
+        case LinkCrossingEventKind::OverlapBegan: (void)Track(event.Entity, event.Link, event.Entered); break;
         case LinkCrossingEventKind::Committed:
             Track(event.Entity, event.Link, OtherSide(event.Entered)).LastRefusal = CrossingRefusal::None;
             FollowFocus(event);
@@ -397,12 +420,15 @@ void LinkTraversalSystem::RescueStranded()
         std::size_t count = 0;
         for (const Vec3d& base : { onPlane, fitted })
             for (const float out : { ApertureTolerance::ExitSeparation, shape->Radius * 0.5f, shape->Radius,
-                                     shape->Radius + ApertureTolerance::RecessMargin })
+                                     shape->Radius + ApertureTolerance::ClearHysteresis })
                 candidates[count++] = base + frame.Normal * out;
         std::ranges::stable_sort(candidates, {},
                                  [&](const Vec3d& candidate) { return (candidate - centre).SqrMagnitude(); });
+        const StaticCollisionSource there =
+            StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{});
         const auto roomy = std::ranges::find_if(candidates, [&](const Vec3d& candidate) {
-            return Host.Physics == nullptr || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, candidate);
+            return Host.Physics == nullptr
+                || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, candidate, there);
         });
         if (roomy != candidates.end())
         {
@@ -437,9 +463,7 @@ void LinkTraversalSystem::FollowFocusAfterReplay(EntityId entity)
     std::optional<ZoneId> zone;
     if (link != nullptr)
     {
-        const DockSide on =
-            crossing->Phase == CrossingPhase::Committed ? OtherSide(crossing->Entered) : crossing->Entered;
-        zone = on == DockSide::A ? link->ZoneA : link->ZoneB;
+        zone = CrossingApertureSide(*crossing) == DockSide::A ? link->ZoneA : link->ZoneB;
     }
     for (auto arrival = ReplayedArrivals.rbegin(); !zone && arrival != ReplayedArrivals.rend(); ++arrival)
         if (arrival->Entity == entity)
@@ -532,47 +556,6 @@ void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, En
 {
     (void)responses.Deliver(link.ApertureA, LinkCrossed{ .Instigator = instigator });
     (void)responses.Deliver(link.ApertureB, LinkCrossed{ .Instigator = instigator });
-}
-
-void LinkTraversalSystem::ProbeRecess(const Straddler& straddler)
-{
-    if (Host.Physics == nullptr || !Entities.IsRegistered<CharacterController>())
-        return;
-    if (Reported.Named(ApertureReport::ShallowRecess, straddler.Link, straddler.On))
-        return;
-    const CharacterController* shape = Entities.TryGet<CharacterController>(straddler.Entity);
-    if (shape == nullptr)
-        return;
-    const ApertureFrame& frame = straddler.Frame;
-    const float radius = shape->Radius;
-    const float halfSegment = CapsuleHalfSegment(*shape);
-    const float margin = ApertureTolerance::RecessMargin;
-    // From fully in front, lifted clear of the floor, and kept the margin inside the
-    // rectangle the capsule fits: a rim flush with the rectangle's edge only grazes it.
-    Vec2d lateral = ApertureCoordinates(frame, CentreOf(Entities, straddler.Entity) + Vec3d::Up() * margin);
-    const float fitX = std::max(0.0f, frame.HalfExtents.X - radius - margin);
-    const float fitY = std::max(0.0f, frame.HalfExtents.Y - radius - halfSegment - margin);
-    lateral.X = std::clamp(lateral.X, -fitX, fitX);
-    lateral.Y = std::clamp(lateral.Y, -fitY, fitY);
-    const Vec3d start =
-        frame.Origin + frame.Right * lateral.X + frame.Up * lateral.Y + frame.Normal * (radius + margin);
-    // The capsule's back reaches t - margin behind the plane after travelling t.
-    const float needed = radius + 2.0f * margin;
-    const EntityId ignored[] = { straddler.Entity };
-    const ShapeSweepHit hit = PhysicsQueries(*Host.Physics)
-                                  .SweepShape(CollisionShape::MakeCapsule(radius, halfSegment), start,
-                                              Quatf::Identity(), -frame.Normal, needed,
-                                              PhysicsQueryFilter{ .IgnoreEntities = ignored, .IncludeCharacters = false });
-    // A hit at the start began inside something, which says nothing about the recess.
-    if (!hit.Hit || hit.Fraction <= 0.0f)
-        return;
-    Reported.Name(ApertureReport::ShallowRecess, straddler.Link, straddler.On);
-    ++EnsureLinkCrossings(Entities).Stats.RecessTooShallow;
-    if (Host.Log != nullptr)
-        Host.Log->Warn("link {} aperture {}: {:.2f} m free behind it, a {:.2f} m radius character needs {:.2f} m; "
-                       "it cannot pass",
-                       LinkIdToString(straddler.Link), SideName(straddler.On),
-                       hit.Fraction * needed - margin, radius, radius + margin);
 }
 
 void LinkTraversalSystem::Draw()

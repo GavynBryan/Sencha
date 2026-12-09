@@ -24,6 +24,8 @@ enum class CrossingRefusal : std::uint8_t
     RelocationRefused,
     // The capsule would not have room where it comes out.
     ExitBlocked,
+    // The link's local collision sets are not built, so its apertures are solid.
+    NoLocalCollision,
     Count,
 };
 

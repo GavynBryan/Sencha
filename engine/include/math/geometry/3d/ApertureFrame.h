@@ -46,8 +46,10 @@ namespace ApertureTolerance
     inline constexpr float ExitSeparation = 0.02f;
     // Metres a crossing capsule must stand clear of the plane before the crossing ends.
     inline constexpr float ClearHysteresis = 0.05f;
-    // Metres of free volume behind an aperture beyond a capsule's radius.
-    inline constexpr float RecessMargin = 0.05f;
+    // Metres in front of the plane that the local collision cut still removes
+    // inside the rectangle, and that the far side's geometry must stand in front
+    // of its plane to be kept: a wall face the aperture is set on is cut.
+    inline constexpr float CollisionCut = 0.01f;
     // Metres a capsule is shrunk by when asked whether it has room, so the floor
     // it stands on and a wall it brushes do not count against it.
     inline constexpr float CapsuleRoom = 0.05f;

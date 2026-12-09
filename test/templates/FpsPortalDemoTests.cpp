@@ -79,7 +79,6 @@ namespace
         Vec3d Arrival = Vec3d::Zero();
         Vec3d End = Vec3d::Zero();
         CrossingPhase Phase = CrossingPhase::Clear;
-        std::uint64_t RecessReports = 0;
         bool CameBack = false;
     };
 
@@ -219,7 +218,6 @@ namespace
                                         .Arrival = Arrival,
                                         .End = centre,
                                         .Phase = crossing != nullptr ? crossing->Phase : CrossingPhase::Clear,
-                                        .RecessReports = log != nullptr ? log->Stats.RecessTooShallow : 0,
                                         .CameBack = cameBack });
             Enter(++Current < Approaches.size() ? Stage::Placing : Stage::Finished);
         }
@@ -323,7 +321,6 @@ namespace
         const std::vector<Outcome> outcomes = WalkApproaches(AcrossTheWidth(aperture));
         for (const Outcome& outcome : outcomes)
         {
-            EXPECT_EQ(outcome.RecessReports, 0u) << outcome.Name << ": reported a recess it can pass as too shallow";
             EXPECT_TRUE(outcome.Crossed) << outcome.Name << ": stopped at (" << outcome.End.X << ", " << outcome.End.Y
                                          << ", " << outcome.End.Z << ") phase "
                                          << static_cast<int>(outcome.Phase);

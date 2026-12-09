@@ -1,0 +1,305 @@
+#pragma once
+
+// A runtime world with physics, local collision sets, a mover pool and the
+// traversal system, stepped by hand in the order the engine's frame steps them.
+
+#include <app/LinkTraversalSystem.h>
+#include <core/logging/ILogSink.h>
+#include <core/logging/LoggingProvider.h>
+#include <ecs/StoragePartitionSet.h>
+#include <ecs/WorldComponentSchema.h>
+#include <math/Angle.h>
+#include <movement/LocomotionMode.h>
+#include <movement/MovementRegistration.h>
+#include <movement/components/CharacterMovement.h>
+#include <movement/components/LinkCrossing.h>
+#include <physics/CharacterMoverPool.h>
+#include <physics/CollisionShapeCache.h>
+#include <physics/LocalCollisionSets.h>
+#include <physics/PhysicsRegistration.h>
+#include <physics/PhysicsWorld.h>
+#include <physics/components/CharacterController.h>
+#include <world/ComponentRegistrar.h>
+#include <world/RuntimeComponentSchema.h>
+#include <world/RuntimeWorld.h>
+#include <world/build/EntityBuildPackage.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <world/relocation/RelocationRules.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/transform/TransformComponents.h>
+#include <zone/ResolvedLinks.h>
+#include <zone/WorldConnectionComponents.h>
+#include <zone/ZonePackageImporter.h>
+#include <zone_rules/EngineZoneRules.h>
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace LinkCrossingTest
+{
+    inline constexpr float kDt = 1.0f / 60.0f;
+    inline const Vec3d kGravity(0.0f, -9.81f, 0.0f);
+    inline constexpr ZoneParticipation kPlayed{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
+
+    inline WorldComponentSchema EngineSchema()
+    {
+        WorldComponentSchema schema;
+        ComponentSerializerRegistry serializers;
+        ComponentRegistrar registrar(&schema, &serializers, nullptr);
+        RegisterEngineComponents(registrar);
+        schema.Seal();
+        return schema;
+    }
+
+    struct LogLines final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Warnings.emplace_back(message);
+            if (level == LogLevel::Error)
+                Errors.emplace_back(message);
+        }
+
+        std::vector<std::string> Warnings;
+        std::vector<std::string> Errors;
+    };
+
+    struct LinkCrossingHost
+    {
+        LinkCrossingHost()
+            : Schema(EngineSchema())
+            , Runtime(Schema)
+            , Sets(Physics, Shapes)
+            , Movers(Physics, &Sets)
+            , Lines(Logging.AddSink<LogLines>())
+            , Traversal(Runtime, Services())
+        {
+            Physics.SetShapeCache(&Shapes);
+            Sets.SetLog(&Logging.GetLogger<LocalCollisionSets>());
+            World& world = Runtime.Entities();
+            InstallMovementVocabulary(world);
+            InstallPhysicsBackendRelocation(world, Physics, Movers);
+            world.AddResource<ResolvedLinks>();
+            RegisterEngineZoneRules(world);
+            Partitions.Add(PersistentStoragePartition);
+        }
+
+        LinkTraversalSystem::Services Services()
+        {
+            LinkTraversalSystem::Services services;
+            services.Movers = &Movers;
+            services.Physics = &Physics;
+            services.CollisionSets = &Sets;
+            services.Log = &Logging.GetLogger<LinkTraversalSystem>();
+            return services;
+        }
+
+        void Import(ZoneId zone, const EntityBuildPackage& package)
+        {
+            ZoneImportError error;
+            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kPlayed, &error)) << error.Message;
+            Runtime.FlushLifecycleRequests();
+            (void)Runtime.BeginResidencyProcessing();
+            Runtime.FinalizeResidencyProcessing();
+            Partitions.Add(PartitionOf(zone));
+        }
+
+        void ImportLinks(const EntityBuildPackage& links)
+        {
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(Runtime.Entities(), Schema, links, PersistentStoragePartition,
+                                                   ZoneStateScope{}, &error))
+                << error.Message;
+            Resolve();
+        }
+
+        // What a frame does before its ticks: links resolve, then their sets follow.
+        void Resolve()
+        {
+            Runtime.Entities().GetResource<ResolvedLinks>().Update(Runtime);
+            Traversal.ReconcileLocalCollision();
+        }
+
+        // As a zone's residency change reaches physics: its static bodies changed.
+        void SetParticipation(ZoneId zone, ZoneParticipation participation)
+        {
+            ASSERT_TRUE(Runtime.RequestParticipation(zone, participation));
+            Runtime.FlushLifecycleRequests();
+            (void)Runtime.BeginResidencyProcessing();
+            Runtime.FinalizeResidencyProcessing();
+            Sets.MarkStale();
+            Resolve();
+        }
+
+        StoragePartitionId PartitionOf(ZoneId zone) { return Runtime.FindZone(zone)->Partition; }
+
+        EntityId Character(const Vec3d& centre, StoragePartitionId partition)
+        {
+            World& world = Runtime.Entities();
+            const Transform3f pose{ centre, Quatf::Identity(), Vec3d::One() };
+            const EntityId character = world.CreateEntity(partition);
+            world.AddComponent<LocalTransform>(character, LocalTransform{ pose });
+            world.AddComponent<WorldTransform>(character, WorldTransform{ pose });
+            world.AddComponent<CharacterController>(character, CharacterController{});
+            world.AddComponent<CharacterMovement>(
+                character, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
+            return character;
+        }
+
+        // One bulk physics tick: sets built, the request, the sweep, then the crossing judged after it.
+        void Tick(EntityId character, const Vec3d& velocity)
+        {
+            Tick(std::span(&character, 1), [&](EntityId) { return velocity; });
+        }
+
+        template <typename VelocityOf>
+        void Tick(std::span<const EntityId> characters, const VelocityOf& velocityOf)
+        {
+            World& world = Runtime.Entities();
+            Movers.Reconcile(world, Partitions);
+            (void)Sets.BuildPending();
+            for (const EntityId character : characters)
+                if (MotionRequest* request = world.TryGet<MotionRequest>(character))
+                {
+                    request->Velocity = velocityOf(character);
+                    request->UpAxis = Vec3d::Up();
+                }
+            Movers.Drive(world, Partitions, kDt, kGravity);
+            Traversal.CrossRecordedSweeps();
+            Traversal.Drain();
+            Traversal.RescueStranded();
+        }
+
+        Vec3d Centre(EntityId character)
+        {
+            return std::as_const(Runtime.Entities()).TryGet<LocalTransform>(character)->Value.Position;
+        }
+
+        WorldComponentSchema Schema;
+        RuntimeWorld Runtime;
+        CollisionShapeCache Shapes;
+        PhysicsWorld Physics;
+        LocalCollisionSets Sets;
+        CharacterMoverPool Movers;
+        LoggingProvider Logging;
+        LogLines& Lines;
+        LinkTraversalSystem Traversal;
+        StoragePartitionSet Partitions;
+    };
+
+    inline constexpr ZoneId kRoom{ 0x81 };
+    inline constexpr ZoneId kHall{ 0x82 };
+    inline constexpr LinkId kDoor{ 0xe1 };
+    inline constexpr PersistentEntityId kRoomAperture{ 0x10 };
+    inline constexpr PersistentEntityId kHallAperture{ 0x20 };
+    inline constexpr ZoneId kAlcove{ 0x83 };
+    inline constexpr ZoneId kAnnex{ 0x84 };
+    inline constexpr LinkId kWindow{ 0xe2 };
+    inline constexpr PersistentEntityId kAlcoveAperture{ 0x30 };
+    inline constexpr PersistentEntityId kAnnexAperture{ 0x40 };
+
+    inline EntityBuildPackage ApertureAt(PersistentEntityId id, const Vec3d& position, float yawDegrees)
+    {
+        EntityBuildPackage package;
+        const PackageEntityId entity = package.CreateEntity();
+        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
+        EXPECT_TRUE(package.SetPersistentId(entity, id));
+        const Transform3f pose{ position, Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yawDegrees)), Vec3d::One() };
+        EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
+        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ Vec2d{ 1.0f, 2.0f } }));
+        return package;
+    }
+
+    inline PhysicsBodyId AddStaticBox(PhysicsWorld& physics, const Vec3d& halfExtents, const Vec3d& centre)
+    {
+        BodyDesc box;
+        box.Shape = CollisionShape::MakeBox(halfExtents);
+        box.Position = centre;
+        box.Motion = BodyMotion::Static;
+        box.Layer = CollisionLayer::Static;
+        return physics.AddBody(box);
+    }
+
+    inline WorldLink LinkBetween(LinkId id, ZoneId zoneA, PersistentEntityId apertureA, ZoneId zoneB,
+                                 PersistentEntityId apertureB)
+    {
+        WorldLink link;
+        link.Id = id;
+        link.ZoneA = zoneA;
+        link.ZoneB = zoneB;
+        link.EndpointA.Target = apertureA;
+        link.EndpointB.Target = apertureB;
+        return link;
+    }
+
+    enum class Around : std::uint8_t
+    {
+        // A floor under each door that runs on behind it, and nothing else.
+        OpenFloors,
+        RoomFloorOnly,
+        // Each door set flat on a wall, with floor in front of it and nothing behind.
+        FlushWalls,
+    };
+
+    // The room's door faces -Z at the origin, spanning x -1..1 and y -1..3; the
+    // hall's faces -X at x = 40, spanning z -1..1.
+    struct DoorWorld : LinkCrossingHost
+    {
+        explicit DoorWorld(Around around)
+        {
+            if (around == Around::FlushWalls)
+            {
+                (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 2.0f), Vec3d(0.0f, -0.5f, -2.0f));
+                (void)AddStaticBox(Physics, Vec3d(4.0f, 2.5f, 0.1f), Vec3d(0.0f, 1.5f, 0.1f));
+                (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(36.0f, -0.5f, 0.0f));
+                (void)AddStaticBox(Physics, Vec3d(0.1f, 2.5f, 4.0f), Vec3d(40.1f, 1.5f, 0.0f));
+            }
+            else
+            {
+                (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(0.0f, -0.5f, 0.0f));
+                if (around == Around::OpenFloors)
+                    (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(36.0f, -0.5f, 0.0f));
+            }
+            Import(kRoom, ApertureAt(kRoomAperture, Vec3d{ 0, 1, 0 }, 0.0f));
+            Import(kHall, ApertureAt(kHallAperture, Vec3d{ 40, 1, 0 }, 90.0f));
+            EntityBuildPackage links;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(),
+                                                      LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture)));
+            ImportLinks(links);
+        }
+
+        // A second link whose end stands `ahead` metres in front of the hall's door, facing it.
+        void AddWindowFacingTheHallDoor(float ahead)
+        {
+            Import(kAlcove, ApertureAt(kAlcoveAperture, Vec3d{ 40.0f - ahead, 1, 0 }, -90.0f));
+            Import(kAnnex, ApertureAt(kAnnexAperture, Vec3d{ 80, 1, 0 }, 0.0f));
+            EntityBuildPackage links;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(
+                links.CreateEntity(), LinkBetween(kWindow, kAlcove, kAlcoveAperture, kAnnex, kAnnexAperture)));
+            ImportLinks(links);
+        }
+
+        // In the room, `velocity`; once carried into the hall, the same turned through the door.
+        Vec3d Carried(EntityId character, const Vec3d& velocity)
+        {
+            return RelocationSerialOf(Runtime.Entities(), character) % 2 == 0
+                ? velocity
+                : Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor)->AToB.Rotation.RotateVector(velocity);
+        }
+
+        // Walks in the direction it is facing, carried through the door when it crosses.
+        void WalkForward(EntityId character, int ticks)
+        {
+            for (int tick = 0; tick < ticks; ++tick)
+                Tick(character, Carried(character, Vec3d(0.0f, -2.0f, 3.0f)));
+        }
+
+        std::vector<std::string>& Warnings() { return Lines.Warnings; }
+    };
+}

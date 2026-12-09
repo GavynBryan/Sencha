@@ -2,6 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
+#include <physics/PhysicsTypes.h>
 #include <movement/components/LinkCrossing.h>
 #include <world/ZoneTransfer.h>
 #include <zone/WorldPartitionIds.h>
@@ -10,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -21,9 +23,15 @@ struct CharacterController;
 // Character traversal through world links: docs/zone/links.md, "Character traversal".
 
 // Whether the character's capsule, less ApertureTolerance::CapsuleRoom, meets no
-// solid body but its own standing at `centre`.
+// solid body but its own standing at `centre`, with `staticCollision` for the
+// static geometry there.
 [[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                                      const Vec3d& centre);
+                                      const Vec3d& centre, StaticCollisionSource staticCollision);
+
+// The static geometry at one aperture of a link: its local collision set, the
+// level's where the movers have no sets, and none while its sets are not built.
+[[nodiscard]] std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool* movers, LinkId link,
+                                                                     DockSide side);
 
 // What one sweep, or what follows from it, shows of the aperture a crossing is judged at.
 enum class CrossingInput : std::uint8_t
@@ -111,7 +119,6 @@ struct LinkTraversalStats
     std::uint64_t LeaseAcquisitions = 0;
     std::uint64_t LeaseReleases = 0;
     std::uint64_t LeasesLost = 0;
-    std::uint64_t RecessTooShallow = 0;
     // Characters moved out in front of an aperture after standing behind its plane in the rim band.
     std::uint64_t Rescues = 0;
     std::uint64_t ReplayedEvents = 0;
