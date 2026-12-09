@@ -264,26 +264,38 @@ membership step's refusals both call; a refused link crossing uses it too.
   left a character that turned round on arrival held on the exit plane while it walked
   back (`docs/zone/links.md`, "Commit").
 
-The capsule centre has to move behind the entry plane before it commits. Amended (D6):
-nothing behind the plane has to make room for that. While the capsule overlaps the
-aperture's rectangle it straddles, and its contacts split into two domains:
+The capsule centre has to move behind the entry plane before it commits. Amended (D6,
+2026-12-08): nothing behind the plane has to make room for that. Each aperture of an
+active link has a local collision set (`04`, section 7).
 
-- On the side the character is on, contacts in front of the plane count, as do the wall
-  and rim outside the rectangle. A contact behind the plane inside the rectangle is far
-  space, and the controller's contact filter drops it.
-- The far space is swept instead: the capsule's pose carried through the mapping is swept
-  against the destination, keeping only contacts in front of the exit plane. The tick
-  moves by the shorter of the controller's move and that sweep. The destination must
-  already be in Physics, which commit requires anyway.
-- The exit room check counts only overlap in front of the exit plane.
-- After commit the same rules run mirrored, with the entry side as far space, until the
-  capsule clears the exit plane by `ClearHysteresis`.
+- A character whose capsule, grown by one tick of travel, overlaps the aperture's
+  prism collides with that aperture's set in place of the level's static geometry.
+  Moving bodies and other characters collide as before. The mover is given the set as
+  a value on its move request; the choice is a body filter, the grain the controller
+  filters at.
+- The wall beside the opening and the rim are in the set, so a capsule over the rim
+  is stopped by the edge of the opening and slides along it. The opening is cut, so
+  the capsule passes the plane. The far side's floor, walls and steps are in the set,
+  so the capsule stands on them and slides along them before it commits.
+- The exit room check runs against the exit aperture's set: what stands behind the
+  exit plane inside the rectangle is cut away and does not count.
+- After commit the character is at the exit and uses the exit aperture's set, which
+  holds the same geometry where a capsule can reach. It returns to the level's static
+  geometry when it clears the prism by `ClearHysteresis`.
+- A link whose sets are not built is a solid wall and refuses the crossing by name
+  (`04`, section 7.4).
 
-The cost is one extra shape cast per straddling character per tick and nothing for any
-character away from an aperture. The domain predicate is the one coupled bodies use
-(`04`, section 6.3). Verify at stage start that the controller can drop single contacts
-(`CharacterVirtual`'s contact-added callback with `mCanPushCharacter` cleared); the
-controller passes no listener or filters today.
+No cost for a character away from an aperture. A character at one pays nothing extra
+per tick: it collides with one body in place of the level's. The cost is the build,
+once per link activation (`04`, section 7.5).
+
+Until coupling (Stage 11) a character in an opening is not touched by moving bodies or
+characters on the far side; only the far side's static geometry is in the set.
+
+Amended: this replaces the two contact domains split by the controller's contact
+filter. `CharacterVirtual` clears `mCanPushCharacter` only to cancel a moving
+surface's push, and `OnContactValidate` is given a body and sub-shape with no
+position, so one wall could not be split.
 
 ### 3.6 Speed and multiple apertures
 

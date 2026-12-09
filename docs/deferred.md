@@ -2062,17 +2062,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   recess in the meantime.
 - **Where:** `AdvanceLinkCrossing` and `CharacterHasRoomAt`
   (`engine/src/movement/LinkTraversal.cpp`); `CharacterMover`
-  (`engine/src/physics/CharacterMover.cpp`), whose controller passes no contact
-  listener or filters; `LinkedViewSurfacePass`
+  (`engine/src/physics/CharacterMover.cpp`), which collides with the level's
+  static geometry only; `LinkedViewSurfacePass`
   (`engine/src/graphics/vulkan/LinkedViewSurfacePass.cpp`) and its shader.
 - **Consumer:** apertures set flat on a wall, as SenchaTest's portal test
-  level authors them.
-- **Trigger:** the D6 change, due after the linked-views PR merges. Then split
-  a straddling character's contacts into near and far domains with a sweep
-  carried through the mapping (plan `02` section 3.5), count only overlap in
-  front of the exit plane, draw the aperture's rectangle with depth clamp
-  (plan `03` section 8), and delete `ProbeRecess`, `RecessMargin`, the
-  shallow-recess log and this entry.
+  level authors them; after them, physics bodies and links made during play.
+- **Trigger:** plan Stage 6C, due now that linked views have merged. Build the
+  local collision set at each aperture of an active link (plan `04` section
+  7), have a character in an opening collide with it (plan `02` section 3.5),
+  draw the aperture's rectangle with depth clamp (plan `03` section 8), and
+  delete `ProbeRecess`, `RecessMargin`, the shallow-recess log and this entry.
 
 ## Characters through non-upright links
 
