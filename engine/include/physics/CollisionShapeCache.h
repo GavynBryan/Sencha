@@ -4,6 +4,7 @@
 #include <memory>
 #include <span>
 
+#include <math/Vec.h>
 #include <physics/CollisionShape.h>
 
 struct CollisionShapeCacheImpl;
@@ -11,11 +12,11 @@ struct CollisionShapeCacheImpl;
 //=============================================================================
 // CollisionShapeCache
 //
-// Owns the loaded cooked collision shapes (Jolt mesh shapes) behind a PIMPL,
-// keyed by an engine-typed CollisionShapeHandle. The collision-shape asset
-// loader fills it; PhysicsWorld::AddBody resolves a Collider's handle through it
-// when creating a static body. Backend-free in this header, so Collider and the
-// loader registration stay Jolt-free.
+// Owns the collision mesh shapes (Jolt mesh shapes) behind a PIMPL, keyed by an
+// engine-typed CollisionShapeHandle: cooked ones the collision-shape asset loader
+// fills it with, and ones built at run time. PhysicsWorld::AddBody resolves a
+// body's handle through it when creating a static body. Backend-free in this
+// header, so Collider and the loader registration stay Jolt-free.
 //
 // One cache shared across zones (collision shapes are content): held alongside
 // the shared PhysicsWorld by PhysicsStepSystem.
@@ -34,6 +35,12 @@ public:
     // Restore a shape from a pre-baked blob (the cooked path). Returns an invalid
     // handle if the blob is malformed.
     [[nodiscard]] CollisionShapeHandle LoadBlob(std::span<const std::byte> blob);
+
+    // The same kind of shape built at run time from three positions per
+    // triangle, coincident corners welded. Invalid when no triangle survives.
+    [[nodiscard]] CollisionShapeHandle BuildMesh(std::span<const Vec3d> triangles);
+    // Frees the handle for reuse; a body made from it keeps the shape until removed.
+    void Release(CollisionShapeHandle handle);
 
     [[nodiscard]] bool Has(CollisionShapeHandle handle) const;
     [[nodiscard]] std::size_t Count() const;

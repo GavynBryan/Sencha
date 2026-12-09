@@ -8,7 +8,11 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/EActivation.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 
+#include <math/geometry/3d/Aabb3d.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/RigidBodyBinding.h>
 
@@ -465,4 +469,38 @@ uint64_t PhysicsWorld::GetUserData(PhysicsBodyId id) const
 uint32_t PhysicsWorld::BodyCount() const
 {
     return Impl->System.GetNumBodies();
+}
+
+namespace
+{
+class StaticLayerOnly final : public JPH::ObjectLayerFilter
+{
+public:
+    bool ShouldCollide(JPH::ObjectLayer layer) const override { return layer == PhysicsObjectLayers::Static; }
+};
+
+class SolidBodiesOnly final : public JPH::BodyFilter
+{
+public:
+    bool ShouldCollideLocked(const JPH::Body& body) const override { return !body.IsSensor(); }
+};
+} // namespace
+
+void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, std::vector<Vec3d>& out) const
+{
+    const JPH::AABox region(ToJph(box.Min), ToJph(box.Max));
+    JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> shapes;
+    Impl->System.GetNarrowPhaseQuery().CollectTransformedShapes(region, shapes, {}, StaticLayerOnly{},
+                                                                SolidBodiesOnly{});
+    constexpr int batch = JPH::Shape::cGetTrianglesMinTrianglesRequested;
+    JPH::Float3 corners[batch * 3];
+    for (const JPH::TransformedShape& shape : shapes.mHits)
+    {
+        JPH::Shape::GetTrianglesContext context;
+        shape.GetTrianglesStart(context, region, JPH::RVec3::sZero());
+        for (int found = shape.GetTrianglesNext(context, batch, corners); found > 0;
+             found = shape.GetTrianglesNext(context, batch, corners))
+            for (int corner = 0; corner < found * 3; ++corner)
+                out.emplace_back(corners[corner].x, corners[corner].y, corners[corner].z);
+    }
 }

@@ -9,6 +9,7 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <physics/CollisionShape.h>
+#include <physics/PhysicsTypes.h>
 
 class PhysicsWorld;
 
@@ -48,6 +49,7 @@ struct PhysicsQueryFilter
     std::span<const EntityId> IgnoreEntities{};
     // A character's body, which queries strike and nothing collides with.
     bool IncludeCharacters = true;
+    StaticCollisionSource StaticCollision{};
 };
 
 // Where a ray first enters `shape` standing at `pose`, as a distance along the

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include <math/Quat.h>
 #include <math/Vec.h>
@@ -13,6 +14,7 @@
 // PhysicsWorld
 //=============================================================================
 
+struct Aabb3d;
 struct PhysicsWorldImpl;
 class CollisionShapeCache;
 class SensorOverlaps;
@@ -100,6 +102,11 @@ public:
     void WakeBody(PhysicsBodyId id);
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
+
+    // The triangles of every solid static body's shape that may meet `box`, in
+    // world space, three positions each, appended to `out`. Whole triangles: some
+    // reach outside the box. Local collision sets are not read.
+    void CollectStaticTriangles(const Aabb3d& box, std::vector<Vec3d>& out) const;
     [[nodiscard]] uint32_t BodyCount() const;
     [[nodiscard]] uint32_t SensorCount() const;
     void ObserveSensors(SensorOverlaps& observations);
