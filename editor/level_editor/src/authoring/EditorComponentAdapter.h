@@ -14,10 +14,12 @@
 #include <math/geometry/3d/Transform3d.h>
 
 #include <cstddef>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -162,7 +164,8 @@ public:
     }
     // What the component starts as when added to this entity, written over its
     // defaults in `added` (the component's bytes): a collider sized to the
-    // entity's mesh. Left alone, the component starts as its defaults.
+    // entity's mesh, a link with an id of its own. Left alone, the component
+    // starts as its defaults.
     virtual void PrepareAdded(const EditorComponentInspectorContext&, std::span<std::byte> /*added*/) const {}
     // Catalog actions about what this component makes of its entity, offered
     // on the component's heading: a brush's bake and export.
@@ -170,6 +173,20 @@ public:
     [[nodiscard]] virtual bool AllowEntityScale() const { return true; }
     virtual ~IEditorComponentAdapter() = default;
 };
+
+// The component bytes `added` changed by `edit` as the `Component` they hold;
+// left alone when they are not one's.
+template <typename Component, typename Edit>
+void EditAddedAs(std::span<std::byte> added, Edit&& edit)
+{
+    static_assert(std::is_trivially_copyable_v<Component>);
+    if (added.size() != sizeof(Component))
+        return;
+    Component component;
+    std::memcpy(&component, added.data(), sizeof(Component));
+    edit(component);
+    std::memcpy(added.data(), &component, sizeof(Component));
+}
 
 class IComponentSerializer;
 

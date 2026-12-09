@@ -152,7 +152,9 @@ Entity tool is unlinked until a link names it.
 ### Editing
 
 The link's sheet shows the id, the directions, both ends as entity references,
-the zones and its validation records. An end offers every aperture in an open
+the zones and its validation records. A link or dock added from a sheet's add
+starts with a fresh id; **Generate** on the id mints another, repairing a
+document saved without one. An end offers every aperture in an open
 zone that no link names, and its own aperture, so picking it again is not
 refused; picking writes the end's zone with the reference. A spatial link's
 zones are read-only; a demand-only link's are chosen by hand as before. **Swap
@@ -160,7 +162,8 @@ Ends** turns references, zones and directions together (`SwapWorldLinkEnds`).
 Each end's reference selects its aperture, focusing its zone.
 
 The aperture's sheet shows its half extents, a read-only **Linked To** that
-selects the link, the **Other End**, and the state. Resizing an aperture, from
+selects the link when clicked, the **Other End**, and the state; a click on
+either with nothing to go to says so. Resizing an aperture, from
 the sheet or by the rectangle's edge handles (`RectEditTarget`, as a dock's),
 resizes the aperture at its other end in the same step, opening that zone if it
 is closed. An edge drag moves the dragged aperture's centre and moves the other

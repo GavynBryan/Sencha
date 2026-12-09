@@ -466,6 +466,11 @@ std::vector<EntityReferenceChoice> PropertySheet::ReferenceChoicesOf(std::span<c
     return source != nullptr ? source->ReferenceChoices(Rows[index].Key) : std::vector<EntityReferenceChoice>{};
 }
 
+bool PropertySheet::ClickFollows(std::size_t index, bool ctrl) const
+{
+    return index >= Rows.size() || ctrl || Rows[index].Bounds.ReadOnly;
+}
+
 void PropertySheet::Hold(std::size_t index)
 {
     // The field a typed number becomes takes focus too: it stays a number.

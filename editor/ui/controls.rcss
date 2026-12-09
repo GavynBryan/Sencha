@@ -153,6 +153,8 @@
 }
 .setting_value { display: block; flex: 1; font-size: 11dp; word-break: break-word; }
 .setting.locked * { pointer-events: none; }
+/* A row that cannot be set can still be acted on and followed. */
+.setting.locked .verb, .setting.locked .verb_key, .setting.locked .remove, .setting.locked .reference { pointer-events: auto; }
 
 /* A setting's slider and drop-down: geometry here, colours the theme's. The
    slider's parts are scoped to the input, because a scrollbar is built from
