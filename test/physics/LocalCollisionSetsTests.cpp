@@ -228,3 +228,26 @@ TEST(LocalCollisionSets, TheReachAtItsBoundary)
     EXPECT_EQ(fx.Sets.Choose(std::nullopt, shortOfThePlane), StaticCollisionSource{});
     EXPECT_EQ(fx.Sets.Stats().BeyondReach, 2u) << "the level's, and nothing beyond reach";
 }
+
+// The sets are rebuilt on every residency change; a body asleep beside the
+// aperture must not be woken by the old sets going.
+TEST(LocalCollisionSets, ARebuildLeavesASleepingBodyBesideTheApertureAsleep)
+{
+    DoorWorld fx(Around::OpenFloors);
+    BodyDesc crate;
+    crate.Shape = CollisionShape::MakeBox(Vec3d(0.25f, 0.25f, 0.25f));
+    crate.Position = Vec3d(0.0f, 0.25f, -1.0f);
+    crate.Motion = BodyMotion::Dynamic;
+    const PhysicsBodyId body = fx.Physics.AddBody(crate);
+    ASSERT_TRUE(body.IsValid());
+    (void)fx.Sets.BuildPending();
+    for (int tick = 0; tick < 600 && fx.Physics.IsBodyActive(body); ++tick)
+        fx.Physics.Step(kDt);
+    ASSERT_FALSE(fx.Physics.IsBodyActive(body)) << "settled and asleep";
+
+    fx.Sets.MarkStale();
+    const std::span<const LocalCollisionSets::BuildOutcome> rebuilt = fx.Sets.BuildPending();
+    ASSERT_EQ(rebuilt.size(), 1u);
+    ASSERT_TRUE(rebuilt.front().Built);
+    EXPECT_FALSE(fx.Physics.IsBodyActive(body));
+}

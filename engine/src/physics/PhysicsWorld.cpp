@@ -266,7 +266,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);
 
-    bool hadBounds = false;
+    bool wakesNeighbours = false;
     JPH::AABox bounds;
     {
         JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), bid);
@@ -276,14 +276,15 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
                 && lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Trigger)
                 --Impl->SensorCount;
             bounds = lock.GetBody().GetWorldSpaceBounds();
-            hadBounds = true;
+            // Nothing rests on a local collision set, so removing one frees nothing to fall.
+            wakesNeighbours = lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision;
         }
     }
 
     bodies.RemoveBody(bid);
     bodies.DestroyBody(bid);
 
-    if (hadBounds)
+    if (wakesNeighbours)
     {
         bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
         const JPH::BroadPhaseLayerFilter allBroadPhase;
