@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <optional>
 #include <span>
 
 #include <Jolt/Physics/Body/BodyFilter.h>
@@ -102,6 +103,38 @@ StaticCollisionLayerFilter LayersFor(StaticCollisionSource source)
     return StaticCollisionLayerFilter(every, source);
 }
 
+// Whether `ignored` can name a triangle of a body the body filter lets through: only a body
+// given triangle sources has triangles of its own to ignore, so with none a whole body is.
+bool IgnoresPerTriangle(const PhysicsWorldImpl& world, std::span<const EntityId> ignored)
+{
+    return !ignored.empty() && !world.TriangleSources.empty();
+}
+
+// The closest hit by the backend's single-hit cast.
+std::optional<JPH::RayCastResult> ClosestRayHit(const PhysicsWorldImpl& impl, const JPH::RRayCast& ray,
+                                                const JPH::BodyFilter& bodyFilter, StaticCollisionSource source)
+{
+    JPH::RayCastResult result;
+    if (!impl.System.GetNarrowPhaseQuery().CastRay(ray, result, {}, LayersFor(source), bodyFilter))
+        return std::nullopt;
+    return result;
+}
+
+// The closest hit that is not on a triangle `ignored` names. Settings as the single-hit
+// cast has them: convex shapes solid, the backs of triangles struck.
+std::optional<JPH::RayCastResult> ClosestKeptRayHit(const PhysicsWorldImpl& impl, const JPH::RRayCast& ray,
+                                                    const JPH::BodyFilter& bodyFilter, StaticCollisionSource source,
+                                                    std::span<const EntityId> ignored)
+{
+    JPH::RayCastSettings settings;
+    settings.SetBackFaceMode(JPH::EBackFaceMode::CollideWithBackFaces);
+    ClosestKeptHit<JPH::CastRayCollector> collector(impl, ignored);
+    impl.System.GetNarrowPhaseQuery().CastRay(ray, settings, collector, {}, LayersFor(source), bodyFilter);
+    if (!collector.Found)
+        return std::nullopt;
+    return collector.Best;
+}
+
 RaycastHit CastRay(const PhysicsWorld& world,
                    const Vec3d& origin,
                    const Vec3d& direction,
@@ -111,17 +144,14 @@ RaycastHit CastRay(const PhysicsWorld& world,
                    std::span<const EntityId> ignored)
 {
     const PhysicsWorldImpl& impl = world.Internal();
-    const JPH::NarrowPhaseQuery& query = impl.System.GetNarrowPhaseQuery();
 
     const JPH::RRayCast ray{ ToJphR(origin), ToJph(direction) * maxDistance };
-    // As the single-hit cast: convex shapes solid, the backs of triangles struck.
-    JPH::RayCastSettings settings;
-    settings.SetBackFaceMode(JPH::EBackFaceMode::CollideWithBackFaces);
-    ClosestKeptHit<JPH::CastRayCollector> collector(impl, ignored);
-    query.CastRay(ray, settings, collector, {}, LayersFor(source), bodyFilter);
-    if (!collector.Found)
+    const std::optional<JPH::RayCastResult> closest = IgnoresPerTriangle(impl, ignored)
+        ? ClosestKeptRayHit(impl, ray, bodyFilter, source, ignored)
+        : ClosestRayHit(impl, ray, bodyFilter, source);
+    if (!closest)
         return RaycastHit{};
-    const JPH::RayCastResult& result = collector.Best;
+    const JPH::RayCastResult& result = *closest;
 
     RaycastHit hit;
     hit.Hit = true;
