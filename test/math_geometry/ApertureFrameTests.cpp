@@ -420,3 +420,38 @@ TEST(ApertureFrame, ABoxIsWithinAnAperturesReachUpToTheMarginOnEverySide)
     EXPECT_TRUE(within(Aabb3d::FromCenterHalfExtent(frame.Up * -(2.0f + margin - 0.1f), half)));
     EXPECT_FALSE(within(Aabb3d::FromCenterHalfExtent(frame.Up * -(2.0f + margin - 0.09f), half)));
 }
+
+TEST(ApertureFrame, ASegmentIsWithinAnAperturesReachWhereItCrossesTheReachBox)
+{
+    const ApertureFrame frame = Frame(Vec3d::Zero(), Yaw(90.0f));
+    constexpr float margin = 2.5f;
+    const Vec3d front = frame.Normal;
+    struct Case
+    {
+        const char* What;
+        Vec3d From;
+        Vec3d To;
+        std::optional<SegmentSpan> Expected;
+    };
+    const Case cases[] = {
+        { "head on from 10 m out, entering 2.5 m before the plane", front * 10.0f, Vec3d::Zero(),
+          SegmentSpan{ 0.75f, 1.0f } },
+        { "from inside to 10 m out the back", Vec3d::Zero(), front * -10.0f, SegmentSpan{ 0.0f, 0.25f } },
+        { "wholly inside", front * 1.0f, front * -1.0f, SegmentSpan{ 0.0f, 1.0f } },
+        { "across the rectangle, at its widened edge", frame.Right * -10.0f, frame.Right * 10.0f,
+          SegmentSpan{ 0.325f, 0.675f } },
+        { "parallel to the plane, past the margin", front * 2.6f + frame.Right * -10.0f,
+          front * 2.6f + frame.Right * 10.0f, std::nullopt },
+        { "short of the reach", front * 10.0f, front * 3.0f, std::nullopt },
+    };
+    for (const Case& test : cases)
+    {
+        const std::optional<SegmentSpan> span = SegmentWithinApertureReach(frame, test.From, test.To, margin);
+        ASSERT_EQ(span.has_value(), test.Expected.has_value()) << test.What;
+        if (!span)
+            continue;
+        EXPECT_NEAR(span->Enter, test.Expected->Enter, kClose) << test.What;
+        EXPECT_NEAR(span->Leave, test.Expected->Leave, kClose) << test.What;
+    }
+    EXPECT_FALSE(SegmentWithinApertureReach(frame, front, -front, -0.1f)) << "a negative margin reaches nothing";
+}

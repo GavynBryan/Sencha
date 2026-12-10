@@ -27,8 +27,6 @@ namespace
         return link.ParticipationA.Physics && link.ParticipationB.Physics;
     }
 
-    // Each run of triangles that share a source is cut as one, its pieces placed and
-    // appended with that source.
     template <typename Cut, typename Place>
     void AppendCutRuns(const SourcedTriangles& from, const Cut& cut, bool carried, const Place& place,
                        SourcedTriangles& into)

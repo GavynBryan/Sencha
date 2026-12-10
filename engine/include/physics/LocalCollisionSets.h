@@ -77,6 +77,9 @@ public:
     // Metres the reach extends past the aperture's rectangle, in front of its
     // plane and behind it: the largest shape that may use a set, with one tick of travel.
     static constexpr float ReachMargin = 2.5f;
+    // The bounding radius a shape a linked query sweeps must stay under to meet the
+    // sets: inside the reach it fits, and short of it it cannot touch the opening.
+    static constexpr float QueryShapeReach = (ReachMargin - ApertureTolerance::CollisionCut) * 0.5f;
 
     // Starts the world tracking static changes, which BuildPending reads.
     LocalCollisionSets(PhysicsWorld& physics, CollisionShapeCache& shapes);

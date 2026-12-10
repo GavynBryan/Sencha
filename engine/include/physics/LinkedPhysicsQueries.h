@@ -10,6 +10,8 @@
 #include <optional>
 #include <span>
 
+class LocalCollisionSets;
+
 // The world link a query passed through for one hop (docs/zone/links.md, "Queries
 // through a link"). Points and normals past it are in the space it leads to.
 struct LinkPassage
@@ -42,12 +44,14 @@ struct LinkedSweepHit
 
 // The query up to the first aperture it enters as a traveller, then again from
 // the other aperture with the length left: one hop, a swept shape crossing by its
-// centre. With no link in the way it is the plain query.
+// centre. With `sets`, each leg meets its aperture's local collision set within
+// reach, and a link whose sets are not built is not passed. With no link in the
+// way it is the plain query.
 [[nodiscard]] LinkedRaycastHit RaycastThroughLinks(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
-                                                   const Vec3d& origin, const Vec3d& unitDirection, float maxDistance,
+                                                   const LocalCollisionSets* sets, const Vec3d& origin, const Vec3d& unitDirection, float maxDistance,
                                                    const PhysicsQueryFilter& filter);
 
 [[nodiscard]] LinkedSweepHit SweepShapeThroughLinks(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
-                                                    const CollisionShape& shape, const Vec3d& origin,
+                                                    const LocalCollisionSets* sets, const CollisionShape& shape, const Vec3d& origin,
                                                     const Quatf& rotation, const Vec3d& unitDirection,
                                                     float maxDistance, const PhysicsQueryFilter& filter);

@@ -16,6 +16,8 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <effects/EffectRegistry.h>
+#include <physics/CollisionShapeCache.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <projectile/Projectile.h>
@@ -72,6 +74,8 @@ protected:
         Logic.Add(Zones.PartitionOf(kHall));
         System = &RegisterProjectileSystem(Schedule, world,
                                            ProjectileSystem::Services{ .Physics = &Physics,
+                                                                       .LocalCollision = MeetsLocalCollision ? &Sets
+                                                                                                             : nullptr,
                                                                        .Prefabs = &Prefabs,
                                                                        .Console = &Console,
                                                                        .Logging = &Logging });
@@ -167,6 +171,9 @@ protected:
     StoragePartitionSet Logic;
     EngineSchedule Schedule;
     PhysicsWorld Physics;
+    CollisionShapeCache CollisionShapes;
+    LocalCollisionSets Sets{ Physics, CollisionShapes };
+    bool MeetsLocalCollision = false;
     StubPrefabSpawner Prefabs;
     AttributeRegistry* Attributes = nullptr;
     AttributeId Health;
@@ -177,6 +184,28 @@ protected:
     AssetId Prefab;
     std::uint64_t Shapes = 0;
     std::uint64_t TickIndex = 0;
+};
+
+// Each door set flat on a wall of its own, the flight meeting each door's local
+// collision set as the engine's does.
+class ProjectileThroughFlushWallTest : public ProjectileThroughLinkTest
+{
+protected:
+    ProjectileThroughFlushWallTest() { MeetsLocalCollision = true; }
+
+    void SetUp() override
+    {
+        Physics.SetShapeCache(&CollisionShapes);
+        ProjectileThroughLinkTest::SetUp();
+        RoomWall = Box(Vec3d(0.0f, 1.0f, 0.25f), Vec3d(6.0f, 4.0f, 0.25f));
+        HallWall = Box(Vec3d(40.25f, 1.0f, 0.0f), Vec3d(0.25f, 4.0f, 6.0f));
+        Sets.Reconcile(Zones.Links().Active());
+        (void)Sets.BuildPending();
+        ASSERT_TRUE(Sets.Find({ kDoor, DockSide::A }));
+    }
+
+    EntityId RoomWall;
+    EntityId HallWall;
 };
 } // namespace
 
@@ -294,4 +323,26 @@ TEST_F(ProjectileThroughLinkTest, ARemainderReachingASecondApertureStopsInFrontO
     Tick();
     EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 2u) << "and crossed it on the next tick";
     EXPECT_NEAR(Position(bolt).Z, -1.0f + 1e-4f, 1e-2f) << "a tick's flight out of the annex's window";
+}
+
+TEST_F(ProjectileThroughFlushWallTest, ItPassesADoorSetFlatOnItsWallAndStrikesWhatIsInFrontOfTheOther)
+{
+    const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, -4.5f));
+    Ticks(12);
+    EXPECT_FALSE(Flying(bolt));
+    EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 1u);
+    EXPECT_FLOAT_EQ(HealthOf(Target), 90.0f);
+    EXPECT_FLOAT_EQ(HealthOf(RoomWall), 100.0f) << "the wall the door is set on is open in the door";
+    EXPECT_FLOAT_EQ(HealthOf(HallWall), 100.0f);
+    EXPECT_NEAR(Position(bolt).X, 35.6f, 0.02f);
+}
+
+TEST_F(ProjectileThroughFlushWallTest, OnTheRimItStrikesTheWallTheDoorIsSetOn)
+{
+    const EntityId bolt = Launch(Vec3d(0.95f, 1.0f, -4.5f));
+    Ticks(12);
+    EXPECT_FALSE(Flying(bolt));
+    EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 0u);
+    EXPECT_FLOAT_EQ(HealthOf(RoomWall), 90.0f) << "struck as itself, through the door's set";
+    EXPECT_FLOAT_EQ(HealthOf(Target), 100.0f);
 }

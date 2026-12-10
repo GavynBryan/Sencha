@@ -520,7 +520,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
     if (definition.Definition.Radius > 0.0f)
     {
         const LinkedSweepHit sweep =
-            SweepShapeThroughLinks(queries, links, CollisionShape::MakeSphere(definition.Definition.Radius), from,
+            SweepShapeThroughLinks(queries, links, Host.LocalCollision, CollisionShape::MakeSphere(definition.Definition.Radius), from,
                                    Quatf::Identity(), direction, distance, filter);
         swept.Through = sweep.Through;
         hit = RaycastHit{ .Hit = sweep.Hit.Hit,
@@ -531,7 +531,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
     }
     else
     {
-        const LinkedRaycastHit ray = RaycastThroughLinks(queries, links, from, direction, distance, filter);
+        const LinkedRaycastHit ray = RaycastThroughLinks(queries, links, Host.LocalCollision, from, direction, distance, filter);
         swept.Through = ray.Through;
         hit = ray.Hit;
     }

@@ -29,6 +29,7 @@ class ConsoleRegistry;
 class INetPrefabSpawner;
 class LoggingProvider;
 class NetTickEstimator;
+class LocalCollisionSets;
 class PhysicsWorld;
 class ReplicationInterpolation;
 class ResponsesSystem;
@@ -151,6 +152,8 @@ public:
     {
         // Required for flight; without it nothing launches.
         const PhysicsWorld* Physics = nullptr;
+        // The static geometry at link apertures; without it a flight meets the level's there.
+        const LocalCollisionSets* LocalCollision = nullptr;
         // Builds the prefab. The engine passes its replicated spawner, the same
         // one a client builds the mirrored prefab with.
         INetPrefabSpawner* Prefabs = nullptr;
