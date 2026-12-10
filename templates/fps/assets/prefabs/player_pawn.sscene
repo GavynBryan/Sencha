@@ -62,8 +62,20 @@
             }
           ]
         },
+        "AimOrigin": {
+          "offset": [
+            0,
+            0.7,
+            0
+          ]
+        },
         "AbilityGrants": {
-          "grants": []
+          "grants": [
+            {
+              "key": "fire",
+              "ability": "asset://abilities/bolt.sdata"
+            }
+          ]
         }
       }
     },

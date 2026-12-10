@@ -315,7 +315,7 @@ never constructs the adapter.
 | Template | What it demonstrates |
 |---|---|
 | `blank` | the engine needs no game -- and still has a working pause menu |
-| `fps` | prefab pawn, mouse look, planar steering, a streamed world |
+| `fps` | prefab pawn, mouse look, planar steering, a streamed world, a projectile gun authored as content |
 | `arena` | the FPS with a session; prefab identity on bodies; a networked possession sample |
 | `platformer` | a game-made orbit camera; camera-relative steering; a body that faces where it runs |
 | `horror` | an authored fixed camera activated on arrival; tank controls |

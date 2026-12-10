@@ -6,7 +6,8 @@
         "actions": [
             { "name": "move", "type": "axis2" },
             { "name": "look", "type": "axis2" },
-            { "name": "jump", "type": "digital", "fire": "held" }
+            { "name": "jump", "type": "digital", "fire": "held" },
+            { "name": "fire", "type": "digital" }
         ]
     }
 }
