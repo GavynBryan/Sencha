@@ -2065,21 +2065,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   rectangle with depth clamp (plan `03` section 8), retire the recess box, and
   delete this entry.
 
-## Queries through a link at a flush wall
-
-- **What:** `RaycastThroughLinks` and `SweepShapeThroughLinks` run their near
-  leg against the level's static geometry, so a wall the aperture is set flat
-  on stops a ray at the plane and it never continues through the link
-  (measured: a ray into a flush-wall aperture hits the wall at the plane and
-  reports no passage). Characters do not have this problem; they collide with
-  the aperture's local collision set (`docs/physics/local-collision.md`).
-- **Where:** `engine/src/physics/LinkedPhysicsQueries.cpp`.
-- **Consumer:** projectiles, `physics.trace` and the orbit camera's boom
-  through apertures set flat on a wall.
-- **Trigger:** the first of those used through a flush-wall aperture. Name the
-  entry aperture's set in the near leg's `PhysicsQueryFilter::StaticCollision`
-  and the exit aperture's in the far leg, as `CharacterHasRoomAt` does.
-
 ## Characters through non-upright links
 
 - **What:** a link whose mapping tilts world up is solid to characters

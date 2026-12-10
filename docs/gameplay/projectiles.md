@@ -110,8 +110,10 @@ anything else.
 
 A tick's sweep continues through the first linked aperture it enters from the
 front, in a direction the link lets a traveller go (`SweepShapeThroughLinks`,
-`docs/zone/links.md`, "Queries through a link"). Anything met before the
-aperture is met there. Otherwise the projectile is relocated through the link
+`docs/zone/links.md`, "Queries through a link"), meeting each aperture's local
+collision set (`ProjectileSystem::Services::LocalCollision`), so a door set flat
+on a wall is open and its rim solid. Anything met before the aperture is met
+there. Otherwise the projectile is relocated through the link
 (`RelocateEntity`) at the fraction of the tick where its sphere's centre
 crossed: its velocity is turned by the relocation's own rule, its serial
 advances so no machine draws it between the two apertures, and the rest of the

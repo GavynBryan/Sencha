@@ -22,6 +22,10 @@ Both cuts use a plane `ApertureTolerance::CollisionCut` (1 cm) in front of the
 aperture's own, so a wall face the aperture is set on is cut out of the near
 geometry and left out of the far.
 
+Every triangle keeps its source (`TriangleSource`): the entity of the static
+body it was read from, and whether it was carried through the mapping. Each
+piece the cuts make of a triangle keeps the triangle's source.
+
 The two sets of a link agree only where something can reach from in front of a
 plane or through the opening: there each holds the static geometry the other
 holds, under the mapping. Behind its own plane each keeps its own aperture's wall
@@ -68,10 +72,31 @@ moving bodies, characters and triggers are met as before.
   scan (`CharacterMover::ContactScanDistance`): everything the update reads.
 - **Queries.** `PhysicsQueryFilter::StaticCollision`, used by the exit room
   check (`CharacterHasRoomAt`) and the rescue's room checks.
-- **Linked queries.** Not yet: `RaycastThroughLinks` meets a flush wall at the
-  plane (`docs/deferred.md`, "Queries through a link at a flush wall").
+- **Linked queries.** `RaycastThroughLinks` and `SweepShapeThroughLinks`, given
+  the sets, meet the entry aperture's set from where the shape is wholly inside
+  its reach up to the plane, and the exit's until the shape leaves it; the level's
+  before and after (`docs/zone/links.md`, "Queries through a link"). The reach box
+  is `SegmentWithinApertureReach`, the segment form of `BoxWithinApertureReach`,
+  narrowed by the shape's bounding radius.
 - **Bodies.** None yet (plan Stage 7). A body that overlaps an aperture's prism
   will name a set the same way, through a per-body choice in the facade.
+
+## Hits on a set
+
+A hit on a set reads as a hit on the geometry it copies. The mesh numbers its
+triangles (`CollisionShapeCache::BuildMesh`) and the set's body carries one
+source per triangle (`BodyDesc::TriangleSources`); the backend resolves the
+source wherever a hit becomes an `EntityId` (`engine/src/physics/HitSource.h`):
+ray and sweep results, overlaps, and a character's support surface. A filter's
+`IgnoreEntities` is asked per triangle, so a query passes over an ignored
+entity's triangles in a set as it would over its body. The set's body itself
+carries no entity.
+
+A hit on a carried triangle has `Carried` set: its point and normal are where
+the set holds it, behind its aperture, not where the geometry stands. The linked
+queries carry such a hit back through the mapping before they report it, so no
+linked result is carried. A character's support on carried floor names the
+floor's entity; its contact point stays where the character touches the copy.
 
 ## Lifetime
 
@@ -100,7 +125,7 @@ sweeps. Building reads the static bodies standing then.
   bodies) is built again only when its frames move or static collision changes
   inside its reach; it does not retry on its own.
 - A link whose sets are not built is a solid wall and refuses crossings
-  (`CrossingRefusal::NoLocalCollision`).
+  (`CrossingRefusal::NoLocalCollision`), and a linked query does not pass it.
 - Teardown removes every set before the physics world: `LocalCollisionSets` is
   declared after the world it builds in and releases its bodies and shapes when
   destroyed.
@@ -111,12 +136,14 @@ sweeps. Building reads the static bodies standing then.
 |---|---|---|---|---|
 | Triangles in one set | `LocalCollisionSets::MaxTriangles`, 4096 | The portal demo's sets hold 350 and 362; a detailed level mesh within the reach is a few thousand. At the cap a link's build costs about 5 ms optimized ("Cost"), so a link never takes much more than a quarter of a frame | Neither of the link's sets is built: the link is a solid wall and refuses its crossings by name | `LocalCollisionStats::OverTriangleCap` at every build; logged as an error once per link |
 | Reach | `LocalCollisionSets::ReachMargin`, 2.5 m past the rectangle and either side of the plane | Every template's character is the default 0.3 m by 1.8 m capsule. Its probes reach 0.72 m past the capsule, so a capsule touching the rectangle's edge, with `ClearHysteresis`, probes 1.42 m past it, leaving 1.08 m of one tick's travel (65 m/s at 60 Hz); the fastest authored speed is a 6.9 m/s jump | Something whose probe box, grown by its travel, does not fit the reach meets the level's static geometry at that aperture, so the aperture is solid to it | `LocalCollisionStats::BeyondReach`, counted by `CharacterMoverPool` for each choice (`LocalCollisionSets::Choose` itself changes nothing); `PhysicsStepSystem` logs a warning when it starts and when it ends |
+| Shapes a linked query sweeps | `LocalCollisionSets::QueryShapeReach`, 1.245 m of bounding radius: half of `ReachMargin` less `CollisionCut` | Inside the reach the shape is wholly within it, so the set holds all it can touch; up to the reach it is at least that far from the opening, so the level's wall across a flush aperture cannot reach it. A projectile's sphere is centimetres | It meets the level's static geometry on both legs, so a flush wall's aperture is solid to it, as to a character beyond the reach | Not counted: a query holds the sets read-only. The answer shows it, a hit on the wall across the opening with no `Through` |
 | Sets alive | at most two bodies per active link with both zones in Physics (a side with nothing solid has none). No link cap exists (`docs/zone/links.md`); the bound is `PhysicsWorldConfig::MaxBodies`, 10240 by default, which gameplay bodies share. A link's rebuild gives back its old bodies before it makes its new, so it never holds more than its two | When the world has no body left, that link's build fails: both its sets are dropped, it is a solid wall and refuses crossings by name, and nothing else is built less. Gameplay bodies are refused at the same cap as any other body, and counted with it (`PhysicsCapacityFailures::BodiesRefused`); the sets take no reserve and are never evicted for them | `LocalCollisionStats::Alive`, `BuildFailures`; logged as an error once per link, naming `MaxBodies` |
 
 `TheTriangleCapAtItsBoundary`, `TheReachAtItsBoundary`,
 `ARefusedBodyRefusesTheLinkByNameAndCountsIt` and
 `ARebuildAtAFullPoolIsNotRefusedForItsOwnOldSets`
-(`test/physics/LocalCollisionSetsTests.cpp`) hold each at its boundary.
+(`test/physics/LocalCollisionSetsTests.cpp`) and `TheQueryShapeReachAtItsBoundary`
+(`test/physics/LinkedQueriesAtLocalCollisionTests.cpp`) hold each at its boundary.
 
 An aperture set into its wall by more than `CollisionCut` leaves the wall's face
 standing across the opening, which a set cannot cut. `ApertureEmbeddedInSurface`
@@ -132,8 +159,11 @@ with the link traversal counters.
 ## Cost
 
 Nothing is paid per tick for the sets themselves, and nothing at all with no
-active link. Each build is one triangle query per aperture, the cuts, and two
-mesh builds, once per link activation and once per residency change. The
+active link. A set's per-triangle sources cost 12 bytes a triangle in the world
+and the numbering about a quarter more mesh memory: under 50 KB for a set at the
+cap. A linked query that passes a link runs up to four queries instead of two,
+each over a shorter stretch; one that passes none is unchanged. Each build is
+one triangle query per aperture, the cuts, and two mesh builds, once per link activation and once per residency change. The
 choice a character makes each tick is in `docs/zone/links.md`, "Cost".
 
 The build runs synchronously on the owner thread. Measured with the `profile`

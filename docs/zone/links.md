@@ -671,20 +671,45 @@ outranks a client whose own participation would have let it through.
 run a query up to the first aperture it enters with `LinkEntry::Travel`, and
 when nothing is met before it, run it again from the other aperture with the
 length left, the direction and a swept shape's rotation carried through the
-mapping. A hit's distance or fraction counts the whole path; its point and
-normal are in the space it was found in. `Through` names the link (its id and
-its `WorldLink` entity), the side entered, the distance to the aperture, the
-mapping, and where and which way the query left the other aperture; it is set
-on a miss that passed a link too. A swept shape crosses by its centre: one
-whose centre passes inside the rectangle crosses, whatever its edge clips. One
-hop, and only active links: a query toward a link still awaiting its zone meets
-whatever is behind the aperture. With no link resolved it is the plain query
-and a resource lookup.
+mapping. A hit's distance or fraction counts the whole path. `Through` names
+the link (its id and its `WorldLink` entity), the side entered, the distance to
+the aperture, the mapping, and where and which way the query left the other
+aperture; it is set on a miss that passed a link too. A swept shape crosses by
+its centre: one whose centre passes inside the rectangle crosses, whatever its
+edge clips. One hop, and only active links: a query toward a link still
+awaiting its zone meets whatever is behind the aperture. With no link resolved
+it is the plain query and a resource lookup.
 
 A query never continues into a zone outside the Physics set, where nothing
 would meet it: it meets whatever is behind the aperture instead.
 
-It is opt-in per call site. `physics.trace` uses it and answers `link`, the
+Given the local collision sets (`docs/physics/local-collision.md`), each leg
+meets the static geometry a crossing character would, so a wall the aperture is
+set flat on is open in the opening and solid at its rim. The path is four
+stretches: the level's static geometry up to where the shape is wholly inside
+the entry aperture's reach, the entry's set up to the plane, the exit's set
+until the shape leaves the exit's reach, and the level's again. A link whose
+sets are not built is not passed: the query is the plain one along the whole
+path, which meets whatever is behind the aperture, as the link refuses a
+character there (`CrossingRefusal::NoLocalCollision`). A swept shape whose
+bounding radius is not under `LocalCollisionSets::QueryShapeReach` meets the
+level's static geometry on both legs, as a character too large for the reach
+does. Without the sets every leg meets the level's.
+
+A hit is reported in the space of what it struck, with the entity that owns it
+(`docs/physics/local-collision.md`, "Hits on a set"). `Through` is set when that
+lies past the passage: what the far leg meets of the far side, and geometry the
+entry's set carried through the mapping, which a swept shape's front can reach
+through the opening before its centre reaches the plane. Such a hit's point and
+normal are carried into the far space, and its distance, still counted along the
+path, is short of `Through->Distance` by no more than the shape's reach.
+Geometry the exit's set carried stands before the passage: met by the far leg,
+it is reported in the near space without `Through`.
+
+It is opt-in per call site. Every caller takes the sets from
+`CharacterMoverPool::LocalCollision`, the one route characters use:
+`ProjectileSystem::Services::LocalCollision` and `PhysicsQueryOperations`, both
+given them by the engine. `physics.trace` uses it and answers `link`, the
 `WorldLink` entity it came through. `physics.clear_path` does not: it asks
 whether a line reaches its end, which a line through a link never does, so a
 line into an aperture meets whatever stands behind it and is not clear. A projectile's
@@ -697,8 +722,9 @@ traversal, and an overlap is where it is.
 
 The platformer's orbit camera runs its boom from the pivot back to the camera
 through `ContinueThroughLinks` with `LinkEntry::Sight`, and turns its yaw by
-the body's relocations (`docs/gameplay/camera.md`). The boom continuation
-presumes linked views (plan Stage 4): until a view is drawn through an
+the body's relocations (`docs/gameplay/camera.md`). The boom meets no
+collision, so a wall the aperture is set flat on does not stop it. The boom
+continuation presumes linked views (plan Stage 4): until a view is drawn through an
 aperture, a camera continued through one shows the near side's recess wall,
 and the body is out of sight until it is a boom's length past the exit. Camera tilt treats a change
 of its subject's drawn `RelocationSerial` as a jump. A first-person camera is

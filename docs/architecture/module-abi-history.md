@@ -2637,3 +2637,21 @@ so its layout moves. `CollisionShapeCache` gains `BuildMesh` (returning a
 `math/geometry/3d/Plane.h` gains a `ClipConvexPolygon` against a plane. New:
 `physics/LocalCollisionSets.h` and `math/geometry/3d/TriangleClip.h`. Save,
 scene, cooked and wire formats are unchanged.
+
+## v107
+
+Linked queries at flush walls. `RaycastThroughLinks` and
+`SweepShapeThroughLinks` take the `LocalCollisionSets` after the links, and
+`RaycastHit` and `ShapeSweepHit` gain `Carried`, so their layouts move.
+`ProjectileSystem::Services` gains `LocalCollision` after `Physics`, and
+`PhysicsQueryOperations` holds the sets, so both layouts move;
+`PhysicsQueryOperations` and `EngineVocabularyBindings::BindPhysics` take them
+last, defaulting to none. `physics/PhysicsWorld.h` gains `TriangleSource` and
+`SourcedTriangles`, `BodyDesc` gains `TriangleSources`, so its layout moves, and
+`PhysicsWorld::CollectStaticTriangles` fills `SourcedTriangles`.
+`LocalCollisionTriangles` takes and returns `SourcedTriangles`, and
+`LocalCollisionSets` gains `QueryShapeReach`. `CollisionShapeCache::BuildMesh`
+numbers each triangle. `ApertureFrame.h` gains `SegmentSpan` and
+`SegmentWithinApertureReach`, and `physics/CollisionShape.h`
+`CollisionShapeBoundingRadius`. Save, scene, cooked and wire formats are
+unchanged.
