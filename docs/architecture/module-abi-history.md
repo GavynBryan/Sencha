@@ -2658,3 +2658,15 @@ numbers each triangle, and the cache gains `SizeBytes`. `ApertureFrame.h` gains
 `RaycastFromLinkExit` and `SweepShapeFromLinkExit`. `ProjectileSystem` gains
 `BeyondReach()` and the members behind it, and its private `Sweep` takes the
 link crossed. Save, scene, cooked and wire formats are unchanged.
+
+## v108
+
+What stands in a zone other than the one storing it is drawn by the views of the
+zone it stands in. `zone/DisplacedEntities.h` is new: the `DisplacedEntities`
+World resource, `kMaxDisplacedEntities` and `CollectDisplacedInto`;
+`zone/CrossingAdmission.h` gains `RecordWhereItStands`. `RelocationResult` gains `Group`, the members it
+relocated, so its layout moves. `RenderExtractionSystem` and
+`LightExtractionSystem` gain a retained list of the entities standing in the
+view's zones, so both layouts move, and with them `RenderViewExtraction` and
+`DefaultRenderPipeline`, which hold them by value. Save, scene, cooked and wire
+formats are unchanged.

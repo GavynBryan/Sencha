@@ -30,6 +30,10 @@ that stops early publishes empty views rather than last frame's.
    an early return: nothing else runs.
 2. **`CpuScope::Extraction`.** `RenderExtractionSystem::Extract` over the
    visible partitions into the main view's queue, then `RenderQueue::SortOpaque`.
+   Extraction over a set of partitions also takes what stands in their zones
+   while a zone outside the set stores it (`CollectDisplacedInto`,
+   `docs/zone/membership.md`, "Standing in another zone"); light extraction
+   does the same.
 3. **`CpuScope::ParticleExtract`.** The main view's particles, with the whole
    drawn-particle budget.
 4. **`CpuScope::LightSelection`.** Apply the `render.*` cvars onto the main

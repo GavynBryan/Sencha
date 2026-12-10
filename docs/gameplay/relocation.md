@@ -28,6 +28,9 @@ RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
 ```
 
 It moves the pose and never the storage: every member stays in its partition.
+`RelocationResult::Group` lists the members it moved, root first, so a caller
+that keeps the storage can record where the group now stands
+(`RecordWhereItStands`, `docs/zone/membership.md`, "Standing in another zone").
 A crossing that also changes the entity's zone moves it afterwards with
 `MoveEntitiesToZones` by the system that owns the `RuntimeWorld` (`MoveCrossed`
 for a link, `docs/zone/links.md`), whose followers carry the group's held

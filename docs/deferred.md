@@ -2618,3 +2618,66 @@ described in `docs/navigation/runtime.md`, "Agents".
   main view, or zone-to-zone sight through apertures), never physics collision:
   a static collider with no mesh would hide an aperture the player can see, and
   `render/` does not read `physics/`.
+
+## Displacement through docks and at spawn
+
+- **What:** only a link crossing records where a displaced entity stands
+  (`RecordWhereItStands`). An entity whose crossing row never crosses (a
+  projectile, a kinematic or static body) walks or flies through a dock into the
+  next zone's space and stays stored where it was, unrecorded; a projectile or
+  spawn made in its spawner's zone (`ZonePartitionOf`) while the spawner stands
+  in another zone starts out displaced and unrecorded; a kept projectile loaded
+  from a save comes back without its entry. Each is drawn only by views of the
+  zone storing it.
+- **Where:** `ZoneTraversalTable::Advance` (`zone/ZoneMembership.cpp`) skips
+  rows that are neither `Crosses` nor `HomeBound`; `ProjectileSystem::Launch`;
+  `zone/DisplacedEntities.h`.
+- **Consumer:** a level where such an entity is seen in a zone whose storing zone
+  is not in the frame's visible set, or through a linked view into the zone it
+  stands in.
+- **Trigger:** that level. Sweep never-crossing rows through docks against the
+  zone they stand in (the record's zone, else their storage's) and record the
+  dock's far zone at the same call; have a launch or spawn copy its spawner's
+  record onto the group it makes; save the zone stood in with a kept
+  projectile's patch.
+
+## Displaced entities on a client
+
+- **What:** `DisplacedEntities` is not replicated, and a client does not fly
+  projectiles, so a client's mirror of a projectile the authority relocated
+  through a link has no entry and is drawn only by views of the zone storing it.
+- **Where:** `zone/DisplacedEntities.h`; the mirror's pose and serial arrive
+  through replication (`docs/plans/networking.md`, section 7.5).
+- **Consumer:** networked play with linked views.
+- **Trigger:** a client that sees a bolt vanish into a link the host sees drawn.
+  Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
+  the client record it from the relocation serial change and the link the pose
+  crossed.
+
+## Views draw what they store wherever it stands
+
+- **What:** the displaced record only adds to a view. A view still draws an
+  entity its partitions store wherever it stands, so a displaced entity is also
+  drawn by the views of its storing zone at its position in the other zone's
+  space: in the main view, where both zones are usually visible, that is where
+  the zone it stands in is drawn too; in a linked view into its storing zone it
+  can float where the far zone is not drawn.
+- **Where:** `RenderExtractionSystem` and `LightExtractionSystem` chunk walks.
+- **Consumer:** a linked view into a zone from which something was fired
+  through another link, with both zones' spaces overlapping the carried
+  frustum.
+- **Trigger:** such a stray seen in a level. Exclude, per view, the record's
+  entries stored in the view's partitions and standing outside them; only the
+  chunks of partitions holding such entries need the per-row test.
+
+## Shadows of displaced entities
+
+- **What:** shadow casters are extracted over the main view's visible
+  partitions only, without the displaced record, so an entity stored in a zone
+  outside the visible set and standing in a visible one casts no shadow.
+- **Where:** `ShadowCasterExtractionSystem::Extract`, called from
+  `DefaultRenderPipeline::ExtractRender`.
+- **Consumer:** a shadow-casting displaced entity whose storing zone is not
+  visible.
+- **Trigger:** that content. Add `CollectDisplacedInto` to the caster walk as
+  mesh and light extraction do, keyed into the caster diff by entity as now.
