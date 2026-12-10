@@ -1423,7 +1423,7 @@ only. What a replayed crossing does beyond that state is discarded by
   answers.
 - Crossing events recorded during the replay carry
   `LinkCrossingOrigin::Replayed`. They count only in `ReplayedEvents`, and
-  `LinkTraversalSystem::Drain` takes no lease, runs no recess probe, delivers
+  `LinkTraversalSystem::Drain` takes no lease, delivers
   no event and relocates no focus for them. When the replay ends on a
   different serial from the live ticks, it records one `Reconciled` event, and
   the drain moves a focus that follows the pawn. It goes to the zone of the

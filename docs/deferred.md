@@ -2050,29 +2050,35 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Apertures with nothing behind them
+## Aperture surface on a flush wall
 
 - **What:** plan D6 (`docs/plans/spatial-portals/00-execution-overview.md`)
-  requires nothing behind an aperture; the code still needs a recess. A
-  character's capsule centre must pass the plane, so a flush wall behind the
-  aperture stops it short; `CharacterHasRoomAt` counts every overlap at the
-  exit, including what lies behind the exit plane; the composite surface is a
-  box drawn back into the recess, which a flush wall overdraws when the near
-  plane cuts the aperture. `LinkTraversalSystem::ProbeRecess` logs a shallow
-  recess in the meantime.
-- **Where:** `AdvanceLinkCrossing` and `CharacterHasRoomAt`
-  (`engine/src/movement/LinkTraversal.cpp`); `CharacterMover`
-  (`engine/src/physics/CharacterMover.cpp`), whose controller passes no contact
-  listener or filters; `LinkedViewSurfacePass`
+  requires nothing behind an aperture. Characters have that (local collision
+  sets, `docs/physics/local-collision.md`); the composite surface does not. It
+  is a box drawn back into the recess, which a flush wall behind the aperture
+  overdraws when the camera's near plane cuts the aperture.
+- **Where:** `LinkedViewSurfacePass`
   (`engine/src/graphics/vulkan/LinkedViewSurfacePass.cpp`) and its shader.
 - **Consumer:** apertures set flat on a wall, as SenchaTest's portal test
   level authors them.
-- **Trigger:** the D6 change, due after the linked-views PR merges. Then split
-  a straddling character's contacts into near and far domains with a sweep
-  carried through the mapping (plan `02` section 3.5), count only overlap in
-  front of the exit plane, draw the aperture's rectangle with depth clamp
-  (plan `03` section 8), and delete `ProbeRecess`, `RecessMargin`, the
-  shallow-recess log and this entry.
+- **Trigger:** due now, as the change after Stage 6C. Draw the aperture's
+  rectangle with depth clamp (plan `03` section 8), retire the recess box, and
+  delete this entry.
+
+## Queries through a link at a flush wall
+
+- **What:** `RaycastThroughLinks` and `SweepShapeThroughLinks` run their near
+  leg against the level's static geometry, so a wall the aperture is set flat
+  on stops a ray at the plane and it never continues through the link
+  (measured: a ray into a flush-wall aperture hits the wall at the plane and
+  reports no passage). Characters do not have this problem; they collide with
+  the aperture's local collision set (`docs/physics/local-collision.md`).
+- **Where:** `engine/src/physics/LinkedPhysicsQueries.cpp`.
+- **Consumer:** projectiles, `physics.trace` and the orbit camera's boom
+  through apertures set flat on a wall.
+- **Trigger:** the first of those used through a flush-wall aperture. Name the
+  entry aperture's set in the near leg's `PhysicsQueryFilter::StaticCollision`
+  and the exit aperture's in the far leg, as `CharacterHasRoomAt` does.
 
 ## Characters through non-upright links
 

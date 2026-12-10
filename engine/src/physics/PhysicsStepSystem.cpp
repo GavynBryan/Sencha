@@ -6,7 +6,8 @@
 
 PhysicsStepSystem::PhysicsStepSystem()
     : Bodies(Simulation)
-    , Characters(Simulation)
+    , CollisionSets(Simulation, Shapes)
+    , Characters(Simulation, &CollisionSets)
 {
     Simulation.SetShapeCache(&Shapes);
 }
@@ -40,6 +41,8 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
         PropagateTransforms(ctx.Entities, ctx.Partitions, TransformPropagationDomain::Simulation,
                             ctx.Config.Runtime.TransformForceFullPropagation);
     Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions);
+    ReportBeyondReach();
+    (void)CollisionSets.BuildPending();
     Simulation.Step(dt, CollisionSteps);
     ReportCapacityFailures();
     Bodies.SyncFromPhysics(ctx.Entities, ctx.Partitions);
@@ -58,4 +61,18 @@ void PhysicsStepSystem::ReportCapacityFailures()
     }
     if (const auto ended = CapacityLog.EndPeriod(); ended.has_value() && Log != nullptr)
         Log->Warn("Physics is within capacity again after {} ticks over it", ended->Periods);
+}
+
+// Counted by the movers' choices since the last tick.
+void PhysicsStepSystem::ReportBeyondReach()
+{
+    const std::uint64_t now = CollisionSets.Stats().BeyondReach;
+    const bool failed = now != ReportedBeyondReach;
+    ReportedBeyondReach = now;
+    if (failed && ReachLog.Record() && Log != nullptr)
+        Log->Warn("Something larger than a local collision set's reach ({} m past the aperture) is at an aperture; "
+                  "it meets the level's static geometry there, so the aperture is solid to it",
+                  LocalCollisionSets::ReachMargin);
+    if (const auto ended = ReachLog.EndPeriod(); ended.has_value() && Log != nullptr)
+        Log->Warn("Nothing is beyond a local collision set's reach any more, after {} ticks", ended->Periods);
 }

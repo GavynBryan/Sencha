@@ -48,6 +48,14 @@ LinkCrossing
 
 static_assert(std::is_trivially_copyable_v<LinkCrossing>);
 
+// The aperture a crossing under way is at: the one entered until it commits, the exit after.
+[[nodiscard]] constexpr DockSide CrossingApertureSide(const LinkCrossing& crossing)
+{
+    if (crossing.Phase != CrossingPhase::Committed)
+        return crossing.Entered;
+    return crossing.Entered == DockSide::A ? DockSide::B : DockSide::A;
+}
+
 #if !defined(SENCHA_CODEGEN)
 #  include <movement/components/LinkCrossing.sencha.h>
 #endif

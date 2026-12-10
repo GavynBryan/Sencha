@@ -120,6 +120,35 @@ ApertureInterval CapsuleSupportInterval(const ApertureFrame& frame, const Vec3d&
     return ApertureInterval{ std::min(first, second) - radius, std::max(first, second) + radius };
 }
 
+ApertureInterval BoxSupportInterval(const Aabb3d& box, const Vec3d& origin, const Vec3d& axis)
+{
+    const Vec3d half = box.HalfExtent();
+    const float middle = (box.Center() - origin).Dot(axis);
+    const float radius = half.X * std::abs(axis.X) + half.Y * std::abs(axis.Y) + half.Z * std::abs(axis.Z);
+    return ApertureInterval{ middle - radius, middle + radius };
+}
+
+bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre, const Aabb3d& box)
+{
+    if (ApertureSignedDistance(frame, centre) < -ApertureTolerance::PlaneSide)
+        return false;
+    const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
+    const ApertureInterval across = BoxSupportInterval(box, frame.Origin, frame.Right);
+    const ApertureInterval up = BoxSupportInterval(box, frame.Origin, frame.Up);
+    return depth.Near <= 0.0f && across.Near <= frame.HalfExtents.X && across.Far >= -frame.HalfExtents.X
+        && up.Near <= frame.HalfExtents.Y && up.Far >= -frame.HalfExtents.Y;
+}
+
+bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin)
+{
+    const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
+    const ApertureInterval across = BoxSupportInterval(box, frame.Origin, frame.Right);
+    const ApertureInterval up = BoxSupportInterval(box, frame.Origin, frame.Up);
+    return depth.Near >= -margin && depth.Far <= margin && across.Near >= -frame.HalfExtents.X - margin
+        && across.Far <= frame.HalfExtents.X + margin && up.Near >= -frame.HalfExtents.Y - margin
+        && up.Far <= frame.HalfExtents.Y + margin;
+}
+
 bool CapsuleOverlapsApertureRectangle(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b, float radius,
                                       float margin)
 {

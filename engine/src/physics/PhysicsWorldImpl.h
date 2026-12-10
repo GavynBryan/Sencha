@@ -78,6 +78,8 @@ struct PhysicsWorldImpl
     uint32_t AliveConstraints = 0;
     uint64_t StaleRefreshes = 0;
     PhysicsCapacityFailures CapacityFailures;
+    bool TrackingStaticChanges = false;
+    std::vector<Aabb3d> StaticChanges;
 
     // From PhysicsWorldConfig (see its comment on tunneling).
     float MaxDriveClosingSpeed = 50.0f;

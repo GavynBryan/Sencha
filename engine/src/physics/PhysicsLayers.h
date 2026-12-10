@@ -20,8 +20,9 @@ namespace PhysicsObjectLayers
     static constexpr JPH::ObjectLayer Moving = 1;
     static constexpr JPH::ObjectLayer Character = 2;
     static constexpr JPH::ObjectLayer Trigger = 3;
-    static constexpr JPH::ObjectLayer CharacterBody = 4;
-    static constexpr JPH::ObjectLayer Count = 5;
+    static constexpr JPH::ObjectLayer LocalCollision = 4;
+    static constexpr JPH::ObjectLayer CharacterBody = 5;
+    static constexpr JPH::ObjectLayer Count = 6;
 }
 
 // Broadphase layers: the two coarse buckets the trees are split into.
@@ -49,7 +50,7 @@ public:
         case PhysicsObjectLayers::Static:
             return b == PhysicsObjectLayers::Moving || b == PhysicsObjectLayers::Character;
         case PhysicsObjectLayers::Moving:
-            return b != PhysicsObjectLayers::CharacterBody;
+            return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::LocalCollision;
         case PhysicsObjectLayers::Character:
             return b == PhysicsObjectLayers::Static || b == PhysicsObjectLayers::Moving
                 || b == PhysicsObjectLayers::Trigger;

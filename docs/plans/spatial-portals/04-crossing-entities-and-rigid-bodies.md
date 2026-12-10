@@ -1,6 +1,8 @@
 # Crossing Entities and Rigid Bodies
 
-Status: proposed execution specification, revision 2 (2026-11-27). Owns Stages 7 to 11.
+Status: proposed execution specification, revision 2 (2026-11-27). Owns Stages 6C and
+7 to 11. Amended 2026-12-08: section 7 adds the local collision set, and Stages 7, 10
+and 11 are rewritten on it.
 
 Four things share one logical entity and have four owners: the gameplay entity and its
 components, its storage partition, its physics representation, and its render
@@ -37,7 +39,15 @@ Decision D15. A dynamic body crosses whole.
 A body's swept centre of mass passing through an aperture from the front commits a
 relocation: `RelocateEntity` with the mapping, which for a body means
 `PhysicsWorld::TeleportBody` followed by setting linear and angular velocity, both
-rotated. The body is then wholly in the destination for collision.
+rotated.
+
+Amended: while a body's shape overlaps an aperture's prism it collides with that
+aperture's local collision set in place of the level's static geometry (section 7.6).
+Before the centre crosses it uses the entry aperture's set, after it the exit
+aperture's. The two agree in front of each plane and through the opening, where a body
+can reach from in front; behind its own plane each keeps its own aperture's wall and
+rim. A relocation at commit places the body in front of the exit plane, so it changes
+no contact the body has with anything it can touch there.
 
 ### 2.2 Detection
 
@@ -56,16 +66,16 @@ entity, holding only bodies currently near an aperture.
 
 ### 2.3 Limits, stated
 
-- A body collides with what lies behind the entry plane while its centre is still on
-  the entry side. A body whose bounding radius exceeds the free depth there cannot get
-  its centre across and stays out. Cook reports that depth; the designer sizes it for
-  what must pass. Characters have no such limit (D6).
-- A body partway through does not collide with anything on the far side until it
-  commits. Something standing just beyond the far aperture can be overlapped for a
-  tick.
+- Amended: a body needs no free depth behind the entry plane; the opening is cut in
+  the local collision set and the far side's static geometry is in it.
+- A body partway through does not collide with moving bodies or characters on the far
+  side until it commits, and they do not collide with it. Something moving just beyond
+  the far aperture can be overlapped for a tick. Coupling (Stage 11) removes this.
+- A body larger than the local collision set's reach (section 7.3) does not use it and
+  meets the wall as a solid.
 - Rigid bodies do not collide with characters at all today; that is unchanged.
-- There is no continuous collision. A body moving more than the free depth behind the plane in one
-  tick is caught by the swept centre test, which is why detection is swept.
+- There is no continuous collision. A body that passes the plane within one tick is
+  caught by the swept centre test, which is why detection is swept.
 
 These are the reasons coupling exists as v1.0. The tier is honest about them.
 
@@ -90,7 +100,9 @@ aperture is not traversable for a body whose destination cannot simulate it.
 ### 2.6 Tests
 
 Sphere, box, capsule and compound through links at 0, 90 and 180 degrees and floor to
-wall; velocity and angular velocity after; body larger than the free depth behind the entry plane stays out; body
+wall; velocity and angular velocity after; a crate at rest halfway through a flush-wall
+aperture, supported by both floors; a body over the rim stopped by the edge of the
+opening; a body larger than the set's reach stays out; body
 handle unchanged across the partition move; destination not in Physics refuses; save
 and load with a migrated body; 10,000 ticks of repeated traversal with bounded energy
 against a no-link control.
@@ -172,7 +184,7 @@ Stage 10 or by ordinary rigid-body behaviour. Not a mirror of the backend.
 | Impulse at centre, at a world point, and angular impulse | impulse relay (candidate A) |
 | Mass, inverse mass, inverse inertia in world space | effective-mass correction (candidate B), relay scaling |
 | Motion quality per body | fast bodies near an aperture |
-| A contact hook: per-contact accept or reject by a caller-supplied predicate over backend-free contact data (both entities, point, normal) | contact-domain filtering |
+| A contact hook: per-contact accept or reject by a caller-supplied predicate over backend-free contact data (both entities, point, normal) | a body and its stand-in on the far side; character-versus-body contacts |
 | Solved contact impulse readout for flagged bodies | impulse relay (candidate A) |
 | A per-pair exclusion between two bodies | a body and its own proxy |
 | A second body sharing an existing shape from `CollisionShapeCache`, not bound to an entity | the proxy |
@@ -190,6 +202,12 @@ without leaking them, stop (`00`, stop condition 8).
 
 Do not choose from intuition. Build both in a physics-only harness against the same
 world, measure, keep one, delete the other.
+
+Amended: static geometry on both sides is settled by the local collision set (section
+7): a straddling body is simulated once, against that set, and far-side support
+already torques it. What the candidates decide is narrower: how moving bodies and
+characters on the far side feel a straddling body and push it back. Read "far side"
+below as "moving things on the far side", and judge rubric items 5 and 7 for them.
 
 ### 5.1 Candidate A: one body and a collision proxy
 
@@ -253,20 +271,15 @@ not a sensor.
 
 ### 6.3 Contact domains
 
-While coupled, both representations exist in full and each contributes contacts only
-where it is valid.
+Amended. Static geometry is not split by contact: the body collides with the
+aperture's local collision set (section 7), where the opening is cut and the far
+side's static geometry is present. Domains apply to moving things only.
 
-- The near representation keeps contacts in front of the near plane, with the wall
-  outside the rectangle, and with the rim. It rejects contacts behind the plane inside
-  the rectangle: that region is the far space, and whatever is physically
-  there is not in the body's way.
-- The far representation mirrors that.
-- A body never contacts its own proxy.
-
-This is why a coupled body, unlike a Stage 7 body, is not limited by the free depth
-behind the entry plane. Characters split contacts by the same predicate (D6): their
-controller can drop single contacts, while rigid-body contacts are validated per body
-pair, which is why bodies wait for coupling.
+- The body itself meets moving bodies and characters on its own side.
+- Its far representation stands at the carried pose on the far side and meets moving
+  bodies and characters there. It never meets static geometry, which the set already
+  supplies to the body.
+- A body never contacts its own far representation.
 
 ### 6.4 Authority and storage are separate
 
@@ -340,4 +353,100 @@ cap.
   does not change results.
 - The `asan` preset over create, overlap, proxy, authority change, partition move,
   clear, teardown and shutdown.
+- `physics_isolation` passes.
+
+## 7. Local collision at an aperture (Stage 6C)
+
+Decision D6. One mechanism serves characters (Stage 6C), bodies (Stage 7), coupled
+bodies (Stage 11) and links made during play (Stage 15). Each adds a consumer; none
+reopens it.
+
+### 7.1 What it is
+
+For each aperture of an active link, one static collision body holding:
+
+- the static geometry within reach of the aperture (section 7.3), with every part
+  that lies behind the plane inside the rectangle's prism cut away;
+- the far aperture's static geometry within the same reach that lies in front of the
+  far plane, carried through the mapping, so it sits behind this plane.
+
+It is in an object layer nothing collides with by default. A mover or body uses it
+only by naming it (section 7.6).
+
+The two apertures of a link each have one. In front of each plane and through the
+opening, where something overlapping the aperture can reach from in front, the two hold
+the same geometry under the mapping; behind its plane each keeps its own aperture's
+wall and rim, which the other does not hold. A commit places the mover in front of the
+exit plane, so it changes no contact the mover has with anything it can touch there.
+
+### 7.2 Pieces and owners
+
+| Piece | Owner | Notes |
+|---|---|---|
+| Cutting triangles by an aperture's prism and half-space | `math/geometry/3d`, beside `ClipConvexPolygon` in `Aabb3d.h` | Pure, table-tested. Triangles in, triangles out. Reuse the existing polygon clip; do not write a second. |
+| Reading the static triangles inside a box | `PhysicsWorld`, backend-free: a box in, positions out | Every static body's shape, level meshes and primitive props alike. Jolt stays inside `engine/src/physics/`. |
+| A static mesh body made at run time from triangles | `PhysicsWorld` | The cooked path loads a baked blob; this is the same shape kind built from triangles. One body-creation path. |
+| The sets: build, look up by `LinkId` and side, remove | A retained owner inside `PhysicsStepSystem`, beside `RigidBodyBinding` | Not a component, not saved, not cooked. Plain values across the physics boundary. |
+| When to build and remove | The system that already reads `ResolvedLinks::Transitions()` for traversal | Built when a link becomes active and both zones are in Physics; removed when it stops being active or either zone leaves Physics. |
+
+### 7.3 Reach and limits
+
+The reach is the aperture's bounds grown by a named margin: the largest shape that may
+use the set plus one tick of its travel. Something larger does not use the set
+(section 2.3). Start from the character profiles and measure before fixing it.
+
+| Limit | Past it | Reported |
+|---|---|---|
+| Triangles in one set | The set is not built; the link refuses crossings by name and is a solid wall | Logged once per link, counted |
+| Sets alive at once | At most two bodies per active link with both zones in Physics, taken from `PhysicsWorldConfig::MaxBodies`, which gameplay bodies share; no link cap exists | When the world has no body left, that link's build fails, both its sets are dropped, the link is a solid wall and refuses crossings by name, and the failure is counted (`BuildFailures`) and logged once per link |
+
+Both go in `docs/physics/` with a boundary test each.
+
+### 7.4 Lifetime
+
+- A link becoming active builds both sets. Until they exist the link refuses
+  crossings with a named refusal and both walls are solid.
+- A set is rebuilt when a solid static body is made or removed inside its reach: a zone
+  entering or leaving Physics, or a collider made or destroyed during play. A link
+  nowhere near the change is left alone.
+- Removing a set while something uses it: the user returns to the level's static
+  geometry that tick, as when a link is invalidated under a straddler (`02`, section
+  3.9).
+- Teardown removes every set before the physics world.
+
+### 7.5 Cost
+
+The build runs once per link activation: one triangle query per side, one cut, one
+mesh build. Measure it for the portal demo and for a link placed during play. If it
+exceeds the frame budget, the cut and the mesh data move to `AsyncTaskQueue` as plain
+values and the body is created at `FramePhase::DrainAsyncTasks`; the link refuses
+crossings until then. Nothing is paid per tick, and nothing at all with no active
+link.
+
+The cook may later run the same builder ahead of time for authored links if level
+loads measure slow. That is a cache of this path, never a second one.
+
+### 7.6 Consumers
+
+- **Characters (Stage 6C).** The move request names a set; the mover's body filter
+  swaps the level's static geometry for it (`02`, section 3.5).
+- **Bodies (Stage 7).** A body overlapping the prism collides with the set in place of
+  the level's static geometry. This needs a per-body choice of static collision in
+  the facade; shape it as that, not as a portal rule.
+- **Coupled bodies (Stage 11).** Unchanged for static geometry; coupling adds the far
+  representation for moving things (section 6.3).
+- **Links made during play (Stage 15).** A link made at run time becomes active like
+  any other and its sets are built by the same transition.
+
+### 7.7 Tests
+
+- The cut, table-driven: triangles wholly in front, wholly in the prism, across the
+  plane, across a rectangle edge, across a corner; no triangle lost or doubled; area
+  conserved outside the prism.
+- A set for a flush wall: the wall beside the opening is solid, the opening is open,
+  the far floor is where the mapping puts it.
+- Sets appear when a link becomes active and go when it stops; none exists for an
+  inactive link; a link without sets refuses by name.
+- The triangle cap at its boundary.
+- Character traversal tests are in `02`; body tests are in section 2.6.
 - `physics_isolation` passes.

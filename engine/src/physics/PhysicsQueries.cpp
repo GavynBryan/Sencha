@@ -4,6 +4,7 @@
 #include "PhysicsLayers.h"
 
 #include "PhysicsWorldImpl.h"
+#include "StaticCollisionFilter.h"
 
 #include <algorithm>
 #include <cassert>
@@ -42,6 +43,8 @@ public:
 
     bool ShouldCollideLocked(const JPH::Body& body) const override
     {
+        if (!MeetsStaticCollision(body, Filter.StaticCollision))
+            return false;
         if (body.IsSensor() && !Filter.IncludeTriggers)
             return false;
         if (!Filter.IncludeCharacters && body.GetObjectLayer() == PhysicsObjectLayers::CharacterBody)
@@ -55,18 +58,26 @@ private:
     const PhysicsQueryFilter& Filter;
 };
 
+// Every layer, with the level's static geometry or a set in its place.
+StaticCollisionLayerFilter LayersFor(StaticCollisionSource source)
+{
+    static const JPH::ObjectLayerFilter every;
+    return StaticCollisionLayerFilter(every, source);
+}
+
 RaycastHit CastRay(const PhysicsWorld& world,
                    const Vec3d& origin,
                    const Vec3d& direction,
                    float maxDistance,
-                   const JPH::BodyFilter& bodyFilter)
+                   const JPH::BodyFilter& bodyFilter,
+                   StaticCollisionSource source)
 {
     const JPH::PhysicsSystem& system = world.Internal().System;
     const JPH::NarrowPhaseQuery& query = system.GetNarrowPhaseQuery();
 
     const JPH::RRayCast ray{ ToJphR(origin), ToJph(direction) * maxDistance };
     JPH::RayCastResult result;
-    if (!query.CastRay(ray, result, {}, {}, bodyFilter))
+    if (!query.CastRay(ray, result, {}, LayersFor(source), bodyFilter))
         return RaycastHit{};
 
     RaycastHit hit;
@@ -88,7 +99,7 @@ RaycastHit CastRay(const PhysicsWorld& world,
 
 RaycastHit PhysicsQueries::Raycast(const Vec3d& origin, const Vec3d& direction, float maxDistance) const
 {
-    return CastRay(*Simulation, origin, direction, maxDistance, JPH::BodyFilter{});
+    return CastRay(*Simulation, origin, direction, maxDistance, JPH::BodyFilter{}, {});
 }
 
 RaycastHit PhysicsQueries::Raycast(const Vec3d& origin,
@@ -97,7 +108,8 @@ RaycastHit PhysicsQueries::Raycast(const Vec3d& origin,
                                    const PhysicsQueryFilter& filter) const
 {
     assert(std::abs(unitDirection.SqrMagnitude() - 1.0) < 1e-3 && "Raycast direction must be normalized");
-    return CastRay(*Simulation, origin, unitDirection, maxDistance, QueryBodyFilter{ filter });
+    return CastRay(*Simulation, origin, unitDirection, maxDistance, QueryBodyFilter{ filter },
+                   filter.StaticCollision);
 }
 
 std::optional<float> RaycastShape(const CollisionShape& shape, const Transform3f& pose, const Vec3d& origin,
@@ -126,7 +138,8 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
                         const Quatf& rotation,
                         const Vec3d& direction,
                         float maxDistance,
-                        const JPH::BodyFilter& bodyFilter)
+                        const JPH::BodyFilter& bodyFilter,
+                        StaticCollisionSource source)
 {
     const JPH::ShapeRefC jShape = BuildShape(shape);
     if (jShape == nullptr)
@@ -140,7 +153,7 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
 
     JPH::ShapeCastSettings settings;
     JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
-    query.CastShape(cast, settings, JPH::RVec3::sZero(), collector, {}, {}, bodyFilter);
+    query.CastShape(cast, settings, JPH::RVec3::sZero(), collector, {}, LayersFor(source), bodyFilter);
     if (!collector.HadHit())
         return ShapeSweepHit{};
 
@@ -160,7 +173,8 @@ void CollideShape(const PhysicsWorld& world,
                   const Vec3d& position,
                   const Quatf& rotation,
                   std::vector<EntityId>& out,
-                  const JPH::BodyFilter& bodyFilter)
+                  const JPH::BodyFilter& bodyFilter,
+                  StaticCollisionSource source)
 {
     out.clear();
 
@@ -174,8 +188,8 @@ void CollideShape(const PhysicsWorld& world,
     const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(ToJph(rotation), ToJphR(position));
     JPH::CollideShapeSettings settings;
     JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
-    query.CollideShape(jShape, JPH::Vec3::sReplicate(1.0f), transform, settings, JPH::RVec3::sZero(), collector, {}, {},
-                       bodyFilter);
+    query.CollideShape(jShape, JPH::Vec3::sReplicate(1.0f), transform, settings, JPH::RVec3::sZero(), collector, {},
+                       LayersFor(source), bodyFilter);
 
     for (const JPH::CollideShapeResult& result : collector.mHits)
         out.push_back(EntityOf(system, result.mBodyID2));
@@ -192,7 +206,7 @@ ShapeSweepHit PhysicsQueries::SweepShape(
     const Vec3d& direction,
     float maxDistance) const
 {
-    return CastShape(*Simulation, shape, origin, rotation, direction, maxDistance, JPH::BodyFilter{});
+    return CastShape(*Simulation, shape, origin, rotation, direction, maxDistance, JPH::BodyFilter{}, {});
 }
 
 ShapeSweepHit PhysicsQueries::SweepShape(
@@ -203,7 +217,8 @@ ShapeSweepHit PhysicsQueries::SweepShape(
     float maxDistance,
     const PhysicsQueryFilter& filter) const
 {
-    return CastShape(*Simulation, shape, origin, rotation, direction, maxDistance, QueryBodyFilter{ filter });
+    return CastShape(*Simulation, shape, origin, rotation, direction, maxDistance, QueryBodyFilter{ filter },
+                     filter.StaticCollision);
 }
 
 void PhysicsQueries::OverlapShape(
@@ -212,7 +227,7 @@ void PhysicsQueries::OverlapShape(
     const Quatf& rotation,
     std::vector<EntityId>& out) const
 {
-    CollideShape(*Simulation, shape, position, rotation, out, JPH::BodyFilter{});
+    CollideShape(*Simulation, shape, position, rotation, out, JPH::BodyFilter{}, {});
 }
 
 void PhysicsQueries::OverlapShape(
@@ -222,5 +237,5 @@ void PhysicsQueries::OverlapShape(
     std::vector<EntityId>& out,
     const PhysicsQueryFilter& filter) const
 {
-    CollideShape(*Simulation, shape, position, rotation, out, QueryBodyFilter{ filter });
+    CollideShape(*Simulation, shape, position, rotation, out, QueryBodyFilter{ filter }, filter.StaticCollision);
 }

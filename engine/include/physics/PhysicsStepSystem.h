@@ -5,8 +5,11 @@
 
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+
+#include <cstdint>
 
 struct PhysicsContext;
 struct ZoneResidencyContext;
@@ -34,17 +37,26 @@ public:
     {
         return Bodies;
     }
-    void SetLog(Logger* log) { Log = log; }
+    void SetLog(Logger* log)
+    {
+        Log = log;
+        CollisionSets.SetLog(log);
+    }
 
 private:
     CollisionShapeCache Shapes;
     PhysicsWorld Simulation;
     RigidBodyBinding Bodies;
+    // Before the movers that read it, and removed before the world it builds bodies in.
+    LocalCollisionSets CollisionSets;
     CharacterMoverPool Characters;
     int CollisionSteps = 1;
     Logger* Log = nullptr;
     PhysicsCapacityFailures ReportedFailures;
     RepeatedFailureLog CapacityLog;
+    std::uint64_t ReportedBeyondReach = 0;
+    RepeatedFailureLog ReachLog;
 
     void ReportCapacityFailures();
+    void ReportBeyondReach();
 };

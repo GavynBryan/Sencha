@@ -40,7 +40,8 @@ public:
 
     LinkTraversalSystem(RuntimeWorld& runtime, Services services);
 
-    // After links resolve: decides whether this frame's sweeps are recorded.
+    // After links resolve: decides which links have local collision sets and
+    // whether this frame's sweeps are recorded.
     void PreSimulate(PreSimulateContext& ctx);
     // At the head of each tick, before movement: resolves crossings whose link went away.
     void FixedLogic(FixedLogicContext& ctx);
@@ -55,6 +56,9 @@ public:
     // The zone changes recorded crossings were admitted for, made in the tick that crossed.
     void MoveCrossed();
     void ResolveVanishedLinks();
+    // Requests sets for a link that became active with both zones in Physics, and
+    // removes them from one that stopped being active or lost either zone's Physics.
+    void ReconcileLocalCollision();
     // Lets each straddler learn that its lease was lost or its zone failed to load.
     void PollLeases();
     // After the drain, on the authority: moves a character that has stood behind the
@@ -84,7 +88,6 @@ public:
 private:
     enum class ApertureReport : std::uint8_t
     {
-        ShallowRecess,
         CentreBehind,
         ReverseHeld,
         ExitBlocked,
@@ -123,7 +126,6 @@ private:
     void ReportRescue(const Straddler& straddler, bool moved);
     [[nodiscard]] WorldPartitionRuntime* CurrentStreaming();
     void Announce(const LinkCrossingEvent& commit);
-    void ProbeRecess(const Straddler& straddler);
     void Draw();
 
     RuntimeWorld& Runtime;

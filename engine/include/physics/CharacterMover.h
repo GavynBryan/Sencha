@@ -4,6 +4,7 @@
 
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
+#include <physics/PhysicsTypes.h>
 
 class PhysicsWorld;
 class SensorOverlaps;
@@ -66,6 +67,10 @@ struct CharacterMoveRequest
     // Cleared by modes that must leave the ground on purpose (a jump's first
     // tick), which snapping would otherwise cancel.
     bool AllowGroundSnap = true;
+
+    // The static geometry the capsule meets, for the sweep, the stair step and
+    // the floor stick alike: the level's, or a local collision set in its place.
+    StaticCollisionSource StaticCollision{};
 };
 
 // What the motor found under the capsule after moving.
@@ -94,6 +99,9 @@ struct CharacterMoveResult
 class CharacterMover
 {
 public:
+    // Metres past its capsule the mover scans for contacts to slide along.
+    static constexpr float ContactScanDistance = 0.1f;
+
     CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& config, const Vec3d& position);
     ~CharacterMover();
 

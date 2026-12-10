@@ -47,6 +47,8 @@ enum class CollisionLayer : uint8_t
     Moving = 1,
     Character = 2,
     Trigger = 3,
+    // Pairs with nothing: met only by a mover or query naming the body.
+    LocalCollision = 4,
 };
 
 // Opaque handle to a body inside a PhysicsWorld. Mirrors the backend's body id
@@ -69,6 +71,17 @@ struct std::hash<PhysicsBodyId>
     {
         return std::hash<uint32_t>{}(id.Value);
     }
+};
+
+// The static geometry a character's sweep or a query meets: the level's static
+// bodies, or in their place one local collision set, which has no body when it
+// holds nothing (docs/physics/local-collision.md).
+struct StaticCollisionSource
+{
+    bool UsesLocalSet = false;
+    PhysicsBodyId LocalSet{};
+
+    friend bool operator==(const StaticCollisionSource&, const StaticCollisionSource&) = default;
 };
 
 // A body-space or world-space pose in facade vocabulary. Also the frame type

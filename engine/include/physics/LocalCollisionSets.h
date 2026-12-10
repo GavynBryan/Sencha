@@ -1,0 +1,209 @@
+#pragma once
+
+#include <math/Vec.h>
+#include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ApertureFrame.h>
+#include <math/geometry/3d/Transform3d.h>
+#include <physics/CollisionShape.h>
+#include <physics/PhysicsTypes.h>
+#include <zone/WorldPartitionIds.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+class CollisionShapeCache;
+class Logger;
+class PhysicsWorld;
+struct ResolvedLink;
+
+// One aperture of a link.
+struct LocalCollisionKey
+{
+    LinkId Link{};
+    DockSide Side = DockSide::A;
+
+    friend bool operator==(const LocalCollisionKey&, const LocalCollisionKey&) = default;
+};
+
+// Something about to move, as the choice of its static collision sees it.
+struct LocalCollisionMotion
+{
+    Vec3d Centre = Vec3d::Zero();
+    // Its shape's bounds over the step.
+    Aabb3d Swept = Aabb3d::Empty();
+    // Swept, grown by everything the move reads past its shape.
+    Aabb3d Probed = Aabb3d::Empty();
+};
+
+// What a choice of static collision settled on, and whether it had to give up the sets
+// because what it probes is past their reach.
+struct LocalCollisionChoice
+{
+    StaticCollisionSource Source{};
+    bool BeyondReach = false;
+};
+
+struct LocalCollisionStats
+{
+    // Sets alive now, two for each link whose sets are built.
+    std::uint32_t Alive = 0;
+    std::uint32_t LargestTriangles = 0;
+    // Links built or refused, one per link each time its sets are made again.
+    std::uint64_t Builds = 0;
+    std::uint64_t LinksBuilt = 0;
+    std::uint64_t LinksRemoved = 0;
+    // Builds refused because a set held more than MaxTriangles.
+    std::uint64_t OverTriangleCap = 0;
+    // Builds whose mesh or body could not be made, the physics world's MaxBodies spent among them.
+    std::uint64_t BuildFailures = 0;
+    // Builds that found a surface across an aperture's centre just in front of its plane.
+    std::uint64_t EmbeddedApertures = 0;
+    // Choices that found something larger than a set's reach at its aperture,
+    // which met the level's static geometry instead.
+    std::uint64_t BeyondReach = 0;
+};
+
+// Per aperture of each active link, one static body holding the static geometry
+// around it with the opening cut through and the far side carried in behind it
+// (docs/physics/local-collision.md).
+class LocalCollisionSets
+{
+public:
+    // Triangles one set may hold. Past it neither of the link's sets is built.
+    static constexpr std::size_t MaxTriangles = 4096;
+    // Metres the reach extends past the aperture's rectangle, in front of its
+    // plane and behind it: the largest shape that may use a set, with one tick of travel.
+    static constexpr float ReachMargin = 2.5f;
+
+    // Starts the world tracking static changes, which BuildPending reads.
+    LocalCollisionSets(PhysicsWorld& physics, CollisionShapeCache& shapes);
+    ~LocalCollisionSets();
+    LocalCollisionSets(const LocalCollisionSets&) = delete;
+    LocalCollisionSets& operator=(const LocalCollisionSets&) = delete;
+
+    // Where a link whose sets cannot be built is reported, once per link.
+    void SetLog(Logger* log) { Log = log; }
+
+    // Holds the sets of the links in `active`, in link id order, whose zones are both in
+    // Physics, and removes every other link's. Work is proportional to the links held and given.
+    void Reconcile(std::span<const ResolvedLink> active);
+    // Both of the link's sets are built at the next BuildPending, from the
+    // static bodies standing then; a link already held is built again only if its frames moved.
+    void Request(const ResolvedLink& link);
+    void Remove(LinkId link);
+    void Clear();
+    // Static collision changed inside `changed`: each link whose reach meets it is built
+    // again at the next BuildPending. BuildPending also takes the world's own record of
+    // static bodies made or removed.
+    void MarkStale(const Aabb3d& changed);
+
+    struct BuildOutcome
+    {
+        LinkId Link{};
+        bool Built = false;
+        std::size_t Triangles = 0;
+    };
+    // Builds what was requested or marked stale; a stale link's old sets stay in use until
+    // then, and are released just before its new ones are made. Owner thread, after the
+    // static bodies are synced and before anything sweeps.
+    std::span<const BuildOutcome> BuildPending();
+
+    // Whether the link was requested and not removed, built or not.
+    [[nodiscard]] bool Holds(LinkId link) const;
+    // The set at one aperture; none while its link's sets are not built.
+    [[nodiscard]] std::optional<StaticCollisionSource> Find(LocalCollisionKey key) const;
+    [[nodiscard]] std::size_t BuiltLinks() const;
+
+    // The set of the aperture a crossing holds it at, else of the first aperture in link
+    // order whose prism its swept shape reaches from in front; the level's when none
+    // is reached or what it probes is past the reach (docs/physics/local-collision.md).
+    [[nodiscard]] LocalCollisionChoice Choose(std::optional<LocalCollisionKey> held,
+                                              const LocalCollisionMotion& motion) const;
+    // Counts a choice that was beyond reach; the caller's, so a choice stays read-only.
+    void CountBeyondReach() { ++Stats_.BeyondReach; }
+
+    [[nodiscard]] const LocalCollisionStats& Stats() const { return Stats_; }
+
+private:
+    struct Side
+    {
+        ApertureFrame Frame{};
+        Aabb3d Reach = Aabb3d::Empty();
+        PhysicsBodyId Body{};
+        CollisionShapeHandle Shape{};
+    };
+
+    enum class State : std::uint8_t
+    {
+        Pending,
+        Built,
+        Refused,
+    };
+
+    struct Entry
+    {
+        LinkId Id{};
+        Transform3f AToB{};
+        Transform3f BToA{};
+        State Status = State::Pending;
+        // Built from static collision that has changed since.
+        bool Stale = false;
+        // Given since the last Reconcile finished.
+        bool Wanted = false;
+        Side A{};
+        Side B{};
+    };
+
+    enum class Report : std::uint8_t
+    {
+        Refused,
+        Embedded,
+    };
+
+    struct Reported
+    {
+        LinkId Link{};
+        Report Kind = Report::Refused;
+
+        friend bool operator==(const Reported&, const Reported&) = default;
+    };
+
+    static std::uint64_t IdOf(const Entry& entry) { return entry.Id.Value; }
+    Entry* FindEntry(LinkId link);
+    [[nodiscard]] const Entry* FindEntry(LinkId link) const;
+    void Build(Entry& entry);
+    void Release(Side& side);
+    void Release(Entry& entry);
+
+    // Whether `what` of the link was already logged, which it is from then on until the link is removed.
+    bool FirstReport(LinkId link, Report what);
+    void ReportRefused(const BuildOutcome& outcome);
+    void ReportEmbedded(LinkId link, DockSide side);
+
+    PhysicsWorld& Physics;
+    CollisionShapeCache& Shapes;
+    Logger* Log = nullptr;
+    std::vector<Reported> Logged;
+    // In link id order, so a choice between two apertures is the same on every machine.
+    std::vector<Entry> Entries;
+    std::vector<BuildOutcome> Outcomes;
+    LocalCollisionStats Stats_;
+};
+
+// The world box whose static triangles a set at `frame` reads.
+[[nodiscard]] Aabb3d LocalCollisionReach(const ApertureFrame& frame);
+
+// The triangles of the set at `near`: `nearTriangles` with the prism cut out,
+// joined to `farTriangles` in front of `far`, carried by `farToNear`. Pure.
+[[nodiscard]] std::vector<Vec3d> LocalCollisionTriangles(std::span<const Vec3d> nearTriangles,
+                                                         const ApertureFrame& near,
+                                                         std::span<const Vec3d> farTriangles,
+                                                         const ApertureFrame& far, const Transform3f& farToNear);
+
+// Whether `triangles` put a surface across the aperture's centre in front of its plane
+// by more than ApertureTolerance::CollisionCut and no more than EmbeddedDepth: the face
+// of a wall the aperture is set into, left standing across the opening. Pure.
+[[nodiscard]] bool ApertureEmbeddedInSurface(std::span<const Vec3d> triangles, const ApertureFrame& frame);

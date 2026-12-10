@@ -2,6 +2,7 @@
 
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
+#include "StaticCollisionFilter.h"
 
 #include <algorithm>
 
@@ -84,6 +85,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mMass = config.Mass;
     settings->mUp = JPH::Vec3::sAxisY();
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
+    settings->mPredictiveContactDistance = ContactScanDistance;
     // Keep the character out of geometry by its own margin, like a body skin.
     settings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -radius);
 
@@ -123,13 +125,15 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings.mStickToFloorStepDown = JPH::Vec3::sZero();
     }
 
+    const JPH::PhysicsSystem& system = Impl->Scene->System;
+    const JPH::DefaultObjectLayerFilter characterLayers = system.GetDefaultLayerFilter(PhysicsObjectLayers::Character);
     character.ExtendedUpdate(
         request.DeltaSeconds,
         ToJph(gravity),
         updateSettings,
-        Impl->Scene->System.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character),
-        Impl->Scene->System.GetDefaultLayerFilter(PhysicsObjectLayers::Character),
-        {},
+        system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character),
+        StaticCollisionLayerFilter(characterLayers, request.StaticCollision),
+        StaticCollisionBodyFilter(request.StaticCollision),
         {},
         Impl->Scene->Temp);
 

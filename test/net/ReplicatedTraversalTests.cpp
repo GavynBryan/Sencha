@@ -603,7 +603,7 @@ namespace
     };
 }
 
-TEST(ReplicatedTraversal, AReplayStoppingInsideAnOverlapTakesNoLeaseAndProbesNoRecess)
+TEST(ReplicatedTraversal, AReplayStoppingInsideAnOverlapTakesNoLease)
 {
     // The commands that bring the owner's capsule into the aperture, and no further.
     Owner live;
@@ -634,8 +634,6 @@ TEST(ReplicatedTraversal, AReplayStoppingInsideAnOverlapTakesNoLeaseAndProbesNoR
     streaming.Traversal->Drain();
     EXPECT_TRUE(streaming.Traversal->Straddlers().empty());
     EXPECT_EQ(streaming.Partition.ParticipationLeaseCount(), 0u) << "a replayed overlap took a lease";
-    EXPECT_EQ(EnsureLinkCrossings(replayed.Entities()).Stats.RecessTooShallow, 0u)
-        << "a replayed overlap probed the recess";
 }
 
 TEST(ReplicatedTraversal, AReplayedCommitTheLiveTicksAlreadyMadeMovesNoFocus)
