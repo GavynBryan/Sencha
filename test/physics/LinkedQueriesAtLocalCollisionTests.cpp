@@ -203,6 +203,57 @@ TEST(LinkedQueriesAtLocalCollision, AQueryResumedAtAnExitMeetsItsSetThenTheLevel
     EXPECT_FLOAT_EQ(level.Hit.Fraction, plain.Fraction);
 }
 
+// An object the exit's set carried, within the shape's reach behind the plane, is what a sphere
+// resting on the plane touches: in the entered aperture's space, where the object stands.
+TEST(LinkedQueriesAtLocalCollision, GeometryTheExitsSetCarriedIsReportedInTheEnteredSpaceWithNoPassage)
+{
+    DoorWalls fx(Walls::Flush);
+    Box(fx.Physics, kRoomPillar, Vec3d(0.0f, 1.0f, -0.04f), Vec3d(0.5f, 1.0f, 0.02f));
+    fx.Build();
+    const LinkedSweepHit swept = SweepShapeFromLinkExit(
+        PhysicsQueries(fx.Physics), fx.Links()[0], DockSide::A, &fx.Sets, CollisionShape::MakeSphere(0.1f),
+        Vec3d(40.0f, 1.0f, 0.0f), Quatf::Identity(), Vec3d(-1.0f, 0.0f, 0.0f), 20.0f, kEverything);
+    ASSERT_TRUE(swept.Hit.Hit);
+    EXPECT_EQ(swept.Hit.Entity, kRoomPillar);
+    EXPECT_FALSE(swept.Through.has_value());
+    EXPECT_FALSE(swept.Hit.Carried);
+    EXPECT_NEAR(swept.Hit.Point.X, 0.0f, 0.03f) << "in the room, not in the hall at x = 40";
+    EXPECT_NEAR(swept.Hit.Point.Y, 1.0f, 0.03f);
+    EXPECT_GT(swept.Hit.Point.Z, -0.07f) << "on the thin pillar it overlaps";
+    EXPECT_LT(swept.Hit.Point.Z, -0.01f);
+}
+
+// An object whose contact falls at the edge of the entry set's reach, or the exit's, is met
+// once, where it stands, whichever side of the edge the sweep's stretch is cut at.
+TEST(LinkedQueriesAtLocalCollision, ASweepStraddlingTheEdgeOfAnApertureSetsReachMeetsWhatIsThereOnce)
+{
+    constexpr float radius = 0.2f;
+    const float edge = LocalCollisionSets::ReachMargin - radius;
+    for (const float over : { -0.002f, -0.0001f, 0.0f, 0.0001f, 0.002f })
+    {
+        DoorWalls room(Walls::Flush);
+        // A pillar whose face the sphere's front meets with its centre `over` past the entry's edge.
+        Box(room.Physics, kRoomPillar, Vec3d(0.0f, 1.0f, -edge + over + radius + 0.25f), Vec3d(0.3f, 1.0f, 0.25f));
+        room.Build();
+        const LinkedSweepHit entry = room.Sweep(radius, Vec3d(0.0f, 1.0f, -5.0f));
+        ASSERT_TRUE(entry.Hit.Hit) << "entry edge " << over;
+        EXPECT_EQ(entry.Hit.Entity, kRoomPillar) << over;
+        EXPECT_FALSE(entry.Through.has_value()) << over;
+        EXPECT_NEAR(entry.Hit.Fraction * 40.0f, 5.0f - edge + over, 2e-3f) << over;
+
+        DoorWalls hall(Walls::Flush);
+        // And one whose face the sphere's front meets past the exit's.
+        Box(hall.Physics, kRoomPillar, Vec3d(40.0f - edge - over - radius - 0.25f, 1.0f, 0.0f),
+            Vec3d(0.25f, 1.0f, 0.3f));
+        hall.Build();
+        const LinkedSweepHit exit = hall.Sweep(radius, Vec3d(0.0f, 1.0f, -5.0f));
+        ASSERT_TRUE(exit.Hit.Hit) << "exit edge " << over;
+        EXPECT_EQ(exit.Hit.Entity, kRoomPillar) << over;
+        EXPECT_TRUE(exit.Through.has_value()) << over;
+        EXPECT_NEAR(exit.Hit.Fraction * 40.0f, 5.0f + edge + over, 2e-3f) << over;
+    }
+}
+
 TEST(LinkedQueriesAtLocalCollision, ALinkWhoseSetsWereRefusedGivesNoPassage)
 {
     // The four walls, then room for one of the two sets.

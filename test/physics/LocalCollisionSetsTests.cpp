@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -241,6 +242,44 @@ TEST(LocalCollisionSets, TheReachAtItsBoundary)
     EXPECT_EQ(level.Source, StaticCollisionSource{});
     EXPECT_FALSE(level.BeyondReach) << "the level's, and nothing beyond reach";
     EXPECT_EQ(sets.Stats().BeyondReach, 0u) << "a choice counts nothing; the caller does";
+}
+
+// A shape's reach is judged three ways: the box test a character's choice uses, that choice,
+// and the segment test a linked query narrows by the shape's radius. They are one rule.
+TEST(LocalCollisionSets, TheBoxTheChoiceAndTheSegmentReachAgreeAtTheBoundary)
+{
+    DoorWorld fx(Around::OpenFloors);
+    (void)fx.Sets.BuildPending();
+    const ApertureFrame& frame = fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor)->FrameA;
+    const float margin = LocalCollisionSets::ReachMargin;
+    // Every length is exact in binary, so the boundary itself is tested; 0.01 m past it is clearly out.
+    for (const float radius : { 0.25f, 0.5f })
+    {
+        const std::array<float, 2> half{ frame.HalfExtents.X, frame.HalfExtents.Y };
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float limit = (axis == 0 ? margin : half[axis - 1] + margin) - radius;
+            for (const float over : { -0.5f, -0.01f, 0.0f, 0.01f, 0.5f })
+                for (const float sign : { 1.0f, -1.0f })
+                {
+                    const float along = sign * (limit + over);
+                    const Vec3d offset = axis == 0 ? frame.Normal * along
+                        : axis == 1                  ? frame.Right * along
+                                                     : frame.Up * along;
+                    const Vec3d centre = frame.Origin + offset;
+                    const Aabb3d box = Aabb3d::FromCenterHalfExtent(centre, Vec3d(radius, radius, radius));
+                    const bool inside = over <= 0.0f;
+                    const std::string what = std::format("axis {} radius {} along {}", axis, radius, along);
+
+                    EXPECT_EQ(BoxWithinApertureReach(frame, box, margin), inside) << what;
+                    EXPECT_EQ(SegmentWithinApertureReach(frame, centre, centre, margin - radius).has_value(), inside)
+                        << what;
+                    const LocalCollisionMotion motion{ .Centre = centre, .Swept = box, .Probed = box };
+                    EXPECT_EQ(!fx.Sets.Choose(LocalCollisionKey{ kDoor, DockSide::A }, motion).BeyondReach, inside)
+                        << what;
+                }
+        }
+    }
 }
 
 // The sets are rebuilt on every residency change; a body asleep beside the

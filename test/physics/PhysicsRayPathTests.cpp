@@ -1,7 +1,7 @@
 // A ray with entities to ignore is cast by a collector that can pass over single triangles
 // when the world holds a body with triangle sources, and by the backend's single-hit cast
 // otherwise. Both must answer the same where they can be told apart by nothing
-// (docs/physics/local-collision.md, "Cost").
+// (docs/physics/local-collision.md, "Cost"). A body's triangle sources go with the body.
 
 #include <gtest/gtest.h>
 
@@ -11,6 +11,7 @@
 #include <physics/RigidBodyBinding.h>
 
 #include <array>
+#include <span>
 #include <vector>
 
 namespace
@@ -98,4 +99,44 @@ TEST_F(RayPathTest, ARayThatMissesMissesInBoth)
                      .Raycast(Vec3d(-5.0f, 5.0f, 0.0f), Vec3d(1.0f, 0.0f, 0.0f), 30.0f,
                               PhysicsQueryFilter{ .IgnoreEntities = unrelated })
                      .Hit);
+}
+
+// Jolt gives a body id back with a new sequence number when its slot is reused, and the same id
+// once the sequence wraps; sources left behind by a removed body would be read by whatever is
+// then made in its place.
+TEST_F(RayPathTest, RemovingABodyTakesItsTriangleSourcesAndAReusedIdSeesNone)
+{
+    const std::vector<Vec3d> floor = { Vec3d(-1.0f, 0.0f, -1.0f), Vec3d(-1.0f, 0.0f, 1.0f), Vec3d(1.0f, 0.0f, -1.0f) };
+    const std::array<TriangleSource, 1> source{ TriangleSource{ .Entity = kSheet } };
+    const auto addFloor = [&](std::span<const TriangleSource> sources, EntityId owner) {
+        BodyDesc desc;
+        desc.MeshShape = Shapes.BuildMesh(floor).Shape;
+        desc.Position = Vec3d(0.0f, 50.0f, 0.0f);
+        desc.Motion = BodyMotion::Static;
+        desc.Layer = CollisionLayer::Static;
+        desc.UserData = PackEntity(owner);
+        desc.TriangleSources = sources;
+        return Physics.AddBody(desc);
+    };
+    const PhysicsQueries queries(Physics);
+    const auto strike = [&] {
+        return queries.Raycast(Vec3d(-0.5f, 55.0f, -0.5f), Vec3d(0.0f, -1.0f, 0.0f), 10.0f, PhysicsQueryFilter{});
+    };
+
+    const PhysicsBodyId first = addFloor(source, kUnrelated);
+    ASSERT_TRUE(first.IsValid());
+    EXPECT_EQ(strike().Entity, kSheet) << "a triangle reports its source, not its body's entity";
+    Physics.RemoveBody(first);
+    EXPECT_FALSE(strike().Hit);
+
+    PhysicsBodyId reused;
+    for (int made = 0; made < 600 && reused.Value != first.Value; ++made)
+    {
+        if (reused.IsValid())
+            Physics.RemoveBody(reused);
+        reused = addFloor({}, kBox);
+        ASSERT_TRUE(reused.IsValid());
+    }
+    ASSERT_EQ(reused.Value, first.Value) << "the first body's id came round again";
+    EXPECT_EQ(strike().Entity, kBox) << "a body of the same id has its own entity, not the old sources";
 }
