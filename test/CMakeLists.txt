@@ -427,7 +427,7 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
             FIXTURES_SETUP TemplateContent
             RESOURCE_LOCK FpsTemplateCook
             ENVIRONMENT
-                "SENCHA_COOK_LEVEL=${CMAKE_SOURCE_DIR}/templates/fps/assets/levels/room_2.sscene,${CMAKE_SOURCE_DIR}/templates/fps/assets/levels/bumper.sscene,${CMAKE_SOURCE_DIR}/templates/fps/assets/prefabs/player_pawn.sscene;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
+                "SENCHA_COOK_LEVEL=${CMAKE_SOURCE_DIR}/templates/fps/assets/levels/room_2.sscene,${CMAKE_SOURCE_DIR}/templates/fps/assets/levels/bumper.sscene,${CMAKE_SOURCE_DIR}/templates/fps/assets/prefabs/player_pawn.sscene,${CMAKE_SOURCE_DIR}/templates/fps/assets/prefabs/bolt.sscene;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
         add_test(NAME CookFpsTemplateWorld
             COMMAND level_cook_tests --gtest_filter=CookWorld.Generate)
         set_tests_properties(CookFpsTemplateWorld PROPERTIES
