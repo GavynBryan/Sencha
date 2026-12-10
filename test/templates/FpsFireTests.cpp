@@ -41,8 +41,9 @@ namespace
     constexpr int kSettleTicks = 60;
     constexpr int kCooldownTicks = 12;
     constexpr double kBoltRadius = 0.05;
-    // Longer than a bolt's three-second life.
-    constexpr int kFlightTicks = 240;
+    constexpr double kBoltSpeed = 8.0;
+    // Longer than a bolt's eight-second life.
+    constexpr int kFlightTicks = 540;
 
     enum class Trigger : std::uint8_t
     {
@@ -204,7 +205,7 @@ TEST(FpsTemplateFire, PressingFireLaunchesOneBoltFromTheEyeAlongTheAimThatStrike
     EXPECT_LT(DistanceFromRay(bolt.At, bolt.Eye, aim), 0.01) << "the bolt left from somewhere other than the eye";
     const double along = (bolt.At - bolt.Eye).Dot(aim);
     EXPECT_GE(along, 0.0) << "the bolt went the other way";
-    EXPECT_LT(along, 2.0 * 40.0 / 60.0 + 0.01) << "the bolt did not start at the eye";
+    EXPECT_LT(along, 2.0 * kBoltSpeed / 60.0 + 0.01) << "the bolt did not start at the eye";
 
     ASSERT_EQ(seen.Stops.size(), 1u) << "the bolt never stopped";
     const ProjectileStop& stop = seen.Stops.front();

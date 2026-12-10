@@ -24,7 +24,7 @@
             "scale": [
               0.06,
               0.06,
-              0.3
+              0.8
             ]
           }
         },
@@ -37,10 +37,10 @@
           "affects_baked_lighting": false
         },
         "Projectile": {
-          "speed": 40,
+          "speed": 8,
           "gravity_scale": 0,
           "radius": 0.05,
-          "lifetime": 3,
+          "lifetime": 8,
           "max_hits": 1,
           "impact_cue": "cue.bolt.impact"
         }
