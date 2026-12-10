@@ -4,6 +4,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/ZoneTransfer.h>
+#include <zone/DisplacedEntities.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneRules.h>
@@ -79,4 +80,25 @@ CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const Cross
     assert(rules != nullptr && "a crossing is admitted by the World's ZoneRules: RegisterEngineZoneRules installs them");
     const ZoneCrossingRow row = rules != nullptr ? ClassifyZoneCrossing(world, *rules, entity) : ZoneCrossingRow{};
     return AdmitCrossing(world, entity, row, entered);
+}
+
+void RecordWhereItStands(World& world, std::span<const EntityId> group, const CrossingEnd& entered,
+                         const CrossingAdmission& admitted)
+{
+    if (group.empty())
+        return;
+    DisplacedEntities* displaced = world.TryGetResource<DisplacedEntities>();
+    const EntityId root = group.front();
+    const StoragePartitionId stored = world.GetEntityPartition(root);
+    const bool standsWhereStored = admitted.Transfer.has_value() || !entered.ExitPartition.has_value()
+        || stored == PersistentStoragePartition || stored == *entered.ExitPartition;
+    if (standsWhereStored)
+    {
+        if (displaced != nullptr)
+            displaced->Forget(root);
+        return;
+    }
+    if (displaced == nullptr)
+        displaced = &world.AddResource<DisplacedEntities>();
+    (void)displaced->Note(world, group, entered.ExitZone, *entered.ExitPartition);
 }

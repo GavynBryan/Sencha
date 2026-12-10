@@ -11,6 +11,7 @@
 #include <zone/ZonePlacement.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace
 {
@@ -79,7 +80,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     if (!IsRigidMapping(relocation.Mapping))
         return RelocationResult{ .Outcome = RelocationOutcome::NotRigid };
 
-    const std::vector<EntityId> group = RootAndDescendants(world, std::span(&root, 1));
+    std::vector<EntityId> group = RootAndDescendants(world, std::span(&root, 1));
     const std::span<const ComponentRule> rules = RulesOf(world);
     if (const std::string_view refusing = RefusingName(world, rules, group); !refusing.empty())
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
@@ -112,6 +113,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
         if (member == root)
             result.Serial = serial;
     }
+    result.Group = std::move(group);
     return result;
 }
 

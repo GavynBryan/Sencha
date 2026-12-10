@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 
 class World;
 struct ResolvedLinkEnd;
@@ -43,3 +44,9 @@ struct CrossingAdmission
                                               const CrossingEnd& entered);
 // The same, classifying `entity` by the World's ZoneRules, which must be installed.
 [[nodiscard]] CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const CrossingEnd& entered);
+
+// After `group` (a relocated root, then its descendants) crossed `entered`:
+// records the exit zone when the group stays stored in another, else forgets it
+// (zone/DisplacedEntities.h).
+void RecordWhereItStands(World& world, std::span<const EntityId> group, const CrossingEnd& entered,
+                         const CrossingAdmission& admitted);
