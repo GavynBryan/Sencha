@@ -3,12 +3,14 @@
 #include "JoltStartup.h"
 #include "PhysicsLayers.h"
 
+#include "HitSource.h"
 #include "PhysicsWorldImpl.h"
 #include "StaticCollisionFilter.h"
 
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <span>
 
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Body/BodyLock.h>
@@ -19,19 +21,54 @@
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 
 #include <physics/RigidBodyBinding.h> // UnpackEntity
 #include <physics/PhysicsWorld.h>
 
 namespace
 {
-EntityId EntityOf(const JPH::PhysicsSystem& system, JPH::BodyID body)
+TriangleSource SourceOf(const PhysicsWorldImpl& world, JPH::BodyID body, const JPH::SubShapeID& part)
 {
-    JPH::BodyLockRead lock(system.GetBodyLockInterface(), body);
+    JPH::BodyLockRead lock(world.System.GetBodyLockInterface(), body);
     if (lock.Succeeded())
-        return UnpackEntity(lock.GetBody().GetUserData());
-    return EntityId{};
+        return SourceOfHit(world, lock.GetBody(), part);
+    return TriangleSource{};
 }
+
+// The closest hit, passing over each triangle whose source the filter ignores.
+template <typename Collector>
+class ClosestKeptHit final : public Collector
+{
+public:
+    using Result = typename Collector::ResultType;
+
+    ClosestKeptHit(const PhysicsWorldImpl& world, std::span<const EntityId> ignored)
+        : World(world)
+        , Ignored(ignored)
+    {
+    }
+
+    void AddHit(const Result& hit) override
+    {
+        const JPH::TransformedShape* shape = this->GetContext();
+        if (shape != nullptr && IgnoresTriangle(World, Ignored, shape->mBodyID, *shape->mShape, hit.mSubShapeID2))
+            return;
+        const float fraction = hit.GetEarlyOutFraction();
+        if (Found && fraction >= Best.GetEarlyOutFraction())
+            return;
+        Best = hit;
+        Found = true;
+        this->UpdateEarlyOutFraction(fraction);
+    }
+
+    bool Found = false;
+    Result Best;
+
+private:
+    const PhysicsWorldImpl& World;
+    std::span<const EntityId> Ignored;
+};
 
 class QueryBodyFilter final : public JPH::BodyFilter
 {
@@ -70,15 +107,21 @@ RaycastHit CastRay(const PhysicsWorld& world,
                    const Vec3d& direction,
                    float maxDistance,
                    const JPH::BodyFilter& bodyFilter,
-                   StaticCollisionSource source)
+                   StaticCollisionSource source,
+                   std::span<const EntityId> ignored)
 {
-    const JPH::PhysicsSystem& system = world.Internal().System;
-    const JPH::NarrowPhaseQuery& query = system.GetNarrowPhaseQuery();
+    const PhysicsWorldImpl& impl = world.Internal();
+    const JPH::NarrowPhaseQuery& query = impl.System.GetNarrowPhaseQuery();
 
     const JPH::RRayCast ray{ ToJphR(origin), ToJph(direction) * maxDistance };
-    JPH::RayCastResult result;
-    if (!query.CastRay(ray, result, {}, LayersFor(source), bodyFilter))
+    // As the single-hit cast: convex shapes solid, the backs of triangles struck.
+    JPH::RayCastSettings settings;
+    settings.SetBackFaceMode(JPH::EBackFaceMode::CollideWithBackFaces);
+    ClosestKeptHit<JPH::CastRayCollector> collector(impl, ignored);
+    query.CastRay(ray, settings, collector, {}, LayersFor(source), bodyFilter);
+    if (!collector.Found)
         return RaycastHit{};
+    const JPH::RayCastResult& result = collector.Best;
 
     RaycastHit hit;
     hit.Hit = true;
@@ -86,12 +129,14 @@ RaycastHit CastRay(const PhysicsWorld& world,
     const JPH::RVec3 point = ray.GetPointOnRay(result.mFraction);
     hit.Point = FromJphR(point);
 
-    JPH::BodyLockRead lock(system.GetBodyLockInterface(), result.mBodyID);
+    JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), result.mBodyID);
     if (lock.Succeeded())
     {
         const JPH::Body& body = lock.GetBody();
         hit.Normal = FromJph(body.GetWorldSpaceSurfaceNormal(result.mSubShapeID2, point));
-        hit.Entity = UnpackEntity(body.GetUserData());
+        const TriangleSource struck = SourceOfHit(impl, body, result.mSubShapeID2);
+        hit.Entity = struck.Entity;
+        hit.Carried = struck.Carried;
     }
     return hit;
 }
@@ -99,7 +144,7 @@ RaycastHit CastRay(const PhysicsWorld& world,
 
 RaycastHit PhysicsQueries::Raycast(const Vec3d& origin, const Vec3d& direction, float maxDistance) const
 {
-    return CastRay(*Simulation, origin, direction, maxDistance, JPH::BodyFilter{}, {});
+    return CastRay(*Simulation, origin, direction, maxDistance, JPH::BodyFilter{}, {}, {});
 }
 
 RaycastHit PhysicsQueries::Raycast(const Vec3d& origin,
@@ -109,7 +154,7 @@ RaycastHit PhysicsQueries::Raycast(const Vec3d& origin,
 {
     assert(std::abs(unitDirection.SqrMagnitude() - 1.0) < 1e-3 && "Raycast direction must be normalized");
     return CastRay(*Simulation, origin, unitDirection, maxDistance, QueryBodyFilter{ filter },
-                   filter.StaticCollision);
+                   filter.StaticCollision, filter.IgnoreEntities);
 }
 
 std::optional<float> RaycastShape(const CollisionShape& shape, const Transform3f& pose, const Vec3d& origin,
@@ -139,32 +184,36 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
                         const Vec3d& direction,
                         float maxDistance,
                         const JPH::BodyFilter& bodyFilter,
-                        StaticCollisionSource source)
+                        StaticCollisionSource source,
+                        std::span<const EntityId> ignored)
 {
     const JPH::ShapeRefC jShape = BuildShape(shape);
     if (jShape == nullptr)
         return ShapeSweepHit{};
 
-    const JPH::PhysicsSystem& system = world.Internal().System;
-    const JPH::NarrowPhaseQuery& query = system.GetNarrowPhaseQuery();
+    const PhysicsWorldImpl& impl = world.Internal();
+    const JPH::NarrowPhaseQuery& query = impl.System.GetNarrowPhaseQuery();
 
     const JPH::RMat44 start = JPH::RMat44::sRotationTranslation(ToJph(rotation), ToJphR(origin));
     const JPH::RShapeCast cast(jShape, JPH::Vec3::sReplicate(1.0f), start, ToJph(direction) * maxDistance);
 
     JPH::ShapeCastSettings settings;
-    JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
+    ClosestKeptHit<JPH::CastShapeCollector> collector(impl, ignored);
     query.CastShape(cast, settings, JPH::RVec3::sZero(), collector, {}, LayersFor(source), bodyFilter);
-    if (!collector.HadHit())
+    if (!collector.Found)
         return ShapeSweepHit{};
+    const JPH::ShapeCastResult& result = collector.Best;
 
     ShapeSweepHit hit;
     hit.Hit = true;
-    hit.Fraction = collector.mHit.mFraction;
-    hit.Point = FromJph(collector.mHit.mContactPointOn2);
+    hit.Fraction = result.mFraction;
+    hit.Point = FromJph(result.mContactPointOn2);
     // mPenetrationAxis points from the sweeping shape into the hit body; the
     // surface normal facing the sweeper is its negation.
-    hit.Normal = FromJph(-collector.mHit.mPenetrationAxis.Normalized());
-    hit.Entity = EntityOf(system, collector.mHit.mBodyID2);
+    hit.Normal = FromJph(-result.mPenetrationAxis.Normalized());
+    const TriangleSource struck = SourceOf(impl, result.mBodyID2, result.mSubShapeID2);
+    hit.Entity = struck.Entity;
+    hit.Carried = struck.Carried;
     return hit;
 }
 
@@ -174,7 +223,8 @@ void CollideShape(const PhysicsWorld& world,
                   const Quatf& rotation,
                   std::vector<EntityId>& out,
                   const JPH::BodyFilter& bodyFilter,
-                  StaticCollisionSource source)
+                  StaticCollisionSource source,
+                  std::span<const EntityId> ignored)
 {
     out.clear();
 
@@ -182,8 +232,8 @@ void CollideShape(const PhysicsWorld& world,
     if (jShape == nullptr)
         return;
 
-    const JPH::PhysicsSystem& system = world.Internal().System;
-    const JPH::NarrowPhaseQuery& query = system.GetNarrowPhaseQuery();
+    const PhysicsWorldImpl& impl = world.Internal();
+    const JPH::NarrowPhaseQuery& query = impl.System.GetNarrowPhaseQuery();
 
     const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(ToJph(rotation), ToJphR(position));
     JPH::CollideShapeSettings settings;
@@ -192,7 +242,11 @@ void CollideShape(const PhysicsWorld& world,
                        LayersFor(source), bodyFilter);
 
     for (const JPH::CollideShapeResult& result : collector.mHits)
-        out.push_back(EntityOf(system, result.mBodyID2));
+    {
+        const EntityId entity = SourceOf(impl, result.mBodyID2, result.mSubShapeID2).Entity;
+        if (std::ranges::find(ignored, entity) == ignored.end())
+            out.push_back(entity);
+    }
 
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -206,7 +260,7 @@ ShapeSweepHit PhysicsQueries::SweepShape(
     const Vec3d& direction,
     float maxDistance) const
 {
-    return CastShape(*Simulation, shape, origin, rotation, direction, maxDistance, JPH::BodyFilter{}, {});
+    return CastShape(*Simulation, shape, origin, rotation, direction, maxDistance, JPH::BodyFilter{}, {}, {});
 }
 
 ShapeSweepHit PhysicsQueries::SweepShape(
@@ -218,7 +272,7 @@ ShapeSweepHit PhysicsQueries::SweepShape(
     const PhysicsQueryFilter& filter) const
 {
     return CastShape(*Simulation, shape, origin, rotation, direction, maxDistance, QueryBodyFilter{ filter },
-                     filter.StaticCollision);
+                     filter.StaticCollision, filter.IgnoreEntities);
 }
 
 void PhysicsQueries::OverlapShape(
@@ -227,7 +281,7 @@ void PhysicsQueries::OverlapShape(
     const Quatf& rotation,
     std::vector<EntityId>& out) const
 {
-    CollideShape(*Simulation, shape, position, rotation, out, JPH::BodyFilter{}, {});
+    CollideShape(*Simulation, shape, position, rotation, out, JPH::BodyFilter{}, {}, {});
 }
 
 void PhysicsQueries::OverlapShape(
@@ -237,5 +291,6 @@ void PhysicsQueries::OverlapShape(
     std::vector<EntityId>& out,
     const PhysicsQueryFilter& filter) const
 {
-    CollideShape(*Simulation, shape, position, rotation, out, QueryBodyFilter{ filter }, filter.StaticCollision);
+    CollideShape(*Simulation, shape, position, rotation, out, QueryBodyFilter{ filter }, filter.StaticCollision,
+                 filter.IgnoreEntities);
 }

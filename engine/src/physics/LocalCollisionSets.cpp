@@ -26,6 +26,28 @@ namespace
     {
         return link.ParticipationA.Physics && link.ParticipationB.Physics;
     }
+
+    // Each run of triangles that share a source is cut as one, its pieces placed and
+    // appended with that source.
+    template <typename Cut, typename Place>
+    void AppendCutRuns(const SourcedTriangles& from, const Cut& cut, bool carried, const Place& place,
+                       SourcedTriangles& into)
+    {
+        const std::span<const Vec3d> corners(from.Corners);
+        const std::size_t count = std::min(from.Sources.size(), corners.size() / 3);
+        for (std::size_t first = 0; first < count;)
+        {
+            std::size_t end = first + 1;
+            while (end < count && from.Sources[end] == from.Sources[first])
+                ++end;
+            const std::vector<Vec3d> kept = cut(corners.subspan(first * 3, (end - first) * 3));
+            for (const Vec3d& corner : kept)
+                into.Corners.push_back(place(corner));
+            into.Sources.insert(into.Sources.end(), kept.size() / 3,
+                                TriangleSource{ .Entity = from.Sources[first].Entity, .Carried = carried });
+            first = end;
+        }
+    }
 }
 
 bool ApertureEmbeddedInSurface(std::span<const Vec3d> triangles, const ApertureFrame& frame)
@@ -68,18 +90,23 @@ Aabb3d LocalCollisionReach(const ApertureFrame& frame)
     return reach;
 }
 
-std::vector<Vec3d> LocalCollisionTriangles(std::span<const Vec3d> nearTriangles, const ApertureFrame& near,
-                                           std::span<const Vec3d> farTriangles, const ApertureFrame& far,
-                                           const Transform3f& farToNear)
+SourcedTriangles LocalCollisionTriangles(const SourcedTriangles& nearTriangles, const ApertureFrame& near,
+                                         const SourcedTriangles& farTriangles, const ApertureFrame& far,
+                                         const Transform3f& farToNear)
 {
-    std::vector<Vec3d> set =
-        CutTrianglesBehindAperture(ClipTriangles(nearTriangles, LocalCollisionReach(near)), CutFrame(near));
+    SourcedTriangles set;
+    const Aabb3d nearReach = LocalCollisionReach(near);
+    const ApertureFrame nearCut = CutFrame(near);
+    AppendCutRuns(
+        nearTriangles,
+        [&](std::span<const Vec3d> run) { return CutTrianglesBehindAperture(ClipTriangles(run, nearReach), nearCut); },
+        false, [](const Vec3d& corner) { return corner; }, set);
+    const Aabb3d farReach = LocalCollisionReach(far);
     const ApertureFrame farCut = CutFrame(far);
-    const std::vector<Vec3d> ahead = ClipTriangles(ClipTriangles(farTriangles, LocalCollisionReach(far)),
-                                                   Plane::FromNormalAndPoint(farCut.Normal, farCut.Origin));
-    set.reserve(set.size() + ahead.size());
-    for (const Vec3d& corner : ahead)
-        set.push_back(farToNear.TransformPoint(corner));
+    const Plane ahead = Plane::FromNormalAndPoint(farCut.Normal, farCut.Origin);
+    AppendCutRuns(
+        farTriangles, [&](std::span<const Vec3d> run) { return ClipTriangles(ClipTriangles(run, farReach), ahead); },
+        true, [&](const Vec3d& corner) { return farToNear.TransformPoint(corner); }, set);
     return set;
 }
 
@@ -192,15 +219,15 @@ void LocalCollisionSets::Build(Entry& entry)
 {
     entry.Stale = false;
     ++Stats_.Builds;
-    std::vector<Vec3d> aroundA;
-    std::vector<Vec3d> aroundB;
+    SourcedTriangles aroundA;
+    SourcedTriangles aroundB;
     Physics.CollectStaticTriangles(entry.A.Reach, aroundA);
     Physics.CollectStaticTriangles(entry.B.Reach, aroundB);
-    const std::array<std::vector<Vec3d>, 2> triangles{
+    const std::array<SourcedTriangles, 2> triangles{
         LocalCollisionTriangles(aroundA, entry.A.Frame, aroundB, entry.B.Frame, entry.BToA),
         LocalCollisionTriangles(aroundB, entry.B.Frame, aroundA, entry.A.Frame, entry.AToB),
     };
-    const std::size_t largest = std::max(triangles[0].size(), triangles[1].size()) / 3;
+    const std::size_t largest = std::max(triangles[0].Sources.size(), triangles[1].Sources.size());
     Outcomes.push_back(BuildOutcome{ .Link = entry.Id, .Triangles = largest });
 
     bool failed = largest > MaxTriangles;
@@ -208,7 +235,7 @@ void LocalCollisionSets::Build(Entry& entry)
         ++Stats_.OverTriangleCap;
     for (std::size_t index = 0; index < triangles.size() && !failed; ++index)
         if (const DockSide side = index == 0 ? DockSide::A : DockSide::B;
-            ApertureEmbeddedInSurface(triangles[index], (index == 0 ? entry.A : entry.B).Frame))
+            ApertureEmbeddedInSurface(triangles[index].Corners, (index == 0 ? entry.A : entry.B).Frame))
         {
             ++Stats_.EmbeddedApertures;
             ReportEmbedded(entry.Id, side);
@@ -218,7 +245,7 @@ void LocalCollisionSets::Build(Entry& entry)
     for (std::size_t index = 0; index < triangles.size() && !failed; ++index)
     {
         Side& made = index == 0 ? entry.A : entry.B;
-        const CollisionShapeCache::MeshBuild mesh = Shapes.BuildMesh(triangles[index]);
+        const CollisionShapeCache::MeshBuild mesh = Shapes.BuildMesh(triangles[index].Corners);
         if (mesh.Status == CollisionShapeCache::MeshBuildStatus::NoTriangles)
             continue;
         made.Shape = mesh.Shape;
@@ -227,6 +254,7 @@ void LocalCollisionSets::Build(Entry& entry)
         desc.Motion = BodyMotion::Static;
         desc.Layer = CollisionLayer::LocalCollision;
         desc.UserData = PackEntity(EntityId{});
+        desc.TriangleSources = triangles[index].Sources;
         made.Body = made.Shape.IsValid() ? Physics.AddBody(desc) : PhysicsBodyId{};
         if (!made.Body.IsValid())
         {

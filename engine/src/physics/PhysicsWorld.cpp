@@ -255,6 +255,10 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
         ++Impl->SensorCount;
     if (!id.IsInvalid() && desc.Motion != BodyMotion::Static && !desc.IsTrigger)
         Impl->SensorActivators.push_back({ FromJph(id), desc.Position });
+    if (!id.IsInvalid() && !desc.TriangleSources.empty())
+        Impl->TriangleSources.emplace(id.GetIndexAndSequenceNumber(),
+                                      std::vector<TriangleSource>(desc.TriangleSources.begin(),
+                                                                  desc.TriangleSources.end()));
     if (!id.IsInvalid() && desc.Layer == CollisionLayer::Static && !desc.IsTrigger)
     {
         const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), id);
@@ -308,6 +312,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
 
     bodies.RemoveBody(bid);
     bodies.DestroyBody(bid);
+    Impl->TriangleSources.erase(id.Value);
 
     if (wakesNeighbours)
     {
@@ -524,7 +529,7 @@ std::vector<Aabb3d> PhysicsWorld::TakeStaticChanges()
     return std::exchange(Impl->StaticChanges, {});
 }
 
-void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, std::vector<Vec3d>& out) const
+void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, SourcedTriangles& out) const
 {
     const JPH::AABox region(ToJph(box.Min), ToJph(box.Max));
     JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> shapes;
@@ -532,13 +537,18 @@ void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, std::vector<Vec3d>&
                                                                 SolidBodiesOnly{});
     constexpr int batch = JPH::Shape::cGetTrianglesMinTrianglesRequested;
     JPH::Float3 corners[batch * 3];
+    const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     for (const JPH::TransformedShape& shape : shapes.mHits)
     {
+        const TriangleSource source{ .Entity = UnpackEntity(bodies.GetUserData(shape.mBodyID)) };
         JPH::Shape::GetTrianglesContext context;
         shape.GetTrianglesStart(context, region, JPH::RVec3::sZero());
         for (int found = shape.GetTrianglesNext(context, batch, corners); found > 0;
              found = shape.GetTrianglesNext(context, batch, corners))
+        {
             for (int corner = 0; corner < found * 3; ++corner)
-                out.emplace_back(corners[corner].x, corners[corner].y, corners[corner].z);
+                out.Corners.emplace_back(corners[corner].x, corners[corner].y, corners[corner].z);
+            out.Sources.insert(out.Sources.end(), static_cast<std::size_t>(found), source);
+        }
     }
 }

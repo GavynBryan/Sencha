@@ -45,12 +45,14 @@ CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Ve
             const Vec3d& point = triangles[first + index];
             return JPH::Float3(point.X, point.Y, point.Z);
         };
-        soup.push_back(JPH::Triangle(corner(0), corner(1), corner(2)));
+        const auto index = static_cast<JPH::uint32>(first / 3);
+        soup.push_back(JPH::Triangle(corner(0), corner(1), corner(2), 0, index));
     }
     JPH::VertexList vertices;
     JPH::IndexedTriangleList indexed;
     JPH::Indexify(soup, vertices, indexed);
     JPH::MeshShapeSettings settings = SanitizedMeshSettings(std::move(vertices), std::move(indexed));
+    settings.mPerTriangleUserData = true;
     if (settings.mIndexedTriangles.empty())
         return MeshBuild{ .Status = MeshBuildStatus::NoTriangles };
     const JPH::Shape::ShapeResult result = settings.Create();

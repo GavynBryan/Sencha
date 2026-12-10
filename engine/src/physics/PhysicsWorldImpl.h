@@ -17,6 +17,7 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
+#include <unordered_map>
 #include <vector>
 
 #include <math/Quat.h>
@@ -80,6 +81,8 @@ struct PhysicsWorldImpl
     PhysicsCapacityFailures CapacityFailures;
     bool TrackingStaticChanges = false;
     std::vector<Aabb3d> StaticChanges;
+    // BodyDesc::TriangleSources of each body given them, by body id, until it is removed.
+    std::unordered_map<uint32_t, std::vector<TriangleSource>> TriangleSources;
 
     // From PhysicsWorldConfig (see its comment on tunneling).
     float MaxDriveClosingSpeed = 50.0f;

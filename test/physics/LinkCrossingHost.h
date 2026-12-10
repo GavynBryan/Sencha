@@ -18,6 +18,7 @@
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsWorld.h>
+#include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
@@ -214,13 +215,16 @@ namespace LinkCrossingTest
         return package;
     }
 
-    inline PhysicsBodyId AddStaticBox(PhysicsWorld& physics, const Vec3d& halfExtents, const Vec3d& centre)
+    inline PhysicsBodyId AddStaticBox(PhysicsWorld& physics, const Vec3d& halfExtents, const Vec3d& centre,
+                                      EntityId owner = {})
     {
         BodyDesc box;
         box.Shape = CollisionShape::MakeBox(halfExtents);
         box.Position = centre;
         box.Motion = BodyMotion::Static;
         box.Layer = CollisionLayer::Static;
+        if (owner.IsValid())
+            box.UserData = PackEntity(owner);
         return physics.AddBody(box);
     }
 

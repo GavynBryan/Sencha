@@ -525,6 +525,59 @@ TEST(LocalCollisionSets, TheCommitOfACapsuleOnTheRimKeepsItsSupportAndPosition)
     EXPECT_EQ(fx.Runtime.Entities().TryGet<SupportState>(walker)->Kind, SupportKind::Stable);
 }
 
+// A hit on a set names the body it copies, so a character standing on one stands
+// on the floor itself.
+TEST(LocalCollisionSets, ACharacterOnASetStandsOnTheFloorItCopies)
+{
+    const EntityId floor{ 56, 1 };
+    DoorWorld fx(Around::Open);
+    (void)AddStaticBox(fx.Physics, Vec3d(4.0f, 2.5f, 0.1f), Vec3d(0.0f, 1.5f, 0.1f), EntityId{ 55, 1 });
+    (void)AddStaticBox(fx.Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(0.0f, -0.5f, -4.0f), floor);
+    const EntityId walker = fx.Character(Vec3d{ 0.0f, 0.95f, -0.2f }, PersistentStoragePartition);
+    for (int tick = 0; tick < 20; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    ASSERT_TRUE(fx.Sets.Find({ kDoor, DockSide::A }));
+    const SupportState* support = std::as_const(fx.Runtime.Entities()).TryGet<SupportState>(walker);
+    ASSERT_NE(support, nullptr);
+    ASSERT_EQ(support->Kind, SupportKind::Stable);
+    EXPECT_EQ(support->Surface, floor);
+}
+
+// A query that names a set strikes the entities it copies and passes over the ones it ignores.
+TEST(LocalCollisionSets, AQueryOnASetStrikesAndIgnoresTheEntitiesItCopies)
+{
+    const EntityId floor{ 56, 1 };
+    DoorWorld fx(Around::Open);
+    (void)AddStaticBox(fx.Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(0.0f, -0.5f, -4.0f), floor);
+    (void)fx.Sets.BuildPending();
+    const std::optional<StaticCollisionSource> set = fx.Sets.Find({ kDoor, DockSide::A });
+    ASSERT_TRUE(set);
+    const PhysicsQueries queries(fx.Physics);
+    const Vec3d above(0.0f, 1.0f, -1.0f);
+
+    const RaycastHit struck = queries.Raycast(above, Vec3d(0.0f, -1.0f, 0.0f), 3.0f, { .StaticCollision = *set });
+    ASSERT_TRUE(struck.Hit);
+    EXPECT_EQ(struck.Entity, floor);
+    EXPECT_FALSE(struck.Carried);
+    const ShapeSweepHit swept = queries.SweepShape(CollisionShape::MakeSphere(0.2f), above, Quatf::Identity(),
+                                                   Vec3d(0.0f, -1.0f, 0.0f), 3.0f, { .StaticCollision = *set });
+    ASSERT_TRUE(swept.Hit);
+    EXPECT_EQ(swept.Entity, floor);
+
+    const PhysicsQueryFilter ignoring{ .IgnoreEntities = std::span(&floor, 1), .StaticCollision = *set };
+    EXPECT_FALSE(queries.Raycast(above, Vec3d(0.0f, -1.0f, 0.0f), 3.0f, ignoring).Hit);
+    EXPECT_FALSE(queries.SweepShape(CollisionShape::MakeSphere(0.2f), above, Quatf::Identity(),
+                                    Vec3d(0.0f, -1.0f, 0.0f), 3.0f, ignoring)
+                     .Hit);
+    std::vector<EntityId> overlapping;
+    queries.OverlapShape(CollisionShape::MakeSphere(0.2f), Vec3d(0.0f, 0.1f, -1.0f), Quatf::Identity(), overlapping,
+                         { .StaticCollision = *set });
+    EXPECT_EQ(overlapping, std::vector<EntityId>{ floor });
+    queries.OverlapShape(CollisionShape::MakeSphere(0.2f), Vec3d(0.0f, 0.1f, -1.0f), Quatf::Identity(), overlapping,
+                         ignoring);
+    EXPECT_TRUE(overlapping.empty());
+}
+
 // Times the build the doc's cost table quotes (docs/physics/local-collision.md,
 // "Cost"). Skipped unless SENCHA_LOCAL_COLLISION_BENCH_OUT names the JSON to
 // write; the numbers mean something only from an optimized build:

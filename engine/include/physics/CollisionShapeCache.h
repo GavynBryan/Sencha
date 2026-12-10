@@ -52,7 +52,8 @@ public:
     };
 
     // The same kind of shape built at run time from three positions per
-    // triangle, coincident corners welded.
+    // triangle, coincident corners welded. Each triangle keeps its index in
+    // `triangles`, which BodyDesc::TriangleSources is read by.
     [[nodiscard]] MeshBuild BuildMesh(std::span<const Vec3d> triangles);
     // Frees the handle for reuse; a body made from it keeps the shape until removed.
     void Release(CollisionShapeHandle handle);
