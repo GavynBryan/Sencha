@@ -1,11 +1,6 @@
-#include <app/Engine.h>
-#include <app/EngineSchedule.h>
-#include <app/Game.h>
-#include <app/GameContexts.h>
-#include <app/GameModuleLoader.h>
+#include "FpsWorldRun.h"
+
 #include <controller/LookOrientation.h>
-#include <core/config/EngineConfig.h>
-#include <core/console/ConsoleStartupScript.h>
 #include <ecs/World.h>
 #include <input/InputControl.h>
 #include <input/InputFrame.h>
@@ -17,11 +12,9 @@
 #include <physics/PhysicsStepSystem.h>
 #include <world/transform/TransformComponents.h>
 
-#include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
 #include <format>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -225,38 +218,12 @@ namespace
 
     std::vector<Outcome> WalkApproaches(std::vector<Approach> approaches)
     {
-        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-        GameModuleLoader loader;
-        std::string problem;
-        LoadedModule module = loader.Load(TEST_FPS_MODULE_PATH, &problem);
-        if (!module.IsValid())
-        {
-            ADD_FAILURE() << "module did not load: " << problem;
-            return {};
-        }
-        EngineConfig config;
-        GameConfigureContext configure{ .Config = config };
-        module.Instance->OnConfigure(configure);
-        config.Window.GraphicsApi = WindowGraphicsApi::None;
-        config.Runtime.ApplicationShell = false;
-        config.Runtime.ContentRoots = { SENCHA_REPO_ROOT "/templates/fps/assets" };
-        config.Runtime.TargetFps = kFramesPerSecond;
-        config.Console.UiEnabled = false;
-        config.Debug.ConsoleLogging = false;
-
-        ConsoleStartupScript startup;
-        startup.Add(ConsoleCommandLine{ .Args = { "world", "portal_demo" } });
-        std::optional<Engine> engine;
-        engine.emplace(std::move(config));
-        engine->SetStartupScript(std::move(startup));
-        ApproachProbe& probe = engine->Schedule().Register<ApproachProbe>();
-        probe.Host = &*engine;
         const std::size_t count = approaches.size();
-        probe.Approaches = std::move(approaches);
-        EXPECT_EQ(engine->Run(*module.Instance), 0);
-        std::vector<Outcome> outcomes = probe.Outcomes;
-        engine->Shutdown();
-        engine.reset();
+        std::vector<Outcome> outcomes;
+        RunFpsWorld<ApproachProbe>(
+            "portal_demo", kFramesPerSecond,
+            [&](ApproachProbe& probe) { probe.Approaches = std::move(approaches); },
+            [&](const ApproachProbe& probe) { outcomes = probe.Outcomes; });
         EXPECT_EQ(outcomes.size(), count) << "the run ended before every approach was walked";
         return outcomes;
     }

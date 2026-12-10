@@ -1,0 +1,61 @@
+#pragma once
+
+#include <app/Engine.h>
+#include <app/EngineSchedule.h>
+#include <app/Game.h>
+#include <app/GameContexts.h>
+#include <app/GameModuleLoader.h>
+#include <core/config/EngineConfig.h>
+#include <core/console/ConsoleStartupScript.h>
+
+#include <SDL3/SDL.h>
+#include <gtest/gtest.h>
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <utility>
+
+//=============================================================================
+// The FPS module run headless on one of its worlds, through the real module
+// path, with `Probe` registered on the engine. `prepare` sets the probe up
+// before the run and `read` takes what it saw while the engine still exists.
+//=============================================================================
+#if defined(TEST_FPS_MODULE_PATH)
+template <typename Probe>
+void RunFpsWorld(std::string world, double framesPerSecond, const std::function<void(Probe&)>& prepare,
+                 const std::function<void(const Probe&)>& read)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameModuleLoader loader;
+    std::string problem;
+    LoadedModule module = loader.Load(TEST_FPS_MODULE_PATH, &problem);
+    if (!module.IsValid())
+    {
+        ADD_FAILURE() << "module did not load: " << problem;
+        return;
+    }
+    EngineConfig config;
+    GameConfigureContext configure{ .Config = config };
+    module.Instance->OnConfigure(configure);
+    config.Window.GraphicsApi = WindowGraphicsApi::None;
+    config.Runtime.ApplicationShell = false;
+    config.Runtime.ContentRoots = { SENCHA_REPO_ROOT "/templates/fps/assets" };
+    config.Runtime.TargetFps = framesPerSecond;
+    config.Console.UiEnabled = false;
+    config.Debug.ConsoleLogging = false;
+
+    ConsoleStartupScript startup;
+    startup.Add(ConsoleCommandLine{ .Args = { "world", std::move(world) } });
+    std::optional<Engine> engine;
+    engine.emplace(std::move(config));
+    engine->SetStartupScript(std::move(startup));
+    Probe& probe = engine->Schedule().Register<Probe>();
+    probe.Host = &*engine;
+    prepare(probe);
+    EXPECT_EQ(engine->Run(*module.Instance), 0);
+    read(probe);
+    engine->Shutdown();
+    engine.reset();
+}
+#endif
