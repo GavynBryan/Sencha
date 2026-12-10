@@ -74,6 +74,12 @@ bool CollisionShapeCache::Has(CollisionShapeHandle handle) const
     return Impl->Resolve(handle) != nullptr;
 }
 
+std::size_t CollisionShapeCache::SizeBytes(CollisionShapeHandle handle) const
+{
+    const JPH::ShapeRefC shape = Impl->Resolve(handle);
+    return shape != nullptr ? shape->GetStats().mSizeBytes : 0;
+}
+
 std::size_t CollisionShapeCache::Count() const
 {
     return Impl->Shapes.size() - Impl->Free.size();

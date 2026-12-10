@@ -10,6 +10,10 @@
 
 #include <gtest/gtest.h>
 
+#ifdef SENCHA_ENABLE_COOK
+#include <assets/cook/CollisionShapeCook.h>
+#endif
+
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -617,6 +621,29 @@ TEST(LocalCollisionSets, AQueryOnASetStrikesAndIgnoresTheEntitiesItCopies)
     EXPECT_TRUE(overlapping.empty());
 }
 
+// What a set at the triangle cap holds in the backend, with and without the number each triangle
+// carries for its source, and what the source table adds beside it.
+void RecordMeshMemory(Bench::Recorder& recorder)
+{
+    const std::vector<Vec3d> triangles = Scatter(LocalCollisionSets::MaxTriangles);
+    CollisionShapeCache cache;
+    const CollisionShapeCache::MeshBuild numbered = cache.BuildMesh(triangles);
+    ASSERT_EQ(numbered.Status, CollisionShapeCache::MeshBuildStatus::Built);
+    recorder.Record("mesh_at_cap.triangles", "count", static_cast<double>(triangles.size() / 3));
+    recorder.Record("mesh_at_cap.numbered_bytes", "bytes", static_cast<double>(cache.SizeBytes(numbered.Shape)));
+    recorder.Record("mesh_at_cap.triangle_source_bytes", "bytes", static_cast<double>(sizeof(TriangleSource)));
+    recorder.Record("mesh_at_cap.source_table_bytes", "bytes",
+                    static_cast<double>(sizeof(TriangleSource) * (triangles.size() / 3)));
+#ifdef SENCHA_ENABLE_COOK
+    std::vector<std::uint32_t> indices(triangles.size());
+    for (std::size_t corner = 0; corner < indices.size(); ++corner)
+        indices[corner] = static_cast<std::uint32_t>(corner);
+    const CollisionShapeHandle plain = cache.LoadBlob(BakeCollisionBlob(triangles, indices));
+    ASSERT_TRUE(plain.IsValid());
+    recorder.Record("mesh_at_cap.unnumbered_bytes", "bytes", static_cast<double>(cache.SizeBytes(plain)));
+#endif
+}
+
 // Times the build the doc's cost table quotes (docs/physics/local-collision.md,
 // "Cost"). Skipped unless SENCHA_LOCAL_COLLISION_BENCH_OUT names the JSON to
 // write; the numbers mean something only from an optimized build:
@@ -656,6 +683,7 @@ TEST(LocalCollisionBench, Generate)
         recorder.Record(name + ".build_median", "ms", Bench::Median(milliseconds));
         recorder.Record(name + ".build_max", "ms", *std::ranges::max_element(milliseconds));
     }
+    RecordMeshMemory(recorder);
     const std::filesystem::path json(out);
     EXPECT_TRUE(recorder.WriteJson(json));
     EXPECT_TRUE(recorder.WriteCsv(std::filesystem::path(json).replace_extension(".csv")));

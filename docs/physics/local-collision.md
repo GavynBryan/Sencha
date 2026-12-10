@@ -162,12 +162,39 @@ with the link traversal counters.
 ## Cost
 
 Nothing is paid per tick for the sets themselves, and nothing at all with no
-active link. A set's per-triangle sources cost 12 bytes a triangle in the world
-and the numbering about a quarter more mesh memory: under 50 KB for a set at the
-cap. A linked query that passes a link runs up to four queries instead of two,
-each over a shorter stretch; one that passes none is unchanged. Each build is
-one triangle query per aperture, the cuts, and two mesh builds, once per link activation and once per residency change. The
-choice a character makes each tick is in `docs/zone/links.md`, "Cost".
+active link.
+
+**Memory.** A set's triangles are numbered in the mesh (4 bytes each) and each has
+a `TriangleSource` in the world's table (12 bytes each), until the body is
+removed. Measured for a set at the cap, 4096 triangles, with Jolt's
+`Shape::GetStats` through `CollisionShapeCache::SizeBytes` in
+`LocalCollisionBench` (`mesh_at_cap.*`; measured in a Debug build):
+
+| | Bytes |
+|---|---|
+| Mesh without the numbering (the cooked kind) | 147,640 |
+| Mesh with it | 164,024 (16,384 more, 11%) |
+| Source table, 4096 x 12 | 49,152 |
+| Numbering and table | 65,536 (64 KiB) a set, 128 KiB a link at the cap |
+
+At the portal demo's 350 triangles the two cost 5.6 KB a set.
+
+**Queries.** A linked query that passes a link runs up to four queries instead of
+two, each over a shorter stretch; one that passes none is unchanged. A plain
+`PhysicsQueries::Raycast` casts with the backend's single-hit cast, as it did
+before triangle sources existed, unless its filter ignores entities and the world
+holds a body with triangle sources; only then does the collector that passes over
+ignored triangles run, since only then can an ignored entity name a triangle of a
+body the body filter lets through. Both paths exist, and
+`RayPathTest.ARayAnswersTheSameWhicheverCastTakesIt`
+(`test/physics/PhysicsRayPathTests.cpp`) casts the same rays by each (a back face,
+a ray starting inside a box, a convex body, a mesh) and compares the answers, so
+the per-frame rays of perception and prediction need no measurement to say they
+are unchanged.
+
+**Builds.** Each build is one triangle query per aperture, the cuts, and two mesh
+builds, once per link activation and once per residency change. The choice a
+character makes each tick is in `docs/zone/links.md`, "Cost".
 
 The build runs synchronously on the owner thread. Measured with the `profile`
 preset (optimized), timing `BuildPending` over twelve forced rebuilds, three

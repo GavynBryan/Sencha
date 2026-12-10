@@ -2651,8 +2651,8 @@ last, defaulting to none. `physics/PhysicsWorld.h` gains `TriangleSource` and
 `PhysicsWorld::CollectStaticTriangles` fills `SourcedTriangles`.
 `LocalCollisionTriangles` takes and returns `SourcedTriangles`, and
 `LocalCollisionSets` gains `QueryShapeReach`. `CollisionShapeCache::BuildMesh`
-numbers each triangle. `ApertureFrame.h` gains `SegmentSpan` and
-`SegmentWithinApertureReach`, and `physics/CollisionShape.h`
+numbers each triangle, and the cache gains `SizeBytes`. `ApertureFrame.h` gains
+`SegmentSpan` and `SegmentWithinApertureReach`, and `physics/CollisionShape.h`
 `CollisionShapeBoundingRadius`. `LinkedRaycastHit` and `LinkedSweepHit` gain
 `BeyondReach`, so their layouts move, and `physics/LinkedPhysicsQueries.h` gains
 `RaycastFromLinkExit` and `SweepShapeFromLinkExit`. `ProjectileSystem` gains

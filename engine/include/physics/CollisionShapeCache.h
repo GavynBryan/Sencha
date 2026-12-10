@@ -59,6 +59,8 @@ public:
     void Release(CollisionShapeHandle handle);
 
     [[nodiscard]] bool Has(CollisionShapeHandle handle) const;
+    // What the backend reports the shape occupies; zero for a handle that holds none.
+    [[nodiscard]] std::size_t SizeBytes(CollisionShapeHandle handle) const;
     [[nodiscard]] std::size_t Count() const;
 
     // Backend access for PhysicsWorld (incomplete type here; usable only by
