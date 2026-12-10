@@ -2,6 +2,7 @@
 
 #include <math/Quat.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <math/geometry/3d/Transform3d.h>
 
@@ -50,6 +51,9 @@ namespace ApertureTolerance
     // inside the rectangle, and that the far side's geometry must stand in front
     // of its plane to be kept: a wall face the aperture is set on is cut.
     inline constexpr float CollisionCut = 0.01f;
+    // Metres in front of the plane within which a surface across the aperture's
+    // centre is taken for the face of a wall the aperture is set too far into.
+    inline constexpr float EmbeddedDepth = 0.25f;
     // Metres a capsule is shrunk by when asked whether it has room, so the floor
     // it stands on and a wall it brushes do not count against it.
     inline constexpr float CapsuleRoom = 0.05f;
@@ -106,6 +110,14 @@ struct ApertureInterval
 // A capsule is the points within `radius` of the segment from `a` to `b`.
 [[nodiscard]] ApertureInterval CapsuleSupportInterval(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b,
                                                       float radius);
+// The nearest and farthest a box reaches from `origin` along a unit `axis`.
+[[nodiscard]] ApertureInterval BoxSupportInterval(const Aabb3d& box, const Vec3d& origin, const Vec3d& axis);
+// Whether a box whose centre is `centre` meets the aperture's prism from in front:
+// the centre is not behind the plane, and the box reaches the plane within the rectangle.
+[[nodiscard]] bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre, const Aabb3d& box);
+// Whether the box lies inside the aperture's rectangle grown by `margin` on every
+// side, and `margin` either side of its plane.
+[[nodiscard]] bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin);
 // Whether the capsule's shadow along the normal meets the rectangle widened by
 // `margin`, judged by the shadow's bounding box.
 [[nodiscard]] bool CapsuleOverlapsApertureRectangle(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b,

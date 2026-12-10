@@ -375,3 +375,48 @@ TEST(ApertureFrame, AStoredFrameIsValidWhenOrthonormalWithPositiveExtents)
     lost.Origin = Vec3d{ std::numeric_limits<float>::infinity(), 0, 0 };
     EXPECT_FALSE(IsValidApertureFrame(lost));
 }
+
+// The default frame faces forward (-Z per Vec3d::Forward) with right +X and up +Y at the origin.
+TEST(ApertureFrame, ABoxsIntervalAlongAnAxisIsItsCentreAndItsReach)
+{
+    const Aabb3d box(Vec3d(-1.0f, 0.0f, 2.0f), Vec3d(3.0f, 2.0f, 4.0f));
+    const ApertureInterval along = BoxSupportInterval(box, Vec3d(1.0f, 0.0f, 0.0f), Vec3d::Right());
+    EXPECT_NEAR(along.Near, -2.0f, kClose);
+    EXPECT_NEAR(along.Far, 2.0f, kClose);
+    const ApertureInterval diagonal =
+        BoxSupportInterval(box, Vec3d::Zero(), Vec3d(1.0f, 1.0f, 0.0f) * (1.0f / std::sqrt(2.0f)));
+    EXPECT_NEAR(diagonal.Near, -1.0f / std::sqrt(2.0f), kClose);
+    EXPECT_NEAR(diagonal.Far, 5.0f / std::sqrt(2.0f), kClose);
+}
+
+TEST(ApertureFrame, ABoxReachesTheApertureFromInFrontOnlyWithItsCentreNotBehindAndAcrossTheRectangle)
+{
+    const ApertureFrame frame = Frame(Vec3d::Zero());
+    const Vec3d front = frame.Normal;
+    const auto box = [&](const Vec3d& centre, float half) {
+        return Aabb3d::FromCenterHalfExtent(centre, Vec3d(half, half, half));
+    };
+    EXPECT_TRUE(BoxReachesApertureFromFront(frame, front * 0.2f, box(front * 0.2f, 0.3f))) << "touching the plane";
+    EXPECT_FALSE(BoxReachesApertureFromFront(frame, front * 0.5f, box(front * 0.5f, 0.3f))) << "short of it";
+    EXPECT_FALSE(BoxReachesApertureFromFront(frame, front * -0.1f, box(front * -0.1f, 0.3f))) << "centre behind";
+    EXPECT_TRUE(BoxReachesApertureFromFront(frame, front * 0.1f, box(front * 0.1f + frame.Right * 1.2f, 0.3f)))
+        << "the box's edge reaches across the rectangle's edge";
+    EXPECT_FALSE(BoxReachesApertureFromFront(frame, front * 0.1f, box(front * 0.1f + frame.Right * 1.4f, 0.3f)))
+        << "past the rectangle's edge";
+}
+
+TEST(ApertureFrame, ABoxIsWithinAnAperturesReachUpToTheMarginOnEverySide)
+{
+    const ApertureFrame frame = Frame(Vec3d::Zero());
+    constexpr float margin = 2.5f;
+    const auto within = [&](const Aabb3d& box) { return BoxWithinApertureReach(frame, box, margin); };
+    const Vec3d half(0.1f, 0.1f, 0.1f);
+    EXPECT_TRUE(within(Aabb3d::FromCenterHalfExtent(frame.Normal * (margin - 0.1f), half)));
+    EXPECT_FALSE(within(Aabb3d::FromCenterHalfExtent(frame.Normal * (margin - 0.09f), half)));
+    EXPECT_TRUE(within(Aabb3d::FromCenterHalfExtent(frame.Normal * -(margin - 0.1f), half)));
+    EXPECT_FALSE(within(Aabb3d::FromCenterHalfExtent(frame.Normal * -(margin - 0.09f), half)));
+    EXPECT_TRUE(within(Aabb3d::FromCenterHalfExtent(frame.Right * (1.0f + margin - 0.1f), half)));
+    EXPECT_FALSE(within(Aabb3d::FromCenterHalfExtent(frame.Right * (1.0f + margin - 0.09f), half)));
+    EXPECT_TRUE(within(Aabb3d::FromCenterHalfExtent(frame.Up * -(2.0f + margin - 0.1f), half)));
+    EXPECT_FALSE(within(Aabb3d::FromCenterHalfExtent(frame.Up * -(2.0f + margin - 0.09f), half)));
+}
