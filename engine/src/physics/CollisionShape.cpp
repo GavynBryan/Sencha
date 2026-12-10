@@ -3,6 +3,18 @@
 #include <algorithm>
 #include <cmath>
 
+float CollisionShapeBoundingRadius(const CollisionShape& shape)
+{
+    float extent = 0.0f;
+    switch (shape.Type)
+    {
+    case CollisionShapeType::Sphere: extent = shape.Radius; break;
+    case CollisionShapeType::Box: extent = shape.HalfExtents.Magnitude(); break;
+    case CollisionShapeType::Capsule: extent = shape.HalfHeight + shape.Radius; break;
+    }
+    return shape.Center.Magnitude() + extent;
+}
+
 CollisionShape ScaledCollisionShape(const CollisionShape& shape, const Vec3d& scale)
 {
     const Vec3d magnitude(std::abs(scale.X), std::abs(scale.Y), std::abs(scale.Z));

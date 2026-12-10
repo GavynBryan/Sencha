@@ -75,6 +75,9 @@ struct CollisionShape
     }
 };
 
+// The radius of the smallest sphere about the body's origin that holds the shape.
+[[nodiscard]] float CollisionShapeBoundingRadius(const CollisionShape& shape);
+
 // The shape as an entity scaled by `scale` holds it: an authored collider is in
 // its entity's frame, so it grows and shrinks with the entity as its mesh does.
 // A box along its own axes takes each axis's scale exactly; a box turned against

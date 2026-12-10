@@ -149,6 +149,31 @@ bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float
         && up.Far <= frame.HalfExtents.Y + margin;
 }
 
+std::optional<SegmentSpan> SegmentWithinApertureReach(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,
+                                                      float margin)
+{
+    if (margin < 0.0f)
+        return std::nullopt;
+    const Vec3d start = from - frame.Origin;
+    const Vec3d step = to - from;
+    SegmentSpan span{ 0.0f, 1.0f };
+    const auto slab = [&](const Vec3d& axis, float half) {
+        const float at = start.Dot(axis);
+        const float along = step.Dot(axis);
+        if (std::abs(along) < 1.0e-12f)
+            return std::abs(at) <= half;
+        const float first = (-half - at) / along;
+        const float second = (half - at) / along;
+        span.Enter = std::max(span.Enter, std::min(first, second));
+        span.Leave = std::min(span.Leave, std::max(first, second));
+        return span.Enter <= span.Leave;
+    };
+    if (slab(frame.Normal, margin) && slab(frame.Right, frame.HalfExtents.X + margin)
+        && slab(frame.Up, frame.HalfExtents.Y + margin))
+        return span;
+    return std::nullopt;
+}
+
 bool CapsuleOverlapsApertureRectangle(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b, float radius,
                                       float margin)
 {

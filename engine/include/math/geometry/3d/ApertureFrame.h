@@ -118,6 +118,17 @@ struct ApertureInterval
 // Whether the box lies inside the aperture's rectangle grown by `margin` on every
 // side, and `margin` either side of its plane.
 [[nodiscard]] bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin);
+// A stretch of a segment, as fractions of it.
+struct SegmentSpan
+{
+    float Enter = 0.0f;
+    float Leave = 0.0f;
+};
+
+// The stretch of the segment from `from` to `to` inside the box BoxWithinApertureReach
+// tests with the same `margin`; none when it misses or `margin` is negative.
+[[nodiscard]] std::optional<SegmentSpan> SegmentWithinApertureReach(const ApertureFrame& frame, const Vec3d& from,
+                                                                    const Vec3d& to, float margin);
 // Whether the capsule's shadow along the normal meets the rectangle widened by
 // `margin`, judged by the shadow's bounding box.
 [[nodiscard]] bool CapsuleOverlapsApertureRectangle(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b,

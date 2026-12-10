@@ -6,6 +6,7 @@
 #include <math/geometry/3d/Transform3d.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsTypes.h>
+#include <physics/PhysicsWorld.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <cstddef>
@@ -16,7 +17,6 @@
 
 class CollisionShapeCache;
 class Logger;
-class PhysicsWorld;
 struct ResolvedLink;
 
 // One aperture of a link.
@@ -77,6 +77,9 @@ public:
     // Metres the reach extends past the aperture's rectangle, in front of its
     // plane and behind it: the largest shape that may use a set, with one tick of travel.
     static constexpr float ReachMargin = 2.5f;
+    // The bounding radius a shape a linked query sweeps must stay under to meet the
+    // sets: inside the reach it fits, and short of it it cannot touch the opening.
+    static constexpr float QueryShapeReach = (ReachMargin - ApertureTolerance::CollisionCut) * 0.5f;
 
     // Starts the world tracking static changes, which BuildPending reads.
     LocalCollisionSets(PhysicsWorld& physics, CollisionShapeCache& shapes);
@@ -197,11 +200,11 @@ private:
 [[nodiscard]] Aabb3d LocalCollisionReach(const ApertureFrame& frame);
 
 // The triangles of the set at `near`: `nearTriangles` with the prism cut out,
-// joined to `farTriangles` in front of `far`, carried by `farToNear`. Pure.
-[[nodiscard]] std::vector<Vec3d> LocalCollisionTriangles(std::span<const Vec3d> nearTriangles,
-                                                         const ApertureFrame& near,
-                                                         std::span<const Vec3d> farTriangles,
-                                                         const ApertureFrame& far, const Transform3f& farToNear);
+// joined to `farTriangles` in front of `far`, carried by `farToNear`. Each piece
+// keeps its triangle's source, marked carried when it came from `far`. Pure.
+[[nodiscard]] SourcedTriangles LocalCollisionTriangles(const SourcedTriangles& nearTriangles, const ApertureFrame& near,
+                                                       const SourcedTriangles& farTriangles, const ApertureFrame& far,
+                                                       const Transform3f& farToNear);
 
 // Whether `triangles` put a surface across the aperture's centre in front of its plane
 // by more than ApertureTolerance::CollisionCut and no more than EmbeddedDepth: the face

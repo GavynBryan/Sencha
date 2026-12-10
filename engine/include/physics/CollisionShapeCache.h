@@ -52,12 +52,15 @@ public:
     };
 
     // The same kind of shape built at run time from three positions per
-    // triangle, coincident corners welded.
+    // triangle, coincident corners welded. Each triangle keeps its index in
+    // `triangles`, which BodyDesc::TriangleSources is read by.
     [[nodiscard]] MeshBuild BuildMesh(std::span<const Vec3d> triangles);
     // Frees the handle for reuse; a body made from it keeps the shape until removed.
     void Release(CollisionShapeHandle handle);
 
     [[nodiscard]] bool Has(CollisionShapeHandle handle) const;
+    // What the backend reports the shape occupies; zero for a handle that holds none.
+    [[nodiscard]] std::size_t SizeBytes(CollisionShapeHandle handle) const;
     [[nodiscard]] std::size_t Count() const;
 
     // Backend access for PhysicsWorld (incomplete type here; usable only by

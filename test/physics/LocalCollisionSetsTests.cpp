@@ -10,6 +10,11 @@
 
 #include <gtest/gtest.h>
 
+#ifdef SENCHA_ENABLE_COOK
+#include <assets/cook/CollisionShapeCook.h>
+#endif
+
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -241,6 +246,44 @@ TEST(LocalCollisionSets, TheReachAtItsBoundary)
     EXPECT_EQ(level.Source, StaticCollisionSource{});
     EXPECT_FALSE(level.BeyondReach) << "the level's, and nothing beyond reach";
     EXPECT_EQ(sets.Stats().BeyondReach, 0u) << "a choice counts nothing; the caller does";
+}
+
+// A shape's reach is judged three ways: the box test a character's choice uses, that choice,
+// and the segment test a linked query narrows by the shape's radius. They are one rule.
+TEST(LocalCollisionSets, TheBoxTheChoiceAndTheSegmentReachAgreeAtTheBoundary)
+{
+    DoorWorld fx(Around::OpenFloors);
+    (void)fx.Sets.BuildPending();
+    const ApertureFrame& frame = fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor)->FrameA;
+    const float margin = LocalCollisionSets::ReachMargin;
+    // Every length is exact in binary, so the boundary itself is tested; 0.01 m past it is clearly out.
+    for (const float radius : { 0.25f, 0.5f })
+    {
+        const std::array<float, 2> half{ frame.HalfExtents.X, frame.HalfExtents.Y };
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float limit = (axis == 0 ? margin : half[axis - 1] + margin) - radius;
+            for (const float over : { -0.5f, -0.01f, 0.0f, 0.01f, 0.5f })
+                for (const float sign : { 1.0f, -1.0f })
+                {
+                    const float along = sign * (limit + over);
+                    const Vec3d offset = axis == 0 ? frame.Normal * along
+                        : axis == 1                  ? frame.Right * along
+                                                     : frame.Up * along;
+                    const Vec3d centre = frame.Origin + offset;
+                    const Aabb3d box = Aabb3d::FromCenterHalfExtent(centre, Vec3d(radius, radius, radius));
+                    const bool inside = over <= 0.0f;
+                    const std::string what = std::format("axis {} radius {} along {}", axis, radius, along);
+
+                    EXPECT_EQ(BoxWithinApertureReach(frame, box, margin), inside) << what;
+                    EXPECT_EQ(SegmentWithinApertureReach(frame, centre, centre, margin - radius).has_value(), inside)
+                        << what;
+                    const LocalCollisionMotion motion{ .Centre = centre, .Swept = box, .Probed = box };
+                    EXPECT_EQ(!fx.Sets.Choose(LocalCollisionKey{ kDoor, DockSide::A }, motion).BeyondReach, inside)
+                        << what;
+                }
+        }
+    }
 }
 
 // The sets are rebuilt on every residency change; a body asleep beside the
@@ -525,6 +568,82 @@ TEST(LocalCollisionSets, TheCommitOfACapsuleOnTheRimKeepsItsSupportAndPosition)
     EXPECT_EQ(fx.Runtime.Entities().TryGet<SupportState>(walker)->Kind, SupportKind::Stable);
 }
 
+// A hit on a set names the body it copies, so a character standing on one stands
+// on the floor itself.
+TEST(LocalCollisionSets, ACharacterOnASetStandsOnTheFloorItCopies)
+{
+    const EntityId floor{ 56, 1 };
+    DoorWorld fx(Around::Open);
+    (void)AddStaticBox(fx.Physics, Vec3d(4.0f, 2.5f, 0.1f), Vec3d(0.0f, 1.5f, 0.1f), EntityId{ 55, 1 });
+    (void)AddStaticBox(fx.Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(0.0f, -0.5f, -4.0f), floor);
+    const EntityId walker = fx.Character(Vec3d{ 0.0f, 0.95f, -0.2f }, PersistentStoragePartition);
+    for (int tick = 0; tick < 20; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    ASSERT_TRUE(fx.Sets.Find({ kDoor, DockSide::A }));
+    const SupportState* support = std::as_const(fx.Runtime.Entities()).TryGet<SupportState>(walker);
+    ASSERT_NE(support, nullptr);
+    ASSERT_EQ(support->Kind, SupportKind::Stable);
+    EXPECT_EQ(support->Surface, floor);
+}
+
+// A query that names a set strikes the entities it copies and passes over the ones it ignores.
+TEST(LocalCollisionSets, AQueryOnASetStrikesAndIgnoresTheEntitiesItCopies)
+{
+    const EntityId floor{ 56, 1 };
+    DoorWorld fx(Around::Open);
+    (void)AddStaticBox(fx.Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(0.0f, -0.5f, -4.0f), floor);
+    (void)fx.Sets.BuildPending();
+    const std::optional<StaticCollisionSource> set = fx.Sets.Find({ kDoor, DockSide::A });
+    ASSERT_TRUE(set);
+    const PhysicsQueries queries(fx.Physics);
+    const Vec3d above(0.0f, 1.0f, -1.0f);
+
+    const RaycastHit struck = queries.Raycast(above, Vec3d(0.0f, -1.0f, 0.0f), 3.0f, { .StaticCollision = *set });
+    ASSERT_TRUE(struck.Hit);
+    EXPECT_EQ(struck.Entity, floor);
+    EXPECT_FALSE(struck.Carried);
+    const ShapeSweepHit swept = queries.SweepShape(CollisionShape::MakeSphere(0.2f), above, Quatf::Identity(),
+                                                   Vec3d(0.0f, -1.0f, 0.0f), 3.0f, { .StaticCollision = *set });
+    ASSERT_TRUE(swept.Hit);
+    EXPECT_EQ(swept.Entity, floor);
+
+    const PhysicsQueryFilter ignoring{ .IgnoreEntities = std::span(&floor, 1), .StaticCollision = *set };
+    EXPECT_FALSE(queries.Raycast(above, Vec3d(0.0f, -1.0f, 0.0f), 3.0f, ignoring).Hit);
+    EXPECT_FALSE(queries.SweepShape(CollisionShape::MakeSphere(0.2f), above, Quatf::Identity(),
+                                    Vec3d(0.0f, -1.0f, 0.0f), 3.0f, ignoring)
+                     .Hit);
+    std::vector<EntityId> overlapping;
+    queries.OverlapShape(CollisionShape::MakeSphere(0.2f), Vec3d(0.0f, 0.1f, -1.0f), Quatf::Identity(), overlapping,
+                         { .StaticCollision = *set });
+    EXPECT_EQ(overlapping, std::vector<EntityId>{ floor });
+    queries.OverlapShape(CollisionShape::MakeSphere(0.2f), Vec3d(0.0f, 0.1f, -1.0f), Quatf::Identity(), overlapping,
+                         ignoring);
+    EXPECT_TRUE(overlapping.empty());
+}
+
+// What a set at the triangle cap holds in the backend, with and without the number each triangle
+// carries for its source, and what the source table adds beside it.
+void RecordMeshMemory(Bench::Recorder& recorder)
+{
+    const std::vector<Vec3d> triangles = Scatter(LocalCollisionSets::MaxTriangles);
+    CollisionShapeCache cache;
+    const CollisionShapeCache::MeshBuild numbered = cache.BuildMesh(triangles);
+    ASSERT_EQ(numbered.Status, CollisionShapeCache::MeshBuildStatus::Built);
+    recorder.Record("mesh_at_cap.triangles", "count", static_cast<double>(triangles.size() / 3));
+    recorder.Record("mesh_at_cap.numbered_bytes", "bytes", static_cast<double>(cache.SizeBytes(numbered.Shape)));
+    recorder.Record("mesh_at_cap.triangle_source_bytes", "bytes", static_cast<double>(sizeof(TriangleSource)));
+    recorder.Record("mesh_at_cap.source_table_bytes", "bytes",
+                    static_cast<double>(sizeof(TriangleSource) * (triangles.size() / 3)));
+#ifdef SENCHA_ENABLE_COOK
+    std::vector<std::uint32_t> indices(triangles.size());
+    for (std::size_t corner = 0; corner < indices.size(); ++corner)
+        indices[corner] = static_cast<std::uint32_t>(corner);
+    const CollisionShapeHandle plain = cache.LoadBlob(BakeCollisionBlob(triangles, indices));
+    ASSERT_TRUE(plain.IsValid());
+    recorder.Record("mesh_at_cap.unnumbered_bytes", "bytes", static_cast<double>(cache.SizeBytes(plain)));
+#endif
+}
+
 // Times the build the doc's cost table quotes (docs/physics/local-collision.md,
 // "Cost"). Skipped unless SENCHA_LOCAL_COLLISION_BENCH_OUT names the JSON to
 // write; the numbers mean something only from an optimized build:
@@ -564,6 +683,7 @@ TEST(LocalCollisionBench, Generate)
         recorder.Record(name + ".build_median", "ms", Bench::Median(milliseconds));
         recorder.Record(name + ".build_max", "ms", *std::ranges::max_element(milliseconds));
     }
+    RecordMeshMemory(recorder);
     const std::filesystem::path json(out);
     EXPECT_TRUE(recorder.WriteJson(json));
     EXPECT_TRUE(recorder.WriteCsv(std::filesystem::path(json).replace_extension(".csv")));

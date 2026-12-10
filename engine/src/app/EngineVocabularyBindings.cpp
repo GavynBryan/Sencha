@@ -128,8 +128,9 @@ void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, Resp
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Interaction));
 }
 
-void EngineVocabularyBindings::BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries)
+void EngineVocabularyBindings::BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries,
+                                           const LocalCollisionSets* sets)
 {
-    Physics = std::make_unique<PhysicsQueryOperations>(physics, Entities);
+    Physics = std::make_unique<PhysicsQueryOperations>(physics, Entities, sets);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Physics));
 }
