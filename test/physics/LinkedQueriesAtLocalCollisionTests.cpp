@@ -168,6 +168,41 @@ TEST(LinkedQueriesAtLocalCollision, CarriedGeometryMetBeforeThePlaneIsReportedPa
     EXPECT_FALSE(swept.Hit.Carried) << "already carried to where the step stands";
 }
 
+// A query resumed at an exit meets the exit's set within its reach and the level's beyond it, so
+// a shape on the plane of a door set flat on its wall is not stopped by the wall behind it.
+TEST(LinkedQueriesAtLocalCollision, AQueryResumedAtAnExitMeetsItsSetThenTheLevel)
+{
+    DoorWalls fx(Walls::Flush);
+    fx.Build();
+    const ResolvedLink& door = fx.Links()[0];
+    const PhysicsQueries queries(fx.Physics);
+    const Vec3d onThePlane(40.0f, 1.0f, 0.0f);
+    const Vec3d intoTheHall(-1.0f, 0.0f, 0.0f);
+
+    const LinkedRaycastHit ray =
+        RaycastFromLinkExit(queries, door, DockSide::A, &fx.Sets, onThePlane, intoTheHall, 20.0f, kEverything);
+    ASSERT_TRUE(ray.Hit.Hit);
+    EXPECT_EQ(ray.Hit.Entity, kHallFar) << "past the set's reach, on the level's";
+    EXPECT_NEAR(ray.Hit.Distance, 9.5f, 1e-3f);
+    EXPECT_FALSE(ray.Through.has_value());
+
+    const LinkedSweepHit sweep = SweepShapeFromLinkExit(queries, door, DockSide::A, &fx.Sets,
+                                                        CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
+                                                        intoTheHall, 20.0f, kEverything);
+    ASSERT_TRUE(sweep.Hit.Hit);
+    EXPECT_EQ(sweep.Hit.Entity, kHallFar) << "not the wall the door is set on, which its set cuts away";
+    EXPECT_NEAR(sweep.Hit.Fraction * 20.0f, 9.4f, 2e-2f);
+
+    const LinkedSweepHit level = SweepShapeFromLinkExit(queries, door, DockSide::A, nullptr,
+                                                        CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
+                                                        intoTheHall, 20.0f, kEverything);
+    const ShapeSweepHit plain = queries.SweepShape(CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
+                                                   intoTheHall, 20.0f, kEverything);
+    EXPECT_EQ(plain.Entity, kHallWall) << "the level's wall, which the exit's set cuts away";
+    EXPECT_EQ(level.Hit.Entity, plain.Entity) << "with no sets it is the plain query";
+    EXPECT_FLOAT_EQ(level.Hit.Fraction, plain.Fraction);
+}
+
 TEST(LinkedQueriesAtLocalCollision, ALinkWhoseSetsWereRefusedGivesNoPassage)
 {
     // The four walls, then room for one of the two sets.
@@ -212,11 +247,43 @@ TEST(LinkedQueriesAtLocalCollision, TheQueryShapeReachAtItsBoundary)
     ASSERT_TRUE(within.Hit.Hit);
     EXPECT_EQ(within.Hit.Entity, kRoomWall);
     EXPECT_NEAR(std::abs(within.Hit.Point.X), 1.0f, 1e-2f) << "the rim of the opening";
+    EXPECT_FALSE(within.BeyondReach);
 
     const LinkedSweepHit beyond = fx.Sweep(reach + 0.01f, Vec3d(0.0f, 1.0f, -5.0f));
     ASSERT_TRUE(beyond.Hit.Hit);
     EXPECT_EQ(beyond.Hit.Entity, kRoomWall);
     EXPECT_NEAR(beyond.Hit.Point.X, 0.0f, 1e-2f) << "the level's wall across the opening";
+    EXPECT_TRUE(beyond.BeyondReach) << "reported, as the sphere that stopped at a wall it could have passed";
+}
+
+// A shape past the reach is reported where it comes to an aperture whose sets it cannot meet,
+// and nowhere it would have met nothing of theirs.
+TEST(LinkedQueriesAtLocalCollision, ASweepBeyondTheQueryShapeReachIsReportedOnlyAtAnAperture)
+{
+    DoorWalls fx(Walls::Flush);
+    fx.Build();
+    const float large = LocalCollisionSets::QueryShapeReach + 0.01f;
+
+    EXPECT_TRUE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f)).BeyondReach) << "at the door";
+    EXPECT_TRUE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f), 3.8f).BeyondReach)
+        << "its front reaches the plane, short of the wall at the door that it could not have passed";
+    EXPECT_FALSE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f), 3.7f).BeyondReach) << "its front has not come to the plane";
+    EXPECT_FALSE(fx.Sweep(large, Vec3d(20.0f, 1.0f, -5.0f)).BeyondReach) << "well beside it";
+    EXPECT_FALSE(fx.Sweep(large - 0.02f, Vec3d(0.0f, 1.0f, -5.0f)).BeyondReach) << "a shape the sets serve";
+    EXPECT_FALSE(fx.Ray(Vec3d(0.0f, 1.0f, -5.0f)).BeyondReach) << "a ray has no size";
+
+    const LinkedSweepHit unset =
+        SweepShapeThroughLinks(PhysicsQueries(fx.Physics), fx.Links(), nullptr, CollisionShape::MakeSphere(large),
+                               Vec3d(0.0f, 1.0f, -5.0f), Quatf::Identity(), kIntoTheRoomDoor, 40.0f, kEverything);
+    EXPECT_FALSE(unset.BeyondReach) << "with no sets given there is nothing to be beyond";
+}
+
+TEST(LinkedQueriesAtLocalCollision, ASweepAtALinkWhoseSetsWereRefusedIsNotBeyondReach)
+{
+    DoorWalls fx(Walls::Recessed, BodiesOf(5));
+    fx.Build();
+    ASSERT_FALSE(fx.Sets.Find({ kDoor, DockSide::A }));
+    EXPECT_FALSE(fx.Sweep(LocalCollisionSets::QueryShapeReach + 0.01f, Vec3d(0.0f, 1.0f, -5.0f)).BeyondReach);
 }
 
 TEST(LinkedQueriesAtLocalCollision, TheAuthoredTraceAnswersThroughAFlushWallsAperture)

@@ -694,7 +694,18 @@ path, which meets whatever is behind the aperture, as the link refuses a
 character there (`CrossingRefusal::NoLocalCollision`). A swept shape whose
 bounding radius is not under `LocalCollisionSets::QueryShapeReach` meets the
 level's static geometry on both legs, as a character too large for the reach
-does. Without the sets every leg meets the level's.
+does, and the answer says so: `BeyondReach` is set when the shape's swept
+bounds reach, from in front, the plane of an aperture of a link with built sets
+that a traveller may enter, which is the test a character's choice of set makes.
+A ray has no size, so a ray's `BeyondReach` is never set. Without the sets every
+leg meets the level's.
+
+`RaycastFromLinkExit` and `SweepShapeFromLinkExit` are the last two stretches
+alone, for something that has already crossed: from where it now stands it meets
+the exit aperture's set within reach and the level's beyond, and passes no
+further link. A hit on geometry the exit's set carried is reported in the space
+of the aperture that was entered, with no `Through`. With no link in the way, any
+length, including zero or less, is the plain query.
 
 A hit is reported in the space of what it struck, with the entity that owns it
 (`docs/physics/local-collision.md`, "Hits on a set"). `Through` is set when that

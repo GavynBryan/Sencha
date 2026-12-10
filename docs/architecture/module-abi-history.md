@@ -2653,5 +2653,8 @@ last, defaulting to none. `physics/PhysicsWorld.h` gains `TriangleSource` and
 `LocalCollisionSets` gains `QueryShapeReach`. `CollisionShapeCache::BuildMesh`
 numbers each triangle. `ApertureFrame.h` gains `SegmentSpan` and
 `SegmentWithinApertureReach`, and `physics/CollisionShape.h`
-`CollisionShapeBoundingRadius`. Save, scene, cooked and wire formats are
-unchanged.
+`CollisionShapeBoundingRadius`. `LinkedRaycastHit` and `LinkedSweepHit` gain
+`BeyondReach`, so their layouts move, and `physics/LinkedPhysicsQueries.h` gains
+`RaycastFromLinkExit` and `SweepShapeFromLinkExit`. `ProjectileSystem` gains
+`BeyondReach()` and the members behind it, and its private `Sweep` takes the
+link crossed. Save, scene, cooked and wire formats are unchanged.

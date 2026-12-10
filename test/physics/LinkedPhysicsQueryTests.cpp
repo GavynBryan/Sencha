@@ -167,6 +167,37 @@ TEST(LinkedPhysicsQueries, WithNoLinkItIsThePlainQuery)
     EXPECT_FALSE(traced.Through.has_value());
 }
 
+// With no link in the way it answers as the plain query does, however short: a ray of no
+// length that starts inside a box still meets it.
+TEST(LinkedPhysicsQueries, ALengthOfZeroOrLessWithNoLinkInTheWayIsThePlainQuery)
+{
+    LinkedRange range;
+    const PhysicsQueries queries(range.Physics);
+    const Vec3d inside(35.0f, 1.0f, 0.0f);
+    const Vec3d ahead(0.0f, 0.0f, 1.0f);
+    const CollisionShape ball = CollisionShape::MakeSphere(0.25f);
+    for (const float length : { 0.0f, -1.0f })
+    {
+        const RaycastHit plainRay = queries.Raycast(inside, ahead, length, kEverything);
+        ASSERT_TRUE(plainRay.Hit) << "a ray starting inside a box, of length " << length;
+        const LinkedRaycastHit ray =
+            RaycastThroughLinks(queries, range.Links, nullptr, inside, ahead, length, kEverything);
+        EXPECT_TRUE(ray.Hit.Hit) << length;
+        EXPECT_EQ(ray.Hit.Entity, plainRay.Entity) << length;
+        EXPECT_FLOAT_EQ(ray.Hit.Distance, plainRay.Distance) << length;
+        EXPECT_FALSE(ray.Through.has_value());
+
+        const ShapeSweepHit plainSweep =
+            queries.SweepShape(ball, inside, Quatf::Identity(), ahead, length, kEverything);
+        const LinkedSweepHit sweep = SweepShapeThroughLinks(queries, range.Links, nullptr, ball, inside,
+                                                            Quatf::Identity(), ahead, length, kEverything);
+        EXPECT_EQ(sweep.Hit.Hit, plainSweep.Hit) << length;
+        EXPECT_EQ(sweep.Hit.Entity, plainSweep.Entity) << length;
+        EXPECT_FLOAT_EQ(sweep.Hit.Fraction, plainSweep.Fraction) << length;
+        EXPECT_FALSE(sweep.Through.has_value());
+    }
+}
+
 namespace
 {
     constexpr ZoneId kRoom{ 0x81 };
