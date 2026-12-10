@@ -27,6 +27,7 @@
 
 class Logger;
 class TextureCache;
+struct MeshOverrides;
 
 // One resident zone's baked-lighting atlas and the AO plane sharing its layout,
 // keyed by the storage partition whose meshes it applies to. A zone that baked
@@ -105,16 +106,9 @@ struct RenderExtractCaches
     const SkeletonCache* Skeletons = nullptr;
 };
 
-//=============================================================================
-// RenderExtractionSystem
-//
-// Walks visible-partition StaticMeshComponents and emits one RenderQueueItem
-// per enabled section into the RenderQueue. World-space bounds are computed
-// here for use by the subsequent culling pass.
-//
-// The query is cached per instance to avoid rebuild-from-scratch every frame;
-// a World* sentinel detects world changes.
-//=============================================================================
+// Emits one RenderQueueItem per enabled mesh section of every entity the
+// partitions store, and of every entity standing in a zone they store though
+// another zone stores it (CollectDisplacedInto). docs/renderer/frame.md, "Extract".
 
 class RenderExtractionSystem
 {
@@ -156,21 +150,41 @@ public:
         double interpolationAlpha = 1.0);
 
 private:
-    // The four jobs one extraction performs, in call order. Each fills or
-    // reads the retained members below; none holds state of its own.
+    struct ViewTarget
+    {
+        const RenderExtractCaches& Caches;
+        const CameraRenderData& Camera;
+        RenderQueue& Queue;
+        OutlineFrame* Outlines = nullptr;
+    };
+
+    // One entity's mesh, read from its chunk row or looked up alone.
+    template <typename Renderer>
+    struct MeshRow
+    {
+        EntityId Entity;
+        const Renderer& Mesh;
+        const MeshOverrides* Overrides = nullptr;
+        EntityId PresentedWith;
+        Transform3f Pose;
+    };
+
+    // The jobs one extraction performs, in call order. Each fills or reads the
+    // retained members below; none holds state of its own.
     void ResolveLightmaps(const World& world, const StoragePartitionSet& partitions,
                           const TextureCache* textures);
     void EnsureQueries(const World& world, bool skinnedRegistered);
-    void EmitStaticMeshes(const StoragePartitionSet& partitions,
-                          const RenderExtractCaches& caches,
-                          const CameraRenderData& camera, RenderQueue& queue,
-                          double interpolationAlpha,
-                          OutlineFrame* outlines);
-    void EmitSkinnedMeshes(const World& world, const StoragePartitionSet& partitions,
-                           const RenderExtractCaches& caches,
-                           const CameraRenderData& camera, RenderQueue& queue,
-                           double interpolationAlpha,
-                           SkinnedPoseFrameData* skinnedPoses, OutlineFrame* outlines);
+    void EmitStaticMeshes(const StoragePartitionSet& partitions, const ViewTarget& target,
+                          double interpolationAlpha);
+    void EmitSkinnedMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target,
+                           double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
+    void EmitDisplacedMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target,
+                             double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
+
+    static void EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, ZoneLightmapIndices lightmap,
+                               const ViewTarget& target);
+    void EmitSkinnedMesh(const World& world, const MeshRow<SkinnedMeshComponent>& row, double poseAlpha,
+                         SkinnedPoseFrameData* skinnedPoses, const ViewTarget& target);
     // Poses the palette from the pose pass's rig pose (`poseAlpha` of the way
     // from last tick's to this one's), else bind identity. Returns UINT32_MAX
     // when the mesh carries no skinning data.
@@ -199,4 +213,5 @@ private:
     std::vector<ZoneLightmapBinding> LightmapBindings;
     std::vector<std::pair<StoragePartitionId, ZoneLightmapIndices>> ResolvedLightmaps;
     std::vector<ZoneLightmapIndices> LightmapTable;
+    std::vector<EntityId> Displaced;
 };
