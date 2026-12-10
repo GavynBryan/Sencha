@@ -412,7 +412,7 @@ Cook (from the repository root, after building):
 ```sh
 R=$PWD/templates/fps/assets
 SENCHA_COOK_WORLD=$R/portal_demo.sworld SENCHA_COOK_ROOT=$R build/test/level_cook_tests --gtest_filter=CookWorld.Generate
-SENCHA_COOK_LEVEL=$R/prefabs/player_pawn.sscene SENCHA_COOK_ROOT=$R build/test/level_cook_tests --gtest_filter=CookLevel.Generate
+SENCHA_COOK_LEVEL=$R/prefabs/player_pawn.sscene,$R/prefabs/bolt.sscene SENCHA_COOK_ROOT=$R build/test/level_cook_tests --gtest_filter=CookLevel.Generate
 ```
 
 Play (the dev build writes the template's module to `templates/fps/build/game.so`):
