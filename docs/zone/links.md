@@ -502,10 +502,11 @@ active link whose zones are both in Physics has a local collision set
 the rectangle's prism cut away behind the plane, joined to the far side's
 geometry in front of the far plane, carried through the mapping.
 `LinkTraversalSystem::ReconcileLocalCollision`, at the head of its
-`PreSimulate`, requests a link's sets when it is active with both zones in
-Physics and removes them when its resolution leaves `Active`
-(`ResolvedLinks::Transitions`) or either zone leaves Physics; the physics
-phase builds what was requested before anything sweeps.
+`PreSimulate`, gives `LocalCollisionSets::Reconcile` the active links: it holds
+the sets of those whose zones are both in Physics and removes every other
+link's, by difference each frame, so a link that stopped being active is
+removed whether or not a transition said so; the physics phase builds what was
+requested before anything sweeps.
 
 The mover pool chooses, before each sweep, which static geometry a character
 meets (`CharacterMoverPool`, `CharacterMoveRequest::StaticCollision`): while it

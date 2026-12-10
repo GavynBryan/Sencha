@@ -2,6 +2,7 @@
 // exist, and their limits (docs/physics/local-collision.md).
 
 #include "LinkCrossingHost.h"
+#include "../support/BenchRecorder.h"
 
 #include <movement/LinkTraversal.h>
 #include <physics/PhysicsQueries.h>
@@ -9,6 +10,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <filesystem>
+#include <format>
 #include <optional>
 #include <string>
 #include <vector>
@@ -41,15 +45,20 @@ namespace
     PhysicsBodyId AddMesh(DoorWorld& fx, std::span<const Vec3d> triangles)
     {
         BodyDesc desc;
-        desc.MeshShape = fx.Shapes.BuildMesh(triangles);
+        desc.MeshShape = fx.Shapes.BuildMesh(triangles).Shape;
         desc.Motion = BodyMotion::Static;
         desc.Layer = CollisionLayer::Static;
         return fx.Physics.AddBody(desc);
     }
 
+    Aabb3d Everywhere()
+    {
+        return Aabb3d(Vec3d(-1.0e4f, -1.0e4f, -1.0e4f), Vec3d(1.0e4f, 1.0e4f, 1.0e4f));
+    }
+
     std::size_t BuiltTriangles(DoorWorld& fx)
     {
-        fx.Sets.MarkStale();
+        fx.Sets.MarkStale(Everywhere());
         const std::span<const LocalCollisionSets::BuildOutcome> built = fx.Sets.BuildPending();
         EXPECT_EQ(built.size(), 1u);
         return built.empty() ? 0 : built.front().Triangles;
@@ -215,18 +224,23 @@ TEST(LocalCollisionSets, TheReachAtItsBoundary)
                                      .Probed = Aabb3d(Vec3d(-0.3f, 0.0f, -0.4f), Vec3d(0.3f, 1.8f, behind)) };
     };
 
-    EXPECT_EQ(fx.Sets.Choose(std::nullopt, probing(margin)), room);
-    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 0u);
-    EXPECT_EQ(fx.Sets.Choose(std::nullopt, probing(margin + 0.01f)), StaticCollisionSource{});
-    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 1u);
-    EXPECT_EQ(fx.Sets.Choose(LocalCollisionKey{ kDoor, DockSide::A }, probing(margin + 0.01f)),
-              StaticCollisionSource{});
-    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 2u);
+    const LocalCollisionSets& sets = fx.Sets;
+    const LocalCollisionChoice within = sets.Choose(std::nullopt, probing(margin));
+    EXPECT_EQ(within.Source, room);
+    EXPECT_FALSE(within.BeyondReach);
+    const LocalCollisionChoice past = sets.Choose(std::nullopt, probing(margin + 0.01f));
+    EXPECT_EQ(past.Source, StaticCollisionSource{});
+    EXPECT_TRUE(past.BeyondReach);
+    const LocalCollisionChoice heldPast = sets.Choose(LocalCollisionKey{ kDoor, DockSide::A }, probing(margin + 0.01f));
+    EXPECT_EQ(heldPast.Source, StaticCollisionSource{});
+    EXPECT_TRUE(heldPast.BeyondReach);
 
     LocalCollisionMotion shortOfThePlane = probing(margin + 0.01f);
     shortOfThePlane.Swept = Aabb3d(Vec3d(-0.3f, 0.0f, -1.4f), Vec3d(0.3f, 1.8f, -1.0f));
-    EXPECT_EQ(fx.Sets.Choose(std::nullopt, shortOfThePlane), StaticCollisionSource{});
-    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 2u) << "the level's, and nothing beyond reach";
+    const LocalCollisionChoice level = sets.Choose(std::nullopt, shortOfThePlane);
+    EXPECT_EQ(level.Source, StaticCollisionSource{});
+    EXPECT_FALSE(level.BeyondReach) << "the level's, and nothing beyond reach";
+    EXPECT_EQ(sets.Stats().BeyondReach, 0u) << "a choice counts nothing; the caller does";
 }
 
 // The sets are rebuilt on every residency change; a body asleep beside the
@@ -245,9 +259,312 @@ TEST(LocalCollisionSets, ARebuildLeavesASleepingBodyBesideTheApertureAsleep)
         fx.Physics.Step(kDt);
     ASSERT_FALSE(fx.Physics.IsBodyActive(body)) << "settled and asleep";
 
-    fx.Sets.MarkStale();
+    fx.Sets.MarkStale(Everywhere());
     const std::span<const LocalCollisionSets::BuildOutcome> rebuilt = fx.Sets.BuildPending();
     ASSERT_EQ(rebuilt.size(), 1u);
     ASSERT_TRUE(rebuilt.front().Built);
     EXPECT_FALSE(fx.Physics.IsBodyActive(body));
+}
+
+namespace
+{
+    PhysicsWorldConfig BodiesOf(std::uint32_t count)
+    {
+        PhysicsWorldConfig config;
+        config.MaxBodies = count;
+        return config;
+    }
+
+    BodyDesc Crate(const Vec3d& at)
+    {
+        BodyDesc crate;
+        crate.Shape = CollisionShape::MakeBox(Vec3d(0.25f, 0.25f, 0.25f));
+        crate.Position = at;
+        crate.Motion = BodyMotion::Dynamic;
+        return crate;
+    }
+}
+
+// The bound on sets is the body pool they share with gameplay: two floors, so
+// three bodies hold one set and refuse the other.
+TEST(LocalCollisionSets, ARefusedBodyRefusesTheLinkByNameAndCountsIt)
+{
+    DoorWorld fx(Around::OpenFloors, BodiesOf(3));
+    ASSERT_EQ(fx.Physics.BodyCount(), 2u);
+    const std::span<const LocalCollisionSets::BuildOutcome> built = fx.Sets.BuildPending();
+    ASSERT_EQ(built.size(), 1u);
+    EXPECT_FALSE(built.front().Built);
+
+    EXPECT_EQ(fx.Sets.Stats().BuildFailures, 1u);
+    EXPECT_EQ(fx.Sets.Stats().Builds, 1u);
+    EXPECT_EQ(fx.Sets.Stats().Alive, 0u);
+    EXPECT_FALSE(fx.Sets.Find({ kDoor, DockSide::A })) << "the set that was made is dropped with its link";
+    EXPECT_FALSE(fx.Sets.Find({ kDoor, DockSide::B }));
+    EXPECT_EQ(fx.Physics.BodyCount(), 2u) << "and gives its body back";
+    EXPECT_EQ(fx.Physics.GetCapacityFailures().BodiesRefused, 1u) << "the pool reports it too";
+    ASSERT_EQ(fx.Lines.Errors.size(), 1u);
+    EXPECT_NE(fx.Lines.Errors[0].find("MaxBodies"), std::string::npos) << fx.Lines.Errors[0];
+    EXPECT_NE(fx.Lines.Errors[0].find(LinkIdToString(kDoor)), std::string::npos) << "named: " << fx.Lines.Errors[0];
+
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 120);
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    EXPECT_GT(stats.Refusals[static_cast<std::size_t>(CrossingRefusal::NoLocalCollision)], 0u);
+}
+
+// With room for both, a set holds nothing a gameplay body could not hold: the
+// body past the last one is refused and counted as any body would be, and a
+// rebuild at a full pool needs only the bodies its old sets just gave back.
+TEST(LocalCollisionSets, ARebuildAtAFullPoolIsNotRefusedForItsOwnOldSets)
+{
+    DoorWorld fx(Around::OpenFloors, BodiesOf(4));
+    (void)fx.Sets.BuildPending();
+    ASSERT_TRUE(fx.Sets.Find({ kDoor, DockSide::B }));
+    ASSERT_EQ(fx.Physics.BodyCount(), 4u);
+
+    EXPECT_FALSE(fx.Physics.AddBody(Crate(Vec3d(0.0f, 5.0f, -1.0f))).IsValid()) << "gameplay is refused at the cap";
+    EXPECT_EQ(fx.Physics.GetCapacityFailures().BodiesRefused, 1u);
+
+    fx.Sets.MarkStale(Everywhere());
+    const std::span<const LocalCollisionSets::BuildOutcome> rebuilt = fx.Sets.BuildPending();
+    ASSERT_EQ(rebuilt.size(), 1u);
+    EXPECT_TRUE(rebuilt.front().Built);
+    EXPECT_EQ(fx.Sets.Stats().BuildFailures, 0u);
+    EXPECT_EQ(fx.Physics.BodyCount(), 4u);
+}
+
+// Static collision that changes inside one link's reach rebuilds that link and
+// nothing else, wherever in the world it is made or from whichever zone.
+TEST(LocalCollisionSets, OnlyTheLinksWhoseReachMeetsAStaticChangeAreBuiltAgain)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.AddWindowFacingTheHallDoor(10.0f);
+    (void)fx.Sets.BuildPending();
+    ASSERT_EQ(fx.Sets.Stats().LinksBuilt, 2u);
+    ASSERT_TRUE(fx.Sets.Find({ kWindow, DockSide::A }));
+
+    EXPECT_TRUE(fx.Sets.BuildPending().empty());
+    EXPECT_EQ(fx.Sets.Stats().Builds, 2u) << "nothing changed";
+
+    (void)AddStaticBox(fx.Physics, Vec3d(1.0f, 1.0f, 1.0f), Vec3d(500.0f, 0.0f, 500.0f));
+    EXPECT_TRUE(fx.Sets.BuildPending().empty());
+    EXPECT_EQ(fx.Sets.Stats().Builds, 2u) << "a static body far from every aperture";
+
+    const PhysicsBodyId near = AddStaticBox(fx.Physics, Vec3d(0.5f, 0.5f, 0.5f), Vec3d(2.0f, 0.5f, -2.0f));
+    const std::span<const LocalCollisionSets::BuildOutcome> beside = fx.Sets.BuildPending();
+    ASSERT_EQ(beside.size(), 1u);
+    EXPECT_EQ(beside.front().Link, kDoor) << "a body inside the room door's reach, from no zone of the link";
+    EXPECT_EQ(fx.Sets.Stats().Builds, 3u);
+
+    fx.Physics.RemoveBody(near);
+    const std::span<const LocalCollisionSets::BuildOutcome> gone = fx.Sets.BuildPending();
+    ASSERT_EQ(gone.size(), 1u);
+    EXPECT_EQ(gone.front().Link, kDoor) << "and the same when it goes";
+}
+
+// Sets built from a stale link's replacement are not made until its build: the
+// old ones serve until then.
+TEST(LocalCollisionSets, AStaleLinksOldSetsServeUntilItsBuild)
+{
+    DoorWorld fx(Around::OpenFloors);
+    (void)fx.Sets.BuildPending();
+    const StaticCollisionSource before = *fx.Sets.Find({ kDoor, DockSide::A });
+
+    (void)AddStaticBox(fx.Physics, Vec3d(0.5f, 0.5f, 0.5f), Vec3d(2.0f, 0.5f, -2.0f));
+    EXPECT_EQ(fx.Sets.Find({ kDoor, DockSide::A }), before) << "marked by the change, not yet built";
+    (void)fx.Sets.BuildPending();
+    const std::optional<StaticCollisionSource> after = fx.Sets.Find({ kDoor, DockSide::A });
+    ASSERT_TRUE(after.has_value());
+    EXPECT_NE(*after, before);
+}
+
+// A transition the link resolution made between two reconciles is not needed
+// to remove a set.
+TEST(LocalCollisionSets, ASetIsRemovedByDifferenceWhenItsTransitionWasMissed)
+{
+    DoorWorld fx(Around::OpenFloors);
+    (void)fx.Sets.BuildPending();
+    ASSERT_TRUE(fx.Sets.Holds(kDoor));
+
+    ASSERT_TRUE(fx.Runtime.RequestDetach(kHall));
+    fx.Runtime.FlushLifecycleRequests();
+    (void)fx.Runtime.BeginResidencyProcessing();
+    fx.Runtime.FinalizeResidencyProcessing();
+    ResolvedLinks& links = fx.Runtime.Entities().GetResource<ResolvedLinks>();
+    links.Update(fx.Runtime);
+    EXPECT_FALSE(links.Transitions().empty());
+    links.Update(fx.Runtime);
+    EXPECT_TRUE(links.Transitions().empty()) << "the frame that saw it has passed";
+    EXPECT_TRUE(fx.Sets.Holds(kDoor));
+
+    fx.Traversal.ReconcileLocalCollision();
+    EXPECT_FALSE(fx.Sets.Holds(kDoor));
+    EXPECT_EQ(fx.Sets.Stats().Alive, 0u);
+    EXPECT_EQ(fx.Physics.BodyCount(), 2u) << "only the level's floors";
+}
+
+// An aperture set into its wall by more than the cut leaves the wall's face
+// across the opening; flush on the wall's face it does not.
+TEST(LocalCollisionSets, AnApertureEmbeddedInItsWallIsReportedOncePerLink)
+{
+    {
+        DoorWorld flush(Around::FlushWalls);
+        (void)flush.Sets.BuildPending();
+        EXPECT_EQ(flush.Sets.Stats().EmbeddedApertures, 0u);
+        EXPECT_TRUE(flush.Warnings().empty());
+    }
+    DoorWorld fx(Around::EmbeddedWall);
+    (void)fx.Sets.BuildPending();
+    EXPECT_EQ(fx.Sets.Stats().EmbeddedApertures, 1u);
+    ASSERT_EQ(fx.Warnings().size(), 1u);
+    EXPECT_NE(fx.Warnings()[0].find("sheet across the opening"), std::string::npos) << fx.Warnings()[0];
+    EXPECT_NE(fx.Warnings()[0].find(LinkIdToString(kDoor)), std::string::npos);
+    EXPECT_NE(fx.Warnings()[0].find("aperture A"), std::string::npos);
+
+    fx.Sets.MarkStale(Everywhere());
+    (void)fx.Sets.BuildPending();
+    EXPECT_EQ(fx.Sets.Stats().EmbeddedApertures, 2u) << "counted at every build";
+    EXPECT_EQ(fx.Warnings().size(), 1u) << "logged once";
+    EXPECT_TRUE(fx.Sets.Find({ kDoor, DockSide::A })) << "the link is still built";
+}
+
+TEST(LocalCollisionSets, TheEmbeddedDepthAtItsBoundaries)
+{
+    ApertureFrame frame;
+    frame.Origin = Vec3d::Zero();
+    frame.Normal = Vec3d(0.0f, 0.0f, 1.0f);
+    frame.Right = Vec3d(1.0f, 0.0f, 0.0f);
+    frame.Up = Vec3d(0.0f, 1.0f, 0.0f);
+    frame.HalfExtents = Vec2d{ 1.0f, 2.0f };
+    const auto sheetAt = [](float depth, float shift = 0.0f) {
+        return std::vector<Vec3d>{ Vec3d(-3.0f + shift, -3.0f, depth), Vec3d(3.0f + shift, -3.0f, depth),
+                                   Vec3d(0.0f + shift, 3.0f, depth) };
+    };
+    constexpr float cut = ApertureTolerance::CollisionCut;
+    constexpr float deepest = ApertureTolerance::EmbeddedDepth;
+
+    EXPECT_FALSE(ApertureEmbeddedInSurface(sheetAt(cut), frame)) << "the cut removes what is not past it";
+    EXPECT_TRUE(ApertureEmbeddedInSurface(sheetAt(cut + 0.001f), frame));
+    EXPECT_TRUE(ApertureEmbeddedInSurface(sheetAt(deepest), frame));
+    EXPECT_FALSE(ApertureEmbeddedInSurface(sheetAt(deepest + 0.001f), frame)) << "a wall further off is a wall";
+    EXPECT_FALSE(ApertureEmbeddedInSurface(sheetAt(-0.1f), frame)) << "behind the plane";
+    EXPECT_FALSE(ApertureEmbeddedInSurface(sheetAt(0.1f, 10.0f), frame)) << "not across the centre";
+    EXPECT_FALSE(ApertureEmbeddedInSurface({}, frame));
+}
+
+// A side with nothing to hold is a side the character meets nothing on, not a
+// link that could not be made: open space, and a graze that clips to slivers.
+TEST(LocalCollisionSets, ASideWithNothingSolidIsBuiltAsAnEmptyOne)
+{
+    DoorWorld open(Around::Open);
+    const std::span<const LocalCollisionSets::BuildOutcome> built = open.Sets.BuildPending();
+    ASSERT_EQ(built.size(), 1u);
+    EXPECT_TRUE(built.front().Built);
+    EXPECT_TRUE(open.Sets.Find({ kDoor, DockSide::A }));
+    EXPECT_TRUE(open.Sets.Find({ kDoor, DockSide::B }));
+
+    DoorWorld grazed(Around::Open);
+    // Pokes half a millimetre into the room door's reach by a corner: every piece clipped to it is a sliver.
+    (void)AddStaticBox(grazed.Physics, Vec3d(1.0f, 1.0f, 1.0f), Vec3d(4.4995f, 6.4995f, 3.4995f));
+    const std::span<const LocalCollisionSets::BuildOutcome> slivers = grazed.Sets.BuildPending();
+    ASSERT_EQ(slivers.size(), 1u);
+    EXPECT_GT(slivers.front().Triangles, 0u) << "the clip left triangles, and none is solid";
+    EXPECT_TRUE(slivers.front().Built);
+    EXPECT_EQ(grazed.Sets.Stats().BuildFailures, 0u);
+    EXPECT_TRUE(grazed.Sets.Find({ kDoor, DockSide::A }));
+    EXPECT_TRUE(grazed.Lines.Errors.empty());
+}
+
+// The two sets of a link agree in front of each plane and through the opening,
+// not behind a plane. A capsule beside the rim crosses on the room's set and
+// is placed on the hall's: its position, taken back through the mapping, moves
+// no more than a tick's travel across the commit, and it is supported on the
+// same floor on every tick but the commit's own, where the relocation forgets
+// support (`ForgetSupport`, MovementRelocation.cpp) and the next sweep finds the floor.
+TEST(LocalCollisionSets, TheCommitOfACapsuleOnTheRimKeepsItsSupportAndPosition)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.Movers.RecordSweeps(true);
+    const ResolvedLink& link = *fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor);
+    const float rimCentre = link.FrameA.HalfExtents.X - CharacterController{}.Radius - 2.0f * ApertureTolerance::CapsuleFit;
+    const EntityId walker = fx.Character(Vec3d{ rimCentre, 0.95f, -2.0f }, PersistentStoragePartition);
+    for (int tick = 0; tick < 20; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    ASSERT_EQ(fx.Runtime.Entities().TryGet<SupportState>(walker)->Kind, SupportKind::Stable);
+
+    const Vec3d push(0.0f, -2.0f, 3.0f);
+    const float oneTick = push.Z * kDt;
+    const auto inTheRoom = [&] {
+        const Vec3d at = fx.Centre(walker);
+        return RelocationSerialOf(fx.Runtime.Entities(), walker) % 2 == 0 ? at : link.BToA.TransformPoint(at);
+    };
+    Vec3d previous = inTheRoom();
+    float largestStep = 0.0f;
+    float widestDrift = 0.0f;
+    int commitTick = -1;
+    int unstable = 0;
+    for (int tick = 0; tick < 240 && (commitTick < 0 || tick < commitTick + 30); ++tick)
+    {
+        fx.Tick(walker, fx.Carried(walker, push));
+        if (commitTick < 0 && RelocationSerialOf(fx.Runtime.Entities(), walker) == 1)
+            commitTick = tick;
+        const Vec3d now = inTheRoom();
+        largestStep = std::max(largestStep, (now - previous).Magnitude());
+        widestDrift = std::max(widestDrift, std::abs(now.Y - previous.Y));
+        if (tick != commitTick && fx.Runtime.Entities().TryGet<SupportState>(walker)->Kind != SupportKind::Stable)
+            ++unstable;
+        previous = now;
+    }
+
+    ASSERT_GE(commitTick, 0) << "the capsule on the rim crossed";
+    EXPECT_LE(largestStep, oneTick + 0.02f) << "no jump beyond one tick's motion, at the commit or off it";
+    EXPECT_LT(widestDrift, 0.02f) << "the floor behind the plane is the floor in front of the exit";
+    EXPECT_EQ(unstable, 0) << "support stayed stable on every tick before and after the commit";
+    EXPECT_EQ(fx.Runtime.Entities().TryGet<SupportState>(walker)->Kind, SupportKind::Stable);
+}
+
+// Times the build the doc's cost table quotes (docs/physics/local-collision.md,
+// "Cost"). Skipped unless SENCHA_LOCAL_COLLISION_BENCH_OUT names the JSON to
+// write; the numbers mean something only from an optimized build:
+//   cmake --build build-profile --target physics_tests
+//   SENCHA_LOCAL_COLLISION_BENCH_OUT=/tmp/local_collision.json
+//   build-profile/test/physics_tests --gtest_filter=LocalCollisionBench.Generate
+TEST(LocalCollisionBench, Generate)
+{
+    const char* out = std::getenv("SENCHA_LOCAL_COLLISION_BENCH_OUT");
+    if (out == nullptr)
+        GTEST_SKIP() << "set SENCHA_LOCAL_COLLISION_BENCH_OUT to record the local collision build bench";
+    Bench::Recorder recorder;
+    const int reps = Bench::RepsFromEnvironment("SENCHA_LOCAL_COLLISION_BENCH_REPS", 12);
+
+    DoorWorld bare(Around::OpenFloors);
+    const std::size_t without = BuiltTriangles(bare);
+    const std::size_t room = LocalCollisionSets::MaxTriangles - without;
+    for (const std::size_t scattered : { std::size_t{ 0 }, std::size_t{ 300 }, room })
+    {
+        DoorWorld fx(Around::OpenFloors);
+        if (scattered > 0)
+            (void)AddMesh(fx, Scatter(scattered));
+        std::vector<double> milliseconds;
+        std::size_t triangles = 0;
+        for (int rep = 0; rep < reps; ++rep)
+        {
+            fx.Sets.MarkStale(Everywhere());
+            const auto start = Bench::Clock::now();
+            const std::span<const LocalCollisionSets::BuildOutcome> built = fx.Sets.BuildPending();
+            milliseconds.push_back(Bench::MillisecondsSince(start));
+            ASSERT_EQ(built.size(), 1u);
+            ASSERT_TRUE(built.front().Built) << "a benchmark that dropped work is a failed run";
+            triangles = built.front().Triangles;
+        }
+        const std::string name = std::format("one_link.{}_scattered", scattered);
+        recorder.Record(name + ".triangles", "count", static_cast<double>(triangles));
+        recorder.Record(name + ".build_median", "ms", Bench::Median(milliseconds));
+        recorder.Record(name + ".build_max", "ms", *std::ranges::max_element(milliseconds));
+    }
+    const std::filesystem::path json(out);
+    EXPECT_TRUE(recorder.WriteJson(json));
+    EXPECT_TRUE(recorder.WriteCsv(std::filesystem::path(json).replace_extension(".csv")));
 }

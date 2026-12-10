@@ -280,8 +280,9 @@ active link has a local collision set (`04`, section 7).
 - The exit room check runs against the exit aperture's set: what stands behind the
   exit plane inside the rectangle is cut away and does not count.
 - After commit the character is at the exit and uses the exit aperture's set, which
-  holds the same geometry where a capsule can reach. It returns to the level's static
-  geometry when it clears the prism by `ClearHysteresis`.
+  agrees with the entry's in front of the exit plane and through the opening, where
+  the capsule can reach, and keeps the exit's own wall and rim behind it. It returns to
+  the level's static geometry when it clears the prism by `ClearHysteresis`.
 - A link whose sets are not built is a solid wall and refuses the crossing by name
   (`04`, section 7.4).
 

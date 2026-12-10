@@ -20,9 +20,17 @@ For the aperture at `near` of a link, one static triangle mesh:
 
 Both cuts use a plane `ApertureTolerance::CollisionCut` (1 cm) in front of the
 aperture's own, so a wall face the aperture is set on is cut out of the near
-geometry and left out of the far. Where something overlapping the opening can
-reach, the two sets of a link hold the same geometry under the mapping, so the
-relocation at commit changes no static contact.
+geometry and left out of the far.
+
+The two sets of a link agree only where something can reach from in front of a
+plane or through the opening: there each holds the static geometry the other
+holds, under the mapping. Behind its own plane each keeps its own aperture's wall
+and rim, which the other set does not hold (the far set has the far room's wall
+only where that room stands in front of its plane). A character hugging the rim
+therefore meets the rim of the aperture it is at before it commits and the rim of
+the one it left after, and the commit places it in front of the exit plane, so
+the relocation changes no contact it has with anything it can touch there
+(`TheCommitOfACapsuleOnTheRimKeepsItsSupportAndPosition`).
 
 The reach is the aperture's rectangle grown by `LocalCollisionSets::ReachMargin`
 on every side, and the same margin in front of the plane and behind it
@@ -73,15 +81,24 @@ moved is built again. `PhysicsStepSystem` builds what is pending at the head of
 its physics phase, after its static bodies are synced and before anything
 sweeps. Building reads the static bodies standing then.
 
-- A zone entering or leaving Physics, or detaching, marks every set stale, and
-  each is rebuilt at the next build. A set already built stays in use until its
-  replacement is made.
-- Static bodies made or removed at run time without a residency change (an
-  entity spawned with a collider within reach) are not seen until the next
-  rebuild (`docs/deferred.md`, "Static bodies made near an aperture during
-  play").
+- `LocalCollisionSets` takes `PhysicsWorld::TakeStaticChanges` at each build: the
+  world box of every solid static body made or removed since the last one, whether
+  by a zone entering or leaving Physics, detaching, or an entity spawned or
+  destroyed with a collider. A link whose reach (either aperture's) meets a box is
+  built again; every other link is left alone, so a residency change in a zone
+  nowhere near an aperture costs nothing, and a third zone's wall within reach of
+  an aperture of a link between two other zones is seen. A set already built stays
+  in use until its replacement is made, and the world keeps at most
+  `PhysicsWorld::MaxStaticChangeBoxes` boxes between builds; past that the last box
+  grows to cover the change, which can only rebuild more.
+- `Reconcile` holds the sets of exactly the active links whose zones are both in
+  Physics, each frame: it requests those and removes every other link's, whatever
+  transitions the frame saw. Work is proportional to the links held and given.
 - Removing a set under a character that uses it returns the character to the
   level's static geometry that tick.
+- A link whose build was refused (over the triangle cap, or the world out of
+  bodies) is built again only when its frames move or static collision changes
+  inside its reach; it does not retry on its own.
 - A link whose sets are not built is a solid wall and refuses crossings
   (`CrossingRefusal::NoLocalCollision`).
 - Teardown removes every set before the physics world: `LocalCollisionSets` is
@@ -93,11 +110,24 @@ sweeps. Building reads the static bodies standing then.
 | Limit | Value | Why | Past it | Reported |
 |---|---|---|---|---|
 | Triangles in one set | `LocalCollisionSets::MaxTriangles`, 4096 | The portal demo's sets hold 350 and 362; a detailed level mesh within the reach is a few thousand. At the cap a link's build costs about 5 ms optimized ("Cost"), so a link never takes much more than a quarter of a frame | Neither of the link's sets is built: the link is a solid wall and refuses its crossings by name | `LocalCollisionStats::OverTriangleCap` at every build; logged as an error once per link |
-| Reach | `LocalCollisionSets::ReachMargin`, 2.5 m past the rectangle and either side of the plane | Every template's character is the default 0.3 m by 1.8 m capsule. Its probes reach 0.72 m past the capsule, so a capsule touching the rectangle's edge, with `ClearHysteresis`, probes 1.42 m past it, leaving 1.08 m of one tick's travel (65 m/s at 60 Hz); the fastest authored speed is a 6.9 m/s jump | Something whose probe box, grown by its travel, does not fit the reach meets the level's static geometry at that aperture, so the aperture is solid to it | `LocalCollisionStats::BeyondReach` per choice; `PhysicsStepSystem` logs a warning when it starts and when it ends |
-| Sets alive | two per active link with both zones in Physics | bounded by the link cap | — | `LocalCollisionStats::Alive` |
+| Reach | `LocalCollisionSets::ReachMargin`, 2.5 m past the rectangle and either side of the plane | Every template's character is the default 0.3 m by 1.8 m capsule. Its probes reach 0.72 m past the capsule, so a capsule touching the rectangle's edge, with `ClearHysteresis`, probes 1.42 m past it, leaving 1.08 m of one tick's travel (65 m/s at 60 Hz); the fastest authored speed is a 6.9 m/s jump | Something whose probe box, grown by its travel, does not fit the reach meets the level's static geometry at that aperture, so the aperture is solid to it | `LocalCollisionStats::BeyondReach`, counted by `CharacterMoverPool` for each choice (`LocalCollisionSets::Choose` itself changes nothing); `PhysicsStepSystem` logs a warning when it starts and when it ends |
+| Sets alive | at most two bodies per active link with both zones in Physics (a side with nothing solid has none). No link cap exists (`docs/zone/links.md`); the bound is `PhysicsWorldConfig::MaxBodies`, 10240 by default, which gameplay bodies share. A link's rebuild gives back its old bodies before it makes its new, so it never holds more than its two | When the world has no body left, that link's build fails: both its sets are dropped, it is a solid wall and refuses crossings by name, and nothing else is built less. Gameplay bodies are refused at the same cap as any other body, and counted with it (`PhysicsCapacityFailures::BodiesRefused`); the sets take no reserve and are never evicted for them | `LocalCollisionStats::Alive`, `BuildFailures`; logged as an error once per link, naming `MaxBodies` |
 
-`TheTriangleCapAtItsBoundary` and `TheReachAtItsBoundary`
+`TheTriangleCapAtItsBoundary`, `TheReachAtItsBoundary`,
+`ARefusedBodyRefusesTheLinkByNameAndCountsIt` and
+`ARebuildAtAFullPoolIsNotRefusedForItsOwnOldSets`
 (`test/physics/LocalCollisionSetsTests.cpp`) hold each at its boundary.
+
+An aperture set into its wall by more than `CollisionCut` leaves the wall's face
+standing across the opening, which a set cannot cut. `ApertureEmbeddedInSurface`
+finds a surface across the aperture's centre between `CollisionCut` and
+`ApertureTolerance::EmbeddedDepth` in front of its plane, at every build: the
+link is built as it is, `LocalCollisionStats::EmbeddedApertures` counts it, and a
+warning names the link and side once. The cook's link validation
+(`ValidateAuthoredLinks`) holds no static geometry, so it cannot judge this.
+
+`LocalCollisionStats` is printed by the `world.links.traversal` console command,
+with the link traversal counters.
 
 ## Cost
 
@@ -107,12 +137,27 @@ mesh builds, once per link activation and once per residency change. The
 choice a character makes each tick is in `docs/zone/links.md`, "Cost".
 
 The build runs synchronously on the owner thread. Measured with the `profile`
-preset (optimized), timing `BuildPending` over twelve rebuilds:
+preset (optimized), timing `BuildPending` over twelve forced rebuilds, three
+runs each, as the median of a run:
 
 | Case | Triangles in the larger set | Build |
 |---|---|---|
-| Portal demo, both links (`templates/fps/assets/portal_demo.sworld`, 51 brush boxes) | 350 and 362 | 0.62 to 0.76 ms for both |
-| One link at the cap (`TheTriangleCapAtItsBoundary`) | 4096 | 4.7 to 5.1 ms |
+| Portal demo, both links (`templates/fps/assets/portal_demo.sworld`, 51 brush boxes) | 350 and 362 | 0.60 to 0.61 ms for both (slowest rebuild 0.65 to 0.85 ms) |
+| One link at 350 triangles | 350 | 0.33 ms |
+| One link at the cap (`TheTriangleCapAtItsBoundary`) | 4096 | 4.6 to 4.7 ms (slowest rebuild 5.1 ms) |
+
+To reproduce them (the `Bench` suites skip unless their variable is set, and
+a `ctest -E Bench` run leaves them out):
+
+```sh
+cmake --build build-profile --target physics_tests level_cook_tests
+SENCHA_PORTAL_DEMO_BENCH_OUT=/tmp/portal_demo.json \
+    build-profile/test/level_cook_tests --gtest_filter=PortalDemoWorldBench.Generate
+SENCHA_LOCAL_COLLISION_BENCH_OUT=/tmp/local_collision.json \
+    build-profile/test/physics_tests --gtest_filter=LocalCollisionBench.Generate
+```
+
+Each writes the JSON and a CSV beside it; a run whose build dropped a link fails.
 
 The demo's build is under a twentieth of a 16.7 ms frame, so it stays
 synchronous rather than moving to `AsyncTaskQueue`. Links activating in the

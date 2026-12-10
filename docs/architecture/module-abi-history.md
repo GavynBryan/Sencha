@@ -2626,11 +2626,14 @@ sets in its constructor and gains `LocalCollision`, so its layout moves.
 `StaticCollisionAt` is new, in `movement/LinkTraversal.h`; `CrossingApertureSide`
 is new in `movement/components/LinkCrossing.h`. `LinkTraversalStats` loses
 `RecessTooShallow`, so its layout moves; `ApertureTolerance::RecessMargin` is
-removed and `CollisionCut` is new. `LinkTraversalSystem::Services` gains
-`CollisionSets`, the system gains `ReconcileLocalCollision` and loses its recess
-probe. `PhysicsStepSystem` gains `GetLocalCollision`, so its layout moves.
-`CollisionShapeCache` gains `BuildMesh` and `Release`, `PhysicsWorld` gains
-`CollectStaticTriangles`, and `math/geometry/3d/Plane.h` gains a
-`ClipConvexPolygon` against a plane. New: `physics/LocalCollisionSets.h` and
-`math/geometry/3d/TriangleClip.h`. Save, scene, cooked and wire formats are
-unchanged.
+removed, and `CollisionCut` and `EmbeddedDepth` are new; `ApertureFrame.h` gains
+`BoxSupportInterval`, `BoxReachesApertureFromFront` and `BoxWithinApertureReach`.
+The traversal system gains `ReconcileLocalCollision`, reaching the sets through
+`CharacterMoverPool::LocalCollision`, and loses its recess probe;
+`LinkTraversalSystem::Services` is unchanged. `PhysicsStepSystem` holds the sets,
+so its layout moves. `CollisionShapeCache` gains `BuildMesh` (returning a
+`MeshBuild`) and `Release`, `PhysicsWorld` gains `CollectStaticTriangles`,
+`TrackStaticChanges`, `TakeStaticChanges` and `MaxStaticChangeBoxes`, and
+`math/geometry/3d/Plane.h` gains a `ClipConvexPolygon` against a plane. New:
+`physics/LocalCollisionSets.h` and `math/geometry/3d/TriangleClip.h`. Save,
+scene, cooked and wire formats are unchanged.

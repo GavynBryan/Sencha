@@ -37,7 +37,6 @@ public:
     {
         return Bodies;
     }
-    [[nodiscard]] LocalCollisionSets& GetLocalCollision() { return CollisionSets; }
     void SetLog(Logger* log)
     {
         Log = log;

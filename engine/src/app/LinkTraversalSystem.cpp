@@ -57,9 +57,24 @@ namespace
         return local != nullptr ? local->Value.Position : Vec3d::Zero();
     }
 
-    ConsoleResult DescribeTraversal(const World& world, const std::vector<LinkTraversalSystem::Straddler>& straddlers)
+    void DescribeLocalCollision(ConsoleResult& result, const LocalCollisionSets* sets)
+    {
+        if (sets == nullptr)
+            return;
+        const LocalCollisionStats& stats = sets->Stats();
+        result.Info(std::format("local collision: {} sets alive (largest {} triangles), {} links built over {} builds, "
+                                "{} removed; refused: {} over the triangle cap, {} build failures; {} apertures with "
+                                "a surface across them, {} choices beyond reach",
+                                stats.Alive, stats.LargestTriangles, stats.LinksBuilt, stats.Builds,
+                                stats.LinksRemoved, stats.OverTriangleCap, stats.BuildFailures,
+                                stats.EmbeddedApertures, stats.BeyondReach));
+    }
+
+    ConsoleResult DescribeTraversal(const World& world, const std::vector<LinkTraversalSystem::Straddler>& straddlers,
+                                    const LocalCollisionSets* sets)
     {
         ConsoleResult result;
+        DescribeLocalCollision(result, sets);
         const LinkCrossings* crossings = world.TryGetResource<LinkCrossings>();
         const LinkTraversalStats stats = crossings != nullptr ? crossings->Stats : LinkTraversalStats{};
         result.Info(std::format("{} overlaps, {} commits, {} back-outs, {} cleared, {} abandoned, {} deferred second "
@@ -114,9 +129,10 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
         .Name = "world.links.traversal",
         .Owner = "world",
         .Usage = "world.links.traversal",
-        .Help = "Prints the link traversal counters and every character crossing a link.",
+        .Help = "Prints the local collision and link traversal counters and every character crossing a link.",
         .Callback = [this](ConsoleExecutionContext&, std::span<const std::string>) {
-            return DescribeTraversal(Entities, Straddlers_);
+            return DescribeTraversal(Entities, Straddlers_,
+                                     Host.Movers != nullptr ? Host.Movers->LocalCollision() : nullptr);
         },
     });
 }
@@ -136,24 +152,9 @@ void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
 
 void LinkTraversalSystem::ReconcileLocalCollision()
 {
-    if (Host.CollisionSets == nullptr)
-        return;
-    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
-    if (links == nullptr)
-    {
-        Host.CollisionSets->Clear();
-        return;
-    }
-    for (const LinkTransition& transition : links->Transitions())
-        if (transition.From == LinkResolution::Active)
-            Host.CollisionSets->Remove(transition.Id);
-    for (const ResolvedLink& link : links->Active())
-    {
-        if (!link.ParticipationA.Physics || !link.ParticipationB.Physics)
-            Host.CollisionSets->Remove(link.Id);
-        else
-            Host.CollisionSets->Request(link);
-    }
+    LocalCollisionSets* sets = Host.Movers != nullptr ? Host.Movers->LocalCollision() : nullptr;
+    if (sets != nullptr)
+        sets->Reconcile(ActiveLinksOf(Entities));
 }
 
 void LinkTraversalSystem::FixedLogic(FixedLogicContext&)

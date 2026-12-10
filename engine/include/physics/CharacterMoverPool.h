@@ -90,7 +90,7 @@ public:
                                    const Vec3d& position);
 
     [[nodiscard]] const PhysicsWorld& Physics() const { return *Simulation; }
-    [[nodiscard]] const LocalCollisionSets* LocalCollision() const { return Sets; }
+    [[nodiscard]] LocalCollisionSets* LocalCollision() const { return Sets; }
     [[nodiscard]] size_t MoverCount() const;
     [[nodiscard]] uint64_t ReconcilePasses() const
     {

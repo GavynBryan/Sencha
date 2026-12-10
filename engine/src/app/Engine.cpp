@@ -1629,7 +1629,6 @@ int Engine::Run(Game& game)
             LinkTraversalSystem::Services{
                 .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
                 .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
-                .CollisionSets = physics != nullptr ? &physics->GetLocalCollision() : nullptr,
                 .Responses = EngineSystems.Get<ResponsesSystem>(),
                 .Streaming = [this] { return WorldStreaming(); },
                 .Console = &console.Registry(),

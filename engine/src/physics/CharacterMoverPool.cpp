@@ -294,9 +294,13 @@ StaticCollisionSource CharacterMoverPool::ChooseStaticCollision(const World& wor
     const Aabb3d swept = Aabb3d::FromCenterHalfExtent(centre, half)
                              .ExpandedToInclude(Aabb3d::FromCenterHalfExtent(centre + request.Velocity * dt, half));
     const Vec3d probe(held.ProbeReach, held.ProbeReach, held.ProbeReach);
-    return Sets->Choose(crossing, LocalCollisionMotion{ .Centre = centre,
-                                                        .Swept = swept,
-                                                        .Probed = Aabb3d(swept.Min - probe, swept.Max + probe) });
+    const LocalCollisionChoice choice =
+        Sets->Choose(crossing, LocalCollisionMotion{ .Centre = centre,
+                                                     .Swept = swept,
+                                                     .Probed = Aabb3d(swept.Min - probe, swept.Max + probe) });
+    if (choice.BeyondReach)
+        Sets->CountBeyondReach();
+    return choice.Source;
 }
 
 CharacterSweep CharacterMoverPool::Sweep(

@@ -22,8 +22,6 @@ void PhysicsStepSystem::ZoneResidency(ZoneResidencyContext& ctx)
             change.Kind == ZoneResidencyChangeKind::Detaching;
         const bool leftPhysics =
             change.Previous.Physics && !change.Current.Physics;
-        if (detaching || change.Previous.Physics != change.Current.Physics)
-            CollisionSets.MarkStale();
         if (!detaching && !leftPhysics)
             continue;
 

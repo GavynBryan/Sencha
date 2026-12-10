@@ -44,8 +44,10 @@ rotated.
 Amended: while a body's shape overlaps an aperture's prism it collides with that
 aperture's local collision set in place of the level's static geometry (section 7.6).
 Before the centre crosses it uses the entry aperture's set, after it the exit
-aperture's; the two hold the same geometry where the body can reach, so the
-relocation changes no contact with static geometry.
+aperture's. The two agree in front of each plane and through the opening, where a body
+can reach from in front; behind its own plane each keeps its own aperture's wall and
+rim. A relocation at commit places the body in front of the exit plane, so it changes
+no contact the body has with anything it can touch there.
 
 ### 2.2 Detection
 
@@ -371,9 +373,11 @@ For each aperture of an active link, one static collision body holding:
 It is in an object layer nothing collides with by default. A mover or body uses it
 only by naming it (section 7.6).
 
-The two apertures of a link each have one. Where something overlapping the aperture
-can reach, the two hold the same geometry under the mapping, so a relocation at commit
-changes no static contact.
+The two apertures of a link each have one. In front of each plane and through the
+opening, where something overlapping the aperture can reach from in front, the two hold
+the same geometry under the mapping; behind its plane each keeps its own aperture's
+wall and rim, which the other does not hold. A commit places the mover in front of the
+exit plane, so it changes no contact the mover has with anything it can touch there.
 
 ### 7.2 Pieces and owners
 
@@ -394,7 +398,7 @@ use the set plus one tick of its travel. Something larger does not use the set
 | Limit | Past it | Reported |
 |---|---|---|
 | Triangles in one set | The set is not built; the link refuses crossings by name and is a solid wall | Logged once per link, counted |
-| Sets alive at once | Two per active link, bounded by the link cap | Counted |
+| Sets alive at once | At most two bodies per active link with both zones in Physics, taken from `PhysicsWorldConfig::MaxBodies`, which gameplay bodies share; no link cap exists | When the world has no body left, that link's build fails, both its sets are dropped, the link is a solid wall and refuses crossings by name, and the failure is counted (`BuildFailures`) and logged once per link |
 
 Both go in `docs/physics/` with a boundary test each.
 
@@ -402,8 +406,9 @@ Both go in `docs/physics/` with a boundary test each.
 
 - A link becoming active builds both sets. Until they exist the link refuses
   crossings with a named refusal and both walls are solid.
-- A set is rebuilt when static collision inside its reach changes, which today means a
-  zone entering or leaving Physics.
+- A set is rebuilt when a solid static body is made or removed inside its reach: a zone
+  entering or leaving Physics, or a collider made or destroyed during play. A link
+  nowhere near the change is left alone.
 - Removing a set while something uses it: the user returns to the level's static
   geometry that tick, as when a link is invalidated under a straddler (`02`, section
   3.9).

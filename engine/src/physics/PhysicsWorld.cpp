@@ -202,6 +202,20 @@ void PhysicsWorld::DriveConstraints(float dt)
     }
 }
 
+namespace
+{
+void RecordStaticChange(PhysicsWorldImpl& impl, const JPH::AABox& bounds)
+{
+    if (!impl.TrackingStaticChanges)
+        return;
+    const Aabb3d box(FromJph(bounds.mMin), FromJph(bounds.mMax));
+    if (impl.StaticChanges.size() < PhysicsWorld::MaxStaticChangeBoxes)
+        impl.StaticChanges.push_back(box);
+    else
+        impl.StaticChanges.back().ExpandToInclude(box);
+}
+} // namespace
+
 PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
 {
     JPH::ShapeRefC shape;
@@ -241,6 +255,12 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
         ++Impl->SensorCount;
     if (!id.IsInvalid() && desc.Motion != BodyMotion::Static && !desc.IsTrigger)
         Impl->SensorActivators.push_back({ FromJph(id), desc.Position });
+    if (!id.IsInvalid() && desc.Layer == CollisionLayer::Static && !desc.IsTrigger)
+    {
+        const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), id);
+        if (lock.Succeeded())
+            RecordStaticChange(*Impl, lock.GetBody().GetWorldSpaceBounds());
+    }
     return FromJph(id);
 }
 
@@ -267,6 +287,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     const JPH::BodyID bid = ToJph(id);
 
     bool wakesNeighbours = false;
+    bool solidStatic = false;
     JPH::AABox bounds;
     {
         JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), bid);
@@ -278,8 +299,12 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
             bounds = lock.GetBody().GetWorldSpaceBounds();
             // Nothing rests on a local collision set, so removing one frees nothing to fall.
             wakesNeighbours = lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision;
+            solidStatic = lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor();
         }
     }
+
+    if (solidStatic)
+        RecordStaticChange(*Impl, bounds);
 
     bodies.RemoveBody(bid);
     bodies.DestroyBody(bid);
@@ -486,6 +511,18 @@ public:
     bool ShouldCollideLocked(const JPH::Body& body) const override { return !body.IsSensor(); }
 };
 } // namespace
+
+void PhysicsWorld::TrackStaticChanges(bool track)
+{
+    Impl->TrackingStaticChanges = track;
+    if (!track)
+        Impl->StaticChanges.clear();
+}
+
+std::vector<Aabb3d> PhysicsWorld::TakeStaticChanges()
+{
+    return std::exchange(Impl->StaticChanges, {});
+}
 
 void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, std::vector<Vec3d>& out) const
 {

@@ -2080,21 +2080,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   entry aperture's set in the near leg's `PhysicsQueryFilter::StaticCollision`
   and the exit aperture's in the far leg, as `CharacterHasRoomAt` does.
 
-## Static bodies made near an aperture during play
-
-- **What:** a local collision set is built from the static bodies standing
-  when its link activates or a zone's residency changes. A static body made or
-  removed later within its reach (a collider spawned or destroyed at run time)
-  is not in the set until the next rebuild, so a character in the opening
-  passes through it or meets one that is gone.
-- **Where:** `LocalCollisionSets` (`engine/src/physics/LocalCollisionSets.cpp`),
-  `PhysicsStepSystem::ZoneResidency`, which is the only caller of `MarkStale`.
-- **Consumer:** links and static props made during play (plan Stage 15).
-- **Trigger:** the first content that makes or removes a static collider within
-  `LocalCollisionSets::ReachMargin` of an active link's aperture during play.
-  Have `RigidBodyBinding` mark the sets whose reach a static body it adds or
-  removes meets as stale.
-
 ## Characters through non-upright links
 
 - **What:** a link whose mapping tilts world up is solid to characters

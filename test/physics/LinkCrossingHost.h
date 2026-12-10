@@ -72,9 +72,10 @@ namespace LinkCrossingTest
 
     struct LinkCrossingHost
     {
-        LinkCrossingHost()
+        explicit LinkCrossingHost(const PhysicsWorldConfig& physicsConfig = {})
             : Schema(EngineSchema())
             , Runtime(Schema)
+            , Physics(physicsConfig)
             , Sets(Physics, Shapes)
             , Movers(Physics, &Sets)
             , Lines(Logging.AddSink<LogLines>())
@@ -95,7 +96,6 @@ namespace LinkCrossingTest
             LinkTraversalSystem::Services services;
             services.Movers = &Movers;
             services.Physics = &Physics;
-            services.CollisionSets = &Sets;
             services.Log = &Logging.GetLogger<LinkTraversalSystem>();
             return services;
         }
@@ -126,14 +126,12 @@ namespace LinkCrossingTest
             Traversal.ReconcileLocalCollision();
         }
 
-        // As a zone's residency change reaches physics: its static bodies changed.
         void SetParticipation(ZoneId zone, ZoneParticipation participation)
         {
             ASSERT_TRUE(Runtime.RequestParticipation(zone, participation));
             Runtime.FlushLifecycleRequests();
             (void)Runtime.BeginResidencyProcessing();
             Runtime.FinalizeResidencyProcessing();
-            Sets.MarkStale();
             Resolve();
         }
 
@@ -240,27 +238,36 @@ namespace LinkCrossingTest
 
     enum class Around : std::uint8_t
     {
+        // No static geometry at all: open space on both sides.
+        Open,
         // A floor under each door that runs on behind it, and nothing else.
         OpenFloors,
         RoomFloorOnly,
         // Each door set flat on a wall, with floor in front of it and nothing behind.
         FlushWalls,
+        // FlushWalls, the room's wall standing EmbeddedBy metres in front of its door's plane.
+        EmbeddedWall,
     };
+
+    inline constexpr float EmbeddedBy = 0.02f;
 
     // The room's door faces -Z at the origin, spanning x -1..1 and y -1..3; the
     // hall's faces -X at x = 40, spanning z -1..1.
     struct DoorWorld : LinkCrossingHost
     {
-        explicit DoorWorld(Around around)
+        explicit DoorWorld(Around around, const PhysicsWorldConfig& physicsConfig = {})
+            : LinkCrossingHost(physicsConfig)
         {
-            if (around == Around::FlushWalls)
+            if (around == Around::FlushWalls || around == Around::EmbeddedWall)
             {
-                (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 2.0f), Vec3d(0.0f, -0.5f, -2.0f));
-                (void)AddStaticBox(Physics, Vec3d(4.0f, 2.5f, 0.1f), Vec3d(0.0f, 1.5f, 0.1f));
+                const float embedded = around == Around::EmbeddedWall ? EmbeddedBy : 0.0f;
+                (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 2.0f), Vec3d(0.0f, -0.5f, -2.0f - embedded));
+                (void)AddStaticBox(Physics, Vec3d(4.0f, 2.5f, 0.1f + embedded * 0.5f),
+                                   Vec3d(0.0f, 1.5f, 0.1f - embedded * 0.5f));
                 (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(36.0f, -0.5f, 0.0f));
                 (void)AddStaticBox(Physics, Vec3d(0.1f, 2.5f, 4.0f), Vec3d(40.1f, 1.5f, 0.0f));
             }
-            else
+            else if (around != Around::Open)
             {
                 (void)AddStaticBox(Physics, Vec3d(4.0f, 0.5f, 4.0f), Vec3d(0.0f, -0.5f, 0.0f));
                 if (around == Around::OpenFloors)

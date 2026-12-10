@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <cstdint>
 #include <span>
 
 #include <math/Vec.h>
@@ -36,9 +37,23 @@ public:
     // handle if the blob is malformed.
     [[nodiscard]] CollisionShapeHandle LoadBlob(std::span<const std::byte> blob);
 
+    enum class MeshBuildStatus : std::uint8_t
+    {
+        Built,
+        // Every triangle was degenerate or repeated, or there were none: no shape, and no fault.
+        NoTriangles,
+        Failed,
+    };
+
+    struct MeshBuild
+    {
+        CollisionShapeHandle Shape{};
+        MeshBuildStatus Status = MeshBuildStatus::Failed;
+    };
+
     // The same kind of shape built at run time from three positions per
-    // triangle, coincident corners welded. Invalid when no triangle survives.
-    [[nodiscard]] CollisionShapeHandle BuildMesh(std::span<const Vec3d> triangles);
+    // triangle, coincident corners welded.
+    [[nodiscard]] MeshBuild BuildMesh(std::span<const Vec3d> triangles);
     // Frees the handle for reuse; a body made from it keeps the shape until removed.
     void Release(CollisionShapeHandle handle);
 

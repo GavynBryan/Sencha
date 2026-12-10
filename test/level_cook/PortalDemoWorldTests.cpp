@@ -5,6 +5,7 @@
 
 #include "../physics/LinkCrossingHost.h"
 #include "../runtime/LinkedViewTestScene.h"
+#include "../support/BenchRecorder.h"
 
 #include "document/DocumentSerialization.h"
 #include "document/WorldDocument.h"
@@ -34,6 +35,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -258,4 +260,53 @@ TEST(PortalDemoWorld, EachStillsPoseSeesWhatTheDocSays)
     EXPECT_EQ(ViewsFrom(resolved, Eye(Vec3d{ 11.0f, 1.7f, -1.0f }, 0.0f)), std::vector<LinkedViewKey>{ turning });
     // (e) In the room, a few steps in from its aperture, looking back: the courtyard through it.
     EXPECT_EQ(ViewsFrom(resolved, Eye(Vec3d{ 200.0f, 1.7f, 2.0f }, 180.0f)), std::vector<LinkedViewKey>{ roomBack });
+}
+
+// Times the demo's local collision builds, both links at once, the figure the
+// doc's cost table quotes (docs/physics/local-collision.md, "Cost"). Skipped
+// unless SENCHA_PORTAL_DEMO_BENCH_OUT names the JSON to write; the numbers mean
+// something only from an optimized build:
+//   cmake --build build-profile --target level_cook_tests
+//   SENCHA_PORTAL_DEMO_BENCH_OUT=/tmp/portal_demo.json
+//   build-profile/test/level_cook_tests --gtest_filter=PortalDemoWorldBench.Generate
+TEST(PortalDemoWorldBench, Generate)
+{
+    const char* out = std::getenv("SENCHA_PORTAL_DEMO_BENCH_OUT");
+    if (out == nullptr)
+        GTEST_SKIP() << "set SENCHA_PORTAL_DEMO_BENCH_OUT to record the portal demo's local collision build bench";
+    DemoWorld demo;
+    LinkCrossingTest::LinkCrossingHost host;
+    for (const Aabb3d& brush : BrushBoxes())
+        (void)LinkCrossingTest::AddStaticBox(host.Physics, brush.HalfExtent(), brush.Center());
+    EntityBuildPackage zone;
+    AddApertures(zone, demo);
+    host.Import(demo.Zones.front(), zone);
+    EntityBuildPackage links;
+    for (const AuthoredLinkCookInput& link : demo.Links)
+        EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link.Link));
+    host.ImportLinks(links);
+
+    const Aabb3d everywhere(Vec3d(-1.0e4f, -1.0e4f, -1.0e4f), Vec3d(1.0e4f, 1.0e4f, 1.0e4f));
+    Bench::Recorder recorder;
+    std::vector<double> milliseconds;
+    for (int rep = 0; rep < Bench::RepsFromEnvironment("SENCHA_PORTAL_DEMO_BENCH_REPS", 12); ++rep)
+    {
+        host.Sets.MarkStale(everywhere);
+        const auto start = Bench::Clock::now();
+        const std::span<const LocalCollisionSets::BuildOutcome> built = host.Sets.BuildPending();
+        milliseconds.push_back(Bench::MillisecondsSince(start));
+        ASSERT_EQ(built.size(), 2u);
+        for (std::size_t index = 0; index < built.size(); ++index)
+        {
+            ASSERT_TRUE(built[index].Built) << "a benchmark that dropped work is a failed run";
+            if (rep == 0)
+                recorder.Record("demo.link_" + std::to_string(index) + ".triangles", "count",
+                                static_cast<double>(built[index].Triangles));
+        }
+    }
+    recorder.Record("demo.both_links.build_median", "ms", Bench::Median(milliseconds));
+    recorder.Record("demo.both_links.build_max", "ms", *std::ranges::max_element(milliseconds));
+    const std::filesystem::path json(out);
+    EXPECT_TRUE(recorder.WriteJson(json));
+    EXPECT_TRUE(recorder.WriteCsv(std::filesystem::path(json).replace_extension(".csv")));
 }

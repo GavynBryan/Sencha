@@ -12,7 +12,6 @@
 #include <vector>
 
 class ConsoleRegistry;
-class LocalCollisionSets;
 class Logger;
 class PhysicsWorld;
 class ResponsesSystem;
@@ -32,8 +31,6 @@ public:
     {
         CharacterMoverPool* Movers = nullptr;
         const PhysicsWorld* Physics = nullptr;
-        // Built for each active link whose zones are both in Physics; none without physics.
-        LocalCollisionSets* CollisionSets = nullptr;
         ResponsesSystem* Responses = nullptr;
         // The level's streaming runtime, which changes with the level; null when none.
         std::function<WorldPartitionRuntime*()> Streaming;

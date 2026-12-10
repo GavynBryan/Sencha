@@ -34,7 +34,7 @@ CollisionShapeHandle CollisionShapeCache::LoadBlob(std::span<const std::byte> bl
     return Impl->Add(result.Get());
 }
 
-CollisionShapeHandle CollisionShapeCache::BuildMesh(std::span<const Vec3d> triangles)
+CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Vec3d> triangles)
 {
     EnsureJoltRegistered();
     JPH::TriangleList soup;
@@ -50,10 +50,13 @@ CollisionShapeHandle CollisionShapeCache::BuildMesh(std::span<const Vec3d> trian
     JPH::VertexList vertices;
     JPH::IndexedTriangleList indexed;
     JPH::Indexify(soup, vertices, indexed);
-    JPH::Shape::ShapeResult result = BuildTriangleMeshShape(std::move(vertices), std::move(indexed));
+    JPH::MeshShapeSettings settings = SanitizedMeshSettings(std::move(vertices), std::move(indexed));
+    if (settings.mIndexedTriangles.empty())
+        return MeshBuild{ .Status = MeshBuildStatus::NoTriangles };
+    const JPH::Shape::ShapeResult result = settings.Create();
     if (result.HasError() || !result.IsValid())
-        return CollisionShapeHandle{};
-    return Impl->Add(result.Get());
+        return MeshBuild{};
+    return MeshBuild{ .Shape = Impl->Add(result.Get()), .Status = MeshBuildStatus::Built };
 }
 
 void CollisionShapeCache::Release(CollisionShapeHandle handle)
