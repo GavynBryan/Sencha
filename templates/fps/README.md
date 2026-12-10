@@ -30,7 +30,7 @@ burst of sparks there. It is content only, with no code in `src/`:
 ```
 assets/data/input_actions.sdata    the fire action
 assets/data/input_default.sdata    fire on mouse.left
-assets/prefabs/player_pawn.sscene  AimOrigin at the eye; the bolt ability granted as "fire"
+assets/prefabs/player_pawn.sscene  AimOrigin at the eye (keep it at the camera's height); the bolt ability granted as "fire"
 assets/abilities/bolt.sdata        fire -> projectile.launch, again every 12 ticks while held
 assets/effects/bolt_cooldown.sdata the least time between presses, as cooldown.bolt
 assets/prefabs/bolt.sscene         the projectile: Projectile, a cube mesh and material
@@ -53,8 +53,8 @@ To change it:
 The bolt prefab is cooked like the pawn's (`docs/renderer/linked-views.md`,
 "Demo", lists both). Launches are the authority's
 (`docs/gameplay/projectiles.md`). This template hosts no session, so here the
-gun is singleplayer; the same content in a game that registers the net
-systems, as the arena does, fires on the authority from a client's input.
+gun is singleplayer; in a game with a session the launch still happens on
+the authority (the ability does not predict), though no test covers that here.
 
 ## Build
 

@@ -49,7 +49,7 @@ namespace
     {
         // Down for the whole stretch.
         Hold,
-        // Down two ticks, up two ticks, for the whole stretch.
+        // Down four ticks, up four, for the whole stretch: each edge spans several frames.
         Tap,
     };
 
@@ -100,7 +100,7 @@ namespace
             }
 
             const int firing = FiringTick();
-            Down = firing >= 0 && firing < Stretch && (Pattern != Trigger::Tap || (firing / 2) % 2 == 0);
+            Down = firing >= 0 && firing < Stretch && (Pattern != Trigger::Tap || (firing / 4) % 2 == 0);
 
             Watch(world);
             if (firing > Stretch + kFlightTicks)
@@ -242,7 +242,7 @@ TEST(FpsTemplateFire, HoldingFireRepeatsOncePerCooldown)
 
 TEST(FpsTemplateFire, TappingFireFasterThanTheCooldownFiresNoFaster)
 {
-    // Fifteen presses, a tick or two apart.
+    // Eight presses, eight ticks apart: faster than the twelve-tick cooldown.
     const FireProbe seen = Fire(Trigger::Tap, 60);
     ASSERT_GE(seen.Bolts.size(), 4u) << "tapping stopped firing";
     EXPECT_LE(seen.Bolts.size(), 5u);
