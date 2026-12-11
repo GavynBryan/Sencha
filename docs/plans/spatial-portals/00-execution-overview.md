@@ -303,9 +303,9 @@ depends on unmerged work waits for it or is folded into it.
 | 6 | Presentation and gameplay consumers: orbit camera, traces and projectiles, navigation links. | `06` |
 | 6P | Particle compatibility: particles drawn per view, particle crossing, attached emitters. | `03` section 4.2, `06` section 4 |
 | 6C | Local collision at apertures, built at run time; characters use it; the recess probe is deleted. The composite surface drawn with depth clamp is its own change. | `04` section 7, `02` section 3.5, `03` section 8 |
+| 8 | Clipped crossing representations for characters and projectiles: device clip distance, fragment discard where it is missing. Runs after 6P and the depth-clamped surface. | `04` |
 | | **v0.1 complete** | |
-| 7 | Uncoupled body transfer on the local collision set. Zone migration for zone-owned entities through the membership transfer. | `04` |
-| 8 | Clipped crossing representations, device clip distance. | `04` |
+| 7 | Uncoupled body transfer on the local collision set. Zone migration for zone-owned entities through the membership transfer. Straddling bodies publish crossing records to Stage 8. | `04` |
 | | **v0.2 complete** | |
 | 9 | Physics facade prerequisites. | `04` |
 | 10 | Coupling investigation, two candidates, one deleted: how moving things on the far side feel a straddling body. Static geometry is already settled by Stage 6C. | `04` |
@@ -409,8 +409,9 @@ Stop and ask the owner when:
 v0.1 is done when a player in a two-client session walks through a same-zone and a
 cross-zone link in both directions, one of them an aperture set flat on a wall with
 nothing behind it, sees the far side correctly before and after, stops
-halfway and backs out, is seen by the other client arriving without a streak, fires a
-projectile and a particle burst through, and is followed through by a same-zone
+halfway and backs out, is seen by the other client arriving without a streak, is drawn
+cut at the aperture plane on both sides while straddling, fires a projectile and a
+particle burst through, and is followed through by a same-zone
 navigating agent; and when the zero-link baselines are unchanged, every cap has a
 boundary test, and `ctest --preset dev` passes.
 
