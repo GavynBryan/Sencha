@@ -47,6 +47,11 @@ projectiles and contact lines as ids").
 The root's mesh is drawn facing its path: +Z is forward, and its scale is the
 prefab's own.
 
+The FPS template's test gun is the smallest whole example: a bolt prefab, an
+ability that launches it on a press and again while held, a cooldown, and an
+impact cue presented as a particle burst, all content (`templates/fps/README.md`,
+"The test gun").
+
 ## Launching one
 
 From content, `projectile.launch`: the instigator, the prefab as a Scene asset

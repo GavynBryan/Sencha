@@ -1,0 +1,32 @@
+{
+  "id": "95eb4c7a338eb376",
+  "type": "cue.presentation",
+  "version": 1,
+  "data": {
+    "cues": [
+      {
+        "key": "impact",
+        "cue": "cue.bolt.impact",
+        "once": [
+          {
+            "verb": "vfx.emit",
+            "arguments": {
+              "effect": {
+                "data": "asset://effects/bolt_impact.sdata"
+              },
+              "point": {
+                "port": "point"
+              },
+              "normal": {
+                "port": "normal"
+              },
+              "seed": {
+                "port": "seed"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
