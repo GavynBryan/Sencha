@@ -107,7 +107,11 @@ handle unchanged across the partition move; destination not in Physics refuses; 
 and load with a migrated body; 10,000 ticks of repeated traversal with bounded energy
 against a no-link control.
 
-## 3. Stage 8: clipped render representations (v0.2)
+## 3. Stage 8: clipped render representations (v0.1)
+
+Moved into v0.1 by the owner on 2026-12-11: characters and projectiles already straddle
+apertures in v0.1, and drawing them uncut there reads as broken. Its first consumers
+are the character crossing and the projectile system; bodies join when Stage 7 lands.
 
 ### 3.1 Rule
 
@@ -120,8 +124,8 @@ twice:
 The ordinary extractor must not also emit it unclipped.
 
 Which entities straddle comes from one source: an immutable list of crossing records
-published for the frame by whoever owns each kind (the character crossing, the body
-binding). Extraction does not test every renderable against every aperture.
+published for the frame by whoever owns each kind (the character crossing, the
+projectile system, and from Stage 7 the body binding). Extraction does not test every renderable against every aperture.
 
 ### 3.2 Where each half draws
 
@@ -143,7 +147,9 @@ This needs a per-draw plane, which the oblique near plane in `03` cannot give.
 
 - Enable `shaderClipDistance` through `VulkanBootstrapPolicy`. Features have no hook to
   request a device feature today (`Renderer.h` says so), so the policy is where it goes.
-  If the device lacks it, straddling renderables draw unclipped on the near side only,
+  If the device lacks it, the clipped variant discards fragments behind the plane
+  instead, so no device draws a straddling half on the wrong side. The discard costs
+  early depth rejection for straddling draws only. Which path is in use is logged once.
   logged once.
 - A dedicated pipeline variant writes one clip distance. The ordinary opaque variant
   stays free of it, so content with no crossing pays nothing.
@@ -172,7 +178,8 @@ in the linked view.
 
 Opaque, blended, double-sided, unlit, normal-mapped and skinned meshes straddling; no
 unclipped duplicate; each half lit by its own side; shadow from each half; golden images
-at head-on and oblique; the zero-crossing frame uses no clipped variant.
+at head-on and oblique; the zero-crossing frame uses no clipped variant; the discard
+path forced on matches the clip-distance path.
 
 ## 4. Stage 9: physics facade prerequisites (v1.0)
 
