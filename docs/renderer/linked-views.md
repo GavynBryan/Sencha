@@ -121,7 +121,15 @@ For each chosen request, into the next record:
    (`PartitionsSeenThrough`). Never every resident zone, so a zone beyond the
    far zone (another room through a doorway past the exit) does not appear in
    the view: its doorway shows whatever the far zone holds behind it, usually
-   the sky.
+   the sky. What a view draws follows where an entity stands, not which
+   partition stores it. Mesh, light and shadow-caster extraction also take every
+   entity standing in the far zone while another zone stores it, such as a bolt
+   fired through a link from the near side, which stays stored where it was
+   launched, and skip an entity the far zone stores but that stands in another
+   zone, such as that bolt seen from a view back into the zone it was fired from
+   (`CollectDisplacedInto`, `docs/zone/membership.md`, "Standing in another
+   zone"). A view holding both zones draws it once. The main view does the same
+   over its visible set, so every view uses one rule.
 3. **Queue.** `RenderExtractionSystem::Extract` with that camera and set into the
    record's own queue. Extraction culls and depth-keys against the camera it is
    given. No outlines: they are a main-view effect.
@@ -239,6 +247,12 @@ before post, so post applies once to the final image.
 
 ## What a view draws
 
+A view's queue and lights hold what its partitions store and what stands in
+their zones from another zone's storage (step 2 above); particles are drawn by
+position, not partition. A displaced entity draws without baked lighting, since
+it has moved, and casts no shadow while the zone storing it is outside the
+visible set (`docs/deferred.md`, "Shadows of displaced entities").
+
 `LinkedViewRenderFeature` (Offscreen, after shadow and pose) clears the target
 to the scene clear (`kSceneClear`) and records, inside the scissor, every content
 feature's `RecordView` for the view's record, in MainColor order: the sky (from
@@ -293,7 +307,9 @@ links. None of this was measured; it is a handful of branches beside a frame's
 extraction.
 
 With links, selection is linear in active link ends, and each drawn view costs a
-culled extraction of its far zone and the persistent partition, a light
+culled extraction of its far zone and the persistent partition, a pass over the
+displaced entities (at most `kMaxDisplacedEntities`, none in a world without
+them, which holds no resource) for its queue and again for its lights, a light
 selection, a particle extraction, and the forward draws of what it sees inside
 its scissor. Nothing is proportional to total resident content.
 

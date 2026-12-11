@@ -2618,3 +2618,40 @@ described in `docs/navigation/runtime.md`, "Agents".
   main view, or zone-to-zone sight through apertures), never physics collision:
   a static collider with no mesh would hide an aperture the player can see, and
   `render/` does not read `physics/`.
+
+## Displacement through docks and at spawn
+
+- **What:** only a link crossing records where a displaced entity stands
+  (`RelocateThroughLink`). An entity whose crossing row never crosses (a
+  projectile, a kinematic or static body) walks or flies through a dock into the
+  next zone's space and stays stored where it was, unrecorded; a projectile or
+  spawn made in its spawner's zone (`ZonePartitionOf`) while the spawner stands
+  in another zone starts out displaced and unrecorded; a kept projectile loaded
+  from a save comes back without its entry. Each is drawn only by views of the
+  zone storing it.
+- **Where:** `ZoneTraversalTable::Advance` (`zone/ZoneMembership.cpp`) skips
+  rows that are neither `Crosses` nor `HomeBound`; `ProjectileSystem::Launch`;
+  `zone/DisplacedEntities.h`.
+- **Consumer:** a level where such an entity is seen in a zone whose storing zone
+  is not in the frame's visible set, or through a linked view into the zone it
+  stands in.
+- **Trigger:** that level. Sweep never-crossing rows through docks against the
+  zone they stand in (the record's zone, else their storage's) and record the
+  dock's far zone at the same call; have a launch or spawn copy its spawner's
+  record onto the group it makes; save the zone stood in with a kept
+  projectile's patch.
+
+## Displaced entities on a client
+
+- **What:** `DisplacedEntities` is not replicated, and a client does not fly
+  projectiles, so a client's mirror of a projectile the authority relocated
+  through a link has no entry and is drawn only by views of the zone storing it.
+  A client's own predicted crossing does record, on its own World, and nothing
+  reconciles that entry with the authority's state.
+- **Where:** `zone/DisplacedEntities.h`; the mirror's pose and serial arrive
+  through replication (`docs/plans/networking.md`, section 7.5).
+- **Consumer:** networked play with linked views.
+- **Trigger:** a client that sees a bolt vanish into a link the host sees drawn.
+  Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
+  the client record it from the relocation serial change and the link the pose
+  crossed.

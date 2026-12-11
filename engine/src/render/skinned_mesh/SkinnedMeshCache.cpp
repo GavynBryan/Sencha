@@ -26,30 +26,46 @@ SkinnedMeshHandle SkinnedMeshCache::CreateFromData(std::string_view name,
         if (SkinnedMeshHandle existing = FindRegisteredHandle(name, /*addRef*/ true); existing.IsValid())
             return existing;
 
-    SkinnedMeshEntry entry;
+    GpuStaticMesh mesh;
     // Rest geometry is the pre-skin dispatch's input as well as a fallback
     // vertex stream, so it is created readable both ways.
-    if (!UploadMeshGeometryToGpu(Buffers, data.Geometry, entry.Mesh, Log,
-                                 MeshVertexAccess::VertexAndCompute))
+    if (!UploadMeshGeometryToGpu(Buffers, data.Geometry, mesh, Log, MeshVertexAccess::VertexAndCompute))
         return {};
 
+    BufferHandle influences;
     if (!data.Skinning.Influences.empty())
     {
-        entry.Influences = UploadVertexSideStreamToGpu(
+        influences = UploadVertexSideStreamToGpu(
             Buffers, std::as_bytes(std::span(data.Skinning.Influences)),
             "Skinned mesh influences", Log);
-        if (!entry.Influences.IsValid())
+        if (!influences.IsValid())
         {
             Log.Error("SkinnedMeshCache: influence upload failed for '{}'", name);
-            DestroyGpuMesh(Buffers, entry.Mesh);
+            DestroyGpuMesh(Buffers, mesh);
             return {};
         }
     }
-    entry.Skinning = data.Skinning;
+    return Adopt(name, std::move(mesh), influences, data.Skinning, std::move(ownedSkeleton));
+}
+
+SkinnedMeshHandle SkinnedMeshCache::Adopt(std::string_view name, GpuStaticMesh mesh, BufferHandle influences,
+                                          MeshSkinning skinning, SkeletonCacheHandle ownedSkeleton)
+{
+    if (!name.empty())
+        if (SkinnedMeshHandle existing = FindRegisteredHandle(name, /*addRef*/ true); existing.IsValid())
+        {
+            DestroyGpuMesh(Buffers, mesh);
+            Buffers.Destroy(influences);
+            return existing;
+        }
+
+    SkinnedMeshEntry entry;
+    entry.Mesh = std::move(mesh);
+    entry.Influences = influences;
+    entry.Skinning = std::move(skinning);
     entry.OwnedSkeleton = std::move(ownedSkeleton);
     entry.Alive = true;
-
-    return name.empty() ? AllocHandle(std::move(entry)) : AllocNamedHandle(name, std::move(entry));
+    return AllocNamedHandle(name, std::move(entry));
 }
 
 SkinnedMeshHandle SkinnedMeshCache::Acquire(std::string_view name)

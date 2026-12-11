@@ -1,6 +1,7 @@
 #include <render/extract/ShadowCasterExtractionSystem.h>
 
 #include <render/MeshOverrides.h>
+#include <render/extract/ExtractedPose.h>
 
 #include <world/transform/TransformHistory.h>
 
@@ -127,42 +128,45 @@ void ShadowCasterExtractionSystem::Extract(
         LastWorld = &world;
     }
 
+    CollectDisplacedInto(world, partitions, Displaced);
+
     // Casters must use the same pose their mesh renders at, or a shadow
     // separates from the object dropping it.
+    const auto gather = [&](EntityId entity, const StaticMeshComponent& renderer, const MeshOverrides* overrides,
+                            auto&& poseAt)
+    {
+        if (!renderer.Visible || !renderer.CastShadows)
+            return;
+
+        const GpuStaticMesh* mesh = meshes.Get(renderer.Mesh);
+        const std::vector<MaterialHandle>* authored = materialSets.Get(renderer.Materials);
+        if (mesh == nullptr || authored == nullptr)
+            return;
+        const EffectiveMeshDraw drawn =
+            ApplyMeshOverrides(overrides, renderer.Materials, renderer.SectionMask, *mesh, authored->size());
+        const std::vector<MaterialHandle>* sectionMaterials =
+            drawn.Materials == renderer.Materials ? authored : materialSets.Get(drawn.Materials);
+        if (sectionMaterials == nullptr)
+            return;
+
+        const Mat4 worldMatrix = poseAt().ToMat4();
+        const ShadowCasterGatherResult gathered = AppendShadowCasterSections(
+            renderer.Mesh, *mesh, *sectionMaterials, materials, drawn.SectionMask, worldMatrix,
+            TransformAabb(mesh->LocalBounds, worldMatrix), casters);
+        if (gathered.EffectiveSectionMask == 0 || !emitRecords)
+            return;
+
+        AppendShadowCasterRecord(casters, RenderEntityKey{ .Entity = entity }, renderer.Mesh, drawn.Materials, gathered);
+    };
+
     const auto emitChunk = [&](auto& view, auto&& poseAt)
     {
         const auto renderers = view.template Read<StaticMeshComponent>();
         const auto overrides = view.template TryRead<MeshOverrides>();
-
-        for (uint32_t i = 0; i < view.Count(); ++i)
-        {
-            const StaticMeshComponent& renderer = renderers[i];
-            if (!renderer.Visible || !renderer.CastShadows)
-                continue;
-
-            const GpuStaticMesh* mesh = meshes.Get(renderer.Mesh);
-            const std::vector<MaterialHandle>* authored = materialSets.Get(renderer.Materials);
-            if (mesh == nullptr || authored == nullptr)
-                continue;
-            const EffectiveMeshDraw drawn = ApplyMeshOverrides(
-                overrides.empty() ? nullptr : &overrides[i], renderer.Materials,
-                renderer.SectionMask, *mesh, authored->size());
-            const std::vector<MaterialHandle>* sectionMaterials =
-                drawn.Materials == renderer.Materials ? authored : materialSets.Get(drawn.Materials);
-            if (sectionMaterials == nullptr)
-                continue;
-
-            const Mat4 worldMatrix = poseAt(i).ToMat4();
-            const ShadowCasterGatherResult gathered = AppendShadowCasterSections(
-                renderer.Mesh, *mesh, *sectionMaterials, materials, drawn.SectionMask, worldMatrix,
-                TransformAabb(mesh->LocalBounds, worldMatrix), casters);
-            if (gathered.EffectiveSectionMask == 0 || !emitRecords)
-                continue;
-
-            AppendShadowCasterRecord(
-                casters, RenderEntityKey{ .Entity = view.Entity(i) },
-                renderer.Mesh, drawn.Materials, gathered);
-        }
+        Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
+            gather(view.Entity(i), renderers[i], overrides.empty() ? nullptr : &overrides[i],
+                   [&] { return poseAt(i); });
+        });
     };
 
     CachedQuery->ForEachChunkIn(partitions, [&](auto& view)
@@ -178,4 +182,14 @@ void ShadowCasterExtractionSystem::Extract(
             return ResolvePresentationPose(histories[i], interpolationAlpha);
         });
     });
+
+    for (const EntityId entity : Displaced.Standing)
+    {
+        const WorldTransform* transform = world.TryGetIfRegistered<WorldTransform>(entity);
+        const StaticMeshComponent* renderer = world.TryGet<StaticMeshComponent>(entity);
+        if (transform == nullptr || renderer == nullptr)
+            continue;
+        gather(entity, *renderer, world.TryGetIfRegistered<MeshOverrides>(entity),
+               [&] { return ExtractedPoseOf(world, entity, *transform, interpolationAlpha); });
+    }
 }

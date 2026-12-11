@@ -249,7 +249,8 @@ namespace
             .Mapping = mapping,
             .TickFraction = span.Begin + fraction * (span.End - span.Begin),
         };
-        if (RelocateEntity(world, entity, relocation).Outcome != RelocationOutcome::Relocated)
+        if (RelocateThroughLink(world, entity, relocation, CrossingEndOf(entered), admitted).Outcome
+            != RelocationOutcome::Relocated)
             return false;
         if (admitted.Transfer.has_value())
             log.Transfers.push_back(ZoneTransfer{ entity, *admitted.Transfer });

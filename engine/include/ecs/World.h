@@ -635,6 +635,13 @@ public:
         return reinterpret_cast<const T*>(chunk->ColumnData(col)) + loc.RowIndex;
     }
 
+    // For a component a World may never have registered, which no entity can carry.
+    template <typename T>
+    const T* TryGetIfRegistered(EntityId entity) const
+    {
+        return IsRegistered<T>() ? TryGet<T>(entity) : nullptr;
+    }
+
     template <typename T>
     bool HasComponent(EntityId entity) const
     {

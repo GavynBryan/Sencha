@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include "../net/StubPrefabSpawner.h"
+#include "LinkedViewTestScene.h"
 #include "LinkedZonesFixture.h"
 
 #include <app/EngineSchedule.h>
@@ -26,15 +27,26 @@
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
 #include <projectile/ProjectileSystem.h>
+#include <render/MaterialCache.h>
+#include <render/MaterialSetCache.h>
+#include <render/PointLightComponent.h>
+#include <render/extract/RenderViewExtraction.h>
+#include <render/static_mesh/StaticMeshCache.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/transform/TransformPropagation.h>
+#include <zone/DisplacedEntities.h>
 #include <zone/ZonePackageImporter.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <functional>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace linked_zones;
@@ -154,12 +166,12 @@ protected:
         return entity;
     }
 
-    EntityId Launch(const Vec3d& origin, EntityId instigator = {})
+    EntityId Launch(const Vec3d& origin, EntityId instigator = {}, const Vec3d& direction = Vec3d(0.0f, 0.0f, 1.0f))
     {
         return System->Launch(ProjectileLaunch{ .Prefab = Prefab,
                                                 .Instigator = instigator.IsValid() ? instigator : Shooter,
                                                 .Origin = origin,
-                                                .Direction = Vec3d(0.0f, 0.0f, 1.0f),
+                                                .Direction = direction,
                                                 .Tick = TickIndex + 1 });
     }
 
@@ -449,4 +461,186 @@ TEST_F(ProjectileThroughFlushWallTest, ASphereTheSetsServeIsNotCounted)
     EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 1u);
     EXPECT_EQ(System->BeyondReach(), 0u);
     EXPECT_TRUE(warnings.Lines.empty());
+}
+
+namespace
+{
+// An eye in the room 6 m in front of its door, looking through it into the hall.
+class ProjectileSeenThroughLinkTest : public ProjectileThroughLinkTest
+{
+protected:
+    EntityId Guard()
+    {
+        const EntityId guard = Entities().CreateEntity(Zones.PartitionOf(kRoom));
+        Entities().AddComponent<LocalTransform>(guard, LocalTransform{});
+        Entities().AddComponent<WorldTransform>(guard, WorldTransform{});
+        return guard;
+    }
+
+    EntityId LitBolt()
+    {
+        const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, -4.5f), Guard());
+        Entities().AddComponent<PointLightComponent>(bolt, PointLightComponent{ .Intensity = 1.0f, .Range = 2.0f });
+        return bolt;
+    }
+
+    // A second link from a window in the hall, 3 m in front of the hall's door
+    // and facing it, to an end in `exit` at `at` facing -Z.
+    void HallWindowTo(ZoneId exit, const Vec3d& at)
+    {
+        constexpr LinkId kWindow{ 0xe3 };
+        constexpr PersistentEntityId kHallWindow{ 0x22 };
+        constexpr PersistentEntityId kExitWindow{ 0x40 };
+        Place(kHall, kHallWindow, At(Vec3d(37.0f, 1.0f, 0.0f), -90.0f));
+        Place(exit, kExitWindow, At(at));
+        Zones.Author({ Link(kWindow, kHall, kHallWindow, exit, kExitWindow) });
+        Zones.Resolve();
+        ASSERT_EQ(Zones.Links().Active().size(), 2u);
+    }
+
+    void Place(ZoneId zone, PersistentEntityId id, const Transform3f& pose)
+    {
+        ZoneImportError error;
+        ASSERT_TRUE(ImportPackageIntoPartition(Entities(), Zones.Schema, ZoneWith({ { id, pose } }),
+                                               Zones.PartitionOf(zone), ZoneStateScope{}, &error))
+            << error.Message;
+    }
+
+    std::span<const DisplacedEntity> Displaced()
+    {
+        const DisplacedEntities* displaced = std::as_const(Entities()).TryGetResource<DisplacedEntities>();
+        return displaced != nullptr ? displaced->Entries() : std::span<const DisplacedEntity>{};
+    }
+
+    // The lights the view through the room's door extracts, by their x.
+    std::vector<float> LightsSeenInTheHall()
+    {
+        PropagateTransforms(Entities());
+        std::array<RenderViewFrame, kMaxRenderViews> views;
+        views[kMainRenderView].Camera = LinkedViewTestScene::Eye(Vec3d(0.0f, 1.0f, -6.0f), 180.0f);
+        views[kMainRenderView].DirectionProjection = views[kMainRenderView].Camera.Projection;
+        LinkedViewFrame state;
+        RenderViewExtraction extraction;
+        StaticMeshCache meshes{ Logging, GpuBuffers{} };
+        MaterialCache materials;
+        MaterialSetCache materialSets;
+        const std::size_t records = extraction.ExtractLinkedViews(
+            LinkedViewExtractInputs{ .Entities = Entities(),
+                                     .Active = Zones.Links().Active(),
+                                     .Caches = RenderExtractCaches{ meshes, materials, materialSets },
+                                     .Extent = RenderExtent{ 1280, 720 },
+                                     .Settings = LinkedViewSettings{ .MaxViews = 1 } },
+            views, state, nullptr);
+        EXPECT_EQ(records, 2u) << "one view, through the room's door";
+        std::vector<float> lights;
+        for (std::uint32_t light = 0; records == 2u && light < views[1].Lights.Count; ++light)
+            lights.push_back(views[1].Lights.Lights[light].PositionRange.X);
+        return lights;
+    }
+};
+} // namespace
+
+TEST_F(ProjectileSeenThroughLinkTest, CrossingALinkCarriesTheBoltsRollThroughTheMapping)
+{
+    const Vec3d climbing = Vec3d(0.0f, 0.2f, 1.0f).Normalized();
+    const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, -4.5f), {}, climbing);
+    Tick();
+    const auto rotationOf = [&] { return Entities().TryGet<LocalTransform>(bolt)->Value.Rotation; };
+    const Quatf before = rotationOf();
+    Ticks(4);
+    ASSERT_EQ(RelocationSerialOf(Entities(), bolt), 1u) << "through the door";
+    const Quatf expected = Zones.Links().Active()[0].AToB.Rotation * before;
+    const Quatf after = rotationOf();
+    EXPECT_NEAR(std::abs(expected.Dot(after)), 1.0f, 1e-4f) << "straight flight through a link turns the bolt as the link turns it";
+}
+
+TEST_F(ProjectileSeenThroughLinkTest, AViewOfTheZoneItCrossedIntoDrawsItThoughItIsStoredWhereItWasLaunched)
+{
+    const EntityId bolt = LitBolt();
+    Ticks(5);
+    ASSERT_EQ(Entities().GetEntityPartition(bolt), Zones.PartitionOf(kRoom));
+    ASSERT_NEAR(Position(bolt).X, 39.5f, 1e-3f);
+    const std::vector<float> seen = LightsSeenInTheHall();
+    ASSERT_EQ(seen.size(), 1u) << "the bolt stands in the hall";
+    EXPECT_NEAR(seen[0], 39.5f, 1e-3f);
+}
+
+TEST_F(ProjectileSeenThroughLinkTest, CrossingBackIntoTheZoneStoringItForgetsWhereItStood)
+{
+    HallWindowTo(kRoom, Vec3d(0.0f, 1.0f, -10.0f));
+    const EntityId bolt = LitBolt();
+    Ticks(5);
+    ASSERT_EQ(Displaced().size(), 1u);
+    EXPECT_EQ(Displaced()[0].Entity, bolt);
+    EXPECT_EQ(Displaced()[0].Zone, kHall);
+    Ticks(3);
+    ASSERT_EQ(RelocationSerialOf(Entities(), bolt), 2u) << "back through the window into the room";
+    EXPECT_TRUE(Displaced().empty());
+    EXPECT_TRUE(LightsSeenInTheHall().empty());
+}
+
+TEST_F(ProjectileSeenThroughLinkTest, CrossingOnIntoAThirdZoneRecordsThatZone)
+{
+    constexpr ZoneId kAnnex{ 0x83 };
+    Zones.Import(kAnnex, ZoneWith({}));
+    Logic.Add(Zones.PartitionOf(kAnnex));
+    HallWindowTo(kAnnex, Vec3d(80.0f, 1.0f, 0.0f));
+    const EntityId bolt = LitBolt();
+    Ticks(8);
+    ASSERT_EQ(RelocationSerialOf(Entities(), bolt), 2u);
+    EXPECT_EQ(Entities().GetEntityPartition(bolt), Zones.PartitionOf(kRoom));
+    ASSERT_EQ(Displaced().size(), 1u);
+    EXPECT_EQ(Displaced()[0].Zone, kAnnex);
+    EXPECT_EQ(Displaced()[0].StandsIn, Zones.PartitionOf(kAnnex));
+    EXPECT_TRUE(LightsSeenInTheHall().empty());
+}
+
+TEST_F(ProjectileSeenThroughLinkTest, OnceItEndsAndGoesNoViewFindsItAndThePruneDropsIt)
+{
+    const EntityId bolt = LitBolt();
+    Ticks(5);
+    ASSERT_EQ(Displaced().size(), 1u);
+    Ticks(7 + 8);
+    ASSERT_FALSE(Entities().IsAlive(bolt)) << "it struck the target and lingered";
+    EXPECT_TRUE(LightsSeenInTheHall().empty());
+    Entities().GetResource<DisplacedEntities>().Prune(Zones.Runtime);
+    EXPECT_TRUE(Displaced().empty());
+}
+
+TEST_F(ProjectileSeenThroughLinkTest, ALinkWithinTheZoneStoringItRecordsNothing)
+{
+    constexpr LinkId kLoop{ 0xe4 };
+    constexpr PersistentEntityId kNear{ 0x50 };
+    constexpr PersistentEntityId kFar{ 0x51 };
+    Place(kRoom, kNear, At(Vec3d(5.0f, 1.0f, 0.0f)));
+    Place(kRoom, kFar, At(Vec3d(5.0f, 1.0f, -30.0f)));
+    Zones.Author({ Link(kLoop, kRoom, kNear, kRoom, kFar) });
+    Zones.Resolve();
+    const EntityId bolt = System->Launch(ProjectileLaunch{ .Prefab = Prefab,
+                                                           .Instigator = Guard(),
+                                                           .Origin = Vec3d(5.0f, 1.0f, -4.5f),
+                                                           .Direction = Vec3d(0.0f, 0.0f, 1.0f),
+                                                           .Tick = TickIndex + 1 });
+    Ticks(5);
+    ASSERT_EQ(RelocationSerialOf(Entities(), bolt), 1u);
+    EXPECT_NEAR(Position(bolt).Z, -30.5f, 1e-3f);
+    EXPECT_EQ(Entities().GetEntityPartition(bolt), Zones.PartitionOf(kRoom));
+    EXPECT_TRUE(Displaced().empty());
+}
+
+TEST_F(ProjectileSeenThroughLinkTest, TheMainViewDrawsItWhenOnlyTheZoneItStandsInIsVisible)
+{
+    const EntityId bolt = LitBolt();
+    Ticks(5);
+    ASSERT_EQ(Entities().GetEntityPartition(bolt), Zones.PartitionOf(kRoom));
+    PropagateTransforms(Entities());
+    StoragePartitionSet visible;
+    visible.Add(PersistentStoragePartition);
+    visible.Add(Zones.PartitionOf(kHall));
+    RenderViewFrame main;
+    main.Camera = LinkedViewTestScene::Eye(Vec3d(30.0f, 1.0f, 0.0f), -90.0f);
+    RenderViewExtraction extraction;
+    extraction.ExtractLights(Entities(), visible, main, nullptr);
+    ASSERT_EQ(main.Lights.Count, 1u) << "the room is not visible, the hall is";
+    EXPECT_NEAR(main.Lights.Lights[0].PositionRange.X, 39.5f, 1e-3f);
 }

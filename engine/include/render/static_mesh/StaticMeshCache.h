@@ -39,6 +39,10 @@ public:
     [[nodiscard]] StaticMeshHandle Create(const MeshGeometry& data);
     [[nodiscard]] StaticMeshHandle CreateFromData(std::string_view name, const MeshGeometry& data);
 
+    // Registers a mesh whose buffers already exist and takes them over; with a
+    // `name` already resident, frees `mesh` and returns that handle.
+    [[nodiscard]] StaticMeshHandle Adopt(std::string_view name, GpuStaticMesh mesh);
+
     [[nodiscard]] StaticMeshHandle Acquire(std::string_view name);
     [[nodiscard]] StaticMeshCacheHandle AcquireOwned(std::string_view name);
     [[nodiscard]] StaticMeshHandle Find(std::string_view name) const;
@@ -60,8 +64,6 @@ private:
 
     void OnFree(StaticMeshEntry& entry);
     bool IsEntryLive(const StaticMeshEntry& entry) const;
-
-    bool UploadMesh(const MeshGeometry& data, StaticMeshEntry& out);
 
     Logger& Log;
     GpuBuffers Buffers;
