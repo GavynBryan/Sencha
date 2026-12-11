@@ -509,7 +509,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
     *motion = state;
     local->Value.Position = position;
     if (state.Velocity.SqrMagnitude() > 1.0e-10f)
-        local->Value.Rotation = FacingRotation(state.Velocity.Normalized());
+        local->Value.Rotation = TurnFacingToward(local->Value.Rotation, state.Velocity.Normalized());
     if (ended)
     {
         world.GetResource<ProjectileStops>().Entries.push_back(
@@ -597,10 +597,8 @@ bool ProjectileSystem::CrossLink(EntityId projectile, ProjectileMotion& state, c
     // The velocity the tick reached, so the relocation's own rule turns it.
     motion->Velocity = state.Velocity;
     const RigidRelocation relocation{ .Mapping = through.Mapping, .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
-    const RelocationResult relocated = RelocateEntity(world, projectile, relocation);
-    if (relocated.Outcome != RelocationOutcome::Relocated)
+    if (RelocateThroughLink(world, projectile, relocation, entered, admitted).Outcome != RelocationOutcome::Relocated)
         return false;
-    RecordWhereItStands(world, relocated.Group, entered, admitted);
     state.Velocity = std::as_const(world).TryGet<ProjectileMotion>(projectile)->Velocity;
     return true;
 }

@@ -2663,10 +2663,12 @@ link crossed. Save, scene, cooked and wire formats are unchanged.
 
 What stands in a zone other than the one storing it is drawn by the views of the
 zone it stands in. `zone/DisplacedEntities.h` is new: the `DisplacedEntities`
-World resource, `kMaxDisplacedEntities` and `CollectDisplacedInto`;
-`zone/CrossingAdmission.h` gains `RecordWhereItStands`. `RelocationResult` gains `Group`, the members it
-relocated, so its layout moves. `RenderExtractionSystem` and
-`LightExtractionSystem` gain a retained list of the entities standing in the
-view's zones, so both layouts move, and with them `RenderViewExtraction` and
-`DefaultRenderPipeline`, which hold them by value. Save, scene, cooked and wire
+World resource, `DisplacedInView`, `kMaxDisplacedEntities` and `CollectDisplacedInto`;
+`zone/CrossingAdmission.h` gains `RecordStandingZone` and `RelocateThroughLink`.
+`RelocationResult` gains `Group`, the members it relocated, so its layout moves.
+`RenderExtractionSystem`, `LightExtractionSystem` and
+`ShadowCasterExtractionSystem` gain a retained `DisplacedInView`, so their
+layouts move, and with them `RenderViewExtraction` and `DefaultRenderPipeline`,
+which hold them by value. `World` gains `TryGetIfRegistered`, and
+`StaticMeshCache` and `SkinnedMeshCache` gain `Adopt`. Save, scene, cooked and wire
 formats are unchanged.

@@ -823,7 +823,7 @@ void Engine::RegisterSimulationFramePhases()
         runtimeWorld.FinalizeResidencyProcessing();
         auto& entities = runtimeWorld.Entities();
         if (DisplacedEntities* displaced = entities.TryGetResource<DisplacedEntities>())
-            displaced->Prune(runtimeWorld, &engine.Logging().GetLogger<DisplacedEntities>());
+            displaced->ReportRefusals(engine.Logging().GetLogger<DisplacedEntities>());
         FocusPartitions& focus = entities.HasResource<FocusPartitions>() ? entities.GetResource<FocusPartitions>()
                                                                           : entities.AddResource<FocusPartitions>();
         if (hunted != nullptr)

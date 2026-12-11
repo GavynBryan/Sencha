@@ -258,41 +258,51 @@ Storage is not always where an entity stands. A crossing that keeps an entity
 stored where it was (a projectile, or anything else whose crossing row names no
 transfer) leaves it in one zone's partition while it stands in another zone's
 space. A view draws by partition, so without a record the zone it stands in
-would never draw it. `DisplacedEntities` (`zone/DisplacedEntities.h`, a World
-resource made the first time something is displaced) is that record: one entry
-per member of the group, `{entity, root, partition storing it, zone it stands
-in, that zone's partition}`.
+would never draw it, and a view of the zone storing it would draw it at a
+position that belongs to the other zone. `DisplacedEntities`
+(`zone/DisplacedEntities.h`, a World resource made the first time something is
+displaced) is that record: one entry per member of the group, `{entity, root,
+partition storing it, zone it stands in, that zone's partition}`.
 
-- **Who writes it.** `RecordWhereItStands` (`zone/CrossingAdmission.h`, beside
-  the admission whose answer it records), called by both link crossings right
-  after `RelocateEntity` succeeds (`ProjectileSystem::CrossLink` and link
-  traversal's commit), with the relocated group (`RelocationResult::Group`),
-  the end it entered and its admission. A crossing whose exit is in another
-  zone and that names no transfer records the exit zone; one into the zone
-  storing it, one that names a transfer, and one from the persistent partition
-  forget the root. A further crossing replaces the zone. So for links the zone
-  stood in is exact: it is the exit zone of the last link crossed.
-- **Who reads it.** `CollectDisplacedInto(world, partitions, out)`: the entities
-  standing in a zone whose partition is in the set and stored in a partition
-  that is not, still stored where they were recorded. Mesh and light
-  extraction call it for every view, main and linked, so a view over a set of
-  partitions draws what they store plus what stands in their zones
-  (`docs/renderer/linked-views.md`, "Extracting a view").
+- **Who writes it.** `RelocateThroughLink` (`zone/CrossingAdmission.h`, beside
+  the admission whose answer it records) is how a link crossing relocates: it
+  calls `RelocateEntity` and, when that succeeds, `RecordStandingZone` with the
+  relocated group (`RelocationResult::Group`), the end entered and the
+  admission. `ProjectileSystem::CrossLink` and link traversal's commit both go
+  through it, so a crossing site cannot relocate without recording. A crossing
+  whose exit is in another zone and that names no transfer records the exit
+  zone; one into the zone storing it, one that names a transfer, and one from
+  the persistent partition forget the root. A further crossing replaces the
+  zone. So for links the zone stood in is exact: it is the exit zone of the last
+  link crossed.
+- **Who reads it.** `CollectDisplacedInto(world, partitions, out)` fills a
+  `DisplacedInView` for the view's partitions: `Standing`, the entities stored in
+  a partition outside the set that stand in one of it, and the strays, the
+  entities stored in the set that stand outside it. Mesh, skinned mesh, light and
+  shadow-caster extraction call it for every view, main and linked. They draw
+  `Standing` beside the chunk walk, and the chunk walk skips the strays
+  (`DisplacedInView::ForEachRowDrawn`), so a view draws exactly what stands in
+  its zones (`docs/renderer/linked-views.md`, "Extracting a view"). A view
+  holding both partitions has neither: the chunk walk draws it once.
 - **Lifetime.** An entry whose entity is dead or stored elsewhere than when it
-  was recorded is never returned. `Prune`, once a frame right after residency
-  processing (the `ZoneResidency` phase), drops those and every entry whose
-  zone no longer owns the partition it was recorded with, so a zone unloading
-  takes what stands in it out, and a partition a later zone reuses inherits
-  nothing. The storing zone unloading destroys the entity. Ids are generational,
-  so a reused slot never matches. The resource holds no handles; it goes with the
-  World.
-- **Limit.** `kMaxDisplacedEntities` (256) members at once, the default
-  projectile capacity. A group is recorded whole or not at all; a full table
-  first drops what has died. A refused group is drawn only by views of the zone
-  storing it, as before this record existed. Refusals are counted
-  (`DisplacedEntities::Refused`) and logged once when a run of frames with
-  refusals starts and once when it ends. Every read is linear in the entries:
-  at most 256 checks per extractor per view.
+  was recorded is never returned. `Prune` runs at the end of
+  `RuntimeWorld::FinalizeResidencyProcessing`, so every residency path (the
+  frame's `ZoneResidency` phase and a level unload alike) drops those and every
+  entry whose zone no longer owns the partition it was recorded with, in the
+  same call that releases the partition. A zone unloading takes what stands in it
+  out, a partition a later zone reuses inherits nothing, and no reader depends on
+  frame ordering. The storing zone unloading destroys the entity. Ids are
+  generational, so a reused slot never matches. The resource holds no handles; it
+  goes with the World.
+- **Limit.** `kMaxDisplacedEntities` (256) group members at once, each member of
+  a group counting once; it is not a count of projectiles. A group is recorded
+  whole or not at all; a full table first drops what has died. A refused group
+  is drawn only by views of the zone storing it, as before this record existed.
+  Refusals are counted (`DisplacedEntities::Refused`) and logged once when a run
+  of frames with refusals starts and once when it ends
+  (`DisplacedEntities::ReportRefusals`, once a frame). A view's collection is
+  linear in the entries, at most 256 checks per extractor per view; with no
+  entries it is one resource lookup and the chunk walks test no row.
 
 Only link crossings write it. Not recorded, and drawn only where stored:
 
@@ -306,16 +316,13 @@ Only link crossings write it. Not recorded, and drawn only where stored:
   entry);
 - a **client's mirror** of a displaced projectile: only the authority flies it,
   and the record is not replicated (`docs/deferred.md`, "Displaced entities on a
-  client"). A client's own predicted crossing does record, since its
-  admission names no transfer, and its entry goes when the authority's record
-  moves it;
+  client"). A client that crosses an entity itself, such as a predicted
+  character, records on its own World, since its admission names no transfer.
+  That entry ends by the rules above (a later crossing, the entity dying or
+  stored elsewhere, its zone going); nothing reconciles it with the authority's
+  state (same entry);
 - an entity a **placement** puts into another zone's space without the transfer
   the contract asks for, or one authored outside its zone's bounds.
-
-A view still draws an entity its partitions store wherever it stands, so a
-displaced entity is also drawn by views of the zone storing it, at its position
-in the other zone's space (`docs/deferred.md`, "Views draw what they store
-wherever it stands").
 
 ## Saves
 

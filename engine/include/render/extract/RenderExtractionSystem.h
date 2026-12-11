@@ -15,6 +15,7 @@
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/TextureHandle.h>
 #include <render/static_mesh/StaticMeshCache.h>
+#include <zone/DisplacedEntities.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
@@ -106,10 +107,8 @@ struct RenderExtractCaches
     const SkeletonCache* Skeletons = nullptr;
 };
 
-// Emits one RenderQueueItem per enabled mesh section of every entity the
-// partitions store, and of every entity standing in a zone they store though
-// another zone stores it (CollectDisplacedInto). docs/renderer/frame.md, "Extract".
-
+// Emits one RenderQueueItem per enabled mesh section of every entity standing in
+// the partitions' zones (CollectDisplacedInto). docs/renderer/frame.md, "Extract".
 class RenderExtractionSystem
 {
 public:
@@ -166,7 +165,6 @@ private:
         const Renderer& Mesh;
         const MeshOverrides* Overrides = nullptr;
         EntityId PresentedWith;
-        Transform3f Pose;
     };
 
     // The jobs one extraction performs, in call order. Each fills or reads the
@@ -178,13 +176,19 @@ private:
                           double interpolationAlpha);
     void EmitSkinnedMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target,
                            double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
-    void EmitDisplacedMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target,
-                             double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
+    void EmitDisplacedMeshes(const World& world, const ViewTarget& target, double interpolationAlpha,
+                             SkinnedPoseFrameData* skinnedPoses);
 
-    static void EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, ZoneLightmapIndices lightmap,
+    // `poseAt` is called once, after everything that can drop the row has.
+    template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
+    static void EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt, const ViewTarget& target,
+                         Configure&& configure, Outline&& outline);
+    template <typename PoseAt>
+    static void EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, PoseAt&& poseAt, ZoneLightmapIndices lightmap,
                                const ViewTarget& target);
-    void EmitSkinnedMesh(const World& world, const MeshRow<SkinnedMeshComponent>& row, double poseAlpha,
-                         SkinnedPoseFrameData* skinnedPoses, const ViewTarget& target);
+    template <typename PoseAt>
+    void EmitSkinnedMesh(const World& world, const MeshRow<SkinnedMeshComponent>& row, PoseAt&& poseAt,
+                         double poseAlpha, SkinnedPoseFrameData* skinnedPoses, const ViewTarget& target);
     // Poses the palette from the pose pass's rig pose (`poseAlpha` of the way
     // from last tick's to this one's), else bind identity. Returns UINT32_MAX
     // when the mesh carries no skinning data.
@@ -213,5 +217,5 @@ private:
     std::vector<ZoneLightmapBinding> LightmapBindings;
     std::vector<std::pair<StoragePartitionId, ZoneLightmapIndices>> ResolvedLightmaps;
     std::vector<ZoneLightmapIndices> LightmapTable;
-    std::vector<EntityId> Displaced;
+    DisplacedInView Displaced;
 };

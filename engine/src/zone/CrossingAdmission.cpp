@@ -82,8 +82,8 @@ CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const Cross
     return AdmitCrossing(world, entity, row, entered);
 }
 
-void RecordWhereItStands(World& world, std::span<const EntityId> group, const CrossingEnd& entered,
-                         const CrossingAdmission& admitted)
+void RecordStandingZone(World& world, std::span<const EntityId> group, const CrossingEnd& entered,
+                        const CrossingAdmission& admitted)
 {
     if (group.empty())
         return;
@@ -100,5 +100,14 @@ void RecordWhereItStands(World& world, std::span<const EntityId> group, const Cr
     }
     if (displaced == nullptr)
         displaced = &world.AddResource<DisplacedEntities>();
-    (void)displaced->Note(world, group, entered.ExitZone, *entered.ExitPartition);
+    (void)displaced->Record(world, group, entered.ExitZone, *entered.ExitPartition);
+}
+
+RelocationResult RelocateThroughLink(World& world, EntityId root, const RigidRelocation& relocation,
+                                     const CrossingEnd& entered, const CrossingAdmission& admitted)
+{
+    RelocationResult relocated = RelocateEntity(world, root, relocation);
+    if (relocated.Outcome == RelocationOutcome::Relocated)
+        RecordStandingZone(world, relocated.Group, entered, admitted);
+    return relocated;
 }

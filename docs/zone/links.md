@@ -457,7 +457,7 @@ and then fails to move; the system asserts it. A host that steps characters by
 hand calls `Drain` (or `MoveCrossed`) after its ticks. A projectile's crossing
 names no transfer it acts on: it stays stored where it was launched. Either
 crossing that leaves an entity stored in another zone than the one it now
-stands in records that zone (`RecordWhereItStands`), so the views of the zone it
+stands in records that zone (`RelocateThroughLink`), so the views of the zone it
 stands in draw it (`docs/zone/membership.md`, "Standing in another zone").
 
 | The character | Commit |

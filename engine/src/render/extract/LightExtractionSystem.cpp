@@ -56,6 +56,7 @@ void LightExtractionSystem::Extract(
     }
 
     std::vector<ForwardLightCandidate> candidates;
+    CollectDisplacedInto(world, partitions, Displaced);
 
     if (world.IsRegistered<WorldTransform>()
         && world.IsRegistered<PointLightComponent>())
@@ -67,9 +68,10 @@ void LightExtractionSystem::Extract(
         {
             const auto transforms = view.template Read<WorldTransform>();
             const auto pointLights = view.template Read<PointLightComponent>();
-            for (uint32_t i = 0; i < view.Count(); ++i)
+            Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
                 AddPointCandidate(view.Entity(i), transforms[i].Value, pointLights[i], camera, lights.ShadowSoftness,
                                   candidates);
+            });
         });
     }
 
@@ -83,24 +85,21 @@ void LightExtractionSystem::Extract(
         {
             const auto transforms = view.template Read<WorldTransform>();
             const auto spotLights = view.template Read<SpotLightComponent>();
-            for (uint32_t i = 0; i < view.Count(); ++i)
+            Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
                 AddSpotCandidate(view.Entity(i), transforms[i].Value, spotLights[i], camera, lights.ShadowSoftness,
                                  candidates);
+            });
         });
     }
 
-    CollectDisplacedInto(world, partitions, Displaced);
-    for (const EntityId entity : Displaced)
+    for (const EntityId entity : Displaced.Standing)
     {
-        const WorldTransform* transform =
-            world.IsRegistered<WorldTransform>() ? world.TryGet<WorldTransform>(entity) : nullptr;
+        const WorldTransform* transform = world.TryGetIfRegistered<WorldTransform>(entity);
         if (transform == nullptr)
             continue;
-        if (const PointLightComponent* point =
-                world.IsRegistered<PointLightComponent>() ? world.TryGet<PointLightComponent>(entity) : nullptr)
+        if (const PointLightComponent* point = world.TryGetIfRegistered<PointLightComponent>(entity))
             AddPointCandidate(entity, transform->Value, *point, camera, lights.ShadowSoftness, candidates);
-        if (const SpotLightComponent* spot =
-                world.IsRegistered<SpotLightComponent>() ? world.TryGet<SpotLightComponent>(entity) : nullptr)
+        if (const SpotLightComponent* spot = world.TryGetIfRegistered<SpotLightComponent>(entity))
             AddSpotCandidate(entity, transform->Value, *spot, camera, lights.ShadowSoftness, candidates);
     }
 

@@ -122,12 +122,14 @@ For each chosen request, into the next record:
    far zone (another room through a doorway past the exit) does not appear in
    the view: its doorway shows whatever the far zone holds behind it, usually
    the sky. What a view draws follows where an entity stands, not which
-   partition stores it: mesh and light extraction also take every entity
-   standing in the far zone while another zone stores it, such as a bolt fired
-   through a link from the near side, which stays stored where it was launched
+   partition stores it. Mesh, light and shadow-caster extraction also take every
+   entity standing in the far zone while another zone stores it, such as a bolt
+   fired through a link from the near side, which stays stored where it was
+   launched, and skip an entity the far zone stores but that stands in another
+   zone, such as that bolt seen from a view back into the zone it was fired from
    (`CollectDisplacedInto`, `docs/zone/membership.md`, "Standing in another
-   zone"). The main view does the same over its visible set, so the two use one
-   rule.
+   zone"). A view holding both zones draws it once. The main view does the same
+   over its visible set, so every view uses one rule.
 3. **Queue.** `RenderExtractionSystem::Extract` with that camera and set into the
    record's own queue. Extraction culls and depth-keys against the camera it is
    given. No outlines: they are a main-view effect.

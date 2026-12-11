@@ -19,6 +19,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
+#include <zone/DisplacedEntities.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
@@ -493,6 +494,9 @@ void RuntimeWorld::FinalizeResidencyProcessing()
         ZonesByPartition_[change.Partition.Value].reset();
         ReleasePartition(change.Partition);
     }
+
+    if (DisplacedEntities* displaced = Entities_.TryGetResource<DisplacedEntities>())
+        displaced->Prune(*this);
 
     ProcessingChanges_.clear();
     ResidencyProcessing_ = false;

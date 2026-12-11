@@ -12,6 +12,7 @@
 #include <render/static_mesh/StaticMeshCache.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
+#include <zone/DisplacedEntities.h>
 
 #include <cstdint>
 #include <optional>
@@ -75,7 +76,8 @@ public:
     // `emitRecords` controls the per-entity change table, which only exists to
     // feed the caster diff. Building and sorting it costs one entry per caster
     // per frame, so it is skipped while no on-change shadow slot is asking for
-    // events. Draw items are always extracted.
+    // events. Draw items are always extracted. Casters are what stands in the
+    // partitions' zones (CollectDisplacedInto), as for the meshes drawn there.
     void Extract(const World& world,
                  const StoragePartitionSet& partitions,
                  const StaticMeshCache& meshes,
@@ -92,4 +94,5 @@ private:
                         Without<WorldTransformHistory>>> CachedQuery;
     std::optional<Query<Read<WorldTransformHistory>,
                         Read<StaticMeshComponent>>> CachedInterpolatedQuery;
+    DisplacedInView Displaced;
 };

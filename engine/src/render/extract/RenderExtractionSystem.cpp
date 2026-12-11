@@ -2,6 +2,7 @@
 
 #include <render/MeshOverrides.h>
 #include <render/PresentedWith.h>
+#include <render/extract/ExtractedPose.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 
 #include <anim/AnimPosePool.h>
@@ -25,21 +26,10 @@ std::size_t TableSlot(StoragePartitionId partition)
     return static_cast<std::size_t>(partition.Value);
 }
 
-template <typename T>
-const T* ComponentIfRegistered(const World& world, EntityId entity)
+struct DrawnAsPlaced
 {
-    return world.IsRegistered<T>() ? world.TryGet<T>(entity) : nullptr;
-}
-
-// Where a chunk walk would draw the entity: between ticks when it keeps a history.
-std::optional<Transform3f> PresentedPose(const World& world, EntityId entity, double interpolationAlpha)
-{
-    if (const WorldTransformHistory* history = ComponentIfRegistered<WorldTransformHistory>(world, entity))
-        return ResolvePresentationPose(*history, interpolationAlpha);
-    if (const WorldTransform* transform = world.TryGet<WorldTransform>(entity))
-        return transform->Value;
-    return std::nullopt;
-}
+    const MeshDrawInstance& operator()(const MeshDrawInstance& instance, const GpuStaticMesh&) const { return instance; }
+};
 } // namespace
 
 void CollectZoneLightmaps(
@@ -148,11 +138,12 @@ void RenderExtractionSystem::Extract(
     const bool skinnedRegistered = world.IsRegistered<SkinnedMeshComponent>();
     EnsureQueries(world, skinnedRegistered);
 
+    CollectDisplacedInto(world, partitions, Displaced);
     const ViewTarget target{ .Caches = caches, .Camera = camera, .Queue = queue, .Outlines = outlines };
     EmitStaticMeshes(partitions, target, interpolationAlpha);
     if (caches.SkinnedMeshes != nullptr && skinnedRegistered)
         EmitSkinnedMeshes(world, partitions, target, interpolationAlpha, skinnedPoses);
-    EmitDisplacedMeshes(world, partitions, target, interpolationAlpha, skinnedPoses);
+    EmitDisplacedMeshes(world, target, interpolationAlpha, skinnedPoses);
 }
 
 void RenderExtractionSystem::ResolveLightmaps(
@@ -188,16 +179,16 @@ void RenderExtractionSystem::EnsureQueries(const World& world,
     LastWorld = &world;
 }
 
-
-void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, ZoneLightmapIndices lightmap,
-                                            const ViewTarget& target)
+template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
+void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt,
+                                      const ViewTarget& target, Configure&& configure, Outline&& outline)
 {
-    const StaticMeshComponent& renderer = row.Mesh;
+    const Renderer& renderer = row.Mesh;
     if (!renderer.Visible || target.Camera.Excludes(row.Entity, row.PresentedWith))
         return;
 
     const RenderExtractCaches& caches = target.Caches;
-    const GpuStaticMesh* mesh = caches.Meshes.Get(renderer.Mesh);
+    const GpuStaticMesh* mesh = cache.Get(renderer.Mesh);
     const std::vector<MaterialHandle>* authored = caches.MaterialSets.Get(renderer.Materials);
     if (mesh == nullptr || authored == nullptr || authored->empty())
         return;
@@ -208,7 +199,7 @@ void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& 
     if (sectionMaterials == nullptr || sectionMaterials->empty())
         return;
 
-    const Mat4 worldMatrix = row.Pose.ToMat4();
+    const Mat4 worldMatrix = poseAt().ToMat4();
     const Aabb3d worldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
     if (!target.Camera.ViewFrustum.IntersectsAabb(worldBounds))
         return;
@@ -217,18 +208,66 @@ void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& 
         target.Camera.View * Vec4(worldBounds.Center().X, worldBounds.Center().Y, worldBounds.Center().Z, 1.0f);
 
     MeshDrawInstance instance;
-    instance.Mesh = renderer.Mesh;
     instance.WorldMatrix = worldMatrix;
     instance.WorldBounds = worldBounds;
     instance.SectionMask = drawn.SectionMask;
     instance.CameraDepth = -cameraSpaceCenter.Z;
-    instance.LightmapTextureIndex = lightmap.Lightmap;
-    instance.AoTextureIndex = lightmap.Ao;
-    instance.LightmapScaleBias = renderer.LightmapScaleBias;
+    configure(instance);
     EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, target.Queue);
     if (target.Outlines != nullptr)
         if (RenderQueue* mask = target.Outlines->QueueFor(row.Entity))
-            EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, *mask);
+            EmitMeshSections(outline(instance, *mesh), *mesh, *sectionMaterials, caches.Materials, *mask);
+}
+
+template <typename PoseAt>
+void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, PoseAt&& poseAt,
+                                            ZoneLightmapIndices lightmap, const ViewTarget& target)
+{
+    EmitMesh(row, target.Caches.Meshes, poseAt, target,
+             [&](MeshDrawInstance& instance) {
+                 instance.Mesh = row.Mesh.Mesh;
+                 instance.LightmapTextureIndex = lightmap.Lightmap;
+                 instance.AoTextureIndex = lightmap.Ao;
+                 instance.LightmapScaleBias = row.Mesh.LightmapScaleBias;
+             },
+             DrawnAsPlaced{});
+}
+
+// Skinned instances, drawn at rest until a pose source exists: the entry's
+// rest geometry is a GpuStaticMesh like any other, so the expansion is the
+// same -- only the residency it resolves through differs. No lightmap and
+// no atlas stamp: a skinned mesh is the canonical movable non-receiver.
+template <typename PoseAt>
+void RenderExtractionSystem::EmitSkinnedMesh(const World& world, const MeshRow<SkinnedMeshComponent>& row,
+                                             PoseAt&& poseAt, double poseAlpha, SkinnedPoseFrameData* skinnedPoses,
+                                             const ViewTarget& target)
+{
+    EmitMesh(row, *target.Caches.SkinnedMeshes, poseAt, target,
+             [&](MeshDrawInstance& instance) {
+                 instance.SkinnedMesh = row.Mesh.Mesh;
+                 if (skinnedPoses == nullptr)
+                     return;
+                 // The view that registers an instance ranks it by its own depth;
+                 // a later view finding it keeps that rank.
+                 const std::size_t registered = skinnedPoses->Instances.size();
+                 const std::uint32_t poseSlot =
+                     RegisterSkinnedPose(world, target.Caches, row.Mesh, row.Entity, poseAlpha, *skinnedPoses);
+                 if (poseSlot != UINT32_MAX && poseSlot >= registered)
+                     skinnedPoses->Instances[poseSlot].CameraDepth = instance.CameraDepth;
+                 instance.PoseSlot = poseSlot;
+             },
+             [&](const MeshDrawInstance& instance, const GpuStaticMesh& mesh) {
+                 // The composite is scissored to these bounds, so they have to hold the pose.
+                 MeshDrawInstance outlined = instance;
+                 if (instance.PoseSlot != UINT32_MAX && skinnedPoses != nullptr)
+                 {
+                     const SkinnedPoseInstance& pose = skinnedPoses->Instances[instance.PoseSlot];
+                     outlined.WorldBounds = PosedWorldBounds(
+                         mesh.LocalBounds, instance.WorldMatrix,
+                         std::span<const Mat4>(skinnedPoses->Palettes).subspan(pose.PaletteOffset, pose.JointCount));
+                 }
+                 return outlined;
+             });
 }
 
 void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partitions, const ViewTarget& target,
@@ -242,14 +281,14 @@ void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partiti
         const auto overrides = view.template TryRead<MeshOverrides>();
         const auto presentedWith = view.template TryRead<PresentedWith>();
         const ZoneLightmapIndices lightmap = LookupZoneLightmap(LightmapTable, view.Partition());
-        for (uint32_t i = 0; i < view.Count(); ++i)
+        Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
             EmitStaticMesh(MeshRow<StaticMeshComponent>{
                                .Entity = view.Entity(i),
                                .Mesh = renderers[i],
                                .Overrides = overrides.empty() ? nullptr : &overrides[i],
-                               .PresentedWith = presentedWith.empty() ? EntityId{} : presentedWith[i].Root,
-                               .Pose = poseAt(i) },
-                           lightmap, target);
+                               .PresentedWith = presentedWith.empty() ? EntityId{} : presentedWith[i].Root },
+                           [&] { return poseAt(i); }, lightmap, target);
+        });
     };
 
     CachedQuery->ForEachChunkIn(partitions, [&](auto& view)
@@ -267,73 +306,6 @@ void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partiti
     });
 }
 
-// Skinned instances, drawn at rest until a pose source exists: the entry's
-// rest geometry is a GpuStaticMesh like any other, so the expansion is the
-// same -- only the residency it resolves through differs. No lightmap and
-// no atlas stamp: a skinned mesh is the canonical movable non-receiver.
-void RenderExtractionSystem::EmitSkinnedMesh(const World& world, const MeshRow<SkinnedMeshComponent>& row,
-                                             double poseAlpha, SkinnedPoseFrameData* skinnedPoses,
-                                             const ViewTarget& target)
-{
-    const SkinnedMeshComponent& renderer = row.Mesh;
-    if (!renderer.Visible || target.Camera.Excludes(row.Entity, row.PresentedWith))
-        return;
-
-    const RenderExtractCaches& caches = target.Caches;
-    const GpuStaticMesh* mesh = caches.SkinnedMeshes->Get(renderer.Mesh);
-    const std::vector<MaterialHandle>* authored = caches.MaterialSets.Get(renderer.Materials);
-    if (mesh == nullptr || authored == nullptr || authored->empty())
-        return;
-    const EffectiveMeshDraw drawn = ApplyMeshOverrides(row.Overrides, renderer.Materials, renderer.SectionMask,
-                                                       *mesh, authored->size());
-    const std::vector<MaterialHandle>* sectionMaterials =
-        drawn.Materials == renderer.Materials ? authored : caches.MaterialSets.Get(drawn.Materials);
-    if (sectionMaterials == nullptr || sectionMaterials->empty())
-        return;
-
-    const Mat4 worldMatrix = row.Pose.ToMat4();
-    const Aabb3d worldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
-    if (!target.Camera.ViewFrustum.IntersectsAabb(worldBounds))
-        return;
-
-    const Vec4 cameraSpaceCenter =
-        target.Camera.View * Vec4(worldBounds.Center().X, worldBounds.Center().Y, worldBounds.Center().Z, 1.0f);
-
-    std::uint32_t poseSlot = UINT32_MAX;
-    if (skinnedPoses != nullptr)
-    {
-        // The view that registers an instance ranks it by its own depth;
-        // a later view finding it keeps that rank.
-        const std::size_t registered = skinnedPoses->Instances.size();
-        poseSlot = RegisterSkinnedPose(world, caches, renderer, row.Entity, poseAlpha, *skinnedPoses);
-        if (poseSlot != UINT32_MAX && poseSlot >= registered)
-            skinnedPoses->Instances[poseSlot].CameraDepth = -cameraSpaceCenter.Z;
-    }
-
-    MeshDrawInstance instance;
-    instance.SkinnedMesh = renderer.Mesh;
-    instance.WorldMatrix = worldMatrix;
-    instance.WorldBounds = worldBounds;
-    instance.SectionMask = drawn.SectionMask;
-    instance.CameraDepth = -cameraSpaceCenter.Z;
-    instance.PoseSlot = poseSlot;
-    EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, target.Queue);
-    if (target.Outlines != nullptr)
-        if (RenderQueue* mask = target.Outlines->QueueFor(row.Entity))
-        {
-            // The composite is scissored to these bounds, so they have to hold the pose.
-            MeshDrawInstance outlined = instance;
-            if (poseSlot != UINT32_MAX && skinnedPoses != nullptr)
-            {
-                const SkinnedPoseInstance& pose = skinnedPoses->Instances[poseSlot];
-                outlined.WorldBounds = PosedWorldBounds(
-                    mesh->LocalBounds, worldMatrix,
-                    std::span<const Mat4>(skinnedPoses->Palettes).subspan(pose.PaletteOffset, pose.JointCount));
-            }
-            EmitMeshSections(outlined, *mesh, *sectionMaterials, caches.Materials, *mask);
-        }
-}
-
 void RenderExtractionSystem::EmitSkinnedMeshes(const World& world, const StoragePartitionSet& partitions,
                                                const ViewTarget& target, double interpolationAlpha,
                                                SkinnedPoseFrameData* skinnedPoses)
@@ -343,15 +315,15 @@ void RenderExtractionSystem::EmitSkinnedMeshes(const World& world, const Storage
         const auto renderers = view.template Read<SkinnedMeshComponent>();
         const auto overrides = view.template TryRead<MeshOverrides>();
         const auto presentedWith = view.template TryRead<PresentedWith>();
-        for (uint32_t i = 0; i < view.Count(); ++i)
+        Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
             EmitSkinnedMesh(world,
                             MeshRow<SkinnedMeshComponent>{
                                 .Entity = view.Entity(i),
                                 .Mesh = renderers[i],
                                 .Overrides = overrides.empty() ? nullptr : &overrides[i],
-                                .PresentedWith = presentedWith.empty() ? EntityId{} : presentedWith[i].Root,
-                                .Pose = poseAt(i) },
-                            interpolationAlpha, skinnedPoses, target);
+                                .PresentedWith = presentedWith.empty() ? EntityId{} : presentedWith[i].Root },
+                            [&] { return poseAt(i); }, interpolationAlpha, skinnedPoses, target);
+        });
     };
 
     CachedSkinnedQuery->ForEachChunkIn(partitions, [&](auto& view)
@@ -374,37 +346,28 @@ void RenderExtractionSystem::EmitSkinnedMeshes(const World& world, const Storage
 
 // What stands in these partitions' zones from another zone's storage, one
 // lookup each. It has moved, so it samples no baked lighting.
-void RenderExtractionSystem::EmitDisplacedMeshes(const World& world, const StoragePartitionSet& partitions,
-                                                 const ViewTarget& target, double interpolationAlpha,
-                                                 SkinnedPoseFrameData* skinnedPoses)
+void RenderExtractionSystem::EmitDisplacedMeshes(const World& world, const ViewTarget& target,
+                                                 double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses)
 {
-    CollectDisplacedInto(world, partitions, Displaced);
-    if (Displaced.empty())
-        return;
     const bool skinned = target.Caches.SkinnedMeshes != nullptr && world.IsRegistered<SkinnedMeshComponent>();
-    for (const EntityId entity : Displaced)
+    for (const EntityId entity : Displaced.Standing)
     {
-        const std::optional<Transform3f> pose = PresentedPose(world, entity, interpolationAlpha);
-        if (!pose.has_value())
+        const WorldTransform* transform = world.TryGetIfRegistered<WorldTransform>(entity);
+        if (transform == nullptr)
             continue;
-        const MeshOverrides* overrides = ComponentIfRegistered<MeshOverrides>(world, entity);
-        const PresentedWith* presentedWith = ComponentIfRegistered<PresentedWith>(world, entity);
+        const auto poseAt = [&] { return ExtractedPoseOf(world, entity, *transform, interpolationAlpha); };
+        const MeshOverrides* overrides = world.TryGetIfRegistered<MeshOverrides>(entity);
+        const PresentedWith* presentedWith = world.TryGetIfRegistered<PresentedWith>(entity);
         const EntityId root = presentedWith != nullptr ? presentedWith->Root : EntityId{};
         if (const StaticMeshComponent* mesh = world.TryGet<StaticMeshComponent>(entity))
-            EmitStaticMesh(MeshRow<StaticMeshComponent>{ .Entity = entity,
-                                                         .Mesh = *mesh,
-                                                         .Overrides = overrides,
-                                                         .PresentedWith = root,
-                                                         .Pose = *pose },
-                           ZoneLightmapIndices{}, target);
+            EmitStaticMesh(MeshRow<StaticMeshComponent>{
+                               .Entity = entity, .Mesh = *mesh, .Overrides = overrides, .PresentedWith = root },
+                           poseAt, ZoneLightmapIndices{}, target);
         if (const SkinnedMeshComponent* mesh = skinned ? world.TryGet<SkinnedMeshComponent>(entity) : nullptr)
             EmitSkinnedMesh(world,
-                            MeshRow<SkinnedMeshComponent>{ .Entity = entity,
-                                                           .Mesh = *mesh,
-                                                           .Overrides = overrides,
-                                                           .PresentedWith = root,
-                                                           .Pose = *pose },
-                            interpolationAlpha, skinnedPoses, target);
+                            MeshRow<SkinnedMeshComponent>{
+                                .Entity = entity, .Mesh = *mesh, .Overrides = overrides, .PresentedWith = root },
+                            poseAt, interpolationAlpha, skinnedPoses, target);
     }
 }
 

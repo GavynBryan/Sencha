@@ -126,11 +126,13 @@ crossing rule claims a projectile for: any valid link whose `Directions` let it
 in and whose far zone is in the Physics set. It stays stored where it was
 launched, at a link as at a dock, so its logic runs where it ran and a far
 zone outside the Logic set does not stop it. Where it now stands is recorded
-(`RecordWhereItStands`, `docs/zone/membership.md`, "Standing in another
+(`RelocateThroughLink`, `docs/zone/membership.md`, "Standing in another
 zone"), so the views of the zone it crossed into, the main view and a linked
-view through the link alike, draw its meshes and lights; crossing back into
-the zone storing it, or its end, forgets it. Past `kMaxDisplacedEntities` (256)
-it is drawn only where it is stored, counted and logged. A link into a zone outside the
+view through the link alike, draw its meshes, lights and shadows, and a view
+holding only the zone storing it does not; crossing back into the zone storing
+it, or its end, forgets it. Past `kMaxDisplacedEntities` (256 group members, a
+projectile and its attached children each counting) it is drawn only where it
+is stored, counted and logged. A link into a zone outside the
 Physics set, or a relocation that refuses (a component of the prefab refuses
 relocation), leaves the projectile to fly on as though the link were not there,
 into whatever is behind the aperture. A crossing is instant, so it takes no

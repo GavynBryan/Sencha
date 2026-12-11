@@ -42,6 +42,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <span>
 #include <string>
@@ -165,12 +166,12 @@ protected:
         return entity;
     }
 
-    EntityId Launch(const Vec3d& origin, EntityId instigator = {})
+    EntityId Launch(const Vec3d& origin, EntityId instigator = {}, const Vec3d& direction = Vec3d(0.0f, 0.0f, 1.0f))
     {
         return System->Launch(ProjectileLaunch{ .Prefab = Prefab,
                                                 .Instigator = instigator.IsValid() ? instigator : Shooter,
                                                 .Origin = origin,
-                                                .Direction = Vec3d(0.0f, 0.0f, 1.0f),
+                                                .Direction = direction,
                                                 .Tick = TickIndex + 1 });
     }
 
@@ -538,6 +539,20 @@ protected:
     }
 };
 } // namespace
+
+TEST_F(ProjectileSeenThroughLinkTest, CrossingALinkCarriesTheBoltsRollThroughTheMapping)
+{
+    const Vec3d climbing = Vec3d(0.0f, 0.2f, 1.0f).Normalized();
+    const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, -4.5f), {}, climbing);
+    Tick();
+    const auto rotationOf = [&] { return Entities().TryGet<LocalTransform>(bolt)->Value.Rotation; };
+    const Quatf before = rotationOf();
+    Ticks(4);
+    ASSERT_EQ(RelocationSerialOf(Entities(), bolt), 1u) << "through the door";
+    const Quatf expected = Zones.Links().Active()[0].AToB.Rotation * before;
+    const Quatf after = rotationOf();
+    EXPECT_NEAR(std::abs(expected.Dot(after)), 1.0f, 1e-4f) << "straight flight through a link turns the bolt as the link turns it";
+}
 
 TEST_F(ProjectileSeenThroughLinkTest, AViewOfTheZoneItCrossedIntoDrawsItThoughItIsStoredWhereItWasLaunched)
 {
