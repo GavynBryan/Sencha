@@ -18,11 +18,41 @@ static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
 static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
 static_assert(offsetof(LinkedViewSurfaceInstance, Color) == 28);
 static_assert(offsetof(LinkedViewSurfaceInstance, Up) == 32);
-static_assert(offsetof(LinkedViewSurfaceInstance, Back) == 48);
+static_assert(offsetof(LinkedViewSurfaceInstance, Shape) == 44);
+static_assert(offsetof(LinkedViewSurfaceInstance, ScreenLine) == 48);
 
 namespace
 {
-constexpr std::uint32_t kBoxVertices = 36;
+constexpr std::uint32_t kRectangleVertices = 6;
+constexpr std::size_t kClampVariant = 0;
+constexpr std::size_t kClipVariant = 1;
+} // namespace
+
+GraphicsPipelineDesc LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane nearPlane)
+{
+    GraphicsPipelineDesc desc{};
+    desc.Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    desc.CullMode = VK_CULL_MODE_BACK_BIT;
+    desc.FrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    desc.DepthClamp = nearPlane == LinkedViewSurfaceNearPlane::Clamp;
+    desc.DepthTest = true;
+    desc.DepthWrite = true;
+    desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+    desc.DepthBiasEnable = true;
+    desc.DepthBiasConstant = LinkedViewSurfaceDepthBias::Constant;
+    desc.DepthBiasSlope = LinkedViewSurfaceDepthBias::Slope;
+    desc.VertexBindings = { { 0, sizeof(LinkedViewSurfaceInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
+    desc.VertexAttributes = {
+        { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Origin) },
+        { 1, 0, VK_FORMAT_R32_UINT, offsetof(LinkedViewSurfaceInstance, Target) },
+        { 2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Right) },
+        { 3, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(LinkedViewSurfaceInstance, Color) },
+        { 4, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Up) },
+        { 5, 0, VK_FORMAT_R32_UINT, offsetof(LinkedViewSurfaceInstance, Shape) },
+        { 6, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, ScreenLine) },
+    };
+    desc.ColorBlend = { ColorBlendAttachmentDesc{} };
+    return desc;
 }
 
 void LinkedViewSurfacePass::Setup(const RendererServices& services)
@@ -73,40 +103,27 @@ bool LinkedViewSurfacePass::EnsurePipeline(const FrameContext& frame)
         || frame.DepthFormat == VK_FORMAT_UNDEFINED)
         return false;
 
-    return Pipeline.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
-        GraphicsPipelineDesc desc{};
+    return Variants.Ensure(frame.AttachmentFormats(), [&](std::size_t variant) {
+        GraphicsPipelineDesc desc = LinkedViewSurfacePipelineState(
+            variant == kClampVariant ? LinkedViewSurfaceNearPlane::Clamp : LinkedViewSurfaceNearPlane::Clip);
         desc.VertexShader = VertexShader;
         desc.FragmentShader = FragmentShader;
         desc.Layout = PipelineLayout;
-        desc.Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-        // The eye may stand inside the box.
-        desc.CullMode = VK_CULL_MODE_NONE;
-        desc.VertexBindings = { { 0, sizeof(LinkedViewSurfaceInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
-        desc.VertexAttributes = {
-            { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Origin) },
-            { 1, 0, VK_FORMAT_R32_UINT, offsetof(LinkedViewSurfaceInstance, Target) },
-            { 2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Right) },
-            { 3, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(LinkedViewSurfaceInstance, Color) },
-            { 4, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Up) },
-            { 5, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Back) },
-        };
-        desc.DepthTest = true;
-        desc.DepthWrite = true;
-        desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
-        desc.ColorBlend = { ColorBlendAttachmentDesc{} };
         desc.ColorFormats = { frame.TargetFormat };
         desc.DepthFormat = frame.DepthFormat;
         desc.StencilFormat = frame.StencilFormat;
 
         const VkPipeline pipeline = Pipelines->GetGraphicsPipeline(desc);
+        const char* name = variant == kClampVariant ? "LinkedViews/Surface" : "LinkedViews/SurfaceClipped";
         if (pipeline != VK_NULL_HANDLE)
             VulkanDebugLabels::NameObject(Device, VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<std::uint64_t>(pipeline),
-                                          "LinkedViews/Surface");
+                                          name);
         return pipeline;
     });
 }
 
 LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& frame, const Mat4& viewProjection,
+                                                        LinkedViewSurfaceNearPlane nearPlane,
                                                         std::span<const LinkedViewSurfaceInstance> surfaces)
 {
     LinkedViewSurfaceDrawResult result;
@@ -135,14 +152,15 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
     const VkBuffer buffer = Buffers->GetBuffer(grant.Buffer);
     const VkDeviceSize offset = grant.Offset;
     const VkDescriptorSet bindless = Descriptors->GetBindlessSet();
-    vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Pipeline.Get(0));
+    vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                      Variants.Get(nearPlane == LinkedViewSurfaceNearPlane::Clamp ? kClampVariant : kClipVariant));
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
     vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 1, 1, &bindless, 0, nullptr);
     vkCmdBindVertexBuffers(frame.Cmd, 0, 1, &buffer, &offset);
     vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                        sizeof(push), &push);
-    vkCmdDraw(frame.Cmd, kBoxVertices, static_cast<std::uint32_t>(surfaces.size()), 0, 0);
+    vkCmdDraw(frame.Cmd, kRectangleVertices, static_cast<std::uint32_t>(surfaces.size()), 0, 0);
     result.Drawn = static_cast<std::uint32_t>(surfaces.size());
     result.DrawCalls = 1;
     return result;
@@ -157,7 +175,7 @@ void LinkedViewSurfacePass::Teardown()
     }
     VertexShader = {};
     FragmentShader = {};
-    Pipeline.Reset();
+    Variants.Reset();
     if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
         vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
     PipelineLayout = VK_NULL_HANDLE;

@@ -3,6 +3,8 @@
 #include <app/DefaultRenderPipeline.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
+#include <math/Angle.h>
+#include <render/CameraProjection.h>
 #include <render/LinkedViewFrame.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
@@ -15,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 
 // The zero-link frame through linked-view extraction and both features, without
 // a device: no view is chosen, no record is filled, no target is created, no
@@ -71,4 +74,58 @@ TEST(LinkedViewFeatures, TheWrapperBuildsNoInputsForAWorldWithNoLinks)
         pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_EQ(pipeline.ViewCount(), 1u);
+}
+
+TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)
+{
+    const GraphicsPipelineDesc main = LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane::Clamp);
+    const GraphicsPipelineDesc linked = LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane::Clip);
+    EXPECT_TRUE(main.DepthClamp);
+    EXPECT_FALSE(linked.DepthClamp);
+    for (const GraphicsPipelineDesc& desc : { main, linked })
+    {
+        EXPECT_TRUE(desc.DepthTest);
+        EXPECT_TRUE(desc.DepthWrite);
+        EXPECT_EQ(desc.DepthCompare, VK_COMPARE_OP_LESS_OR_EQUAL);
+        EXPECT_TRUE(desc.DepthBiasEnable);
+        EXPECT_EQ(desc.DepthBiasConstant, LinkedViewSurfaceDepthBias::Constant);
+        EXPECT_EQ(desc.DepthBiasSlope, LinkedViewSurfaceDepthBias::Slope);
+        EXPECT_EQ(desc.CullMode, static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT));
+        EXPECT_EQ(desc.FrontFace, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+    }
+    EXPECT_LT(LinkedViewSurfaceDepthBias::Constant, 0.0f);
+    EXPECT_LT(LinkedViewSurfaceDepthBias::Slope, 0.0f);
+}
+
+TEST(LinkedViewSurfacePipeline, AnOrdinaryPipelineIsClipped)
+{
+    EXPECT_FALSE(GraphicsPipelineDesc{}.DepthClamp);
+}
+
+// The margin the bias buys: how far in front of a coplanar surface a point's depth
+// still equals the surface's biased depth. docs/renderer/linked-views.md, "The surface".
+TEST(LinkedViewSurfaceDepthBias, TheConstantMarginFollowsTheDepthFunction)
+{
+    constexpr double near = 0.1;
+    constexpr double far = 1000.0;
+    const Mat4 projection = MakeVulkanPerspective(ToRadians(70.0f), 16.0f / 9.0f, static_cast<float>(near),
+                                                  static_cast<float>(far));
+    const auto depthAt = [&](double distance) {
+        const double clipZ = projection[2][2] * -distance + projection[2][3];
+        const double clipW = projection[3][2] * -distance;
+        return clipZ / clipW;
+    };
+    const double bias = -static_cast<double>(LinkedViewSurfaceDepthBias::Constant) * std::ldexp(1.0, -24);
+
+    struct Case
+    {
+        double Distance;
+        double MarginMillimetres;
+    };
+    for (const Case& c : { Case{ 3.0, 0.043 }, Case{ 10.0, 0.48 }, Case{ 30.0, 4.3 }, Case{ 100.0, 48.0 } })
+    {
+        const double margin = bias * c.Distance * c.Distance * (far - near) / (far * near);
+        EXPECT_NEAR(margin * 1000.0, c.MarginMillimetres, 0.03 * c.MarginMillimetres) << c.Distance;
+        EXPECT_NEAR(depthAt(c.Distance) - depthAt(c.Distance - margin), bias, 0.03 * bias) << c.Distance;
+    }
 }

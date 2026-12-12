@@ -125,6 +125,27 @@ bool NearVolumeTouches(const CameraRenderData& camera, const ApertureFrame& fram
     return alongRight * alongRight + alongUp * alongUp + acrossPlane * acrossPlane <= reach * reach;
 }
 
+bool EyeInApertureOpening(const ApertureFrame& frame, const Vec3d& eye)
+{
+    return ClassifyApertureSide(frame, eye) == ApertureSide::On
+        && InsideApertureRectangle(frame, ApertureCoordinates(frame, eye), 0.0f);
+}
+
+std::optional<Vec3d> ScreenSideBehindAperture(const Mat4& viewProjection, const ApertureFrame& frame)
+{
+    // Clip x, y and w are linear in a direction, and a pixel's has w > 0: the line through
+    // the images of the plane's axes splits the screen by the sign of direction . normal.
+    const auto image = [&](const Vec3d& direction) {
+        const Vec4 clip = viewProjection * Vec4(direction.X, direction.Y, direction.Z, 0.0f);
+        return Vec3d(clip.X, clip.Y, clip.W);
+    };
+    const Vec3d line = image(frame.Right).Cross(image(frame.Up));
+    const float scale = line.Dot(image(frame.Normal));
+    if (!std::isfinite(scale) || std::abs(scale) <= 1.0e-12f)
+        return std::nullopt;
+    return line / scale;
+}
+
 PixelRect ScissorForBounds(const NdcBounds& bounds, RenderExtent extent)
 {
     if (extent.IsEmpty() || bounds.IsEmpty())

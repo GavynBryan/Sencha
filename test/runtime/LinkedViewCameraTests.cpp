@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 using namespace LinkedViewTestScene;
 
@@ -152,6 +153,62 @@ TEST(CarriedCamera, StaysFiniteWithTheEyeOnThePlaneOrGrazingIt)
             EXPECT_NEAR(planeOffset, -eyeBehind, 1.0e-4f);
         }
     }
+}
+
+TEST(ApertureOpening, IsThePlaneInsideTheRectangle)
+{
+    struct Case
+    {
+        Vec3d Eye;
+        bool InOpening;
+    };
+    const float tolerance = ApertureTolerance::PlaneSide;
+    for (const Case& c : { Case{ { 0.0f, 1.5f, 0.0f }, true }, Case{ { 0.9f, 0.1f, 0.5f * tolerance }, true },
+                           Case{ { 0.0f, 1.5f, -0.5f * tolerance }, true },
+                           Case{ { 0.0f, 1.5f, 2.0f * tolerance }, false },
+                           Case{ { 0.0f, 1.5f, -2.0f * tolerance }, false }, Case{ { 1.1f, 1.5f, 0.0f }, false },
+                           Case{ { 0.0f, 3.1f, 0.0f }, false } })
+        EXPECT_EQ(EyeInApertureOpening(kNearEnd, c.Eye), c.InOpening) << c.Eye.X << "," << c.Eye.Y << "," << c.Eye.Z;
+}
+
+// Every pixel's ray, from directions straight through the plane to along it.
+TEST(ScreenSideBehindAperture, IsNegativeExactlyWhereTheRaysHeadBehindThePlane)
+{
+    struct Gaze
+    {
+        float Yaw;
+        float Pitch;
+    };
+    for (const Gaze gaze : { Gaze{ 0.0f, 0.0f }, Gaze{ 40.0f, -10.0f }, Gaze{ 90.0f, 0.0f }, Gaze{ -75.0f, 30.0f },
+                             Gaze{ 120.0f, 5.0f }, Gaze{ 180.0f, 0.0f }, Gaze{ 0.0f, 89.0f } })
+    {
+        const CameraRenderData eye = Eye(Vec3d{ 0.2f, 1.4f, 0.0f }, gaze.Yaw, gaze.Pitch);
+        const std::optional<Vec3d> line = ScreenSideBehindAperture(eye.ViewProjection, kNearEnd);
+        ASSERT_TRUE(line.has_value());
+        const Mat4 inverse = eye.ViewProjection.Inverse();
+        for (int i = 0; i <= 8; ++i)
+            for (int j = 0; j <= 8; ++j)
+            {
+                const float x = -1.0f + 0.25f * static_cast<float>(i);
+                const float y = -1.0f + 0.25f * static_cast<float>(j);
+                const Vec4 world = inverse * Vec4(x, y, 0.5f, 1.0f);
+                const Vec3d ray = Vec3d(world.X, world.Y, world.Z) / world.W - eye.Position;
+                const float behind = -ray.Normalized().Dot(kNearEnd.Normal);
+                if (std::abs(behind) < 1.0e-3f)
+                    continue;
+                const float side = line->X * x + line->Y * y + line->Z;
+                EXPECT_EQ(side < 0.0f, behind > 0.0f)
+                    << "yaw " << gaze.Yaw << " pitch " << gaze.Pitch << " at " << x << "," << y;
+            }
+    }
+}
+
+TEST(ScreenSideBehindAperture, NoneForAnOrthographicView)
+{
+    CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, 0.0f }, 0.0f);
+    eye.Projection = MakeVulkanOrthographic(-2.0f, 2.0f, -1.0f, 1.0f, kNear, kFar);
+    eye.ViewProjection = eye.Projection * eye.View;
+    EXPECT_FALSE(ScreenSideBehindAperture(eye.ViewProjection, kNearEnd).has_value());
 }
 
 TEST(NearPlaneDistance, ReadsTheNearDistanceOfAPerspectiveProjection)

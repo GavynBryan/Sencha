@@ -83,7 +83,7 @@ An end of an active link asks for a view when:
 - the eye is in front of it (`ClassifyApertureSide`, `PlaneSide`), or within that
   tolerance of the plane inside the rectangle: that eye is stepping through, the
   opening is its whole view, and dropping the aperture for the frame would show
-  the bare recess,
+  what lies behind it,
 - its rectangle meets the frustum and covers a nonzero share of the screen.
 
 It is drawn flat instead when its link's `Directions` do not carry a traveller in
@@ -208,29 +208,90 @@ An eye nearer the plane than the main camera's near distance (`NearPlaneDistance
 1 cm when the projection names none) keeps the main projection, near plane and
 all. An oblique plane that close would pass through the eye, and moving it
 forward to the near distance would clip a strip of the far side along the plane,
-which the surface's inner faces show as a seam at the aperture's edge while the
-eye stands in it. Nothing is lost by not clipping at the plane: a ray through the
-aperture crosses only the recess between the eye and the plane, the empty space
-a traveller passes through, so the view draws what the main view will draw once
-the eye has crossed, and the frames either side of a crossing agree.
+a seam at the aperture's edge while the eye stands in it. Nothing is lost by not
+clipping at the plane: a ray through the aperture crosses only the sliver behind
+the far end that is nearer than the near distance. In a recess that is the empty
+space a traveller passes through; at a flush wall it holds the face the far end is
+set on, seen from behind and culled (a double-sided material there would show).
+So the view draws what the main view will draw once the eye has crossed, and the
+frames either side of a crossing agree.
 
 A per-draw clip plane is a different mechanism, for meshes straddling an
 aperture, and is not used here.
 
 ## The surface
 
-`LinkedViewSurfacePass` draws a box per aperture: the front is the aperture's
-rectangle, the other faces reach `render.linked_views.surface_depth` (0.25 m)
-behind it, inset a millimetre at the back so the sides never lie on the recess
-walls. Depth is tested and written, culling is off. Each fragment samples the
-view's target at its own screen position (the target lines up with the screen),
-or writes the flat colour (`render.linked_views.fallback_r/g/b`, linear) when
-the aperture has no view. As the camera nears the aperture its near plane cuts the
-front face and meets the box's inner faces, which sample the same image, so the
-recess never shows. The depth must exceed the camera's near plane and stay inside
-the recess. Character traversal needs no recess, so an aperture set flat on a wall
-overdraws it until the surface is drawn with depth clamp (`docs/deferred.md`,
-"Aperture surface on a flush wall").
+`LinkedViewSurfacePass` draws each aperture's rectangle and nothing behind it, so
+what lies behind the plane, a flush wall, a recess or open space, is the
+designer's choice (plan D6). Each fragment samples the view's target at its own
+screen position (the target lines up with the screen), or writes the flat colour
+(`render.linked_views.fallback_r/g/b`, linear) when the aperture has no view.
+Depth is tested and written. The fragment shader can discard, so the surface is
+depth-tested after shading; it covers a few apertures a frame.
+
+**The near plane.** The main view draws its surfaces with depth clamp
+(`LinkedViewSurfaceNearPlane::Clamp`; `depthClamp` is a required device
+feature). As the camera nears an aperture, the fragments its near plane would cut
+take the near depth and are still drawn, so the cut shows the far side and never
+the wall the aperture is set on. Only the surface clamps; every other pipeline
+clips (`GraphicsPipelineDesc::DepthClamp` is off by default). A linked view draws
+its flat surfaces clipped (`Clip`): its near plane is the exit plane, and nothing
+between the carried eye and that plane may show.
+
+**An eye in the opening.** An eye within `PlaneSide` of the plane inside the
+rectangle (`EyeInApertureOpening`, the test selection uses for an eye whose whole
+view is the opening) sees the rectangle edge-on, which covers no pixel. For that
+eye the surface is the screen on the side where its rays head behind the plane
+(`LinkedViewSurfaceShape::ScreenBehindPlane`, the line from
+`ScreenSideBehindAperture`), at the near depth. Just outside the tolerance the
+rectangle covers the same pixels but for rays within a hair of the plane.
+
+An orthographic eye has no such shape: its rays are all parallel, so
+`ScreenSideBehindAperture` returns nothing and the surface stays the rectangle
+(`MakeLinkedViewSurface`). That is exact for it: a pixel's ray crosses the plane
+inside the rectangle or outside it, and the rectangle covers the pixels whose rays
+cross inside, none when the view runs along the plane. What an orthographic eye
+does not get is the whole screen showing the far side, because it has no point of
+view to step through
+(`LinkedViewSurface.AnOrthographicEyeInTheOpeningStaysTheRectangle`).
+
+**Facing.** Back faces are culled. A surface is drawn only for an eye in front of
+the plane or in the opening (`SeeAperture`); an eye that passes the rectangle has
+been carried through (`docs/plans/spatial-portals/03-linked-views.md`, section
+8), and the main view is drawn from the far side. In front the rectangle covers
+the opening, in the opening the screen side does, and once past it the near
+aperture is behind the eye, so no frame shows a back face or a gap.
+
+**A coplanar wall.** An aperture set flat on a wall lies in the wall's face, and
+the surface, drawn before the meshes, wins that tie by a depth bias toward the eye
+(`LinkedViewSurfaceDepthBias`): a constant of 8 units of the depth format's
+resolution (2^-24 above depth 0.5, which is everything past twice the near
+distance) and a tenth of the surface's depth change across a pixel. Two coplanar
+primitives do not land on equal depths: each is transformed, clipped and snapped
+to the subpixel grid on its own, so the surface needs a margin to win every
+pixel. The cost of the margin is that what stands nearer the plane than the bias
+is drawn under the surface. In metres along the view axis, at distance `z` from a
+camera with near `n` and far `f`, the constant term is
+`8 * 2^-24 * z^2 * (f - n) / (f * n)`, and the slope term is a tenth of a pixel's
+footprint, `0.1 * 2 * z * tan(fov / 2) / height`, times the tangent of the
+surface's tilt from the view ray. For n = 0.1 m and f much larger, the constant
+term is 0.04 mm at 3 m, 0.5 mm at 10 m, 4 mm at 30 m and 5 cm at 100 m, and the
+slope term at a 70 degree vertical field of view and 720 rows is 0.6 mm, 2 mm,
+6 mm and 2 cm per unit of tangent (`docs/renderer/constraints.md`): a hand or a
+bolt a centimetre in front of the plane draws over a surface facing the eye out to
+about 45 m, one seen at 45 degrees out to about 30 m, and at 72 degrees about 15 m.
+The repository checks the constant term's formula against the projection matrix
+(`LinkedViewSurfaceDepthBias.TheConstantMarginFollowsTheDepthFunction`), a wall
+face coplanar with the aperture never winning
+(`GoldenImage.AWallCoplanarWithALinkNeverDrawsOverIt`, `linked_flush_coplanar`),
+and a mesh a centimetre in front still drawing over it
+(`GoldenImage.AMeshJustInFrontOfALinkDrawsOverIt`, `linked_flush_mesh_in_front`).
+
+**The far plane.** Depth clamp removes far clipping as it removes near clipping:
+a fragment past the far plane takes depth 1 and is drawn. A rectangle that
+straddles the far plane is drawn whole, its far part over the sky and the clear
+where every mesh behind it is clipped, so it can show the view's image or flat
+colour where the main view draws nothing else.
 
 `LinkedViewCompositeFeature` draws, in the scene, every chosen view's aperture
 and every aperture drawn flat. It records after the sky and the mesh particles and
@@ -238,12 +299,12 @@ before the meshes: opaque surfaces in front of an aperture pass the depth test
 over it, those behind it fail, and blended surfaces and particles draw over it
 afterwards as over any opaque surface. Drawn before the opaque meshes rather than
 between the opaque and blended halves of the forward pass, which records both in
-one call, it gives the same image with two exceptions: under the Overdraw debug
-view the surface writes its own colour where the view expects the clear, and an
-opaque surface exactly coplanar with an aperture's front draws over it
-(`LESS_OR_EQUAL`, recorded later) where drawn after it would not. The ordinary opaque shader knows nothing of
-links. Linked views are not post-processed: they are composited into scene colour
-before post, so post applies once to the final image.
+one call, it gives the same image with one exception: under the Overdraw debug
+view the surface writes its own colour where the view expects the clear. A
+surface coplanar with an aperture's front loses to it by the bias above, in either
+order. The ordinary opaque shader knows nothing of links. Linked views are not
+post-processed: they are composited into scene colour before post, so post
+applies once to the final image.
 
 ## What a view draws
 
@@ -340,8 +401,12 @@ x 40.8..42 z 2..3, a green beam at x 39.6..40.4 y 0.9..1.3 running z 4..8, a red
 (40, 2.2, 9), and a shadowed light at (41.5, 3.5, 3.5). The far end for most figures
 stands at (40, 2, 6) looking -Z, so the carried eye is at (40, 3, 11.8): the beam
 crosses its exit plane and the red cube lies between the carried eye and that plane.
-Each entry says what the image shows and what it would show if the figure's claim were
-broken.
+Behind the wall a thin red plate (x 4.4..5.0, y 1.0..1.6, z 3.99..3.995) stands a
+centimetre in front of the wall's back face, out of the golden camera's sight. The
+`flush` figure sets an end flat on that back face at (3.75, 2, 4), facing -Z, with solid
+wall behind it, joined to the usual far end; its figures place the camera with
+`render_host.camera.pose`. Each entry says what the image shows and what it would show
+if the figure's claim were broken.
 
 - `linked_head_on`: The opening shows room B: blue floor, the red pillar a little left
   of centre, the green block low right, the back wall above, the beam's front half at
@@ -393,6 +458,32 @@ broken.
   destroyed and placed again before the capture, which shows head_on at half scale. A
   stale target shows last scale's image misaligned; a leaked view shows the flat
   surface.
+- `linked_flush_near_head_on`: The eye 5 cm in front of the flush end, looking
+  through it: the near plane (0.1 m) cuts the whole rectangle, and the frame is room B
+  from just behind the far end. Without depth clamp the cut shows what lies past the
+  wall, room A's lit side through the hole the near plane leaves.
+- `linked_flush_near_oblique`: An eye 5 cm in front at (3.4, 2.2, 3.95), turned 50
+  degrees and pitched down 10: room B across the rectangle, the part nearer than the
+  near plane included, and the wall's back face past its edge. Without depth clamp a wedge beside the eye shows room A
+  through the cut; a tie lost to the wall speckles the rest gray.
+- `linked_flush_on_plane`: The eye exactly on the flush end's plane, at (3.75, 2, 4)
+  inside its rectangle, looking through it: the whole frame is room B from its far end,
+  and no wall anywhere. A surface that stays the rectangle shows nothing from there, so
+  the wall's back face fills the frame gray; a screen side chosen the wrong way shows
+  room A.
+- `linked_flush_coplanar`: From (0, 2.4, 2.5), about 68 degrees off the end's normal and
+  4 m away: the whole rectangle shows room B with straight edges against the wall, the
+  red plate over its lower right. A tie lost to the coplanar wall shows gray speckle or
+  bands across the rectangle.
+- `linked_flush_mesh_in_front`: From (6.5, 1.6, 2.8), about 56 degrees off the normal
+  and 2.2 m from the plate: the plate, a centimetre in front of the plane, is drawn
+  whole over room B. A bias wider than a centimetre at that distance cuts the plate's
+  face away and shows room B through it.
+
+The `linked_oblique`, `linked_grazing` and `linked_through_link` references moved
+when the recess box behind the aperture was removed. The first two lose the strip
+where the box's side faces drew the far side over the opening's reveal;
+`linked_through_link` moves one column at the flat surface's edge.
 
 ## Demo
 

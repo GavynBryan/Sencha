@@ -1,7 +1,7 @@
 #version 450
 
-// A box whose front is the aperture's rectangle and whose other faces reach Back
-// behind it; one instance per aperture. docs/renderer/linked-views.md, "The surface".
+// The aperture's rectangle, or the whole screen for an eye in the opening; one
+// instance per aperture. docs/renderer/linked-views.md, "The surface".
 
 layout(push_constant) uniform SurfacePush
 {
@@ -14,37 +14,30 @@ layout(location = 1) in uint InTarget;
 layout(location = 2) in vec3 InRight;
 layout(location = 3) in vec4 InColor;
 layout(location = 4) in vec3 InUp;
-layout(location = 5) in vec3 InBack;
+layout(location = 5) in uint InShape;
+layout(location = 6) in vec3 InScreenLine;
 
 layout(location = 0) flat out uint OutTarget;
 layout(location = 1) flat out vec4 OutColor;
+layout(location = 2) flat out vec3 OutScreenLine;
 
-// Corner bits: 1 right, 2 up, 4 back.
-const int kCorners[36] = int[36](
-    0, 1, 3, 0, 3, 2,
-    4, 6, 7, 4, 7, 5,
-    0, 2, 6, 0, 6, 4,
-    1, 5, 7, 1, 7, 3,
-    0, 4, 5, 0, 5, 1,
-    2, 3, 7, 2, 7, 6);
+// Corner bits: 1 right, 2 up. Counter-clockwise from the front, where the
+// frame's right is on the viewer's left.
+const int kCorners[6] = int[6](0, 3, 1, 0, 2, 3);
 
-// The back corners stand this far inside the rim, metres, so the sides never
-// lie on the recess walls they run along.
-const float kSideInset = 0.001;
+const uint kShapeScreenBehindPlane = 1u;
 
 void main()
 {
     const int corner = kCorners[gl_VertexIndex];
-    const bool back = (corner & 4) != 0;
-    const float rightLength = max(length(InRight), 1.0e-6);
-    const float upLength = max(length(InUp), 1.0e-6);
-    const float rightScale = back ? max(rightLength - kSideInset, 0.0) / rightLength : 1.0;
-    const float upScale = back ? max(upLength - kSideInset, 0.0) / upLength : 1.0;
     const float x = (corner & 1) != 0 ? 1.0 : -1.0;
     const float y = (corner & 2) != 0 ? 1.0 : -1.0;
-    const vec3 position = InOrigin + InRight * (x * rightScale) + InUp * (y * upScale) + (back ? InBack : vec3(0.0));
 
     OutTarget = InTarget;
     OutColor = InColor;
-    gl_Position = Push.ViewProjection * vec4(position, 1.0);
+    OutScreenLine = InScreenLine;
+    if (InShape == kShapeScreenBehindPlane)
+        gl_Position = vec4(x, y, 0.0, 1.0);
+    else
+        gl_Position = Push.ViewProjection * vec4(InOrigin + InRight * x + InUp * y, 1.0);
 }
