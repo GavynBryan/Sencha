@@ -16,10 +16,11 @@ struct ParticleEmitterView;
                                          const ParticleEmitterFrame* local);
 [[nodiscard]] Aabb3d ParticleDrawnBounds(const ParticleEmitterView& view);
 
-// The acceleration and the wind's pull on a particle under `wind` (m/s), turned
-// by `toStored` into the space its particles are stored in. Out of line, so the
-// serial step and a worker's move take the same bits (docs/particles/runtime.md, "Workers").
-[[nodiscard]] Vec3d ParticlePull(const ParticleEmitterDefinition& definition, const Vec3d& wind, const Quatf& toStored);
+// The acceleration and the wind's pull on a particle under `wind` (m/s), turned by `toStored`
+// into a local-space instance's stored space. Out of line, so the serial step and a worker's
+// move take the same bits (docs/particles/runtime.md, "Workers").
+[[nodiscard]] Vec3d ParticlePullTurned(const ParticleEmitterDefinition& definition, const Vec3d& wind,
+                                       const Quatf& toStored);
 
 // The farthest, in metres, a particle can get from where it spawns over its life
 // under `wind` (m/s), velocity inherited from its emitter aside

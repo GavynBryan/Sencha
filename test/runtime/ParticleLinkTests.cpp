@@ -369,6 +369,28 @@ TEST(ParticleLink, ATrailLaidThroughALinkHasNoGap)
     EXPECT_NEAR(-near.back() + far.front(), 0.05f, 1e-3f) << "across the link, the spacing it keeps anywhere";
 }
 
+// The drawn pose may change serial a frame after the relocation was recorded.
+TEST(ParticleLink, ARelocationDrawnAFrameLaterIsStillAPath)
+{
+    const ResolvedLink door = Door();
+    ParticleTestContent content;
+    const DataAssetHandle trail = content.Add("asset://trail.sdata", R"({ "emitters": [ { "max_particles": 256,
+        "per_metre": 20, "lifetime": [10, 10], "speed": [0, 0] } ] })");
+    const ParticleEffectHandle handle = content.Hold(trail, Vec3d(0.0f, 1.0f, -0.98f));
+    const auto frame = [&](Vec3d at, std::uint32_t serial) {
+        content.Runtime.Admit(content.Effects);
+        content.Runtime.Place(handle, ParticleTestContent::FrameAt(at), serial);
+        content.Runtime.Advance(content.Effects, 0.1, Through(door));
+    };
+    frame(Vec3d(0.0f, 1.0f, -0.5f), 0);
+
+    content.Runtime.NoteRelocation(handle, 1, door.AToB);
+    frame(Vec3d(0.0f, 1.0f, -0.5f), 0);
+    frame(door.AToB.TransformPoint(Vec3d(0.0f, 1.0f, 0.5f)), 1);
+    EXPECT_EQ(content.Runtime.LastUpdate().Spawned, 20u) << "half a metre each side";
+    EXPECT_EQ(content.Runtime.LinkedStatesOf(*content.Runtime.Find(handle)).size(), 1u);
+}
+
 // A local-space instance's particles move with its frame: a relocation is a jump, as before links.
 TEST(ParticleLink, ALocalSpaceInstanceJumpsThroughALink)
 {

@@ -15,11 +15,11 @@ constexpr float kWanderPerStrength = 2.0f * std::numbers::sqrt3_v<float>;
 
 Vec3d PullOf(const ParticleEmitterDefinition& definition, const Vec3d& wind)
 {
-    return definition.Acceleration + wind * (definition.Drag * definition.WindResponse);
+    return ParticlePullOf(definition.Acceleration, wind, definition.Drag * definition.WindResponse);
 }
 } // namespace
 
-Vec3d ParticlePull(const ParticleEmitterDefinition& definition, const Vec3d& wind, const Quatf& toStored)
+Vec3d ParticlePullTurned(const ParticleEmitterDefinition& definition, const Vec3d& wind, const Quatf& toStored)
 {
     return toStored.RotateVector(PullOf(definition, wind));
 }

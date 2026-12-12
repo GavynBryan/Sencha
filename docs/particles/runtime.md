@@ -394,10 +394,12 @@ anchor starts moving it steps from there.
 **Through a link, a path.** One relocation is not a jump for a world-space
 instance: its anchor's root carried through a link. `ParticleAnchoring` notes
 the frame's relocation of the root (`FrameRelocations`: the serial after it and
-the mapping) on the instance, and when the instance is next placed with exactly
-that serial, one past the last it saw, the step looks for the link
-(`ParticleRuntime::ResolveRelocations`). The note is kept, since the drawn
-serial changes a frame or so after the relocation. The path from where the
+the mapping) with the runtime, one note an instance, and when the instance is
+next placed with exactly that serial, one past the last it saw, the step looks
+for the link (`ParticleRuntime::ResolveRelocations`). The note is kept until the
+instance is placed with that serial or ends, since the drawn serial changes a
+frame or so after the relocation
+(`ParticleLink.ARelocationDrawnAFrameLaterIsStillAPath`). The path from where the
 step began to where the anchor would be had it not been carried (the new origin
 through the inverse mapping) must pass an aperture, and its continuation must
 land within 1 cm of the drawn origin; then the step runs up to the entry plane
@@ -625,13 +627,27 @@ carried through the link's mapping (`docs/zone/links.md`). Local-space
 particles move with their frame and never cross.
 
 **Which apertures.** `ParticleEnvironment::Links` holds the World's active links
-(`ActiveLinksOf`); with none, nothing below runs and the update pays one empty
-check. A particle enters where `LinkEntry::Shown` lets it: the link's
+(`ActiveLinksOf`); with none, nothing below runs. A particle enters where `LinkEntry::Shown` lets it: the link's
 `Directions` let a traveller in at that aperture and the far zone is drawn
 (`ShowsWayThrough`). An aperture approached from behind is not a crossing
 (`AParticleCrossesOnlyWhereTheLinkLetsItInFromTheFront`). The test is the
 shared one, `ContinueThroughLinks` (`zone/ResolvedLinks.h`, on
 `CrossApertureFromFront`), which traces, projectiles and the orbit camera use.
+
+**The step with no link.** The emitter step is one template with the link work
+compiled in or out (`EmitterStep<kLinking>`, in `ParticleStateStep.cpp` with
+`ParticleRuntime::Step`, so the step inlines into the loop over states). An
+instance steps the linking form only while a link is active and it is in world
+space; otherwise it steps the form with no crossing test, no passage and no
+speed bookkeeping, the step from before links. Link data an instance holds is
+apart from it: its linked states and its passage live in a runtime table entry
+(`ParticleLinkedStates`), and the instance keeps only that entry's index, so
+the loops over an instance's states pay one branch on it. A state's fastest
+particle (`FastestSquared`) is kept by the linking form alone; the update that
+first sees an active link measures it from the velocities
+(`AParticleFlyingBeforeALinkIsActiveCrossesOnItsFirstStepWithIt`). Linked
+states outlive the links: with none active they move on, unchecked, by the
+form with no crossing (`ALinkedStateMovesOnWhenTheLinksGo`).
 
 **Finding the particles.** Before the step, `FindApertures` grows each state's
 bounds by how far a particle of it can go this step (`ParticleStepReach`: the
@@ -691,8 +707,12 @@ shares as before (a linked state is promised rays as an emitter that has
 finished emitting is); the crossing costs none. A far zone drawn without physics
 has no bodies, so a colliding particle falls through there, as anywhere such.
 
-**Limits.** At most `kMaxLinkedParticleStates` (4) linked states an instance,
-every emitter's together: a particle that would need a fifth expires at the
+**Limits.** The table of link data holds one entry an instance at most, taken
+when its first linked state or passage needs one and given back when it holds
+neither; it is reserved at `particles.max_effects`, so it never grows and is
+never full (`EveryInstanceMayHoldLinkedStatesAtOnce`). At most
+`kMaxLinkedParticleStates` (4) linked states an instance, every emitter's
+together: a particle that would need a fifth expires at the
 aperture, counted as `RefusedCrossings` and logged once at each end of a streak
 (`PastTheLinkedStateLimitAParticleExpiresAtTheApertureAndIsCounted`). A
 crossing into a state that needs a block when the pool has none expires there
@@ -837,7 +857,12 @@ particles.
 own columns, its emitter and the step, so where it runs does not change it; a
 box's minimum and maximum are exact, and merging in range order keeps which of
 two equal values (a signed zero) wins, so the merged box is the serial box bit
-for bit. `JobSystem(0)` runs the same ranges inline in order: it is the serial
+for bit. An emitter moved ahead moves by the form of the step its serial step
+would (Through a link), and both take the acceleration's terms whole, computed
+once before the loop, so the compiler contracts a particle's arithmetic the same
+way wherever the move is inlined: the world-space pull is rounded once a
+component (`ParticlePullOf`) and a local-space one is turned out of line
+(`ParticlePullTurned`). `JobSystem(0)` runs the same ranges inline in order: it is the serial
 reference with the plan included.
 `ParticleAir.WanderingParticlesMovedAcrossWorkersMatchTheSerialStep` steps two
 transient instances and a turning local-space one (turbulent quads, a turbulent
@@ -881,6 +906,8 @@ particles are cosmetic and the simulation never reads them.
 | Contact effects per update | 32 | `particles.max_contact_effects`, live | refused and counted (`RefusedContactEffects`) |
 | Contact effect depth | 2 | `kMaxParticleEffectDepth`, compiled | refused and counted |
 | Linked states per effect instance | 4 | `kMaxLinkedParticleStates`, compiled | a particle that would need another expires at the aperture (`RefusedCrossings`); an anchor whose path through a link would need one jumps, counted the same |
+| Link data entries (linked states and passage) | one an instance, reserved at `particles.max_effects` | the instance limit | cannot be exceeded: every instance can hold one at once |
+| Relocation notes | one an instance, reserved at `particles.max_effects` | the instance limit | cannot be exceeded: a later relocation replaces the instance's note |
 | Crossings per particle per step | 1 | compiled | the rest of its step is flown from the exit without another test |
 | Drawn particles per frame (quads and ribbon joints) | 65536 | `render.particles.max_instances`, live | see the rendering doc |
 | Drawn mesh particles per frame | 16384 | `render.particles.max_mesh_instances`, live | see the rendering doc |
