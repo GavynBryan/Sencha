@@ -1124,7 +1124,7 @@ TEST(ParticleBench, Generate)
             for (const bool turbulent : { false, true })
                 MeasureWorkerSimulation(particles, turbulent);
     if (Wants("links"))
-        for (const std::uint32_t particles : { 10000u, 100000u })
+        for (const std::uint32_t particles : { 10000u, 50000u })
             for (const std::string_view variant : { "none", "far", "through" })
                 MeasureLinks(particles, variant);
     if (Wants("detail"))

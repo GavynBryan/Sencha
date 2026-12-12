@@ -966,7 +966,7 @@ and reported apart.
   serially and on 4, 8 and 12 threads; the dense population calm and turbulent
   stepped the same ways at 10k, 65536 and 100k.
 - **links**: four dense emitters spraying at an aperture 1 m away, at 10k and
-  100k: with no link (`links_none`), with a link no particle reaches
+  50k (four emitters of at most 16384 each): with no link (`links_none`), with a link no particle reaches
   (`links_far`), and through the link (`links_through`, which fails if nothing
   crossed).
 

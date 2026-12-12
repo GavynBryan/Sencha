@@ -17,7 +17,7 @@
 # then the dense population drawn as quads against ribbons at 10k and 100k,
 # and mesh particles tumbling or facing their velocity at 1k and 10k; then a
 # dense spray fired at an aperture with no link, with one nothing reaches, and
-# through it, at 10k and 100k. A run that refused or dropped particles it did
+# through it, at 10k and 50k. A run that refused or dropped particles it did
 # not mean to fails; culling in the culling and detail scenarios is intended
 # and reported.
 #
