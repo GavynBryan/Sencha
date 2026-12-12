@@ -116,6 +116,9 @@ sweeps. Building reads the static bodies standing then.
   in use until its replacement is made, and the world keeps at most
   `PhysicsWorld::MaxStaticChangeBoxes` boxes between builds; past that the last box
   grows to cover the change, which can only rebuild more.
+  The world tracks static changes only while at least one link's sets are held:
+  a set reads the level standing when it is built, so nothing earlier is needed,
+  and a game with no active link records nothing.
 - `Reconcile` holds the sets of exactly the active links whose zones are both in
   Physics, each frame: it requests those and removes every other link's, whatever
   transitions the frame saw. Work is proportional to the links held and given.

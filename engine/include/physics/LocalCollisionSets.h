@@ -180,6 +180,7 @@ private:
     void Build(Entry& entry);
     void Release(Side& side);
     void Release(Entry& entry);
+    void TrackStaticChangesWhileHeld();
 
     // Whether `what` of the link was already logged, which it is from then on until the link is removed.
     bool FirstReport(LinkId link, Report what);
