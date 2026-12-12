@@ -30,13 +30,15 @@ LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, cons
     surface.Target = target;
     surface.Color = UnitByte(look.FallbackColor.X) | (UnitByte(look.FallbackColor.Y) << 8)
                   | (UnitByte(look.FallbackColor.Z) << 16) | (255u << 24);
-    if (!EyeInApertureOpening(frame, eye.Position))
+    const std::optional<Vec3d> behind = EyeInApertureOpening(frame, eye.Position)
+                                          ? ScreenSideBehindAperture(eye.ViewProjection, frame)
+                                          : std::nullopt;
+    // An orthographic eye has no position in the opening to step through, and the rectangle
+    // is exact for its parallel rays; docs/renderer/linked-views.md, "The surface".
+    if (!behind)
         return surface;
-    if (const std::optional<Vec3d> behind = ScreenSideBehindAperture(eye.ViewProjection, frame))
-    {
-        surface.Shape = LinkedViewSurfaceShape::ScreenBehindPlane;
-        Store(surface.ScreenLine, *behind);
-    }
+    surface.Shape = LinkedViewSurfaceShape::ScreenBehindPlane;
+    Store(surface.ScreenLine, *behind);
     return surface;
 }
 

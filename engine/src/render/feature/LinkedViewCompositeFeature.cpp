@@ -45,7 +45,7 @@ void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, const Rend
     if (Surfaces.empty())
         return;
     const LinkedViewSurfaceNearPlane nearPlane =
-        &view == &Main ? LinkedViewSurfaceNearPlane::Clamp : LinkedViewSurfaceNearPlane::Clip;
+        view.ClampsSurfaceDepth ? LinkedViewSurfaceNearPlane::Clamp : LinkedViewSurfaceNearPlane::Clip;
     const LinkedViewSurfaceDrawResult drawn =
         Pass.Draw(*frame.Backend, view.Camera.ViewProjection, nearPlane, Surfaces);
     draws.DrawCalls += drawn.DrawCalls;

@@ -57,9 +57,8 @@ struct ApertureCorners
 // its rectangle: stepping through, the opening is its whole view.
 [[nodiscard]] bool EyeInApertureOpening(const ApertureFrame& frame, const Vec3d& eye);
 
-// The line (a, b, c) in normalized device coordinates on whose negative side,
-// a x + b y + c < 0, the rays of `viewProjection`'s eye head behind the
-// aperture's plane. Nullopt when the view's rays are parallel (orthographic).
+// The line (a, b, c) in normalized device coordinates, a x + b y + c < 0 on the side whose
+// rays head behind the aperture's plane. Nullopt when the rays are parallel (orthographic).
 [[nodiscard]] std::optional<Vec3d> ScreenSideBehindAperture(const Mat4& viewProjection, const ApertureFrame& frame);
 
 // A rectangle in pixels of a target `extent`, origin top left.

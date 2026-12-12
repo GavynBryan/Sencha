@@ -31,14 +31,11 @@ struct LinkedViewSurfaceDrawResult
 
 enum class LinkedViewSurfaceNearPlane : std::uint8_t
 {
-    // Clamped to the nearest depth and drawn: the main view, whose near plane is the camera's.
     Clamp,
-    // Clipped: a linked view, whose near plane is its exit plane.
     Clip,
 };
 
-// Toward the eye, in units of the depth format's resolution, so a wall coplanar with
-// a surface never wins. docs/renderer/linked-views.md, "The surface".
+// Units of the depth format's resolution. docs/renderer/linked-views.md, "The surface".
 struct LinkedViewSurfaceDepthBias
 {
     static constexpr float Constant = -8.0f;

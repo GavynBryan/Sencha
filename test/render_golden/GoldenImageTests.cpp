@@ -778,6 +778,12 @@ TEST(GoldenImage, AnEyeInsideTheNearDistanceOfAFlushLinkSeesItsFarSideAtAnAngle)
                  .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 3.4,2.2,3.95,130,-10" });
 }
 
+TEST(GoldenImage, AnEyeOnTheFlushLinksPlaneSeesOnlyItsFarSide)
+{
+    CheckScene({ .Name = "linked_flush_on_plane", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 3.75,2,4,180,0" });
+}
+
 TEST(GoldenImage, AWallCoplanarWithALinkNeverDrawsOverIt)
 {
     CheckScene({ .Name = "linked_flush_coplanar", .Map = "levels/golden_linked_views",

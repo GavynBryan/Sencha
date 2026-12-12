@@ -246,6 +246,15 @@ eye the surface is the screen on the side where its rays head behind the plane
 `ScreenSideBehindAperture`), at the near depth. Just outside the tolerance the
 rectangle covers the same pixels but for rays within a hair of the plane.
 
+An orthographic eye has no such shape: its rays are all parallel, so
+`ScreenSideBehindAperture` returns nothing and the surface stays the rectangle
+(`MakeLinkedViewSurface`). That is exact for it: a pixel's ray crosses the plane
+inside the rectangle or outside it, and the rectangle covers the pixels whose rays
+cross inside, none when the view runs along the plane. What an orthographic eye
+does not get is the whole screen showing the far side, because it has no point of
+view to step through
+(`LinkedViewSurface.AnOrthographicEyeInTheOpeningStaysTheRectangle`).
+
 **Facing.** Back faces are culled. A surface is drawn only for an eye in front of
 the plane or in the opening (`SeeAperture`); an eye that passes the rectangle has
 been carried through (`docs/plans/spatial-portals/03-linked-views.md`, section
@@ -259,20 +268,29 @@ the surface, drawn before the meshes, wins that tie by a depth bias toward the e
 resolution (2^-24 above depth 0.5, which is everything past twice the near
 distance) and a tenth of the surface's depth change across a pixel. Two coplanar
 primitives do not land on equal depths: each is transformed, clipped and snapped
-to the subpixel grid on its own. Emulating that (float depth, 1/256-pixel
-snapping, 1280x720, 70 degrees, near 0.1 m) for a wall face around an aperture
-from 0.15 to 100 m and 0 to 85 degrees off its normal, the surface's depth lay
-up to 6 units behind the wall's from 3 m out, and up to 150 close up at grazing
-angles, where a pixel's depth change is large. Drawn after the wall with
-`LESS_OR_EQUAL`, the surface still lost up to 97% of its pixels at some angles;
-with the constant alone it lost pixels within 3 m; with the bias it won every
-pixel by at least 4 units. The cost is a margin: what stands nearer the
-plane than the bias is drawn under the surface. The constant's share grows with
-the square of the distance, as the depth format's resolution does, and the
-slope's stays under a tenth of a pixel's footprint, so the margin is about 1 mm
-at 3 m, 2.5 mm at 10 m, 8 mm at 30 m and 5 cm at 100 m
-(`docs/renderer/constraints.md`): a hand or a bolt a centimetre in front of the
-plane draws over the surface out to about 30 m.
+to the subpixel grid on its own, so the surface needs a margin to win every
+pixel. The cost of the margin is that what stands nearer the plane than the bias
+is drawn under the surface. In metres along the view axis, at distance `z` from a
+camera with near `n` and far `f`, the constant term is
+`8 * 2^-24 * z^2 * (f - n) / (f * n)`, and the slope term is a tenth of a pixel's
+footprint, `0.1 * 2 * z * tan(fov / 2) / height`, times the tangent of the
+surface's tilt from the view ray. For n = 0.1 m and f much larger, the constant
+term is 0.04 mm at 3 m, 0.5 mm at 10 m, 4 mm at 30 m and 5 cm at 100 m, and the
+slope term at a 70 degree vertical field of view and 720 rows is 0.6 mm, 2 mm,
+6 mm and 2 cm per unit of tangent (`docs/renderer/constraints.md`): a hand or a
+bolt a centimetre in front of the plane draws over the surface out to about 30 m.
+The repository checks the constant term's formula against the projection matrix
+(`LinkedViewSurfaceDepthBias.TheConstantMarginFollowsTheDepthFunction`), a wall
+face coplanar with the aperture never winning
+(`GoldenImage.AWallCoplanarWithALinkNeverDrawsOverIt`, `linked_flush_coplanar`),
+and a mesh a centimetre in front still drawing over it
+(`GoldenImage.AMeshJustInFrontOfALinkDrawsOverIt`, `linked_flush_mesh_in_front`).
+
+**The far plane.** Depth clamp removes far clipping as it removes near clipping:
+a fragment past the far plane takes depth 1 and is drawn. A rectangle that
+straddles the far plane is drawn whole, its far part over the sky and the clear
+where every mesh behind it is clipped, so it can show the view's image or flat
+colour where the main view draws nothing else.
 
 `LinkedViewCompositeFeature` draws, in the scene, every chosen view's aperture
 and every aperture drawn flat. It records after the sky and the mesh particles and
@@ -447,6 +465,11 @@ if the figure's claim were broken.
   degrees and pitched down 10: room B across the rectangle, the part nearer than the
   near plane included, and the wall's back face past its edge. Without depth clamp a wedge beside the eye shows room A
   through the cut; a tie lost to the wall speckles the rest gray.
+- `linked_flush_on_plane`: The eye exactly on the flush end's plane, at (3.75, 2, 4)
+  inside its rectangle, looking through it: the whole frame is room B from its far end,
+  and no wall anywhere. A surface that stays the rectangle shows nothing from there, so
+  the wall's back face fills the frame gray; a screen side chosen the wrong way shows
+  room A.
 - `linked_flush_coplanar`: From (0, 2.4, 2.5), about 68 degrees off the end's normal and
   4 m away: the whole rectangle shows room B with straight edges against the wall, the
   red plate over its lower right. A tie lost to the coplanar wall shows gray speckle or
@@ -455,6 +478,11 @@ if the figure's claim were broken.
   and 2.2 m from the plate: the plate, a centimetre in front of the plane, is drawn
   whole over room B. A bias wider than a centimetre at that distance cuts the plate's
   face away and shows room B through it.
+
+The `linked_oblique`, `linked_grazing` and `linked_through_link` references moved
+when the recess box behind the aperture was removed. The first two lose the strip
+where the box's side faces drew the far side over the opening's reveal;
+`linked_through_link` moves one column at the flat surface's edge.
 
 ## Demo
 

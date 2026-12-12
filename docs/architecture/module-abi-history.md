@@ -2681,8 +2681,9 @@ The linked-view surface is the aperture's rectangle drawn with depth clamp.
 `render.linked_views.surface_depth` cvar is removed. `LinkedViewSurfaceInstance`
 replaces `Back` with `Shape` (`LinkedViewSurfaceShape`, new) and `ScreenLine`,
 keeping its 64 bytes, and `MakeLinkedViewSurface` takes the eye.
-`GraphicsPipelineDesc` gains `DepthClamp`, so its layout moves.
-`LinkedViewSurfacePass::Draw` takes a `LinkedViewSurfaceNearPlane`, the pass holds
+`GraphicsPipelineDesc` gains `DepthClamp`, so its layout moves. `RenderViewFrame`
+gains `ClampsSurfaceDepth`, so `DefaultRenderPipeline`, which holds its records by
+value, moves again. `LinkedViewSurfacePass::Draw` takes a `LinkedViewSurfaceNearPlane`, the pass holds
 two pipelines, and `LinkedViewSurfaceDepthBias` and
 `LinkedViewSurfacePipelineState` are new. `render/LinkedViewCamera.h` gains
 `EyeInApertureOpening` and `ScreenSideBehindAperture`. Save, scene, cooked and

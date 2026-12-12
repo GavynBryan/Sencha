@@ -302,8 +302,8 @@ depends on unmerged work waits for it or is folded into it.
 | 5 | Replicated traversal: serial on the wire, interpolation, command frames, replay. | `06` |
 | 6 | Presentation and gameplay consumers: orbit camera, traces and projectiles, navigation links. | `06` |
 | 6P | Particle compatibility: particles drawn per view, particle crossing, attached emitters. | `03` section 4.2, `06` section 4 |
-| 6C | Local collision at apertures, built at run time; characters use it; the recess probe is deleted. The composite surface drawn with depth clamp is its own change. | `04` section 7, `02` section 3.5, `03` section 8 |
-| 8 | Clipped crossing representations for characters and projectiles: device clip distance, fragment discard where it is missing. Runs after 6P and the depth-clamped surface. | `04` |
+| 6C | Local collision at apertures, built at run time; characters use it; the recess probe is deleted. The composite surface is drawn with depth clamp (done). | `04` section 7, `02` section 3.5, `03` section 8 |
+| 8 | Clipped crossing representations for characters and projectiles: device clip distance, fragment discard where it is missing. Runs after 6P; the depth-clamped surface is done. | `04` |
 | | **v0.1 complete** | |
 | 7 | Uncoupled body transfer on the local collision set. Zone migration for zone-owned entities through the membership transfer. Straddling bodies publish crossing records to Stage 8. | `04` |
 | | **v0.2 complete** | |

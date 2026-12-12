@@ -298,6 +298,22 @@ TEST(LinkedViewSurface, AnEyeInTheOpeningDrawsTheScreenBehindThePlane)
     }
 }
 
+TEST(LinkedViewSurface, AnOrthographicEyeInTheOpeningStaysTheRectangle)
+{
+    const ApertureFrame frame = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f);
+    const LinkedViewSurfaceLook look;
+    CameraRenderData eye = Eye(Vec3d{ 0.3f, 1.2f, 0.0f }, 0.0f);
+    ASSERT_EQ(MakeLinkedViewSurface(frame, eye, look).Shape, LinkedViewSurfaceShape::ScreenBehindPlane);
+
+    eye.Projection = MakeVulkanOrthographic(-2.0f, 2.0f, -1.0f, 1.0f, kNear, kFar);
+    eye.ViewProjection = eye.Projection * eye.View;
+    ASSERT_TRUE(EyeInApertureOpening(frame, eye.Position));
+    const LinkedViewSurfaceInstance surface = MakeLinkedViewSurface(frame, eye, look);
+    EXPECT_EQ(surface.Shape, LinkedViewSurfaceShape::Rectangle);
+    EXPECT_FLOAT_EQ(surface.Origin[0], frame.Origin.X);
+    EXPECT_LT(surface.ScreenLine[2], 0.0f);
+}
+
 TEST(LinkedViewSurface, AnEyeOutsideTheOpeningSeesTheRectangle)
 {
     const ApertureFrame frame = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f);

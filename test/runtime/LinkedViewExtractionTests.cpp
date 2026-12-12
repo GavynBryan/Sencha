@@ -146,6 +146,15 @@ TEST(LinkedViewExtraction, EachChosenViewFillsTheNextRecordFromItsOwnZone)
     EXPECT_TRUE(scene.Views[kMainRenderView].FlatApertures.empty());
 }
 
+TEST(LinkedViewExtraction, OnlyTheMainViewClampsItsSurfacesToTheNearestDepth)
+{
+    TwoLinks scene;
+    ASSERT_EQ(scene.Extract(2, ParticleBudgets{ 1000, 1000 }), 3u);
+    EXPECT_TRUE(scene.Views[kMainRenderView].ClampsSurfaceDepth);
+    EXPECT_FALSE(scene.Views[1].ClampsSurfaceDepth);
+    EXPECT_FALSE(scene.Views[2].ClampsSurfaceDepth);
+}
+
 TEST(LinkedViewExtraction, OnlyTheViewBackAtTheEyesOwnRigHidesWhatTheEyeHides)
 {
     TwoLinks scene;

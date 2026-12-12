@@ -48,6 +48,7 @@ std::size_t RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInpu
 
     RenderViewFrame& main = views[kMainRenderView];
     main.ShowsLinkedViews = true;
+    main.ClampsSurfaceDepth = true;
     state.SetTargetExtent(LinkedViewTargetExtent(inputs.Extent, inputs.Scale));
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, inputs.Settings, state.HeldLastFrame());
     state.NoteRequests(static_cast<std::uint32_t>(Selection.Requests().size()),
