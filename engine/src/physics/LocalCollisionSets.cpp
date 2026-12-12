@@ -117,7 +117,6 @@ LocalCollisionSets::LocalCollisionSets(PhysicsWorld& physics, CollisionShapeCach
 LocalCollisionSets::~LocalCollisionSets()
 {
     Clear();
-    Physics.TrackStaticChanges(false);
 }
 
 const LocalCollisionSets::Entry* LocalCollisionSets::FindEntry(LinkId link) const

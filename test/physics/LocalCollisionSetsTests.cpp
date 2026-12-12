@@ -147,6 +147,10 @@ TEST(LocalCollisionSets, StaticChangesAreRecordedOnlyWhileASetIsHeld)
     (void)fx.Physics.TakeStaticChanges();
     (void)AddStaticBox(fx.Physics, Vec3d(0.1f, 0.1f, 0.1f), Vec3d(0.0f, 0.5f, -2.0f));
     EXPECT_EQ(fx.Physics.TakeStaticChanges().size(), 1u) << "recording resumes with the next held set";
+
+    fx.Sets.Remove(kDoor);
+    (void)AddStaticBox(fx.Physics, Vec3d(0.1f, 0.1f, 0.1f), Vec3d(0.0f, 0.5f, -2.5f));
+    EXPECT_TRUE(fx.Physics.TakeStaticChanges().empty()) << "removing the last set stops it";
 }
 
 // A link whose sets are requested but not built refuses by name, and the
