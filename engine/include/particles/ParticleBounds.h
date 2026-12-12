@@ -19,3 +19,9 @@ struct ParticleEmitterView;
 // under `wind` (m/s), velocity inherited from its emitter aside
 // (docs/particles/runtime.md, "Level of detail").
 [[nodiscard]] float ParticleTravelBound(const ParticleEmitterDefinition& definition, const Vec3d& wind);
+
+// The farthest, in metres, a particle no faster than `fastest` m/s moves in
+// `seconds` under `wind`, wander included: what bounds the test of an emitter
+// against the apertures (docs/particles/runtime.md, "Through a link").
+[[nodiscard]] float ParticleStepReach(const ParticleEmitterDefinition& definition, float fastest, const Vec3d& wind,
+                                      float seconds);

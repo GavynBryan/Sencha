@@ -3,6 +3,7 @@
 // scripts/bench_particles.sh runs it; a run that refused or dropped work fails.
 
 #include "BenchRecorder.h"
+#include "LinkedZonesFixture.h"
 #include "ParticleTestContent.h"
 
 #include <ecs/WorldComponentSchema.h>
@@ -75,22 +76,25 @@ struct Measured
     std::uint64_t HeldSlots = 0;
     std::uint32_t Refused = 0;
     std::uint32_t Dropped = 0;
+    std::uint64_t Crossings = 0;
     std::size_t PoolBytes = 0;
 
     void Sample(ParticleTestContent& content, ParticleExtractor& extractor, ParticleRenderFrame& frame,
-                const CameraRenderData& camera)
+                const CameraRenderData& camera, const ParticleEnvironment& environment = {})
     {
         auto start = Bench::Clock::now();
         content.Runtime.Admit(content.Effects);
         const double admit = Bench::MillisecondsSince(start);
-        content.Runtime.Advance(content.Effects, kFrame);
+        content.Runtime.Advance(content.Effects, kFrame, environment);
         Simulate.push_back(Bench::MillisecondsSince(start));
         Admit.push_back(admit);
         start = Bench::Clock::now();
         extractor.Extract(content.Runtime, camera, nullptr, std::numeric_limits<std::uint32_t>::max(), frame);
         Extract.push_back(Bench::MillisecondsSince(start));
         const ParticleUpdateStats& update = content.Runtime.LastUpdate();
-        Refused += update.RefusedParticles + update.RefusedEffects + update.RefusedRequests + update.Capped;
+        Refused += update.RefusedParticles + update.RefusedEffects + update.RefusedRequests + update.Capped
+                 + update.RefusedCrossings;
+        Crossings += update.Crossings;
         Dropped += frame.ParticlesOverBudget + frame.EmittersCulled;
         Live += content.Runtime.LiveParticles();
         HeldSlots += static_cast<std::uint64_t>(content.Runtime.Blocks().HeldBlocks()) * content.Runtime.Blocks().BlockSize();
@@ -112,6 +116,8 @@ struct Measured
         Recorder.Record(prefix + ".block_occupancy_pct", "pct",
                         HeldSlots > 0 ? 100.0 * static_cast<double>(Live) / static_cast<double>(HeldSlots) : 0.0);
         Recorder.Record(prefix + ".refused", "count", static_cast<double>(Refused + Dropped));
+        if (Crossings > 0)
+            Recorder.Record(prefix + ".crossings_per_frame", "count", static_cast<double>(Crossings) / frames);
         Recorder.Record(prefix + ".pool_bytes", "bytes", static_cast<double>(PoolBytes));
     }
 };
@@ -1003,6 +1009,41 @@ void MeasureWorkerSimulation(std::uint32_t particles, bool turbulent)
     }
 }
 
+// A dense spray, four emitters (the linked states an instance may hold), fired at
+// an aperture: with no link, with one no particle reaches, and through it.
+void MeasureLinks(std::uint32_t particles, std::string_view variant)
+{
+    const Scenario scenario{ std::format("links_{}", variant), particles, 32 };
+    ParticleTestContent content(LimitsFor(scenario, 16, 8, particles / 4 + particles / 32 + 8));
+    const std::uint32_t perEmitter = particles / 4;
+    const std::string emitter = std::format(R"({{ "max_particles": {}, "rate": {}, "duration": 1000,
+        "lifetime": [1.5, 2.5], "shape": "cone", "angle": 25, "speed": [4, 8], "drag": 0.5, "gravity": 0.2,
+        "size": [0.05, 0.2] }})",
+                                            perEmitter + perEmitter / 8 + 8, perEmitter / 2.0);
+    (void)content.Emit(content.Add("asset://bench/doorway.sdata",
+                                   std::format(R"({{ "emitters": [ {}, {}, {}, {} ] }})", emitter, emitter, emitter, emitter)),
+                       Vec3d(0.0f, 1.0f, -1.0f), 1, Vec3d(0.0f, 0.0f, 1.0f));
+    const float x = variant == "far" ? 500.0f : 0.0f;
+    const ResolvedLink door =
+        linked_zones::MakeResolvedLink(LinkId{ 1 }, linked_zones::At(Vec3d(x, 1.0f, 0.0f)),
+                                       linked_zones::At(Vec3d(x + 40.0f, 1.0f, 0.0f), 90.0f), Vec2d{ 3.0f, 3.0f });
+    ParticleEnvironment environment;
+    if (variant != "none")
+        environment.Links = std::span<const ResolvedLink>(&door, 1);
+    for (int frame = 0; frame < 180; ++frame)
+        content.Runtime.Update(content.Effects, kFrame, environment);
+    ParticleExtractor extractor;
+    ParticleRenderFrame frame;
+    Measured measured;
+    for (int sample = 0; sample < Frames(); ++sample)
+        measured.Sample(content, extractor, frame, WideCamera(), environment);
+    if (variant == "through")
+    {
+        EXPECT_GT(measured.Crossings, 0u) << scenario.Name << " crossed nothing";
+    }
+    measured.Record(scenario);
+}
+
 bool Wants(std::string_view group)
 {
     const char* only = std::getenv("SENCHA_PARTICLE_BENCH_ONLY");
@@ -1082,6 +1123,10 @@ TEST(ParticleBench, Generate)
         for (const std::uint32_t particles : { 10000u, 65536u, 100000u })
             for (const bool turbulent : { false, true })
                 MeasureWorkerSimulation(particles, turbulent);
+    if (Wants("links"))
+        for (const std::uint32_t particles : { 10000u, 100000u })
+            for (const std::string_view variant : { "none", "far", "through" })
+                MeasureLinks(particles, variant);
     if (Wants("detail"))
     {
         MeasureDetail(2000, "all_in_view", "", false, 250.0f);

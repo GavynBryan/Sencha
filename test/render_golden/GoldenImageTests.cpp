@@ -742,6 +742,14 @@ TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
                               "+set render_host.particles.point [40,1.6,2.5] +set render_host.link particles" });
 }
 
+TEST(GoldenImage, ABurstThroughALinkSeenFromTheNearSide)
+{
+    CheckScene({ .Name = "linked_particles_through", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_through_link.sdata "
+                              "+set render_host.particles.point [0,2,5] +set render_host.particles.normal [0,0,-1] "
+                              "+set render_host.link particles" });
+}
+
 TEST(GoldenImage, AShadowedLightOnTheFarSideOfALink)
 {
     CheckScene({ .Name = "linked_far_shadow", .Map = "levels/golden_linked_views",

@@ -2688,3 +2688,19 @@ two pipelines, and `LinkedViewSurfaceDepthBias` and
 `LinkedViewSurfacePipelineState` are new. `render/LinkedViewCamera.h` gains
 `EyeInApertureOpening` and `ScreenSideBehindAperture`. Save, scene, cooked and
 wire formats are unchanged.
+
+## v110
+
+World-space particles pass through links. `ParticleEmitterState` gains
+`MeetsAperture` and `FastestSquared`; `ParticleEffectInstance` gains `Path`,
+`Passage`, `RelocatedSerial`, `Relocation`, `LinkedCount` and `Linked` (new
+`ParticleLinkedState`, `ParticleStepPath` and `ParticlePathPassage`), so
+`ParticleRuntime`'s instance pool moves. `ParticleEnvironment` gains `Links` and
+`LocalCollision`, `ParticleUpdateStats` gains `Crossings` and
+`RefusedCrossings`, and `ParticleSources` gains `LocalCollision`, so
+`ParticleSystem` moves. `ParticleRuntime` gains `NoteRelocation` and
+`ParticleAnchoring` a `NoteRelocations` step. `LinkEntry` gains `Shown`
+between `Travel` and `Sight`, so `Sight`'s value moves, and `zone/ResolvedLinks.h`
+gains `Enters`; `ApertureFrame.h` gains `BoxStraddlesAperture` and
+`ParticleBounds.h` `ParticleStepReach`. Save, scene, cooked and wire formats
+are unchanged.

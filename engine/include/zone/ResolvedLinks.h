@@ -254,12 +254,17 @@ struct LinkContinuation
 
 // Which apertures a continuation enters: a traveller only where its link's
 // Directions let one in and the far zone takes part in physics, so what it
-// meets there exists; a line of sight either, wherever it leads.
+// meets there exists; something only seen, a particle, where they let one in
+// and the far zone is drawn (ShowsWayThrough); a line of sight either,
+// wherever it leads.
 enum class LinkEntry : std::uint8_t
 {
     Travel,
+    Shown,
     Sight,
 };
+
+[[nodiscard]] bool Enters(LinkEntry entry, const ResolvedLink& link, DockSide entered);
 
 // The first aperture a segment passes through from the front, that `entry`
 // may enter, and the remainder of the segment carried through. Earliest

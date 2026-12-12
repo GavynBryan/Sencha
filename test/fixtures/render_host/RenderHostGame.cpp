@@ -389,8 +389,9 @@ struct DebugLineFigureSystem
 struct ParticleFigure
 {
     std::string Path;
-    // Where the effect is emitted, as a JSON array.
+    // Where the effect is emitted, and which way its cones face (up when empty), as JSON arrays.
     std::string Point = "[-0.5, 2.4, 5]";
+    std::string Normal;
     std::optional<DataAssetLease<ParticleEffect>> Effect;
     bool Emitted = false;
 };
@@ -424,6 +425,11 @@ struct ParticleFigureSystem
             { .Key = "point", .Source = VerbArgumentSource::Literal, .Literal = JsonParse(Figure.Point).value_or(JsonValue{}), .Text = {} });
         desc.Arguments.push_back(
             { .Key = "seed", .Source = VerbArgumentSource::Literal, .Literal = JsonValue(11.0), .Text = {} });
+        if (!Figure.Normal.empty())
+            desc.Arguments.push_back({ .Key = "normal",
+                                       .Source = VerbArgumentSource::Literal,
+                                       .Literal = JsonParse(Figure.Normal).value_or(JsonValue{}),
+                                       .Text = {} });
         CompiledVerbBinding binding;
         std::vector<std::string> errors;
         Figure.Emitted = true;
@@ -748,6 +754,18 @@ public:
             .Help = "Where render_host.particles emits, a JSON array of three numbers.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Particles.Point = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.particles.normal",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "Which way render_host.particles' cones face, a JSON array of three numbers; up when empty.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Particles.Normal = std::get<std::string>(ctx.NewValue); },
         });
 
         engine.Console().Registry().RegisterCVar({

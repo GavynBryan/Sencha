@@ -466,14 +466,23 @@ std::span<const ResolvedLink> ActiveLinksOf(const World& world)
     return links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
 }
 
+bool Enters(LinkEntry entry, const ResolvedLink& link, DockSide entered)
+{
+    switch (entry)
+    {
+    case LinkEntry::Travel: return LetsTravellerIn(entered, link.Directions) && ExitInPhysics(link, entered);
+    case LinkEntry::Shown: return ShowsWayThrough(link, entered);
+    case LinkEntry::Sight: return true;
+    }
+    return false;
+}
+
 std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLink> links, const Vec3d& from,
                                                      const Vec3d& to, LinkEntry entry, float edgeTolerance)
 {
     const std::optional<LinkEndCrossing> first =
-        FirstApertureCrossing(links, {}, from, to, edgeTolerance, [entry](const ResolvedLinkEnd& end) {
-            return entry == LinkEntry::Sight
-                || (LetsTravellerIn(end.Side, end.Link->Directions) && ExitInPhysics(*end.Link, end.Side));
-        });
+        FirstApertureCrossing(links, {}, from, to, edgeTolerance,
+                              [entry](const ResolvedLinkEnd& end) { return Enters(entry, *end.Link, end.Side); });
     if (!first)
         return std::nullopt;
     const Transform3f& mapping = MappingFrom(*first->End.Link, first->End.Side);

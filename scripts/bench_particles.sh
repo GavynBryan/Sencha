@@ -15,9 +15,11 @@
 # emitter on screen against most culled, and placed emitters seen from a camera
 # that leaves most unseen, simulating and pausing, and past a far distance;
 # then the dense population drawn as quads against ribbons at 10k and 100k,
-# and mesh particles tumbling or facing their velocity at 1k and 10k. A run
-# that refused or dropped particles it did not mean to fails; culling in the
-# culling and detail scenarios is intended and reported.
+# and mesh particles tumbling or facing their velocity at 1k and 10k; then a
+# dense spray fired at an aperture with no link, with one nothing reaches, and
+# through it, at 10k and 100k. A run that refused or dropped particles it did
+# not mean to fails; culling in the culling and detail scenarios is intended
+# and reported.
 #
 # Built through the profile preset (release codegen + symbols); the dev preset
 # keeps asserts and a debug allocator and describes a build nobody ships. The
@@ -36,7 +38,7 @@
 #   SENCHA_PARTICLE_BENCH_FRAMES  measured frames per scenario (default 120)
 #   SENCHA_PARTICLE_BENCH_ONLY    run only the named groups, any of transient,
 #                                 anchored, collision, facing, culling, detail,
-#                                 ribbon, mesh, workers (default all)
+#                                 ribbon, mesh, workers, links (default all)
 #   SENCHA_BENCH_CPUS             taskset CPU list, empty to disable pinning
 #   SENCHA_SKIP_BUILD             set to reuse an existing build-profile binary
 #   SENCHA_PARTICLE_BENCH_BINARY  a saved runtime_tests to run instead, its
