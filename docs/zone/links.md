@@ -245,8 +245,8 @@ files (`WorldTopologyCook`, `WorldLinkValidation`) build only with
 
 The cook checks nothing behind an aperture: none is needed. A character
 collides with the aperture's local collision set while it is in the opening
-("Character traversal" below), and the composite surface's own need is in
-`docs/deferred.md`, "Aperture surface on a flush wall".
+("Character traversal" below), and the composite surface draws with depth
+clamp (`docs/renderer/linked-views.md`, "The surface").
 
 ### Cook identity
 

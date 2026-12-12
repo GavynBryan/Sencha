@@ -90,6 +90,8 @@ struct GraphicsPipelineDesc
     VkCullModeFlags CullMode = VK_CULL_MODE_BACK_BIT;
     VkFrontFace FrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     VkPolygonMode PolygonMode = VK_POLYGON_MODE_FILL;
+    // Fragments past the near or far plane take that plane's depth instead of being clipped.
+    bool DepthClamp = false;
 
     bool DepthTest = false;
     bool DepthWrite = false;

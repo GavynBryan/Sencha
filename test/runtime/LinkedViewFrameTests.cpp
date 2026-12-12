@@ -261,20 +261,50 @@ TEST(LinkedViewFrame, ASteadyFrameAllocatesNothing)
     EXPECT_EQ(AllocationCount(), empty);
 }
 
-TEST(LinkedViewSurface, IsTheRectangleWithABoxBehindItAndAFlatColour)
+TEST(LinkedViewSurface, IsTheRectangleAndAFlatColour)
 {
     const ApertureFrame frame = Aperture(Vec3d{ 2.0f, 1.5f, -3.0f }, 180.0f, Vec2d{ 1.0f, 2.0f });
+    const CameraRenderData eye = Eye(Vec3d{ 2.0f, 1.6f, 1.0f }, 0.0f);
     LinkedViewSurfaceLook look;
-    look.Depth = 0.5f;
     look.FallbackColor = Vec3d(1.0f, 0.5f, 0.0f);
-    const LinkedViewSurfaceInstance flat = MakeLinkedViewSurface(frame, look);
+    const LinkedViewSurfaceInstance flat = MakeLinkedViewSurface(frame, eye, look);
     EXPECT_EQ(flat.Target, kNoLinkedViewTarget);
+    EXPECT_EQ(flat.Shape, LinkedViewSurfaceShape::Rectangle);
     EXPECT_FLOAT_EQ(flat.Origin[0], 2.0f);
-    // Behind the plane, against the front normal (+Z here), by the depth.
-    EXPECT_NEAR(flat.Back[2], -0.5f, 1.0e-5f);
     EXPECT_NEAR(flat.Right[0], -1.0f, 1.0e-5f);
     EXPECT_NEAR(flat.Up[1], 2.0f, 1.0e-5f);
     EXPECT_EQ(flat.Color, 0xFF0080FFu);
+    EXPECT_EQ(flat.ScreenLine[0], 0.0f);
+    EXPECT_EQ(flat.ScreenLine[1], 0.0f);
+    EXPECT_LT(flat.ScreenLine[2], 0.0f);
 
-    EXPECT_EQ(MakeLinkedViewSurface(frame, look, 17).Target, 17u);
+    EXPECT_EQ(MakeLinkedViewSurface(frame, eye, look, 17).Target, 17u);
+}
+
+TEST(LinkedViewSurface, AnEyeInTheOpeningDrawsTheScreenBehindThePlane)
+{
+    const ApertureFrame frame = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f);
+    const LinkedViewSurfaceLook look;
+    // On the plane and within its tolerance either side, inside the rectangle.
+    for (const float offset : { 0.0f, 0.5f * ApertureTolerance::PlaneSide, -0.5f * ApertureTolerance::PlaneSide })
+    {
+        const CameraRenderData eye = Eye(Vec3d{ 0.3f, 1.2f, offset }, 0.0f);
+        const LinkedViewSurfaceInstance surface = MakeLinkedViewSurface(frame, eye, look);
+        EXPECT_EQ(surface.Shape, LinkedViewSurfaceShape::ScreenBehindPlane) << offset;
+        for (const float x : { -1.0f, 0.0f, 1.0f })
+            for (const float y : { -1.0f, 0.0f, 1.0f })
+                EXPECT_LT(surface.ScreenLine[0] * x + surface.ScreenLine[1] * y + surface.ScreenLine[2], 0.0f)
+                    << offset << " at " << x << "," << y;
+    }
+}
+
+TEST(LinkedViewSurface, AnEyeOutsideTheOpeningSeesTheRectangle)
+{
+    const ApertureFrame frame = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f);
+    const LinkedViewSurfaceLook look;
+    // Past the plane tolerance in front, and on the plane beside the rectangle.
+    for (const Vec3d position : { Vec3d{ 0.0f, 1.5f, 2.0f * ApertureTolerance::PlaneSide }, Vec3d{ 0.0f, 1.5f, 0.05f },
+                                  Vec3d{ 1.5f, 1.5f, 0.0f } })
+        EXPECT_EQ(MakeLinkedViewSurface(frame, Eye(position, 0.0f), look).Shape, LinkedViewSurfaceShape::Rectangle)
+            << position.X << "," << position.Z;
 }

@@ -2672,3 +2672,18 @@ layouts move, and with them `RenderViewExtraction` and `DefaultRenderPipeline`,
 which hold them by value. `World` gains `TryGetIfRegistered`, and
 `StaticMeshCache` and `SkinnedMeshCache` gain `Adopt`. Save, scene, cooked and wire
 formats are unchanged.
+
+## v109
+
+The linked-view surface is the aperture's rectangle drawn with depth clamp.
+`LinkedViewSurfaceLook` loses `Depth`, so `LinkedViewFrame` and
+`DefaultRenderPipeline`, which hold it by value, move; the
+`render.linked_views.surface_depth` cvar is removed. `LinkedViewSurfaceInstance`
+replaces `Back` with `Shape` (`LinkedViewSurfaceShape`, new) and `ScreenLine`,
+keeping its 64 bytes, and `MakeLinkedViewSurface` takes the eye.
+`GraphicsPipelineDesc` gains `DepthClamp`, so its layout moves.
+`LinkedViewSurfacePass::Draw` takes a `LinkedViewSurfaceNearPlane`, the pass holds
+two pipelines, and `LinkedViewSurfaceDepthBias` and
+`LinkedViewSurfacePipelineState` are new. `render/LinkedViewCamera.h` gains
+`EyeInApertureOpening` and `ScreenSideBehindAperture`. Save, scene, cooked and
+wire formats are unchanged.

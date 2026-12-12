@@ -2050,21 +2050,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Aperture surface on a flush wall
-
-- **What:** plan D6 (`docs/plans/spatial-portals/00-execution-overview.md`)
-  requires nothing behind an aperture. Characters have that (local collision
-  sets, `docs/physics/local-collision.md`); the composite surface does not. It
-  is a box drawn back into the recess, which a flush wall behind the aperture
-  overdraws when the camera's near plane cuts the aperture.
-- **Where:** `LinkedViewSurfacePass`
-  (`engine/src/graphics/vulkan/LinkedViewSurfacePass.cpp`) and its shader.
-- **Consumer:** apertures set flat on a wall, as SenchaTest's portal test
-  level authors them.
-- **Trigger:** due now, as the change after Stage 6C. Draw the aperture's
-  rectangle with depth clamp (plan `03` section 8), retire the recess box, and
-  delete this entry.
-
 ## Characters through non-upright links
 
 - **What:** a link whose mapping tilts world up is solid to characters

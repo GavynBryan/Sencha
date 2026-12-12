@@ -42,6 +42,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Linked-view surface record | 64 bytes | `sizeof(LinkedViewSurfaceInstance)`, asserted | `linked_view_surface.vert.glsl` inputs |
 | Linked-view surface push constants | 80 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
 | Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
+| Linked-view surface depth bias | constant -8 (units of the depth format's resolution, 2^-24 above depth 0.5), slope -0.1: what lies nearer the aperture's plane than that is drawn under the surface, at most about 1 mm at 3 m, 2.5 mm at 10 m, 8 mm at 30 m and 5 cm at 100 m from a 0.1 m near plane | `LinkedViewSurfaceDepthBias` | `docs/renderer/linked-views.md`, "The surface" |
 | Carried eye to exit plane | nearer than the main camera's near distance (1 cm when it names none), the view keeps the main projection instead of clipping at the plane | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |
 
 Runtime budgets, all cvars: `render.shadow.max_spot` (8),

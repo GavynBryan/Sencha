@@ -457,6 +457,8 @@ struct LinkFigureLink
 // show were its claim broken, are written beside the goldens.
 constexpr LinkFigureEnd kInTheOpening{ Vec3d{ 0.0f, 2.0f, 4.2f }, 180.0f };
 constexpr LinkFigureEnd kIntoRoomB{ Vec3d{ 40.0f, 2.0f, 6.0f }, 0.0f };
+// Flat on the solid wall's back face, facing -Z, with nothing cut out behind it.
+constexpr LinkFigureEnd kFlatOnTheWall{ Vec3d{ 3.75f, 2.0f, 4.0f }, 0.0f };
 
 std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 {
@@ -483,6 +485,8 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
         return { { kInTheOpening, kIntoRoomB } };
     if (name == "far_shadow")
         return { { kInTheOpening, { Vec3d{ 40.0f, 4.5f, 6.0f }, 0.0f, -35.0f } } };
+    if (name == "flush")
+        return { { kFlatOnTheWall, kIntoRoomB } };
     return {};
 }
 
@@ -754,7 +758,8 @@ public:
             .CurrentValue = std::string{},
             .Flags = CVarFlags::Transient,
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
-                    "one_pixel, full_screen, exit_plane, link_through_link, particles, far_shadow, lifecycle). Empty "
+                    "one_pixel, full_screen, exit_plane, link_through_link, particles, far_shadow, lifecycle, flush). "
+                    "Empty "
                     "places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },

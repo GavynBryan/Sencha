@@ -72,3 +72,29 @@ TEST(LinkedViewFeatures, TheWrapperBuildsNoInputsForAWorldWithNoLinks)
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_EQ(pipeline.ViewCount(), 1u);
 }
+
+TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)
+{
+    const GraphicsPipelineDesc main = LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane::Clamp);
+    const GraphicsPipelineDesc linked = LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane::Clip);
+    EXPECT_TRUE(main.DepthClamp);
+    EXPECT_FALSE(linked.DepthClamp);
+    for (const GraphicsPipelineDesc& desc : { main, linked })
+    {
+        EXPECT_TRUE(desc.DepthTest);
+        EXPECT_TRUE(desc.DepthWrite);
+        EXPECT_EQ(desc.DepthCompare, VK_COMPARE_OP_LESS_OR_EQUAL);
+        EXPECT_TRUE(desc.DepthBiasEnable);
+        EXPECT_EQ(desc.DepthBiasConstant, LinkedViewSurfaceDepthBias::Constant);
+        EXPECT_EQ(desc.DepthBiasSlope, LinkedViewSurfaceDepthBias::Slope);
+        EXPECT_EQ(desc.CullMode, static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT));
+        EXPECT_EQ(desc.FrontFace, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+    }
+    EXPECT_LT(LinkedViewSurfaceDepthBias::Constant, 0.0f);
+    EXPECT_LT(LinkedViewSurfaceDepthBias::Slope, 0.0f);
+}
+
+TEST(LinkedViewSurfacePipeline, AnOrdinaryPipelineIsClipped)
+{
+    EXPECT_FALSE(GraphicsPipelineDesc{}.DepthClamp);
+}

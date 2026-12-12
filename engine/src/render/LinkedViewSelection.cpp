@@ -51,8 +51,7 @@ struct SeenAperture
 [[nodiscard]] std::optional<SeenAperture> SeeApertureFromTheMainEye(const ApertureFrame& frame,
                                                                     const CameraRenderData& eye)
 {
-    if (ClassifyApertureSide(frame, eye.Position) == ApertureSide::On
-        && InsideApertureRectangle(frame, ApertureCoordinates(frame, eye.Position), 0.0f))
+    if (EyeInApertureOpening(frame, eye.Position))
         return SeenAperture{ NdcBounds{ .WholeView = true }, 1.0f };
     return SeeAperture(frame, eye);
 }

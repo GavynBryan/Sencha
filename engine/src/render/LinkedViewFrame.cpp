@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace
 {
@@ -19,17 +20,23 @@ void Store(float (&out)[3], const Vec3d& value)
 }
 } // namespace
 
-LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, const LinkedViewSurfaceLook& look,
-                                                std::uint32_t target)
+LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, const CameraRenderData& eye,
+                                                const LinkedViewSurfaceLook& look, std::uint32_t target)
 {
     LinkedViewSurfaceInstance surface;
     Store(surface.Origin, frame.Origin);
     Store(surface.Right, frame.Right * frame.HalfExtents.X);
     Store(surface.Up, frame.Up * frame.HalfExtents.Y);
-    Store(surface.Back, frame.Normal * -std::max(look.Depth, 0.0f));
     surface.Target = target;
     surface.Color = UnitByte(look.FallbackColor.X) | (UnitByte(look.FallbackColor.Y) << 8)
                   | (UnitByte(look.FallbackColor.Z) << 16) | (255u << 24);
+    if (!EyeInApertureOpening(frame, eye.Position))
+        return surface;
+    if (const std::optional<Vec3d> behind = ScreenSideBehindAperture(eye.ViewProjection, frame))
+    {
+        surface.Shape = LinkedViewSurfaceShape::ScreenBehindPlane;
+        Store(surface.ScreenLine, *behind);
+    }
     return surface;
 }
 

@@ -215,14 +215,17 @@ surface. Every reader of the presented frame (extraction, view selection, partic
 viewers, anything laid over the frame) gets the carried view, so nothing in the renderer
 makes the choice a second time.
 
-Two things remain:
+Two more things:
 
-- **Near plane and the surface.** As the camera approaches, the main view's near plane
-  can cut the aperture rectangle and show whatever lies behind it. The composite draws
-  the aperture's rectangle with depth clamp, a feature the device already requires:
-  fragments the near plane would cut clamp to the nearest depth and still win, so
-  nothing behind the aperture needs to be empty (D6). Amended: this replaces a shallow
-  box drawn back into a recess, which a flush wall behind the aperture overdrew.
+- **Near plane and the surface.** Done. As the camera approaches, the main view's near
+  plane can cut the aperture rectangle and show whatever lies behind it. The composite
+  draws the aperture's rectangle with depth clamp, a feature the device already
+  requires: fragments the near plane would cut clamp to the nearest depth and still
+  win, so nothing behind the aperture needs to be empty (D6). A depth bias wins the tie
+  with a wall the aperture is set flat on, and an eye on the plane inside the rectangle
+  gets the screen side its rays leave through (`docs/renderer/linked-views.md`, "The
+  surface"). Amended: this replaces a shallow box drawn back into a recess, which a
+  flush wall behind the aperture overdrew.
 - **The crossing frame.** Presentation interpolates between ticks. The side the camera
   is placed on comes from `PresentationPoseOf` and the relocation's crossing fraction
   (`02`, section 2.5), and the presented eye is carried from there as above. View

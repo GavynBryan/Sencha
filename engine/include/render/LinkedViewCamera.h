@@ -9,6 +9,7 @@
 #include <render/extract/Camera.h>
 
 #include <cstdint>
+#include <optional>
 
 // The camera a linked view is drawn from, and the screen geometry it draws into.
 // Pure functions over explicit values. docs/renderer/linked-views.md.
@@ -51,6 +52,15 @@ struct ApertureCorners
 // Whether the camera's near plane can reach the rectangle: the eye is within the
 // distance to the near plane's corners of some point of it.
 [[nodiscard]] bool NearVolumeTouches(const CameraRenderData& camera, const ApertureFrame& frame);
+
+// Whether `eye` is on the aperture's plane (`ApertureTolerance::PlaneSide`) inside
+// its rectangle: stepping through, the opening is its whole view.
+[[nodiscard]] bool EyeInApertureOpening(const ApertureFrame& frame, const Vec3d& eye);
+
+// The line (a, b, c) in normalized device coordinates on whose negative side,
+// a x + b y + c < 0, the rays of `viewProjection`'s eye head behind the
+// aperture's plane. Nullopt when the view's rays are parallel (orthographic).
+[[nodiscard]] std::optional<Vec3d> ScreenSideBehindAperture(const Mat4& viewProjection, const ApertureFrame& frame);
 
 // A rectangle in pixels of a target `extent`, origin top left.
 struct PixelRect

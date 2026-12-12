@@ -765,3 +765,27 @@ TEST(GoldenImage, ALinkedViewChangedWhileLiveRecovers)
     CheckScene({ .Name = "linked_lifecycle", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link lifecycle" });
 }
+
+TEST(GoldenImage, AnEyeInsideTheNearDistanceOfAFlushLinkSeesOnlyItsFarSide)
+{
+    CheckScene({ .Name = "linked_flush_near_head_on", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 3.75,2,3.95,180,0" });
+}
+
+TEST(GoldenImage, AnEyeInsideTheNearDistanceOfAFlushLinkSeesItsFarSideAtAnAngle)
+{
+    CheckScene({ .Name = "linked_flush_near_oblique", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 3.4,2.2,3.95,130,-10" });
+}
+
+TEST(GoldenImage, AWallCoplanarWithALinkNeverDrawsOverIt)
+{
+    CheckScene({ .Name = "linked_flush_coplanar", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 0,2.4,2.5,248,-5" });
+}
+
+TEST(GoldenImage, AMeshJustInFrontOfALinkDrawsOverIt)
+{
+    CheckScene({ .Name = "linked_flush_mesh_in_front", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 6.5,1.6,2.8,123,-8" });
+}

@@ -76,7 +76,6 @@ namespace
             return static_cast<float>(ReadCVarDouble(console, name, static_cast<double>(fallback)));
         };
         return LinkedViewSurfaceLook{
-            .Depth = std::max(read("render.linked_views.surface_depth", defaults.Depth), 0.0f),
             .FallbackColor = Vec3d(read("render.linked_views.fallback_r", defaults.FallbackColor.X),
                                    read("render.linked_views.fallback_g", defaults.FallbackColor.Y),
                                    read("render.linked_views.fallback_b", defaults.FallbackColor.Z)),
