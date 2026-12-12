@@ -524,3 +524,65 @@ TEST(ParticleLink, ALinkNoParticleReachesChangesNothing)
     EXPECT_TRUE(PlayedThrough(none, &jobs, 100).BitwiseEqual(PlayedThrough({}, &jobs, 100)));
     EXPECT_TRUE(PlayedThrough(none, nullptr, 30).BitwiseEqual(PlayedThrough({}, nullptr, 30)));
 }
+
+// A step with no link active keeps no speeds: a particle already flying when a
+// link becomes active is measured then, and crosses on its first step with it.
+TEST(ParticleLink, AParticleFlyingBeforeALinkIsActiveCrossesOnItsFirstStepWithIt)
+{
+    const ResolvedLink door = Door();
+    ParticleTestContent content;
+    (void)content.Emit(content.Add("asset://shot.sdata", Shot(10.0f)), Vec3d(0.0f, 1.0f, -10.0f), 1,
+                       Vec3d(0.0f, 0.0f, 1.0f));
+    content.Runtime.Update(content.Effects, 0.5, {});
+    ASSERT_EQ(Particles(content).size(), 1u);
+    content.Runtime.Update(content.Effects, 0.6, Through(door));
+    EXPECT_EQ(content.Runtime.LastUpdate().Crossings, 1u);
+    const std::vector<Particle> crossed = Particles(content);
+    ASSERT_EQ(crossed.size(), 1u);
+    ExpectNear(crossed[0].Position, door.AToB.TransformPoint(Vec3d(0.0f, 1.0f, 1.0f)), 1e-3f, "carried through");
+}
+
+// What crossed lives out its life where it went once the links are gone.
+TEST(ParticleLink, ALinkedStateMovesOnWhenTheLinksGo)
+{
+    const ResolvedLink door = Door();
+    ParticleTestContent content;
+    const ParticleEffectHandle handle =
+        content.Emit(content.Add("asset://shot.sdata", Shot(4.0f)), Vec3d(0.0f, 1.0f, -1.0f), 1, Vec3d(0.0f, 0.0f, 1.0f));
+    content.Runtime.Update(content.Effects, 0.5, Through(door));
+    ASSERT_EQ(content.Runtime.LastUpdate().Crossings, 1u);
+    const Vec3d crossedAt = Particles(content)[0].Position;
+    content.Runtime.Update(content.Effects, 0.25, {});
+    const std::vector<Particle> moved = Particles(content);
+    ASSERT_EQ(moved.size(), 1u);
+    ExpectNear(moved[0].Position, crossedAt + Vec3d(-1.0f, 0.0f, 0.0f), 1e-4f, "flying -X out of B");
+    for (int second = 0; second < 10; ++second)
+        content.Runtime.Update(content.Effects, 1.0, {});
+    EXPECT_FALSE(content.Runtime.Contains(handle)) << "its linked state retires with its last particle";
+    EXPECT_EQ(content.Runtime.Blocks().HeldBlocks(), 0u);
+}
+
+// The runtime holds linked states for as many instances as it holds: every one
+// of a full runtime may cross at once, and an entry let go serves the next.
+TEST(ParticleLink, EveryInstanceMayHoldLinkedStatesAtOnce)
+{
+    const ResolvedLink door = Door(Vec2d{ 4.0f, 4.0f });
+    constexpr std::uint32_t kEffects = 3;
+    ParticleTestContent content({ .Particles = 64, .BlockSize = 4, .Effects = kEffects, .SpawnRequests = 4 });
+    const DataAssetHandle shot = content.Add("asset://shot.sdata", Shot(4.0f));
+    for (int round = 0; round < 2; ++round)
+    {
+        std::vector<ParticleEffectHandle> handles;
+        for (std::uint32_t index = 0; index < kEffects; ++index)
+            handles.push_back(content.Emit(shot, Vec3d(static_cast<float>(index) - 1.0f, 1.0f, -1.0f), index + 1,
+                                           Vec3d(0.0f, 0.0f, 1.0f)));
+        content.Runtime.Update(content.Effects, 0.5, Through(door));
+        EXPECT_EQ(content.Runtime.LastUpdate().Crossings, kEffects) << "round " << round;
+        EXPECT_EQ(content.Runtime.LastUpdate().RefusedCrossings, 0u) << "round " << round;
+        for (const ParticleEffectHandle handle : handles)
+            EXPECT_EQ(content.Runtime.LinkedStatesOf(*content.Runtime.Find(handle)).size(), 1u) << "round " << round;
+        for (int second = 0; second < 10; ++second)
+            content.Runtime.Update(content.Effects, 1.0, Through(door));
+        EXPECT_EQ(content.Runtime.ActiveEffects(), 0u) << "round " << round;
+    }
+}
