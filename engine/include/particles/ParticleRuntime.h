@@ -218,8 +218,7 @@ struct ParticleEmitterState
     bool MeetsAperture = false;
     // Of the particles' positions, as of the last update, in the space they are stored in.
     Aabb3d Bounds = Aabb3d::Empty();
-    // The square of the fastest any particle it holds has started or arrived, m/s,
-    // or, under drag, of the terminal speed when that is faster.
+    // The square of the fastest any particle it holds started or arrived at, m/s.
     float FastestSquared = 0.0f;
 };
 
@@ -533,6 +532,8 @@ private:
     std::vector<ParticleSpawnRequest> Requests;
     std::vector<ParticleEffectHandle> StartedThisFrame;
     std::vector<ParticleEffectHandle> Retiring;
+    // Placed this frame after a relocation noted for them; at most one entry an instance.
+    std::vector<ParticleEffectHandle> Relocating;
     std::uint32_t RefusedRequestsSinceUpdate = 0;
     std::uint32_t NextEffectSerial = 1;
     std::uint64_t UnseededState = 0;

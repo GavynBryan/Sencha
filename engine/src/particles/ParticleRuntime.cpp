@@ -132,7 +132,7 @@ EmitterMotion MotionOf(const ParticleEffectInstance& instance, double elapsed, c
     motion.To = instance.Frame.Origin;
     motion.Axis = instance.Frame.Axis;
     Vec3d travelled = motion.To - motion.From;
-    if (instance.Path == ParticleStepPath::ThroughLink)
+    if (instance.Path == ParticleStepPath::ThroughLink) [[unlikely]]
     {
         motion.Passage = &instance.Passage;
         const Vec3d nearLeg = instance.Passage.Entry - motion.From;
@@ -203,7 +203,8 @@ void PopTail(ParticleBlockPool& pool, ParticleEmitterState& state)
 }
 
 // Appends a particle to a chain: false, and nothing changed, when it needs a block and the pool has none.
-bool Append(ParticleBlockPool& pool, ParticleEmitterState& state, const ParticleRecord& particle)
+bool Append(ParticleBlockPool& pool, const ParticleColumns& columns, ParticleEmitterState& state,
+            const ParticleRecord& particle)
 {
     if (state.Count % pool.BlockSize() == 0)
     {
@@ -212,7 +213,6 @@ bool Append(ParticleBlockPool& pool, ParticleEmitterState& state, const Particle
             return false;
         GrowTail(pool, state, block);
     }
-    const ParticleColumns columns = pool.Columns();
     const std::size_t index = pool.First(state.Tail) + state.Count % pool.BlockSize();
     columns.PositionX[index] = particle.Position.X;
     columns.PositionY[index] = particle.Position.Y;
@@ -265,6 +265,7 @@ public:
         , Sets(sets)
         , Instance(instance)
         , Pool(pool)
+        , Columns(pool.Columns())
     {
         Arrivals.fill(Aabb3d::Empty());
     }
@@ -309,7 +310,7 @@ public:
     [[nodiscard]] bool Arrive(std::uint32_t slot, const ParticleRecord& particle)
     {
         ParticleEmitterState& state = State(slot);
-        if (!Append(Pool, state, particle))
+        if (!Append(Pool, Columns, state, particle))
             return false;
         Aabb3d& bounds = Stepped[slot] ? state.Bounds : Arrivals[slot];
         bounds.ExpandToInclude(particle.Position);
@@ -326,6 +327,7 @@ public:
 private:
     ParticleEffectInstance& Instance;
     ParticleBlockPool& Pool;
+    ParticleColumns Columns;
     std::array<Aabb3d, kStates> Arrivals{};
     std::array<bool, kStates> Stepped{};
 };
@@ -414,11 +416,6 @@ public:
         State.Bounds = bounds;
         if (State.Count == 0)
             State.FastestSquared = 0.0f;
-        else if (Definition.Drag > 0.0f)
-        {
-            const float terminal = Acceleration.Magnitude() / Definition.Drag;
-            State.FastestSquared = std::max(State.FastestSquared, terminal * terminal);
-        }
     }
 
     // Moves `count` particles from the start of `block` on, and grows only
@@ -917,11 +914,21 @@ private:
             ++Stats.Capped;
             return;
         }
-        // Spawned before the link its emitter passed, it is in the near side's space.
-        const PathPoint at = PointOnPath(Motion, StepSeconds > 0.0 ? 1.0 - spawnAge / StepSeconds : 1.0);
-        const bool nearSide = at.NearSide && NearSide != kNoState;
-        const Quatf turn = at.NearSide ? Motion.Passage->Back : Quatf::Identity();
-        const ParticleSpawnSample sample = SampleParticleSpawn(Definition, turn.RotateVector(Motion.Axis), seed);
+        const double fraction = StepSeconds > 0.0 ? 1.0 - spawnAge / StepSeconds : 1.0;
+        PathPoint at{ PointAlong(Motion.From, Motion.To, fraction), false };
+        Vec3d axis = Motion.Axis;
+        Vec3d inherited = Motion.Velocity;
+        if (Motion.Passage != nullptr) [[unlikely]]
+        {
+            at = PointOnPath(Motion, fraction);
+            // Spawned before the link its emitter passed, it is in the near side's space.
+            if (at.NearSide)
+            {
+                axis = Motion.Passage->Back.RotateVector(axis);
+                inherited = Motion.Passage->Back.RotateVector(inherited);
+            }
+        }
+        const ParticleSpawnSample sample = SampleParticleSpawn(Definition, axis, seed);
         const float inverseLifetime = 1.0f / sample.Lifetime;
         if (age * inverseLifetime >= 1.0f)
         {
@@ -929,6 +936,7 @@ private:
             ++Stats.Expired;
             return;
         }
+        const bool nearSide = at.NearSide && NearSide != kNoState;
         const ParticleEmitterState& into = nearSide ? Links->State(NearSide) : State;
         if (into.Count % BlockSize == 0 && Pool.FreeBlocks() == 0)
         {
@@ -938,18 +946,18 @@ private:
         ++Stats.Spawned;
         const ParticleMotionStep motion = ParticleMotionOver(Definition.Drag, age);
         const Vec3d a = Acceleration;
-        const Vec3d start = sample.Velocity + turn.RotateVector(Motion.Velocity) * Definition.InheritVelocity;
+        const Vec3d start = sample.Velocity + inherited * Definition.InheritVelocity;
         const Vec3d spawned = at.Origin + sample.Offset;
         Vec3d position = spawned + start * motion.VelocityGain + a * motion.AccelerationGain;
         Vec3d velocity = start * motion.Decay + a * motion.VelocityGain;
         if (Definition.Turbulence > 0.0f)
             position += ParticleTurbulenceBetween(Definition, seed, 0.0f, age);
         ParticlePassing passing{ .From = nearSide ? NearSide : Slot };
-        ParticlePassing* passes = Crosses ? &passing : nullptr;
         ContactOutcome outcome = ContactOutcome::Moving;
         if (Contacts.Queries != nullptr)
-            outcome = Sweep(seed, ContactRadius(seed, age * inverseLifetime), spawned, position, velocity, passes);
-        else if (passes != nullptr)
+            outcome = Sweep(seed, ContactRadius(seed, age * inverseLifetime), spawned, position, velocity,
+                            Crosses ? &passing : nullptr);
+        else if (Crosses)
             outcome = FlyThrough(seed, 0.0f, age, spawned, start, position, velocity, passing);
         if (outcome == ContactOutcome::Destroyed)
         {
@@ -963,9 +971,9 @@ private:
                                        .RestAge = outcome == ContactOutcome::Resting ? age : kParticleMoving,
                                        .Seed = seed };
         const std::uint32_t goesTo = passing.To != kNoState ? passing.To : passing.From;
-        const bool own = goesTo == Slot || Links == nullptr;
+        const bool own = Links == nullptr || goesTo == Slot;
         // Only a crossing can need a block the check above did not ask for.
-        if (!(own ? Append(Pool, State, particle) : Links->Arrive(goesTo, particle)))
+        if (!(own ? Append(Pool, Columns, State, particle) : Links->Arrive(goesTo, particle)))
         {
             --Stats.Spawned;
             ++Stats.RefusedParticles;
@@ -1013,6 +1021,7 @@ ParticleRuntime::ParticleRuntime(const ParticleLimits& limits)
     StartedThisFrame.reserve(Bounds.SpawnRequests);
     Retiring.reserve(Bounds.Effects);
     Placed.reserve(Bounds.Effects);
+    Relocating.reserve(Bounds.Effects);
 }
 
 ParticleRuntime::~ParticleRuntime() = default;
@@ -1134,8 +1143,11 @@ void ParticleRuntime::Place(ParticleEffectHandle effect, const ParticleEmitterFr
     const bool relocated = placedBefore && serial == instance->AnchorSerial + 1 && serial == instance->RelocatedSerial
                         && instance->Space == ParticleSimulationSpace::World;
     instance->Frame = frame;
-    if (relocated)
+    if (relocated && instance->Path != ParticleStepPath::Relocated)
+    {
         instance->Path = ParticleStepPath::Relocated;
+        Relocating.push_back(effect);
+    }
     else if (jumped)
         Jump(*instance);
     instance->AnchorSerial = serial;
@@ -1606,20 +1618,25 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
     if (!environment.Links.empty() && instance.Space == ParticleSimulationSpace::World)
         links.emplace(environment.Links, environment.LocalCollision, instance, Pool);
     // A state is given particles by the states stepped before it, and moves only those it held before.
-    std::array<std::uint32_t, InstanceLinks::kStates> held{};
-    for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
-        held[emitter] = instance.Emitters[emitter].Count;
-    for (std::uint32_t linked = 0; linked < instance.LinkedCount; ++linked)
-        held[kMaxParticleEmitters + linked] = instance.Linked[linked].State.Count;
+    std::array<std::uint32_t, InstanceLinks::kStates> held;
+    if (links)
+    {
+        held.fill(0);
+        for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
+            held[emitter] = instance.Emitters[emitter].Count;
+        for (std::uint32_t linked = 0; linked < instance.LinkedCount; ++linked)
+            held[kMaxParticleEmitters + linked] = instance.Linked[linked].State.Count;
+    }
 
     const auto stepState = [&](std::uint32_t state, std::uint32_t emitter, ParticleEmitterState& states, bool home) {
         const ParticleEmitterDefinition& definition = effect.Emitters[emitter];
+        const std::uint32_t holding = links ? held[state] : states.Count;
         const bool collides = Collides(instance, definition, environment);
         EmitterContacts contacts;
         if (collides)
         {
             // Particles that arrived since the rays were planned hold none of them.
-            RaysHeld -= RaysHeldFor(instance, definition, states, home, held[state]);
+            RaysHeld -= RaysHeldFor(instance, definition, states, home, holding);
             contacts = { .Queries = environment.Collision,
                          .Filter = { .IncludeTriggers = false, .IncludeCharacters = definition.Collision.HitsCharacters },
                          .Rays = RaysLeft - std::min(RaysLeft, RaysHeld),
@@ -1650,18 +1667,21 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
             stepper.PassLinks(*links, state, nearSide);
         }
         stepper.Run(step, home && emitting && !(definition.Endless && transient), instance.EmissionScale, movedAhead,
-                    held[state]);
+                    holding);
         if (!collides)
             return;
         RaysLeft -= contacts.Cast;
         Stats.CollideMilliseconds +=
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
     };
-    for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
-        stepState(emitter, emitter, instance.Emitters[emitter], true);
-    // Particles crossing make linked states as the step goes, and each is stepped after it is made.
-    for (std::uint32_t linked = 0; linked < instance.LinkedCount; ++linked)
-        stepState(kMaxParticleEmitters + linked, instance.Linked[linked].Emitter, instance.Linked[linked].State, false);
+    // The emitters' own states, then the linked states, those crossings make as the step goes included.
+    for (std::uint32_t index = 0; index < instance.EmitterCount + instance.LinkedCount; ++index)
+    {
+        const bool home = index < instance.EmitterCount;
+        ParticleLinkedState* linked = home ? nullptr : &instance.Linked[index - instance.EmitterCount];
+        stepState(home ? index : kMaxParticleEmitters + (index - instance.EmitterCount),
+                  home ? index : linked->Emitter, home ? instance.Emitters[index] : linked->State, home);
+    }
 
     // A linked state retires with its last particle; the rest keep their order.
     std::uint32_t kept = 0;
@@ -1676,15 +1696,18 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
 
 void ParticleRuntime::ResolveRelocations(std::span<const ResolvedLink> links)
 {
-    Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
-        if (instance.Path != ParticleStepPath::Relocated)
-            return;
+    for (const ParticleEffectHandle handle : Relocating)
+    {
+        ParticleEffectInstance* found = Instances.Find(handle);
+        if (found == nullptr || found->Path != ParticleStepPath::Relocated)
+            continue;
+        ParticleEffectInstance& instance = *found;
         instance.Path = ParticleStepPath::Straight;
         // A paused instance lays no path, as across any jump.
         if (instance.Activity != ParticleActivity::Stepping || links.empty())
         {
             Jump(instance);
-            return;
+            continue;
         }
         // Where the anchor would be had it not been carried: the straight path from
         // where it was to there passes the aperture it entered.
@@ -1694,13 +1717,13 @@ void ParticleRuntime::ResolveRelocations(std::span<const ResolvedLink> links)
         if (!through || (through->End - instance.Frame.Origin).SqrMagnitude() > kAnchorLandingMetres * kAnchorLandingMetres)
         {
             Jump(instance);
-            return;
+            continue;
         }
         if (!Rehome(instance, through->Link->Id, through->Entered))
         {
             ++Stats.RefusedCrossings;
             Jump(instance);
-            return;
+            continue;
         }
         instance.Path = ParticleStepPath::ThroughLink;
         instance.Passage = { .Link = through->Link->Id,
@@ -1708,7 +1731,8 @@ void ParticleRuntime::ResolveRelocations(std::span<const ResolvedLink> links)
                              .Entry = through->Crossing.Point,
                              .Exit = through->Exit,
                              .Back = through->Mapping.Rotation.Conjugate() };
-    });
+    }
+    Relocating.clear();
 }
 
 bool ParticleRuntime::Rehome(ParticleEffectInstance& instance, LinkId link, DockSide entered)
