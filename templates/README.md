@@ -14,8 +14,8 @@ the engine assumes.
 - `blank/` -- an empty game module and one empty scene. Proof that the engine
   needs no game, and the place to start when none of the others is your game.
 - `fps/` -- a first-person game: prefab pawn, mouse look, planar steering,
-  jumping, a streamed world. The one template with world content. No
-  networking: it pays for none.
+  jumping, a streamed world, and a test gun made of content alone. The one
+  template with world content. No networking: it pays for none.
 - `arena/` -- the FPS with a session as its point: `host` and `connect`, every
   peer's pawn spawned by the authority from one prefab and predicted on its own
   machine, and a turret sample that proves possession over the wire. A copy of

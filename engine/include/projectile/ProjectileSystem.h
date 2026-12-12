@@ -3,6 +3,7 @@
 #include <authored/AuthoredQueryId.h>
 #include <authored/AuthoredValue.h>
 #include <core/assets/AssetId.h>
+#include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
 #include <ecs/Query.h>
 #include <effects/EffectId.h>
@@ -27,6 +28,7 @@ class AssetSystem;
 class AuthoredQueryDispatcher;
 class ConsoleRegistry;
 class INetPrefabSpawner;
+class LocalCollisionSets;
 class LoggingProvider;
 class NetTickEstimator;
 class PhysicsWorld;
@@ -151,6 +153,8 @@ public:
     {
         // Required for flight; without it nothing launches.
         const PhysicsWorld* Physics = nullptr;
+        // The static geometry at link apertures; without it a flight meets the level's there.
+        const LocalCollisionSets* LocalCollision = nullptr;
         // Builds the prefab. The engine passes its replicated spawner, the same
         // one a client builds the mirrored prefab with.
         INetPrefabSpawner* Prefabs = nullptr;
@@ -198,11 +202,16 @@ public:
     [[nodiscard]] std::uint64_t Launched() const { return LaunchCount; }
     [[nodiscard]] std::uint64_t Strikes() const { return StrikeCount; }
     [[nodiscard]] std::uint64_t Refusals() const { return RefusalCount; }
+    // Sweeps that reached an aperture they could not meet the local collision set of, because
+    // the projectile's sphere is larger than LocalCollisionSets::QueryShapeReach.
+    [[nodiscard]] std::uint64_t BeyondReach() const { return BeyondReachCount; }
 
 private:
     struct Contact
     {
         EntityId Entity{};
+        // From where the sweep resumed. Zero for a sphere that met geometry a set carried before
+        // its centre reached the aperture: its flight resumes at the exit, not behind it.
         float Distance = 0.0f;
         Vec3d Point = Vec3d::Zero();
         Vec3d Normal = Vec3d::Zero();
@@ -216,16 +225,18 @@ private:
         // Distance from where the sweep resumed past the link, when it passed one.
         std::optional<Contact> Met;
         std::optional<LinkPassage> Through;
+        bool BeyondReach = false;
     };
 
     std::optional<std::uint32_t> Resolve(AssetId prefab, EntityId root);
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
     void Fly(EntityId projectile, const FixedSimTime& now);
-    // The nearest thing the sphere meets along `direction` within `distance`, through one of `links`.
+    // The nearest thing the sphere meets along `direction` within `distance`, through one of `links`, or
+    // on from the exit of the link it `crossed` this tick.
     Swept Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,
                 const Vec3d& from, const Vec3d& direction, float distance, std::span<const EntityId> passed,
-                std::span<const ResolvedLink> links);
+                std::span<const ResolvedLink> links, const LinkPassage* crossed);
     // Relocates the projectile `fraction` of the way through the tick, turning
     // `state`'s velocity with it. False, with nothing changed, when it refused.
     bool CrossLink(EntityId projectile, ProjectileMotion& state, const LinkPassage& through, float fraction);
@@ -244,6 +255,8 @@ private:
     void Present(FixedLogicContext& ctx);
     void Show(EntityId projectile, bool shown);
     void RegisterConsole(ConsoleRegistry& console);
+    // Logs when a run of ticks with sweeps beyond reach starts and ends; once a tick, after the flights.
+    void ReportBeyondReach();
 
     World* Entities;
     Services Host;
@@ -268,6 +281,9 @@ private:
     std::uint64_t LaunchCount = 0;
     std::uint64_t StrikeCount = 0;
     std::uint64_t RefusalCount = 0;
+    std::uint64_t BeyondReachCount = 0;
+    std::uint64_t ReportedBeyondReach = 0;
+    RepeatedFailureLog ReachLog;
 };
 
 // Registers the system and its ordering against the ability pass, after the

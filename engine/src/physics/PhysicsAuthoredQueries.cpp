@@ -21,8 +21,8 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
 {
     if (direction.SqrMagnitude() == 0.0)
         return std::nullopt;
-    const LinkedRaycastHit traced =
-        RaycastThroughLinks(Physics, ActiveLinksOf(Entities), origin, direction.Normalized(), range, Filter(ignore));
+    const LinkedRaycastHit traced = RaycastThroughLinks(Physics, ActiveLinksOf(Entities), Sets, origin,
+                                                        direction.Normalized(), range, Filter(ignore));
     const RaycastHit& hit = traced.Hit;
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,

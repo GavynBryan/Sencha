@@ -61,6 +61,12 @@ public:
                                                    const SkinnedMeshData& data,
                                                    SkeletonCacheHandle ownedSkeleton);
 
+    // Registers a mesh whose buffers already exist and takes them over, with the
+    // skeleton reference its influences index. With a `name` already resident,
+    // frees them and returns that handle.
+    [[nodiscard]] SkinnedMeshHandle Adopt(std::string_view name, GpuStaticMesh mesh, BufferHandle influences,
+                                          MeshSkinning skinning, SkeletonCacheHandle ownedSkeleton);
+
     [[nodiscard]] SkinnedMeshHandle Acquire(std::string_view name);
     [[nodiscard]] SkinnedMeshCacheHandle AcquireOwned(std::string_view name);
     [[nodiscard]] SkinnedMeshHandle Find(std::string_view name) const;

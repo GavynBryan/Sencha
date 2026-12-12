@@ -276,6 +276,13 @@ public:
         return static_cast<const T*>(GetComponentRaw(entity, id));
     }
 
+    // For a component a World may never have registered, which no entity can carry.
+    template <typename T>
+    const T* TryGetIfRegistered(EntityId entity) const
+    {
+        return IsRegistered<T>() ? TryGet<T>(entity) : nullptr;
+    }
+
     template <typename T>
     bool HasComponent(EntityId entity) const
     {

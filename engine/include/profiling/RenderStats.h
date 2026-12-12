@@ -121,6 +121,21 @@ struct RenderStats
     std::uint32_t ParticleMeshDrawCalls = 0;
     std::uint64_t ParticleMeshUploadBytes = 0;
 
+    // Linked views; what each counts is in docs/renderer/linked-views.md,
+    // "Counters". Queue items and draw calls are totals over the views drawn.
+    std::uint32_t LinkedViewsRequested = 0;
+    std::uint32_t LinkedViewsDrawn = 0;
+    std::uint32_t LinkedViewsDropped = 0;
+    std::uint64_t LinkedViewTargetPixels = 0;
+    std::uint64_t LinkedViewTargetBytes = 0;
+    std::uint32_t LinkedViewTargetsResident = 0;
+    std::uint32_t LinkedViewQueueItems = 0;
+    std::uint32_t LinkedViewDrawCalls = 0;
+    std::uint32_t LinkedViewCompositeDraws = 0;
+    std::uint32_t LinkedViewFallbackDraws = 0;
+    // Particles in a linked view past what the main view left of the budget.
+    std::uint32_t ParticlesDroppedFromLinkedViews = 0;
+
     // Baked lighting residency: probe volumes holding GPU 3D textures.
     // Zone streaming drives this up and down; a stale nonzero count after
     // an unload is a leak.

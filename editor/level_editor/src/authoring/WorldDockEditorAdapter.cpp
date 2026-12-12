@@ -332,6 +332,11 @@ public:
         return PropertyEditResult::Gone;
     }
 
+    void PrepareAdded(const EditorComponentInspectorContext& context, std::span<std::byte> added) const override
+    {
+        EditAddedAs<WorldDock>(added, [&](WorldDock& dock) { dock.Id = context.World.MintDockId(); });
+    }
+
 private:
     static PropertyNode CandidateChoice(std::string key, std::string label, const WorldPartitionManifest& manifest,
                                         const std::vector<ZoneId>& candidates)

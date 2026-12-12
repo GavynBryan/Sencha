@@ -138,8 +138,7 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const P
     viewport.height = static_cast<float>(frame.TargetExtent.height);
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
-    VkRect2D scissor{};
-    scissor.extent = frame.TargetExtent;
+    const VkRect2D scissor = ScissorOf(frame);
 
     ParticleMeshPushConstants pushed = push;
     pushed.ViewProjection = push.ViewProjection.Transposed();

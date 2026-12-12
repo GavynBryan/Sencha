@@ -22,6 +22,8 @@ bool CameraRenderDataSystem::Build(const PresentedFrame& frame,
     out.Projection = frame.ProjectionMatrix;
     out.ViewProjection = frame.ViewProjection;
     out.Position = frame.View.Pose.Position;
+    out.CarriedThrough = frame.View.CarriedThrough;
+    out.CarriedOutOf = frame.View.CarriedOutOf;
     out.TimeSeconds = frame.SimulationSeconds;
     out.ViewFrustum = Frustum::FromViewProjection(out.ViewProjection);
     // Exclusion is optional vocabulary: an editor viewport camera and a bare

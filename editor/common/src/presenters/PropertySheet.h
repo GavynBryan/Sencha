@@ -87,6 +87,9 @@ public:
     // What an entity-reference row may be set to.
     [[nodiscard]] std::vector<EntityReferenceChoice> ReferenceChoicesOf(std::span<const PropertySection> sections,
                                                                         std::size_t index) const;
+    // Whether a click on entity-reference row `index` selects its target rather
+    // than choosing what it holds: with Ctrl, and always on a row that cannot be set.
+    [[nodiscard]] bool ClickFollows(std::size_t index, bool ctrl) const;
     // A toggle row turned the other way.
     PropertyEditResult Flip(IPropertySource& source, std::size_t index);
     PropertyEditResult Flip(std::span<const PropertySection> sections, std::size_t index);

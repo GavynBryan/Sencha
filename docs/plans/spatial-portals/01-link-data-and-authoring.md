@@ -180,8 +180,6 @@ Reported sorted by link id then rule:
 - half extents that differ between the two apertures beyond tolerance;
 - `ZoneA`/`ZoneB` disagreeing with the apertures' zones;
 - the two zones' content bounds overlapping without a dock between them (D1);
-- a recess shallower than a registered character profile needs (D6), as a warning that
-  names the profile;
 - a non-upright link, as a note that characters cannot use it (D4);
 - a `LinkAperture` in a zone with no link naming it, as a warning.
 
@@ -271,7 +269,7 @@ invalid.
 
 Through an `EditorComponentAdapter`, never a branch in generic code:
 
-- the aperture rectangle, its front normal, and its recess depth check;
+- the aperture rectangle and its front normal;
 - a line to the partner when both documents are loaded;
 - state colouring for linked, unlinked, invalid and not-upright;
 - selecting the link from either aperture.
@@ -322,3 +320,27 @@ participation is what a linked view and a traversal need, and what happens when
 - `EntityReferencePropertyTests`: pick across documents, unloaded target display, and
   `Held` still editable through the shared kind.
 - No authored or cooked output contains an `EntityId` or storage partition id.
+
+## 9. Links made during play (Stage 15)
+
+Decision D5, owner ruling of 2026-12-08. Written as scope; the stage begins by
+rereading what merged and turning this into an execution specification.
+
+- **Making and removing a link at run time.** One operation that spawns two apertures
+  and a link, or joins two that exist, and one that removes it. `ResolvedLinks`
+  already rebuilds from the world and publishes transitions, so views, traversal and
+  local collision (`04`, section 7) need no second path. Verify that at stage start.
+- **Placement.** Whether an aperture fits on a surface is a query a game calls before
+  placing: flat enough, large enough, not across another aperture. The engine answers
+  the question; which surfaces accept a portal is the game's data.
+- **Replication.** A link made on the authority reaches every machine before anything
+  crosses it.
+- **Streaming.** An authored link is a demand edge known at cook. One made during play
+  between resident zones needs none; one into a zone that is not resident needs the
+  edge added at run time. Decide the second case in the stage's specification.
+- **Light.** Baked transport does not apply. Dynamic light transport (Stage 13) does.
+- **Identity and save.** Whether a placed link is saved, and under what identity, is
+  the game's choice through the existing persistent identity.
+
+Not in Stage 15: an aperture that moves while linked. Moving one is removing a link
+and making another.

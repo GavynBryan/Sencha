@@ -25,6 +25,7 @@ class EquipmentOperations;
 class FixedSimulationLoop;
 class InteractUseOperations;
 class InventoryOperations;
+class LocalCollisionSets;
 class Logger;
 class MovementOperations;
 class NavigationOperations;
@@ -66,8 +67,10 @@ public:
     // The navigation.* queries, answered from this World's agents' progress.
     void BindNavigation(AuthoredQueryDispatcher& queries);
 
-    // physics.trace and physics.overlap answered from `physics`, which must outlive this.
-    void BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries);
+    // physics.trace and physics.overlap answered from `physics` and its local collision
+    // `sets`, which must outlive this.
+    void BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries,
+                     const LocalCollisionSets* sets = nullptr);
 
     // projectile.launch, answered by `projectiles`, which must outlive this.
     void BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs);

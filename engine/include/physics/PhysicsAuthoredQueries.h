@@ -9,6 +9,7 @@
 #include <optional>
 #include <vector>
 
+class LocalCollisionSets;
 class PhysicsWorld;
 class World;
 
@@ -44,8 +45,11 @@ struct SENCHA_RECORD PhysicsTraceAnswer
 class PhysicsQueryOperations
 {
 public:
-    PhysicsQueryOperations(const PhysicsWorld& physics, const World& entities)
+    // With `sets`, a trace meets the local collision sets at the apertures it passes.
+    PhysicsQueryOperations(const PhysicsWorld& physics, const World& entities,
+                           const LocalCollisionSets* sets = nullptr)
         : Physics(physics)
+        , Sets(sets)
         , Entities(entities)
     {
     }
@@ -89,6 +93,7 @@ public:
 
 private:
     PhysicsQueries Physics;
+    const LocalCollisionSets* Sets = nullptr;
     const World& Entities;
 };
 

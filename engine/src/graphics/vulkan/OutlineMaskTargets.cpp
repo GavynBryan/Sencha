@@ -15,11 +15,11 @@ namespace
 void RecordOutlineMask(const FrameContext& frame, const OutlineMaskAttachments& attachments,
                        const std::function<void(const FrameContext&)>& draw)
 {
-    RenderTargetSession session(frame.Cmd, attachments.MaskImage, *attachments.MaskAccess);
+    RenderTargetSession session(frame.Cmd, attachments.Mask);
 
     RenderScopeDesc desc{};
-    desc.Area.extent = attachments.Extent;
-    desc.Color.View = attachments.MaskView;
+    desc.Area.extent = attachments.Mask.Extent;
+    desc.Color.View = attachments.Mask.ColorView;
     desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     desc.ColorFormat = kOutlineMaskFormat;
     // Read only: the mask tests against the scene's depth and writes none, and a
@@ -172,10 +172,7 @@ std::optional<OutlineMaskAttachments> OutlineMaskTargets::Begin(const FrameConte
     Tiles = OutlineTileTargets{ .Marked = *marked, .Near = *near };
 
     MaskBindless = mask->BindlessIndex;
-    return OutlineMaskAttachments{ .MaskImage = mask->ColorImage,
-                                   .MaskView = mask->ColorView,
-                                   .MaskAccess = mask->ColorAccess,
-                                   .Extent = mask->Extent,
+    return OutlineMaskAttachments{ .Mask = *mask,
                                    .DepthView = frame.DepthView,
                                    .DepthFormat = frame.DepthFormat,
                                    .StencilFormat = frame.StencilFormat };
@@ -212,5 +209,5 @@ void OutlineMaskTargets::Publish(const FrameContext& frame, const OutlineComposi
 
 bool OutlineMaskTargets::HoldsMaskImage()
 {
-    return Targets.Peek(Mask).has_value();
+    return Targets.HoldsImages(Mask);
 }

@@ -18,9 +18,43 @@ src/FpsStart.h          the level's player start (a tag)
 assets/                 authored content; the cook writes assets/.cooked/
 ```
 
-What this template deliberately lacks: abilities, animation clips, and
-networking. It pays for none of them; the arena template is this game with a
-session as its point.
+What this template deliberately lacks: animation clips and networking. It pays
+for neither; the arena template is this game with a session as its point.
+
+## The test gun
+
+Left mouse fires a bolt from the eye along the aim; holding it fires again
+every 0.2 s. The bolt flies straight, stops at what it meets, and throws a
+burst of sparks there. It is content only, with no code in `src/`:
+
+```
+assets/data/input_actions.sdata    the fire action
+assets/data/input_default.sdata    fire on mouse.left
+assets/prefabs/player_pawn.sscene  AimOrigin at the eye (keep it at the camera's height); the bolt ability granted as "fire"
+assets/abilities/bolt.sdata        fire -> projectile.launch, again every 12 ticks while held
+assets/effects/bolt_cooldown.sdata the least time between presses, as cooldown.bolt
+assets/prefabs/bolt.sscene         the projectile: Projectile, a cube mesh and material
+assets/presentations/bolt.sdata    cue.bolt.impact -> vfx.emit of effects/bolt_impact.sdata
+assets/effects/bolt_impact.sdata   the sparks
+assets/data/tags.sdata             cooldown.bolt and cue.bolt.impact
+```
+
+To change it:
+
+- **Speed, size, range:** `Projectile` in `prefabs/bolt.sscene` (`speed`,
+  `radius`, `lifetime`; a `gravity_scale` above zero makes it fall).
+- **Rate:** `every` in `abilities/bolt.sdata` is the held rate in 60 Hz
+  ticks; `seconds` in `effects/bolt_cooldown.sdata` is the fastest a player
+  can press again. Keep them the same length.
+- **Look:** the bolt's `StaticMesh` and `Transform` scale in
+  `prefabs/bolt.sscene`; the sparks in `effects/bolt_impact.sdata`
+  (`docs/gameplay/particles.md`).
+
+The bolt prefab is cooked like the pawn's (`docs/renderer/linked-views.md`,
+"Demo", lists both). Launches are the authority's
+(`docs/gameplay/projectiles.md`). This template hosts no session, so here the
+gun is singleplayer; in a game with a session the launch still happens on
+the authority (the ability does not predict), though no test covers that here.
 
 ## Build
 
@@ -45,4 +79,4 @@ directory is the content root:
 /path/to/sencha-sdk/bin/app --game build/game.so +world traversal3
 ```
 
-Right mouse looks, WASD moves, Space jumps.
+Right mouse looks, WASD moves, Space jumps, left mouse fires.

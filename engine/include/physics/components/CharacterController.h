@@ -3,6 +3,8 @@
 #include <core/metadata/ComponentHoldsPlacement.h>
 #include <ecs/ComponentAnnotations.h>
 
+#include <algorithm>
+
 //=============================================================================
 // CharacterController
 //
@@ -46,6 +48,12 @@ CharacterController
     SENCHA_TOOLTIP("Gap kept between the capsule and what it touches.")
     float SkinWidth = 0.02f;
 };
+
+// Half the capsule's straight part: the distance from its centre to either hemisphere's centre.
+[[nodiscard]] inline float CapsuleHalfSegment(const CharacterController& shape)
+{
+    return std::max(0.0f, shape.Height * 0.5f - shape.Radius);
+}
 
 template <>
 struct ComponentHoldsPlacement<CharacterController>

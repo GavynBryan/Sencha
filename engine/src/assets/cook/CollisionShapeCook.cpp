@@ -1,6 +1,7 @@
 #include <assets/cook/CollisionShapeCook.h>
 
 #include "../../physics/JoltStartup.h"
+#include "../../physics/TriangleMeshShape.h"
 
 #include <cstring>
 #include <sstream>
@@ -9,7 +10,6 @@
 
 #include <Jolt/Core/StreamWrapper.h>
 #include <Jolt/Math/Float3.h>
-#include <Jolt/Physics/Collision/Shape/MeshShape.h>
 
 std::vector<std::byte> BakeCollisionBlob(
     std::span<const Vec3d> positions,
@@ -35,10 +35,7 @@ std::vector<std::byte> BakeCollisionBlob(
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
         triangles.push_back(JPH::IndexedTriangle(indices[i], indices[i + 1], indices[i + 2], 0));
 
-    JPH::MeshShapeSettings settings(std::move(vertices), std::move(triangles));
-    settings.Sanitize(); // drop degenerate triangles
-
-    JPH::ShapeSettings::ShapeResult result = settings.Create();
+    JPH::Shape::ShapeResult result = BuildTriangleMeshShape(std::move(vertices), std::move(triangles));
     if (result.HasError())
     {
         if (error != nullptr)

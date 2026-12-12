@@ -34,7 +34,10 @@ struct EngineGraphicsConfig
     uint64_t FrameScratchBytesPerFrame = 3 * 1024 * 1024;
     // Bytes of each slice guaranteed to a consumer in any allocation order. What
     // they leave over is shared; docs/renderer/vulkan-backend.md has the sizing.
-    uint64_t ScratchViewFloorBytes = 16 * 1024;
+    // The main view's uniform block and those of the linked views drawn before
+    // it: four 5888-byte blocks, the main view and render.linked_views.max's
+    // default of two, and one spare.
+    uint64_t ScratchViewFloorBytes = 24 * 1024;
     uint64_t ScratchWorldFloorBytes = 400 * 1024;
     uint64_t ScratchUiFloorBytes = 800 * 1024;
     uint64_t ScratchSkinningFloorBytes = 528 * 1024;

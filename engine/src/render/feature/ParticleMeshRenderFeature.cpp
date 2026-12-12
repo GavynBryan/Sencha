@@ -2,11 +2,8 @@
 
 #include <profiling/RenderStats.h>
 
-ParticleMeshRenderFeature::ParticleMeshRenderFeature(const CameraRenderData& camera, const RenderLightSet& lights,
-                                                     const ParticleRenderFrame& particles)
-    : Camera(&camera)
-    , Lights(&lights)
-    , Particles(&particles)
+ParticleMeshRenderFeature::ParticleMeshRenderFeature(const RenderViewFrame& view)
+    : View(view)
 {
 }
 
@@ -17,19 +14,31 @@ bool ParticleMeshRenderFeature::Setup(const RenderFeatureServices& services)
     return true;
 }
 
+bool ParticleMeshRenderFeature::HasWork(const RenderViewFrame& view)
+{
+    const ParticleRenderFrame& particles = view.Particles;
+    return !particles.MeshInstances.empty() || particles.MeshParticlesOverBudget > 0
+        || particles.MeshParticlesUnresolved > 0;
+}
+
+ParticleMeshDrawResult ParticleMeshRenderFeature::Draw(const RenderFrame& frame, const RenderViewFrame& view)
+{
+    const RenderLightSet& lights = view.Lights;
+    const ParticleMeshPushConstants push{
+        .ViewProjection = view.Camera.ViewProjection,
+        .AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f),
+        .AmbientGround = Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z,
+                              lights.MinAmbient),
+    };
+    return Pass.Draw(*frame.Backend, push, view.Particles);
+}
+
 void ParticleMeshRenderFeature::OnDraw(const RenderFrame& frame)
 {
-    if (Particles->MeshInstances.empty() && Particles->MeshParticlesOverBudget == 0
-        && Particles->MeshParticlesUnresolved == 0)
+    if (!HasWork(View))
         return;
-    const ParticleMeshPushConstants push{
-        .ViewProjection = Camera->ViewProjection,
-        .AmbientSky = Vec4(Lights->AmbientSky.X, Lights->AmbientSky.Y, Lights->AmbientSky.Z, 0.0f),
-        .AmbientGround = Vec4(Lights->AmbientGround.X, Lights->AmbientGround.Y, Lights->AmbientGround.Z,
-                              Lights->MinAmbient),
-    };
     BeginGpuScope(frame, GpuScope::ParticleMeshes);
-    const ParticleMeshDrawResult drawn = Pass.Draw(*frame.Backend, push, *Particles);
+    const ParticleMeshDrawResult drawn = Draw(frame, View);
     EndGpuScope(frame, GpuScope::ParticleMeshes);
     if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
     {
@@ -37,6 +46,13 @@ void ParticleMeshRenderFeature::OnDraw(const RenderFrame& frame)
         Instrumentation->Stats->ParticleMeshDrawCalls = drawn.DrawCalls;
         Instrumentation->Stats->ParticleMeshUploadBytes = drawn.UploadBytes;
     }
+}
+
+void ParticleMeshRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view,
+                                           SceneViewDraws& draws)
+{
+    if (HasWork(view))
+        draws.DrawCalls += Draw(frame, view).DrawCalls;
 }
 
 void ParticleMeshRenderFeature::Teardown()

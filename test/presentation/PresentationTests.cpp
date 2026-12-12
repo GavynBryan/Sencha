@@ -457,12 +457,11 @@ TEST_F(PresentationTest, ALoadTimePipelineMatchesTheDepthStencilScopeItDrawsInto
 {
     // Built at Setup, before any frame: the stencil aspect the scene scope
     // binds has to be in the formats it was compiled against.
-    CameraRenderData camera;
-    RenderLightSet lights;
-    lights.AmbientSky = Vec<3>(0.0f, 1.0f, 0.0f);
-    lights.AmbientGround = Vec<3>(0.0f, 1.0f, 0.0f);
+    RenderViewFrame view;
+    view.Lights.AmbientSky = Vec<3>(0.0f, 1.0f, 0.0f);
+    view.Lights.AmbientGround = Vec<3>(0.0f, 1.0f, 0.0f);
     ShowScene(Render().PrimaryPresentation());
-    ASSERT_NE(Render().AddFeature(std::make_unique<SkyRenderFeature>(camera, lights)), nullptr);
+    ASSERT_NE(Render().AddFeature(std::make_unique<SkyRenderFeature>(view)), nullptr);
 
     const std::optional<Rgb> centre = Capture(Render().PrimaryPresentation(), "sky");
     ASSERT_TRUE(centre.has_value());

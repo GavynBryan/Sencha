@@ -1,10 +1,15 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
+#include <vector>
 
+#include <ecs/EntityId.h>
 #include <math/Quat.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/Aabb3d.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsTypes.h>
@@ -33,6 +38,23 @@ struct PhysicsWorldConfig
     float MaxDriveClosingAngularSpeed = 30.0f;
 };
 
+// Where one triangle of a static mesh came from: the entity whose body it was read
+// from, and whether it stands carried through a mapping away from that body.
+struct TriangleSource
+{
+    EntityId Entity{};
+    bool Carried = false;
+
+    friend bool operator==(const TriangleSource&, const TriangleSource&) = default;
+};
+
+// Three positions per triangle, and one source per triangle.
+struct SourcedTriangles
+{
+    std::vector<Vec3d> Corners;
+    std::vector<TriangleSource> Sources;
+};
+
 struct BodyDesc
 {
     CollisionShape Shape;
@@ -49,6 +71,9 @@ struct BodyDesc
     float LinearDamping = 0.05f;
     float AngularDamping = 0.05f;
     bool StartAsleep = false;
+    // For a MeshShape from CollisionShapeCache::BuildMesh, one per triangle in the
+    // order it was built from: a hit on a triangle reports its source, not UserData.
+    std::span<const TriangleSource> TriangleSources{};
 };
 
 // Work the backend refused because a configured capacity ran out.
@@ -100,6 +125,18 @@ public:
     void WakeBody(PhysicsBodyId id);
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
+
+    // The triangles of every solid static body's shape that may meet `box`, in
+    // world space, each with its body's entity, appended to `out`. Whole
+    // triangles: some reach outside the box. Local collision sets are not read.
+    void CollectStaticTriangles(const Aabb3d& box, SourcedTriangles& out) const;
+    // Limit on the boxes TakeStaticChanges holds between two takes; past it a
+    // change is merged into the last box, which only ever makes the log coarser.
+    static constexpr std::size_t MaxStaticChangeBoxes = 1024;
+    // While tracking, the world box of every solid static body made or removed is
+    // kept until taken, so what reads static collision can tell what moved under it.
+    void TrackStaticChanges(bool track);
+    [[nodiscard]] std::vector<Aabb3d> TakeStaticChanges();
     [[nodiscard]] uint32_t BodyCount() const;
     [[nodiscard]] uint32_t SensorCount() const;
     void ObserveSensors(SensorOverlaps& observations);

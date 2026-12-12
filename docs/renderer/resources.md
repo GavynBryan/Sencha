@@ -164,6 +164,14 @@ earlier frame's image while the next one renders, as the UI does with a viewport
 layout, stage, and access that last touched it, and `RenderTargetSession` names them in a
 barrier before each write.
 
+The store owns that record and nothing else writes it. `Acquire` hands out a
+`RenderTargetView` of plain values (images, views, extent, formats, bindless index) valid until
+the frame retires, with the target's `RenderTargetId`. A session reads and commits the record
+through that id, and the store checks the id's generation, so a session whose target was
+destroyed writes nothing and a target created mid-frame cannot move the record under a pass
+that is recording. A session brackets the target's depth too unless it is opened
+`ColourOnly`, for a pass that reuses depth an earlier session this frame already holds.
+
 ### Why one image is correct
 
 Frames overlap on the GPU, so this rests on Vulkan's rules rather than on fences. Each step

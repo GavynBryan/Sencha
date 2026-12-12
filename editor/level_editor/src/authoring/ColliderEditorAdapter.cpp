@@ -408,15 +408,12 @@ public:
     // Added to an entity with a mesh, a collider starts as a box around it.
     void PrepareAdded(const EditorComponentInspectorContext& context, std::span<std::byte> added) const override
     {
-        if (added.size() != sizeof(Collider))
-            return;
         const std::optional<Aabb3d> bounds = MeshBounds(context.Document, context.Entity);
         if (!bounds)
             return;
-        Collider collider;
-        std::memcpy(&collider, added.data(), sizeof(Collider));
-        collider.Shape = FittedShape(CollisionShapeType::Box, *bounds);
-        std::memcpy(added.data(), &collider, sizeof(Collider));
+        EditAddedAs<Collider>(added, [&](Collider& collider) {
+            collider.Shape = FittedShape(CollisionShapeType::Box, *bounds);
+        });
     }
 
 private:

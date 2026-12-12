@@ -962,17 +962,20 @@ void ParticleRuntime::Refresh(DataAssetCache& effects)
 
 void ParticleRuntime::Attend(const ParticleEnvironment& environment)
 {
-    const ParticleViewer* viewer = environment.Viewer;
+    const std::span<const ParticleViewer> viewers = environment.Viewers;
     Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
         instance.EmissionScale = 1.0f;
         const ParticleDetail& detail = Effects[instance.EffectSlot].Effect->Detail;
         ParticleActivity activity = ParticleActivity::Stepping;
         // A transient instance must run to its end, and a hidden anchored one
         // emits nothing and must age its particles out so it can retire.
-        if (viewer != nullptr && instance.Kind != ParticleInstanceKind::Transient && IsPresented(instance))
+        if (!viewers.empty() && instance.Kind != ParticleInstanceKind::Transient && IsPresented(instance))
         {
             const float far = detail.FarDistance * Settings.FarDistanceScale;
-            if (far > 0.0f && (viewer->Position - instance.Frame.Origin).SqrMagnitude() > far * far)
+            const auto beyondFar = [&](const ParticleViewer& viewer) {
+                return (viewer.Position - instance.Frame.Origin).SqrMagnitude() > far * far;
+            };
+            if (far > 0.0f && std::ranges::all_of(viewers, beyondFar))
             {
                 instance.EmissionScale = detail.FarRate;
                 ++Stats.EffectsFar;
@@ -981,7 +984,9 @@ void ParticleRuntime::Attend(const ParticleEnvironment& environment)
                               > kStillAnchorMetres * kStillAnchorMetres;
             if (Settings.PauseUnseen
                 && UnseenPolicyOf(instance.Kind, detail.WhenUnseen, moving) == ParticleUnseenPolicy::Pause
-                && !MayBeSeen(instance, *viewer, environment.Wind))
+                && std::ranges::none_of(viewers, [&](const ParticleViewer& viewer) {
+                       return MayBeSeen(instance, viewer, environment.Wind);
+                   }))
                 activity = ParticleActivity::Paused;
         }
         // Only a pause that holds while its anchor moves can have let it travel

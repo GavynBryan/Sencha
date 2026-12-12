@@ -69,22 +69,22 @@ bool BloomPass::EnsurePipelines(VkFormat format)
 }
 
 void BloomPass::Blur(const FrameContext& frame, std::uint32_t source, VkExtent2D sourceExtent,
-                     const BloomPlane& glow, const BloomPlane& scratch, const BloomParams& params)
+                     const RenderTargetView& glow, const RenderTargetView& scratch, const BloomParams& params)
 {
     if (!EnsurePipelines(kSceneColorFormat))
         return;
 
     BloomPush push{ .SourceIndex = source, .Threshold = params.Threshold, .Radius = params.Radius };
-    const auto into = [&](const BloomPlane& plane, Step step) {
-        RenderTargetSession session(frame.Cmd, plane.Image, *plane.Access);
+    const auto into = [&](const RenderTargetView& plane, Step step) {
+        RenderTargetSession session(frame.Cmd, plane);
         RenderScopeDesc desc{};
         desc.Area.extent = plane.Extent;
-        desc.Color.View = plane.View;
+        desc.Color.View = plane.ColorView;
         desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         desc.ColorFormat = kSceneColorFormat;
         const RenderScope scope(frame, desc);
         Fullscreen.Draw(frame.Cmd, plane.Extent, Pipelines.Get(step), &push);
-        push.SourceIndex = plane.Bindless;
+        push.SourceIndex = plane.BindlessIndex;
     };
     push.Gather = std::max(1u, sourceExtent.width / std::max(1u, glow.Extent.width));
     into(glow, Bright);

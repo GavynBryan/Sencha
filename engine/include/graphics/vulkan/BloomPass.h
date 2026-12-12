@@ -15,15 +15,6 @@ struct BloomParams
     float Radius = 1.0f;
 };
 
-struct BloomPlane
-{
-    VkImage Image = VK_NULL_HANDLE;
-    VkImageView View = VK_NULL_HANDLE;
-    RenderTargetAccess* Access = nullptr;
-    std::uint32_t Bindless = UINT32_MAX;
-    VkExtent2D Extent{};
-};
-
 // Light above a threshold, blurred and added back. The post effect chain and the
 // level editor's selection glow both draw through it.
 class BloomPass
@@ -33,8 +24,8 @@ public:
     void Teardown();
 
     // Outside any scope. Leaves the blurred light of `source` in `glow`.
-    void Blur(const FrameContext& frame, std::uint32_t source, VkExtent2D sourceExtent, const BloomPlane& glow,
-              const BloomPlane& scratch, const BloomParams& params);
+    void Blur(const FrameContext& frame, std::uint32_t source, VkExtent2D sourceExtent, const RenderTargetView& glow,
+              const RenderTargetView& scratch, const BloomParams& params);
 
     // Inside the target's scope. Adds `glow` over `scene`, or over what the target
     // holds when `scene` is UINT32_MAX.

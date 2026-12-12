@@ -96,6 +96,7 @@ std::string_view ToString(ScratchTag tag)
         case ScratchTag::UiIndices:                return "ui_indices";
         case ScratchTag::ParticleInstances:        return "particle_instances";
         case ScratchTag::ParticleMeshInstances:    return "particle_mesh_instances";
+        case ScratchTag::LinkedViewSurfaces:       return "linked_view_surfaces";
         case ScratchTag::Count:                    break;
     }
     return "unknown";

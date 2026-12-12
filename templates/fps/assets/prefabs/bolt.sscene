@@ -1,0 +1,50 @@
+{
+  "id": "50678e2a8401096f",
+  "format_version": 3,
+  "entities": [
+    {
+      "id": "617c6bfb47d28b8d",
+      "components": {
+        "name": {
+          "value": "Bolt"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              0.06,
+              0.06,
+              0.8
+            ]
+          }
+        },
+        "StaticMesh": {
+          "mesh": "asset://meshes/dev/cube.smesh",
+          "materials": [
+            "asset://materials/dev/red.smat"
+          ],
+          "cast_shadows": false,
+          "affects_baked_lighting": false
+        },
+        "Projectile": {
+          "speed": 8,
+          "gravity_scale": 0,
+          "radius": 0.05,
+          "lifetime": 8,
+          "max_hits": 1,
+          "impact_cue": "cue.bolt.impact"
+        }
+      }
+    }
+  ]
+}

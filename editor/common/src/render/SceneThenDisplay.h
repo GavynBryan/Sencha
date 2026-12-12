@@ -2,26 +2,19 @@
 
 #include <graphics/vulkan/OutputTransformPass.h>
 #include <graphics/vulkan/RenderTargetSession.h>
+#include <graphics/vulkan/RenderTargetStore.h>
 #include <graphics/vulkan/Renderer.h>
 #include <render/OutputTransformParams.h>
 
 #include <functional>
 
-// The images one editor view draws into. The scene target holds scene-referred
-// light for the output pass; the display target is what the UI samples.
+// The targets one editor view draws into. The scene target holds scene-referred
+// light for the output pass; the display target is what the UI samples, and its
+// depth is the view's.
 struct SceneDisplayTargets
 {
-    VkExtent2D Extent{};
-    VkImage SceneImage = VK_NULL_HANDLE;
-    VkImageView SceneView = VK_NULL_HANDLE;
-    RenderTargetAccess* SceneAccess = nullptr;
-    std::uint32_t SceneBindless = UINT32_MAX;
-    VkImage DisplayImage = VK_NULL_HANDLE;
-    VkImageView DisplayView = VK_NULL_HANDLE;
-    VkImageLayout* DisplayLayout = nullptr;
-    VkImage DepthImage = VK_NULL_HANDLE;
-    VkImageView DepthView = VK_NULL_HANDLE;
-    VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
+    RenderTargetView Scene;
+    RenderTargetView Display;
 };
 
 // Orders a later scope's use of a view's depth after the last scope's writes to it,

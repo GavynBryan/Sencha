@@ -9,6 +9,7 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <physics/CollisionShape.h>
+#include <physics/PhysicsTypes.h>
 
 class PhysicsWorld;
 
@@ -29,6 +30,9 @@ struct RaycastHit
     float Distance = 0.0f;
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Zero();
+    // On a triangle a local collision set carried through its link: Point and
+    // Normal are where the set holds it, not where it stands.
+    bool Carried = false;
 };
 
 struct ShapeSweepHit
@@ -38,6 +42,7 @@ struct ShapeSweepHit
     float Fraction = 1.0f; // 0..1 along the swept displacement
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Zero();
+    bool Carried = false;
 };
 
 // What a filtered query passes through. Ignoring the caster keeps a trace from
@@ -48,6 +53,7 @@ struct PhysicsQueryFilter
     std::span<const EntityId> IgnoreEntities{};
     // A character's body, which queries strike and nothing collides with.
     bool IncludeCharacters = true;
+    StaticCollisionSource StaticCollision{};
 };
 
 // Where a ray first enters `shape` standing at `pose`, as a distance along the

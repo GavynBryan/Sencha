@@ -9,6 +9,7 @@
 #include <render/ShadowResidency.h>
 #include <render/SpotLightComponent.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/DisplacedEntities.h>
 
 #include <cstdint>
 #include <optional>
@@ -26,11 +27,11 @@ struct LightExtractionCounts
     }
 };
 
-// Gathers visible point and spot lights from the active partitions of one
-// World, ranks them deterministically, and packs the fixed forward-light
-// budget. Every packed light that asks for a shadow emits one request into
-// its kind's list, in pack order (score descending, stable key ties): the
-// residency arbiter's input order.
+// Gathers visible point and spot lights standing in the zones of the active
+// partitions (CollectDisplacedInto), ranks them deterministically, and packs the
+// fixed forward-light budget. Every packed light that asks for a shadow emits one
+// request into its kind's list, in pack order (score descending, stable key
+// ties): the residency arbiter's input order.
 class LightExtractionSystem
 {
 public:
@@ -58,4 +59,5 @@ private:
     const World* LastWorld = nullptr;
     std::optional<Query<Read<WorldTransform>, Read<PointLightComponent>>> PointQuery;
     std::optional<Query<Read<WorldTransform>, Read<SpotLightComponent>>> SpotQuery;
+    DisplacedInView Displaced;
 };

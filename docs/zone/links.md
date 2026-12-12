@@ -9,7 +9,7 @@ rigid mapping. Designers call this a portal; engine identifiers use the
 mechanism names here, because "portal" already names a navmesh polygon edge.
 
 This document is the reference for what exists. The execution plan for the work
-still to come (views, replicated traversal, bodies, dynamic light) is
+still to come (replicated traversal, bodies, dynamic light) is
 `docs/plans/spatial-portals/`.
 
 ## Authored data
@@ -77,7 +77,8 @@ edge it must pass, and how close to the plane geometry covers the opening),
 `UnitScale` and `Upright` (the general rigid-mapping
 tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
 names), `MatchingExtents`, `Orthonormal`, and for character traversal
-`CapsuleFit`, `ExitSeparation`, `ClearHysteresis` and `RecessMargin`.
+`CapsuleFit`, `ExitSeparation`, `ClearHysteresis`, `CollisionCut` and
+`CapsuleRoom`.
 `CapsuleOverlapsApertureRectangle` says whether a capsule's shadow along the
 normal meets the rectangle.
 
@@ -151,7 +152,9 @@ Entity tool is unlinked until a link names it.
 ### Editing
 
 The link's sheet shows the id, the directions, both ends as entity references,
-the zones and its validation records. An end offers every aperture in an open
+the zones and its validation records. A link or dock added from a sheet's add
+starts with a fresh id; **Generate** on the id mints another, repairing a
+document saved without one. An end offers every aperture in an open
 zone that no link names, and its own aperture, so picking it again is not
 refused; picking writes the end's zone with the reference. A spatial link's
 zones are read-only; a demand-only link's are chosen by hand as before. **Swap
@@ -159,7 +162,8 @@ Ends** turns references, zones and directions together (`SwapWorldLinkEnds`).
 Each end's reference selects its aperture, focusing its zone.
 
 The aperture's sheet shows its half extents, a read-only **Linked To** that
-selects the link, the **Other End**, and the state. Resizing an aperture, from
+selects the link when clicked, the **Other End**, and the state; a click on
+either with nothing to go to says so. Resizing an aperture, from
 the sheet or by the rectangle's edge handles (`RectEditTarget`, as a dock's),
 resizes the aperture at its other end in the same step, opening that zone if it
 is closed. An edge drag moves the dragged aperture's centre and moves the other
@@ -191,9 +195,7 @@ front, coloured by state: linked, unlinked, invalid, or not upright. A linked
 aperture draws a line to its other end and that end's outline when that end's
 zone is open. With the world scene focused, the link draws both apertures and
 the line between them, and clicking either aperture selects the link. The
-recess-depth indicator waits on the same collision query as the cook's check
-(`docs/deferred.md`, "Recess depth behind a link aperture"). The viewport does
-not draw the view through a link; play-in-editor shows it.
+viewport does not draw the view through a link; play-in-editor shows it.
 
 ## Cook
 
@@ -241,11 +243,10 @@ aperture, for the authored rules and for resolution alike. The world cook's
 files (`WorldTopologyCook`, `WorldLinkValidation`) build only with
 `SENCHA_ENABLE_COOK`.
 
-The recess-depth check (an aperture needs free volume behind it as deep as a
-character's radius) is not here. The cook has no character profiles and no
-collision query; the runtime diagnoses a shallow recess instead ("Character
-traversal" below), and `docs/deferred.md`, "Recess depth behind a link
-aperture", holds the cook-side check.
+The cook checks nothing behind an aperture: none is needed. A character
+collides with the aperture's local collision set while it is in the opening
+("Character traversal" below), and the composite surface draws with depth
+clamp (`docs/renderer/linked-views.md`, "The surface").
 
 ### Cook identity
 
@@ -383,7 +384,7 @@ shows and what follows from it are its inputs:
 |---|---|---|---|---|---|
 | `Clear` | stays | `Overlapping` | commit, or `Overlapping` and held | `Overlapping`, held if solid | stays |
 | `Overlapping` | `Clear` (backed out) | stays | commit, or held | stays, held if solid | `Clear` |
-| `Committed` | `Clear` | stays | held | held | `Clear` |
+| `Committed` | `Clear` | stays | ends, and crosses back | held | `Clear` |
 
 A commit is stepped once more with the relocation's outcome: `Relocated` gives
 `Committed`, `RelocationRefused` holds the character in `Overlapping`. "Link
@@ -411,8 +412,10 @@ teardown both end a crossing through `EndLinkCrossing`, which steps it.
   candidate: the earliest passed centre wins, then a centre behind a plane, then
   the lowest link id the capsule touches, side A first. A crossing in progress is
   judged at its own aperture only (one link per character); a committed one at
-  the exit, except that a centre passing another aperture while the exit is
-  still clearing ends the committed crossing and is judged as a new one.
+  the exit, except that a centre passing back through the exit, or through
+  another aperture, while the exit is still clearing ends the committed crossing
+  and is judged as a new one. That is done before `StepCrossingPhase`, so the
+  table's `Committed` row never sees a passed centre at the exit.
 
 A relocation from anywhere else ends a crossing (`LinkCrossing`'s relocation
 rule).
@@ -420,12 +423,23 @@ rule).
 ### Commit
 
 The crossing relocates the character through `RelocateEntity` with the link's
-mapping and the fraction of the tick at which the centre crossed. Everything
-past the plane is carried through, so the rest of the tick's displacement
-continues on the far side, and the centre is then placed at least
-`ExitSeparation` in front of the exit plane. The phase stays `Committed` until
-the capsule clears the exit by `ClearHysteresis`; going back through the exit
-before that is held, and afterwards it is an ordinary crossing the other way.
+mapping. Everything past the plane is carried through, so the rest of the
+tick's displacement continues on the far side, and the centre is then placed at
+least `ExitSeparation` in front of the exit plane. The tick fraction is where
+the presented pose, blended from the sweep's start to that placed centre, crosses
+the entry plane, not where the swept centre did: the placement moves the end of
+the blend, and timing the crossing from the sweep alone left a frame drawn from
+behind the aperture on a slow pass. The phase stays `Committed` until
+the capsule clears the exit by `ClearHysteresis`. A character that turns
+straight back makes an ordinary crossing the other way as soon as its centre
+passes back through the exit inside the rectangle it fits; `ExitSeparation` is
+what keeps that from happening by accident, since the centre has to move back
+that far first, and no sweep crosses twice. Going back behind the exit outside
+that rectangle before clearing it is held (`ReverseBeforeClear`). This amends
+`docs/plans/spatial-portals/02-relocation-and-character-traversal.md` section
+3.5, which held every reverse until the capsule had cleared the exit: a
+character that turned round on arrival was held on the exit plane for as long
+as it walked back.
 If the remainder carried through reaches a second aperture, it is not followed
 (one hop a tick): the centre stops `PlaneSide` in front of that aperture, so the
 next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
@@ -441,7 +455,10 @@ followers and moved records serve a link as a dock (`docs/zone/membership.md`).
 The admission has already checked that transfer, so a crossing never relocates
 and then fails to move; the system asserts it. A host that steps characters by
 hand calls `Drain` (or `MoveCrossed`) after its ticks. A projectile's crossing
-names no transfer it acts on: it stays stored where it was launched.
+names no transfer it acts on: it stays stored where it was launched. Either
+crossing that leaves an entity stored in another zone than the one it now
+stands in records that zone (`RelocateThroughLink`), so the views of the zone it
+stands in draw it (`docs/zone/membership.md`, "Standing in another zone").
 
 | The character | Commit |
 |---|---|
@@ -482,6 +499,43 @@ participation, so a predicted zone-owned pawn is not held where the authority
 carries it. What the entity's own data decides (`BoundToZone`,
 `TransferRefused`) holds on both.
 
+### Static collision in the opening
+
+Nothing behind an aperture has to make room for a character: an aperture set
+flat on a wall, with nothing built behind it, crosses. Each aperture of an
+active link whose zones are both in Physics has a local collision set
+(`docs/physics/local-collision.md`): the level's static geometry around it with
+the rectangle's prism cut away behind the plane, joined to the far side's
+geometry in front of the far plane, carried through the mapping.
+`LinkTraversalSystem::ReconcileLocalCollision`, at the head of its
+`PreSimulate`, gives `LocalCollisionSets::Reconcile` the active links: it holds
+the sets of those whose zones are both in Physics and removes every other
+link's, by difference each frame, so a link that stopped being active is
+removed whether or not a transition said so; the physics phase builds what was
+requested before anything sweeps.
+
+The mover pool chooses, before each sweep, which static geometry a character
+meets (`CharacterMoverPool`, `CharacterMoveRequest::StaticCollision`): while it
+is crossing, the set of the aperture its `LinkCrossing` is at (the entry
+aperture while `Overlapping`, the exit while `Committed`, until it clears by
+`ClearHysteresis`); otherwise the set of the first aperture, in link order,
+its capsule reaches from in front with one tick of travel; otherwise the
+level's. The choice reads only the character's own state and the sets, so the
+bulk pass, the shared step and a replay make the same one. So:
+
+- the wall beside the opening and the rim are solid, and a capsule over the
+  rim slides along the edge of the opening;
+- the opening is open, so the centre passes the plane;
+- the far side's floor, steps and walls stand behind the entry plane, so the
+  character stands on them and is stopped by them before it commits.
+
+The exit room check below runs against the exit aperture's set, so what stands
+behind the exit plane inside the rectangle does not count. A link whose sets
+are not built (requested and not yet built, or refused for their size) is a
+solid wall: its crossings are refused, `NoLocalCollision`. The sets hold static
+geometry only: moving bodies and characters past the far plane are not met
+before the commit (plan Stage 11).
+
 ### Refusal
 
 A refused centre is held `PlaneSide` in front of the plane, its velocity into
@@ -489,6 +543,17 @@ the plane removed, and the refusal counted by reason (`CrossingRefusal`,
 `LinkTraversalStats::Refusals`). A persistent pawn's logic runs wherever it
 stands, so it needs no Logic past the link. A destination that becomes ready
 lets the same push cross.
+
+A character the link admits is still held when its capsule would not have room
+where it comes out (`ExitBlocked`): before relocating, the capsule shrunk by
+`CapsuleRoom` is overlapped against the physics world at the carried centre
+placed `ExitSeparation` in front of the exit (`CharacterHasRoomAt`, through
+`PhysicsQueries::OverlapShape`) against the exit aperture's local collision set
+and moving bodies, skipping triggers, characters and the character's own body. The shrink keeps the floor it would stand on and a rim it
+brushes from counting. It is asked only of a passed centre the link admits: one
+overlap a commit, and one a tick while a character pushes against a blocked
+exit, and only where the crossing has a mover pool: a host with no physics has
+nothing to block it. Once the exit clears, the same push crosses.
 
 ### What the world answers
 
@@ -526,10 +591,28 @@ lets the same push cross.
   the character stands, with no placement.
 - **Event.** A commit delivers `link.crossed`, the character as instigator, to
   both apertures through `ResponsesSystem`.
-- **Recess.** When a character first touches an aperture, its capsule is swept
-  into the recess through the rectangle it fits. A recess shallower than the
-  radius plus `RecessMargin` is counted and logged once per aperture with the
-  depth found and the depth needed: that character can never commit there.
+- **Local collision.** The sets follow the active links ("Static collision
+  in the opening").
+- **Back behind an exit.** A character held for going back behind an exit
+  outside the rectangle it fits before clearing it (`ReverseBeforeClear`) is
+  logged once per aperture with how far out in front its centre must get first;
+  every hold is counted with the other refusals.
+- **Blocked exit.** A character held because its capsule would not have room at
+  the exit (`ExitBlocked`) is logged once per aperture it pushed into, naming
+  the exit.
+- **Rescue.** A straddler `Overlapping` its link, not refused, with its centre
+  behind the plane it entered (so in the rim band, where it can neither commit
+  nor be held) for `LinkTraversalSystem::StrandedTicks` ticks in a row is moved,
+  on the authority, to the nearest pose in front with room for its capsule
+  (`CharacterHasRoomAt`): straight out along the normal, or pulled inside the
+  rectangle it fits, `ExitSeparation`, half its radius, its radius or its radius
+  plus `ClearHysteresis` out, with room judged against that aperture's set. Thirty ticks is half a second at 60 Hz, far longer
+  than a walk through the rim band takes, so only a character that stopped there
+  is moved. It is counted (`Rescues`) and logged once per aperture; with no pose
+  in front that has room it is left where it stands, logged, and tried again
+  after as many ticks. Only straddlers are looked at, so nothing scans the world
+  for stuck characters, and nothing is damaged. A client leaves it to the
+  authority's snapshot.
 
 The record, events and zone changes alike, is bounded by the characters swept
 between drains; a host that steps characters by hand drains it itself
@@ -547,6 +630,10 @@ O(characters × resolved ends) cheap plane tests, the capsule and rectangle test
 only where the capsule reaches a plane. A crossing in progress is judged at its
 own aperture, plus the other ends while it is clearing an exit. Measured in
 `docs/plans/evidence/spatial-portals/link-traversal-cost/`.
+Choosing a character's static collision costs nothing with no set built, one
+lookup while it is crossing, and otherwise box tests against each built link's
+two apertures: O(characters × built links) a tick. The sets themselves cost
+their build, once per link activation (`docs/physics/local-collision.md`, "Cost").
 
 ### On a client
 
@@ -578,7 +665,8 @@ outranks a client whose own participation would have let it through.
 - `LinkCrossings::Stats` holds the counters for tools and tests: overlap starts,
   commits, back-outs, clears, abandons, refusals by reason, deferred second
   crossings, forced-teardown resolutions, lease acquisitions, releases and
-  losses, and shallow recesses.
+  losses and rescues. `LocalCollisionSets::Stats` holds the sets' counters
+  (`docs/physics/local-collision.md`, "Limits").
 
 ## Queries through a link
 
@@ -586,23 +674,59 @@ outranks a client whose own participation would have let it through.
 run a query up to the first aperture it enters with `LinkEntry::Travel`, and
 when nothing is met before it, run it again from the other aperture with the
 length left, the direction and a swept shape's rotation carried through the
-mapping. A hit's distance or fraction counts the whole path; its point and
-normal are in the space it was found in. `Through` names the link (its id and
-its `WorldLink` entity), the side entered, the distance to the aperture, the
-mapping, and where and which way the query left the other aperture; it is set
-on a miss that passed a link too. A swept shape crosses by its centre: one
-whose centre passes inside the rectangle crosses, whatever its edge clips. One
-hop, and only active links: a query toward a link still awaiting its zone meets
-whatever is behind the aperture. With no link resolved it is the plain query
-and a resource lookup.
+mapping. A hit's distance or fraction counts the whole path. `Through` names
+the link (its id and its `WorldLink` entity), the side entered, the distance to
+the aperture, the mapping, and where and which way the query left the other
+aperture; it is set on a miss that passed a link too. A swept shape crosses by
+its centre: one whose centre passes inside the rectangle crosses, whatever its
+edge clips. One hop, and only active links: a query toward a link still
+awaiting its zone meets whatever is behind the aperture. With no link resolved
+it is the plain query and a resource lookup.
 
 A query never continues into a zone outside the Physics set, where nothing
 would meet it: it meets whatever is behind the aperture instead.
 
-It is opt-in per call site. `physics.trace` uses it and answers `link`, the
+Given the local collision sets (`docs/physics/local-collision.md`), each leg
+meets the static geometry a crossing character would, so a wall the aperture is
+set flat on is open in the opening and solid at its rim. The path is four
+stretches: the level's static geometry up to where the shape is wholly inside
+the entry aperture's reach, the entry's set up to the plane, the exit's set
+until the shape leaves the exit's reach, and the level's again. A link whose
+sets are not built is not passed: the query is the plain one along the whole
+path, which meets whatever is behind the aperture, as the link refuses a
+character there (`CrossingRefusal::NoLocalCollision`). A swept shape whose
+bounding radius is not under `LocalCollisionSets::QueryShapeReach` meets the
+level's static geometry on both legs, as a character too large for the reach
+does, and the answer says so: `BeyondReach` is set when the shape's swept
+bounds reach, from in front, the plane of an aperture of a link with built sets
+that a traveller may enter, which is the test a character's choice of set makes.
+A ray has no size, so a ray's `BeyondReach` is never set. Without the sets every
+leg meets the level's.
+
+`RaycastFromLinkExit` and `SweepShapeFromLinkExit` are the last two stretches
+alone, for something that has already crossed: from where it now stands it meets
+the exit aperture's set within reach and the level's beyond, and passes no
+further link. A hit on geometry the exit's set carried is reported in the space
+of the aperture that was entered, with no `Through`. With no link in the way, any
+length, including zero or less, is the plain query.
+
+A hit is reported in the space of what it struck, with the entity that owns it
+(`docs/physics/local-collision.md`, "Hits on a set"). `Through` is set when that
+lies past the passage: what the far leg meets of the far side, and geometry the
+entry's set carried through the mapping, which a swept shape's front can reach
+through the opening before its centre reaches the plane. Such a hit's point and
+normal are carried into the far space, and its distance, still counted along the
+path, is short of `Through->Distance` by no more than the shape's reach.
+Geometry the exit's set carried stands before the passage: met by the far leg,
+it is reported in the near space without `Through`.
+
+It is opt-in per call site. Every caller takes the sets from
+`CharacterMoverPool::LocalCollision`, the one route characters use:
+`ProjectileSystem::Services::LocalCollision` and `PhysicsQueryOperations`, both
+given them by the engine. `physics.trace` uses it and answers `link`, the
 `WorldLink` entity it came through. `physics.clear_path` does not: it asks
 whether a line reaches its end, which a line through a link never does, so a
-line into an aperture meets the recess behind it and is not clear. A projectile's
+line into an aperture meets whatever stands behind it and is not clear. A projectile's
 sweep uses it and relocates the projectile through the link
 (`docs/gameplay/projectiles.md`, "Through a world link"). Sensor sweeps, the
 character mover and `physics.overlap` do not: a character crosses by its own
@@ -612,8 +736,9 @@ traversal, and an overlap is where it is.
 
 The platformer's orbit camera runs its boom from the pivot back to the camera
 through `ContinueThroughLinks` with `LinkEntry::Sight`, and turns its yaw by
-the body's relocations (`docs/gameplay/camera.md`). The boom continuation
-presumes linked views (plan Stage 4): until a view is drawn through an
+the body's relocations (`docs/gameplay/camera.md`). The boom meets no
+collision, so a wall the aperture is set flat on does not stop it. The boom
+continuation presumes linked views (plan Stage 4): until a view is drawn through an
 aperture, a camera continued through one shows the near side's recess wall,
 and the body is out of sight until it is a boom's length past the exit. Camera tilt treats a change
 of its subject's drawn `RelocationSerial` as a jump. A first-person camera is
@@ -633,6 +758,19 @@ Sight and hearing do not reach through a link: an observer in front of an
 aperture is unaware of a target seen through it (`docs/deferred.md`, "Sight
 and hearing through a link"). A relocation empties the relocated entity's
 observation memory.
+
+## Seen through
+
+Looking into an aperture shows the space in front of the other one: the renderer
+draws a *linked view* from the main camera carried through the link's mapping,
+clipped at the far aperture's plane, and shows it on the near aperture
+([`docs/renderer/linked-views.md`](../renderer/linked-views.md)). An end shows a
+view when its link carries a traveller in through it and the far zone is in the
+visible set (its zone participates visibly); otherwise, and for the resident end of a link waiting on its other
+zone, it shows a flat surface. One hop: an aperture seen through a link shows
+the flat surface. At most `render.linked_views.max` views a frame (2); the
+lowest ranked apertures past it show the flat surface and are counted. Particle
+detail treats an instance any such view may see as seen.
 
 ## Reachability
 

@@ -16,11 +16,10 @@ StaticMeshCache::~StaticMeshCache()
 
 StaticMeshHandle StaticMeshCache::Create(const MeshGeometry& data)
 {
-    StaticMeshEntry entry;
-    if (!UploadMesh(data, entry))
+    GpuStaticMesh mesh;
+    if (!UploadMeshGeometryToGpu(Buffers, data, mesh, Log))
         return {};
-
-    return AllocHandle(std::move(entry));
+    return Adopt({}, std::move(mesh));
 }
 
 StaticMeshHandle StaticMeshCache::CreateFromData(std::string_view name, const MeshGeometry& data)
@@ -31,10 +30,24 @@ StaticMeshHandle StaticMeshCache::CreateFromData(std::string_view name, const Me
     if (StaticMeshHandle existing = FindRegisteredHandle(name, /*addRef*/ true); existing.IsValid())
         return existing;
 
-    StaticMeshEntry entry;
-    if (!UploadMesh(data, entry))
+    GpuStaticMesh mesh;
+    if (!UploadMeshGeometryToGpu(Buffers, data, mesh, Log))
         return {};
+    return Adopt(name, std::move(mesh));
+}
 
+StaticMeshHandle StaticMeshCache::Adopt(std::string_view name, GpuStaticMesh mesh)
+{
+    if (!name.empty())
+        if (StaticMeshHandle existing = FindRegisteredHandle(name, /*addRef*/ true); existing.IsValid())
+        {
+            DestroyGpuMesh(Buffers, mesh);
+            return existing;
+        }
+
+    StaticMeshEntry entry;
+    entry.Mesh = std::move(mesh);
+    entry.Alive = true;
     return AllocNamedHandle(name, std::move(entry));
 }
 
@@ -109,12 +122,4 @@ void StaticMeshCache::OnFree(StaticMeshEntry& entry)
 bool StaticMeshCache::IsEntryLive(const StaticMeshEntry& entry) const
 {
     return entry.Alive;
-}
-
-bool StaticMeshCache::UploadMesh(const MeshGeometry& data, StaticMeshEntry& out)
-{
-    if (!UploadMeshGeometryToGpu(Buffers, data, out.Mesh, Log))
-        return false;
-    out.Alive = true;
-    return true;
 }

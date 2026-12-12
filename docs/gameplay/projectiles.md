@@ -47,6 +47,11 @@ projectiles and contact lines as ids").
 The root's mesh is drawn facing its path: +Z is forward, and its scale is the
 prefab's own.
 
+The FPS template's test gun is the smallest whole example: a bolt prefab, an
+ability that launches it on a press and again while held, a cooldown, and an
+impact cue presented as a particle burst, all content (`templates/fps/README.md`,
+"The test gun").
+
 ## Launching one
 
 From content, `projectile.launch`: the instigator, the prefab as a Scene asset
@@ -110,8 +115,10 @@ anything else.
 
 A tick's sweep continues through the first linked aperture it enters from the
 front, in a direction the link lets a traveller go (`SweepShapeThroughLinks`,
-`docs/zone/links.md`, "Queries through a link"). Anything met before the
-aperture is met there. Otherwise the projectile is relocated through the link
+`docs/zone/links.md`, "Queries through a link"), meeting each aperture's local
+collision set (`ProjectileSystem::Services::LocalCollision`), so a door set flat
+on a wall is open and its rim solid. Anything met before the aperture is met
+there. Otherwise the projectile is relocated through the link
 (`RelocateEntity`) at the fraction of the tick where its sphere's centre
 crossed: its velocity is turned by the relocation's own rule, its serial
 advances so no machine draws it between the two apertures, and the rest of the
@@ -122,13 +129,35 @@ does; a refused one leaves the rest of the tick to fly straight. Whether it may
 cross is `AdmitCrossing` (`docs/zone/links.md`, "Who may cross"), which no
 crossing rule claims a projectile for: any valid link whose `Directions` let it
 in and whose far zone is in the Physics set. It stays stored where it was
-launched (`KeepInZoneAt`), at a link as at a dock, so its logic runs where it ran and a far
-zone outside the Logic set does not stop it. A link into a zone outside the
+launched, at a link as at a dock, so its logic runs where it ran and a far
+zone outside the Logic set does not stop it. Where it now stands is recorded
+(`RelocateThroughLink`, `docs/zone/membership.md`, "Standing in another
+zone"), so the views of the zone it crossed into, the main view and a linked
+view through the link alike, draw its meshes, lights and shadows, and a view
+holding only the zone storing it does not; crossing back into the zone storing
+it, or its end, forgets it. Past `kMaxDisplacedEntities` (256 group members, a
+projectile and its attached children each counting) it is drawn only where it
+is stored, counted and logged. A link into a zone outside the
 Physics set, or a relocation that refuses (a component of the prefab refuses
 relocation), leaves the projectile to fly on as though the link were not there,
 into whatever is behind the aperture. A crossing is instant, so it takes no
 participation lease. Gravity stays world space, so a
 falling projectile falls the far side's way, within the chord of one tick.
+
+A sphere's front can meet geometry the exit's set carried through the opening
+before its centre reaches the entry's plane, so its contact lies behind the exit's
+plane. It is relocated first, and the contact counts as made at the exit: its
+distance is never negative, and a projectile that passes or ignores what it met
+resumes from the exit rather than from inside the wall the exit is set on. Every
+sweep from the exit on, in the rest of the tick, meets the exit aperture's set
+within its reach and the level's beyond (`SweepShapeFromLinkExit`), so a sphere
+resting on the plane of a door set flat on its wall is not stopped by the wall
+behind it.
+
+A sphere whose radius is not under `LocalCollisionSets::QueryShapeReach` cannot
+meet the sets and meets the level's wall at a door set flat on it. Each sweep that
+reaches such an aperture is counted (`ProjectileSystem::BeyondReach`), and a run of
+ticks with any is logged once when it starts and once when it ends.
 Nothing on the wire changed: the pose and serial travel as for any mirrored
 entity, and the mirror holds across the serial change
 (`docs/plans/networking.md`, section 7.5).

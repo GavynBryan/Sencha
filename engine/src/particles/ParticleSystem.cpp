@@ -9,7 +9,11 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <particles/ParticleRuntime.h>
+#include <render/LinkedViewCamera.h>
 #include <render/PresentationSettings.h>
+#include <render/RenderViewFrame.h>
+#include <render/extract/Camera.h>
+#include <zone/ResolvedLinks.h>
 
 #include <chrono>
 #include <cstdint>
@@ -80,17 +84,13 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     LastSeconds = now;
 
     runtime->Settings = Settings;
-    // The camera extraction culls by this frame, published before presentation update.
-    std::optional<ParticleViewer> viewer;
-    if (ctx.Frame.Valid)
-        viewer = ParticleViewer{ .View = Frustum::FromViewProjection(ctx.Frame.ViewProjection),
-                                 .Position = ctx.Frame.View.Pose.Position };
+    CollectViewers(ctx);
     // Presentation update runs after every fixed tick of the frame, so these
     // queries never overlap the physics step (docs/particles/runtime.md, "Collision").
     const ParticleEnvironment environment{
         .Collision = Collision.has_value() ? &*Collision : nullptr,
         .Wind = Presentation != nullptr ? WindVelocity(Presentation->Wind) : Vec3d::Zero(),
-        .Viewer = viewer.has_value() ? &*viewer : nullptr,
+        .Viewers = Viewers,
         .Jobs = Jobs,
     };
     const auto start = std::chrono::steady_clock::now();
@@ -100,6 +100,29 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     runtime->NoteUpdateMilliseconds(
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     ReportRefusals(runtime->LastUpdate());
+}
+
+void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
+{
+    Viewers.clear();
+    if (!ctx.Frame.Valid)
+        return;
+    // The camera extraction culls by this frame, published before presentation update.
+    Viewers.push_back(ParticleViewer{ .View = Frustum::FromViewProjection(ctx.Frame.ViewProjection),
+                                      .Position = ctx.Frame.View.Pose.Position });
+
+    const ResolvedLinks* links = ctx.Entities.TryGetResource<ResolvedLinks>();
+    if (links == nullptr || links->Active().empty())
+        return;
+    CameraRenderData eye;
+    if (!CameraRenderDataSystem::Build(ctx.Frame, ctx.Entities, eye))
+        return;
+    LinkedViews.Select(links->Active(), {}, eye, LinkedViewSettings{ .MaxViews = kMaxLinkedViews }, {});
+    for (const LinkedViewRequest& request : LinkedViews.Requests())
+    {
+        const CameraRenderData carried = CarryCameraThroughLink(eye, request.Mapping, request.Far);
+        Viewers.push_back(ParticleViewer{ .View = carried.ViewFrustum, .Position = carried.Position });
+    }
 }
 
 void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)

@@ -46,6 +46,10 @@
                         "action": "jump",
                         "control": "gamepad.right_trigger",
                         "threshold": 0.5
+                    },
+                    {
+                        "action": "fire",
+                        "control": "mouse.left"
                     }
                 ]
             }

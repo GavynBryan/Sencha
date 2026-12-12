@@ -445,9 +445,19 @@ const ZoneParticipation& ExitParticipation(const ResolvedLink& link, DockSide en
     return entered == DockSide::A ? link.ParticipationB : link.ParticipationA;
 }
 
+bool ShowsWayThrough(const ResolvedLink& link, DockSide entered)
+{
+    return LetsTravellerIn(entered, link.Directions) && ExitParticipation(link, entered).Visible;
+}
+
 StoragePartitionId ExitPartition(const ResolvedLink& link, DockSide entered)
 {
     return entered == DockSide::A ? link.PartitionB : link.PartitionA;
+}
+
+ZoneId ExitZone(const ResolvedLink& link, DockSide entered)
+{
+    return entered == DockSide::A ? link.ZoneB : link.ZoneA;
 }
 
 std::span<const ResolvedLink> ActiveLinksOf(const World& world)

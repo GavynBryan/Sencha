@@ -29,7 +29,10 @@ public:
 	// 10: frame slot and acquire waits, the limiter wait, present and frame
 	// latency estimates, the locked delta, swapchain image count, presents
 	// outstanding and late present wait.
-	static constexpr std::uint32_t kSchemaVersion = 13;
+	// 14: linked views (requested, drawn, dropped, target pixels, bytes and
+	// residency, queue items, draw calls, composite and flat draws, particles
+	// dropped from them), the LinkedViews GPU scope and its extraction CPU scope.
+	static constexpr std::uint32_t kSchemaVersion = 14;
 
 	struct FrameRecord
 	{

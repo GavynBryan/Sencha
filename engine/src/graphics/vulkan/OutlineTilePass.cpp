@@ -80,7 +80,7 @@ std::uint32_t OutlineTilePass::Record(const FrameContext& frame, std::uint32_t m
         std::ceil((maxWidthPixels + 1.0f) / static_cast<float>(kOutlineTileSize)));
     const VkExtent2D tiles = targets.Marked.Extent;
     const auto pass = [&](const RenderTargetView& target, std::size_t variant, std::uint32_t source, VkRect2D area) {
-        RenderTargetSession session(frame.Cmd, target.ColorImage, *target.ColorAccess);
+        RenderTargetSession session(frame.Cmd, target);
         RenderScopeDesc desc{};
         // The whole image clears, so a tile outside what is drawn reads as empty.
         desc.Area.extent = tiles;

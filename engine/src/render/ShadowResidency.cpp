@@ -537,12 +537,16 @@ void ShadowResidency::ApplyGrants(RenderLightSet& lights) const
 {
     for (const SpotShadowGrant& grant : FrameGrants)
         lights.Lights[grant.LightIndex].ShadowIndex = grant.SlotIndex;
+    for (const PointShadowGrant& grant : FramePointGrants)
+        lights.Lights[grant.LightIndex].ShadowIndex = grant.SlotIndex;
+    CopySlotRecords(lights);
+}
+
+void ShadowResidency::CopySlotRecords(RenderLightSet& lights) const
+{
     lights.SpotShadowCount = SlotHighWater();
     for (std::uint32_t slot = 0; slot < lights.SpotShadowCount; ++slot)
         lights.SpotShadows[slot] = SpotRendered[slot];
-
-    for (const PointShadowGrant& grant : FramePointGrants)
-        lights.Lights[grant.LightIndex].ShadowIndex = grant.SlotIndex;
     lights.PointShadowCount = PointSlotHighWater();
     for (std::uint32_t slot = 0; slot < lights.PointShadowCount; ++slot)
         lights.PointShadows[slot] = PointRendered[slot];

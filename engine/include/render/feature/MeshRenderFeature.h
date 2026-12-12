@@ -1,5 +1,7 @@
 #pragma once
 
+#include <render/RenderViewFrame.h>
+#include <render/SceneViewContent.h>
 #include <render/pass/MeshForwardPass.h>
 #include <render/ProbeVolumeSet.h>
 #include <render/SkinnedPoseFrameData.h>
@@ -16,7 +18,7 @@
 // are shared with the ShadowRenderFeature that renders the shadow targets; that
 // feature's Setup must run first so the descriptor set layout exists.
 //=============================================================================
-class MeshRenderFeature : public IRenderFeature
+class MeshRenderFeature : public IRenderFeature, public ISceneViewContent
 {
 public:
     // `skinnedPoses` carries the frame's posed skinned geometry (produced by
@@ -28,11 +30,9 @@ public:
     // to happen against the frames that actually submitted, and the render
     // phase is the only place that number is current -- see
     // ProbeVolumeSet::BeginFrame. Null for a host with no probe residency.
-    MeshRenderFeature(RenderQueue& queue,
+    MeshRenderFeature(const RenderViewFrame& view,
                       StaticMeshCache& meshes,
                       MaterialCache& materials,
-                      const CameraRenderData& camera,
-                      const RenderLightSet& lights,
                       std::shared_ptr<LightBindings> bindings,
                       const SkinnedMeshCache* skinnedMeshes = nullptr,
                       std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses = nullptr,
@@ -42,18 +42,19 @@ public:
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
     void OnDraw(const RenderFrame& frame) override;
     void Teardown() override;
+    void RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws) override;
 
     // For the outline feature, which draws through the same pass and pipeline
     // layout. Good once this feature is set up.
     [[nodiscard]] MeshForwardPass& ForwardPass() { return Pass; }
 
 private:
-    RenderQueue* Queue = nullptr;
+    void Draw(const RenderFrame& frame, const RenderViewFrame& view);
+
+    const RenderViewFrame& View;
     StaticMeshCache* Meshes = nullptr;
     const SkinnedMeshCache* SkinnedMeshes = nullptr;
     MaterialCache* Materials = nullptr;
-    const CameraRenderData* Camera = nullptr;
-    const RenderLightSet* Lights = nullptr;
     std::shared_ptr<LightBindings> Bindings;
     std::shared_ptr<const SkinnedPoseFrameData> SkinnedPoses;
     ProbeVolumeSet* Probes = nullptr;

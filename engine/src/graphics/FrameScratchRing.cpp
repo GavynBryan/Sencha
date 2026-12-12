@@ -110,6 +110,15 @@ FrameScratchRing::Grant FrameScratchRing::AllocateElements(std::uint64_t maxElem
     return Take(space.AlignedCursor, fits * stride, pool);
 }
 
+ScratchRoom FrameScratchRing::Room() const
+{
+    ScratchRoom room;
+    for (std::size_t pool = 0; pool < kScratchPoolCount; ++pool)
+        room.FloorLeft[pool] = Pools[pool].Floor > Used[pool] ? Pools[pool].Floor - Used[pool] : 0;
+    room.SharedLeft = SharedBytes - SharedUsed;
+    return room;
+}
+
 std::uint64_t FrameScratchRing::Available(ScratchPool pool, std::uint64_t alignment) const
 {
     const SliceSpace space = SpaceFor(alignment);

@@ -240,3 +240,45 @@ TEST(PhysicsWorld, WakeBodyMakesGravityChangesActOnSleptBodies)
         world.Step(kFixedDt);
     EXPECT_GT(world.GetBodyTransform(sphere).Position.Y, restY + 0.1f);
 }
+
+// Past MaxStaticChangeBoxes between two takes a change grows the last box, so the log
+// stays bounded and only ever covers more.
+TEST(PhysicsWorld, StaticChangesAreTrackedOnlyWhenAskedAndBoundedAtTheirBoxLimit)
+{
+    PhysicsWorld world;
+    const auto addBox = [&](float x, CollisionLayer layer = CollisionLayer::Static, bool trigger = false) {
+        BodyDesc desc;
+        desc.Shape = CollisionShape::MakeBox(Vec3d(0.4f, 0.4f, 0.4f));
+        desc.Position = Vec3d(x, 0.0f, 0.0f);
+        desc.Motion = BodyMotion::Static;
+        desc.Layer = layer;
+        desc.IsTrigger = trigger;
+        return world.AddBody(desc);
+    };
+
+    (void)addBox(0.0f);
+    EXPECT_TRUE(world.TakeStaticChanges().empty()) << "not tracked until asked";
+
+    world.TrackStaticChanges(true);
+    (void)addBox(1.0f, CollisionLayer::Moving);
+    (void)addBox(2.0f, CollisionLayer::Static, true);
+    (void)addBox(3.0f, CollisionLayer::LocalCollision);
+    EXPECT_TRUE(world.TakeStaticChanges().empty()) << "only solid static bodies count";
+
+    const PhysicsBodyId first = addBox(10.0f);
+    const std::vector<Aabb3d> made = world.TakeStaticChanges();
+    ASSERT_EQ(made.size(), 1u);
+    EXPECT_NEAR(made[0].Min.X, 9.6f, 1e-3f);
+    world.RemoveBody(first);
+    EXPECT_EQ(world.TakeStaticChanges().size(), 1u) << "and so does removing one";
+
+    for (std::size_t index = 0; index < PhysicsWorld::MaxStaticChangeBoxes; ++index)
+        (void)addBox(20.0f + static_cast<float>(index));
+    EXPECT_EQ(world.TakeStaticChanges().size(), PhysicsWorld::MaxStaticChangeBoxes) << "at the limit";
+    for (std::size_t index = 0; index < PhysicsWorld::MaxStaticChangeBoxes + 1; ++index)
+        (void)addBox(20.0f + static_cast<float>(index));
+    (void)addBox(5000.0f);
+    const std::vector<Aabb3d> bounded = world.TakeStaticChanges();
+    ASSERT_EQ(bounded.size(), PhysicsWorld::MaxStaticChangeBoxes) << "past it, merged into the last";
+    EXPECT_GE(bounded.back().Max.X, 5000.0f) << "which grew to cover the change";
+}

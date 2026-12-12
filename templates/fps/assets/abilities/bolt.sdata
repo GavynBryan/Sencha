@@ -1,0 +1,74 @@
+{
+  "id": "d19f1ffa947754a9",
+  "type": "ability.definition",
+  "version": 1,
+  "data": {
+    "display": {
+      "name": "Bolt",
+      "category": "Test"
+    },
+    "input_default": {
+      "action": "fire",
+      "policy": "press_release",
+      "priority": 50,
+      "consume": "exclusive",
+      "when_blocked": "consume",
+      "on_interrupt": "cancel"
+    },
+    "activation": [
+      {
+        "key": "ready",
+        "tags": {
+          "none": [
+            "cooldown.bolt"
+          ]
+        }
+      }
+    ],
+    "cooldown": {
+      "effect": {
+        "data": "asset://effects/bolt_cooldown.sdata"
+      },
+      "start": "on_start"
+    },
+    "instances": 1,
+    "phases": [
+      {
+        "key": "firing",
+        "name": "Firing",
+        "timing": {
+          "domain": "simulation"
+        },
+        "while": {
+          "every": 12,
+          "ops": [
+            {
+              "key": "launch",
+              "op": "invoke",
+              "verb": "projectile.launch",
+              "arguments": {
+                "instigator": {
+                  "port": "actor"
+                },
+                "projectile": {
+                  "asset": "asset://prefabs/bolt.smap"
+                }
+              }
+            }
+          ]
+        },
+        "then": [
+          {
+            "key": "let_go",
+            "on": "release",
+            "to": "end"
+          }
+        ]
+      }
+    ],
+    "prediction": "none",
+    "lifetime": {
+      "on_reload": "cancel"
+    }
+  }
+}

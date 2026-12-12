@@ -4,10 +4,12 @@
 
 #include <gtest/gtest.h>
 
+#include "authoring/ComponentPropertySource.h"
 #include "authoring/EditorComponentAdapter.h"
 #include "authoring/EntityReferences.h"
 #include "authoring/LinkEditorAdapters.h"
 #include "authoring/OpeningEditorAdapter.h"
+#include "authoring/WorldDockEditorAdapter.h"
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorEntityRecipe.h"
@@ -27,6 +29,7 @@
 #include "operations/LevelOperations.h"
 #include "operations/LevelTarget.h"
 #include "operations/WorldQueries.h"
+#include "presenters/PropertySheet.h"
 #include "properties/PropertyTree.h"
 #include "selection/SelectionContext.h"
 #include "selection/SelectionService.h"
@@ -39,6 +42,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -189,6 +194,32 @@ protected:
         const ApertureFrame b = MakeApertureFrame(FrameIn(link.ZoneB, link.EndpointB.Target),
                                                   ApertureIn(link.ZoneB, link.EndpointB.Target)->HalfExtents);
         return ApertureMapping(a, b).TransformPoint(point);
+    }
+
+    void Select(EditorDocument& document, EntityId entity)
+    {
+        Selection.SetSelection(
+            { SelectableRef::EntitySelection(document.GetScene().GetRegistry().Id, entity) });
+    }
+
+    // The selection's sheet with every group opened.
+    [[nodiscard]] static std::vector<UiRow> PresentOpen(PropertySheet& sheet, std::span<const PropertySection> sections)
+    {
+        std::vector<UiRow> rows = sheet.Present(sections);
+        for (std::size_t row = 0; row < rows.size(); ++row)
+            if (rows[row].Value == "closed")
+            {
+                sheet.Fold(row);
+                rows = sheet.Present(sections);
+            }
+        return rows;
+    }
+
+    // The row of the selection's sheet whose adapter property is `key`.
+    [[nodiscard]] static std::optional<std::size_t> RowOf(std::span<const UiRow> rows, std::string_view key)
+    {
+        const auto found = std::ranges::find_if(rows, [&](const UiRow& row) { return row.Key.ends_with(key); });
+        return found != rows.end() ? std::optional<std::size_t>(found - rows.begin()) : std::nullopt;
     }
 
     LoggingProvider Logging;
@@ -726,5 +757,78 @@ TEST_F(LinkEditorCommandTest, PlaceAtFitsAnApertureToEachOpening)
     const JsonValue refused = operations.Invoke(
         "link.place_at", *JsonParse(R"({"opening_a": ")" + near + R"(", "opening_b": ")" + farId + R"("})"));
     EXPECT_EQ(refused.Find("code")->AsString(), "link.needs_world_scene");
+}
+
+TEST_F(LinkEditorCommandTest, AClickOnAReadOnlyReferenceSelectsItsTarget)
+{
+    const PlacedLink placed = PlacePair();
+    EditorComponentAdapterRegistry adapters;
+    ASSERT_TRUE(adapters.Register(MakeLinkApertureEditorAdapter()));
+    ASSERT_TRUE(adapters.Register(MakeWorldLinkEditorAdapter()));
+    ComponentPropertySource source(World, Selection, Stack, adapters);
+    const std::vector<PropertySection> sections{ { .Source = &source } };
+    PropertySheet sheet;
+
+    Focus(Room);
+    Select(Zone(Room), EntityIn(Room, placed.ApertureA));
+    std::vector<UiRow> rows = PresentOpen(sheet, sections);
+    const std::optional<std::size_t> linkedTo = RowOf(rows, ":linked_to");
+    ASSERT_TRUE(linkedTo.has_value());
+    EXPECT_FALSE(rows[*linkedTo].Editable);
+    ASSERT_TRUE(sheet.ClickFollows(*linkedTo, /*ctrl*/ false));
+    ASSERT_EQ(sheet.Act(sections, *linkedTo, EntityReferenceVerbs::Select), PropertyEditResult::Applied);
+    EXPECT_TRUE(World.IsWorldSceneFocused());
+    EXPECT_EQ(Selection.GetPrimarySelection().Entity, WorldScene().GetScene().EntityWithPersistentId(placed.Link));
+
+    // A reference that can be set opens its choices unless Ctrl follows it.
+    rows = PresentOpen(sheet, sections);
+    const std::optional<std::size_t> endA = RowOf(rows, ":endpoint_a");
+    ASSERT_TRUE(endA.has_value());
+    EXPECT_TRUE(rows[*endA].Editable);
+    EXPECT_FALSE(sheet.ClickFollows(*endA, /*ctrl*/ false));
+    EXPECT_TRUE(sheet.ClickFollows(*endA, /*ctrl*/ true));
+
+    // One that names nothing has nowhere to go.
+    Focus(Cellar);
+    Select(Zone(Cellar), AddLooseAperture(Cellar, { 0, -20, 0 }));
+    rows = PresentOpen(sheet, sections);
+    const std::optional<std::size_t> unlinked = RowOf(rows, ":linked_to");
+    ASSERT_TRUE(unlinked.has_value());
+    EXPECT_TRUE(sheet.ClickFollows(*unlinked, /*ctrl*/ false));
+    EXPECT_NE(sheet.Act(sections, *unlinked, EntityReferenceVerbs::Select), PropertyEditResult::Applied);
+    EXPECT_EQ(World.FocusZone(), Cellar);
+}
+
+TEST_F(LinkEditorCommandTest, ALinkOrDockAddedFromTheSheetHasAnIdOfItsOwn)
+{
+    const PlacedLink placed = PlacePair();
+    const LinkId placedId = LinkKnownBy(placed.Link)->Id;
+    EditorComponentAdapterRegistry adapters;
+    ASSERT_TRUE(adapters.Register(MakeWorldLinkEditorAdapter()));
+    ASSERT_TRUE(adapters.Register(MakeWorldDockEditorAdapter()));
+    ComponentPropertySource source(World, Selection, Stack, adapters);
+    EditorScene& scene = WorldScene().GetScene();
+    const ::World& components = scene.GetRegistry().Components;
+
+    const EntityId linkEntity = scene.CreateEntity(Vec3d::Zero());
+    Select(WorldScene(), linkEntity);
+    ASSERT_EQ(source.Act("components", "add", "World Link"), PropertyEditResult::Applied);
+    const WorldLink* added = components.TryGet<WorldLink>(linkEntity);
+    ASSERT_NE(added, nullptr);
+    EXPECT_NE(added->Id.Value, 0u);
+    EXPECT_NE(added->Id, placedId);
+
+    const EntityId dockEntity = scene.CreateEntity(Vec3d::Zero());
+    const EntityId secondDockEntity = scene.CreateEntity(Vec3d(0.0f, 0.0f, 4.0f));
+    Selection.SetSelection({ SelectableRef::EntitySelection(scene.GetRegistry().Id, dockEntity),
+                             SelectableRef::EntitySelection(scene.GetRegistry().Id, secondDockEntity) });
+    ASSERT_EQ(source.Act("components", "add", "World Dock"), PropertyEditResult::Applied);
+    const WorldDock* dock = components.TryGet<WorldDock>(dockEntity);
+    const WorldDock* secondDock = components.TryGet<WorldDock>(secondDockEntity);
+    ASSERT_NE(dock, nullptr);
+    ASSERT_NE(secondDock, nullptr);
+    EXPECT_NE(dock->Id.Value, 0u);
+    EXPECT_NE(secondDock->Id.Value, 0u);
+    EXPECT_NE(dock->Id, secondDock->Id) << "docks added together share an id";
 }
 } // namespace

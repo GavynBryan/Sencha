@@ -5,21 +5,17 @@
 #include <profiling/RenderStats.h>
 
 
-MeshRenderFeature::MeshRenderFeature(RenderQueue& queue,
+MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
                                      StaticMeshCache& meshes,
                                      MaterialCache& materials,
-                                     const CameraRenderData& camera,
-                                     const RenderLightSet& lights,
                                      std::shared_ptr<LightBindings> bindings,
                                      const SkinnedMeshCache* skinnedMeshes,
                                      std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses,
                                      ProbeVolumeSet* probes)
-    : Queue(&queue)
+    : View(view)
     , Meshes(&meshes)
     , SkinnedMeshes(skinnedMeshes)
     , Materials(&materials)
-    , Camera(&camera)
-    , Lights(&lights)
     , Bindings(std::move(bindings))
     , SkinnedPoses(std::move(skinnedPoses))
     , Probes(probes)
@@ -45,19 +41,12 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
     if (Probes != nullptr)
         Probes->BeginFrame(frame.Retirement);
 
-    if (Queue == nullptr || Lights == nullptr) return;
     BeginGpuScope(frame, GpuScope::ForwardOpaque);
     {
         CpuScopeTimer timer(
             Instrumentation != nullptr ? Instrumentation->CpuScopes : nullptr,
             CpuScope::ForwardRecord);
-        Pass.Draw(*frame.Backend,
-                  MeshForwardPass::DrawContext{ .Camera = *Camera,
-                                                .Lights = *Lights,
-                                                .Queue = *Queue,
-                                                .Meshes = *Meshes,
-                                                .Materials = *Materials,
-                                                .SkinnedMeshes = SkinnedMeshes });
+        Draw(frame, View);
     }
     EndGpuScope(frame, GpuScope::ForwardOpaque);
 
@@ -74,6 +63,24 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
         if (stats.Skipped)
             ++out.PassesSkipped;
     }
+}
+
+void MeshRenderFeature::Draw(const RenderFrame& frame, const RenderViewFrame& view)
+{
+    Pass.Draw(*frame.Backend, MeshForwardPass::DrawContext{ .Camera = view.Camera,
+                                                            .Lights = view.Lights,
+                                                            .Queue = view.Queue,
+                                                            .Meshes = *Meshes,
+                                                            .Materials = *Materials,
+                                                            .SkinnedMeshes = SkinnedMeshes });
+}
+
+void MeshRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws)
+{
+    Draw(frame, view);
+    const MeshForwardPass::DrawStats stats = Pass.GetLastDrawStats();
+    draws.QueueItems += stats.QueueItems;
+    draws.DrawCalls += stats.DrawCalls;
 }
 
 void MeshRenderFeature::Teardown()

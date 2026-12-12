@@ -185,6 +185,20 @@ PresentationSample PresentationSampleAt(const World& world, EntityId entity, dou
 }
 } // namespace
 
+EntityId PresentationRootOf(const World& world, EntityId entity)
+{
+    if (!world.IsRegistered<Parent>())
+        return entity;
+    for (int depth = 0; depth < kMaxPresentationDepth; ++depth)
+    {
+        const Parent* parent = world.TryGet<Parent>(entity);
+        if (parent == nullptr || !parent->Entity.IsValid() || !world.IsAlive(parent->Entity))
+            return entity;
+        entity = parent->Entity;
+    }
+    return entity;
+}
+
 Transform3f PresentationPoseOf(const World& world, EntityId entity, double alpha)
 {
     return PresentationSampleAt(world, entity, alpha, 0).Pose;

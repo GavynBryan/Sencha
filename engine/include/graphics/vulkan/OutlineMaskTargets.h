@@ -20,10 +20,7 @@ inline constexpr VkFormat kOutlineMaskFormat = VK_FORMAT_R32_SFLOAT;
 // Where a frame's outline mask draws: its own target, and the scene's depth.
 struct OutlineMaskAttachments
 {
-    VkImage MaskImage = VK_NULL_HANDLE;
-    VkImageView MaskView = VK_NULL_HANDLE;
-    RenderTargetAccess* MaskAccess = nullptr;
-    VkExtent2D Extent{};
+    RenderTargetView Mask;
     VkImageView DepthView = VK_NULL_HANDLE;
     VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
     VkFormat StencilFormat = VK_FORMAT_UNDEFINED;

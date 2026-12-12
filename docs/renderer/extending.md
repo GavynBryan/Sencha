@@ -60,16 +60,26 @@ created through `GpuBuffers` / `GpuImages`, hand cache-owned handles back to
 their caches, and let the pass tear down whatever it created directly.
 
 **4. Register it.** In `DefaultRenderPipeline::AddMeshRenderFeature` (or the
-game's own composition root):
+game's own composition root), stage it with an id and the ids it depends on:
 
 ```cpp
-if (graphics.MainRenderer.AddFeature(std::make_unique<DecalRenderFeature>(...)) == nullptr)
+static constexpr std::array<std::string_view, 1> kDecalDeps{ "runtime_mesh" };
+graphics.MainRenderer.StageFeature(std::make_unique<DecalRenderFeature>(...),
+                                   FeatureRegistration{ .Id = "runtime_decals", .DependsOn = kDecalDeps });
+// ... every other feature staged, then:
+if (!graphics.MainRenderer.CommitStagedFeatures())
     return false;
 ```
 
-Registration order inside a phase is draw order. If your feature produces
-something another feature samples, it must be registered earlier **and** be in
-an earlier phase.
+Staging order is not draw order. `ResolveFeatureOrder`
+(`graphics/vulkan/FeatureRegistrationOrder.h`) orders the batch from the
+declared dependencies, breaking ties by staging index: a dependency is set up
+first and torn down last, and between features of one phase it also records
+first. Phase order is the renderer's. So a feature that must draw before or after
+another in its phase declares it; one that samples what another feature produces
+is in a later phase or declares the dependency. Stage a new feature after the
+existing ones so features that declare nothing about it keep the order they
+resolved to.
 
 **5. Instrument it.** Wrap `OnDraw`'s body in a `CpuScopeTimer`, and bracket
 the recording with `BeginGpuScope(frame, GpuScope::Decals)` /
@@ -194,7 +204,11 @@ A host with more than one view declares what its frame is made of and lets
 `FrameComposition` (`engine/include/render/FrameComposition.h`) order it, rather
 than calling its passes in an order a comment explains. `EditorRenderFeature` is
 the worked example: shadow arbitration is one piece of work, every live viewport
-is a view that waits on it.
+is a view that waits on it. `LinkedViewRenderFeature` declares the runtime's
+linked views the same way; its shadow and pose inputs come from other features,
+so it waits on them through its declared feature dependencies instead
+([linked-views.md](linked-views.md)). A view drawn by the runtime pipeline keeps
+its per-view state in a `RenderViewFrame` record.
 
 Two node kinds, one scheduler:
 

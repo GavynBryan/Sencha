@@ -2,11 +2,14 @@
 
 #include <core/logging/RepeatedFailureLog.h>
 #include <particles/ParticleAnchoring.h>
+#include <particles/ParticleRuntime.h>
 #include <physics/PhysicsQueries.h>
+#include <render/LinkedViewSelection.h>
 
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 class ConsoleRegistry;
 class DataAssetCache;
@@ -46,6 +49,9 @@ public:
 
 private:
     void ReportRefusals(const ParticleUpdateStats& stats);
+    // The presented camera and the camera carried through each link it looks
+    // into, whether or not the renderer's cap lets that view draw.
+    void CollectViewers(const PresentationUpdateContext& ctx);
 
     DataAssetCache* Effects = nullptr;
     Logger* Log = nullptr;
@@ -55,6 +61,8 @@ private:
     ParticleAnchoring Anchoring;
     std::optional<double> LastSeconds;
     std::array<RepeatedFailureLog, 6> Refusals;
+    std::vector<ParticleViewer> Viewers;
+    LinkedViewSelection LinkedViews;
 };
 
 // Installs the World's ParticleRuntime, sized by the particles.* cvars, and

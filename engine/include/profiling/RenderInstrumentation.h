@@ -48,6 +48,8 @@ enum class GpuScope : std::uint8_t
     Particles,
     // Mesh particles (ParticleMeshRenderFeature).
     ParticleMeshes,
+    // Every linked view the frame draws, together (LinkedViewRenderFeature).
+    LinkedViews,
     Count
 };
 

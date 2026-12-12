@@ -2,9 +2,8 @@
 
 #include <profiling/RenderStats.h>
 
-ParticleRenderFeature::ParticleRenderFeature(const CameraRenderData& camera, const ParticleRenderFrame& particles)
-    : Camera(&camera)
-    , Particles(&particles)
+ParticleRenderFeature::ParticleRenderFeature(const RenderViewFrame& view)
+    : View(view)
 {
 }
 
@@ -15,12 +14,17 @@ bool ParticleRenderFeature::Setup(const RenderFeatureServices& services)
     return true;
 }
 
+bool ParticleRenderFeature::HasWork(const RenderViewFrame& view)
+{
+    return !view.Particles.Instances.empty() || view.Particles.ParticlesOverBudget > 0;
+}
+
 void ParticleRenderFeature::OnDraw(const RenderFrame& frame)
 {
-    if (Particles->Instances.empty() && Particles->ParticlesOverBudget == 0)
+    if (!HasWork(View))
         return;
     BeginGpuScope(frame, GpuScope::Particles);
-    const ParticleDrawResult drawn = Pass.Draw(*frame.Backend, Camera->ViewProjection, *Particles);
+    const ParticleDrawResult drawn = Pass.Draw(*frame.Backend, View.Camera.ViewProjection, View.Particles);
     EndGpuScope(frame, GpuScope::Particles);
     if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
     {
@@ -28,6 +32,12 @@ void ParticleRenderFeature::OnDraw(const RenderFrame& frame)
         Instrumentation->Stats->ParticleDrawCalls = drawn.DrawCalls;
         Instrumentation->Stats->ParticleUploadBytes = drawn.UploadBytes;
     }
+}
+
+void ParticleRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws)
+{
+    if (HasWork(view))
+        draws.DrawCalls += Pass.Draw(*frame.Backend, view.Camera.ViewProjection, view.Particles).DrawCalls;
 }
 
 void ParticleRenderFeature::Teardown()

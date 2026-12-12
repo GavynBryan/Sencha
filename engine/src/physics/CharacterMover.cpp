@@ -1,7 +1,9 @@
 #include <physics/CharacterMover.h>
 
+#include "HitSource.h"
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
+#include "StaticCollisionFilter.h"
 
 #include <algorithm>
 
@@ -11,7 +13,7 @@
 
 #include <math/Angle.h>
 #include <physics/PhysicsWorld.h>
-#include <physics/RigidBodyBinding.h> // UnpackEntity
+#include <physics/RigidBodyBinding.h>
 
 namespace
 {
@@ -40,19 +42,18 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
 }
 
 // The ground body carries its owning entity in its user data, the same packing
-// the rigid-body binding writes.
-EntityId ResolveGroundEntity(const JPH::PhysicsSystem& system,
-                             const JPH::CharacterVirtual& character)
+// the rigid-body binding writes; a local collision set names it per triangle.
+EntityId ResolveGroundEntity(const PhysicsWorldImpl& scene, const JPH::CharacterVirtual& character)
 {
     const JPH::BodyID body = character.GetGroundBodyID();
     if (body.IsInvalid())
         return {};
 
-    const JPH::BodyLockRead lock(system.GetBodyLockInterface(), body);
+    const JPH::BodyLockRead lock(scene.System.GetBodyLockInterface(), body);
     if (!lock.Succeeded())
         return {};
 
-    return UnpackEntity(lock.GetBody().GetUserData());
+    return SourceOfHit(scene, lock.GetBody(), character.GetGroundSubShapeID()).Entity;
 }
 } // namespace
 
@@ -84,6 +85,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mMass = config.Mass;
     settings->mUp = JPH::Vec3::sAxisY();
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
+    settings->mPredictiveContactDistance = ContactScanDistance;
     // Keep the character out of geometry by its own margin, like a body skin.
     settings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -radius);
 
@@ -123,13 +125,15 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings.mStickToFloorStepDown = JPH::Vec3::sZero();
     }
 
+    const JPH::PhysicsSystem& system = Impl->Scene->System;
+    const JPH::DefaultObjectLayerFilter characterLayers = system.GetDefaultLayerFilter(PhysicsObjectLayers::Character);
     character.ExtendedUpdate(
         request.DeltaSeconds,
         ToJph(gravity),
         updateSettings,
-        Impl->Scene->System.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character),
-        Impl->Scene->System.GetDefaultLayerFilter(PhysicsObjectLayers::Character),
-        {},
+        system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character),
+        StaticCollisionLayerFilter(characterLayers, request.StaticCollision),
+        StaticCollisionBodyFilter(request.StaticCollision),
         {},
         Impl->Scene->Temp);
 
@@ -142,7 +146,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     result.Support.Kind = ClassifySupport(character);
     if (result.Support.Kind != CharacterSupportKind::None)
     {
-        result.Support.Surface = ResolveGroundEntity(Impl->Scene->System, character);
+        result.Support.Surface = ResolveGroundEntity(*Impl->Scene, character);
         result.Support.ContactPoint = FromJphR(character.GetGroundPosition());
         result.Support.Normal = FromJph(character.GetGroundNormal());
         result.Support.Velocity = FromJph(character.GetGroundVelocity());

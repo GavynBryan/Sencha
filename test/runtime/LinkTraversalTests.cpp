@@ -12,6 +12,7 @@
 #include <inventory/InventoryComponents.h>
 #include <inventory/InventoryKit.h>
 #include <core/json/JsonStringify.h>
+#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/ComponentPersistence.h>
 #include <ecs/WorldComponentSchema.h>
@@ -62,6 +63,7 @@
 #include <initializer_list>
 #include <optional>
 #include <tuple>
+#include <string>
 #include <vector>
 
 namespace
@@ -539,7 +541,28 @@ TEST(LinkTraversal, ALinkThatStopsResolvingWhileOverlappingLeavesTheCharacterWhe
     EXPECT_EQ(fx.Crossings().Stats.Abandoned, 1u);
 }
 
-TEST(LinkTraversal, ReverseBeforeClearingTheExitIsHeldAndAfterwardsCrosses)
+TEST(LinkTraversal, StraightBackThroughTheExitCrossesBackAtOnce)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    const ResolvedLink& door = *fx.Links().Find(kDoor);
+    const EntityId walker = fx.Character(Vec3d{ 0.2f, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0.2f, 1, 0.1f } });
+    ASSERT_EQ(fx.Serial(walker), 1u);
+    ASSERT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Committed);
+
+    fx.Walk(walker, { door.FrameB.Origin - door.FrameB.Normal * 0.1f + door.FrameB.Right * 0.2f });
+    EXPECT_EQ(fx.Serial(walker), 2u) << "turned round before clearing the hall's aperture, back into the room";
+    EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Committed);
+    EXPECT_EQ(fx.Crossing(walker).Entered, DockSide::B);
+    EXPECT_GE(ApertureSignedDistance(door.FrameA, fx.Centre(walker)), ApertureTolerance::ExitSeparation - 1e-5f);
+    EXPECT_EQ(fx.Refusals(CrossingRefusal::ReverseBeforeClear), 0u);
+    EXPECT_EQ(fx.Crossings().Stats.Commits, 2u);
+}
+
+// A crossing places the centre ExitSeparation in front of the exit, so settling
+// back by less than that is not a crossing back.
+TEST(LinkTraversal, SettlingBackLessThanTheExitSeparationDoesNotCrossBack)
 {
     TraversalWorld fx;
     fx.RoomAndHall();
@@ -547,18 +570,33 @@ TEST(LinkTraversal, ReverseBeforeClearingTheExitIsHeldAndAfterwardsCrosses)
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
     fx.Walk(walker, { Vec3d{ 0, 1, 0.1f } });
     ASSERT_EQ(fx.Serial(walker), 1u);
+    const Vec3d arrived = fx.Centre(walker);
+    const float ahead = ApertureSignedDistance(door.FrameB, arrived);
+    ASSERT_GE(ahead, ApertureTolerance::ExitSeparation - 1e-5f);
 
-    const Vec3d back = door.FrameB.Origin - door.FrameB.Normal * 0.2f;
-    fx.Walk(walker, { back });
-    EXPECT_EQ(fx.Serial(walker), 1u) << "no double crossing";
+    for (int jitter = 0; jitter < 10; ++jitter)
+        fx.Walk(walker, { arrived - door.FrameB.Normal * (ahead * 0.9f), arrived });
+    EXPECT_EQ(fx.Serial(walker), 1u) << "no crossing back and forth";
+    EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Committed);
+}
+
+TEST(LinkTraversal, BehindTheExitOutsideTheRectangleItFitsBeforeClearingIsHeld)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    const ResolvedLink& door = *fx.Links().Find(kDoor);
+    const EntityId walker = fx.Character(Vec3d{ 0.6f, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0.6f, 1, 0.1f } });
+    ASSERT_EQ(fx.Serial(walker), 1u);
+
+    // Along the hall's aperture, then back into the rim band beyond the rectangle the capsule fits.
+    const Vec3d along = door.FrameB.Origin + door.FrameB.Normal * 0.02f + door.FrameB.Right * 0.85f;
+    const Vec3d rim = door.FrameB.Origin - door.FrameB.Normal * 0.1f + door.FrameB.Right * 0.85f;
+    fx.Walk(walker, { along, rim });
+    EXPECT_EQ(fx.Serial(walker), 1u);
     EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Committed);
     EXPECT_EQ(fx.Refusals(CrossingRefusal::ReverseBeforeClear), 1u);
-
-    fx.Walk(walker, { door.FrameB.Origin + door.FrameB.Normal * 1.0f });
-    ASSERT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Clear);
-    fx.Walk(walker, { door.FrameB.Origin - door.FrameB.Normal * 0.2f });
-    EXPECT_EQ(fx.Serial(walker), 2u) << "the way back, once clear";
-    EXPECT_EQ(fx.Crossing(walker).Entered, DockSide::B);
+    EXPECT_GE(ApertureSignedDistance(door.FrameB, fx.Centre(walker)), 0.0f);
 }
 
 TEST(LinkTraversal, ARemainderThatReachesASecondApertureStopsInFrontOfItAndCrossesNextTick)
@@ -1042,6 +1080,48 @@ TEST(LinkTraversalSystemTest, AStraddlerIsForgottenWhenItBacksOutOrIsMovedElsewh
     EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Clear) << "a move from elsewhere ends a crossing";
     system.Drain();
     EXPECT_TRUE(system.Straddlers().empty());
+}
+
+namespace
+{
+    struct WarningLines final : ILogSink
+    {
+        void Write(LogLevel level, std::string_view, std::string_view message) override
+        {
+            if (level == LogLevel::Warning)
+                Lines.emplace_back(message);
+        }
+
+        std::vector<std::string> Lines;
+    };
+}
+
+TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedOncePerAperture)
+{
+    TraversalWorld fx;
+    fx.RoomAndHall();
+    LoggingProvider logging;
+    WarningLines& warnings = logging.AddSink<WarningLines>();
+    LinkTraversalSystem::Services services;
+    services.Log = &logging.GetLogger<LinkTraversalSystem>();
+    LinkTraversalSystem system(fx.Runtime, services);
+    const ResolvedLink door = *fx.Links().Find(kDoor);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Walk(walker, { Vec3d{ 0, 1, 0.1f } });
+    system.Drain();
+    ASSERT_EQ(fx.Serial(walker), 1u);
+
+    for (int push = 0; push < 3; ++push)
+    {
+        fx.Walk(walker, { door.FrameB.Origin + door.FrameB.Normal * 0.02f + door.FrameB.Right * 0.85f,
+                          door.FrameB.Origin - door.FrameB.Normal * 0.1f + door.FrameB.Right * 0.85f });
+        system.Drain();
+    }
+    EXPECT_EQ(fx.Refusals(CrossingRefusal::ReverseBeforeClear), 3u);
+    ASSERT_EQ(warnings.Lines.size(), 1u);
+    EXPECT_NE(warnings.Lines[0].find("aperture B"), std::string::npos) << warnings.Lines[0];
+    EXPECT_NE(warnings.Lines[0].find("went back behind it outside the rectangle it fits"), std::string::npos)
+        << warnings.Lines[0];
 }
 
 namespace

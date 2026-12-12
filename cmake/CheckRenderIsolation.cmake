@@ -73,6 +73,7 @@ set(RENDER_PASS_DRIVERS
     "/engine/include/render/feature/PostRenderFeature.h"
     "/engine/include/render/feature/OutlineRenderFeature.h"
     "/engine/include/render/feature/SkinnedPoseRenderFeature.h"
+    "/engine/include/render/feature/LinkedViewRenderFeature.h"
     "/engine/src/render/feature/MeshRenderFeature.cpp"
     "/engine/src/render/feature/ShadowRenderFeature.cpp"
     "/engine/src/render/feature/SkyRenderFeature.cpp"
@@ -80,6 +81,7 @@ set(RENDER_PASS_DRIVERS
     "/engine/src/render/feature/PostRenderFeature.cpp"
     "/engine/src/render/feature/OutlineRenderFeature.cpp"
     "/engine/src/render/feature/SkinnedPoseRenderFeature.cpp"
+    "/engine/src/render/feature/LinkedViewRenderFeature.cpp"
     "/engine/src/render/ProbeVolumeSet.cpp"  # publishes probe images into LightBindings
 )
 
@@ -96,6 +98,8 @@ set(RENDER_DRIVER_BACKEND_PAIRS
     "/engine/include/render/feature/DebugLineRenderFeature.h=graphics/vulkan/DebugLinePass.h"
     "/engine/include/render/feature/ParticleRenderFeature.h=graphics/vulkan/ParticlePass.h"
     "/engine/include/render/feature/ParticleMeshRenderFeature.h=graphics/vulkan/ParticleMeshPass.h"
+    "/engine/include/render/feature/LinkedViewRenderFeature.h=graphics/vulkan/LinkedViewRecorder.h"
+    "/engine/include/render/feature/LinkedViewCompositeFeature.h=graphics/vulkan/LinkedViewSurfacePass.h"
 )
 
 set(VIOLATIONS "")

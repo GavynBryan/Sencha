@@ -3,6 +3,7 @@
 #include <math/geometry/3d/Sphere.h>
 #include <render/LightSelection.h>
 #include <render/RenderEntityKey.h>
+#include <zone/DisplacedEntities.h>
 
 #include <vector>
 
@@ -13,6 +14,28 @@ namespace
 RenderEntityKey MakeWorldEntityKey(EntityId entity)
 {
     return RenderEntityKey{ .Entity = entity };
+}
+
+void AddPointCandidate(EntityId entity, const Transform3f& transform, const PointLightComponent& light,
+                       const CameraRenderData& camera, float softness, std::vector<ForwardLightCandidate>& out)
+{
+    if (!light.Enabled || !IsUsableForwardLight(light.Intensity, light.Range))
+        return;
+    if (!camera.ViewFrustum.IntersectsSphere(Sphere(transform.Position, light.Range)))
+        return;
+    out.push_back(MakePointLightCandidate(MakeWorldEntityKey(entity), transform.Position, light, softness));
+}
+
+void AddSpotCandidate(EntityId entity, const Transform3f& transform, const SpotLightComponent& light,
+                      const CameraRenderData& camera, float softness, std::vector<ForwardLightCandidate>& out)
+{
+    if (!light.Enabled || !IsUsableForwardLight(light.Intensity, light.Range))
+        return;
+    const Sphere bounds =
+        MakeSpotBoundingSphere(transform.Position, transform.Forward(), light.Range, light.OuterAngleDegrees);
+    if (!camera.ViewFrustum.IntersectsSphere(bounds))
+        return;
+    out.push_back(MakeSpotLightCandidate(MakeWorldEntityKey(entity), transform, light, softness));
 }
 } // namespace
 
@@ -33,6 +56,7 @@ void LightExtractionSystem::Extract(
     }
 
     std::vector<ForwardLightCandidate> candidates;
+    CollectDisplacedInto(world, partitions, Displaced);
 
     if (world.IsRegistered<WorldTransform>()
         && world.IsRegistered<PointLightComponent>())
@@ -44,24 +68,10 @@ void LightExtractionSystem::Extract(
         {
             const auto transforms = view.template Read<WorldTransform>();
             const auto pointLights = view.template Read<PointLightComponent>();
-            for (uint32_t i = 0; i < view.Count(); ++i)
-            {
-                const PointLightComponent& light = pointLights[i];
-                if (!light.Enabled
-                    || !IsUsableForwardLight(light.Intensity, light.Range))
-                {
-                    continue;
-                }
-
-                const Vec<3>& position = transforms[i].Value.Position;
-                const Sphere bounds(position, light.Range);
-                if (!camera.ViewFrustum.IntersectsSphere(bounds))
-                    continue;
-
-                candidates.push_back(MakePointLightCandidate(
-                    MakeWorldEntityKey(view.Entity(i)), position,
-                    light, lights.ShadowSoftness));
-            }
+            Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
+                AddPointCandidate(view.Entity(i), transforms[i].Value, pointLights[i], camera, lights.ShadowSoftness,
+                                  candidates);
+            });
         });
     }
 
@@ -75,27 +85,22 @@ void LightExtractionSystem::Extract(
         {
             const auto transforms = view.template Read<WorldTransform>();
             const auto spotLights = view.template Read<SpotLightComponent>();
-            for (uint32_t i = 0; i < view.Count(); ++i)
-            {
-                const SpotLightComponent& light = spotLights[i];
-                if (!light.Enabled
-                    || !IsUsableForwardLight(light.Intensity, light.Range))
-                {
-                    continue;
-                }
-
-                const Vec<3>& position = transforms[i].Value.Position;
-                const Vec<3> direction = transforms[i].Value.Forward();
-                const Sphere bounds = MakeSpotBoundingSphere(
-                    position, direction, light.Range, light.OuterAngleDegrees);
-                if (!camera.ViewFrustum.IntersectsSphere(bounds))
-                    continue;
-
-                candidates.push_back(MakeSpotLightCandidate(
-                    MakeWorldEntityKey(view.Entity(i)), transforms[i].Value,
-                    light, lights.ShadowSoftness));
-            }
+            Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
+                AddSpotCandidate(view.Entity(i), transforms[i].Value, spotLights[i], camera, lights.ShadowSoftness,
+                                 candidates);
+            });
         });
+    }
+
+    for (const EntityId entity : Displaced.Standing)
+    {
+        const WorldTransform* transform = world.TryGetIfRegistered<WorldTransform>(entity);
+        if (transform == nullptr)
+            continue;
+        if (const PointLightComponent* point = world.TryGetIfRegistered<PointLightComponent>(entity))
+            AddPointCandidate(entity, transform->Value, *point, camera, lights.ShadowSoftness, candidates);
+        if (const SpotLightComponent* spot = world.TryGetIfRegistered<SpotLightComponent>(entity))
+            AddSpotCandidate(entity, transform->Value, *spot, camera, lights.ShadowSoftness, candidates);
     }
 
     ForwardLightSelectionCounts selectionCounts;

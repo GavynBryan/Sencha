@@ -61,18 +61,8 @@ void StagePicture::Draw(const FrameContext& frame, const RenderTargetView& targe
             Services.UiTextures->WithdrawHostImage(*Image);
         return;
     }
-    const SceneDisplayTargets targets{ .Extent = target.Extent,
-                                       .SceneImage = scene->ColorImage,
-                                       .SceneView = scene->ColorView,
-                                       .SceneAccess = scene->ColorAccess,
-                                       .SceneBindless = scene->BindlessIndex,
-                                       .DisplayImage = target.ColorImage,
-                                       .DisplayView = target.ColorView,
-                                       .DisplayLayout = target.ColorLayout,
-                                       .DepthImage = target.DepthImage,
-                                       .DepthView = target.DepthView,
-                                       .DepthFormat = Services.DepthFormat };
+    const SceneDisplayTargets targets{ .Scene = *scene, .Display = target };
     RecordSceneThenDisplay(frame, targets, clear, Output, OutputTransformParams{}, drawScene, {}, drawOverlay);
     if (Services.UiTextures != nullptr && Image.has_value())
-        PublishTargetImage(*Services.UiTextures, *Image, target.ColorLayout, target.BindlessIndex);
+        PublishTargetImage(*Services.UiTextures, *Image, target);
 }

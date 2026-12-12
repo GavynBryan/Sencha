@@ -22,7 +22,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Point face extent | 512 | `kPointShadowFaceExtent` | |
 | Shadow softness clamp | 0.5 to 4.0 texels | `kSpotShadowSoftnessMin/MaxTexels` | clamped again in GLSL |
 | View UBO size | 5712 bytes | `sizeof(MeshViewUniforms)`, asserted | |
-| Push constant size | 80 bytes | `sizeof(MeshPushConstants)`, asserted | |
+| Push constant size | 112 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
 | Particle instance record | 32 bytes | `sizeof(ParticleRenderInstance)`, asserted | `particle_billboard.vert.glsl` inputs |
 | Particle push constants | 112 bytes | `sizeof(ParticlePushConstants)`, asserted | `particle_billboard.vert.glsl` |
@@ -38,6 +38,12 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Emitters per effect, bursts, curve keys | 8, 16, 16 | `kMaxParticleEmitters`, `kMaxParticleBursts`, `kMaxParticleCurveKeys` | compiler |
 | Particles per emitter | 16384 | `kMaxParticlesPerEmitter` | compiler |
 | Flipbook grid | 16 x 16 | `kMaxParticleFlipbookCells` | packed in 4 bits a side (less one), the frame in 8 |
+| Linked views per frame | 4 | `kMaxLinkedViews` | view records `kMaxRenderViews` = 5; `render.linked_views.max` is clamped to it |
+| Linked-view surface record | 64 bytes | `sizeof(LinkedViewSurfaceInstance)`, asserted | `linked_view_surface.vert.glsl` inputs |
+| Linked-view surface push constants | 80 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
+| Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
+| Linked-view surface depth bias | constant -8 (units of the depth format's resolution, 2^-24 above depth 0.5), slope -0.1: what lies nearer the aperture's plane than that is drawn under the surface, 0.04 mm at 3 m, 0.5 mm at 10 m, 4 mm at 30 m and 5 cm at 100 m for a surface facing the eye, plus 0.6 mm, 2 mm, 6 mm and 2 cm per unit of the tangent of its tilt from the view ray, so with no bound at grazing angles, for a 1280x720 target, a 70 degree vertical field of view and a 0.1 m near plane; the slope term grows with a pixel's footprint, so a lower resolution widens the margin | `LinkedViewSurfaceDepthBias` | `docs/renderer/linked-views.md`, "The surface" |
+| Carried eye to exit plane | nearer than the main camera's near distance (1 cm when it names none), the view keeps the main projection instead of clipping at the plane | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |
 
 Runtime budgets, all cvars: `render.shadow.max_spot` (8),
 `render.shadow.max_point` (4), `render.shadow.max_views_per_frame` (12),
@@ -47,6 +53,24 @@ Runtime budgets, all cvars: `render.shadow.max_spot` (8),
 `EngineGraphicsConfig::FramesInFlight` (2), `render.particles.max_instances`
 (65536 particles drawn per frame, quads and ribbon joints) and
 `render.particles.max_mesh_instances` (16384 mesh particles drawn per frame).
+
+### Linked views
+
+Each has a default, an overload behaviour, a counter and a boundary test.
+
+| Limit | Default | Set by | Past it | Counted in | Tested by |
+|---|---|---|---|---|---|
+| Linked views per frame | 2 | `render.linked_views.max`, live, 0 to 4 | the lowest ranked requests draw the flat surface | `linked_views_dropped_count` | `LinkedViewSelection.PastTheCapTheLowestRankedAreDrawnFlatAndCounted` |
+| Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1, each side to 16..4096 | `linked_view_target_pixels_count` | `LinkedViewTargetExtent.IsTheMainExtentScaledAndClamped` |
+| Target bytes | extent x (8 + depth texel bytes) per view drawn: about 32 MiB for one 1080p view at scale 1 with a 64-bit depth, 24 MiB with a 32-bit one | derived from the two above | a view whose target cannot be made draws flat | `linked_view_target_bytes`, `linked_view_targets_resident_count`, `linked_views_dropped_count` | windowed: `GoldenImage.ALinkedViewChangedWhileLiveRecovers` |
+| Projected area | 0 (any nonzero share) | `render.linked_views.min_area`, live | no request: the flat surface | not a drop | `LinkedViewSelection.BelowTheAreaThresholdTheApertureIsDrawnFlat` |
+| Displaced entities | 256 group members (each member of a crossing group counts, not each projectile) stored in one zone and standing in another; every view's collection (mesh, light and caster extraction) is at most that many checks, and its stray set at most that many entities | `kMaxDisplacedEntities` (`zone/DisplacedEntities.h`), fixed | a crossing group past it is not recorded and is drawn only by views of the zone storing it; logged once at each end of a run of frames with refusals | `DisplacedEntities::Refused` | `DisplacedEntities.AtTheLimitAGroupIsRefusedWholeCountedAndLoggedOnceAtEachEnd` |
+| Main view-uniform floor | 24 KiB, four 5888-byte blocks | `EngineGraphicsConfig::ScratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its particles and flat surfaces, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
+
+Dropping logs once when it starts and once when it stops. Particles in a linked
+view take what the main view left of `render.particles.max_instances`; the rest
+are dropped farthest first and counted in
+`particles_dropped_from_linked_views_count`. See [linked-views.md](linked-views.md#limits).
 
 Particle runtime limits, all cvars, the first four fixed at startup:
 `particles.capacity` (65536 living particles, 41 bytes each, rounded up to
@@ -227,7 +251,7 @@ under 12 ms. These are the numbers the counters are read against.
 | Probe sampling added fragment cost | <= 0.3 ms full screen (measured 0.04 to 0.06 on a 4060) |
 | Shadow memory | 20 MiB fixed |
 | Probe memory per zone, default density | <= 2 MiB (typical room around 50 KiB) |
-| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 5712 bytes |
+| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 5712 bytes, one block per view drawn |
 | Frame scratch slice | 3 MiB by default, with per-consumer floors (`vulkan-backend.md`, Frame scratch) |
 | CPU extraction (meshes + lights + casters) at 5k queue items | <= 1.2 ms |
 | Caster table diff, 3k casters, on-change slots resident | <= 0.10 ms |

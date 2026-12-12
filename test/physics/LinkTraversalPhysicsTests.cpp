@@ -2,194 +2,32 @@
 // traversal system judges them after it, and the mover carries on from the far
 // side, finding support again there or falling where there is none.
 
-#include <app/LinkTraversalSystem.h>
-#include <ecs/StoragePartitionSet.h>
-#include <ecs/WorldComponentSchema.h>
+#include "LinkCrossingHost.h"
+
 #include <math/Angle.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementIntent.h>
-#include <movement/MovementRegistration.h>
 #include <movement/components/CharacterFacts.h>
-#include <movement/components/CharacterMovement.h>
-#include <movement/components/LinkCrossing.h>
-#include <physics/CharacterMoverPool.h>
-#include <physics/PhysicsRegistration.h>
-#include <physics/PhysicsWorld.h>
-#include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
-#include <world/ComponentRegistrar.h>
-#include <world/RuntimeComponentSchema.h>
-#include <world/RuntimeWorld.h>
-#include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
-#include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
-#include <world/transform/TransformComponents.h>
 #include <zone/CrossesZones.h>
-#include <zone/ResolvedLinks.h>
-#include <zone_rules/EngineZoneRules.h>
 #include <zone/WorldConnectionComponents.h>
-#include <zone/ZonePackageImporter.h>
 
 #include <gtest/gtest.h>
 
-namespace
-{
-    constexpr float kDt = 1.0f / 60.0f;
-    const Vec3d kGravity(0.0f, -9.81f, 0.0f);
-    constexpr ZoneParticipation kPlayed{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
-    constexpr ZoneId kRoom{ 0x81 };
-    constexpr ZoneId kHall{ 0x82 };
-    constexpr LinkId kDoor{ 0xe1 };
-    constexpr PersistentEntityId kRoomAperture{ 0x10 };
-    constexpr PersistentEntityId kHallAperture{ 0x20 };
+#include <algorithm>
+#include <optional>
+#include <string>
+#include <vector>
 
-    WorldComponentSchema EngineSchema()
-    {
-        WorldComponentSchema schema;
-        ComponentSerializerRegistry serializers;
-        ComponentRegistrar registrar(&schema, &serializers, nullptr);
-        RegisterEngineComponents(registrar);
-        schema.Seal();
-        return schema;
-    }
-
-    EntityBuildPackage ApertureAt(PersistentEntityId id, const Vec3d& position, float yawDegrees)
-    {
-        EntityBuildPackage package;
-        const PackageEntityId entity = package.CreateEntity();
-        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
-        EXPECT_TRUE(package.SetPersistentId(entity, id));
-        const Transform3f pose{ position, Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yawDegrees)), Vec3d::One() };
-        EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
-        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ Vec2d{ 1.0f, 2.0f } }));
-        return package;
-    }
-
-    void AddFloor(PhysicsWorld& physics, const Vec3d& centre)
-    {
-        BodyDesc floor;
-        floor.Shape = CollisionShape::MakeBox(Vec3d(4.0f, 0.5f, 4.0f));
-        floor.Position = centre - Vec3d(0.0f, 0.5f, 0.0f);
-        floor.Motion = BodyMotion::Static;
-        floor.Layer = CollisionLayer::Static;
-        (void)physics.AddBody(floor);
-    }
-
-    LinkTraversalSystem::Services TraversalServices(CharacterMoverPool& movers, PhysicsWorld& physics)
-    {
-        LinkTraversalSystem::Services services;
-        services.Movers = &movers;
-        services.Physics = &physics;
-        return services;
-    }
-
-    // The room's door faces -Z at the origin; the hall's faces -X at x = 40.
-    struct BulkWorld
-    {
-        explicit BulkWorld(bool hallFloor)
-            : Schema(EngineSchema())
-            , Runtime(Schema)
-            , Movers(Physics)
-            , Traversal(Runtime, TraversalServices(Movers, Physics))
-        {
-            World& world = Runtime.Entities();
-            InstallMovementVocabulary(world);
-            InstallPhysicsBackendRelocation(world, Physics, Movers);
-            world.AddResource<ResolvedLinks>();
-            RegisterEngineZoneRules(world);
-            AddFloor(Physics, Vec3d::Zero());
-            if (hallFloor)
-                AddFloor(Physics, Vec3d(36.0f, 0.0f, 0.0f));
-            Import(kRoom, ApertureAt(kRoomAperture, Vec3d{ 0, 1, 0 }, 0.0f));
-            Import(kHall, ApertureAt(kHallAperture, Vec3d{ 40, 1, 0 }, 90.0f));
-            EntityBuildPackage links;
-            WorldLink door;
-            door.Id = kDoor;
-            door.ZoneA = kRoom;
-            door.ZoneB = kHall;
-            door.EndpointA.Target = kRoomAperture;
-            door.EndpointB.Target = kHallAperture;
-            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), door));
-            ZoneImportError error;
-            EXPECT_TRUE(ImportPackageIntoPartition(world, Schema, links, PersistentStoragePartition, ZoneStateScope{},
-                                                   &error));
-            world.GetResource<ResolvedLinks>().Update(Runtime);
-            Partitions.Add(PersistentStoragePartition);
-            Partitions.Add(PartitionOf(kRoom));
-            Partitions.Add(PartitionOf(kHall));
-        }
-
-        void Import(ZoneId zone, const EntityBuildPackage& package)
-        {
-            ZoneImportError error;
-            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kPlayed, &error)) << error.Message;
-            Runtime.FlushLifecycleRequests();
-            (void)Runtime.BeginResidencyProcessing();
-            Runtime.FinalizeResidencyProcessing();
-        }
-
-        StoragePartitionId PartitionOf(ZoneId zone) { return Runtime.FindZone(zone)->Partition; }
-
-        EntityId Character(const Vec3d& centre, StoragePartitionId partition)
-        {
-            World& world = Runtime.Entities();
-            const Transform3f pose{ centre, Quatf::Identity(), Vec3d::One() };
-            const EntityId character = world.CreateEntity(partition);
-            world.AddComponent<LocalTransform>(character, LocalTransform{ pose });
-            world.AddComponent<WorldTransform>(character, WorldTransform{ pose });
-            world.AddComponent<CharacterController>(character, CharacterController{});
-            world.AddComponent<CharacterMovement>(
-                character, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
-            return character;
-        }
-
-        // One bulk physics tick: the request, the sweep, then the crossing judged after it.
-        void Tick(EntityId character, const Vec3d& velocity)
-        {
-            World& world = Runtime.Entities();
-            Movers.Reconcile(world, Partitions);
-            if (MotionRequest* request = world.TryGet<MotionRequest>(character))
-            {
-                request->Velocity = velocity;
-                request->UpAxis = Vec3d::Up();
-            }
-            Movers.Drive(world, Partitions, kDt, kGravity);
-            Traversal.CrossRecordedSweeps();
-            Traversal.Drain();
-        }
-
-        // Walks in the direction it is facing, carried through the door when it crosses.
-        void WalkForward(EntityId character, int ticks)
-        {
-            for (int tick = 0; tick < ticks; ++tick)
-            {
-                const Vec3d forward = RelocationSerialOf(Runtime.Entities(), character) == 0
-                    ? Vec3d(0.0f, 0.0f, 3.0f)
-                    : Vec3d(-3.0f, 0.0f, 0.0f);
-                Tick(character, forward + Vec3d(0.0f, -2.0f, 0.0f));
-            }
-        }
-
-        Vec3d Centre(EntityId character)
-        {
-            return std::as_const(Runtime.Entities()).TryGet<LocalTransform>(character)->Value.Position;
-        }
-
-        WorldComponentSchema Schema;
-        RuntimeWorld Runtime;
-        PhysicsWorld Physics;
-        CharacterMoverPool Movers;
-        LinkTraversalSystem Traversal;
-        StoragePartitionSet Partitions;
-    };
-}
+using namespace LinkCrossingTest;
 
 TEST(LinkTraversalBulkPass, SweepsAreRecordedOnlyWhenAsked)
 {
-    BulkWorld fx(true);
+    DoorWorld fx(Around::OpenFloors);
     const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
     fx.Tick(walker, Vec3d(0.0f, 0.0f, 3.0f));
     EXPECT_TRUE(fx.Movers.RecordedSweeps().empty());
@@ -202,7 +40,7 @@ TEST(LinkTraversalBulkPass, SweepsAreRecordedOnlyWhenAsked)
 
 TEST(LinkTraversalBulkPass, ACharacterSweptInBulkCrossesAndStandsOnTheFarFloor)
 {
-    BulkWorld fx(true);
+    DoorWorld fx(Around::OpenFloors);
     fx.Movers.RecordSweeps(true);
     const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
     fx.WalkForward(walker, 120);
@@ -218,7 +56,7 @@ TEST(LinkTraversalBulkPass, ACharacterSweptInBulkCrossesAndStandsOnTheFarFloor)
 
 TEST(LinkTraversalBulkPass, ExitingOverEmptySpaceFalls)
 {
-    BulkWorld fx(false);
+    DoorWorld fx(Around::RoomFloorOnly);
     fx.Movers.RecordSweeps(true);
     const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
     fx.WalkForward(walker, 120);
@@ -229,7 +67,7 @@ TEST(LinkTraversalBulkPass, ExitingOverEmptySpaceFalls)
 
 TEST(LinkTraversalBulkPass, AZoneOwnedCharacterKeepsItsIdAndMoverInTheFarZone)
 {
-    BulkWorld fx(true);
+    DoorWorld fx(Around::OpenFloors);
     fx.Movers.RecordSweeps(true);
     const EntityId visitor = fx.Character(Vec3d{ 0, 1.0f, -2 }, fx.PartitionOf(kRoom));
     fx.Runtime.Entities().AddComponent<CrossesZones>(visitor);
@@ -245,34 +83,311 @@ TEST(LinkTraversalBulkPass, AZoneOwnedCharacterKeepsItsIdAndMoverInTheFarZone)
     EXPECT_EQ(fx.Movers.MoverCount(), 1u);
 }
 
-TEST(LinkTraversalBulkPass, ARecessTooShallowForTheCharacterIsReportedOncePerAperture)
+// A moving box stands where the hall's door lets out, which no local collision
+// set holds, so nothing stops the walk. Pushing into the room's door holds the
+// character on the room's side, logged once; moving the box lets the same push through.
+TEST(LinkTraversalBulkPass, AnExitWithNoRoomForTheCapsuleHoldsItOnItsOwnSide)
 {
-    for (const auto& [wallDepth, reported] : { std::pair{ 0.2f, 1u }, std::pair{ 1.0f, 0u } })
+    DoorWorld fx(Around::OpenFloors);
+    BodyDesc box;
+    box.Shape = CollisionShape::MakeBox(Vec3d(0.4f, 1.0f, 1.0f));
+    box.Position = Vec3d(39.4f, 1.0f, 0.0f);
+    box.Motion = BodyMotion::Kinematic;
+    box.Layer = CollisionLayer::Moving;
+    const PhysicsBodyId blocking = fx.Physics.AddBody(box);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 120);
+
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    EXPECT_GT(stats.Refusals[static_cast<std::size_t>(CrossingRefusal::ExitBlocked)], 1u);
+    EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "held in front of the room's door";
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(walker);
+    EXPECT_EQ(crossing.Phase, CrossingPhase::Overlapping);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::ExitBlocked);
+    ASSERT_EQ(fx.Warnings().size(), 1u);
+    EXPECT_NE(fx.Warnings()[0].find("would not have room where it comes out of aperture B"), std::string::npos)
+        << fx.Warnings()[0];
+
+    fx.Physics.RemoveBody(blocking);
+    fx.WalkForward(walker, 30);
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+}
+
+// The remainder of a fast crossing reaches a second aperture just past the hall's
+// door and stops in front of it; the room check asks about that pose, not the one
+// the full remainder would have reached. The box is a moving body, which no set holds.
+TEST(LinkTraversalBulkPass, AnExitBlockedOnlyWhereASecondApertureStopsTheCharacterHoldsIt)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.AddWindowFacingTheHallDoor(0.3f);
+    ASSERT_NE(fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kWindow), nullptr);
+    BodyDesc box;
+    box.Shape = CollisionShape::MakeBox(Vec3d(0.05f, 0.5f, 1.0f));
+    box.Position = Vec3d(39.85f, 1.0f, 0.0f);
+    box.Motion = BodyMotion::Kinematic;
+    box.Layer = CollisionLayer::Moving;
+    (void)fx.Physics.AddBody(box);
+    fx.Movers.RecordSweeps(true);
+    const EntityId runner = fx.Character(Vec3d{ 0, 1.0f, -0.5f }, PersistentStoragePartition);
+
+    fx.Tick(runner, Vec3d(0.0f, 0.0f, 60.0f));
+
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), runner), 0u);
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(runner);
+    EXPECT_EQ(crossing.Refusal, CrossingRefusal::ExitBlocked);
+}
+
+// Off to the side of the room's door, past the rectangle the capsule fits, with
+// no rim to stop it: the centre walks behind the plane and stops there. After
+// StrandedTicks it is put back out in front, once, and that is logged.
+TEST(LinkTraversalBulkPass, ACharacterStandingBehindThePlaneInTheRimBandIsMovedOutInFront)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0.85f, 1.0f, -0.4f }, PersistentStoragePartition);
+    int walked = 0;
+    while (fx.Centre(walker).Z <= 0.01f && walked++ < 60)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 1.0f));
+    ASSERT_GT(fx.Centre(walker).Z, 0.01f);
+    ASSERT_EQ(fx.Traversal.Straddlers().size(), 1u);
+    const int behind = fx.Traversal.Straddlers()[0].TicksBehind;
+    ASSERT_GE(behind, 1);
+    const LinkCrossing& crossing = *fx.Runtime.Entities().TryGet<LinkCrossing>(walker);
+    ASSERT_EQ(crossing.Phase, CrossingPhase::Overlapping);
+    ASSERT_EQ(crossing.Refusal, CrossingRefusal::None);
+    const Vec3d stopped = fx.Centre(walker);
+
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    for (int tick = behind + 1; tick < LinkTraversalSystem::StrandedTicks; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 0u);
+    EXPECT_GT(fx.Centre(walker).Z, 0.0f);
+
+    fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 1u);
+    EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "put in front of the plane";
+    EXPECT_NEAR(fx.Centre(walker).X, stopped.X, 1e-3f) << "straight out, where there is room";
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    const auto rescued = [&] {
+        return std::ranges::count_if(fx.Warnings(), [](const std::string& line) {
+            return line.find("rim band") != std::string::npos && line.find("moved out in front") != std::string::npos;
+        });
+    };
+    EXPECT_EQ(rescued(), 1);
+
+    for (int tick = 0; tick < 2 * LinkTraversalSystem::StrandedTicks; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    EXPECT_EQ(stats.Rescues, 1u) << "in front of the plane it is not stranded";
+    EXPECT_EQ(rescued(), 1);
+}
+
+TEST(LinkTraversalBulkPass, AFlushWallWithNothingBehindItIsCrossedWalkingDeadCentre)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 120);
+
+    ASSERT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u) << "stopped at z " << fx.Centre(walker).Z;
+    EXPECT_LT(fx.Centre(walker).X, 38.0f) << "walked on out of the hall's door";
+    EXPECT_EQ(fx.Runtime.Entities().TryGet<SupportState>(walker)->Kind, SupportKind::Stable);
+    EXPECT_EQ(fx.Runtime.Entities().TryGet<LinkCrossing>(walker)->Phase, CrossingPhase::Clear);
+}
+
+// Walking in at an angle from beside the opening: the wall beside it stops the
+// capsule, which slides along it into the rectangle it fits and on through.
+TEST(LinkTraversalBulkPass, AFlushWallWalkedIntoOffCentreSlidesAlongTheEdgeOfTheOpeningThenCrosses)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 1.6f, 1.0f, -1.5f }, PersistentStoragePartition);
+    const float radius = CharacterController{}.Radius;
+    bool pressedOnTheWall = false;
+    for (int tick = 0; tick < 180 && RelocationSerialOf(fx.Runtime.Entities(), walker) == 0; ++tick)
     {
-        BulkWorld fx(true);
-        BodyDesc wall;
-        wall.Shape = CollisionShape::MakeBox(Vec3d(2.0f, 2.0f, 0.1f));
-        wall.Position = Vec3d(0.0f, 1.0f, wallDepth + 0.1f);
-        wall.Motion = BodyMotion::Static;
-        wall.Layer = CollisionLayer::Static;
-        (void)fx.Physics.AddBody(wall);
-        fx.Movers.RecordSweeps(true);
-
-        const EntityId first = fx.Character(Vec3d{ 0, 1.0f, -0.25f }, PersistentStoragePartition);
-        fx.Tick(first, Vec3d(0.0f, -2.0f, 0.0f));
-        const EntityId second = fx.Character(Vec3d{ 0.2f, 1.0f, -0.25f }, PersistentStoragePartition);
-        fx.Tick(second, Vec3d(0.0f, -2.0f, 0.0f));
-
-        ASSERT_EQ(fx.Traversal.Straddlers().size(), 2u) << "both reach the plane";
-        EXPECT_EQ(EnsureLinkCrossings(fx.Runtime.Entities()).Stats.RecessTooShallow, reported) << wallDepth;
+        fx.Tick(walker, Vec3d(-0.8f, -2.0f, 3.0f));
+        const Vec3d centre = fx.Centre(walker);
+        const bool besideTheOpening =
+            RelocationSerialOf(fx.Runtime.Entities(), walker) == 0 && centre.X > 1.0f + radius;
+        ASSERT_TRUE(!besideTheOpening || centre.Z < -radius + 0.02f)
+            << "went into the wall beside the opening at tick " << tick << ", z " << centre.Z;
+        pressedOnTheWall = pressedOnTheWall || (centre.X > 1.0f && centre.Z > -radius - 0.05f);
     }
+    EXPECT_TRUE(pressedOnTheWall) << "never touched the wall beside the opening";
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u) << "stopped at (" << fx.Centre(walker).X
+                                                                     << ", " << fx.Centre(walker).Z << ")";
+}
+
+// Half the capsule stands past the rectangle's edge: the wall there stops it.
+TEST(LinkTraversalBulkPass, ACapsuleOverTheRimIsStoppedByTheWallBesideTheOpening)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 1.1f, 1.0f, -1.5f }, PersistentStoragePartition);
+    for (int tick = 0; tick < 90; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 3.0f));
+
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    EXPECT_LT(fx.Centre(walker).Z, -CharacterController{}.Radius + 0.02f) << "entered the opening";
+    EXPECT_NEAR(fx.Centre(walker).X, 1.1f, 0.05f) << "slid in with nothing pushing it sideways";
+}
+
+// A step stands just past the hall's door: walking into the room's door, the
+// character climbs it while its centre is still in front of the plane.
+TEST(LinkTraversalBulkPass, AStepJustBeyondTheExitIsStoodOnBeforeTheCrossingCommits)
+{
+    DoorWorld fx(Around::OpenFloors);
+    (void)AddStaticBox(fx.Physics, Vec3d(0.15f, 0.1f, 1.0f), Vec3d(39.84f, 0.1f, 0.0f));
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 20);
+    const float standing = fx.Centre(walker).Y;
+    float highest = standing;
+    for (int tick = 0; tick < 120 && RelocationSerialOf(fx.Runtime.Entities(), walker) == 0; ++tick)
+    {
+        highest = std::max(highest, fx.Centre(walker).Y);
+        fx.WalkForward(walker, 1);
+    }
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+    EXPECT_GT(highest, standing + 0.15f) << "reached the plane without standing on the step";
+}
+
+// A wall just past the hall's door stops the character in the room's door, as
+// a wall there would, before its centre reaches the plane: no refusal holds it.
+TEST(LinkTraversalBulkPass, AWallJustBeyondTheExitStopsTheCharacterBeforeItCommits)
+{
+    DoorWorld fx(Around::OpenFloors);
+    (void)AddStaticBox(fx.Physics, Vec3d(0.15f, 1.5f, 1.0f), Vec3d(39.84f, 1.5f, 0.0f));
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 120);
+
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 0u);
+    EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "its centre passed the plane";
+    const LinkTraversalStats& stats = EnsureLinkCrossings(fx.Runtime.Entities()).Stats;
+    EXPECT_EQ(stats.Refusals[static_cast<std::size_t>(CrossingRefusal::ExitBlocked)], 0u)
+        << "held by the room check, not stopped by the wall";
+}
+
+// What stands behind the hall's plane inside its rectangle is cut from the
+// hall's set: it neither blocks the exit nor the walk out of it.
+TEST(LinkTraversalBulkPass, TheExitRoomCheckCountsOnlyWhatStandsInFrontOfTheExitPlane)
+{
+    const Vec3d exit(40.0f - ApertureTolerance::ExitSeparation, 1.0f, 0.0f);
+    {
+        DoorWorld fx(Around::OpenFloors);
+        (void)AddStaticBox(fx.Physics, Vec3d(0.2f, 0.5f, 0.5f), Vec3d(40.25f, 1.0f, 0.0f));
+        (void)fx.Sets.BuildPending();
+        const EntityId probe = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+        const std::optional<StaticCollisionSource> hall = StaticCollisionAt(&fx.Movers, kDoor, DockSide::B);
+        ASSERT_TRUE(hall.has_value());
+        EXPECT_TRUE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, exit, *hall));
+        EXPECT_FALSE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, exit, StaticCollisionSource{}))
+            << "the level's geometry has the box there";
+
+        fx.Movers.RecordSweeps(true);
+        const EntityId walker = fx.Character(Vec3d{ 0.5f, 1.0f, -2 }, PersistentStoragePartition);
+        fx.WalkForward(walker, 120);
+        EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+        EXPECT_EQ(fx.Runtime.Entities().TryGet<LinkCrossing>(walker)->Phase, CrossingPhase::Clear);
+    }
+    {
+        DoorWorld fx(Around::OpenFloors);
+        (void)AddStaticBox(fx.Physics, Vec3d(0.2f, 0.5f, 0.5f), Vec3d(39.7f, 1.0f, 0.0f));
+        (void)fx.Sets.BuildPending();
+        const EntityId probe = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+        const std::optional<StaticCollisionSource> hall = StaticCollisionAt(&fx.Movers, kDoor, DockSide::B);
+        ASSERT_TRUE(hall.has_value());
+        EXPECT_FALSE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, exit, *hall));
+    }
+}
+
+// Through the room's door and, still straddling the hall's, straight back.
+TEST(LinkTraversalBulkPass, TurningBackWhileStraddlingTheExitCrossesBack)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.Movers.RecordSweeps(true);
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    for (int tick = 0; tick < 120 && RelocationSerialOf(fx.Runtime.Entities(), walker) == 0; ++tick)
+        fx.WalkForward(walker, 1);
+    ASSERT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+    ASSERT_EQ(fx.Runtime.Entities().TryGet<LinkCrossing>(walker)->Phase, CrossingPhase::Committed);
+
+    const auto walkBack = [&] { fx.Tick(walker, fx.Carried(walker, Vec3d(0.0f, -2.0f, -3.0f))); };
+    for (int tick = 0; tick < 60 && RelocationSerialOf(fx.Runtime.Entities(), walker) == 1; ++tick)
+        walkBack();
+    ASSERT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 2u);
+    for (int tick = 0; tick < 30; ++tick)
+        walkBack();
+    EXPECT_LT(fx.Centre(walker).Z, -1.0f) << "walked back out into the room";
+    EXPECT_EQ(fx.Runtime.Entities().TryGet<SupportState>(walker)->Kind, SupportKind::Stable);
+    EXPECT_EQ(fx.Runtime.Entities().TryGet<LinkCrossing>(walker)->Phase, CrossingPhase::Clear);
+}
+
+// An opening exactly the aperture's size, its sides and top flush with the
+// rectangle's edges, running a recess 1.5 m back to a wall.
+TEST(LinkTraversalBulkPass, ARecessBehindTheApertureIsStillCrossed)
+{
+    for (const float offset : { 0.0f, 0.6f, -0.6f })
+    {
+        DoorWorld fx(Around::OpenFloors);
+        (void)AddStaticBox(fx.Physics, Vec3d(0.25f, 2.0f, 0.75f), Vec3d(-1.25f, 1.0f, 0.75f));
+        (void)AddStaticBox(fx.Physics, Vec3d(0.25f, 2.0f, 0.75f), Vec3d(1.25f, 1.0f, 0.75f));
+        (void)AddStaticBox(fx.Physics, Vec3d(1.0f, 0.25f, 0.75f), Vec3d(0.0f, 3.25f, 0.75f));
+        (void)AddStaticBox(fx.Physics, Vec3d(1.5f, 2.0f, 0.1f), Vec3d(0.0f, 1.0f, 1.6f));
+        fx.Movers.RecordSweeps(true);
+        const EntityId walker = fx.Character(Vec3d{ offset, 1.0f, -2 }, PersistentStoragePartition);
+        fx.WalkForward(walker, 120);
+        EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u) << offset;
+        EXPECT_EQ(fx.Runtime.Entities().TryGet<LinkCrossing>(walker)->Phase, CrossingPhase::Clear) << offset;
+    }
+}
+
+// Several characters through the door at once, each at its own offset and
+// pace: the order Drive meets them in changes no position.
+TEST(LinkTraversalBulkPass, SeveralStraddlersEndWhereTheyWouldInAnyDriveOrder)
+{
+    const std::vector<Vec3d> starts{ { -0.6f, 1.0f, -2.0f }, { 0.0f, 1.0f, -1.2f }, { 0.4f, 1.0f, -2.6f },
+                                     { 1.5f, 1.0f, -1.5f } };
+    const auto walk = [&](bool reversed) {
+        DoorWorld fx(Around::FlushWalls);
+        fx.Movers.RecordSweeps(true);
+        std::vector<EntityId> walkers(starts.size());
+        for (std::size_t made = 0; made < starts.size(); ++made)
+        {
+            const std::size_t index = reversed ? starts.size() - 1 - made : made;
+            walkers[index] = fx.Character(starts[index], PersistentStoragePartition);
+        }
+        std::vector<std::vector<Vec3d>> paths(starts.size());
+        for (int tick = 0; tick < 150; ++tick)
+        {
+            fx.Tick(walkers, [&](EntityId walker) {
+                const float x = walker == walkers.back() ? -0.8f : 0.0f;
+                return fx.Carried(walker, Vec3d(x, -2.0f, 3.0f));
+            });
+            for (std::size_t index = 0; index < walkers.size(); ++index)
+                paths[index].push_back(fx.Centre(walkers[index]));
+        }
+        for (const EntityId walker : walkers)
+            EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+        return paths;
+    };
+    const std::vector<std::vector<Vec3d>> inOrder = walk(false);
+    const std::vector<std::vector<Vec3d>> reversed = walk(true);
+    for (std::size_t index = 0; index < inOrder.size(); ++index)
+        for (std::size_t tick = 0; tick < inOrder[index].size(); ++tick)
+            ASSERT_EQ(inOrder[index][tick], reversed[index][tick]) << "walker " << index << " tick " << tick;
 }
 
 TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSamePlace)
 {
     // The step a replay runs and the live bulk pass, given the same request every tick.
-    BulkWorld stepped(true);
-    BulkWorld bulk(true);
+    DoorWorld stepped(Around::OpenFloors);
+    DoorWorld bulk(Around::OpenFloors);
+    (void)stepped.Sets.BuildPending();
+    (void)bulk.Sets.BuildPending();
     bulk.Movers.RecordSweeps(true);
     const EntityId replayed = stepped.Character(Vec3d{ 0.1f, 1.0f, -2 }, PersistentStoragePartition);
     const EntityId live = bulk.Character(Vec3d{ 0.1f, 1.0f, -2 }, PersistentStoragePartition);

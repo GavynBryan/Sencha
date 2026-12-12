@@ -45,6 +45,8 @@ enum class CpuScope : std::uint8_t
     ParticleExtract,
     // The part of ParticleSimulate spent stepping emitters that collide, rays included.
     ParticleCollide,
+    // Choosing the frame's linked views and extracting each: queue, lights, particles.
+    LinkedViewExtraction,
     Count
 };
 

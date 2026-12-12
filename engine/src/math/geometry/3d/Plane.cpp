@@ -1,5 +1,7 @@
 #include <math/geometry/3d/Plane.h>
 
+#include "ConvexPolygonClip.h"
+
 #include <cassert>
 #include <cmath>
 #include <ostream>
@@ -64,4 +66,11 @@ std::optional<Vec3d> IntersectPlanes(const Plane& a, const Plane& b, const Plane
 	const Vec3d ca = c.Normal.Cross(a.Normal);
 	const Vec3d ab = a.Normal.Cross(b.Normal);
 	return (bc * -a.D + ca * -b.D + ab * -c.D) / determinant;
+}
+
+std::vector<Vec3d> ClipConvexPolygon(std::span<const Vec3d> polygon, const Plane& plane)
+{
+	std::vector<Vec3d> kept;
+	ClipConvexPolygonInto(polygon, [&](const Vec3d& point) { return plane.SignedDistanceTo(point); }, kept);
+	return kept;
 }

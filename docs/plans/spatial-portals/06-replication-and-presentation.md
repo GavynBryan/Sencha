@@ -16,7 +16,7 @@ one-hop segment continuation. No system here gets its own notion of a portal.
 | First-person camera | Nothing beyond `03`, section 8 | | 4 |
 | Orbit camera | Camera on the wrong side; orbit yaw not carried | Boom continued through the link; yaw carried | 6 |
 | Particles | Not visible through; do not pass through | Drawn per view; crossing step; linked emitter state | 4, 6 |
-| Traces and projectiles | Stop at the recess | One-hop continuation | 6 |
+| Traces and projectiles | Stop at what lies behind the aperture | One-hop continuation | 6 |
 | Navigation | No route through | In-zone link pair emitted at cook | 6 |
 | Perception | Cannot see or hear through | Deferred; memory cleared on crossing | 2 |
 | Sensors | Already correct | None | |
@@ -417,7 +417,7 @@ departures from the text above:
   query: it asks whether a line reaches its end, which one through a link
   never does.
 - The orbit boom's continuation presumes linked views (Stage 4); until they
-  land, the camera continued through an aperture shows the recess wall.
+  land, the camera continued through an aperture shows whatever lies behind it.
 - An emitted navigation link whose anchor is off walkable space is a cook
   warning, not an error, and is left out of that profile.
 - `physics.trace` answers `link` beside its hit members, so an ability's hit

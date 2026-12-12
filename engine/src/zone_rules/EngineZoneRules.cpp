@@ -21,11 +21,6 @@
 
 namespace
 {
-    float CapsuleHalfHeight(const CharacterController& capsule)
-    {
-        return std::max(0.0f, capsule.Height * 0.5f - capsule.Radius);
-    }
-
     void ClassifyBodies(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)
     {
         const auto bodies = chunk.TryRead<RigidBody>();
@@ -36,7 +31,7 @@ namespace
         for (std::size_t row = 0; row < capsules.size(); ++row)
         {
             rows[row].CapsuleRadius = capsules[row].Radius;
-            rows[row].CapsuleHalfHeight = CapsuleHalfHeight(capsules[row]);
+            rows[row].CapsuleHalfHeight = CapsuleHalfSegment(capsules[row]);
         }
     }
 
@@ -60,7 +55,7 @@ namespace
                 traits.Profile = std::string(agent->Profile.View());
         if (world.IsRegistered<CharacterController>())
             if (const CharacterController* capsule = world.TryGet<CharacterController>(hunter))
-                traits.Lift = capsule->Radius + CapsuleHalfHeight(*capsule);
+                traits.Lift = capsule->Radius + CapsuleHalfSegment(*capsule);
         if (world.IsRegistered<ResolvedMovementTuning>())
             if (const ResolvedMovementTuning* movement = world.TryGet<ResolvedMovementTuning>(hunter))
                 traits.Speed = movement->MaxSpeed;

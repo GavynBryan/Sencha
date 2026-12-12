@@ -119,6 +119,7 @@ do the work and delete the entry.
   `editor/kyusu/src/app/ProjectSession.cpp`.
 - **Trigger:** level files (`.sscene`, `.sworld`) being watched, for example
   by a scene-reload workflow.
+
 ## Sanitizers and benchmarks in CI
 
 - **What:** the `asan` and `tsan` presets and the gated benchmarks run only by
@@ -2049,26 +2050,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Recess depth behind a link aperture
-
-- **What:** a character's capsule centre must pass an aperture's plane, so the
-  aperture needs free volume behind it at least one capsule radius deep plus
-  `ApertureTolerance::RecessMargin`. The runtime diagnoses it: when a character
-  first touches an aperture, `LinkTraversalSystem` sweeps its capsule into the
-  recess and logs once per aperture when there is too little room. The cook
-  does not check: it has no registered character profiles to take a radius
-  from and no collision query over a zone's cooked geometry, so
-  `ValidateAuthoredLinks` checks no recess and a shallow one is found only by
-  walking into it.
-- **Where:** `engine/src/zone/WorldLinkValidation.cpp`;
-  `LinkTraversalSystem::ProbeRecess` (`engine/src/app/LinkTraversalSystem.cpp`);
-  `docs/plans/spatial-portals/01-link-data-and-authoring.md`, section 4.2.
-- **Consumer:** the editor's recess indicator (`01` section 5.5).
-- **Trigger:** a cook-time static-geometry query over a zone's collision
-  (navigation or light baking may bring one), together with the character
-  profiles a world declares. Run the runtime probe's sweep at cook against
-  every declared profile radius.
-
 ## Characters through non-upright links
 
 - **What:** a link whose mapping tilts world up is solid to characters
@@ -2297,18 +2278,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   up, or the instance's normal, `ParticleEmitterFrame::Axis`, taken when the
   particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
   turn in the high half of `EmissiveShape`, so the record does not grow.
-
-## Particles seen from more than one view
-
-- **What:** particle culling and the level of detail each see from the one
-  presented camera. A second view of the world would cull by the first camera's
-  frustum and see an instance paused for it frozen.
-- **Where:** `DefaultRenderPipeline::ExtractParticles` (one `ParticleExtractor`
-  per frame), `ParticleSystem::PresentationUpdate` (one `ParticleViewer`).
-- **Consumer:** split screen, a second scene view, a mirror or a scene capture.
-- **Trigger:** the engine presenting a second view of the world. Extract once
-  per view, and let the level of detail treat an instance as seen when any
-  view may see it (`ParticleEnvironment` carrying the views).
 
 ## Colliding particles across workers
 
@@ -2580,6 +2549,97 @@ described in `docs/navigation/runtime.md`, "Agents".
   must replicate after their zone reloads. Then `whole` gains a versioned
   wrapper (a format decision) or such entities are written `moved` without an
   origin, as kept children already are.
+
+## Linked views in Kyusu viewports
+
+- **What:** a Kyusu viewport draws an aperture as its outline and an arrow, not
+  the view through it. Linked views are drawn by `DefaultRenderPipeline`'s
+  features; `EditorRenderFeature` composes its viewports itself.
+- **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`;
+  `docs/renderer/linked-views.md`.
+- **Consumer:** a designer judging a level's layout through its links without
+  play in editor.
+- **Trigger:** the first level whose layout cannot be judged from the aperture
+  overlay and play in editor. Declare each viewport's linked views as views of
+  the editor's composition, waiting on its shadow work, with the selection,
+  carried camera and surface pass the runtime uses.
+
+## Recursive linked views
+
+- **What:** a view never asks for another (one hop); an aperture seen through a
+  link shows the flat surface.
+- **Where:** `CollectAperturesSeenInView` (`render/LinkedViewSelection.h`),
+  `LinkedViewRenderFeature`.
+- **Consumer:** content with two links facing each other.
+- **Trigger:** that content, and a measured budget for the depth. A view of a
+  view is a view depending on its parent's target in the feature's composition.
+
+## Editor viewports on the scene view content
+
+- **What:** a linked view records the runtime's scene content features through
+  `ISceneViewContent`, but Kyusu's viewports compose their own scene in
+  `EditorRenderFeature::RecordViewportView` (backdrop, grid, brush bodies,
+  chrome), a third description of what a scene view draws.
+- **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`,
+  `render/SceneViewContent.h`.
+- **Consumer:** the editor drawing linked views ("Linked views in Kyusu
+  viewports" above), or any change that must reach both the game's views and
+  the editor's.
+- **Trigger:** either of those. Move the viewport's scene half onto content
+  objects recording a `RenderViewFrame`, keeping editor chrome its own.
+
+## Occlusion-aware linked view ranking
+
+- **What:** linked views rank by the eye's near volume, projected area, last
+  frame's view and link id. An aperture hidden behind a wall still asks for a
+  view and can take the cap from a visible one.
+- **Where:** `RanksAhead`, `LinkedViewSelection::Select` (`render/LinkedViewSelection.h`).
+- **Consumer:** levels with more link ends in the frustum than
+  `render.linked_views.max`, some behind geometry.
+- **Trigger:** a level where a visible aperture shows the flat surface while a
+  hidden one holds a view (`linked_views_dropped_count` nonzero with a visible
+  flat aperture). Feed occlusion into the request and rank unseen requests
+  last. The occluders must be what the renderer draws (a depth pyramid of the
+  main view, or zone-to-zone sight through apertures), never physics collision:
+  a static collider with no mesh would hide an aperture the player can see, and
+  `render/` does not read `physics/`.
+
+## Displacement through docks and at spawn
+
+- **What:** only a link crossing records where a displaced entity stands
+  (`RelocateThroughLink`). An entity whose crossing row never crosses (a
+  projectile, a kinematic or static body) walks or flies through a dock into the
+  next zone's space and stays stored where it was, unrecorded; a projectile or
+  spawn made in its spawner's zone (`ZonePartitionOf`) while the spawner stands
+  in another zone starts out displaced and unrecorded; a kept projectile loaded
+  from a save comes back without its entry. Each is drawn only by views of the
+  zone storing it.
+- **Where:** `ZoneTraversalTable::Advance` (`zone/ZoneMembership.cpp`) skips
+  rows that are neither `Crosses` nor `HomeBound`; `ProjectileSystem::Launch`;
+  `zone/DisplacedEntities.h`.
+- **Consumer:** a level where such an entity is seen in a zone whose storing zone
+  is not in the frame's visible set, or through a linked view into the zone it
+  stands in.
+- **Trigger:** that level. Sweep never-crossing rows through docks against the
+  zone they stand in (the record's zone, else their storage's) and record the
+  dock's far zone at the same call; have a launch or spawn copy its spawner's
+  record onto the group it makes; save the zone stood in with a kept
+  projectile's patch.
+
+## Displaced entities on a client
+
+- **What:** `DisplacedEntities` is not replicated, and a client does not fly
+  projectiles, so a client's mirror of a projectile the authority relocated
+  through a link has no entry and is drawn only by views of the zone storing it.
+  A client's own predicted crossing does record, on its own World, and nothing
+  reconciles that entry with the authority's state.
+- **Where:** `zone/DisplacedEntities.h`; the mirror's pose and serial arrive
+  through replication (`docs/plans/networking.md`, section 7.5).
+- **Consumer:** networked play with linked views.
+- **Trigger:** a client that sees a bolt vanish into a link the host sees drawn.
+  Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
+  the client record it from the relocation serial change and the link the pose
+  crossed.
 
 ## Resource keys that hold across a module boundary
 

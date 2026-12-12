@@ -2569,6 +2569,128 @@ is installed, and a client's admission names no transfer and does not judge
 
 ## v105
 
+Linked views; v101, left for this stage, is unused. The runtime
+frame keeps its per-view state in `RenderViewFrame` records
+(`render/RenderViewFrame.h`): `DefaultRenderPipeline` loses its single queue,
+light set, camera, particle frame and shadow request members for a fixed array
+of records, and gains the linked-view selection, frame state and merged shadow
+requests, so its layout changes. `FrameContext` gains `Scissor`, and
+`ScissorOf` is new in `graphics/vulkan/Renderer.h`. `ScratchTag` gains
+`LinkedViewSurfaces`, `GpuScope` gains `LinkedViews` and `CpuScope` gains
+`LinkedViewExtraction`, each before `Count`. `RenderStats` gains the linked-view
+counters (capture schema 14). `ParticleEnvironment::Viewer` becomes `Viewers`, a
+span with the main camera first. `SkinnedPoseFrameData` gains a private key
+index (`IndexInstances`, `FindInstance`) and is no longer an aggregate.
+`ShadowResidency` gains `CopySlotRecords`. The sky, particle, mesh particle and
+mesh features take the `RenderViewFrame` they draw and implement the new
+`ISceneViewContent` (`render/SceneViewContent.h`); `Renderer` gains
+`FeaturesInPhase`, and `kSceneClear` moves to `graphics/vulkan/Renderer.h`.
+`FrameScratchRing` and `GpuFrameScratch` gain `Room`, with `ScratchRoom`,
+`ScratchNeed`, `FitsScratch` and `CombinedNeed`. `SkinnedPoseInstance` and
+`SkinnedPoseCandidate` gain `LinkedOnly`. `render/extract/RenderViewExtraction.h`
+is new. `EngineGraphicsConfig::ScratchViewFloorBytes`
+defaults to 24 KiB. New: `render/LinkedViewCamera.h`, `render/LinkedViewSelection.h`,
+`render/LinkedViewFrame.h`, `render/ViewShadowRequests.h`,
+`graphics/vulkan/LinkedViewSurfacePass.h`, `graphics/vulkan/LinkedViewRecorder.h`
+and the two features. Save, scene, cooked and wire formats are unchanged.
+
+`CrossingRefusal` gains `ExitBlocked` before `Count`, so the owner-only
+replicated `LinkCrossing.Refusal` byte keeps every earlier value.
+`CharacterHasRoomAt` is new in `movement/LinkTraversal.h`,
+`ApertureTolerance::CapsuleRoom` is new, `CapsuleHalfSegment` is new in
+`physics/components/CharacterController.h`, `CharacterMoverPool` gains `Physics`,
+and `LinkTraversalStats` gains `Rescues`, so its layout moves.
+`LinkTraversalSystem` gains `RescueStranded` and `StrandedTicks`, and its
+straddler record grows and its five report lists become one, so its layout moves.
+
+`PresentedView` gains `CarriedThrough` and `CarriedOutOf`, and
+`PresentCameraView` takes the rig's anchor. `RenderTargetView` loses `ColorLayout` and `ColorAccess` for `Store`,
+`Id`, `DepthFormat` and `Lifetime`; `RenderTargetStore` gains `ColorAccessOf`,
+`CommitColorAccess` and `HoldsReadableColor`, and `Peek` becomes `HoldsImages`; `RenderTargetSession` has one
+constructor, over a view, with `RenderTargetPlanes`. `BloomPlane` is removed,
+`BloomPass::Blur` takes views, and `OutlineMaskAttachments` holds its mask as a
+view. `app/LevelCommands.h` gains `WorldTravelFor`; the `world` command takes an
+optional start zone. Save, scene, cooked and wire formats are unchanged.
+
+## v106
+
+Local collision at apertures (plan Stage 6C). `CrossingRefusal` gains
+`NoLocalCollision` before `Count`, so the owner-only replicated
+`LinkCrossing.Refusal` byte keeps every earlier value. `CharacterMoveRequest`
+gains `StaticCollision` and `PhysicsQueryFilter` gains `StaticCollision`, both a
+`StaticCollisionSource`, new in `physics/PhysicsTypes.h`; `CollisionLayer` gains
+`LocalCollision` (4), and the backend's character-body object layer moves to 5.
+`CharacterMover` gains `ContactScanDistance`. `CharacterMoverPool` takes the
+sets in its constructor and gains `LocalCollision`, so its layout moves.
+`CharacterHasRoomAt` takes the static collision to judge against, and
+`StaticCollisionAt` is new, in `movement/LinkTraversal.h`; `CrossingApertureSide`
+is new in `movement/components/LinkCrossing.h`. `LinkTraversalStats` loses
+`RecessTooShallow`, so its layout moves; `ApertureTolerance::RecessMargin` is
+removed, and `CollisionCut` and `EmbeddedDepth` are new; `ApertureFrame.h` gains
+`BoxSupportInterval`, `BoxReachesApertureFromFront` and `BoxWithinApertureReach`.
+The traversal system gains `ReconcileLocalCollision`, reaching the sets through
+`CharacterMoverPool::LocalCollision`, and loses its recess probe;
+`LinkTraversalSystem::Services` is unchanged. `PhysicsStepSystem` holds the sets,
+so its layout moves. `CollisionShapeCache` gains `BuildMesh` (returning a
+`MeshBuild`) and `Release`, `PhysicsWorld` gains `CollectStaticTriangles`,
+`TrackStaticChanges`, `TakeStaticChanges` and `MaxStaticChangeBoxes`, and
+`math/geometry/3d/Plane.h` gains a `ClipConvexPolygon` against a plane. New:
+`physics/LocalCollisionSets.h` and `math/geometry/3d/TriangleClip.h`. Save,
+scene, cooked and wire formats are unchanged.
+
+## v107
+
+Linked queries at flush walls. `RaycastThroughLinks` and
+`SweepShapeThroughLinks` take the `LocalCollisionSets` after the links, and
+`RaycastHit` and `ShapeSweepHit` gain `Carried`, so their layouts move.
+`ProjectileSystem::Services` gains `LocalCollision` after `Physics`, and
+`PhysicsQueryOperations` holds the sets, so both layouts move;
+`PhysicsQueryOperations` and `EngineVocabularyBindings::BindPhysics` take them
+last, defaulting to none. `physics/PhysicsWorld.h` gains `TriangleSource` and
+`SourcedTriangles`, `BodyDesc` gains `TriangleSources`, so its layout moves, and
+`PhysicsWorld::CollectStaticTriangles` fills `SourcedTriangles`.
+`LocalCollisionTriangles` takes and returns `SourcedTriangles`, and
+`LocalCollisionSets` gains `QueryShapeReach`. `CollisionShapeCache::BuildMesh`
+numbers each triangle, and the cache gains `SizeBytes`. `ApertureFrame.h` gains
+`SegmentSpan` and `SegmentWithinApertureReach`, and `physics/CollisionShape.h`
+`CollisionShapeBoundingRadius`. `LinkedRaycastHit` and `LinkedSweepHit` gain
+`BeyondReach`, so their layouts move, and `physics/LinkedPhysicsQueries.h` gains
+`RaycastFromLinkExit` and `SweepShapeFromLinkExit`. `ProjectileSystem` gains
+`BeyondReach()` and the members behind it, and its private `Sweep` takes the
+link crossed. Save, scene, cooked and wire formats are unchanged.
+
+## v108
+
+What stands in a zone other than the one storing it is drawn by the views of the
+zone it stands in. `zone/DisplacedEntities.h` is new: the `DisplacedEntities`
+World resource, `DisplacedInView`, `kMaxDisplacedEntities` and `CollectDisplacedInto`;
+`zone/CrossingAdmission.h` gains `RecordStandingZone` and `RelocateThroughLink`.
+`RelocationResult` gains `Group`, the members it relocated, so its layout moves.
+`RenderExtractionSystem`, `LightExtractionSystem` and
+`ShadowCasterExtractionSystem` gain a retained `DisplacedInView`, so their
+layouts move, and with them `RenderViewExtraction` and `DefaultRenderPipeline`,
+which hold them by value. `World` gains `TryGetIfRegistered`, and
+`StaticMeshCache` and `SkinnedMeshCache` gain `Adopt`. Save, scene, cooked and wire
+formats are unchanged.
+
+## v109
+
+The linked-view surface is the aperture's rectangle drawn with depth clamp.
+`LinkedViewSurfaceLook` loses `Depth`, so `LinkedViewFrame` and
+`DefaultRenderPipeline`, which hold it by value, move; the
+`render.linked_views.surface_depth` cvar is removed. `LinkedViewSurfaceInstance`
+replaces `Back` with `Shape` (`LinkedViewSurfaceShape`, new) and `ScreenLine`,
+keeping its 64 bytes, and `MakeLinkedViewSurface` takes the eye.
+`GraphicsPipelineDesc` gains `DepthClamp`, so its layout moves. `RenderViewFrame`
+gains `ClampsSurfaceDepth`, so `DefaultRenderPipeline`, which holds its records by
+value, moves again. `LinkedViewSurfacePass::Draw` takes a `LinkedViewSurfaceNearPlane`, the pass holds
+two pipelines, and `LinkedViewSurfaceDepthBias` and
+`LinkedViewSurfacePipelineState` are new. `render/LinkedViewCamera.h` gains
+`EyeInApertureOpening` and `ScreenSideBehindAperture`. Save, scene, cooked and
+wire formats are unchanged.
+
+## v110
+
 **ECS cleanup and correctness.** Non-template `World` methods move out of
 `ecs/World.h` into `engine/src/ecs/World.cpp`, `World::AddComponentsRawBatch`
 and `RemoveComponentsRawBatch` become private (`CommandBuffer` is a friend),

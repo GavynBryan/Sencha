@@ -1,0 +1,13 @@
+{
+  "id": "3d6d359874f3e303",
+  "type": "effect.definition",
+  "version": 1,
+  "data": {
+    "duration": "duration",
+    "seconds": 0.2,
+    "granted_tags": [
+      "cooldown.bolt"
+    ],
+    "modifiers": []
+  }
+}

@@ -14,8 +14,13 @@
 #include <render/MaterialSetCache.h>
 #include <render/ProbeVolumeSet.h>
 #include <render/extract/RenderExtractionSystem.h>
+#include <render/extract/RenderViewExtraction.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
+#include <render/LinkedViewFrame.h>
+#include <render/LinkedViewSelection.h>
+#include <render/RenderViewFrame.h>
+#include <render/ViewShadowRequests.h>
 #include <render/extract/ShadowCasterExtractionSystem.h>
 #include <render/SkinnedPoseFrameData.h>
 #include <render/ShadowCasterSet.h>
@@ -23,12 +28,14 @@
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
+#include <array>
 #include <vector>
 
 struct GraphicsServices;
 class ConsoleRegistry;
 class CpuScopeTimings;
 class JobSystem;
+class ParticleRuntime;
 class VulkanSwapchainService;
 
 // The particles drawn per frame unless render.particles.max_instances says otherwise:
@@ -52,11 +59,11 @@ public:
     explicit DefaultRenderPipeline(LoggingProvider* logging = nullptr,
                                    const ConsoleRegistry* console = nullptr);
 
-    [[nodiscard]] RenderQueue& GetRenderQueue() { return Queue; }
-    [[nodiscard]] const RenderQueue& GetRenderQueue() const { return Queue; }
+    [[nodiscard]] RenderQueue& GetRenderQueue() { return MainView().Queue; }
+    [[nodiscard]] const RenderQueue& GetRenderQueue() const { return MainView().Queue; }
 
-    [[nodiscard]] CameraRenderData& GetCameraData() { return Camera; }
-    [[nodiscard]] const CameraRenderData& GetCameraData() const { return Camera; }
+    [[nodiscard]] CameraRenderData& GetCameraData() { return MainView().Camera; }
+    [[nodiscard]] const CameraRenderData& GetCameraData() const { return MainView().Camera; }
 
     // Without `skeletons`, skinned instances render at bind pose.
     void SetAssetStores(StaticMeshCache& meshes, MaterialCache& materials,
@@ -66,6 +73,10 @@ public:
                         const SkeletonCache* skeletons = nullptr);
     bool AddMeshRenderFeature(GraphicsServices& graphics);
     void ExtractRender(RenderExtractContext& ctx);
+    // Chooses the frame's linked views and extracts each into the next record;
+    // a world with no resolved links reads nothing else.
+    void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent);
+    [[nodiscard]] std::size_t ViewCount() const { return ActiveViewCount; }
 
     // The engine's instrumentation bundle; extraction publishes its frame
     // counters through it while the mode is Counters or above.
@@ -88,8 +99,10 @@ public:
     [[nodiscard]] ProbeVolumeSet& GetProbeVolumes() { return ProbeVolumes; }
 
 private:
-    void PublishExtractionStats(RenderStats& stats,
-                                const LightExtractionCounts& lightCounts) const;
+    [[nodiscard]] RenderViewFrame& MainView() { return Views[kMainRenderView]; }
+    [[nodiscard]] const RenderViewFrame& MainView() const { return Views[kMainRenderView]; }
+
+    void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
 
     // Empties every per-frame collection the features read. Runs before any
@@ -99,8 +112,17 @@ private:
     // and re-dispatch stale skinning against a camera that no longer exists.
     void PublishEmptyFrameOutputs();
 
-    RenderQueue Queue;
-    RenderLightSet Lights;
+    // The frame's views; the main view is first. A feature drawing a view binds
+    // its record, whose address is fixed for the pipeline's life.
+    std::array<RenderViewFrame, kMaxRenderViews> Views;
+    // The main view, then this frame's linked views.
+    std::size_t ActiveViewCount = 1;
+    std::span<RenderViewFrame> FrameViews{ Views.data(), 1 };
+    // Records any frame since the last reset filled.
+    std::size_t RecordsInUse = kMaxRenderViews;
+    LinkedViewFrame LinkedViews;
+    ViewShadowRequests ShadowRequests;
+    ParticleMeshSource ParticleMeshes;
     OutputTransformParams Output;
     const PostEffectCatalog* PostEffects = nullptr;
     PostEffectFrame PostEffectsThisFrame;
@@ -118,11 +140,7 @@ private:
     // not leaves the diff's retained table older than the gap, so the next one
     // that does must reseed rather than emit.
     bool CasterRecordsWereBuilt = false;
-    std::vector<SpotShadowRequest> ShadowRequests;
-    std::vector<PointShadowRequest> PointShadowRequests;
-    CameraRenderData Camera;
     DebugLineFrame DebugLines;
-    ParticleRenderFrame Particles;
     StaticMeshCache* Meshes = nullptr;
     const SkinnedMeshCache* SkinnedMeshes = nullptr;
     const SkeletonCache* Skeletons = nullptr;
@@ -137,8 +155,6 @@ private:
     bool LightCapWarned = false;
     VulkanSwapchainService* Swapchain = nullptr;
 
-    LightExtractionSystem LightExtractor;
     ShadowCasterExtractionSystem ShadowCasterExtractor;
-    RenderExtractionSystem RenderExtractor;
-    ParticleExtractor ParticleExtraction;
+    RenderViewExtraction Extraction;
 };

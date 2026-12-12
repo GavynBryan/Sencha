@@ -38,6 +38,8 @@ struct RelocationResult
     std::uint32_t Serial = 0;
     // The mapping tilts world up, so state held about world up was kept.
     bool KeptUprightState = false;
+    // The root first, then its descendants: everything relocated.
+    std::vector<EntityId> Group{};
 };
 
 // Owner thread, outside any query. Nothing changes when it refuses.

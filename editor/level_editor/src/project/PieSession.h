@@ -21,7 +21,7 @@ public:
 
     // Spawns `app --game <gameModulePath> <startupArgs...>` with the working
     // directory set to workingDir (the project content root). startupArgs are
-    // pre-tokenized +command arguments ("+map levels/x" or "+world w +zone id");
+    // pre-tokenized +command arguments ("+map levels/x" or "+world w zone-id");
     // empty launches the host with no level. Returns false and sets *error if a
     // session is already running or the spawn fails.
     bool Launch(const std::string& appPath,

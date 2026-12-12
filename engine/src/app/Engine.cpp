@@ -1582,7 +1582,8 @@ int Engine::Run(Game& game)
         {
             InstallPhysicsBackendRelocation(RuntimeWorldState->Entities(), physics->GetSimulation(),
                                             physics->GetCharacterMovers());
-            VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState);
+            VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
+                                            physics->GetCharacterMovers().LocalCollision());
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
                 VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);
             // Projectiles fly through the physics the game registered, so a game
@@ -1593,6 +1594,7 @@ int Engine::Run(Game& game)
             ProjectileSystem& projectiles = RegisterProjectileSystem(
                 EngineSystems, RuntimeWorldState->Entities(),
                 ProjectileSystem::Services{ .Physics = &physics->GetSimulation(),
+                                            .LocalCollision = physics->GetCharacterMovers().LocalCollision(),
                                             .Prefabs = NetPrefabState.get(),
                                             .Assets = &ContentState->Assets().Assets,
                                             .Responses = EngineSystems.Get<ResponsesSystem>(),

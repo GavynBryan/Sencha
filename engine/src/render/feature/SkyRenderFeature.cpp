@@ -2,10 +2,8 @@
 
 #include <render/CameraProjection.h>
 
-SkyRenderFeature::SkyRenderFeature(const CameraRenderData& camera,
-                                   const RenderLightSet& lights)
-    : Camera(&camera)
-    , Lights(&lights)
+SkyRenderFeature::SkyRenderFeature(const RenderViewFrame& view)
+    : View(view)
 {
 }
 
@@ -20,12 +18,17 @@ bool SkyRenderFeature::Setup(const RenderFeatureServices& services)
 
 void SkyRenderFeature::OnDraw(const RenderFrame& frame)
 {
-    if (!Lights->SkyEnabled)
-        return;
+    SceneViewDraws draws;
+    RecordView(frame, View, draws);
+}
 
-    Pass.Draw(*frame.Backend,
-              MakeInverseSkyViewProjection(Camera->View, Camera->Projection),
-              SkyGradientParams{ .Top = Lights->AmbientSky, .Bottom = Lights->AmbientGround });
+void SkyRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws)
+{
+    if (!view.Lights.SkyEnabled)
+        return;
+    Pass.Draw(*frame.Backend, MakeInverseSkyViewProjection(view.Camera.View, view.DirectionProjection),
+              SkyGradientParams{ .Top = view.Lights.AmbientSky, .Bottom = view.Lights.AmbientGround });
+    ++draws.DrawCalls;
 }
 
 void SkyRenderFeature::Teardown()

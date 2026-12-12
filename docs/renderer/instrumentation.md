@@ -51,6 +51,9 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Particles | `ParticlesLive`, `ParticleCapacity`, `ParticleMemoryBytes`, `ParticleEffectsActive`, `ParticleEmittersActive`, `ParticlesSpawned`, `ParticlesExpired`, `ParticlesRefused`, `ParticleEffectsRefused`, the collision counters, `ParticleEffectsPaused`, `ParticleEffectsFar`, `ParticleEmittersCulled`, `ParticlesVisible`, `ParticleMeshesVisible` | `DefaultRenderPipeline::ExtractParticles`, from the runtime and the extracted frame |
 | Particle pass | `ParticlesDrawn`, `ParticleDrawCalls`, `ParticleUploadBytes` | `ParticleRenderFeature::OnDraw` |
 | Mesh particle pass | `ParticleMeshesDrawn`, `ParticleMeshDrawCalls`, `ParticleMeshUploadBytes` | `ParticleMeshRenderFeature::OnDraw` |
+| Linked views | `LinkedViewsRequested`, `LinkedViewsDrawn`, `LinkedViewsDropped`, `LinkedViewTargetPixels`, `LinkedViewTargetBytes`, `LinkedViewTargetsResident`, `LinkedViewQueueItems`, `LinkedViewDrawCalls`, `LinkedViewFallbackDraws` (in views) | `LinkedViewRenderFeature::OnDraw` ([linked-views.md](linked-views.md#counters)) |
+| Linked view surfaces | `LinkedViewCompositeDraws`, `LinkedViewFallbackDraws` (in the scene) | `LinkedViewCompositeFeature::OnDraw` |
+| Linked view particles | `ParticlesDroppedFromLinkedViews` | `DefaultRenderPipeline::ExtractLinkedViews` |
 | Frame services | `ScratchHighWaterBytes`, `ScratchUsedBytes`, `ScratchBytesPerFrame`, `ScratchAllocFailures`, `PassesSkipped` | `Renderer::DrawFrameScheduled` and the passes |
 
 Counter granularity policy: pass-local totals are maintained **unconditionally**
@@ -109,6 +112,7 @@ per-frame string work exists anywhere.
 | `UiUpdate`, `UiExtract` | authored UI layout and recording |
 | `ParticleSimulate` | the last particle update, measured in presentation update and reported at extraction |
 | `ParticleExtract` | culling, ordering and deriving the visible particles: quads, ribbon joints and mesh instances |
+| `LinkedViewExtraction` | choosing the frame's linked views and extracting each: queue, lights, particles |
 
 A scope that did not run reads `-1`, not `0`: "not measured" and "measured as
 free" are different facts, and a mode below `counters` produces the former for
@@ -133,6 +137,7 @@ which is how the off path pays nothing.
 | `UiTextures` | `UiTextureTargets::Record`, only on a frame it redraws a target texture; absent on the frames it skips |
 | `Particles` | `ParticleRenderFeature::OnDraw`, only on a frame with particles to draw |
 | `ParticleMeshes` | `ParticleMeshRenderFeature::OnDraw`, only on a frame with mesh particles to draw |
+| `LinkedViews` | `LinkedViewRenderFeature::OnDraw`, around every linked view together, only on a frame that draws one |
 
 Each scope is also wrapped in a `VK_EXT_debug_utils` label with the same name,
 so a RenderDoc or Nsight capture shows the same tree. Pipelines are given object

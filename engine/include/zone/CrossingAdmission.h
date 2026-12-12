@@ -2,6 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
+#include <world/relocation/Relocation.h>
 #include <zone/CrossingRefusal.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZoneId.h>
@@ -9,6 +10,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 
 class World;
 struct ResolvedLinkEnd;
@@ -43,3 +45,15 @@ struct CrossingAdmission
                                               const CrossingEnd& entered);
 // The same, classifying `entity` by the World's ZoneRules, which must be installed.
 [[nodiscard]] CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const CrossingEnd& entered);
+
+// After `group` (a relocated root, then its descendants) crossed `entered`:
+// records the exit zone when the group stays stored in another, else forgets it
+// (zone/DisplacedEntities.h).
+void RecordStandingZone(World& world, std::span<const EntityId> group, const CrossingEnd& entered,
+                        const CrossingAdmission& admitted);
+
+// Every link crossing relocates through this, so none can skip the record. The
+// root stays stored where it was; a zone change `admitted` names is the caller's.
+// Nothing is recorded when the relocation refuses.
+RelocationResult RelocateThroughLink(World& world, EntityId root, const RigidRelocation& relocation,
+                                     const CrossingEnd& entered, const CrossingAdmission& admitted);

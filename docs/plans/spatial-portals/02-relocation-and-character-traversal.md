@@ -243,19 +243,60 @@ membership step's refusals both call; a refused link crossing uses it too.
 
 - Overlap begins when any part of the capsule is inside the aperture prism.
 - The character is on the entry side while its centre is.
-- It may stop and it may back out. Backing out relocates nothing.
+- It may stop and it may back out. Backing out relocates nothing. Amended: a character
+  that stops with its centre behind the entry plane in the rim band, where it can
+  neither commit nor be held, is moved out in front after a named number of ticks
+  (`docs/zone/links.md`, "Rescue").
 - The crossing commits when the swept centre passes from front to back through the
   rectangle reduced by the capsule radius, so the centre cannot pass where the capsule
   would clip the rim. Authored geometry handles sliding along the rim.
+- Amended: before committing, the capsule is checked for room at the pose it would
+  come out at; with none it is held on the entry side (`ExitBlocked`) rather than
+  relocated into geometry (`docs/zone/links.md`, "Refusal").
 - On commit, `RelocateEntity` runs with the mapping and the crossing fraction; a
   zone-owned character crossing into another zone then changes zone (section 3.8). The
   remainder of the tick's displacement is carried through and applied.
 - The capsule is placed a named separation in front of the exit plane.
 - The phase stays `Committed` until the capsule clears the exit plane by a hysteresis
-  distance. Reverse traversal is possible only after that.
+  distance. Amended: a centre passing straight back through the exit inside the
+  rectangle it fits is an ordinary crossing the other way at once; the exit separation
+  is what stops an accidental one. Holding every reverse until the capsule cleared
+  left a character that turned round on arrival held on the exit plane while it walked
+  back (`docs/zone/links.md`, "Commit").
 
-The capsule centre has to move behind the entry plane before it commits. The recess
-(D6) is the room for that.
+The capsule centre has to move behind the entry plane before it commits. Amended (D6,
+2026-12-08): nothing behind the plane has to make room for that. Each aperture of an
+active link has a local collision set (`04`, section 7).
+
+- A character whose capsule, grown by one tick of travel, overlaps the aperture's
+  prism collides with that aperture's set in place of the level's static geometry.
+  Moving bodies and other characters collide as before. The mover is given the set as
+  a value on its move request; the choice is a body filter, the grain the controller
+  filters at.
+- The wall beside the opening and the rim are in the set, so a capsule over the rim
+  is stopped by the edge of the opening and slides along it. The opening is cut, so
+  the capsule passes the plane. The far side's floor, walls and steps are in the set,
+  so the capsule stands on them and slides along them before it commits.
+- The exit room check runs against the exit aperture's set: what stands behind the
+  exit plane inside the rectangle is cut away and does not count.
+- After commit the character is at the exit and uses the exit aperture's set, which
+  agrees with the entry's in front of the exit plane and through the opening, where
+  the capsule can reach, and keeps the exit's own wall and rim behind it. It returns to
+  the level's static geometry when it clears the prism by `ClearHysteresis`.
+- A link whose sets are not built is a solid wall and refuses the crossing by name
+  (`04`, section 7.4).
+
+No cost for a character away from an aperture. A character at one pays nothing extra
+per tick: it collides with one body in place of the level's. The cost is the build,
+once per link activation (`04`, section 7.5).
+
+Until coupling (Stage 11) a character in an opening is not touched by moving bodies or
+characters on the far side; only the far side's static geometry is in the set.
+
+Amended: this replaces the two contact domains split by the controller's contact
+filter. `CharacterVirtual` clears `mCanPushCharacter` only to cancel a moving
+surface's push, and `OnContactValidate` is given a body and sub-shape with no
+position, so one wall could not be split.
 
 ### 3.6 Speed and multiple apertures
 
@@ -341,7 +382,9 @@ Headless, at the layer that owns each rule:
 - walk through and back; stop halfway; back out after several ticks;
 - centre exactly on the plane;
 - slide along the rim without crossing; approach a corner diagonally;
-- cross faster than the recess is deep per tick;
+- cross faster than the capsule radius per tick;
+- flush walls behind both apertures: walk through, turn round on arrival, walk back;
+- something standing just beyond the exit while the capsule straddles the entry;
 - velocity and facing after links at 90 and 180 degrees of yaw;
 - support is found again on arrival; exit over empty space falls;
 - non-upright link refuses; one-way link refuses the reverse;

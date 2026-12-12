@@ -56,8 +56,7 @@ UiTextureTargets::Bound& UiTextureTargets::BindingFor(TargetTextureId texture)
 void UiTextureTargets::Draw(const FrameContext& context, const RenderTargetView& target, const UiDrawFrame& ui,
                             RenderStats* stats)
 {
-    RenderTargetSession session(context.Cmd, target.ColorImage, *target.ColorAccess, target.DepthImage,
-                                Services.DepthFormat);
+    RenderTargetSession session(context.Cmd, target);
     const RenderScope rendering(context, UiTargetScope(target, kTextureColorFormat, Services,
                                                        VkClearColorValue{ { 0.f, 0.f, 0.f, 0.f } }));
     // An empty recording is a document showing nothing: cleared, not withdrawn.
@@ -113,8 +112,7 @@ void UiTextureTargets::Record(const RenderFrame& frame, const std::vector<UiText
 
         // A freshly built image has never been written: whatever Drawn says, it
         // holds nothing.
-        const bool written = target->ColorAccess->Layout != VK_IMAGE_LAYOUT_UNDEFINED;
-        if (!written || !bound.Holds || !SameUiRecording(bound.Drawn, entry.Frame))
+        if (!Store.HoldsReadableColor(bound.Image) || !bound.Holds || !SameUiRecording(bound.Drawn, entry.Frame))
         {
             if (!scoped)
                 BeginGpuScope(frame, GpuScope::UiTextures);
