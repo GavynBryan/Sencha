@@ -1097,18 +1097,23 @@ particle a step serially. Pausing the 1688 unseen vents of 2000 cuts their step
 from 0.36 to 0.15 ms. Extraction is proportional to what is in view: with a
 fifth of 100k sparse particles on screen it costs 0.32 ms.
 
-**Through a link** (2026-12-12, three gated runs each of the build before
-particles crossed links and the build after, interleaved, load under 2.5; best
-of three). The links group simulates 0.034 ms at 10k and 0.178 ms at 50k with
-no link, 0.034 and 0.177 to 0.186 ms with a link nothing reaches (within the
-spread), and 0.28 and 1.40 ms through the link, crossing 83 and 417 particles a
-frame with none refused. With no link the step is not free: against the build
-before, dense and decay simulate 3 to 5 % slower, sparse 4 to 8 %, churn 11 %,
-attached and the far-rate detail run 11 to 14 %, and one spawn costs 60.5 ns
-against 56.3. Extraction is unchanged (median 0.0 %). The rest is per instance
-and per spawn (the step's linked-state bookkeeping and a step function too
-large for the compiler to keep the move loop's constants in registers), not
-per link.
+**Through a link** (2026-12-12, three runs each of the build before particles
+crossed links and the build after, interleaved; each run waited for a one-minute
+load under 2.5 and was discarded if a compiler, profiler or other process past
+80 % of a core ran during it; best of three, spread the range as a share of the
+median). The links group simulates 0.033 ms at 10k and 0.171 ms at 50k with no
+link, 0.034 and 0.173 ms with a link nothing reaches, and 0.269 and 1.35 ms
+through the link, crossing 83 and 417 particles a frame with none refused.
+With no link the step is the one from before links: across the 50 simulation
+scenarios the median difference is +0.8 % (dense 100k -0.8 %, churn 100k
++1.7 %, sparse 100k +1.7 %, decay 100k +2.0 %, one spawn 56.4 ns against 56.1),
+most within the run-to-run spread of 1 to 10 %. The largest are on effects
+with many placed or held instances, each with few particles: the far-rate
+detail run +4.6 % (spread 6 to 7 %), 4000 held emitters +4.4 % (4 to 17 %), 250
+vents unloading +3.6 % and 2000 vents mostly unseen +3.2 % (spread 2 %). A
+profile of the detail runs puts the step's own cycles level with the build
+before; the remainder is a few nanoseconds an instance in its retirement
+check. Extraction is unchanged (median 0.0 % over 122 scenarios).
 
 ## GPU simulation
 
