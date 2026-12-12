@@ -112,7 +112,6 @@ LocalCollisionSets::LocalCollisionSets(PhysicsWorld& physics, CollisionShapeCach
     : Physics(physics)
     , Shapes(shapes)
 {
-    Physics.TrackStaticChanges(true);
 }
 
 LocalCollisionSets::~LocalCollisionSets()
@@ -136,7 +135,10 @@ void LocalCollisionSets::Request(const ResolvedLink& link)
 {
     Entry* held = FindEntry(link.Id);
     if (held == nullptr)
+    {
         held = &*Entries.insert(std::ranges::lower_bound(Entries, link.Id.Value, {}, IdOf), Entry{ .Id = link.Id });
+        TrackStaticChangesWhileHeld();
+    }
     else if (held->A.Frame != link.FrameA || held->B.Frame != link.FrameB)
         held->Stale = true;
     held->Wanted = true;
@@ -165,6 +167,7 @@ void LocalCollisionSets::Reconcile(std::span<const ResolvedLink> active)
         std::erase_if(Logged, [&](const Reported& logged) { return logged.Link == entry.Id; });
         return true;
     });
+    TrackStaticChangesWhileHeld();
 }
 
 void LocalCollisionSets::Release(Side& side)
@@ -195,6 +198,13 @@ void LocalCollisionSets::Remove(LinkId link)
     Release(*entry);
     std::erase_if(Logged, [&](const Reported& logged) { return logged.Link == link; });
     Entries.erase(Entries.begin() + (entry - Entries.data()));
+    TrackStaticChangesWhileHeld();
+}
+
+// A set reads the level when it is built, so only changes made while one is held matter.
+void LocalCollisionSets::TrackStaticChangesWhileHeld()
+{
+    Physics.TrackStaticChanges(!Entries.empty());
 }
 
 void LocalCollisionSets::Clear()

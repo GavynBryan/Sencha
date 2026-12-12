@@ -127,6 +127,28 @@ TEST(LocalCollisionSets, SetsAppearAndGoWithTheLinksTransitions)
     EXPECT_EQ(fx.Sets.Stats().LinksRemoved, 2u);
 }
 
+TEST(LocalCollisionSets, StaticChangesAreRecordedOnlyWhileASetIsHeld)
+{
+    DoorWorld fx(Around::OpenFloors);
+    ASSERT_TRUE(fx.Sets.Holds(kDoor));
+    (void)fx.Physics.TakeStaticChanges();
+    (void)AddStaticBox(fx.Physics, Vec3d(0.1f, 0.1f, 0.1f), Vec3d(0.0f, 0.5f, -1.0f));
+    EXPECT_EQ(fx.Physics.TakeStaticChanges().size(), 1u) << "a held set needs to know what moved under it";
+
+    ZoneParticipation still = kPlayed;
+    still.Physics = false;
+    fx.SetParticipation(kHall, still);
+    ASSERT_FALSE(fx.Sets.Holds(kDoor));
+    (void)AddStaticBox(fx.Physics, Vec3d(0.1f, 0.1f, 0.1f), Vec3d(0.0f, 0.5f, -1.5f));
+    EXPECT_TRUE(fx.Physics.TakeStaticChanges().empty()) << "with no set held, nothing is recorded";
+
+    fx.SetParticipation(kHall, kPlayed);
+    ASSERT_TRUE(fx.Sets.Holds(kDoor));
+    (void)fx.Physics.TakeStaticChanges();
+    (void)AddStaticBox(fx.Physics, Vec3d(0.1f, 0.1f, 0.1f), Vec3d(0.0f, 0.5f, -2.0f));
+    EXPECT_EQ(fx.Physics.TakeStaticChanges().size(), 1u) << "recording resumes with the next held set";
+}
+
 // A link whose sets are requested but not built refuses by name, and the
 // character stays in front of the door as at a wall.
 TEST(LocalCollisionSets, ALinkWithoutSetsRefusesTheCrossingByName)
