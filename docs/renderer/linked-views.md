@@ -278,7 +278,8 @@ surface's tilt from the view ray. For n = 0.1 m and f much larger, the constant
 term is 0.04 mm at 3 m, 0.5 mm at 10 m, 4 mm at 30 m and 5 cm at 100 m, and the
 slope term at a 70 degree vertical field of view and 720 rows is 0.6 mm, 2 mm,
 6 mm and 2 cm per unit of tangent (`docs/renderer/constraints.md`): a hand or a
-bolt a centimetre in front of the plane draws over the surface out to about 30 m.
+bolt a centimetre in front of the plane draws over a surface facing the eye out to
+about 45 m, one seen at 45 degrees out to about 30 m, and at 72 degrees about 15 m.
 The repository checks the constant term's formula against the projection matrix
 (`LinkedViewSurfaceDepthBias.TheConstantMarginFollowsTheDepthFunction`), a wall
 face coplanar with the aperture never winning
