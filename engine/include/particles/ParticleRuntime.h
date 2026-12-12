@@ -218,7 +218,7 @@ struct ParticleEmitterState
     bool MeetsAperture = false;
     // Of the particles' positions, as of the last update, in the space they are stored in.
     Aabb3d Bounds = Aabb3d::Empty();
-    // The square of the fastest any particle it holds started or arrived at, m/s.
+    // At least the square of the fastest any particle it holds started or arrived at, m/s.
     float FastestSquared = 0.0f;
 };
 
@@ -287,19 +287,19 @@ struct ParticleEffectInstance
     // Where the origin was when the coming step began; equal to it across a jump.
     Vec3d StepFrom = Vec3d::Zero();
     ParticleStepPath Path = ParticleStepPath::Straight;
-    ParticlePathPassage Passage;
-    // The last relocation of its anchor's root seen in a frame: its serial after, and its mapping.
-    std::uint32_t RelocatedSerial = 0;
-    Transform3f Relocation = Transform3f::Identity();
     // Started this update: its first step is of zero length.
     bool Fresh = true;
     // Scales its rate and distance emission: its effect's far rate while past its far distance.
     float EmissionScale = 1.0f;
     std::uint32_t EmitterCount = 0;
+    std::uint32_t LinkedCount = 0;
     std::array<ParticleEmitterState, kMaxParticleEmitters> Emitters{};
     // In the order they were made; world space only.
-    std::uint32_t LinkedCount = 0;
     std::array<ParticleLinkedState, kMaxLinkedParticleStates> Linked{};
+    ParticlePathPassage Passage;
+    // The last relocation of its anchor's root seen in a frame: its serial after, and its mapping.
+    std::uint32_t RelocatedSerial = 0;
+    Transform3f Relocation = Transform3f::Identity();
 };
 
 // One emitter as extraction reads it.
