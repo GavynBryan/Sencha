@@ -88,6 +88,12 @@ public:
     // Nullopt when the image cannot be created.
     [[nodiscard]] std::optional<RenderTargetView> AcquireSceneColor(const RendererServices& services,
                                                                     VkExtent2D extent);
+    // Where Output and the application UI draw on a frame with screen effects, in
+    // the presentation's own format so they blend as they do on the swapchain.
+    [[nodiscard]] std::optional<RenderTargetView> AcquireScreenSource(const RendererServices& services,
+                                                                      VkExtent2D extent, VkFormat format);
+    // Call on each frame that does not acquire it; releases it after a quiet interval.
+    void NoteScreenSourceUnused();
     bool ReportedNoOutputFeature = false;
 
     // What features recording into this presentation's swapchain scope are
@@ -108,6 +114,9 @@ private:
     std::unique_ptr<VulkanDepthTarget> DepthAttachment;
     RenderTargetStore SceneTargets;
     RenderTargetId SceneColor;
+    RenderTargetId ScreenSource;
+    VkFormat ScreenSourceFormat = VK_FORMAT_UNDEFINED;
+    QuietInterval ScreenSourceQuiet;
     std::vector<VkSemaphore> ImageAvailable;
     PresentHistory PresentLog;
     SwapchainImageLedger ImageUses;

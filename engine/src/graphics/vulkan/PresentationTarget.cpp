@@ -108,6 +108,37 @@ std::optional<RenderTargetView> PresentationTarget::AcquireSceneColor(const Rend
     return SceneTargets.Acquire(SceneColor);
 }
 
+std::optional<RenderTargetView> PresentationTarget::AcquireScreenSource(const RendererServices& services,
+                                                                        VkExtent2D extent, VkFormat format)
+{
+    ScreenSourceQuiet.NoteUsed();
+    if (ScreenSource.IsValid() && ScreenSourceFormat != format)
+    {
+        SceneTargets.Destroy(ScreenSource);
+        ScreenSource = {};
+    }
+    if (!ScreenSource.IsValid())
+    {
+        SceneTargets.Setup(services);
+        ScreenSource = SceneTargets.Create(RenderTargetDesc{
+            .ColorFormat = format,
+            .Read = RenderTargetRead::Bindless,
+            .Sampler = services.Samplers->GetLinearClamp(),
+            .DebugName = "screen_source",
+            .Lifetime = RenderTargetLifetime::WithinFrame,
+        });
+        ScreenSourceFormat = format;
+    }
+    SceneTargets.SetExtent(ScreenSource, extent);
+    return SceneTargets.Acquire(ScreenSource);
+}
+
+void PresentationTarget::NoteScreenSourceUnused()
+{
+    if (ScreenSource.IsValid() && ScreenSourceQuiet.NoteQuiet())
+        SceneTargets.Evict(ScreenSource);
+}
+
 PresentationTarget::ImageState* PresentationTarget::Image(std::uint32_t imageIndex)
 {
     return imageIndex < Images.size() ? &Images[imageIndex] : nullptr;

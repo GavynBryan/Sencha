@@ -40,6 +40,7 @@ namespace
         PostEffectId Fade = Catalog.Register(Desc("fade", PostEffectDomain::Display, 10));
         PostEffectId Warp = Catalog.Register(Desc("warp", PostEffectDomain::Scene, 10));
         PostEffectId Tear = Catalog.Register(Desc("tear", PostEffectDomain::Display, 1));
+        PostEffectId Glass = Catalog.Register(Desc("glass", PostEffectDomain::Screen, -5));
 
         [[nodiscard]] PostEffectFrame Frame(EntityId camera) const
         {
@@ -130,20 +131,23 @@ TEST(PostEffects, AnAudienceLimitsAnEffectToOneSubjectsView)
 TEST(PostEffects, TheFrameIsInDomainThenRegisteredOrderAndOmitsWeightZero)
 {
     Fixture f;
+    SetPostEffect(f.Entities, f.Glass, Contribution(Writer(1), 0.5f));
     SetPostEffect(f.Entities, f.Fade, Contribution(Writer(1), 0.5f));
     SetPostEffect(f.Entities, f.Tear, Contribution(Writer(1), 0.5f));
     SetPostEffect(f.Entities, f.Warp, Contribution(Writer(1), 0.5f));
 
     PostEffectFrame frame = f.Frame();
-    ASSERT_EQ(frame.Entries.size(), 3u);
+    ASSERT_EQ(frame.Entries.size(), 4u);
     EXPECT_EQ(frame.Entries[0].Effect, f.Warp);
     EXPECT_EQ(frame.Entries[1].Effect, f.Tear);
     EXPECT_EQ(frame.Entries[2].Effect, f.Fade);
+    EXPECT_EQ(frame.Entries[3].Effect, f.Glass);
+    EXPECT_EQ(frame.Entries[3].Domain, PostEffectDomain::Screen);
     EXPECT_FLOAT_EQ(frame.WallSeconds, 1.5f);
 
     SetPostEffect(f.Entities, f.Tear, Contribution(Writer(1), 0.0f));
     frame = f.Frame();
-    ASSERT_EQ(frame.Entries.size(), 2u);
+    ASSERT_EQ(frame.Entries.size(), 3u);
     EXPECT_EQ(frame.Entries[1].Effect, f.Fade);
 }
 

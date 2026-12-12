@@ -17,6 +17,7 @@
 #include <render/extract/Camera.h>
 #include <render/feature/OutputRenderFeature.h>
 #include <render/feature/PostRenderFeature.h>
+#include <render/post/CrtEffect.h>
 #include <render/post/EnginePostEffects.h>
 #include <render/feature/SkyRenderFeature.h>
 
@@ -42,8 +43,8 @@ namespace
     class SolidColorFeature final : public IRenderFeature
     {
     public:
-        explicit SolidColorFeature(Rgb color) : Color(color) {}
-        [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::MainColor; }
+        explicit SolidColorFeature(Rgb color, RenderPhase phase = RenderPhase::MainColor) : Color(color), Phase(phase) {}
+        [[nodiscard]] RenderPhase GetPhase() const override { return Phase; }
         [[nodiscard]] bool Setup(const RenderFeatureServices&) override { return true; }
         void OnDraw(const RenderFrame& frame) override
         {
@@ -62,6 +63,7 @@ namespace
 
     private:
         Rgb Color;
+        RenderPhase Phase;
     };
 
     constexpr Rgb kRed{ 255, 0, 0 };
@@ -493,6 +495,40 @@ TEST_F(PresentationTest, TheEffectChainHoldsPlanesOnlyWhileAnEffectRuns)
     Frames(130);
     EXPECT_EQ(post->ResidentPlaneCount(), 0u) << "planes go after a quiet interval";
     EXPECT_TRUE(Render().RemoveFeature(post));
+}
+
+TEST_F(PresentationTest, AScreenEffectDrawsOverTheApplicationUiAndTakesNoPlanes)
+{
+    PostEffectCatalog catalog;
+    RegisterEnginePostEffects(catalog);
+    PostEffectFrame effects;
+    Fill(Render().PrimaryPresentation(), kRed);
+    auto* ui = Render().AddFeature(std::make_unique<SolidColorFeature>(kGreen, RenderPhase::ApplicationUi));
+    auto* post = Render().AddFeature(std::make_unique<PostRenderFeature>(catalog, effects, OutputParams));
+    ASSERT_NE(post, nullptr);
+    auto* screen = Render().AddFeature(std::make_unique<ScreenEffectRenderFeature>(*post));
+    ASSERT_NE(screen, nullptr);
+    EXPECT_EQ(Capture(Render().PrimaryPresentation(), "screen_idle"), kGreen);
+
+    // Every strength zero leaves the gain alone to show the effect ran.
+    CrtEffectParams look{ .Curvature = 0.0f, .CornerRadius = 0.0f, .Vignette = 0.0f, .LineCount = 0.0f,
+                          .ScanlineStrength = 0.0f, .MaskStrength = 0.0f, .BlurTexels = 0.0f, .Gain = 0.0f };
+    effects.Entries.push_back({ .Effect = catalog.Find(kCrtEffectName), .Domain = PostEffectDomain::Screen,
+                                .Weight = 1.0f, .Params = look.ToParams() });
+    EXPECT_EQ(Capture(Render().PrimaryPresentation(), "screen_dark"), (Rgb{ 0, 0, 0 }))
+        << "a screen effect covers what the application UI drew";
+    EXPECT_EQ(post->ResidentPlaneCount(), 0u) << "one screen effect reads the screen source and writes the window";
+
+    look.Gain = 1.0f;
+    effects.Entries.front().Params = look.ToParams();
+    EXPECT_EQ(Capture(Render().PrimaryPresentation(), "screen_untouched"), kGreen)
+        << "with no strength the frame passes through as drawn";
+
+    effects.Entries.clear();
+    EXPECT_EQ(Capture(Render().PrimaryPresentation(), "screen_ended"), kGreen);
+    EXPECT_TRUE(Render().RemoveFeature(screen));
+    EXPECT_TRUE(Render().RemoveFeature(post));
+    EXPECT_TRUE(Render().RemoveFeature(ui));
 }
 
 namespace

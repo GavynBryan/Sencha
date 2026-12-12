@@ -380,6 +380,16 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _sencha_fade_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_crt.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _sencha_crt_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_crt_frag_spv}"
+        VAR_NAME kSenchaCrtFragSpv
+        OUT_HEADER _sencha_crt_frag_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_mask.vert.glsl"
         STAGE vert
         OUTPUT_SPV _outline_mask_vert_spv
@@ -516,6 +526,7 @@ if(SENCHA_ENABLE_VULKAN)
         "${_fullscreen_vert_header}"
         "${_output_present_frag_header}"
         "${_sencha_fade_frag_header}"
+        "${_sencha_crt_frag_header}"
         "${_outline_mask_vert_header}"
         "${_outline_mask_frag_header}"
         "${_outline_composite_frag_header}"

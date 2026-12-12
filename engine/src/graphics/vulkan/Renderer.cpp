@@ -783,6 +783,10 @@ void Renderer::RecordPostPhase(const FrameContext& context, const AcquiredPresen
 // and no depth interaction, and their pipelines disable depth test and write
 // rather than open a scope of their own.
 //
+// On a frame with screen effects, Output and the application UI draw into the
+// presentation's screen source instead, the Screen phase carries that to the
+// swapchain, and the development overlay gets a scope of its own over the result.
+//
 // Capture and the present transition stay after the last bucket, so a capture is
 // still the finished frame.
 void Renderer::RecordSwapchainPhases(const VulkanFrame& frame, const FrameContext& context,
@@ -801,9 +805,20 @@ void Renderer::RecordSwapchainPhases(const VulkanFrame& frame, const FrameContex
     VulkanBarriers::TransitionForColorAttachment(frame.CommandBuffer, presentation.Image, image.Layout);
     const ScopeDepth depth = PrepareScopeDepth(frame.CommandBuffer, target, presentation.Extent);
 
+    const bool primary = presentation.Id == Frames.PrimaryPresentation();
+    const bool screenWanted = context.ScenePost != nullptr && context.ScenePost->ScreenSourceWanted
+        && HasFeatureFor(RenderPhase::Screen, presentation.Id);
+    // A source that cannot be made degrades to a frame without screen effects.
+    const std::optional<RenderTargetView> screenSource = screenWanted
+        ? target.AcquireScreenSource(Services, presentation.Extent, presentation.Format)
+        : std::nullopt;
+    if (!screenWanted)
+        target.NoteScreenSourceUnused();
+
     RenderScopeDesc desc;
     desc.Area.extent = presentation.Extent;
-    desc.Color = { presentation.View, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };
+    desc.Color = { screenSource.has_value() ? screenSource->ColorView : presentation.View,
+                   VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };
     desc.ColorFormat = presentation.Format;
     desc.Phase = RenderPhase::Output;
     // What the scene wrote, for a diagnostic drawn over it in the Output phase.
@@ -811,21 +826,48 @@ void Renderer::RecordSwapchainPhases(const VulkanFrame& frame, const FrameContex
                 context.SceneColorBindless != UINT32_MAX ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR,
                 VK_ATTACHMENT_STORE_OP_DONT_CARE);
 
-    {
-        RenderScope scope(context, desc);
-        struct SwapchainPhase { RenderPhase Phase; GpuScope Scope; };
-        constexpr SwapchainPhase kSwapchainPhases[] = {
-            { RenderPhase::Output,             GpuScope::PhaseOutput },
-            { RenderPhase::ApplicationUi,      GpuScope::PhaseApplicationUi },
-            { RenderPhase::DevelopmentOverlay, GpuScope::PhaseDevelopmentOverlay },
-        };
-        for (const auto& [phase, gpuScope] : kSwapchainPhases)
+    struct ScopedPhase { RenderPhase Phase; GpuScope Scope; };
+    const auto recordInScope = [&](const RenderScopeDesc& scopeDesc, std::span<const ScopedPhase> phases) {
+        RenderScope scope(context, scopeDesc);
+        for (const auto& [phase, gpuScope] : phases)
         {
             if (PhaseBuckets[static_cast<size_t>(phase)].empty())
                 continue;
-            const PhaseTiming timing(Services, frame.CommandBuffer, gpuScope,
-                                     presentation.Id == Frames.PrimaryPresentation());
+            const PhaseTiming timing(Services, frame.CommandBuffer, gpuScope, primary);
             RecordPresentationPhase(scope.Context(), phase, presentation.Id);
+        }
+    };
+    constexpr ScopedPhase kFramePhases[] = {
+        { RenderPhase::Output,             GpuScope::PhaseOutput },
+        { RenderPhase::ApplicationUi,      GpuScope::PhaseApplicationUi },
+        { RenderPhase::DevelopmentOverlay, GpuScope::PhaseDevelopmentOverlay },
+    };
+
+    if (!screenSource.has_value())
+    {
+        recordInScope(desc, kFramePhases);
+    }
+    else
+    {
+        {
+            RenderTargetSession session(frame.CommandBuffer, *screenSource, RenderTargetPlanes::ColourOnly);
+            recordInScope(desc, std::span(kFramePhases).first(2));
+        }
+        {
+            FrameContext screen = context;
+            screen.ScreenSourceBindless = screenSource->BindlessIndex;
+            screen.TargetView = presentation.View;
+            const PhaseTiming timing(Services, frame.CommandBuffer, GpuScope::PhaseScreen, primary);
+            RecordPresentationPhase(screen, RenderPhase::Screen, presentation.Id);
+        }
+        if (HasFeatureFor(RenderPhase::DevelopmentOverlay, presentation.Id))
+        {
+            const ScopeDepth overlayDepth = PrepareScopeDepth(frame.CommandBuffer, target, presentation.Extent);
+            RenderScopeDesc overlay = desc;
+            overlay.Color = { presentation.View, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, {} };
+            overlay.Phase = RenderPhase::DevelopmentOverlay;
+            AttachDepth(overlay, overlayDepth, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE);
+            recordInScope(overlay, std::span(kFramePhases).last(1));
         }
     }
 

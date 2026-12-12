@@ -373,6 +373,13 @@ TEST(GoldenImage, ASceneEffectRunsBeforeTheTransform)
     CheckScene({ .Name = "post_displace", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.post.displace 1" });
 }
 
+// The scanlines and the bent edges cross the authored UI as they cross the scene.
+TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
+{
+    CheckScene({ .Name = "post_crt", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.post.crt 1 +set render_host.ui asset://ui/golden.rml" });
+}
+
 // Kyusu's own path: the placed mesh the selection names gets the outline and its
 // neighbour does not, through the same mask family and composite as the runtime. Below
 // the title bar and breadcrumb, which show this checkout's path.

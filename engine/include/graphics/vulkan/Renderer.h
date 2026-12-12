@@ -128,6 +128,9 @@ struct ScenePostState
     std::array<float, 4> OutlineDepthTerms{};
     // Where the composite can land: the highlighted objects' bounds on screen.
     VkRect2D OutlineScissor{};
+    // Set in the Post phase by a feature that will draw this frame's Screen phase.
+    // Output and the application UI then draw into a target it reads.
+    bool ScreenSourceWanted = false;
 };
 
 // Small dense payload handed to OnDraw(). Everything a feature needs to
@@ -152,6 +155,10 @@ struct FrameContext
     // the scene scope closes. UINT32_MAX until then, and on a frame with none.
     std::uint32_t SceneColorBindless = UINT32_MAX;
     VkExtent2D SceneExtent{};
+    // In the Screen phase only: what Output and the application UI drew, and the
+    // presentation's image, which a feature there must write in full.
+    std::uint32_t ScreenSourceBindless = UINT32_MAX;
+    VkImageView TargetView = VK_NULL_HANDLE;
     // Set for the phases of a presentation's frame; null in an editor view.
     ScenePostState* ScenePost = nullptr;
     // Fence-anchored frame clock. A feature releasing a GPU resource the

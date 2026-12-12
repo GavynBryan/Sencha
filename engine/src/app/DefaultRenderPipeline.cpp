@@ -203,9 +203,14 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
 
     if (PostEffects != nullptr)
     {
-        graphics.MainRenderer.StageFeature(
+        static constexpr std::string_view kPost = "runtime_post";
+        static constexpr std::array<std::string_view, 1> kScreenEffectDeps{ kPost };
+        PostRenderFeature* post = graphics.MainRenderer.StageFeature(
             std::make_unique<PostRenderFeature>(*PostEffects, PostEffectsThisFrame, Output),
-            FeatureRegistration{ .Id = "runtime_post", .DependsOn = kPostDeps });
+            FeatureRegistration{ .Id = kPost, .DependsOn = kPostDeps });
+        graphics.MainRenderer.StageFeature(
+            std::make_unique<ScreenEffectRenderFeature>(*post),
+            FeatureRegistration{ .Id = "runtime_screen_effects", .DependsOn = kScreenEffectDeps });
     }
 
     SkyRenderFeature* sky = graphics.MainRenderer.StageFeature(

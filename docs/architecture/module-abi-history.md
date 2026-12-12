@@ -2672,3 +2672,12 @@ layouts move, and with them `RenderViewExtraction` and `DefaultRenderPipeline`,
 which hold them by value. `World` gains `TryGetIfRegistered`, and
 `StaticMeshCache` and `SkinnedMeshCache` gain `Adopt`. Save, scene, cooked and wire
 formats are unchanged.
+
+## v109
+
+Post effects gain a third domain. `PostEffectDomain` gains `Screen`, `RenderPhase`
+gains `Screen` before `DevelopmentOverlay`, whose value moves, and `GpuScope` gains
+`PhaseScreen`. `render/post/CrtEffect.h` is new: `kCrtEffectName` and
+`CrtEffectParams`, for the `sencha.crt` effect the engine now registers, and
+`render/post/CrtEffectCVars.h` its player settings. Save, scene,
+cooked and wire formats are unchanged.

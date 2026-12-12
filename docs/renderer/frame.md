@@ -113,6 +113,9 @@ DrawFrameScheduled                                           [FramePhase 12, aft
       vkCmdBeginRendering (color clear, stencil clear, depth load if a scene drew)
       for Output, ApplicationUi, DevelopmentOverlay, each feature scoped here: OnDraw
       vkCmdEndRendering
+        [with screen effects: that scope targets the screen source and stops after
+         ApplicationUi; then each Screen feature: OnDraw, opening its own scope on
+         the swapchain image; then a scope loading it for DevelopmentOverlay]
       capture, if armed for this presentation
     barrier: swapchain image -> PRESENT_SRC_KHR
   publish scratch counters into RenderStats
@@ -164,6 +167,22 @@ colour. Debug lines draw in the `Output` phase after the present draw, against t
 scene's depth, for the same reason.
 
 Depth stores at the end of the scene scope and loads in the swapchain scope.
+
+### Screen effects
+
+A `Post` feature that will draw the frame's `Screen` phase sets
+`ScenePostState::ScreenSourceWanted`. On that frame `Output` and the application UI
+draw into the presentation's screen source, a target in the swapchain's own format with
+the same depth and stencil bound, so every pipeline and every blend is what it is on the
+swapchain. The `Screen` phase then runs outside any scope with
+`FrameContext::ScreenSourceBindless` and `TargetView` set, and its feature writes the
+whole swapchain image. The development overlay draws after it in a scope of its own, so
+diagnostics are never filtered. A capture is still the finished frame.
+
+A frame that does not ask records exactly what it did before the phase existed. The
+source is released after `QuietInterval::kFrames` frames without a request. If it cannot
+be created the frame is recorded without screen effects. On a `_UNORM` surface the
+source holds encoded values, so a screen effect filters those rather than light.
 
 ### Editor views
 

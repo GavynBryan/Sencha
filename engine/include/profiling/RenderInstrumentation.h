@@ -39,6 +39,7 @@ enum class GpuScope : std::uint8_t
     PhaseOutput,
     PhaseApplicationUi,
     PhaseDevelopmentOverlay,
+    PhaseScreen,
     ShadowViews,
     SkinPose,
     ForwardOpaque,

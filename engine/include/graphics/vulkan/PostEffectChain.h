@@ -12,13 +12,15 @@
 #include <render/post/PostEffectFrame.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // Runs a frame's post effects over two within-frame planes, with the output
 // transform between the scene and display domains. A linear list by design: the
 // inputs are the fixed set in post_effect.glsli. When display effects run, the
 // frame's outlines are drawn after the transform and before them, so a fade covers
-// them too. Docs: docs/renderer/post-effects.md.
+// them too. Screen effects run in a second call, after the application UI.
+// Docs: docs/renderer/post-effects.md.
 class PostEffectChain
 {
 public:
@@ -27,7 +29,12 @@ public:
 
     // After the scene and outside any scope. Publishes what it ended on through
     // frame.ScenePost; an empty frame records nothing and publishes nothing.
+    // Asks through frame.ScenePost for the screen source when a screen effect can run.
     void Record(const FrameContext& frame, const PostEffectFrame& effects, const OutputTransformParams& output);
+
+    // In the Screen phase and outside any scope. Runs the frame's screen effects
+    // from frame.ScreenSourceBindless, the last of them onto frame.TargetView.
+    void RecordScreen(const FrameContext& frame, const PostEffectFrame& effects);
 
     [[nodiscard]] std::size_t ResidentPlaneCount() const;
 
@@ -37,9 +44,19 @@ private:
         PostEffectId Effect;
         ShaderHandle Fragment;
         VkPipeline Pipeline = VK_NULL_HANDLE;
+        // A screen effect's pipeline for the presentation it ends on.
+        PipelineVariantSet<1, AttachmentFormatKey> OnPresentation;
     };
+    struct PlaneCursor;
 
-    [[nodiscard]] const CompiledEffect* Compile(PostEffectId effect);
+    [[nodiscard]] CompiledEffect* Compile(PostEffectId effect);
+    [[nodiscard]] VkPipeline PresentationPipeline(PostEffectId effect, VkFormat format);
+    // The last of the frame's screen effects that can draw onto `format`.
+    [[nodiscard]] const PostEffectFrameEntry* LastScreenEffect(const PostEffectFrame& effects, VkFormat format);
+    [[nodiscard]] std::optional<PlaneCursor> AcquirePlanes(const FrameContext& frame, VkExtent2D extent,
+                                                           std::uint32_t input);
+    void DrawEffect(const FrameContext& scope, const PostEffectFrame& effects, const PostEffectFrameEntry& entry,
+                    VkPipeline pipeline, std::uint32_t input) const;
 
     const PostEffectCatalog* Catalog = nullptr;
     VulkanShaderCache* Shaders = nullptr;
