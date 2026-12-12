@@ -2695,8 +2695,8 @@ wire formats are unchanged.
 `ecs/World.h` into `engine/src/ecs/World.cpp`, `World::AddComponentsRawBatch`
 and `RemoveComponentsRawBatch` become private (`CommandBuffer` is a friend),
 `ComponentMeta` absorbs `Provisioning`, `World::FrameCounter` starts at `1`,
-and `World::Resources` moves onto `ecs/ResourceStore.h` (`ResourceRegistry`
-delegates to the same store). `Archetype` replaces `LastChunkByPartition_`
+and `World::Resources` moves onto `ecs/ResourceStore.h`. `ResourceRegistry` is removed
+and `RuntimeZoneRecord::Resources` becomes a `ResourceStore` (`Register` is now `Add`). `Archetype` replaces `LastChunkByPartition_`
 with `AvailableByPartition_` and sizes tag-only chunks to
 `ChunkSizeBytes / sizeof(EntityIndex)`. `CommandBuffer` drops
 `ComponentPayload::Align` and the redundant `CreateEntity()` overload and

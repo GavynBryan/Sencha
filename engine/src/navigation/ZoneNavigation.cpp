@@ -330,5 +330,5 @@ ZoneNavigation* AttachZoneNavigation(RuntimeWorld& runtime, RuntimeZoneRecord& z
         std::as_const(runtime.Entities()).TryGetResource<GameplayTagRegistry>();
     if (!navigation.Load(zone.Id, std::move(file), tags))
         return nullptr;
-    return &zone.Resources.Register<ZoneNavigation>(std::move(navigation));
+    return &zone.Resources.Add<ZoneNavigation>(std::move(navigation));
 }

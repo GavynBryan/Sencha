@@ -164,15 +164,19 @@ bool World::ReplaceComponentRaw(EntityId entity, ComponentId id, const void* val
         return false;
 
     AlignedScratch scratch;
-    std::byte* previous = scratch.Acquire(meta.Size, meta.Alignment);
-    std::memcpy(previous, slot, meta.Size);
+    std::byte* previous = nullptr;
+    if (meta.OnRemoveHook != nullptr)
+    {
+        previous = scratch.Acquire(meta.Size, meta.Alignment);
+        std::memcpy(previous, slot, meta.Size);
+    }
     std::memcpy(slot, value, meta.Size);
     if (meta.OnAddHook != nullptr)
     {
         ScopedLifecycleHook hookScope(*this);
         meta.OnAddHook(slot, *this, entity);
     }
-    if (meta.OnRemoveHook != nullptr)
+    if (previous != nullptr)
     {
         ScopedLifecycleHook hookScope(*this);
         meta.OnRemoveHook(previous, *this, entity);

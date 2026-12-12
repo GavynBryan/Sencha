@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cstdio>
 
 PartitionFollowerId PartitionFollowers::Register(void* context, PartitionFollowFn follow)
 {
@@ -43,8 +42,5 @@ std::size_t DispatchPartitionMoves(World& world)
         return consumed;
 
     assert(false && "partition followers kept moving entities after 64 rounds");
-    std::fprintf(stderr, "PartitionFollowers exceeded %d rounds; dropping remaining %zu moves.\n",
-                 kMaxRounds, world.PendingPartitionMoves().size());
-    (void)world.ConsumePartitionMoves();
     return consumed;
 }

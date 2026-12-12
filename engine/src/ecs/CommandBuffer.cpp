@@ -67,9 +67,7 @@ void CommandBuffer::Flush()
     {
         const Command& cmd = commands[i];
 
-        if (cmd.Kind == CommandKind::AddComponent
-            && !hasAddHook(cmd.Payload.Id)
-            && !hasRemoveHook(cmd.Payload.Id))
+        if (cmd.Kind == CommandKind::AddComponent && !hasAddHook(cmd.Payload.Id))
         {
             const ComponentId id = cmd.Payload.Id;
             const size_t size = cmd.Payload.Size;

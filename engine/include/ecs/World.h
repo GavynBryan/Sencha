@@ -216,45 +216,13 @@ public:
     template <typename T>
     void AddComponent(EntityId entity, const T& value = T{})
     {
-        assert(QueryDepth == 0 && LifecycleHookDepth == 0
-               && "AddComponent called while a query/lifecycle hook is active — use CommandBuffer.");
-        assert(Entities.IsAlive(entity));
-
-        const ComponentId id = GetComponentId<T>();
-        const EntityLocation loc = Entities.GetLocation(entity);
-        Archetype& src = *ArchetypeList[loc.ArchetypeId];
-        assert(src.Chunks[loc.ChunkIndex]->Partition == loc.Partition);
-        assert(!src.Signature.test(id) && "Entity already has component T.");
-
-        ArchetypeSignature newSig = src.Signature;
-        newSig.set(id);
-        const EntityLocation dst = TransitionEntity(entity, newSig);
-
-        if constexpr (!std::is_empty_v<T>)
-            ArchetypeList[dst.ArchetypeId]->WriteComponent(dst.ChunkIndex, dst.RowIndex, id, value);
-
-        FireAddHook(entity, id, *ArchetypeList[dst.ArchetypeId], dst.ChunkIndex, dst.RowIndex);
-        ProvideDerivedComponents(entity, id);
+        AddComponentRaw(entity, GetComponentId<T>(), &value, std::is_empty_v<T> ? 0 : sizeof(T));
     }
 
     template <typename T>
     void RemoveComponent(EntityId entity)
     {
-        assert(QueryDepth == 0 && LifecycleHookDepth == 0
-               && "RemoveComponent called while a query/lifecycle hook is active — use CommandBuffer.");
-        assert(Entities.IsAlive(entity));
-
-        const ComponentId id = GetComponentId<T>();
-        const EntityLocation loc = Entities.GetLocation(entity);
-        Archetype& src = *ArchetypeList[loc.ArchetypeId];
-        assert(src.Chunks[loc.ChunkIndex]->Partition == loc.Partition);
-        assert(src.Signature.test(id) && "Entity does not have component T.");
-
-        FireRemoveHook(entity, id, *src.Chunks[loc.ChunkIndex], loc.RowIndex);
-
-        ArchetypeSignature newSig = src.Signature;
-        newSig.reset(id);
-        (void)TransitionEntity(entity, newSig);
+        RemoveComponentRaw(entity, GetComponentId<T>());
     }
 
     // Non-const TryGet bumps the column version conservatively; use const TryGet for reads.

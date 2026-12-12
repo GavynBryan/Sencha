@@ -38,7 +38,7 @@ namespace QueryDetail
     constexpr bool HasUniqueAccessors = ((TypeCount<Accessors, Accessors...> == 1) && ...);
 
     template <typename A>
-    constexpr bool IsNonTagColumnOrChanged =
+    constexpr bool AccessorTargetsColumnType =
         !(IsRead<A>::value || IsWrite<A>::value || IsChanged<A>::value)
         || !std::is_empty_v<typename A::Component>;
 
@@ -112,7 +112,7 @@ class Query
 {
     static_assert((IsQueryAccessor<Accessors> && ...),
                   "Query parameters must be Read<T>, Write<T>, With<T>, Without<T>, or Changed<T>.");
-    static_assert((QueryDetail::IsNonTagColumnOrChanged<Accessors> && ...),
+    static_assert((QueryDetail::AccessorTargetsColumnType<Accessors> && ...),
                   "Read<T>, Write<T>, and Changed<T> cannot be used with empty tag components; use With<T>.");
     static_assert(QueryDetail::HasUniqueAccessors<Accessors...>,
                   "Duplicate accessor in Query parameter list.");

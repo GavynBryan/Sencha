@@ -174,7 +174,7 @@ TEST(UnifiedRuntimeWorld, CancellingImportDestroysPartialStateWithoutResidency)
     RuntimeZoneRecord& importing = runtime.BeginZoneImport(ZoneId{ 10 });
     const StoragePartitionId partition = importing.Partition;
     int zoneResourceDestructions = 0;
-    importing.Resources.Register<RuntimeZoneResourceProbe>(
+    importing.Resources.Add<RuntimeZoneResourceProbe>(
         &zoneResourceDestructions);
 
     const EntityId entity = runtime.Entities().CreateEntity(partition);
@@ -302,7 +302,7 @@ TEST(UnifiedRuntimeWorld, DetachFinalVisitPrecedesEntityAndZoneResourceDestructi
     RuntimeZoneRecord& zone = runtime.AttachZone(ZoneId{ 1 }, LogicOnly());
     const StoragePartitionId partition = zone.Partition;
     int zoneResourceDestructions = 0;
-    zone.Resources.Register<RuntimeZoneResourceProbe>(&zoneResourceDestructions);
+    zone.Resources.Add<RuntimeZoneResourceProbe>(&zoneResourceDestructions);
 
     const EntityId entity = runtime.Entities().CreateEntity(partition);
     runtime.Entities().AddComponent<RuntimeWorldTracked>(entity, { 1 });
@@ -395,8 +395,8 @@ TEST(UnifiedRuntimeWorld, ZoneResourcesAreIndependent)
 
     int firstDestroyed = 0;
     int secondDestroyed = 0;
-    first.Resources.Register<RuntimeZoneResourceProbe>(&firstDestroyed);
-    second.Resources.Register<RuntimeZoneResourceProbe>(&secondDestroyed);
+    first.Resources.Add<RuntimeZoneResourceProbe>(&firstDestroyed);
+    second.Resources.Add<RuntimeZoneResourceProbe>(&secondDestroyed);
 
     EXPECT_NE(
         first.Resources.TryGet<RuntimeZoneResourceProbe>(),

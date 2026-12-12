@@ -2647,8 +2647,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   That identity is only as stable as RTTI across shared libraries, and every
   lookup hashes it.
 - **Where:** `engine/include/ecs/ResourceStore.h`, used by
-  `World::AddResource`/`TryGetResource` and by `ResourceRegistry` for
-  per-zone resources.
+  `World::AddResource`/`TryGetResource` and by `RuntimeZoneRecord::Resources`
+  for per-zone resources.
 - **Impact:** the engine and the game modules it loads today resolve the same
   `type_info` for a shared resource type, so lookups agree. A module whose
   `typeid` differs from the host's would not find the host's resource.

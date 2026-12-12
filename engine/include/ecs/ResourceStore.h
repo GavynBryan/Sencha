@@ -48,8 +48,16 @@ public:
         auto owned = std::make_unique<T>(std::forward<Args>(args)...);
         T* raw = owned.get();
         const std::size_t slotIndex = Slots.size();
-        Slots.push_back(Slot{ raw, [](void* p) { delete static_cast<T*>(p); } });
         IndexByType.emplace(key, slotIndex);
+        try
+        {
+            Slots.push_back(Slot{ raw, [](void* p) { delete static_cast<T*>(p); } });
+        }
+        catch (...)
+        {
+            IndexByType.erase(key);
+            throw;
+        }
         owned.release();
         return *raw;
     }
