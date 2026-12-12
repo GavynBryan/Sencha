@@ -100,10 +100,10 @@ void ExpectBlocksHeldExactly(const ParticleTestContent& content, ParticleEffectH
     std::uint32_t blocks = 0;
     for (std::uint32_t emitter = 0; emitter < instance->EmitterCount; ++emitter)
         blocks += BlocksFor(instance->Emitters[emitter].Count, size);
-    for (std::uint32_t linked = 0; linked < instance->LinkedCount; ++linked)
+    for (const ParticleLinkedState& linked : content.Runtime.LinkedStatesOf(*instance))
     {
-        EXPECT_GT(instance->Linked[linked].State.Count, 0u) << "a linked state retires with its last particle";
-        blocks += BlocksFor(instance->Linked[linked].State.Count, size);
+        EXPECT_GT(linked.State.Count, 0u) << "a linked state retires with its last particle";
+        blocks += BlocksFor(linked.State.Count, size);
     }
     EXPECT_EQ(content.Runtime.Blocks().HeldBlocks(), blocks);
 }
@@ -166,17 +166,18 @@ TEST(ParticleLink, ALinkedStateHoldsWhatCrossedAndRetiresWithItsLastParticle)
             break;
         ExpectBlocksHeldExactly(content, handle);
         const ParticleEffectInstance& instance = *content.Runtime.Find(handle);
-        ASSERT_LE(instance.LinkedCount, 1u);
-        const std::uint32_t linked = instance.LinkedCount == 1 ? instance.Linked[0].State.Count : 0;
+        const std::span<const ParticleLinkedState> states = content.Runtime.LinkedStatesOf(instance);
+        ASSERT_LE(states.size(), 1u);
+        const std::uint32_t linked = states.size() == 1 ? states[0].State.Count : 0;
         EXPECT_LE(linked, linkedBefore + content.Runtime.LastUpdate().Crossings) << "a linked state emits nothing";
         linkedBefore = linked;
-        if (instance.LinkedCount == 0)
+        if (states.empty())
             continue;
         sawLinked = true;
-        EXPECT_EQ(instance.Linked[0].Link, kDoor);
-        EXPECT_EQ(instance.Linked[0].Entered, DockSide::A);
-        EXPECT_EQ(instance.Linked[0].Emitter, 0u);
-        EXPECT_GT(instance.Linked[0].State.Bounds.Min.X, 30.0f) << "its bounds hold the far side alone";
+        EXPECT_EQ(states[0].Link, kDoor);
+        EXPECT_EQ(states[0].Entered, DockSide::A);
+        EXPECT_EQ(states[0].Emitter, 0u);
+        EXPECT_GT(states[0].State.Bounds.Min.X, 30.0f) << "its bounds hold the far side alone";
         if (instance.Emitters[0].Count > 0)
         {
             EXPECT_LT(instance.Emitters[0].Bounds.Max.X, 10.0f);
@@ -208,7 +209,7 @@ TEST(ParticleLink, ALinkedStateIsCulledByItsOwnBounds)
 
     content.Runtime.Update(content.Effects, 0.5, Through(door));
     ASSERT_EQ(content.Runtime.LastUpdate().Crossings, 2u);
-    ASSERT_EQ(content.Runtime.Find(handle)->LinkedCount, 1u);
+    ASSERT_EQ(content.Runtime.LinkedStatesOf(*content.Runtime.Find(handle)).size(), 1u);
     extractor.Extract(content.Runtime, atTheDoor, nullptr, 1000, frame);
     EXPECT_EQ(frame.EmittersVisible, 0u);
     EXPECT_EQ(frame.EmittersCulled, 1u) << "40 m away, and no bounds stretched back across the link";
@@ -227,16 +228,17 @@ TEST(ParticleLink, PastTheLinkedStateLimitAParticleExpiresAtTheApertureAndIsCoun
         content.Runtime.Update(content.Effects, 0.5, Through(door));
         const ParticleUpdateStats& stats = content.Runtime.LastUpdate();
         const ParticleEffectInstance& instance = *content.Runtime.Find(handle);
-        EXPECT_EQ(instance.LinkedCount, kMaxLinkedParticleStates) << emitters;
+        const std::span<const ParticleLinkedState> states = content.Runtime.LinkedStatesOf(instance);
+        EXPECT_EQ(states.size(), kMaxLinkedParticleStates) << emitters;
         EXPECT_EQ(stats.Crossings, 4u) << emitters;
         EXPECT_EQ(stats.RefusedCrossings, emitters == 5 ? 1u : 0u) << emitters;
         EXPECT_EQ(stats.Expired, emitters == 5 ? 1u : 0u) << emitters;
         EXPECT_EQ(content.Runtime.LiveParticles(), 4u) << emitters;
         EXPECT_EQ(instance.Emitters[emitters - 1].Count, 0u) << emitters;
-        for (std::uint32_t linked = 0; linked < instance.LinkedCount; ++linked)
+        for (std::uint32_t linked = 0; linked < states.size(); ++linked)
         {
-            EXPECT_EQ(instance.Linked[linked].Emitter, linked) << "what is already held is not disturbed";
-            EXPECT_EQ(instance.Linked[linked].State.Count, 1u);
+            EXPECT_EQ(states[linked].Emitter, linked) << "what is already held is not disturbed";
+            EXPECT_EQ(states[linked].State.Count, 1u);
         }
     }
 }
@@ -257,7 +259,7 @@ TEST(ParticleLink, AParticleCrossingBackReturnsToItsEmittersState)
         EXPECT_LE(crossed, 1u);
         crossings += static_cast<int>(crossed);
         const ParticleEffectInstance& instance = *content.Runtime.Find(handle);
-        EXPECT_EQ(instance.LinkedCount, crossings == 1 ? 1u : 0u) << "frame " << frame;
+        EXPECT_EQ(content.Runtime.LinkedStatesOf(instance).size(), crossings == 1 ? 1u : 0u) << "frame " << frame;
         EXPECT_EQ(instance.Emitters[0].Count, crossings == 1 ? 0u : 1u) << "frame " << frame;
     }
     ASSERT_EQ(crossings, 2);
@@ -337,9 +339,10 @@ TEST(ParticleLink, ATrailLaidThroughALinkHasNoGap)
     EXPECT_EQ(content.Runtime.LastUpdate().Spawned, 20u) << "half a metre each side";
     EXPECT_EQ(content.Runtime.LastUpdate().RefusedCrossings, 0u);
     const ParticleEffectInstance& instance = *content.Runtime.Find(handle);
-    ASSERT_EQ(instance.LinkedCount, 1u);
-    EXPECT_EQ(instance.Linked[0].Entered, DockSide::B) << "the side it left is back through B";
-    EXPECT_EQ(instance.Linked[0].State.Count, 19u);
+    const std::span<const ParticleLinkedState> states = content.Runtime.LinkedStatesOf(instance);
+    ASSERT_EQ(states.size(), 1u);
+    EXPECT_EQ(states[0].Entered, DockSide::B) << "the side it left is back through B";
+    EXPECT_EQ(states[0].State.Count, 19u);
     EXPECT_EQ(instance.Emitters[0].Count, 10u);
 
     std::vector<float> near;
@@ -380,7 +383,7 @@ TEST(ParticleLink, ALocalSpaceInstanceJumpsThroughALink)
     content.Runtime.Place(handle, ParticleTestContent::FrameAt(door.AToB.TransformPoint(Vec3d(0.0f, 1.0f, 0.5f))), 1);
     content.Runtime.Advance(content.Effects, 0.1, Through(door));
     EXPECT_EQ(content.Runtime.LastUpdate().Spawned, 0u);
-    EXPECT_EQ(content.Runtime.Find(handle)->LinkedCount, 0u);
+    EXPECT_TRUE(content.Runtime.LinkedStatesOf(*content.Runtime.Find(handle)).empty());
 }
 
 namespace

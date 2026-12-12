@@ -19,6 +19,11 @@ Vec3d PullOf(const ParticleEmitterDefinition& definition, const Vec3d& wind)
 }
 } // namespace
 
+Vec3d ParticlePull(const ParticleEmitterDefinition& definition, const Vec3d& wind, const Quatf& toStored)
+{
+    return toStored.RotateVector(PullOf(definition, wind));
+}
+
 Aabb3d ParticleDrawnBounds(const ParticleEmitterDefinition& definition, const ParticleEmitterState& state,
                            const ParticleEmitterFrame* local)
 {
