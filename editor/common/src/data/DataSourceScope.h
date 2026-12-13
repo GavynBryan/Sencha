@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 struct DataSourceRoot
 {
@@ -21,15 +22,15 @@ using DataRootProvider = std::function<DataSourceRoot(std::string_view path)>;
 class DataSourceScope
 {
 public:
-    explicit DataSourceScope(const DataRootProvider& roots)
-        : Roots(roots)
+    explicit DataSourceScope(DataRootProvider roots)
+        : Roots(std::move(roots))
     {
     }
 
     DataSourceScope(const DataSourceScope&) = delete;
     DataSourceScope& operator=(const DataSourceScope&) = delete;
 
-    [[nodiscard]] DataSourceReader Reader()
+    [[nodiscard]] DataSourceReader Reader() &
     {
         if (!Roots)
             return {};
@@ -43,6 +44,6 @@ public:
     }
 
 private:
-    const DataRootProvider& Roots;
+    DataRootProvider Roots;
     std::unordered_map<std::string, DataSourceRoot> Read;
 };
