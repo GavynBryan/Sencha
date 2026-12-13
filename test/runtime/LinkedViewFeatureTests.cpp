@@ -88,7 +88,8 @@ TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)
         EXPECT_TRUE(desc.DepthWrite);
         EXPECT_EQ(desc.DepthCompare, VK_COMPARE_OP_LESS_OR_EQUAL);
         EXPECT_TRUE(desc.DepthBiasEnable);
-        EXPECT_EQ(desc.DepthBiasConstant, LinkedViewSurfaceDepthBias::Constant);
+        // The vertex shader adds LinkedViewSurfaceDepthBias::Constant; the rasterizer's would grow without bound.
+        EXPECT_EQ(desc.DepthBiasConstant, 0.0f);
         EXPECT_EQ(desc.DepthBiasSlope, LinkedViewSurfaceDepthBias::Slope);
         EXPECT_EQ(desc.CullMode, static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT));
         EXPECT_EQ(desc.FrontFace, VK_FRONT_FACE_COUNTER_CLOCKWISE);

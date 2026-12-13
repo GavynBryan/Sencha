@@ -13,6 +13,7 @@
 #include <cstring>
 
 static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 64);
+static_assert(offsetof(LinkedViewSurfacePushConstants, DepthBias) == 72);
 static_assert(sizeof(LinkedViewSurfacePushConstants) == 80);
 static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
 static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
@@ -24,6 +25,7 @@ static_assert(offsetof(LinkedViewSurfaceInstance, ScreenLine) == 48);
 namespace
 {
 constexpr std::uint32_t kRectangleVertices = 6;
+constexpr float kDepthBiasStep = 0x1p-24f;
 constexpr std::size_t kClampVariant = 0;
 constexpr std::size_t kClipVariant = 1;
 } // namespace
@@ -39,7 +41,8 @@ GraphicsPipelineDesc LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane n
     desc.DepthWrite = true;
     desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
     desc.DepthBiasEnable = true;
-    desc.DepthBiasConstant = LinkedViewSurfaceDepthBias::Constant;
+    // A float depth format scales this term by the primitive's largest depth, unbounded behind the eye.
+    desc.DepthBiasConstant = 0.0f;
     desc.DepthBiasSlope = LinkedViewSurfaceDepthBias::Slope;
     desc.VertexBindings = { { 0, sizeof(LinkedViewSurfaceInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
     desc.VertexAttributes = {
@@ -146,8 +149,9 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
 
     LinkedViewSurfacePushConstants push{};
     push.ViewProjection = viewProjection.Transposed();
-    push.InverseExtent = Vec4(1.0f / static_cast<float>(frame.TargetExtent.width),
-                              1.0f / static_cast<float>(frame.TargetExtent.height), 0.0f, 0.0f);
+    push.InverseExtent = Vec2d(1.0f / static_cast<float>(frame.TargetExtent.width),
+                               1.0f / static_cast<float>(frame.TargetExtent.height));
+    push.DepthBias = LinkedViewSurfaceDepthBias::Constant * kDepthBiasStep;
 
     const VkBuffer buffer = Buffers->GetBuffer(grant.Buffer);
     const VkDeviceSize offset = grant.Offset;
