@@ -371,8 +371,8 @@ TEST(StraddlingMeshes, AFrameWithoutLinksBuildsNothingAndDrawsNothingClipped)
     EXPECT_FALSE(queue.Opaque()[0].ClipPlane.has_value());
 }
 
-// The pre-pass's cost a frame against movers and links:
-// docs/plans/evidence/spatial-portals/straddling-meshes/README.md.
+// The pre-pass's cost a frame against movers, links and parented entities in zones no
+// link touches: docs/plans/evidence/spatial-portals/straddling-meshes/README.md.
 TEST(StraddlingMeshBench, Generate)
 {
     const char* out = std::getenv("SENCHA_STRADDLING_BENCH_OUT");
@@ -382,55 +382,79 @@ TEST(StraddlingMeshBench, Generate)
     if (csv.has_parent_path())
         std::filesystem::create_directories(csv.parent_path());
     std::ofstream file(csv);
-    file << "links,movers,straddling,builds,ns_per_build,ns_per_mover\n";
+    file << "links,movers,unrelated,straddling,builds,ns_per_build,ns_per_mover\n";
 
-    constexpr int kBuilds = 300;
+    struct Case
+    {
+        int Links;
+        int Movers;
+        int Unrelated;
+    };
+    std::vector<Case> cases;
     for (const int linkCount : { 0, 1, 4, 16 })
         for (const int moverCount : { 1000, 4000, 16000 })
-        {
-            StraddleScene scene;
-            scene.Links.clear();
-            for (int link = 0; link < linkCount; ++link)
-                scene.Links.push_back(LinkedViewTestScene::Link(
-                    100u + static_cast<std::uint64_t>(link),
-                    LinkedViewTestScene::Aperture(Vec3d{ static_cast<float>(link) * 6.0f, 0.0f, 0.0f }, 0.0f),
-                    LinkedViewTestScene::Aperture(kHallEnd + Vec3d{ static_cast<float>(link) * 6.0f, 0.0f, 0.0f },
-                                                  180.0f),
-                    kRoom, kHall));
-            // One mover in a hundred straddles an opening; the rest stand in the room
-            // away from every one. Every other mover carries an attachment.
-            for (int index = 0; index < moverCount; ++index)
-            {
-                const bool straddles = linkCount > 0 && index % 100 == 0;
-                const Vec3d at = straddles
-                    ? Vec3d{ static_cast<float>((index / 100) % linkCount) * 6.0f, 0.0f, -0.2f }
-                    : Vec3d{ static_cast<float>(index % 100) * 1.0f, 0.0f, -10.0f - static_cast<float>(index / 100) };
-                const EntityId root = scene.Root(at);
-                scene.WithCube(root);
-                if (index % 2 == 0)
-                {
-                    const EntityId attachment = scene.Entities.CreateEntity(kRoom);
-                    LocalTransform local{};
-                    local.Value.Position = Vec3d{ 0.0f, 0.5f, 0.0f };
-                    scene.Entities.AddComponent(attachment, local);
-                    scene.Entities.AddComponent(attachment, WorldTransform{});
-                    scene.Entities.AddComponent(attachment, Parent{ root });
-                    scene.Entities.AddComponent(attachment, PresentedWith{ root });
-                    scene.WithCube(attachment);
-                }
-            }
-            PropagateTransforms(scene.Entities);
+            cases.push_back(Case{ linkCount, moverCount, 0 });
+    for (const int unrelated : { 0, 10000, 50000 })
+        cases.push_back(Case{ 1, 1, unrelated });
 
-            std::size_t straddling = scene.Build().Entries().size();
-            const auto start = std::chrono::steady_clock::now();
-            for (int build = 0; build < kBuilds; ++build)
-                straddling = scene.Build().Entries().size();
-            const auto elapsed = std::chrono::steady_clock::now() - start;
-            const double ns = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count())
-                            / kBuilds;
-            file << linkCount << ',' << moverCount << ',' << straddling << ',' << kBuilds << ',' << ns << ','
-                 << ns / moverCount << '\n';
-            std::printf("links %d movers %d straddling %zu: %.0f ns a build\n", linkCount, moverCount, straddling,
-                        ns);
+    constexpr StoragePartitionId kElsewhere{ 9 };
+    constexpr int kChildrenPerUnrelatedRoot = 10;
+    constexpr int kBuilds = 300;
+    for (const Case& bench : cases)
+    {
+        const int linkCount = bench.Links;
+        const int moverCount = bench.Movers;
+        StraddleScene scene;
+        scene.Links.clear();
+        for (int link = 0; link < linkCount; ++link)
+            scene.Links.push_back(LinkedViewTestScene::Link(
+                100u + static_cast<std::uint64_t>(link),
+                LinkedViewTestScene::Aperture(Vec3d{ static_cast<float>(link) * 6.0f, 0.0f, 0.0f }, 0.0f),
+                LinkedViewTestScene::Aperture(kHallEnd + Vec3d{ static_cast<float>(link) * 6.0f, 0.0f, 0.0f }, 180.0f),
+                kRoom, kHall));
+        const auto attach = [&](EntityId root) {
+            const EntityId attachment = scene.Entities.CreateEntity(scene.Entities.GetEntityPartition(root));
+            LocalTransform local{};
+            local.Value.Position = Vec3d{ 0.0f, 0.5f, 0.0f };
+            scene.Entities.AddComponent(attachment, local);
+            scene.Entities.AddComponent(attachment, WorldTransform{});
+            scene.Entities.AddComponent(attachment, Parent{ root });
+            scene.Entities.AddComponent(attachment, PresentedWith{ root });
+            return attachment;
+        };
+        // One mover in a hundred straddles an opening; the rest stand in the room
+        // away from every one. Every other mover carries an attachment.
+        for (int index = 0; index < moverCount; ++index)
+        {
+            const bool straddles = linkCount > 0 && index % 100 == 0;
+            const Vec3d at = straddles
+                ? Vec3d{ static_cast<float>((index / 100) % linkCount) * 6.0f, 0.0f, -0.2f }
+                : Vec3d{ static_cast<float>(index % 100) * 1.0f, 0.0f, -10.0f - static_cast<float>(index / 100) };
+            const EntityId root = scene.Root(at);
+            scene.WithCube(root);
+            if (index % 2 == 0)
+                scene.WithCube(attach(root));
         }
+        // Parented entities in a zone no link touches: no build may visit them.
+        EntityId unrelatedRoot{};
+        for (int index = 0; index < bench.Unrelated; ++index)
+        {
+            if (index % kChildrenPerUnrelatedRoot == 0)
+                unrelatedRoot = scene.Root(Vec3d{ 50.0f, 0.0f, 50.0f }, kElsewhere);
+            (void)attach(unrelatedRoot);
+        }
+        PropagateTransforms(scene.Entities);
+
+        std::size_t straddling = scene.Build().Entries().size();
+        const auto start = std::chrono::steady_clock::now();
+        for (int build = 0; build < kBuilds; ++build)
+            straddling = scene.Build().Entries().size();
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        const double ns =
+            static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()) / kBuilds;
+        file << linkCount << ',' << moverCount << ',' << bench.Unrelated << ',' << straddling << ',' << kBuilds << ','
+             << ns << ',' << ns / moverCount << '\n';
+        std::printf("links %d movers %d unrelated %d straddling %zu: %.0f ns a build\n", linkCount, moverCount,
+                    bench.Unrelated, straddling, ns);
+    }
 }
