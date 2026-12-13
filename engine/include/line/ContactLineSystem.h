@@ -108,12 +108,13 @@ public:
 
     // Where `instigator` holds a line anchored, if it does. Kept lines it has let
     // go of are not held.
+    [[nodiscard]]
     SENCHA_QUERY("line.anchor")
     SENCHA_LABEL("Line anchor")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Where the line the instigator is holding is anchored; unavailable when none is.")
-    [[nodiscard]] std::optional<Vec3d> AnchorOf(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator")
-                                                    EntityId instigator) const;
+    std::optional<Vec3d> AnchorOf(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator")
+                                      EntityId instigator) const;
 
     SENCHA_QUERY("line.stuck")
     SENCHA_LABEL("Line stuck")
@@ -123,12 +124,13 @@ public:
 
     // The point `shortOf` metres back along the newest line `instigator` has let
     // go of and left stuck, if it has one.
+    [[nodiscard]]
     SENCHA_QUERY("line.stuck_point")
     SENCHA_LABEL("Line stuck point")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("A point on the newest line the instigator has left stuck, some metres short of where it "
                        "landed; unavailable when none is.")
-    [[nodiscard]] std::optional<Vec3d> StuckPoint(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator,
+    std::optional<Vec3d> StuckPoint(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator,
                                                   SENCHA_ARG("short_of") SENCHA_LABEL("Short of")
                                                       SENCHA_DESCRIPTION("In metres, back along the line.")
                                                           float shortOf) const;
