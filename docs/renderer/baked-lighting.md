@@ -322,8 +322,10 @@ halo per link direction that lights it.
 - A continued probe ray sees only the halo's culled triangles, not the source
   zone's own neighbour halos.
 - Ambient occlusion does not follow links.
-- A standalone level cook, including Kyusu's Cook button, has no halos; light
-  through links is baked by the world cook.
+- A level without a world bakes through its own links (`docs/zone/links.md`,
+  "A level without a world"). A world zone cooked on its own, as a dependent
+  recook does, has no halos; light through a world's links is baked by the
+  world cook.
 
 ## Interaction summary
 

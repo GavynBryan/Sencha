@@ -40,9 +40,9 @@ namespace
         entry.Definition.Description =
             "Joins two openings with a world link, as one undoable step: an aperture stands in each, as wide and "
             "tall as the smaller opening and facing into the opening's space, and what goes in at the front of one "
-            "comes out at the front of the other. The openings may be in one zone or two, both open. The world "
-            "scene must be focused (world.focus target=world). The link writes three documents, so no draft can "
-            "hold it.";
+            "comes out at the front of the other. The openings may be in one zone or two, both open. In a world "
+            "the world scene must be focused (world.focus target=world); a level without a world holds the link "
+            "itself. The link writes up to three documents, so no draft can hold it.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, {
             DataField::Field("opening_a", DataFieldKind::String, {}, "an opening's id or '@<name>', in any open zone"),
             DataField::Field("opening_b", DataFieldKind::String, {}, "the other opening, likewise"),
@@ -51,14 +51,14 @@ namespace
                             false),
         });
         entry.Definition.Result = MutationResultSchema({
-            EntityNameSchema("link", "the link, in the world scene"),
+            EntityNameSchema("link", "the link, in the world scene or the level"),
             EntityNameSchema("aperture_a", "the aperture in opening_a"),
             EntityNameSchema("aperture_b", "the aperture in opening_b"),
             ContentRiskRecordsSchema("problems"),
         });
         entry.Execute = [&level](const JsonValue& arguments) {
             WorldDocument& world = level.LevelWorld();
-            if (!world.IsWorld() || &level.FocusLevel() != &world.WorldSceneDocument())
+            if (&level.FocusLevel() != &world.LinkHostDocument())
                 return EditorOperationOutcome::Refused("link.needs_world_scene",
                                                        "links live in the world scene; world.focus target=world first");
             EditorOperationOutcome refusal;
@@ -73,7 +73,7 @@ namespace
 
             const JsonValue* directions = arguments.Find("directions");
             PersistentEntityId link, apertureA, apertureB;
-            EditorDocument& worldScene = world.WorldSceneDocument();
+            EditorDocument& host = world.LinkHostDocument();
             EditorOperationOutcome outcome = level.RunAcrossDocuments([&] {
                 PlacedLink placed = MakeLinkBetweenOpenings(
                     world, { a->Zone, a->Shape }, { b->Zone, b->Shape },
@@ -82,20 +82,20 @@ namespace
                 apertureA = placed.ApertureA;
                 apertureB = placed.ApertureB;
                 return LevelTarget::CrossDocumentEdit{ std::move(placed.Command),
-                                                       { { &worldScene, link }, { a->Document, apertureA },
+                                                       { { &host, link }, { a->Document, apertureA },
                                                          { b->Document, apertureB } } };
             });
             if (outcome.Status != EditorOperationStatus::Ok)
                 return outcome;
 
-            const EntityId made = worldScene.GetScene().EntityWithPersistentId(link);
+            const EntityId made = host.GetScene().EntityWithPersistentId(link);
             std::vector<ContentRiskRecord> problems;
-            if (const WorldLink* value = worldScene.GetRegistry().Components.TryGet<WorldLink>(made))
+            if (const WorldLink* value = host.GetRegistry().Components.TryGet<WorldLink>(made))
                 for (const ContentRiskRecord& record : world.ValidationRecords())
                     if (record.Kind == ContentRiskSourceKind::Link && record.SourceId == value->Id.Value)
                         problems.push_back(record);
             JsonValue::Object& answer = outcome.Data.AsObject();
-            answer.emplace_back("link", EntityNameJson(worldScene, made));
+            answer.emplace_back("link", EntityNameJson(host, made));
             answer.emplace_back("aperture_a", EndJson(world, a->Zone, apertureA));
             answer.emplace_back("aperture_b", EndJson(world, b->Zone, apertureB));
             answer.emplace_back("problems", ContentRiskRecordsJson(problems));

@@ -28,7 +28,7 @@ public:
 
     std::vector<PropertyNode> InspectorNodes(const EditorComponentInspectorContext& context) const override
     {
-        if (!context.World.IsWorld() || !context.Document.GetRegistry().Zone.IsValid())
+        if (!context.Document.GetRegistry().Zone.IsValid())
             return {};
         return { EntityReferenceProperty(std::string(kLinkTo), "Link To Opening", {}, "Choose an opening",
                                          "Joins this opening to another in any open zone with a world link: an "
@@ -38,7 +38,7 @@ public:
     std::optional<EntityReferenceFilter> ReferenceFilter(const EditorComponentInspectorContext& context,
                                                          std::string_view key) const override
     {
-        if (key != kLinkTo || !context.World.IsWorld())
+        if (key != kLinkTo)
             return std::nullopt;
         return OtherOpenings(context);
     }

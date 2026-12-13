@@ -182,10 +182,9 @@ EntityReferenceReading ReadEntityReference(WorldDocument& world, std::string_vie
         reading.Text = std::format("In {}, not loaded", ZoneDisplayName(world.Manifest(), expected));
         return reading;
     }
-    const bool someZoneClosed =
-        world.IsWorld() && std::ranges::any_of(world.Manifest().Zones, [&](const ZoneHeader& zone) {
-            return !world.IsZoneOpen(zone.Id);
-        });
+    const bool someZoneClosed = std::ranges::any_of(world.Manifest().Zones, [&](const ZoneHeader& zone) {
+        return !world.IsZoneOpen(zone.Id);
+    });
     reading.State = someZoneClosed ? EntityReferenceState::Unlocated : EntityReferenceState::Missing;
     reading.Text = someZoneClosed ? std::format("Not in a loaded zone \xC2\xB7 {}", id)
                                   : std::format("Missing \xC2\xB7 {}", id);
