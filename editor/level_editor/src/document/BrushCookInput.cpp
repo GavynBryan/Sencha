@@ -152,11 +152,13 @@ std::vector<CookBrushGeometry> CollectCookBrushes(const EditorScene& scene,
     };
     if (steps.RemoveHiddenFaces)
     {
+        // Keyed as SameAsset compares: by id where there is one.
         std::unordered_map<std::string, bool> opaqueMaterial;
         const auto opaque = [&](const AssetRef& material) {
             if (!cleanup->Opaque)
                 return false;
-            const auto [at, added] = opaqueMaterial.try_emplace(material.Path, false);
+            const auto [at, added] = opaqueMaterial.try_emplace(
+                material.Id.IsValid() ? AssetIdToString(material.Id) : material.Path, false);
             if (added)
                 at->second = cleanup->Opaque(material);
             return at->second;

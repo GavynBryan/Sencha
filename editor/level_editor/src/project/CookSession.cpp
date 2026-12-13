@@ -186,7 +186,9 @@ bool CookSession::Start(const CookProfile& profile,
         const std::string zoneName = ZoneIdToString(World_.FocusZone());
         auto inputBox = std::make_shared<std::optional<WorldCookInput>>(
             std::move(*input));
-        const std::shared_ptr<SharedState> state = State;
+        // A cook can outlive the session that started it, and the project whose
+        // assets it would mount; its result then goes nowhere.
+        const std::weak_ptr<SharedState> session = State;
         Task = Engine_.Tasks().Submit<WorldCookResult>(
             [inputBox, assetsRoot]() mutable
             {
@@ -196,8 +198,11 @@ bool CookSession::Start(const CookProfile& profile,
                 return ExecuteWorldCook(
                     std::move(value), assetsRoot, workerLogging);
             },
-            [state, worldName, zoneName, assetsRoot, assets = Assets_](WorldCookResult result)
+            [session, worldName, zoneName, assetsRoot, assets = Assets_](WorldCookResult result)
             {
+                const std::shared_ptr<SharedState> state = session.lock();
+                if (state == nullptr)
+                    return;
                 state->Active = false;
                 state->Cancelling = false;
                 if (!result.Success)
@@ -251,7 +256,7 @@ bool CookSession::Start(const CookProfile& profile,
     const std::string sourceRel = StandaloneCookSource(World_.FocusDocument(), levelName);
     auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(
         std::move(*input));
-    const std::shared_ptr<SharedState> state = State;
+    const std::weak_ptr<SharedState> session = State; // as above
     Task = Engine_.Tasks().Submit<DocumentCookResult>(
         [inputBox, levelName, sourceRel, assetsRoot]() mutable
         {
@@ -261,8 +266,11 @@ bool CookSession::Start(const CookProfile& profile,
             return ExecuteDocumentCook(std::move(value), levelName, sourceRel,
                                        assetsRoot, workerLogging);
         },
-        [state, levelName, sourceRel, assetsRoot, assets = Assets_](DocumentCookResult result)
+        [session, levelName, sourceRel, assetsRoot, assets = Assets_](DocumentCookResult result)
         {
+            const std::shared_ptr<SharedState> state = session.lock();
+            if (state == nullptr)
+                return;
             state->Active = false;
             state->Cancelling = false;
             if (!result.Success)
@@ -394,9 +402,10 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
     const EditorDocument& focus = World_.FocusDocument();
     std::string key = std::to_string(State->PublicationSerial) + '|';
     if (World_.IsWorld())
-        key += World_.IsWorldSceneFocused() ? std::string("world scene") : ZoneIdToString(World_.FocusZone());
-    else
-        key += focus.HasFilePath() ? focus.SourceAssetPath() : std::string();
+        key += std::string(World_.WorldPath()) + '|'
+            + (World_.IsWorldSceneFocused() ? std::string("world scene") : ZoneIdToString(World_.FocusZone()));
+    else if (Project_ != nullptr)
+        key += StandaloneCookScenePath(std::filesystem::path(Project_->Directory) / "assets", focus).generic_string();
     if (key == FocusPublishedKey)
         return FocusPublished;
     FocusPublishedKey = std::move(key);

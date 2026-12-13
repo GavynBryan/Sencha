@@ -400,7 +400,12 @@ void EditorScene::TrackEntity(EntityId entity)
 void EditorScene::SetTransform(EntityId entity, const Transform3f& transform)
 {
     if (LocalTransform* local = Registry_.Components.TryGet<LocalTransform>(entity))
+    {
         local->Value = transform;
+        // The refresh only finds moved the entities it had placed before; one
+        // placed since reads as moved at once.
+        ++TransformVersion_;
+    }
 }
 
 void EditorScene::SetWorldTransform(EntityId entity, const Transform3f& world)

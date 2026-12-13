@@ -595,6 +595,24 @@ Acceptance:
 - a measured cutter drag in a room-sized scene (about 500 brushes and 20
   cutters), with scenario, method and result recorded. Proposed bar: the cut
   and re-bake stay under 2 ms a frame in the profile preset.
+  *Measured 2026-12-13* by `BrushCutDragBench` (`test/editor`, records when
+  `SENCHA_BRUSH_CUT_DRAG_BENCH_OUT` names a file): twenty rooms of 25 brushes
+  and one doorway cutter each; a frame is the transform refresh, the reach
+  query, the cut and the draw set's re-bake up to the mesh handed to the GPU,
+  whose upload is not counted. Profile preset, i7-13620H, pinned to one core
+  while another build loaded the machine; the range of eight runs' medians:
+
+  | Dragged | Brushes re-cut a frame | Median frame |
+  |---|---|---|
+  | nothing | 0 | 0.86-1.08 ms |
+  | one doorway cutter | 2 (the wall and the cutter) | 1.31-1.60 ms |
+  | one cutter in a room's corner | 4 | 0.95-2.04 ms |
+  | all twenty cutters at once | 40 | 3.9-8.9 ms |
+
+  So one cutter adds about half a millisecond to the pass over 520 entities
+  that every frame makes, and the bar holds for it at the median. The corner's
+  99th percentile reaches 2.1-2.7 ms, and twenty cutters dragged together are
+  over the bar.
 
 **Slice 2: Apply and authoring.**
 The Apply command with undo and redo tests, including a shared record and a

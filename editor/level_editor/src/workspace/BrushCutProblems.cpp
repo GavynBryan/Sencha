@@ -15,9 +15,9 @@ std::vector<Problem> BrushCutProblems(const EditorDocument& document, const Docu
         problems.push_back({
             .Severity = BrushCutReportIsError(report) ? ProblemSeverity::Error : ProblemSeverity::Warning,
             .Message = report.Cutter.IsValid()
-                ? std::format("{} {} ({})", EntityLabel(document, brush), BrushCutReportText(report),
+                ? std::format("{} {} ({})", EntityLabel(document, brush), BrushCutPreviewText(report),
                               EntityLabel(document, report.Cutter))
-                : std::format("{} {}", EntityLabel(document, brush), BrushCutReportText(report)),
+                : std::format("{} {}", EntityLabel(document, brush), BrushCutPreviewText(report)),
             .Location = EntityLocationKey(scene, report.Cutter.IsValid() ? report.Cutter : brush),
             .Document = ref,
         });

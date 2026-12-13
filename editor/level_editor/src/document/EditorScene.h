@@ -265,8 +265,9 @@ public:
     [[nodiscard]] std::uint64_t MembershipVersion() const { return MembershipVersion_; }
     // Advances whenever an entity is hidden or shown.
     [[nodiscard]] std::uint64_t VisibilityVersion() const { return VisibilityVersion_; }
-    // Advances when a refresh finds a world transform written since the last
-    // one; a refresh in which nothing moved leaves it alone.
+    // Advances when a transform is set, and when a refresh finds a world
+    // transform written since the last one; a refresh in which nothing moved
+    // leaves it alone.
     [[nodiscard]] std::uint64_t TransformVersion() const { return TransformVersion_; }
     [[nodiscard]] bool IsEntityEffectivelyLocked(EntityId entity) const;
 

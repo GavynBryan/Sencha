@@ -637,3 +637,44 @@ TEST_F(BrushCutDocumentTest, ApplyDeletesABrushTheCutterRemovesAllOfAndKeepsItsC
         EXPECT_TRUE(Scene.TryGetWorldTransform(frame)->NearlyEquals(frameWorld));
     }
 }
+
+// A passage whose end stops a hair short of the room's wall still lies flush
+// against it: the kernel closes the gap, so reaching it must too.
+TEST_F(BrushCutDocumentTest, APassageAHairFromARoomOpensItAndCanLeaveAgain)
+{
+    const EntityId room = MakeRoom({ 0, 0, 0 }, { 4, 4, 4 });
+    const auto passageAt = [](float gap) { return Vec3d{ 3.0f + gap, 0, 0 }; }; // the room's wall is at x = 2
+    const EntityId passage = MakeRoom(passageAt(5e-5f), { 2, 1, 1 }, { Subtract() });
+    Scene.RefreshDerivedTransforms();
+    EXPECT_TRUE(IsCut(room)) << "a gap below the snap";
+    Move(passage, passageAt(1.0f));
+    EXPECT_FALSE(IsCut(room));
+    Move(passage, passageAt(5e-5f));
+    EXPECT_TRUE(IsCut(room)) << "and back";
+}
+
+TEST_F(BrushCutDocumentTest, ACutterMovedBeforeTheFirstRefreshIsCutWhereItIs)
+{
+    const EntityId wall = MakeWall();
+    const EntityId cutter = MakeCutter({ 0, 0, 0 });
+    ASSERT_TRUE(IsCut(wall));
+    Scene.SetTransform(cutter, Transform3f::Translation({ 50, 0, 0 }));
+    ASSERT_EQ(Scene.TryGetWorldTransform(cutter)->Position, (Vec3d{ 50, 0, 0 })) << "the scene reads it as moved";
+    EXPECT_FALSE(IsCut(wall));
+}
+
+// The cook refuses a brush it cannot cut, so it never says the brush shows
+// uncut, nor points at the viewport's own budget.
+TEST(BrushCutReport, OnlyThePreviewSpeaksOfThePreview)
+{
+    for (const SolidBooleanStatus status : { SolidBooleanStatus::NotClosed, SolidBooleanStatus::NoVolume,
+                                             SolidBooleanStatus::Rejected, SolidBooleanStatus::OverBudget })
+    {
+        const BrushCutReport report{ .Status = status, .Cutter = {}, .Cutters = {} };
+        EXPECT_EQ(BrushCutReportText(report).find("uncut"), std::string_view::npos);
+        EXPECT_EQ(BrushCutReportText(report).find("preview"), std::string_view::npos);
+        EXPECT_TRUE(BrushCutPreviewText(report).ends_with("; it shows uncut"));
+    }
+    EXPECT_NE(BrushCutPreviewText({ .Status = SolidBooleanStatus::OverBudget, .Cutter = {}, .Cutters = {} }).find("editor.brush.preview_cut_budget"),
+              std::string::npos);
+}

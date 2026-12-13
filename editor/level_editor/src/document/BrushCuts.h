@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -30,6 +31,9 @@ struct BrushCutReport
 
 // What a report means to the mapper, as a clause after the brush's name.
 [[nodiscard]] std::string_view BrushCutReportText(const BrushCutReport& report);
+// The same for the viewport's own cut: also that the brush shows uncut, and
+// the setting that raises a budget it went over.
+[[nodiscard]] std::string BrushCutPreviewText(const BrushCutReport& report);
 // Errors are input that can never cut; the rest is a brush left uncut for now.
 [[nodiscard]] bool BrushCutReportIsError(const BrushCutReport& report);
 // The cutters a failed report holds to account: the one at fault, or every

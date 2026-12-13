@@ -37,7 +37,11 @@ void MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets)
 
 void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file)
 {
-    const std::string path = AssetPathOf(std::filesystem::relative(file, root.Cooked).generic_string());
+    std::error_code ec;
+    const std::filesystem::path relative = std::filesystem::relative(file, root.Cooked, ec);
+    if (ec || relative.empty())
+        return; // the cache went away under the cook: nothing to resolve
+    const std::string path = AssetPathOf(relative.generic_string());
     const AssetRecord* record = assets.Registry.FindByPath(path);
     if (record == nullptr)
     {

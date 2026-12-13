@@ -21,10 +21,12 @@ namespace
     };
 
     // Whether a brush's bounds reach another's: touching opens a room or trims
-    // an open brush; only overlapping cuts a solid.
+    // an open brush; only overlapping cuts a solid. The kernel closes a gap
+    // below kSubtractSnap, so a brush across one is touching.
+    constexpr float kTouch = static_cast<float>(kSubtractSnap);
     bool Meets(bool touching, const Aabb3d& a, const Aabb3d& b)
     {
-        return touching ? a.Intersects(b) : a.Overlaps(b);
+        return touching ? PaddedBounds(a, kTouch).Intersects(b) : a.Overlaps(b);
     }
 
     // A closed outward solid is carved only by what overlaps it; every other
@@ -86,16 +88,25 @@ std::string_view BrushCutReportText(const BrushCutReport& report)
     {
     case SolidBooleanStatus::Ok: return "is cut";
     case SolidBooleanStatus::NotClosed:
-        return byCutter ? "is cut by a brush that is not a closed solid; it shows uncut"
-                        : "is open, so it has no inside to cut; it shows uncut";
+        return byCutter ? "is cut by a brush that is not a closed solid"
+                        : "is open, so it has no inside to cut";
     case SolidBooleanStatus::NoVolume:
-        return byCutter ? "is cut by a brush that encloses no volume; it shows uncut"
-                        : "encloses no volume, so it has no inside to cut; it shows uncut";
-    case SolidBooleanStatus::Rejected: return "could not be cut; it shows uncut";
-    case SolidBooleanStatus::OverBudget:
-        return "needs more triangles than one cut allows (editor.brush.preview_cut_budget); it shows uncut";
+        return byCutter ? "is cut by a brush that encloses no volume"
+                        : "encloses no volume, so it has no inside to cut";
+    case SolidBooleanStatus::Rejected: return "could not be cut";
+    case SolidBooleanStatus::OverBudget: return "needs more triangles than one cut allows";
     }
     return "could not be cut";
+}
+
+std::string BrushCutPreviewText(const BrushCutReport& report)
+{
+    std::string text(BrushCutReportText(report));
+    if (report.Status == SolidBooleanStatus::OverBudget)
+        text += " (editor.brush.preview_cut_budget)";
+    if (report.Status != SolidBooleanStatus::Ok)
+        text += "; it shows uncut";
+    return text;
 }
 
 bool BrushCutReportIsError(const BrushCutReport& report)
@@ -282,7 +293,7 @@ std::uint64_t BrushCuts::Inputs(const EditorScene& scene, EntityId entity, const
             HashFnv1aValue(hash, cutter->Stamp);
         hash = hash == 0 ? 1 : hash;
     }
-    reach = Reach{ asked, Generation_, TransformAabb(uncut.LocalBounds, world->ToMat4()), hash };
+    reach = Reach{ asked, Generation_, PaddedBounds(TransformAabb(uncut.LocalBounds, world->ToMat4()), kTouch), hash };
     return hash;
 }
 

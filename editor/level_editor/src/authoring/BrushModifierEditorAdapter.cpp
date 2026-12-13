@@ -72,7 +72,7 @@ namespace
             if (std::ranges::find(culprits, context.Entity) == culprits.end())
                 return;
             if (spoiled++ == 0)
-                first = EntityLabel(context.Document, brush) + " " + std::string(BrushCutReportText(report));
+                first = EntityLabel(context.Document, brush) + " " + BrushCutPreviewText(report);
         });
         if (spoiled > 0)
             notes.push_back(NoteProperty(prefix + ".problem", opens ? "Not opened" : "Not cut",
