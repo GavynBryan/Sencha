@@ -109,6 +109,11 @@ if(SENCHA_ENABLE_ASAN)
     add_link_options(-fsanitize=address)
 endif()
 
+# The files that instantiate every component's schema exceed MSVC's default section limit.
+if(MSVC)
+    add_compile_options(/bigobj)
+endif()
+
 # Static link the C++ runtime so executables don't depend on MinGW DLLs at runtime.
 if(MINGW)
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static")
