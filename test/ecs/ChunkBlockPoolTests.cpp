@@ -1,13 +1,10 @@
-// What chunk storage may do with a block: hand it to any archetype of any World
-// sharing the pool, keep only a bounded number spare, and never leave a header
-// pointing at one it gave up.
-
 #include <ecs/Ecs.h>
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace
@@ -21,7 +18,7 @@ struct BlockHealth
 {
     float Value = 0.0f;
 };
-}
+} // namespace
 
 SENCHA_DECLARE_COMPONENT_TYPE(BlockPosition, "test.block.position");
 SENCHA_DECLARE_COMPONENT_TYPE(BlockHealth, "test.block.health");
@@ -42,7 +39,7 @@ const Chunk& ChunkHolding(const World& world, ComponentId required)
     static const Chunk none;
     return none;
 }
-}
+} // namespace
 
 TEST(ChunkBlockPool, HandsBackTheBlockItWasGiven)
 {
@@ -91,6 +88,44 @@ TEST(ChunkBlockPool, KeepsAShareOfWhatIsInUse)
     EXPECT_EQ(pool.Stats().Retained, 800u / ChunkBlockPool::kRetention.ShareOfLive);
     for (std::uint8_t* block : blocks)
         pool.Release(block);
+}
+
+TEST(ChunkBlockPool, ConcurrentAcquireAndReleaseKeepsAccountingConsistent)
+{
+    ChunkBlockPool pool;
+    constexpr int kThreads = 4;
+    constexpr int kRounds = 200;
+    constexpr int kBurst = 24;
+
+    std::vector<std::thread> workers;
+    workers.reserve(kThreads);
+    for (int t = 0; t < kThreads; ++t)
+    {
+        workers.emplace_back([&pool, t]() {
+            std::vector<std::uint8_t*> held;
+            held.reserve(kBurst);
+            for (int r = 0; r < kRounds; ++r)
+            {
+                for (int i = 0; i < kBurst; ++i)
+                {
+                    std::uint8_t* block = pool.Acquire();
+                    block[0] = static_cast<std::uint8_t>(t);
+                    held.push_back(block);
+                }
+                (void)pool.Stats();
+                for (std::uint8_t* block : held)
+                    pool.Release(block);
+                held.clear();
+            }
+        });
+    }
+    for (std::thread& worker : workers)
+        worker.join();
+
+    const ChunkBlockPool::Counters stats = pool.Stats();
+    EXPECT_EQ(stats.InUse, 0u);
+    EXPECT_LE(stats.Retained, ChunkBlockPool::kRetention.Floor);
+    EXPECT_EQ(stats.FromAllocator, stats.Retained + stats.ToAllocator);
 }
 
 TEST(ChunkBlocks, AChunkThatLosesItsLastRowHoldsNoBlock)
@@ -182,4 +217,36 @@ TEST(ChunkBlocks, AMovedWorldKeepsItsRowsAndItsPool)
     moved.AddComponent<BlockHealth>(fresh, BlockHealth{ 6.0f });
     EXPECT_GT(moved.ChunkBlockStats().InUse, inUse);
     EXPECT_FLOAT_EQ(std::as_const(moved).TryGet<BlockHealth>(fresh)->Value, 6.0f);
+}
+
+TEST(ChunkBlocks, MoveAssignmentReleasesTargetBlocksToOldPoolAndKeepsSourcePool)
+{
+    auto targetPool = std::make_shared<ChunkBlockPool>();
+    auto sourcePool = std::make_shared<ChunkBlockPool>();
+
+    World target(targetPool);
+    Register(target);
+    target.AddComponent<BlockPosition>(target.CreateEntity(), BlockPosition{ 1.0f });
+    ASSERT_GT(targetPool->Stats().InUse, 0u);
+
+    World source(sourcePool);
+    Register(source);
+    const EntityId kept = source.CreateEntity();
+    source.AddComponent<BlockPosition>(kept, BlockPosition{ 9.0f });
+    const std::size_t sourceInUse = sourcePool->Stats().InUse;
+
+    target = std::move(source);
+    EXPECT_EQ(targetPool->Stats().InUse, 0u);
+    EXPECT_EQ(sourcePool->Stats().InUse, sourceInUse);
+    EXPECT_FLOAT_EQ(std::as_const(target).TryGet<BlockPosition>(kept)->X, 9.0f);
+}
+
+TEST(ChunkBlocks, NullPoolFallsBackToOwnedPool)
+{
+    World world(std::shared_ptr<ChunkBlockPool>{});
+    Register(world);
+    const EntityId e = world.CreateEntity();
+    world.AddComponent<BlockPosition>(e, BlockPosition{ 4.0f });
+    EXPECT_FLOAT_EQ(std::as_const(world).TryGet<BlockPosition>(e)->X, 4.0f);
+    EXPECT_GT(world.ChunkBlockStats().InUse, 0u);
 }

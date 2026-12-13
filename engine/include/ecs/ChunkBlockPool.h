@@ -7,14 +7,7 @@
 #include <mutex>
 #include <vector>
 
-// Where chunk column storage comes from. Every block has one size and one
-// alignment, so a block one archetype gave up serves any other, in any World
-// sharing this pool. Thread-safe: a World is built off the main thread while
-// another runs.
-//
-// A block comes back as its last tenant left it. A row's columns are written by
-// whoever placed them, and debug builds scribble over every block handed out or
-// taken back, so a reader relying on stale bytes or a released block fails.
+// Thread-safe pool of 16 KB 64-byte-aligned chunk blocks shared across archetypes and Worlds.
 class ChunkBlockPool
 {
 public:

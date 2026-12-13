@@ -402,8 +402,7 @@ TEST(DerivedComponents, TheRawAddProvidesTheDeclaredSet)
     schema.Apply(raw);
     const EntityId erased = raw.CreateEntity();
     const Owner value{ 11 };
-    raw.AddComponentRaw(erased, raw.GetComponentId<Owner>(), &value,
-                        sizeof(Owner), alignof(Owner));
+    raw.AddComponentRaw(erased, raw.GetComponentId<Owner>(), &value, sizeof(Owner));
 
     EXPECT_EQ(ShapeOf(raw, schema, erased), ShapeOf(typed, schema, built));
 }
@@ -418,8 +417,7 @@ TEST(DerivedComponents, WhatIsAlreadyThereIsLeftAloneOnTheRawPath)
     world.AddComponent<FirstOwed>(entity, FirstOwed{ 42 });
 
     const Owner value{ 1 };
-    world.AddComponentRaw(entity, world.GetComponentId<Owner>(), &value,
-                          sizeof(Owner), alignof(Owner));
+    world.AddComponentRaw(entity, world.GetComponentId<Owner>(), &value, sizeof(Owner));
 
     ASSERT_NE(world.TryGet<FirstOwed>(entity), nullptr);
     EXPECT_EQ(world.TryGet<FirstOwed>(entity)->Value, 42);

@@ -21,7 +21,7 @@ Final homes:
   dependencies, world-lifetime gameplay registries, and event channels whose
   semantic owner is the entity world.
 - **Zone-scoped non-entity resources:** `RuntimeZoneRecord::Resources` using the
-  existing `ResourceRegistry`, admitted only when lifetime is exactly one
+  `ResourceStore`, admitted only when lifetime is exactly one
   resident zone and the state is neither entity-indexed nor backend-retained.
 - **Retained backend state:** engine-owned backend scenes and their dedicated
   record-family modules. Physics bodies, movers, constraints, voices, emitters,
