@@ -13,6 +13,7 @@
 #include "document/WorldDocument.h"
 
 #include <core/assets/AssetRef.h>
+#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <math/Angle.h>
 #include <movement/LinkTraversal.h>
@@ -25,11 +26,13 @@
 #include <world/transform/TransformComponents.h>
 #include <zone/CrossingRefusal.h>
 #include <zone/ResolvedLinks.h>
+#include <zone/WorldLinkValidation.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZoneId.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -42,6 +45,24 @@ namespace
 namespace fs = std::filesystem;
 
 constexpr LinkId kDoor{ 0xe1 };
+
+class ErrorAndWarningLog final : public ILogSink
+{
+public:
+    void Write(LogLevel level, std::string_view, std::string_view message) override
+    {
+        if (level == LogLevel::Warning || level == LogLevel::Error)
+            Messages.emplace_back(message);
+    }
+
+    [[nodiscard]] std::size_t Count(std::string_view rule) const
+    {
+        return static_cast<std::size_t>(std::ranges::count_if(
+            Messages, [&](const std::string& message) { return message.find(rule) != std::string::npos; }));
+    }
+
+    std::vector<std::string> Messages;
+};
 
 class StandaloneLevelLinkCookTest : public ::testing::Test
 {
@@ -114,7 +135,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALinkCompilesAsAOneZoneWorld)
     AddDoor();
     std::vector<AuthoredDockCookInput> docks;
     std::vector<AuthoredLinkCookInput> links;
-    ASSERT_TRUE(WorldDocument::CollectAuthoredTopology(Level, docks, links));
+    ASSERT_TRUE(CollectAuthoredTopology(Level, docks, links));
     WorldPartitionManifest level;
     level.Zones.push_back(ZoneHeader{ .Id = kSceneLevelZone, .Name = "door" });
     std::size_t occluderReads = 0;
@@ -157,6 +178,41 @@ TEST_F(StandaloneLevelLinkCookTest, ALinkToAMissingApertureFailsTheCook)
     const DocumentCookResult result = CookDocument(Save(), Root, 16.0);
     EXPECT_FALSE(result.Success);
     EXPECT_NE(result.Error.find("CookDocument: partition.link"), std::string::npos) << result.Error;
+}
+
+// A world's zone recooked on its own holds apertures whose links live in the
+// world scene, so it has nothing to say about them.
+TEST_F(StandaloneLevelLinkCookTest, ALevelHoldingOnlyAperturesCooksWithoutJudgingThem)
+{
+    AddAperture({ 0, 1, 0 }, 0.0f);
+    AddAperture({ 40, 1, 0 }, 90.0f);
+    ErrorAndWarningLog& log = Logging.AddSink<ErrorAndWarningLog>();
+    const DocumentCookResult result = CookDocument(Save(), Root, 16.0, &Logging);
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_EQ(log.Count(LinkRule::ApertureUnlinked), 0u);
+}
+
+TEST_F(StandaloneLevelLinkCookTest, ALevelWithALinkStillWarnsOfAnUnlinkedAperture)
+{
+    AddDoor();
+    AddAperture({ 20, 1, 0 }, 0.0f);
+    ErrorAndWarningLog& log = Logging.AddSink<ErrorAndWarningLog>();
+    const DocumentCookResult result = CookDocument(Save(), Root, 16.0, &Logging);
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_EQ(log.Count(LinkRule::ApertureUnlinked), 1u);
+}
+
+// A world scene opened or cooked as a plain level names zones it does not have:
+// the cook says so and says where its links belong.
+TEST_F(StandaloneLevelLinkCookTest, AWorldScenesLinksFailTheCookNamingTheWorldToOpenInstead)
+{
+    const fs::path scene = Root / "levels/portal_demo_world.sscene";
+    fs::create_directories(scene.parent_path());
+    fs::copy_file(fs::path(SENCHA_REPO_ROOT) / "templates/fps/assets/levels/portal_demo_world.sscene", scene);
+    const DocumentCookResult result = CookDocument(scene, Root, 16.0);
+    EXPECT_FALSE(result.Success);
+    EXPECT_NE(result.Error.find(LinkRule::ZoneUnknown), std::string::npos) << result.Error;
+    EXPECT_NE(result.Error.find(".sworld"), std::string::npos) << result.Error;
 }
 
 // A level with no link cooks as it did before levels could hold one, and so

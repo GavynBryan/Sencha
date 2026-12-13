@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 
 // Per-zone editor view state. Editability is NOT here: the focus zone is the one
 // editable zone, derived, never stored.
@@ -130,24 +131,12 @@ public:
 
     // Manifest validation plus the editor-side scene-resolvability check, rerun
     // on world load, save, and every manifest verb. Errors are logged as they
-    // are produced; the records stay here for the partition panel to display.
+    // appear; the records stay here for the partition panel to display.
     // The link host's docks and links as the topology cook reads them. False
     // with `error` set when a dock has no transform.
     [[nodiscard]] bool CollectAuthoredTopology(std::vector<AuthoredDockCookInput>& docks,
                                                std::vector<AuthoredLinkCookInput>& links,
                                                std::string* error = nullptr) const;
-    [[nodiscard]] static bool CollectAuthoredTopology(const EditorDocument& linkHost,
-                                                      std::vector<AuthoredDockCookInput>& docks,
-                                                      std::vector<AuthoredLinkCookInput>& links,
-                                                      std::string* error = nullptr);
-    // The link apertures one zone's document holds, as the topology cook reads them.
-    static void CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
-                                         std::vector<AuthoredApertureCookInput>& apertures);
-    // An error for each link `zoneDocument` holds when that zone is not where
-    // its world keeps links: a link in a world belongs in the world scene.
-    static void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone,
-                                       const WorldPartitionManifest& manifest,
-                                       std::vector<ContentRiskRecord>& records);
     // WorldLinkNavLinks for `zone`, its apertures read from `zoneDocument` (the zone
     // or a draft of it).
     [[nodiscard]] std::vector<NavLinkRecord> WorldLinkNavLinksOf(const EditorDocument& zoneDocument,
@@ -157,8 +146,8 @@ public:
     {
         return ValidationRecords_;
     }
-    // The links naming `aperture`, in the link host's order, as the last
-    // validation found them.
+    // The links naming `aperture`, in entity order, as the last validation
+    // found them.
     [[nodiscard]] std::span<const ApertureClaim> ApertureClaims(PersistentEntityId aperture) const;
     // The entity holding the link `link`, as the last validation found it;
     // invalid when none does.
@@ -382,6 +371,7 @@ private:
     bool WorldDirty_ = false;
     FileBaseline WorldBaseline_;
     std::vector<ContentRiskRecord> ValidationRecords_;
+    std::unordered_set<std::string> StandingErrors_;
     std::unordered_map<std::uint64_t, std::vector<ApertureClaim>> ApertureClaims_;
     std::unordered_map<std::uint64_t, PersistentEntityId> LinkEntities_;
 

@@ -22,6 +22,7 @@ namespace LinkRule
     inline constexpr std::string_view ApertureUnlinked = "partition.link.aperture_unlinked";
     // Judged over the documents that hold links, which only the editor and its cook read.
     inline constexpr std::string_view NoApertures = "partition.link.no_apertures";
+    inline constexpr std::string_view ZoneUnknown = "partition.link.zone_unknown";
     inline constexpr std::string_view OutsideWorldScene = "partition.link.outside_world_scene";
 }
 

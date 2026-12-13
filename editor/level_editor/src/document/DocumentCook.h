@@ -128,19 +128,6 @@ private:
     const DocumentCookOptions& options = {},
     std::string* error = nullptr);
 
-// A level cooked without a world: when it holds a link or an aperture, its
-// links compile as a one-zone world's (docs/zone/links.md, "A level without a
-// world"); otherwise this is CollectDocumentCookInput with nothing from a world.
-[[nodiscard]] std::optional<DocumentCookInput> CollectLevelCookInput(
-    const EditorDocument& document,
-    const std::filesystem::path& assetsRoot,
-    double cellSize,
-    LoggingProvider& logging,
-    RuntimeAssets* assets = nullptr,
-    const LightingCookParams& lightmapParams = {},
-    const DocumentCookOptions& options = {},
-    std::string* error = nullptr);
-
 [[nodiscard]] DocumentCookResult ExecuteDocumentCook(
     DocumentCookInput input,
     std::string_view levelName,

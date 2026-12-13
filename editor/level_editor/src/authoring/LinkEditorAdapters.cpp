@@ -8,6 +8,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
+#include "document/LinkCook.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
 #include "properties/SettingProperties.h"
@@ -383,8 +384,7 @@ public:
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
-        // A level without a world has one zone, which both ends are in.
-        if (context.World.IsWorld())
+        if (!HoldsOneZone(manifest))
         {
             group.Children.push_back(spatial ? NoteProperty("zone_a", "Zone A", ZoneDisplayName(manifest, link->ZoneA))
                                              : ZoneChoiceRow("zone_a", "Zone A", manifest, link->ZoneA));

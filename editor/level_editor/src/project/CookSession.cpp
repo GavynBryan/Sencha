@@ -3,6 +3,7 @@
 #include "document/CookGraph.h"
 #include "document/DocumentRecook.h"
 #include "document/EditorDocument.h"
+#include "document/LinkCook.h"
 #include "document/WorldCook.h"
 #include "document/WorldDocument.h"
 #include "project/Project.h"

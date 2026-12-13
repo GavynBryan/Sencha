@@ -1,5 +1,6 @@
 #include "WorldDocument.h"
 
+#include "LinkCook.h"
 #include "ZoneBounds.h"
 #include "project/ProjectFiles.h"
 
@@ -133,6 +134,7 @@ bool WorldDocument::LoadWorld(std::string_view path)
 
     WriteUserSidecar();
     WorldMode_ = true;
+    StandingErrors_.clear();
     OpenZones_.clear();
     FocusZone_ = ZoneId{};
     SelectedZone_ = ZoneId{};
@@ -337,6 +339,7 @@ void WorldDocument::NewWorld(std::string_view name)
 
     WriteUserSidecar();
     WorldMode_ = true;
+    StandingErrors_.clear();
     OpenZones_.clear();
     FocusZone_ = ZoneId{};
     SelectedZone_ = ZoneId{};
@@ -1140,67 +1143,7 @@ bool WorldDocument::CollectAuthoredTopology(std::vector<AuthoredDockCookInput>& 
                                             std::vector<AuthoredLinkCookInput>& links,
                                             std::string* error) const
 {
-    return CollectAuthoredTopology(LinkHostDocument(), docks, links, error);
-}
-
-bool WorldDocument::CollectAuthoredTopology(const EditorDocument& linkHost,
-                                            std::vector<AuthoredDockCookInput>& docks,
-                                            std::vector<AuthoredLinkCookInput>& links, std::string* error)
-{
-    const EditorScene& scene = linkHost.GetScene();
-    const Registry& registry = linkHost.GetRegistry();
-    for (EntityId entity : scene.GetAllEntities())
-    {
-        const uint64_t authoredEntity = (static_cast<uint64_t>(entity.Generation) << 32)
-            | entity.Index;
-        if (const WorldDock* dock = registry.Components.TryGet<WorldDock>(entity))
-        {
-            const LocalTransform* transform = registry.Components.TryGet<LocalTransform>(entity);
-            if (transform == nullptr)
-            {
-                if (error != nullptr)
-                    *error = "a world dock has no transform";
-                return false;
-            }
-            docks.push_back({ *dock, transform->Value, authoredEntity });
-        }
-        if (const WorldLink* link = registry.Components.TryGet<WorldLink>(entity))
-            links.push_back({ *link, authoredEntity });
-    }
-    return true;
-}
-
-void WorldDocument::CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
-                                             std::vector<AuthoredApertureCookInput>& apertures)
-{
-    const EditorScene& scene = zoneDocument.GetScene();
-    const Registry& registry = zoneDocument.GetRegistry();
-    for (EntityId entity : scene.GetAllEntities())
-    {
-        const LinkAperture* aperture = registry.Components.TryGet<LinkAperture>(entity);
-        const PersistentIdComponent* id = registry.Components.TryGet<PersistentIdComponent>(entity);
-        const Transform3f* transform = scene.TryGetWorldTransform(entity);
-        if (aperture == nullptr || id == nullptr || !id->Id.IsValid() || transform == nullptr)
-            continue;
-        apertures.push_back({ .Id = id->Id, .Zone = zone, .Aperture = *aperture, .Transform = *transform });
-    }
-}
-
-void WorldDocument::ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone,
-                                           const WorldPartitionManifest& manifest,
-                                           std::vector<ContentRiskRecord>& records)
-{
-    const Registry& registry = zoneDocument.GetRegistry();
-    for (EntityId entity : zoneDocument.GetScene().GetAllEntities())
-        if (const WorldLink* link = registry.Components.TryGet<WorldLink>(entity))
-            records.push_back({
-                .Severity = ContentRiskSeverity::Error,
-                .Kind = ContentRiskSourceKind::Link,
-                .SourceId = link->Id.Value,
-                .RuleId = std::string(LinkRule::OutsideWorldScene),
-                .Message = std::format("link {} is in zone {}; a world's links belong in its world scene",
-                                       LinkIdToString(link->Id), ZoneDisplayName(manifest, zone)),
-            });
+    return ::CollectAuthoredTopology(LinkHostDocument(), docks, links, error);
 }
 
 std::vector<NavLinkRecord> WorldDocument::WorldLinkNavLinksOf(const EditorDocument& zoneDocument, ZoneId zone) const
@@ -1257,11 +1200,17 @@ void WorldDocument::RunValidation()
         ValidateWorld(docks, links, apertures, collected);
 
     auto& log = Logging_.GetLogger<WorldDocument>();
+    std::unordered_set<std::string> errors;
     for (const ContentRiskRecord& record : ValidationRecords_)
     {
-        if (record.Severity == ContentRiskSeverity::Error)
+        if (record.Severity != ContentRiskSeverity::Error)
+            continue;
+        std::string identity = std::format("{}|{}|{}", record.RuleId, record.SourceId, record.Message);
+        if (!StandingErrors_.contains(identity))
             log.Error("{}: {}", record.RuleId, record.Message);
+        errors.insert(std::move(identity));
     }
+    StandingErrors_ = std::move(errors);
 }
 
 void WorldDocument::ValidateLinksInHost()
@@ -1270,11 +1219,9 @@ void WorldDocument::ValidateLinksInHost()
     const EditorScene& scene = host.GetScene();
     const Registry& registry = host.GetRegistry();
     std::vector<LinkId> linkIds;
-    for (EntityId entity : scene.GetAllEntities())
+    for (EntityId entity : LinkEntitiesOf(host))
     {
         const WorldLink* link = registry.Components.TryGet<WorldLink>(entity);
-        if (link == nullptr)
-            continue;
         const PersistentEntityId linkIdentity = scene.PersistentIdOf(entity);
         LinkEntities_.try_emplace(link->Id.Value, linkIdentity);
         if (link->EndpointA.Target.IsValid())
@@ -1283,23 +1230,13 @@ void WorldDocument::ValidateLinksInHost()
             ApertureClaims_[link->EndpointB.Target.Value].push_back({ linkIdentity, *link, true });
         const bool duplicate = std::find(linkIds.begin(), linkIds.end(), link->Id) != linkIds.end();
         linkIds.push_back(link->Id);
-        const bool namesNone = !link->EndpointA.Target.IsValid() && !link->EndpointB.Target.IsValid();
-        if (namesNone && Manifest_.Zones.size() == 1)
+        if (std::optional<ContentRiskRecord> refused = LinkRefusedByManifest(Manifest_, *link))
         {
-            ValidationRecords_.push_back({
-                .Severity = ContentRiskSeverity::Error,
-                .Kind = ContentRiskSourceKind::Link,
-                .SourceId = link->Id.Value,
-                .RuleId = std::string(LinkRule::NoApertures),
-                .Message = std::format("link {} names no apertures; with one zone a link joins two of its apertures",
-                                       LinkIdToString(link->Id)),
-            });
+            ValidationRecords_.push_back(std::move(*refused));
             continue;
         }
         const bool spatial = link->EndpointA.Target.IsValid() && link->EndpointB.Target.IsValid();
-        const bool zonesKnown = FindZoneHeader(Manifest_, link->ZoneA) != nullptr
-            && FindZoneHeader(Manifest_, link->ZoneB) != nullptr && (link->ZoneA != link->ZoneB || spatial);
-        if (!link->Id.IsValid() || duplicate || !zonesKnown || link->Kind != LinkKind::Teleport
+        if (!link->Id.IsValid() || duplicate || (link->ZoneA == link->ZoneB && !spatial) || link->Kind != LinkKind::Teleport
             || link->Directions < 1u || link->Directions > 3u)
         {
             ValidationRecords_.push_back({
@@ -1676,6 +1613,7 @@ void WorldDocument::CloseWorldState()
     WorldScene_.reset();
     OpenZones_.clear();
     ValidationRecords_.clear();
+    StandingErrors_.clear();
     ApertureClaims_.clear();
     LinkEntities_.clear();
 }

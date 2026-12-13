@@ -1,11 +1,16 @@
 #pragma once
 
+#include "document/DocumentCook.h"
+
 #include <assets/cook/BakeBvh.h>
 #include <assets/cook/LinkedLightTransport.h>
+#include <ecs/EntityId.h>
 #include <navigation/NavigationFile.h>
+#include <zone/ContentRiskRecord.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
 
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <span>
@@ -41,6 +46,47 @@ struct CookedLinks
                                                            LoggingProvider& logging,
                                                            std::string* error);
 
-// Whether a document holds a link or an aperture: whether a level without a
-// world has links to cook.
-[[nodiscard]] bool HoldsLinkEntities(const EditorDocument& document);
+// The links `document` holds, in entity order.
+[[nodiscard]] std::vector<EntityId> LinkEntitiesOf(const EditorDocument& document);
+
+// Whether a document holds a link: whether a level without a world has links
+// to cook. Apertures alone name no zone to join.
+[[nodiscard]] bool HoldsLink(const EditorDocument& document);
+
+// The docks and links `linkHost` holds as the topology cook reads them. False
+// with `error` set when a dock has no transform.
+[[nodiscard]] bool CollectAuthoredTopology(const EditorDocument& linkHost,
+                                           std::vector<AuthoredDockCookInput>& docks,
+                                           std::vector<AuthoredLinkCookInput>& links,
+                                           std::string* error = nullptr);
+
+// The link apertures one zone's document holds, as the topology cook reads them.
+void CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
+                              std::vector<AuthoredApertureCookInput>& apertures);
+
+// An error for each link `zoneDocument` holds when that zone is not where its
+// world keeps links: a link in a world belongs in the world scene.
+void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, const WorldPartitionManifest& manifest,
+                            std::vector<ContentRiskRecord>& records);
+
+// Whether `manifest` holds one zone: a link there joins two of its apertures,
+// and a demand edge has no other zone to stream.
+[[nodiscard]] bool HoldsOneZone(const WorldPartitionManifest& manifest);
+
+// The error for a link `manifest` cannot hold: one that joins nothing in a
+// one-zone manifest, or names a zone it lacks. The cook refuses what this finds.
+[[nodiscard]] std::optional<ContentRiskRecord> LinkRefusedByManifest(const WorldPartitionManifest& manifest,
+                                                                     const WorldLink& link);
+
+// A level cooked without a world: when it holds a link, its links compile as a
+// one-zone world's (docs/zone/links.md, "A level without a world"); otherwise
+// this is CollectDocumentCookInput with nothing from a world.
+[[nodiscard]] std::optional<DocumentCookInput> CollectLevelCookInput(
+    const EditorDocument& document,
+    const std::filesystem::path& assetsRoot,
+    double cellSize,
+    LoggingProvider& logging,
+    RuntimeAssets* assets = nullptr,
+    const LightingCookParams& lightmapParams = {},
+    const DocumentCookOptions& options = {},
+    std::string* error = nullptr);

@@ -13,6 +13,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
+#include "document/LinkCook.h"
 #include "document/SpaceComponents.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
@@ -28,6 +29,7 @@
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
+#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldLinkValidation.h>
@@ -53,6 +55,24 @@ bool HasRule(std::span<const ContentRiskRecord> records, std::string_view rule)
 {
     return std::ranges::any_of(records, [&](const ContentRiskRecord& record) { return record.RuleId == rule; });
 }
+
+class ErrorLog final : public ILogSink
+{
+public:
+    void Write(LogLevel level, std::string_view, std::string_view message) override
+    {
+        if (level == LogLevel::Error)
+            Messages.emplace_back(message);
+    }
+
+    [[nodiscard]] std::size_t Count(std::string_view rule) const
+    {
+        return static_cast<std::size_t>(std::ranges::count_if(
+            Messages, [&](const std::string& message) { return message.starts_with(rule); }));
+    }
+
+    std::vector<std::string> Messages;
+};
 
 class StandaloneLevelLinkTest : public ::testing::Test
 {
@@ -172,6 +192,7 @@ protected:
     }
 
     LoggingProvider Logging;
+    ErrorLog& Errors = Logging.AddSink<ErrorLog>();
     WorldDocument World{ Logging, WorldDocument::UserState::Ignored };
     SelectionContext Context;
     SelectionService Selection{ Context };
@@ -358,11 +379,100 @@ TEST_F(StandaloneLevelLinkTest, LoadingALevelValidatesItAndLeavingItForgetsItsCl
     EXPECT_FALSE(reopened.LinkEntity(LinkKnownBy(placed.Link)->Id).IsValid());
 }
 
+TEST_F(StandaloneLevelLinkTest, AStandingLinkErrorLogsWhenItAppearsNotOnEveryEdit)
+{
+    const EntityId first = AddBareLink();
+    World.Revalidate();
+    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 1u);
+
+    AddOpening({ 0, 0, 0 }, 2.0f, 3.0f);
+    World.Revalidate();
+    World.Revalidate();
+    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 1u) << "the same error standing is not said again";
+    EXPECT_TRUE(HasRule(World.ValidationRecords(), LinkRule::NoApertures)) << "though it still stands";
+
+    AddBareLink();
+    World.Revalidate();
+    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 2u) << "only the new one";
+
+    Scene().DestroyEntity(first);
+    World.Revalidate();
+    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 2u);
+}
+
+TEST_F(StandaloneLevelLinkTest, ALinkAddedValidatesAndTheLastOneRemovedLeavesNoRecordOrClaim)
+{
+    World.Revalidate();
+    EXPECT_TRUE(World.ValidationRecords().empty()) << "a level with no link has nothing to judge";
+
+    const PlacedLink placed = PlacePair();
+    const LinkId link = LinkKnownBy(placed.Link)->Id;
+    EXPECT_EQ(World.ApertureClaims(placed.ApertureA).size(), 1u);
+    EXPECT_EQ(World.ApertureClaims(placed.ApertureB).size(), 1u);
+    EXPECT_TRUE(World.LinkEntity(link).IsValid());
+
+    Stack.Undo();
+    EXPECT_TRUE(Links().empty());
+    EXPECT_TRUE(World.ApertureClaims(placed.ApertureA).empty());
+    EXPECT_TRUE(World.ApertureClaims(placed.ApertureB).empty());
+    EXPECT_FALSE(World.LinkEntity(link).IsValid());
+    EXPECT_TRUE(World.ValidationRecords().empty());
+
+    const EntityId bare = AddBareLink();
+    World.Revalidate();
+    EXPECT_TRUE(HasRule(World.ValidationRecords(), LinkRule::NoApertures));
+    Scene().DestroyEntity(bare);
+    World.Revalidate();
+    EXPECT_TRUE(World.ValidationRecords().empty());
+}
+
+TEST_F(StandaloneLevelLinkTest, OneZoneHoldsNoDemandLinkWhetherALevelOrAWorld)
+{
+    EXPECT_TRUE(HoldsOneZone(World.Manifest()));
+    World.NewWorld("Links");
+    EXPECT_TRUE(HoldsOneZone(World.Manifest())) << "a world of one zone has no more to join than a level";
+    WorldLink demand;
+    demand.Id = World.MintLinkId();
+    demand.ZoneA = demand.ZoneB = World.Manifest().Zones.front().Id;
+    EditorScene& worldScene = World.WorldSceneDocument().GetScene();
+    worldScene.GetRegistry().Components.AddComponent(worldScene.CreateEntity(Vec3d::Zero()), demand);
+    World.Revalidate();
+    EXPECT_TRUE(HasRule(World.ValidationRecords(), LinkRule::NoApertures));
+
+    World.AddZone(World.Manifest().Graphs.front().Id, "Second");
+    EXPECT_FALSE(HoldsOneZone(World.Manifest()));
+    demand.ZoneB = World.Manifest().Zones.back().Id;
+    *worldScene.GetRegistry().Components.TryGet<WorldLink>(worldScene.GetAllEntities().front()) = demand;
+    World.Revalidate();
+    EXPECT_FALSE(HasRule(World.ValidationRecords(), LinkRule::NoApertures)) << "two zones can stream together";
+}
+
+TEST_F(StandaloneLevelLinkTest, AWorldScenesLinksNameZonesThatAreNotThisLevels)
+{
+    Folder = FreshFolder("sencha_standalone_link_world_scene");
+    const std::filesystem::path scene = Folder / "portal_demo_world.sscene";
+    std::filesystem::copy_file(std::filesystem::path(SENCHA_REPO_ROOT) / "templates/fps/assets/levels/portal_demo_world.sscene",
+                               scene);
+    ASSERT_TRUE(World.Load(scene.string()));
+    EXPECT_FALSE(World.IsWorld());
+    const auto record = std::ranges::find(World.ValidationRecords(), LinkRule::ZoneUnknown, &ContentRiskRecord::RuleId);
+    ASSERT_NE(record, World.ValidationRecords().end());
+    EXPECT_NE(record->Message.find(".sworld"), std::string::npos) << record->Message;
+}
+
 class StandaloneLevelProblemTest : public WorkspaceTest
 {
 protected:
     void SetUp() override { Workspace.World.New(); }
 
+    void TearDown() override
+    {
+        std::error_code ignored;
+        if (!Folder.empty())
+            std::filesystem::remove_all(Folder, ignored);
+    }
+
+    std::filesystem::path Folder;
     PartitionOutline Outline{ Workspace };
 };
 
@@ -381,6 +491,33 @@ TEST_F(StandaloneLevelProblemTest, ALinkProblemRevealsTheLink)
     Workspace.Selection.ClearSelection();
     ASSERT_TRUE(Outline.Reveal(found->Location));
     EXPECT_EQ(Workspace.Selection.GetPrimarySelection().Entity, entity);
+}
+
+TEST_F(StandaloneLevelProblemTest, NewAndLoadLeaveNothingToUndoIntoTheOldDocument)
+{
+    Folder = FreshFolder("sencha_standalone_link_undo");
+    const std::filesystem::path file = Folder / "saved.sscene";
+    ASSERT_TRUE(Workspace.World.SaveAs(file.string()));
+
+    const auto placePair = [&] {
+        PlacedLink placed = MakePlaceLinkCommand(Workspace.World, { kSceneLevelZone, Transform3f::Identity(), Vec2d{ 1.0f, 2.0f } },
+                                                 { kSceneLevelZone, Transform3f::Identity(), Vec2d{ 1.0f, 2.0f } },
+                                                 DockDirectionBoth, &Workspace.Selection);
+        EXPECT_NE(placed.Command, nullptr);
+        Workspace.Commands.Execute(std::move(placed.Command));
+    };
+
+    placePair();
+    ASSERT_TRUE(Workspace.Commands.CanUndo());
+    Workspace.World.New();
+    EXPECT_FALSE(Workspace.Commands.CanUndo());
+    EXPECT_EQ(Scene().GetEntityCount(), 0u);
+
+    placePair();
+    ASSERT_TRUE(Workspace.Commands.CanUndo());
+    ASSERT_TRUE(Workspace.World.Load(file.string()));
+    EXPECT_FALSE(Workspace.Commands.CanUndo());
+    EXPECT_EQ(Scene().GetEntityCount(), 0u) << "the file as saved, none of the edits";
 }
 
 TEST_F(StandaloneLevelProblemTest, AWorldsLinkProblemFocusesTheWorldSceneAndSelectsTheLink)

@@ -208,7 +208,7 @@ viewport does not draw the view through a link; play-in-editor shows it.
 ## Cook
 
 `CollectWorldCookInput` (`editor/level_editor/src/document/WorldCook.cpp`) loads
-every zone. `WorldDocument::CollectAuthoredApertures` reads each zone's apertures
+every zone. `CollectAuthoredApertures` (`document/LinkCook.h`) reads each zone's apertures
 with their world transforms. `ValidateAuthoredLinks`
 (`zone/WorldLinkValidation.h`) judges every link. An error fails the cook and a
 warning is logged. `CookWorldTopology` then writes each side's frame onto that
@@ -242,7 +242,8 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.not_upright` | warning | the link does not keep up; characters cannot pass it |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
-| `partition.link.no_apertures` | error | in a level without a world, a link names no aperture: with one zone there is nothing to demand |
+| `partition.link.no_apertures` | error | a link names no aperture in a manifest of one zone, a level's or a world's: with one zone there is nothing to demand |
+| `partition.link.zone_unknown` | error | a link names a zone the manifest does not hold. A world scene opened or cooked as a plain level lands here: its links name the world's zones, so the message says to open the `.sworld`. The cook fails with it |
 | `partition.link.outside_world_scene` | error | in a world, a zone's document holds a link; a world's links belong in its world scene |
 
 `partition.link.endpoint_invalid` (`WorldPartitionValidation`) also checks the
@@ -297,17 +298,37 @@ is no world scene, and the level's document is the link host. Every link
 command, sheet and operation works through `LinkHostDocument`, so the same code
 serves both. What stays a world's alone is what a one-zone world has no use for:
 saving (the level saves as one `.sscene`, with no `.sworld` and no sidecar),
-the partition outline's zone tree, manifest edits, docks, zone bounds and the
-zone rows of a link's sheet. Picking an end writes `kSceneLevelZone` as that
+the partition outline's zone tree, manifest edits, docks and zone bounds.
+"One zone" is a fact of the manifest (`HoldsOneZone`, `document/LinkCook.h`), not
+of the mode, and one rule reads it: a one-zone manifest, a level's or a real
+world's, gives a demand edge nothing to stream (the cook of a world of one zone
+refuses a same-zone link without ends all the same), so it reports
+`partition.link.no_apertures`, and a link's sheet shows no zone rows where there
+is no zone to choose. A world of one zone can still hold spatial links
+(`templates/fps/assets/portal_demo.sworld`). Picking an end writes `kSceneLevelZone` as that
 end's zone, which repairs a link saved before its ends were picked; such a link
 loads as written and reports `partition.link.no_apertures` until both are.
 
-`CollectLevelCookInput` (`document/DocumentCook.h`), which `CookDocument`, the
+`CollectLevelCookInput` (`document/LinkCook.h`), which `CookDocument`, the
 dependent recook and Kyusu's Cook all use for a level, compiles the level's
 links through `CookAuthoredLinks` over the one-zone manifest when the level
-holds a link or an aperture. Docks are not read: a dock joins two zones. A
-level holding neither skips it and cooks exactly as before, the same bytes
-under the same content hash. A level that fails the link rules fails its cook.
+holds a link. Docks are not read: a dock joins two zones. A level holding no
+link skips it and cooks exactly as before, the same bytes under the same
+content hash, and says nothing of its apertures: a world's zone recooked on its
+own holds apertures whose links are in the world scene, so only a level that
+holds a link judges its apertures (the editor's validation still flags an
+unlinked one). A level that fails the link rules fails its cook.
+
+A world scene opened or cooked as a plain level fails those rules. Its links
+name the world's zones, which the level's one zone is not, so validation and the
+cook report `partition.link.zone_unknown` and say to open the `.sworld`. Its
+world cook is unaffected: that cooks the scene as a document, not as a level.
+
+What validation costs follows what the link host holds. The collectors read the
+entities holding a link, an aperture or a dock through a query over those
+components, so a level with none validates in time that does not grow with its
+entity count, and removing the last link clears its records and claims on the
+next validation.
 
 ## Resolution
 

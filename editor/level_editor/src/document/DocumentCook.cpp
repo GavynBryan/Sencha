@@ -23,6 +23,7 @@
 #include "DocumentPublicationPlan.h"
 #include "DocumentSerialization.h"
 #include "EditorDocument.h"
+#include "LinkCook.h"
 #include "LightmapSurfaceCook.h"
 
 #include <core/assets/AssetPath.h>

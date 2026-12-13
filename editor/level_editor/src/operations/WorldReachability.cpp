@@ -6,6 +6,7 @@
 #include "WorldZones.h"
 
 #include "document/EditorDocument.h"
+#include "document/LinkCook.h"
 #include "document/EditorScene.h"
 #include "document/WorldDocument.h"
 
@@ -195,7 +196,7 @@ namespace
             if (const EditorDocument* document = world.ZoneDocument(header.Id))
             {
                 zones.push_back(header.Id);
-                WorldDocument::CollectAuthoredApertures(*document, header.Id, apertures);
+                CollectAuthoredApertures(*document, header.Id, apertures);
             }
         std::vector<AuthoredDockCookInput> docks;
         std::vector<AuthoredLinkCookInput> links;

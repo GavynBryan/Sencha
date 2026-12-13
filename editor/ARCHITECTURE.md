@@ -363,7 +363,9 @@ that opens a project in a new process).
   the project's navigation settings), `BrushBake`; `DocumentNavigation` builds a
   document's navigation in memory from the same inputs, for analysis.
   `LinkCook` (`CookAuthoredLinks`) compiles a set of zones' links for the world
-  cook and for a level without a world (`CollectLevelCookInput`) alike.
+  cook and for a level without a world (`CollectLevelCookInput`) alike, and owns
+  the collectors that read links, apertures and docks out of a document through
+  queries, so validation and the cook share them.
 - `LevelConventions`: the project's `level.conventions` data asset (wall
   thickness, opening size, space height, material roles), its schema, and the
   lookup that finds it once under the content roots. Kyusu registers the

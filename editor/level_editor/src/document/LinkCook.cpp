@@ -1,26 +1,50 @@
 #include "document/LinkCook.h"
 
-#include "document/DocumentCook.h"
 #include "document/EditorDocument.h"
-#include "document/WorldDocument.h"
+#include "document/EditorScene.h"
 
 #include <assets/cook/WorldLinkNavigation.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <ecs/Query.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldLinkValidation.h>
 #include <zone/ZoneId.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <cassert>
+#include <filesystem>
+#include <format>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 
 namespace
 {
+
+struct LinkCookTag
+{
+};
+
+// Cost follows the entities holding `Component`, not the document's entity count.
+// Sorted, so the order does not follow archetype layout.
+template <typename Component>
+std::vector<EntityId> EntitiesHolding(const EditorDocument& document)
+{
+    std::vector<EntityId> held;
+    const World& components = document.GetRegistry().Components;
+    if (!components.IsRegistered<Component>())
+        return held;
+    Query<With<Component>> holders(components);
+    holders.ForEachChunk([&](auto& view) {
+        for (std::uint32_t row = 0; row < view.Count(); ++row)
+            held.push_back(view.Entity(row));
+    });
+    std::ranges::sort(held);
+    return held;
+}
 
 // Persistent ids join save overlays, cross-scene references and link ends, so
 // one shared by two entities would merge them. The editor mints uniquely; this
@@ -131,6 +155,10 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
         return std::nullopt;
     };
 
+    for (const AuthoredLinkCookInput& input : links)
+        if (const std::optional<ContentRiskRecord> refused = LinkRefusedByManifest(manifest, input.Link))
+            return fail(refused->RuleId + ": " + refused->Message);
+
     std::unordered_map<std::uint64_t, std::string> seenIds;
     std::string identityError;
     bool hostIsZone = false;
@@ -144,7 +172,7 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
         if (&document == &linkHost)
             hostIsZone = true;
         else
-            WorldDocument::ReportLinksOutsideHost(document, zone.Id, manifest, stray);
+            ReportLinksOutsideHost(document, zone.Id, manifest, stray);
     }
     if (!hostIsZone && !ValidatePersistentIds(linkHost.GetRegistry(), "world scene", seenIds, &identityError))
         return fail(identityError);
@@ -156,13 +184,13 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
     for (std::size_t zoneIndex = 0; zoneIndex < zones.size(); ++zoneIndex)
     {
         zoneIds.push_back(manifest.Zones[zoneIndex].Id);
-        WorldDocument::CollectAuthoredApertures(*zones[zoneIndex].Document, zoneIds.back(), apertures);
+        CollectAuthoredApertures(*zones[zoneIndex].Document, zoneIds.back(), apertures);
     }
     for (const ContentRiskRecord& record : ValidateAuthoredLinks(manifest, docks, links, apertures, zoneIds))
     {
         if (record.Severity == ContentRiskSeverity::Error)
             return fail(record.RuleId + ": " + record.Message);
-        logging.GetLogger<WorldDocument>().Warn("link cook: {}: {}", record.RuleId, record.Message);
+        logging.GetLogger<LinkCookTag>().Warn("link cook: {}: {}", record.RuleId, record.Message);
     }
     std::string topologyError;
     if (!CookWorldTopology(manifest, docks, links, apertures, &topologyError))
@@ -188,12 +216,108 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
     return cooked;
 }
 
-bool HoldsLinkEntities(const EditorDocument& document)
+std::vector<EntityId> LinkEntitiesOf(const EditorDocument& document)
 {
-    const World& components = document.GetRegistry().Components;
-    return std::ranges::any_of(document.GetScene().GetAllEntities(), [&](EntityId entity) {
-        return components.TryGet<WorldLink>(entity) != nullptr || components.TryGet<LinkAperture>(entity) != nullptr;
-    });
+    return EntitiesHolding<WorldLink>(document);
+}
+
+bool HoldsLink(const EditorDocument& document)
+{
+    return !LinkEntitiesOf(document).empty();
+}
+
+bool CollectAuthoredTopology(const EditorDocument& linkHost, std::vector<AuthoredDockCookInput>& docks,
+                             std::vector<AuthoredLinkCookInput>& links, std::string* error)
+{
+    const Registry& registry = linkHost.GetRegistry();
+    const auto authoredEntityOf = [](EntityId entity) {
+        return (static_cast<std::uint64_t>(entity.Generation) << 32) | entity.Index;
+    };
+    for (EntityId entity : EntitiesHolding<WorldDock>(linkHost))
+    {
+        const LocalTransform* transform = registry.Components.TryGet<LocalTransform>(entity);
+        if (transform == nullptr)
+        {
+            if (error != nullptr)
+                *error = "a world dock has no transform";
+            return false;
+        }
+        docks.push_back({ *registry.Components.TryGet<WorldDock>(entity), transform->Value, authoredEntityOf(entity) });
+    }
+    for (EntityId entity : LinkEntitiesOf(linkHost))
+        links.push_back({ *registry.Components.TryGet<WorldLink>(entity), authoredEntityOf(entity) });
+    return true;
+}
+
+void CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
+                              std::vector<AuthoredApertureCookInput>& apertures)
+{
+    const EditorScene& scene = zoneDocument.GetScene();
+    const Registry& registry = zoneDocument.GetRegistry();
+    for (EntityId entity : EntitiesHolding<LinkAperture>(zoneDocument))
+    {
+        const PersistentIdComponent* id = registry.Components.TryGet<PersistentIdComponent>(entity);
+        const Transform3f* transform = scene.TryGetWorldTransform(entity);
+        if (id == nullptr || !id->Id.IsValid() || transform == nullptr)
+            continue;
+        apertures.push_back({ .Id = id->Id,
+                              .Zone = zone,
+                              .Aperture = *registry.Components.TryGet<LinkAperture>(entity),
+                              .Transform = *transform });
+    }
+}
+
+void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, const WorldPartitionManifest& manifest,
+                            std::vector<ContentRiskRecord>& records)
+{
+    const Registry& registry = zoneDocument.GetRegistry();
+    for (EntityId entity : LinkEntitiesOf(zoneDocument))
+    {
+        const WorldLink& link = *registry.Components.TryGet<WorldLink>(entity);
+        records.push_back({
+            .Severity = ContentRiskSeverity::Error,
+            .Kind = ContentRiskSourceKind::Link,
+            .SourceId = link.Id.Value,
+            .RuleId = std::string(LinkRule::OutsideWorldScene),
+            .Message = std::format("link {} is in zone {}; a world's links belong in its world scene",
+                                   LinkIdToString(link.Id), ZoneDisplayName(manifest, zone)),
+        });
+    }
+}
+
+bool HoldsOneZone(const WorldPartitionManifest& manifest)
+{
+    return manifest.Zones.size() == 1;
+}
+
+std::optional<ContentRiskRecord> LinkRefusedByManifest(const WorldPartitionManifest& manifest, const WorldLink& link)
+{
+    const auto refuse = [&](std::string_view rule, std::string message) {
+        return ContentRiskRecord{ .Severity = ContentRiskSeverity::Error,
+                                  .Kind = ContentRiskSourceKind::Link,
+                                  .SourceId = link.Id.Value,
+                                  .RuleId = std::string(rule),
+                                  .Message = std::move(message) };
+    };
+    const std::string name = LinkIdToString(link.Id);
+    if (!link.EndpointA.Target.IsValid() && !link.EndpointB.Target.IsValid() && HoldsOneZone(manifest))
+        return refuse(LinkRule::NoApertures,
+                      std::format("link {} names no apertures; with one zone a link joins two of its apertures", name));
+    for (const ZoneId zone : { link.ZoneA, link.ZoneB })
+    {
+        if (FindZoneHeader(manifest, zone) != nullptr)
+            continue;
+        const bool level = HoldsOneZone(manifest) && manifest.Zones.front().Id == kSceneLevelZone;
+        return refuse(LinkRule::ZoneUnknown,
+                      level ? std::format("link {} names zone {}, which is not in this level; a link between a "
+                                          "world's zones belongs to the world, so open the .sworld that holds "
+                                          "this scene",
+                                          name, ZoneIdToString(zone))
+                            : std::format("link {} names zone {}, which is not in this world; pick its ends "
+                                          "again or choose a zone the world has",
+                                          name, ZoneIdToString(zone)));
+    }
+    return std::nullopt;
 }
 
 std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& document,
@@ -205,7 +329,7 @@ std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& doc
                                                        const DocumentCookOptions& options,
                                                        std::string* error)
 {
-    if (!HoldsLinkEntities(document))
+    if (!HoldsLink(document))
         return CollectDocumentCookInput(document, assetsRoot, cellSize, logging, assets, lightmapParams, {}, options,
                                         error);
 
@@ -217,7 +341,7 @@ std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& doc
     // A dock joins two zones, and a level without a world has one.
     std::vector<AuthoredDockCookInput> docks;
     std::vector<AuthoredLinkCookInput> links;
-    if (!WorldDocument::CollectAuthoredTopology(document, docks, links, error))
+    if (!CollectAuthoredTopology(document, docks, links, error))
         return std::nullopt;
     std::optional<ProbeHaloZone> occluders;
     const LinkCookZone zone{ .Document = &document, .Occluders = [&] {
