@@ -2,5 +2,5 @@
 
 class PostEffectCatalog;
 
-// The effects the engine ships: "sencha.fade", a display-domain fade to params[0].rgb.
+// The effects the engine ships. Docs: docs/renderer/post-effects.md.
 void RegisterEnginePostEffects(PostEffectCatalog& catalog);

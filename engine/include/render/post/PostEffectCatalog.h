@@ -8,12 +8,14 @@
 #include <string_view>
 #include <vector>
 
-// Where an effect runs relative to the output transform. Scene effects see linear
-// scene-referred light; display effects see what the transform produced.
+// Where an effect runs. Scene effects see linear scene-referred light, before the
+// output transform; display effects see what the transform produced; screen
+// effects see the finished frame, application UI included.
 enum class PostEffectDomain : std::uint8_t
 {
     Scene,
     Display,
+    Screen,
 };
 
 // Bloom is recorded by the engine itself, over passes a single shader cannot express.

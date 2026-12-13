@@ -132,6 +132,7 @@ which is how the off path pays nothing.
 | `PhaseMainColor` | `Renderer::RecordScenePhase` around the scene bucket |
 | `PhasePost` | `Renderer::RecordPostPhase` around the post bucket |
 | `PhaseOutput` | `Renderer::RecordSwapchainPhases` around the present draw |
+| `PhaseScreen` | `Renderer::RecordSwapchainPhases` around the screen bucket, only on a frame with screen effects |
 | `ShadowViews` | `ShadowRenderFeature::OnDraw` |
 | `ForwardOpaque` | `MeshRenderFeature::OnDraw` |
 | `UiTextures` | `UiTextureTargets::Record`, only on a frame it redraws a target texture; absent on the frames it skips |
