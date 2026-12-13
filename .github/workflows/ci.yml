@@ -18,10 +18,10 @@ jobs:
   linux:
     name: Linux / GCC / Vulkan
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 180
 
     env:
-      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
 
     steps:
       - name: Check out source
@@ -42,6 +42,7 @@ jobs:
             clang-tidy \
             glslc \
             libclang-dev \
+            libfreetype-dev \
             libvulkan-dev \
             llvm-dev \
             mesa-vulkan-drivers \
@@ -66,7 +67,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          cmake --build --preset ci --parallel 2 2>&1 | tee build-ci.log
+          cmake --build --preset ci --parallel 4 2>&1 | tee build-ci.log
 
       - name: Upload failed build log
         if: failure()
@@ -148,7 +149,7 @@ jobs:
   windows:
     name: Windows / MSVC / Vulkan
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 180
 
     env:
       VULKAN_SDK_VERSION: 1.4.350.0
@@ -196,14 +197,14 @@ jobs:
           if ($loader) { "Vulkan loader: $loader" } else { "::warning::no vulkan-1.dll found" }
           "$env:VULKAN_SDK\Bin" >> $env:GITHUB_PATH
 
-      - name: Install SDL3
+      - name: Install SDL3 and FreeType
         shell: pwsh
-        run: vcpkg install sdl3:x64-windows
+        run: vcpkg install sdl3:x64-windows freetype:x64-windows
 
       # sencha-component-codegen is a LibTooling program, and the release
       # toolchain archive is the one Windows distribution that carries Clang's
-      # libraries and CMake package. Only the parts the tool's build reads are
-      # unpacked.
+      # libraries and CMake package, which refuses to load unless every tool in
+      # bin/ is there. 7-Zip, because the runner's tar.exe never finished this archive.
       - name: Install LLVM
         shell: pwsh
         run: |
@@ -211,11 +212,14 @@ jobs:
           curl.exe --fail --location --silent --show-error --output $archive `
             "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.0/$env:LLVM_RELEASE.tar.xz"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Path C:\llvm | Out-Null
-          tar.exe -xf $archive -C C:\llvm --strip-components=1 `
-            "$env:LLVM_RELEASE/bin/clang.exe" "$env:LLVM_RELEASE/include" "$env:LLVM_RELEASE/lib"
+          7z x $archive -oC:\llvm-tar -y -bso0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item $archive
+          7z x C:\llvm-tar\llvm.tar -oC:\llvm-unpacked -y -bso0 `
+            "$env:LLVM_RELEASE\bin" "$env:LLVM_RELEASE\include" "$env:LLVM_RELEASE\lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item C:\llvm-tar -Recurse
+          Move-Item "C:\llvm-unpacked\$env:LLVM_RELEASE" C:\llvm
 
       # Built as its own Release project: the engine's Debug CRT cannot link
       # LLVM's release libraries, and the engine only needs the binary.
