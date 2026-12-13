@@ -128,6 +128,7 @@ endif()
 # The component metadata generator, built or taken prebuilt before the engine
 # that runs it. The tool links no engine code.
 add_subdirectory(tools/component-codegen)
+add_subdirectory(tools/export-table)
 
 add_subdirectory(engine)
 

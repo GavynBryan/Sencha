@@ -694,6 +694,15 @@ if(NOT WIN32)
                 ${CMAKE_GENERATOR}
                 ${CMAKE_MAKE_PROGRAM}
     )
+    find_program(SENCHA_CLANG_EXECUTABLE clang)
+    if(SENCHA_CLANG_EXECUTABLE)
+        add_test(
+            NAME export_table
+            COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_export_table.sh
+                    $<TARGET_FILE:sencha-export-table>
+                    ${SENCHA_CLANG_EXECUTABLE}
+        )
+    endif()
     add_test(
         NAME component_index_validation
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_component_index.sh ${CMAKE_SOURCE_DIR}

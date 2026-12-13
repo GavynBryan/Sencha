@@ -96,6 +96,31 @@ configure asks it for `--format-version` and refuses one whose companion format
 is not the one `core/metadata/ComponentDefinition.h` reads. An installed SDK
 makes the same check of its shipped generator from `find_package(Sencha)`.
 
+## The engine's exports on MSVC
+
+GCC, Clang and MinGW export every visible symbol of the shared engine. MSVC
+exports only what it is told to, and a DLL can export at most 65,535 symbols.
+Exporting everything the engine's objects contain goes far past that, because
+most of it is inline functions and template instantiations.
+
+So `tools/export-table` reads the objects just before the engine links and
+exports the functions defined in exactly one source file. An inline function or
+a template instantiation is left out, because any code that uses one compiles
+its own copy from the header.
+
+Three rules follow for engine code:
+
+- A template whose body is in a `.cpp` file cannot be used from outside the
+  engine on MSVC. Put the body in the header, or write a full specialization.
+- A global variable is not exported. Reach it through a function.
+- A `static` inside an inline function, or an `inline` variable, is a separate
+  variable in the engine and in each game module. Shared state belongs in a
+  `.cpp` file.
+
+Each link prints how many functions it exported. Past the limit the link fails
+with `LNK1189`. Objects compiled with `/GL` have no symbol table to read, so the
+tool refuses them.
+
 ## Warnings
 
 Every first-party target calls `sencha_warnings()` from
