@@ -19,7 +19,7 @@ class VulkanDescriptorCache;
 struct LinkedViewSurfacePushConstants
 {
     Mat4 ViewProjection;
-    // One over the target's width and height in xy.
+    // One over the target's width and height in xy; the constant depth bias, in depth, in z.
     Vec4 InverseExtent;
 };
 
@@ -35,7 +35,8 @@ enum class LinkedViewSurfaceNearPlane : std::uint8_t
     Clip,
 };
 
-// Units of the depth format's resolution. docs/renderer/linked-views.md, "The surface".
+// Constant in steps of 2^-24 of depth, applied by the vertex shader; Slope is the rasterizer's.
+// docs/renderer/linked-views.md, "The surface".
 struct LinkedViewSurfaceDepthBias
 {
     static constexpr float Constant = -8.0f;

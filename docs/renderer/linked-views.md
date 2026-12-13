@@ -264,8 +264,8 @@ aperture is behind the eye, so no frame shows a back face or a gap.
 
 **A coplanar wall.** An aperture set flat on a wall lies in the wall's face, and
 the surface, drawn before the meshes, wins that tie by a depth bias toward the eye
-(`LinkedViewSurfaceDepthBias`): a constant of 8 units of the depth format's
-resolution (2^-24 above depth 0.5, which is everything past twice the near
+(`LinkedViewSurfaceDepthBias`): a constant of 8 steps of 2^-24 of depth (the float
+format's resolution above depth 0.5, which is everything past twice the near
 distance) and a tenth of the surface's depth change across a pixel. Two coplanar
 primitives do not land on equal depths: each is transformed, clipped and snapped
 to the subpixel grid on its own, so the surface needs a margin to win every
@@ -286,6 +286,19 @@ face coplanar with the aperture never winning
 (`GoldenImage.AWallCoplanarWithALinkNeverDrawsOverIt`, `linked_flush_coplanar`),
 and a mesh a centimetre in front still drawing over it
 (`GoldenImage.AMeshJustInFrontOfALinkDrawsOverIt`, `linked_flush_mesh_in_front`).
+
+**The bias behind the eye.** The vertex shader adds the constant term, and the
+pipeline's own constant factor is zero; only the slope term is the rasterizer's. A
+rasterizer counts its constant factor in units that, for a float depth format, grow
+with the largest depth the primitive reaches. Depth clamp leaves the surface unclipped
+in depth, so where the rectangle passes the eye's plane that depth has no bound, nor
+does the bias: the surface won over all the stone in front of it. The depths
+interpolated across such a rectangle, and their slope, are right; only the unit is not.
+The eye inside a deep arch, looking up until the rectangle's foot is behind it, is that
+case (`GoldenImage.ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt`,
+`linked_arch_behind_eye`). Cutting the rectangle in front of the eye is not the remedy:
+at any distance large enough to bound the unit, an eye nearer the opening than that
+would see the cut.
 
 **The far plane.** Depth clamp removes far clipping as it removes near clipping:
 a fragment past the far plane takes depth 1 and is drawn. A rectangle that
@@ -486,6 +499,12 @@ if the figure's claim were broken.
   and 2.2 m from the plate: the plate, a centimetre in front of the plane, is drawn
   whole over room B. A bias wider than a centimetre at that distance cuts the plate's
   face away and shows room B through it.
+- `linked_arch_behind_eye`: In `levels/golden_linked_arch`, whose pointed arch is a metre
+  deep, with an end at the back of it whose 2 m by 3 m rectangle encloses the arch. From
+  (0.3, 1.6, 0.68), 0.32 m inside and pitched up 27 degrees, so that the rectangle's foot
+  is behind the eye; the surface is flat magenta. It fills the arch's pointed outline,
+  stone either side. A bias that grows with the rectangle's depth behind the eye draws
+  the whole rectangle over the stone.
 
 The `linked_oblique`, `linked_grazing` and `linked_through_link` references moved
 when the recess box behind the aperture was removed. The first two lose the strip

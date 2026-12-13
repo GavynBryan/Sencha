@@ -37,7 +37,10 @@ void main()
     OutColor = InColor;
     OutScreenLine = InScreenLine;
     if (InShape == kShapeScreenBehindPlane)
+    {
         gl_Position = vec4(x, y, 0.0, 1.0);
-    else
-        gl_Position = Push.ViewProjection * vec4(InOrigin + InRight * x + InUp * y, 1.0);
+        return;
+    }
+    gl_Position = Push.ViewProjection * vec4(InOrigin + InRight * x + InUp * y, 1.0);
+    gl_Position.z += Push.InverseExtent.z * gl_Position.w;
 }
