@@ -42,6 +42,7 @@ jobs:
             clang-tidy \
             glslc \
             libclang-dev \
+            libfreetype-dev \
             libvulkan-dev \
             llvm-dev \
             mesa-vulkan-drivers \
@@ -196,9 +197,9 @@ jobs:
           if ($loader) { "Vulkan loader: $loader" } else { "::warning::no vulkan-1.dll found" }
           "$env:VULKAN_SDK\Bin" >> $env:GITHUB_PATH
 
-      - name: Install SDL3
+      - name: Install SDL3 and FreeType
         shell: pwsh
-        run: vcpkg install sdl3:x64-windows
+        run: vcpkg install sdl3:x64-windows freetype:x64-windows
 
       # sencha-component-codegen is a LibTooling program, and the release
       # toolchain archive is the one Windows distribution that carries Clang's
