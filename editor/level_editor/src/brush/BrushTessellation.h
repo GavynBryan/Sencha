@@ -4,9 +4,11 @@
 
 #include <math/geometry/3d/Transform3d.h>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <vector>
 
 //=============================================================================
 // BrushTessellation — the one place a brush turns into renderable/cookable
@@ -37,6 +39,23 @@ struct BrushTriVertex
 using BrushFaceEmit = std::function<void(
     std::uint32_t faceIndex, const FaceMaterial&, std::span<const BrushTriVertex>)>;
 
-void BrushTessellate(const BrushMesh& mesh, const Transform3f& transform, const BrushFaceEmit& emit);
+// What a loop vertex on a straight run becomes. Drop is the compact default: it
+// may sit in no triangle, or in one with no area. Keep makes every loop vertex
+// the corner of a triangle with area, so an edge a vertex splits stays split in
+// the triangles: what a neighbour sharing that vertex needs to meet it without
+// a crack, and what a solid boolean needs to read the mesh as closed.
+enum class BrushCollinearVertices : std::uint8_t
+{
+    Drop,
+    Keep,
+};
+
+// One face's triangles as positions in its loop, in loop winding.
+void BrushTriangulateFace(const BrushMesh& mesh, const BrushFace& face, BrushCollinearVertices collinear,
+                          std::vector<std::array<std::uint32_t, 3>>& out);
+
+void BrushTessellate(const BrushMesh& mesh, const Transform3f& transform, const BrushFaceEmit& emit,
+                     BrushCollinearVertices collinear = BrushCollinearVertices::Drop);
 void BrushTessellateFace(const BrushMesh& mesh, const Transform3f& transform,
-                         std::uint32_t faceIndex, const BrushFaceEmit& emit);
+                         std::uint32_t faceIndex, const BrushFaceEmit& emit,
+                         BrushCollinearVertices collinear = BrushCollinearVertices::Drop);

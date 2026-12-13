@@ -95,9 +95,34 @@ TEST_F(BrushOperationsTest, AFacePulledOutGrowsTheBrushThatWay)
     Commands.Undo();
     EXPECT_NEAR(At(Bounds("Step"), "max", 1), 1.0, 1e-3);
 
-    Ok("space.create", R"({"name": "Hall", "min": [10, 0, 0], "max": [14, 3, 4]})");
-    EXPECT_EQ(Code(Call("brush.extrude", R"({"subject": "@Hall", "face": "up", "distance": 1})")), "brush.not_solid")
-        << "a space's faces move with space.resize_face";
+    Ok("brush.box", R"({"name": "Door", "min": [10, 0, 0], "max": [11, 2, 1]})");
+    Ok("brush.subtract", R"({"subject": "@Door"})");
+    EXPECT_EQ(Code(Call("brush.extrude", R"({"subject": "@Door", "face": "up", "distance": 1})")), "brush.not_solid")
+        << "a cutter is not reshaped here";
+}
+
+TEST_F(BrushOperationsTest, SubtractMakesACutterAndTakesItBack)
+{
+    Ok("brush.box", R"({"name": "Wall", "min": [0, 0, 0], "max": [4, 3, 0.25]})");
+    Ok("brush.box", R"({"name": "Door", "min": [1, 0, -0.5], "max": [2, 2, 0.75]})");
+    const EntityId door = ResolveEntitySubject(Workspace.ActiveDocument(), "@Door").Entities.front();
+    Ok("brush.subtract", R"({"subject": "@Door"})");
+    EXPECT_TRUE(Scene().IsCutter(door));
+    EXPECT_EQ(Scene().RoleOf(door), BrushRole::Volume) << "an outward cutter is invisible";
+    Ok("brush.subtract", R"({"subject": "@Door"})");
+    EXPECT_EQ(Scene().TryGetBrushModifiers(door)->size(), 1u) << "a stack holds one Subtract";
+
+    Ok("brush.subtract", R"({"subject": "@Door", "cuts": false})");
+    EXPECT_FALSE(Scene().IsCutter(door));
+    EXPECT_TRUE(Scene().TryGetBrushModifiers(door)->empty());
+    Commands.Undo();
+    EXPECT_TRUE(Scene().IsCutter(door)) << "each change is one undo step";
+
+    Ok("brush.box", R"({"name": "Passage", "min": [5, 0, -1], "max": [6, 2, 1], "inner": true})");
+    const EntityId passage = ResolveEntitySubject(Workspace.ActiveDocument(), "@Passage").Entities.front();
+    Ok("brush.subtract", R"({"subject": "@Passage"})");
+    EXPECT_TRUE(Scene().IsCutter(passage));
+    EXPECT_EQ(Scene().RoleOf(passage), BrushRole::Solid) << "an inner cutter draws its passage";
 }
 
 TEST_F(BrushOperationsTest, AClipKeepsASideOrSplitsIntoTwoBrushes)

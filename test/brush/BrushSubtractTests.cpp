@@ -1,0 +1,651 @@
+#include "brush/BrushOps.h"
+#include "brush/BrushSubtract.h"
+
+#include "BrushMeshChecks.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <set>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    BrushMesh BoxBetween(Vec3d min, Vec3d max)
+    {
+        const Vec3d half = (max - min) * 0.5f;
+        return BrushOps::Translate(BrushOps::MakeBox(half), min + half);
+    }
+
+    void Paint(BrushMesh& mesh, const char* path)
+    {
+        for (BrushFace& face : mesh.Faces)
+            face.Material.Material = AssetRef{ AssetType::Material, path };
+    }
+
+    std::set<std::tuple<float, float, float>> PositionSet(const BrushMesh& mesh)
+    {
+        std::set<std::tuple<float, float, float>> set;
+        for (const BrushVertex& v : mesh.Vertices)
+            set.insert({ v.Position.X + 0.0f, v.Position.Y + 0.0f, v.Position.Z + 0.0f });
+        return set;
+    }
+
+    std::size_t RevealCount(const BrushSubtractResult& r)
+    {
+        return static_cast<std::size_t>(
+            std::count(r.ToSource.FaceTable.begin(), r.ToSource.FaceTable.end(), kBrushNoElement));
+    }
+
+    double Area(const BrushMesh& mesh)
+    {
+        double area = 0.0;
+        for (const BrushFace& face : mesh.Faces)
+            area += BrushFaceNewellVector(mesh, face).Magnitude() * 0.5;
+        return area;
+    }
+
+    // Every vertex lying inside another face's edge: a crack where the edge
+    // and the vertex do not meet.
+    std::size_t TJunctions(const BrushMesh& mesh)
+    {
+        std::size_t count = 0;
+        for (std::uint32_t v = 0; v < mesh.Vertices.size(); ++v)
+            for (const BrushFace& face : mesh.Faces)
+                for (std::size_t i = 0; i < face.Loop.size(); ++i)
+                {
+                    const std::uint32_t a = face.Loop[i], b = face.Loop[(i + 1) % face.Loop.size()];
+                    if (a == v || b == v)
+                        continue;
+                    const Vec3dd p = mesh.Vertices[v].Position.As<double>();
+                    const Vec3dd pa = mesh.Vertices[a].Position.As<double>();
+                    const Vec3dd ab = mesh.Vertices[b].Position.As<double>() - pa;
+                    const double t = (p - pa).Dot(ab) / ab.SqrMagnitude();
+                    if (t > 1e-6 && t < 1.0 - 1e-6 && (p - (pa + ab * t)).SqrMagnitude() < 1e-12)
+                        ++count;
+                }
+        return count;
+    }
+
+    // An Inner brush: a room of air between `min` and `max`, faces inward.
+    BrushMesh RoomBetween(Vec3d min, Vec3d max)
+    {
+        return BrushOps::FlipAllFaces(BoxBetween(min, max));
+    }
+
+    // A wall 4 long (X), 0.25 thick (Y), 3 high (Z), with its corner at the origin.
+    const BrushMesh kWall = BoxBetween({ 0, 0, 0 }, { 4, 0.25f, 3 });
+
+    BrushSubtractResult Cut(const BrushMesh& target, std::vector<BrushMesh> cutters,
+                            std::vector<Transform3f> placements = {})
+    {
+        std::vector<SubtractCutter> list;
+        for (std::size_t i = 0; i < cutters.size(); ++i)
+            list.push_back(SubtractCutter{ &cutters[i], i < placements.size() ? placements[i] : Transform3f::Identity() });
+        return SubtractFromBrush(target, Transform3f::Identity(), list, BrushEvaluationPolicy::kHardCutTriangleLimit);
+    }
+}
+
+TEST(BrushSubtract, BoxThroughAWallLeavesADoorwayWithThreeReveals)
+{
+    // Bottom flush with the wall's bottom: a notch, so no reveal underfoot.
+    const BrushSubtractResult r = Cut(kWall, { BoxBetween({ 1, -0.5f, 0 }, { 2, 0.75f, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_TRUE(IsConsistentlyWound(r.Mesh));
+    EXPECT_NEAR(BrushSignedVolume(r.Mesh), 4.0 * 0.25 * 3.0 - 1.0 * 0.25 * 2.0, 1e-5);
+    EXPECT_EQ(RevealCount(r), 3u);
+}
+
+TEST(BrushSubtract, VerticesAwayFromTheCutKeepTheirExactBits)
+{
+    const BrushSubtractResult r = Cut(kWall, { BoxBetween({ 1, -0.5f, 0.5f }, { 2, 0.75f, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    for (const BrushVertex& v : kWall.Vertices)
+        EXPECT_TRUE(PositionSet(r.Mesh).contains({ v.Position.X, v.Position.Y, v.Position.Z }));
+    std::size_t mapped = 0;
+    for (std::uint32_t v = 0; v < r.Mesh.Vertices.size(); ++v)
+        if (r.ToSource.VertexTable[v] != kBrushNoElement)
+        {
+            ++mapped;
+            EXPECT_EQ(r.Mesh.Vertices[v].Position, kWall.Vertices[r.ToSource.VertexTable[v]].Position);
+        }
+    EXPECT_EQ(mapped, kWall.Vertices.size());
+    // Every vertex the cut made lies on the grid the inputs share.
+    const std::set<float> xs{ 0, 1, 2, 4 }, ys{ 0, 0.25f }, zs{ 0, 0.5f, 2, 3 };
+    for (const BrushVertex& v : r.Mesh.Vertices)
+    {
+        EXPECT_TRUE(xs.contains(v.Position.X)) << v.Position.X;
+        EXPECT_TRUE(ys.contains(v.Position.Y)) << v.Position.Y;
+        EXPECT_TRUE(zs.contains(v.Position.Z)) << v.Position.Z;
+    }
+}
+
+TEST(BrushSubtract, ACutterFlushWithBothWallFacesCutsACleanThroughHole)
+{
+    const BrushSubtractResult r = Cut(kWall, { BoxBetween({ 1, 0, 1 }, { 2, 0.25f, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_TRUE(IsConsistentlyWound(r.Mesh));
+    EXPECT_NEAR(BrushSignedVolume(r.Mesh), 3.0 - 0.25, 1e-5);
+    EXPECT_EQ(RevealCount(r), 4u);
+    for (const BrushVertex& v : r.Mesh.Vertices)
+        EXPECT_TRUE(v.Position.Y == 0.0f || v.Position.Y == 0.25f) << "a sliver at y " << v.Position.Y;
+}
+
+TEST(BrushSubtract, ACutterWhollyInsideLeavesAnInwardFacingCavity)
+{
+    const BrushMesh block = BoxBetween({ 0, 0, 0 }, { 4, 4, 4 });
+    const BrushSubtractResult r = Cut(block, { BoxBetween({ 1, 1, 1 }, { 2, 2, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_TRUE(IsConsistentlyWound(r.Mesh));
+    EXPECT_NEAR(BrushSignedVolume(r.Mesh), 64.0 - 1.0, 1e-4);
+    ASSERT_EQ(RevealCount(r), 6u);
+    const Vec3d centre{ 1.5f, 1.5f, 1.5f };
+    for (std::uint32_t f = 0; f < r.Mesh.Faces.size(); ++f)
+        if (r.ToSource.FaceTable[f] == kBrushNoElement)
+        {
+            const BrushFace& face = r.Mesh.Faces[f];
+            EXPECT_GT((centre - BrushFaceCentroid(r.Mesh, face)).Dot(face.Normal), 0.0f) << "reveal faces the cavity";
+        }
+}
+
+TEST(BrushSubtract, ACutterContainingTheTargetLeavesNothing)
+{
+    const BrushSubtractResult r = Cut(kWall, { BoxBetween({ -1, -1, -1 }, { 5, 1, 4 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_TRUE(r.Mesh.Faces.empty());
+    EXPECT_TRUE(r.Mesh.Vertices.empty());
+}
+
+TEST(BrushSubtract, ACutterMissingTheTargetLeavesItWhole)
+{
+    const BrushSubtractResult r = Cut(kWall, { BoxBetween({ 10, 10, 10 }, { 11, 11, 11 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_NEAR(BrushSignedVolume(r.Mesh), 3.0, 1e-6);
+    EXPECT_EQ(PositionSet(r.Mesh), PositionSet(kWall));
+    EXPECT_EQ(RevealCount(r), 0u);
+    EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 0 });
+}
+
+TEST(BrushSubtract, ACutterFlushAgainstAFaceRemovesNothing)
+{
+    const BrushSubtractResult r = Cut(kWall, { BoxBetween({ 4, 0, 0 }, { 5, 0.25f, 3 }), BoxBetween({ 1, -0.5f, 0 }, { 2, 0.75f, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, (std::vector<std::uint8_t>{ 0, 1 }));
+}
+
+TEST(BrushSubtract, TwoOverlappingCuttersGiveTheSameShapeInEitherOrder)
+{
+    const BrushMesh a = BoxBetween({ 1, -1, 0.5f }, { 2.5f, 1, 2 });
+    const BrushMesh b = BoxBetween({ 2, -1, 1 }, { 3, 1, 2.5f });
+    const BrushSubtractResult ab = Cut(kWall, { a, b });
+    const BrushSubtractResult ba = Cut(kWall, { b, a });
+    ASSERT_EQ(ab.Status, SolidBooleanStatus::Ok);
+    ASSERT_EQ(ba.Status, SolidBooleanStatus::Ok);
+    EXPECT_TRUE(IsConsistentlyWound(ab.Mesh));
+    EXPECT_TRUE(IsConsistentlyWound(ba.Mesh));
+    EXPECT_EQ(PositionSet(ab.Mesh), PositionSet(ba.Mesh));
+    EXPECT_NEAR(BrushSignedVolume(ab.Mesh), BrushSignedVolume(ba.Mesh), 1e-6);
+    EXPECT_EQ(ab.Mesh.Faces.size(), ba.Mesh.Faces.size());
+}
+
+TEST(BrushSubtract, TheSameInputsGiveTheSameMeshBitForBit)
+{
+    const std::vector<BrushMesh> cutters{ BoxBetween({ 1, -1, 0 }, { 2, 1, 2 }), BoxBetween({ 2.5f, 0, 1 }, { 3.5f, 0.25f, 2 }) };
+    const BrushSubtractResult first = Cut(kWall, cutters);
+    const BrushSubtractResult second = Cut(kWall, cutters);
+    ASSERT_EQ(first.Mesh.Vertices.size(), second.Mesh.Vertices.size());
+    ASSERT_EQ(first.Mesh.Faces.size(), second.Mesh.Faces.size());
+    for (std::size_t v = 0; v < first.Mesh.Vertices.size(); ++v)
+        EXPECT_EQ(first.Mesh.Vertices[v].Position, second.Mesh.Vertices[v].Position);
+    for (std::size_t f = 0; f < first.Mesh.Faces.size(); ++f)
+        EXPECT_EQ(first.Mesh.Faces[f].Loop, second.Mesh.Faces[f].Loop);
+    EXPECT_EQ(first.ToSource.FaceTable, second.ToSource.FaceTable);
+}
+
+TEST(BrushSubtract, ACutterTurnedAQuarterTurnCutsExactlyAsOneDrawnThatWay)
+{
+    // Drawn 1 wide (X) and 2 deep (Y), turned 90 degrees about Z: it should
+    // cover X 1..3 and Y -0.5..0.5 exactly as a cutter drawn that way does.
+    const BrushMesh drawn = BoxBetween({ -0.5f, -1, 0 }, { 0.5f, 1, 2 });
+    Transform3f turned = Transform3f::Identity();
+    turned.Rotation = Quat<float>::FromAxisAngle({ 0, 0, 1 }, std::numbers::pi_v<float> * 0.5f);
+    turned.Position = { 2, 0, 0 };
+    const BrushSubtractResult rotated = Cut(kWall, { drawn }, { turned });
+    const BrushSubtractResult straight = Cut(kWall, { BoxBetween({ 1, -0.5f, 0 }, { 3, 0.5f, 2 }) });
+    ASSERT_EQ(rotated.Status, SolidBooleanStatus::Ok);
+    ASSERT_EQ(straight.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(PositionSet(rotated.Mesh), PositionSet(straight.Mesh));
+    EXPECT_TRUE(IsConsistentlyWound(rotated.Mesh));
+}
+
+TEST(BrushSubtract, AConcaveCutterCutsItsOwnShape)
+{
+    // An L in plan: the union of two boxes, built as one closed mesh by cutting
+    // a corner out of a box.
+    const BrushSubtractResult l = Cut(BoxBetween({ 1, -1, 0 }, { 3, 1, 2 }), { BoxBetween({ 2, -2, 1 }, { 4, 2, 3 }) });
+    ASSERT_EQ(l.Status, SolidBooleanStatus::Ok);
+    ASSERT_TRUE(IsConsistentlyWound(l.Mesh));
+    const BrushSubtractResult r = Cut(kWall, { l.Mesh });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_TRUE(IsConsistentlyWound(r.Mesh));
+    EXPECT_NEAR(BrushSignedVolume(r.Mesh), 3.0 - (1.0 * 2.0 + 1.0 * 1.0) * 0.25, 1e-5);
+}
+
+TEST(BrushSubtract, AnOpenCutterIsRefusedAndNamed)
+{
+    const BrushMesh plane = BrushOps::Translate(BrushOps::MakePlane({ 0.5f, 0.5f, 0.5f }, 1), { 1.5f, 0.1f, 1.5f });
+    const BrushSubtractResult r = Cut(kWall, { BoxBetween({ 3, -1, 0 }, { 3.5f, 1, 1 }), plane });
+    EXPECT_EQ(r.Status, SolidBooleanStatus::NotClosed);
+    EXPECT_EQ(r.FailedInput, 2u);
+}
+
+TEST(BrushSubtract, AnOpenTargetIsTrimmedNotRefused)
+{
+    const BrushMesh plane = BrushOps::MakePlane({ 2, 2, 2 }, 2);
+    const BrushSubtractResult r = Cut(plane, { BoxBetween({ -1, -1, -1 }, { 1, 1, 1 }) });
+    EXPECT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 1 });
+}
+
+TEST(BrushSubtract, MoreTrianglesThanTheBudgetAreRefusedBeforeSolving)
+{
+    // The wall and the cutter triangulate to twelve triangles each.
+    const BrushMesh doorway = BoxBetween({ 1, -0.5f, 0 }, { 2, 0.75f, 2 });
+    const std::vector<SubtractCutter> cutters{ SubtractCutter{ &doorway, Transform3f::Identity() } };
+    EXPECT_EQ(SubtractFromBrush(kWall, Transform3f::Identity(), cutters, 23).Status, SolidBooleanStatus::OverBudget);
+    EXPECT_EQ(SubtractFromBrush(kWall, Transform3f::Identity(), cutters, 24).Status, SolidBooleanStatus::Ok);
+}
+
+TEST(BrushSubtract, SurvivingFacesKeepTheirMaterialAndRevealsTakeThePaintedCutterFace)
+{
+    BrushMesh wall = kWall;
+    Paint(wall, "materials/brick.smat");
+    BrushMesh cutter = BoxBetween({ 1, -0.5f, 0.5f }, { 2, 0.75f, 2 });
+    Paint(cutter, "materials/trim.smat");
+    const BrushSubtractResult r = Cut(wall, { cutter });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    for (std::uint32_t f = 0; f < r.Mesh.Faces.size(); ++f)
+    {
+        const char* expected = r.ToSource.FaceTable[f] == kBrushNoElement ? "materials/trim.smat" : "materials/brick.smat";
+        EXPECT_EQ(r.Mesh.Faces[f].Material.Material.Path, expected);
+        if (r.ToSource.FaceTable[f] != kBrushNoElement)
+        {
+            const UvProjection& before = wall.Faces[r.ToSource.FaceTable[f]].Material.Uv;
+            const UvProjection& after = r.Mesh.Faces[f].Material.Uv;
+            EXPECT_EQ(before.AxisU, after.AxisU);
+            EXPECT_EQ(before.AxisV, after.AxisV);
+            EXPECT_EQ(before.Offset, after.Offset);
+        }
+    }
+}
+
+TEST(BrushSubtract, AnUnpaintedCutterFaceGivesItsRevealTheTargetsLargestFace)
+{
+    BrushMesh wall = kWall;
+    Paint(wall, "materials/plaster.smat");
+    for (BrushFace& face : wall.Faces)
+        face.Material.Uv.Scale = { 4, 4 };
+    const BrushSubtractResult r = Cut(wall, { BoxBetween({ 1, -0.5f, 0.5f }, { 2, 0.75f, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    for (std::uint32_t f = 0; f < r.Mesh.Faces.size(); ++f)
+        if (r.ToSource.FaceTable[f] == kBrushNoElement)
+        {
+            EXPECT_EQ(r.Mesh.Faces[f].Material.Material.Path, "materials/plaster.smat");
+            EXPECT_EQ(r.Mesh.Faces[f].Material.Uv.Scale, (Vec2d{ 4, 4 }));
+        }
+}
+
+TEST(BrushSubtract, ARevealReadsUnmirroredFromItsOwnFront)
+{
+    BrushMesh cutter = BoxBetween({ 1, -0.5f, 0.5f }, { 2, 0.75f, 2 });
+    Paint(cutter, "materials/trim.smat");
+    const BrushSubtractResult r = Cut(kWall, { cutter });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    // Seen from its front, a face's texture is unmirrored when U x V points
+    // along its normal the same way the cutter face's did along the cutter's.
+    // A reveal lies on the cutter face whose normal is its own, reversed.
+    const auto handedness = [](const UvProjection& uv, Vec3d normal) {
+        const UvProjection folded = UvProjectionFoldRotation(uv);
+        return folded.AxisU.Cross(folded.AxisV).Dot(normal) > 0.0f;
+    };
+    std::size_t checked = 0;
+    for (std::uint32_t f = 0; f < r.Mesh.Faces.size(); ++f)
+    {
+        if (r.ToSource.FaceTable[f] != kBrushNoElement)
+            continue;
+        const BrushFace& reveal = r.Mesh.Faces[f];
+        for (const BrushFace& source : cutter.Faces)
+            if (source.Normal.Dot(reveal.Normal) < -0.99f)
+            {
+                EXPECT_EQ(handedness(reveal.Material.Uv, reveal.Normal), handedness(source.Material.Uv, source.Normal));
+                ++checked;
+            }
+    }
+    EXPECT_EQ(checked, 4u);
+}
+
+// A room 4 x 4 x 3, and a passage 1 wide and 2 high leaving its +X wall.
+const BrushMesh kRoom = RoomBetween({ 0, 0, 0 }, { 4, 4, 3 });
+const BrushMesh kPassage = RoomBetween({ 4, 1, 0 }, { 6, 2, 2 });
+
+TEST(BrushSubtract, AnInnerCutterFlushAgainstARoomOpensItsWall)
+{
+    const BrushSubtractResult r = Cut(kRoom, { kPassage });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_NEAR(Area(r.Mesh), Area(kRoom) - 1.0 * 2.0, 1e-5);
+    EXPECT_EQ(RevealCount(r), 0u) << "the passage draws its own faces";
+    for (std::uint32_t f = 0; f < r.Mesh.Faces.size(); ++f)
+    {
+        const BrushFace& from = kRoom.Faces[r.ToSource.FaceTable[f]];
+        EXPECT_GT(r.Mesh.Faces[f].Normal.Dot(from.Normal), 0.999f) << "still faces into the room";
+        EXPECT_EQ(r.Mesh.Faces[f].Material.Material.Path, from.Material.Material.Path);
+    }
+}
+
+TEST(BrushSubtract, ARoomOpensTheInnerCutterThatTouchesIt)
+{
+    const BrushSubtractResult r = Cut(kPassage, { kRoom });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_EQ(r.Mesh.Faces.size(), kPassage.Faces.size() - 1) << "its end against the room is gone";
+    EXPECT_NEAR(Area(r.Mesh), Area(kPassage) - 1.0 * 2.0, 1e-5);
+}
+
+TEST(BrushSubtract, AnInnerCutterPushedIntoARoomOpensItTheSame)
+{
+    const BrushSubtractResult flush = Cut(kRoom, { kPassage });
+    const BrushSubtractResult pushed = Cut(kRoom, { RoomBetween({ 3, 1, 0 }, { 6, 2, 2 }) });
+    ASSERT_EQ(pushed.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(PositionSet(pushed.Mesh), PositionSet(flush.Mesh));
+    EXPECT_NEAR(Area(pushed.Mesh), Area(flush.Mesh), 1e-5);
+}
+
+TEST(BrushSubtract, OnlyTheInnerCuttersThatMeetARoomOpenIt)
+{
+    const BrushSubtractResult r = Cut(kRoom, { RoomBetween({ 5, 1, 0 }, { 6, 2, 2 }), kPassage });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, (std::vector<std::uint8_t>{ 0, 1 }));
+}
+
+TEST(BrushSubtract, AnInnerCutterApartFromARoomLeavesItWhole)
+{
+    const BrushSubtractResult r = Cut(kRoom, { RoomBetween({ 5, 1, 0 }, { 6, 2, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 0 });
+    EXPECT_EQ(PositionSet(r.Mesh), PositionSet(kRoom));
+    EXPECT_EQ(r.Mesh.Faces.size(), kRoom.Faces.size());
+}
+
+namespace
+{
+    // An arched passage as loop cuts make one: a box 3 long (X) and 4 wide (Z)
+    // with three loops round it and the ceiling raised, so its floor (y = 0)
+    // is four strips and each end five-sided in outline but four quads.
+    BrushMesh LoopCutArch()
+    {
+        BrushMesh arch;
+        for (const Vec3d& p : std::initializer_list<Vec3d>{
+                 { 0, 0, 0 }, { 3, 0, 0 }, { 3, 2, 0 }, { 0, 2, 0 }, { 0, 0, 4 }, { 3, 0, 4 }, { 3, 2, 4 },
+                 { 0, 2, 4 }, { 0, 0, 3 }, { 3, 0, 3 }, { 3, 4, 3 }, { 0, 4, 3 }, { 0, 0, 1 }, { 3, 0, 1 },
+                 { 3, 4, 1 }, { 0, 4, 1 }, { 0, 0, 2 }, { 3, 0, 2 }, { 3, 4.5f, 2 }, { 0, 4.5f, 2 } })
+            arch.Vertices.push_back(BrushVertex{ p });
+        for (const std::vector<std::uint32_t>& loop : std::initializer_list<std::vector<std::uint32_t>>{
+                 { 0, 1, 2, 3 }, { 7, 6, 5, 4 }, { 13, 1, 0, 12 }, { 16, 8, 9, 17 }, { 17, 13, 12, 16 },
+                 { 8, 4, 5, 9 }, { 10, 6, 7, 11 }, { 15, 3, 2, 14 }, { 18, 10, 11, 19 }, { 19, 15, 14, 18 },
+                 { 11, 7, 4, 8 }, { 12, 0, 3, 15 }, { 19, 11, 8, 16 }, { 16, 12, 15, 19 }, { 14, 2, 1, 13 },
+                 { 17, 9, 10, 18 }, { 18, 14, 13, 17 }, { 9, 5, 6, 10 } })
+        {
+            BrushFace face;
+            face.Loop = loop;
+            arch.Faces.push_back(std::move(face));
+            arch.Faces.back().Normal = BrushComputeFaceNormal(arch, arch.Faces.back());
+        }
+        return arch;
+    }
+
+    BrushMesh Dissolved(BrushMesh mesh, std::initializer_list<std::pair<std::uint32_t, std::uint32_t>> edges)
+    {
+        for (const auto& [a, b] : edges)
+            mesh = BrushOps::DissolveEdge(mesh, a, b);
+        return mesh;
+    }
+}
+
+TEST(BrushSubtract, AnArchWithItsFloorLoopsDissolvedStaysClosedAndStillOpensARoom)
+{
+    const BrushMesh arch = LoopCutArch();
+    ASSERT_LT(BrushSignedVolume(arch), 0.0) << "an Inner brush";
+    const BrushMesh room = RoomBetween({ -4, 0, -1 }, { 0, 5, 5 });
+
+    // The floor alone: its strips' corners stay, since the ends still use them.
+    const BrushMesh oneFloor = Dissolved(arch, { { 12, 13 }, { 16, 17 }, { 8, 9 } });
+    EXPECT_EQ(oneFloor.Faces.size(), arch.Faces.size() - 3);
+    EXPECT_TRUE(IsConsistentlyWound(oneFloor));
+    EXPECT_EQ(Cut(room, { oneFloor }).Status, SolidBooleanStatus::Ok);
+
+    // The ends too: seven-sided faces, and the corners leave floor and end alike.
+    const BrushMesh ngon = Dissolved(oneFloor, { { 12, 15 }, { 16, 19 }, { 8, 11 }, { 13, 14 }, { 17, 18 }, { 9, 10 } });
+    EXPECT_EQ(ngon.Faces.size(), 9u);
+    EXPECT_TRUE(IsConsistentlyWound(ngon));
+    std::size_t quads = 0, heptagons = 0;
+    for (const BrushFace& face : ngon.Faces)
+    {
+        quads += face.Loop.size() == 4;
+        heptagons += face.Loop.size() == 7;
+    }
+    EXPECT_EQ(quads, 7u) << "the floor is one quad";
+    EXPECT_EQ(heptagons, 2u);
+
+    const BrushSubtractResult opened = Cut(room, { ngon });
+    ASSERT_EQ(opened.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(opened.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_NEAR(Area(opened.Mesh), Area(room) - 14.5, 1e-4) << "the arch's outline, cut from the wall";
+    const BrushSubtractResult passage = Cut(ngon, { room });
+    ASSERT_EQ(passage.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(passage.Mesh.Faces.size(), 8u) << "its end against the room is open";
+}
+
+// A lone face 4 x 4 in the plane z = 0, facing +Z, as Separate leaves one.
+const BrushMesh kLoneFace = BrushOps::MakePlane({ 2, 2, 2 }, 2);
+
+TEST(BrushSubtract, ALoneFaceLosesTheOutlineOfACutterPassingThroughIt)
+{
+    const BrushSubtractResult r = Cut(kLoneFace, { BoxBetween({ -0.5f, -0.5f, -1 }, { 0.5f, 0.5f, 1 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_NEAR(Area(r.Mesh), 16.0 - 1.0, 1e-5);
+    EXPECT_EQ(RevealCount(r), 0u) << "a face has no inside to reveal";
+    for (const BrushFace& face : r.Mesh.Faces)
+        EXPECT_GT(face.Normal.Z, 0.999f);
+    for (const BrushVertex& v : kLoneFace.Vertices)
+        EXPECT_TRUE(PositionSet(r.Mesh).contains({ v.Position.X, v.Position.Y, v.Position.Z }));
+}
+
+TEST(BrushSubtract, ALoneFaceLosesWhatACutterCoversFlushBehindItAndKeepsWhatOneCoversInFront)
+{
+    const BrushSubtractResult behind = Cut(kLoneFace, { BoxBetween({ -0.5f, -0.5f, -1 }, { 0.5f, 0.5f, 0 }) });
+    ASSERT_EQ(behind.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(behind.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_NEAR(Area(behind.Mesh), 16.0 - 1.0, 1e-5);
+
+    const BrushSubtractResult front = Cut(kLoneFace, { BoxBetween({ -0.5f, -0.5f, 0 }, { 0.5f, 0.5f, 1 }) });
+    ASSERT_EQ(front.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(front.Removes, std::vector<std::uint8_t>{ 0 });
+    EXPECT_EQ(PositionSet(front.Mesh), PositionSet(kLoneFace));
+}
+
+TEST(BrushSubtract, ACutterBehindALoneFaceWithoutTouchingItLeavesItWholeAtAnyDistance)
+{
+    // The face is cut as the front of a block reaching behind it; nothing in
+    // that block but the face itself can change it.
+    for (const float gap : { 0.01f, 1.0f, 3.0f, 50.0f })
+    {
+        const BrushSubtractResult r = Cut(kLoneFace, { BoxBetween({ -0.5f, -0.5f, -gap - 1 }, { 0.5f, 0.5f, -gap }) });
+        ASSERT_EQ(r.Status, SolidBooleanStatus::Ok) << gap;
+        EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 0 }) << gap;
+        EXPECT_EQ(PositionSet(r.Mesh), PositionSet(kLoneFace)) << gap;
+    }
+}
+
+TEST(BrushSubtract, OnlyTheCuttersThatMeetAnOpenBrushTrimIt)
+{
+    const BrushSubtractResult r = Cut(kLoneFace, { BoxBetween({ -0.5f, -0.5f, 0.5f }, { 0.5f, 0.5f, 1 }),
+                                                   BoxBetween({ -0.5f, -0.5f, -1 }, { 0.5f, 0.5f, 1 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, (std::vector<std::uint8_t>{ 0, 1 }));
+}
+
+TEST(BrushSubtract, FacesOfAnOpenBrushCutAcrossTheirSharedEdgeShareTheVerticesTheCutMakes)
+{
+    // Four faces meeting at the origin, and a cutter turned so its edges cross
+    // their shared edges at points no grid holds.
+    const BrushMesh grid = BrushOps::MakePlane({ 2, 2, 2 }, 2, 2);
+    Transform3f turned = Transform3f::Identity();
+    turned.Rotation = Quat<float>::FromAxisAngle({ 0, 0, 1 }, 0.3f);
+    turned.Position = { 0.2f, 0.1f, 0 };
+    const BrushSubtractResult r = Cut(grid, { BoxBetween({ -0.7f, -0.6f, -1 }, { 0.7f, 0.6f, 1 }) }, { turned });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_NEAR(Area(r.Mesh), 16.0 - 1.4 * 1.2, 1e-4);
+    EXPECT_EQ(TJunctions(r.Mesh), 0u);
+}
+
+namespace
+{
+    // The room above with its east wall (x = 4) separated off as a lone face,
+    // facing into the room (-X), and the room left open without it.
+    BrushMesh EastWall()
+    {
+        return BrushOps::Translate(BrushOps::FlipAllFaces(BrushOps::MakePlane({ 0, 2, 1.5f }, 0)), { 4, 2, 1.5f });
+    }
+
+    BrushMesh RoomWithoutEastWall()
+    {
+        for (std::uint32_t f = 0; f < kRoom.Faces.size(); ++f)
+            if (std::ranges::all_of(kRoom.Faces[f].Loop, [](std::uint32_t v) { return kRoom.Vertices[v].Position.X == 4; }))
+                return BrushOps::DeleteFace(kRoom, f);
+        return {};
+    }
+
+    BrushSubtractResult OpenedBy(const BrushMesh& target, const BrushMesh& open)
+    {
+        const std::vector<SubtractCutter> flush{ SubtractCutter{ &open, Transform3f::Identity(), true } };
+        return SubtractFromBrush(target, Transform3f::Identity(), flush, BrushEvaluationPolicy::kHardCutTriangleLimit);
+    }
+
+    // Every vertex `cut` made, other than `original`'s own, is a vertex of `other` to the bit.
+    void ExpectSeamSharedBitForBit(const BrushMesh& cut, const BrushMesh& original, const BrushMesh& other)
+    {
+        const auto has = [](const BrushMesh& mesh, Vec3d p) {
+            return std::ranges::any_of(mesh.Vertices, [&](const BrushVertex& v) {
+                return v.Position.X == p.X && v.Position.Y == p.Y && v.Position.Z == p.Z;
+            });
+        };
+        std::size_t made = 0;
+        for (const BrushVertex& v : cut.Vertices)
+            if (!has(original, v.Position))
+            {
+                ++made;
+                EXPECT_TRUE(has(other, v.Position))
+                    << "no partner for (" << v.Position.X << ", " << v.Position.Y << ", " << v.Position.Z << ")";
+            }
+        EXPECT_GT(made, 0u);
+    }
+}
+
+TEST(BrushSubtract, AWallSeparatedFromARoomOpensForAPassageFlushBehindItAndThePassageOpensForIt)
+{
+    const BrushMesh wall = EastWall();
+    ASSERT_EQ(wall.Faces.size(), 1u);
+    ASSERT_LT(wall.Faces[0].Normal.X, -0.999f) << "faces into the room";
+
+    const BrushSubtractResult trimmed = Cut(wall, { kPassage });
+    ASSERT_EQ(trimmed.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(trimmed.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_NEAR(Area(trimmed.Mesh), 12.0 - 2.0, 1e-5);
+
+    const BrushSubtractResult passage = OpenedBy(kPassage, wall);
+    ASSERT_EQ(passage.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(passage.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_EQ(passage.Mesh.Faces.size(), kPassage.Faces.size() - 1) << "its end against the wall is open";
+
+    // The rest of the room never touches the passage, so it opens nothing.
+    const BrushSubtractResult rest = Cut(RoomWithoutEastWall(), { kPassage });
+    ASSERT_EQ(rest.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(rest.Removes, std::vector<std::uint8_t>{ 0 });
+    EXPECT_EQ(OpenedBy(kPassage, RoomWithoutEastWall()).Removes, std::vector<std::uint8_t>{ 0 });
+}
+
+TEST(BrushSubtract, AnOpenBrushFlushBesideAPassageButFacingTheSameWayLeavesItClosed)
+{
+    // The wall turned to face the passage: what is behind it is the room, not the passage.
+    const BrushSubtractResult r = OpenedBy(kPassage, BrushOps::FlipAllFaces(EastWall()));
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 0 });
+}
+
+TEST(BrushSubtract, APassageCrossingTheEdgeOfASeparatedWallMeetsItAtTheSameVerticesBitForBit)
+{
+    // A passage turned about X, flush with the wall's plane (x = 4), running
+    // past the wall's top edge (z = 3) so each cut makes points on the other's edges.
+    const Quat<float> turn = Quat<float>::FromAxisAngle({ 1, 0, 0 }, 0.4f);
+    BrushMesh slanted = RoomBetween({ 4, -0.6f, -0.9f }, { 6, 0.6f, 0.9f });
+    for (BrushVertex& v : slanted.Vertices)
+        v.Position = turn.RotateVector(v.Position) + Vec3d{ 0, 2.3f, 2.7f };
+    for (BrushFace& face : slanted.Faces)
+        face.Normal = BrushComputeFaceNormal(slanted, face);
+
+    const BrushMesh wall = EastWall();
+    const BrushSubtractResult trimmed = Cut(wall, { slanted });
+    const BrushSubtractResult passage = OpenedBy(slanted, wall);
+    ASSERT_EQ(trimmed.Status, SolidBooleanStatus::Ok);
+    ASSERT_EQ(passage.Status, SolidBooleanStatus::Ok);
+    ASSERT_EQ(trimmed.Removes, std::vector<std::uint8_t>{ 1 });
+    ASSERT_EQ(passage.Removes, std::vector<std::uint8_t>{ 1 });
+    ExpectSeamSharedBitForBit(trimmed.Mesh, wall, passage.Mesh);
+    ExpectSeamSharedBitForBit(passage.Mesh, slanted, trimmed.Mesh);
+}
+
+TEST(BrushSubtract, FacesOfDifferentSizesCutAcrossTheirSharedEdgeShareTheVerticesTheCutMakes)
+{
+    // A 1 x 4 face beside a 3 x 4 one, so each is cut as a slab of a different depth.
+    BrushMesh strip;
+    for (const Vec3d& p : std::initializer_list<Vec3d>{ { 0, 0, 0 }, { 1, 0, 0 }, { 4, 0, 0 }, { 0, 4, 0 }, { 1, 4, 0 }, { 4, 4, 0 } })
+        strip.Vertices.push_back(BrushVertex{ p });
+    strip.Faces = { BrushFace{ .Loop = { 0, 1, 4, 3 } }, BrushFace{ .Loop = { 1, 2, 5, 4 } } };
+    for (BrushFace& face : strip.Faces)
+        face.Normal = BrushComputeFaceNormal(strip, face);
+    Transform3f turned = Transform3f::Identity();
+    turned.Rotation = Quat<float>::FromAxisAngle({ 0, 0, 1 }, 0.37f);
+    turned.Position = { 1.1f, 2.05f, 0 };
+    const BrushSubtractResult r = Cut(strip, { BoxBetween({ -0.6f, -0.7f, -1 }, { 0.6f, 0.7f, 1 }) }, { turned });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    ASSERT_EQ(r.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_NEAR(Area(r.Mesh), 16.0 - 1.2 * 1.4, 1e-4);
+    EXPECT_EQ(TJunctions(r.Mesh), 0u);
+}
+
+TEST(BrushSubtract, AWallOpensOnlyThePassageFaceItLiesAgainstNotAnArmBeyondIt)
+{
+    // A U-shaped passage seen from above: its right arm lies flush behind the
+    // east wall (x = 4), and its left arm, far across the room's side of the
+    // wall (x -10..-8), sits inside the wall's outline.
+    const BrushSubtractResult u = Cut(BoxBetween({ -10, 1, 0 }, { 6, 6, 2 }), { BoxBetween({ -8, -1, -1 }, { 4, 5, 3 }) });
+    ASSERT_EQ(u.Status, SolidBooleanStatus::Ok);
+    const BrushMesh passage = BrushOps::FlipAllFaces(u.Mesh);
+    ASSERT_LT(BrushSignedVolume(passage), 0.0);
+
+    const BrushMesh wall = EastWall();
+    const BrushSubtractResult opened = OpenedBy(passage, wall);
+    ASSERT_EQ(opened.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(opened.Removes, std::vector<std::uint8_t>{ 1 });
+    EXPECT_NEAR(Area(opened.Mesh), Area(passage) - 3.0 * 2.0, 1e-4) << "only where the wall covers the arm's side";
+
+    const BrushSubtractResult trimmed = Cut(wall, { passage });
+    ASSERT_EQ(trimmed.Status, SolidBooleanStatus::Ok);
+    EXPECT_NEAR(Area(trimmed.Mesh), 12.0 - 3.0 * 2.0, 1e-4) << "the far arm is in front of the wall, so it leaves it";
+}

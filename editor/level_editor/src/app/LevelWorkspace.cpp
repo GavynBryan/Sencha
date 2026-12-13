@@ -16,6 +16,7 @@
 #include "viewport/EditorViewportCameraSystem.h"
 #include "workspace/HeldResources.h"
 #include "workspace/LevelBreadcrumb.h"
+#include "workspace/BrushCutProblems.h"
 #include "workspace/BrushManipulationSink.h"
 #include "tools/ToolRegistry.h"
 #include "input/ViewportToolDispatcher.h"
@@ -655,7 +656,8 @@ void LevelWorkspace::AimAt(Vec2d pointer)
         return;
     const SelectableRef picked =
         Workspace->Picking.Pick(*viewport, pointer, Workspace->World.FocusDocument().GetScene(),
-                                BrushPickRequest{ .Mode = PickModeForElementKind(Workspace->MeshEdit.GetElementKind()) });
+                                EditModePickRequest(Workspace->MeshEdit.GetElementKind(),
+                                                    Workspace->Selection.GetPrimarySelection()));
     // Nothing there, or something already selected: the wheel is about the selection.
     const std::span<const SelectableRef> selected = Workspace->Selection.GetSelection();
     if (!picked.IsValid() || std::ranges::find(selected, picked) != selected.end())
@@ -848,6 +850,7 @@ void LevelWorkspace::PublishProblems()
         Problems.Publish("world", Partition->Problems(document));
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
+    Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
 }
 
 bool LevelWorkspace::OpenAsset(const ProjectFile& file)

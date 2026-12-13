@@ -78,12 +78,12 @@ protected:
 
 TEST_F(LevelChangesTest, ItReportsWhatWasCreatedChangedAndDeletedSinceTheMark)
 {
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6], "shell": false})");
-    Ok("space.create", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4], "shell": false})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+    Ok("brush.box", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
     const std::string mark = Mark();
 
-    Ok("space.create", R"({"name": "Yard", "min": [40, 0, 0], "max": [48, 3, 6], "shell": false})");
-    Ok("space.move", R"({"subject": "@Hall", "offset": [0, 0, -2]})");
+    Ok("brush.box", R"({"name": "Yard", "min": [40, 0, 0], "max": [48, 3, 6]})");
+    Ok("entity.move", R"({"subject": "@Hall", "offset": [0, 0, -2]})");
     Delete("Shed");
 
     const JsonValue changes = Since(mark);
@@ -104,7 +104,7 @@ TEST_F(LevelChangesTest, ADraftIsNotTheLevelUntilItIsAcceptedAndAnUndoIsAChange)
 {
     const std::string mark = Mark();
     Ok("draft.begin", R"({"label": "Hall"})");
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6], "shell": false})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
     EXPECT_TRUE(Since(mark).Find("created")->AsArray().empty()) << "only proposed";
 
     Ok("draft.accept", "{}");

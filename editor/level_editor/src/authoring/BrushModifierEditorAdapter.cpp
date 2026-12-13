@@ -7,6 +7,7 @@
 #include "document/BrushComponents.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/EntityLabel.h"
 #include "document/commands/ValueCommand.h"
 #include "properties/PropertyTree.h"
 #include "properties/PropertyMoveVerbs.h"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <string>
 #include <utility>
@@ -47,6 +49,49 @@ namespace
         return fields;
     }
 
+    // Where the stack's Subtract sits. It is always last: entries are added
+    // above it and nothing moves below it.
+    // What an enabled Subtract row says about its cuts: how many brushes it
+    // cuts, and the first cut it spoils.
+    void AppendCutNotes(const EditorComponentInspectorContext& context, const std::string& prefix,
+                        std::vector<PropertyNode>& notes)
+    {
+        // An Inner cutter opens rooms; an outward one cuts solids.
+        const BrushRecord* record = context.Scene.TryGetBrushRecord(context.Entity);
+        const bool opens = record != nullptr && record->FacesInward;
+        const std::vector<EntityId> reached = context.Scene.Cuts().TargetsOf(context.Entity);
+        const std::size_t targets = reached.size();
+        notes.push_back(NoteProperty(prefix + ".cuts", opens ? "Opens" : "Cuts",
+                                     targets == 0   ? std::string(opens ? "No room it touches" : "No closed solid it overlaps")
+                                     : targets == 1 ? std::string("1 brush")
+                                                    : std::format("{} brushes", targets)));
+        std::size_t spoiled = 0;
+        std::string first;
+        context.Scene.Cuts().ForEachProblem([&](EntityId brush, const BrushCutReport& report) {
+            const std::span<const EntityId> culprits = BrushCutReportCulprits(report);
+            if (std::ranges::find(culprits, context.Entity) == culprits.end())
+                return;
+            if (spoiled++ == 0)
+                first = EntityLabel(context.Document, brush) + " " + std::string(BrushCutReportText(report));
+        });
+        if (spoiled > 0)
+            notes.push_back(NoteProperty(prefix + ".problem", opens ? "Not opened" : "Not cut",
+                                         spoiled == 1 ? first : std::format("{} (and {} more)", first, spoiled - 1)));
+
+        // Apply flattens each brush it bakes, so a stack there goes with it.
+        std::size_t stacked = 0;
+        std::string firstStacked;
+        for (EntityId target : reached)
+            if (const BrushModifierStack* stack = context.Scene.TryGetBrushModifiers(target);
+                stack != nullptr && !stack->empty() && stacked++ == 0)
+                firstStacked = EntityLabel(context.Document, target);
+        if (stacked > 0)
+            notes.push_back(NoteProperty(prefix + ".apply", "Apply",
+                                         stacked == 1 ? std::format("also bakes {}'s modifiers", firstStacked)
+                                                      : std::format("also bakes the modifiers of {} and {} more",
+                                                                    firstStacked, stacked - 1)));
+    }
+
     // `value` written into one field of `modifier`; false when it is not a
     // value that field can hold.
     bool SetField(BrushModifier& modifier, std::string_view field, std::string_view value)
@@ -73,8 +118,8 @@ namespace
 
         std::span<const std::string_view> Actions() const override
         {
-            static constexpr std::array<std::string_view, 3> kActions = { "brush.bake", "brush.export",
-                                                                         "brush.normals" };
+            static constexpr std::array<std::string_view, 4> kActions = { "brush.apply_cut", "brush.bake",
+                                                                         "brush.export", "brush.normals" };
             return kActions;
         }
 
@@ -107,6 +152,8 @@ namespace
                 add.ChoiceNotes.emplace_back(kind.Description);
             }
             modifiers.Descriptor.Verbs.push_back(std::move(add));
+            const std::optional<std::size_t> subtract = BrushSubtractIndex(*stack);
+            const std::size_t movable = subtract.has_value() ? *subtract : stack->size();
             for (std::size_t i = 0; i < stack->size(); ++i)
             {
                 const BrushModifier& modifier = (*stack)[i];
@@ -119,9 +166,12 @@ namespace
                         return std::string(ModifierText(params).Label) + "  " + ModifierSummary(params);
                     },
                     modifier.Params);
-                AppendMoveVerbs(row.Descriptor.Verbs, i, stack->size());
+                if (i < movable)
+                    AppendMoveVerbs(row.Descriptor.Verbs, i, movable);
                 row.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
                 row.Children = FieldsOf(prefix, modifier);
+                if (i == subtract && modifier.Enabled)
+                    AppendCutNotes(context, prefix, row.Children);
                 if (failed == i)
                     row.Children.push_back(NoteProperty(prefix + ".failed", "Not shown",
                                                 overHardLimit ? "Exceeds the piece limit: the level will not cook."
@@ -157,7 +207,12 @@ namespace
                 const auto kind = std::ranges::find(kinds, choice, &ModifierKindText::Label);
                 if (kind == kinds.end())
                     return PropertyEditResult::Refused;
-                edited.push_back(BrushModifierKinds()[static_cast<std::size_t>(kind - kinds.begin())].MakeDefault());
+                BrushModifier added = BrushModifierKinds()[static_cast<std::size_t>(kind - kinds.begin())].MakeDefault();
+                const std::optional<std::size_t> subtract = BrushSubtractIndex(edited);
+                if (subtract.has_value() && std::holds_alternative<SubtractModifier>(added.Params))
+                    return PropertyEditResult::Refused; // one Subtract per stack
+                edited.insert(edited.begin() + static_cast<std::ptrdiff_t>(subtract.value_or(edited.size())),
+                              std::move(added));
                 return Commit(context, *stored, std::move(edited));
             }
             const std::optional<PropertyKeyIndex> row = ParseRowKey(key);
@@ -165,9 +220,10 @@ namespace
                 return PropertyEditResult::Gone;
             const auto at = static_cast<std::ptrdiff_t>(row->Index);
             const std::ptrdiff_t to = at + MoveVerbPlaces(verb);
+            const auto movable = static_cast<std::ptrdiff_t>(BrushSubtractIndex(edited).value_or(edited.size()));
             if (verb == "remove")
                 edited.erase(edited.begin() + at);
-            else if (to != at && to >= 0 && to < static_cast<std::ptrdiff_t>(edited.size()))
+            else if (to != at && at < movable && to >= 0 && to < movable)
                 std::swap(edited[row->Index], edited[static_cast<std::size_t>(to)]);
             else
                 return PropertyEditResult::Refused;

@@ -24,6 +24,8 @@ struct Aabb3d
 	Vec3d Extent() const;
 	bool Contains(const Vec3d& point) const;
 	bool Intersects(const Aabb3d& other) const;
+	// Whether the boxes share interior volume: boxes that only touch do not.
+	bool Overlaps(const Aabb3d& other) const;
 	void ExpandToInclude(const Vec3d& point);
 	void ExpandToInclude(const Aabb3d& other);
 	Aabb3d ExpandedToInclude(const Vec3d& point) const;

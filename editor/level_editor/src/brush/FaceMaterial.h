@@ -34,6 +34,9 @@ struct UvProjection
     float Rotation = 0.0f;              // degrees, rotates (U,V) in their own plane
     bool  WorldAligned = true;          // true: project from world/box axes (resize lock)
                                         // false: lock to the face as it deforms
+
+    // Exact: no tolerance decides that two projections match.
+    bool operator==(const UvProjection&) const = default;
 };
 
 struct FaceMaterial
@@ -47,6 +50,14 @@ struct FaceMaterial
 // the cook, and PIE resolve through here instead of re-inlining the empty check
 // (04-§2). Authored data stays inherit-based; this resolves only at the point of use.
 [[nodiscard]] const AssetRef& EffectiveMaterial(const FaceMaterial& face, const AssetRef& levelDefault);
+
+// Whether two faces name the same material: both unset counts, as both take
+// the level default.
+[[nodiscard]] bool SameFaceMaterial(const FaceMaterial& a, const FaceMaterial& b);
+
+// Whether two faces draw alike: the same material and exactly the same UV
+// projection.
+[[nodiscard]] bool FacesDrawAlike(const FaceMaterial& a, const FaceMaterial& b);
 
 // UV for a vertex of a face, computed from its brush-local position. Never
 // stored. Rotation spins the (U,V) basis in its own plane (standard texture
@@ -120,6 +131,12 @@ struct WorldUvProjection
 // is anchored in world space by construction).
 [[nodiscard]] UvProjection UvProjectionToLocal(const WorldUvProjection& world,
                                                const Transform3f& localToWorld);
+
+// A projection authored in the frame `fromToWorld` places, re-expressed in the
+// frame `toToWorld` places: the face shows the same texture once its vertices
+// move into the new frame.
+[[nodiscard]] UvProjection UvProjectionBetween(const UvProjection& local, const Transform3f& fromToWorld,
+                                               const Transform3f& toToWorld);
 
 // Justify presets against WORLD positions: the multi-face, multi-brush fit.
 [[nodiscard]] WorldUvProjection WorldUvProjectionFit(const WorldUvProjection& p,

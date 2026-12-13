@@ -3,6 +3,7 @@
 #include "authoring/BrushModifierRows.h"
 #include "authoring/ComponentPropertySource.h"
 #include "brush/BrushModifier.h"
+#include "brush/BrushOps.h"
 #include "properties/PropertyMoveVerbs.h"
 
 #include <gtest/gtest.h>
@@ -105,4 +106,29 @@ TEST_F(BrushModifierRowsTest, AModifierMovesAsEveryListsElementDoes)
     EXPECT_TRUE(Find("brush:m0")->Descriptor.Label.starts_with("Mirror")) << Find("brush:m0")->Descriptor.Label;
     EXPECT_EQ(Components.Act("brush:m0", std::string(kMoveEarlierVerb), {}), PropertyEditResult::Refused)
         << "the first cannot move earlier";
+}
+
+TEST_F(BrushModifierRowsTest, ACutterRowSaysWhatItCutsAndThatApplyBakesATargetsModifiers)
+{
+    BrushModifier array;
+    ArrayModifier params;
+    params.Placement = ArrayPlacement::ConstantOffset;
+    params.Count = 2;
+    params.Offset = { 0, 0, 3 };
+    array.Params = params;
+    Scene().SetBrushModifiers(Brush, { array });
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    const EntityId cutter = Scene().CreateBrushFromMesh(Transform3f::Translation({ 0.5f, 0, 0 }),
+                                                        BrushOps::MakeBox({ 0.3f, 0.3f, 0.3f }), { subtract });
+    Scene().RefreshDerivedTransforms();
+    (void)Scene().TryGetBrushPieces(Brush);
+    SelectEntity(cutter);
+
+    const PropertyNode* cuts = Find("brush:m0.cuts");
+    ASSERT_NE(cuts, nullptr);
+    EXPECT_EQ(cuts->Value, "1 brush");
+    const PropertyNode* apply = Find("brush:m0.apply");
+    ASSERT_NE(apply, nullptr);
+    EXPECT_NE(apply->Value.find("modifiers"), std::string::npos) << apply->Value;
 }

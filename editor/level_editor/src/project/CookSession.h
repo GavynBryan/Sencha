@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,6 +30,7 @@ public:
     struct Record
     {
         std::filesystem::path CookedScenePath;
+        std::filesystem::path ContentRoot; // the assets root the cook read and wrote under
         std::uint64_t ContentHash = 0;
         std::uint64_t Serial = 0;
         std::uint32_t ProbeVolumeCount = 0;
@@ -73,6 +75,23 @@ public:
     [[nodiscard]] const std::string& LastCookedZone() const;
     [[nodiscard]] std::uint64_t PublicationSerial() const;
 
+    // The cook the compiled view shows for the focus document: the scene its
+    // last cook published, found on disk, so a cook from an earlier session
+    // shows as well. A level cook publishes .cooked/<dir>/<name>.smap; a world
+    // cook names each zone's scene in the cooked world manifest. ThisSession:
+    // a cook since the editor started published it, so it is the document as
+    // saved for that cook; otherwise it may predate the last edits.
+    struct Publication
+    {
+        std::filesystem::path Scene;
+        std::filesystem::path ContentRoot;
+        bool ThisSession = false;
+
+        friend bool operator==(const Publication&, const Publication&) = default;
+    };
+    // Looked up again only when the focus or the publication serial moves.
+    [[nodiscard]] const std::optional<Publication>& FocusPublication();
+
     // Runs before a cook reads the disk; false stops the cook with `error`.
     void SetSaveGate(std::function<bool(std::string& error)> gate) { SaveGate = std::move(gate); }
 
@@ -86,4 +105,7 @@ private:
     RuntimeAssets* Assets_ = nullptr;
     std::shared_ptr<SharedState> State;
     AsyncTaskHandle Task;
+
+    std::optional<Publication> FocusPublished;
+    std::string FocusPublishedKey; // the focus and serial it was found for
 };

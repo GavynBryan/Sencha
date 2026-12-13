@@ -1549,6 +1549,7 @@ void WorldDocument::WriteUserSidecar() const
     {
         root.emplace_back("show_zone_bounds", JsonValue{ ViewSettings_->ShowZoneBounds });
         root.emplace_back("show_zone_graph", JsonValue{ ViewSettings_->ShowZoneGraph });
+        root.emplace_back("show_cutters", JsonValue{ ViewSettings_->ShowCutters });
         root.emplace_back("streaming_preview", JsonValue{ ViewSettings_->StreamingPreview });
         // Preview overrides follow the absent-inherits model on disk too: no
         // key means the preview shows the authored per-graph shape.
@@ -1619,6 +1620,9 @@ WorldDocument::SidecarFocus WorldDocument::ApplyUserSidecar()
     if (const JsonValue* graph = root->Find("show_zone_graph");
         graph != nullptr && graph->IsBool() && ViewSettings_ != nullptr)
         ViewSettings_->ShowZoneGraph = graph->AsBool();
+    if (const JsonValue* cutters = root->Find("show_cutters");
+        cutters != nullptr && cutters->IsBool() && ViewSettings_ != nullptr)
+        ViewSettings_->ShowCutters = cutters->AsBool();
     if (const JsonValue* preview = root->Find("streaming_preview");
         preview != nullptr && preview->IsBool() && ViewSettings_ != nullptr)
         ViewSettings_->StreamingPreview = preview->AsBool();

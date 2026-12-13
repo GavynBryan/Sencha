@@ -95,7 +95,7 @@ full sheet.
 | Selection | The Space wheel offers |
 | --- | --- |
 | Entity | its components' choices and toggles; duplicate, delete, hide, lock, move to a zone, and the rest |
-| Faces | material (what is to hand, then Browse…), texture alignment; inset, extrude, flip, separate, delete, fit and center texture |
+| Faces | material (what is to hand, then Browse…), texture alignment; inset, extrude, flip, separate, delete, fit and center texture; mark for a link, link to the marked face |
 | Edges | bevel, bridge, soften / harden, dissolve |
 | Vertices | weld, snap to grid |
 
@@ -182,6 +182,14 @@ graph. Selecting a row selects the entity; F frames it.
 | Apply material | tray (Enter / double-click) | Shift+T |
 | Place prefab | cartridge → tray → click world, or drag a tile into the world | P |
 | Make a trigger volume | select a brush → Space → Make Trigger Volume; its responses in the Trigger group (`docs/gameplay/responses.md`) | palette: "Make Trigger Volume" |
+| Join rooms (doorway, passage, alcove) | draw the passage as an Inner brush flush against (or into) the rooms it joins → Space → More… → Modifiers → Add Modifier → Subtract. It opens every room (Inner brush) it touches, and its own faces outside them draw the passage in its own materials. Rooms drawn flush without one stay separate. A wall separated from a room (Separate) still opens where the passage meets it. Its row says how many brushes it opens | — |
+| Cut a hole in a solid (window, doorway) | make an outward brush the hole's shape, place it through the solid → Add Modifier → Subtract. It turns violet and cuts every closed outward solid brush it overlaps but its own children; it never touches rooms, or open brushes (a lone face, or a brush with a face separated). Move, resize or hide it and the cut follows. Its row says how many brushes it cuts and why any is left uncut | — |
+| Link two faces (a portal, in one zone or two) | select an upright face → Space → Mark Face for Link; select the other end's face (in another zone, focus it first) → Space → Link to Marked Face. An aperture stands on each face, its bottom edge on the face's, as large as the smaller face, looking into the air the face borders: into a room from its wall, out of a solid brush's face, into a cutter or a volume. One undo step, and the focus stays where it is. A leaning face, or the same face twice, is refused with a warning in the log | palette: "Mark Face for Link", "Link to Marked Face" |
+| Make a cut permanent | select the cutter → Space → Apply Cut. Each brush it cuts keeps its cut in its own record, with its modifiers baked (the row says which); an outward cutter is then deleted and its children stay where they stand; a passage stays as an ordinary brush. One undo step | palette: "Apply Cut" |
+| Hide cutters without stopping their cuts | View → Cutters | palette: "Cutters" |
+| Draw a floor outline (L-shaped room, odd plot) | Brush tool → Outline variant → click each corner → click the first corner again, or Enter. It becomes a pending brush one cell tall; drag its height with the handles, then Enter. Backspace takes a corner back, Esc starts over | B, then the variant fan |
+| See what the cook made of the level | View → Compiled, once the level has been cooked (in any session). The views show that cook instead of the live brushes, with buried faces gone, coplanar faces of one brush joined and seams split; every view draws its triangles' edges in amber. View → Baked Lighting turns its lightmaps on and off. A notice says when the level has changed since | palette: "Compiled", "Baked Lighting" |
+| Cook brushes exactly as drawn | duplicate a cook profile, then turn off Remove hidden faces, Merge redundant faces and Resolve T-junctions under Brush cleanup. A warning names two brushes that draw faces over each other in different materials | Cook Profiles |
 | Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its handles. Sizes are in the entity's frame and scale with it, as the mesh does | — |
 | Turn a placement | press on the spot, drag away, release | Esc cancels |
 | A choice or action on it | — | Space (hold over it, release on a petal) |

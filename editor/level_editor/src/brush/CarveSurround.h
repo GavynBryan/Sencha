@@ -32,9 +32,6 @@ enum class PointPolygonRelation
 // Signed area; positive for a counter-clockwise ring.
 [[nodiscard]] float PolygonSignedArea(std::span<const Vec2d> polygon);
 
-// Distance from `point` to the segment [a, b], clamped to its ends.
-[[nodiscard]] float DistanceToSegment2D(Vec2d point, Vec2d a, Vec2d b);
-
 // Snap `point` onto `rim` when it is within `tolerance`: onto a rim vertex when
 // one is that close, else onto the nearest rim edge, else unchanged.
 //

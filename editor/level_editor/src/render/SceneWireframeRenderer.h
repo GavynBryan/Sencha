@@ -38,6 +38,11 @@ public:
                        const CameraRenderData& camera, const EditorScene& scene,
                        const BrushDrawSet& draws, const Vec4& color);
 
+    // The cooked triangles' edges while the compiled view shows, depth-tested
+    // so a Solid viewport draws them on the surfaces it can see.
+    void DrawCompiledEdges(const FrameContext& frame, const EditorViewport& viewport,
+                           const CameraRenderData& camera);
+
 private:
     SelectionService& Selection;
     const EditorOverlayState& Overlay;

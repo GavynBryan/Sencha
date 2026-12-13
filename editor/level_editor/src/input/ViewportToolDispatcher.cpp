@@ -220,7 +220,7 @@ void ViewportToolDispatcher::UpdateHover(EditorViewport& viewport, Vec2d pos)
     // Hover any brush, even in an element mode: hovering another mesh's element
     // previews it, and a click switches the active body to it.
     const SelectableRef hovered = Context.Picking.Pick(
-        viewport, pos, Context.Scene, BrushPickRequest{ .Mode = PickModeForElementKind(mode) });
+        viewport, pos, Context.Scene, EditModePickRequest(mode, Context.Selection.GetPrimarySelection()));
 
     ElementHoverState& hover = Context.Overlay.Hover;
     hover.Element = hovered;

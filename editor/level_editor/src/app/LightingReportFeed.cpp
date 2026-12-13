@@ -12,7 +12,7 @@ LightingReports LightingReportsFrom(EditorRenderFeature* feature, EditorCookRunt
         .Shadows = feature != nullptr ? &feature->ShadowReadout() : nullptr,
         .Preview = [builder, &cook] {
             const SceneRenderQueueBuilder* queue = builder();
-            if (queue == nullptr || cook.LastRecord() == nullptr)
+            if (queue == nullptr || !cook.HasCompiledView())
                 return BakedLightingPreview::Unavailable;
             if (!queue->LightmapPreviewEnabled() || !queue->LightmapPreviewLoaded())
                 return BakedLightingPreview::Off;
@@ -25,6 +25,14 @@ LightingReports LightingReportsFrom(EditorRenderFeature* feature, EditorCookRunt
             if (enabled)
                 cook.RefreshPreviewNow(*queue);
             queue->SetLightmapPreviewEnabled(enabled);
+        },
+        .Lightmaps = [builder] {
+            const SceneRenderQueueBuilder* queue = builder();
+            return queue != nullptr && queue->PreviewLightmapsShown();
+        },
+        .ShowLightmaps = [builder](bool shown) {
+            if (SceneRenderQueueBuilder* queue = builder())
+                queue->SetPreviewLightmaps(shown);
         },
         .RerenderShadows = [feature] {
             if (feature != nullptr)

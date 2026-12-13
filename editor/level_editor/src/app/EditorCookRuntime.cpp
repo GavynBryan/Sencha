@@ -29,11 +29,15 @@ void EditorCookRuntime::Cancel()
 
 void EditorCookRuntime::RefreshPreviewNow(SceneRenderQueueBuilder& previewBuilder)
 {
-    const CookSession::Record* record = Session.LastRecord();
-    if (record == nullptr)
-        return;
-    previewBuilder.SetLightmapPreview({ record->CookedScenePath, record->ContentHash });
-    PreviewSerial = record->Serial;
+    const std::optional<CookSession::Publication>& published = Session.FocusPublication();
+    if (published)
+        previewBuilder.SetLightmapPreview({ .CookedScenePath = published->Scene,
+                                            .ContentRoot = published->ContentRoot,
+                                            .CookedThisSession = published->ThisSession });
+    else
+        previewBuilder.ClearLightmapPreview();
+    PreviewShown = published;
+    PreviewSerial = Session.PublicationSerial();
 }
 
 void EditorCookRuntime::Update(SceneRenderQueueBuilder* previewBuilder)
@@ -47,12 +51,10 @@ void EditorCookRuntime::Update(SceneRenderQueueBuilder* previewBuilder)
             Driver.UseCookedLevel(record->Map);
     }
 
-    // A newer cook refreshes an enabled baked-lighting preview in place.
+    // A newer cook, or a focus on another level, refreshes an enabled
+    // compiled view in place.
     if (previewBuilder == nullptr || !previewBuilder->LightmapPreviewEnabled())
         return;
-    const CookSession::Record* record = Session.LastRecord();
-    if (record == nullptr || record->Serial == PreviewSerial)
-        return;
-    previewBuilder->SetLightmapPreview({ record->CookedScenePath, record->ContentHash });
-    PreviewSerial = record->Serial;
+    if (Session.PublicationSerial() != PreviewSerial || Session.FocusPublication() != PreviewShown)
+        RefreshPreviewNow(*previewBuilder);
 }

@@ -43,10 +43,9 @@ inline constexpr float kMinimumLength = 1e-4f;
 {
     const Plane plane = world.Normalized();
     const Vec3d origin = plane.Normal * -plane.D; // a point on the plane
-    // Two in-plane directions from the axis least aligned with the normal.
-    const Vec3d axis = std::abs(plane.Normal.X) < 0.9f ? Vec3d{ 1, 0, 0 } : Vec3d{ 0, 1, 0 };
-    const Vec3d u = plane.Normal.Cross(axis).Normalized();
-    const Vec3d v = plane.Normal.Cross(u).Normalized();
+    const PlaneFrame frame(plane.Normal);
+    const Vec3d u = frame.U;
+    const Vec3d v = frame.V;
 
     const Vec3d p0 = InverseTransformPoint(transform, origin);
     const Vec3d p1 = InverseTransformPoint(transform, origin + u);

@@ -4,6 +4,7 @@
 #include "brush/BrushId.h"
 
 #include <core/assets/AssetRef.h>
+#include <ecs/EntityId.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <render/Material.h>                    // MaterialHandle
 #include <render/static_mesh/StaticMeshHandle.h>
@@ -30,6 +31,10 @@ struct MeshGeometry;
 // new, so it bakes nothing; a mirror plane edit changes one reflected mesh, so
 // it bakes one.
 //
+// A record bakes one evaluation: the brush record's, shared by every placement
+// of it, or one entity's when it draws its own (a cut, a room's walls), so
+// placements of one record that evaluate differently never take turns.
+//
 // Residency is tied to existence, not visibility: a baked mesh lives until its
 // brush leaves its document's store, its document closes, or its content is no
 // longer part of the brush's evaluation. Hiding a brush keeps it resident.
@@ -55,6 +60,14 @@ struct BrushBakedRecord
     std::vector<BrushBakedMesh> Meshes; // aligned with BrushEvaluated::Meshes
 };
 
+struct BrushBakeKey
+{
+    RegistryId Registry;
+    BrushId    Brush;
+    EntityId   Owner = {}; // invalid for the record's shared evaluation
+    bool operator==(const BrushBakeKey&) const = default;
+};
+
 class BrushBakeCache
 {
 public:
@@ -77,14 +90,14 @@ public:
     // what is cached: meshes whose signature is already baked keep their
     // handles, new signatures bake, retired ones are destroyed. Otherwise a
     // lookup and a signature compare.
-    const BrushBakedRecord& Ensure(RegistryId registry, BrushId brush,
+    const BrushBakedRecord& Ensure(const BrushBakeKey& key,
                                    const BrushEvaluated& evaluated,
                                    const AssetRef& levelDefault);
 
-    // Drops records whose document is not open or whose brush no longer exists
-    // in its store. Never consults visibility.
+    // Drops records whose document is not open or whose evaluation no longer
+    // exists (`exists` says). Never consults visibility.
     void Sweep(std::span<const RegistryId> openRegistries,
-               const std::function<bool(RegistryId, BrushId)>& exists);
+               const std::function<bool(const BrushBakeKey&)>& exists);
 
     void Clear();
 
@@ -93,15 +106,9 @@ public:
     [[nodiscard]] std::size_t RecordCount() const { return Records.size(); }
 
 private:
-    struct Key
-    {
-        RegistryId Registry;
-        BrushId    Brush;
-        bool operator==(const Key&) const = default;
-    };
     struct KeyHash
     {
-        std::size_t operator()(const Key& key) const;
+        std::size_t operator()(const BrushBakeKey& key) const;
     };
 
     void Reconcile(BrushBakedRecord& record, const BrushEvaluated& evaluated,
@@ -111,7 +118,7 @@ private:
     void ReleaseMesh(const BrushBakedMesh& baked);
 
     Gpu Callbacks;
-    std::unordered_map<Key, BrushBakedRecord, KeyHash> Records;
+    std::unordered_map<BrushBakeKey, BrushBakedRecord, KeyHash> Records;
     std::size_t Bakes = 0;
     std::size_t Destroys = 0;
 };

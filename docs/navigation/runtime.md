@@ -394,7 +394,7 @@ A link between two zones gives no navigation link: a route across zones waits
 for the cross-zone planner (`docs/deferred.md`, "Navigation agents",
 "Cross-zone orders through links"), and the link's frames are in the manifest for it.
 
-Kyusu's `nav.reachable` and `space.graph` build the focused level's navigation
+Kyusu's `nav.reachable` builds the focused level's navigation
 with what its world's same-zone links give it
 (`WorldDocument::WorldLinkNavLinksOf`), and a scenario holds the kind unless it
 denies it, since a player walks a link as it walks a dock.

@@ -295,3 +295,11 @@ TEST(Transform3d, CompositionAppliesRightThenLeft)
 	ExpectVecNear(composed.TransformPoint(point), a.TransformPoint(b.TransformPoint(point)));
 	EXPECT_TRUE(composed.ToMat4().NearlyEquals(a.ToMat4() * b.ToMat4()));
 }
+
+TEST(Transform3d, TranslationIsPlacedUnrotatedAndUnscaled)
+{
+	const Transform3f placed = Transform3f::Translation({ 1, 2, 3 });
+	EXPECT_EQ(placed.Position, (Vec3d{ 1, 2, 3 }));
+	EXPECT_EQ(placed.Rotation, Quatf::Identity());
+	EXPECT_EQ(placed.Scale, Vec3d::One());
+}

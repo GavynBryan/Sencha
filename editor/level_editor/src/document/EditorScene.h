@@ -5,6 +5,7 @@
 #include "brush/BrushEvaluation.h"
 #include "brush/BrushId.h"
 #include "brush/BrushMesh.h"
+#include "BrushCuts.h"
 #include "BrushPlacementFacts.h"
 #include "VolumeEvaluations.h"
 #include "brush/BrushMeshStore.h"
@@ -189,6 +190,7 @@ public:
     // A live or baked brush: something the pointer can hit by its shape.
     [[nodiscard]] bool HasBrushBody(EntityId entity) const { return BrushRecordIdOf(entity).IsValid(); }
     [[nodiscard]] const BrushMesh* TryGetBrushMesh(EntityId entity) const;
+    [[nodiscard]] const BrushRecord* TryGetBrushRecord(EntityId entity) const;
     [[nodiscard]] const BrushModifierStack* TryGetBrushModifiers(EntityId entity) const;
     // The entity's brush evaluated through its modifier stack (live brush or
     // dormant baked source), cached in the store. Pieces alias the stored mesh
@@ -197,6 +199,9 @@ public:
     [[nodiscard]] const BrushEvaluated* TryGetBrushPieces(EntityId entity) const;
     [[nodiscard]] const BrushEvaluated* TryGetBrushPieces(EntityId entity,
                                                           const BrushEvaluationPolicy& policy) const;
+    // Whether the entity's pieces are its record's evaluation, the same for
+    // every placement of the record, rather than its own (a cut, a room's walls).
+    [[nodiscard]] bool SharesRecordEvaluation(EntityId entity) const;
     // The dormant source mesh of a baked brush (see BakedBrushComponent).
     // Deliberately separate from TryGetBrushMesh: the mesh-edit paths must not
     // treat a baked entity as editable brush geometry; picking and bounds use
@@ -245,14 +250,22 @@ public:
     // Own flag AND every ancestor's: what the viewport actually shows and what
     // picking may actually hit.
     [[nodiscard]] bool IsEntityEffectivelyVisible(EntityId entity) const;
+    // Volume for a brush with BrushVolume, or an enabled Subtract on an outward
+    // brush (an invisible cutter). An Inner brush with Subtract stays Solid: it
+    // draws the passage it opens.
     [[nodiscard]] BrushRole RoleOf(EntityId entity) const;
-    // The material that marks a volume face as open: it gets no wall.
-    [[nodiscard]] const AssetRef& OpenFaceMaterial() const { return OpenFaceMaterial_; }
-    void SetOpenFaceMaterial(AssetRef material) { OpenFaceMaterial_ = std::move(material); }
-    // The shell inputs a space's walls were last found to match (SpaceWalls.h).
-    // Derived and never saved, so a loaded level checks its walls once.
-    [[nodiscard]] std::uint32_t CheckedWallInputs(EntityId space) const;
-    void SetCheckedWallInputs(EntityId space, std::uint32_t inputs);
+    // A live brush whose stack holds an enabled Subtract: an outward one cuts
+    // solids, an Inner one opens the rooms it touches.
+    [[nodiscard]] bool IsCutter(EntityId entity) const;
+    // What the cutters did to each brush they reach (BrushCuts.h).
+    [[nodiscard]] const BrushCuts& Cuts() const { return Cuts_; }
+    // Advances whenever an entity joins or leaves the tracked list.
+    [[nodiscard]] std::uint64_t MembershipVersion() const { return MembershipVersion_; }
+    // Advances whenever an entity is hidden or shown.
+    [[nodiscard]] std::uint64_t VisibilityVersion() const { return VisibilityVersion_; }
+    // Advances when a refresh finds a world transform written since the last
+    // one; a refresh in which nothing moved leaves it alone.
+    [[nodiscard]] std::uint64_t TransformVersion() const { return TransformVersion_; }
     [[nodiscard]] bool IsEntityEffectivelyLocked(EntityId entity) const;
 
     // The brush mesh store (serialized as a sidecar by EditorDocument).
@@ -266,8 +279,11 @@ private:
     std::vector<EntityId> Entities;
     BrushMeshStore BrushMeshes;
     mutable VolumeEvaluations Volumes_;
-    std::unordered_map<std::uint64_t, std::uint32_t> CheckedWallInputs_;
-    AssetRef OpenFaceMaterial_;
+    mutable BrushCuts Cuts_;
+    std::uint64_t MembershipVersion_ = 0;
+    std::uint64_t VisibilityVersion_ = 0;
+    std::uint64_t TransformVersion_ = 0;
+    std::uint32_t TransformsCheckedAt_ = 0; // the frame of the last check
     BrushEvaluationPolicy InteractivePolicy_ = BrushEvaluationPolicy::Interactive(4096);
     BrushPlacementFacts PlacementFacts_{ *this }; // after the store and policy it reads
     // Persistent-id minting entropy (per document, like WorldDocument's Rng_).

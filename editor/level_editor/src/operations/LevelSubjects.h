@@ -4,6 +4,10 @@
 
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
+#include <math/Vec.h>
+
+#include <cstdint>
+#include <optional>
 
 #include <string>
 #include <string_view>
@@ -11,6 +15,7 @@
 #include <vector>
 
 class EditorDocument;
+class EditorScene;
 class EntityChangeRecorder;
 
 // What an operation was asked to act on, in a document. Stored references are
@@ -46,15 +51,15 @@ struct SubjectResolution
 // Empty when the entity carries no authored name.
 [[nodiscard]] std::string EntityNameText(const EditorDocument& document, EntityId entity);
 
-// The name `text` gives `entity` (invalid for one not made yet, and a space
-// when `asSpace`), as NormalizedEntityName trims it; or why it may not have
-// it: a space without a name, a name too long to hold, or one shared with
-// another entity where either is a space, since a space is always reachable
-// as @<name>. Every operation that names something asks this.
-[[nodiscard]] std::variant<std::string, EditorOperationOutcome> CheckEntityName(const EditorDocument& document,
-                                                                                EntityId entity, bool asSpace,
-                                                                                std::string_view text);
+// The name `text` gives an entity, as NormalizedEntityName trims it, or the
+// refusal for a name too long to hold. Every operation that names something
+// asks this.
+[[nodiscard]] std::variant<std::string, EditorOperationOutcome> CheckEntityName(std::string_view text);
 
 // Renames `entity` to `text`, or clears its name, as CheckEntityName allows.
 [[nodiscard]] EditorOperationOutcome RenameEntity(EditorDocument& document, EntityChangeRecorder& recorder,
                                                   EntityId entity, std::string_view text);
+
+// How an operation names a face of a brush: the face whose world outward
+// normal is nearest `direction`, within 45 degrees of it.
+[[nodiscard]] std::optional<std::uint32_t> FaceToward(const EditorScene& scene, EntityId entity, const Vec3d& direction);

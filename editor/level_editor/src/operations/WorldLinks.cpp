@@ -2,6 +2,7 @@
 
 #include "DiagnosticRecords.h"
 #include "EntityRecords.h"
+#include "LevelJson.h"
 #include "LevelTarget.h"
 #include "WorldZones.h"
 
@@ -38,22 +39,26 @@ namespace
         entry.Definition.Kind = EditorOperationKind::Mutation;
         entry.Definition.Category = "World";
         entry.Definition.Description =
-            "Joins two openings with a world link, as one undoable step: an aperture stands in each, as wide and "
-            "tall as the smaller opening and facing into the opening's space, and what goes in at the front of one "
-            "comes out at the front of the other. The openings may be in one zone or two, both open. The world "
-            "scene must be focused (world.focus target=world). The link writes three documents, so no draft can "
-            "hold it.";
+            "Joins two brush faces with a world link, as one undoable step: an aperture stands on each, its "
+            "bottom edge on the middle of the face's, as wide and tall as the smaller face. Its front looks "
+            "into the air the face borders: the side a solid brush's face is seen from (a room's wall from "
+            "inside it), or the inside of a volume or cutter. What goes in at the front of one comes out at the "
+            "front of the other. Each face must be upright, within 10 degrees. The brushes may be in one zone or two, both "
+            "open. The world scene must be focused (world.focus target=world). The link writes three documents, "
+            "so no draft can hold it.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, {
-            DataField::Field("opening_a", DataFieldKind::String, {}, "an opening's id or '@<name>', in any open zone"),
-            DataField::Field("opening_b", DataFieldKind::String, {}, "the other opening, likewise"),
+            DataField::Field("brush_a", DataFieldKind::String, {}, "a brush's id or '@<name>', in any open zone"),
+            AxisDirectionField("face_a", "the face of brush_a looking this way"),
+            DataField::Field("brush_b", DataFieldKind::String, {}, "the other brush, likewise"),
+            AxisDirectionField("face_b", "the face of brush_b looking this way"),
             DataField::Enum("directions", {}, "which way a traveller may pass; both when absent",
                             { { "both", "Both", {} }, { "a_to_b", "A to B", {} }, { "b_to_a", "B to A", {} } },
                             false),
         });
         entry.Definition.Result = MutationResultSchema({
             EntityNameSchema("link", "the link, in the world scene"),
-            EntityNameSchema("aperture_a", "the aperture in opening_a"),
-            EntityNameSchema("aperture_b", "the aperture in opening_b"),
+            EntityNameSchema("aperture_a", "the aperture on face_a"),
+            EntityNameSchema("aperture_b", "the aperture on face_b"),
             ContentRiskRecordsSchema("problems"),
         });
         entry.Execute = [&level](const JsonValue& arguments) {
@@ -62,20 +67,22 @@ namespace
                 return EditorOperationOutcome::Refused("link.needs_world_scene",
                                                        "links live in the world scene; world.focus target=world first");
             EditorOperationOutcome refusal;
-            const std::optional<ZoneOpening> a = OpeningInOpenZones(world, arguments.Find("opening_a")->AsString(), refusal);
+            const std::optional<ZoneFace> a = FaceInOpenZones(world, arguments.Find("brush_a")->AsString(),
+                                                              arguments.Find("face_a")->AsString(), refusal);
             if (!a)
                 return refusal;
-            const std::optional<ZoneOpening> b = OpeningInOpenZones(world, arguments.Find("opening_b")->AsString(), refusal);
+            const std::optional<ZoneFace> b = FaceInOpenZones(world, arguments.Find("brush_b")->AsString(),
+                                                              arguments.Find("face_b")->AsString(), refusal);
             if (!b)
                 return refusal;
-            if (a->Document == b->Document && a->Entity == b->Entity)
-                return EditorOperationOutcome::Refused("link.same_opening", "a link joins two different openings");
+            if (a->Document == b->Document && a->Entity == b->Entity && a->Face == b->Face)
+                return EditorOperationOutcome::Refused("link.same_face", "a link joins two different faces");
 
             const JsonValue* directions = arguments.Find("directions");
             PersistentEntityId link, apertureA, apertureB;
             EditorDocument& worldScene = world.WorldSceneDocument();
             EditorOperationOutcome outcome = level.RunAcrossDocuments([&] {
-                PlacedLink placed = MakeLinkBetweenOpenings(
+                PlacedLink placed = MakeLinkBetweenFaces(
                     world, { a->Zone, a->Shape }, { b->Zone, b->Shape },
                     DirectionsNamed(directions != nullptr ? directions->AsString() : std::string()), nullptr);
                 link = placed.Link;

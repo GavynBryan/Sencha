@@ -45,7 +45,7 @@ void MergeBrushesCommand::Execute()
     // and a full snapshot of each source for undo restoration.
     if (!Captured)
     {
-        TargetBefore = *Scene.GetBrushMeshStore().FindRecord(Scene.TryGetBrush(Target)->Id);
+        TargetBefore = *Scene.TryGetBrushRecord(Target);
         const Transform3f targetTransform = *Scene.TryGetWorldTransform(Target);
 
         Merged = BrushMesh{};

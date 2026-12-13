@@ -70,31 +70,33 @@ protected:
 
 TEST_F(DraftPreviewTest, ItStagesWhatTheDraftAddsChangesAndDeletes)
 {
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
-    Ok("space.create", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
-    Ok("opening.create", R"({"at": [4, 1, -0.1], "name": "Door"})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+    Ok("brush.box", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
+    Ok("brush.box", R"({"name": "Door", "min": [3.4, 0, -0.5], "max": [4.6, 2.2, 0.5]})");
+    Ok("brush.subtract", R"({"subject": "@Door"})");
+    Ok("entity.reparent", R"({"subjects": ["@Door"], "parent": "@Hall"})");
 
     Ok("draft.begin", R"({"label": "Rework"})");
-    Ok("space.create", R"({"name": "Corridor", "min": [8.25, 0, 2], "max": [14, 3, 4]})");
-    Ok("opening.move", R"({"subject": "@Door", "offset": [2, 0, 0]})");
-    Ok("shell.detach", R"({"subject": "@Shed"})");
+    Ok("brush.box", R"({"name": "Corridor", "min": [8.25, 0, 2], "max": [14, 3, 4]})");
+    Ok("entity.move", R"({"subject": "@Door", "offset": [2, 0, 0]})");
+    Ok("brush.extrude", R"({"subject": "@Shed", "face": "north", "distance": 1})");
     Show();
 
     const std::set<std::string> added = Names(Preview.Added());
-    for (const std::string_view name : { "Corridor", "Corridor north wall", "Door", "Shed", "Shed north wall" })
+    for (const std::string_view name : { "Corridor", "Door", "Shed" })
         EXPECT_TRUE(added.contains(std::string(name))) << name << " is staged";
-    EXPECT_FALSE(added.contains("Hall")) << "the hall is unchanged; only its walls the corridor meets are";
+    EXPECT_FALSE(added.contains("Hall")) << "the hall is unchanged, though the door cutting it moved";
     EXPECT_TRUE(Names(Preview.Removed()).empty()) << "the draft deletes nothing";
 
     const Transform3f* door = WorldOf(Preview.Added(), "Door");
     ASSERT_NE(door, nullptr);
     EXPECT_NEAR(door->Position.X, 6.0f, 1e-3f) << "the moved door stands in the world where the draft puts it, "
-                                                   "though its room is not staged";
+                                                   "though its parent is not staged";
 }
 
 TEST_F(DraftPreviewTest, ADeletionIsStagedAsItWasWhereItStood)
 {
-    Ok("space.create", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
+    Ok("brush.box", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
     Ok("draft.begin", R"({"label": "Clear the shed"})");
     const EditorOperationOutcome deleted = Workspace.Level.Mutate(
         "test.delete", JsonValue{}, [](EditorDocument& document, EntityChangeRecorder& recorder) {
@@ -115,7 +117,7 @@ TEST_F(DraftPreviewTest, ADeletionIsStagedAsItWasWhereItStood)
 TEST_F(DraftPreviewTest, NothingIsRebuiltWhileTheDraftStandsStillAndNothingShowsWithoutOne)
 {
     Ok("draft.begin", R"({"label": "One room"})");
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
     Show();
     const DocumentStage* first = Preview.Added();
     ASSERT_NE(first, nullptr);

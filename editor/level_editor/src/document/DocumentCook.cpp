@@ -61,6 +61,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     DocumentCookSnapshot& snapshot = data.Snapshot;
     const CookProfile& profile = request.Profile;
     result.ProfileId = profile.Id;
+    result.Diagnostics = snapshot.BrushDiagnostics;
     CookStepProgress progress(request.Control, request.Graph.OrderedSteps);
     if (progress.Cancelled(result))
         return result;
@@ -109,7 +110,11 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     if (std::optional<DocumentCookResult> hit = TryDocumentCookCacheHit(
             request, paths, assetsRoot, sourceRel, geometryHash,
             referencedAssetsFresh, hasCachedReceipt, cachedReceipt, progress))
+    {
+        hit->Diagnostics.insert(hit->Diagnostics.begin(), snapshot.BrushDiagnostics.begin(),
+                                snapshot.BrushDiagnostics.end());
         return *hit;
+    }
 
     const DocumentCookReceipt* priorReceipt = hasCachedReceipt ? &cachedReceipt : nullptr;
     const DocumentCookReuse reuse =
@@ -283,7 +288,7 @@ namespace
                                            RuntimeAssets* assets)
     {
         if (result.Success && assets != nullptr)
-            MountCookedFile(ResolveContentRoot(assetsRoot), *assets, result.CookedScenePath);
+            MountCookedScene(ResolveContentRoot(assetsRoot), *assets, result.CookedScenePath);
         return result;
     }
 }

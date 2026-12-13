@@ -87,13 +87,6 @@ namespace
                             .FixedTickRateMilliHz = 60000 };
     }
 
-    Transform3f At(Vec3d position)
-    {
-        Transform3f transform = Transform3f::Identity();
-        transform.Position = position;
-        return transform;
-    }
-
     PackageEntityId Authored(EntityBuildPackage& package, PersistentEntityId id, Vec3d at, bool replicated)
     {
         const PackageEntityId entity = package.CreateEntity();
@@ -104,7 +97,7 @@ namespace
             EXPECT_TRUE(package.AddComponent<NetReplicated>(entity, NetReplicated{}));
         }
         JsonValue::Object local;
-        local.emplace_back("local", ToJson(At(at)));
+        local.emplace_back("local", ToJson(Transform3f::Translation(at)));
         EXPECT_TRUE(package.SetSerializedComponent(entity, ResolveComponentTypeId<LocalTransform>(),
                                                    JsonValue(std::move(local))));
         return entity;
@@ -344,7 +337,7 @@ namespace
         {
             const EntityId crate = Authority.Resolve(kCrate);
             ASSERT_TRUE(crate.IsValid());
-            Authority.Entities().TryGet<LocalTransform>(crate)->Value = At(Vec3d{ 9.0, 0.0, 2.0 });
+            Authority.Entities().TryGet<LocalTransform>(crate)->Value = Transform3f::Translation(Vec3d{ 9.0, 0.0, 2.0 });
             ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(crate, kHall));
             ASSERT_TRUE(Authority.In(Authority.Resolve(kLid), kHall));
         }
@@ -353,7 +346,7 @@ namespace
         {
             const EntityId crate = Authority.Resolve(kCrate);
             ASSERT_TRUE(crate.IsValid());
-            Authority.Entities().TryGet<LocalTransform>(crate)->Value = At(Vec3d{ 1.0, 0.0, 1.0 });
+            Authority.Entities().TryGet<LocalTransform>(crate)->Value = Transform3f::Translation(Vec3d{ 1.0, 0.0, 1.0 });
             ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(crate, kRoom));
         }
 
@@ -636,7 +629,7 @@ TEST_F(ZoneClientSyncTest, MembersAGrantLeftOutArriveWithoutWaitingForAnotherCha
     {
         const EntityId member = world.CreateEntity(Authority.Runtime.FindZone(kHall)->Partition);
         world.AddComponent<PersistentIdComponent>(member, PersistentIdComponent{ PersistentEntityId{ 0xD000 + index } });
-        world.AddComponent<LocalTransform>(member, LocalTransform{ At(Vec3d{ 9.0, 0.0, 0.0 }) });
+        world.AddComponent<LocalTransform>(member, LocalTransform{ Transform3f::Translation(Vec3d{ 9.0, 0.0, 0.0 }) });
     }
     Settle(2);
 
@@ -699,7 +692,7 @@ TEST_F(ZoneClientSyncTest, NothingTheAuthorityDestroyedOrMovedOutWhileAZoneWasRe
     const auto monster = [&](Vec3d at) {
         const EntityId made = world.CreateEntity(Authority.Runtime.FindZone(kRoom)->Partition);
         world.AddComponent<NetReplicated>(made, NetReplicated{});
-        world.AddComponent<LocalTransform>(made, LocalTransform{ At(at) });
+        world.AddComponent<LocalTransform>(made, LocalTransform{ Transform3f::Translation(at) });
         return made;
     };
     const EntityId slain = monster(Vec3d{ 2.0, 0.0, 2.0 });
@@ -714,7 +707,7 @@ TEST_F(ZoneClientSyncTest, NothingTheAuthorityDestroyedOrMovedOutWhileAZoneWasRe
     ASSERT_TRUE(Client.Runtime.IsZoneResident(kRoom));
     world.DestroyEntity(Authority.Resolve(kBarrel));
     world.DestroyEntity(slain);
-    world.TryGet<LocalTransform>(wanderer)->Value = At(Vec3d{ 9.0, 0.0, -2.0 });
+    world.TryGet<LocalTransform>(wanderer)->Value = Transform3f::Translation(Vec3d{ 9.0, 0.0, -2.0 });
     ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(wanderer, kHall));
     Settle();
 
@@ -749,13 +742,13 @@ TEST_F(ZoneClientSyncTest, AnEntityInAZoneTheClientHasNotLoadedYetArrivesOnceItH
     World& world = Authority.Entities();
     const EntityId bat = world.CreateEntity(Authority.Runtime.FindZone(kAttic)->Partition);
     world.AddComponent<NetReplicated>(bat, NetReplicated{});
-    world.AddComponent<LocalTransform>(bat, LocalTransform{ At(Vec3d{ 0.0, 9.0, 0.0 }) });
+    world.AddComponent<LocalTransform>(bat, LocalTransform{ Transform3f::Translation(Vec3d{ 0.0, 9.0, 0.0 }) });
     Settle(4);
     ASSERT_FALSE(Client.Runtime.IsZoneResident(kAttic));
     EXPECT_FALSE(MirrorOf(bat).IsValid());
     EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "the bat was named before the client could hold it";
     const EntityId bench = Authority.Resolve(PersistentEntityId{ 0xB000 + kHall.Value });
-    world.TryGet<LocalTransform>(bench)->Value = At(Vec3d{ 13.0, 0.0, 0.0 });
+    world.TryGet<LocalTransform>(bench)->Value = Transform3f::Translation(Vec3d{ 13.0, 0.0, 0.0 });
     Settle(4);
     EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(MirrorOf(bench))->Value.Position.X, 13.0f, 1e-3f)
         << "the client stopped being brought up to date while it lacked the attic";
@@ -774,11 +767,11 @@ TEST_F(ZoneClientSyncTest, AStalkerCrossingReplicates)
     World& world = Authority.Entities();
     const EntityId stalker = world.CreateEntity(Authority.Runtime.FindZone(kRoom)->Partition);
     world.AddComponent<NetReplicated>(stalker, NetReplicated{});
-    world.AddComponent<LocalTransform>(stalker, LocalTransform{ At(Vec3d{ 7.0, 0.0, 1.0 }) });
+    world.AddComponent<LocalTransform>(stalker, LocalTransform{ Transform3f::Translation(Vec3d{ 7.0, 0.0, 1.0 }) });
     Settle(4);
     ASSERT_TRUE(Client.In(MirrorOf(stalker), kRoom)) << "a stalker spawned in the room was made elsewhere";
 
-    world.TryGet<LocalTransform>(stalker)->Value = At(Vec3d{ 8.5, 0.0, 1.0 });
+    world.TryGet<LocalTransform>(stalker)->Value = Transform3f::Translation(Vec3d{ 8.5, 0.0, 1.0 });
     ASSERT_TRUE(Authority.Runtime.MoveEntityToZone(stalker, kHall));
     Settle(4);
 
@@ -816,7 +809,7 @@ TEST_F(ZoneClientSyncTest, AMovedCrateRemadeWhenItsZoneReloadsGoesOnReplicatingI
     Settle();
     ASSERT_EQ(Client.Live(kCrate), 1u);
 
-    Authority.Entities().TryGet<LocalTransform>(crate)->Value = At(Vec3d{ 12.0, 0.0, 3.0 });
+    Authority.Entities().TryGet<LocalTransform>(crate)->Value = Transform3f::Translation(Vec3d{ 12.0, 0.0, 3.0 });
     Settle(4);
     const EntityId copy = Client.Resolve(kCrate);
     ASSERT_TRUE(copy.IsValid());
@@ -931,7 +924,7 @@ TEST_F(ZoneClientSyncTest, AHunterTravellingFromAnUnloadedZoneIsSeenArrivingByTh
     EXPECT_TRUE(Client.In(Client.Resolve(kBarrel), kHall));
     EXPECT_TRUE(Client.Replication.LastApply().Complete()) << "a record the client could not place is still waiting";
 
-    Authority.Entities().TryGet<LocalTransform>(Authority.Resolve(kBarrel))->Value = At(Vec3d{ 11.0, 0.0, 2.0 });
+    Authority.Entities().TryGet<LocalTransform>(Authority.Resolve(kBarrel))->Value = Transform3f::Translation(Vec3d{ 11.0, 0.0, 2.0 });
     Settle(4);
     EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(Client.Resolve(kBarrel))->Value.Position.X, 11.0f, 1e-3f)
         << "the hunter's move after it arrived never reached the client";

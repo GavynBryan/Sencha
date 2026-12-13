@@ -27,6 +27,13 @@ constexpr std::array<std::string_view, 3> kDispositions{ "Publish", "Preserve", 
 
 constexpr std::string_view kStepPrefix = "step.";
 constexpr std::string_view kOutputPrefix = "output.";
+constexpr std::string_view kCleanupPrefix = "cleanup.";
+
+const CookBrushCleanupSwitch* CleanupSwitch(std::string_view key)
+{
+    const auto found = std::ranges::find(kCookBrushCleanupSwitches, key, &CookBrushCleanupSwitch::Key);
+    return found != kCookBrushCleanupSwitches.end() ? &*found : nullptr;
+}
 
 std::string Label(std::string_view id)
 {
@@ -202,8 +209,14 @@ std::vector<PropertyNode> CookProfileEditor::Nodes() const
         outputs.push_back(ChoiceProperty(std::string(kOutputPrefix) + std::string(family), Label(family),
                                          kDispositions, static_cast<std::size_t>(DispositionOf(profile, family))));
 
+    std::vector<PropertyNode> cleanup;
+    for (const CookBrushCleanupSwitch& step : kCookBrushCleanupSwitches)
+        cleanup.push_back(ToggleProperty(std::string(kCleanupPrefix) + std::string(step.Key), std::string(step.Label),
+                                         profile.BrushCleanup.*step.Field, std::string(step.Help)));
+
     std::vector<PropertyNode> nodes{ std::move(name), GroupProperty("steps", "Steps", std::move(steps)),
-                                     GroupProperty("outputs", "Published outputs", std::move(outputs)) };
+                                     GroupProperty("outputs", "Published outputs", std::move(outputs)),
+                                     GroupProperty("cleanup", "Brush cleanup", std::move(cleanup)) };
     if (profile.BuiltIn)
         for (PropertyNode& node : nodes)
             MarkReadOnly(node);
@@ -288,6 +301,14 @@ PropertyEditResult CookProfileEditor::Set(std::string_view key, std::string_view
             policy->Disposition = disposition;
         else
             profile->OutputPolicies.push_back({ std::string(family), disposition });
+    }
+    else if (key.starts_with(kCleanupPrefix))
+    {
+        const CookBrushCleanupSwitch* step = CleanupSwitch(key.substr(kCleanupPrefix.size()));
+        const std::optional<bool> on = ParseToggle(value);
+        if (step == nullptr || !on.has_value())
+            return PropertyEditResult::Refused;
+        profile->BrushCleanup.*step->Field = *on;
     }
     else
     {

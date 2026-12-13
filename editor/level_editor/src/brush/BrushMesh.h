@@ -4,9 +4,11 @@
 
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Transform3d.h>
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 //=============================================================================
@@ -59,8 +61,25 @@ void BrushSetEdgeSoft(BrushMesh& mesh, std::uint32_t a, std::uint32_t b, bool so
 // that splits an edge owes this call.
 void BrushSplitSoftEdge(BrushMesh& mesh, std::uint32_t a, std::uint32_t b, std::uint32_t middle);
 
-// Newell's method — robust polygon normal consistent with CCW winding. Returns a
-// normalized vector, or {0,0,0} for a degenerate loop.
+// Newell's vector of a face's loop: along the CCW normal, with length twice the
+// face's area. Zero for a degenerate loop.
+[[nodiscard]] Vec3dd BrushFaceNewellVector(const BrushMesh& mesh, const BrushFace& face);
+// The same, of the face's positions moved by `transform`.
+[[nodiscard]] Vec3dd BrushFaceNewellVector(const BrushMesh& mesh, const BrushFace& face, const Transform3f& transform);
+// The same, of a closed loop of points.
+[[nodiscard]] Vec3dd PolygonNewellVector(std::span<const Vec3d> points);
+
+// Whether every undirected edge is shared by exactly two faces: a mesh with an
+// inside. A brush with a face separated off, or a lone face, is open.
+[[nodiscard]] bool BrushIsClosed(const BrushMesh& mesh);
+
+// The volume a closed mesh encloses by the divergence theorem: positive when
+// its faces point outward, negative for an Inner brush (faces inward).
+[[nodiscard]] double BrushSignedVolume(const BrushMesh& mesh);
+// The same, with vertex v at positions[v]: a placed copy of the mesh.
+[[nodiscard]] double BrushSignedVolume(const BrushMesh& mesh, std::span<const Vec3dd> positions);
+
+// BrushFaceNewellVector normalized, or {0,0,0} for a degenerate loop.
 [[nodiscard]] Vec3d BrushComputeFaceNormal(const BrushMesh& mesh, const BrushFace& face);
 
 // Average of a face's loop vertex positions.

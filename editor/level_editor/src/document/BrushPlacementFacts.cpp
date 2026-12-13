@@ -6,21 +6,13 @@
 
 #include <utility>
 
-namespace
-{
-    std::uint64_t EntityKey(EntityId entity)
-    {
-        return (static_cast<std::uint64_t>(entity.Index) << 32) | entity.Generation;
-    }
-}
-
 std::optional<BrushPlacementKey> MakeBrushPlacementKey(const EditorScene& scene, EntityId entity)
 {
     const BrushComponent* brush = scene.TryGetBrush(entity);
     const Transform3f* world = scene.TryGetWorldTransform(entity);
     if (brush == nullptr || world == nullptr)
         return std::nullopt;
-    const BrushRecord* record = scene.GetBrushMeshStore().FindRecord(brush->Id);
+    const BrushRecord* record = scene.TryGetBrushRecord(entity);
     if (record == nullptr)
         return std::nullopt;
     return BrushPlacementKey{
@@ -31,6 +23,7 @@ std::optional<BrushPlacementKey> MakeBrushPlacementKey(const EditorScene& scene,
         .MaxPieces = scene.InteractiveEvaluationPolicy().MaxPieces,
         .World = *world,
         .Role = scene.RoleOf(entity),
+        .Cuts = scene.Cuts().InputsOf(scene, entity, scene.InteractiveEvaluationPolicy()),
     };
 }
 
@@ -49,7 +42,7 @@ const BrushPlacementFacts::Record* BrushPlacementFacts::Ensure(EntityId entity) 
     // under the cook policy in between; evaluation is deterministic, so a
     // record built from the same key still describes it exactly.
     const BrushEvaluated* evaluated = Scene.TryGetBrushPieces(entity);
-    Record& record = Records[EntityKey(entity)];
+    Record& record = Records[entity];
     if (record.Evaluated != evaluated || !(record.Key == *key))
         Rebuild(record, *key);
     return &record;
@@ -87,9 +80,13 @@ void BrushPlacementFacts::Rebuild(Record& record, const BrushPlacementKey& key) 
         record.PieceWorldBounds[piece.Ordinal] = bounds;
         record.UnionWorldBounds.ExpandToInclude(bounds);
     });
-    record.SourceWorldBounds = evaluated->SourcePiece < record.PieceWorldBounds.size()
-        ? record.PieceWorldBounds[evaluated->SourcePiece]
-        : Aabb3d::Empty();
+    const std::uint32_t source = evaluated->SourcePiece;
+    if (source >= record.PieceWorldBounds.size())
+        record.SourceWorldBounds = Aabb3d::Empty();
+    else if (evaluated->SourcePieceReshaped())
+        record.SourceWorldBounds = BrushWorldBounds(*evaluated->Source().Mesh, record.PieceWorld[source]);
+    else
+        record.SourceWorldBounds = record.PieceWorldBounds[source];
 
     record.Elements = std::move(keptElements);
     record.ElementsTopology = key.TopologyRevision;
@@ -138,13 +135,13 @@ const SourceWorldElements* BrushPlacementFacts::GetSourceWorldElements(EntityId 
     if (!record->Elements.has_value())
     {
         const BrushEvaluated& evaluated = *record->Evaluated;
-        const BrushPiece& source = evaluated.Pieces[evaluated.SourcePiece];
+        const BrushMesh& authored = *evaluated.Source().Mesh;
         const Transform3f& world = record->PieceWorld[evaluated.SourcePiece];
-        Record& mutableRecord = Records[EntityKey(entity)];
+        Record& mutableRecord = Records[entity];
         SourceWorldElements elements;
-        elements.Edges = MeshElements::Edges(*source.Mesh, world);
-        elements.Vertices = MeshElements::Vertices(*source.Mesh, world);
-        elements.Faces = MeshElements::Faces(*source.Mesh, world);
+        elements.Edges = MeshElements::Edges(authored, world);
+        elements.Vertices = MeshElements::Vertices(authored, world);
+        elements.Faces = MeshElements::Faces(authored, world);
         mutableRecord.Elements = std::move(elements);
         return &*mutableRecord.Elements;
     }

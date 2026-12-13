@@ -155,6 +155,7 @@ if(BRUSH_TEST_SOURCES AND TARGET level_authoring)
     # linking pulls only the objects these tests actually reference, so the
     # binary stays as lean as the hand-listed source set it replaced.
     add_executable(brush_tests ${BRUSH_TEST_SOURCES})
+    target_include_directories(brush_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
     target_link_libraries(brush_tests PRIVATE level_authoring GTest::gtest_main)
     list(APPEND SENCHA_TEST_TARGETS brush_tests)
 endif()

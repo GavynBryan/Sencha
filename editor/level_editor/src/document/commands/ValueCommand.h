@@ -70,6 +70,15 @@ private:
         [&scene, entity](const BrushMesh& mesh) { scene.SetBrushMesh(entity, mesh); }, document);
 }
 
+// Replaces a brush's whole record, mesh and stack together, in one revision.
+[[nodiscard]] inline std::unique_ptr<ICommand> MakeSetBrushRecordCommand(
+    EntityId entity, BrushRecord before, BrushRecord after, EditorScene& scene, EditorDocument& document)
+{
+    return std::make_unique<ValueCommand<BrushRecord>>(
+        std::move(before), std::move(after),
+        [&scene, entity](const BrushRecord& record) { scene.SetBrushRecord(entity, record); }, document);
+}
+
 [[nodiscard]] inline std::unique_ptr<ICommand> MakeSetPresentationCommand(
     PresentationSettingsLayer before, PresentationSettingsLayer after, EditorDocument& document)
 {

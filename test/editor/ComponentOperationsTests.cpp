@@ -3,12 +3,12 @@
 
 #include "WorkspaceFixture.h"
 
-#include "document/SpaceComponents.h"
 #include "operations/EditorOperations.h"
 #include "operations/LevelOperations.h"
 #include "operations/LevelSubjects.h"
 #include "operations/LevelTarget.h"
 
+#include <components/CameraComponent.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <world/registry/Registry.h>
@@ -25,8 +25,12 @@ protected:
         WorkspaceTest::SetUp();
         std::vector<std::string> errors;
         ASSERT_TRUE(Operations.Register("level", LevelOperations(Workspace.Level, Operations), errors));
-        Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+        Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+        // A camera on the brush, for a plain float field the document saves.
+        Scene().GetRegistry().Components.AddComponent(Hall(), CameraComponent{});
     }
+
+    EntityId Hall() { return ResolveEntitySubject(Workspace.ActiveDocument(), "@Hall").Entities.front(); }
 
     JsonValue Call(std::string_view name, std::string_view arguments)
     {
@@ -47,11 +51,7 @@ protected:
         return code != nullptr ? code->AsString() : std::string{};
     }
 
-    float Thickness()
-    {
-        const EntityId hall = ResolveEntitySubject(Workspace.ActiveDocument(), "@Hall").Entities.front();
-        return Scene().GetRegistry().Components.TryGet<Shell>(hall)->Thickness;
-    }
+    float NearPlane() { return Scene().GetRegistry().Components.TryGet<CameraComponent>(Hall())->NearPlane; }
 
     EditorOperations Operations;
 };
@@ -59,13 +59,13 @@ protected:
 
 TEST_F(ComponentOperationsTest, AFieldIsSetAndUndone)
 {
-    const float before = Thickness();
+    const float before = NearPlane();
     const JsonValue set = Ok("component.set",
-                             R"({"subject": "@Hall", "component": "shell", "field": "thickness", "value": "0.5"})");
-    EXPECT_FLOAT_EQ(Thickness(), 0.5f);
+                             R"({"subject": "@Hall", "component": "Camera", "field": "near_plane", "value": "0.5"})");
+    EXPECT_FLOAT_EQ(NearPlane(), 0.5f);
     EXPECT_EQ(set.Find("stored")->AsString(), "0.5");
     Commands.Undo();
-    EXPECT_FLOAT_EQ(Thickness(), before);
+    EXPECT_FLOAT_EQ(NearPlane(), before);
 }
 
 TEST_F(ComponentOperationsTest, WhatCannotBeSetRefusesWithWhatCould)
@@ -73,14 +73,14 @@ TEST_F(ComponentOperationsTest, WhatCannotBeSetRefusesWithWhatCould)
     const JsonValue absent = Call("component.set",
                                   R"({"subject": "@Hall", "component": "nope", "field": "x", "value": "1"})");
     EXPECT_EQ(Code(absent), "component.absent");
-    EXPECT_NE(JsonStringify(*absent.Find("detail")).find("shell"), std::string::npos) << "the components it has";
+    EXPECT_NE(JsonStringify(*absent.Find("detail")).find("Camera"), std::string::npos) << "the components it has";
 
     const JsonValue unknown = Call("component.set",
-                                   R"({"subject": "@Hall", "component": "shell", "field": "depth", "value": "1"})");
+                                   R"({"subject": "@Hall", "component": "Camera", "field": "depth", "value": "1"})");
     EXPECT_EQ(Code(unknown), "component.field_unknown");
-    EXPECT_NE(JsonStringify(*unknown.Find("detail")).find("thickness"), std::string::npos) << "the fields it has";
+    EXPECT_NE(JsonStringify(*unknown.Find("detail")).find("near_plane"), std::string::npos) << "the fields it has";
 
     EXPECT_EQ(Code(Call("component.set",
-                        R"({"subject": "@Hall", "component": "shell", "field": "thickness", "value": "\"thick\""})")),
+                        R"({"subject": "@Hall", "component": "Camera", "field": "near_plane", "value": "\"loud\""})")),
               "component.value_invalid");
 }

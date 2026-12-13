@@ -38,13 +38,6 @@ protected:
         const std::vector<std::string> labels = VariantLabels(tool);
         return static_cast<std::size_t>(std::ranges::find(labels, label) - labels.begin());
     }
-
-    [[nodiscard]] Transform3f At(Vec3d position) const
-    {
-        Transform3f placement = Transform3f::Identity();
-        placement.Position = position;
-        return placement;
-    }
 };
 } // namespace
 
@@ -84,7 +77,7 @@ TEST_F(PlaceToolTest, APlacedComponentIsOneStepNamedAndSelected)
     World& world = Scene().GetRegistry().Components;
     const std::size_t before = Scene().GetAllEntities().size();
     Workspace.Commands.Execute(std::make_unique<PlaceEntityCommand>(
-        "PointLight", At({ 2.0f, 1.0f, -3.0f }), Workspace.ActiveDocument(), Workspace.Selection));
+        "PointLight", Transform3f::Translation({ 2.0f, 1.0f, -3.0f }), Workspace.ActiveDocument(), Workspace.Selection));
 
     ASSERT_EQ(Scene().GetAllEntities().size(), before + 1);
     const EntityId light = Scene().GetAllEntities().back();
@@ -113,7 +106,7 @@ TEST_F(PlaceToolTest, AnEmptyIsOneStepNamedAndSelected)
     World& world = Scene().GetRegistry().Components;
     const std::size_t before = Scene().GetAllEntities().size();
     Workspace.Commands.Execute(
-        std::make_unique<PlaceEntityCommand>("", At({ 1.0f, 0.0f, 4.0f }), Workspace.ActiveDocument(), Workspace.Selection));
+        std::make_unique<PlaceEntityCommand>("", Transform3f::Translation({ 1.0f, 0.0f, 4.0f }), Workspace.ActiveDocument(), Workspace.Selection));
 
     ASSERT_EQ(Scene().GetAllEntities().size(), before + 1);
     const EntityId empty = Scene().GetAllEntities().back();
@@ -132,7 +125,7 @@ TEST_F(PlaceToolTest, AnEmptyIsOneStepNamedAndSelected)
 TEST_F(PlaceToolTest, ARedoPlacesTheSameEntityAgain)
 {
     Workspace.Commands.Execute(std::make_unique<PlaceEntityCommand>(
-        "SpotLight", At({}), Workspace.ActiveDocument(), Workspace.Selection));
+        "SpotLight", Transform3f::Translation({}), Workspace.ActiveDocument(), Workspace.Selection));
     World& world = Scene().GetRegistry().Components;
     const PersistentIdComponent placed = *world.TryGet<PersistentIdComponent>(Scene().GetAllEntities().back());
 
@@ -148,6 +141,6 @@ TEST_F(PlaceToolTest, AComponentThatIsNotPlaceableIsRefused)
 {
     const std::size_t before = Scene().GetAllEntities().size();
     Workspace.Commands.Execute(std::make_unique<PlaceEntityCommand>(
-        "Transform", At({}), Workspace.ActiveDocument(), Workspace.Selection));
+        "Transform", Transform3f::Translation({}), Workspace.ActiveDocument(), Workspace.Selection));
     EXPECT_EQ(Scene().GetAllEntities().size(), before);
 }

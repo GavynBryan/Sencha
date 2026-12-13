@@ -18,6 +18,8 @@
 // Populated on failure; Message contains a human-readable description of the
 // error. Pass a pointer to either type into Save/Load functions to receive it.
 //=============================================================================
+struct SmapContents;
+
 struct SceneSaveError
 {
     std::string Message;
@@ -61,6 +63,18 @@ void RegisterEngineSceneSerializers(ComponentSerializerRegistry& serializers);
     const ComponentSerializerRegistry& serializers,
     SceneLoadError* error = nullptr);
 [[nodiscard]] bool LoadSceneJson(const JsonValue& root,
+    Registry& registry,
+    const ComponentSerializerRegistry& serializers,
+    SceneSerializationContext& context,
+    SceneLoadError* error = nullptr);
+
+// A cooked scene, already read by ReadSmap, into a registry through the same
+// serializers LoadSceneJson uses: the document path for a .smap, for a host
+// that shows cooked content in an editor registry rather than importing it
+// into runtime partitions. Persistent identity is not carried; a component the
+// serializers do not know is skipped, as LoadSceneJson skips an unknown key.
+// On failure every entity it made is removed again.
+[[nodiscard]] bool LoadSceneSmap(const SmapContents& contents,
     Registry& registry,
     const ComponentSerializerRegistry& serializers,
     SceneSerializationContext& context,

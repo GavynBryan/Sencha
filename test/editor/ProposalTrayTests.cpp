@@ -79,7 +79,7 @@ protected:
 TEST_F(ProposalTrayTest, ADraftIsListedWithWhatItChangesAndShownWhenPicked)
 {
     Ok("draft.begin", R"({"label": "Hall"})");
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
     Ok("draft.begin", R"({"label": "Shed"})");
 
     const std::vector<ExplorerItem> items = Listed();
@@ -95,9 +95,9 @@ TEST_F(ProposalTrayTest, ADraftIsListedWithWhatItChangesAndShownWhenPicked)
 TEST_F(ProposalTrayTest, AcceptAndRejectActOnTheDraftShown)
 {
     Ok("draft.begin", R"({"label": "Hall"})");
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
     Ok("draft.begin", R"({"label": "Shed"})");
-    Ok("space.create", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
+    Ok("brush.box", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
 
     Actions.Invoke("proposal.reject");
     EXPECT_FALSE(Exists("Shed"));
@@ -116,7 +116,7 @@ TEST_F(ProposalTrayTest, AcceptAndRejectActOnTheDraftShown)
 TEST_F(ProposalTrayTest, AProposalFileIsListedUntilOpenedThenAsItsDraft)
 {
     Ok("draft.begin", R"({"label": "Wing"})");
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
     Ok("draft.save", R"({"path": ")" + (Root / "wing.sproposal").generic_string() + R"("})");
     Ok("draft.discard", "{}");
 

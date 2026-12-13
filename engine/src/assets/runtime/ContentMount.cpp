@@ -4,6 +4,7 @@
 #include <core/assets/AssetPath.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/Logger.h>
+#include <world/scene/SmapFormat.h>
 
 #include <string>
 
@@ -48,4 +49,20 @@ void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const 
     if (IAssetStager* stager = assets.Assets.LoaderFor(record->Type); stager != nullptr)
         (void)assets.Assets.Reload(
             stager->LoadStaged(*record, assets.Assets.DefaultSource(), *assets.Assets.PathsById()));
+}
+
+void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
+{
+    SmapContents named;
+    if (ReadSmapMetadataFile(scene, named))
+    {
+        for (const SmapDependency& dependency : named.Dependencies)
+        {
+            const std::filesystem::path file = root.Cooked / ContentRelativePath(dependency.Path);
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(file, ec))
+                MountCookedFile(root, assets, file);
+        }
+    }
+    MountCookedFile(root, assets, scene);
 }

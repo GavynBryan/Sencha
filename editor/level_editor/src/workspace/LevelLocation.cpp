@@ -1,5 +1,7 @@
 #include "workspace/LevelLocation.h"
 
+#include "document/EditorScene.h"
+
 namespace
 {
 constexpr std::string_view kWorld = "world";
@@ -41,4 +43,10 @@ std::optional<LevelLocation> ParseLevelLocation(std::string_view key)
     if (key.starts_with(kEntity))
         return Parsed(PersistentEntityIdFromString(key.substr(kEntity.size())));
     return std::nullopt;
+}
+
+std::string EntityLocationKey(const EditorScene& scene, EntityId entity)
+{
+    const PersistentEntityId id = scene.PersistentIdOf(entity);
+    return id.IsValid() ? LevelLocationKey(id) : std::string{};
 }

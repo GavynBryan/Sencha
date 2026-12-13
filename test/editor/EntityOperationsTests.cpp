@@ -23,9 +23,11 @@ protected:
         WorkspaceTest::SetUp();
         std::vector<std::string> errors;
         ASSERT_TRUE(Operations.Register("level", LevelOperations(Workspace.Level, Operations), errors));
-        Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
-        Ok("opening.create", R"({"at": [4, 1, -0.1], "name": "Door"})");
-        Ok("space.create", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
+        Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+        Ok("brush.box", R"({"name": "Door", "min": [3.4, 0, -0.5], "max": [4.6, 2.2, 0.5]})");
+        Ok("brush.subtract", R"({"subject": "@Door"})");
+        Ok("entity.reparent", R"({"subjects": ["@Door"], "parent": "@Hall"})");
+        Ok("brush.box", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
     }
 
     JsonValue Call(std::string_view name, std::string_view arguments)
@@ -67,14 +69,13 @@ protected:
 };
 }
 
-TEST_F(EntityOperationsTest, DeletingASpaceTakesItsDoorAndUndoBringsBothBack)
+TEST_F(EntityOperationsTest, DeletingABrushTakesWhatIsUnderItAndUndoBringsBothBack)
 {
     const JsonValue deleted = Ok("entity.delete", R"({"subjects": ["@Hall"]})");
     EXPECT_FALSE(Exists("Hall"));
     EXPECT_FALSE(Exists("Door")) << "the door is under the hall";
     EXPECT_TRUE(Exists("Shed"));
     EXPECT_EQ(deleted.Find("deleted")->AsArray().size(), 2u) << JsonStringify(deleted);
-    EXPECT_EQ(deleted.Find("walls")->Find("deleted")->AsNumber(), 12.0) << "and its walls, counted";
 
     Commands.Undo();
     EXPECT_TRUE(Exists("Hall"));
@@ -119,8 +120,6 @@ TEST_F(EntityOperationsTest, AReparentKeepsTheWorldPlacementAndRefusesACycle)
 
 TEST_F(EntityOperationsTest, AnAmbiguousNameRefusesWithItsCandidates)
 {
-    EXPECT_EQ(Code(Call("entity.rename", R"({"subject": "@Shed", "name": "Door"})")), "space.name_taken")
-        << "a space may not share a name";
     Ok("brush.box", R"({"min": [40, 0, 0], "max": [41, 1, 1], "name": "Door"})");
     const JsonValue answer = Call("entity.delete", R"({"subjects": ["@Door"]})");
     EXPECT_EQ(Code(answer), "subject.ambiguous");

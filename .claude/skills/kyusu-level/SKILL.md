@@ -1,12 +1,12 @@
 ---
 name: kyusu-level
-description: Block out, inspect and fix Sencha levels through Kyusu's level operations (spaces, doors, walls, brushes, materials, prefabs, reachability, floor plans), live beside a designer in a running Kyusu or headless with a proposal file. Use when asked to lay out rooms, corridors or doors in a Sencha or Kyusu level, to act on "this", "here" or "where I'm looking" in Kyusu, to check whether a level connects, or to read an existing level's layout.
+description: Block out, inspect and fix Sencha levels through Kyusu's level operations (brushes, inner rooms, cutters for doorways and passages, materials, prefabs, links between zones, reachability, floor plans), live beside a designer in a running Kyusu or headless with a proposal file. Use when asked to lay out rooms, corridors or doors in a Sencha or Kyusu level, to act on "this", "here" or "where I'm looking" in Kyusu, to check whether a level connects, or to read an existing level's layout.
 ---
 
 # Kyusu level authoring
 
 Change levels through operations, never by writing `.sscene` text. Operations
-keep ids, generated walls, undo and diagnostics consistent; hand edits do not.
+keep ids, undo, drafts and the brush meshes consistent; hand edits do not.
 
 ## Two ways in
 
@@ -41,45 +41,90 @@ hands work on as a proposal file. `view.*` needs a running Kyusu.
 - Vectors are `[x, y, z]`; strings with spaces go in single quotes; lists of
   subjects are `subjects=['@Hall', '@Shed']`.
 - A line starting with `#` is a comment, so name entities by their bare
-  16-hex id or as `@Name`.
+  16-hex id or as `@Name`. Names need not be unique: an `@Name` several
+  entities share is refused with `subject.ambiguous`, its `candidates` in
+  `detail`, so give every brush you make a name of its own.
 - Every answer is `{operation, status: ok|refused|error, code, message, data}`.
-  A refusal's `code` says why (`subject.ambiguous` lists `candidates` in
-  `detail`); the script carries on. A mutation's `data` lists what it
-  `created`, `modified` and `deleted`, and counts the wall brushes spaces
-  rebuilt for it in `walls`.
+  A refusal's `code` says why; the script carries on. A mutation's `data`
+  lists what it `created`, `modified` and `deleted`.
 
 ## Frame
 
-Metres, +Y up, north is -Z, east is +X. A space is a volume of air between
-`min` and `max` (`min.y` is its floor). Its walls stand outward by the wall
-thickness as wall brushes under the space (kind `wall`): each wall's room
-side ("Hall north wall") and its outside ("Hall north wall outside") apart.
-The space rebuilds them whenever it or a door in them changes, in the same
-undo step; `level.summary` leaves them out and `deps` counts them. Rooms
-exactly one wall thickness apart share that wall. A door is placed by a point in or near a wall
-(`opening.create at=[...]`), and the wall decides which room owns it; a sill
-of 0 makes a doorway. Faces are named by the direction they look (`north`,
-`up`, ...) or by a point on them, never by index.
+Metres, +Y up, north is -Z, east is +X. A face is named by the way it looks
+(`north`, `up`, ...) or by a point on it, never by index.
+
+## A level is brushes
+
+There is one kind of geometry: the brush. `level.summary` and `query.*` call
+each entity one of four kinds:
+
+- `brush`: geometry. An ordinary box (`brush.box min=[...] max=[...]`) is
+  solid inside and seen from outside: a pillar, a wall slab, a floor.
+  An **inner room** is a brush too: `brush.box ... inner=true` builds the box
+  inside out, its faces looking in, so it is a room seen from inside with
+  walls of no thickness. Its faces are named by the way they look, which is
+  into the room: its west wall is the face looking `east`.
+- `cutter`: a brush whose modifier stack ends in an enabled Subtract
+  (`brush.subtract subject=@Door`). The brushes it cuts are never changed;
+  the cut is worked out from the cutter, so moving (`entity.move`), resizing
+  or deleting the cutter moves, reshapes or closes the cut.
+  - An **outward cutter** (an ordinary box) is invisible and cuts its shape
+    out of every ordinary solid brush it overlaps. A box pushed through a
+    wall slab is a doorway; one that stops inside the wall is an alcove.
+  - An **inner cutter** (a box made with `inner=true`) is a **passage**: it
+    opens every inner room it touches, and its own faces outside those rooms
+    are drawn, so a passage box spanning the gap between two inner rooms is
+    the corridor joining them.
+  - `brush.subtract subject=@Door cuts=false` makes it an ordinary brush again.
+- `volume`: air that means something to a component on it (a trigger, say).
+  Volumes never cook, collide or draw in the game.
+- `entity`: anything without a brush: a light, a prefab placement, a note.
+
+Anything placed under a cutter (`entity.reparent`) travels with it and is not
+cut: a door frame, a dock, a nav link.
+
+**Modifier stacks.** A brush's stack is a list of modifiers applied in order:
+Mirror, Array and Subtract, which is always last. An Array above Subtract
+makes a row of cuts from one cutter: a row of windows. Only Subtract has an
+operation; Mirror and Array are edited in Kyusu's Modifiers rows, so ask the
+designer for them, or make copies with `entity.duplicate offset=[...]`.
+Apply (in Kyusu, on a cutter's Subtract row) bakes a cut into the brushes it
+cuts as one undo step; leave it to the designer.
+
+Faces take the project's floor, ceiling and wall materials by the way they
+face (`conventions.get` lists them); `material.apply` paints others.
+
+## Building rooms
+
+Two ways, mixed freely:
+
+1. **Inner rooms and passages.** `brush.box name=Hall inner=true min=[0, 0, 0]
+   max=[8, 3, 6]`; another room beside it; then a passage box, `inner=true`,
+   overlapping both rooms where they should join, and `brush.subtract` on it.
+   The passage's floor, walls and ceiling are its own faces.
+2. **Solid walls and doorway cutters.** Floor, wall and ceiling slabs as
+   ordinary boxes; a doorway is an ordinary box through the wall (sticking
+   out on both sides, its bottom at the floor), then `brush.subtract`. To
+   move the doorway, `entity.move` the cutter.
+
+`brush.carve` cuts a rectangle or an arch straight into one brush's mesh, for
+a hole that will not move; a cutter is better for anything the designer may
+adjust. `brush.extrude`, `brush.clip` and `brush.carve` reshape brushes, never
+a cutter or a volume (`brush.not_solid`); to reshape a cutter, turn it into a
+brush (`cuts=false`), reshape it, and turn it back.
 
 ## "This", "here", "where I'm looking"
 
 `view.context` answers them from the running editor:
 - `aim`: the first solid surface at the middle of the view: `point`, `normal`,
-  the `entity` it belongs to (a wall brush answers as itself), and the
-  space it is `facing_into`. "Here" on a wall is `aim.point`: a door there is
-  `opening.create at=<aim.point>`.
+  `distance`, and the `entity` it belongs to with its `kind`. "Here" on a
+  wall is `aim.point`: a doorway there is a cutter box around `aim.point`,
+  through the wall along `aim.normal`.
 - `selection`: what "this" means, with face indices when faces are selected.
-- `camera`: the eye, `facing` as a compass bearing, `pitch`; `in_space`, and
-  `in_view`: the spaces the view sees, nearest first.
+- `camera`: the eye, `facing` as a compass bearing, and `pitch`.
 
 `view.select subjects=[...] frame=true` hands a selection back;
 `view.frame subjects=[...]` turns the view onto something without selecting it.
-
-## Levels built without spaces
-
-`space.propose` (in a draft) reads rooms and passages off the walkable
-surface and proposes unshelled spaces for them. It is a heuristic: look at
-`plan.section` before accepting, and rename what it called Room and Passage.
 
 ## Loop
 
@@ -89,26 +134,21 @@ surface and proposes unshelled spaces for them. It is a heuristic: look at
 2. `draft.begin label='...' rationale='...'`: everything after edits a copy,
    and queries read the copy. Live, the designer sees the draft drawn over the
    level in green.
-3. Build: `space.create`, `opening.create`, `space.move` (carry stretches the
-   corridor a door opens onto), `space.resize_face`, `opening.move`;
-   `brush.box`, `brush.extrude`, `brush.clip`, `brush.carve` for solid
-   geometry; `entity.duplicate`, `entity.delete`, `entity.reparent`,
+3. Build: `brush.box` (with `inner` for rooms and passages), `brush.subtract`
+   for doorways and passages, `entity.move`, `brush.extrude`, `brush.clip`,
+   `brush.carve`; `entity.duplicate`, `entity.delete`, `entity.reparent`,
    `entity.rename`; `assets.list query='t:material stone'` then
    `material.apply`; `assets.list query='t:scene'` then `instance.place`;
-   `component.set` for a field `entity.describe` shows (not
-   `generated_wall`, which the space keeps itself).
-4. Check: `level.diagnostics` must come back empty or be explained;
-   `nav.reachable from=[...] to=[...]` between rooms, with points just above a
-   floor; `space.graph` for every room at once (pass `held=[...]` and
-   `denied=[...]` for a scenario); `measure.clearance` in corridors;
-   `deps subject=@Name`; the plan again. In a world, `world.crossings` lists
-   floor that runs into the next zone with no dock; `world.focus target=world`
-   and `dock.place_at` (in a draft) propose one. `link.place_at` joins two
-   openings that do not touch (a portal), in one zone or two; it writes three
-   documents, so it runs on the world scene itself, never in a draft.
+   `component.set` for a field `entity.describe` shows.
+4. Check: `nav.reachable from=[...] to=[...]` between rooms, with points just
+   above a floor (pass `held=[...]` and `denied=[...]` for a scenario);
+   `measure.clearance` in corridors and doorways; the plan again. In a world,
+   `world.crossings` lists floor that runs into the next zone with no dock;
+   `world.focus target=world` and `dock.place_at` (in a draft) propose one.
    `world.reachable` and `world.bypasses` ask across zones: a zone is left
    only through a dock or a link (a dock in a floor is a drop), and gates stay
-   shut unless `open_gates` says.
+   shut unless `open_gates` says. `diagnostics` lists what the world's
+   validation reports.
 5. Hand it over. Live: tell the designer what the draft proposes; they accept
    in Kyusu (Ctrl+Enter in the Proposals tray) or ask you to `draft.accept`.
    Before accepting, `changes.since mark=<mark>` says what they changed
@@ -128,6 +168,32 @@ A proposal opened with `draft.open` that stops partway stays failed, its
 `failure` naming the step, operation and code: it cannot be accepted or
 resumed, and `draft.rebase` replays the rest once the level allows it.
 
+## Links between faces
+
+A world link joins two places that do not touch (a portal), in one zone or
+two: `link.place_at brush_a=@HallEnd face_a=east brush_b=@Cellar face_b=west`,
+with the world scene focused (`world.focus target=world`). An aperture stands
+on each face: its bottom edge on the middle of the face's bottom edge, as wide
+and tall as the smaller of the two faces. Each face must be upright, within
+10 degrees (`link.face_not_upright`), and the two must differ
+(`link.same_face`). The link writes three documents, so no draft holds it.
+
+Each aperture looks into the air its face borders, which is where a traveller
+walks up to it from:
+- on an inner room's wall, into the room (its west wall is the face looking
+  `east`);
+- on an ordinary brush's face, out of the brush, the way the face looks;
+- on a cutter or a volume, into it: the far end of an alcove cutter is its
+  face looking into the wall, and a traveller walking into the alcove meets
+  it.
+
+What goes in at the front of one aperture comes out at the front of the
+other. `dock.place_at brush=@Gate face=east` fits a dock to a face the same
+way, facing out of the air the face borders.
+
+In Kyusu the designer does it by hand: select a face, **Mark Face for Link**,
+select a face in another zone (or the same one), **Link to Marked Face**.
+
 ## The designer's side, in Kyusu
 
 The Proposals tray (Shift+D) lists open drafts and the files in
@@ -141,21 +207,19 @@ what they do as they do it: `selection`, `saved`, `draft.accepted`,
 
 ## Pitfalls
 
-- Space names are unique, so `@Name` always resolves: no entity may take a
-  space's name, nor a space another entity's (`space.name_taken`). A copy
-  takes the next free name ("Hall 1").
-- Shelled spaces that overlap lose their walls (`space.overlap`). Leave
-  exactly one wall thickness (0.25 by default) between rooms that share a
-  wall, or more to keep both walls.
-- `brush.*` reshapes solid brushes only; a space's faces move with
-  `space.resize_face`, and a door in a wall is `opening.create`, not
-  `brush.carve`. Reshaping a wall brush by hand keeps it: the space stops
-  rebuilding that wall (`wall.kept_stale` once the space moves on) until
-  `shell.rebuild` takes it back. Painting it does not.
-- An entity means its branch: deleting or copying a space takes its doors.
+- A cutter cuts only in its own zone, only while it is visible, and never
+  what is under it.
+- An outward cutter does not open an inner room, and a passage does not cut
+  an ordinary solid brush. Doorways in slabs are outward cutters; corridors
+  between inner rooms are passages.
+- An entity means its branch: deleting, moving or copying a brush takes what
+  is under it.
 - `nav.reachable` needs the project's navigation settings; `nav.unavailable`
   means it has none.
-- In a world, operations read the focused zone; choose it with `--zone`.
+- In a world, operations read the focused zone; choose it with `--zone` or
+  `world.focus`.
+- Levels saved while Kyusu had spaces, shells and openings still open: a
+  space loads as a plain volume and its generated walls as plain brushes.
 
 ## Reference
 

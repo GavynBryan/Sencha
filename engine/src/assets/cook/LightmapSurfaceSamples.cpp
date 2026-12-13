@@ -1,6 +1,7 @@
 #include <assets/cook/LightmapSurfaceSamples.h>
 
 #include <assets/cook/BakeBvh.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,17 +18,6 @@ namespace
     float Cross2(const Vec2d& a, const Vec2d& b)
     {
         return a.X * b.Y - a.Y * b.X;
-    }
-
-    // Closest point to p on segment [a, b], as the segment parameter t.
-    float SegmentClosestT(const Vec2d& a, const Vec2d& b, const Vec2d& p)
-    {
-        const Vec2d ab{ b.X - a.X, b.Y - a.Y };
-        const float lenSq = ab.X * ab.X + ab.Y * ab.Y;
-        if (lenSq <= 1e-12f)
-            return 0.0f;
-        const float t = ((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / lenSq;
-        return std::clamp(t, 0.0f, 1.0f);
     }
 
     struct RasterTriangle
@@ -68,7 +58,7 @@ namespace
         {
             const Vec2d& s0 = corners[e];
             const Vec2d& s1 = corners[(e + 1) % 3];
-            const float t = SegmentClosestT(s0, s1, p);
+            const float t = SegmentClosestT(p, s0, s1);
             const Vec2d q{ s0.X + (s1.X - s0.X) * t, s0.Y + (s1.Y - s0.Y) * t };
             const float dx = p.X - q.X;
             const float dy = p.Y - q.Y;

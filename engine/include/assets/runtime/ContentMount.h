@@ -48,3 +48,10 @@ void MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets);
 // on: registered by its location when it is new, and replaced in place where the
 // stack holds it already.
 void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file);
+
+// A scene a cook published, with every dependency it names that the cook wrote
+// into the cache -- the cell meshes and atlases a new cook adds -- each mounted
+// as MountCookedFile mounts one file, the scene last so it reads them as they
+// are now. What it names outside the cache is authored and was mounted with
+// the root. Collision blobs are read from disk by path and need no mount.
+void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);

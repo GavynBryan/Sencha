@@ -23,11 +23,9 @@ struct BrushFaceHighlightMesh
 
 struct BrushFaceHighlight
 {
-    std::uint64_t                       TopologyRevision = 0; // what it was built for
+    std::uint64_t                       MeshesSignature = 0; // BrushEvaluatedMeshesSignature it was built from
     std::uint32_t                       SourceFace = 0;
-    std::vector<BrushFaceHighlightMesh> Meshes;               // one per distinct mesh that carries the face
+    std::vector<BrushFaceHighlightMesh> Meshes;              // one per distinct mesh that carries the face
 };
 
-[[nodiscard]] BrushFaceHighlight BuildBrushFaceHighlight(const BrushEvaluated& evaluated,
-                                                         std::uint32_t sourceFace,
-                                                         std::uint64_t topologyRevision);
+[[nodiscard]] BrushFaceHighlight BuildBrushFaceHighlight(const BrushEvaluated& evaluated, std::uint32_t sourceFace);

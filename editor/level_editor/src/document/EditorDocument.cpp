@@ -1,5 +1,4 @@
 #include "EditorDocument.h"
-#include "LevelConventions.h"
 
 #include <assets/runtime/ContentVocabulary.h>
 
@@ -57,11 +56,11 @@ namespace
 
     // The retention contract for one entity's components on save. Fresh values
     // are authoritative for everything a serializer owns; the retained subtree
-    // contributes comments everywhere, unknown components wholesale, and
-    // unknown top-level fields inside known components. A retained member
-    // whose name a serializer DOES own but which is absent from fresh was
-    // removed or omitted by the serializer, and resurrecting its stale value
-    // would hand the document a second authority -- it is dropped.
+    // contributes comments everywhere, unknown components wholesale (retired
+    // ones excepted), and unknown top-level fields inside known components. A
+    // retained member whose name a serializer DOES own but which is absent
+    // from fresh was removed or omitted by the serializer, and resurrecting its
+    // stale value would hand the document a second authority -- it is dropped.
     void MergeRetainedComponents(Json5Value& fresh, const Json5Value& retained)
     {
         if (!retained.IsObject())
@@ -103,6 +102,8 @@ namespace
                 continue; // superseded by record-level identity
             if (EditorSceneSerializers().FindByJsonKey(retainedMember.first) != nullptr)
                 continue; // known component, removed from the entity
+            if (IsRetiredComponent(retainedMember.first))
+                continue; // dropped when the scene loaded
             fresh.Members.push_back(retainedMember);
         }
     }
@@ -171,8 +172,6 @@ std::uint64_t NextDocumentInstance()
 
 void EditorDocument::SetContentRoots(std::vector<std::filesystem::path> roots)
 {
-    const LevelConventions conventions = LevelConventionsFrom(FindLevelConventions(roots).Values);
-    Scene.SetOpenFaceMaterial(conventions.OpenFaceMaterial.value_or(AssetRef{}));
     Projection.SetContentRoots(std::move(roots));
 }
 
@@ -402,7 +401,7 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
             IComponentSerializer* serializer =
                 EditorSceneSerializers().FindByJsonKey(member.first);
             if (serializer == nullptr)
-                continue; // unknown component: retained, not lost
+                continue; // unknown component: retained, not lost, unless retired
             serializer->RegisterStorage(Registry_);
             const JsonValue component = Json5ToJson(member.second);
             JsonReadArchive archive(component);

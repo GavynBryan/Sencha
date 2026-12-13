@@ -32,6 +32,7 @@
 #include <core/console/CVarRead.h>
 
 #include <algorithm>
+#include <limits>
 #include <core/console/ConsoleTypes.h>
 #include <render/CameraProjection.h>
 #include <render/RenderLightCVars.h>
@@ -57,6 +58,9 @@ constexpr std::string_view kPreviewPost = "editor.preview.post";
 // changes whether a level cooks.
 constexpr std::string_view kPieceBudget = "editor.brush.preview_piece_budget";
 constexpr std::int64_t kPieceBudgetDefault = 4096;
+// The same for a Subtract cut, in triangles of the brush and its cutters.
+constexpr std::string_view kCutBudget = "editor.brush.preview_cut_budget";
+constexpr std::int64_t kCutBudgetDefault = 32768;
 // How many prefabs recently in hand stay prepared for the placement ghost, so
 // switching back costs nothing.
 constexpr std::string_view kPreparedPrefabs = "editor.placement.prepared_prefabs";
@@ -92,44 +96,30 @@ float Read(const ConsoleRegistry* console, const LookKnob& knob)
 
 void EditorRenderFeature::RegisterCVars(ConsoleRegistry& console)
 {
-    const auto registerBool = [&](std::string_view name, std::string_view help) {
+    // Every editor setting is archived, owned and sourced by the editor.
+    const auto archived = [&](std::string_view name, CVarType type, CVarValue value, std::string_view help) {
         console.RegisterCVar({ .Name = std::string(name),
                                .Owner = "editor",
-                               .Type = CVarType::Bool,
-                               .DefaultValue = true,
-                               .CurrentValue = true,
+                               .Type = type,
+                               .DefaultValue = value,
+                               .CurrentValue = value,
                                .Flags = CVarFlags::Archive,
                                .Help = std::string(help),
                                .Source = { "editor" } });
     };
-    registerBool(kCullBackfaces, "Backface-cull the editor solid viewport to match play mode.");
-    registerBool(kBloomEnable, "Editor: enable the selection bloom/glow pass.");
-    registerBool(kPreviewPost, "Editor: show the game's post effects, as the scene's settings resolve, in perspective views.");
-    console.RegisterCVar({ .Name = std::string(kPieceBudget),
-                           .Owner = "editor",
-                           .Type = CVarType::Int,
-                           .DefaultValue = kPieceBudgetDefault,
-                           .CurrentValue = kPieceBudgetDefault,
-                           .Flags = CVarFlags::Archive,
-                           .Help = "Editor: max pieces a brush's modifier stack evaluates to in the viewport preview.",
-                           .Source = { "editor" } });
+    archived(kCullBackfaces, CVarType::Bool, true, "Backface-cull the editor solid viewport to match play mode.");
+    archived(kBloomEnable, CVarType::Bool, true, "Editor: enable the selection bloom/glow pass.");
+    archived(kPreviewPost, CVarType::Bool, true,
+             "Editor: show the game's post effects, as the scene's settings resolve, in perspective views.");
+    archived(kPieceBudget, CVarType::Int, kPieceBudgetDefault,
+             "Editor: max pieces a brush's modifier stack evaluates to in the viewport preview.");
+    archived(kCutBudget, CVarType::Int, kCutBudgetDefault,
+             "Editor: max triangles (a brush and the cutters reaching it) one Subtract cut takes in the viewport "
+             "preview.");
     for (const LookKnob& knob : kLookKnobs)
-        console.RegisterCVar({ .Name = std::string(knob.Name),
-                               .Owner = "editor",
-                               .Type = CVarType::Double,
-                               .DefaultValue = static_cast<double>(knob.Default),
-                               .CurrentValue = static_cast<double>(knob.Default),
-                               .Flags = CVarFlags::Archive,
-                               .Help = std::string(knob.Help),
-                               .Source = { "editor" } });
-    console.RegisterCVar({ .Name = std::string(kPreparedPrefabs),
-                           .Owner = "editor",
-                           .Type = CVarType::Int,
-                           .DefaultValue = kPreparedPrefabsDefault,
-                           .CurrentValue = kPreparedPrefabsDefault,
-                           .Flags = CVarFlags::Archive,
-                           .Help = "Editor: prefabs kept prepared for the placement ghost.",
-                           .Source = { "editor" } });
+        archived(knob.Name, CVarType::Double, static_cast<double>(knob.Default), knob.Help);
+    archived(kPreparedPrefabs, CVarType::Int, kPreparedPrefabsDefault,
+             "Editor: prefabs kept prepared for the placement ghost.");
 }
 
 void EditorRenderFeature::DrawStageSolid(const FrameContext& frame, const CameraRenderData& camera,
@@ -193,11 +183,12 @@ void EditorRenderFeature::SweepBrushBakes()
     registries.reserve(open.size());
     for (const auto& [id, scene] : open)
         registries.push_back(id);
-    BrushBakes.Sweep(registries, [&](RegistryId registry, BrushId brush)
+    BrushBakes.Sweep(registries, [&](const BrushBakeKey& key)
     {
         for (const auto& [id, scene] : open)
-            if (id == registry)
-                return scene->GetBrushMeshStore().FindRecord(brush) != nullptr;
+            if (id == key.Registry)
+                return key.Owner.IsValid() ? BrushBakeKeyOf(*scene, key.Owner) == key
+                                           : scene->GetBrushMeshStore().FindRecord(key.Brush) != nullptr;
         return false;
     });
 }
@@ -407,8 +398,12 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
         // so every panel, tool, and gizmo has already made its edits for the
         // frame; refreshing any earlier would render a parented entity a frame
         // behind whatever moved it.
-        const BrushEvaluationPolicy previewPolicy = BrushEvaluationPolicy::Interactive(static_cast<std::uint32_t>(
-            std::max<std::int64_t>(1, ReadCVarInt(Console, kPieceBudget, kPieceBudgetDefault))));
+        const auto budget = [&](std::string_view name, std::int64_t fallback) {
+            return static_cast<std::uint32_t>(std::clamp<std::int64_t>(ReadCVarInt(Console, name, fallback), 1,
+                                                                       std::numeric_limits<std::uint32_t>::max()));
+        };
+        const BrushEvaluationPolicy previewPolicy = BrushEvaluationPolicy::Interactive(
+            budget(kPieceBudget, kPieceBudgetDefault), budget(kCutBudget, kCutBudgetDefault));
         World.FocusDocument().GetScene().SetInteractiveEvaluationPolicy(previewPolicy);
         World.FocusDocument().GetScene().RefreshDerivedTransforms();
         BuildSelectionOutlines();
@@ -872,6 +867,12 @@ void EditorRenderFeature::DrawViewportChrome(const FrameContext& local, EditorVi
         if (IBrushBodyRenderer* body = BodyRenderers[static_cast<std::size_t>(viewport.Shading)])
             body->DrawViewport(local, viewport, camera, scene);
     }
+    else if (SceneWire && QueueBuilder && QueueBuilder->CompiledViewShowing())
+    {
+        // Lit cooked cells look like the live brushes; their triangle edges
+        // are what shows the cook's cuts and cleanup.
+        SceneWire->DrawCompiledEdges(local, viewport, camera);
+    }
     if (const SceneSourceStage* ghost = Ghost ? Ghost->Shown() : nullptr;
         MaterialPath && ghost != nullptr && ghost->Staged().Queues() != nullptr)
         Visuals.DrawViewport(local, viewport, camera, ghost->Staged().Scene(), EditorTheme::PlacementGhostTint);
@@ -887,7 +888,7 @@ void EditorRenderFeature::DrawViewportChrome(const FrameContext& local, EditorVi
     }
     Visuals.DrawViewport(local, viewport, camera, scene, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
     if (QueueBuilder)
-        Volumes.DrawViewport(local, viewport, camera, QueueBuilder->BrushDraws(), &scene.GetRegistry());
+        Volumes.DrawViewport(local, viewport, camera, QueueBuilder->BrushDraws(), &scene, WorldView.ShowCutters);
     IrradianceVolumes.DrawViewport(local, viewport, camera, scene);
     Highlight.DrawViewport(local, viewport, camera, scene, *Session());
     if (WorldView.ShowZoneBounds || WorldView.StreamingPreview)

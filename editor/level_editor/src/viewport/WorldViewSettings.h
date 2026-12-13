@@ -17,6 +17,9 @@ struct WorldViewSettings
     // The zones as a graph drawn over the views: docks and links between the
     // centres of the zones they join.
     bool ShowZoneGraph = false;
+    // Cutters drawn violet. Hidden, they still cut: hiding the entity is what
+    // stops a cut.
+    bool ShowCutters = true;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     // Session-only override for Solid viewports. None follows the production
     // forward pipeline; every other value substitutes the diagnostic shader.

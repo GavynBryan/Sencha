@@ -8,8 +8,8 @@
 #include "authoring/EditorComponentAdapter.h"
 #include "authoring/EntityReferences.h"
 #include "authoring/LinkEditorAdapters.h"
-#include "authoring/OpeningEditorAdapter.h"
 #include "authoring/WorldDockEditorAdapter.h"
+#include "brush/BrushMesh.h"
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorEntityRecipe.h"
@@ -18,7 +18,6 @@
 #include "document/EntityBranches.h"
 #include "document/EntityNameComponent.h"
 #include "document/LinkAuthoring.h"
-#include "document/SpaceComponents.h"
 #include "document/WorldDocument.h"
 #include "document/commands/DeleteEntityCommand.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
@@ -168,13 +167,26 @@ protected:
         return Inspect(WorldScene(), WorldScene().GetScene().EntityWithPersistentId(link));
     }
 
-    EntityId AddOpening(ZoneId zone, Vec3d sill, float width, float height)
+    // A thin box standing on the floor at x = `x`, whose faces looking along X
+    // are `width` across and `height` tall.
+    EntityId AddWall(ZoneId zone, float x, float width, float height)
     {
         EditorScene& scene = Zone(zone).GetScene();
-        const EntityId entity = scene.CreateEntity(sill);
-        scene.GetRegistry().Components.AddComponent(entity, Opening{ .Width = width, .Height = height });
+        const EntityId entity = scene.CreateBrush({ x, 0.5f * height, 0 }, { 0.25f, 0.5f * height, 0.5f * width });
         scene.RefreshDerivedTransforms();
         return entity;
+    }
+
+    // The face of `entity`'s brush looking along +X or -X.
+    LinkFace FaceAlongX(ZoneId zone, EntityId entity, float sign)
+    {
+        const EditorScene& scene = Zone(zone).GetScene();
+        const BrushMesh& mesh = *scene.TryGetBrushMesh(entity);
+        for (std::uint32_t f = 0; f < mesh.Faces.size(); ++f)
+            if (BrushComputeFaceNormal(mesh, mesh.Faces[f]).X * sign > 0.9f)
+                return *LinkFaceOf(scene, entity, f).Face;
+        ADD_FAILURE() << "no face looks that way";
+        return {};
     }
 
     EntityId AddLooseAperture(ZoneId zone, Vec3d at)
@@ -678,32 +690,29 @@ TEST_F(LinkEditorCommandTest, TheLinkDrawsBothEndsAndEitherPicksIt)
     EXPECT_NEAR(output.PickProxies[1].LocalToWorld.Position.X, 10.0f, kNear);
 }
 
-TEST_F(LinkEditorCommandTest, LinkToOpeningMakesThePairWithTheZoneFocused)
+TEST_F(LinkEditorCommandTest, ALinkBetweenFacesMakesThePairWithTheZoneFocused)
 {
     Focus(Room);
-    const EntityId door = AddOpening(Room, { -10, 0, 0 }, 1.0f, 2.2f);
-    const EntityId arch = AddOpening(Hall, { 10, 0, 0 }, 1.6f, 2.0f);
-    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeOpeningEditorAdapter();
-    EditorComponentInspectorContext context = Inspect(Zone(Room), door);
-    const std::optional<EntityReferenceFilter> filter = adapter->ReferenceFilter(context, "link_to");
-    ASSERT_TRUE(filter.has_value());
-    const PersistentEntityId archId = Zone(Hall).GetScene().PersistentIdOf(arch);
-    ASSERT_TRUE(AdmittedEntityReference(World, *filter, archId).has_value());
-    EXPECT_FALSE(AdmittedEntityReference(World, *filter, Zone(Room).GetScene().PersistentIdOf(door)).has_value());
-
-    ASSERT_EQ(adapter->SetInspectorValue(context, "link_to", PersistentEntityIdToString(archId)),
-              PropertyEditResult::Applied);
+    const EntityId door = AddWall(Room, -10, 1.0f, 2.2f);
+    const EntityId arch = AddWall(Hall, 10, 1.6f, 2.0f);
+    PlacedLink placed = MakeLinkBetweenFaces(World, { Room, FaceAlongX(Room, door, 1.0f) },
+                                             { Hall, FaceAlongX(Hall, arch, -1.0f) }, DockDirectionBoth, &Selection);
+    ASSERT_NE(placed.Command, nullptr);
+    Stack.Execute(std::move(placed.Command));
     EXPECT_EQ(World.FocusZone(), Room) << "the focus does not move";
     ASSERT_EQ(Links().size(), 1u);
     const WorldLink link = *Links().front();
     EXPECT_EQ(link.ZoneA, Room);
     EXPECT_EQ(link.ZoneB, Hall);
     EXPECT_EQ(ApertureIn(Room, link.EndpointA.Target)->HalfExtents, (Vec2d{ 0.5f, 1.0f }))
-        << "as wide and tall as the smaller opening";
-    EXPECT_NEAR(FrameIn(Room, link.EndpointA.Target).Position.Y, 1.0f, kNear) << "standing on the sill";
+        << "as wide and tall as the smaller face";
+    const Transform3f standing = FrameIn(Room, link.EndpointA.Target);
+    EXPECT_NEAR(standing.Position.Y, 1.0f, kNear) << "standing on the face's bottom edge";
+    EXPECT_NEAR(standing.Position.X, -9.75f, kNear) << "on the face";
+    EXPECT_NEAR(standing.Forward().X, 1.0f, kNear) << "its front looks out of the wall, where a traveller comes from";
     const SelectableRef selected = Selection.GetPrimarySelection();
     EXPECT_EQ(selected.Registry, Zone(Room).GetRegistry().Id);
-    EXPECT_EQ(selected.Entity, EntityIn(Room, link.EndpointA.Target)) << "this opening's aperture is selected";
+    EXPECT_EQ(selected.Entity, EntityIn(Room, link.EndpointA.Target)) << "the focused zone's aperture is selected";
 
     Stack.Undo();
     EXPECT_TRUE(Links().empty());
@@ -712,20 +721,19 @@ TEST_F(LinkEditorCommandTest, LinkToOpeningMakesThePairWithTheZoneFocused)
     EXPECT_FALSE(Stack.CanUndo());
 }
 
-TEST_F(LinkEditorCommandTest, PlaceAtFitsAnApertureToEachOpening)
+TEST_F(LinkEditorCommandTest, PlaceAtFitsAnApertureToEachFace)
 {
-    AddOpening(Room, { -10, 0, 0 }, 1.2f, 2.4f);
-    const EntityId far = AddOpening(Hall, { 10, 0, 0 }, 1.2f, 2.4f);
+    const EntityId close = AddWall(Room, -10, 1.2f, 2.4f);
+    const EntityId far = AddWall(Hall, 10, 1.2f, 2.4f);
     LevelTarget level{ World, Stack };
     EditorOperations operations;
     std::vector<std::string> errors;
     ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
     const std::string farId = PersistentEntityIdToString(Zone(Hall).GetScene().PersistentIdOf(far));
-    const std::string near = PersistentEntityIdToString(
-        Zone(Room).GetScene().PersistentIdOf(Zone(Room).GetScene().GetAllEntities().front()));
-
-    const std::string arguments =
-        R"({"opening_a": ")" + near + R"(", "opening_b": ")" + farId + R"(", "directions": "a_to_b"})";
+    const std::string near = PersistentEntityIdToString(Zone(Room).GetScene().PersistentIdOf(close));
+    const std::string faces = R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")" + farId
+        + R"(", "face_b": "west")";
+    const std::string arguments = faces + R"(, "directions": "a_to_b"})";
     ASSERT_EQ(operations.Invoke("draft.begin", *JsonParse(R"({"label": "A portal"})")).Find("status")->AsString(), "ok");
     const JsonValue drafted = operations.Invoke("link.place_at", *JsonParse(arguments));
     EXPECT_EQ(drafted.Find("code")->AsString(), "draft.single_document") << JsonStringify(drafted);
@@ -753,9 +761,16 @@ TEST_F(LinkEditorCommandTest, PlaceAtFitsAnApertureToEachOpening)
     Stack.Undo();
     EXPECT_FALSE(Stack.CanUndo());
 
+    const std::string upward = R"({"brush_a": ")" + near + R"(", "face_a": "up", "brush_b": ")" + farId
+        + R"(", "face_b": "west"})";
+    EXPECT_EQ(operations.Invoke("link.place_at", *JsonParse(upward)).Find("code")->AsString(), "link.face_not_upright");
+    const std::string twice = R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")" + near
+        + R"(", "face_b": "east"})";
+    EXPECT_EQ(operations.Invoke("link.place_at", *JsonParse(twice)).Find("code")->AsString(), "link.same_face");
+    EXPECT_TRUE(Links().empty());
+
     ASSERT_TRUE(World.SetFocusZone(Room));
-    const JsonValue refused = operations.Invoke(
-        "link.place_at", *JsonParse(R"({"opening_a": ")" + near + R"(", "opening_b": ")" + farId + R"("})"));
+    const JsonValue refused = operations.Invoke("link.place_at", *JsonParse(faces + "}"));
     EXPECT_EQ(refused.Find("code")->AsString(), "link.needs_world_scene");
 }
 

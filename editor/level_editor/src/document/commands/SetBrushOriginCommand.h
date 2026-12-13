@@ -53,9 +53,7 @@ private:
                                                                          Vec3d newOrigin)
 {
     const Transform3f* transform = scene.TryGetWorldTransform(entity);
-    const BrushComponent* brush = scene.TryGetBrush(entity);
-    const BrushRecord* record =
-        brush != nullptr ? scene.GetBrushMeshStore().FindRecord(brush->Id) : nullptr;
+    const BrushRecord* record = scene.TryGetBrushRecord(entity);
     if (transform == nullptr || record == nullptr)
         return nullptr;
 

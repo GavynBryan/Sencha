@@ -606,26 +606,12 @@ do the work and delete the entry.
   `frame.trace.output`. Distance-ordered ray grants belong with it if far
   targets in view crowd out near ones.
 
-## Shell neighbour lookup
-
-- **What:** a shelled space finds the spaces and openings near it by visiting
-  every entity and measuring bounds, and every space does so each time the
-  level checks for stale walls, which is after every edit. That is
-  O(spaces x entities x volume vertices) per edit.
-- **Where:** `NeighboursOf` and `OpeningsNear` in
-  `editor/level_editor/src/document/SpaceWalls.cpp`, reached through
-  `SpaceShellInputs` from `RebuildStaleSpaceWalls`.
-- **Trigger:** a level with more than about a hundred shelled spaces, or an
-  edit whose profile shows `SpaceShellInputs`. The fix is a retained
-  per-scene index of shelled volumes' and openings' world bounds,
-  invalidated by their placement keys.
-
 ## Tool commits through the level target
 
 - **What:** decision D5 of `docs/plans/level-spatial-model.md`: every mutation
   is a change set through the level target, so a designer's tool and an
-  agent's operation edit alike. The move gizmo's transform commits, the Space
-  tool and the Brush tool do; the rest of the tools still commit their own
+  agent's operation edit alike. The move gizmo's transform commits and the
+  Brush tool do; the rest of the tools still commit their own
   commands. The clip tool already shares its cut with `brush.clip`
   (`brush/BrushClipCut`), and the delete and duplicate verbs share their
   branch rules with `entity.*` (`document/EntityBranches`); only their
@@ -2640,3 +2626,146 @@ described in `docs/navigation/runtime.md`, "Agents".
   Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
   the client record it from the relocation serial change and the link the pose
   crossed.
+
+## Intersect brush operation
+
+- **What:** the Subtract modifier is the only solid boolean a mapper can
+  author. There is no Intersect (keep only where a brush overlaps another).
+- **Where:** `editor/level_editor/src/brush/SolidBoolean.h` already wraps the
+  solver for any operation; a new modifier kind beside `SubtractModifier`
+  would route through `BrushCuts` the same way.
+- **Consumer:** the Subtract modifier's kind table.
+- **Trigger:** a level that needs a shape only an intersection gives, such as
+  an arch cut to the curve of a vault.
+
+## A passage pushed through an open brush
+
+- **What:** an open brush (a lone face, or a room with a face separated)
+  opens a passage only where one of its faces lies flush against the
+  passage. A passage pushed through an open brush trims the brush's face,
+  but keeps its own faces on the far side, because an open brush has no
+  inside to hide them in. A closed room hides them.
+- **Where:** `SubtractCutter::Flush` handling in `SubtractFromBrush`,
+  `editor/level_editor/src/brush/BrushSubtract.cpp`.
+- **Consumer:** the Subtract modifier on an Inner brush.
+- **Trigger:** a mapper who pushes passages into open rooms rather than
+  drawing them flush, and sees the passage's end standing in the room.
+
+## Restricting a cutter to chosen brushes
+
+- **What:** a cutter cuts every visible solid brush in its zone document that
+  it overlaps, except its own descendants. A mapper cannot name which brushes
+  it cuts.
+- **Where:** `BrushCuts::Reaching` in `editor/level_editor/src/document/BrushCuts.cpp`.
+- **Consumer:** the Subtract modifier, as a field on `SubtractModifier`.
+- **Trigger:** a cutter that must pass through one brush and cut the next,
+  where parenting the first brush to the cutter is not an answer.
+
+## An Inner cutter passing through a solid
+
+- **What:** an Inner brush with Subtract opens the rooms and Inner cutters it
+  touches, but leaves any outward solid brush it passes through whole, and
+  draws its own faces inside that solid.
+- **Where:** `BrushCuts::Reaching` in
+  `editor/level_editor/src/document/BrushCuts.cpp`, which pairs only brushes
+  of the same orientation.
+- **Consumer:** the Subtract modifier on an Inner brush.
+- **Trigger:** a level that mixes outward detail brushes with rooms and runs a
+  passage through one, where an outward cutter beside the passage is not an
+  answer.
+
+## Coplanar merge across brushes
+
+- **What:** cook cleanup merges coplanar faces that draw alike only within one
+  brush piece. Two brushes' faces in one plane stay separate faces.
+- **Where:** `MergeRedundantFaces` in
+  `editor/level_editor/src/brush/BrushCleanup.cpp`. Cells own whole pieces, so
+  a merged face spanning pieces has no owner; only a merge bounded by the cell
+  could exist, and it would change material boundaries and lightmap charts.
+- **Consumer:** the cell cook.
+- **Trigger:** a cooked level whose brush or collision triangle count shows in
+  a profile.
+
+## Per-brush cleanup opt-out
+
+- **What:** hidden-face removal treats every closed, outward, fully opaque
+  brush as an occluder. A brush cannot say "keep my covered faces".
+- **Where:** the occluder test in `RemoveHiddenFaces`,
+  `editor/level_editor/src/brush/BrushCleanup.cpp`; opacity comes from
+  `CollectCookBrushes` in `document/BrushCookInput.cpp`.
+- **Consumer:** cook cleanup.
+- **Trigger:** a covered face that must stay and that material opacity cannot
+  express, such as a face a moving brush later uncovers.
+
+## T-junctions across zones
+
+- **What:** cook cleanup shares seam vertices only within one zone document.
+  Where two zones' brushes meet at a dock, their seam can keep T-junctions.
+- **Where:** `ResolveTJunctions` in
+  `editor/level_editor/src/brush/BrushCleanup.cpp`, run per document from
+  `CollectCookBrushes`.
+- **Consumer:** the world cook.
+- **Trigger:** a visible crack at a dock between two zones.
+
+## Hidden-face islands past the solver budget
+
+- **What:** hidden faces are worked out by uniting each island of touching
+  opaque brushes in one solve, under the cut triangle budget. An island the
+  solver refuses, or one past the budget, cooks with all its faces and the
+  cook warns `brush.cleanup.uncleaned`. Results are not cached between cooks.
+- **Where:** `RemoveHiddenFaces` in
+  `editor/level_editor/src/brush/BrushCleanup.cpp`.
+- **Consumer:** cook cleanup.
+- **Trigger:** a level that warns `brush.cleanup.uncleaned` for a budget, or a
+  measured cook where the union dominates the time. Then split islands by
+  cell or cache each island by content hash.
+
+## Cook profile keys this editor does not know
+
+- **What:** `ReadCookProfiles` reads only the keys it knows and
+  `WriteCookProfiles` writes only those, so saving a project drops a profile
+  key a newer editor wrote.
+- **Where:** `editor/common/src/project/CookProfile.cpp`.
+- **Consumer:** project files shared between editor versions.
+- **Trigger:** a second editor version in use on one project, or a profile
+  key added after `brushCleanup`.
+
+## Navigation preview reads uncleaned brushes
+
+- **What:** the editor's navigation preview builds from the brushes as
+  authored. The cook builds navigation from the cleaned cells, so the two can
+  differ where buried faces mattered to the voxelizer.
+- **Where:** `BuildDocumentNavigation` in
+  `editor/level_editor/src/document/DocumentNavigation.cpp`.
+- **Consumer:** the navigation preview.
+- **Trigger:** a preview navmesh that differs from the cooked one in a level.
+
+## Level conventions lengths nothing reads
+
+- **What:** the `level.conventions` schema still declares `shell_thickness`,
+  `opening_width`, `opening_height`, `space_height` and `open_face_material`.
+  The spatial model that read them was removed
+  (`docs/plans/brush-subtract-and-cook-cleanup.md`, section 8), so they are
+  read into `LevelConventions` and used by nothing. They stay because a project's
+  conventions asset may carry them, and the schema and those assets should
+  change together, in one versioned step.
+- **Where:** `LevelConventionsSchema` and `LevelConventionsFrom` in
+  `editor/level_editor/src/document/LevelConventions.cpp`.
+- **Consumer:** `conventions.get` and the Data workspace's conventions sheet.
+- **Trigger:** the next change to the `level.conventions` schema (drop them in
+  the same version step, with an upgrade that strips them), or a new tool that
+  wants a default doorway or room size (give it these fields under its own
+  names then).
+
+## Mirror and Array as operations
+
+- **What:** agents can add and remove Subtract (`brush.subtract`), but have no
+  operation for a brush's Mirror and Array modifiers, so a row of windows or
+  a mirrored wing is made by the designer in the Modifiers rows, or by an
+  agent as separate copies (`entity.duplicate`).
+- **Where:** `editor/level_editor/src/operations/BrushOperations.cpp` (beside
+  `brush.subtract`, through `EditorScene::SetBrushModifiers`).
+- **Consumer:** the `kyusu-level` skill and any agent laying out repeated
+  geometry.
+- **Trigger:** an agent proposal that has to stand in copies where the
+  designer would have used an Array or a Mirror, or the designer asking for one.

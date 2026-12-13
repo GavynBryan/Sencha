@@ -119,14 +119,16 @@ namespace
         EXPECT_EQ(Crossings("Zone 1").size(), 2u);
     }
 
-    TEST_F(WorldCrossingsTest, ADockFitsAnOpeningInTheBoundaryWall)
+    TEST_F(WorldCrossingsTest, ADockFitsABrushFaceInTheBoundaryWall)
     {
         Ok("world.focus", R"({"target": "Zone 1"})");
-        Ok("space.create", R"({"name": "Lobby", "min": [2, 0, -2], "max": [7.75, 3, 2]})");
-        Ok("opening.create", R"({"at": [7.875, 1, 0], "name": "Gate", "width": 1.5, "height": 2.5})");
+        Ok("brush.box", R"({"name": "Wall", "min": [7.75, 0, -2], "max": [8, 3, 2]})");
+        Ok("brush.box", R"({"name": "Gate", "min": [7.7, 0, -0.75], "max": [7.875, 2.5, 0.75]})");
+        Ok("brush.subtract", R"({"subject": "@Gate"})");
 
         Ok("world.focus", R"({"target": "world"})");
-        const JsonValue placed = Ok("dock.place_at", R"({"opening": "@Gate"})");
+        EXPECT_EQ(Code(Call("dock.place_at", R"({"brush": "@Gate", "face": "up"})")), "link.face_not_upright");
+        const JsonValue placed = Ok("dock.place_at", R"({"brush": "@Gate", "face": "east"})");
         const SubjectResolution dock = ResolveEntitySubject(World.WorldSceneDocument(),
                                                             placed.Find("dock")->Find("id")->AsString());
         ASSERT_TRUE(dock.Resolved());
@@ -134,7 +136,7 @@ namespace
             dock.Entities.front());
         EXPECT_NEAR(made.HalfExtents.X, 0.75f, 1e-4f);
         EXPECT_NEAR(made.HalfExtents.Y, 1.25f, 1e-4f);
-        EXPECT_EQ(made.ZoneA, World.Manifest().Zones[0].Id) << "it leaves the zone the opening stands in";
+        EXPECT_EQ(made.ZoneA, World.Manifest().Zones[0].Id) << "it leaves the zone the face stands in";
         EXPECT_EQ(made.ZoneB, World.Manifest().Zones[1].Id);
     }
 

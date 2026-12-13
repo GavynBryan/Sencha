@@ -3,7 +3,6 @@
 #include "EntityRecords.h"
 #include "LevelJson.h"
 #include "LevelSubjects.h"
-#include "SpaceRelations.h"
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
@@ -30,8 +29,6 @@ namespace
 {
     // Farther than any level is wide; an aim that hits nothing within it hits nothing.
     constexpr float kAimReach = 10000.0f;
-    // How far off a surface a point is taken to stand in the air it faces.
-    constexpr float kOffSurface = 0.05f;
 
     DataFieldSchema Root(std::vector<DataFieldSchema> members)
     {
@@ -119,7 +116,6 @@ namespace
             { "distance", MetresJson((hit->Point - eye).Magnitude()) },
             { "entity", OptionalEntity(document, hit->Entity.IsValid() ? std::optional(hit->Entity) : std::nullopt) },
             { "kind", JsonValue(std::string(hit->Entity.IsValid() ? EntityKind(scene, hit->Entity) : "entity")) },
-            { "facing_into", OptionalEntity(document, SpaceContaining(scene, hit->Point + hit->Normal * kOffSurface)) },
         });
     }
 
@@ -131,36 +127,9 @@ namespace
                 DataField::Vector("normal", {}, "the surface's outward normal"),
                 DataField::Field("distance", DataFieldKind::Float, {}, "metres from the eye"),
                 OptionalEntitySchema("entity", "what the surface belongs to"),
-                DataField::Field("kind", DataFieldKind::String, {}, "space, opening, wall, volume, brush or entity"),
-                OptionalEntitySchema("facing_into", "the space whose air the surface faces"),
+                DataField::Field("kind", DataFieldKind::String, {}, "brush, volume, cutter or entity"),
             }),
             true);
-    }
-
-    struct Seen
-    {
-        EntityId Entity;
-        float    Distance = 0.0f;
-    };
-
-    std::vector<Seen> SpacesInView(const EditorScene& scene, const EditorViewport& view, const Vec3d& eye)
-    {
-        const Frustum frustum = view.BuildRenderData().ViewFrustum;
-        std::vector<Seen> seen;
-        for (const EntityId entity : scene.GetAllEntities())
-        {
-            if (EntityKind(scene, entity) != "space")
-                continue;
-            const std::optional<Aabb3d> bounds = scene.EvaluatedWorldBounds(entity);
-            if (!bounds || !frustum.IntersectsAabb(*bounds))
-                continue;
-            const Vec3d nearest{ std::clamp(eye.X, bounds->Min.X, bounds->Max.X),
-                                 std::clamp(eye.Y, bounds->Min.Y, bounds->Max.Y),
-                                 std::clamp(eye.Z, bounds->Min.Z, bounds->Max.Z) };
-            seen.push_back({ entity, (nearest - eye).Magnitude() });
-        }
-        std::ranges::sort(seen, {}, &Seen::Distance);
-        return seen;
     }
 
     EditorOperationEntry Context(ViewTarget target)
@@ -170,46 +139,23 @@ namespace
         entry.Definition.Category = "View";
         entry.Definition.Description =
             "What the designer is looking at in the running editor: the active view's eye and compass "
-            "facing, the surface at the middle of the view, the space the eye is in, the spaces in view "
-            "(nearest first) and the selection.";
-        DataFieldSchema limit = DataField::Field("limit", DataFieldKind::Int, {}, "most spaces in view to list");
-        limit.Default = std::int64_t{ 32 };
-        limit.Numeric.Minimum = 0.0;
-        entry.Definition.Parameters = Root({ std::move(limit) });
+            "facing, the surface at the middle of the view and the selection.";
+        entry.Definition.Parameters = Root({});
         entry.Definition.Result = Root({
             CameraSchema(),
             AimSchema(),
-            OptionalEntitySchema("in_space", "the space the eye is in"),
-            DataField::ArrayOf("in_view", {}, "spaces the view sees any of, nearest first",
-                DataField::Record({}, {}, {}, { EntityRecordSchema("space"),
-                                                DataField::Field("distance", DataFieldKind::Float, {}, "metres from the eye to its bounds") }),
-                true),
-            DataField::Field("truncated", DataFieldKind::Bool, {}, {}),
             SelectionSchema("selection", "what is selected"),
         });
-        entry.Execute = [target](const JsonValue& arguments) {
+        entry.Execute = [target](const JsonValue&) {
             const EditorViewport* view = target.Layout.Active();
             if (view == nullptr)
                 return NoView();
             const EditorDocument& document = target.World.FocusDocument();
-            const EditorScene& scene = document.GetScene();
             const Ray3d aim = AimOf(*view);
             const Vec3d eye = EyeOf(*view, aim);
-            const std::size_t most = static_cast<std::size_t>(arguments.Find("limit")->AsNumber());
-
-            const std::vector<Seen> seen = SpacesInView(scene, *view, eye);
-            JsonValue::Array inView;
-            for (std::size_t index = 0; index < std::min(most, seen.size()); ++index)
-                inView.push_back(JsonValue(JsonValue::Object{
-                    { "space", EntityRecordJson(document, seen[index].Entity) },
-                    { "distance", MetresJson(seen[index].Distance) },
-                }));
             return EditorOperationOutcome::Ok(JsonValue(JsonValue::Object{
                 { "camera", CameraJson(*view, aim) },
                 { "aim", AimJson(document, aim, eye) },
-                { "in_space", OptionalEntity(document, SpaceContaining(scene, eye)) },
-                { "in_view", JsonValue(std::move(inView)) },
-                { "truncated", JsonValue(seen.size() > most) },
                 { "selection", SelectionJson(document, target.Selection.GetSelection()) },
             }));
         };

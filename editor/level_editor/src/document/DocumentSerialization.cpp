@@ -5,7 +5,6 @@
 #include "EditorScene.h"
 #include "EntityNameComponent.h"
 #include "NoteComponent.h"
-#include "SpaceComponents.h"
 
 #include <core/serialization/Archive.h>
 #include <core/serialization/JsonArchive.h>
@@ -16,6 +15,8 @@
 #include <world/serialization/SceneFormat.h>
 #include <zone/WorldPartitionIds.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <unordered_set>
@@ -59,24 +60,11 @@ namespace
         return keys;
     }
 
-    std::unordered_set<std::string_view>& MaintainedComponentKeys()
-    {
-        static std::unordered_set<std::string_view> keys;
-        return keys;
-    }
-
     template <typename Component>
     void RegisterEditorOnlyComponent(ComponentSerializerRegistry& serializers)
     {
         RegisterComponent<Component>(serializers);
         EditorOnlyComponentKeys().insert(TypeSchema<Component>::Name);
-    }
-
-    template <typename Component>
-    void RegisterMaintainedComponent(ComponentSerializerRegistry& serializers)
-    {
-        RegisterEditorOnlyComponent<Component>(serializers);
-        MaintainedComponentKeys().insert(TypeSchema<Component>::Name);
     }
 }
 
@@ -85,9 +73,11 @@ bool IsEditorOnlyComponent(std::string_view jsonKey)
     return EditorOnlyComponentKeys().contains(jsonKey);
 }
 
-bool IsMaintainedComponent(std::string_view jsonKey)
+bool IsRetiredComponent(std::string_view jsonKey)
 {
-    return MaintainedComponentKeys().contains(jsonKey);
+    // The spatial model's components (docs/plans/brush-subtract-and-cook-cleanup.md, section 8).
+    static constexpr std::array<std::string_view, 4> kRetired = { "space", "shell", "opening", "generated_wall" };
+    return std::ranges::find(kRetired, jsonKey) != kRetired.end();
 }
 
 void RegisterDocumentSerializers()
@@ -107,10 +97,6 @@ void RegisterDocumentSerializers()
     RegisterEditorOnlyComponent<EntityNameComponent>(serializers);
     RegisterEditorOnlyComponent<BrushVolume>(serializers);
     RegisterEditorOnlyComponent<VolumeSensor>(serializers);
-    RegisterEditorOnlyComponent<Space>(serializers);
-    RegisterEditorOnlyComponent<Shell>(serializers);
-    RegisterMaintainedComponent<GeneratedWall>(serializers);
-    RegisterEditorOnlyComponent<Opening>(serializers);
     RegisterEditorOnlyComponent<Note>(serializers);
 }
 

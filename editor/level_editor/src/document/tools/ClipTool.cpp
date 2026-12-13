@@ -105,16 +105,6 @@ private:
     int Endpoint;
 };
 
-// Two in-plane axes for a plane with this normal, from the world axis least
-// aligned with it, so a snap lattice on a picked face has a stable frame.
-void InPlaneAxes(Vec3d normal, Vec3d& u, Vec3d& v)
-{
-    const Vec3d n = normal.Normalized();
-    const Vec3d seed = std::abs(n.X) < 0.9f ? Vec3d{ 1, 0, 0 } : Vec3d{ 0, 1, 0 };
-    u = n.Cross(seed).Normalized();
-    v = n.Cross(u).Normalized();
-}
-
 // Appends `mesh` placed by `transform` into `into`, in world space, so several
 // brushes' discarded halves draw as one wireframe.
 void AppendInWorld(BrushMesh& into, const BrushMesh& mesh, const Transform3f& transform)
@@ -324,9 +314,9 @@ bool ClipTool::CaptureGesture(ToolContext& ctx, EditorViewport& viewport, Vec2d 
     if (perspective)
         if (const std::optional<SurfaceHit> hit = ctx.Picking.PickSurface(viewport, pos, ctx.Scene))
         {
-            Vec3d u, v;
-            InPlaneAxes(hit->Normal, u, v);
-            SnapPlane = GridFrame::SnapPlaneOnFace(hit->Point, hit->Normal, u, v, ctx.Grid);
+            // The face's own frame, so a snap lattice on it is stable.
+            const PlaneFrame face(hit->Normal.Normalized());
+            SnapPlane = GridFrame::SnapPlaneOnFace(hit->Point, hit->Normal, face.U, face.V, ctx.Grid);
         }
 
     const std::optional<Vec3d> start = SnappedPoint(ctx, viewport, pos);

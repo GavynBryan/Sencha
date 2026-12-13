@@ -4,6 +4,8 @@
 #include "actions/ActionContext.h"
 #include "authoring/ComponentPropertySource.h"
 #include "brush/BrushMesh.h"
+#include "brush/BrushModifier.h"
+#include "brush/BrushOps.h"
 #include "document/EntityNameComponent.h"
 #include "properties/PropertyEditSession.h"
 #include "workspace/ElementVerbs.h"
@@ -174,4 +176,24 @@ TEST_F(ElementVerbsTest, OneObjectIsTitledByItsNameAndKnownByItsId)
     EXPECT_EQ(SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting).Title, "Gate");
     Commands.Undo();
     EXPECT_NE(SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting).Title, "Gate");
+}
+
+TEST_F(ElementVerbsTest, ApplyCutIsOfferedForACutterAndBakesItsCut)
+{
+    const EntityId wall = AddBrush({ 0, 0, 0 }, { 2, 0.125f, 1.5f });
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    const EntityId cutter = Scene().CreateBrushFromMesh(Transform3f::Translation({ 0, 0, 0 }),
+                                                        BrushOps::MakeBox({ 0.5f, 0.5f, 1 }), { subtract });
+    Scene().RefreshDerivedTransforms();
+
+    SelectEntity(wall);
+    EXPECT_FALSE(Stack.Query("brush.apply_cut").Enabled) << "a wall is not a cutter";
+    SelectEntity(cutter);
+    EXPECT_TRUE(Stack.Query("brush.apply_cut").Enabled);
+    ASSERT_TRUE(Stack.Invoke("brush.apply_cut"));
+    EXPECT_GT(Scene().TryGetBrushRecord(wall)->Mesh.Faces.size(), 6u);
+    EXPECT_FALSE(Scene().HasEntity(cutter));
+    Commands.Undo();
+    EXPECT_EQ(Scene().TryGetBrushRecord(wall)->Mesh.Faces.size(), 6u);
 }

@@ -5,13 +5,17 @@
 #include "WorkspaceFixture.h"
 
 #include "brush/BrushBounds.h"
+#include "brush/BrushOps.h"
 #include "brush/MirrorModifier.h"
+#include "document/commands/DuplicateEntitiesCommand.h"
 #include "meshedit/MeshElements.h"
 #include "render/BrushDrawSet.h"
 
 #include <assets/static_mesh/MeshGeometry.h>
 
 #include <gtest/gtest.h>
+
+#include <array>
 
 namespace
 {
@@ -38,6 +42,19 @@ protected:
         m.Params = array;
         Scene().SetBrushModifiers(brush, { m });
         return brush;
+    }
+
+    // Another placement of `source`'s record, at `position`.
+    [[nodiscard]] EntityId Instantiate(EntityId source, Vec3d position)
+    {
+        const std::array<EntityId, 1> sources = { source };
+        Transform3f at = *Scene().TryGetWorldTransform(source);
+        at.Position = position;
+        const std::array<Transform3f, 1> transforms = { at };
+        DuplicateEntitiesCommand command(sources, transforms, Scene(), Workspace.ActiveDocument(),
+                                         Workspace.Selection, DuplicateBranchPolicy::Subtree, /*asInstance*/ true);
+        command.Execute();
+        return Workspace.Selection.GetPrimarySelection().Entity;
     }
 
     bool Refresh()
@@ -241,4 +258,39 @@ TEST_F(BrushDrawSetTest, PlacementKeyChangesOnlyWithPlacementFacts)
     Scene().SetTransform(brush, moved);
     Scene().RefreshDerivedTransforms();
     EXPECT_NE(*MakeBrushPlacementKey(Scene(), brush), *first);
+}
+
+TEST_F(BrushDrawSetTest, SubtractAddedToAnExistingBrushRedrawsTheWallCut)
+{
+    const EntityId wall = AddBrush({ 0, 0, 0 }, { 2, 0.125f, 1.5f });
+    const EntityId cutter = AddBrush({ 0, 0, 0 }, { 0.5f, 0.5f, 1 });
+    ASSERT_TRUE(Refresh());
+    ASSERT_EQ(Scene().TryGetBrushPieces(wall)->Pieces[0].Mesh->Faces.size(), 6u);
+
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    Scene().SetBrushModifiers(cutter, { subtract });
+    EXPECT_TRUE(Refresh());
+    EXPECT_GT(Scene().TryGetBrushPieces(wall)->Pieces[0].Mesh->Faces.size(), 6u);
+    EXPECT_NE(Draws.Find(wall)->Key.Cuts, 0u);
+    ASSERT_NE(Scene().Cuts().ReportOf(wall), nullptr);
+    EXPECT_EQ(Scene().Cuts().ReportOf(wall)->Status, SolidBooleanStatus::Ok);
+}
+
+TEST_F(BrushDrawSetTest, PlacementsOfOneRecordThatACutTellsApartBakeOnce)
+{
+    const EntityId wall = AddBrush({ 0, 0, 0 }, { 2, 0.125f, 1.5f });
+    const EntityId twin = Instantiate(wall, { 0, 0, 10 });
+    ASSERT_TRUE(Scene().IsBrushInstanced(twin));
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    Transform3f doorway;
+    (void)Scene().CreateBrushFromMesh(doorway, BrushOps::MakeBox({ 0.5f, 0.5f, 1 }), { subtract });
+    ASSERT_TRUE(Refresh());
+    ASSERT_NE(Draws.Find(wall)->Meshes.size(), Draws.Find(twin)->Meshes.size()) << "only the wall is cut";
+
+    const std::uint32_t baked = NextMesh;
+    for (int i = 0; i < 3; ++i)
+        (void)Refresh();
+    EXPECT_EQ(NextMesh, baked) << "a steady frame bakes nothing";
 }

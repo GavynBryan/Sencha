@@ -1,5 +1,7 @@
 #pragma once
 
+#include <core/assets/AssetPath.h>
+
 #include "CookStepCache.h"
 
 #include <cstdint>
@@ -22,6 +24,19 @@ struct DocumentCookPaths
     std::filesystem::path Receipt;
     std::filesystem::path Index;
 };
+
+// Where an asset lies on disk: authored content under the root, what a cook
+// generated under its .cooked folder.
+[[nodiscard]] inline std::filesystem::path CookAssetFilePath(const std::filesystem::path& assetsRoot,
+                                                             std::string_view assetPath)
+{
+    const std::filesystem::path relative(ContentRelativePath(assetPath));
+    std::filesystem::path physical = assetsRoot / relative;
+    std::error_code ec;
+    if (!std::filesystem::exists(physical, ec))
+        physical = assetsRoot / ".cooked" / relative;
+    return physical;
+}
 
 [[nodiscard]] inline DocumentCookPaths DeriveDocumentCookPaths(
     const std::filesystem::path& assetsRoot, std::string_view sourceRel,

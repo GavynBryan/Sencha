@@ -7,6 +7,7 @@
 #include "brush/BrushBounds.h"
 #include "brush/BrushWorkCounters.h"
 #include "brush/MirrorModifier.h"
+#include "brush/BrushOps.h"
 #include "document/BrushPlacementFacts.h"
 #include "render/BrushBakeCache.h"
 #include "render/BrushDrawSet.h"
@@ -15,6 +16,8 @@
 #include <assets/static_mesh/MeshGeometry.h>
 
 #include <gtest/gtest.h>
+
+#include <algorithm>
 
 namespace
 {
@@ -287,12 +290,46 @@ TEST_F(BrushPlacementFactsTest, FaceHighlightResolvesPerSourceFaceAndDistinctMes
     ASSERT_NE(evaluated, nullptr);
     ASSERT_EQ(evaluated->Pieces.size(), 100u);
 
-    const BrushFaceHighlight highlight = BuildBrushFaceHighlight(*evaluated, 3, 7);
-    EXPECT_EQ(highlight.TopologyRevision, 7u);
+    const BrushFaceHighlight highlight = BuildBrushFaceHighlight(*evaluated, 3);
+    EXPECT_EQ(highlight.MeshesSignature, BrushEvaluatedMeshesSignature(*evaluated));
     ASSERT_EQ(highlight.Meshes.size(), 2u); // one per distinct mesh, never per piece
     for (const BrushFaceHighlightMesh& mesh : highlight.Meshes)
     {
         EXPECT_EQ(mesh.Outline.size(), 8u); // a quad: four edges, two vertices each
         EXPECT_EQ(mesh.Fill.size(), 6u);    // two triangles
     }
+}
+
+// A doorway through a wall's broad face: that face lights as the cut draws it,
+// and moving the doorway reshapes it without touching the wall's record.
+TEST_F(BrushPlacementFactsTest, AFaceHighlightFollowsTheCutThatReshapesIt)
+{
+    const EntityId wall = AddBrush({ 0, 0, 0 }, { 2, 0.125f, 1.5f });
+    std::uint32_t broad = 0;
+    const BrushMesh& authored = *Scene().TryGetBrushMesh(wall);
+    while (broad < authored.Faces.size() && authored.Faces[broad].Normal.Y < 0.9f)
+        ++broad;
+    ASSERT_LT(broad, authored.Faces.size());
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    Transform3f doorway;
+    const EntityId cutter = Scene().CreateBrushFromMesh(doorway, BrushOps::MakeBox({ 0.5f, 0.5f, 1 }), { subtract });
+    Scene().RefreshDerivedTransforms();
+
+    const BrushEvaluated* evaluated = Facts().GetEvaluation(wall);
+    ASSERT_NE(evaluated, nullptr);
+    ASSERT_TRUE(evaluated->SourcePieceReshaped());
+    const BrushFaceHighlight highlight = BuildBrushFaceHighlight(*evaluated, broad);
+    const std::uint32_t drawn = evaluated->Pieces[evaluated->SourcePiece].MeshIndex;
+    const auto onSource = std::ranges::find(highlight.Meshes, drawn, &BrushFaceHighlightMesh::MeshIndex);
+    ASSERT_NE(onSource, highlight.Meshes.end());
+    EXPECT_GT(onSource->Outline.size(), 8u) << "the doorway's edges, not the uncut quad";
+
+    const std::uint64_t topology = Scene().TryGetBrushRecord(wall)->TopologyRevision;
+    doorway.Position.X = 1.0f;
+    Scene().SetTransform(cutter, doorway);
+    Scene().RefreshDerivedTransforms();
+    EXPECT_EQ(Scene().TryGetBrushRecord(wall)->TopologyRevision, topology);
+    EXPECT_NE(BrushEvaluatedMeshesSignature(*Facts().GetEvaluation(wall)), highlight.MeshesSignature)
+        << "the retained highlight is stale";
 }

@@ -10,7 +10,6 @@
 #include "LevelQueries.h"
 #include "MaterialOperations.h"
 #include "NoteOperations.h"
-#include "SpaceOperations.h"
 #include "WorldCrossings.h"
 #include "WorldLinks.h"
 #include "WorldReachability.h"
@@ -29,7 +28,6 @@ std::vector<EditorOperationEntry> LevelOperations(LevelTarget& level, EditorOper
 {
     std::vector<EditorOperationEntry> entries = LevelQueryOperations(level);
     Append(entries, LevelMutationOperations(level));
-    Append(entries, SpaceOperations(level));
     Append(entries, BrushOperations(level));
     Append(entries, AssetQueries(level));
     Append(entries, MaterialOperations(level));

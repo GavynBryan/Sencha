@@ -137,6 +137,9 @@ void OfferManipulationActions(ActionCatalog& catalog, ActionContext& context, Ed
     offer({ .Id = "view.zone_bounds", .Label = "Zone Bounds", .Category = "View", .Icon = IconId::ZoneBounds },
           { .Invoke = [w] { w->WorldView.ShowZoneBounds = !w->WorldView.ShowZoneBounds; },
             .Checked = [w] { return w->WorldView.ShowZoneBounds; } });
+    offer({ .Id = "view.cutters", .Label = "Cutters", .Category = "View" },
+          { .Invoke = [w] { w->WorldView.ShowCutters = !w->WorldView.ShowCutters; },
+            .Checked = [w] { return w->WorldView.ShowCutters; } });
     offer({ .Id = "view.zone_graph", .Label = "Zone Graph", .Category = "View" },
           { .Invoke = [w] { w->WorldView.ShowZoneGraph = !w->WorldView.ShowZoneGraph; },
             .Enabled = [w] { return w->World.IsWorld(); },
