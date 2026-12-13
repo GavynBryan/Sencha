@@ -136,6 +136,19 @@ TEST(CarveSurround, PointContactSplitsRatherThanPinching)
     EXPECT_EQ(result.Pieces.size(), 2u);
 }
 
+TEST(CarveSurround, OnePointOfContactIsBridgedOnceIntoTwoFaces)
+{
+    // Around a hole touching at one corner there is a single loop that visits
+    // the corner twice, until a bridge parts it.
+    for (const Vec2d at : { P(2, 1), P(2, 2), P(1, 1.5f), P(3, 1.5f) }) // on each side of the wall in turn
+    {
+        const Poly hole = { P(at.X, at.Y - 1), P(at.X + 1, at.Y), P(at.X, at.Y + 1), P(at.X - 1, at.Y) };
+        const SurroundResult result = SurroundPolygons(kWall, hole, kTol);
+        ExpectSound(result, kWall, hole);
+        EXPECT_EQ(result.Pieces.size(), 2u);
+    }
+}
+
 TEST(CarveSurround, HoleVertexOnAHostVertex)
 {
     const Poly hole = { P(0, 0), P(2, 0), P(2, 2) };

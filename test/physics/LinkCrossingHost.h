@@ -3,11 +3,16 @@
 // A runtime world with physics, local collision sets, a mover pool and the
 // traversal system, stepped by hand in the order the engine's frame steps them.
 
+#include <app/GameContexts.h>
 #include <app/LinkTraversalSystem.h>
+#include <core/config/EngineConfig.h>
+#include <core/console/ConsoleRegistry.h>
+#include <debug/DebugLines.h>
 #include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
+#include <input/InputFrame.h>
 #include <math/Angle.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementRegistration.h>
@@ -20,6 +25,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
+#include <runtime/RuntimeFrameLoop.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -28,8 +34,10 @@
 #include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/SceneSerializationContext.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
+#include <zone/ResolvedLinksSystem.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZonePackageImporter.h>
 #include <zone_rules/EngineZoneRules.h>
@@ -80,6 +88,7 @@ namespace LinkCrossingTest
             , Sets(Physics, Shapes)
             , Movers(Physics, &Sets)
             , Lines(Logging.AddSink<LogLines>())
+            , LinkResolution(Runtime, &Console, nullptr)
             , Traversal(Runtime, Services())
         {
             Physics.SetShapeCache(&Shapes);
@@ -87,7 +96,6 @@ namespace LinkCrossingTest
             World& world = Runtime.Entities();
             InstallMovementVocabulary(world);
             InstallPhysicsBackendRelocation(world, Physics, Movers);
-            world.AddResource<ResolvedLinks>();
             RegisterEngineZoneRules(world);
             Partitions.Add(PersistentStoragePartition);
         }
@@ -97,6 +105,7 @@ namespace LinkCrossingTest
             LinkTraversalSystem::Services services;
             services.Movers = &Movers;
             services.Physics = &Physics;
+            services.Console = &Console;
             services.Log = &Logging.GetLogger<LinkTraversalSystem>();
             return services;
         }
@@ -105,6 +114,21 @@ namespace LinkCrossingTest
         {
             ZoneImportError error;
             ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kPlayed, &error)) << error.Message;
+            MakeResident(zone);
+        }
+
+        // A package holding serialized payloads, as a cooked scene reads into one.
+        void Import(ZoneId zone, const EntityBuildPackage& package, const ComponentSerializerRegistry& serializers)
+        {
+            SceneSerializationContext sceneContext(Logging);
+            ZoneImportError error;
+            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, serializers, sceneContext, kPlayed, &error))
+                << error.Message;
+            MakeResident(zone);
+        }
+
+        void MakeResident(ZoneId zone)
+        {
             Runtime.FlushLifecycleRequests();
             (void)Runtime.BeginResidencyProcessing();
             Runtime.FinalizeResidencyProcessing();
@@ -125,6 +149,43 @@ namespace LinkCrossingTest
         {
             Runtime.Entities().GetResource<ResolvedLinks>().Update(Runtime);
             Traversal.ReconcileLocalCollision();
+        }
+
+        // A frame before its ticks as the engine runs it: both link systems' PreSimulate, in the engine's order.
+        void PreSimulate()
+        {
+            EngineConfig config;
+            RuntimeFrameLoop loop;
+            InputFrame input;
+            PreSimulateContext context{ config, loop, input, Runtime.Entities(), Partitions };
+            LinkResolution.PreSimulate(context);
+            Traversal.PreSimulate(context);
+        }
+
+        void SetDebugDraw(std::string_view cvar, bool draw)
+        {
+            CVarMetadata* found = Console.FindCVar(cvar);
+            ASSERT_NE(found, nullptr) << cvar;
+            found->CurrentValue = draw;
+        }
+
+        // The lines a channel holds now; none when nothing has ever drawn.
+        bool Draws(std::string_view channel)
+        {
+            World& world = Runtime.Entities();
+            if (!world.HasResource<DebugLineChannels>())
+                return false;
+            DebugLineChannels& channels = world.GetResource<DebugLineChannels>();
+            return !channels.Lines(channels.Channel(channel)).Empty();
+        }
+
+        void DestroyLinks()
+        {
+            World& world = Runtime.Entities();
+            std::vector<EntityId> links;
+            world.ForEachComponent<WorldLink>([&](EntityId entity, const WorldLink&) { links.push_back(entity); });
+            for (const EntityId link : links)
+                world.DestroyEntity(link);
         }
 
         void SetParticipation(ZoneId zone, ZoneParticipation participation)
@@ -188,6 +249,8 @@ namespace LinkCrossingTest
         CharacterMoverPool Movers;
         LoggingProvider Logging;
         LogLines& Lines;
+        ConsoleRegistry Console;
+        ResolvedLinksSystem LinkResolution;
         LinkTraversalSystem Traversal;
         StoragePartitionSet Partitions;
     };

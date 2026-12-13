@@ -506,6 +506,48 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _colored_frag_header
     )
 
+    # The variants a clipped draw selects: docs/renderer/straddling-meshes.md, "Clip method".
+    # A vertex stage has both; a fragment stage only discards, as clip distances need no fragment work.
+    set(_clip_variant_shaders
+        "mesh_forward.vert.glsl|vert|kMeshForwardVert"
+        "outline_mask.vert.glsl|vert|kOutlineMaskVert"
+        "shadow_depth.vert.glsl|vert|kShadowDepthVert"
+        "mesh_forward.frag.glsl|frag|kMeshForwardFrag"
+        "outline_mask.frag.glsl|frag|kOutlineMaskFrag"
+        "shadow_depth.frag.glsl|frag|kShadowDepthFrag"
+    )
+    if(SENCHA_ENABLE_RENDER_PROFILING)
+        list(APPEND _clip_variant_shaders "mesh_debug_view.frag.glsl|frag|kMeshDebugViewFrag")
+    endif()
+    foreach(_clip_entry IN LISTS _clip_variant_shaders)
+        string(REPLACE "|" ";" _clip_parts "${_clip_entry}")
+        list(GET _clip_parts 0 _clip_source)
+        list(GET _clip_parts 1 _clip_stage)
+        list(GET _clip_parts 2 _clip_var)
+        set(_clip_methods "ClipDiscard|MESH_CLIP_DISCARD")
+        if(_clip_stage STREQUAL "vert")
+            list(APPEND _clip_methods "ClipDistance|MESH_CLIP_DISTANCE")
+        endif()
+        foreach(_clip_method_entry IN LISTS _clip_methods)
+            string(REPLACE "|" ";" _clip_method_parts "${_clip_method_entry}")
+            list(GET _clip_method_parts 0 _clip_method)
+            list(GET _clip_method_parts 1 _clip_define)
+            sencha_compile_shader(
+                SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_clip_source}"
+                STAGE ${_clip_stage}
+                VARIANT ${_clip_method}
+                DEFINES ${_clip_define}
+                OUTPUT_SPV _clip_spv
+            )
+            sencha_embed_spirv(
+                SOURCE_SPV "${_clip_spv}"
+                VAR_NAME ${_clip_var}${_clip_method}Spv
+                OUT_HEADER _clip_header
+            )
+            list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_clip_header}")
+        endforeach()
+    endforeach()
+
     list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
         "${_colored_vert_header}"
         "${_colored_instanced_vert_header}"
@@ -594,6 +636,7 @@ file(GLOB SENCHA_ABI_FINGERPRINT_HEADERS CONFIGURE_DEPENDS
     # A module holds leases by value, alone or inside DataAssetLease.
     "${SENCHA_ENGINE_INCLUDE_DIR}/core/assets/AssetLease.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/assets/data/DataAssetLease.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/core/hash/SplitMix64.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/core/identity/StrongId.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/core/console/*.h"
     # EngineConfig reaches a game module through GameConfigureContext, so its

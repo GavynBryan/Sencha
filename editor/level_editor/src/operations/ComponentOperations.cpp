@@ -77,12 +77,12 @@ namespace
         entry.Definition.Category = "Level";
         entry.Definition.Description =
             "Sets one field of one of an entity's components, as one undoable step: a light's intensity, a "
-            "space's wall thickness. Components and fields are named as entity.describe shows them; a nested "
+            "camera's near plane. Components and fields are named as entity.describe shows them; a nested "
             "field is named with dots. The value must be the kind the field already holds.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, {
             DataField::Field("subject", DataFieldKind::String, {}, "an entity id or '@<name>'"),
             DataField::Field("component", DataFieldKind::String, {}, "the component's key, as entity.describe lists it"),
-            DataField::Field("field", DataFieldKind::String, {}, "the field, e.g. 'thickness' or 'color.r'"),
+            DataField::Field("field", DataFieldKind::String, {}, "the field, e.g. 'near_plane' or 'color.r'"),
             DataField::Field("value", DataFieldKind::String, {}, "the new value as JSON: 0.5, true, [1, 0, 0], \"text\""),
         });
         entry.Definition.Result = MutationResultSchema({
@@ -96,10 +96,6 @@ namespace
                 const std::string& key = arguments.Find("component")->AsString();
                 const std::string& field = arguments.Find("field")->AsString();
 
-                if (IsMaintainedComponent(key))
-                    return EditorOperationOutcome::Refused(
-                        "component.maintained", "the editor keeps '" + key + "' itself; shell.rebuild and shell.detach "
-                                                "are the ways to change a space's walls");
                 EntitySnapshot snapshot = document.CaptureEntity(entity);
                 JsonValue* component = snapshot.Components.Find(key);
                 if (component == nullptr)

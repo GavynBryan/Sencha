@@ -96,6 +96,7 @@ uint64_t VulkanPipelineCache::HashDesc(const GraphicsPipelineDesc& desc) const
     hash.FeedPod(desc.CullMode);
     hash.FeedPod(desc.FrontFace);
     hash.FeedPod(desc.PolygonMode);
+    hash.FeedPod(desc.DepthClamp);
     hash.FeedPod(desc.DepthTest);
     hash.FeedPod(desc.DepthWrite);
     hash.FeedPod(desc.DepthCompare);
@@ -266,6 +267,7 @@ VkPipeline VulkanPipelineCache::CreateGraphicsPipeline(const GraphicsPipelineDes
     VkPipelineRasterizationStateCreateInfo raster{};
     raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.polygonMode = desc.PolygonMode;
+    raster.depthClampEnable = desc.DepthClamp ? VK_TRUE : VK_FALSE;
     raster.cullMode = desc.CullMode;
     raster.frontFace = desc.FrontFace;
     raster.lineWidth = 1.0f;

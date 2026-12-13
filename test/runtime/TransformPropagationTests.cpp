@@ -588,6 +588,7 @@ TEST(TransformPropagation, ChangedWorldTransformSkipsCleanChunks)
 
     world.AdvanceFrame();
     PropagateTransforms(world);
+    const uint32_t firstSweepFrame = world.CurrentFrame();
 
     world.AdvanceFrame();
     world.TryGet<LocalTransform>(a)->Value.Position = Vec3d(3.0f, 0.0f, 0.0f);
@@ -598,7 +599,7 @@ TEST(TransformPropagation, ChangedWorldTransformSkipsCleanChunks)
     changed.ForEachChunk([&](auto& view)
     {
         changedRows += view.Count();
-    }, 1);
+    }, firstSweepFrame);
 
     EXPECT_EQ(changedRows, 1u);
     EXPECT_EQ(std::as_const(world).TryGet<WorldTransform>(a)->Value.Position,

@@ -3,6 +3,8 @@
 #include "brush/BrushOps.h"
 #include "brush/CarveSurround.h"
 
+#include <math/geometry/Segment.h>
+
 #include <utility>
 
 #include <algorithm>
@@ -81,7 +83,7 @@ public:
         for (std::size_t i = 0; i < ring.size(); ++i)
         {
             const std::size_t next = (i + 1) % ring.size();
-            if (DistanceToSegment2D(point, ring[i], ring[next]) > Tolerance)
+            if (SqrDistanceToSegment(point, ring[i], ring[next]) > Tolerance * Tolerance)
                 continue;
             const std::optional<BrushOps::BrushEdgeSplit> split = BrushOps::InsertVertexOnEdge(
                 Mesh, Ring[i], Ring[next], Frame.ToWorld(point), Tolerance);
@@ -706,28 +708,6 @@ CarveStatus OpenNotch(BrushMesh& out, const std::vector<std::uint32_t>& channel,
     return CarveStatus::Ok;
 }
 
-bool MeshIsClosed(const BrushMesh& mesh)
-{
-    std::vector<std::pair<std::uint64_t, int>> counts;
-    const auto bump = [&counts](std::uint32_t a, std::uint32_t b) {
-        const std::uint64_t key = a < b ? (static_cast<std::uint64_t>(a) << 32) | b
-                                        : (static_cast<std::uint64_t>(b) << 32) | a;
-        for (std::pair<std::uint64_t, int>& entry : counts)
-            if (entry.first == key)
-            {
-                ++entry.second;
-                return;
-            }
-        counts.emplace_back(key, 1);
-    };
-    for (const BrushFace& face : mesh.Faces)
-        for (std::size_t i = 0; i < face.Loop.size(); ++i)
-            bump(face.Loop[i], face.Loop[(i + 1) % face.Loop.size()]);
-    for (const std::pair<std::uint64_t, int>& entry : counts)
-        if (entry.second != 2)
-            return false;
-    return true;
-}
 }
 
 CarveOutcome CarveFacePolygonThrough(const BrushMesh& mesh, std::uint32_t face,
@@ -741,7 +721,7 @@ CarveOutcome CarveFacePolygonThrough(const BrushMesh& mesh, std::uint32_t face,
     if (prepared.Status != CarveStatus::Ok)
         return CarveOutcome::Failure(prepared.Status);
 
-    const bool wasClosed = MeshIsClosed(mesh);
+    const bool wasClosed = BrushIsClosed(mesh);
     CarveSuccess success;
     BrushMesh out = mesh;
     std::uint32_t cutFace = 0;
@@ -912,7 +892,7 @@ CarveOutcome CarveFacePolygonThrough(const BrushMesh& mesh, std::uint32_t face,
     // A carve must not open or dismember the solid it went through. Both are
     // possible outcomes of a channel that reaches too far -- a slot flush on
     // two opposite sides halves the brush -- and neither is a carve.
-    if (!MeshIsConnected(out) || (wasClosed && !MeshIsClosed(out)))
+    if (!MeshIsConnected(out) || (wasClosed && !BrushIsClosed(out)))
         return CarveOutcome::Failure(CarveStatus::TopologyFailure);
     success.Mesh = std::move(out);
     return CarveOutcome::Success(std::move(success));
@@ -929,14 +909,7 @@ std::optional<std::uint32_t> FindFaceByCorners(const BrushMesh& mesh, const std:
     const float tol2 = kCarveSnapTolerance * kCarveSnapTolerance;
     const std::size_t m = corners.size();
     const auto same = [&](Vec3d a, Vec3d b) { return (a - b).SqrMagnitude() <= tol2; };
-    const auto onSegment = [&](Vec3d p, Vec3d a, Vec3d b) {
-        const Vec3d ab = b - a;
-        const float length2 = ab.SqrMagnitude();
-        if (length2 <= 0.0f)
-            return same(p, a);
-        const float t = std::clamp((p - a).Dot(ab) / length2, 0.0f, 1.0f);
-        return (p - (a + ab * t)).SqrMagnitude() <= tol2;
-    };
+    const auto onSegment = [&](Vec3d p, Vec3d a, Vec3d b) { return SqrDistanceToSegment(p, a, b) <= tol2; };
     for (std::uint32_t f = 0; f < mesh.Faces.size(); ++f)
     {
         const std::vector<std::uint32_t>& loop = mesh.Faces[f].Loop;

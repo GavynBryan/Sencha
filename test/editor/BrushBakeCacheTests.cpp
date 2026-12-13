@@ -71,7 +71,7 @@ protected:
 TEST_F(BrushBakeCacheTest, PlainBrushBakesOnceAndLeasesItsMaterial)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
-    const BrushBakedRecord& record = Cache.Ensure(Registry, Brush, Evaluate(box, {}), Default);
+    const BrushBakedRecord& record = Cache.Ensure({ Registry, Brush }, Evaluate(box, {}), Default);
     ASSERT_EQ(record.Meshes.size(), 1u);
     EXPECT_TRUE(record.Meshes[0].Handle.IsValid());
     EXPECT_EQ(record.Meshes[0].Signature, BrushMeshSignature(box));
@@ -80,14 +80,14 @@ TEST_F(BrushBakeCacheTest, PlainBrushBakesOnceAndLeasesItsMaterial)
     EXPECT_EQ(Leases, 1u);
     EXPECT_TRUE(record.Meshes[0].LocalBounds.IsValid());
 
-    Cache.Ensure(Registry, Brush, Evaluate(box, {}), Default);
+    Cache.Ensure({ Registry, Brush }, Evaluate(box, {}), Default);
     EXPECT_EQ(Cache.BakeCount(), 1u);
 }
 
 TEST_F(BrushBakeCacheTest, ArrayBakesOneMeshHoweverManyCopies)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
-    const BrushBakedRecord& record = Cache.Ensure(Registry, Brush, Evaluate(box, { Array(100) }), Default);
+    const BrushBakedRecord& record = Cache.Ensure({ Registry, Brush }, Evaluate(box, { Array(100) }), Default);
     EXPECT_EQ(record.Meshes.size(), 1u);
     EXPECT_EQ(Cache.BakeCount(), 1u);
 }
@@ -95,12 +95,12 @@ TEST_F(BrushBakeCacheTest, ArrayBakesOneMeshHoweverManyCopies)
 TEST_F(BrushBakeCacheTest, CountAndSpacingEditsBakeNothing)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
-    const StaticMeshHandle first = Cache.Ensure(Registry, Brush, Evaluate(box, { Array(2) }), Default).Meshes[0].Handle;
+    const StaticMeshHandle first = Cache.Ensure({ Registry, Brush }, Evaluate(box, { Array(2) }), Default).Meshes[0].Handle;
     for (int count = 3; count <= 100; ++count)
     {
         BrushModifier array = Array(count);
         std::get<ArrayModifier>(array.Params).Spacing = static_cast<float>(count);
-        const BrushBakedRecord& record = Cache.Ensure(Registry, Brush, Evaluate(box, { array }), Default);
+        const BrushBakedRecord& record = Cache.Ensure({ Registry, Brush }, Evaluate(box, { array }), Default);
         EXPECT_EQ(record.Meshes[0].Handle, first);
     }
     EXPECT_EQ(Cache.BakeCount(), 1u);
@@ -111,14 +111,14 @@ TEST_F(BrushBakeCacheTest, MirrorThenArrayBakesTwoMeshesAndAPlaneEditRebakesOnly
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
     const BrushBakedRecord& record =
-        Cache.Ensure(Registry, Brush, Evaluate(box, { Mirror(3.0f), Array(4) }), Default);
+        Cache.Ensure({ Registry, Brush }, Evaluate(box, { Mirror(3.0f), Array(4) }), Default);
     ASSERT_EQ(record.Meshes.size(), 2u);
     EXPECT_EQ(Cache.BakeCount(), 2u);
     const StaticMeshHandle source = record.Meshes[0].Handle;
     const StaticMeshHandle copy = record.Meshes[1].Handle;
 
     const BrushBakedRecord& moved =
-        Cache.Ensure(Registry, Brush, Evaluate(box, { Mirror(5.0f), Array(4) }), Default);
+        Cache.Ensure({ Registry, Brush }, Evaluate(box, { Mirror(5.0f), Array(4) }), Default);
     ASSERT_EQ(moved.Meshes.size(), 2u);
     EXPECT_EQ(moved.Meshes[0].Handle, source);
     EXPECT_NE(moved.Meshes[1].Handle, copy);
@@ -130,9 +130,9 @@ TEST_F(BrushBakeCacheTest, MirrorThenArrayBakesTwoMeshesAndAPlaneEditRebakesOnly
 TEST_F(BrushBakeCacheTest, SourceEditRebakesEverythingAndRetiresTheOld)
 {
     BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
-    Cache.Ensure(Registry, Brush, Evaluate(box, { Mirror(3.0f) }), Default);
+    Cache.Ensure({ Registry, Brush }, Evaluate(box, { Mirror(3.0f) }), Default);
     box.Vertices[0].Position.Y += 0.25f;
-    const BrushBakedRecord& record = Cache.Ensure(Registry, Brush, Evaluate(box, { Mirror(3.0f) }), Default);
+    const BrushBakedRecord& record = Cache.Ensure({ Registry, Brush }, Evaluate(box, { Mirror(3.0f) }), Default);
     EXPECT_EQ(record.Meshes.size(), 2u);
     EXPECT_EQ(Cache.BakeCount(), 4u);
     EXPECT_EQ(Cache.DestroyCount(), 2u);
@@ -143,8 +143,8 @@ TEST_F(BrushBakeCacheTest, RemovingTheMirrorRetiresItsMeshAndKeepsTheSource)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
     const StaticMeshHandle source =
-        Cache.Ensure(Registry, Brush, Evaluate(box, { Mirror(3.0f) }), Default).Meshes[0].Handle;
-    const BrushBakedRecord& record = Cache.Ensure(Registry, Brush, Evaluate(box, {}), Default);
+        Cache.Ensure({ Registry, Brush }, Evaluate(box, { Mirror(3.0f) }), Default).Meshes[0].Handle;
+    const BrushBakedRecord& record = Cache.Ensure({ Registry, Brush }, Evaluate(box, {}), Default);
     ASSERT_EQ(record.Meshes.size(), 1u);
     EXPECT_EQ(record.Meshes[0].Handle, source);
     EXPECT_EQ(Cache.BakeCount(), 2u);
@@ -154,9 +154,9 @@ TEST_F(BrushBakeCacheTest, RemovingTheMirrorRetiresItsMeshAndKeepsTheSource)
 TEST_F(BrushBakeCacheTest, DefaultMaterialChangeRebakesAndChangesTheContentHash)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
-    const std::uint64_t before = Cache.Ensure(Registry, Brush, Evaluate(box, {}), Default).Meshes[0].ContentHash;
+    const std::uint64_t before = Cache.Ensure({ Registry, Brush }, Evaluate(box, {}), Default).Meshes[0].ContentHash;
     const AssetRef other{ AssetType::Material, "asset://materials/dev/blue.smat" };
-    const BrushBakedRecord& record = Cache.Ensure(Registry, Brush, Evaluate(box, {}), other);
+    const BrushBakedRecord& record = Cache.Ensure({ Registry, Brush }, Evaluate(box, {}), other);
     EXPECT_NE(record.Meshes[0].ContentHash, before);
     EXPECT_EQ(Cache.BakeCount(), 2u);
     EXPECT_EQ(Cache.DestroyCount(), 1u);
@@ -165,11 +165,11 @@ TEST_F(BrushBakeCacheTest, DefaultMaterialChangeRebakesAndChangesTheContentHash)
 TEST_F(BrushBakeCacheTest, BudgetPolicyChangeWithTheSameMeshesBakesNothing)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
-    Cache.Ensure(Registry, Brush, Evaluate(box, { Array(50) }), Default);
+    Cache.Ensure({ Registry, Brush }, Evaluate(box, { Array(50) }), Default);
     const BrushEvaluated limited =
         EvaluateBrushModifiers(box, { Array(50) }, BrushEvaluationPolicy::Interactive(10));
     EXPECT_EQ(limited.Status, BrushEvaluationStatus::PieceBudgetExceeded);
-    Cache.Ensure(Registry, Brush, limited, Default);
+    Cache.Ensure({ Registry, Brush }, limited, Default);
     EXPECT_EQ(Cache.BakeCount(), 1u);
 }
 
@@ -177,18 +177,18 @@ TEST_F(BrushBakeCacheTest, SweepKeepsExistingBrushesDropsDeletedOnesAndClosedDoc
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
     const RegistryId otherRegistry{ 2, 1 };
-    Cache.Ensure(Registry, Brush, Evaluate(box, {}), Default);
-    Cache.Ensure(Registry, BrushId{ 8 }, Evaluate(box, {}), Default);
-    Cache.Ensure(otherRegistry, Brush, Evaluate(box, {}), Default);
+    Cache.Ensure({ Registry, Brush }, Evaluate(box, {}), Default);
+    Cache.Ensure({ Registry, BrushId{ 8 } }, Evaluate(box, {}), Default);
+    Cache.Ensure({ otherRegistry, Brush }, Evaluate(box, {}), Default);
     EXPECT_EQ(Cache.RecordCount(), 3u);
 
     // Hidden is not a sweep criterion: the predicate is existence only.
     const RegistryId open[] = { Registry };
-    Cache.Sweep(open, [&](RegistryId, BrushId id) { return id == Brush; });
+    Cache.Sweep(open, [&](const BrushBakeKey& key) { return key.Brush == Brush; });
     EXPECT_EQ(Cache.RecordCount(), 1u);
     EXPECT_EQ(Cache.DestroyCount(), 2u);
 
-    Cache.Sweep(open, [&](RegistryId, BrushId) { return true; });
+    Cache.Sweep(open, [&](const BrushBakeKey&) { return true; });
     EXPECT_EQ(Cache.RecordCount(), 1u);
     EXPECT_EQ(Cache.DestroyCount(), 2u);
 }
@@ -196,9 +196,29 @@ TEST_F(BrushBakeCacheTest, SweepKeepsExistingBrushesDropsDeletedOnesAndClosedDoc
 TEST_F(BrushBakeCacheTest, ClearReleasesEveryHandleAndLease)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
-    Cache.Ensure(Registry, Brush, Evaluate(box, { Mirror(2.0f) }), Default);
+    Cache.Ensure({ Registry, Brush }, Evaluate(box, { Mirror(2.0f) }), Default);
     Cache.Clear();
     EXPECT_EQ(Cache.RecordCount(), 0u);
     EXPECT_EQ(Cache.DestroyCount(), 2u);
     EXPECT_EQ(Releases, Leases);
+}
+
+TEST_F(BrushBakeCacheTest, AnEntitysOwnEvaluationKeepsItsOwnRecord)
+{
+    const BrushMesh box = BrushOps::MakeBox({ 1, 1, 1 });
+    const BrushMesh cut = BrushOps::MakeBox({ 1, 1, 0.5f });
+    const BrushBakeKey shared{ Registry, Brush };
+    const BrushBakeKey own{ Registry, Brush, EntityId{ 3, 1 } };
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        Cache.Ensure(shared, Evaluate(box, {}), Default);
+        Cache.Ensure(own, Evaluate(cut, {}), Default);
+    }
+    EXPECT_EQ(Cache.RecordCount(), 2u);
+    EXPECT_EQ(Cache.BakeCount(), 2u);
+
+    const RegistryId open[] = { Registry };
+    Cache.Sweep(open, [&](const BrushBakeKey& key) { return !key.Owner.IsValid(); });
+    EXPECT_EQ(Cache.RecordCount(), 1u);
+    EXPECT_EQ(Cache.DestroyCount(), 1u);
 }

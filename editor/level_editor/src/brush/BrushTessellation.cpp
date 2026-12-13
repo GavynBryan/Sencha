@@ -1,5 +1,7 @@
 #include "BrushTessellation.h"
 
+#include <math/geometry/3d/Plane.h>
+
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -18,21 +20,16 @@ namespace
     // arbitrary; callers orient by the polygon's signed area instead.
     std::vector<Vec2d> ProjectLoop(const BrushMesh& mesh, const BrushFace& face)
     {
+        // A mesh built in passing may not have its normals cached yet.
         Vec3d n = face.Normal;
         if (n.SqrMagnitude() <= 0.0f)
-            n = { 0.0f, 0.0f, 1.0f };
-        const Vec3d reference = std::abs(n.X) < 0.9f ? Vec3d{ 1.0f, 0.0f, 0.0f }
-                                                     : Vec3d{ 0.0f, 1.0f, 0.0f };
-        const Vec3d u = n.Cross(reference).Normalized();
-        const Vec3d v = n.Cross(u);
+            n = BrushComputeFaceNormal(mesh, face);
+        const PlaneFrame frame(n);
 
         std::vector<Vec2d> points;
         points.reserve(face.Loop.size());
         for (const std::uint32_t index : face.Loop)
-        {
-            const Vec3d p = mesh.Vertices[index].Position;
-            points.push_back(Vec2d{ p.Dot(u), p.Dot(v) });
-        }
+            points.push_back(frame.To(mesh.Vertices[index].Position));
         return points;
     }
 
@@ -61,10 +58,22 @@ namespace
         return true;
     }
 
+    bool HasFlatTurn(const std::vector<Vec2d>& pts, float eps)
+    {
+        for (std::size_t i = 0; i < pts.size(); ++i)
+        {
+            const Vec2d& prev = pts[(i + pts.size() - 1) % pts.size()];
+            const Vec2d& next = pts[(i + 1) % pts.size()];
+            if (std::abs(Cross2(prev, pts[i], next)) <= eps)
+                return true;
+        }
+        return false;
+    }
+
     // Ear-clips a simple polygon. Emits triangles as index triples into the
     // original loop order. Returns false when no ear exists (self-intersecting
     // or numerically degenerate input); the caller falls back to a fan.
-    bool EarClip(const std::vector<Vec2d>& pts, float sign, float eps,
+    bool EarClip(const std::vector<Vec2d>& pts, float sign, float eps, BrushCollinearVertices collinear,
                  std::vector<std::array<std::uint32_t, 3>>& out)
     {
         std::vector<std::uint32_t> ring(pts.size());
@@ -87,10 +96,13 @@ namespace
                 if (turn < -eps)
                     continue; // reflex vertex: not an ear
 
-                // A flat turn is a collinear vertex: remove it without emitting
-                // a degenerate triangle.
+                // A flat turn is a collinear vertex: never an ear. Kept, it waits
+                // until a neighbour's clip makes it a corner; dropped, it leaves
+                // without emitting a degenerate triangle.
                 if (turn <= eps)
                 {
+                    if (collinear == BrushCollinearVertices::Keep)
+                        continue;
                     ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
                     clipped = true;
                     break;
@@ -247,7 +259,7 @@ namespace
     void EmitFace(const BrushMesh& mesh, const Transform3f& transform,
                   std::uint32_t faceIndex, const BrushFace& face,
                   const BrushFaceEmit& emit, std::vector<BrushTriVertex>& triangles,
-                  std::vector<std::array<std::uint32_t, 3>>& ears,
+                  std::vector<std::array<std::uint32_t, 3>>& ears, BrushCollinearVertices collinear,
                   const LoopNormals* loopNormals = nullptr)
     {
         const std::size_t n = face.Loop.size();
@@ -272,46 +284,45 @@ namespace
 
         triangles.clear();
         triangles.reserve((n - 2) * 3);
-
-        const std::vector<Vec2d> pts = ProjectLoop(mesh, face);
-        const float area = SignedArea2(pts);
-        const float sign = area >= 0.0f ? 1.0f : -1.0f;
-        // Relative tolerance: turns smaller than this fraction of the polygon's
-        // area are treated as collinear.
-        const float eps = std::abs(area) * 1e-6f;
-
-        bool fan = true;
-        if (n > 3 && !IsConvex(pts, sign, eps))
+        BrushTriangulateFace(mesh, face, collinear, ears);
+        for (const std::array<std::uint32_t, 3>& tri : ears)
         {
-            ears.clear();
-            if (EarClip(pts, sign, eps, ears))
-            {
-                for (const std::array<std::uint32_t, 3>& tri : ears)
-                {
-                    triangles.push_back(vertexAtLoop(tri[0]));
-                    triangles.push_back(vertexAtLoop(tri[1]));
-                    triangles.push_back(vertexAtLoop(tri[2]));
-                }
-                fan = false;
-            }
-        }
-
-        if (fan)
-        {
-            const BrushTriVertex base = vertexAtLoop(0);
-            for (std::size_t i = 1; i + 1 < n; ++i)
-            {
-                triangles.push_back(base);
-                triangles.push_back(vertexAtLoop(static_cast<std::uint32_t>(i)));
-                triangles.push_back(vertexAtLoop(static_cast<std::uint32_t>(i + 1)));
-            }
+            triangles.push_back(vertexAtLoop(tri[0]));
+            triangles.push_back(vertexAtLoop(tri[1]));
+            triangles.push_back(vertexAtLoop(tri[2]));
         }
 
         emit(faceIndex, face.Material, triangles);
     }
 }
 
-void BrushTessellate(const BrushMesh& mesh, const Transform3f& transform, const BrushFaceEmit& emit)
+void BrushTriangulateFace(const BrushMesh& mesh, const BrushFace& face, BrushCollinearVertices collinear,
+                          std::vector<std::array<std::uint32_t, 3>>& out)
+{
+    out.clear();
+    const std::size_t n = face.Loop.size();
+    if (n < 3)
+        return;
+
+    const std::vector<Vec2d> pts = ProjectLoop(mesh, face);
+    const float area = SignedArea2(pts);
+    const float sign = area >= 0.0f ? 1.0f : -1.0f;
+    // Relative tolerance: turns smaller than this fraction of the polygon's
+    // area are treated as collinear.
+    const float eps = std::abs(area) * 1e-6f;
+
+    const bool clip = n > 3
+        && (!IsConvex(pts, sign, eps) || (collinear == BrushCollinearVertices::Keep && HasFlatTurn(pts, eps)));
+    if (clip && EarClip(pts, sign, eps, collinear, out))
+        return;
+
+    out.clear();
+    for (std::size_t i = 1; i + 1 < n; ++i)
+        out.push_back({ 0u, static_cast<std::uint32_t>(i), static_cast<std::uint32_t>(i + 1) });
+}
+
+void BrushTessellate(const BrushMesh& mesh, const Transform3f& transform, const BrushFaceEmit& emit,
+                     BrushCollinearVertices collinear)
 {
     std::vector<BrushTriVertex> triangles; // reused across faces
     std::vector<std::array<std::uint32_t, 3>> ears;
@@ -321,17 +332,17 @@ void BrushTessellate(const BrushMesh& mesh, const Transform3f& transform, const 
     {
         const LoopNormals* normals = f < soft.size() && !soft[f].empty() ? &soft[f] : nullptr;
         EmitFace(mesh, transform, static_cast<std::uint32_t>(f), mesh.Faces[f],
-                 emit, triangles, ears, normals);
+                 emit, triangles, ears, collinear, normals);
     }
 }
 
 void BrushTessellateFace(const BrushMesh& mesh, const Transform3f& transform,
-                         std::uint32_t faceIndex, const BrushFaceEmit& emit)
+                         std::uint32_t faceIndex, const BrushFaceEmit& emit, BrushCollinearVertices collinear)
 {
     if (faceIndex >= mesh.Faces.size())
         return;
 
     std::vector<BrushTriVertex> triangles;
     std::vector<std::array<std::uint32_t, 3>> ears;
-    EmitFace(mesh, transform, faceIndex, mesh.Faces[faceIndex], emit, triangles, ears);
+    EmitFace(mesh, transform, faceIndex, mesh.Faces[faceIndex], emit, triangles, ears, collinear);
 }

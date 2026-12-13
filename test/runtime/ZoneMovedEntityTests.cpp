@@ -71,20 +71,13 @@ namespace
         return schema;
     }
 
-    Transform3f At(Vec3d position)
-    {
-        Transform3f transform = Transform3f::Identity();
-        transform.Position = position;
-        return transform;
-    }
-
     PackageEntityId Authored(EntityBuildPackage& package, PersistentEntityId id, Vec3d at)
     {
         const PackageEntityId entity = package.CreateEntity();
         EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
         EXPECT_TRUE(package.SetPersistentId(entity, id));
         JsonValue::Object local;
-        local.emplace_back("local", ToJson(At(at)));
+        local.emplace_back("local", ToJson(Transform3f::Translation(at)));
         EXPECT_TRUE(package.SetSerializedComponent(entity, ResolveComponentTypeId<LocalTransform>(),
                                                    JsonValue(std::move(local))));
         return entity;
@@ -169,7 +162,7 @@ namespace
         {
             const EntityId crate = Resolve(kCrate);
             ASSERT_TRUE(crate.IsValid());
-            Entities().TryGet<LocalTransform>(crate)->Value = At(to);
+            Entities().TryGet<LocalTransform>(crate)->Value = Transform3f::Translation(to);
             ASSERT_TRUE(Runtime.MoveEntityToZone(crate, zone));
         }
 
@@ -597,7 +590,7 @@ TEST_F(ZoneMovedEntity, AMovedMemberItsRoomDoesNotPointAtIsDroppedAndReported)
 {
     JsonValue::Object member;
     member.emplace_back("origin", JsonValue(ZoneIdToString(kRoom)));
-    member.emplace_back("place", ToJson(At(kInTheHall)));
+    member.emplace_back("place", ToJson(Transform3f::Translation(kInTheHall)));
     member.emplace_back("record", JsonValue(JsonValue::Object{}));
     const GainedZoneMember stray{ std::string(kMovedGainedForm),
                                   EncodeGainedMember({ kCrate, JsonValue(std::move(member)) }) };
@@ -620,7 +613,7 @@ TEST_F(ZoneMovedEntity, AMovedMemberWhoseRecordDoesNotReadIsMadeAtHomeAgain)
     record.emplace_back("NoSuchComponent", JsonValue(JsonValue::Object{}));
     JsonValue::Object member;
     member.emplace_back("origin", JsonValue(ZoneIdToString(kRoom)));
-    member.emplace_back("place", ToJson(At(kInTheHall)));
+    member.emplace_back("place", ToJson(Transform3f::Translation(kInTheHall)));
     member.emplace_back("record", JsonValue(std::move(record)));
     const GainedZoneMember unreadable{ std::string(kMovedGainedForm),
                                        EncodeGainedMember({ kCrate, JsonValue(std::move(member)) }) };
@@ -709,7 +702,7 @@ namespace
     // The member as a hop rewrites it: the same record, standing somewhere else.
     GainedZoneMember Standing(const GainedEntityState& member, Vec3d at)
     {
-        std::optional<GainedZoneMember> standing = WithGainedMemberPlace(member.Member, At(at), {});
+        std::optional<GainedZoneMember> standing = WithGainedMemberPlace(member.Member, Transform3f::Translation(at), {});
         EXPECT_TRUE(standing.has_value());
         return standing.value_or(member.Member);
     }
@@ -721,20 +714,20 @@ TEST(ZoneGainedMembers, EachFormsPlaceIsReadAndChangedThroughItsCodecAloneAndAMo
     moved.Id = kCrate;
     moved.Origin = kRoom;
     moved.Parent = kLid;
-    moved.Place = At(Vec3d{ 1.0, 2.0, 3.0 });
+    moved.Place = Transform3f::Translation(Vec3d{ 1.0, 2.0, 3.0 });
     moved.Record = JsonValue(JsonValue::Object{});
     const GainedZoneMember encoded = EncodeMovedGainedMember(moved);
     const std::optional<MovedGainedMember> decoded = DecodeMovedGainedMember(encoded.Payload);
     ASSERT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->Origin, kRoom);
     EXPECT_EQ(decoded->Parent, kLid);
-    const std::optional<GainedZoneMember> elsewhere = WithGainedMemberPlace(encoded, At(Vec3d{ 9.0, 0.0, 0.0 }), {});
+    const std::optional<GainedZoneMember> elsewhere = WithGainedMemberPlace(encoded, Transform3f::Translation(Vec3d{ 9.0, 0.0, 0.0 }), {});
     ASSERT_TRUE(elsewhere.has_value());
     EXPECT_TRUE(Near(GainedMemberPlace(*elsewhere, {}).value_or(Transform3f::Identity()).Position, Vec3d{ 9.0, 0.0, 0.0 }));
     EXPECT_EQ(DecodeMovedGainedMember(elsewhere->Payload)->Origin, kRoom) << "moving the place lost the origin";
 
     const GainedZoneMember source = EncodeSourceGainedMember(
-        SourceGainedMember{ PersistentEntityId{ 0x51 }, AssetId{ 0xabc }, At(Vec3d{ 4.0, 0.0, 0.0 }),
+        SourceGainedMember{ PersistentEntityId{ 0x51 }, AssetId{ 0xabc }, Transform3f::Translation(Vec3d{ 4.0, 0.0, 0.0 }),
                             JsonValue(JsonValue::Object{}) });
     EXPECT_TRUE(Near(GainedMemberPlace(source, {}).value_or(Transform3f::Identity()).Position, Vec3d{ 4.0, 0.0, 0.0 }));
     EXPECT_EQ(DecodeSourceGainedMember(source.Payload)->Source, AssetId{ 0xabc });
@@ -766,7 +759,7 @@ TEST(ZoneMovedWithoutLevelState, AMemberMovedBetweenAbsentZonesPointsFromItsOrig
     MovedGainedMember crate;
     crate.Id = kCrate;
     crate.Origin = kRoom;
-    crate.Place = At(kInTheHall);
+    crate.Place = Transform3f::Translation(kInTheHall);
     crate.Record = JsonValue(JsonValue::Object{});
     world.Store().RecordGained(world.Scope(kGate),
                                { GainedEntityState{ kCrate, ZoneStateForgetting::Never, EncodeMovedGainedMember(crate) } });
@@ -796,7 +789,7 @@ TEST(ZoneHuntingLists, AHuntIsItsIdTheDockAheadTheTimeLeftItsSpeedItsLiftItsProf
 TEST_F(ZoneMovedEntity, AnEntityHeldAtHomeIsWrittenAsItsZonesMemberAndMadeFromItWhenTheZoneReturns)
 {
     Import(kHall);
-    Entities().TryGet<LocalTransform>(Resolve(kHallBench))->Value = At(kInTheHall);
+    Entities().TryGet<LocalTransform>(Resolve(kHallBench))->Value = Transform3f::Translation(kInTheHall);
     Store().HoldAtHome(Scope(kHall), kHallBench);
     Detach(kHall);
     EXPECT_EQ(Store().MovedHolderOf(Scope(kHall), kHallBench), kHall);

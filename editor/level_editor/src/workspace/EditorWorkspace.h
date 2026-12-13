@@ -136,8 +136,8 @@ public:
     void SetSelectedBrushOriginToPivot();
 
     // Anchor choices for re-origining the primary selected brush without moving
-    // its geometry: the first selected vertex, its world-bounds center, or the
-    // world-bounds minimum corner.
+    // its geometry: the first selected vertex, or the center or minimum
+    // corner of its own box, which turns with it.
     enum class OriginAnchor : std::uint8_t
     {
         SelectedVertex,

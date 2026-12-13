@@ -193,6 +193,14 @@ struct Transform3d
 		return Transform3d{};
 	}
 
+	// Placed at `position`, unrotated and unscaled.
+	static constexpr Transform3d Translation(const Vec<3, T>& position)
+	{
+		Transform3d transform{};
+		transform.Position = position;
+		return transform;
+	}
+
 	// Component-wise blend: linear for position and scale, shortest-path
 	// spherical for rotation. Interpolating the TRS components rather than the
 	// matrices is what keeps the result a well-formed transform.

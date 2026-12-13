@@ -262,8 +262,8 @@ TEST_F(WorldStoragePartitionTest, MigrationMarksDestinationColumnsChanged)
     const EntityId entity = World_.CreateEntity(source);
     World_.AddComponent<PartitionPosition>(entity, { 2.0f, 3.0f });
 
+    const uint32_t priorFrame = World_.CurrentFrame();
     World_.AdvanceFrame();
-    ASSERT_EQ(World_.CurrentFrame(), 1u);
     ASSERT_TRUE(World_.MoveEntityToPartition(entity, destination));
 
     std::vector<EntityId> changed;
@@ -278,7 +278,7 @@ TEST_F(WorldStoragePartitionTest, MigrationMarksDestinationColumnsChanged)
                     changed.push_back(entity);
             }
         },
-        0);
+        priorFrame);
 
     ASSERT_EQ(changed.size(), 1u);
     EXPECT_EQ(changed[0], entity);

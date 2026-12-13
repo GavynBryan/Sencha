@@ -77,6 +77,9 @@ struct BrushDrawEntity
     std::uint64_t               Digest = 0;           // content + placements, folded once
 };
 
+// The bake record an entity draws from; nullopt without a live brush.
+[[nodiscard]] std::optional<BrushBakeKey> BrushBakeKeyOf(const EditorScene& scene, EntityId entity);
+
 class BrushDrawSet
 {
 public:

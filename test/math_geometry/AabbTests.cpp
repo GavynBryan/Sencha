@@ -94,6 +94,16 @@ TEST(Aabb, DoesNotIntersectSeparatedBoxes)
 	EXPECT_FALSE(box.Intersects(Aabb3f(Vec3d(0.0f, -4.0f, 0.0f), Vec3d(2.0f, -0.1f, 2.0f))));
 }
 
+TEST(Aabb, OverlapsOnlyBoxesSharingInterior)
+{
+	Aabb3f box(Vec3d(0.0f, 0.0f, 0.0f), Vec3d(2.0f, 2.0f, 2.0f));
+
+	EXPECT_TRUE(box.Overlaps(Aabb3f(Vec3d(1.0f, 1.0f, 1.0f), Vec3d(3.0f, 3.0f, 3.0f))));
+	EXPECT_FALSE(box.Overlaps(Aabb3f(Vec3d(2.0f, 0.0f, 0.0f), Vec3d(4.0f, 2.0f, 2.0f)))); // face to face
+	EXPECT_FALSE(box.Overlaps(Aabb3f(Vec3d(2.0f, 2.0f, 2.0f), Vec3d(4.0f, 4.0f, 4.0f)))); // corner to corner
+	EXPECT_FALSE(box.Overlaps(Aabb3f(Vec3d(2.1f, 0.0f, 0.0f), Vec3d(4.0f, 2.0f, 2.0f))));
+}
+
 // --- Expansion ---
 
 TEST(Aabb, ExpandsByPoint)

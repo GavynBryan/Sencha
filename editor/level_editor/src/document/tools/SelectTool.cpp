@@ -116,7 +116,7 @@ InputConsumed SelectTool::OnClick(ToolContext& ctx, EditorViewport& viewport, co
     SelectableRef picked;
     if (!altLoop)
         picked = ctx.Picking.Pick(viewport, pointer.Position, ctx.Scene,
-            BrushPickRequest{ .Mode = PickModeForElementKind(mode) });
+                                  EditModePickRequest(mode, current.Primary));
 
     // Re-clicking the already-primary edge/face completes its loop (the "click the
     // last highlighted element again" gesture), like Alt-click or a double-click.
@@ -180,7 +180,7 @@ InputConsumed SelectTool::OnDoubleClick(ToolContext& ctx, EditorViewport& viewpo
     else // Face or Vertex
     {
         const SelectableRef picked = ctx.Picking.Pick(viewport, pointer.Position, ctx.Scene,
-            BrushPickRequest{ .Mode = PickModeForElementKind(mode) });
+                                                      EditModePickRequest(mode, current.Primary));
         if (picked.IsValid())
         {
             // A face already selected double-clicks to its loop (the "two consecutive

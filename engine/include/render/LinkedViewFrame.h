@@ -46,13 +46,18 @@ struct LinkedView
     std::uint32_t TargetBindless = kNoLinkedViewTarget;
 };
 
-// How the surfaces drawn on an aperture look: how far the box reaches behind the
-// plane, metres, and the linear colour of a surface with no view to show.
+// The linear colour of a surface with no view to show.
 struct LinkedViewSurfaceLook
 {
-    static constexpr float kDefaultDepth = 0.25f;
-    float Depth = kDefaultDepth;
     Vec3d FallbackColor = Vec3d(0.02f, 0.02f, 0.025f);
+};
+
+enum class LinkedViewSurfaceShape : std::uint32_t
+{
+    Rectangle,
+    // The screen on the negative side of ScreenLine, for an eye in the opening
+    // (EyeInApertureOpening), which sees the rectangle edge-on.
+    ScreenBehindPlane,
 };
 
 // One surface as the surface pass reads it, mirrored by the instance inputs of
@@ -61,18 +66,19 @@ struct LinkedViewSurfaceInstance
 {
     float Origin[3]{};
     std::uint32_t Target = kNoLinkedViewTarget;
-    // The rectangle's half axes, and how far the box reaches behind the plane.
+    // The rectangle's half axes.
     float Right[3]{};
     // Linear RGBA, a byte each, for a surface with no target.
     std::uint32_t Color = 0;
     float Up[3]{};
-    float Pad0 = 0.0f;
-    float Back[3]{};
-    float Pad1 = 0.0f;
+    LinkedViewSurfaceShape Shape = LinkedViewSurfaceShape::Rectangle;
+    // Normalized device coordinates (a, b, c): a fragment is drawn where a x + b y + c < 0.
+    float ScreenLine[3]{ 0.0f, 0.0f, -1.0f };
+    float Pad = 0.0f;
 };
 static_assert(sizeof(LinkedViewSurfaceInstance) == 64);
 
-[[nodiscard]] LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame,
+[[nodiscard]] LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, const CameraRenderData& eye,
                                                               const LinkedViewSurfaceLook& look,
                                                               std::uint32_t target = kNoLinkedViewTarget);
 

@@ -28,7 +28,11 @@ that stops early publishes empty views rather than last frame's.
 1. **Camera.** `EnsurePresentedFrame`, then `CameraRenderDataSystem::Build` into
    the main view's record against the current swapchain extent. No camera means
    an early return: nothing else runs.
-2. **`CpuScope::Extraction`.** `RenderExtractionSystem::Extract` over the
+2. **`CpuScope::Extraction`.** `StraddlingMeshTable::Build`: the meshes reaching
+   through an opening, which every view and the caster gather draw as two clipped
+   halves instead of whole ([straddling-meshes.md](straddling-meshes.md)); one
+   resource lookup when there are no links. Then
+   `RenderExtractionSystem::Extract` over the
    visible partitions into the main view's queue, then `RenderQueue::SortOpaque`.
    Extraction over a set of partitions draws what stands in their zones: it also
    takes what a zone outside the set stores, and skips what the set stores but

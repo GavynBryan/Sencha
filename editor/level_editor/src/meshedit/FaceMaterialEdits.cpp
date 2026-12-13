@@ -11,26 +11,6 @@
 #include <span>
 #include <utility>
 
-namespace
-{
-    // Newell's method over world-space corners: direction is the face normal,
-    // magnitude twice the area, so summing across faces area-weights the average.
-    Vec3d WorldFaceAreaNormal(std::span<const Vec3d> corners)
-    {
-        Vec3d normal{ 0.0f, 0.0f, 0.0f };
-        const std::size_t n = corners.size();
-        for (std::size_t i = 0; i < n; ++i)
-        {
-            const Vec3d& a = corners[i];
-            const Vec3d& b = corners[(i + 1) % n];
-            normal.X += (a.Y - b.Y) * (a.Z + b.Z);
-            normal.Y += (a.Z - b.Z) * (a.X + b.X);
-            normal.Z += (a.X - b.X) * (a.Y + b.Y);
-        }
-        return normal;
-    }
-}
-
 std::vector<Vec3d> FaceLocalPositions(const BrushMesh& mesh, const BrushFace& face)
 {
     std::vector<Vec3d> positions;
@@ -188,7 +168,7 @@ void JustifySelectedFacesAsOne(IMeshEditTarget& target,
         corners.clear();
         for (std::uint32_t index : face.Loop)
             corners.push_back(resolved->Transform.TransformPoint(resolved->Mesh->Vertices[index].Position));
-        normalSum = normalSum + WorldFaceAreaNormal(corners);
+        normalSum = normalSum + BrushFaceNewellVector(*resolved->Mesh, face, resolved->Transform).As<float>();
         worldPositions.insert(worldPositions.end(), corners.begin(), corners.end());
     }
     if (worldPositions.empty())

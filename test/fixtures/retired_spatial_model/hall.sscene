@@ -1,0 +1,242 @@
+// A hall as Kyusu saved it while it still had the spatial model: a space (a
+// volume with a shell), one of the walls its shell generated, and an opening.
+// DocumentPersistenceTests loads it after those components were retired.
+{
+  format_version: 3,
+  settings: {
+    default_material: "asset://materials/dev/gray.smat",
+  },
+  entities: [
+    {
+      id: "43b037c2c2830f1c",
+      components: {
+        Transform: {
+          local: {
+            position: [0, 1.5, 0],
+            rotation: [0, 0, 0, 1],
+            scale: [1, 1, 1],
+          },
+        },
+        brush: {
+          id: 1,
+        },
+        name: {
+          value: "Hall",
+        },
+        volume: {},
+        space: {},
+        shell: {
+          thickness: 0.2,
+        },
+      },
+    },
+    {
+      id: "48712fd6dcf97680",
+      parent: "43b037c2c2830f1c",
+      components: {
+        Transform: {
+          local: {
+            position: [4.2, 1.5, 0],
+            rotation: [0, 0, 0, 1],
+            scale: [1, 1, 1],
+          },
+        },
+        brush: {
+          id: 2,
+        },
+        name: {
+          value: "Hall wall",
+        },
+        generated_wall: {
+          slot: 5,
+          built: 2654435761,
+          state: "generated",
+        },
+      },
+    },
+    {
+      id: "58534acdb42b001f",
+      parent: "43b037c2c2830f1c",
+      components: {
+        Transform: {
+          local: {
+            position: [4, 0, 0],
+            rotation: [0, 0, 0, 1],
+            scale: [1, 1, 1],
+          },
+        },
+        name: {
+          value: "Door",
+        },
+        opening: {
+          width: 1,
+          height: 2.1,
+          shape: "rectangle",
+          arch_rise: 0.25,
+        },
+      },
+    },
+  ],
+  brush_meshes: {
+    "1": {
+      vertices: [
+        [-4, -1.5, -3],
+        [4, -1.5, -3],
+        [4, 1.5, -3],
+        [-4, 1.5, -3],
+        [-4, -1.5, 3],
+        [4, -1.5, 3],
+        [4, 1.5, 3],
+        [-4, 1.5, 3],
+      ],
+      faces: [
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [3, 2, 1, 0],
+        },
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [4, 5, 6, 7],
+        },
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 0, 1],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [0, 1, 5, 4],
+        },
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 0, 1],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [7, 6, 2, 3],
+        },
+        {
+          uv: {
+            axis_u: [0, 0, 1],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [4, 7, 3, 0],
+        },
+        {
+          uv: {
+            axis_u: [0, 0, 1],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [1, 2, 6, 5],
+        },
+      ],
+    },
+    "2": {
+      vertices: [
+        [-0.2, -1.5, -3],
+        [0.2, -1.5, -3],
+        [0.2, 1.5, -3],
+        [-0.2, 1.5, -3],
+        [-0.2, -1.5, 3],
+        [0.2, -1.5, 3],
+        [0.2, 1.5, 3],
+        [-0.2, 1.5, 3],
+      ],
+      faces: [
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [3, 2, 1, 0],
+        },
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [4, 5, 6, 7],
+        },
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 0, 1],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [0, 1, 5, 4],
+        },
+        {
+          uv: {
+            axis_u: [1, 0, 0],
+            axis_v: [0, 0, 1],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [7, 6, 2, 3],
+        },
+        {
+          uv: {
+            axis_u: [0, 0, 1],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [4, 7, 3, 0],
+        },
+        {
+          uv: {
+            axis_u: [0, 0, 1],
+            axis_v: [0, 1, 0],
+            scale: [2, 2],
+            offset: [0, 0],
+            rotation: 0,
+            world_aligned: true,
+          },
+          loop: [1, 2, 6, 5],
+        },
+      ],
+    },
+  },
+}

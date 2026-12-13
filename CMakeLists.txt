@@ -80,6 +80,12 @@ add_test(NAME navigation_isolation
 add_test(NAME ui_isolation
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckUiIsolation.cmake")
 
+# Solid boolean firewall: Manifold stays behind the level editor's
+# brush/SolidBoolean.cpp, which speaks BrushMesh, so the solver can be replaced
+# behind one file.
+add_test(NAME solid_boolean_isolation
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckSolidBooleanIsolation.cmake")
+
 # All SENCHA_ENABLE_* feature flags are declared here, before any subdirectory
 # consumes them.
 include("${CMAKE_SOURCE_DIR}/cmake/SenchaOptions.cmake")
@@ -107,6 +113,11 @@ if(SENCHA_ENABLE_ASAN)
     endif()
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=address)
+endif()
+
+# The files that instantiate every component's schema exceed MSVC's default section limit.
+if(MSVC)
+    add_compile_options(/bigobj)
 endif()
 
 # Static link the C++ runtime so executables don't depend on MinGW DLLs at runtime.

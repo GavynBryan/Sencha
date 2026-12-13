@@ -5,7 +5,6 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
-#include "document/SpaceComponents.h"
 #include "selection/SelectableRef.h"
 
 #include <core/metadata/DataSchemaFields.h>
@@ -26,10 +25,8 @@ namespace
     {
         return DataField::Enum("kind", {}, "how the entity is represented",
                     { { "brush", "Brush", "solid level geometry" },
-                      { "space", "Space", "a named region of air: a volume brush tagged space" },
                       { "volume", "Volume", "a brush enclosing air, not geometry" },
-                      { "opening", "Opening", "a cut through generated walls" },
-                      { "wall", "Wall", "a wall brush a space built, under that space" },
+                      { "cutter", "Cutter", "a brush whose Subtract cuts or opens the brushes it reaches" },
                       { "entity", "Entity", "anything else" } });
     }
 
@@ -47,15 +44,10 @@ namespace
 
 std::string_view EntityKind(const EditorScene& scene, EntityId entity)
 {
-    const World& components = scene.GetRegistry().Components;
-    if (components.HasComponent<Space>(entity))
-        return "space";
-    if (components.HasComponent<Opening>(entity))
-        return "opening";
-    if (components.HasComponent<GeneratedWall>(entity))
-        return "wall";
     if (scene.TryGetBrush(entity) == nullptr)
         return "entity";
+    if (scene.IsCutter(entity))
+        return "cutter";
     return scene.RoleOf(entity) == BrushRole::Volume ? "volume" : "brush";
 }
 

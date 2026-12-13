@@ -4,12 +4,10 @@
 
 #include <span>
 
-BrushFaceHighlight BuildBrushFaceHighlight(const BrushEvaluated& evaluated,
-                                           std::uint32_t sourceFace,
-                                           std::uint64_t topologyRevision)
+BrushFaceHighlight BuildBrushFaceHighlight(const BrushEvaluated& evaluated, std::uint32_t sourceFace)
 {
     BrushFaceHighlight out;
-    out.TopologyRevision = topologyRevision;
+    out.MeshesSignature = BrushEvaluatedMeshesSignature(evaluated);
     out.SourceFace = sourceFace;
     for (std::uint32_t m = 0; m < evaluated.Meshes.size(); ++m)
     {

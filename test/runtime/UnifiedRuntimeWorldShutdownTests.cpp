@@ -63,7 +63,7 @@ TEST(UnifiedRuntimeWorld, ShutdownDrainsZoneEntitiesBeforeResources)
             RuntimeShutdownHookResource{ &hookCalls });
 
         RuntimeZoneRecord& zone = runtime.AttachZone(ZoneId{ 1 });
-        zone.Resources.Register<RuntimeShutdownZoneResource>(
+        zone.Resources.Add<RuntimeShutdownZoneResource>(
             &zoneResourceDestructions);
 
         const EntityId entity =

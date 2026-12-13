@@ -3,6 +3,7 @@
 
 #include "mesh_view.glsli"
 #include "mesh_material.glsli"
+#include "mesh_clip_fragment.glsli"
 
 // Writes the style slot where a highlighted surface is the front-most thing drawn,
 // with the surface's depth as the fraction, so the composite can test its ring
@@ -16,6 +17,7 @@ layout(location = 0) out vec4 outMask;
 
 void main()
 {
+    DiscardBehindClipPlane();
     if (MATERIAL_ALPHA_MASK && SampleBaseColor().a < pushData.AlphaCutoff)
         discard;
     outMask = vec4(float(frame.OutlineStyleSlot) + gl_FragCoord.z * kOutlineDepthScale, 0.0, 0.0, 1.0);

@@ -234,3 +234,54 @@ TEST(BrushTessellate, SoftEdgeSharesVertexNormalsAcrossItsFaces)
             EXPECT_TRUE(std::abs(v.Normal.X) > 0.99f || std::abs(v.Normal.Y) > 0.99f
                         || std::abs(v.Normal.Z) > 0.99f);
 }
+
+namespace
+{
+    // A square with a vertex in the middle of the edge right after loop[0], the
+    // case a fan from loop[0] leaves split only by a triangle with no area.
+    BrushMesh SquareWithAMidEdgeVertex()
+    {
+        BrushMesh mesh;
+        for (const Vec3d& p : { Vec3d{ 0, 0, 0 }, Vec3d{ 1, 0, 0 }, Vec3d{ 2, 0, 0 }, Vec3d{ 2, 0, 2 }, Vec3d{ 0, 0, 2 } })
+            mesh.Vertices.push_back(BrushVertex{ p });
+        BrushFace face;
+        face.Loop = { 0, 4, 3, 2, 1 };
+        mesh.Faces.push_back(face);
+        mesh.Faces[0].Normal = BrushComputeFaceNormal(mesh, mesh.Faces[0]);
+        return mesh;
+    }
+}
+
+TEST(BrushTriangulateFace, KeepMakesEveryCollinearVertexTheCornerOfATriangleWithArea)
+{
+    const BrushMesh mesh = SquareWithAMidEdgeVertex();
+    const BrushFace& face = mesh.Faces[0];
+
+    std::vector<std::array<std::uint32_t, 3>> tris;
+    BrushTriangulateFace(mesh, mesh.Faces[0], BrushCollinearVertices::Keep, tris);
+    ASSERT_EQ(tris.size(), 3u);
+    std::vector<bool> corner(5, false);
+    float area = 0.0f;
+    for (const std::array<std::uint32_t, 3>& tri : tris)
+    {
+        const Vec3d a = mesh.Vertices[face.Loop[tri[0]]].Position;
+        const Vec3d cross = (mesh.Vertices[face.Loop[tri[1]]].Position - a).Cross(mesh.Vertices[face.Loop[tri[2]]].Position - a);
+        EXPECT_GT(cross.Dot(mesh.Faces[0].Normal), 0.0f) << "every triangle has area and faces out";
+        area += 0.5f * cross.Magnitude();
+        for (std::uint32_t c : tri)
+            corner[c] = true;
+    }
+    EXPECT_NEAR(area, 4.0f, 1e-5f);
+    for (std::size_t i = 0; i < corner.size(); ++i)
+        EXPECT_TRUE(corner[i]) << "loop vertex " << i;
+}
+
+TEST(BrushTriangulateFace, DropKeepsTheDefaultFanForAConvexFace)
+{
+    const BrushMesh mesh = SquareWithAMidEdgeVertex();
+
+    std::vector<std::array<std::uint32_t, 3>> tris;
+    BrushTriangulateFace(mesh, mesh.Faces[0], BrushCollinearVertices::Drop, tris);
+    const std::vector<std::array<std::uint32_t, 3>> fan{ { 0, 1, 2 }, { 0, 2, 3 }, { 0, 3, 4 } };
+    EXPECT_EQ(tris, fan);
+}

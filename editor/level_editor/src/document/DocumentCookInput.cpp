@@ -1,10 +1,12 @@
 #include "DocumentCookInputData.h"
+#include "DocumentCookPaths.h"
 
 #include "BakeTriangleGather.h"
 #include "NavigationCookInput.h"
 #include "EditorDocument.h"
 
 #include <core/assets/AssetPath.h>
+#include <assets/material/MaterialLoader.h>
 #include <assets/static_mesh/MeshLoader.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -25,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -34,6 +37,7 @@
 #include <vector>
 #include "DocumentSerialization.h"
 #include "document/BrushComponents.h"
+#include "document/EntityLabel.h"
 #include "document/EntityNameComponent.h"
 #include "document/VolumeSensorCook.h"
 
@@ -159,14 +163,7 @@ std::vector<LightmapPlacement> CollectLightmapPlacements(
                 AssetType::StaticMesh, renderer.Mesh.ToToken());
             if (assetPath.size() <= kAssetPathPrefix.size())
                 return;
-            const std::string rel(ContentRelativePath(assetPath));
-
-            // Authored meshes live under the root; generated ones under
-            // .cooked (the same split physicalPathFor uses for refs).
-            std::filesystem::path physical = assetsRoot / rel;
-            std::error_code ec;
-            if (!std::filesystem::exists(physical, ec))
-                physical = assetsRoot / ".cooked" / rel;
+            const std::filesystem::path physical = CookAssetFilePath(assetsRoot, assetPath);
 
             LightmapPlacement placement;
             if (!loader.LoadFromFile(physical.generic_string(), placement.Geometry))
@@ -379,6 +376,43 @@ DocumentCookInput::~DocumentCookInput() = default;
 const DocumentCookRequest& DocumentCookInput::Request() const { return Input->Request; }
 const DocumentCookSnapshot& DocumentCookInput::Snapshot() const { return Input->Snapshot; }
 
+namespace
+{
+    // Whether a material is fully opaque, read from its .smat under the content
+    // root once per material. One that cannot be read is not opaque: it hides
+    // nothing, so the worst a missing material does is leave faces in.
+    std::function<bool(const AssetRef&)> MaterialOpacity(const std::filesystem::path& assetsRoot)
+    {
+        return [assetsRoot](const AssetRef& material) {
+            if (material.Path.empty())
+                return false;
+            MaterialDescription description;
+            return LoadMaterialFromFile((assetsRoot / ContentRelativePath(material.Path)).generic_string(), description)
+                && description.AlphaMode == MaterialAlphaMode::Opaque;
+        };
+    }
+
+    CookDiagnostic CleanupDiagnostic(const EditorDocument& document, const CookBrushCleanupNote& note)
+    {
+        CookDiagnostic diagnostic;
+        diagnostic.Severity = CookDiagnosticSeverity::Warning;
+        diagnostic.Source = CookDiagnosticSource::Document;
+        if (note.What == CookBrushCleanupNote::Kind::DrawnTwice)
+        {
+            diagnostic.Rule = "brush.cleanup.drawn_twice";
+            diagnostic.Message = EntityLabel(document, note.Entity) + " and " + EntityLabel(document, note.Other)
+                + " draw faces in the same place with different materials; the cook keeps one of them";
+        }
+        else
+        {
+            diagnostic.Rule = "brush.cleanup.uncleaned";
+            diagnostic.Message = EntityLabel(document, note.Entity)
+                + " could not be checked for hidden faces; it cooks with all of them";
+        }
+        return diagnostic;
+    }
+}
+
 std::optional<DocumentCookInput> CollectDocumentCookInput(
     const EditorDocument& document,
     const std::filesystem::path& assetsRoot,
@@ -500,19 +534,26 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
                   { return linked.DirectLights.empty() && !linked.FeedsProbes; });
     std::vector<CookBrushFailure> brushFailures;
+    const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialOpacity(assetsRoot) };
+    std::vector<CookBrushCleanupNote> cleanupNotes;
     snapshot.Brushes = CollectCookBrushes(
         document.GetScene(), document.GetDefaultMaterial(),
         BakesLightmap(snapshot) ? &snapshot.Charts : nullptr,
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
-        BrushEvaluationPolicy::Cook(), &brushFailures);
+        BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
+    for (const CookBrushCleanupNote& note : cleanupNotes)
+        snapshot.BrushDiagnostics.push_back(CleanupDiagnostic(document, note));
     if (!brushFailures.empty())
     {
-        // A modifier stack past the hard piece limit is a document error, not a
-        // brush to cook partially; name it so the author can find the row.
-        std::string message = "brush modifier stack exceeds the piece limit:";
+        // A modifier stack past the hard piece limit, or a cut that cannot be
+        // made, is a document error, not a brush to cook partially; name it so
+        // the author can find the row.
+        std::string message = "brushes cannot cook:";
         for (const CookBrushFailure& failure : brushFailures)
-            message += " entity " + std::to_string(failure.Entity.Index)
-                     + " modifier " + std::to_string(failure.Modifier) + ";";
+            message += failure.Cut.has_value()
+                ? " " + EntityLabel(document, failure.Entity) + " " + std::string(BrushCutReportText(*failure.Cut)) + ";"
+                : " " + EntityLabel(document, failure.Entity) + " modifier " + std::to_string(failure.Modifier)
+                    + " exceeds the piece limit;";
         return fail(message.c_str());
     }
     if (selectNavigation)
@@ -541,7 +582,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
             snapshot.Brushes = CollectCookBrushes(
                 document.GetScene(), document.GetDefaultMaterial(), nullptr,
                 snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
-                BrushEvaluationPolicy::Cook());
+                BrushEvaluationPolicy::Cook(), nullptr, &cleanup);
             if (snapshot.ProbeVolumes.empty())
                 snapshot.Placements.clear();
         }
@@ -568,27 +609,21 @@ bool LoadDocumentForCook(EditorDocument& document,
     return document.Load(authoredScenePath.generic_string());
 }
 
-std::optional<ProbeHaloZone> CollectZoneBakeHalo(
-    const std::filesystem::path& authoredLevelPath,
-    const std::filesystem::path& assetsRoot,
-    LoggingProvider* logging,
-    RuntimeAssets* assets)
+ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
+                              const std::filesystem::path& assetsRoot,
+                              LoggingProvider& logging,
+                              RuntimeAssets* assets)
 {
-    LoggingProvider silent;
-    LoggingProvider& log = logging != nullptr ? *logging : silent;
-    EditorDocument doc(log);
-    if (!LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets))
-        return std::nullopt;
-
     // Pre-weld brush face triangles are geometrically the surfaces the zone's
     // own cook bakes into cell meshes (the weld dedupes vertices, it does not
     // move them), so neighbors occlude against the same geometry the zone
-    // renders.
+    // renders. Uncleaned: the faces cleanup removes are buried in solids or
+    // pressed between them, where no ray from outside reaches.
     const std::vector<CookBrushGeometry> brushes =
-        CollectCookBrushes(doc.GetScene(), doc.GetDefaultMaterial());
+        CollectCookBrushes(document.GetScene(), document.GetDefaultMaterial());
     const std::vector<LightmapPlacement> placements = CollectLightmapPlacements(
-        doc.GetRegistry().Components,
-        assets != nullptr ? &assets->Assets : nullptr, assetsRoot, log);
+        document.GetRegistry().Components,
+        assets != nullptr ? &assets->Assets : nullptr, assetsRoot, logging);
 
     ProbeHaloZone zone;
     for (const CookBrushGeometry& brush : brushes)

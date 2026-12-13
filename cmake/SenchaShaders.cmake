@@ -67,11 +67,13 @@ endif()
 #   OUTPUT_SPV   (required) -- name of the variable that receives the output .spv path
 #   INCLUDE_DIRS (optional) -- list of directories passed as -I flags
 #   DEFINES      (optional) -- preprocessor defines passed as -D flags
+#   VARIANT      (optional) -- names the output apart from the same source built
+#                              with other DEFINES
 #   NO_OPTIMIZE  (optional) -- disable -O (useful for debugging; off by default)
 function(sencha_compile_shader)
     cmake_parse_arguments(_A
         "NO_OPTIMIZE"
-        "SOURCE;STAGE;OUTPUT_SPV"
+        "SOURCE;STAGE;OUTPUT_SPV;VARIANT"
         "INCLUDE_DIRS;DEFINES"
         ${ARGN}
     )
@@ -87,6 +89,9 @@ function(sencha_compile_shader)
     endif()
 
     cmake_path(GET _A_SOURCE FILENAME _fname)
+    if(_A_VARIANT)
+        set(_fname "${_fname}.${_A_VARIANT}")
+    endif()
     set(_spv_dir "${CMAKE_CURRENT_BINARY_DIR}/shaders")
     set(_spv     "${_spv_dir}/${_fname}.spv")
     set(_dep     "${_spv_dir}/${_fname}.d")

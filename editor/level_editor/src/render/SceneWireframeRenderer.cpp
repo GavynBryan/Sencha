@@ -25,7 +25,27 @@ void SceneWireframeRenderer::DrawViewport(const FrameContext& frame, const Edito
                                           const CameraRenderData& camera,
                                           const EditorScene& scene)
 {
+    // The compiled view shows the cook's triangles, so what cleanup removed,
+    // merged or split is visible; the brushes' own edges would hide it.
+    if (Queues.CompiledViewShowing())
+    {
+        DrawCompiledEdges(frame, viewport, camera);
+        return;
+    }
     DrawWireframe(frame, viewport, camera, scene, Queues.BrushDraws(), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+}
+
+void SceneWireframeRenderer::DrawCompiledEdges(const FrameContext& frame, const EditorViewport& viewport,
+                                               const CameraRenderData& camera)
+{
+    for (const SceneRenderQueueBuilder::CompiledEdges& edges : Queues.CompiledWireframe())
+    {
+        EdgeScratch.clear();
+        EdgeScratch.reserve(edges.Lines.size());
+        for (const Vec3d& point : edges.Lines)
+            EdgeScratch.push_back(ColoredVertex{ .Position = point, .Color = EditorTheme::CompiledWireframe });
+        Lines.Submit(frame, viewport, camera, EdgeScratch, AsLineInstances(edges.Rows));
+    }
 }
 
 void SceneWireframeRenderer::DrawWireframe(const FrameContext& frame, const EditorViewport& viewport,

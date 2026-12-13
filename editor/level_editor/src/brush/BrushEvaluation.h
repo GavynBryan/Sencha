@@ -9,6 +9,7 @@
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/Transform3d.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -79,7 +80,7 @@ struct BrushEvaluatedMesh
 
 enum class BrushPieceOrigin : std::uint8_t
 {
-    Source,    // the authored instance at its own placement; exactly one per evaluation
+    Source,    // the authored instance, exactly one per evaluation; a cut may reshape its mesh
     Generated, // a copy a modifier emitted
 };
 
@@ -111,17 +112,24 @@ enum class BrushEvaluationStatus : std::uint8_t
 // the hard limit every machine agrees on, so whether a document cooks never
 // depends on who cooks it; Interactive(n) may only be lower and governs the
 // editor preview alone.
+//
+// MaxCutTriangles bounds one subtraction: the triangles of a solid piece and of
+// every cutter piece reaching it. Over it, the piece is left uncut and the cut
+// reports so (document/BrushCuts.h); the cook refuses such a level.
 struct BrushEvaluationPolicy
 {
     static constexpr std::uint32_t kHardPieceLimit = 65536;
+    static constexpr std::uint32_t kHardCutTriangleLimit = 262144;
 
     std::uint32_t MaxPieces = kHardPieceLimit;
+    std::uint32_t MaxCutTriangles = kHardCutTriangleLimit;
 
     [[nodiscard]] static BrushEvaluationPolicy Cook() { return {}; }
-    [[nodiscard]] static BrushEvaluationPolicy Interactive(std::uint32_t previewBudget)
+    [[nodiscard]] static BrushEvaluationPolicy Interactive(std::uint32_t previewBudget,
+                                                           std::uint32_t cutTriangleBudget = kHardCutTriangleLimit)
     {
-        return BrushEvaluationPolicy{ previewBudget < kHardPieceLimit ? previewBudget
-                                                                       : kHardPieceLimit };
+        return BrushEvaluationPolicy{ std::min(previewBudget, kHardPieceLimit),
+                                      std::min(cutTriangleBudget, kHardCutTriangleLimit) };
     }
 
     bool operator==(const BrushEvaluationPolicy&) const = default;
@@ -151,6 +159,12 @@ struct BrushEvaluated
     // The stack index evaluation stopped at when Status != Ok. Pieces then hold
     // the result of the modifiers ahead of it.
     std::uint32_t                           FailedModifier = 0;
+
+    // The record's own mesh: every element id names one of its elements, and
+    // every edit changes it, whatever the source piece draws.
+    [[nodiscard]] const BrushEvaluatedMesh& Source() const { return Meshes.front(); }
+    // Whether the source piece draws a mesh other than the record's (a cut).
+    [[nodiscard]] bool SourcePieceReshaped() const { return Pieces[SourcePiece].MeshIndex != 0; }
 };
 
 // Pure and deterministic. Disabled modifiers are skipped. An empty stack yields
@@ -231,6 +245,19 @@ void ForEachPieceWorldBounds(const BrushEvaluated& evaluated, const Transform3f&
         fn(piece, Aabb3d::FromMinMax(base.Min + shift, base.Max + shift));
     }
 }
+
+// Every distinct mesh's signature folded in order: equal when the evaluation
+// draws the same meshes, whatever reshaped them (an edit, a mirror, a cut).
+[[nodiscard]] std::uint64_t BrushEvaluatedMeshesSignature(const BrushEvaluated& evaluated);
+
+// What an evaluation records about one distinct mesh, derived from the mesh
+// alone: bounds, signature and edge topology. Lineage, role and the map to the
+// source are the caller's to set.
+[[nodiscard]] BrushEvaluatedMesh MakeBrushEvaluatedMesh(const BrushMesh& mesh);
+
+// The map from `outer`'s elements to `inner`'s source, where `outer` maps an
+// evaluated mesh onto the mesh `inner` maps onto the source.
+[[nodiscard]] BrushElementMap ComposeBrushElementMaps(const BrushElementMap& outer, const BrushElementMap& inner);
 
 // Every piece appended into one mesh in the brush's own frame (placements
 // applied, texture placement preserved), welded and repaired: the destructive

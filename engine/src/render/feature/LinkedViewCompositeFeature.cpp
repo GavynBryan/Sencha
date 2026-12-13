@@ -36,15 +36,18 @@ void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, const Rend
         for (const LinkedView& linked : State.Views())
         {
             const bool drawn = linked.Outcome == LinkedViewOutcome::Drawn;
-            Surfaces.push_back(MakeLinkedViewSurface(linked.Near, State.Look,
+            Surfaces.push_back(MakeLinkedViewSurface(linked.Near, view.Camera, State.Look,
                                                      drawn ? linked.TargetBindless : kNoLinkedViewTarget));
             withTarget += drawn ? 1u : 0u;
         }
     for (const ApertureFrame& flat : view.FlatApertures)
-        Surfaces.push_back(MakeLinkedViewSurface(flat, State.Look));
+        Surfaces.push_back(MakeLinkedViewSurface(flat, view.Camera, State.Look));
     if (Surfaces.empty())
         return;
-    const LinkedViewSurfaceDrawResult drawn = Pass.Draw(*frame.Backend, view.Camera.ViewProjection, Surfaces);
+    const LinkedViewSurfaceNearPlane nearPlane =
+        view.ClampsSurfaceDepth ? LinkedViewSurfaceNearPlane::Clamp : LinkedViewSurfaceNearPlane::Clip;
+    const LinkedViewSurfaceDrawResult drawn =
+        Pass.Draw(*frame.Backend, view.Camera.ViewProjection, nearPlane, Surfaces);
     draws.DrawCalls += drawn.DrawCalls;
     draws.FlatSurfaces += drawn.Drawn > withTarget ? drawn.Drawn - withTarget : 0u;
 }

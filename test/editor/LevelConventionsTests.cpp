@@ -87,15 +87,6 @@ namespace
         ASSERT_NE(found.Values.Find("wall_material"), nullptr);
     }
 
-    TEST_F(LevelConventionsTest, ADocumentTakesItsOpenFaceMaterialFromTheConventions)
-    {
-        Write("conventions.sdata", R"({"open_face_material": "asset://materials/dev/open.smat"})");
-        LoggingProvider logging;
-        EditorDocument document(logging);
-        document.SetContentRoots({ Root });
-        EXPECT_EQ(document.GetScene().OpenFaceMaterial().Path, "asset://materials/dev/open.smat");
-    }
-
     TEST_F(LevelConventionsTest, SeveralAssetsOrAnInvalidOneAreProblemsAndTheDefaultsStand)
     {
         Write("a.sdata", R"({"shell_thickness": 0.5})");

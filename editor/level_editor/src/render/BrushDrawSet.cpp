@@ -31,6 +31,18 @@ namespace
     }
 }
 
+std::optional<BrushBakeKey> BrushBakeKeyOf(const EditorScene& scene, EntityId entity)
+{
+    const BrushComponent* brush = scene.TryGetBrush(entity);
+    if (brush == nullptr)
+        return std::nullopt;
+    return BrushBakeKey{
+        .Registry = scene.GetRegistry().Id,
+        .Brush = brush->Id,
+        .Owner = scene.SharesRecordEvaluation(entity) ? EntityId{} : entity,
+    };
+}
+
 const BrushDrawEntity* BrushDrawSet::Find(EntityId entity) const
 {
     const auto it = IndexOf.find(EntityKey(entity));
@@ -39,7 +51,6 @@ const BrushDrawEntity* BrushDrawSet::Find(EntityId entity) const
 
 bool BrushDrawSet::Refresh(const EditorScene& scene, BrushBakeCache& bakes, const AssetRef& levelDefault)
 {
-    const RegistryId registry = scene.GetRegistry().Id;
     Scratch.clear();
     bool changed = false;
     std::size_t position = 0;
@@ -53,9 +64,10 @@ bool BrushDrawSet::Refresh(const EditorScene& scene, BrushBakeCache& bakes, cons
         if (!key.has_value())
             continue;
         const BrushEvaluated* evaluated = facts.GetEvaluation(entity);
-        if (evaluated == nullptr)
+        const std::optional<BrushBakeKey> bakeKey = BrushBakeKeyOf(scene, entity);
+        if (evaluated == nullptr || !bakeKey.has_value())
             continue;
-        const BrushBakedRecord& baked = bakes.Ensure(registry, key->Brush, *evaluated, levelDefault);
+        const BrushBakedRecord& baked = bakes.Ensure(*bakeKey, *evaluated, levelDefault);
         const std::uint64_t fingerprint = FingerprintOf(baked);
 
         const auto it = IndexOf.find(EntityKey(entity));

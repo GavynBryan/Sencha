@@ -151,7 +151,7 @@ TEST_F(ProbeCookTest, StructureOnlyRecookPreservesProbes)
     structureOnly.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &structureOnly });
     ASSERT_TRUE(preserved.Success) << preserved.Error;
 

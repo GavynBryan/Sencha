@@ -8,11 +8,14 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Frustum.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <particles/ParticleAnchorPolicy.h>
 #include <particles/ParticleBlockPool.h>
 #include <particles/ParticleEffect.h>
+#include <zone/ResolvedLinks.h>
+#include <zone/WorldPartitionIds.h>
 
 #include <array>
 #include <cstddef>
@@ -26,6 +29,7 @@
 
 class DataAssetCache;
 class JobSystem;
+class LocalCollisionSets;
 class PhysicsQueries;
 
 using ParticleEffectHandle = Handle<struct ParticleEffectInstanceTag>;
@@ -42,6 +46,10 @@ struct ParticleLimits
 
 // A contact effect's own contact effects are this deep at most.
 inline constexpr std::uint8_t kMaxParticleEffectDepth = 2;
+// Linked states one effect instance holds at most (docs/particles/runtime.md,
+// "Through a link"): a particle that would need another expires at the aperture.
+inline constexpr std::uint32_t kMaxLinkedParticleStates = 4;
+inline constexpr std::uint32_t kNoLinkedStates = 0xFFFFFFFFu;
 
 struct ParticleSettings
 {
@@ -78,6 +86,11 @@ struct ParticleEnvironment
     // The frame lane the step may move particles across; with none, or too
     // little wander to repay a dispatch, it moves them on the calling thread.
     JobSystem* Jobs = nullptr;
+    // The World's active links: a world-space particle that reaches an aperture
+    // from in front goes on from the other. With none, nothing crosses.
+    std::span<const ResolvedLink> Links{};
+    // What a colliding particle meets at an aperture: the wall it is set on is open across it.
+    const LocalCollisionSets* LocalCollision = nullptr;
 };
 
 // The box particles moved this update reach, grown a particle at a time.
@@ -175,6 +188,10 @@ struct ParticleUpdateStats
     std::uint32_t EffectsPaused = 0;
     // Anchored instances emitting their far rate this update.
     std::uint32_t EffectsFar = 0;
+    std::uint32_t Crossings = 0;
+    // Past kMaxLinkedParticleStates: particles expired at an aperture, and
+    // anchors whose crossing laid no path through it.
+    std::uint32_t RefusedCrossings = 0;
     float SteppedSeconds = 0.0f;
     float DroppedSeconds = 0.0f;
     double UpdateMilliseconds = -1.0;
@@ -199,8 +216,57 @@ struct ParticleEmitterState
     // Its emitter jumped since the last particle it kept: the next one starts a
     // new strip, and so does a ribbon's head until then.
     bool StripBroken = false;
+    // This update, its particles may reach an aperture: each is tested against the links.
+    bool MeetsAperture = false;
     // Of the particles' positions, as of the last update, in the space they are stored in.
     Aabb3d Bounds = Aabb3d::Empty();
+    // While links are active, at least the square of the fastest any particle it
+    // holds started, arrived or was measured at when they became active, m/s.
+    float FastestSquared = 0.0f;
+};
+
+// Particles of one emitter that passed through a link: in front of the far
+// aperture of `Link` entered at `Entered`, as seen from where the emitter is. It
+// emits nothing and retires with its last particle.
+struct ParticleLinkedState
+{
+    LinkId Link{};
+    DockSide Entered = DockSide::A;
+    std::uint32_t Emitter = 0;
+    ParticleEmitterState State;
+};
+
+// How the coming step's path runs from where it began to where its anchor is drawn.
+enum class ParticleStepPath : std::uint8_t
+{
+    Straight,
+    // The anchor's drawn pose jumped by a relocation noted for it: the step
+    // finds the link it passed, or jumps.
+    Relocated,
+    // Up to the entry aperture, then on from the exit.
+    ThroughLink,
+};
+
+struct ParticlePathPassage
+{
+    LinkId Link{};
+    DockSide Entered = DockSide::A;
+    // On the entry plane, and where the same point is on the exit plane.
+    Vec3d Entry = Vec3d::Zero();
+    Vec3d Exit = Vec3d::Zero();
+    // Turns the far side's directions back to the near side's.
+    Quatf Back = Quatf::Identity();
+};
+
+// What an instance holds apart because its particles or its anchor passed a link
+// (docs/particles/runtime.md, "Through a link").
+struct ParticleLinkedStates
+{
+    // In the order they were made; world space only.
+    std::uint32_t Count = 0;
+    std::array<ParticleLinkedState, kMaxLinkedParticleStates> States{};
+    // Read while its step's path is ThroughLink.
+    ParticlePathPassage Passage;
 };
 
 // Where an instance's emitters are and which way they face, in world space.
@@ -234,11 +300,16 @@ struct ParticleEffectInstance
     ParticleEmitterFrame Frame;
     // Where the origin was when the coming step began; equal to it across a jump.
     Vec3d StepFrom = Vec3d::Zero();
+    ParticleStepPath Path = ParticleStepPath::Straight;
+    // Set by FindApertures while links are active: a state meets an aperture, or it holds linked states.
+    bool StepsLinks = false;
     // Started this update: its first step is of zero length.
     bool Fresh = true;
     // Scales its rate and distance emission: its effect's far rate while past its far distance.
     float EmissionScale = 1.0f;
     std::uint32_t EmitterCount = 0;
+    // Its entry in the runtime's linked states, or kNoLinkedStates.
+    std::uint32_t Linked = kNoLinkedStates;
     std::array<ParticleEmitterState, kMaxParticleEmitters> Emitters{};
 };
 
@@ -295,8 +366,12 @@ public:
 
     // Where an anchored instance is drawn this frame, and the serial of the pose
     // it is drawn from. Discontinuous when the serial changed, or when it was
-    // not placed in the frame before.
+    // not placed in the frame before, unless a relocation noted for that serial
+    // carries the step's path through a link.
     void Place(ParticleEffectHandle effect, const ParticleEmitterFrame& frame, std::uint32_t serial);
+    // A relocation of the root of `effect`'s anchor in this frame: the serial it
+    // left and the mapping it went through.
+    void NoteRelocation(ParticleEffectHandle effect, std::uint32_t serial, const Transform3f& mapping);
     void SetSuspended(ParticleEffectHandle effect, bool suspended);
     // Ends an anchored instance by `policy`; it follows nothing afterwards.
     void End(ParticleEffectHandle effect, ParticleEndPolicy policy);
@@ -327,6 +402,14 @@ public:
     {
         return IsPresented(instance) || instance.PlacedIn + 1 == FrameSerial;
     }
+    // The states its particles that passed a link went on in; empty for most.
+    [[nodiscard]] std::span<const ParticleLinkedState> LinkedStatesOf(const ParticleEffectInstance& instance) const
+    {
+        if (instance.Linked == kNoLinkedStates)
+            return {};
+        const ParticleLinkedStates& linked = LinkedTable[instance.Linked];
+        return { linked.States.data(), linked.Count };
+    }
     // The instances started since the last Admit began, in start order.
     [[nodiscard]] const std::vector<ParticleEffectHandle>& Started() const { return StartedThisFrame; }
 
@@ -344,6 +427,7 @@ public:
     template <typename Fn>
     void ForEachEmitter(Fn&& visit) const
     {
+        const bool linked = HoldsLinkedStates();
         Instances.ForEach([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
             const bool local = instance.Space == ParticleSimulationSpace::Local;
             if (local && !IsPresented(instance))
@@ -354,6 +438,11 @@ public:
                     visit(ParticleEmitterView{ slot.Effect->Emitters[emitter], instance.Emitters[emitter],
                                                instance.EffectSlot, slot.Serial, emitter,
                                                local ? &instance.Frame : nullptr, RibbonHeadOf(instance, emitter) });
+            if (linked) [[unlikely]]
+                for (const ParticleLinkedState& state : LinkedStatesOf(instance))
+                    if (state.State.Count > 0)
+                        visit(ParticleEmitterView{ slot.Effect->Emitters[state.Emitter], state.State,
+                                                   instance.EffectSlot, slot.Serial, state.Emitter, nullptr, nullptr });
         });
     }
 
@@ -397,27 +486,62 @@ private:
         std::array<DataAssetHandle, kMaxParticleEmitters> ContactEffects{};
     };
 
+    // A relocation noted this frame, which Advance consumes.
+    struct RelocationNote
+    {
+        ParticleEffectHandle Effect;
+        std::uint32_t Serial = 0;
+        Transform3f Mapping = Transform3f::Identity();
+    };
+
     void Refresh(DataAssetCache& effects);
+    [[nodiscard]] const RelocationNote* NoteFor(ParticleEffectHandle effect) const;
+    // Its linked states, given an entry when it has none; the table holds one an instance at most.
+    ParticleLinkedStates& LinkedEntryOf(ParticleEffectInstance& instance);
+    // Whether any instance holds a table entry: with none, no instance has linked states or a passage.
+    [[nodiscard]] bool HoldsLinkedStates() const { return LinkedTable.size() != FreeLinked.size(); }
+    // Returns its entry once it holds no linked state.
+    void ReleaseEmptyLinked(ParticleEffectInstance& instance);
+    [[nodiscard]] const ParticlePathPassage* PassageOf(const ParticleEffectInstance& instance) const;
+    // Sets every world-space state's FastestSquared from the particles it holds.
+    void MeasureFastest();
+    // Turns each Relocated path into a path through the link its anchor passed, or a jump.
+    void ResolveRelocations(std::span<const ResolvedLink> links);
+    // Swaps each emitter's particles with its linked state's for an anchor that entered `link` at
+    // `entered`. False, and nothing changed, past kMaxLinkedParticleStates.
+    bool Rehome(ParticleEffectInstance& instance, LinkId link, DockSide entered);
+    // Marks the states whose particles may reach an aperture this update.
+    void FindApertures(const ParticleEnvironment& environment, double seconds, double elapsed);
     [[nodiscard]] const Vec3d* RibbonHeadOf(const ParticleEffectInstance& instance, std::uint32_t emitter) const;
     // Decides whether each instance steps this update, and at what emission scale.
     void Attend(const ParticleEnvironment& environment);
     [[nodiscard]] bool MayBeSeen(const ParticleEffectInstance& instance, const ParticleViewer& viewer,
-                                 const Vec3d& wind) const;
+                                 const Vec3d& wind, bool linkedLive) const;
     void ResolveContactEffects(DataAssetCache& effects, EffectSlot& slot) const;
     void PlanCollisionRays(const ParticleEnvironment& environment);
     [[nodiscard]] std::uint32_t ContactEffectRoom() const;
-    // The rays an emitter is promised before any emitter stepped ahead of it may take them.
-    [[nodiscard]] std::uint32_t RaysHeldFor(const ParticleEffectInstance& instance, std::uint32_t emitter) const;
+    // The rays a state holding `holding` particles when the rays were planned is
+    // promised before any state stepped ahead of it may take them.
+    [[nodiscard]] std::uint32_t RaysHeldFor(const ParticleEffectInstance& instance,
+                                            const ParticleEmitterDefinition& definition,
+                                            const ParticleEmitterState& state, bool home,
+                                            std::uint32_t holding) const;
+    // Every state of a stepping world-space instance whose emitter collides, in step order.
     template <typename Fn>
-    void ForEachCollidingEmitter(Fn&& visit) const
+    void ForEachCollidingState(Fn&& visit) const
     {
+        const bool linked = HoldsLinkedStates();
         Instances.ForEach([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
             if (instance.Space != ParticleSimulationSpace::World || instance.Activity == ParticleActivity::Paused)
                 return;
             const ParticleEffect& effect = *Effects[instance.EffectSlot].Effect;
             for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
                 if (effect.Emitters[emitter].Collision.Enabled)
-                    visit(instance, emitter);
+                    visit(instance, effect.Emitters[emitter], instance.Emitters[emitter], true);
+            if (linked) [[unlikely]]
+                for (const ParticleLinkedState& state : LinkedStatesOf(instance))
+                    if (effect.Emitters[state.Emitter].Collision.Enabled)
+                        visit(instance, effect.Emitters[state.Emitter], state.State, false);
         });
     }
     // Its next step begins where the step ends: nothing spawns along a path to here.
@@ -428,9 +552,13 @@ private:
     // Moves the particles of every emitter that does not collide across
     // environment.Jobs, when there is wander enough, before the serial steps.
     void MoveAhead(double seconds, double elapsed, const ParticleEnvironment& environment);
+    // Steps every stepping instance, by the form that tests for links only while one is active
+    // or a linked state is held.
+    void StepInstances(double seconds, double elapsed, const ParticleEnvironment& environment);
+    template <bool kMayLink>
     void Step(ParticleEffectInstance& instance, double seconds, double elapsed, const ParticleEnvironment& environment);
     void FreeParticles(ParticleEffectInstance& instance);
-    [[nodiscard]] bool Retires(const ParticleEffectInstance& instance) const;
+    [[nodiscard]] bool Retires(const ParticleEffectInstance& instance, bool linkedLive) const;
     void EndNow(ParticleEffectHandle handle, ParticleEffectInstance& instance, ParticleEndPolicy policy);
 
     ParticleLimits Bounds;
@@ -443,6 +571,22 @@ private:
     std::vector<ParticleSpawnRequest> Requests;
     std::vector<ParticleEffectHandle> StartedThisFrame;
     std::vector<ParticleEffectHandle> Retiring;
+    // Placed this frame after a relocation noted for them; at most one entry an instance.
+    std::vector<ParticleEffectHandle> Relocating;
+    // At most one an instance; cleared when Advance has consumed them.
+    std::vector<RelocationNote> RelocationNotes;
+    // Reserved to Limits().Effects when first used, so an entry never moves.
+    std::vector<ParticleLinkedStates> LinkedTable;
+    std::vector<std::uint32_t> FreeLinked;
+    // The last Advance stepped with links active, so every world-space state's FastestSquared holds.
+    bool FastestKnown = false;
+    struct NearbyAperture
+    {
+        const ApertureFrame* Frame;
+        Aabb3d Bounds;
+    };
+    // FindApertures' scratch: the apertures a particle may enter, valid within one call.
+    std::vector<NearbyAperture> Apertures;
     std::uint32_t RefusedRequestsSinceUpdate = 0;
     std::uint32_t NextEffectSerial = 1;
     std::uint64_t UnseededState = 0;
@@ -467,6 +611,7 @@ private:
     struct MoveRange
     {
         ParticleEffectInstance* Instance = nullptr;
+        ParticleEmitterState* State = nullptr;
         std::uint32_t Emitter = 0;
         std::uint32_t Block = 0;
         std::uint32_t Count = 0;

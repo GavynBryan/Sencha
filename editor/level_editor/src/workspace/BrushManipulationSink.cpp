@@ -9,7 +9,7 @@
 #include "commands/CommandStack.h"
 #include "commands/CompositeCommand.h"
 #include "operations/LevelTarget.h"
-#include "operations/SpaceEdits.h"
+#include "operations/LevelMutations.h"
 #include "selection/SelectionService.h"
 
 #include <core/logging/LoggingProvider.h>
@@ -71,7 +71,7 @@ void BrushManipulationSink::CommitTransforms(const std::vector<TransformEdit>& e
         return;
 
     // The drag previewed the move live; put each entity back where it began so
-    // the move is recorded from there, under the carry rule an operation applies.
+    // the move is recorded from there.
     std::vector<EntityMove> moves;
     moves.reserve(edits.size());
     for (const TransformEdit& edit : edits)
@@ -79,9 +79,9 @@ void BrushManipulationSink::CommitTransforms(const std::vector<TransformEdit>& e
         Scene.SetWorldTransform(edit.Entity, edit.Before);
         moves.push_back({ edit.Entity, edit.After });
     }
-    MoveReport report;
     (void)Level.MutateLevel([&](EditorDocument& document, EntityChangeRecorder& recorder) {
-        return MoveEntities(document, recorder, moves, true, report);
+        MoveEntities(document, recorder, moves);
+        return EditorOperationOutcome::Ok({});
     });
 }
 

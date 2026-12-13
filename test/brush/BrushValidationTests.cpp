@@ -1,11 +1,12 @@
 #include "brush/BrushOps.h"
 #include "brush/BrushValidation.h"
 
+#include "BrushMeshChecks.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
 
 namespace
@@ -35,55 +36,6 @@ namespace
         return m;
     }
 
-    // Every undirected edge is shared by exactly two faces that traverse it in
-    // opposite directions: the defining property of a consistently wound mesh.
-    bool IsConsistentlyWound(const BrushMesh& mesh)
-    {
-        std::unordered_map<std::uint64_t, int> net;   // +1/-1 per traversal, must cancel
-        std::unordered_map<std::uint64_t, int> count; // must be 2
-        for (const BrushFace& face : mesh.Faces)
-        {
-            const std::size_t n = face.Loop.size();
-            for (std::size_t i = 0; i < n; ++i)
-            {
-                const std::uint32_t a = face.Loop[i];
-                const std::uint32_t b = face.Loop[(i + 1) % n];
-                const std::uint64_t key = a < b ? (static_cast<std::uint64_t>(a) << 32) | b
-                                                : (static_cast<std::uint64_t>(b) << 32) | a;
-                net[key] += a < b ? 1 : -1;
-                count[key] += 1;
-            }
-        }
-        for (const auto& [key, c] : count)
-            if (c != 2)
-                return false;
-        for (const auto& [key, n] : net)
-            if (n != 0)
-                return false;
-        return true;
-    }
-
-    // Six times the enclosed signed volume (divergence theorem); positive == outward.
-    double SignedVolumeSixth(const BrushMesh& mesh)
-    {
-        double volume = 0.0;
-        for (const BrushFace& face : mesh.Faces)
-        {
-            const std::size_t n = face.Loop.size();
-            if (n < 3)
-                continue;
-            const Vec3d p0 = mesh.Vertices[face.Loop[0]].Position;
-            for (std::size_t i = 1; i + 1 < n; ++i)
-            {
-                const Vec3d c = mesh.Vertices[face.Loop[i]].Position.Cross(
-                    mesh.Vertices[face.Loop[i + 1]].Position);
-                volume += static_cast<double>(p0.X) * c.X
-                        + static_cast<double>(p0.Y) * c.Y
-                        + static_cast<double>(p0.Z) * c.Z;
-            }
-        }
-        return volume;
-    }
 }
 
 TEST(BrushValidation, WeldMergesCoincidentVertices)
@@ -130,7 +82,7 @@ TEST(BrushValidation, OrientFacesOutwardHandlesConcave)
 
     // The convex centroid heuristic could not guarantee these for a reflex corner.
     EXPECT_TRUE(IsConsistentlyWound(l));
-    EXPECT_GT(SignedVolumeSixth(l), 0.0); // net outward
+    EXPECT_GT(BrushSignedVolume(l), 0.0); // net outward
     for (const BrushFace& face : l.Faces)
         EXPECT_GT(face.Normal.Dot(BrushComputeFaceNormal(l, face)), 0.99f); // cached matches winding
 }
@@ -162,7 +114,7 @@ TEST(BrushValidation, ExtrudeOnConcaveBrushKeepsNeighboursConsistent)
 
     const BrushMesh extruded = BrushOps::ExtrudeFace(l, topCap, 1.0f);
     EXPECT_TRUE(IsConsistentlyWound(extruded));
-    EXPECT_GT(SignedVolumeSixth(extruded), 0.0);
+    EXPECT_GT(BrushSignedVolume(extruded), 0.0);
 }
 
 TEST(BrushValidation, RepairIsIdempotent)

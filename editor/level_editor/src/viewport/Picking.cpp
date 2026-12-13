@@ -81,7 +81,7 @@ bool IntersectRayFacePolygon(const Ray3d& ray, std::span<const Vec3d> corners, f
     return true;
 }
 
-BrushPickMode PickModeForElementKind(MeshElementKind kind)
+BrushPickRequest EditModePickRequest(MeshElementKind kind, const SelectableRef& primary)
 {
     static constexpr std::array<BrushPickMode, MeshElementKindCount> kModes = {
         BrushPickMode::EntityOnly, // Object
@@ -89,7 +89,7 @@ BrushPickMode PickModeForElementKind(MeshElementKind kind)
         BrushPickMode::EdgeOnly,   // Edge
         BrushPickMode::FaceOnly,   // Face
     };
-    return kModes[static_cast<std::size_t>(kind)];
+    return BrushPickRequest{ .Mode = kModes[static_cast<std::size_t>(kind)], .Prefer = primary.Entity };
 }
 
 bool IntersectRayAabb(const Ray3d& ray, const Aabb3d& box, float& outNear)
@@ -230,6 +230,32 @@ std::vector<RayPieceCandidate> GatherRayPieceCandidates(const EditorScene& scene
 // Pixel thresholds for screen-space element picking.
 constexpr float kEdgePickPixels = 8.0f;
 constexpr float kVertexPickPixels = 10.0f;
+constexpr float kPixelTie = 0.25f;
+
+// Differences inside it are ties: two brushes' faces or edges on one plane or line.
+float DepthTie(float depth) { return std::max(1e-4f, std::abs(depth) * 1e-4f); }
+
+// How far along `ray` a point lies: view depth in either projection, where
+// clip W is constant in an orthographic view.
+float DistanceAlong(const Ray3d& ray, Vec3d point) { return (point - ray.Origin).Dot(ray.Direction); }
+
+// A screen-space element candidate: nearer the cursor on screen wins, then
+// nearer the camera where the cursor meets it, then the preferred body's.
+struct ScreenPickScore
+{
+    float Pixels = 0.0f;
+    float Depth = 0.0f;
+    bool  Preferred = false;
+};
+
+bool Outranks(const ScreenPickScore& candidate, const ScreenPickScore& best)
+{
+    if (std::abs(candidate.Pixels - best.Pixels) > kPixelTie)
+        return candidate.Pixels < best.Pixels;
+    if (std::abs(candidate.Depth - best.Depth) > DepthTie(best.Depth))
+        return candidate.Depth < best.Depth;
+    return candidate.Preferred && !best.Preferred;
+}
 
 // True if solid brush geometry lies in front of `worldPoint` along the ray through
 // its `pixel`, i.e. the point is hidden behind geometry and must not be pickable.
@@ -287,9 +313,9 @@ SelectableRef PickingService::Pick(const EditorViewport& viewport,
                                    BrushPickRequest request) const
 {
     if (request.Mode == BrushPickMode::EdgeOnly)
-        return PickEdge(viewport, point, scene, request.RestrictTo);
+        return PickEdge(viewport, point, scene, request);
     if (request.Mode == BrushPickMode::VertexOnly)
-        return PickVertex(viewport, point, scene, request.RestrictTo);
+        return PickVertex(viewport, point, scene, request);
 
     return PickBrushElement(viewport, point, scene, request);
 }
@@ -313,6 +339,7 @@ SelectableRef PickingService::PickBrushElement(const EditorViewport& viewport,
                 .Ref = proxy->first,
                 .Distance = proxy->second,
                 .Priority = PriorityFor(request, proxy->first.Kind),
+                .Preferred = proxy->first.Entity == request.Prefer,
             };
             hasBestCandidate = true;
         }
@@ -321,6 +348,7 @@ SelectableRef PickingService::PickBrushElement(const EditorViewport& viewport,
     const auto consider = [&](PickCandidate candidate)
     {
         candidate.Priority = PriorityFor(request, candidate.Ref.Kind);
+        candidate.Preferred = candidate.Ref.Entity == request.Prefer;
         if (!IsBetterCandidate(candidate, bestCandidate, hasBestCandidate))
             return;
         bestCandidate = candidate;
@@ -337,6 +365,8 @@ SelectableRef PickingService::PickBrushElement(const EditorViewport& viewport,
     for (RayPieceCandidate& candidate :
          GatherRayPieceCandidates(scene, ray, /*skipLocked*/ true, BrushRoleFilter::All, request.RestrictTo))
     {
+        if (!IsPickable(scene, candidate.Entity))
+            continue;
         const bool wantFaces = AllowsFaces(request) && candidate.Live;
         const bool wantBody = AllowsEntities(request);
         if (!wantFaces && !wantBody)
@@ -411,65 +441,63 @@ bool PickingService::IsBetterCandidate(const PickCandidate& candidate,
         return true;
     if (candidate.Priority != best.Priority)
         return candidate.Priority < best.Priority;
-    return candidate.Distance < best.Distance;
+    if (std::abs(candidate.Distance - best.Distance) > DepthTie(best.Distance))
+        return candidate.Distance < best.Distance;
+    return candidate.Preferred && !best.Preferred;
 }
 
 SelectableRef PickingService::PickEdge(const EditorViewport& viewport,
                                        Vec2d point,
                                        const EditorScene& scene,
-                                       EntityId restrictTo) const
+                                       BrushPickRequest request) const
 {
     const ViewportProjection projection(viewport);
+    const Ray3d cursor = projection.RayThroughPixel(point);
     // Occlusion only matters where geometry hides things: a wireframe (ortho) view
     // shows every edge, so all are selectable there.
     const bool occlude = viewport.Shading == ViewportShading::Solid;
 
     SelectableRef best{};
-    float bestPixels = kEdgePickPixels;
-    float bestDepth = 0.0f;
+    ScreenPickScore bestScore;
 
     // Edges and vertices are grabbed on the source only: a drag redirected from
     // a mirrored copy would move the source the other way. The elements are
     // the scene's retained facts, built once per topology and transform.
     for (EntityId entity : scene.GetAllEntities())
     {
-        if (restrictTo.IsValid() && entity != restrictTo)
+        if (request.RestrictTo.IsValid() && entity != request.RestrictTo)
             continue;
-        if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity))
+        if (!IsPickable(scene, entity))
             continue;
         const SourceWorldElements* elements = scene.PlacementFacts().GetSourceWorldElements(entity);
         if (elements == nullptr)
             continue;
+        const bool preferred = entity == request.Prefer;
         for (const EdgeElement& edge : elements->Edges)
         {
             const std::optional<ProjectedPoint> a = projection.WorldToPixel(edge.A);
             const std::optional<ProjectedPoint> b = projection.WorldToPixel(edge.B);
             if (!a.has_value() || !b.has_value())
                 continue;
-
             const float pixels = ViewportProjection::DistancePointToSegment(point, a->Pixel, b->Pixel);
-            const float depth = std::min(a->Depth, b->Depth);
-            if (pixels > bestPixels)
+            if (pixels > kEdgePickPixels)
                 continue;
-            if (best.IsValid() && pixels >= bestPixels && depth >= bestDepth)
+            // The point the cursor grabs, in 3D: ranked by its depth, and tested
+            // for visibility along the ray through it so the edge's own
+            // foreshortened face is met at the edge and doesn't self-occlude. A
+            // partly-occluded edge stays grabbable by its visible part.
+            const Vec3d grab = ClosestPointOnSegmentToRay(edge.A, edge.B, cursor);
+            const std::optional<ProjectedPoint> grabbed = projection.WorldToPixel(grab);
+            if (!grabbed.has_value())
                 continue;
-            // Skip the edge if the point the cursor grabs is hidden. Grab it in 3D
-            // (closest point on the edge to the cursor ray) and test visibility along
-            // the ray through that point, so the edge's own foreshortened face is met
-            // at the edge (not nearer) and doesn't self-occlude. A partly-occluded
-            // edge stays grabbable by its visible part; a back edge is rejected.
-            // (PickVertex tests at the vertex's own pixel for the same reason.)
-            if (occlude)
-            {
-                const Vec3d grab = ClosestPointOnSegmentToRay(edge.A, edge.B, projection.RayThroughPixel(point));
-                if (const std::optional<ProjectedPoint> gp = projection.WorldToPixel(grab);
-                    gp.has_value() && IsHidden(scene, projection, grab, gp->Pixel))
-                    continue;
-            }
+            const ScreenPickScore score{ pixels, DistanceAlong(cursor, grab), preferred };
+            if (best.IsValid() && !Outranks(score, bestScore))
+                continue;
+            if (occlude && IsHidden(scene, projection, grab, grabbed->Pixel))
+                continue;
 
             best = SelectableRef::EdgeSelection(scene.GetRegistry().Id, entity, edge.Index);
-            bestPixels = pixels;
-            bestDepth = depth;
+            bestScore = score;
         }
     }
 
@@ -479,24 +507,24 @@ SelectableRef PickingService::PickEdge(const EditorViewport& viewport,
 SelectableRef PickingService::PickVertex(const EditorViewport& viewport,
                                          Vec2d point,
                                          const EditorScene& scene,
-                                         EntityId restrictTo) const
+                                         BrushPickRequest request) const
 {
     const ViewportProjection projection(viewport);
     const bool occlude = viewport.Shading == ViewportShading::Solid;
 
     SelectableRef best{};
-    float bestPixels = kVertexPickPixels;
-    float bestDepth = 0.0f;
+    ScreenPickScore bestScore;
 
     for (EntityId entity : scene.GetAllEntities())
     {
-        if (restrictTo.IsValid() && entity != restrictTo)
+        if (request.RestrictTo.IsValid() && entity != request.RestrictTo)
             continue;
-        if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity))
+        if (!IsPickable(scene, entity))
             continue;
         const SourceWorldElements* elements = scene.PlacementFacts().GetSourceWorldElements(entity);
         if (elements == nullptr)
             continue;
+        const bool preferred = entity == request.Prefer;
         for (const VertexElement& vertex : elements->Vertices)
         {
             const std::optional<ProjectedPoint> projected = projection.WorldToPixel(vertex.Position);
@@ -506,17 +534,18 @@ SelectableRef PickingService::PickVertex(const EditorViewport& viewport,
             const float dx = point.X - projected->Pixel.X;
             const float dy = point.Y - projected->Pixel.Y;
             const float pixels = std::sqrt(dx * dx + dy * dy);
-            if (pixels > bestPixels)
+            if (pixels > kVertexPickPixels)
                 continue;
-            if (best.IsValid() && pixels >= bestPixels && projected->Depth >= bestDepth)
+            const ScreenPickScore score{
+                pixels, DistanceAlong(projection.RayThroughPixel(projected->Pixel), vertex.Position), preferred };
+            if (best.IsValid() && !Outranks(score, bestScore))
                 continue;
-            // Skip vertices hidden behind geometry (solid views only).
+            // Tested at the vertex's own pixel: hidden behind geometry (solid views only).
             if (occlude && IsHidden(scene, projection, vertex.Position, projected->Pixel))
                 continue;
 
             best = SelectableRef::VertexSelection(scene.GetRegistry().Id, entity, vertex.Index);
-            bestPixels = pixels;
-            bestDepth = projected->Depth;
+            bestScore = score;
         }
     }
 
@@ -530,7 +559,8 @@ SelectableRef PickingService::PickLoopSeedEdge(const EditorViewport& viewport,
                                                EntityId restrictTo) const
 {
     if (mode == MeshElementKind::Edge)
-        return PickEdge(viewport, point, scene, restrictTo);
+        return PickEdge(viewport, point, scene,
+                        BrushPickRequest{ .Mode = BrushPickMode::EdgeOnly, .RestrictTo = restrictTo });
     if (mode != MeshElementKind::Face)
         return {};
 
@@ -610,7 +640,7 @@ std::vector<SelectableRef> PickingService::PickInRect(const EditorViewport& view
     {
         for (EntityId entity : scene.GetAllEntities())
         {
-            if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity))
+            if (!IsPickable(scene, entity))
                 continue;
             const SourceWorldElements* elements = facts.GetSourceWorldElements(entity);
             if (elements == nullptr)
@@ -638,8 +668,7 @@ std::vector<SelectableRef> PickingService::PickInRect(const EditorViewport& view
     {
         for (EntityId entity : scene.GetAllEntities())
         {
-            if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity)
-                || scene.TryGetBrush(entity) == nullptr)
+            if (!IsPickable(scene, entity) || scene.TryGetBrush(entity) == nullptr)
                 continue;
             const BrushEvaluated* evaluated = facts.GetEvaluation(entity);
             const std::span<const Transform3f> placements = facts.GetPiecePlacements(entity);
@@ -750,6 +779,12 @@ std::optional<SurfaceHit> CastRayAgainstBrushes(const EditorScene& scene, const 
         }
     }
     return hit;
+}
+
+bool PickingService::IsPickable(const EditorScene& scene, EntityId entity) const
+{
+    return scene.IsEntityEffectivelyVisible(entity) && !scene.IsEntityEffectivelyLocked(entity)
+        && !(Undrawn && Undrawn(scene, entity));
 }
 
 Ray3d PickingService::BuildRay(const EditorViewport& viewport, Vec2d point) const

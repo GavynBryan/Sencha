@@ -11,6 +11,8 @@
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformPropagation.h>
 
+#include <ecs/Query.h>
+
 #include <algorithm>
 #include <utility>
 
@@ -39,6 +41,7 @@ EntityId EditorScene::CreateBrushFromMesh(const Transform3f& transform, BrushMes
                        EntityNameComponent{ InlineString<64>(NextEntityName("Brush")) });
 
     Entities.push_back(entity);
+    ++MembershipVersion_;
     return entity;
 }
 
@@ -56,6 +59,7 @@ EntityId EditorScene::CreateCamera(Vec3d position)
                        EntityNameComponent{ InlineString<64>(NextEntityName("Camera")) });
 
     Entities.push_back(entity);
+    ++MembershipVersion_;
     return entity;
 }
 
@@ -72,6 +76,7 @@ EntityId EditorScene::CreateEntity(Vec3d position)
                        EntityNameComponent{ InlineString<64>(NextEntityName("Entity")) });
 
     Entities.push_back(entity);
+    ++MembershipVersion_;
     return entity;
 }
 
@@ -231,6 +236,16 @@ bool EditorScene::SetParent(EntityId child, EntityId parent)
     return true;
 }
 
+std::vector<EntityId> EditorScene::ChildrenOf(EntityId parent) const
+{
+    std::vector<EntityId> children;
+    if (parent.IsValid())
+        for (EntityId candidate : Entities)
+            if (GetParent(candidate) == parent)
+                children.push_back(candidate);
+    return children;
+}
+
 void EditorScene::CollectSubtree(EntityId root, std::vector<EntityId>& out) const
 {
     if (!Registry_.Components.IsAlive(root))
@@ -242,9 +257,10 @@ void EditorScene::CollectSubtree(EntityId root, std::vector<EntityId>& out) cons
     const std::size_t first = out.size();
     out.push_back(root);
     for (std::size_t cursor = first; cursor < out.size(); ++cursor)
-        for (EntityId candidate : Entities)
-            if (GetParent(candidate) == out[cursor])
-                out.push_back(candidate);
+    {
+        const std::vector<EntityId> children = ChildrenOf(out[cursor]);
+        out.insert(out.end(), children.begin(), children.end());
+    }
 }
 
 void EditorScene::DestroySubtree(EntityId root)
@@ -273,16 +289,28 @@ void EditorScene::RefreshDerivedTransforms()
     // creation path keeps the pairing under one owner and covers the routes that
     // do not go through Create* at all -- a restored snapshot, a loaded file, a
     // recipe. Once an entity is seeded this costs one lookup and nothing else.
+    // Read through const: a mutable lookup marks the column written, which
+    // would read as every entity moving and defeat incremental propagation.
+    const World& reading = world;
     for (EntityId entity : Entities)
     {
-        if (world.TryGet<LocalTransform>(entity) != nullptr
-            && world.TryGet<WorldTransform>(entity) == nullptr)
+        if (reading.TryGet<LocalTransform>(entity) != nullptr
+            && reading.TryGet<WorldTransform>(entity) == nullptr)
         {
             SeedDerivedWorldTransform(world, entity);
         }
     }
 
     PropagateTransforms(world);
+
+    // Writes made later in the frame of the last check carry that frame's
+    // number, so the comparison starts one frame back.
+    bool moved = false;
+    Query<Changed<WorldTransform>>(world).ForEachChunk([&moved](auto&) { moved = true; },
+                                   TransformsCheckedAt_ > 0 ? TransformsCheckedAt_ - 1 : 0);
+    TransformsCheckedAt_ = world.CurrentFrame();
+    if (moved)
+        ++TransformVersion_;
     PlacementFacts_.Refresh();
 }
 
@@ -326,10 +354,8 @@ void EditorScene::DestroyEntity(EntityId entity)
     // or strands a branch. Deleting a branch on purpose is DestroySubtree,
     // which reaches here with no children left to adopt.
     const EntityId grandparent = GetParent(entity);
-    for (EntityId candidate : Entities)
+    for (EntityId candidate : ChildrenOf(entity))
     {
-        if (candidate == entity || GetParent(candidate) != entity)
-            continue;
         const Transform3f held = ::ComposeWorldTransform(Registry_.Components, candidate);
         (void)SetParent(candidate, grandparent);
         SetWorldTransform(candidate, held);
@@ -349,6 +375,8 @@ void EditorScene::DestroyEntity(EntityId entity)
 
     world.DestroyEntity(entity);
     std::erase(Entities, entity);
+    Cuts_.Forget(entity);
+    ++MembershipVersion_;
 }
 
 void EditorScene::TrackEntity(EntityId entity)
@@ -366,12 +394,18 @@ void EditorScene::TrackEntity(EntityId entity)
     // in the registry gets one it never minted for itself.
     (void)EnsurePersistentId(entity);
     Entities.push_back(entity);
+    ++MembershipVersion_;
 }
 
 void EditorScene::SetTransform(EntityId entity, const Transform3f& transform)
 {
     if (LocalTransform* local = Registry_.Components.TryGet<LocalTransform>(entity))
+    {
         local->Value = transform;
+        // The refresh only finds moved the entities it had placed before; one
+        // placed since reads as moved at once.
+        ++TransformVersion_;
+    }
 }
 
 void EditorScene::SetWorldTransform(EntityId entity, const Transform3f& world)
@@ -450,7 +484,16 @@ const BrushEvaluated* EditorScene::TryGetBrushPieces(EntityId entity,
         return nullptr;
     if (RoleOf(entity) == BrushRole::Volume)
         return Volumes_.Evaluate(*this, entity, policy);
-    return BrushMeshes.Evaluated(id, policy);
+    const BrushEvaluated* uncut = BrushMeshes.Evaluated(id, policy);
+    if (uncut == nullptr || TryGetBrush(entity) == nullptr)
+        return uncut;
+    return Cuts_.Evaluate(*this, entity, *uncut, policy);
+}
+
+bool EditorScene::SharesRecordEvaluation(EntityId entity) const
+{
+    const BrushId id = BrushRecordIdOf(entity);
+    return id.IsValid() && TryGetBrushPieces(entity) == BrushMeshes.Evaluated(id, InteractivePolicy_);
 }
 
 void EditorScene::Clear()
@@ -459,11 +502,12 @@ void EditorScene::Clear()
     for (EntityId entity : world.GetAliveEntities())
         world.DestroyEntity(entity);
     Entities.clear();
+    ++MembershipVersion_;
     TakenIds_.clear();
     BrushMeshes.Clear();
     Volumes_.Clear();
+    Cuts_.Clear();
     PlacementFacts_.Clear();
-    CheckedWallInputs_.clear();
     HiddenEntities.clear();
     LockedEntities.clear();
 }
@@ -485,6 +529,7 @@ void EditorScene::SyncFromRegistry()
 {
     World& world = Registry_.Components;
     Entities = world.GetAliveEntities();
+    ++MembershipVersion_;
 
     // The registry changed underneath the scene (a load, or the rollback of a
     // failed one), so the index is rebuilt from what the entities actually
@@ -536,8 +581,14 @@ const BrushComponent* EditorScene::TryGetBrush(EntityId entity) const
 
 const BrushMesh* EditorScene::TryGetBrushMesh(EntityId entity) const
 {
+    const BrushRecord* record = TryGetBrushRecord(entity);
+    return record != nullptr ? &record->Mesh : nullptr;
+}
+
+const BrushRecord* EditorScene::TryGetBrushRecord(EntityId entity) const
+{
     const BrushComponent* brush = TryGetBrush(entity);
-    return brush != nullptr ? BrushMeshes.Find(brush->Id) : nullptr;
+    return brush != nullptr ? BrushMeshes.FindRecord(brush->Id) : nullptr;
 }
 
 const BakedBrushComponent* EditorScene::TryGetBakedBrush(EntityId entity) const
@@ -652,20 +703,20 @@ bool EditorScene::IsEntityVisible(EntityId entity) const
     return key == 0 || !HiddenEntities.contains(key);
 }
 
-std::uint32_t EditorScene::CheckedWallInputs(EntityId space) const
-{
-    const auto found = CheckedWallInputs_.find((static_cast<std::uint64_t>(space.Index) << 32) | space.Generation);
-    return found != CheckedWallInputs_.end() ? found->second : 0;
-}
-
-void EditorScene::SetCheckedWallInputs(EntityId space, std::uint32_t inputs)
-{
-    CheckedWallInputs_[(static_cast<std::uint64_t>(space.Index) << 32) | space.Generation] = inputs;
-}
-
 BrushRole EditorScene::RoleOf(EntityId entity) const
 {
-    return Registry_.Components.HasComponent<BrushVolume>(entity) ? BrushRole::Volume : BrushRole::Solid;
+    if (Registry_.Components.HasComponent<BrushVolume>(entity))
+        return BrushRole::Volume;
+    if (!IsCutter(entity))
+        return BrushRole::Solid;
+    const BrushRecord* record = TryGetBrushRecord(entity);
+    return record != nullptr && record->FacesInward ? BrushRole::Solid : BrushRole::Volume;
+}
+
+bool EditorScene::IsCutter(EntityId entity) const
+{
+    const BrushModifierStack* stack = TryGetBrushModifiers(entity);
+    return stack != nullptr && BrushStackSubtracts(*stack);
 }
 
 bool EditorScene::IsEntityEffectivelyVisible(EntityId entity) const
@@ -709,10 +760,9 @@ void EditorScene::SetEntityVisible(EntityId entity, bool visible)
     const std::uint64_t key = FlagKeyOf(entity);
     if (key == 0)
         return;
-    if (visible)
-        HiddenEntities.erase(key);
-    else
-        HiddenEntities.insert(key);
+    const bool changed = visible ? HiddenEntities.erase(key) > 0 : HiddenEntities.insert(key).second;
+    if (changed)
+        ++VisibilityVersion_;
 }
 
 void EditorScene::SetEntityLocked(EntityId entity, bool locked)

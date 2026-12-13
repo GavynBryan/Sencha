@@ -9,6 +9,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "brush/BrushMesh.h"
+#include "brush/BrushOps.h"
 
 #include <assets/static_mesh/MeshLoader.h>
 #include <assets/texture/TextureLoader.h>
@@ -459,7 +460,7 @@ TEST_F(BakedLightingCookTest, NoLightingProfileWithdrawsPublishedLighting)
 
     const CookProfile& noLighting = BuiltInCookProfiles()[2];
     const DocumentCookResult unlit = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &noLighting });
     ASSERT_TRUE(unlit.Success) << unlit.Error;
     EXPECT_EQ(unlit.ProfileId, "no_lighting");
@@ -490,7 +491,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingKeepsSceneReferencingTheAtlas)
     preserveLighting.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &preserveLighting });
     ASSERT_TRUE(preserved.Success) << preserved.Error;
 
@@ -519,7 +520,7 @@ TEST_F(BakedLightingCookTest, MissingPreservedLightmapFailsBeforeCommit)
     preserveLighting.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &preserveLighting });
     EXPECT_FALSE(preserved.Success);
     EXPECT_NE(preserved.Error.find("preserved cook artifact is missing"),
@@ -543,7 +544,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingIsCumulativeAcrossStructureCooks)
     for (int pass = 0; pass < 2; ++pass)
     {
         const DocumentCookResult preserved = CookDocument(
-            level, Root, 16.0, nullptr, nullptr, {}, {},
+            level, Root, 16.0, nullptr, nullptr, {},
             DocumentCookOptions{ .Profile = &structureOnly });
         ASSERT_TRUE(preserved.Success) << preserved.Error;
         EXPECT_TRUE(CookedZoneLightmap().has_value());
@@ -563,14 +564,14 @@ TEST_F(BakedLightingCookTest, LightingProfileRestoresWithdrawnStepArtifacts)
 
     const CookProfile& noLighting = BuiltInCookProfiles()[2];
     const DocumentCookResult unlit = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &noLighting });
     ASSERT_TRUE(unlit.Success) << unlit.Error;
     ASSERT_FALSE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
 
     const CookProfile& lightingOnly = BuiltInCookProfiles()[1];
     const DocumentCookResult restored = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &lightingOnly });
     ASSERT_TRUE(restored.Success) << restored.Error;
     EXPECT_FALSE(restored.CacheHit);
@@ -754,4 +755,48 @@ TEST_F(BakedLightingCookTest, WallOnMeshSeamKeepsShadowSideDark)
         SeamMidpointRadiance(Root / ".cooked/levels/seam_wall");
     EXPECT_GT(seam[0].Magnitude(), 1.0f) << "lit side lost its one-sided limit";
     EXPECT_LT(seam[1].Magnitude(), 0.05f) << "light leaked across the seam";
+}
+
+// Cleanup runs before charts, so a level it changes bakes like any other: a
+// wall with a doorway cut through it, a block sunk into the floor and another
+// pressed flush against it, with cleanup on (the default) and with it off.
+TEST_F(BakedLightingCookTest, ACutWallAndACleanedLevelBakeTheirLightmap)
+{
+    EditorDocument doc(Logging);
+    doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+    EditorScene& scene = doc.GetScene();
+    scene.CreateBrush(Vec3d{ 0, 0, 0 }, Vec3d{ 4.0, 0.25, 4.0 });
+    scene.CreateBrush(Vec3d{ 2, 0.5f, 0 }, Vec3d{ 0.5f, 0.5f, 0.5f });
+    scene.CreateBrush(Vec3d{ 3, 0.5f, 0 }, Vec3d{ 0.5f, 0.5f, 0.5f });
+    scene.CreateBrush(Vec3d{ 0, 1.5f, -2 }, Vec3d{ 2, 1.25f, 0.125f });
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    scene.CreateBrushFromMesh(Transform3f::Translation(Vec3d{ 0, 1.0f, -2 }), BrushOps::MakeBox({ 0.5f, 0.75f, 0.5f }),
+                              { subtract });
+    const EntityId lightEntity = scene.CreateEntity(Vec3d{ 0, 3, 0 });
+    PointLightComponent light{};
+    light.Intensity = 30.0f;
+    light.Range = 12.0f;
+    light.BakeContribution = LightBakeContribution::Direct;
+    scene.GetRegistry().Components.AddComponent(lightEntity, light);
+    const fs::path level = Root / "levels/test.json";
+    fs::create_directories(level.parent_path());
+    ASSERT_TRUE(doc.SaveAs(level.generic_string()));
+
+    const DocumentCookResult cleaned = CookDocument(level, Root, 16.0);
+    ASSERT_TRUE(cleaned.Success) << cleaned.Error;
+    EXPECT_GT(cleaned.LightmapAtlasWidth, 0u);
+    EXPECT_TRUE(AnyCellVertexHasLightmapUv());
+    EXPECT_TRUE(std::ranges::none_of(cleaned.Diagnostics, [](const CookDiagnostic& d) {
+        return d.Rule.starts_with("brush.cleanup");
+    }));
+
+    CookProfile asAuthored = BuiltInCookProfiles().front();
+    asAuthored.Id = "as_authored";
+    asAuthored.BuiltIn = false;
+    asAuthored.BrushCleanup = { false, false, false };
+    const DocumentCookResult authored = CookDocument(
+        level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &asAuthored });
+    ASSERT_TRUE(authored.Success) << authored.Error;
+    EXPECT_GT(authored.LightmapAtlasWidth, 0u);
 }

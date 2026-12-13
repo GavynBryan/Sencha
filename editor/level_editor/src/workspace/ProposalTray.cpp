@@ -5,7 +5,6 @@
 #include "notices/NoticeQueue.h"
 #include "operations/EditorOperations.h"
 #include "operations/LevelTarget.h"
-#include "operations/SpaceDiagnostics.h"
 
 #include <SDL3/SDL_keycode.h>
 
@@ -130,34 +129,15 @@ void ProposalTray::Settle(std::string_view operation, std::string_view done)
         Notices.Post(std::string(done) + " '" + label + "'", NoticeTone::Done, NoticeClockNow());
 }
 
-long ProposalTray::ProblemDelta(const LevelDraft& draft, const EditorDocument& base)
-{
-    const auto same = [&](const CountedDelta& counted) {
-        return counted.DraftRevision == draft.Document->Revision() && counted.BaseInstance == base.Instance()
-            && counted.BaseRevision == base.Revision();
-    };
-    if (const auto found = Deltas.find(draft.Id); found != Deltas.end() && same(found->second))
-        return found->second.Delta;
-    const long delta = static_cast<long>(SpaceDiagnostics(draft.Document->GetScene(), std::nullopt).size())
-        - static_cast<long>(SpaceDiagnostics(base.GetScene(), std::nullopt).size());
-    Deltas[draft.Id] = { draft.Document->Revision(), base.Instance(), base.Revision(), delta };
-    return delta;
-}
-
-// What the draft would change, and how many more or fewer problems the level
-// would have for it.
+// What the draft would change.
 std::string ProposalTray::Summary(const LevelDraft& draft)
 {
     std::size_t added = 0, changed = 0, removed = 0;
     for (const EntityChange& change : draft.Changes.Changes)
-        if (!ChangesGeneratedWall(change))
-            (!change.Before ? added : !change.After ? removed : changed) += 1;
+        (!change.Before ? added : !change.After ? removed : changed) += 1;
     std::string summary = draft.Label + " · " + Counted(added, "new") + ", " + Counted(changed, "changed") + ", "
         + Counted(removed, "removed");
     if (draft.State == LevelDraftState::Failed)
         return summary + " · failed";
-    if (const EditorDocument* base = Level.BaseOf(draft))
-        if (const long delta = ProblemDelta(draft, *base); delta != 0)
-            summary += " · " + std::string(delta > 0 ? "+" : "") + std::to_string(delta) + " problems";
     return summary;
 }

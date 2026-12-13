@@ -76,7 +76,7 @@ public:
     static constexpr std::size_t MaxTriangles = 4096;
     // Metres the reach extends past the aperture's rectangle, in front of its
     // plane and behind it: the largest shape that may use a set, with one tick of travel.
-    static constexpr float ReachMargin = 2.5f;
+    static constexpr float ReachMargin = kApertureMoverReach;
     // The bounding radius a shape a linked query sweeps must stay under to meet the
     // sets: inside the reach it fits, and short of it it cannot touch the opening.
     static constexpr float QueryShapeReach = (ReachMargin - ApertureTolerance::CollisionCut) * 0.5f;
@@ -116,6 +116,7 @@ public:
 
     // Whether the link was requested and not removed, built or not.
     [[nodiscard]] bool Holds(LinkId link) const;
+    [[nodiscard]] bool HoldsAny() const { return !Entries.empty(); }
     // The set at one aperture; none while its link's sets are not built.
     [[nodiscard]] std::optional<StaticCollisionSource> Find(LocalCollisionKey key) const;
     [[nodiscard]] std::size_t BuiltLinks() const;
@@ -180,6 +181,7 @@ private:
     void Build(Entry& entry);
     void Release(Side& side);
     void Release(Entry& entry);
+    void TrackStaticChangesWhileHeld();
 
     // Whether `what` of the link was already logged, which it is from then on until the link is removed.
     bool FirstReport(LinkId link, Report what);

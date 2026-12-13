@@ -4,6 +4,9 @@
 
 #include "BrushCreationSettings.h"
 
+#include "document/interactions/BrushCreationPlane.h"
+#include "viewport/ViewportId.h"
+
 #include "selection/SelectableRef.h"
 
 #include <core/assets/AssetRef.h>
@@ -11,6 +14,8 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 
+#include <optional>
+#include <span>
 #include <vector>
 
 class LevelTarget;
@@ -59,6 +64,8 @@ public:
         // bounds into the generation parameters instead of wiping the edit.
         Vec3d LastBuiltBoundsMin{};
         Vec3d LastBuiltBoundsMax{};
+        // An Outline brush's corners, fitted to HalfExtents (BrushPrimitiveParams).
+        std::vector<Vec2dd> Outline = {};
     };
 
     std::string_view GetId() const override;
@@ -69,10 +76,14 @@ public:
     void OnCancel(ToolContext& ctx) override;
     void OnResourceChanged(ToolContext& ctx, AssetType type) override;
     InputConsumed OnClick(ToolContext& ctx, EditorViewport& viewport, const PointerEvent& pointer) override;
+    InputConsumed OnHover(ToolContext& ctx, EditorViewport& viewport, Vec2d pos) override;
     InputConsumed OnKeyDown(ToolContext& ctx, const KeyDownEvent& event) override;
     std::unique_ptr<IInteraction> BeginDrag(ToolContext& ctx, EditorViewport& viewport, const PointerEvent& pressPointer) override;
 
     [[nodiscard]] bool HasPending() const { return State == BrushToolState::Pending; }
+    // The Outline corners clicked so far, in world space; empty when none is
+    // being drawn.
+    [[nodiscard]] std::span<const Vec3d> OutlineCorners() const { return Corners; }
 
     // Called by the create-drag interaction on release; takes ownership of the
     // preview until commit or cancel.
@@ -117,4 +128,16 @@ private:
     EntityId PendingEntity = {};
     AssetRef PendingMaterial; // the active material the last rebuild stamped
     std::vector<SelectableRef> PendingPreviousSelection;
+
+    // An Outline being drawn: corners on the plane the first click resolved,
+    // in the view it was clicked in.
+    std::vector<Vec3d> Corners;
+    std::optional<BrushCreationPlane> CornerPlane;
+    ViewportId CornerView;
+    std::string OutlineRefusal; // why the last close was refused, for the hint
+
+    InputConsumed PlaceCorner(ToolContext& ctx, EditorViewport& viewport, Vec2d pos);
+    void ShowOutline(ToolContext& ctx, const std::optional<Vec3d>& cursor);
+    void CloseOutline(ToolContext& ctx);
+    void ClearOutline(ToolContext& ctx);
 };

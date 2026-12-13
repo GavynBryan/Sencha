@@ -749,6 +749,15 @@ TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
                               "+set render_host.particles.point [40,1.6,2.5] +set render_host.link particles" });
 }
 
+// The burst moves, so each frame claims the same clamped 5 ms (frames are 16.7 ms apart) and the steps repeat exactly.
+TEST(GoldenImage, ABurstThroughALinkSeenFromTheNearSide)
+{
+    CheckScene({ .Name = "linked_particles_through", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_through_link.sdata "
+                              "+set render_host.particles.point [0,2,5] +set render_host.particles.normal [0,0,-1] "
+                              "+set render_host.link particles +set r.target_fps 60 +set time.max_frame_delta 0.005" });
+}
+
 TEST(GoldenImage, AShadowedLightOnTheFarSideOfALink)
 {
     CheckScene({ .Name = "linked_far_shadow", .Map = "levels/golden_linked_views",
@@ -771,4 +780,62 @@ TEST(GoldenImage, ALinkedViewChangedWhileLiveRecovers)
 {
     CheckScene({ .Name = "linked_lifecycle", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link lifecycle" });
+}
+
+TEST(GoldenImage, AMoverHalfwayThroughALinkIsDrawnAsTwoHalves)
+{
+    CheckScene({ .Name = "linked_straddle_head_on", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_head_on" });
+}
+
+TEST(GoldenImage, AMoverHalfwayThroughATurnedLinkIsDrawnAsTwoHalves)
+{
+    CheckScene({ .Name = "linked_straddle_oblique", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_oblique" });
+}
+
+// Without clip distances the halves discard behind their planes. The hardware's clipped
+// triangles interpolate a few edge pixels one level apart, so it keeps its own reference.
+TEST(GoldenImage, AMoverHalfwayThroughALinkIsDrawnByDiscarding)
+{
+    CheckScene({ .Name = "linked_straddle_head_on_discard", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_head_on", .Environment = "SENCHA_CLIP_DISTANCE=0" });
+}
+
+TEST(GoldenImage, AnEyeInsideTheNearDistanceOfAFlushLinkSeesOnlyItsFarSide)
+{
+    CheckScene({ .Name = "linked_flush_near_head_on", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 3.75,2,3.95,180,0" });
+}
+
+TEST(GoldenImage, AnEyeInsideTheNearDistanceOfAFlushLinkSeesItsFarSideAtAnAngle)
+{
+    CheckScene({ .Name = "linked_flush_near_oblique", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 3.4,2.2,3.95,130,-10" });
+}
+
+TEST(GoldenImage, AnEyeOnTheFlushLinksPlaneSeesOnlyItsFarSide)
+{
+    CheckScene({ .Name = "linked_flush_on_plane", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 3.75,2,4,180,0" });
+}
+
+TEST(GoldenImage, AWallCoplanarWithALinkNeverDrawsOverIt)
+{
+    CheckScene({ .Name = "linked_flush_coplanar", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 0,2.4,2.5,248,-5" });
+}
+
+TEST(GoldenImage, AMeshJustInFrontOfALinkDrawsOverIt)
+{
+    CheckScene({ .Name = "linked_flush_mesh_in_front", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 6.5,1.6,2.8,123,-8" });
+}
+
+TEST(GoldenImage, ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt)
+{
+    CheckScene({ .Name = "linked_arch_behind_eye", .Map = "levels/golden_linked_arch",
+                 .ExtraArgs = "+set render_host.link arch +set render_host.camera.pose 0.3,1.6,0.68,0,27 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
 }

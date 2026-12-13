@@ -7,6 +7,7 @@
 #include <world/RuntimeComponentSchema.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneFormat.h>
+#include <world/scene/SmapFormat.h>
 #include <math/MathSchemas.h>
 #include <world/transform/TransformComponents.h>
 
@@ -262,5 +263,51 @@ bool LoadSceneJson(const JsonValue& root,
         }
     }
 
+    return true;
+}
+
+bool LoadSceneSmap(const SmapContents& contents,
+                   Registry& registry,
+                   const ComponentSerializerRegistry& serializers,
+                   SceneSerializationContext& context,
+                   SceneLoadError* error)
+{
+    std::vector<EntityId> entities;
+    entities.reserve(contents.Entities.size());
+    RegisterSerializedComponentStorage(serializers, registry);
+
+    for (const SmapEntityRecord& record : contents.Entities)
+    {
+        const EntityId entity = registry.Components.CreateEntity();
+        entities.push_back(entity);
+        for (const auto& [type, componentData] : record.Components)
+        {
+            IComponentSerializer* entry = serializers.FindByType(type);
+            if (!entry)
+                continue;
+            JsonReadArchive archive(componentData);
+            if (!entry->Load(archive, entity, registry, context) || !archive.Ok())
+            {
+                RollbackLoadedEntities(serializers, registry, entities);
+                SetError(error, "Failed to load cooked component '" + std::string(entry->JsonKey()) + "'.");
+                return false;
+            }
+        }
+    }
+
+    // Parents are ordinals into the entity table, as the hierarchy array's are.
+    for (std::size_t i = 0; i < contents.Entities.size(); ++i)
+    {
+        const std::uint32_t parent = contents.Entities[i].Parent;
+        if (parent == UINT32_MAX)
+            continue;
+        if (parent >= entities.size())
+        {
+            RollbackLoadedEntities(serializers, registry, entities);
+            SetError(error, "Cooked scene hierarchy references an unknown entity.");
+            return false;
+        }
+        SetParentComponent(registry, entities[i], entities[parent]);
+    }
     return true;
 }

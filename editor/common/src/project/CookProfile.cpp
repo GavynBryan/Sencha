@@ -148,11 +148,16 @@ JsonValue WriteCookProfiles(std::span<const CookProfile> profiles)
         for (const CookOutputPolicy& policy : profile.OutputPolicies)
             outputs.emplace_back(policy.Family, JsonValue(DispositionName(policy.Disposition)));
 
+        JsonValue::Object cleanup;
+        for (const CookBrushCleanupSwitch& key : kCookBrushCleanupSwitches)
+            cleanup.emplace_back(std::string(key.Key), JsonValue(profile.BrushCleanup.*key.Field));
+
         array.push_back(JsonValue(JsonValue::Object{
             { "id", JsonValue(profile.Id) },
             { "name", JsonValue(profile.Name) },
             { "steps", JsonValue(std::move(steps)) },
             { "outputs", JsonValue(std::move(outputs)) },
+            { "brushCleanup", JsonValue(std::move(cleanup)) },
         }));
     }
     return JsonValue(std::move(array));
@@ -219,6 +224,20 @@ bool ReadCookProfiles(const JsonValue& value,
             if (!ParseDisposition(dispositionValue.AsString(), disposition))
                 return fail("unknown cook output disposition '" + dispositionValue.AsString() + "'");
             profile.OutputPolicies.push_back(CookOutputPolicy{ family, disposition });
+        }
+        // An absent block, or an absent key in it, keeps the default: projects
+        // written before the block existed cook as they always did.
+        if (const JsonValue* cleanup = entry.Find("brushCleanup"); cleanup != nullptr)
+        {
+            if (!cleanup->IsObject())
+                return fail("cook profile brushCleanup must be an object");
+            for (const CookBrushCleanupSwitch& key : kCookBrushCleanupSwitches)
+                if (const JsonValue* on = cleanup->Find(key.Key); on != nullptr)
+                {
+                    if (!on->IsBool())
+                        return fail("cook profile brushCleanup." + std::string(key.Key) + " must be a boolean");
+                    profile.BrushCleanup.*key.Field = on->AsBool();
+                }
         }
         profiles.push_back(std::move(profile));
     }

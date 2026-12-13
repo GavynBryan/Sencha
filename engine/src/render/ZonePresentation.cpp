@@ -5,7 +5,7 @@
 void AttachZonePresentation(RuntimeZoneRecord& zone, const PresentationSettingsLayer& layer)
 {
     if (!layer.IsEmpty())
-        zone.Resources.Register<ZonePresentation>(ZonePresentation{ layer });
+        zone.Resources.Add<ZonePresentation>(ZonePresentation{ layer });
 }
 
 const PresentationSettingsLayer* FindZonePresentation(const RuntimeWorld& runtime, ZoneId zone)

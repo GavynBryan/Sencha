@@ -606,26 +606,12 @@ do the work and delete the entry.
   `frame.trace.output`. Distance-ordered ray grants belong with it if far
   targets in view crowd out near ones.
 
-## Shell neighbour lookup
-
-- **What:** a shelled space finds the spaces and openings near it by visiting
-  every entity and measuring bounds, and every space does so each time the
-  level checks for stale walls, which is after every edit. That is
-  O(spaces x entities x volume vertices) per edit.
-- **Where:** `NeighboursOf` and `OpeningsNear` in
-  `editor/level_editor/src/document/SpaceWalls.cpp`, reached through
-  `SpaceShellInputs` from `RebuildStaleSpaceWalls`.
-- **Trigger:** a level with more than about a hundred shelled spaces, or an
-  edit whose profile shows `SpaceShellInputs`. The fix is a retained
-  per-scene index of shelled volumes' and openings' world bounds,
-  invalidated by their placement keys.
-
 ## Tool commits through the level target
 
 - **What:** decision D5 of `docs/plans/level-spatial-model.md`: every mutation
   is a change set through the level target, so a designer's tool and an
-  agent's operation edit alike. The move gizmo's transform commits, the Space
-  tool and the Brush tool do; the rest of the tools still commit their own
+  agent's operation edit alike. The move gizmo's transform commits and the
+  Brush tool do; the rest of the tools still commit their own
   commands. The clip tool already shares its cut with `brush.clip`
   (`brush/BrushClipCut`), and the delete and duplicate verbs share their
   branch rules with `entity.*` (`document/EntityBranches`); only their
@@ -2050,21 +2036,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Aperture surface on a flush wall
-
-- **What:** plan D6 (`docs/plans/spatial-portals/00-execution-overview.md`)
-  requires nothing behind an aperture. Characters have that (local collision
-  sets, `docs/physics/local-collision.md`); the composite surface does not. It
-  is a box drawn back into the recess, which a flush wall behind the aperture
-  overdraws when the camera's near plane cuts the aperture.
-- **Where:** `LinkedViewSurfacePass`
-  (`engine/src/graphics/vulkan/LinkedViewSurfacePass.cpp`) and its shader.
-- **Consumer:** apertures set flat on a wall, as SenchaTest's portal test
-  level authors them.
-- **Trigger:** due now, as the change after Stage 6C. Draw the aperture's
-  rectangle with depth clamp (plan `03` section 8), retire the recess box, and
-  delete this entry.
-
 ## Characters through non-upright links
 
 - **What:** a link whose mapping tilts world up is solid to characters
@@ -2139,6 +2110,26 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a measured per-snapshot or per-chunk cost from it. Then add it on
   an owned entity's first relocation instead, outside prediction replay.
 
+## Link records below the zone layer
+
+- **What:** a link's ids (`LinkId`, `DockSide`) and its resolved record
+  (`ResolvedLink`: frames, mappings, directions) are declared in `zone/`, so
+  `physics/` and `movement/` read zone headers to move, query and cut collision
+  through a link. Layering rule I names each file that does. Of what
+  `LocalCollisionSets` reads, only whether both sides are in the Physics set is
+  the zone layer's own.
+- **Where:** `engine/include/zone/WorldPartitionIds.h`,
+  `engine/include/zone/ResolvedLinks.h`; rule I in
+  `scripts/check_engine_layering.sh`. `physics/` readers:
+  `LinkedPhysicsQueries.h`, `LocalCollisionSets.{h,cpp}`.
+- **Trigger:** Stage 11 of
+  `docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md` (coupled
+  bodies, whose owner in `PhysicsStepSystem` keeps a link and side per body), or
+  any other `physics/` file that needs a link, whichever comes first. Then, before
+  that work, move the ids and the link's geometry into a layer below both, have
+  `zone/` fill in which sides are in Physics, and take the `physics/` files off
+  rule I's list.
+
 ## A spatial index over resolved link ends
 
 - **What:** with links resolved, each character's sweep is tested against every
@@ -2178,14 +2169,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a probe ray that crosses a link continues against the linked
   halo's culled source triangles only, not the source zone's own neighbour
   halos, and bounces only the source lights the halo kept. Ambient occlusion
-  rays do not follow links. A standalone level cook (Kyusu's Cook button, and
-  `RecookComposedDependents` recooking a zone whose composed scene was saved)
-  is given no `WorldCookZoneInput`: it has no linked halos, so only the world
-  cook bakes light through links, and none of the navigation links a same-zone
-  world link gives the zone, so its navigation drops them until the next world
-  cook.
+  rays do not follow links. A world zone cooked on its own
+  (`RecookComposedDependents` recooking a zone whose composed scene was saved)
+  is compiled as a level without a world (`CollectLevelCookInput`): its world's
+  links are in the world scene, so it has no linked halos and none of the
+  navigation links a same-zone world link gives the zone, and its navigation
+  drops them until the next world cook. A world scene recooked the same way, after
+  a scene it composes from was saved, fails with `partition.link.zone_unknown` if it
+  holds links, and its world keeps the last cooked scene until the next world cook.
+  A level without a world compiles its own links and is not affected.
 - **Where:** `BuildLinkedBakeHalo` (`engine/src/assets/cook/LinkedLightTransport.cpp`),
-  `BuildLinkedBakeHalos` and `WorldLinkNavLinks` in `editor/level_editor/src/document/WorldCook.cpp`,
+  `CookAuthoredLinks` in `editor/level_editor/src/document/LinkCook.cpp`,
   `editor/level_editor/src/document/DocumentRecook.cpp`;
   the rules are in `docs/renderer/baked-lighting.md`, "Light through links".
 - **Trigger:** a source room whose look through an aperture depends on a
@@ -2294,14 +2288,34 @@ described in `docs/navigation/runtime.md`, "Agents".
   particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
   turn in the high half of `EmissiveShape`, so the record does not grow.
 
+## The aperture test for emitters far from every link
+
+- **What:** while any link is active, `FindApertures` tests every world-space
+  state against the apertures each update, about 390 instructions an emitter
+  (a link far from 4000 held emitters costs the update 18.6 % in instructions,
+  and 19 % in wall-clock; `docs/particles/runtime.md`, Benchmarks). An instance
+  clear of every aperture then steps the form with no link test, so the step
+  itself pays nothing.
+- **Where:** `ParticleRuntime::FindApertures`
+  (`engine/src/particles/ParticleRuntime.cpp`).
+- **Why not now:** the cheaper test needs a clearance kept per instance between
+  updates (how far its states and spawn path can travel before reaching an
+  aperture, spent as the step's reach and the anchor's motion are), which is
+  state that must be invalidated when links, wind or the effect change.
+- **Consumer:** a level with links and thousands of world-space emitters in
+  play at once.
+- **Trigger:** such a level whose profile shows `FindApertures` over 5 % of the
+  particle update.
+
 ## Colliding particles across workers
 
 - **What:** wandering particles move across `JobSystem` workers and records are
   written across them (`docs/particles/runtime.md`, "Workers"), but a colliding
   emitter's step, its rays included, and every emitter's expiry and emission
   stay on the frame thread.
-- **Where:** `ParticleRuntime::MoveAhead` and `Step`
-  (`engine/src/particles/ParticleRuntime.cpp`).
+- **Where:** `ParticleRuntime::MoveAhead`
+  (`engine/src/particles/ParticleRuntime.cpp`) and `ParticleRuntime::Step`
+  (`engine/src/particles/ParticleStateStep.cpp`).
 - **Why not now:** the ray budget's fair shares hand rays an emitter leaves to
   the emitters stepped after it, an order a fan-out would have to plan first by
   giving each emitter exactly its share, which changes what a heavy frame looks
@@ -2359,7 +2373,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   one of their own. No contact record is kept for a future consumer either:
   nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
-  (`engine/src/particles/ParticleRuntime.cpp`), beside the contact effect
+  (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.
 - **Consumer:** a blood, scorch or wet mark where a spray lands, once a decal
   system exists.
@@ -2395,7 +2409,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   one that shrinks afterwards (`settling_debris` shrinks over its last 15 % of
   life) shrinks toward that point above the floor.
 - **Where:** `EmitterStep::Sweep` and `ContactRadius` in
-  `engine/src/particles/ParticleRuntime.cpp`. A sphere sweep needs
+  `engine/src/particles/ParticleStateStep.cpp`. A sphere sweep needs
   `PhysicsQueries::SweepShape`, which builds a backend shape on every call (the
   blocker recorded under "Spatial queries", "Clearance measure").
 - **Consumer:** large debris drawn as meshes skimming walls and ledges.
@@ -2408,7 +2422,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a contact can play an effect (`contact_effect`); a particle's death
   cannot, so a spark cannot leave a puff of smoke where it burns out.
-- **Where:** `EmitterStep::Expire` (`engine/src/particles/ParticleRuntime.cpp`),
+- **Where:** `EmitterStep::Expire` (`engine/src/particles/ParticleStateStep.cpp`),
   beside the contact effect request it would share, with the same per-update
   limit, depth and queue.
 - **Trigger:** the first effect authored to answer a particle's death, such as
@@ -2655,3 +2669,276 @@ described in `docs/navigation/runtime.md`, "Agents".
   Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
   the client record it from the relocation serial change and the link the pose
   crossed.
+
+## Intersect brush operation
+
+- **What:** the Subtract modifier is the only solid boolean a mapper can
+  author. There is no Intersect (keep only where a brush overlaps another).
+- **Where:** `editor/level_editor/src/brush/SolidBoolean.h` already wraps the
+  solver for any operation; a new modifier kind beside `SubtractModifier`
+  would route through `BrushCuts` the same way.
+- **Consumer:** the Subtract modifier's kind table.
+- **Trigger:** a level that needs a shape only an intersection gives, such as
+  an arch cut to the curve of a vault.
+
+## A passage pushed through an open brush
+
+- **What:** an open brush (a lone face, or a room with a face separated)
+  opens a passage only where one of its faces lies flush against the
+  passage. A passage pushed through an open brush trims the brush's face,
+  but keeps its own faces on the far side, because an open brush has no
+  inside to hide them in. A closed room hides them.
+- **Where:** `SubtractCutter::Flush` handling in `SubtractFromBrush`,
+  `editor/level_editor/src/brush/BrushSubtract.cpp`.
+- **Consumer:** the Subtract modifier on an Inner brush.
+- **Trigger:** a mapper who pushes passages into open rooms rather than
+  drawing them flush, and sees the passage's end standing in the room.
+
+## Restricting a cutter to chosen brushes
+
+- **What:** a cutter cuts every visible solid brush in its zone document that
+  it overlaps, except its own descendants. A mapper cannot name which brushes
+  it cuts.
+- **Where:** `BrushCuts::Reaching` in `editor/level_editor/src/document/BrushCuts.cpp`.
+- **Consumer:** the Subtract modifier, as a field on `SubtractModifier`.
+- **Trigger:** a cutter that must pass through one brush and cut the next,
+  where parenting the first brush to the cutter is not an answer.
+
+## An Inner cutter passing through a solid
+
+- **What:** an Inner brush with Subtract opens the rooms and Inner cutters it
+  touches, but leaves any outward solid brush it passes through whole, and
+  draws its own faces inside that solid.
+- **Where:** `BrushCuts::Reaching` in
+  `editor/level_editor/src/document/BrushCuts.cpp`, which pairs only brushes
+  of the same orientation.
+- **Consumer:** the Subtract modifier on an Inner brush.
+- **Trigger:** a level that mixes outward detail brushes with rooms and runs a
+  passage through one, where an outward cutter beside the passage is not an
+  answer.
+
+## Coplanar merge across brushes
+
+- **What:** cook cleanup merges coplanar faces that draw alike only within one
+  brush piece. Two brushes' faces in one plane stay separate faces.
+- **Where:** `MergeRedundantFaces` in
+  `editor/level_editor/src/brush/BrushCleanup.cpp`. Cells own whole pieces, so
+  a merged face spanning pieces has no owner; only a merge bounded by the cell
+  could exist, and it would change material boundaries and lightmap charts.
+- **Consumer:** the cell cook.
+- **Trigger:** a cooked level whose brush or collision triangle count shows in
+  a profile.
+
+## Per-brush cleanup opt-out
+
+- **What:** hidden-face removal treats every closed, outward, fully opaque
+  brush as an occluder. A brush cannot say "keep my covered faces".
+- **Where:** the occluder test in `RemoveHiddenFaces`,
+  `editor/level_editor/src/brush/BrushCleanup.cpp`; opacity comes from
+  `CollectCookBrushes` in `document/BrushCookInput.cpp`.
+- **Consumer:** cook cleanup.
+- **Trigger:** a covered face that must stay and that material opacity cannot
+  express, such as a face a moving brush later uncovers.
+
+## T-junctions across zones
+
+- **What:** cook cleanup shares seam vertices only within one zone document.
+  Where two zones' brushes meet at a dock, their seam can keep T-junctions.
+- **Where:** `ResolveTJunctions` in
+  `editor/level_editor/src/brush/BrushCleanup.cpp`, run per document from
+  `CollectCookBrushes`.
+- **Consumer:** the world cook.
+- **Trigger:** a visible crack at a dock between two zones.
+
+## Hidden-face islands past the solver budget
+
+- **What:** hidden faces are worked out by uniting each island of touching
+  opaque brushes in one solve, under the cut triangle budget. An island the
+  solver refuses, or one past the budget, cooks with all its faces and the
+  cook warns `brush.cleanup.uncleaned`. Results are not cached between cooks.
+- **Where:** `RemoveHiddenFaces` in
+  `editor/level_editor/src/brush/BrushCleanup.cpp`.
+- **Consumer:** cook cleanup.
+- **Trigger:** a level that warns `brush.cleanup.uncleaned` for a budget, or a
+  measured cook where the union dominates the time. Then split islands by
+  cell or cache each island by content hash.
+
+## Cook profile keys this editor does not know
+
+- **What:** `ReadCookProfiles` reads only the keys it knows and
+  `WriteCookProfiles` writes only those, so saving a project drops a profile
+  key a newer editor wrote.
+- **Where:** `editor/common/src/project/CookProfile.cpp`.
+- **Consumer:** project files shared between editor versions.
+- **Trigger:** a second editor version in use on one project, or a profile
+  key added after `brushCleanup`.
+
+## Navigation preview reads uncleaned brushes
+
+- **What:** the editor's navigation preview builds from the brushes as
+  authored. The cook builds navigation from the cleaned cells, so the two can
+  differ where buried faces mattered to the voxelizer.
+- **Where:** `BuildDocumentNavigation` in
+  `editor/level_editor/src/document/DocumentNavigation.cpp`.
+- **Consumer:** the navigation preview.
+- **Trigger:** a preview navmesh that differs from the cooked one in a level.
+
+## Level conventions lengths nothing reads
+
+- **What:** the `level.conventions` schema still declares `shell_thickness`,
+  `opening_width`, `opening_height`, `space_height` and `open_face_material`.
+  The spatial model that read them was removed
+  (`docs/plans/brush-subtract-and-cook-cleanup.md`, section 8), so they are
+  read into `LevelConventions` and used by nothing. They stay because a project's
+  conventions asset may carry them, and the schema and those assets should
+  change together, in one versioned step.
+- **Where:** `LevelConventionsSchema` and `LevelConventionsFrom` in
+  `editor/level_editor/src/document/LevelConventions.cpp`.
+- **Consumer:** `conventions.get` and the Data workspace's conventions sheet.
+- **Trigger:** the next change to the `level.conventions` schema (drop them in
+  the same version step, with an upgrade that strips them), or a new tool that
+  wants a default doorway or room size (give it these fields under its own
+  names then).
+
+## Mirror and Array as operations
+
+- **What:** agents can add and remove Subtract (`brush.subtract`), but have no
+  operation for a brush's Mirror and Array modifiers, so a row of windows or
+  a mirrored wing is made by the designer in the Modifiers rows, or by an
+  agent as separate copies (`entity.duplicate`).
+- **Where:** `editor/level_editor/src/operations/BrushOperations.cpp` (beside
+  `brush.subtract`, through `EditorScene::SetBrushModifiers`).
+- **Consumer:** the `kyusu-level` skill and any agent laying out repeated
+  geometry.
+- **Trigger:** an agent proposal that has to stand in copies where the
+  designer would have used an Array or a Mirror, or the designer asking for one.
+
+## Resource keys that hold across a module boundary
+
+- **What:** `ResourceStore` keys resources by `std::type_index(typeid(T))`.
+  That identity is only as stable as RTTI across shared libraries, and every
+  lookup hashes it.
+- **Where:** `engine/include/ecs/ResourceStore.h`, used by
+  `World::AddResource`/`TryGetResource` and by `RuntimeZoneRecord::Resources`
+  for per-zone resources.
+- **Impact:** the engine and the game modules it loads today resolve the same
+  `type_info` for a shared resource type, so lookups agree. A module whose
+  `typeid` differs from the host's would not find the host's resource.
+- **Trigger:** a game module that registers or reads a resource type the host
+  also uses and is built so that RTTI is not merged across the boundary (hidden
+  visibility, a platform without vague-linkage merging), or a profile that
+  shows resource lookups on a per-frame path. The fix is a stable key per
+  resource type in the same spirit as `ComponentTypeId`.
+
+## Spatial index for straddling roots
+
+- **What:** `StraddlingMeshTable::CollectRootsNearOpenings` walks every root
+  carrying transform history in the visible partitions holding an active link end,
+  plus the persistent partition and the roots recorded as standing in one of those,
+  and tests each against each end it may be drawn through. The cost is linear in
+  those roots times those ends, once a frame, about 130 instructions a root with
+  two ends. The roots' descendants cost only their own count, and parented
+  entities elsewhere in the World are not visited
+  (`docs/plans/evidence/spatial-portals/straddling-meshes/`). One cost of other
+  content remains: `Query::ForEachChunkIn` tests every chunk of the root archetype
+  against the walked partitions, so roots stored in other zones add chunks (1,441
+  instructions a build for 5,000 of them).
+- **Where:** `engine/src/render/extract/StraddlingMeshes.cpp`; the walk is the one
+  function a spatial index replaces.
+- **Trigger:** a spatial index over movers lands (PVS or spatial partitioning), or a
+  profile of a shipping level shows the pre-pass above 2% of the frame's CPU time.
+  Then answer the roots near each end from the index.
+
+## Meshes reaching past the mover reach
+
+- **What:** only roots whose presented origin stands within `kApertureMoverReach`
+  (2.5 m) of an end are tested. A mesh reaching through from a root standing
+  farther, such as a long pole carried by its end or a vehicle, is drawn whole and
+  pokes through the wall behind the far end. It is not counted.
+- **Where:** `CollectRootsNearOpenings` (`engine/src/render/extract/StraddlingMeshes.cpp`).
+- **Trigger:** content whose mesh reaches more than 2.5 m from its root's origin
+  through an opening. Then grow the reach per root by its group's bounds radius,
+  carried on a component the spawn writes, rather than widening the reach for all.
+
+## Posed bounds for straddling skinned meshes
+
+- **What:** a skinned mesh is tested for straddling with its rest-pose bounds, since
+  the posed bounds are computed on the GPU after extraction. A limb posed outside
+  the rest box can reach through an opening untested and be drawn whole.
+- **Where:** `LocalBoundsOf` in `engine/src/render/extract/StraddlingMeshes.cpp`;
+  the same gap as "Culling a posed mesh by its pose".
+- **Trigger:** the posed-bounds work in that entry, or a report of a limb poking
+  through the wall behind a link while its body does not straddle.
+
+## Rigid bodies straddling links
+
+- **What:** bodies carry no `WorldTransformHistory`, so the straddling table never
+  considers them: a crate pushed into an open doorway's aperture is drawn whole.
+- **Where:** the candidate query in `StraddlingMeshTable`; plan
+  `docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md`, section 2.
+- **Trigger:** Stage 7 (uncoupled body transfer). A body joins by carrying
+  transform history; nothing in the table changes.
+
+## A character stranded beside an aperture
+
+- **What:** a root is tested only while its origin is in front of the plane. A
+  character stopped in the rim band, its centre behind the plane it entered and
+  outside the rectangle, is drawn whole, poking through the wall behind the far
+  end, until `LinkTraversalSystem::StrandedTicks` (30 ticks) move it out.
+- **Where:** `PointInFrontWithinApertureReach` as used by
+  `CollectRootsNearOpenings`; the rescue in `engine/src/app/LinkTraversalSystem.cpp`.
+- **Trigger:** a report of a mesh seen poking through during that half second, or
+  the rescue's delay growing. Then admit a root behind the plane while
+  `LinkTraversalSystem` names it a straddler of that end.
+
+## Recent exits on clients
+
+- **What:** `RecentLinkExits` is written at `RelocateThroughLink`, which a client
+  runs only for crossings it predicts. A client's mirror of an entity the authority
+  carried out of a one-way end has no record, so it is drawn whole as it steps out.
+- **Where:** `engine/include/zone/RecentLinkExits.h`; the mirror's relocation
+  arrives as a serial change (`ReplicationInterpolation.cpp`), the same gap as
+  "Displaced entities on a client".
+- **Trigger:** networked play through a one-way link with a visible traveller.
+  Record the exit when a mirror's relocation serial changes and its pose crossed
+  an end, or replicate it with the zone stood in.
+
+## A projectile's crossing time when it stops in the tick
+
+- **What:** a projectile's relocation is timed at the fraction of the tick's chord
+  where it meets the plane. That is where the drawn pose crosses only when the
+  projectile flies the rest of the tick; one that strikes something, or stops
+  short of a second aperture, in the same tick is blended to a nearer end, so for
+  that frame it can be drawn a little behind the exit plane and clipped. A
+  character's crossing uses the blended pose (`FractionReachingExit`).
+- **Where:** `ProjectileSystem::CrossLink`, called from the tick's flight in
+  `engine/src/projectile/ProjectileSystem.cpp`.
+- **Trigger:** a bolt seen to flicker at an exit as it strikes just past it. Then
+  time the relocation once the tick's end position is known, from the blend.
+
+## Emitters attached to a straddling entity's far half
+
+- **What:** an emitter attached to a part of an entity that has passed the plane
+  while the entity straddles should take its frame from the carried half
+  (`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 4.4).
+  The straddling table is built in render extraction, after the particle phase.
+- **Where:** `StraddlingMeshTable` (`engine/include/render/extract/StraddlingMeshes.h`);
+  particle anchoring in `engine/src/particles/`.
+- **Trigger:** the first emitter authored on a mover's part that can reach through
+  a link, such as a torch carried by a character. Then move the root and group
+  steps of the table where the particle phase can read them, and keep mesh
+  classification in extraction.
+
+## A seam along a straddling half at a grazing angle
+
+- **What:** the linked-view surface is drawn with a depth bias toward the eye
+  (`LinkedViewSurfaceDepthBias`), so in a thin band in front of the near aperture's
+  plane the surface wins over the near half. That band maps behind the exit plane in
+  the linked view, where the far half is clipped, so the linked view's clear colour
+  shows. The band is sub-pixel facing the eye and grows with the tangent of the
+  surface's tilt: `linked_straddle_oblique.png` shows four pixels along the top face.
+- **Where:** `LinkedViewSurfaceDepthBias` (`docs/renderer/linked-views.md`, "The
+  surface"); the halves in `RenderExtractionSystem::EmitStraddlingMeshes`.
+- **Trigger:** the seam reported on a character walking through a link seen from the
+  side. Then draw clipped near halves after the surface with no bias against it, so
+  the near half owns everything in front of its plane.

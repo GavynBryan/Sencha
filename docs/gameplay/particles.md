@@ -243,6 +243,12 @@ velocity or standing upright, a `far_rate` without a `far_distance`, more than
 eight emitters, sixteen bursts or sixteen keys. Collision settings are kept, unread, while `collides` is off,
 so turning it off and on again loses nothing.
 
+A world-space effect's particles go on through a link they reach
+(`docs/particles/runtime.md`, "Through a link"). At most four of an effect's
+emitters may hold particles through links at once (one linked state for each
+emitter, link and side entered, four together): the rest expire at the aperture
+and are counted as `RefusedCrossings`.
+
 Which members an emitter reads, given its other settings, is one table,
 `ParticleEmitterFieldUse` (and `ParticleEffectFieldUse` for the effect's
 `far_rate`) in `particles/ParticleEffect.h`. A member is read; idle, kept unread

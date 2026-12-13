@@ -5,7 +5,6 @@
 #include "LevelClearance.h"
 #include "LevelJson.h"
 #include "LevelReachability.h"
-#include "SpaceGraph.h"
 #include "LevelSubjects.h"
 
 #include "brush/BrushMeshStore.h"
@@ -13,7 +12,6 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LevelConventions.h"
-#include "document/SpaceComponents.h"
 #include "operations/LevelTarget.h"
 
 #include <assets/texture/PngEncoding.h>
@@ -91,14 +89,12 @@ namespace
         entry.Definition.Name = "level.summary";
         entry.Definition.Category = "Level";
         entry.Definition.Description =
-            "Counts, overall bounds and one line per entity of the focus level, leaving out the wall brushes "
-            "spaces built (deps on a space counts them).";
+            "Counts, overall bounds and one line per entity of the focus level.";
         entry.Definition.Parameters = Root({ Limit(200) });
         entry.Definition.Result = Root({
             DataField::Field("document", DataFieldKind::String, {}, "the level's asset path"),
             DataField::Field("entity_count", DataFieldKind::Int, {}, {}),
-            DataField::Field("brush_count", DataFieldKind::Int, {}, "solid brushes, not counting walls"),
-            DataField::Field("wall_count", DataFieldKind::Int, {}, "wall brushes spaces built"),
+            DataField::Field("brush_count", DataFieldKind::Int, {}, "solid brushes"),
             Bounds("min"),
             Bounds("max"),
             DataField::ArrayOf("entities", {}, {}, EntityRecordSchema(), true),
@@ -110,18 +106,12 @@ namespace
             const std::size_t limit = LimitFrom(arguments);
             std::optional<Aabb3d> overall;
             std::int64_t brushes = 0;
-            std::int64_t walls = 0;
             std::size_t listable = 0;
             JsonValue::Array entities;
             for (const EntityId entity : scene.GetAllEntities())
             {
                 if (const std::optional<Aabb3d> bounds = SpatialExtent(scene, entity))
                     overall = overall ? overall->ExpandedToInclude(*bounds) : *bounds;
-                if (scene.GetRegistry().Components.HasComponent<GeneratedWall>(entity))
-                {
-                    ++walls;
-                    continue;
-                }
                 if (scene.TryGetBrush(entity) != nullptr && scene.RoleOf(entity) == BrushRole::Solid)
                     ++brushes;
                 if (++listable <= limit)
@@ -132,7 +122,6 @@ namespace
                 { "document", JsonValue(document.SourceAssetPath()) },
                 { "entity_count", JsonValue(static_cast<double>(count)) },
                 { "brush_count", JsonValue(static_cast<double>(brushes)) },
-                { "wall_count", JsonValue(static_cast<double>(walls)) },
                 { "min", overall ? PointJson(overall->Min) : JsonValue{} },
                 { "max", overall ? PointJson(overall->Max) : JsonValue{} },
                 { "entities", JsonValue(std::move(entities)) },
@@ -453,8 +442,8 @@ namespace
         entry.Definition.Name = "conventions.get";
         entry.Definition.Category = "Level";
         entry.Definition.Description =
-            "The project's blockout conventions: wall thickness, opening size, space height and "
-            "material roles, from its level.conventions asset or the defaults when it has none.";
+            "The project's blockout conventions: the floor, ceiling and wall materials new brushes are "
+            "painted with, from its level.conventions asset or the defaults when it has none.";
         entry.Definition.Result = Root({
             DataField::Optional("asset", {}, "the asset the values came from; null for the defaults",
                                 DataField::Field({}, DataFieldKind::String, {}, {}), true),
@@ -490,7 +479,6 @@ std::vector<EditorOperationEntry> LevelQueryOperations(const LevelTarget& level)
     entries.push_back(Near(level));
     entries.push_back(PlanSection(level));
     entries.push_back(ReachabilityOperation(level));
-    entries.push_back(SpaceGraphOperation(level));
     entries.push_back(ClearanceOperation(level));
     entries.push_back(Conventions(level));
     return entries;

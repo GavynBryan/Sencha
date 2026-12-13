@@ -35,6 +35,13 @@ bool Aabb3d::Intersects(const Aabb3d& other) const
 		&& Max[2] >= other.Min[2] && Min[2] <= other.Max[2];
 }
 
+bool Aabb3d::Overlaps(const Aabb3d& other) const
+{
+	return Max[0] > other.Min[0] && Min[0] < other.Max[0]
+		&& Max[1] > other.Min[1] && Min[1] < other.Max[1]
+		&& Max[2] > other.Min[2] && Min[2] < other.Max[2];
+}
+
 void Aabb3d::ExpandToInclude(const Vec3d& point)
 {
 	Min[0] = std::min(Min[0], point[0]);

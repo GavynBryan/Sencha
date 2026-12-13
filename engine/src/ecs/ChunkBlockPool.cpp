@@ -40,16 +40,18 @@ std::uint8_t* ChunkBlockPool::Acquire()
             Retained.pop_back();
             Counts.Retained = Retained.size();
             ++Counts.FromRetained;
+            ++Counts.InUse;
+            Counts.PeakInUse = std::max(Counts.PeakInUse, Counts.InUse);
         }
-        else
-        {
-            ++Counts.FromAllocator;
-        }
+    }
+    if (block == nullptr)
+    {
+        block = NewBlock();
+        const std::lock_guard guard(Lock);
+        ++Counts.FromAllocator;
         ++Counts.InUse;
         Counts.PeakInUse = std::max(Counts.PeakInUse, Counts.InUse);
     }
-    if (block == nullptr)
-        block = NewBlock();
 #ifndef NDEBUG
     std::memset(block, 0xCD, ChunkSizeBytes);
 #endif
@@ -62,23 +64,40 @@ void ChunkBlockPool::Release(std::uint8_t* block) noexcept
 #ifndef NDEBUG
     std::memset(block, 0xDD, ChunkSizeBytes);
 #endif
-    std::vector<std::uint8_t*> surplus;
+    std::uint8_t* toDelete[2] = { nullptr, nullptr };
+    std::size_t deleteCount = 0;
     {
         const std::lock_guard guard(Lock);
         assert(Counts.InUse > 0);
         --Counts.InUse;
-        Retained.push_back(block);
         const std::size_t limit = kRetention.Limit(Counts.InUse);
-        if (Retained.size() > limit)
+        if (Retained.size() < limit)
         {
-            surplus.assign(Retained.begin() + static_cast<std::ptrdiff_t>(limit), Retained.end());
-            Retained.resize(limit);
-            Counts.ToAllocator += surplus.size();
+            try
+            {
+                Retained.push_back(block);
+            }
+            catch (...)
+            {
+                toDelete[deleteCount++] = block;
+                ++Counts.ToAllocator;
+            }
+        }
+        else
+        {
+            toDelete[deleteCount++] = block;
+            ++Counts.ToAllocator;
+            if (Retained.size() > limit)
+            {
+                toDelete[deleteCount++] = Retained.back();
+                Retained.pop_back();
+                ++Counts.ToAllocator;
+            }
         }
         Counts.Retained = Retained.size();
     }
-    for (std::uint8_t* extra : surplus)
-        DeleteBlock(extra);
+    for (std::size_t i = 0; i < deleteCount; ++i)
+        DeleteBlock(toDelete[i]);
 }
 
 ChunkBlockPool::Counters ChunkBlockPool::Stats() const

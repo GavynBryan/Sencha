@@ -42,6 +42,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Linked-view surface record | 64 bytes | `sizeof(LinkedViewSurfaceInstance)`, asserted | `linked_view_surface.vert.glsl` inputs |
 | Linked-view surface push constants | 80 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
 | Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
+| Linked-view surface depth bias | constant -8 (steps of 2^-24 of depth, added by the vertex shader whatever depth the rectangle reaches), slope -0.1 (the rasterizer's): what lies nearer the aperture's plane than that is drawn under the surface, 0.04 mm at 3 m, 0.5 mm at 10 m, 4 mm at 30 m and 5 cm at 100 m for a surface facing the eye, plus 0.6 mm, 2 mm, 6 mm and 2 cm per unit of the tangent of its tilt from the view ray, so with no bound at grazing angles, for a 1280x720 target, a 70 degree vertical field of view and a 0.1 m near plane; the slope term grows with a pixel's footprint, so a lower resolution widens the margin | `LinkedViewSurfaceDepthBias` | `docs/renderer/linked-views.md`, "The surface" |
 | Carried eye to exit plane | nearer than the main camera's near distance (1 cm when it names none), the view keeps the main projection instead of clipping at the plane | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |
 
 Runtime budgets, all cvars: `render.shadow.max_spot` (8),
@@ -64,6 +65,8 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | Target bytes | extent x (8 + depth texel bytes) per view drawn: about 32 MiB for one 1080p view at scale 1 with a 64-bit depth, 24 MiB with a 32-bit one | derived from the two above | a view whose target cannot be made draws flat | `linked_view_target_bytes`, `linked_view_targets_resident_count`, `linked_views_dropped_count` | windowed: `GoldenImage.ALinkedViewChangedWhileLiveRecovers` |
 | Projected area | 0 (any nonzero share) | `render.linked_views.min_area`, live | no request: the flat surface | not a drop | `LinkedViewSelection.BelowTheAreaThresholdTheApertureIsDrawnFlat` |
 | Displaced entities | 256 group members (each member of a crossing group counts, not each projectile) stored in one zone and standing in another; every view's collection (mesh, light and caster extraction) is at most that many checks, and its stray set at most that many entities | `kMaxDisplacedEntities` (`zone/DisplacedEntities.h`), fixed | a crossing group past it is not recorded and is drawn only by views of the zone storing it; logged once at each end of a run of frames with refusals | `DisplacedEntities::Refused` | `DisplacedEntities.AtTheLimitAGroupIsRefusedWholeCountedAndLoggedOnceAtEachEnd` |
+| Straddling reach | 2.5 m: a root whose presented origin stands within it of an aperture's plane and rectangle is tested for straddling; its meshes may reach any distance | `kApertureMoverReach` (`math/geometry/3d/ApertureFrame.h`), fixed, shared with the local collision reach | a root standing farther is drawn whole even if its mesh reaches through | not counted (`docs/deferred.md`, "Meshes reaching past the mover reach") | `StraddlingMeshes.ARootFartherThanTheMoverReachIsNotConsideredEvenIfItsMeshReachesThrough` |
+| Recent link exits | 256 roots that came out of a one-way end and stand within the reach of it | `kMaxRecentLinkExits` (`zone/RecentLinkExits.h`), fixed | a root past it is not recorded and is drawn whole while it steps out of that end; logged once at each end of a run of frames with refusals | `RecentLinkExits::Refused` | `RecentLinkExits.PastTheLimitARootIsRefusedAndCountedAndARecordedOneIsStillReplaced` |
 | Main view-uniform floor | 24 KiB, four 5888-byte blocks | `EngineGraphicsConfig::ScratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its particles and flat surfaces, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
@@ -95,8 +98,12 @@ and the reason each is required.
 - The Vulkan 1.2 descriptor-indexing set including
   `descriptorBindingSampledImageUpdateAfterBind` and
   `shaderSampledImageArrayNonUniformIndexing`
-- `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`
+- `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`, `depthClamp`
 - `VK_KHR_swapchain`
+
+`shaderClipDistance` is optional: without it, the halves of a mesh straddling a
+link discard their fragments behind the plane instead of being clipped
+([straddling-meshes.md](straddling-meshes.md#clip-method)).
 
 `VK_KHR_present_id` and `VK_KHR_present_wait` are optional. They only estimate
 latency and never pace a frame; without them the timing sample reports no
@@ -188,9 +195,12 @@ or descriptor built from it must re-check each frame.
 
 ### Sort key bits are truncated
 
-The material and mesh fields in the opaque sort key are masked to 14 and 20 bits.
+The material and mesh fields in the opaque sort key are masked to 12 and 20 bits
+(bit 52 above the material says whether the item is a clipped half).
 Run merging therefore compares the actual item fields, never the key. Do not
-"optimize" run detection to compare keys.
+"optimize" run detection to compare keys. A material past slot 4095 shares a key
+with a lower one: the two interleave and draw as separate runs, and the bits above
+the field are never touched (`RenderQueueSortKey.AMaterialPastTheTwelveBitFieldNeverReachesTheBitsAboveIt`).
 
 ## Determinism
 

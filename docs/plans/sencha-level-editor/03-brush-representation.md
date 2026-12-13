@@ -320,6 +320,56 @@ Work:
   (`SourceFaceFor`), edge/vertex picks stay on the source; `SourceWorldBounds` and
   `EvaluatedWorldBounds` are distinct. Merge flattens every participant's evaluated pieces
   into a brush with an empty stack. Inspector rows come from `BrushModifierEditorAdapter`.
+- 2026-12-11 — **Subtract modifier (brush cuts).** A brush whose stack holds an enabled
+  `SubtractModifier` is a cutter: `EditorScene::IsCutter`, and `RoleOf` answers Volume for
+  it, so it is drawn as air (violet; its edge in the problem colours when a cut it takes
+  part in fails) and never cooks. Every visible solid brush in the same scene document that
+  a cutter's pieces overlap has the union of those pieces subtracted, except the cutter's
+  own descendants; there is no order to manage. `BrushCuts` caches each cut per entity on a
+  hash of both records, both transforms, visibility and the policy, and that hash joins
+  `BrushPlacementKey`, so retained layers redraw when a cutter moves. The kernel is
+  `SubtractFromBrush` (`BrushSubtract.h`) over `SolidBoolean.h`, the only file that may
+  include the solver (Manifold; `cmake/CheckSolidBooleanIsolation.cmake`). Surviving faces
+  keep their material and vertex bits; a reveal takes the cutter face's material seen from
+  behind, or the target's largest face's material when the cutter face is unpainted. A
+  failed cut leaves the whole brush as authored and reports a `SolidBooleanStatus` to the
+  Problems panel. A cut has a triangle budget: the hard limit for the cook, and
+  `editor.brush.preview_cut_budget` in the viewport. Subtract is the stack's last entry.
+  Plan: `docs/plans/brush-subtract-and-cook-cleanup.md`.
+- 2026-12-12 — **Inner cutters join rooms.** Rooms (Inner brushes, faces inward) drawn flush
+  stay separate rooms. An Inner brush with Subtract is a connector: `RoleOf` answers Solid,
+  it reaches every room and Inner cutter whose bounds it overlaps or touches, and opens
+  them; they open it in turn, so its faces outside them draw the passage. An outward cutter
+  reaches only outward solids it overlaps. The kernel treats every mesh as the volume it
+  encloses: an inward target's solid is everything outside it, so its cut is the union of
+  its inside with the cutters', of which it keeps only its own faces.
+- 2026-12-12 — **Open brushes meet passages only.** An open brush (a lone face, or a brush
+  with a face separated) has no inside: a passage trims each of its faces as the front of a
+  slab behind it, and a face lying flush against the passage opens only the passage face it
+  lies on. A violet cutter skips open brushes. Which cutters took something away is read
+  from the solved boundary (a cutter's triangles sharing a vertex with the kept target),
+  never from a boolean per cutter.
+- 2026-12-12 — **Apply, Array and Mirror cutters, outlines.** Apply Cut bakes one cutter's
+  cuts (`MakeApplySubtractCommand`, `BrushCuts::CutBy`): each brush it cuts gets its own
+  record, flattened and cut by that cutter alone, with an empty stack, detached first when
+  shared. An outward cutter is then deleted, its children reparented where they stand; a
+  passage is baked too and stays, an ordinary brush. Array or Mirror above Subtract makes a
+  row or a pair of cutting solids. The Brush tool's Outline variant builds a prism
+  (`BrushOps::MakePrism`, which the cylinder is a case of) from corners clicked on the
+  creation plane. View → Cutters hides how cutters are drawn; they still cut.
+- 2026-12-12 — **A cut body is edited as authored.** A cut reshapes the mesh the source
+  piece draws, never the record. Element ids, the source world elements and the source
+  bounds name the record's mesh (`BrushEvaluated::Source()`) at the source piece's
+  placement, so picking, handles, pivots and edits agree whatever cuts the brush and in
+  whatever order the facts were first asked. A selected or hovered face is stroked and
+  filled on the evaluated faces it became, retained on `BrushEvaluatedMeshesSignature`. In
+  Edge and Vertex modes a body whose source piece is reshaped also draws the record's
+  edges (`EditorTheme::AuthoredEdge`), the shape a drag edits. Edge and vertex picks rank
+  by screen distance, then by depth along the pick ray where the cursor meets the element,
+  then by `BrushPickRequest::Prefer` (the selection's primary body), so a cutter's edge
+  lying on its target's goes to the body being edited. `BrushBakeCache` keys an entity
+  that draws its own evaluation (a cut, a room's walls) apart from its record's other
+  placements (`BrushBakeKey::Owner`), so the two never take turns re-baking.
 - 2026-09-13 — **Modifiers name relationships, not transforms.** Mirror's plane is derived
   from the brush origin by default (`MirrorPlaneSource::Origin`: move the origin, the copy
   moves; only a `Custom` plane is rebased across a re-origin), or from the bounds center.

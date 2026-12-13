@@ -455,3 +455,61 @@ TEST(ApertureFrame, ASegmentIsWithinAnAperturesReachWhereItCrossesTheReachBox)
     }
     EXPECT_FALSE(SegmentWithinApertureReach(frame, front, -front, -0.1f)) << "a negative margin reaches nothing";
 }
+
+TEST(ApertureFrame, APointIsInFrontWithinReachUpToTheReachAndNeverBehindThePlane)
+{
+    const ApertureFrame frame = Frame(Vec3d::Zero());
+    constexpr float reach = kApertureMoverReach;
+    const auto near = [&](const Vec3d& point) { return PointInFrontWithinApertureReach(frame, point, reach); };
+    EXPECT_TRUE(near(frame.Normal * (reach - 0.01f)));
+    EXPECT_FALSE(near(frame.Normal * (reach + 0.01f)));
+    EXPECT_TRUE(near(frame.Normal * 0.0f));
+    EXPECT_FALSE(near(frame.Normal * -0.01f));
+    EXPECT_TRUE(near(frame.Normal * 0.5f + frame.Right * (1.0f + reach - 0.01f)));
+    EXPECT_FALSE(near(frame.Normal * 0.5f + frame.Right * (1.0f + reach + 0.01f)));
+    EXPECT_FALSE(near(frame.Normal * 0.5f + frame.Up * -(2.0f + reach + 0.01f)));
+}
+
+TEST(ApertureFrame, APlacedBoxReachesThroughWhereItsSectionByThePlaneMeetsTheRectangle)
+{
+    const ApertureFrame frame = Frame(Vec3d::Zero());
+    const Aabb3d cube(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
+    const auto reaches = [&](const Vec3d& at, Quatf rotation = Quatf::Identity()) {
+        return PlacedBoxReachesThroughAperture(frame, cube, Pose(at, rotation));
+    };
+    EXPECT_TRUE(reaches(frame.Normal * 0.2f));
+    EXPECT_FALSE(reaches(frame.Normal * 0.6f)) << "wholly in front";
+    EXPECT_FALSE(reaches(frame.Normal * 0.2f + frame.Right * 2.0f)) << "across the plane beside the opening";
+    EXPECT_TRUE(reaches(frame.Normal * 0.2f + frame.Right * 1.4f)) << "across the plane over the rectangle's edge";
+}
+
+TEST(ApertureFrame, APlacedBoxWhollyBehindThePlaneReachesThroughWhereItsShadowMeetsTheRectangle)
+{
+    const ApertureFrame frame = Frame(Vec3d::Zero());
+    const Aabb3d cube(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
+    EXPECT_TRUE(PlacedBoxReachesThroughAperture(frame, cube, Pose(frame.Normal * -1.0f)));
+    EXPECT_FALSE(PlacedBoxReachesThroughAperture(frame, cube, Pose(frame.Normal * -1.0f + frame.Right * 2.0f)));
+}
+
+TEST(ApertureFrame, APlacedBoxTurnedAgainstTheApertureIsJudgedByItsSectionNotItsBounds)
+{
+    const ApertureFrame frame = Frame(Vec3d::Zero());
+    const Aabb3d cube(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
+    // Turned 45 degrees about the normal, its section is a diamond whose bounds
+    // overlap the rectangle's corner while the diamond itself stays clear of it.
+    const Quatf diamond = Quatf::FromAxisAngle(frame.Normal, ToRadians(45.0f));
+    const Vec3d offCorner = frame.Right * 1.6f + frame.Up * 2.6f;
+    EXPECT_FALSE(PlacedBoxReachesThroughAperture(frame, cube, Pose(offCorner, diamond)));
+    const Vec3d overCorner = offCorner - frame.Right * 0.4f - frame.Up * 0.4f;
+    EXPECT_TRUE(PlacedBoxReachesThroughAperture(frame, cube, Pose(overCorner, diamond)));
+}
+
+TEST(ApertureFrame, APlacedBoxReachesThroughAnObliqueApertureInItsOwnFrame)
+{
+    const ApertureFrame frame = Frame(Vec3d{ 3.0f, 1.0f, -2.0f }, Yaw(30.0f) * Pitch(20.0f));
+    const Aabb3d cube(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
+    const Quatf turned = Yaw(-15.0f);
+    EXPECT_TRUE(PlacedBoxReachesThroughAperture(frame, cube, Pose(frame.Origin + frame.Normal * 0.3f, turned)));
+    EXPECT_FALSE(PlacedBoxReachesThroughAperture(
+        frame, cube, Pose(frame.Origin + frame.Normal * 0.3f + frame.Right * 2.5f, turned)));
+}

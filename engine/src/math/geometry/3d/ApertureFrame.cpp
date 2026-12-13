@@ -1,7 +1,9 @@
 #include <math/geometry/3d/ApertureFrame.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <span>
 
 namespace
 {
@@ -80,11 +82,6 @@ bool ApertureExtentsMatch(const Vec2d& a, const Vec2d& b)
         && std::abs(a.Y - b.Y) <= ApertureTolerance::MatchingExtents;
 }
 
-float ApertureSignedDistance(const ApertureFrame& frame, const Vec3d& point)
-{
-    return (point - frame.Origin).Dot(frame.Normal);
-}
-
 ApertureSide ClassifyApertureSide(const ApertureFrame& frame, const Vec3d& point, float planeTolerance)
 {
     const float distance = ApertureSignedDistance(frame, point);
@@ -93,18 +90,6 @@ ApertureSide ClassifyApertureSide(const ApertureFrame& frame, const Vec3d& point
     if (distance < -planeTolerance)
         return ApertureSide::Back;
     return ApertureSide::On;
-}
-
-Vec2d ApertureCoordinates(const ApertureFrame& frame, const Vec3d& point)
-{
-    const Vec3d offset = point - frame.Origin;
-    return Vec2d{ offset.Dot(frame.Right), offset.Dot(frame.Up) };
-}
-
-bool InsideApertureRectangle(const ApertureFrame& frame, const Vec2d& coordinates, float edgeTolerance)
-{
-    return std::abs(coordinates.X) <= frame.HalfExtents.X + edgeTolerance
-        && std::abs(coordinates.Y) <= frame.HalfExtents.Y + edgeTolerance;
 }
 
 ApertureInterval SphereSupportInterval(const ApertureFrame& frame, const Vec3d& centre, float radius)
@@ -139,6 +124,28 @@ bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre
         && up.Near <= frame.HalfExtents.Y && up.Far >= -frame.HalfExtents.Y;
 }
 
+Aabb3d ApertureBounds(const ApertureFrame& frame)
+{
+    const Vec3d right = frame.Right * frame.HalfExtents.X;
+    const Vec3d up = frame.Up * frame.HalfExtents.Y;
+    Aabb3d bounds = Aabb3d::Empty();
+    for (const float u : { -1.0f, 1.0f })
+        for (const float v : { -1.0f, 1.0f })
+            bounds.ExpandToInclude(frame.Origin + right * u + up * v);
+    return bounds;
+}
+
+bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box, float edgeTolerance)
+{
+    const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
+    const ApertureInterval across = BoxSupportInterval(box, frame.Origin, frame.Right);
+    const ApertureInterval up = BoxSupportInterval(box, frame.Origin, frame.Up);
+    const float halfAcross = frame.HalfExtents.X + edgeTolerance;
+    const float halfUp = frame.HalfExtents.Y + edgeTolerance;
+    return depth.Near < 0.0f && depth.Far >= 0.0f && across.Near <= halfAcross && across.Far >= -halfAcross
+        && up.Near <= halfUp && up.Far >= -halfUp;
+}
+
 bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin)
 {
     const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
@@ -147,6 +154,79 @@ bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float
     return depth.Near >= -margin && depth.Far <= margin && across.Near >= -frame.HalfExtents.X - margin
         && across.Far <= frame.HalfExtents.X + margin && up.Near >= -frame.HalfExtents.Y - margin
         && up.Far <= frame.HalfExtents.Y + margin;
+}
+
+namespace
+{
+    constexpr std::size_t kBoxCorners = 8;
+    // At most six of a box's twelve edges cross a plane.
+    constexpr std::size_t kMostSectionPoints = 12;
+
+    // Separating axes between the convex hull of `points` (any order) and the
+    // rectangle: the rectangle's two, then the normal of every pair of points,
+    // which covers every edge of the hull.
+    bool PointsMeetRectangle(std::span<const Vec2d> points, Vec2d half)
+    {
+        if (points.empty())
+            return false;
+        const auto meets = [&](Vec2d axis) {
+            float low = points.front().Dot(axis);
+            float high = low;
+            for (const Vec2d& point : points)
+            {
+                low = std::min(low, point.Dot(axis));
+                high = std::max(high, point.Dot(axis));
+            }
+            const float rectangle = half.X * std::abs(axis.X) + half.Y * std::abs(axis.Y);
+            return low <= rectangle && high >= -rectangle;
+        };
+        if (!meets(Vec2d{ 1.0f, 0.0f }) || !meets(Vec2d{ 0.0f, 1.0f }))
+            return false;
+        for (std::size_t a = 0; a < points.size(); ++a)
+            for (std::size_t b = a + 1; b < points.size(); ++b)
+            {
+                const Vec2d axis{ points[a].Y - points[b].Y, points[b].X - points[a].X };
+                if (axis.SqrMagnitude() > 1.0e-12f && !meets(axis))
+                    return false;
+            }
+        return true;
+    }
+}
+
+bool PlacedBoxReachesThroughAperture(const ApertureFrame& frame, const Aabb3d& local, const Transform3f& pose)
+{
+    std::array<Vec3d, kBoxCorners> corners{};
+    std::array<float, kBoxCorners> depth{};
+    for (std::size_t corner = 0; corner < kBoxCorners; ++corner)
+    {
+        corners[corner] = pose.TransformPoint(Vec3d{ (corner & 1u) != 0 ? local.Max.X : local.Min.X,
+                                                     (corner & 2u) != 0 ? local.Max.Y : local.Min.Y,
+                                                     (corner & 4u) != 0 ? local.Max.Z : local.Min.Z });
+        depth[corner] = ApertureSignedDistance(frame, corners[corner]);
+    }
+    const auto [nearest, farthest] = std::ranges::minmax(depth);
+    if (nearest >= 0.0f)
+        return false;
+
+    std::array<Vec2d, kMostSectionPoints> section{};
+    std::size_t count = 0;
+    if (farthest <= 0.0f)
+    {
+        for (const Vec3d& corner : corners)
+            section[count++] = ApertureCoordinates(frame, corner);
+        return PointsMeetRectangle(std::span(section).first(count), frame.HalfExtents);
+    }
+    // Corners whose indices differ in one bit share an edge.
+    for (std::size_t a = 0; a < kBoxCorners; ++a)
+        for (std::size_t bit = 1; bit < kBoxCorners; bit <<= 1)
+        {
+            const std::size_t b = a | bit;
+            if (b == a || (depth[a] < 0.0f) == (depth[b] < 0.0f))
+                continue;
+            const float fraction = depth[a] / (depth[a] - depth[b]);
+            section[count++] = ApertureCoordinates(frame, corners[a] + (corners[b] - corners[a]) * fraction);
+        }
+    return PointsMeetRectangle(std::span(section).first(count), frame.HalfExtents);
 }
 
 std::optional<SegmentSpan> SegmentWithinApertureReach(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,

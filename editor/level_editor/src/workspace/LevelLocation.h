@@ -23,3 +23,8 @@ using LevelLocation = std::variant<WorldScenePlace, GraphId, ZoneId, TransitionI
 // "world", "graph:<id>", "zone:<id>", "transition:<id>", "entity:<id>".
 [[nodiscard]] std::string LevelLocationKey(const LevelLocation& location);
 [[nodiscard]] std::optional<LevelLocation> ParseLevelLocation(std::string_view key);
+
+class EditorScene;
+struct EntityId;
+// The key naming `entity` by its persistent id, or empty when it has none.
+[[nodiscard]] std::string EntityLocationKey(const EditorScene& scene, EntityId entity);

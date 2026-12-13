@@ -8,6 +8,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
+#include "document/LinkCook.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
 #include "properties/SettingProperties.h"
@@ -262,10 +263,10 @@ public:
         const std::array<double, 2> half{ aperture->HalfExtents.X, aperture->HalfExtents.Y };
         group.Children.push_back(VectorProperty(
             "half_extents", "Half Extents", half,
-            "Half the opening's width and height, in metres. The aperture at the other end resizes with it."));
+            "Half the aperture's width and height, in metres. The aperture at the other end resizes with it."));
         group.Children.push_back(ReadOnlyReference("linked_to", "Linked To",
                                                    claims.empty() ? PersistentEntityId{} : claims.front().Link,
-                                                   "No link", "The link in the world scene that names this aperture."));
+                                                   "No link", "The link that names this aperture."));
         if (claims.size() == 1)
         {
             PropertyNode other = ReadOnlyReference("other_end", "Other End", claims.front().Partner(), "None",
@@ -305,7 +306,7 @@ public:
             return PropertyEditResult::Unchanged;
         std::vector<ApertureEdit> edits =
             LinkedApertures(context.World, context.Document, context.Scene.PersistentIdOf(context.Entity));
-        // The bottom edge stays where it stands, as a pair fitted to openings stands on their sills.
+        // The bottom edge stays where it stands, as a pair fitted to faces stands on their bottom edges.
         ResizeLinkedApertures(edits, Vec2d{ 0.0f, sized.Y - aperture->HalfExtents.Y }, sized);
         return Run(context.Commands, MakeSetAperturesCommand(std::move(edits)));
     }
@@ -328,11 +329,12 @@ public:
     ComponentTypeId Type() const override { return ResolveComponentTypeId<WorldLink>(); }
     bool AuthorsViewportAffordances() const override { return true; }
 
-    // Both apertures with the world scene focused, each picking the link.
+    // Each aperture outside the focused document, picking the link: with the
+    // world scene focused, both. An aperture in the focused document draws itself.
     void BuildViewport(const EditorComponentContext& context, ViewportAffordanceOutput& output) const override
     {
         const WorldLink* link = context.Scene.GetRegistry().Components.TryGet<WorldLink>(context.Entity);
-        if (link == nullptr || !context.World.IsWorld())
+        if (link == nullptr)
             return;
         const Vec4 colour =
             StrokeColour(ShownAs(StateOfLink(*link, context.World.ValidationRecords())), context.Selected);
@@ -341,8 +343,9 @@ public:
                                std::pair{ link->ZoneB, link->EndpointB.Target } };
         for (std::size_t side = 0; side < ends.size(); ++side)
         {
-            const auto aperture = ApertureAt(FindLinkEnd(context.World, ends[side].first, ends[side].second));
-            if (!aperture.has_value())
+            const LinkEnd end = FindLinkEnd(context.World, ends[side].first, ends[side].second);
+            const auto aperture = ApertureAt(end);
+            if (!aperture.has_value() || end.Document == &context.Document)
                 continue;
             const auto& [frame, halfExtents] = *aperture;
             AppendAperture(output, frame, halfExtents, colour, FillFor(context.Selected));
@@ -364,7 +367,7 @@ public:
     std::vector<PropertyNode> InspectorNodes(const EditorComponentInspectorContext& context) const override
     {
         const WorldLink* link = std::as_const(context.Scene.GetRegistry()).Components.TryGet<WorldLink>(context.Entity);
-        if (link == nullptr || !context.World.IsWorld())
+        if (link == nullptr)
             return {};
         const WorldPartitionManifest& manifest = context.World.Manifest();
         const bool spatial = link->EndpointA.Target.IsValid() || link->EndpointB.Target.IsValid();
@@ -381,15 +384,12 @@ public:
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
-        if (spatial)
+        if (!HoldsOneZone(manifest))
         {
-            group.Children.push_back(NoteProperty("zone_a", "Zone A", ZoneDisplayName(manifest, link->ZoneA)));
-            group.Children.push_back(NoteProperty("zone_b", "Zone B", ZoneDisplayName(manifest, link->ZoneB)));
-        }
-        else
-        {
-            group.Children.push_back(ZoneChoiceRow("zone_a", "Zone A", manifest, link->ZoneA));
-            group.Children.push_back(ZoneChoiceRow("zone_b", "Zone B", manifest, link->ZoneB));
+            group.Children.push_back(spatial ? NoteProperty("zone_a", "Zone A", ZoneDisplayName(manifest, link->ZoneA))
+                                             : ZoneChoiceRow("zone_a", "Zone A", manifest, link->ZoneA));
+            group.Children.push_back(spatial ? NoteProperty("zone_b", "Zone B", ZoneDisplayName(manifest, link->ZoneB))
+                                             : ZoneChoiceRow("zone_b", "Zone B", manifest, link->ZoneB));
         }
         const LinkState state = StateOfLink(*link, context.World.ValidationRecords());
         group.Children.push_back(NoteProperty("state", "State",
@@ -405,7 +405,7 @@ public:
                                                          std::string_view key) const override
     {
         const WorldLink* link = std::as_const(context.Scene.GetRegistry()).Components.TryGet<WorldLink>(context.Entity);
-        if (link == nullptr || !context.World.IsWorld() || (key != kEndA && key != kEndB))
+        if (link == nullptr || (key != kEndA && key != kEndB))
             return std::nullopt;
         return Unclaimed(context.World, key == kEndA ? link->EndpointA.Target : link->EndpointB.Target);
     }
@@ -414,7 +414,7 @@ public:
                                          std::string_view value) const override
     {
         const WorldLink* link = std::as_const(context.Scene.GetRegistry()).Components.TryGet<WorldLink>(context.Entity);
-        if (link == nullptr || !context.World.IsWorld())
+        if (link == nullptr)
             return PropertyEditResult::Gone;
         WorldLink after = *link;
         if (key == kEndA || key == kEndB)
@@ -458,7 +458,7 @@ public:
                                     std::string_view verb, std::string_view) const override
     {
         const WorldLink* link = std::as_const(context.Scene.GetRegistry()).Components.TryGet<WorldLink>(context.Entity);
-        if (link == nullptr || !context.World.IsWorld())
+        if (link == nullptr)
             return PropertyEditResult::Gone;
         WorldLink after = *link;
         if (key == "id" && verb == "generate")

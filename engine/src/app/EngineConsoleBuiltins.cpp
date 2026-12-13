@@ -169,10 +169,6 @@ namespace EngineConsoleBuiltins
                              "Share of the screen an aperture must cover to ask for a view; below it, the flat "
                              "surface.",
                              0.0, 1.0);
-        registerRenderDouble("render.linked_views.surface_depth", static_cast<double>(linkedSurfaces.Depth),
-                             "Metres the surface drawn on an aperture reaches behind it, so the camera's near "
-                             "plane always meets it. Keep it inside the recess.",
-                             0.0, 2.0);
         registerRenderDouble("render.linked_views.fallback_r", static_cast<double>(linkedSurfaces.FallbackColor.X),
                              "Flat surface red, linear: an aperture with no view to show.", 0.0, 1.0);
         registerRenderDouble("render.linked_views.fallback_g", static_cast<double>(linkedSurfaces.FallbackColor.Y),

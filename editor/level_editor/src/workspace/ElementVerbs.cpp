@@ -91,6 +91,8 @@ void ElementVerbs::Offer(ActionCatalog& catalog, ActionContext& context)
           { .Invoke = [&w] { w.Actions.MakeUnique(); }, .Enabled = [&w] { return w.Actions.HasInstancedSelection(); } });
     offer({ .Id = "brush.merge", .Label = "Merge Brushes" },
           { .Invoke = [&w] { w.Actions.Merge(); }, .Enabled = brushes(2) });
+    offer({ .Id = "brush.apply_cut", .Label = "Apply Cut" },
+          { .Invoke = [&w] { w.Actions.ApplyCut(); }, .Enabled = [&w] { return w.Actions.HasCutterSelected(); } });
     offer({ .Id = "brush.trigger", .Label = "Make Trigger Volume" },
           { .Invoke = [&w] {
                 static constexpr std::array<std::string_view, 3> kTriggerVolume = { "volume", "volume_sensor",
@@ -112,6 +114,11 @@ void ElementVerbs::Offer(ActionCatalog& catalog, ActionContext& context)
     offer({ .Id = "face.inset", .Label = "Inset" },
           { .Invoke = [this] { Workspace.BeginInsetOnSelectedFaces(Current.InsetDistance); },
             .Enabled = elements(MeshElementKind::Face) });
+    offer({ .Id = "face.link_mark", .Label = "Mark Face for Link" },
+          { .Invoke = [&w] { w.Actions.MarkLinkFace(); }, .Enabled = [&w] { return w.Actions.CanMarkLinkFace(); } });
+    offer({ .Id = "face.link", .Label = "Link to Marked Face" },
+          { .Invoke = [&w] { w.Actions.LinkToMarkedFace(); },
+            .Enabled = [&w] { return w.Actions.CanLinkToMarkedFace(); } });
     offer({ .Id = "material.clear", .Label = "Clear Material" },
           { .Invoke = [&w] {
                 if (w.Interaction.Sink != nullptr)
@@ -167,7 +174,8 @@ std::vector<std::string> ElementVerbs::Relevant() const
     switch (Workspace.MeshEdit.GetElementKind())
     {
     case MeshElementKind::Face:
-        return { DeleteAction().Id, "face.flip", "face.separate", "face.inset", "material.apply", "material.clear" };
+        return { DeleteAction().Id, "face.flip", "face.separate", "face.inset", "material.apply", "material.clear",
+                 "face.link_mark", "face.link" };
     case MeshElementKind::Edge:
         return { "edge.soften", "edge.harden", "edit.dissolve", "edge.bevel", "edge.bridge" };
     case MeshElementKind::Vertex:
@@ -179,7 +187,7 @@ std::vector<std::string> ElementVerbs::Relevant() const
         if (Selected(MeshElementKind::Object) == 0 && !Workspace.Actions.HasBakedSelection())
             return { DuplicateAction().Id, "edit.duplicate_instance", DeleteAction().Id };
         return { "brush.normals", DuplicateAction().Id, "edit.duplicate_instance", "brush.make_unique", "brush.merge",
-                 "brush.trigger", "brush.bake", "brush.revert", "brush.export", DeleteAction().Id };
+                 "brush.apply_cut", "brush.trigger", "brush.bake", "brush.revert", "brush.export", DeleteAction().Id };
     }
 }
 

@@ -11,12 +11,11 @@
 
 struct EditorViewport;
 
-// A world point projected into a viewport: pixel position plus clip-space depth
-// (W) for front-to-back tie-breaking.
+// A world point projected into a viewport. Depth along a pick ray is the
+// caller's to measure: clip W is constant in an orthographic view.
 struct ProjectedPoint
 {
     Vec2d Pixel = {};
-    float Depth = 0.0f;
 };
 
 // GUI-side adapter over ViewportMath: pulls the view-projection and pixel rect

@@ -4,25 +4,16 @@
 
 #include <core/hash/Fnv1a.h>
 
-namespace
-{
-    std::uint64_t EntityKey(EntityId entity)
-    {
-        return (static_cast<std::uint64_t>(entity.Index) << 32) | entity.Generation;
-    }
-}
-
 const BrushEvaluated* VolumeEvaluations::Evaluate(const EditorScene& scene, EntityId entity,
                                                   const BrushEvaluationPolicy& policy)
 {
-    const BrushComponent* brush = scene.TryGetBrush(entity);
-    const BrushRecord* record = brush != nullptr ? scene.GetBrushMeshStore().FindRecord(brush->Id) : nullptr;
+    const BrushRecord* record = scene.TryGetBrushRecord(entity);
     if (record == nullptr)
         return nullptr;
     std::uint64_t inputs = kFnv1aOffsetBasis;
     HashFnv1aValue(inputs, record->Revision);
     HashFnv1aValue(inputs, policy.MaxPieces);
-    Entry& entry = Entries[EntityKey(entity)];
+    Entry& entry = Entries[entity];
     if (entry.Inputs == inputs && !entry.Value.Meshes.empty())
         return &entry.Value;
 
@@ -35,5 +26,5 @@ const BrushEvaluated* VolumeEvaluations::Evaluate(const EditorScene& scene, Enti
 
 void VolumeEvaluations::Forget(EntityId entity)
 {
-    Entries.erase(EntityKey(entity));
+    Entries.erase(entity);
 }

@@ -1,12 +1,17 @@
 #pragma once
 
 #include "brush/BrushEvaluation.h"
+#include "brush/BrushTessellation.h"
+#include "document/BrushCuts.h"
+#include "project/CookProfile.h"
 
 #include <assets/cook/BrushClustering.h> // CookBrushGeometry
 #include <core/assets/AssetRef.h>
 #include <ecs/EntityId.h>
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <vector>
 
 class EditorScene;
@@ -32,12 +37,37 @@ struct CookChartSet
     std::vector<Vec2d> Extents;
 };
 
-// A brush whose modifier stack could not be evaluated under the policy: the
-// cook must refuse rather than ship the partial result.
+// A brush whose modifier stack could not be evaluated under the policy, or
+// whose cut can never be made under it: the cook must refuse rather than ship
+// a result the author did not ask for.
 struct CookBrushFailure
 {
-    EntityId      Entity;
-    std::uint32_t Modifier = 0; // index into the brush's modifier stack
+    EntityId                      Entity;
+    std::uint32_t                 Modifier = 0; // index into the brush's modifier stack, when Cut is empty
+    std::optional<BrushCutReport> Cut;
+};
+
+// Which cleanup steps the cook runs on its copy of the brushwork, and what it
+// needs to know that brushes do not say: whether a material is fully opaque.
+// Opaque is given each face's effective material; without one, no material is
+// opaque and nothing hides anything.
+struct CookBrushCleanupInput
+{
+    CookBrushCleanup                     Steps;
+    std::function<bool(const AssetRef&)> Opaque;
+};
+
+// What cleanup could not settle as authored, for the author to fix.
+struct CookBrushCleanupNote
+{
+    enum class Kind : std::uint8_t
+    {
+        DrawnTwice, // Entity and Other draw faces over each other with different materials; one is kept
+        Uncleaned,  // Entity's hidden faces could not be worked out; it cooks with all of them
+    };
+    Kind     What = Kind::DrawnTwice;
+    EntityId Entity;
+    EntityId Other;
 };
 
 // One mesh at `transform`, tessellated into cook faces with materials resolved
@@ -51,7 +81,8 @@ struct CookBrushFailure
                                                      const AssetRef& levelDefault,
                                                      CookChartSet* charts = nullptr,
                                                      float chartConeDegrees = 45.0f,
-                                                     float luxelSize = 0.25f);
+                                                     float luxelSize = 0.25f,
+                                                     BrushCollinearVertices collinear = BrushCollinearVertices::Drop);
 
 // `charts` non-null turns on lightmap chart generation: every emitted face is
 // stamped with a document-global chart id and per-vertex chart-space UVs
@@ -59,6 +90,14 @@ struct CookBrushFailure
 // is the evaluation limit: the cook's deterministic hard limit by default, the
 // editor's interactive one for the viewport preview. Brushes that fail it emit
 // what evaluated and are listed in `failures` when given.
+//
+// `cleanup` with any step on gathers every piece in world space first, cleans
+// them together (BrushCleanup: hidden faces, then merge, then T-junctions),
+// and only then charts and tessellates them, keeping collinear vertices so the
+// seam vertices cleanup shares stay in the triangles. Each piece keeps its
+// entity, so the cell it lands in does not change. Without it, or with every
+// step off, the brushes cook exactly as authored, byte for byte. The authored
+// brushes are never touched. `notes` receives what cleanup could not settle.
 [[nodiscard]] std::vector<CookBrushGeometry> CollectCookBrushes(
     const EditorScene& scene,
     const AssetRef& levelDefault,
@@ -66,4 +105,6 @@ struct CookBrushFailure
     float chartConeDegrees = 45.0f,
     float luxelSize = 0.25f,
     const BrushEvaluationPolicy& policy = BrushEvaluationPolicy::Cook(),
-    std::vector<CookBrushFailure>* failures = nullptr);
+    std::vector<CookBrushFailure>* failures = nullptr,
+    const CookBrushCleanupInput* cleanup = nullptr,
+    std::vector<CookBrushCleanupNote>* notes = nullptr);

@@ -6,6 +6,7 @@
 #include <math/geometry/3d/RigidMapping.h>
 #include <math/geometry/3d/Transform3d.h>
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 
@@ -91,13 +92,24 @@ enum class ApertureSide : std::uint8_t
     Back,
 };
 
-[[nodiscard]] float ApertureSignedDistance(const ApertureFrame& frame, const Vec3d& point);
+[[nodiscard]] inline float ApertureSignedDistance(const ApertureFrame& frame, const Vec3d& point)
+{
+    return (point - frame.Origin).Dot(frame.Normal);
+}
 [[nodiscard]] ApertureSide ClassifyApertureSide(const ApertureFrame& frame, const Vec3d& point,
                                                 float planeTolerance = ApertureTolerance::PlaneSide);
 // The point's right and up coordinates in the aperture's plane.
-[[nodiscard]] Vec2d ApertureCoordinates(const ApertureFrame& frame, const Vec3d& point);
-[[nodiscard]] bool InsideApertureRectangle(const ApertureFrame& frame, const Vec2d& coordinates,
-                                           float edgeTolerance = ApertureTolerance::RectangleEdge);
+[[nodiscard]] inline Vec2d ApertureCoordinates(const ApertureFrame& frame, const Vec3d& point)
+{
+    const Vec3d offset = point - frame.Origin;
+    return Vec2d{ offset.Dot(frame.Right), offset.Dot(frame.Up) };
+}
+[[nodiscard]] inline bool InsideApertureRectangle(const ApertureFrame& frame, const Vec2d& coordinates,
+                                                  float edgeTolerance = ApertureTolerance::RectangleEdge)
+{
+    return std::abs(coordinates.X) <= frame.HalfExtents.X + edgeTolerance
+        && std::abs(coordinates.Y) <= frame.HalfExtents.Y + edgeTolerance;
+}
 
 // The nearest and farthest signed distances a shape reaches along the normal.
 struct ApertureInterval
@@ -110,14 +122,40 @@ struct ApertureInterval
 // A capsule is the points within `radius` of the segment from `a` to `b`.
 [[nodiscard]] ApertureInterval CapsuleSupportInterval(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b,
                                                       float radius);
+// The box around the aperture's rectangle.
+[[nodiscard]] Aabb3d ApertureBounds(const ApertureFrame& frame);
 // The nearest and farthest a box reaches from `origin` along a unit `axis`.
 [[nodiscard]] ApertureInterval BoxSupportInterval(const Aabb3d& box, const Vec3d& origin, const Vec3d& axis);
 // Whether a box whose centre is `centre` meets the aperture's prism from in front:
 // the centre is not behind the plane, and the box reaches the plane within the rectangle.
 [[nodiscard]] bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre, const Aabb3d& box);
+// Whether a box reaches both sides of the plane across the rectangle widened by
+// `edgeTolerance`: whether a segment inside it may cross the aperture.
+[[nodiscard]] bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box,
+                                        float edgeTolerance = ApertureTolerance::RectangleEdge);
 // Whether the box lies inside the aperture's rectangle grown by `margin` on every
 // side, and `margin` either side of its plane.
 [[nodiscard]] bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin);
+
+// Metres past an aperture's rectangle, and either side of its plane, that the
+// largest mover meant to cross it reaches: its size and one tick of its travel.
+inline constexpr float kApertureMoverReach = 2.5f;
+
+// Whether `point` is not behind the plane, and lies within `reach` of the rectangle
+// and of the plane.
+[[nodiscard]] inline bool PointInFrontWithinApertureReach(const ApertureFrame& frame, const Vec3d& point,
+                                                          float reach)
+{
+    const float distance = ApertureSignedDistance(frame, point);
+    return distance >= -ApertureTolerance::PlaneSide && distance <= reach
+        && InsideApertureRectangle(frame, ApertureCoordinates(frame, point), reach);
+}
+
+// Whether `local` placed by `pose` reaches behind the plane through the rectangle:
+// its section by the plane meets the rectangle, or, lying wholly behind the plane,
+// its shadow along the normal does.
+[[nodiscard]] bool PlacedBoxReachesThroughAperture(const ApertureFrame& frame, const Aabb3d& local,
+                                                   const Transform3f& pose);
 // A stretch of a segment, as fractions of it.
 struct SegmentSpan
 {

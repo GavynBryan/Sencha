@@ -2,6 +2,7 @@
 
 #include "commands/ICommand.h"
 #include "brush/BrushRecord.h"
+#include "brush/FaceMaterial.h"
 #include "document/EditorScene.h"
 
 #include <math/geometry/3d/Transform3d.h>
@@ -9,32 +10,44 @@
 #include <cmath>
 #include <memory>
 #include <utility>
+#include <vector>
 
 // Moves an entity's origin (transform position) to a new world point and shifts
 // the brush's local vertices by the inverse, so the geometry stays exactly where
-// it was. The modifier stack shifts with the vertices (a mirror plane is a
-// local-space position too), so the evaluated result stays put as well. One
-// undoable step (transform + record together).
+// it was. Everything else placed in the brush's frame shifts with the vertices:
+// each face's texture, the modifier stack (a mirror plane is a local-space
+// position too) and the entity's children. One undoable step.
 class SetBrushOriginCommand : public ICommand
 {
 public:
+    struct Child
+    {
+        EntityId    Entity;
+        Transform3f Before; // local
+        Transform3f After;
+    };
+
     SetBrushOriginCommand(EditorScene& scene, EntityId entity,
                           Transform3f beforeTransform, Transform3f afterTransform,
-                          BrushRecord before, BrushRecord after)
+                          BrushRecord before, BrushRecord after, std::vector<Child> children)
         : Scene(scene), Entity(entity)
         , BeforeTransform(beforeTransform), AfterTransform(afterTransform)
-        , Before(std::move(before)), After(std::move(after)) {}
+        , Before(std::move(before)), After(std::move(after)), Children(std::move(children)) {}
 
     void Execute() override
     {
         Scene.SetWorldTransform(Entity, AfterTransform);
         Scene.SetBrushRecord(Entity, After);
+        for (const Child& child : Children)
+            Scene.SetTransform(child.Entity, child.After);
     }
 
     void Undo() override
     {
         Scene.SetWorldTransform(Entity, BeforeTransform);
         Scene.SetBrushRecord(Entity, Before);
+        for (const Child& child : Children)
+            Scene.SetTransform(child.Entity, child.Before);
     }
 
 private:
@@ -44,6 +57,7 @@ private:
     Transform3f AfterTransform;
     BrushRecord Before;
     BrushRecord After;
+    std::vector<Child> Children;
 };
 
 // Builds the command that re-origins `entity` to `newOrigin` (world). nullptr if
@@ -53,9 +67,7 @@ private:
                                                                          Vec3d newOrigin)
 {
     const Transform3f* transform = scene.TryGetWorldTransform(entity);
-    const BrushComponent* brush = scene.TryGetBrush(entity);
-    const BrushRecord* record =
-        brush != nullptr ? scene.GetBrushMeshStore().FindRecord(brush->Id) : nullptr;
+    const BrushRecord* record = scene.TryGetBrushRecord(entity);
     if (transform == nullptr || record == nullptr)
         return nullptr;
 
@@ -76,8 +88,18 @@ private:
     BrushRecord after = *record;
     for (BrushVertex& vertex : after.Mesh.Vertices)
         vertex.Position += localShift;
+    for (BrushFace& face : after.Mesh.Faces)
+        face.Material.Uv = UvProjectionShifted(face.Material.Uv, localShift);
     RebaseBrushModifiers(after.Modifiers, localShift);
 
+    std::vector<SetBrushOriginCommand::Child> children;
+    for (EntityId child : scene.ChildrenOf(entity))
+        if (const Transform3f* local = scene.TryGetLocalTransform(child))
+        {
+            children.push_back({ child, *local, *local });
+            children.back().After.Position += localShift;
+        }
+
     return std::make_unique<SetBrushOriginCommand>(
-        scene, entity, *transform, afterTransform, *record, std::move(after));
+        scene, entity, *transform, afterTransform, *record, std::move(after), std::move(children));
 }

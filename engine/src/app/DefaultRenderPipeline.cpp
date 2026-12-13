@@ -76,7 +76,6 @@ namespace
             return static_cast<float>(ReadCVarDouble(console, name, static_cast<double>(fallback)));
         };
         return LinkedViewSurfaceLook{
-            .Depth = std::max(read("render.linked_views.surface_depth", defaults.Depth), 0.0f),
             .FallbackColor = Vec3d(read("render.linked_views.fallback_r", defaults.FallbackColor.X),
                                    read("render.linked_views.fallback_g", defaults.FallbackColor.Y),
                                    read("render.linked_views.fallback_b", defaults.FallbackColor.Z)),
@@ -378,6 +377,7 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interp
                 .ParticleMeshes = &ParticleMeshes,
                 .Jobs = Jobs,
                 .Probes = &ProbeVolumes,
+                .Straddling = &Straddling,
             },
             Views, LinkedViews, SkinnedPoses.get());
     }
@@ -445,11 +445,12 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::Extraction);
+        Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, *Meshes, SkinnedMeshes, ctx.Presentation.Alpha);
         Extraction.ExtractQueue(world, ctx.Partitions,
                                 RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes,
                                                      Skeletons },
                                 ctx.Presentation.Alpha, main, SkinnedPoses.get(),
-                                Outlines.IsEmpty() ? nullptr : &Outlines);
+                                Outlines.IsEmpty() ? nullptr : &Outlines, &Straddling);
         Outlines.Finish(main.Camera.ViewProjection);
     }
 
@@ -481,7 +482,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         const bool wantsCasterEvents = Residency.HasOnChangeSlots();
         ShadowCasterExtractor.Extract(
             world, ctx.Partitions, *Meshes, *Materials, *MaterialSets,
-            ShadowCasters, wantsCasterEvents, ctx.Presentation.Alpha);
+            ShadowCasters, wantsCasterEvents, ctx.Presentation.Alpha, &Straddling);
 
         if (wantsCasterEvents)
         {

@@ -10,7 +10,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/EntityNameComponent.h"
-#include "document/SpaceComponents.h"
+#include "document/BrushComponents.h"
 #include "document/commands/RenameEntityCommand.h"
 
 #include <assets/runtime/RuntimeAssets.h>
@@ -22,6 +22,8 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 namespace
@@ -210,60 +212,58 @@ namespace
     // including Nav Link, which reaches the runtime through the navigation file.
     TEST_F(DocumentPersistenceTest, EditorOnlyComponentsAreDeclaredAtRegistration)
     {
-        for (std::string_view key : { "name", "brush", "baked_brush", "volume", "space", "shell", "opening" })
+        for (std::string_view key : { "name", "brush", "baked_brush", "volume" })
             EXPECT_TRUE(IsEditorOnlyComponent(key)) << key;
         for (std::string_view key : { "Transform", "Nav Link", "player_start", "unknown" })
             EXPECT_FALSE(IsEditorOnlyComponent(key)) << key;
     }
 
-    TEST_F(DocumentPersistenceTest, ASpaceItsShellAndAnOpeningRoundTrip)
+    // A scene saved while Kyusu still had the spatial model (spaces, their
+    // generated walls and openings) loads without those components: the walls
+    // stay where they stood as plain brushes, the space as a plain volume.
+    TEST_F(DocumentPersistenceTest, AnOldSpatialModelSceneLoadsAsPlainBrushes)
     {
-        std::string text;
-        {
-            EditorDocument doc(Logging);
-            World& world = doc.GetScene().GetRegistry().Components;
-            const EntityId hall = doc.GetScene().CreateBrush(Vec3d{ 0, 1.5f, 0 }, Vec3d{ 4, 1.5f, 3 });
-            world.AddComponent(hall, BrushVolume{});
-            world.AddComponent(hall, Space{});
-            world.AddComponent(hall, Shell{ .Thickness = 0.4f });
-            const EntityId door = doc.GetScene().CreateEntity(Vec3d{ 4, 0, 0 });
-            world.AddComponent(door, Opening{ .Width = 1.0f, .Height = 2.0f, .Shape = CarveShape::Arch,
-                                              .ArchRise = 0.3f });
-            text = doc.ToSceneText();
-        }
+        namespace fs = std::filesystem;
+        const fs::path fixture = fs::path(SENCHA_REPO_ROOT) / "test/fixtures/retired_spatial_model/hall.sscene";
+        std::ifstream in(fixture, std::ios::binary);
+        ASSERT_TRUE(in) << fixture;
+        const std::string source{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+        for (std::string_view key : { " space:", " shell:", " opening:", " generated_wall:" })
+            ASSERT_NE(source.find(key), std::string::npos) << "the fixture carries " << key;
 
-        EditorDocument loaded(Logging);
-        ASSERT_TRUE(loaded.LoadFromSceneText(text));
-        const World& world = loaded.GetRegistry().Components;
-        int spaces = 0;
-        int openings = 0;
-        for (const EntityId entity : loaded.GetScene().GetAllEntities())
-        {
-            if (world.HasComponent<Space>(entity))
-            {
-                ++spaces;
-                EXPECT_TRUE(world.HasComponent<BrushVolume>(entity));
-                EXPECT_FLOAT_EQ(world.TryGet<Shell>(entity)->Thickness, 0.4f);
-            }
-            if (const Opening* opening = world.TryGet<Opening>(entity))
-            {
-                ++openings;
-                EXPECT_EQ(opening->Shape, CarveShape::Arch);
-                EXPECT_FLOAT_EQ(opening->ArchRise, 0.3f);
-            }
-        }
-        EXPECT_EQ(spaces, 1);
-        EXPECT_EQ(openings, 1);
-    }
-
-    TEST_F(DocumentPersistenceTest, AShellWithoutAThicknessTakesTheConventionDefault)
-    {
         EditorDocument doc(Logging);
-        ASSERT_TRUE(doc.LoadFromSceneText(R"({ format_version: 3, entities: [
-            { id: '00000000000000ab', components: { space: {}, shell: {} } } ] })"));
-        const EntityId entity = doc.GetScene().GetAllEntities()[0];
-        EXPECT_FLOAT_EQ(doc.GetRegistry().Components.TryGet<Shell>(entity)->Thickness,
-                        static_cast<float>(kDefaultShellThickness));
+        ASSERT_TRUE(doc.Load(fixture.string()));
+        EXPECT_FALSE(doc.IsDirty()) << "dropping them is no edit to save";
+        const EditorScene& scene = doc.GetScene();
+        const World& world = doc.GetRegistry().Components;
+        const auto named = [&](std::string_view name) {
+            for (const EntityId entity : scene.GetAllEntities())
+                if (NameOf(doc, entity) == name)
+                    return entity;
+            return EntityId{};
+        };
+        const EntityId hall = named("Hall");
+        const EntityId wall = named("Hall wall");
+        const EntityId door = named("Door");
+        ASSERT_TRUE(hall.IsValid());
+        ASSERT_TRUE(wall.IsValid());
+        ASSERT_TRUE(door.IsValid());
+        EXPECT_NE(scene.TryGetBrushMesh(hall), nullptr);
+        EXPECT_TRUE(world.HasComponent<BrushVolume>(hall)) << "the space stays a volume";
+        EXPECT_NE(scene.TryGetBrushMesh(wall), nullptr) << "the wall stays a brush";
+        EXPECT_FALSE(world.HasComponent<BrushVolume>(wall));
+        EXPECT_EQ(scene.GetParent(wall), hall) << "the wall stays where the space held it";
+        EXPECT_EQ(scene.GetParent(door), hall);
+        EXPECT_EQ(scene.GetEntityCount(), 3u);
+
+        const std::string saved = doc.ToSceneText();
+        for (std::string_view key : { " space:", " shell:", " opening:", " generated_wall:" })
+            EXPECT_EQ(saved.find(key), std::string::npos) << "the next save leaves out " << key;
+        EXPECT_NE(saved.find(" volume:"), std::string::npos);
+
+        std::ifstream again(fixture, std::ios::binary);
+        const std::string after{ std::istreambuf_iterator<char>(again), std::istreambuf_iterator<char>() };
+        EXPECT_EQ(after, source) << "loading never rewrites the authored file";
     }
 } // namespace
 

@@ -1,8 +1,11 @@
 #include "BrushValidation.h"
 
+#include "PointGrid.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace
@@ -69,7 +72,7 @@ namespace
         return true;
     }
 
-    // Undirected edge key (min,max) for closedness counting.
+    // Undirected edge key (min,max).
     std::uint64_t EdgeKey(std::uint32_t a, std::uint32_t b)
     {
         if (a > b)
@@ -106,47 +109,25 @@ void BrushWeldVertices(BrushMesh& mesh, float tolerance)
     merged.reserve(mesh.Vertices.size());
 
     // Spatial hash on cells of `tolerance`: coincidence candidates can only
-    // live in the 27 cells around a vertex, so the weld stays linear on the
+    // live in the cells within tolerance of a vertex, so the weld stays linear on the
     // detailed meshes the live carve preview re-repairs every pointer move.
     // Ties resolve to the lowest merged index, matching the sequential
     // first-match scan this replaces.
-    const auto cellKey = [](std::int64_t x, std::int64_t y, std::int64_t z)
-    {
-        const std::uint64_t h = static_cast<std::uint64_t>(x) * 73856093ull
-                              ^ static_cast<std::uint64_t>(y) * 19349663ull
-                              ^ static_cast<std::uint64_t>(z) * 83492791ull;
-        return h;
-    };
-    const float cellSize = tolerance > 0.0f ? tolerance : 1.0f;
-    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> cells;
-    cells.reserve(mesh.Vertices.size() * 2);
-    const auto cellOf = [cellSize](float v)
-    { return static_cast<std::int64_t>(std::floor(v / cellSize)); };
+    PointGrid cells(tolerance > 0.0f ? tolerance : 1.0f);
 
     for (std::size_t i = 0; i < mesh.Vertices.size(); ++i)
     {
         const Vec3d& position = mesh.Vertices[i].Position;
-        const std::int64_t cx = cellOf(position.X);
-        const std::int64_t cy = cellOf(position.Y);
-        const std::int64_t cz = cellOf(position.Z);
-
         std::uint32_t target = static_cast<std::uint32_t>(merged.size());
-        for (std::int64_t dx = -1; dx <= 1; ++dx)
-            for (std::int64_t dy = -1; dy <= 1; ++dy)
-                for (std::int64_t dz = -1; dz <= 1; ++dz)
-                {
-                    const auto it = cells.find(cellKey(cx + dx, cy + dy, cz + dz));
-                    if (it == cells.end())
-                        continue;
-                    for (std::uint32_t j : it->second)
-                        if (j < target && NearlyCoincident(merged[j].Position, position, tolerance))
-                            target = j;
-                }
+        cells.ForNear(position, tolerance, [&](std::uint32_t j) {
+            if (j < target && NearlyCoincident(merged[j].Position, position, tolerance))
+                target = j;
+        });
 
         if (target == merged.size())
         {
             merged.push_back(mesh.Vertices[i]);
-            cells[cellKey(cx, cy, cz)].push_back(target);
+            cells.Add(target, position);
         }
         remap[i] = target;
     }
@@ -210,31 +191,21 @@ BrushRepairResult BrushValidateAndRepair(BrushMesh& mesh, float weldTolerance)
     // re-flip already-correct faces. (Construction ops and the recalc-normals verb
     // call it; this path only recomputes normals from the current winding.)
 
-    // Closedness: every undirected edge shared by exactly two faces.
-    std::unordered_map<std::uint64_t, int> edgeCounts;
+    std::unordered_set<std::uint64_t> edges;
     for (const BrushFace& face : mesh.Faces)
     {
         const std::size_t n = face.Loop.size();
         for (std::size_t i = 0; i < n; ++i)
-            ++edgeCounts[EdgeKey(face.Loop[i], face.Loop[(i + 1) % n])];
+            edges.insert(EdgeKey(face.Loop[i], face.Loop[(i + 1) % n]));
     }
-    result.Closed = true;
-    for (const auto& [key, count] : edgeCounts)
-    {
-        (void)key;
-        if (count != 2)
-        {
-            result.Closed = false;
-            break;
-        }
-    }
+    result.Closed = BrushIsClosed(mesh);
     if (!result.Closed)
         result.Warnings.push_back("brush is not closed (open mesh)");
 
     // Soft markings on edges that no longer exist topologically are stale;
     // prune them so the set stays an exact subset of the mesh's edges.
     std::erase_if(mesh.SoftEdges, [&](const std::array<std::uint32_t, 2>& edge)
-                  { return edgeCounts.find(EdgeKey(edge[0], edge[1])) == edgeCounts.end(); });
+                  { return !edges.contains(EdgeKey(edge[0], edge[1])); });
 
     result.Ok = true;
 
@@ -327,25 +298,7 @@ void BrushOrientFacesOutward(BrushMesh& mesh)
     bool flipAll = false;
     if (closed)
     {
-        // Signed volume via the divergence theorem: positive for outward winding.
-        double volume = 0.0;
-        for (const BrushFace& face : mesh.Faces)
-        {
-            const std::vector<std::uint32_t>& loop = face.Loop;
-            const std::size_t n = loop.size();
-            if (n < 3)
-                continue;
-            const Vec3d p0 = mesh.Vertices[loop[0]].Position;
-            for (std::size_t i = 1; i + 1 < n; ++i)
-            {
-                const Vec3d c = mesh.Vertices[loop[i]].Position.Cross(
-                    mesh.Vertices[loop[i + 1]].Position);
-                volume += static_cast<double>(p0.X) * c.X
-                        + static_cast<double>(p0.Y) * c.Y
-                        + static_cast<double>(p0.Z) * c.Z;
-            }
-        }
-        flipAll = volume < 0.0;
+        flipAll = BrushSignedVolume(mesh) < 0.0;
     }
     else
     {

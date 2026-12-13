@@ -51,7 +51,7 @@ float RayEntersWedge(const Layout& layout, int parent, Vec2d origin, Vec2d headi
     const Vec2d at = origin - layout.Center;
     float nearest = kNever;
     // Edge normals point clockwise: the wedge lies along the first's and against the last's.
-    for (const auto [edge, inward] : { std::pair{ span.Begin, 1.0f }, std::pair{ span.End, -1.0f } })
+    for (const auto& [edge, inward] : { std::pair{ span.Begin, 1.0f }, std::pair{ span.End, -1.0f } })
     {
         const Vec2d along{ std::sin(edge), -std::cos(edge) };
         const Vec2d normal{ std::cos(edge), std::sin(edge) };

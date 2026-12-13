@@ -17,8 +17,11 @@ VulkanBootstrapPolicy GraphicsServices::BuildPolicy(const EngineConfig& config,
     policy.ValidateBestPractices = config.Graphics.ValidateBestPractices;
     policy.DeviceIndex = config.Graphics.DeviceIndex;
     policy.RequiredQueues.Present = true;
+    // LinkedViewSurfacePass draws the main view's surfaces with depth clamp.
+    policy.DeviceFeatures.depthClamp = VK_TRUE;
     policy.RequiredInstanceExtensions = windows.GetRequiredVulkanInstanceExtensions();
     policy.RequiredDeviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    policy.OptionalDeviceFeatures.shaderClipDistance = config.Graphics.ClipDistance ? VK_TRUE : VK_FALSE;
 
     // present_id + present_wait report when a present reaches the display, for
     // latency estimates only. Optional because macOS/MoltenVK and older drivers lack them.

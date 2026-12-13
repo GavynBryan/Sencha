@@ -2675,6 +2675,91 @@ formats are unchanged.
 
 ## v109
 
+The linked-view surface is the aperture's rectangle drawn with depth clamp.
+`LinkedViewSurfaceLook` loses `Depth`, so `LinkedViewFrame` and
+`DefaultRenderPipeline`, which hold it by value, move; the
+`render.linked_views.surface_depth` cvar is removed. `LinkedViewSurfaceInstance`
+replaces `Back` with `Shape` (`LinkedViewSurfaceShape`, new) and `ScreenLine`,
+keeping its 64 bytes, and `MakeLinkedViewSurface` takes the eye.
+`GraphicsPipelineDesc` gains `DepthClamp`, so its layout moves. `RenderViewFrame`
+gains `ClampsSurfaceDepth`, so `DefaultRenderPipeline`, which holds its records by
+value, moves again. `LinkedViewSurfacePass::Draw` takes a `LinkedViewSurfaceNearPlane`, the pass holds
+two pipelines, and `LinkedViewSurfaceDepthBias` and
+`LinkedViewSurfacePipelineState` are new. `render/LinkedViewCamera.h` gains
+`EyeInApertureOpening` and `ScreenSideBehindAperture`. Save, scene, cooked and
+wire formats are unchanged.
+
+## v110
+
+**ECS cleanup and correctness.** Non-template `World` methods move out of
+`ecs/World.h` into `engine/src/ecs/World.cpp`, `World::AddComponentsRawBatch`
+and `RemoveComponentsRawBatch` become private (`CommandBuffer` is a friend),
+`ComponentMeta` absorbs `Provisioning`, `World::FrameCounter` starts at `1`,
+and `World::Resources` moves onto `ecs/ResourceStore.h`. `ResourceRegistry` is removed
+and `RuntimeZoneRecord::Resources` becomes a `ResourceStore` (`Register` is now `Add`). `Archetype` replaces `LastChunkByPartition_`
+with `AvailableByPartition_` and sizes tag-only chunks to
+`ChunkSizeBytes / sizeof(EntityIndex)`. `CommandBuffer` drops
+`ComponentPayload::Align` and the redundant `CreateEntity()` overload and
+routes overwrites through `World::ReplaceComponentRaw`. `World` gains
+`InitializeComponentRaw`, `AddComponentRaw` loses its unused alignment
+parameter, and `InitializeComponent<T>` / `ReplaceComponent<T>` forward to the
+raw forms. `WorldComponentSchema` adds `IndexByType_`, and its `Entry` keeps
+only `Register` and `Defaults`: import, initialize, write and remove go through
+`World`'s raw operations. `Registry` drops its second resource bag
+(`Registry::Resources`); a registry's resources live on `Registry::Components`.
+`Query(const World&)` requires `IsReadOnly`, and `Query` / `ChunkView::TryRead`
+reject empty tag types and duplicate or conflicting accessors at compile time.
+
+## v111
+
+World-space particles pass through links. `ParticleEmitterState` gains
+`MeetsAperture` and `FastestSquared`; `ParticleEffectInstance` gains `Path`
+and `Linked`, an index into the runtime's table of link data (new
+`ParticleLinkedState`, `ParticleLinkedStates`, `ParticleStepPath` and
+`ParticlePathPassage`), so `ParticleRuntime`'s instance pool moves.
+`ParticleEnvironment` gains `Links` and `LocalCollision`, `ParticleUpdateStats`
+gains `Crossings` and `RefusedCrossings`, and `ParticleSources` gains
+`LocalCollision`, so `ParticleSystem` moves. `ParticleRuntime` gains
+`NoteRelocation`, `LinkedStatesOf` and private members, and `ParticleAnchoring`
+a `NoteRelocations` step. `ParticleBounds.h` gains `ParticlePullTurned` and
+`ParticleMotion.h` `ParticlePullOf`. `LinkEntry` gains `Shown`
+between `Travel` and `Sight`, so `Sight`'s value moves, and `zone/ResolvedLinks.h`
+gains `Enters`; `ApertureFrame.h` gains `BoxStraddlesAperture` and
+`ApertureBounds`, `ParticleBounds.h` `ParticleStepReach`, and `ParticleMotion.h`
+`ParticleScaledSum`. `ParticleEffectInstance` also gains `StepsLinks`, and
+`ParticleRuntime.h` now includes `zone/ResolvedLinks.h`, so
+`ParticleEnvironment::Links` is a span of a complete type. `RaycastThroughLinks`
+and `SweepShapeThroughLinks` (`physics/LinkedPhysicsQueries.h`) gain a trailing
+`LinkEntry entry` defaulting to `Travel`, which their callers compiled against
+the old header call unchanged. Save, scene, cooked and wire formats
+are unchanged.
+
+## v112
+
+A mesh reaching through a link is drawn as two clipped halves
+(`docs/renderer/straddling-meshes.md`). `RenderQueueItem`, `MeshDrawInstance`,
+`ShadowCasterItem`, `ShadowCasterState` and `ShadowCasterGatherResult` gain a
+trailing `std::optional<Plane> ClipPlane`, and `RenderQueue` and `ShadowCasterSet`
+gain `ClippedItems` and `LinksActive`, so all of them grow. `DefaultRenderPipeline` gains the
+`StraddlingMeshTable Straddling` member (new `render/extract/StraddlingMeshes.h`);
+`RenderExtractionSystem::Extract`, `ShadowCasterExtractionSystem::Extract` and
+`AppendShadowCasterSections` gain trailing defaulted parameters, `ExtractQueue`
+gains a `straddling` parameter, and `LinkedViewExtractInputs` gains `Straddling`. `MeshForwardPass` and
+`ShadowDepthPass` hold their pipeline families per clip variant (new
+`graphics/vulkan/MeshClip.h`), so both move. `VulkanBootstrapPolicy` gains `OptionalDeviceFeatures` and
+requires `depthClamp`; `VulkanDeviceService` gains `GetEnabledFeatures` and its
+member; `EngineGraphicsConfig` gains `ClipDistance`. `CrossingEnd` gains a leading
+`LinkId Link`, so its layout moves, and the World gains the `RecentLinkExits`
+resource (new `zone/RecentLinkExits.h`). `DisplacedInView` gains `Withhold`;
+`ApertureFrame.h` gains `kApertureMoverReach`, `PointInFrontWithinApertureReach` and
+`PlacedBoxReachesThroughAperture`, and defines `ApertureSignedDistance`,
+`ApertureCoordinates` and `InsideApertureRectangle` inline, so the engine no longer
+exports them. `TransformHistory.h` gains `ResolvePresentationPosition`. The opaque sort key's material field narrows from
+13 to 12 bits for the clipped bit. Save, scene, cooked and wire formats are
+unchanged; the graphics config reads the new `clipDistance` key with a default.
+
+## v113
+
 Post effects gain a third domain. `PostEffectDomain` gains `Screen`, `RenderPhase`
 gains `Screen` before `DevelopmentOverlay`, whose value moves, and `GpuScope` gains
 `PhaseScreen`. `render/post/CrtEffect.h` is new: `kCrtEffectName` and

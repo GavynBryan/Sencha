@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 
 namespace
 {
@@ -112,4 +113,58 @@ TEST(CookProfileTest, ProjectProfileCannotShadowBuiltInId)
     std::string error;
     EXPECT_FALSE(ReadCookProfiles(profiles, parsed, &error));
     EXPECT_NE(error.find("duplicate cook profile id"), std::string::npos);
+}
+
+namespace
+{
+    JsonValue ProfileJson(std::optional<JsonValue> cleanup)
+    {
+        JsonValue::Object object{
+            { "id", JsonValue("mine") },
+            { "name", JsonValue("Mine") },
+            { "steps", JsonValue(JsonValue::Array{}) },
+            { "outputs", JsonValue(JsonValue::Object{}) },
+        };
+        if (cleanup.has_value())
+            object.emplace_back("brushCleanup", std::move(*cleanup));
+        return JsonValue(JsonValue::Array{ JsonValue(std::move(object)) });
+    }
+}
+
+TEST(CookProfileTest, BrushCleanupIsOnByDefaultAndAnAbsentBlockOrKeyKeepsIt)
+{
+    for (const CookProfile& builtIn : BuiltInCookProfiles())
+        EXPECT_EQ(builtIn.BrushCleanup, CookBrushCleanup{}) << builtIn.Id;
+    EXPECT_TRUE(CookBrushCleanup{}.RemoveHiddenFaces);
+    EXPECT_TRUE(CookBrushCleanup{}.MergeRedundantFaces);
+    EXPECT_TRUE(CookBrushCleanup{}.ResolveTJunctions);
+
+    std::vector<CookProfile> parsed;
+    std::string error;
+    ASSERT_TRUE(ReadCookProfiles(ProfileJson(std::nullopt), parsed, &error)) << error;
+    EXPECT_EQ(parsed.front().BrushCleanup, CookBrushCleanup{});
+
+    ASSERT_TRUE(ReadCookProfiles(
+        ProfileJson(JsonValue(JsonValue::Object{ { "mergeRedundantFaces", JsonValue(false) } })), parsed, &error))
+        << error;
+    EXPECT_TRUE(parsed.front().BrushCleanup.RemoveHiddenFaces);
+    EXPECT_FALSE(parsed.front().BrushCleanup.MergeRedundantFaces);
+    EXPECT_TRUE(parsed.front().BrushCleanup.ResolveTJunctions);
+}
+
+TEST(CookProfileTest, BrushCleanupRoundTripsAndRefusesAValueThatIsNotABoolean)
+{
+    CookProfile profile{ .Id = "mine", .Name = "Mine" };
+    profile.BrushCleanup = { .RemoveHiddenFaces = false, .MergeRedundantFaces = true, .ResolveTJunctions = false };
+    const JsonValue written = WriteCookProfiles(std::span(&profile, 1));
+
+    std::vector<CookProfile> parsed;
+    std::string error;
+    ASSERT_TRUE(ReadCookProfiles(written, parsed, &error)) << error;
+    EXPECT_EQ(parsed.front().BrushCleanup, profile.BrushCleanup);
+
+    EXPECT_FALSE(ReadCookProfiles(
+        ProfileJson(JsonValue(JsonValue::Object{ { "resolveTJunctions", JsonValue("yes") } })), parsed, &error));
+    EXPECT_NE(error.find("brushCleanup.resolveTJunctions"), std::string::npos) << error;
+    EXPECT_FALSE(ReadCookProfiles(ProfileJson(JsonValue(true)), parsed, &error));
 }

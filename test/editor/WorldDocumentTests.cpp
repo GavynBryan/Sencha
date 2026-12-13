@@ -60,12 +60,13 @@ EditorDocument& OpenZoneDocument(WorldDocument& world, ZoneId zone)
 
 } // namespace
 
-TEST_F(WorldDocumentTest, LegacyModeWrapsSingleDocument)
+TEST_F(WorldDocumentTest, ALevelWithoutAWorldIsItsOneZone)
 {
     WorldDocument world(Logging);
 
     EXPECT_FALSE(world.IsWorld());
-    EXPECT_FALSE(world.FocusZone().IsValid());
+    EXPECT_EQ(world.FocusZone(), kSceneLevelZone);
+    EXPECT_EQ(world.FocusDocument().GetRegistry().Id.Index, 2u) << "the first document takes the first index";
     EXPECT_FALSE(world.IsDirty());
     EXPECT_EQ(world.FocusDocument().GetScene().GetEntityCount(), 0u);
 }
@@ -116,16 +117,16 @@ TEST_F(WorldDocumentTest, LoadZoneAssignsUniqueMonotonicRegistryIds)
     const ZoneId second = world.AddZone(graph, "Second");
     const ZoneId third = world.AddZone(graph, "Third");
 
-    // The world scene document takes index 2 (created before any zone opens).
-    EXPECT_EQ(world.WorldSceneDocument().GetRegistry().Id.Index, 2u);
-    EXPECT_EQ(world.FocusDocument().GetRegistry().Id.Index, 3u);
+    // The level the world replaced took index 2; the world scene is made before any zone opens.
+    EXPECT_EQ(world.WorldSceneDocument().GetRegistry().Id.Index, 3u);
+    EXPECT_EQ(world.FocusDocument().GetRegistry().Id.Index, 4u);
 
     ASSERT_TRUE(world.LoadZone(second));
-    EXPECT_EQ(OpenZoneDocument(world, second).GetRegistry().Id.Index, 4u);
+    EXPECT_EQ(OpenZoneDocument(world, second).GetRegistry().Id.Index, 5u);
 
     ASSERT_TRUE(world.UnloadZone(second));
     ASSERT_TRUE(world.LoadZone(third));
-    EXPECT_EQ(OpenZoneDocument(world, third).GetRegistry().Id.Index, 5u);
+    EXPECT_EQ(OpenZoneDocument(world, third).GetRegistry().Id.Index, 6u);
 
     EXPECT_EQ(world.FocusDocument().GetRegistry().Zone, first);
 }

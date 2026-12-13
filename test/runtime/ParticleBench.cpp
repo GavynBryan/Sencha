@@ -3,6 +3,7 @@
 // scripts/bench_particles.sh runs it; a run that refused or dropped work fails.
 
 #include "BenchRecorder.h"
+#include "LinkedZonesFixture.h"
 #include "ParticleTestContent.h"
 
 #include <ecs/WorldComponentSchema.h>
@@ -75,22 +76,25 @@ struct Measured
     std::uint64_t HeldSlots = 0;
     std::uint32_t Refused = 0;
     std::uint32_t Dropped = 0;
+    std::uint64_t Crossings = 0;
     std::size_t PoolBytes = 0;
 
     void Sample(ParticleTestContent& content, ParticleExtractor& extractor, ParticleRenderFrame& frame,
-                const CameraRenderData& camera)
+                const CameraRenderData& camera, const ParticleEnvironment& environment = {})
     {
         auto start = Bench::Clock::now();
         content.Runtime.Admit(content.Effects);
         const double admit = Bench::MillisecondsSince(start);
-        content.Runtime.Advance(content.Effects, kFrame);
+        content.Runtime.Advance(content.Effects, kFrame, environment);
         Simulate.push_back(Bench::MillisecondsSince(start));
         Admit.push_back(admit);
         start = Bench::Clock::now();
         extractor.Extract(content.Runtime, camera, nullptr, std::numeric_limits<std::uint32_t>::max(), frame);
         Extract.push_back(Bench::MillisecondsSince(start));
         const ParticleUpdateStats& update = content.Runtime.LastUpdate();
-        Refused += update.RefusedParticles + update.RefusedEffects + update.RefusedRequests + update.Capped;
+        Refused += update.RefusedParticles + update.RefusedEffects + update.RefusedRequests + update.Capped
+                 + update.RefusedCrossings;
+        Crossings += update.Crossings;
         Dropped += frame.ParticlesOverBudget + frame.EmittersCulled;
         Live += content.Runtime.LiveParticles();
         HeldSlots += static_cast<std::uint64_t>(content.Runtime.Blocks().HeldBlocks()) * content.Runtime.Blocks().BlockSize();
@@ -112,6 +116,8 @@ struct Measured
         Recorder.Record(prefix + ".block_occupancy_pct", "pct",
                         HeldSlots > 0 ? 100.0 * static_cast<double>(Live) / static_cast<double>(HeldSlots) : 0.0);
         Recorder.Record(prefix + ".refused", "count", static_cast<double>(Refused + Dropped));
+        if (Crossings > 0)
+            Recorder.Record(prefix + ".crossings_per_frame", "count", static_cast<double>(Crossings) / frames);
         Recorder.Record(prefix + ".pool_bytes", "bytes", static_cast<double>(PoolBytes));
     }
 };
@@ -287,7 +293,9 @@ struct AnchoredBench
         const double anchor = Bench::MillisecondsSince(start);
         start = Bench::Clock::now();
         const ParticleViewer viewer = ParticleTestContent::ViewerOf(Camera);
-        Content.Runtime.Advance(Content.Effects, kFrame, { .Viewers = Seen ? std::span<const ParticleViewer>(&viewer, 1) : std::span<const ParticleViewer>{} });
+        Content.Runtime.Advance(Content.Effects, kFrame,
+                                { .Viewers = Seen ? std::span<const ParticleViewer>(&viewer, 1) : std::span<const ParticleViewer>{},
+                                  .Links = Links });
         const double simulate = Bench::MillisecondsSince(start);
         Zones.EndFrameView();
         start = Bench::Clock::now();
@@ -336,6 +344,8 @@ struct AnchoredBench
     // Seen from Camera, as ParticleSystem sees from the presented one: instances
     // may pause or emit their far rate, and culling is intended and reported.
     bool Seen = false;
+    // The links every frame's step is given.
+    std::span<const ResolvedLink> Links;
     std::vector<double> Anchor, Simulate, Extract;
     std::uint64_t Live = 0;
     std::uint64_t Culled = 0, Paused = 0, Far = 0;
@@ -350,13 +360,23 @@ Vec3d CirclePoint(std::uint32_t index, std::uint32_t count, double seconds, floa
     return Vec3d(ring * static_cast<float>(std::cos(angle)), ring * static_cast<float>(std::sin(angle)), 0.0f);
 }
 
+// A link no particle comes near: what a world with one active link costs its instances far from it.
+ResolvedLink FarLink()
+{
+    return linked_zones::MakeResolvedLink(LinkId{ 1 }, linked_zones::At(Vec3d(5000.0f, 1.0f, 0.0f)),
+                                          linked_zones::At(Vec3d(5040.0f, 1.0f, 0.0f), 90.0f), Vec2d{ 3.0f, 3.0f });
+}
+
 // Held effects, one per entity, every entity moving each frame: the anchoring
 // pass places them all and their world-space particles trail behind.
-void MeasureAttached(std::uint32_t emitters)
+void MeasureAttached(std::uint32_t emitters, bool farLink)
 {
     constexpr std::uint32_t kPerEmitter = 24;
     AnchoredBench bench({ .Particles = emitters * 64, .BlockSize = 32, .Effects = emitters + 16,
                           .SpawnRequests = emitters + 16 });
+    const ResolvedLink far = FarLink();
+    if (farLink)
+        bench.Links = std::span<const ResolvedLink>(&far, 1);
     const DataAssetHandle effect = bench.Content.Add("asset://bench/attached.sdata", std::format(R"({{ "emitters": [ {{
         "max_particles": {}, "rate": {}, "inherit_velocity": 0.3, "lifetime": [0.9, 1.1], "speed": [0.5, 1],
         "size": [0.05, 0.1], "drag": 1 }} ] }})", kPerEmitter * 2, kPerEmitter));
@@ -386,7 +406,7 @@ void MeasureAttached(std::uint32_t emitters)
         move();
         bench.Frame(true);
     }
-    bench.Record(std::format("particles.attached.emitters_{}", emitters));
+    bench.Record(std::format("particles.attached.emitters_{}{}", emitters, farLink ? ".far_link" : ""));
 }
 
 // Few emitters moving fast, spawning by the metre along their path.
@@ -772,11 +792,14 @@ void MeasureCulling(std::uint32_t particles, bool mostlyOffScreen)
 // then from just above one corner with the vents simulating and pausing, then
 // all in view but past a far distance: what pausing and far emission save.
 void MeasureDetail(std::uint32_t emitters, std::string_view name, std::string_view detail, bool mostlyOffScreen,
-                   float distance)
+                   float distance, bool farLink = false)
 {
     AnchoredBench bench({ .Particles = emitters * 64, .BlockSize = 32, .Effects = emitters + 16,
                           .SpawnRequests = emitters + 16 });
     bench.Seen = true;
+    const ResolvedLink far = FarLink();
+    if (farLink)
+        bench.Links = std::span<const ResolvedLink>(&far, 1);
     const DataAssetHandle effect = bench.Content.Add("asset://bench/vent.sdata", std::format(R"({{ "emitters": [ {{
         "max_particles": 48, "rate": 30, "lifetime": [0.8, 1.2], "speed": [1, 2], "shape": "cone", "angle": 20,
         "size": [0.1, 0.3] }} ]{}{} }})", detail.empty() ? "" : ", ", detail));
@@ -1003,6 +1026,49 @@ void MeasureWorkerSimulation(std::uint32_t particles, bool turbulent)
     }
 }
 
+// A dense spray, four emitters (the linked states an instance may hold), fired at
+// an aperture: with no link, with one no particle reaches, and through it.
+void MeasureLinks(std::uint32_t particles, std::string_view variant)
+{
+    const Scenario scenario{ std::format("links_{}", variant), particles, 32 };
+    ParticleTestContent content(LimitsFor(scenario, 16, 8, particles / 4 + particles / 32 + 8));
+    const std::uint32_t perEmitter = particles / 4;
+    const std::string emitter = std::format(R"({{ "max_particles": {}, "rate": {}, "duration": 1000,
+        "lifetime": [1.5, 2.5], "shape": "cone", "angle": 25, "speed": [4, 8], "drag": 0.5, "gravity": 0.2,
+        "size": [0.05, 0.2] }})",
+                                            perEmitter + perEmitter / 8 + 8, perEmitter / 2.0);
+    (void)content.Emit(content.Add("asset://bench/doorway.sdata",
+                                   std::format(R"({{ "emitters": [ {}, {}, {}, {} ] }})", emitter, emitter, emitter, emitter)),
+                       Vec3d(0.0f, 1.0f, -1.0f), 1, Vec3d(0.0f, 0.0f, 1.0f));
+    const float x = variant == "far" ? 500.0f : 0.0f;
+    const ResolvedLink door =
+        linked_zones::MakeResolvedLink(LinkId{ 1 }, linked_zones::At(Vec3d(x, 1.0f, 0.0f)),
+                                       linked_zones::At(Vec3d(x + 40.0f, 1.0f, 0.0f), 90.0f), Vec2d{ 3.0f, 3.0f });
+    ParticleEnvironment environment;
+    if (variant != "none")
+        environment.Links = std::span<const ResolvedLink>(&door, 1);
+    for (int frame = 0; frame < 180; ++frame)
+        content.Runtime.Update(content.Effects, kFrame, environment);
+    ParticleExtractor extractor;
+    ParticleRenderFrame frame;
+    Measured measured;
+    for (int sample = 0; sample < Frames(); ++sample)
+        measured.Sample(content, extractor, frame, WideCamera(), environment);
+    if (variant == "through")
+    {
+        EXPECT_GT(measured.Crossings, 0u) << scenario.Name << " crossed nothing";
+    }
+    measured.Record(scenario);
+}
+
+// SENCHA_PARTICLE_BENCH_SCENARIO names one scenario of the transient (dense_100000_block_32),
+// anchored, detail and links groups, to run it alone under a profiler.
+bool Picks(std::string_view scenario)
+{
+    const char* only = std::getenv("SENCHA_PARTICLE_BENCH_SCENARIO");
+    return only == nullptr || std::string_view(only).empty() || std::string_view(only) == scenario;
+}
+
 bool Wants(std::string_view group)
 {
     const char* only = std::getenv("SENCHA_PARTICLE_BENCH_ONLY");
@@ -1024,21 +1090,30 @@ TEST(ParticleBench, Generate)
         for (const std::uint32_t particles : { 10000u, 100000u })
             for (const std::uint32_t blockSize : { 16u, 32u, 64u, 128u, 256u })
             {
-                MeasureDense({ "dense", particles, blockSize });
-                MeasureSparse({ "sparse", particles, blockSize });
-                MeasureChurn({ "churn", particles, blockSize });
-                MeasureDecay({ "decay", particles, blockSize });
+                for (const auto& [name, measure] : { std::pair<std::string_view, void (*)(const Scenario&)>{ "dense", MeasureDense },
+                                                    { "sparse", MeasureSparse },
+                                                    { "churn", MeasureChurn },
+                                                    { "decay", MeasureDecay } })
+                    if (Picks(std::format("{}_{}_block_{}", name, particles, blockSize)))
+                        measure({ std::string(name), particles, blockSize });
             }
     if (Wants("anchored"))
     {
         for (const std::uint32_t emitters : { 400u, 4000u })
-            MeasureAttached(emitters);
-        MeasureDistance(64, 300.0f);
-        MeasureDistance(640, 300.0f);
-        MeasureDistance(64, 1200.0f);
+            for (const bool farLink : { false, true })
+                if (Picks(std::format("attached_{}{}", emitters, farLink ? "_far_link" : "")))
+                    MeasureAttached(emitters, farLink);
+        if (Picks("distance"))
+        {
+            MeasureDistance(64, 300.0f);
+            MeasureDistance(640, 300.0f);
+            MeasureDistance(64, 1200.0f);
+        }
         for (const std::uint32_t emitters : { 250u, 2000u })
             for (const ParticleEndPolicy policy : { ParticleEndPolicy::Expire, ParticleEndPolicy::Destroy })
-                MeasureZoneDetach(emitters, policy);
+                if (Picks(std::format("zone_detach_{}_{}", emitters,
+                                      policy == ParticleEndPolicy::Destroy ? "destroy" : "expire")))
+                    MeasureZoneDetach(emitters, policy);
     }
     if (Wants("collision"))
     {
@@ -1082,12 +1157,22 @@ TEST(ParticleBench, Generate)
         for (const std::uint32_t particles : { 10000u, 65536u, 100000u })
             for (const bool turbulent : { false, true })
                 MeasureWorkerSimulation(particles, turbulent);
+    if (Wants("links"))
+        for (const std::uint32_t particles : { 10000u, 50000u })
+            for (const std::string_view variant : { "none", "far", "through" })
+                MeasureLinks(particles, variant);
     if (Wants("detail"))
     {
-        MeasureDetail(2000, "all_in_view", "", false, 250.0f);
-        MeasureDetail(2000, "mostly_unseen_simulate", R"("when_unseen": "simulate")", true, 250.0f);
-        MeasureDetail(2000, "mostly_unseen_pause", "", true, 250.0f);
-        MeasureDetail(2000, "far_quarter_rate", R"("far_distance": 100, "far_rate": 0.25)", false, 250.0f);
+        if (Picks("all_in_view"))
+            MeasureDetail(2000, "all_in_view", "", false, 250.0f);
+        if (Picks("all_in_view_far_link"))
+            MeasureDetail(2000, "all_in_view_far_link", "", false, 250.0f, true);
+        if (Picks("mostly_unseen_simulate"))
+            MeasureDetail(2000, "mostly_unseen_simulate", R"("when_unseen": "simulate")", true, 250.0f);
+        if (Picks("mostly_unseen_pause"))
+            MeasureDetail(2000, "mostly_unseen_pause", "", true, 250.0f);
+        if (Picks("far_quarter_rate"))
+            MeasureDetail(2000, "far_quarter_rate", R"("far_distance": 100, "far_rate": 0.25)", false, 250.0f);
     }
 
     ASSERT_TRUE(Recorder.WriteJson(json)) << "cannot write " << json.generic_string();

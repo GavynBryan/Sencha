@@ -97,6 +97,28 @@ add_library(level_authoring STATIC
 # library did (editor_common's Vulkan/debug-UI defines change engine layouts).
 target_link_libraries(level_authoring PUBLIC editor_common)
 sencha_warnings(level_authoring)
+
+# Manifold: the solid boolean behind brush subtraction and hidden-face removal
+# (docs/plans/brush-subtract-and-cook-cleanup.md). Apache-2.0. STATIC and
+# PRIVATE, serial, with nothing downloaded; only brush/SolidBoolean.cpp may
+# include it (cmake/CheckSolidBooleanIsolation.cmake). Editor-only: the
+# runtime never evaluates a boolean.
+include(FetchContent)
+set(MANIFOLD_PAR       OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_TEST      OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_CBIND     OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_PYBIND    OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_DOWNLOADS OFF CACHE BOOL "" FORCE)
+set(_sencha_saved_build_shared "${BUILD_SHARED_LIBS}")
+set(BUILD_SHARED_LIBS OFF)
+FetchContent_Declare(
+    manifold
+    GIT_REPOSITORY https://github.com/elalish/manifold.git
+    GIT_TAG        2800e3b453e4c16b4c28530d8cdaa6451d423369 # v4.0.0
+)
+FetchContent_MakeAvailable(manifold)
+set(BUILD_SHARED_LIBS "${_sencha_saved_build_shared}")
+target_link_libraries(level_authoring PRIVATE manifold)
 target_include_directories(level_authoring PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 sencha_generate_component_metadata(level_authoring
     INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -104,7 +126,6 @@ sencha_generate_component_metadata(level_authoring
         src/document/BrushComponents.h
         src/document/EntityNameComponent.h
         src/document/NoteComponent.h
-        src/document/SpaceComponents.h
 )
 
 # The level editor's shell: its composition root, panels, render passes and

@@ -50,6 +50,9 @@ struct DocumentCookSnapshot
     std::vector<std::string> ComposedFrom;
     LightingCookParams Lighting;
     std::vector<CookBrushGeometry> Brushes;
+    // What brush cleanup could not settle (two brushes drawn over each other,
+    // a brush it could not check); warnings, reported with the cook.
+    std::vector<CookDiagnostic> BrushDiagnostics;
     CookChartSet Charts;
     std::vector<LightmapPlacement> Placements;
     std::vector<BakeDirectLight> BakeLights;

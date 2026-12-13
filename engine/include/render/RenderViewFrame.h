@@ -34,6 +34,9 @@ struct RenderViewFrame
     std::vector<ApertureFrame> FlatApertures;
     // Whether the frame's linked views are shown on this view's apertures; the main view only.
     bool ShowsLinkedViews = false;
+    // Surfaces drawn in this view are clamped to the nearest depth, not clipped by the near plane: a view
+    // whose near plane is the camera's. A linked view's near plane is its exit plane.
+    bool ClampsSurfaceDepth = false;
 
     // Empties what extraction fills, keeping storage and tunables. The sky is
     // switched off, so a view nothing extracts draws no background through a
@@ -49,6 +52,7 @@ struct RenderViewFrame
         LightCounts = {};
         FlatApertures.clear();
         ShowsLinkedViews = false;
+        ClampsSurfaceDepth = false;
     }
 };
 

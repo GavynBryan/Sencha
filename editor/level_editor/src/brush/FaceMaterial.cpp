@@ -104,6 +104,19 @@ const AssetRef& EffectiveMaterial(const FaceMaterial& face, const AssetRef& leve
     return face.Material.Path.empty() ? levelDefault : face.Material;
 }
 
+bool SameFaceMaterial(const FaceMaterial& a, const FaceMaterial& b)
+{
+    // An empty path is unset, whatever else the reference holds (EffectiveMaterial).
+    return a.Material.Path.empty() || b.Material.Path.empty()
+        ? a.Material.Path.empty() == b.Material.Path.empty()
+        : SameAsset(a.Material, b.Material);
+}
+
+bool FacesDrawAlike(const FaceMaterial& a, const FaceMaterial& b)
+{
+    return SameFaceMaterial(a, b) && a.Uv == b.Uv;
+}
+
 Vec2d ProjectUv(const UvProjection& p, Vec3d localPos)
 {
     // Rotate the (U,V) basis in its own plane by p.Rotation (standard texture
@@ -118,6 +131,13 @@ Vec2d ProjectUv(const UvProjection& p, Vec3d localPos)
         localPos.Dot(u) / SafeScale(p.Scale.X) + p.Offset.X,
         localPos.Dot(v) / SafeScale(p.Scale.Y) + p.Offset.Y,
     };
+}
+
+UvProjection UvProjectionShifted(const UvProjection& p, Vec3d delta)
+{
+    UvProjection out = p;
+    out.Offset = p.Offset - (ProjectUv(p, delta) - p.Offset);
+    return out;
 }
 
 UvProjection UvProjectionForNormal(Vec3d normal, bool worldAligned)
@@ -268,6 +288,12 @@ UvProjection UvProjectionToLocal(const WorldUvProjection& world, const Transform
         world.Offset.Y + localToWorld.Position.Dot(world.AxisV) / SafeScale(world.Scale.Y),
     };
     return out;
+}
+
+UvProjection UvProjectionBetween(const UvProjection& local, const Transform3f& fromToWorld,
+                                 const Transform3f& toToWorld)
+{
+    return UvProjectionToLocal(UvProjectionToWorld(local, fromToWorld), toToWorld);
 }
 
 WorldUvProjection WorldUvProjectionFit(const WorldUvProjection& p, std::span<const Vec3d> worldPositions)

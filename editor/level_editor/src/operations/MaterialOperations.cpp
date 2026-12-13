@@ -3,7 +3,6 @@
 #include "LevelJson.h"
 #include "LevelSubjects.h"
 #include "LevelTarget.h"
-#include "SpaceRelations.h"
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
@@ -27,7 +26,7 @@ namespace
         entry.Definition.Category = "Material";
         entry.Definition.Description =
             "Paints brushes with a material, every face or only the face toward a direction, as one undoable "
-            "step. A space's faces are the inner faces of its walls.";
+            "step.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, {
             DataField::ArrayOf("subjects", {}, "the brushes to paint",
                                DataField::Field({}, DataFieldKind::String, {}, "an entity id or '@<name>'"), true),

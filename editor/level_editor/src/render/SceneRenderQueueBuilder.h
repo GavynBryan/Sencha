@@ -96,18 +96,25 @@ public:
     [[nodiscard]] std::span<const PointShadowRequest> BuildPointShadowRequests(
         const Vec<3>& viewOrigin);
 
-    // Baked-lighting preview: while enabled and loaded, the solid queues show
-    // the LAST COOK's scene (cells with atlas UVs, placements with their
-    // cooked scale/bias, Direct lights excluded) instead of the live brush
-    // solids. The preview is a snapshot: it goes stale when the document
-    // diverges from the cook that produced it (the badge; another cook
-    // refreshes it). Selection, wireframe, and gizmo overlays are untouched.
+    // The compiled view: while enabled and loaded, the solid queues show the
+    // LAST COOK's scene (its cells, as cleanup left them, and its placements)
+    // instead of the live brush solids, with the baked lightmaps or without
+    // them (PreviewLightmaps). The wireframe draws the cooked triangles
+    // (CompiledEdges) rather than the brushes' edges. It is a snapshot: it
+    // goes stale when the document diverges from the cook that produced it
+    // (the badge; another cook refreshes it). Selection and gizmo overlays are
+    // untouched.
     struct LightmapPreviewSource
     {
         std::filesystem::path CookedScenePath;
-        std::uint64_t CookHash = 0;
+        std::filesystem::path ContentRoot; // where the cook wrote its meshes; empty: no wireframe
+        // False for a cook found on disk from an earlier session: nothing says
+        // it matches the document, so it reads stale until a cook here.
+        bool CookedThisSession = true;
     };
     void SetLightmapPreview(const LightmapPreviewSource& source);
+    // Drops the snapshot, for a focus with no cook to show.
+    void ClearLightmapPreview();
     void SetLightmapPreviewEnabled(bool enabled)
     {
         // The preview overwrites the brush queue while on; coming back needs
@@ -119,6 +126,24 @@ public:
     [[nodiscard]] bool LightmapPreviewEnabled() const { return PreviewEnabled; }
     [[nodiscard]] bool LightmapPreviewLoaded() const { return PreviewRegistry != nullptr; }
     [[nodiscard]] bool LightmapPreviewStale() const { return PreviewStale; }
+    // Whether the compiled view draws the baked lightmaps; without them the
+    // cooked geometry is lit as the live view is.
+    void SetPreviewLightmaps(bool on)
+    {
+        PreviewLightmaps = on;
+    }
+    [[nodiscard]] bool PreviewLightmapsShown() const { return PreviewLightmaps; }
+    [[nodiscard]] bool CompiledViewShowing() const { return PreviewEnabled && PreviewRegistry != nullptr; }
+
+    // One cooked mesh's triangle edges as line pairs in its own frame, and the
+    // world placements (rows, as the instanced line shader reads them) it is
+    // drawn at.
+    struct CompiledEdges
+    {
+        std::vector<Vec3d> Lines;
+        std::vector<Mat4>  Rows;
+    };
+    [[nodiscard]] std::span<const CompiledEdges> CompiledWireframe() const { return PreviewEdges; }
 
     [[nodiscard]] const RenderQueue& BrushQueue() const { return Brushes; }
     [[nodiscard]] const BrushDrawSet& BrushDraws() const { return Draws; }
@@ -163,6 +188,9 @@ private:
     std::uint64_t LightsHash = 0;                 // folded during BuildLights
     bool PreviewEnabled = false;
     bool PreviewStale = false;
+    bool PreviewUnverified = false; // the snapshot came from an earlier session
+    bool PreviewLightmaps = true;
+    std::vector<CompiledEdges> PreviewEdges;     // loaded with the snapshot
 
     RenderQueue Brushes;
     RenderQueue PlacedMeshes;

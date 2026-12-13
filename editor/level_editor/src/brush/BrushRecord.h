@@ -30,4 +30,8 @@ struct BrushRecord
     std::uint64_t      TopologyRevision = 1;
     std::uint64_t      PlacementRevision = 1;
     std::uint64_t      MaterialRevision = 1;
+    // Every edge shared by two faces: the mesh has an inside (BrushIsClosed).
+    bool               Closed = false;
+    // An Inner brush: closed, enclosing negative volume (faces point inward).
+    bool               FacesInward = false;
 };

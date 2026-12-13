@@ -11,7 +11,6 @@
 #include "document/EntityBranches.h"
 #include "document/EntityChangeSet.h"
 #include "document/EntityNameComponent.h"
-#include "document/SpaceComponents.h"
 #include "document/commands/RenameEntityCommand.h"
 #include "document/commands/ReparentEntitiesCommand.h"
 
@@ -62,7 +61,7 @@ namespace
         entry.Definition.Kind = EditorOperationKind::Mutation;
         entry.Definition.Category = "Level";
         entry.Definition.Description = "Deletes entities and everything under them, as one undoable step. "
-                                       "A space's doors go with it; walls it shared are rebuilt for its neighbours.";
+                                       "A cutter's cuts go with it.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, { Subjects("what to delete") });
         entry.Definition.Result = MutationResultSchema();
         entry.Execute = [&target, name = entry.Definition.Name](const JsonValue& arguments) {
@@ -186,6 +185,51 @@ namespace
     }
 }
 
+namespace
+{
+    EditorOperationEntry Move(LevelTarget& target)
+    {
+        EditorOperationEntry entry;
+        entry.Definition.Name = "entity.move";
+        entry.Definition.Kind = EditorOperationKind::Mutation;
+        entry.Definition.Category = "Level";
+        entry.Definition.Description = "Moves an entity and everything under it by an offset in the world, as one "
+                                       "undoable step. Moving a cutter moves its cut.";
+        entry.Definition.Parameters = DataField::Record({}, {}, {}, {
+            DataField::Field("subject", DataFieldKind::String, {}, "an entity id or '@<name>'"),
+            DataField::Vector("offset", {}, "metres to move by"),
+        });
+        entry.Definition.Result = MutationResultSchema();
+        entry.Execute = [&target, name = entry.Definition.Name](const JsonValue& arguments) {
+            return target.Mutate(name, arguments, [&arguments](EditorDocument& document, EntityChangeRecorder& recorder) {
+                const SubjectResolution subject = ResolveEntitySubject(document, arguments.Find("subject")->AsString());
+                if (!subject.Resolved())
+                    return SubjectRefusal(subject);
+                const EntityId entity = subject.Entities.front();
+                const Transform3f* world = document.GetScene().TryGetWorldTransform(entity);
+                if (world == nullptr)
+                    return EditorOperationOutcome::Refused("entity.unplaced", "it has no place in the world to move");
+                Transform3f moved = *world;
+                moved.Position = moved.Position + PointFromJson(*arguments.Find("offset"));
+                const EntityMove move{ entity, moved };
+                MoveEntities(document, recorder, std::span(&move, 1));
+                return EditorOperationOutcome::Ok({});
+            });
+        };
+        return entry;
+    }
+}
+
+void MoveEntities(EditorDocument& document, EntityChangeRecorder& recorder, std::span<const EntityMove> moves)
+{
+    for (const EntityMove& move : moves)
+    {
+        recorder.Touch(move.Entity);
+        document.GetScene().SetWorldTransform(move.Entity, move.World);
+    }
+    document.MarkDirty();
+}
+
 std::vector<EditorOperationEntry> LevelMutationOperations(LevelTarget& target)
 {
     std::vector<EditorOperationEntry> entries;
@@ -193,5 +237,6 @@ std::vector<EditorOperationEntry> LevelMutationOperations(LevelTarget& target)
     entries.push_back(Delete(target));
     entries.push_back(Duplicate(target));
     entries.push_back(Reparent(target));
+    entries.push_back(Move(target));
     return entries;
 }

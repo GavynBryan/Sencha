@@ -8,6 +8,7 @@
 #include <ecs/EntityId.h>
 #include <zone/WorldPartitionIds.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,19 +25,23 @@ struct WorldPartitionManifest;
 [[nodiscard]] JsonValue ZoneJson(const WorldPartitionManifest& manifest, ZoneId zone);
 [[nodiscard]] DataFieldSchema ZoneSchema(std::string key);
 
-// An opening an operation names, in whichever open zone holds it.
-struct ZoneOpening
+// A brush face an operation names, in whichever open zone holds the brush.
+struct ZoneFace
 {
     ZoneId Zone;
     EditorDocument* Document = nullptr;
     EntityId Entity;
-    OpeningShape Shape;
+    std::uint32_t Face = 0;
+    LinkFace Shape;
 };
 
-// The opening `subject` names in the first open zone, in manifest order, where
-// it names one; refused when no open zone does.
-[[nodiscard]] std::optional<ZoneOpening> OpeningInOpenZones(WorldDocument& world, std::string_view subject,
-                                                            EditorOperationOutcome& refusal);
+// The face toward the axis direction `facing` (FaceToward) of the brush
+// `subject` names in the first open zone, in manifest order, that holds it.
+// Refused when no open zone holds the brush (subject.not_found), it has no face
+// that way (brush.no_face), or that face leans too far to carry a link end
+// (link.face_not_upright).
+[[nodiscard]] std::optional<ZoneFace> FaceInOpenZones(WorldDocument& world, std::string_view subject,
+                                                      std::string_view facing, EditorOperationOutcome& refusal);
 
 // world.focus: which document of a world the level operations read and write,
 // a zone or the world scene that holds the docks. `world` must outlive their

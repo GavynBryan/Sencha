@@ -2,6 +2,7 @@
 
 #include "brush/ArrayModifier.h"
 #include "brush/MirrorModifier.h"
+#include "brush/SubtractModifier.h"
 #include "properties/PropertyNode.h"
 
 #include <array>
@@ -29,6 +30,11 @@ struct ModifierKindText
 [[nodiscard]] std::string ModifierSummary(const ArrayModifier& array);
 [[nodiscard]] std::vector<PropertyNode> ModifierFields(const std::string& prefix, const ArrayModifier& array);
 [[nodiscard]] bool SetModifierField(ArrayModifier& array, std::string_view field, std::string_view value);
+
+[[nodiscard]] ModifierKindText ModifierText(const SubtractModifier&);
+[[nodiscard]] std::string ModifierSummary(const SubtractModifier&);
+[[nodiscard]] std::vector<PropertyNode> ModifierFields(const std::string& prefix, const SubtractModifier&);
+[[nodiscard]] bool SetModifierField(SubtractModifier&, std::string_view field, std::string_view value);
 
 // What every kind's rows are made of.
 inline constexpr std::array<std::string_view, 3> kModifierAxes = { "X", "Y", "Z" };

@@ -25,7 +25,7 @@ protected:
         WorkspaceTest::SetUp();
         std::vector<std::string> errors;
         ASSERT_TRUE(Operations.Register("level", LevelOperations(Workspace.Level, Operations), errors));
-        Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+        Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
     }
 
     JsonValue Call(std::string_view name, std::string_view arguments)
@@ -56,7 +56,7 @@ protected:
 };
 }
 
-TEST_F(NoteOperationsTest, ANoteAboutASpaceFollowsItAndIsListedOpen)
+TEST_F(NoteOperationsTest, ANoteAboutABrushFollowsItAndIsListedOpen)
 {
     Ok("note.add", R"({"text": "Too dark for the jump?", "subject": "@Hall"})");
     JsonValue::Array open = Notes();
@@ -65,7 +65,7 @@ TEST_F(NoteOperationsTest, ANoteAboutASpaceFollowsItAndIsListedOpen)
     EXPECT_EQ(open[0].Find("author")->AsString(), "claude");
     EXPECT_EQ(open[0].Find("about")->Find("name")->AsString(), "Hall");
 
-    Ok("space.move", R"({"subject": "@Hall", "offset": [10, 0, 0]})");
+    Ok("entity.move", R"({"subject": "@Hall", "offset": [10, 0, 0]})");
     EXPECT_NEAR(Notes()[0].Find("at")->AsArray()[0].AsNumber(), 14.0, 1e-3) << "it moved with the hall";
 }
 

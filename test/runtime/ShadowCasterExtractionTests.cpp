@@ -203,6 +203,7 @@ TEST(ShadowCasterRecord, CarriesEveryFieldTheDiffComparesOn)
         .EffectiveSectionMask = 0b1011,
         .MaterialStateHash = 0xfeedfaceull,
         .WorldBounds = Aabb3d(Vec3d(-1.5, -2.0, -0.5), Vec3d(3.25, 1.0, 4.0)),
+        .ClipPlane = Plane(Vec3d(0.0f, 0.0f, 1.0f), -2.0f),
     };
     const RenderEntityKey key{ .Entity = EntityId{ .Index = 7, .Generation = 2 } };
     const StaticMeshHandle mesh{ 11, 1 };
@@ -221,6 +222,7 @@ TEST(ShadowCasterRecord, CarriesEveryFieldTheDiffComparesOn)
     // a change; the raw bounds would.
     EXPECT_EQ(record.State.WorldBounds,
               QuantizeShadowCasterBounds(gathered.WorldBounds));
+    EXPECT_EQ(record.State.ClipPlane, gathered.ClipPlane);
 }
 
 TEST(ShadowCasterRecord, AppendsInCallOrder)

@@ -53,17 +53,20 @@ struct LinkedSweepHit
 // the other aperture with the length left: one hop, a swept shape crossing by its
 // centre. With `sets`, each leg meets its aperture's local collision set within
 // reach, and a link whose sets are not built is not passed. With no link in the
-// way it is the plain query, whatever `maxDistance` is.
+// way it is the plain query, whatever `maxDistance` is. `entry` picks the apertures it may
+// enter; for any but Travel, a link whose sets are not built is passed too, the level met there.
 [[nodiscard]] LinkedRaycastHit RaycastThroughLinks(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
                                                    const LocalCollisionSets* sets, const Vec3d& origin,
                                                    const Vec3d& unitDirection, float maxDistance,
-                                                   const PhysicsQueryFilter& filter);
+                                                   const PhysicsQueryFilter& filter,
+                                                   LinkEntry entry = LinkEntry::Travel);
 
 [[nodiscard]] LinkedSweepHit SweepShapeThroughLinks(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
                                                     const LocalCollisionSets* sets, const CollisionShape& shape,
                                                     const Vec3d& origin, const Quatf& rotation,
                                                     const Vec3d& unitDirection, float maxDistance,
-                                                    const PhysicsQueryFilter& filter);
+                                                    const PhysicsQueryFilter& filter,
+                                                    LinkEntry entry = LinkEntry::Travel);
 
 // The query on from where something that crossed `link` at `entered` now is, in the space it crossed
 // into: it meets the exit aperture's set while within its reach and the level's beyond, and passes no
