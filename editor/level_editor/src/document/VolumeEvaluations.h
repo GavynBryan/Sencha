@@ -28,5 +28,5 @@ private:
         std::uint64_t  Inputs = 0;
         BrushEvaluated Value;
     };
-    std::unordered_map<std::uint64_t, Entry> Entries;
+    std::unordered_map<EntityId, Entry, EntityIdHash> Entries;
 };

@@ -40,3 +40,34 @@ std::ostream& operator<<(std::ostream& os, const Plane& plane);
 [[nodiscard]] std::vector<Vec3d> ClipConvexPolygon(std::span<const Vec3d> polygon, const Plane& plane);
 
 using Planef = Plane;
+
+// A plane's own 2D frame through `Origin`: U and V span the plane and U x V is
+// the normal. U comes from the world axis least aligned with the normal (X,
+// unless the normal is nearly X), so one normal always gets the same frame.
+// The normal must be unit length.
+template <typename T>
+struct PlaneFrameT
+{
+	Vec<3, T> Origin{};
+	Vec<3, T> U{};
+	Vec<3, T> V{};
+
+	explicit PlaneFrameT(const Vec<3, T>& normal, const Vec<3, T>& origin = {})
+		: Origin(origin)
+	{
+		const T x = normal.X < T(0) ? -normal.X : normal.X;
+		const Vec<3, T> seed = x < T(0.9) ? Vec<3, T>{ T(1), T(0), T(0) } : Vec<3, T>{ T(0), T(1), T(0) };
+		U = normal.Cross(seed).Normalized();
+		V = normal.Cross(U);
+	}
+
+	[[nodiscard]] Vec<2, T> To(const Vec<3, T>& point) const
+	{
+		const Vec<3, T> d = point - Origin;
+		return { d.Dot(U), d.Dot(V) };
+	}
+	[[nodiscard]] Vec<3, T> From(const Vec<2, T>& point) const { return Origin + U * point.X + V * point.Y; }
+};
+
+using PlaneFrame = PlaneFrameT<float>;
+using PlaneFramed = PlaneFrameT<double>;

@@ -210,6 +210,16 @@ struct VecOps
 		return (a - b).SqrMagnitude();
 	}
 
+	// The same vector with each component static_cast to U: Vec3d to Vec3dd and back.
+	template <typename U>
+	constexpr Vec<N, U> As() const
+	{
+		Vec<N, U> result{};
+		for (int i = 0; i < N; ++i)
+			result.AtUnchecked(i) = static_cast<U>(Self().AtUnchecked(i));
+		return result;
+	}
+
 private:
 	constexpr TDerived& Self()
 	{

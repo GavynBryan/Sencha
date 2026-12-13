@@ -1,6 +1,7 @@
 // Milestone M2's acceptance, headless: the designer aims at a wall, a client
-// proposes a doorway "here" from view.context, and accept succeeds over an
-// edit elsewhere but reports a conflict over an edit to that wall.
+// proposes a doorway "here" from view.context by carving the wall, and accept
+// succeeds over an edit elsewhere but reports a conflict over an edit to that
+// wall.
 
 #include "WorkspaceFixture.h"
 
@@ -8,8 +9,8 @@
 #include "operations/EditorOperations.h"
 #include "operations/LevelOperations.h"
 #include "operations/LevelSubjects.h"
+#include "operations/LevelMutations.h"
 #include "operations/LevelTarget.h"
-#include "operations/SpaceEdits.h"
 #include "operations/ViewOperations.h"
 
 #include <core/json/JsonParser.h>
@@ -31,8 +32,8 @@ protected:
             "view", ViewOperations({ Workspace.World, Workspace.Layout, Workspace.Selection, Workspace.Commands }), errors));
         Workspace.Layout.ActivateFacing(ViewportOrientation::Perspective);
         Workspace.Layout.OnResize(800, 600);
-        Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
-        Ok("space.create", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
+        Ok("brush.box", R"({"name": "Hall", "min": [0, 0, -0.25], "max": [8, 3, 0]})");
+        Ok("brush.box", R"({"name": "Shed", "min": [20, 0, 0], "max": [24, 3, 4]})");
 
         EditorCamera& eye = Workspace.Layout.Active()->Camera;
         eye.Position = { 4.0f, 1.5f, 3.0f };
@@ -65,7 +66,8 @@ protected:
         const JsonValue aim = *Ok("view.context", "{}").Find("aim");
         ASSERT_TRUE(aim.IsObject());
         Ok("draft.begin", R"({"label": "Doorway here"})");
-        Ok("opening.create", R"({"at": )" + JsonStringify(*aim.Find("point")) + "}");
+        Ok("brush.carve", R"({"subject": "@Hall", "width": 1.2, "height": 2.2, "at": )"
+                              + JsonStringify(*aim.Find("point")) + "}");
     }
 
     // The designer's own edit, as the move gizmo makes it: through the level.
@@ -77,10 +79,16 @@ protected:
                 Transform3f placed = *document.GetScene().TryGetWorldTransform(entity);
                 placed.Position = placed.Position + offset;
                 const EntityMove move{ entity, placed };
-                MoveReport report;
-                return MoveEntities(document, recorder, std::span(&move, 1), false, report);
+                MoveEntities(document, recorder, std::span(&move, 1));
+                return EditorOperationOutcome::Ok({});
             });
         ASSERT_EQ(moved.Status, EditorOperationStatus::Ok) << moved.Message;
+    }
+
+    std::size_t HallFaces()
+    {
+        return Scene().TryGetBrushMesh(ResolveEntitySubject(Workspace.ActiveDocument(), "@Hall").Entities.front())
+            ->Faces.size();
     }
 
     EditorOperations Operations;
@@ -89,17 +97,19 @@ protected:
 
 TEST_F(AimedProposalTest, AnEditElsewhereLeavesTheProposalAcceptable)
 {
+    const std::size_t uncut = HallFaces();
     ProposeADoorwayHere();
     DesignerMoves("Shed", { 0, 0, 5 });
     Ok("draft.accept", "{}");
-    EXPECT_TRUE(ResolveEntitySubject(Workspace.ActiveDocument(), "@Hall door").Resolved());
+    EXPECT_GT(HallFaces(), uncut) << "the doorway is cut";
 }
 
 TEST_F(AimedProposalTest, AnEditToThatWallMakesAcceptReportAConflict)
 {
+    const std::size_t uncut = HallFaces();
     ProposeADoorwayHere();
     DesignerMoves("Hall", { 0, 0, -1 });
     const JsonValue answer = Call("draft.accept", "{}");
     EXPECT_EQ(Code(answer), "draft.conflict") << JsonStringify(answer);
-    EXPECT_FALSE(ResolveEntitySubject(Workspace.ActiveDocument(), "@Hall door").Resolved());
+    EXPECT_EQ(HallFaces(), uncut) << "nothing is cut";
 }

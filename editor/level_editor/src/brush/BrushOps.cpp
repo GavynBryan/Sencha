@@ -5,6 +5,11 @@
 #include "BrushFaceFrame.h"
 #include "BrushValidation.h"
 #include "CarveSurround.h"
+#include "PlanarRegion.h"
+#include "PointPool.h"
+
+#include <math/geometry/3d/Plane.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <cassert>
@@ -13,6 +18,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -22,11 +28,6 @@
 namespace
 {
     constexpr float kClipEps = 1e-5f;
-
-    bool NearlyEqual(const Vec3d& a, const Vec3d& b, float tol = 1e-4f)
-    {
-        return (a - b).SqrMagnitude() <= tol * tol;
-    }
 
     // Appends a face built from explicit corner positions, creating fresh vertices.
     // Coincident vertices across faces are merged later by BrushValidateAndRepair.
@@ -152,18 +153,36 @@ BrushMesh BrushOps::MakePlane(Vec3d halfExtents, int depthAxis, int subdivisions
 BrushMesh BrushOps::MakeCylinder(Vec3d halfExtents, int depthAxis, int sides)
 {
     sides = std::max(sides, 3);
+    std::vector<Vec2dd> ring(sides);
+    for (int i = 0; i < sides; ++i)
+    {
+        const double angle = 2.0 * std::numbers::pi * i / sides;
+        ring[i] = { std::cos(angle), std::sin(angle) };
+    }
+    return *MakePrism(halfExtents, depthAxis, ring);
+}
+
+std::optional<BrushMesh> BrushOps::MakePrism(Vec3d halfExtents, int depthAxis, std::span<const Vec2dd> outline)
+{
+    const std::size_t sides = outline.size();
+    if (sides < 3)
+        return std::nullopt;
+    std::vector<Vec2d> flat;
+    for (const Vec2dd& corner : outline)
+        flat.push_back(corner.As<float>());
+    if (!IsSimplePolygon2D(flat, 1e-6f) || std::abs(PolygonSignedArea(flat)) <= 1e-12f)
+        return std::nullopt;
+
     const auto [uIdx, vIdx] = PlaneAxes(depthAxis);
     const double ru = halfExtents[uIdx];
     const double rv = halfExtents[vIdx];
     const double hd = halfExtents[depthAxis];
-
     std::vector<Vec3d> bottom(sides);
     std::vector<Vec3d> top(sides);
-    for (int i = 0; i < sides; ++i)
+    for (std::size_t i = 0; i < sides; ++i)
     {
-        const double angle = 2.0 * std::numbers::pi * i / sides;
-        const double u = ru * std::cos(angle);
-        const double v = rv * std::sin(angle);
+        const double u = ru * outline[i].X;
+        const double v = rv * outline[i].Y;
         bottom[i] = AxisPoint(uIdx, u, vIdx, v, depthAxis, -hd);
         top[i] = AxisPoint(uIdx, u, vIdx, v, depthAxis, hd);
     }
@@ -171,9 +190,9 @@ BrushMesh BrushOps::MakeCylinder(Vec3d halfExtents, int depthAxis, int sides)
     BrushMesh mesh;
     EmitFace(mesh, bottom);
     EmitFace(mesh, top);
-    for (int i = 0; i < sides; ++i)
+    for (std::size_t i = 0; i < sides; ++i)
     {
-        const int j = (i + 1) % sides;
+        const std::size_t j = (i + 1) % sides;
         EmitFace(mesh, { bottom[i], bottom[j], top[j], top[i] });
     }
     BrushValidateAndRepair(mesh);
@@ -190,6 +209,11 @@ BrushMesh BrushOps::MakePrimitive(BrushPrimitive kind, const BrushPrimitiveParam
             return MakePlane(params.HalfExtents, params.DepthAxis, params.PlaneSubdivisions);
         case BrushPrimitive::Cylinder:
             return MakeCylinder(params.HalfExtents, params.DepthAxis, params.CylinderSides);
+        case BrushPrimitive::Outline:
+            // No outline yet (a primitive switch on a dragged box) is the box itself.
+            if (std::optional<BrushMesh> prism = MakePrism(params.HalfExtents, params.DepthAxis, params.Outline))
+                return std::move(*prism);
+            return MakeBox(params.HalfExtents);
         case BrushPrimitive::Box:
         default:
             return MakeBox(params.HalfExtents);
@@ -410,8 +434,9 @@ void BrushOps::AppendRebased(BrushMesh& target, const Transform3f& targetTransfo
         BrushFace rebased = face;
         for (std::uint32_t& index : rebased.Loop)
             index += base;
-        rebased.Material.Uv = UvProjectionToLocal(
-            UvProjectionToWorld(face.Material.Uv, sourceTransform), targetTransform);
+        rebased.Material.Uv = UvProjectionBetween(face.Material.Uv, sourceTransform, targetTransform);
+        // The normal turns with the vertices: triangulation flattens a face along it.
+        rebased.Normal = BrushComputeFaceNormal(target, rebased);
         target.Faces.push_back(std::move(rebased));
     }
     // Soft edges are vertex pairs; carry them across at the new base.
@@ -513,6 +538,45 @@ namespace
     }
 }
 
+bool BrushOps::DropStraightVertex(BrushMesh& mesh, std::uint32_t vertex, std::span<const std::uint32_t> faces)
+{
+    struct Use
+    {
+        std::uint32_t Face, Index, Before, After;
+        bool          Soft;
+    };
+    std::vector<Use> uses;
+    for (const std::uint32_t f : faces)
+    {
+        const std::vector<std::uint32_t>& loop = mesh.Faces[f].Loop;
+        const auto at = std::find(loop.begin(), loop.end(), vertex);
+        if (at == loop.end())
+            continue;
+        const std::size_t n = loop.size();
+        const std::size_t index = static_cast<std::size_t>(at - loop.begin());
+        const std::uint32_t before = loop[(index + n - 1) % n], after = loop[(index + 1) % n];
+        const Vec3d incoming = mesh.Vertices[vertex].Position - mesh.Vertices[before].Position;
+        const Vec3d outgoing = mesh.Vertices[after].Position - mesh.Vertices[vertex].Position;
+        const double scale = incoming.Magnitude() * outgoing.Magnitude();
+        const bool soft = BrushEdgeIsSoft(mesh, before, vertex);
+        if (n <= 3 || scale <= 1e-10 || incoming.Cross(outgoing).Magnitude() > scale * 1e-5
+            || incoming.Dot(outgoing) <= 0.0 || soft != BrushEdgeIsSoft(mesh, vertex, after))
+            return false;
+        uses.push_back(Use{ f, static_cast<std::uint32_t>(index), before, after, soft });
+    }
+    for (const Use& use : uses)
+    {
+        std::vector<std::uint32_t>& loop = mesh.Faces[use.Face].Loop;
+        loop.erase(loop.begin() + use.Index);
+        if (!use.Soft)
+            continue;
+        BrushSetEdgeSoft(mesh, use.Before, vertex, false);
+        BrushSetEdgeSoft(mesh, vertex, use.After, false);
+        BrushSetEdgeSoft(mesh, use.Before, use.After, true);
+    }
+    return !uses.empty();
+}
+
 BrushMesh BrushOps::DissolveEdge(const BrushMesh& mesh, std::uint32_t a, std::uint32_t b)
 {
     if (a >= mesh.Vertices.size() || b >= mesh.Vertices.size() || a == b)
@@ -558,38 +622,22 @@ BrushMesh BrushOps::DissolveEdge(const BrushMesh& mesh, std::uint32_t a, std::ui
     if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end())
         return mesh;
 
-    // The dissolved edge's endpoints often become straight-through boundary
-    // points (two coplanar quads becoming one rectangle). Remove only those
-    // redundant corners: a non-collinear endpoint still carries the silhouette
-    // and must remain in the merged ngon.
-    const auto removeRedundantEndpoint = [&](std::uint32_t endpoint)
-    {
-        const auto endpointIt = std::find(merged.begin(), merged.end(), endpoint);
-        if (endpointIt == merged.end() || merged.size() <= 3)
-            return;
-        const std::size_t index = static_cast<std::size_t>(endpointIt - merged.begin());
-        const Vec3d previous = mesh.Vertices[merged[(index + merged.size() - 1) % merged.size()]].Position;
-        const Vec3d current = mesh.Vertices[endpoint].Position;
-        const Vec3d next = mesh.Vertices[merged[(index + 1) % merged.size()]].Position;
-        const Vec3d incoming = current - previous;
-        const Vec3d outgoing = next - current;
-        const double scale = incoming.Magnitude() * outgoing.Magnitude();
-        if (scale <= 1e-10 || incoming.Cross(outgoing).Magnitude() > scale * 1e-5
-            || incoming.Dot(outgoing) <= 0.0)
-            return;
-        merged.erase(endpointIt);
-    };
-    removeRedundantEndpoint(a);
-    removeRedundantEndpoint(b);
-
     BrushMesh out = mesh;
     BrushFace face;
     face.Loop = std::move(merged);
     face.Material = mesh.Faces[f1].Material;
-    face.Normal = BrushComputeFaceNormal(out, face);
     out.Faces.erase(out.Faces.begin() + std::max(f1, f2));
     out.Faces.erase(out.Faces.begin() + std::min(f1, f2));
     out.Faces.push_back(std::move(face));
+
+    // The dissolved edge's endpoints often become straight-through points (two
+    // coplanar quads becoming one rectangle).
+    std::vector<std::uint32_t> every(out.Faces.size());
+    std::iota(every.begin(), every.end(), 0u);
+    DropStraightVertex(out, a, every);
+    DropStraightVertex(out, b, every);
+
+    out.Faces.back().Normal = BrushComputeFaceNormal(out, out.Faces.back());
     return out;
 }
 
@@ -716,22 +764,6 @@ namespace
             sum += p;
         return sum * (1.0 / static_cast<double>(points.size()));
     }
-
-    // Newell normal of the polygon the positions trace, unnormalized. Robust
-    // for non-planar loops; the right-hand rule ties it to traversal order.
-    Vec3d PathNewellNormal(std::span<const Vec3d> points)
-    {
-        Vec3d normal = {};
-        for (std::size_t i = 0; i < points.size(); ++i)
-        {
-            const Vec3d a = points[i];
-            const Vec3d b = points[(i + 1) % points.size()];
-            normal.X += (a.Y - b.Y) * (a.Z + b.Z);
-            normal.Y += (a.Z - b.Z) * (a.X + b.X);
-            normal.Z += (a.X - b.X) * (a.Y + b.Y);
-        }
-        return normal;
-    }
 }
 
 std::vector<Vec3d> BrushOps::PathBoundaryTangents(const BrushMesh& mesh,
@@ -778,8 +810,8 @@ BrushMesh BrushOps::BuildBridgeBetweenPaths(BridgePathSpec a, BridgePathSpec b, 
     if (a.Closed)
     {
         const Vec3d axis = PathCentroid(b.Positions) - PathCentroid(a.Positions);
-        const Vec3d normalA = PathNewellNormal(a.Positions);
-        const Vec3d normalB = PathNewellNormal(b.Positions);
+        const Vec3d normalA = PolygonNewellVector(a.Positions).As<float>();
+        const Vec3d normalB = PolygonNewellVector(b.Positions).As<float>();
         const double axisLen2 = axis.SqrMagnitude();
         const double alignA = axisLen2 > 1e-12 && normalA.SqrMagnitude() > 1e-12
             ? normalA.Normalized().Dot(axis.Normalized()) : 0.0;
@@ -1229,18 +1261,17 @@ std::optional<BrushOps::BrushEdgeSplit> BrushOps::InsertVertexOnEdge(const Brush
         return std::nullopt;
 
     const Vec3d start = mesh.Vertices[a].Position;
-    const Vec3d edge = mesh.Vertices[b].Position - start;
-    const float lengthSq = edge.SqrMagnitude();
-    if (lengthSq <= 0.0f)
+    const Vec3d end = mesh.Vertices[b].Position;
+    const float length = Vec3d::Distance(start, end);
+    if (length <= 0.0f)
         return std::nullopt;
 
     // On the segment, and far enough from both ends that neither half would be
     // welded away the moment the mesh is validated.
-    const float t = (point - start).Dot(edge) / lengthSq;
-    const float length = std::sqrt(lengthSq);
+    const float t = SegmentClosestT(point, start, end);
     if (t * length < tolerance || (1.0f - t) * length < tolerance)
         return std::nullopt;
-    if ((point - (start + edge * t)).Magnitude() > tolerance)
+    if (SqrDistanceToSegment(point, start, end) > tolerance * tolerance)
         return std::nullopt;
 
     bool found = false;
@@ -1427,64 +1458,6 @@ namespace
         constexpr float kCoplanar = 1e-4f; // a neighbour in the same plane is neither
         return away.Dot(n2) < -kCoplanar * away.Magnitude();
     }
-
-    // A pool of 3D points welded within a tolerance: the section's vertices.
-    class PointPool3D
-    {
-    public:
-        explicit PointPool3D(float tolerance) : Tolerance(tolerance) {}
-        std::uint32_t Intern(const Vec3d& p)
-        {
-            for (std::uint32_t i = 0; i < Points.size(); ++i)
-                if (NearlyEqual(Points[i], p, Tolerance))
-                    return i;
-            Points.push_back(p);
-            return static_cast<std::uint32_t>(Points.size() - 1);
-        }
-        [[nodiscard]] std::optional<std::uint32_t> Find(const Vec3d& p) const
-        {
-            for (std::uint32_t i = 0; i < Points.size(); ++i)
-                if (NearlyEqual(Points[i], p, Tolerance))
-                    return i;
-            return std::nullopt;
-        }
-        [[nodiscard]] const Vec3d& At(std::uint32_t i) const { return Points[i]; }
-        [[nodiscard]] std::size_t Size() const { return Points.size(); }
-
-    private:
-        float Tolerance;
-        std::vector<Vec3d> Points;
-    };
-
-    // Splits every face edge that passes through `point` without ending there,
-    // so a cap vertex a bridge minted on a section edge is shared by the face
-    // whose edge that is, rather than left as a T-junction.
-    void InsertOnCollinearEdges(BrushMesh& mesh, const Vec3d& point, float tolerance)
-    {
-        for (BrushFace& face : mesh.Faces)
-        {
-            for (std::size_t i = 0; i < face.Loop.size(); ++i)
-            {
-                const Vec3d a = mesh.Vertices[face.Loop[i]].Position;
-                const Vec3d b = mesh.Vertices[face.Loop[(i + 1) % face.Loop.size()]].Position;
-                if (NearlyEqual(a, point, tolerance) || NearlyEqual(b, point, tolerance))
-                    continue;
-                const Vec3d ab = b - a;
-                const float length2 = ab.SqrMagnitude();
-                if (length2 <= 0.0f)
-                    continue;
-                const float t = (point - a).Dot(ab) / length2;
-                if (t <= 0.0f || t >= 1.0f)
-                    continue;
-                if ((point - (a + ab * t)).SqrMagnitude() > tolerance * tolerance)
-                    continue;
-                face.Loop.insert(face.Loop.begin() + static_cast<std::ptrdiff_t>(i) + 1,
-                                 static_cast<std::uint32_t>(mesh.Vertices.size()));
-                mesh.Vertices.push_back(BrushVertex{ point });
-                ++i; // past the vertex just inserted
-            }
-        }
-    }
 }
 
 std::optional<BrushOps::SectionComponents> BrushOps::ClassifySection(
@@ -1629,7 +1602,7 @@ BrushMesh BrushOps::Clip(const BrushMesh& mesh, const Plane& plane, bool keepPos
     };
 
     BrushMesh out;
-    PointPool3D section(kSectionWeld);
+    PointPool<Vec3d> section(kSectionWeld);
     std::vector<std::pair<std::uint32_t, std::uint32_t>> segments;
     // Whether each section point lies on the source's boundary, carried from
     // where it was minted: the only place a chain may end.
@@ -1781,89 +1754,49 @@ BrushMesh BrushOps::Clip(const BrushMesh& mesh, const Plane& plane, bool keepPos
 
         // In the cap's own frame, whose normal points out of the kept solid.
         const Vec3d normal = p.Normal * -1.0f;
-        const Vec3d seed = std::abs(normal.X) < 0.9f ? Vec3d{ 1, 0, 0 } : Vec3d{ 0, 1, 0 };
-        const Vec3d u = normal.Cross(seed).Normalized();
-        const Vec3d v = normal.Cross(u).Normalized(); // u x v == normal
-        const Vec3d origin = p.Normal * -p.D;
-        const auto toFrame = [&](const Vec3d& w) { return Vec2d{ (w - origin).Dot(u), (w - origin).Dot(v) }; };
-        const auto toWorld = [&](Vec2d q) { return origin + u * q.X + v * q.Y; };
+        const PlaneFrame frame(normal, p.Normal * -p.D);
 
-        // Each ring point remembers which section vertex it is, so a cap corner
-        // takes that vertex's position verbatim -- a vertex snapped onto the
-        // plane sits up to the snap off it, and re-projecting it would mint a
+        // Each ring corner names the section vertex it is, so a cap corner takes
+        // that vertex's position verbatim -- a vertex snapped onto the plane
+        // sits up to the snap off it, and re-projecting it would mint a
         // near-duplicate the pieces do not share.
-        std::vector<std::vector<Vec2d>> rings;
-        std::vector<std::pair<Vec2d, std::uint32_t>> ringPoints;
+        std::vector<std::vector<RegionCorner>> rings;
         for (const std::vector<std::uint32_t>& contour : contours)
         {
-            std::vector<Vec2d> ring;
+            std::vector<RegionCorner> ring;
             for (std::uint32_t index : contour)
-            {
-                ring.push_back(toFrame(section.At(index)));
-                ringPoints.emplace_back(ring.back(), index);
-            }
-            if (PolygonSignedArea(ring) < 0.0f)
-                std::reverse(ring.begin(), ring.end());
+                ring.push_back(RegionCorner{ index, frame.To(section.At(index)) });
             rings.push_back(std::move(ring));
         }
-        const auto sectionVertexAt = [&](Vec2d q) -> std::optional<std::uint32_t> {
-            for (const auto& [point, index] : ringPoints)
-                if ((point - q).SqrMagnitude() <= kSectionWeld * kSectionWeld)
-                    return index;
-            return std::nullopt;
-        };
-        // Nesting: a ring inside an odd number of others is a hole of the
-        // innermost ring that contains it.
-        std::vector<int> depth(rings.size(), 0);
-        std::vector<int> parent(rings.size(), -1);
-        for (std::size_t i = 0; i < rings.size(); ++i)
-            for (std::size_t j = 0; j < rings.size(); ++j)
-                if (i != j && ClassifyPointInPolygon2D(rings[j], rings[i].front(), tolerance) == PointPolygonRelation::Inside)
-                {
-                    ++depth[i];
-                    if (parent[i] < 0 || ClassifyPointInPolygon2D(rings[static_cast<std::size_t>(parent[i])], rings[j].front(), tolerance) == PointPolygonRelation::Inside)
-                        parent[i] = static_cast<int>(j);
-                }
+        const std::optional<std::vector<std::vector<RegionCorner>>> pieces =
+            SimpleRegionPieces(rings, tolerance, kSectionWeld);
+        if (!pieces.has_value())
+            return {};
 
         FaceMaterial capMaterial;
         capMaterial.Uv = UvProjectionForNormal(normal, /*worldAligned*/ true);
         std::vector<Vec3d> minted; // cap vertices the bridges created on section edges
-        const auto emitCap = [&](const std::vector<Vec2d>& piece) {
+        for (const std::vector<RegionCorner>& piece : *pieces)
+        {
             std::vector<Vec3d> corners;
             corners.reserve(piece.size());
-            for (const Vec2d& q : piece)
+            for (const RegionCorner& corner : piece)
             {
-                if (const std::optional<std::uint32_t> known = sectionVertexAt(q))
-                    corners.push_back(section.At(*known));
+                if (corner.Vertex != kNoSource)
+                    corners.push_back(section.At(corner.Vertex));
                 else
                 {
-                    corners.push_back(toWorld(q));
+                    corners.push_back(frame.From(corner.Position));
                     minted.push_back(corners.back());
                 }
             }
             EmitFace(out, corners, capMaterial);
-        };
-        for (std::size_t i = 0; i < rings.size(); ++i)
-        {
-            if (depth[i] % 2 != 0)
-                continue; // a hole
-            std::vector<std::vector<Vec2d>> holes;
-            for (std::size_t j = 0; j < rings.size(); ++j)
-                if (parent[j] == static_cast<int>(i) && depth[j] % 2 == 1)
-                    holes.push_back(rings[j]);
-            if (holes.empty())
-            {
-                emitCap(rings[i]);
-                continue;
-            }
-            const SurroundResult pieces = SurroundPolygonsWithHoles(rings[i], holes, tolerance);
-            if (pieces.Status != CarveStatus::Ok)
-                return {};
-            for (const std::vector<Vec2d>& piece : pieces.Pieces)
-                emitCap(piece);
         }
         for (const Vec3d& point : minted)
-            InsertOnCollinearEdges(out, point, tolerance);
+        {
+            out.Vertices.push_back(BrushVertex{ point });
+            InsertOnCollinearEdges(out, static_cast<std::uint32_t>(out.Vertices.size() - 1), tolerance);
+        }
     }
 
     BrushValidateAndRepair(out);
@@ -2425,16 +2358,6 @@ namespace
             i += hits.size() + 1;
         }
     }
-
-    // Closed solid: every undirected edge shared by exactly two faces.
-    bool MeshIsClosed(const BrushMesh& mesh)
-    {
-        const EdgeFaces edgeFaces = BuildEdgeFaces(mesh);
-        for (const auto& entry : edgeFaces)
-            if (entry.second.size() != 2)
-                return false;
-        return true;
-    }
 }
 
 std::optional<std::uint32_t> BrushOps::FindRectFaceInFrame(const BrushMesh& mesh,
@@ -2526,7 +2449,7 @@ BrushMesh BrushOps::InsertFaceLoopBoundsThrough(const BrushMesh& mesh, std::uint
         // Open host (a plane): no opposite face to tunnel to, so the pierce
         // degrades to cutting the loops and removing the bounded rect face.
         // Closed solids keep the refusal: a blind hole would open the solid.
-        if (MeshIsClosed(mesh))
+        if (BrushIsClosed(mesh))
             return mesh;
         BrushMesh out = InsertFaceLoopBounds(mesh, face, sourceMin, sourceMax);
         if (out.Faces.size() == mesh.Faces.size() && out.Vertices.size() == mesh.Vertices.size())

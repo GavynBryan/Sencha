@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,9 +41,12 @@ public:
     // a no-op until its serial moves.
     void Update(SceneRenderQueueBuilder* previewBuilder);
 
-    // Loads the newest cook into the preview immediately, for the moment the
-    // user switches the preview on rather than waiting for the next cook.
+    // Loads the focus document's published cook into the preview immediately,
+    // for the moment the user switches the preview on rather than waiting for
+    // the next cook.
     void RefreshPreviewNow(SceneRenderQueueBuilder& previewBuilder);
+    // Whether the focus document has a cook for the compiled view to show.
+    [[nodiscard]] bool HasCompiledView() { return Session.FocusPublication().has_value(); }
 
     // Starts the selected profile. `rebuild` forces a full cook rather than
     // reusing cached steps.
@@ -69,4 +73,5 @@ private:
     // preview was last refreshed from. Both guard against redoing the handoff.
     std::uint64_t      AppliedSerial = 0;
     std::uint64_t      PreviewSerial = 0;
+    std::optional<CookSession::Publication> PreviewShown; // what the preview last loaded
 };

@@ -17,8 +17,8 @@ class CommandStack;
 class EditorWorkspace;
 struct ShadowResidencyReadout;
 
-// The views' baked-lighting preview: the last cook's lightmaps drawn in the
-// Solid views.
+// The views' compiled view: the last cook's scene drawn in place of the live
+// brushes, with its baked lightmaps or without them.
 enum class BakedLightingPreview : std::uint8_t
 {
     Unavailable, // nothing cooked yet this session
@@ -40,6 +40,8 @@ struct LightingReports
     const ShadowResidencyReadout* Shadows = nullptr;
     std::function<BakedLightingPreview()> Preview = {};
     std::function<void(bool)> ShowPreview = {};
+    std::function<bool()> Lightmaps = {};          // whether the compiled view draws the lightmaps
+    std::function<void(bool)> ShowLightmaps = {};
     std::function<void()> RerenderShadows = {};
     std::function<std::optional<LightingCook>()> LastCook = {};
 };

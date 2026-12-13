@@ -58,12 +58,15 @@ protected:
 
     ShadowResidencyReadout Shadows;
     BakedLightingPreview Preview = BakedLightingPreview::Unavailable;
+    bool LightmapsShown = false;
     LightingDiagnostics Lighting{ Workspace, Commands,
                                   { .Shadows = &Shadows,
                                     .Preview = [this] { return Preview; },
                                     .ShowPreview = [this](bool on) {
                                         Preview = on ? BakedLightingPreview::Fresh : BakedLightingPreview::Off;
-                                    } } };
+                                    },
+                                    .Lightmaps = [this] { return LightmapsShown; },
+                                    .ShowLightmaps = [this](bool on) { LightmapsShown = on; } } };
     EntityId Light;
     ActionCatalog Catalog;
     ActionContext Context;
@@ -116,11 +119,31 @@ TEST_F(LightingDiagnosticsTest, TheBakedPreviewIsAViewActionAndAStaleOneIsReport
     EXPECT_TRUE(Stack.Query("view.baked_lighting").Enabled);
     EXPECT_FALSE(Stack.Query("view.baked_lighting").Checked);
     ASSERT_TRUE(Stack.Invoke("view.baked_lighting"));
-    EXPECT_TRUE(Stack.Query("view.baked_lighting").Checked);
+    EXPECT_TRUE(Stack.Query("view.baked_lighting").Checked) << "the compiled view, lit by the lightmaps";
+    EXPECT_TRUE(Stack.Query("view.compiled").Checked);
     EXPECT_TRUE(Lighting.Problems({}).empty());
 
     Preview = BakedLightingPreview::Stale;
     const std::vector<Problem> problems = Lighting.Problems({});
     ASSERT_EQ(problems.size(), 1u);
     EXPECT_EQ(problems.front().Severity, ProblemSeverity::Info);
+}
+
+TEST_F(LightingDiagnosticsTest, TheCompiledViewShowsTheCookWithOrWithoutItsLightmaps)
+{
+    EXPECT_FALSE(Stack.Query("view.compiled").Enabled) << "nothing cooked yet";
+    Preview = BakedLightingPreview::Off;
+    ASSERT_TRUE(Stack.Invoke("view.compiled"));
+    EXPECT_TRUE(Stack.Query("view.compiled").Checked);
+    EXPECT_FALSE(Stack.Query("view.baked_lighting").Checked) << "unlit until asked";
+
+    ASSERT_TRUE(Stack.Invoke("view.baked_lighting"));
+    EXPECT_TRUE(LightmapsShown);
+    EXPECT_TRUE(Stack.Query("view.compiled").Checked) << "lightmaps change within the compiled view";
+    ASSERT_TRUE(Stack.Invoke("view.baked_lighting"));
+    EXPECT_FALSE(LightmapsShown);
+    EXPECT_TRUE(Stack.Query("view.compiled").Checked);
+
+    ASSERT_TRUE(Stack.Invoke("view.compiled"));
+    EXPECT_EQ(Preview, BakedLightingPreview::Off);
 }

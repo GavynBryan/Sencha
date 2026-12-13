@@ -46,16 +46,15 @@ struct PlacedLink
                                               const LinkApertureSite& b, std::uint32_t directions,
                                               SelectionService* selection);
 
-struct ZoneOpeningShape
+struct ZoneLinkFace
 {
     ZoneId Zone;
-    OpeningShape Shape;
+    LinkFace Face;
 };
 
-// A link between two openings, an aperture fitted to each (FitLinkToOpenings).
-[[nodiscard]] PlacedLink MakeLinkBetweenOpenings(WorldDocument& world, const ZoneOpeningShape& a,
-                                                 const ZoneOpeningShape& b, std::uint32_t directions,
-                                                 SelectionService* selection);
+// A link between two brush faces, an aperture fitted to each (FitLinkToFaces).
+[[nodiscard]] PlacedLink MakeLinkBetweenFaces(WorldDocument& world, const ZoneLinkFace& a, const ZoneLinkFace& b,
+                                              std::uint32_t directions, SelectionService* selection);
 
 [[nodiscard]] std::unique_ptr<ICommand> MakeSetWorldLinkCommand(WorldDocument& world, PersistentEntityId link,
                                                                 WorldLink before, WorldLink after);

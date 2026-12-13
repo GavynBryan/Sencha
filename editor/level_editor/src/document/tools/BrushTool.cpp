@@ -21,7 +21,9 @@
 #include "selection/SelectionService.h"
 #include "tools/ToolContext.h"
 #include "viewport/GridSettings.h"
+#include "viewport/EditorViewport.h"
 #include "viewport/Picking.h"
+#include "viewport/ViewportProjection.h"
 
 #include <SDL3/SDL_keycode.h>
 
@@ -37,18 +39,22 @@ namespace
 {
     // The primitives in the order the controls show them; the two tables are
     // one row per primitive, the kind beside what a control shows for it.
-    constexpr std::array<BrushPrimitive, 3> kPrimitiveKinds = {
+    constexpr std::array<BrushPrimitive, 4> kPrimitiveKinds = {
         BrushPrimitive::Box,
         BrushPrimitive::Plane,
         BrushPrimitive::Cylinder,
+        BrushPrimitive::Outline,
     };
-    constexpr std::array<ITool::Variant, 3> kPrimitiveVariants = {
+    constexpr std::array<ITool::Variant, 4> kPrimitiveVariants = {
         ITool::Variant{ .Label = "Box", .Icon = IconId::Box },
         ITool::Variant{ .Label = "Plane", .Icon = IconId::Plane },
         ITool::Variant{ .Label = "Cylinder", .Icon = IconId::Cylinder },
+        ITool::Variant{ .Label = "Outline", .Icon = IconId::Carve },
     };
     static_assert(kPrimitiveKinds.size() == kPrimitiveVariants.size());
-    constexpr std::array<std::string_view, 3> kPrimitiveNames = { "Box", "Plane", "Cylinder" };
+    constexpr std::array<std::string_view, 4> kPrimitiveNames = { "Box", "Plane", "Cylinder", "Outline" };
+    // How near, in pixels, a click to the first corner closes the outline.
+    constexpr float kCloseOutlinePixels = 8.0f;
     constexpr std::array<std::string_view, 2> kFacingNames = { "Outer", "Inner" };
 
     // The local-space mesh for the pending brush's current settings. Placement
@@ -63,6 +69,7 @@ namespace
         params.DepthAxis = pending.DepthAxis;
         params.CylinderSides = settings.CylinderSides;
         params.PlaneSubdivisions = settings.PlaneSubdivisions;
+        params.Outline = pending.Outline;
 
         BrushMesh mesh = BrushOps::MakePrimitive(settings.ActivePrimitive, params);
         if (settings.Inner)
@@ -146,12 +153,15 @@ void BrushTool::OnActivate(ToolContext& ctx)
 
 void BrushTool::OnDeactivate(ToolContext& ctx)
 {
-    // Switching tools is a click-off: the pending brush becomes real.
+    // Switching tools is a click-off: the pending brush becomes real. An
+    // outline still being drawn is not a brush yet, so it goes.
+    ClearOutline(ctx);
     CommitPending(ctx);
 }
 
 void BrushTool::OnCancel(ToolContext& ctx)
 {
+    ClearOutline(ctx);
     CancelPending(ctx);
 }
 
@@ -171,6 +181,8 @@ InputConsumed BrushTool::OnClick(ToolContext& ctx, EditorViewport& viewport, con
         CommitPending(ctx);
         return InputConsumed::Yes;
     }
+    if (Creation.ActivePrimitive == BrushPrimitive::Outline)
+        return PlaceCorner(ctx, viewport, pointer.Position);
 
     const SelectableRef picked = ctx.Picking.Pick(
         viewport, pointer.Position, ctx.Scene, BrushPickRequest{ .Mode = BrushPickMode::EntityOnly });
@@ -181,8 +193,34 @@ InputConsumed BrushTool::OnClick(ToolContext& ctx, EditorViewport& viewport, con
     return InputConsumed::Yes;
 }
 
+InputConsumed BrushTool::OnHover(ToolContext& ctx, EditorViewport& viewport, Vec2d pos)
+{
+    if (Corners.empty() || viewport.Id != CornerView)
+        return InputConsumed::No;
+    ShowOutline(ctx, ctx.Picking.ProjectPointToPlane(viewport, pos, CornerPlane->Plane));
+    return InputConsumed::No;
+}
+
 InputConsumed BrushTool::OnKeyDown(ToolContext& ctx, const KeyDownEvent& event)
 {
+    if (!Corners.empty())
+    {
+        if (event.Key == SDLK_RETURN || event.Key == SDLK_KP_ENTER)
+            CloseOutline(ctx);
+        else if (event.Key == SDLK_ESCAPE)
+            ClearOutline(ctx);
+        else if (event.Key == SDLK_BACKSPACE)
+        {
+            Corners.pop_back();
+            if (Corners.empty())
+                ClearOutline(ctx);
+            else
+                ShowOutline(ctx, std::nullopt);
+        }
+        else
+            return InputConsumed::No;
+        return InputConsumed::Yes;
+    }
     if (State != BrushToolState::Pending)
         return InputConsumed::No;
 
@@ -203,6 +241,9 @@ std::unique_ptr<IInteraction> BrushTool::BeginDrag(ToolContext& ctx, EditorViewp
 {
     // Dragging off a pending brush commits it first, then starts the next one.
     CommitPending(ctx);
+    // An outline is clicked corner by corner, not dragged.
+    if (Creation.ActivePrimitive == BrushPrimitive::Outline)
+        return nullptr;
 
     // Selection is a click; a drag always creates, including inside an existing
     // brush's bounds. The resolver decides the plane and depth (rest on grid,
@@ -378,10 +419,12 @@ int BrushTool::GetActiveVariant(const ToolContext&) const
     return -1;
 }
 
-void BrushTool::SelectVariant(ToolContext&, std::size_t index)
+void BrushTool::SelectVariant(ToolContext& ctx, std::size_t index)
 {
     if (index < kPrimitiveKinds.size())
         Creation.ActivePrimitive = kPrimitiveKinds[index];
+    if (Creation.ActivePrimitive != BrushPrimitive::Outline)
+        ClearOutline(ctx);
 }
 
 std::vector<PropertyNode> BrushTool::Parameters(const ToolContext& ctx) const
@@ -431,6 +474,8 @@ PropertyEditResult BrushTool::SetParameter(ToolContext& ctx, std::string_view ke
         && next.PlaneSubdivisions == Creation.PlaneSubdivisions && next.Inner == Creation.Inner)
         return PropertyEditResult::Unchanged;
     Creation = next;
+    if (Creation.ActivePrimitive != BrushPrimitive::Outline)
+        ClearOutline(ctx);
     if (HasPending())
         RefreshPending(ctx);
     return PropertyEditResult::Applied;
@@ -438,5 +483,142 @@ PropertyEditResult BrushTool::SetParameter(ToolContext& ctx, std::string_view ke
 
 std::string BrushTool::Hint(const ToolContext&) const
 {
-    return HasPending() ? std::string("Enter applies, Esc discards") : std::string("Drag in a view to create");
+    if (!OutlineRefusal.empty())
+        return OutlineRefusal;
+    if (!Corners.empty())
+        return Corners.size() < 3 ? std::string("Click the next corner; Backspace takes one back, Esc starts over")
+                                  : std::string("Click the first corner or press Enter to close the outline");
+    if (HasPending())
+        return "Enter applies, Esc discards";
+    if (Creation.ActivePrimitive == BrushPrimitive::Outline)
+        return "Click the outline's corners in a view";
+    return "Drag in a view to create";
+}
+
+InputConsumed BrushTool::PlaceCorner(ToolContext& ctx, EditorViewport& viewport, Vec2d pos)
+{
+    OutlineRefusal.clear();
+    if (Corners.empty())
+    {
+        // The first corner decides the plane, the depth and the rest side, as
+        // a drag's press does.
+        CornerPlane = ResolveBrushCreationPlane(ctx, viewport, pos, BrushPrimitive::Outline);
+        if (!CornerPlane.has_value())
+            return InputConsumed::No;
+        CornerView = viewport.Id;
+        Corners.push_back(CornerPlane->Anchor);
+        ShowOutline(ctx, std::nullopt);
+        return InputConsumed::Yes;
+    }
+    if (viewport.Id != CornerView)
+        return InputConsumed::Yes; // the corners stay on the first view's plane
+    const std::optional<Vec3d> corner = ctx.Picking.ProjectPointToPlane(viewport, pos, CornerPlane->Plane);
+    if (!corner.has_value())
+        return InputConsumed::Yes;
+    const std::optional<ProjectedPoint> first = ViewportProjection(viewport).WorldToPixel(Corners.front());
+    if (Corners.size() >= 3 && first.has_value() && Vec2d::Distance(first->Pixel, pos) <= kCloseOutlinePixels)
+    {
+        CloseOutline(ctx);
+        return InputConsumed::Yes;
+    }
+    if (Vec3d::SqrDistance(*corner, Corners.back()) > 0.0f)
+        Corners.push_back(*corner);
+    ShowOutline(ctx, std::nullopt);
+    return InputConsumed::Yes;
+}
+
+void BrushTool::ShowOutline(ToolContext& ctx, const std::optional<Vec3d>& cursor)
+{
+    // The corners so far, and the cursor as the next, drawn as one face.
+    BrushMesh mesh;
+    BrushFace face;
+    for (const Vec3d& corner : Corners)
+    {
+        face.Loop.push_back(static_cast<std::uint32_t>(mesh.Vertices.size()));
+        mesh.Vertices.push_back(BrushVertex{ corner });
+    }
+    if (cursor.has_value() && Vec3d::SqrDistance(*cursor, Corners.back()) > 0.0f)
+    {
+        face.Loop.push_back(static_cast<std::uint32_t>(mesh.Vertices.size()));
+        mesh.Vertices.push_back(BrushVertex{ *cursor });
+    }
+    if (face.Loop.size() < 2)
+    {
+        ctx.Preview.Clear();
+        return;
+    }
+    mesh.Faces.push_back(std::move(face));
+    ctx.Preview.SetMesh(Transform3f::Identity(), std::move(mesh));
+}
+
+void BrushTool::CloseOutline(ToolContext& ctx)
+{
+    if (Corners.size() < 3 || !CornerPlane.has_value())
+        return;
+    const BrushCreationPlane& plane = *CornerPlane;
+    // The brush's own frame, as a drag would place it: world axes on a
+    // world-aligned plane, the grid frame (depth on local Y) on any other.
+    const int depthAxis = plane.FrameAligned ? plane.DepthAxis : 1;
+    const Quatf rotation = plane.FrameAligned
+        ? Quatf::Identity()
+        : Quatf::FromBasis(plane.Plane.AxisU, plane.Plane.AxisV.Cross(plane.Plane.AxisU), plane.Plane.AxisV);
+    const int a = depthAxis == 0 ? 1 : 0;
+    const int b = depthAxis == 2 ? 1 : 2;
+
+    const Quatf toLocal = rotation.Inverse();
+    std::vector<Vec3d> local;
+    Vec3d min = toLocal.RotateVector(Corners.front());
+    Vec3d max = min;
+    for (const Vec3d& corner : Corners)
+    {
+        local.push_back(toLocal.RotateVector(corner));
+        for (int axis : { a, b })
+        {
+            min[axis] = std::min(min[axis], local.back()[axis]);
+            max[axis] = std::max(max[axis], local.back()[axis]);
+        }
+    }
+    const Vec3d half = (max - min) * 0.5f;
+    if (half[a] <= 0.0f || half[b] <= 0.0f)
+    {
+        OutlineRefusal = "The corners lie on one line; click a corner off it";
+        return;
+    }
+    Vec3d middle = (min + max) * 0.5f;
+    middle[depthAxis] = local.front()[depthAxis];
+
+    PendingBrush pending{};
+    for (const Vec3d& p : local)
+        pending.Outline.push_back(
+            Vec2dd{ (p[a] - middle[a]) / static_cast<double>(half[a]), (p[b] - middle[b]) / static_cast<double>(half[b]) });
+    pending.HalfExtents[a] = half[a];
+    pending.HalfExtents[b] = half[b];
+    pending.HalfExtents[depthAxis] = plane.DepthHalf;
+    if (!BrushOps::MakePrism(pending.HalfExtents, depthAxis, pending.Outline).has_value())
+    {
+        OutlineRefusal = "The outline crosses itself; Backspace takes corners back";
+        return;
+    }
+    pending.Center = rotation.RotateVector(middle) + plane.DepthDir * (plane.DepthCenter - plane.Anchor.Dot(plane.DepthDir));
+    pending.Rotation = rotation;
+    pending.DepthAxis = depthAxis;
+    pending.DragDepthHalf = plane.DepthHalf;
+    // The rest side is measured along DepthDir; the brush keeps it along its
+    // own depth axis, as BrushCreateDragInteraction re-signs it.
+    Vec3d localDepth{};
+    localDepth[depthAxis] = 1.0f;
+    pending.DepthSign = rotation.RotateVector(localDepth).Dot(plane.DepthDir) < 0.0f ? -plane.DepthSign : plane.DepthSign;
+
+    ClearOutline(ctx);
+    SetPending(ctx, pending);
+}
+
+void BrushTool::ClearOutline(ToolContext& ctx)
+{
+    if (Corners.empty() && !CornerPlane.has_value())
+        return;
+    Corners.clear();
+    CornerPlane.reset();
+    OutlineRefusal.clear();
+    ctx.Preview.Clear();
 }

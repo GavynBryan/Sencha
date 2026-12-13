@@ -44,6 +44,10 @@ inline constexpr Vec4 ContextZoneOverlay{ 0.55f, 0.55f, 0.60f, 0.30f };
 }
 inline constexpr Vec4 VolumeFill{ 0.10f, 0.55f, 0.60f, 0.12f };
 inline constexpr Vec4 VolumeEdge{ 0.25f, 0.85f, 0.90f, 1.0f };
+// A cutter (a brush with Subtract): air like a volume, in violet so a cut's
+// tool reads apart from a trigger.
+inline constexpr Vec4 CutterFill{ 0.62f, 0.30f, 0.85f, 0.10f };
+inline constexpr Vec4 CutterEdge{ 0.82f, 0.55f, 1.0f, 1.0f };
 // A collider's shape: solid green; a sensor's draws as a volume does.
 inline constexpr Vec4 ColliderEdge{ 0.35f, 0.9f, 0.45f, 1.0f };
 inline constexpr Vec4 SolidWireframe{ 0.0f, 0.0f, 0.0f, 1.0f }; // face edges over solid body
@@ -113,9 +117,15 @@ inline constexpr Vec4 DraftRemovedTint{ 1.0f, 0.45f, 0.4f, 1.0f };
 // a selected element still reads as a different state.
 inline constexpr Vec4 HoverEligible{ 1.0f, 0.95f, 0.55f, 1.0f };
 inline constexpr Vec4 VertexHandle{ 0.6f, 0.7f, 0.85f, 1.0f };   // all vertices shown in vertex mode
+// The record's own edges over a body a cut reshapes, in edge and vertex modes:
+// the shape a drag edits, apart from the shape the cut draws.
+inline constexpr Vec4 AuthoredEdge{ 0.78f, 0.84f, 0.95f, 1.0f };
 // Soft (smooth-shaded) edges: a green stroke replacing the wireframe color on
 // edges marked soft, so softness reads directly in the viewport.
 inline constexpr Vec4 SoftEdgeWireframe{ 0.35f, 0.95f, 0.5f, 1.0f };
+// The compiled view's wireframe: the last cook's triangles, amber so it never
+// reads as the brushes' red.
+inline constexpr Vec4 CompiledWireframe{ 1.0f, 0.7f, 0.2f, 1.0f };
 
 // Screen-constant sizes (pixels), resolved to world via ViewportProjection.
 inline constexpr float GizmoAxisPixels = 90.0f;

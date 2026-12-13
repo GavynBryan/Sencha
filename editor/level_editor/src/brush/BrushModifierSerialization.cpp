@@ -85,6 +85,8 @@ namespace
             if (array.Placement == ArrayPlacement::ConstantOffset)
                 Obj.emplace_back("offset", Vec3ToJson(array.Offset));
         }
+
+        void operator()(const SubtractModifier&) const {}
     };
 
     // Fills a default-constructed kind's params from its entry. False when the
@@ -148,6 +150,8 @@ namespace
                 return false;
             return true;
         }
+
+        bool operator()(SubtractModifier&) const { return true; }
     };
 
     void Report(std::string* error, std::size_t index, const char* what)

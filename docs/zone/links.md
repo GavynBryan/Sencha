@@ -125,7 +125,8 @@ The commands it is built from do the same: a placement, a delete, a duplicate
 (whose copies take their identities when captured) and a cross-zone move each
 find their entities by identity. The kernels are `document/LinkAuthoring.h`;
 the commands are `document/commands/LinkPairCommands.h`; the sheets and views
-are `authoring/LinkEditorAdapters.cpp` and `authoring/OpeningEditorAdapter.cpp`.
+are `authoring/LinkEditorAdapters.cpp`, and the face verbs are
+`workspace/SelectionActions`.
 Which links name an aperture is indexed by `WorldDocument::ApertureClaims`,
 rebuilt with the world's validation.
 
@@ -137,22 +138,32 @@ focus change would clear the undo history. `MakePlaceLinkCommand` places an
 aperture in each named zone and the `WorldLink` naming both, with `ZoneA` and
 `ZoneB` written from where the apertures are. Each new entity carries an
 identity chosen before it is made, so a redo restores the same apertures the
-link names. Two ways in, both through `MakeLinkBetweenOpenings`:
+link names. Two ways in, both through `MakeLinkBetweenFaces`, and both
+joining two brush faces:
 
-- `link.place_at` (a level operation, World category) joins two openings named
-  by id or `@name` in any open zone. In a world it is refused unless the world
-  scene is focused; a level without a world holds the link itself. Before
-  anything is made it is also refused while a draft is written, since a
-  draft copies one document. It answers as every mutation does.
-- **Link To Opening** on an opening's sheet picks the other opening from every
-  open zone through the entity-reference picker and makes the link with the
-  opening's zone still focused, selecting this opening's aperture; its
-  **Linked To** row leads to the link.
+- `link.place_at` (a level operation, World category) joins a face of each of
+  two brushes, named by id or `@name` in any open zone and by the way the face
+  looks. In a world it is refused unless the world scene is focused; a level
+  without a world holds the link itself. Before anything is made it is also
+  refused while a draft is written, since a draft copies one document. It
+  answers as every mutation does.
+- **Mark Face for Link** on a selected face, then **Link to Marked Face** on
+  a face selected in the same zone or another (the face verbs), makes the
+  link with the second face's zone still focused, selecting its aperture.
 
-Both fit the apertures with `FitLinkToOpenings`: each stands in its opening
-with its bottom edge on the sill and its front facing into the opening's space
-(the opening's -Z, its own forward), as wide and as tall as the smaller of the
-two openings, since both ends must match. An aperture placed alone from the
+`LinkFaceOf` reads a face where its scene places it, through
+`MeshElements::TryGetFace`, as a frame: the origin at the middle of its bottom
+edge, +Y world up, and +Z made level and pointing away from the air the face
+borders, where a traveller stands. That is the face's outward normal on a
+volume or a cutter, whose air is inside it, and against the normal on a solid
+brush (an inner room or passage included), whose air is the side the face is
+seen from. A face leaning more than about 10 degrees from upright is refused
+(`link.face_not_upright`), and so is the same face at both ends
+(`link.same_face`). `FitLinkToFaces` stands an aperture on each with its bottom
+edge on the face's and its front (its own -Z, its forward) looking into that
+air, as wide and as tall as the smaller of the two faces, since both ends must
+match. The link keeps no tie to the faces: moving a brush afterwards leaves
+the apertures where they were. An aperture placed alone from the
 Entity tool is unlinked until a link names it.
 
 ### Editing

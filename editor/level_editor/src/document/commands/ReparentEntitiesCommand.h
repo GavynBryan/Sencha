@@ -4,6 +4,7 @@
 
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <world/identity/PersistentIdComponent.h>
 
 #include <cstdint>
 #include <memory>
@@ -29,6 +30,8 @@ enum class ReparentTransformRule : std::uint8_t
 // root) as a single undoable step. Undo restores each entity's previous parent
 // and its exact previous local transform rather than recomputing it, so a
 // round trip is bit-identical even where the conversion math would not be.
+// Entities are found again by identity on undo and redo: undoing a delete in
+// between brings one back under another id.
 //
 // With `reorder`, the entities are also moved in the scene's tracked order:
 // the block lands immediately before `insertBefore`, or at the end when that
@@ -47,10 +50,14 @@ public:
     void Undo() override;
 
 private:
+    void Reacquire();
+
     struct Entry
     {
         EntityId Entity;
         EntityId PreviousParent;
+        PersistentEntityId Identity;
+        PersistentEntityId PreviousParentIdentity;
         Transform3f PreviousLocal = Transform3f::Identity();
         Transform3f World = Transform3f::Identity();
     };
@@ -58,6 +65,7 @@ private:
     EditorScene&    Scene;
     EditorDocument& Document;
     EntityId        NewParent;
+    PersistentEntityId NewParentIdentity;
     ReparentTransformRule Rule;
     std::vector<Entry> Entries;
     bool     Reorder;

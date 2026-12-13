@@ -35,6 +35,9 @@ struct BrushPickRequest
     // not just filtered out after, so an occluding brush can't block it). The
     // element edit modes lock picking to the brush being edited.
     EntityId RestrictTo = {};
+    // The body being edited: where two candidates tie (a cutter's edge on its
+    // target's), its element wins.
+    EntityId Prefer = {};
 };
 
 // Nearest ray/brush-surface intersection: the world hit point, that face's
@@ -69,10 +72,9 @@ struct SurfaceHit
                                                               const Ray3d& ray, float maxDistance,
                                                               bool skipLocked);
 
-// The pick mode an element edit-mode selects with (Object->EntityOnly,
-// Vertex->VertexOnly, ...). The viewport's own table keyed by MeshElementKind —
-// BrushPickMode stays viewport-side, so this is the projection, not a switch.
-[[nodiscard]] BrushPickMode PickModeForElementKind(MeshElementKind kind);
+// What a pointer picks with in an element edit mode (Object->EntityOnly,
+// Vertex->VertexOnly, ...), preferring the body of the selection's primary.
+[[nodiscard]] BrushPickRequest EditModePickRequest(MeshElementKind kind, const SelectableRef& primary);
 
 class PickingService
 {
@@ -82,10 +84,15 @@ public:
     using EntityProxyProvider = std::function<std::optional<std::pair<SelectableRef, float>>(
         const EditorViewport&, Vec2d, const Ray3d&, const EditorScene&)>;
 
+    // Entities the views leave undrawn though they are visible in the scene: a
+    // pointer passes through what it cannot show.
+    using UndrawnQuery = std::function<bool(const EditorScene&, EntityId)>;
+
     void SetEntityProxyProvider(EntityProxyProvider provider)
     {
         ProxyProvider = std::move(provider);
     }
+    void SetUndrawnQuery(UndrawnQuery query) { Undrawn = std::move(query); }
     [[nodiscard]] SelectableRef Pick(const EditorViewport& viewport,
                                      Vec2d point,
                                      const EditorScene& scene,
@@ -131,6 +138,7 @@ private:
         SelectableRef Ref = {};
         float Distance = 0.0f;
         uint8_t Priority = 0;
+        bool Preferred = false;
     };
 
     [[nodiscard]] SelectableRef PickBrushElement(const EditorViewport& viewport,
@@ -146,17 +154,21 @@ private:
 
     // Screen-space picking for edge/vertex modes: project mesh elements to the
     // viewport and select the nearest within a pixel threshold, breaking ties by
-    // depth.
+    // depth under the cursor, then by request.Prefer.
     [[nodiscard]] SelectableRef PickEdge(const EditorViewport& viewport,
                                          Vec2d point,
                                          const EditorScene& scene,
-                                         EntityId restrictTo = {}) const;
+                                         BrushPickRequest request) const;
     [[nodiscard]] SelectableRef PickVertex(const EditorViewport& viewport,
                                            Vec2d point,
                                            const EditorScene& scene,
-                                           EntityId restrictTo = {}) const;
+                                           BrushPickRequest request) const;
 
     [[nodiscard]] Ray3d BuildRay(const EditorViewport& viewport, Vec2d point) const;
 
+    // Whether a pointer can land on the entity: visible, unlocked and drawn.
+    [[nodiscard]] bool IsPickable(const EditorScene& scene, EntityId entity) const;
+
     EntityProxyProvider ProxyProvider;
+    UndrawnQuery        Undrawn;
 };

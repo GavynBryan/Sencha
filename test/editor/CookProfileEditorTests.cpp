@@ -135,3 +135,23 @@ TEST_F(CookProfileEditorTest, ADuplicateIdStopsTheSaveAndSaysWhy)
     EXPECT_FALSE(Editor.Save());
     EXPECT_FALSE(std::filesystem::exists(Dir / "project.senchaproj"));
 }
+
+TEST_F(CookProfileEditorTest, EachBrushCleanupStepIsAToggleOnAnOwnedProfileAndFixedOnABuiltIn)
+{
+    Editor.Select(IndexOf("nightly"));
+    EXPECT_EQ(Commit("cleanup.resolveTJunctions", "false"), PropertyEditResult::Applied);
+    EXPECT_EQ(Commit("cleanup.weldEverything", "true"), PropertyEditResult::Refused);
+    const CookBrushCleanup& cleanup = Project.CookProfiles.front().BrushCleanup;
+    EXPECT_TRUE(cleanup.RemoveHiddenFaces);
+    EXPECT_TRUE(cleanup.MergeRedundantFaces);
+    EXPECT_FALSE(cleanup.ResolveTJunctions);
+
+    Editor.Select(IndexOf("full"));
+    EXPECT_EQ(Commit("cleanup.removeHiddenFaces", "false"), PropertyEditResult::Refused);
+    const std::vector<PropertyNode> nodes = Editor.Nodes();
+    const auto group = std::ranges::find(nodes, std::string("cleanup"), &PropertyNode::Key);
+    ASSERT_NE(group, nodes.end());
+    ASSERT_EQ(group->Children.size(), kCookBrushCleanupSwitches.size());
+    for (const PropertyNode& toggle : group->Children)
+        EXPECT_TRUE(toggle.Descriptor.ReadOnly) << toggle.Key;
+}

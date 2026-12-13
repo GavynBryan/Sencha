@@ -4,41 +4,104 @@
 
 #include <algorithm>
 #include <map>
+#include <unordered_map>
 #include <cmath>
 
-Vec3d BrushComputeFaceNormal(const BrushMesh& mesh, const BrushFace& face)
+namespace
 {
-    // Newell's method: robust for non-planar / concave polygons, and orientation
-    // follows the loop winding (CCW → outward by right-hand rule).
-    const std::size_t n = face.Loop.size();
+// Newell's method: robust for non-planar / concave polygons, and orientation
+// follows the loop winding (CCW → outward by right-hand rule). Corner i is
+// positionOf((start + i) % n). Products accumulate in double so exactly
+// axis-aligned faces stay exactly axis-aligned.
+template <typename PositionOf>
+Vec3dd NewellVector(std::size_t n, std::size_t start, PositionOf&& positionOf)
+{
     if (n < 3)
-        return Vec3d{};
-
-    // A cyclic loop rotation is the same polygon. Start at its lowest vertex
-    // index so choosing another tessellation fan cannot alter the normal via a
-    // different floating-point reduction order, and accumulate products in
-    // double so exactly axis-aligned faces stay exactly axis-aligned.
-    std::size_t start = 0;
-    for (std::size_t i = 1; i < n; ++i)
-        if (face.Loop[i] < face.Loop[start])
-            start = i;
-
+        return Vec3dd{ 0.0, 0.0, 0.0 };
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
     for (std::size_t i = 0; i < n; ++i)
     {
-        const std::size_t current = (start + i) % n;
-        const std::size_t next = (start + i + 1) % n;
-        const Vec3d& a = mesh.Vertices[face.Loop[current]].Position;
-        const Vec3d& b = mesh.Vertices[face.Loop[next]].Position;
+        const Vec3d a = positionOf((start + i) % n);
+        const Vec3d b = positionOf((start + i + 1) % n);
         x += (static_cast<double>(a.Y) - b.Y) * (static_cast<double>(a.Z) + b.Z);
         y += (static_cast<double>(a.Z) - b.Z) * (static_cast<double>(a.X) + b.X);
         z += (static_cast<double>(a.X) - b.X) * (static_cast<double>(a.Y) + b.Y);
     }
+    return Vec3dd{ x, y, z };
+}
 
-    const Vec3d normal{ static_cast<float>(x), static_cast<float>(y),
-                        static_cast<float>(z) };
+// A cyclic loop rotation is the same polygon. Start at its lowest vertex index
+// so choosing another tessellation fan cannot alter the normal via a different
+// floating-point reduction order.
+template <typename PositionOf>
+Vec3dd FaceNewellVector(const BrushFace& face, PositionOf&& positionOf)
+{
+    const std::size_t start = static_cast<std::size_t>(std::ranges::min_element(face.Loop) - face.Loop.begin());
+    return NewellVector(face.Loop.size(), start,
+                        [&](std::size_t corner) { return positionOf(face.Loop[corner]); });
+}
+
+template <typename PositionOf>
+double SignedVolume(const BrushMesh& mesh, PositionOf&& positionOf)
+{
+    double volume = 0.0;
+    for (const BrushFace& face : mesh.Faces)
+    {
+        const std::vector<std::uint32_t>& loop = face.Loop;
+        if (loop.size() < 3)
+            continue;
+        const Vec3dd p0 = positionOf(loop[0]);
+        for (std::size_t i = 1; i + 1 < loop.size(); ++i)
+            volume += p0.Dot(positionOf(loop[i]).Cross(positionOf(loop[i + 1])));
+    }
+    return volume / 6.0;
+}
+}
+
+Vec3dd BrushFaceNewellVector(const BrushMesh& mesh, const BrushFace& face)
+{
+    return FaceNewellVector(face, [&](std::uint32_t v) { return mesh.Vertices[v].Position; });
+}
+
+Vec3dd BrushFaceNewellVector(const BrushMesh& mesh, const BrushFace& face, const Transform3f& transform)
+{
+    return FaceNewellVector(face, [&](std::uint32_t v) { return transform.TransformPoint(mesh.Vertices[v].Position); });
+}
+
+Vec3dd PolygonNewellVector(std::span<const Vec3d> points)
+{
+    return NewellVector(points.size(), 0, [&](std::size_t corner) { return points[corner]; });
+}
+
+bool BrushIsClosed(const BrushMesh& mesh)
+{
+    std::unordered_map<std::uint64_t, int> counts;
+    for (const BrushFace& face : mesh.Faces)
+        for (std::size_t i = 0; i < face.Loop.size(); ++i)
+        {
+            const std::uint32_t a = face.Loop[i];
+            const std::uint32_t b = face.Loop[(i + 1) % face.Loop.size()];
+            ++counts[(static_cast<std::uint64_t>(std::min(a, b)) << 32) | std::max(a, b)];
+        }
+    return std::ranges::all_of(counts, [](const auto& entry) { return entry.second == 2; });
+}
+
+double BrushSignedVolume(const BrushMesh& mesh)
+{
+    return SignedVolume(mesh, [&](std::uint32_t v) { return mesh.Vertices[v].Position.As<double>(); });
+}
+
+double BrushSignedVolume(const BrushMesh& mesh, std::span<const Vec3dd> positions)
+{
+    return SignedVolume(mesh, [&](std::uint32_t v) { return positions[v]; });
+}
+
+Vec3d BrushComputeFaceNormal(const BrushMesh& mesh, const BrushFace& face)
+{
+    const Vec3dd newell = BrushFaceNewellVector(mesh, face);
+    const Vec3d normal = newell.As<float>();
     if (normal.SqrMagnitude() <= 0.0f)
         return Vec3d{ 0.0f, 0.0f, 0.0f };
     return normal.Normalized();

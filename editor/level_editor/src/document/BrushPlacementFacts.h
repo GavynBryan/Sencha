@@ -27,10 +27,10 @@ class EditorScene;
 // drops entities that left. Hidden entities keep their record (visibility is
 // a consumer filter), so hide and show rebuild nothing.
 //
-// Source world elements (the authored mesh's edges, vertices and faces in
-// world space, the targets of element picking and editing) are built on first
-// request and keyed on topology and transform alone, so a placement-only
-// change such as an Array count keeps them.
+// Source world elements and source bounds are the record's own mesh at the
+// source piece's placement, never what a cut reshaped it into: element ids and
+// edits address the record. Elements are built on first request and keyed on
+// topology and transform alone, so an Array count or a cutter's move keeps them.
 //=============================================================================
 
 // Identity of an entity's placements. Equal keys mean every retained piece
@@ -45,6 +45,7 @@ struct BrushPlacementKey
     std::uint32_t MaxPieces = 0;         // the interactive policy the evaluation ran under
     Transform3f   World;                 // WorldTransform after RefreshDerivedTransforms; exact compare
     BrushRole     Role = BrushRole::Solid;
+    std::uint64_t Cuts = 0;              // BrushCuts::InputsOf: what the cutters reaching it are now
 
     bool operator==(const BrushPlacementKey&) const = default;
 };
@@ -59,7 +60,7 @@ public:
     explicit BrushPlacementFacts(const EditorScene& scene);
 
     [[nodiscard]] std::optional<Aabb3d>        GetEntityBounds(EntityId entity) const; // union of every piece
-    [[nodiscard]] std::optional<Aabb3d>        GetSourceBounds(EntityId entity) const; // the authored piece alone
+    [[nodiscard]] std::optional<Aabb3d>        GetSourceBounds(EntityId entity) const; // the record's mesh alone
     [[nodiscard]] std::span<const Transform3f> GetPiecePlacements(EntityId entity) const; // entity * placement, per piece
     [[nodiscard]] std::span<const Aabb3d>      GetPieceBounds(EntityId entity) const;     // vertex-tight, per piece
     [[nodiscard]] const BrushEvaluated*        GetEvaluation(EntityId entity) const;      // provenance, meshes, maps
@@ -94,6 +95,6 @@ private:
     void Rebuild(Record& record, const BrushPlacementKey& key) const;
 
     const EditorScene& Scene;
-    mutable std::unordered_map<std::uint64_t, Record> Records;
+    mutable std::unordered_map<EntityId, Record, EntityIdHash> Records;
     mutable std::size_t Rebuilds = 0;
 };

@@ -8,9 +8,11 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/WorldDocument.h"
+#include "document/commands/ApplySubtractCommand.h"
 #include "document/commands/BakeBrushToMeshCommand.h"
 #include "document/commands/DetachSharedBrushCommand.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
+#include "document/commands/LinkPairCommands.h"
 #include "document/commands/MergeBrushesCommand.h"
 #include "document/commands/RawComponentAddCommand.h"
 #include "document/commands/SeparateFacesCommand.h"
@@ -173,6 +175,16 @@ void SelectionActions::Merge()
         Commands.Execute(std::move(command));
 }
 
+void SelectionActions::ApplyCut()
+{
+    EditorDocument& document = World.FocusDocument();
+    const SelectableRef primary = Selection.GetPrimarySelection();
+    if (!primary.IsEntity())
+        return;
+    if (auto command = MakeApplySubtractCommand(primary.Entity, document.GetScene(), document, Selection))
+        Commands.Execute(std::move(command));
+}
+
 void SelectionActions::SeparateFaces()
 {
     // Face refs of ONE brush (the mesh verbs' contract); the first entity with
@@ -297,6 +309,77 @@ bool SelectionActions::HasInstancedSelection() const
         if (ref.IsEntity() && scene.IsBrushInstanced(ref.Entity))
             return true;
     return false;
+}
+
+std::optional<SelectionActions::ZoneFaceRef> SelectionActions::SelectedLinkFace() const
+{
+    const std::span<const SelectableRef> selected = Selection.GetSelection();
+    if (World.IsWorldSceneFocused() || selected.size() != 1 || !selected.front().IsFace())
+        return std::nullopt;
+    const EditorDocument& document = World.FocusDocument();
+    const PersistentEntityId brush = document.GetScene().PersistentIdOf(selected.front().Entity);
+    if (!brush.IsValid() || !document.GetRegistry().Zone.IsValid())
+        return std::nullopt;
+    return ZoneFaceRef{ document.GetRegistry().Zone, brush, selected.front().ElementId };
+}
+
+bool SelectionActions::CanMarkLinkFace() const
+{
+    return SelectedLinkFace().has_value();
+}
+
+bool SelectionActions::CanLinkToMarkedFace() const
+{
+    return MarkedLinkFace.has_value() && SelectedLinkFace().has_value();
+}
+
+void SelectionActions::MarkLinkFace()
+{
+    MarkedLinkFace = SelectedLinkFace();
+}
+
+void SelectionActions::LinkToMarkedFace()
+{
+    const std::optional<ZoneFaceRef> here = SelectedLinkFace();
+    if (!MarkedLinkFace || !here)
+        return;
+    Logger& log = World.Logging().GetLogger<SelectionActions>();
+    if (*MarkedLinkFace == *here)
+    {
+        log.Warn("link: a link joins two different faces; select the other end's face");
+        return;
+    }
+    const auto faceOf = [&](const ZoneFaceRef& ref) -> std::optional<LinkFace> {
+        const EditorDocument* document = World.ZoneDocument(ref.Zone);
+        if (document == nullptr)
+        {
+            log.Warn("link: the marked face's zone is not open");
+            return std::nullopt;
+        }
+        const EditorScene& scene = document->GetScene();
+        const LinkFaceResult found = LinkFaceOf(scene, scene.EntityWithPersistentId(ref.Brush), ref.Face);
+        if (found.Status == LinkFaceStatus::NotUpright)
+            log.Warn("link: a link end stands on an upright face; this one leans more than 10 degrees");
+        else if (!found.Face)
+            log.Warn("link: the marked face is gone; mark a face again");
+        return found.Face;
+    };
+    const std::optional<LinkFace> a = faceOf(*MarkedLinkFace);
+    const std::optional<LinkFace> b = a ? faceOf(*here) : std::nullopt;
+    if (!a || !b)
+        return;
+    PlacedLink placed =
+        MakeLinkBetweenFaces(World, { MarkedLinkFace->Zone, *a }, { here->Zone, *b }, DockDirectionBoth, &Selection);
+    if (placed.Command == nullptr)
+        return;
+    MarkedLinkFace.reset();
+    Commands.Execute(std::move(placed.Command));
+}
+
+bool SelectionActions::HasCutterSelected() const
+{
+    const SelectableRef primary = Selection.GetPrimarySelection();
+    return primary.IsEntity() && World.FocusDocument().GetScene().IsCutter(primary.Entity);
 }
 
 const BrushMesh* SelectionActions::SelectedExportMesh() const

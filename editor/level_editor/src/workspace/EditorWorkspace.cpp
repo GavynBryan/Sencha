@@ -21,12 +21,9 @@
 #include "authoring/ResponsesEditorAdapter.h"
 #include "authoring/StrideCycleEditorAdapter.h"
 #include "authoring/LinkEditorAdapters.h"
-#include "authoring/OpeningEditorAdapter.h"
 #include "authoring/WorldDockEditorAdapter.h"
 #include "brush/BrushBounds.h"
 #include "document/EditorScene.h"
-#include "document/SpaceWalls.h"
-#include "document/commands/ApplyChangeSetCommand.h"
 #include "document/commands/DeleteEntityCommand.h"
 #include "document/commands/DetachSharedBrushCommand.h"
 #include "document/commands/DeferredCreateBrushCommand.h"
@@ -86,24 +83,10 @@ EditorWorkspace::EditorWorkspace(LoggingProvider& logging, CommandStack& command
             [this] { ElementEdit.Cancel(Commands); },
         }),
     };
-    // Every edit to the level leaves its spaces' walls current in the same undo step.
-    Commands.SetExecuteFollowUp([this]() -> std::unique_ptr<ICommand> {
-        EditorDocument& document = ActiveDocument();
-        document.GetScene().RefreshDerivedTransforms();
-        EntityChangeRecorder recorder(document);
-        RebuildStaleSpaceWalls(document, recorder);
-        EntityChangeSet walls = recorder.Finish();
-        if (walls.Empty())
-            return nullptr;
-        return std::make_unique<ApplyChangeSetCommand>(document, std::move(walls), ChangeSetSide::After);
-    });
     Build();
 }
 
-EditorWorkspace::~EditorWorkspace()
-{
-    Commands.SetExecuteFollowUp({});
-}
+EditorWorkspace::~EditorWorkspace() = default;
 
 std::shared_ptr<const EditorWorkspace::PendingEditHooks> EditorWorkspace::RegisterPendingEdit(PendingEditHooks hooks)
 {
@@ -224,7 +207,6 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeWorldDockEditorAdapter());
     Affordances->Registry().Register(MakeWorldLinkEditorAdapter());
     Affordances->Registry().Register(MakeLinkApertureEditorAdapter());
-    Affordances->Registry().Register(MakeOpeningEditorAdapter());
     Affordances->Registry().Register(MakeBrushModifierEditorAdapter());
     Affordances->Registry().Register(MakeGameplayTagEditorAdapter());
     Affordances->Registry().Register(MakeAttributeSetEditorAdapter());
@@ -239,6 +221,17 @@ void EditorWorkspace::Build()
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)
         { return Affordances->Pick(viewport, point, ray, scene); });
+    // View > Cutters off leaves the violet cutters undrawn. One being edited
+    // still shows its outline and handles, so those stay grabbable.
+    Picking.SetUndrawnQuery(
+        [this](const EditorScene& scene, EntityId entity)
+        {
+            if (WorldView.ShowCutters || !scene.IsCutter(entity) || scene.RoleOf(entity) != BrushRole::Volume)
+                return false;
+            return MeshEdit.GetElementKind() == MeshElementKind::Object
+                || std::ranges::none_of(Selection.GetSelection(),
+                                        [&](const SelectableRef& ref) { return ref.Entity == entity; });
+        });
 
     BuildInteractionState();
 
@@ -616,20 +609,29 @@ void EditorWorkspace::SetSelectedBrushOrigin(OriginAnchor anchor)
     else
     {
         entity = Selection.GetPrimarySelection().Entity;
-        if (const std::optional<Aabb3d> bounds = ActiveDocument().GetScene().SourceWorldBounds(entity))
+        const EditorScene& scene = ActiveDocument().GetScene();
+        const BrushMesh* mesh = scene.TryGetBrushMesh(entity);
+        const Transform3f* transform = scene.TryGetWorldTransform(entity);
+        if (mesh != nullptr && transform != nullptr && !mesh->Vertices.empty())
         {
-            if (anchor == OriginAnchor::BoundsCenter)
+            // The box in the brush's own frame: the world box of a turned brush
+            // has its corners out in the open, off the brush.
+            const Aabb3d bounds = BrushWorldBounds(*mesh, Transform3f::Identity());
+            point = transform->TransformPoint(anchor == OriginAnchor::BoundsCenter ? bounds.Center() : bounds.Min);
+
+            // The bounds min of freeform geometry rarely sits on a lattice
+            // point; land the origin on the finest grid so the brush stays
+            // grid-addressable afterwards. A brush turned off the world axes
+            // has no grid to be addressable on, so its corner is taken exactly.
+            const auto onWorldAxis = [&](Vec3d axis) {
+                const Vec3d turned = transform->Rotation.RotateVector(axis);
+                return std::max({ std::abs(turned.X), std::abs(turned.Y), std::abs(turned.Z) }) > 1.0f - 1.0e-6f;
+            };
+            if (anchor == OriginAnchor::BoundsMinCorner && onWorldAxis({ 1, 0, 0 }) && onWorldAxis({ 0, 1, 0 }))
             {
-                point = bounds->Center();
-            }
-            else
-            {
-                // The bounds min of freeform geometry rarely sits on a lattice
-                // point; land the origin on the finest grid so the brush stays
-                // grid-addressable afterwards.
                 const auto snap = [](float x)
                 { return std::round(x / GridSettings::kMinSpacing) * GridSettings::kMinSpacing; };
-                point = Vec3d{ snap(bounds->Min.X), snap(bounds->Min.Y), snap(bounds->Min.Z) };
+                point = Vec3d{ snap(point->X), snap(point->Y), snap(point->Z) };
             }
         }
     }

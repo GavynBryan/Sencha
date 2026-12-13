@@ -5,11 +5,15 @@
 #include "brush/BrushMesh.h"
 #include "document/EntitySnapshot.h"
 
+#include <core/identity/Id.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
+#include <zone/ZoneId.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <string>
@@ -70,6 +74,18 @@ public:
     // undoable step; the source keeps at least one face.
     void SeparateFaces();
 
+    // Makes the primary selected cutter's cuts permanent, as one undoable step
+    // (MakeApplySubtractCommand).
+    void ApplyCut();
+
+    // The selection holds one zone's faces and a link may join two zones, so a
+    // link is made in two steps: mark the one selected face, then link it to
+    // the one selected after, as one undoable step. Refusals are logged.
+    void MarkLinkFace();
+    void LinkToMarkedFace();
+    [[nodiscard]] bool CanMarkLinkFace() const;
+    [[nodiscard]] bool CanLinkToMarkedFace() const;
+
     // Bridges two selected edge paths. Across two brushes this stages a preview
     // to tune before it commits; within one brush it is an immediate mesh edit.
     void Bridge(int segments);
@@ -87,6 +103,7 @@ public:
 
     [[nodiscard]] bool HasBakedSelection() const;
     [[nodiscard]] bool HasInstancedSelection() const;
+    [[nodiscard]] bool HasCutterSelected() const;
 
     // The first selected entity's brush geometry (live or dormant) with its
     // modifier stack flattened in, for the shell's glTF export, so the file
@@ -100,6 +117,16 @@ private:
     // command runs: executing one must not invalidate the span being walked.
     [[nodiscard]] std::vector<EntityId> SelectedBrushEntities() const;
     void ExecuteAsOneStep(std::vector<std::unique_ptr<class ICommand>> commands);
+    // The face the selection is, when it is exactly one face of a brush in a zone.
+    struct ZoneFaceRef
+    {
+        ZoneId Zone;
+        PersistentEntityId Brush;
+        std::uint32_t Face = 0;
+
+        bool operator==(const ZoneFaceRef&) const = default;
+    };
+    [[nodiscard]] std::optional<ZoneFaceRef> SelectedLinkFace() const;
     // Whether copying `sources` is refused, saying why.
     [[nodiscard]] bool RefusesCopying(const EditorScene& scene, std::span<const EntityId> sources) const;
 
@@ -118,6 +145,8 @@ private:
     // The last repeatable action, recorded by the action itself. Today that is a
     // duplicate-with-offset from the gizmo's Shift-drag.
     std::function<void()> LastRepeatable;
+
+    std::optional<ZoneFaceRef> MarkedLinkFace;
 
     // The flattened mesh SelectedExportMesh hands out, owned here because the
     // evaluated result is not one stored mesh.

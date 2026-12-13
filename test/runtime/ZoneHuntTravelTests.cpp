@@ -77,13 +77,6 @@ namespace
         return schema;
     }
 
-    Transform3f At(Vec3d position)
-    {
-        Transform3f transform = Transform3f::Identity();
-        transform.Position = position;
-        return transform;
-    }
-
     EntityBuildPackage Package(ZoneId zone)
     {
         EntityBuildPackage package;
@@ -93,7 +86,7 @@ namespace
         EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(hunter, { kHunter }));
         EXPECT_TRUE(package.SetPersistentId(hunter, kHunter));
         JsonValue::Object local;
-        local.emplace_back("local", ToJson(At(Vec3d{ 1.0f, 0.0f, 1.0f })));
+        local.emplace_back("local", ToJson(Transform3f::Translation(Vec3d{ 1.0f, 0.0f, 1.0f })));
         EXPECT_TRUE(package.SetSerializedComponent(hunter, ResolveComponentTypeId<LocalTransform>(),
                                                    JsonValue(std::move(local))));
         return package;
@@ -196,8 +189,8 @@ namespace
         {
             const EntityId body = Entities().CreateEntity();
             Entities().AddComponent<PersistentIdComponent>(body, { id });
-            Entities().AddComponent<LocalTransform>(body, LocalTransform{ At(Vec3d{ 20.0f, 0.0f, 0.0f }) });
-            Entities().AddComponent<WorldTransform>(body, WorldTransform{ At(Vec3d{ 20.0f, 0.0f, 0.0f }) });
+            Entities().AddComponent<LocalTransform>(body, LocalTransform{ Transform3f::Translation(Vec3d{ 20.0f, 0.0f, 0.0f }) });
+            Entities().AddComponent<WorldTransform>(body, WorldTransform{ Transform3f::Translation(Vec3d{ 20.0f, 0.0f, 0.0f }) });
             Partition.SetFocus(source, standingIn);
             Followed.Follow(source, body);
             return body;

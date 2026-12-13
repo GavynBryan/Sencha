@@ -31,25 +31,48 @@ struct ApertureFit
     Vec2d HalfExtents;
 };
 
-// An aperture `halfExtents` large standing in an opening whose frame is
-// `opening` (origin mid-sill, +Z out of its space): bottom edge on the sill,
-// front facing into the opening's space.
-[[nodiscard]] ApertureFit FitApertureToOpening(const Transform3f& opening, Vec2d halfExtents);
+// An aperture `halfExtents` large standing on a face whose frame is `face`
+// (origin mid bottom edge, +Z away from the air a traveller stands in): bottom
+// edge on the face's, front facing into that air.
+[[nodiscard]] ApertureFit FitApertureToFace(const Transform3f& face, Vec2d halfExtents);
 
-struct OpeningShape
+// A brush face as a link end stands on it.
+struct LinkFace
 {
-    // Origin mid-sill, +Y up, +Z out of the opening's space.
+    // Origin at the middle of the bottom edge, +Y world up, +Z made level and
+    // pointing away from the open air the face borders, where a traveller
+    // stands: the face's outward normal on a volume or a cutter, whose air is
+    // inside it, and against the normal on a solid brush (an inner room or
+    // passage included), whose air is the side the face is seen from.
     Transform3f Frame;
     float Width = 0.0f;
     float Height = 0.0f;
 };
 
-// The opening `entity` is, where its scene places it; none for anything else.
-[[nodiscard]] std::optional<OpeningShape> OpeningShapeOf(const EditorScene& scene, EntityId entity);
+enum class LinkFaceStatus : std::uint8_t
+{
+    Ok,
+    NoFace,
+    NotUpright,
+};
 
-// The two ends of a link between openings: each stands in its opening, as wide
-// and as tall as the smaller of the two, since both ends match.
-[[nodiscard]] std::array<ApertureFit, 2> FitLinkToOpenings(const OpeningShape& a, const OpeningShape& b);
+struct LinkFaceResult
+{
+    std::optional<LinkFace> Face;
+    LinkFaceStatus Status = LinkFaceStatus::Ok;
+};
+
+// How far a face's normal may lean up or down, as the sine of the angle to
+// level, and still carry a link end.
+inline constexpr float kLinkFaceLean = 0.17f;
+
+// Face `face` of `entity`'s brush where its scene places it, or why it cannot
+// carry a link end: no such face, or one leaning more than kLinkFaceLean.
+[[nodiscard]] LinkFaceResult LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face);
+
+// The two ends of a link between faces: each stands on its face, as wide and
+// as tall as the smaller of the two, since both ends match.
+[[nodiscard]] std::array<ApertureFit, 2> FitLinkToFaces(const LinkFace& a, const LinkFace& b);
 
 // An edge edit moved `edited`'s centre by `offset` in its own right/up basis.
 // The partner moves by the mirror of that offset, so the mapping between the

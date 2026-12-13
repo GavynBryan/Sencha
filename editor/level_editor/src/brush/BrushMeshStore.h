@@ -48,6 +48,9 @@ public:
     void Clear();
 
     [[nodiscard]] std::size_t Count() const { return Records.size(); }
+    // Advances whenever any record is created, replaced or destroyed: equal
+    // counts mean every record is as it was.
+    [[nodiscard]] std::uint64_t ChangeCount() const { return ChangeCount_; }
 
     // Iteration for serialization (id -> record).
     [[nodiscard]] const std::unordered_map<std::uint32_t, BrushRecord>& All() const { return Records; }
@@ -76,4 +79,5 @@ private:
     mutable std::unordered_map<std::uint32_t, CachedEvaluation> Evaluations;
     std::uint32_t NextId = 1; // 0 is the invalid BrushId
     std::uint64_t NextRevision = 1;
+    std::uint64_t ChangeCount_ = 0;
 };

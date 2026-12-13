@@ -3,6 +3,7 @@
 #include "BrushOps.h"
 #include "BrushValidation.h"
 
+#include <core/hash/Fnv1a.h>
 #include <math/geometry/3d/AabbTransform.h>
 
 #include <algorithm>
@@ -19,6 +20,7 @@ namespace
         {
             return static_cast<std::uint64_t>(array.Count < 1 ? 1 : array.Count);
         }
+        std::uint64_t operator()(const SubtractModifier&) const { return 1; }
     };
 
     std::uint32_t MeshIndexOf(const BrushEvaluated& evaluated, const BrushMesh* mesh)
@@ -27,19 +29,6 @@ namespace
             if (evaluated.Meshes[i].Mesh == mesh)
                 return i;
         return 0;
-    }
-
-    BrushEvaluatedMesh MakeEvaluatedMesh(const BrushMesh& mesh)
-    {
-        BrushEvaluatedMesh out;
-        out.Mesh = &mesh;
-        out.LocalBounds = BrushComputeBounds(mesh);
-        out.Signature = BrushMeshSignature(mesh);
-        out.EdgePairs = BrushEdgePairs(mesh);
-        out.EdgeSoft.reserve(out.EdgePairs.size());
-        for (const auto& edge : out.EdgePairs)
-            out.EdgeSoft.push_back(!mesh.SoftEdges.empty() && BrushEdgeIsSoft(mesh, edge[0], edge[1]));
-        return out;
     }
 
     struct Apply
@@ -78,7 +67,7 @@ namespace
                     reflected.emplace_back(input.Mesh, mesh);
                     // A reflection keeps every index, so the map to the source
                     // is the input mesh's own.
-                    BrushEvaluatedMesh minted = MakeEvaluatedMesh(*mesh);
+                    BrushEvaluatedMesh minted = MakeBrushEvaluatedMesh(*mesh);
                     minted.MintedBy = StageIndex;
                     minted.MintedFrom = input.MeshIndex;
                     minted.ToSource = Out.Meshes[input.MeshIndex].ToSource;
@@ -119,7 +108,71 @@ namespace
             }
             Out.Pieces = std::move(pieces);
         }
+
+        // The pieces are the cutting solids as they stand; what they cut is
+        // decided across brushes (document/BrushCuts.h), not here.
+        void operator()(const SubtractModifier&) const { Stage.Applied = true; }
     };
+}
+
+std::uint64_t BrushEvaluatedMeshesSignature(const BrushEvaluated& evaluated)
+{
+    std::uint64_t h = kFnv1aOffsetBasis;
+    for (const BrushEvaluatedMesh& mesh : evaluated.Meshes)
+        HashFnv1aValue(h, mesh.Signature);
+    return h;
+}
+
+BrushEvaluatedMesh MakeBrushEvaluatedMesh(const BrushMesh& mesh)
+{
+    BrushEvaluatedMesh out;
+    out.Mesh = &mesh;
+    out.LocalBounds = BrushComputeBounds(mesh);
+    out.Signature = BrushMeshSignature(mesh);
+    out.EdgePairs = BrushEdgePairs(mesh);
+    out.EdgeSoft.reserve(out.EdgePairs.size());
+    for (const auto& edge : out.EdgePairs)
+        out.EdgeSoft.push_back(!mesh.SoftEdges.empty() && BrushEdgeIsSoft(mesh, edge[0], edge[1]));
+    return out;
+}
+
+namespace
+{
+    void ComposeTable(BrushElementMapKind outerKind, const std::vector<std::uint32_t>& outerTable,
+                      BrushElementMapKind innerKind, const std::vector<std::uint32_t>& innerTable,
+                      BrushElementMapKind& kind, std::vector<std::uint32_t>& table)
+    {
+        if (outerKind == BrushElementMapKind::None || innerKind == BrushElementMapKind::None)
+        {
+            kind = BrushElementMapKind::None;
+            return;
+        }
+        if (innerKind == BrushElementMapKind::Identity)
+        {
+            kind = outerKind;
+            table = outerTable;
+            return;
+        }
+        if (outerKind == BrushElementMapKind::Identity)
+        {
+            kind = innerKind;
+            table = innerTable;
+            return;
+        }
+        kind = BrushElementMapKind::Table;
+        table.reserve(outerTable.size());
+        for (std::uint32_t element : outerTable)
+            table.push_back(element < innerTable.size() ? innerTable[element] : kBrushNoElement);
+    }
+}
+
+BrushElementMap ComposeBrushElementMaps(const BrushElementMap& outer, const BrushElementMap& inner)
+{
+    BrushElementMap out;
+    ComposeTable(outer.Faces, outer.FaceTable, inner.Faces, inner.FaceTable, out.Faces, out.FaceTable);
+    ComposeTable(outer.Vertices, outer.VertexTable, inner.Vertices, inner.VertexTable, out.Vertices,
+                 out.VertexTable);
+    return out;
 }
 
 BrushEvaluated EvaluateBrushModifiers(const BrushMesh& source,
@@ -128,7 +181,7 @@ BrushEvaluated EvaluateBrushModifiers(const BrushMesh& source,
 {
     ++BrushWorkCounters::Frame().Evaluations;
     BrushEvaluated out;
-    out.Meshes.push_back(MakeEvaluatedMesh(source));
+    out.Meshes.push_back(MakeBrushEvaluatedMesh(source));
     out.Meshes[0].MintedFrom = 0;
     BrushPiece sourcePiece;
     sourcePiece.Mesh = &source;
@@ -208,7 +261,7 @@ std::optional<std::uint32_t> SourceEdgeIndexOf(const BrushEvaluated& evaluated,
 {
     if (evaluated.Meshes.empty())
         return std::nullopt;
-    const auto& pairs = evaluated.Meshes[0].EdgePairs;
+    const auto& pairs = evaluated.Source().EdgePairs;
     const auto key = BrushSoftEdgeKey(a, b);
     const auto it = std::lower_bound(pairs.begin(), pairs.end(), key);
     if (it == pairs.end() || *it != key)

@@ -1,4 +1,7 @@
 #include "brush/CarveSurround.h"
+#include "brush/PointPool.h"
+
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <array>
@@ -11,32 +14,9 @@
 
 namespace
 {
-// Distance from `p` to segment [a, b], clamped to the ends.
-float DistanceToSegment(Vec2d p, Vec2d a, Vec2d b)
-{
-    const Vec2d ab{ b.X - a.X, b.Y - a.Y };
-    const float lenSq = ab.X * ab.X + ab.Y * ab.Y;
-    if (lenSq <= 0.0f)
-        return std::sqrt((p.X - a.X) * (p.X - a.X) + (p.Y - a.Y) * (p.Y - a.Y));
-    float t = ((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / lenSq;
-    t = std::clamp(t, 0.0f, 1.0f);
-    const Vec2d q{ a.X + ab.X * t, a.Y + ab.Y * t };
-    return std::sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y));
-}
-
 bool NearlyEqual(Vec2d a, Vec2d b, float tolerance)
 {
     return std::abs(a.X - b.X) <= tolerance && std::abs(a.Y - b.Y) <= tolerance;
-}
-
-// Parameter of `p` along [a, b], for ordering points inserted into one edge.
-float ParameterOn(Vec2d a, Vec2d b, Vec2d p)
-{
-    const Vec2d ab{ b.X - a.X, b.Y - a.Y };
-    const float lenSq = ab.X * ab.X + ab.Y * ab.Y;
-    if (lenSq <= 0.0f)
-        return 0.0f;
-    return ((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / lenSq;
 }
 
 // Inserts every point of `points` that lies strictly inside one of `ring`'s
@@ -56,9 +36,9 @@ std::vector<Vec2d> SplitRing(std::span<const Vec2d> ring, std::span<const Vec2d>
         {
             if (NearlyEqual(p, a, tolerance) || NearlyEqual(p, b, tolerance))
                 continue;
-            if (DistanceToSegment(p, a, b) > tolerance)
+            if (SqrDistanceToSegment(p, a, b) > tolerance * tolerance)
                 continue;
-            const float t = ParameterOn(a, b, p);
+            const float t = SegmentClosestT(p, a, b);
             if (t <= 0.0f || t >= 1.0f)
                 continue;
             inserted.emplace_back(t, p);
@@ -71,32 +51,6 @@ std::vector<Vec2d> SplitRing(std::span<const Vec2d> ring, std::span<const Vec2d>
     }
     return out;
 }
-
-// A pool that collapses near-equal points onto one index, so every comparison
-// after this is an integer one. Float positions cannot carry the arc bookkeeping
-// directly: two points a tolerance apart have to be the same corner or the
-// traversal loses an edge.
-class PointPool
-{
-public:
-    explicit PointPool(float tolerance) : Tolerance(tolerance) {}
-
-    std::uint32_t Intern(Vec2d p)
-    {
-        for (std::uint32_t i = 0; i < PointsList.size(); ++i)
-            if (NearlyEqual(PointsList[i], p, Tolerance))
-                return i;
-        PointsList.push_back(p);
-        return static_cast<std::uint32_t>(PointsList.size() - 1);
-    }
-
-    [[nodiscard]] Vec2d At(std::uint32_t i) const { return PointsList[i]; }
-    [[nodiscard]] std::span<const Vec2d> Points() const { return PointsList; }
-
-private:
-    float Tolerance;
-    std::vector<Vec2d> PointsList;
-};
 
 // The material faces of a planar arc arrangement, traced by the rotational
 // rule: arriving along (u -> v), leave by the arc after (v -> u) clockwise
@@ -207,12 +161,13 @@ std::optional<Vec2d> CastToRing(std::span<const Vec2d> ring, Vec2d from, float d
     return hit;
 }
 
-// The two bridges for a hole that touches nothing. They leave the hole's
-// opposite extremes in opposite directions, so their U ranges are disjoint and
-// they provably cannot cross; each stops at the ring's first crossing, so it
-// stays inside.
-std::optional<std::array<Bridge, 2>> BuildBridges(std::span<const Vec2d> outer, std::span<const Vec2d> hole,
-                                                  float tolerance)
+// The bridges that part the ring around a hole. A hole that touches nothing
+// takes two: they leave its opposite extremes in opposite directions, so their
+// U ranges are disjoint and they provably cannot cross; each stops at the
+// ring's first crossing, so it stays inside. One that meets the outline at a
+// single point is parted there already, and takes the one leaving elsewhere.
+std::optional<std::vector<Bridge>> BuildBridges(std::span<const Vec2d> outer, std::span<const Vec2d> hole,
+                                                std::optional<Vec2d> contact, float tolerance)
 {
     std::size_t maxU = 0;
     std::size_t minU = 0;
@@ -233,11 +188,18 @@ std::optional<std::array<Bridge, 2>> BuildBridges(std::span<const Vec2d> outer, 
     if (NearlyEqual(hole[maxU], hole[minU], tolerance))
         return std::nullopt; // no width to separate the bridges
 
-    const std::optional<Vec2d> right = CastToRing(outer, hole[maxU], 1.0f, tolerance);
-    const std::optional<Vec2d> left = CastToRing(outer, hole[minU], -1.0f, tolerance);
-    if (!right.has_value() || !left.has_value())
-        return std::nullopt;
-    return std::array<Bridge, 2>{ Bridge{ *right, hole[maxU] }, Bridge{ *left, hole[minU] } };
+    std::vector<Bridge> bridges;
+    for (const bool rightward : { true, false })
+    {
+        const Vec2d from = hole[rightward ? maxU : minU];
+        if (contact.has_value() && (!bridges.empty() || NearlyEqual(from, *contact, tolerance)))
+            continue;
+        const std::optional<Vec2d> to = CastToRing(outer, from, rightward ? 1.0f : -1.0f, tolerance);
+        if (!to.has_value())
+            return std::nullopt;
+        bridges.push_back(Bridge{ *to, from });
+    }
+    return bridges;
 }
 }
 
@@ -265,7 +227,7 @@ PointPolygonRelation ClassifyPointInPolygon2D(std::span<const Vec2d> polygon, Ve
         return PointPolygonRelation::Outside;
 
     for (std::size_t i = 0; i < polygon.size(); ++i)
-        if (DistanceToSegment(point, polygon[i], polygon[(i + 1) % polygon.size()]) <= tolerance)
+        if (SqrDistanceToSegment(point, polygon[i], polygon[(i + 1) % polygon.size()]) <= tolerance * tolerance)
             return PointPolygonRelation::Boundary;
 
     // Crossing number: count ring edges passing the ray to +X. The boundary is
@@ -295,24 +257,26 @@ SurroundResult SurroundPolygons(std::span<const Vec2d> outer, std::span<const Ve
     // Bridges are found against the original ring, then their endpoints join it
     // like any other contact point.
     std::vector<Vec2d> bridgePoints;
-    std::array<Bridge, 2> bridges{};
-    bool bridged = false;
+    std::vector<Bridge> bridges;
     {
-        bool touches = false;
-        for (const Vec2d& h : hole)
-            if (ClassifyPointInPolygon2D(outer, h, tolerance) == PointPolygonRelation::Boundary)
-            {
-                touches = true;
-                break;
-            }
-        if (!touches)
+        std::vector<Vec2d> contacts;
+        const auto gather = [&](std::span<const Vec2d> points, std::span<const Vec2d> ring) {
+            for (const Vec2d& p : points)
+                if (ClassifyPointInPolygon2D(ring, p, tolerance) == PointPolygonRelation::Boundary
+                    && std::ranges::none_of(contacts, [&](Vec2d c) { return NearlyEqual(c, p, tolerance); }))
+                    contacts.push_back(p);
+        };
+        gather(hole, outer);
+        gather(outer, hole);
+        if (contacts.size() < 2)
         {
-            const std::optional<std::array<Bridge, 2>> built = BuildBridges(outer, hole, tolerance);
+            const std::optional<std::vector<Bridge>> built = BuildBridges(
+                outer, hole, contacts.empty() ? std::nullopt : std::optional<Vec2d>(contacts.front()), tolerance);
             if (!built.has_value())
                 return { CarveStatus::InvalidOutline, {} };
             bridges = *built;
-            bridged = true;
-            bridgePoints = { bridges[0].OuterPoint, bridges[1].OuterPoint };
+            for (const Bridge& bridge : bridges)
+                bridgePoints.push_back(bridge.OuterPoint);
         }
     }
 
@@ -321,7 +285,10 @@ SurroundResult SurroundPolygons(std::span<const Vec2d> outer, std::span<const Ve
     const std::vector<Vec2d> outerSplit = SplitRing(outer, holeJoin, tolerance);
     const std::vector<Vec2d> holeSplit = SplitRing(hole, outerSplit, tolerance);
 
-    PointPool pool(tolerance);
+    // Near-equal points collapse onto one index, so every comparison after this
+    // is an integer one: two points a tolerance apart have to be the same
+    // corner or the traversal loses an edge.
+    PointPool<Vec2d> pool(tolerance);
     std::vector<std::uint32_t> outerRing;
     outerRing.reserve(outerSplit.size());
     for (const Vec2d& p : outerSplit)
@@ -366,14 +333,13 @@ SurroundResult SurroundPolygons(std::span<const Vec2d> outer, std::span<const Ve
     for (const Arc& e : holeEdges)
         if (!isOuterEdge(e))
             arcs.emplace_back(e.second, e.first); // the hole is walked backwards
-    if (bridged)
-        for (const Bridge& bridge : bridges)
-        {
-            const std::uint32_t o = pool.Intern(bridge.OuterPoint);
-            const std::uint32_t h = pool.Intern(bridge.HolePoint);
-            arcs.emplace_back(o, h);
-            arcs.emplace_back(h, o); // traversed once by each piece, in opposite directions
-        }
+    for (const Bridge& bridge : bridges)
+    {
+        const std::uint32_t o = pool.Intern(bridge.OuterPoint);
+        const std::uint32_t h = pool.Intern(bridge.HolePoint);
+        arcs.emplace_back(o, h);
+        arcs.emplace_back(h, o); // traversed once by each piece, in opposite directions
+    }
 
     // An outer edge running against a hole edge would have both loops emit the
     // same arc; valid input cannot do it, but a duplicate would desynchronise
@@ -408,7 +374,7 @@ float Orient(Vec2d a, Vec2d b, Vec2d c)
 
 bool PointOnSegment(Vec2d p, Vec2d a, Vec2d b, float tolerance)
 {
-    return DistanceToSegment(p, a, b) <= tolerance;
+    return SqrDistanceToSegment(p, a, b) <= tolerance * tolerance;
 }
 
 // Strictly crossing interiors, which is the only case a shared endpoint or a
@@ -421,11 +387,6 @@ bool SegmentsProperlyCross(Vec2d a, Vec2d b, Vec2d c, Vec2d d, float tolerance)
     return (Orient(a, b, c) > 0.0f) != (Orient(a, b, d) > 0.0f)
         && (Orient(c, d, a) > 0.0f) != (Orient(c, d, b) > 0.0f);
 }
-}
-
-float DistanceToSegment2D(Vec2d point, Vec2d a, Vec2d b)
-{
-    return DistanceToSegment(point, a, b);
 }
 
 Vec2d SnapPointToPolygon2D(std::span<const Vec2d> rim, Vec2d point, float tolerance)
@@ -442,10 +403,10 @@ Vec2d SnapPointToPolygon2D(std::span<const Vec2d> rim, Vec2d point, float tolera
     {
         const Vec2d a = rim[i];
         const Vec2d b = rim[(i + 1) % rim.size()];
-        const float distance = DistanceToSegment(point, a, b);
+        const float distance = std::sqrt(SqrDistanceToSegment(point, a, b));
         if (distance > bestDistance)
             continue;
-        const float t = std::clamp(ParameterOn(a, b, point), 0.0f, 1.0f);
+        const float t = SegmentClosestT(point, a, b);
         bestDistance = distance;
         best = Vec2d{ a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t };
     }
@@ -516,9 +477,9 @@ bool PolygonContainsPolygon2D(std::span<const Vec2d> outer, std::span<const Vec2
             const Vec2d c = outer[j];
             const Vec2d d = outer[(j + 1) % outer.size()];
             if (PointOnSegment(c, a, b, tolerance))
-                cuts.push_back(std::clamp(ParameterOn(a, b, c), 0.0f, 1.0f));
+                cuts.push_back(SegmentClosestT(c, a, b));
             if (PointOnSegment(d, a, b, tolerance))
-                cuts.push_back(std::clamp(ParameterOn(a, b, d), 0.0f, 1.0f));
+                cuts.push_back(SegmentClosestT(d, a, b));
             if (SegmentsProperlyCross(a, b, c, d, tolerance))
             {
                 const float denominator = Orient(c, d, b) - Orient(c, d, a);
@@ -586,9 +547,9 @@ std::vector<Vec2d> ClipPolygonToConvex2D(std::span<const Vec2d> polygon, std::sp
     // line, a corner cut twice), then drop anything without area.
     std::vector<Vec2d> merged;
     for (const Vec2d& p : current)
-        if (merged.empty() || DistanceToSegment2D(p, merged.back(), merged.back()) > tolerance)
+        if (merged.empty() || Vec2d::Distance(p, merged.back()) > tolerance)
             merged.push_back(p);
-    while (merged.size() > 1 && DistanceToSegment2D(merged.back(), merged.front(), merged.front()) <= tolerance)
+    while (merged.size() > 1 && Vec2d::Distance(merged.back(), merged.front()) <= tolerance)
         merged.pop_back();
     if (merged.size() < 3 || std::abs(PolygonSignedArea(merged)) <= tolerance * tolerance)
         return {};
@@ -622,7 +583,7 @@ bool IsConvexPolygon2D(std::span<const Vec2d> polygon, float tolerance)
         const Vec2d a = polygon[i];
         const Vec2d b = polygon[(i + 1) % n];
         const Vec2d c = polygon[(i + 2) % n];
-        const float ab = DistanceToSegment(a, b, b);
+        const float ab = Vec2d::Distance(a, b);
         if (ab <= tolerance)
             continue;
         // The turn at b, as the distance of c from line ab: a right turn deeper
@@ -934,17 +895,23 @@ SurroundResult SurroundPolygonsWithHoles(std::span<const Vec2d> outer, std::span
                 for (const std::vector<Vec2d>& piece : bridged.Pieces)
                     pieces.push_back(vertical ? Transposed(piece) : piece);
                 // The bridges are the new piece edges that are neither ring nor
-                // hole edges; a piece edge crossing an unbridged hole means one
-                // of them did.
+                // hole edges. Only they can cross a hole not yet bridged: the
+                // ring and this hole may touch one at a corner, and meet it
+                // there again when its turn comes.
+                const auto onBoundary = [&](Vec2d p) {
+                    return ClassifyPointInPolygon2D(result.Pieces[owner], p, tolerance) == PointPolygonRelation::Boundary
+                        || ClassifyPointInPolygon2D(hole, p, tolerance) == PointPolygonRelation::Boundary;
+                };
                 bool crosses = false;
-                for (std::size_t other = 0; other < holes.size() && !crosses; ++other)
-                {
-                    if (other == h || done[other])
-                        continue;
-                    for (const std::vector<Vec2d>& piece : pieces)
-                        for (std::size_t i = 0; i < piece.size() && !crosses; ++i)
-                            crosses = SegmentCrossesPolygon(piece[i], piece[(i + 1) % piece.size()], holes[other], tolerance);
-                }
+                for (const std::vector<Vec2d>& piece : pieces)
+                    for (std::size_t i = 0; i < piece.size() && !crosses; ++i)
+                    {
+                        const Vec2d a = piece[i], b = piece[(i + 1) % piece.size()];
+                        if (onBoundary({ (a.X + b.X) * 0.5f, (a.Y + b.Y) * 0.5f }))
+                            continue;
+                        for (std::size_t other = 0; other < holes.size() && !crosses; ++other)
+                            crosses = other != h && !done[other] && SegmentCrossesPolygon(a, b, holes[other], tolerance);
+                    }
                 if (crosses)
                     continue;
                 result.Pieces.erase(result.Pieces.begin() + static_cast<std::ptrdiff_t>(owner));

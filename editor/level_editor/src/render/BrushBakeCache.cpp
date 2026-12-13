@@ -30,12 +30,14 @@ namespace
     }
 }
 
-std::size_t BrushBakeCache::KeyHash::operator()(const Key& key) const
+std::size_t BrushBakeCache::KeyHash::operator()(const BrushBakeKey& key) const
 {
     std::uint64_t h = kFnv1aOffsetBasis;
     HashFnv1aValue(h, key.Registry.Index);
     HashFnv1aValue(h, key.Registry.Generation);
     HashFnv1aValue(h, key.Brush.Value);
+    HashFnv1aValue(h, key.Owner.Index);
+    HashFnv1aValue(h, key.Owner.Generation);
     return static_cast<std::size_t>(h);
 }
 
@@ -49,11 +51,11 @@ BrushBakeCache::~BrushBakeCache()
     Clear();
 }
 
-const BrushBakedRecord& BrushBakeCache::Ensure(RegistryId registry, BrushId brush,
+const BrushBakedRecord& BrushBakeCache::Ensure(const BrushBakeKey& key,
                                                const BrushEvaluated& evaluated,
                                                const AssetRef& levelDefault)
 {
-    BrushBakedRecord& record = Records[Key{ registry, brush }];
+    BrushBakedRecord& record = Records[key];
     const std::uint64_t defaultHash = HashMaterialPath(levelDefault);
     if (record.DefaultMaterialHash != defaultHash || !SignaturesMatch(record, evaluated))
         Reconcile(record, evaluated, levelDefault, defaultHash);
@@ -138,14 +140,14 @@ void BrushBakeCache::ReleaseMesh(const BrushBakedMesh& baked)
 }
 
 void BrushBakeCache::Sweep(std::span<const RegistryId> openRegistries,
-                           const std::function<bool(RegistryId, BrushId)>& exists)
+                           const std::function<bool(const BrushBakeKey&)>& exists)
 {
     for (auto it = Records.begin(); it != Records.end();)
     {
-        const Key& key = it->first;
+        const BrushBakeKey& key = it->first;
         const bool open = std::find(openRegistries.begin(), openRegistries.end(), key.Registry)
             != openRegistries.end();
-        if (open && exists(key.Registry, key.Brush))
+        if (open && exists(key))
         {
             ++it;
             continue;

@@ -101,8 +101,7 @@ private:
                               const CameraRenderData& camera,
                               std::span<const InstancedFace> faces, bool onTop);
     [[nodiscard]] const BrushFaceHighlight& FaceHighlightFor(EntityId entity, std::uint32_t sourceFace,
-                                                             const BrushEvaluated& evaluated,
-                                                             std::uint64_t topologyRevision);
+                                                             const BrushEvaluated& evaluated);
 
     // The retained wide segments of the entity's body: every piece, or the
     // source piece alone when the copies are instanced.
@@ -122,15 +121,6 @@ private:
     void AppendArrayExtent(std::vector<EditorLineSegment>& segments,
                            const EditorScene& scene,
                            EntityId entity) const;
-    void AppendFace(std::vector<EditorLineSegment>& segments,
-                    const FaceElement& face,
-                    const Vec4& color,
-                    float widthPx) const;
-    void AppendFaceFill(std::vector<ColoredVertex>& triangles,
-                        const BrushMesh& mesh,
-                        const Transform3f& transform,
-                        std::uint32_t faceIndex,
-                        const Vec4& color) const;
     void AppendEdge(std::vector<EditorLineSegment>& segments,
                     const EdgeElement& edge,
                     const Vec4& color,

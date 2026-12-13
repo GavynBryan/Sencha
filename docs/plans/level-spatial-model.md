@@ -1,5 +1,13 @@
 # Level spatial model and authoring operations
 
+> **Part B is superseded (2026-12-12)** by
+> [brush-subtract-and-cook-cleanup.md](brush-subtract-and-cook-cleanup.md).
+> Spaces, shells, openings and generated walls were removed from Kyusu
+> (that plan, section 8): a level is brushes, a doorway or passage is a
+> cutter, and a link stands on a brush face. Everything below about spaces,
+> sections 2, 5 and 6 and the space operations, is history. Part A,
+> the authoring operations, change sets, drafts and the proposal tray, stands.
+
 Status: **revision 3, approved 2026-10-11, with decisions D1 to D8 as
 recommended in section 10. Implementation starts with M0. Amended 2026-10-15
 by D9 (section 5.8): generated walls are real brushes, not derived
@@ -448,6 +456,8 @@ The goal is that a client never re-reads a whole document.
 ---
 
 ## 5. Part B: geometry generation
+
+*Superseded 2026-12-12; see the note at the top.*
 
 ### 5.1 Supported shapes, version 1
 

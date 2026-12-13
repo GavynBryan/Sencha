@@ -6,7 +6,6 @@
 #include "EditorInstancedFillPipeline.h"
 #include "EditorInstancedLinePipeline.h"
 #include "EditorTheme.h"
-#include "brush/BrushTessellation.h"
 #include "editmodes/ManipulatorSession.h"
 #include "meshedit/MeshEditService.h"
 #include "overlay/EditorOverlayState.h"
@@ -21,6 +20,15 @@
 
 namespace
 {
+// One distinct mesh's highlight outline at a piece's world placement.
+void AppendHighlightStroke(std::vector<EditorLineSegment>& segments, const BrushFaceHighlightMesh& geometry,
+                           const Transform3f& world, const Vec4& color, float widthPx)
+{
+    for (std::size_t i = 0; i + 1 < geometry.Outline.size(); i += 2)
+        segments.push_back(EditorLineSegment{ world.TransformPoint(geometry.Outline[i]),
+                                              world.TransformPoint(geometry.Outline[i + 1]), color, widthPx });
+}
+
 // View-plane right/up so a vertex square faces the camera in any view.
 void ViewBasis(const EditorViewport& viewport, Vec3d& right, Vec3d& up)
 {
@@ -102,7 +110,9 @@ void SelectionRenderer::DrawViewport(const FrameContext& frame, const EditorView
 {
     const std::span<const SelectableRef> selection = Selection.GetSelection();
     const std::vector<EntityId> bodies = GatherActiveBodies(scene);
-    const bool vertexMode = MeshEdit.GetElementKind() == MeshElementKind::Vertex;
+    const MeshElementKind elementKind = MeshEdit.GetElementKind();
+    const bool vertexMode = elementKind == MeshElementKind::Vertex;
+    const bool authoredEdges = vertexMode || elementKind == MeshElementKind::Edge;
 
     // The body wireframe and vertex handles are occluded by solid geometry so back
     // edges/handles you can't pick aren't drawn (matching PickEdge/PickVertex, which
@@ -130,6 +140,12 @@ void SelectionRenderer::DrawViewport(const FrameContext& frame, const EditorView
         const SourceWorldElements* elements = scene.PlacementFacts().GetSourceWorldElements(entity);
         if (elements == nullptr)
             continue;
+        // Where a cut reshaped the body, the edges and vertices a drag grabs are
+        // no longer on the wireframe: draw the record's own.
+        const BrushEvaluated* evaluated = scene.PlacementFacts().GetEvaluation(entity);
+        if (authoredEdges && evaluated != nullptr && evaluated->SourcePieceReshaped())
+            for (const EdgeElement& edge : elements->Edges)
+                AppendEdge(bodyLines, edge, EditorTheme::AuthoredEdge, EditorTheme::PreviewLinePixels);
         if (vertexMode)
             for (const VertexElement& vertex : elements->Vertices)
                 AppendVertexSquare(bodyLines, viewport, vertex.Position, EditorTheme::VertexHandle,
@@ -312,62 +328,47 @@ void SelectionRenderer::AppendFaceHighlight(std::vector<EditorLineSegment>& outl
                                             float widthPx,
                                             std::vector<InstancedFace>& instanced)
 {
+    // Every stroke follows the evaluated faces the source face became, so a
+    // cut face is outlined where it is drawn.
     const BrushPlacementFacts& facts = scene.PlacementFacts();
     const BrushEvaluated* evaluated = facts.GetEvaluation(entity);
-    const SourceWorldElements* elements = facts.GetSourceWorldElements(entity);
-    const std::optional<BrushPlacementKey> key = facts.KeyOf(entity);
-    if (evaluated == nullptr || elements == nullptr || !key.has_value())
+    const std::span<const Transform3f> placements = facts.GetPiecePlacements(entity);
+    if (evaluated == nullptr)
         return;
 
-    // The source face itself: wide outline from the retained world elements.
-    if (sourceFace < elements->Faces.size())
-        AppendFace(outline, elements->Faces[sourceFace], outlineColor, widthPx);
-
+    const BrushFaceHighlight& highlight = FaceHighlightFor(entity, sourceFace, *evaluated);
     const BrushDrawEntity* record =
         Draws != nullptr && InstancedFill != nullptr && InstancedLines != nullptr ? Draws->Find(entity) : nullptr;
     if (record != nullptr)
-    {
-        // Resolved per source face x distinct mesh, instanced over placements.
-        instanced.push_back(InstancedFace{ record, &FaceHighlightFor(entity, sourceFace, *evaluated,
-                                                                     key->TopologyRevision) });
-        return;
-    }
+        instanced.push_back(InstancedFace{ record, &highlight });
 
-    // Without instancing: fill and outline every placement of every evaluated
-    // face that maps to the source face, from the retained placements.
-    const std::span<const Transform3f> placements = facts.GetPiecePlacements(entity);
+    // Instanced, the GPU fills every placement and strokes the copies, so only
+    // the source piece's wide stroke is added here.
     for (const BrushPiece& piece : evaluated->Pieces)
     {
-        if (piece.Ordinal >= placements.size())
+        if ((record != nullptr && piece.Origin != BrushPieceOrigin::Source) || piece.Ordinal >= placements.size())
             continue;
         const Transform3f& world = placements[piece.Ordinal];
-        const BrushEvaluatedMesh& mesh = evaluated->Meshes[piece.MeshIndex];
-        const auto light = [&](std::uint32_t f)
+        for (const BrushFaceHighlightMesh& geometry : highlight.Meshes)
         {
-            if (const std::optional<FaceElement> face = MeshElements::TryGetFace(*piece.Mesh, world, f))
-            {
-                AppendFaceFill(fill, *piece.Mesh, world, f, EditorTheme::FaceFill);
-                if (piece.Origin != BrushPieceOrigin::Source)
-                    AppendFace(outline, *face, outlineColor, widthPx);
-            }
-        };
-        if (mesh.ToSource.Faces == BrushElementMapKind::Identity)
-            light(sourceFace);
-        else if (mesh.ToSource.Faces == BrushElementMapKind::Table)
-            for (std::uint32_t f = 0; f < mesh.ToSource.FaceTable.size(); ++f)
-                if (mesh.ToSource.FaceTable[f] == sourceFace)
-                    light(f);
+            if (geometry.MeshIndex != piece.MeshIndex)
+                continue;
+            AppendHighlightStroke(outline, geometry, world, outlineColor, widthPx);
+            if (record == nullptr)
+                for (const Vec3d& corner : geometry.Fill)
+                    fill.push_back(ColoredVertex{ .Position = world.TransformPoint(corner),
+                                                  .Color = EditorTheme::FaceFill });
+        }
     }
 }
 
 const BrushFaceHighlight& SelectionRenderer::FaceHighlightFor(EntityId entity, std::uint32_t sourceFace,
-                                                              const BrushEvaluated& evaluated,
-                                                              std::uint64_t topologyRevision)
+                                                              const BrushEvaluated& evaluated)
 {
     RetainedFace& retained = FaceHighlights[EntityKey(entity) ^ (static_cast<std::uint64_t>(sourceFace) * 0x9E3779B97F4A7C15ull)];
-    if (retained.LastUsedFrame == 0 || retained.Geometry.TopologyRevision != topologyRevision
+    if (retained.LastUsedFrame == 0 || retained.Geometry.MeshesSignature != BrushEvaluatedMeshesSignature(evaluated)
         || retained.Geometry.SourceFace != sourceFace)
-        retained.Geometry = BuildBrushFaceHighlight(evaluated, sourceFace, topologyRevision);
+        retained.Geometry = BuildBrushFaceHighlight(evaluated, sourceFace);
     retained.LastUsedFrame = FrameCounter;
     return retained.Geometry;
 }
@@ -510,32 +511,6 @@ void SelectionRenderer::AppendWireframe(std::vector<EditorLineSegment>& segments
     }
 }
 
-void SelectionRenderer::AppendFace(std::vector<EditorLineSegment>& segments,
-                                   const FaceElement& face,
-                                   const Vec4& color,
-                                   float widthPx) const
-{
-    for (size_t i = 0; i < face.Corners.size(); ++i)
-    {
-        const Vec3d& start = face.Corners[i];
-        const Vec3d& end = face.Corners[(i + 1) % face.Corners.size()];
-        segments.push_back(EditorLineSegment{ start, end, color, widthPx });
-    }
-}
-
-void SelectionRenderer::AppendFaceFill(std::vector<ColoredVertex>& triangles,
-                                       const BrushMesh& mesh,
-                                       const Transform3f& transform,
-                                       std::uint32_t faceIndex,
-                                       const Vec4& color) const
-{
-    BrushTessellateFace(mesh, transform, faceIndex,
-        [&](std::uint32_t, const FaceMaterial&, std::span<const BrushTriVertex> tris) {
-            for (const BrushTriVertex& tri : tris)
-                triangles.push_back(ColoredVertex{ tri.Position, color });
-        });
-}
-
 void SelectionRenderer::AppendEdge(std::vector<EditorLineSegment>& segments,
                                    const EdgeElement& edge,
                                    const Vec4& color,
@@ -588,8 +563,14 @@ void SelectionRenderer::AppendHover(std::vector<EditorLineSegment>& segments, co
     const float width = EditorTheme::HoverLinePixels;
     if (hovered.IsFace())
     {
-        if (hovered.ElementId < elements->Faces.size())
-            AppendFace(segments, elements->Faces[hovered.ElementId], color, width);
+        const BrushEvaluated* evaluated = scene.PlacementFacts().GetEvaluation(hovered.Entity);
+        const std::span<const Transform3f> placements = scene.PlacementFacts().GetPiecePlacements(hovered.Entity);
+        if (evaluated == nullptr || evaluated->SourcePiece >= placements.size())
+            return;
+        const BrushPiece& source = evaluated->Pieces[evaluated->SourcePiece];
+        for (const BrushFaceHighlightMesh& geometry : FaceHighlightFor(hovered.Entity, hovered.ElementId, *evaluated).Meshes)
+            if (geometry.MeshIndex == source.MeshIndex)
+                AppendHighlightStroke(segments, geometry, placements[source.Ordinal], color, width);
     }
     else if (hovered.IsEdge())
     {

@@ -10,9 +10,6 @@
 #include "render/ShadowResidencyReadout.h"
 #include "workspace/EditorWorkspace.h"
 
-#include <world/identity/PersistentEntityIndex.h>
-#include <world/identity/PersistentIdComponent.h>
-
 #include <bit>
 #include <format>
 
@@ -74,12 +71,6 @@ double AtlasOccupancy(const ShadowResidencyReadout& readout)
     return 100.0 * static_cast<double>(used)
          / (static_cast<double>(kSpotShadowAtlasExtent) * kSpotShadowAtlasExtent);
 }
-
-PersistentEntityId PersistentOf(const World& components, EntityId entity)
-{
-    const auto* id = components.TryGet<PersistentIdComponent>(entity);
-    return id != nullptr ? id->Id : PersistentEntityId{};
-}
 } // namespace
 
 LightingDiagnostics::LightingDiagnostics(EditorWorkspace& workspace, CommandStack& commands, LightingReports reports)
@@ -92,13 +83,32 @@ LightingDiagnostics::LightingDiagnostics(EditorWorkspace& workspace, CommandStac
 void LightingDiagnostics::Offer(ActionCatalog& catalog, ActionContext& context)
 {
     if (Reports.Preview && Reports.ShowPreview)
-        OfferAction(catalog, context, { .Id = "view.baked_lighting", .Label = "Baked Lighting", .Category = "View" },
-                    { .Invoke = [this] { Reports.ShowPreview(Reports.Preview() == BakedLightingPreview::Off); },
-                      .Enabled = [this] { return Reports.Preview() != BakedLightingPreview::Unavailable; },
-                      .Checked = [this] {
-                          const BakedLightingPreview state = Reports.Preview();
-                          return state == BakedLightingPreview::Fresh || state == BakedLightingPreview::Stale;
-                      } });
+    {
+        const auto showing = [this] {
+            const BakedLightingPreview state = Reports.Preview();
+            return state == BakedLightingPreview::Fresh || state == BakedLightingPreview::Stale;
+        };
+        const auto available = [this] { return Reports.Preview() != BakedLightingPreview::Unavailable; };
+        OfferAction(catalog, context, { .Id = "view.compiled", .Label = "Compiled", .Category = "View" },
+                    { .Invoke = [this, showing] { Reports.ShowPreview(!showing()); },
+                      .Enabled = available,
+                      .Checked = showing });
+        // Lightmaps within the compiled view; from the live view it opens the
+        // compiled view lit by them.
+        if (Reports.Lightmaps && Reports.ShowLightmaps)
+            OfferAction(catalog, context, { .Id = "view.baked_lighting", .Label = "Baked Lighting", .Category = "View" },
+                        { .Invoke = [this, showing] {
+                              if (!showing())
+                              {
+                                  Reports.ShowLightmaps(true);
+                                  Reports.ShowPreview(true);
+                              }
+                              else
+                                  Reports.ShowLightmaps(!Reports.Lightmaps());
+                          },
+                          .Enabled = available,
+                          .Checked = [this, showing] { return showing() && Reports.Lightmaps(); } });
+    }
     if (Reports.RerenderShadows)
         OfferAction(catalog, context, { .Id = "view.rerender_shadows", .Label = "Re-render Shadows", .Category = "View" },
                     { .Invoke = [this] { Reports.RerenderShadows(); } });
@@ -115,7 +125,6 @@ std::vector<Problem> LightingDiagnostics::Problems(const DocumentRef& document) 
             if (row.Held)
                 continue;
             const bool point = row.Type == GpuLightType::Point;
-            const PersistentEntityId id = PersistentOf(focus.GetRegistry().Components, row.Entity);
             problems.push_back({
                 .Severity = ProblemSeverity::Warning,
                 .Message = std::format("{} light {} casts no shadow: all {} {} shadow slots are taken ({})",
@@ -123,14 +132,14 @@ std::vector<Problem> LightingDiagnostics::Problems(const DocumentRef& document) 
                                        point ? readout->Budgets.MaxPointSlots : readout->Budgets.MaxSlots,
                                        point ? "point" : "spot",
                                        point ? "render.shadow.max_point" : "render.shadow.max_spot"),
-                .Location = id.IsValid() ? LevelLocationKey(id) : std::string{},
+                .Location = EntityLocationKey(focus.GetScene(), row.Entity),
                 .Document = document,
             });
         }
     }
     if (Reports.Preview && Reports.Preview() == BakedLightingPreview::Stale)
         problems.push_back({ .Severity = ProblemSeverity::Info,
-                             .Message = "The baked lighting preview shows an older cook; cook again to refresh it",
+                             .Message = "The compiled view may not match the level; cook again to refresh it",
                              .Document = document });
     return problems;
 }

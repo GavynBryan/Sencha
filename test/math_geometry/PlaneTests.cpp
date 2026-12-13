@@ -164,3 +164,25 @@ TEST(Line, SignedDistanceAndClosestPoint)
 	EXPECT_NEAR(closest.X, 3.0f, 1e-6f);
 	EXPECT_NEAR(closest.Y, 2.0f, 1e-6f);
 }
+
+TEST(PlaneFrame, SpansThePlaneRightHandedAndRoundTrips)
+{
+	for (const Vec3d normal : { Vec3d{ 0, 0, 1 }, Vec3d{ 1, 0, 0 }, Vec3d{ -1, 0, 0 }, Vec3d{ 0.6f, 0.8f, 0 } })
+	{
+		const PlaneFrame frame(normal, { 1, 2, 3 });
+		EXPECT_NEAR(frame.U.Magnitude(), 1.0f, 1e-6f);
+		EXPECT_NEAR(frame.V.Magnitude(), 1.0f, 1e-6f);
+		EXPECT_NEAR(frame.U.Dot(normal), 0.0f, 1e-6f);
+		EXPECT_NEAR(frame.U.Cross(frame.V).Dot(normal), 1.0f, 1e-6f) << "U x V is the normal";
+		const Vec3d back = frame.From(frame.To(frame.From({ 2.5f, -1.0f })));
+		EXPECT_NEAR(Vec3d::Distance(back, frame.From({ 2.5f, -1.0f })), 0.0f, 1e-5f);
+	}
+}
+
+TEST(PlaneFrame, OneNormalAlwaysGetsTheSameFrameInEitherScalar)
+{
+	const PlaneFramed precise(Vec3dd{ 0, 0, 1 });
+	const PlaneFrame single(Vec3d{ 0, 0, 1 });
+	EXPECT_EQ(precise.U.As<float>(), single.U);
+	EXPECT_EQ(precise.V.As<float>(), single.V);
+}

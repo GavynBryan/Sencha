@@ -7,14 +7,12 @@
 #include "authoring/EditorComponentAdapter.h"
 #include "authoring/EntityReferences.h"
 #include "authoring/LinkEditorAdapters.h"
-#include "authoring/OpeningEditorAdapter.h"
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
 #include "document/LinkCook.h"
-#include "document/SpaceComponents.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
 #include "operations/EditorOperations.h"
@@ -150,10 +148,11 @@ protected:
         return entity;
     }
 
-    EntityId AddOpening(Vec3d sill, float width, float height)
+    // A wall standing on `foot`, thin along X, so its faces along X are upright.
+    EntityId AddWall(Vec3d foot, float width, float height)
     {
-        const EntityId entity = Scene().CreateEntity(sill);
-        Scene().GetRegistry().Components.AddComponent(entity, Opening{ .Width = width, .Height = height });
+        const EntityId entity = Scene().CreateBrush(foot + Vec3d{ 0, height * 0.5f, 0 },
+                                                    Vec3d{ 0.25f, height * 0.5f, width * 0.5f });
         Scene().RefreshDerivedTransforms();
         return entity;
     }
@@ -250,29 +249,10 @@ TEST_F(StandaloneLevelLinkTest, TheEndPickerListsTheLevelsAperturesAndPickingOne
     EXPECT_EQ(FindProperty(adapter->InspectorNodes(context), "zone_a"), nullptr) << "one zone has no zone rows";
 }
 
-TEST_F(StandaloneLevelLinkTest, LinkToOpeningJoinsTwoOpeningsOfTheLevel)
-{
-    const EntityId door = AddOpening({ -10, 0, 0 }, 1.0f, 2.2f);
-    const EntityId arch = AddOpening({ 10, 0, 0 }, 1.6f, 2.0f);
-    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeOpeningEditorAdapter();
-    EditorComponentInspectorContext context = Inspect(door);
-    ASSERT_EQ(adapter->SetInspectorValue(context, "link_to", PersistentEntityIdToString(Scene().PersistentIdOf(arch))),
-              PropertyEditResult::Applied);
-    ASSERT_EQ(Links().size(), 1u);
-    EXPECT_EQ(Links().front()->ZoneA, kSceneLevelZone);
-    EXPECT_EQ(Links().front()->ZoneB, kSceneLevelZone);
-    EXPECT_EQ(Apertures(), 2u);
-    EXPECT_TRUE(LinkRules(Links().front()->Id).empty());
-    Stack.Undo();
-    EXPECT_TRUE(Links().empty());
-    EXPECT_EQ(Apertures(), 0u);
-    EXPECT_FALSE(Stack.CanUndo());
-}
-
 TEST_F(StandaloneLevelLinkTest, PlaceAtWritesTheLinkIntoTheLevel)
 {
-    AddOpening({ -10, 0, 0 }, 1.2f, 2.4f);
-    const EntityId far = AddOpening({ 10, 0, 0 }, 1.2f, 2.4f);
+    AddWall({ -10, 0, 0 }, 1.2f, 2.4f);
+    const EntityId far = AddWall({ 10, 0, 0 }, 1.2f, 2.4f);
     const std::string near = PersistentEntityIdToString(Scene().PersistentIdOf(Scene().GetAllEntities().front()));
     LevelTarget level{ World, Stack };
     EditorOperations operations;
@@ -280,8 +260,8 @@ TEST_F(StandaloneLevelLinkTest, PlaceAtWritesTheLinkIntoTheLevel)
     ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
     const JsonValue answer = operations.Invoke(
         "link.place_at",
-        *JsonParse(R"({"opening_a": ")" + near + R"(", "opening_b": ")"
-                   + PersistentEntityIdToString(Scene().PersistentIdOf(far)) + R"("})"));
+        *JsonParse(R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")"
+                   + PersistentEntityIdToString(Scene().PersistentIdOf(far)) + R"(", "face_b": "west"})"));
     ASSERT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
     EXPECT_TRUE(answer.Find("data")->Find("problems")->AsArray().empty()) << JsonStringify(answer);
     ASSERT_EQ(Links().size(), 1u);
@@ -385,7 +365,7 @@ TEST_F(StandaloneLevelLinkTest, AStandingLinkErrorLogsWhenItAppearsNotOnEveryEdi
     World.Revalidate();
     EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 1u);
 
-    AddOpening({ 0, 0, 0 }, 2.0f, 3.0f);
+    AddWall({ 0, 0, 0 }, 2.0f, 3.0f);
     World.Revalidate();
     World.Revalidate();
     EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 1u) << "the same error standing is not said again";

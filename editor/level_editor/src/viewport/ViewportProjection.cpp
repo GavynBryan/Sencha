@@ -31,7 +31,7 @@ std::optional<ProjectedPoint> ViewportProjection::WorldToPixel(Vec3d world) cons
         ViewportMath::WorldToPixel(ViewProjection, Region, world);
     if (!p.has_value())
         return std::nullopt;
-    return ProjectedPoint{ .Pixel = p->Pixel, .Depth = p->Depth };
+    return ProjectedPoint{ .Pixel = p->Pixel };
 }
 
 float ViewportProjection::WorldSizeForPixels(Vec3d at, float pixels) const

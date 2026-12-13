@@ -7,7 +7,6 @@
 #include "operations/LevelOperations.h"
 #include "operations/LevelProposal.h"
 #include "operations/LevelSubjects.h"
-#include "operations/SpaceRelations.h"
 #include "operations/ViewOperations.h"
 
 #include <core/json/JsonParser.h>
@@ -67,9 +66,9 @@ protected:
 };
 }
 
-TEST_F(ViewOperationsTest, TheAimFindsTheWallAheadAndADoorGoesWhereItLands)
+TEST_F(ViewOperationsTest, TheAimFindsTheFaceAhead)
 {
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6]})");
+    Ok("brush.box", R"({"name": "Hall", "min": [0, 0, 0], "max": [8, 3, 6], "inner": true})");
     Eye().Position = { 4.0f, 1.5f, 3.0f };
     Eye().Yaw = 0.0f;
     Eye().Pitch = 0.0f;
@@ -78,46 +77,32 @@ TEST_F(ViewOperationsTest, TheAimFindsTheWallAheadAndADoorGoesWhereItLands)
     const JsonValue& camera = *context.Find("camera");
     EXPECT_EQ(camera.Find("view")->AsString(), "perspective");
     EXPECT_EQ(camera.Find("facing")->AsString(), "n") << "the camera looks along -Z";
-    EXPECT_EQ(NameIn(context, "in_space"), "Hall");
 
     const JsonValue& aim = *context.Find("aim");
     ASSERT_TRUE(aim.IsObject()) << JsonStringify(context);
-    EXPECT_EQ(NameIn(aim, "entity"), "Hall north wall");
-    EXPECT_EQ(aim.Find("kind")->AsString(), "wall");
-    EXPECT_EQ(NameIn(aim, "facing_into"), "Hall");
-    EXPECT_NEAR(aim.Find("point")->AsArray()[2].AsNumber(), 0.0, 1e-3) << "the north wall's inner face";
+    EXPECT_EQ(NameIn(aim, "entity"), "Hall");
+    EXPECT_EQ(aim.Find("kind")->AsString(), "brush");
+    EXPECT_NEAR(aim.Find("point")->AsArray()[2].AsNumber(), 0.0, 1e-3) << "the room's north face, seen from inside";
     EXPECT_NEAR(aim.Find("normal")->AsArray()[2].AsNumber(), 1.0, 1e-3);
     EXPECT_NEAR(aim.Find("distance")->AsNumber(), 3.0, 1e-3);
-
-    const JsonValue door = Ok("opening.create", R"({"at": )" + JsonStringify(*aim.Find("point")) + "}");
-    EXPECT_EQ(NameIn(door, "space"), "Hall") << "the aimed point is a place a door can go";
 }
 
-TEST_F(ViewOperationsTest, TheSpacesInViewAreListedNearestFirstAndNothingAimedIsNull)
+TEST_F(ViewOperationsTest, NothingAimedIsNull)
 {
-    Ok("space.create", R"({"name": "Near", "min": [-2, 0, -12], "max": [2, 3, -8]})");
-    Ok("space.create", R"({"name": "Far", "min": [-2, 0, -42], "max": [2, 3, -38]})");
-    Ok("space.create", R"({"name": "Behind", "min": [-2, 0, 8], "max": [2, 3, 12]})");
+    Ok("brush.box", R"({"name": "Near", "min": [-2, 0, -12], "max": [2, 3, -8]})");
+    Ok("brush.box", R"({"name": "Far", "min": [-2, 0, -42], "max": [2, 3, -38]})");
+    Ok("brush.box", R"({"name": "Behind", "min": [-2, 0, 8], "max": [2, 3, 12]})");
     Eye().Position = { 0.0f, 4.0f, 0.0f };
     Eye().Yaw = 0.0f;
     Eye().Pitch = 0.0f;
 
     const JsonValue context = Ok("view.context", "{}");
     EXPECT_TRUE(context.Find("aim")->IsNull()) << "level with the eye and above every room";
-    EXPECT_TRUE(context.Find("in_space")->IsNull());
-    const JsonValue::Array& seen = context.Find("in_view")->AsArray();
-    ASSERT_EQ(seen.size(), 2u) << JsonStringify(context);
-    EXPECT_EQ(NameIn(seen[0], "space"), "Near");
-    EXPECT_EQ(NameIn(seen[1], "space"), "Far");
-
-    const JsonValue first = Ok("view.context", R"({"limit": 1})");
-    EXPECT_EQ(first.Find("in_view")->AsArray().size(), 1u);
-    EXPECT_TRUE(first.Find("truncated")->AsBool());
 }
 
 TEST_F(ViewOperationsTest, SelectingIsOneUndoStepAndFramesWhenAsked)
 {
-    Ok("space.create", R"({"name": "Hall", "min": [20, 0, 20], "max": [28, 3, 26]})");
+    Ok("brush.box", R"({"name": "Hall", "min": [20, 0, 20], "max": [28, 3, 26]})");
     Eye().Position = { 0.0f, 2.0f, 0.0f };
 
     const JsonValue selected = Ok("view.select", R"({"subjects": ["@Hall"], "frame": true})");
@@ -164,23 +149,9 @@ TEST_F(ViewOperationsTest, AProposalThatSelectsOrFramesLeavesTheEditorAsItWas)
 TEST_F(ViewOperationsTest, FramingNamesWhatToFrameOrFallsBackToTheSelection)
 {
     EXPECT_EQ(Code(Call("view.frame", "{}")), "view.nothing_to_frame");
-    Ok("space.create", R"({"name": "Hall", "min": [20, 0, 20], "max": [28, 3, 26]})");
+    Ok("brush.box", R"({"name": "Hall", "min": [20, 0, 20], "max": [28, 3, 26]})");
     Eye().Position = { 0.0f, 2.0f, 0.0f };
     Ok("view.frame", R"({"subjects": ["@Hall"]})");
     EXPECT_GT(Eye().Position.X, 10.0f);
     EXPECT_TRUE(Workspace.Selection.GetSelection().empty()) << "framing leaves the selection alone";
-}
-
-TEST_F(ViewOperationsTest, ThePointIsInTheSmallestSpaceHoldingIt)
-{
-    Ok("space.create", R"({"name": "Hall", "min": [0, 0, 0], "max": [20, 6, 20], "shell": false})");
-    Ok("space.create", R"({"name": "Booth", "min": [2, 0, 2], "max": [4, 3, 4], "shell": false})");
-    const EditorScene& scene = Scene();
-    const auto name = [&](const Vec3d& point) {
-        const std::optional<EntityId> space = SpaceContaining(scene, point);
-        return space ? EntityNameText(Workspace.ActiveDocument(), *space) : std::string{};
-    };
-    EXPECT_EQ(name({ 3, 1, 3 }), "Booth");
-    EXPECT_EQ(name({ 10, 1, 10 }), "Hall");
-    EXPECT_EQ(name({ 30, 1, 10 }), "");
 }

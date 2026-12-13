@@ -3,15 +3,16 @@
 #include <render/outline/OutlineFrame.h>
 #include "EditorRenderEntityKey.h"
 
+#include "document/DocumentCookPaths.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "render/EditorLightGather.h"
 
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <assets/runtime/AssetSystem.h>
+#include <assets/static_mesh/MeshGeometry.h>
+#include <assets/static_mesh/MeshLoader.h>
 #include <core/hash/Fnv1a.h>
-#include <core/json/JsonParser.h>
-#include <core/json/JsonValue.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
@@ -31,6 +32,7 @@
 #include <render/static_mesh/StaticMeshCache.h>
 #include <world/registry/Registry.h>
 #include <world/registry/SceneRegistryInitialization.h>
+#include <world/scene/SmapFormat.h>
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/serialization/SceneSerializer.h>
 #include <world/transform/TransformComponents.h>
@@ -39,9 +41,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <fstream>
 #include <optional>
-#include <sstream>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include "document/DocumentSerialization.h"
 
@@ -113,7 +115,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
 
     CurrentDocHash = Draws.ContentDigest() ^ (LightsHash * 0x9E3779B97F4A7C15ull)
         ^ (probeVolumesHash * 0xC2B2AE3D27D4EB4Full);
-    PreviewStale = PreviewRegistry != nullptr && CurrentDocHash != PreviewDocHash;
+    PreviewStale = PreviewRegistry != nullptr && (PreviewUnverified || CurrentDocHash != PreviewDocHash);
 }
 
 void SceneRenderQueueBuilder::EmitBrushQueue()
@@ -264,25 +266,52 @@ void SceneRenderQueueBuilder::BuildMeshQueue(const EditorDocument& document, Out
     PlacedMeshes.SortOpaque();
 }
 
+namespace
+{
+    // A cooked mesh's triangles as line pairs, each shared edge once.
+    std::vector<Vec3d> TriangleEdgeLines(const MeshGeometry& geometry)
+    {
+        std::vector<Vec3d> lines;
+        std::unordered_set<std::uint64_t> seen;
+        for (std::size_t i = 0; i + 2 < geometry.Indices.size(); i += 3)
+            for (std::size_t k = 0; k < 3; ++k)
+            {
+                const std::uint32_t a = geometry.Indices[i + k];
+                const std::uint32_t b = geometry.Indices[i + (k + 1) % 3];
+                if (a >= geometry.Vertices.size() || b >= geometry.Vertices.size())
+                    continue;
+                const std::uint64_t key = (std::uint64_t{ std::min(a, b) } << 32) | std::max(a, b);
+                if (!seen.insert(key).second)
+                    continue;
+                lines.push_back(geometry.Vertices[a].Position);
+                lines.push_back(geometry.Vertices[b].Position);
+            }
+        return lines;
+    }
+}
+
+void SceneRenderQueueBuilder::ClearLightmapPreview()
+{
+    // The preview overwrote the brush queue; the live draws go back in.
+    if (PreviewRegistry != nullptr)
+        EmittedVersion = 0;
+    PreviewRegistry.reset();
+    PreviewEdges.clear();
+    PreviewStale = false;
+}
+
 void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& source)
 {
-    PreviewRegistry.reset();
+    ClearLightmapPreview();
 
-    std::ifstream file(source.CookedScenePath);
-    if (!file.is_open())
+    // The cook writes a binary .smap; read it as the game does, then into an
+    // editor registry through the scene serializers.
+    SmapContents contents;
+    SmapError readError;
+    if (!ReadSmapFile(source.CookedScenePath, EditorSceneSerializers(), contents, &readError))
     {
-        Log.Error("lightmap preview: cannot open '{}'",
-                  source.CookedScenePath.generic_string());
-        return;
-    }
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-    JsonParseError parseError;
-    const std::optional<JsonValue> json = JsonParse(buffer.str(), &parseError);
-    if (!json)
-    {
-        Log.Error("lightmap preview: parse error in '{}': {}",
-                  source.CookedScenePath.generic_string(), parseError.Message);
+        Log.Error("compiled view: cannot read '{}': {}",
+                  source.CookedScenePath.generic_string(), readError.Message);
         return;
     }
 
@@ -293,9 +322,10 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
     InstallEditorModuleVocabulary(registry->Components);
     SceneSerializationContext context(Logging, &Assets);
     SceneLoadError loadError;
-    if (!LoadSceneJson(*json, *registry, EditorSceneSerializers(), context, &loadError))
+    if (!LoadSceneSmap(contents, *registry, EditorSceneSerializers(), context, &loadError))
     {
-        Log.Error("lightmap preview: scene load error: {}", loadError.Message);
+        Log.Error("compiled view: scene load error in '{}': {}",
+                  source.CookedScenePath.generic_string(), loadError.Message);
         return;
     }
 
@@ -304,10 +334,41 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
     // exact for its lifetime -- the runtime does the same thing every frame.
     PropagateTransforms(registry->Components);
 
+    // The cooked triangles, for the wireframe: each distinct mesh read once
+    // from the file the cook wrote, then placed wherever the scene draws it.
+    const World& world = registry->Components;
+    if (!source.ContentRoot.empty() && world.IsRegistered<StaticMeshComponent>()
+        && world.IsRegistered<WorldTransform>())
+    {
+        MeshLoader loader(Logging);
+        std::unordered_map<std::uint64_t, std::size_t> edgesOf;
+        world.ForEachComponent<StaticMeshComponent>(
+            [&](EntityId entity, const StaticMeshComponent& renderer)
+            {
+                const WorldTransform* transform = world.TryGet<WorldTransform>(entity);
+                if (!renderer.Visible || transform == nullptr)
+                    return;
+                const std::uint64_t token = renderer.Mesh.ToToken();
+                const auto [at, added] = edgesOf.try_emplace(token, PreviewEdges.size());
+                if (added)
+                {
+                    PreviewEdges.emplace_back();
+                    const std::string_view path = Assets.GetPathForLease(AssetType::StaticMesh, token);
+                    MeshGeometry geometry;
+                    if (!path.empty()
+                        && loader.LoadFromFile(CookAssetFilePath(source.ContentRoot, path).generic_string(), geometry))
+                        PreviewEdges.back().Lines = TriangleEdgeLines(geometry);
+                }
+                PreviewEdges[at->second].Rows.push_back(transform->Value.ToMat4());
+            });
+        std::erase_if(PreviewEdges, [](const CompiledEdges& edges) { return edges.Lines.empty(); });
+    }
+
     PreviewRegistry = std::move(registry);
     PreviewDocHash = CurrentDocHash;
-    PreviewStale = false;
-    Log.Info("lightmap preview: loaded '{}'", source.CookedScenePath.generic_string());
+    PreviewUnverified = !source.CookedThisSession;
+    PreviewStale = PreviewUnverified;
+    Log.Info("compiled view: loaded '{}'", source.CookedScenePath.generic_string());
 }
 
 void SceneRenderQueueBuilder::EmitPreviewQueue()
@@ -323,7 +384,7 @@ void SceneRenderQueueBuilder::EmitPreviewQueue()
     // The filter set is built first because the runtime's collector takes the
     // frame's resident partitions, and a preview snapshot wants all of them.
     std::vector<ZoneLightmapIndices> lightmapTable;
-    if (Textures != nullptr && world.IsRegistered<ZoneLightmapComponent>())
+    if (PreviewLightmaps && Textures != nullptr && world.IsRegistered<ZoneLightmapComponent>())
     {
         StoragePartitionSet lightmapPartitions;
         world.ForEachComponent<ZoneLightmapComponent>(

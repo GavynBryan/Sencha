@@ -12,8 +12,9 @@
 #include <vector>
 
 // Creation sub-modes for the Brush tool. A primitive is just a BrushMesh built
-// from the create-drag box; everything downstream is shape-agnostic.
-enum class BrushPrimitive : std::uint8_t { Box, Plane, Cylinder };
+// from the create-drag box (or, for Outline, from clicked corners fitted into
+// it); everything downstream is shape-agnostic.
+enum class BrushPrimitive : std::uint8_t { Box, Plane, Cylinder, Outline };
 
 struct BrushPrimitiveParams
 {
@@ -21,6 +22,9 @@ struct BrushPrimitiveParams
     int   DepthAxis = 1;     // plane normal / cylinder axis (0=X, 1=Y, 2=Z)
     int   CylinderSides = 12;
     int   PlaneSubdivisions = 1; // quads per side of the plane grid
+    // Outline: the floor's corners in order, on the two non-depth axes in
+    // ascending index order, each in [-1, 1] of that axis' half-extent.
+    std::vector<Vec2dd> Outline;
 };
 
 //=============================================================================
@@ -45,6 +49,14 @@ struct BrushOps
     // An N-sided prism about depthAxis (clamped to >= 3 sides). Cross-section
     // fills the drag footprint: ring radii are the two non-depth half-extents.
     [[nodiscard]] static BrushMesh MakeCylinder(Vec3d halfExtents, int depthAxis, int sides);
+
+    // A prism about depthAxis whose cross-section is `outline` (corners in
+    // order, either winding, each in [-1, 1] of the two non-depth
+    // half-extents in ascending axis order), standing the depth half-extent
+    // either side of the middle. A concave outline gives concave caps.
+    // Nullopt for fewer than three corners or one that crosses itself.
+    [[nodiscard]] static std::optional<BrushMesh> MakePrism(Vec3d halfExtents, int depthAxis,
+                                                            std::span<const Vec2dd> outline);
 
     // Dispatch over the closed primitive set. One pipeline; the sub-mode is data.
     [[nodiscard]] static BrushMesh MakePrimitive(BrushPrimitive kind,
@@ -147,8 +159,15 @@ struct BrushOps
     // primitive, for rooms built from a single brush seen from within.
     [[nodiscard]] static BrushMesh FlipAllFaces(const BrushMesh& mesh);
 
+    // Takes `vertex` out of the loops of `faces`, when every one of them that
+    // uses it passes straight through it along edges of one softness, and
+    // keeps at least three corners without it. `faces` must hold every face
+    // using it, so no neighbour keeps an edge ending on it. Whether it left.
+    static bool DropStraightVertex(BrushMesh& mesh, std::uint32_t vertex, std::span<const std::uint32_t> faces);
+
     // Merge the two faces sharing the undirected edge (a, b) into one ngon,
-    // removing the edge but keeping its endpoint vertices in the merged loop.
+    // removing the edge. An endpoint stays in the merged loop unless every face
+    // using it now passes straight through it; then it leaves them all.
     // The merged face keeps the first adjacent face's material and recomputes
     // its normal. Returns the mesh unchanged when the edge is absent, on a
     // boundary, non-manifold (not exactly two faces), or when the two faces

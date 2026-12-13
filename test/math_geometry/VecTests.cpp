@@ -353,6 +353,17 @@ TEST(Vec, DoubleVec)
 
 // --- Constexpr Validation ---
 
+TEST(Vec, AsConvertsEachComponent)
+{
+	const Vec3d f{ 1.5f, -2.25f, 0.1f };
+	const Vec3dd d = f.As<double>();
+	EXPECT_EQ(d.X, 1.5);
+	EXPECT_EQ(d.Y, -2.25);
+	EXPECT_EQ(d.Z, static_cast<double>(0.1f));
+	EXPECT_EQ(d.As<float>(), f); // float -> double -> float is exact
+	EXPECT_EQ((Vec<5, float>{ 1, 2, 3, 4, 5 }.As<int>()), (Vec<5, int>{ 1, 2, 3, 4, 5 }));
+}
+
 TEST(Vec, ConstexprOperations)
 {
 	constexpr Vec3d a(1.0f, 2.0f, 3.0f);

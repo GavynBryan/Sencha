@@ -1,5 +1,6 @@
 #include "WorldZones.h"
 
+#include "LevelJson.h"
 #include "LevelSubjects.h"
 
 #include "document/EditorDocument.h"
@@ -26,23 +27,38 @@ JsonValue ZoneJson(const WorldPartitionManifest& manifest, ZoneId zone)
                                         { "name", JsonValue(ZoneDisplayName(manifest, zone)) } });
 }
 
-std::optional<ZoneOpening> OpeningInOpenZones(WorldDocument& world, std::string_view subject,
-                                              EditorOperationOutcome& refusal)
+std::optional<ZoneFace> FaceInOpenZones(WorldDocument& world, std::string_view subject, std::string_view facing,
+                                        EditorOperationOutcome& refusal)
 {
-    std::optional<ZoneOpening> found;
-    refusal = EditorOperationOutcome::Refused("subject.not_found", "no open zone holds that opening");
+    std::optional<ZoneFace> found;
+    refusal = EditorOperationOutcome::Refused("subject.not_found", "no open zone holds that brush");
+    const std::optional<Vec3d> direction = AxisDirection(facing);
     world.VisitOpenZones([&](ZoneId zone, EditorDocument& document, auto&) {
         const SubjectResolution resolved = ResolveEntitySubject(document, subject);
         if (found || !resolved.Resolved())
             return;
         const EntityId entity = resolved.Entities.front();
-        const std::optional<OpeningShape> shape = OpeningShapeOf(document.GetScene(), entity);
-        if (!shape)
+        const EditorScene& scene = document.GetScene();
+        const std::optional<std::uint32_t> face = direction ? FaceToward(scene, entity, *direction) : std::nullopt;
+        if (!face)
         {
-            refusal = EditorOperationOutcome::Refused("opening.not_opening", "it is not an opening");
+            refusal = EditorOperationOutcome::Refused("brush.no_face", "it has no brush face looking that way");
             return;
         }
-        found = ZoneOpening{ zone, &document, entity, *shape };
+        const LinkFaceResult shape = LinkFaceOf(scene, entity, *face);
+        if (shape.Status == LinkFaceStatus::NotUpright)
+        {
+            refusal = EditorOperationOutcome::Refused("link.face_not_upright",
+                                                      "that face leans more than 10 degrees from upright; a link end "
+                                                      "stands on an upright face");
+            return;
+        }
+        if (!shape.Face)
+        {
+            refusal = EditorOperationOutcome::Refused("brush.no_face", "it has no brush face looking that way");
+            return;
+        }
+        found = ZoneFace{ zone, &document, entity, *face, *shape.Face };
     });
     return found;
 }

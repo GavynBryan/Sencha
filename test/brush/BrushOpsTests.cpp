@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -1228,4 +1229,30 @@ TEST(BrushOpsBevel, ProfileBulgesTowardTheOldCorner)
         {
             EXPECT_GE(v.Position.X + v.Position.Y, 2.0f - w - 1e-4f);
         }
+}
+
+TEST(BrushOps, MakePrismStandsAConcaveOutlineUpOutwardAtItsSize)
+{
+    // An L in [-1, 1] on X and Z: 3 of the square's 4 quarters.
+    const std::array<Vec2dd, 6> outline{ Vec2dd{ -1, -1 }, Vec2dd{ 1, -1 }, Vec2dd{ 1, 0 },
+                                         Vec2dd{ 0, 0 },   Vec2dd{ 0, 1 },  Vec2dd{ -1, 1 } };
+    for (const bool reversed : { false, true })
+    {
+        std::vector<Vec2dd> corners(outline.begin(), outline.end());
+        if (reversed)
+            std::ranges::reverse(corners);
+        const std::optional<BrushMesh> prism = BrushOps::MakePrism({ 2, 0.5f, 2 }, 1, corners);
+        ASSERT_TRUE(prism.has_value());
+        EXPECT_EQ(prism->Faces.size(), 8u);
+        EXPECT_TRUE(BrushIsClosed(*prism));
+        EXPECT_NEAR(BrushSignedVolume(*prism), 16.0 * 0.75 * 1.0, 1e-4) << "outward either winding";
+    }
+}
+
+TEST(BrushOps, MakePrismRefusesTooFewCornersAndAnOutlineThatCrossesItself)
+{
+    const std::array<Vec2dd, 2> two{ Vec2dd{ -1, -1 }, Vec2dd{ 1, 1 } };
+    EXPECT_FALSE(BrushOps::MakePrism({ 1, 1, 1 }, 1, two).has_value());
+    const std::array<Vec2dd, 4> bowtie{ Vec2dd{ -1, -1 }, Vec2dd{ 1, 1 }, Vec2dd{ 1, -1 }, Vec2dd{ -1, 1 } };
+    EXPECT_FALSE(BrushOps::MakePrism({ 1, 1, 1 }, 1, bowtie).has_value());
 }

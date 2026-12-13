@@ -80,6 +80,12 @@ add_test(NAME navigation_isolation
 add_test(NAME ui_isolation
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckUiIsolation.cmake")
 
+# Solid boolean firewall: Manifold stays behind the level editor's
+# brush/SolidBoolean.cpp, which speaks BrushMesh, so the solver can be replaced
+# behind one file.
+add_test(NAME solid_boolean_isolation
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckSolidBooleanIsolation.cmake")
+
 # All SENCHA_ENABLE_* feature flags are declared here, before any subdirectory
 # consumes them.
 include("${CMAKE_SOURCE_DIR}/cmake/SenchaOptions.cmake")

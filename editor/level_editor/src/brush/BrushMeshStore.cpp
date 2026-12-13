@@ -55,7 +55,10 @@ void BrushMeshStore::Place(BrushId id, BrushRecord record)
     // revisions advance only when their signature differs from the record
     // being replaced; a fresh id starts every domain at the new revision.
     const std::uint64_t revision = NextRevision++;
+    ++ChangeCount_;
     record.Revision = revision;
+    record.Closed = BrushIsClosed(record.Mesh);
+    record.FacesInward = record.Closed && BrushSignedVolume(record.Mesh) < 0.0;
     const std::uint64_t geometry = BrushGeometrySignature(record.Mesh);
     const std::uint64_t material = BrushMaterialSignature(record.Mesh);
     const BrushModifierSignatures stack = BrushStackSignatures(record.Modifiers);
@@ -120,6 +123,7 @@ const BrushEvaluated* BrushMeshStore::Evaluated(BrushId id,
 
 void BrushMeshStore::Destroy(BrushId id)
 {
+    ++ChangeCount_;
     Records.erase(id.Value);
     Evaluations.erase(id.Value);
     Signatures.erase(id.Value);
@@ -127,6 +131,7 @@ void BrushMeshStore::Destroy(BrushId id)
 
 void BrushMeshStore::Clear()
 {
+    ++ChangeCount_;
     Records.clear();
     Evaluations.clear();
     Signatures.clear();

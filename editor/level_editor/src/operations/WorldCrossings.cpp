@@ -271,12 +271,13 @@ namespace
         float Height = kDefaultDockHeight;
     };
 
-    std::optional<DockFrame> OpeningFrame(WorldDocument& world, std::string_view subject, EditorOperationOutcome& refusal)
+    std::optional<DockFrame> DockFrameOnFace(WorldDocument& world, std::string_view subject, std::string_view facing,
+                                             EditorOperationOutcome& refusal)
     {
-        const std::optional<ZoneOpening> opening = OpeningInOpenZones(world, subject, refusal);
-        if (!opening)
+        const std::optional<ZoneFace> face = FaceInOpenZones(world, subject, facing, refusal);
+        if (!face)
             return std::nullopt;
-        const OpeningShape& shape = opening->Shape;
+        const LinkFace& shape = face->Shape;
         return DockFrame{ shape.Frame.Position, shape.Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }), shape.Width,
                           shape.Height };
     }
@@ -288,18 +289,22 @@ namespace
         entry.Definition.Kind = EditorOperationKind::Mutation;
         entry.Definition.Category = "World";
         entry.Definition.Description =
-            "Adds a dock to the world scene fitted to an opening, or to a crossing world.crossings reported, as "
-            "one undoable step. The dock keeps no tie to what it was fitted to. The world scene must be focused "
-            "(world.focus target=world); a draft of it proposes the dock instead.";
-        DataFieldSchema height = DataField::Field("height", DataFieldKind::Float, {}, "metres; the opening's, else 3", false);
+            "Adds a dock to the world scene fitted to an upright brush face, or to a crossing world.crossings "
+            "reported, as one undoable step. On a face it faces out of the air the face borders: along the "
+            "normal of a volume's or cutter's face, against the normal of a solid brush's. The dock keeps no "
+            "tie to what it was fitted to. The world scene must be focused (world.focus target=world); a draft "
+            "of it proposes the dock instead.";
+        DataFieldSchema height = DataField::Field("height", DataFieldKind::Float, {}, "metres; the face's, else 3", false);
         entry.Definition.Parameters = DataField::Record({}, {}, {}, {
-            DataField::Field("opening", DataFieldKind::String, {}, "an opening's id or '@<name>', in any open zone", false),
-            DataField::Vector("at", {}, "the middle of the crossing on the floor, without an opening", 3, false),
-            DataField::Field("width", DataFieldKind::Float, {}, "metres, without an opening", false),
-            AxisDirectionField("facing", "the way out of the zone it leaves, without an opening"),
+            DataField::Field("brush", DataFieldKind::String, {}, "a brush's id or '@<name>', in any open zone", false),
+            AxisDirectionField("face", "the face of the brush looking this way, with brush"),
+            DataField::Vector("at", {}, "the middle of the crossing on the floor, without a brush", 3, false),
+            DataField::Field("width", DataFieldKind::Float, {}, "metres, without a brush", false),
+            AxisDirectionField("facing", "the way out of the zone it leaves, without a brush"),
             std::move(height),
         });
-        entry.Definition.Parameters.Children[3].Required = false;
+        entry.Definition.Parameters.Children[1].Required = false;
+        entry.Definition.Parameters.Children[4].Required = false;
         entry.Definition.Result = MutationResultSchema({ EntityNameSchema("dock", "the dock made") });
         entry.Execute = [&level, name = entry.Definition.Name](const JsonValue& arguments) {
             WorldDocument& world = level.LevelWorld();
@@ -308,9 +313,12 @@ namespace
                                                        "docks live in the world scene; world.focus target=world first");
             std::optional<DockFrame> frame;
             EditorOperationOutcome refusal;
-            if (const JsonValue* opening = arguments.Find("opening"))
+            if (const JsonValue* brush = arguments.Find("brush"))
             {
-                frame = OpeningFrame(world, opening->AsString(), refusal);
+                const JsonValue* face = arguments.Find("face");
+                if (face == nullptr)
+                    return EditorOperationOutcome::Refused("dock.frame_missing", "with a brush, name the face");
+                frame = DockFrameOnFace(world, brush->AsString(), face->AsString(), refusal);
                 if (!frame)
                     return refusal;
             }
@@ -320,7 +328,7 @@ namespace
                 const JsonValue* width = arguments.Find("width");
                 const JsonValue* facing = arguments.Find("facing");
                 if (at == nullptr || width == nullptr || facing == nullptr)
-                    return EditorOperationOutcome::Refused("dock.frame_missing", "name an opening, or give at, width and facing");
+                    return EditorOperationOutcome::Refused("dock.frame_missing", "name a brush and face, or give at, width and facing");
                 frame = DockFrame{ PointFromJson(*at), *AxisDirection(facing->AsString()),
                                    static_cast<float>(width->AsNumber()) };
             }

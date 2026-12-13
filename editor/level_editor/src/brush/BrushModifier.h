@@ -2,7 +2,10 @@
 
 #include "ArrayModifier.h"
 #include "MirrorModifier.h"
+#include "SubtractModifier.h"
 
+#include <cstddef>
+#include <optional>
 #include <span>
 #include <variant>
 #include <vector>
@@ -13,12 +16,13 @@
 //
 // A modifier automates a relationship, not merely a transform: Array repeats
 // what the stack has produced so far along a local axis with a gap, Mirror
-// reflects it across the brush's own origin. The general math is underneath;
-// the parameters name the intent.
+// reflects it across the brush's own origin, Subtract cuts it out of the solid
+// brushes around it. The general math is underneath; the parameters name the
+// intent.
 struct BrushModifier
 {
     bool Enabled = true;
-    std::variant<MirrorModifier, ArrayModifier> Params;
+    std::variant<MirrorModifier, ArrayModifier, SubtractModifier> Params;
 };
 
 using BrushModifierStack = std::vector<BrushModifier>;
@@ -34,6 +38,11 @@ struct BrushModifierKindInfo
 };
 [[nodiscard]] std::span<const BrushModifierKindInfo> BrushModifierKinds();
 [[nodiscard]] const BrushModifierKindInfo& BrushModifierKindOf(const BrushModifier& modifier);
+
+// Where the stack's Subtract sits, enabled or not; a stack holds at most one.
+[[nodiscard]] std::optional<std::size_t> BrushSubtractIndex(const BrushModifierStack& stack);
+// Whether an enabled Subtract makes the stack's brush a cutter.
+[[nodiscard]] bool BrushStackSubtracts(const BrushModifierStack& stack);
 
 // Keeps an independently authored plane in place when the brush's local frame
 // moves: after the mesh vertices are translated by `delta` (a re-origin), a

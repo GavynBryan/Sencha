@@ -11,13 +11,6 @@
 
 namespace
 {
-    Transform3f At(const Vec3d& position)
-    {
-        Transform3f transform;
-        transform.Position = position;
-        return transform;
-    }
-
     double Area(const BrushSectionContour& contour)
     {
         double twice = 0.0;
@@ -36,7 +29,7 @@ TEST(BrushSection, ABoxCutThroughItsMiddleIsOneRectangleWherePlaced)
 {
     const BrushMesh box = BrushOps::MakeBox({ 2.0f, 1.0f, 3.0f });
     const std::vector<BrushSectionContour> contours =
-        SectionBrushAtHeight(box, At({ 10.0f, 0.0f, -5.0f }), 0.25f);
+        SectionBrushAtHeight(box, Transform3f::Translation({ 10.0f, 0.0f, -5.0f }), 0.25f);
     ASSERT_EQ(contours.size(), 1u);
     EXPECT_TRUE(contours.front().Closed);
     EXPECT_NEAR(Area(contours.front()), 4.0 * 6.0, 1e-4);
@@ -50,8 +43,8 @@ TEST(BrushSection, ABoxCutThroughItsMiddleIsOneRectangleWherePlaced)
 TEST(BrushSection, APlaneThatMissesTheBrushCutsNothing)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1.0f, 1.0f, 1.0f });
-    EXPECT_TRUE(SectionBrushAtHeight(box, At({}), 5.0f).empty());
-    EXPECT_TRUE(SectionBrushAtHeight(box, At({}), -5.0f).empty());
+    EXPECT_TRUE(SectionBrushAtHeight(box, Transform3f::Translation({}), 5.0f).empty());
+    EXPECT_TRUE(SectionBrushAtHeight(box, Transform3f::Translation({}), -5.0f).empty());
 }
 
 TEST(BrushSection, AnOpenSurfaceLeavesAnOpenRun)
@@ -64,7 +57,7 @@ TEST(BrushSection, AnOpenSurfaceLeavesAnOpenRun)
     ASSERT_NE(side, box.Faces.end());
     box = BrushOps::DeleteFace(box, static_cast<std::uint32_t>(side - box.Faces.begin()));
 
-    const std::vector<BrushSectionContour> contours = SectionBrushAtHeight(box, At({}), 0.0f);
+    const std::vector<BrushSectionContour> contours = SectionBrushAtHeight(box, Transform3f::Translation({}), 0.0f);
     ASSERT_EQ(contours.size(), 1u);
     EXPECT_FALSE(contours.front().Closed);
     EXPECT_EQ(contours.front().Points.size(), 4u);
@@ -73,8 +66,8 @@ TEST(BrushSection, AnOpenSurfaceLeavesAnOpenRun)
 TEST(BrushSection, TheSameBrushAlwaysAnswersTheSameWay)
 {
     const BrushMesh box = BrushOps::MakeBox({ 2.0f, 1.0f, 3.0f });
-    const auto first = SectionBrushAtHeight(box, At({ 1.0f, 0.0f, 1.0f }), 0.1f);
-    const auto second = SectionBrushAtHeight(box, At({ 1.0f, 0.0f, 1.0f }), 0.1f);
+    const auto first = SectionBrushAtHeight(box, Transform3f::Translation({ 1.0f, 0.0f, 1.0f }), 0.1f);
+    const auto second = SectionBrushAtHeight(box, Transform3f::Translation({ 1.0f, 0.0f, 1.0f }), 0.1f);
     ASSERT_EQ(first.size(), second.size());
     for (std::size_t i = 0; i < first.size(); ++i)
         for (std::size_t p = 0; p < first[i].Points.size(); ++p)

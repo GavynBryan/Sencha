@@ -174,10 +174,10 @@ PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
     return placed;
 }
 
-PlacedLink MakeLinkBetweenOpenings(WorldDocument& world, const ZoneOpeningShape& a, const ZoneOpeningShape& b,
-                                   std::uint32_t directions, SelectionService* selection)
+PlacedLink MakeLinkBetweenFaces(WorldDocument& world, const ZoneLinkFace& a, const ZoneLinkFace& b,
+                                std::uint32_t directions, SelectionService* selection)
 {
-    const std::array<ApertureFit, 2> fits = FitLinkToOpenings(a.Shape, b.Shape);
+    const std::array<ApertureFit, 2> fits = FitLinkToFaces(a.Face, b.Face);
     return MakePlaceLinkCommand(world, { a.Zone, fits[0].Frame, fits[0].HalfExtents },
                                 { b.Zone, fits[1].Frame, fits[1].HalfExtents }, directions, selection);
 }

@@ -263,7 +263,7 @@ public:
         const std::array<double, 2> half{ aperture->HalfExtents.X, aperture->HalfExtents.Y };
         group.Children.push_back(VectorProperty(
             "half_extents", "Half Extents", half,
-            "Half the opening's width and height, in metres. The aperture at the other end resizes with it."));
+            "Half the aperture's width and height, in metres. The aperture at the other end resizes with it."));
         group.Children.push_back(ReadOnlyReference("linked_to", "Linked To",
                                                    claims.empty() ? PersistentEntityId{} : claims.front().Link,
                                                    "No link", "The link that names this aperture."));
@@ -306,7 +306,7 @@ public:
             return PropertyEditResult::Unchanged;
         std::vector<ApertureEdit> edits =
             LinkedApertures(context.World, context.Document, context.Scene.PersistentIdOf(context.Entity));
-        // The bottom edge stays where it stands, as a pair fitted to openings stands on their sills.
+        // The bottom edge stays where it stands, as a pair fitted to faces stands on their bottom edges.
         ResizeLinkedApertures(edits, Vec2d{ 0.0f, sized.Y - aperture->HalfExtents.Y }, sized);
         return Run(context.Commands, MakeSetAperturesCommand(std::move(edits)));
     }

@@ -20,11 +20,13 @@ namespace
         }
 
         void operator()(ArrayModifier&) const {}
+        void operator()(SubtractModifier&) const {}
     };
 
-    const std::array<BrushModifierKindInfo, 2> kKinds = { {
+    const std::array<BrushModifierKindInfo, 3> kKinds = { {
         { "mirror", [] { return BrushModifier{ true, MirrorModifier{} }; } },
         { "array", [] { return BrushModifier{ true, ArrayModifier{} }; } },
+        { "subtract", [] { return BrushModifier{ true, SubtractModifier{} }; } },
     } };
     static_assert(kKinds.size() == std::variant_size_v<decltype(BrushModifier::Params)>,
                   "one kind row per variant alternative");
@@ -38,6 +40,20 @@ std::span<const BrushModifierKindInfo> BrushModifierKinds()
 const BrushModifierKindInfo& BrushModifierKindOf(const BrushModifier& modifier)
 {
     return kKinds[modifier.Params.index()];
+}
+
+std::optional<std::size_t> BrushSubtractIndex(const BrushModifierStack& stack)
+{
+    for (std::size_t i = 0; i < stack.size(); ++i)
+        if (std::holds_alternative<SubtractModifier>(stack[i].Params))
+            return i;
+    return std::nullopt;
+}
+
+bool BrushStackSubtracts(const BrushModifierStack& stack)
+{
+    const std::optional<std::size_t> subtract = BrushSubtractIndex(stack);
+    return subtract.has_value() && stack[*subtract].Enabled;
 }
 
 void RebaseBrushModifiers(BrushModifierStack& stack, Vec3d delta)
@@ -64,6 +80,13 @@ namespace
             return true;
         }
         bool operator()(const ArrayModifier&) const { return false; } // mints nothing
+        // Turns the brush from solid into a cutter, which every retained mesh
+        // of it depends on.
+        bool operator()(const SubtractModifier&) const
+        {
+            HashFnv1aByte(H, 'S');
+            return true;
+        }
     };
     struct PlacementFold
     {
@@ -79,6 +102,7 @@ namespace
             HashFnv1aValue(H, array.Spacing);
             HashFnv1aValue(H, array.Offset);
         }
+        void operator()(const SubtractModifier& subtract) const { (void)TopologyFold{ H }(subtract); }
     };
 }
 

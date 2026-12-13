@@ -35,6 +35,23 @@ without reworking it:
    `editor/kyusu/src/brush/BrushEvaluation.h`) evaluates to a set of placed pieces before
    collection, so `CollectCookBrushes` emits one `CookBrushGeometry` per piece and the cook
    never sees a modifier. The stack lives in the brush record of the `brush_meshes` sidecar.
+   Cuts come next, through the same read point (`EditorScene::TryGetBrushPieces`): every
+   solid piece has the cutters reaching it subtracted, and every room the Inner cutters
+   joining it opened (`document/BrushCuts.h`), so the cook
+   takes exactly the cut the viewport shows and never sees a boolean. A cut that is an
+   error, or over the hard triangle limit, refuses the cook and names the brush; an open
+   brush a passage reaches cooks trimmed, as it shows.
+   **Cleanup** *(built 2026-12-12)* follows the cuts, on the cook's copy only, switched per
+   profile (`CookProfile::BrushCleanup`, `brushCleanup` in the project file, all on by
+   default): faces buried in or pressed flush against opaque solids go, coplanar faces of
+   one brush that draw alike merge, and seam vertices are shared by bits
+   (`brush/BrushCleanup.h`). Collection gathers every piece in world space, cleans them,
+   then charts and tessellates, so charts never cover buried area and collision and
+   navigation read the same triangles. With every switch off the cells are byte for byte
+   what they were before cleanup existed. **Preview equals cook** still holds for what the
+   author edits: the viewport shows stacks and cuts; cleanup only removes faces nobody can
+   see, joins faces that draw alike, and adds seam vertices. The View > Compiled action
+   shows the last cook itself, cleaned, with its triangles in the wireframe.
 2. **Classification** *(future)* — tag each brush *mergeable fill* vs *instanced*. Today all mergeable.
 3. **Spatial clustering** *(build now)* — bucket mergeable brushes into cells, bake one mesh per cell.
 4. **Instanced emission** *(future)* — instanced brushes emit a shared mesh + N placements (the

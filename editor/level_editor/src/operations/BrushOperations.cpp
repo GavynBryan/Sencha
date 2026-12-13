@@ -4,11 +4,11 @@
 #include "LevelJson.h"
 #include "LevelSubjects.h"
 #include "LevelTarget.h"
-#include "SpaceEdits.h"
-#include "SpaceRelations.h"
 
 #include "brush/BrushClipCut.h"
 #include "brush/BrushFaceFrame.h"
+#include "brush/BrushModifier.h"
+#include "brush/BrushOps.h"
 #include "brush/CarvePolygon.h"
 #include "brush/CarveShape.h"
 #include "brush/CarveStatus.h"
@@ -21,6 +21,7 @@
 #include "document/LevelConventions.h"
 #include "document/commands/RenameEntityCommand.h"
 #include "meshedit/MeshEditService.h"
+#include "meshedit/MeshElements.h"
 #include "selection/SelectableRef.h"
 #include "viewport/ClipPlaneMath.h"
 
@@ -38,6 +39,11 @@ namespace
 {
     constexpr float kSmallest = 0.01f;
 
+    LevelConventions ConventionsOf(const EditorDocument& document)
+    {
+        return LevelConventionsFrom(FindLevelConventions(document.ContentRoots()).Values);
+    }
+
     DataFieldSchema Root(std::vector<DataFieldSchema> members)
     {
         return DataField::Record({}, {}, {}, std::move(members));
@@ -50,19 +56,24 @@ namespace
         entry.Definition.Kind = EditorOperationKind::Mutation;
         entry.Definition.Category = "Brush";
         entry.Definition.Description =
-            "Adds a solid box brush between two corners, as one undoable step: a pillar, a ledge, a crate. "
-            "Its faces take the project's floor, ceiling and wall materials by which way they face.";
+            "Adds a box brush between two corners, as one undoable step: a pillar, a ledge, a crate, or with "
+            "inner a room seen from inside, its faces looking in. Its faces take the project's floor, ceiling "
+            "and wall materials by which way they face.";
+        DataFieldSchema inner = DataField::Field("inner", DataFieldKind::Bool, {},
+                                                 "build it inside out, a room whose faces look in", false);
+        inner.Default = false;
         entry.Definition.Parameters = Root({
             DataField::Vector("min", {}, "one corner"),
             DataField::Vector("max", {}, "the opposite corner"),
             DataField::Field("name", DataFieldKind::String, {}, "what to call it; the next free 'Brush' name when absent", false),
+            std::move(inner),
         });
         entry.Definition.Result = MutationResultSchema({ EntityNameSchema("brush", "the brush made") });
         entry.Execute = [&level, name = entry.Definition.Name](const JsonValue& arguments) {
             return level.Mutate(name, arguments, [&arguments](EditorDocument& document, EntityChangeRecorder& recorder) {
                 const JsonValue* wanted = arguments.Find("name");
                 std::variant<std::string, EditorOperationOutcome> checked =
-                    CheckEntityName(document, EntityId{}, false, wanted != nullptr ? wanted->AsString() : std::string{});
+                    CheckEntityName(wanted != nullptr ? wanted->AsString() : std::string{});
                 if (auto* refused = std::get_if<EditorOperationOutcome>(&checked))
                     return std::move(*refused);
                 const std::string& given = std::get<std::string>(checked);
@@ -77,6 +88,8 @@ namespace
                 EditorScene& scene = document.GetScene();
                 const EntityId brush = scene.CreateBrush((low + high) * 0.5f, size * 0.5f);
                 BrushMesh mesh = *scene.TryGetBrushMesh(brush);
+                if (const JsonValue* inside = arguments.Find("inner"); inside != nullptr && inside->AsBool())
+                    mesh = BrushOps::FlipAllFaces(mesh);
                 PaintByConvention(mesh, ConventionsOf(document));
                 scene.SetBrushMesh(brush, std::move(mesh));
                 if (!given.empty())
@@ -104,7 +117,7 @@ namespace
         const EditorScene& scene = document.GetScene();
         if (scene.TryGetBrushMesh(brush) == nullptr || scene.RoleOf(brush) != BrushRole::Solid)
             return EditorOperationOutcome::Refused("brush.not_solid",
-                                                   "only a solid brush is reshaped here; a space's faces move with space.resize_face");
+                                                   "only a solid brush is reshaped here, not a volume or a cutter");
         return std::nullopt;
     }
 
@@ -139,7 +152,8 @@ namespace
                 if (!face)
                     return EditorOperationOutcome::Refused("brush.no_face", "the brush has no face looking that way");
                 const float distance = static_cast<float>(arguments.Find("distance")->AsNumber());
-                const Vec3d normal = WorldFaceOf(scene, brush, *face)->Normal;
+                const Vec3d normal =
+                    MeshElements::TryGetFace(*scene.TryGetBrushMesh(brush), *scene.TryGetWorldTransform(brush), *face)->Normal;
                 const SelectableRef ref = SelectableRef::FaceSelection(scene.GetRegistry().Id, brush, *face);
                 std::optional<MeshEditService::ExtrudeResult> extruded = MeshEditService{}.ExtrudeElements(
                     *scene.TryGetBrushMesh(brush), *scene.TryGetWorldTransform(brush), std::span(&ref, 1),
@@ -260,6 +274,17 @@ namespace
     // How far off a face a carve's point may be and still name it.
     constexpr float kCarveReach = 0.05f;
 
+    // Whether `point`, carried onto the face's plane, lies within its loop.
+    bool Over(const FaceElement& face, const Vec3d& point)
+    {
+        const Vec3d onPlane = point - face.Normal * face.Normal.Dot(point - face.Corners.front());
+        for (std::size_t i = 0; i < face.Corners.size(); ++i)
+            if ((face.Corners[(i + 1) % face.Corners.size()] - face.Corners[i]).Cross(onPlane - face.Corners[i]).Dot(face.Normal)
+                < -1e-3f)
+                return false;
+        return true;
+    }
+
     // The face of `brush` that `at` lies on or just off, nearest first.
     std::optional<std::uint32_t> FaceAt(const EditorScene& scene, EntityId brush, const Vec3d& at)
     {
@@ -268,8 +293,8 @@ namespace
         const BrushMesh& mesh = *scene.TryGetBrushMesh(brush);
         for (std::uint32_t f = 0; f < mesh.Faces.size(); ++f)
         {
-            const std::optional<WorldFace> face = WorldFaceOf(scene, brush, f);
-            if (!face || !face->Over(at))
+            const std::optional<FaceElement> face = MeshElements::TryGetFace(mesh, *scene.TryGetWorldTransform(brush), f);
+            if (!face || !Over(*face, at))
                 continue;
             if (const float depth = std::abs(face->Normal.Dot(at - face->Corners.front())); depth <= bestDepth)
             {
@@ -288,8 +313,8 @@ namespace
         entry.Definition.Category = "Brush";
         entry.Definition.Description =
             "Cuts a rectangle or an arch into the face of a brush at a point, through the brush or as a recess, "
-            "as one undoable step: a window in a detached wall, an alcove, a hole in a floor. The shape stands "
-            "upright on a wall. Doors in generated walls are opening.create.";
+            "as one undoable step: a window in a wall, an alcove, a hole in a floor. The shape stands "
+            "upright on a wall. A doorway that should follow when its box moves is a cutter (brush.subtract).";
         DataFieldSchema shape = DataField::Enum("shape", {}, "the outline",
             { { "rectangle", "Rectangle", {} }, { "arch", "Arch", "a rectangle under a round top" } }, false);
         shape.Default = std::string("rectangle");
@@ -362,6 +387,54 @@ namespace
     }
 }
 
+namespace
+{
+    EditorOperationEntry Subtract(LevelTarget& level)
+    {
+        EditorOperationEntry entry;
+        entry.Definition.Name = "brush.subtract";
+        entry.Definition.Kind = EditorOperationKind::Mutation;
+        entry.Definition.Category = "Brush";
+        entry.Definition.Description =
+            "Makes a brush a cutter, or an ordinary brush again, as one undoable step, by adding or removing "
+            "Subtract at the end of its modifier stack. An outward cutter is invisible and cuts its shape out of "
+            "every solid brush it overlaps: a box through a wall is a doorway. An inner cutter (a box made with "
+            "inner) is a passage: it opens every inner room it touches, and its faces outside them are drawn. "
+            "Moving, resizing or deleting a cutter updates what it cuts; the brushes it cuts are never changed.";
+        DataFieldSchema cuts = DataField::Field("cuts", DataFieldKind::Bool, {}, "false makes it an ordinary brush again", false);
+        cuts.Default = true;
+        entry.Definition.Parameters = Root({ Subject(), std::move(cuts) });
+        entry.Definition.Result = MutationResultSchema();
+        entry.Execute = [&level, name = entry.Definition.Name](const JsonValue& arguments) {
+            return level.Mutate(name, arguments, [&arguments](EditorDocument& document, EntityChangeRecorder& recorder) {
+                const SubjectResolution subject = ResolveEntitySubject(document, arguments.Find("subject")->AsString());
+                if (!subject.Resolved())
+                    return SubjectRefusal(subject);
+                const EntityId brush = subject.Entities.front();
+                EditorScene& scene = document.GetScene();
+                const BrushModifierStack* current = scene.TryGetBrushModifiers(brush);
+                if (current == nullptr)
+                    return EditorOperationOutcome::Refused("brush.not_brush", EntityNameText(document, brush) + " is not a brush");
+                const JsonValue* wanted = arguments.Find("cuts");
+                const bool cutting = wanted == nullptr || wanted->AsBool();
+                BrushModifierStack stack = *current;
+                const std::optional<std::size_t> subtract = BrushSubtractIndex(stack);
+                if (cutting && subtract)
+                    stack[*subtract].Enabled = true;
+                else if (cutting)
+                    stack.push_back(BrushModifier{ true, SubtractModifier{} });
+                else if (subtract)
+                    stack.erase(stack.begin() + static_cast<std::ptrdiff_t>(*subtract));
+                recorder.Touch(brush);
+                scene.SetBrushModifiers(brush, std::move(stack));
+                document.MarkDirty();
+                return EditorOperationOutcome::Ok({});
+            });
+        };
+        return entry;
+    }
+}
+
 std::vector<EditorOperationEntry> BrushOperations(LevelTarget& level)
 {
     std::vector<EditorOperationEntry> entries;
@@ -369,5 +442,6 @@ std::vector<EditorOperationEntry> BrushOperations(LevelTarget& level)
     entries.push_back(Extrude(level));
     entries.push_back(Clip(level));
     entries.push_back(Carve(level));
+    entries.push_back(Subtract(level));
     return entries;
 }
