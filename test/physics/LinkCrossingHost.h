@@ -34,6 +34,7 @@
 #include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/SceneSerializationContext.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/ResolvedLinksSystem.h>
@@ -113,6 +114,21 @@ namespace LinkCrossingTest
         {
             ZoneImportError error;
             ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kPlayed, &error)) << error.Message;
+            MakeResident(zone);
+        }
+
+        // A package holding serialized payloads, as a cooked scene reads into one.
+        void Import(ZoneId zone, const EntityBuildPackage& package, const ComponentSerializerRegistry& serializers)
+        {
+            SceneSerializationContext sceneContext(Logging);
+            ZoneImportError error;
+            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, serializers, sceneContext, kPlayed, &error))
+                << error.Message;
+            MakeResident(zone);
+        }
+
+        void MakeResident(ZoneId zone)
+        {
             Runtime.FlushLifecycleRequests();
             (void)Runtime.BeginResidencyProcessing();
             Runtime.FinalizeResidencyProcessing();

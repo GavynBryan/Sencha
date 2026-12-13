@@ -1,7 +1,8 @@
 # World links
 
 A world link joins two places that do not touch. It is a `WorldLink` entity in
-the world scene. With no endpoints it is a demand edge: the linked zone streams
+the world scene, or in the level itself when the level has no world (see "A
+level without a world"). With no endpoints it is a demand edge: the linked zone streams
 in as a one-hop neighbour and nothing else happens. With two endpoints it is a
 *spatial link* between two *apertures*, planar rectangles authored in zones. What
 goes in at the front of one comes out at the front of the other, carried by one
@@ -115,8 +116,9 @@ runtime `EntityId`s to build `ResolvedLink` records from.
 
 ## Authoring
 
-Kyusu makes and edits a link through the one link in the world scene and the
-two apertures in their zones. Every edit below is one undo step, however many
+Kyusu makes and edits a link through the one link in its link host
+(`WorldDocument::LinkHostDocument`: the world scene, or a level's own document)
+and the two apertures in their zones. Every edit below is one undo step, however many
 documents it writes, and finds its entities by persistent id when it runs, so a
 step still lands after another step's undo restored them under new handles.
 The commands it is built from do the same: a placement, a delete, a duplicate
@@ -138,8 +140,9 @@ identity chosen before it is made, so a redo restores the same apertures the
 link names. Two ways in, both through `MakeLinkBetweenOpenings`:
 
 - `link.place_at` (a level operation, World category) joins two openings named
-  by id or `@name` in any open zone. It is refused unless the world scene is
-  focused, and, before anything is made, while a draft is written, since a
+  by id or `@name` in any open zone. In a world it is refused unless the world
+  scene is focused; a level without a world holds the link itself. Before
+  anything is made it is also refused while a draft is written, since a
   draft copies one document. It answers as every mutation does.
 - **Link To Opening** on an opening's sheet picks the other opening from every
   open zone through the entity-reference picker and makes the link with the
@@ -196,8 +199,10 @@ height typed on the sheet keeps both bottom edges where they stand.
 With a zone focused, each aperture draws its rectangle and an arrow out of its
 front, coloured by state: linked, unlinked, invalid, or not upright. A linked
 aperture draws a line to its other end and that end's outline when that end's
-zone is open. With the world scene focused, the link draws both apertures and
-the line between them, and clicking either aperture selects the link. The
+zone is open. The link draws each aperture outside the focused document and the
+line between them, and clicking either selects the link: with the world scene
+focused, both. An aperture in the focused document draws itself, so in a level
+without a world each aperture is drawn once, by itself. The
 viewport does not draw the view through a link; play-in-editor shows it.
 
 ## Cook
@@ -214,6 +219,11 @@ both in one zone when it is a same-zone link.
 The live validation in Kyusu (`WorldDocument::RunValidation`) runs the same
 rules against the zones that are open. A reference into a zone that is not open
 is not judged.
+
+`CookAuthoredLinks` (`editor/level_editor/src/document/LinkCook.h`) is the one
+compile both cooks call: persistent ids unique across every document read, no
+link outside its host, `ValidateAuthoredLinks`, `CookWorldTopology`, each zone's
+`WorldLinkNavLinks`, and the linked halos when a link carries light (below).
 
 ### Validation
 
@@ -232,6 +242,8 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.not_upright` | warning | the link does not keep up; characters cannot pass it |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
+| `partition.link.no_apertures` | error | in a level without a world, a link names no aperture: with one zone there is nothing to demand |
+| `partition.link.outside_world_scene` | error | in a world, a zone's document holds a link; a world's links belong in its world scene |
 
 `partition.link.endpoint_invalid` (`WorldPartitionValidation`) also checks the
 cooked manifest: either both endpoints carry a frame or neither does, and every
@@ -264,11 +276,38 @@ through it.
 
 ### Baked light
 
-The world cook builds one linked halo per direction a spatial link carries and
+The link cook builds one linked halo per direction a spatial link carries and
 gives it to the zone holding that direction's destination aperture, after
 `ValidateAuthoredLinks` and from the frames `CookWorldTopology` wrote. Baked
 direct light and probe rays cross for one hop, in the link's authored
 directions only.
+
+## A level without a world
+
+A bare `.sscene` holds links and apertures as a world does. The runtime loads it
+as zone `kSceneLevelZone` (`zone/ZoneId.h`) with full participation, so a link
+whose `ZoneA` and `ZoneB` are both that zone resolves and is crossed as any
+same-zone link is; nothing in resolution or traversal knows the level has no
+world.
+
+Kyusu holds such a level as a one-zone world in memory. `WorldDocument` keeps
+its document in the open zones under `kSceneLevelZone`, focused, with a manifest
+of that one zone named for the file (renamed by Save As and by a move); there
+is no world scene, and the level's document is the link host. Every link
+command, sheet and operation works through `LinkHostDocument`, so the same code
+serves both. What stays a world's alone is what a one-zone world has no use for:
+saving (the level saves as one `.sscene`, with no `.sworld` and no sidecar),
+the partition outline's zone tree, manifest edits, docks, zone bounds and the
+zone rows of a link's sheet. Picking an end writes `kSceneLevelZone` as that
+end's zone, which repairs a link saved before its ends were picked; such a link
+loads as written and reports `partition.link.no_apertures` until both are.
+
+`CollectLevelCookInput` (`document/DocumentCook.h`), which `CookDocument`, the
+dependent recook and Kyusu's Cook all use for a level, compiles the level's
+links through `CookAuthoredLinks` over the one-zone manifest when the level
+holds a link or an aperture. Docks are not read: a dock joins two zones. A
+level holding neither skips it and cooks exactly as before, the same bytes
+under the same content hash. A level that fails the link rules fails its cook.
 
 ## Resolution
 

@@ -214,9 +214,9 @@ bool CookSession::Start(const CookProfile& profile,
     }
 
     std::string inputError;
-    std::optional<DocumentCookInput> input = CollectDocumentCookInput(
+    std::optional<DocumentCookInput> input = CollectLevelCookInput(
         World_.FocusDocument(), assetsRoot, cellSize, Engine_.Logging(), Assets_,
-        lighting, {}, options, &inputError);
+        lighting, options, &inputError);
     if (!input.has_value())
     {
         State->LastError = inputError;
