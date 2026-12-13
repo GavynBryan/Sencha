@@ -23,7 +23,7 @@ ReparentEntitiesCommand::ReparentEntitiesCommand(std::span<const EntityId> entit
 {
     Entries.reserve(entities.size());
     for (EntityId entity : entities)
-        Entries.push_back(Entry{ .Entity = entity, .PreviousParent = EntityId{} });
+        Entries.emplace_back().Entity = entity;
 }
 
 void ReparentEntitiesCommand::Reacquire()
