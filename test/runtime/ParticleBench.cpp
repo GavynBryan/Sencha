@@ -1061,8 +1061,8 @@ void MeasureLinks(std::uint32_t particles, std::string_view variant)
     measured.Record(scenario);
 }
 
-// SENCHA_PARTICLE_BENCH_SCENARIO names one scenario of the anchored, detail and links groups, to
-// run it alone under a profiler.
+// SENCHA_PARTICLE_BENCH_SCENARIO names one scenario of the transient (dense_100000_block_32),
+// anchored, detail and links groups, to run it alone under a profiler.
 bool Picks(std::string_view scenario)
 {
     const char* only = std::getenv("SENCHA_PARTICLE_BENCH_SCENARIO");
@@ -1090,10 +1090,12 @@ TEST(ParticleBench, Generate)
         for (const std::uint32_t particles : { 10000u, 100000u })
             for (const std::uint32_t blockSize : { 16u, 32u, 64u, 128u, 256u })
             {
-                MeasureDense({ "dense", particles, blockSize });
-                MeasureSparse({ "sparse", particles, blockSize });
-                MeasureChurn({ "churn", particles, blockSize });
-                MeasureDecay({ "decay", particles, blockSize });
+                for (const auto [name, measure] : { std::pair<std::string_view, void (*)(const Scenario&)>{ "dense", MeasureDense },
+                                                    { "sparse", MeasureSparse },
+                                                    { "churn", MeasureChurn },
+                                                    { "decay", MeasureDecay } })
+                    if (Picks(std::format("{}_{}_block_{}", name, particles, blockSize)))
+                        measure({ std::string(name), particles, blockSize });
             }
     if (Wants("anchored"))
     {

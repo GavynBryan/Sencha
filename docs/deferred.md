@@ -2279,14 +2279,34 @@ described in `docs/navigation/runtime.md`, "Agents".
   particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
   turn in the high half of `EmissiveShape`, so the record does not grow.
 
+## The aperture test for emitters far from every link
+
+- **What:** while any link is active, `FindApertures` tests every world-space
+  state against the apertures each update, about 390 instructions an emitter
+  (a link far from 4000 held emitters costs the update 18.6 % in instructions,
+  and 19 % in wall-clock; `docs/particles/runtime.md`, Benchmarks). An instance
+  clear of every aperture then steps the form with no link test, so the step
+  itself pays nothing.
+- **Where:** `ParticleRuntime::FindApertures`
+  (`engine/src/particles/ParticleRuntime.cpp`).
+- **Why not now:** the cheaper test needs a clearance kept per instance between
+  updates (how far its states and spawn path can travel before reaching an
+  aperture, spent as the step's reach and the anchor's motion are), which is
+  state that must be invalidated when links, wind or the effect change.
+- **Consumer:** a level with links and thousands of world-space emitters in
+  play at once.
+- **Trigger:** such a level whose profile shows `FindApertures` over 5 % of the
+  particle update.
+
 ## Colliding particles across workers
 
 - **What:** wandering particles move across `JobSystem` workers and records are
   written across them (`docs/particles/runtime.md`, "Workers"), but a colliding
   emitter's step, its rays included, and every emitter's expiry and emission
   stay on the frame thread.
-- **Where:** `ParticleRuntime::MoveAhead` and `Step`
-  (`engine/src/particles/ParticleRuntime.cpp`).
+- **Where:** `ParticleRuntime::MoveAhead`
+  (`engine/src/particles/ParticleRuntime.cpp`) and `ParticleRuntime::Step`
+  (`engine/src/particles/ParticleStateStep.cpp`).
 - **Why not now:** the ray budget's fair shares hand rays an emitter leaves to
   the emitters stepped after it, an order a fan-out would have to plan first by
   giving each emitter exactly its share, which changes what a heavy frame looks
@@ -2344,7 +2364,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   one of their own. No contact record is kept for a future consumer either:
   nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
-  (`engine/src/particles/ParticleRuntime.cpp`), beside the contact effect
+  (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.
 - **Consumer:** a blood, scorch or wet mark where a spray lands, once a decal
   system exists.
@@ -2380,7 +2400,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   one that shrinks afterwards (`settling_debris` shrinks over its last 15 % of
   life) shrinks toward that point above the floor.
 - **Where:** `EmitterStep::Sweep` and `ContactRadius` in
-  `engine/src/particles/ParticleRuntime.cpp`. A sphere sweep needs
+  `engine/src/particles/ParticleStateStep.cpp`. A sphere sweep needs
   `PhysicsQueries::SweepShape`, which builds a backend shape on every call (the
   blocker recorded under "Spatial queries", "Clearance measure").
 - **Consumer:** large debris drawn as meshes skimming walls and ledges.
@@ -2393,7 +2413,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a contact can play an effect (`contact_effect`); a particle's death
   cannot, so a spark cannot leave a puff of smoke where it burns out.
-- **Where:** `EmitterStep::Expire` (`engine/src/particles/ParticleRuntime.cpp`),
+- **Where:** `EmitterStep::Expire` (`engine/src/particles/ParticleStateStep.cpp`),
   beside the contact effect request it would share, with the same per-update
   limit, depth and queue.
 - **Trigger:** the first effect authored to answer a particle's death, such as

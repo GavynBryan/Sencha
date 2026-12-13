@@ -17,7 +17,8 @@
 # then the dense population drawn as quads against ribbons at 10k and 100k,
 # and mesh particles tumbling or facing their velocity at 1k and 10k; then a
 # dense spray fired at an aperture with no link, with one nothing reaches, and
-# through it, at 10k and 50k. A run that refused or dropped particles it did
+# through it, at 10k and 50k; held and placed emitters with and without one
+# link far from all of them. A run that refused or dropped particles it did
 # not mean to fails; culling in the culling and detail scenarios is intended
 # and reported.
 #
@@ -39,6 +40,10 @@
 #   SENCHA_PARTICLE_BENCH_ONLY    run only the named groups, any of transient,
 #                                 anchored, collision, facing, culling, detail,
 #                                 ribbon, mesh, workers, links (default all)
+#   SENCHA_PARTICLE_BENCH_SCENARIO  one scenario of the transient, anchored, detail
+#                                 and links groups by name (churn_100000_block_32,
+#                                 attached_4000, all_in_view, ...), to run alone
+#                                 under a profiler
 #   SENCHA_BENCH_CPUS             taskset CPU list, empty to disable pinning
 #   SENCHA_SKIP_BUILD             set to reuse an existing build-profile binary
 #   SENCHA_PARTICLE_BENCH_BINARY  a saved runtime_tests to run instead, its

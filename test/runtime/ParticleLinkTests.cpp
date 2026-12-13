@@ -1,7 +1,6 @@
-// World-space particles through a link: the exact split at the crossing, the
-// linked states that hold what crossed, their limit, the way back, a trail laid
-// through a link by its emitter, collision at an aperture, and the step's
-// equivalence across workers (docs/particles/runtime.md, "Through a link").
+// World-space particles through a link: the split at the crossing, the linked states that hold
+// what crossed and their limit, the way back, trails, collision at an aperture, and equivalence
+// across workers (docs/particles/runtime.md, "Through a link").
 
 #include "LinkedZonesFixture.h"
 #include "ParticleRibbonStream.h"
