@@ -48,6 +48,9 @@ struct EngineGraphicsConfig
     // (the shipping behavior); a value selects one explicitly so the same
     // scene can be measured across the adapters in one machine.
     int32_t DeviceIndex = -1;
+    // Enables shaderClipDistance where the device has it. Off draws a clipped
+    // half by discarding fragments: docs/renderer/straddling-meshes.md, "Clip method".
+    bool ClipDistance = true;
 };
 
 struct GraphicsConfigError

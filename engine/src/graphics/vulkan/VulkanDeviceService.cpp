@@ -2,8 +2,37 @@
 
 #include <graphics/vulkan/VulkanPhysicalDeviceService.h>
 
+#include <array>
 #include <cstring>
 #include <set>
+
+namespace
+{
+    // VkPhysicalDeviceFeatures is a sequence of VkBool32 and nothing else.
+    constexpr std::size_t kFeatureCount = sizeof(VkPhysicalDeviceFeatures) / sizeof(VkBool32);
+    static_assert(sizeof(VkPhysicalDeviceFeatures) == kFeatureCount * sizeof(VkBool32));
+
+    std::array<VkBool32, kFeatureCount> FeatureFlags(const VkPhysicalDeviceFeatures& features)
+    {
+        std::array<VkBool32, kFeatureCount> flags{};
+        std::memcpy(flags.data(), &features, sizeof(features));
+        return flags;
+    }
+
+    VkPhysicalDeviceFeatures RequiredAndAvailableOptional(const VulkanBootstrapPolicy& policy,
+                                                          const VkPhysicalDeviceFeatures& available)
+    {
+        std::array<VkBool32, kFeatureCount> enabled = FeatureFlags(policy.DeviceFeatures);
+        const std::array<VkBool32, kFeatureCount> optional = FeatureFlags(policy.OptionalDeviceFeatures);
+        const std::array<VkBool32, kFeatureCount> has = FeatureFlags(available);
+        for (std::size_t feature = 0; feature < kFeatureCount; ++feature)
+            if (optional[feature] == VK_TRUE && has[feature] == VK_TRUE)
+                enabled[feature] = VK_TRUE;
+        VkPhysicalDeviceFeatures features{};
+        std::memcpy(&features, enabled.data(), sizeof(features));
+        return features;
+    }
+} // namespace
 
 VulkanDeviceService::VulkanDeviceService(
     LoggingProvider& logging,
@@ -117,7 +146,7 @@ bool VulkanDeviceService::CreateLogicalDevice(
     VkPhysicalDeviceFeatures2 features2{};
     features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
     features2.pNext = featuresChainHead;
-    features2.features = policy.DeviceFeatures;
+    features2.features = RequiredAndAvailableOptional(policy, physicalDevice.GetAvailableFeatures());
 
     VkDeviceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -136,6 +165,8 @@ bool VulkanDeviceService::CreateLogicalDevice(
         return false;
     }
 
-    Log.Info("Vulkan logical device created");
+    EnabledFeatures = features2.features;
+    Log.Info("Vulkan logical device created; clip distances {}",
+             EnabledFeatures.shaderClipDistance == VK_TRUE ? "enabled" : "not enabled");
     return true;
 }

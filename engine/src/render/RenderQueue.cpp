@@ -8,7 +8,7 @@
 uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
 {
     // Key layout (MSB -> LSB):
-    // [8b pass][3b pipeline][13b material][20b mesh][4b section][16b depth]
+    // [8b pass][3b pipeline][1b clipped][12b material][20b mesh][4b section][16b depth]
     //
     // The pipeline field is sized to hold every OpaquePipelineId, not merely
     // today's count: a value wider than its field carries into the pass bits
@@ -21,7 +21,8 @@ uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
     std::memcpy(&depthBits, &item.CameraDepth, sizeof(depthBits));
     return (static_cast<uint64_t>(item.Pass) << 56)
          | (static_cast<uint64_t>(item.Pipeline) << 53)
-         | (static_cast<uint64_t>(SlotIndex(item.Material) & 0x1FFFu) << 40)
+         | (static_cast<uint64_t>(item.ClipPlane.has_value() ? 1u : 0u) << 52)
+         | (static_cast<uint64_t>(SlotIndex(item.Material) & 0xFFFu) << 40)
          | (static_cast<uint64_t>(SlotIndex(item.Mesh) & 0xFFFFFu) << 20)
          | (static_cast<uint64_t>(item.SectionIndex & 0xFu) << 16)
          | (depthBits >> 16);
@@ -33,6 +34,8 @@ void RenderQueue::Reset()
     TransparentItems.clear();
     OpaqueOrderIndices.clear();
     OpaqueRunList.clear();
+    ClippedItems = false;
+    LinksActiveThisFrame = false;
 }
 
 void RenderQueue::AddTransparent(const RenderQueueItem& item)
@@ -40,6 +43,7 @@ void RenderQueue::AddTransparent(const RenderQueueItem& item)
     // No sort key: the opaque key exists to group state, and grouping is
     // exactly what a blended draw must never do at the cost of order.
     TransparentItems.push_back(item);
+    ClippedItems = ClippedItems || item.ClipPlane.has_value();
 }
 
 void BuildTransparentOrder(std::span<const RenderQueueItem> items,
@@ -55,6 +59,7 @@ void RenderQueue::AddOpaque(const RenderQueueItem& item)
 {
     OpaqueItems.push_back(item);
     OpaqueItems.back().SortKey = BuildOpaqueSortKey(OpaqueItems.back());
+    ClippedItems = ClippedItems || item.ClipPlane.has_value();
 }
 
 void RenderQueue::SortOpaque()
@@ -87,6 +92,7 @@ void RenderQueue::SortOpaque()
                 && item.SectionIndex == head.SectionIndex
                 && item.Material == head.Material
                 && item.Pass == head.Pass
+                && item.ClipPlane.has_value() == head.ClipPlane.has_value()
                 && item.LightmapTextureIndex == head.LightmapTextureIndex
                 && item.AoTextureIndex == head.AoTextureIndex)
             {

@@ -2733,3 +2733,27 @@ and `SweepShapeThroughLinks` (`physics/LinkedPhysicsQueries.h`) gain a trailing
 `LinkEntry entry` defaulting to `Travel`, which their callers compiled against
 the old header call unchanged. Save, scene, cooked and wire formats
 are unchanged.
+
+## v112
+
+A mesh reaching through a link is drawn as two clipped halves
+(`docs/renderer/straddling-meshes.md`). `RenderQueueItem`, `MeshDrawInstance`,
+`ShadowCasterItem`, `ShadowCasterState` and `ShadowCasterGatherResult` gain a
+trailing `std::optional<Plane> ClipPlane`, and `RenderQueue` and `ShadowCasterSet`
+gain `ClippedItems` and `LinksActive`, so all of them grow. `DefaultRenderPipeline` gains the
+`StraddlingMeshTable Straddling` member (new `render/extract/StraddlingMeshes.h`);
+`RenderExtractionSystem::Extract`, `ShadowCasterExtractionSystem::Extract` and
+`AppendShadowCasterSections` gain trailing defaulted parameters, `ExtractQueue`
+gains a `straddling` parameter, and `LinkedViewExtractInputs` gains `Straddling`. `MeshForwardPass` and
+`ShadowDepthPass` hold their pipeline families per clip variant (new
+`graphics/vulkan/MeshClip.h`), so both move. `VulkanBootstrapPolicy` gains `OptionalDeviceFeatures` and
+requires `depthClamp`; `VulkanDeviceService` gains `GetEnabledFeatures` and its
+member; `EngineGraphicsConfig` gains `ClipDistance`. `CrossingEnd` gains a leading
+`LinkId Link`, so its layout moves, and the World gains the `RecentLinkExits`
+resource (new `zone/RecentLinkExits.h`). `DisplacedInView` gains `Withhold`;
+`ApertureFrame.h` gains `kApertureMoverReach`, `PointInFrontWithinApertureReach` and
+`PlacedBoxReachesThroughAperture`, and defines `ApertureSignedDistance`,
+`ApertureCoordinates` and `InsideApertureRectangle` inline, so the engine no longer
+exports them. `TransformHistory.h` gains `ResolvePresentationPosition`. The opaque sort key's material field narrows from
+13 to 12 bits for the clipped bit. Save, scene, cooked and wire formats are
+unchanged; the graphics config reads the new `clipDistance` key with a default.

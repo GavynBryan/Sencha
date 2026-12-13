@@ -309,7 +309,11 @@ Treat these as hard rules:
 The transform system is the main example of the last rule. It keeps a
 `PropagationOrderCache` world resource with parent-before-child entries and
 cached row pointers. It rebuilds when structural version changes or
-`Changed<Parent>` reports a hierarchy edit.
+`Changed<Parent>` reports a hierarchy edit. It also answers which entries hang
+below an unparented root (`AppendDescendantsOfRoot`), the way straddling meshes
+find a mover's attachments; that lookup is built by the first such question after
+a rebuild, so a world that never asks does not pay for it. It is 32-bit tables
+sized by the order and by the highest entity index among roots with children.
 
 ## Scene Serialization
 

@@ -1,0 +1,16 @@
+// The fragment half of a clipped variant that has no clip distances: it drops
+// what lies behind the instance's plane. docs/renderer/straddling-meshes.md, "Clip method".
+
+#if defined(MESH_CLIP_DISCARD)
+layout(location = 6) in float inClipDistance;
+
+void DiscardBehindClipPlane()
+{
+    if (inClipDistance < 0.0)
+        discard;
+}
+#else
+void DiscardBehindClipPlane()
+{
+}
+#endif

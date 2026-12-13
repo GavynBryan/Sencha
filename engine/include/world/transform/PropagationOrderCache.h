@@ -135,6 +135,13 @@ public:
     // that decides whether caching row pointers is worth its invalidation.
     uint64_t AddressResolveCount() const { return AddressResolveCounter; }
 
+    // ── Descendants ──────────────────────────────────────────────────────────
+
+    // Appends the order index of every entry below `root`, breadth first. `root` carries no
+    // Parent, so it is not in the order itself. The first call after a rebuild builds the
+    // lookup, and that build is not safe from two threads at once.
+    void AppendDescendantsOfRoot(EntityId root, std::vector<uint32_t>& out) const;
+
     // ── Sweep ────────────────────────────────────────────────────────────────
 
     bool ConsumeFullSweepPending()
@@ -177,6 +184,19 @@ public:
     RebuildWorkspace& Workspace() { return Rebuild; }
 
 private:
+    // What AppendDescendantsOfRoot searches, valid for the order of rebuild `BuiltAt`.
+    struct ChildLookup
+    {
+        uint64_t BuiltAt = 0;
+        // Entries whose parent is outside the order, which come first in it, chained by the
+        // parent's entity index: the first one, then each one's successor.
+        std::vector<uint32_t> SeedHead;
+        std::vector<uint32_t> SeedNext;
+        // The children of order index p are the order indices [FirstChild[p], FirstChild[p + 1]).
+        std::vector<uint32_t> FirstChild;
+    };
+    void BuildChildLookup() const;
+
     std::vector<PropagationEntry> Order;
     std::vector<uint8_t> Scratch;
     StoragePartitionSet Entering;
@@ -186,6 +206,7 @@ private:
     uint64_t LastStructuralVersion = 0;
     uint64_t RebuildCounter = 0;
     uint64_t AddressResolveCounter = 0;
+    mutable ChildLookup Children;
     PropagationSweepState SimulationSweep;
     PropagationSweepState PresentationSweep;
     bool FullSweepPending = true;

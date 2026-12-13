@@ -13,5 +13,7 @@ layout(location = 1) out vec2 outUv0;
 void main()
 {
     outUv0 = inUv0;
-    gl_Position = MeshClipPosition(InstanceWorld() * vec4(inPosition, 1.0));
+    vec4 worldPosition = InstanceWorld() * vec4(inPosition, 1.0);
+    WriteClipDistance(worldPosition);
+    gl_Position = MeshClipPosition(worldPosition);
 }

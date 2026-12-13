@@ -9,6 +9,7 @@ struct RenderFrameHealth;
 #include <render/outline/OutlineFrame.h>
 #include <render/extract/Camera.h>
 #include <render/pass/LightBindings.h>
+#include <graphics/vulkan/MeshClip.h>
 #include <render/MaterialCache.h>
 #include <render/MeshPushConstants.h>
 #include <render/RenderLight.h>
@@ -183,13 +184,24 @@ private:
     // Records the blended items back-to-front after the opaque half.
     void DrawTransparent(const FrameContext& frame, const DrawContext& ctx,
                          const DrawToken& token);
-    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame);
-    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame);
-    [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame);
+    // `clip` is a clip variant, ClipVariantOf.
+    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t clip);
+    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t clip);
+    [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t clip);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame,
-                                            bool overdraw);
+                                            bool overdraw, std::size_t clip);
 #endif
+    // Created when a link is first active or a clipped item first drawn, so a game with
+    // neither pays nothing for them. All modules or none.
+    [[nodiscard]] bool EnsureClippedShaders();
+    void DestroyShaders(std::size_t clip);
+    // The families the view's items draw with, for each clip variant they use.
+    [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent);
+    [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
+    {
+        return ::DrawnClipPlane(ClippedFamily, item.ClipPlane);
+    }
     [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(
         const CameraRenderData& camera, const RenderLightSet& lights);
     // Uploads and binds the instance stream -- the opaque draw order followed
@@ -228,28 +240,49 @@ private:
     const SkinnedPoseFrameData* Poses = nullptr;
     VkDevice Device = VK_NULL_HANDLE;
 
-    ShaderHandle VertexShader;
-    ShaderHandle FragmentShader;
-    ShaderHandle OutlineMaskVertexShader;
-    ShaderHandle OutlineMaskFragmentShader;
+    // The modules of one clip variant. Each variant owns its handles, though
+    // clip distances leave the clipped fragment code the same as the unclipped.
+    struct ForwardShaders
+    {
+        ShaderHandle Vertex;
+        ShaderHandle Fragment;
+        ShaderHandle OutlineMaskVertex;
+        ShaderHandle OutlineMaskFragment;
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+        ShaderHandle DebugFragment;
+#endif
+
+        [[nodiscard]] bool Complete() const
+        {
+            return Vertex.IsValid() && Fragment.IsValid() && OutlineMaskVertex.IsValid()
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+                && DebugFragment.IsValid()
+#endif
+                && OutlineMaskFragment.IsValid();
+        }
+    };
+    std::array<ForwardShaders, kClipVariantCount> ShaderSets;
+    MeshClipMethod ClipMethod = MeshClipMethod::Discard;
+    ClippedFamilyState ClippedFamily = ClippedFamilyState::NotBuilt;
     // The DrawContext's slot, for the frame uniform and the family selection.
     std::uint8_t ActiveOutlineSlot = 0;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-    ShaderHandle DebugFragmentShader;
-#endif
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
     // One variant per OpaquePipelineId: lit and unlit, back-face culled and
     // double-sided, opaque and alpha-masked.
-    PipelineVariantSet<kOpaquePipelineCount, AttachmentFormatKey> OpaquePipelines;
+    // Each family is indexed by clip variant first.
+    std::array<PipelineVariantSet<kOpaquePipelineCount, AttachmentFormatKey>, kClipVariantCount> OpaquePipelines;
     // Blended geometry: depth test on, depth write off, premultiplied over.
-    PipelineVariantSet<kTransparentPipelineCount, AttachmentFormatKey> TransparentPipelines;
+    std::array<PipelineVariantSet<kTransparentPipelineCount, AttachmentFormatKey>, kClipVariantCount>
+        TransparentPipelines;
     // Cull and mask axes, the same two the debug families vary over.
-    PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey> OutlineMaskPipelines;
+    std::array<PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey>, kClipVariantCount> OutlineMaskPipelines;
+    // Discarding needs the fragment code, so without clip distances a clipped
+    // item of a material shader draws with the built-in shading.
     struct MaterialShaderFamily
     {
         ShaderHandle Fragment;
-        PipelineVariantSet<kOpaquePipelineCount, AttachmentFormatKey> Opaque;
-        PipelineVariantSet<kTransparentPipelineCount, AttachmentFormatKey> Transparent;
+        std::array<PipelineVariantSet<kOpaquePipelineCount, AttachmentFormatKey>, kClipVariantCount> Opaque;
+        std::array<PipelineVariantSet<kTransparentPipelineCount, AttachmentFormatKey>, kClipVariantCount> Transparent;
         bool Failed = false;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
@@ -264,8 +297,8 @@ private:
     // pipeline variant. A queue item's pipeline id is folded down to those two
     // bits by DebugPipelineIndex before indexing them. Masking has to survive
     // into the debug views or they describe geometry the lit pass cut away.
-    PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey> DebugPipelines;
-    PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey> OverdrawPipelines;
+    std::array<PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey>, kClipVariantCount> DebugPipelines;
+    std::array<PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey>, kClipVariantCount> OverdrawPipelines;
     RenderDebugView ActiveDebugView = RenderDebugView::None;
 #endif
     MeshDrawSubmitter Submitter;

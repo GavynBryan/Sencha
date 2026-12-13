@@ -350,7 +350,7 @@ the material.
 2. **`.smat` schema and loader**: add the field so it round-trips. New fields
    need an explicit default or previously cooked assets fail to load.
 3. **`MeshPushConstants`** (`engine/include/render/pass/MeshForwardPass.h`): add the
-   field. Watch std140 alignment; the struct is a full 80 bytes today, so a new
+   field. Watch std140 alignment; the struct is a full 112 bytes today, so a new
    field grows it -- there is room, the budget is the 128-byte guaranteed
    minimum and the block is pushed for the fragment stage only.
 4. **`static_assert` block** in `engine/src/render/pass/MeshForwardPass.cpp`: add an

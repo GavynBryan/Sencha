@@ -5,6 +5,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/ZoneTransfer.h>
 #include <zone/DisplacedEntities.h>
+#include <zone/RecentLinkExits.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/ZoneRules.h>
@@ -38,6 +39,7 @@ CrossingEnd CrossingEndOf(const ResolvedLinkEnd& entered)
         return CrossingEnd{ .Entered = entered.Side };
     const ResolvedLink& link = *entered.Link;
     return CrossingEnd{
+        .Link = link.Id,
         .Entered = entered.Side,
         .Directions = link.Directions,
         .Upright = link.Upright,
@@ -107,7 +109,9 @@ RelocationResult RelocateThroughLink(World& world, EntityId root, const RigidRel
                                      const CrossingEnd& entered, const CrossingAdmission& admitted)
 {
     RelocationResult relocated = RelocateEntity(world, root, relocation);
-    if (relocated.Outcome == RelocationOutcome::Relocated)
-        RecordStandingZone(world, relocated.Group, entered, admitted);
+    if (relocated.Outcome != RelocationOutcome::Relocated)
+        return relocated;
+    RecordStandingZone(world, relocated.Group, entered, admitted);
+    RecordLinkExit(world, root, entered);
     return relocated;
 }

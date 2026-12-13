@@ -123,16 +123,38 @@ twice:
 
 The ordinary extractor must not also emit it unclipped.
 
-Which entities straddle comes from one source: an immutable list of crossing records
-published for the frame by whoever owns each kind (the character crossing, the
-projectile system, and from Stage 7 the body binding). Extraction does not test every renderable against every aperture.
+Which meshes straddle comes from one source: an immutable table built once a frame,
+before any view extracts, and read by every view's mesh extraction and by the
+shadow caster gather (`StraddlingMeshTable`,
+[`docs/renderer/straddling-meshes.md`](../../renderer/straddling-meshes.md)).
+
+Amended 2026-12-13, as built. This section first had the table filled from crossing
+records each kind of entity published (the character crossing, the projectile
+system, later the body binding). It is built instead by one geometric pass: roots
+carrying transform history within `kApertureMoverReach` of an end, grouped with
+their children through the propagation order, each mesh's placed bounds tested
+against the aperture. The reasons:
+
+- A crossing record lasts one tick and names no link (`WorldTransformHistory`'s
+  crossing state is cleared by the next capture), while a mesh straddles for as
+  long as it reaches through, before and after its origin crosses.
+- Per-kind records meant one publisher per kind and a branch per kind in the
+  consumer; the geometric test names no kind, and a body joins by carrying history.
+- A character's capsule and its mesh differ; drawing follows the mesh.
+
+What the records gave that geometry cannot see, which one-way end a root came out
+of, is kept at the one crossing funnel, `RelocateThroughLink`, as `RecentLinkExits`
+([`docs/zone/links.md`](../../zone/links.md#recent-exits)). Extraction tests only
+roots near an opening against only the ends of active links, never every renderable
+against every aperture.
 
 ### 3.2 Where each half draws
 
 The near half draws in the main view. The far half is in the far aperture's space, so
 it appears in the linked view of that side, and in the main view of anyone standing
 there. Each half is lit by the lights, lightmap and probes of the space it is in (D11);
-movable objects have no lightmap allocation and sample probes.
+movable objects have no lightmap allocation and sample probes. As built, the near half
+keeps the baked lighting of the zone storing it and the far half has none.
 
 ### 3.3 Identity
 
@@ -150,14 +172,18 @@ This needs a per-draw plane, which the oblique near plane in `03` cannot give.
   If the device lacks it, the clipped variant discards fragments behind the plane
   instead, so no device draws a straddling half on the wrong side. The discard costs
   early depth rejection for straddling draws only. Which path is in use is logged once.
-  logged once.
 - A dedicated pipeline variant writes one clip distance. The ordinary opaque variant
   stays free of it, so content with no crossing pays nothing.
 - The vertex position is shared and marked `invariant` so the outline mask's depth
   matches the forward pass. The clipped variant keeps that sharing.
-- Push constants are 112 bytes (the source asserts it; `docs/renderer/constraints.md`
-  says 80 and is corrected in this change). The plane goes in the instance or view
-  data, whichever measurement prefers.
+- Push constants are 112 bytes (the source asserts it; `features-and-passes.md`,
+  `shaders.md` and `extending.md` said 80 and were corrected with Stage 8). The plane
+  goes in the instance data: the world matrix is affine, so its bottom row carries
+  the plane at no cost in size or layout, and an unclipped draw is unchanged.
+- The clipped pipelines are made on first use, so a game without links never builds
+  them. Under the discard path a clipped item with a material shader falls back to
+  the built-in shading, since the discard varying could collide with the material
+  shader's own inputs.
 - The same clip applies to forward colour, shadow depth and the outline mask.
 
 ### 3.5 Skinned meshes
@@ -168,11 +194,14 @@ advances twice.
 
 Skinned meshes cast no shadows today. That is unchanged and not this suite's to fix.
 
+A skinned mesh is tested with its rest-pose bounds; the posed bounds are computed on
+the GPU (`docs/deferred.md`, "Posed bounds for straddling skinned meshes").
+
 ### 3.6 Characters
 
-A character's mesh straddles while its capsule overlaps the aperture, so its crossing
-record feeds this path. With the first-person body, the player sees their own far half
-in the linked view.
+A character's mesh straddles while its placed bounds reach through the aperture and
+its root stands within the reach, whether or not its capsule has crossed. With the
+first-person body, the player sees their own far half in the linked view.
 
 ### 3.7 Tests
 

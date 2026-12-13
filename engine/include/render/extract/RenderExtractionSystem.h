@@ -27,6 +27,7 @@
 #include <vector>
 
 class Logger;
+class StraddlingMeshTable;
 class TextureCache;
 struct MeshOverrides;
 
@@ -125,6 +126,7 @@ public:
     // `skinnedPoses`, when given, receives one instance (and its joint
     // palette) per visible skinned entity; emitted items carry the matching
     // PoseSlot. Null keeps skinned items on their rest geometry.
+    // `straddling` meshes are drawn as the halves on the partitions' sides of their links.
     void Extract(
         const World& world,
         const StoragePartitionSet& partitions,
@@ -133,7 +135,8 @@ public:
         RenderQueue& queue,
         double interpolationAlpha = 1.0,
         SkinnedPoseFrameData* skinnedPoses = nullptr,
-        OutlineFrame* outlines = nullptr);
+        OutlineFrame* outlines = nullptr,
+        const StraddlingMeshTable* straddling = nullptr);
 
     // Same extraction with the caches spelled out. Retained for callers built
     // against the older signature; forwards to the bundled form.
@@ -167,6 +170,14 @@ private:
         EntityId PresentedWith;
     };
 
+    // An entity's pose slot, registered by the first of its draws in a view that
+    // survives the cull and shared by the rest.
+    struct PoseRegistration
+    {
+        bool Registered = false;
+        std::uint32_t Slot = UINT32_MAX;
+    };
+
     // The jobs one extraction performs, in call order. Each fills or reads the
     // retained members below; none holds state of its own.
     void ResolveLightmaps(const World& world, const StoragePartitionSet& partitions,
@@ -178,17 +189,21 @@ private:
                            double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
     void EmitDisplacedMeshes(const World& world, const ViewTarget& target, double interpolationAlpha,
                              SkinnedPoseFrameData* skinnedPoses);
+    void EmitStraddlingMeshes(const World& world, const StoragePartitionSet& partitions,
+                              const StraddlingMeshTable& straddling, const ViewTarget& target,
+                              double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
 
     // `poseAt` is called once, after everything that can drop the row has.
     template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
     static void EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt, const ViewTarget& target,
-                         Configure&& configure, Outline&& outline);
+                         const std::optional<Plane>& clipPlane, Configure&& configure, Outline&& outline);
     template <typename PoseAt>
     static void EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, PoseAt&& poseAt, ZoneLightmapIndices lightmap,
-                               const ViewTarget& target);
+                               const ViewTarget& target, const std::optional<Plane>& clipPlane = std::nullopt);
     template <typename PoseAt>
     void EmitSkinnedMesh(const World& world, const MeshRow<SkinnedMeshComponent>& row, PoseAt&& poseAt,
-                         double poseAlpha, SkinnedPoseFrameData* skinnedPoses, const ViewTarget& target);
+                         double poseAlpha, SkinnedPoseFrameData* skinnedPoses, const ViewTarget& target,
+                         PoseRegistration& registration, const std::optional<Plane>& clipPlane = std::nullopt);
     // Poses the palette from the pose pass's rig pose (`poseAlpha` of the way
     // from last tick's to this one's), else bind identity. Returns UINT32_MAX
     // when the mesh carries no skinning data.

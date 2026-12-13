@@ -55,6 +55,12 @@ void DisplacedInView::AddStray(EntityId entity, StoragePartitionId storedIn)
     StrayPartitions_.push_back(storedIn);
 }
 
+void DisplacedInView::Withhold(EntityId entity, StoragePartitionId storedIn)
+{
+    std::erase(Standing, entity);
+    AddStray(entity, storedIn);
+}
+
 void DisplacedInView::Seal()
 {
     std::ranges::sort(Strays_);
