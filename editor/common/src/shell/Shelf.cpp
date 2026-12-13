@@ -26,7 +26,6 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
-#include <ranges>
 #include <span>
 #include <utility>
 
@@ -699,7 +698,7 @@ void Shelf::AskTrash()
     if (users.empty())
         return Trash(file->AssetPath);
     std::vector<std::string> items;
-    for (const std::string& user : users | std::views::take(kMostReferencesShown))
+    for (const std::string& user : users.first(std::min(users.size(), kMostReferencesShown)))
         items.emplace_back(PathLeaf(user));
     if (users.size() > kMostReferencesShown)
         items.push_back(std::format("and {} more", users.size() - kMostReferencesShown));

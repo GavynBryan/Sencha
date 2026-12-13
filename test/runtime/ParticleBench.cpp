@@ -1090,7 +1090,7 @@ TEST(ParticleBench, Generate)
         for (const std::uint32_t particles : { 10000u, 100000u })
             for (const std::uint32_t blockSize : { 16u, 32u, 64u, 128u, 256u })
             {
-                for (const auto [name, measure] : { std::pair<std::string_view, void (*)(const Scenario&)>{ "dense", MeasureDense },
+                for (const auto& [name, measure] : { std::pair<std::string_view, void (*)(const Scenario&)>{ "dense", MeasureDense },
                                                     { "sparse", MeasureSparse },
                                                     { "churn", MeasureChurn },
                                                     { "decay", MeasureDecay } })
