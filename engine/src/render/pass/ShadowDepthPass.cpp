@@ -1,11 +1,13 @@
 #include <render/pass/ShadowDepthPass.h>
 
+#include <core/logging/Logger.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <math/geometry/3d/Frustum.h>
+#include <render/ShadowDrawOrder.h>
 #include <shaders/kShadowDepthFragClipDiscardSpv.h>
 #include <shaders/kShadowDepthFragSpv.h>
 #include <shaders/kShadowDepthVertClipDiscardSpv.h>
@@ -18,33 +20,6 @@
 
 namespace
 {
-    // Casters draw together when they share the shadow pipeline, the mesh
-    // buffers, and the section's draw parameters: everything vkCmdDrawIndexed
-    // takes except the instance range.
-    [[nodiscard]] bool SameShadowDraw(const ShadowCasterItem& a,
-                                      const ShadowCasterItem& b)
-    {
-        return a.DoubleSided == b.DoubleSided
-            && a.ClipPlane.has_value() == b.ClipPlane.has_value()
-            && a.Mesh == b.Mesh
-            && a.SectionIndex == b.SectionIndex;
-    }
-
-    // Sort order matching SameShadowDraw, so equal draws land adjacent.
-    [[nodiscard]] bool ShadowDrawOrderLess(const ShadowCasterItem& a,
-                                           const ShadowCasterItem& b)
-    {
-        if (a.DoubleSided != b.DoubleSided)
-            return static_cast<int>(a.DoubleSided) < static_cast<int>(b.DoubleSided);
-        if (a.ClipPlane.has_value() != b.ClipPlane.has_value())
-            return !a.ClipPlane.has_value();
-        if (a.Mesh.Index != b.Mesh.Index)
-            return a.Mesh.Index < b.Mesh.Index;
-        if (a.Mesh.Generation != b.Mesh.Generation)
-            return a.Mesh.Generation < b.Mesh.Generation;
-        return a.SectionIndex < b.SectionIndex;
-    }
-
     // A light cannot cast past its range, so one sphere test rejects a caster
     // for every view of that light at once.
     [[nodiscard]] bool WithinLightRange(const Vec4& sphere, const Aabb3d& bounds)
@@ -107,6 +82,7 @@ void ShadowDepthPass::Setup(const RendererServices& services, LightBindings& bin
     Shaders = services.Shaders;
 
     ClipMethod = MeshClipMethodOf(services.Device);
+    Log = services.Logging != nullptr ? &services.Logging->GetLogger<ShadowDepthPass>() : nullptr;
     VertexShaders[0] = Shaders->CreateModuleFromSpirv(
         kShadowDepthVertSpv, kShadowDepthVertSpvWordCount, "Shadow depth vertex");
     FragmentShaders[0] = Shaders->CreateModuleFromSpirv(
@@ -123,7 +99,7 @@ void ShadowDepthPass::Setup(const RendererServices& services, LightBindings& bin
 
 bool ShadowDepthPass::EnsureClippedShaders()
 {
-    if (VertexShaders[1].IsValid())
+    if (VertexShaders[1].IsValid() && FragmentShaders[1].IsValid())
         return true;
     const bool distance = ClipMethod == MeshClipMethod::ClipDistance;
     VertexShaders[1] = distance
@@ -135,7 +111,23 @@ bool ShadowDepthPass::EnsureClippedShaders()
         ? Shaders->CreateModuleFromSpirv(kShadowDepthFragSpv, kShadowDepthFragSpvWordCount, "Shadow depth fragment")
         : Shaders->CreateModuleFromSpirv(kShadowDepthFragClipDiscardSpv, kShadowDepthFragClipDiscardSpvWordCount,
                                          "Shadow depth fragment, clip discard");
-    return VertexShaders[1].IsValid() && FragmentShaders[1].IsValid();
+    if (VertexShaders[1].IsValid() && FragmentShaders[1].IsValid())
+        return true;
+    Shaders->Destroy(VertexShaders[1]);
+    Shaders->Destroy(FragmentShaders[1]);
+    VertexShaders[1] = {};
+    FragmentShaders[1] = {};
+    return false;
+}
+
+void ShadowDepthPass::EnsureClippedFamily(const DrawContext& ctx)
+{
+    if (ClippedFamily == ClippedFamilyState::Failed || !(ctx.Casters.ClippedItems || ctx.Casters.LinksActive))
+        return;
+    const bool built = EnsureClippedShaders() && EnsurePipelines(ctx.Lights, 1);
+    ClippedFamily = built ? ClippedFamilyState::Ready : ClippedFamilyState::Failed;
+    if (!built && Log != nullptr)
+        Log->Error("The clipped shadow pipelines did not build; casters straddling links cast whole");
 }
 
 bool ShadowDepthPass::EnsurePipelines(const RenderLightSet& lights, std::size_t clip)
@@ -269,7 +261,7 @@ bool ShadowDepthPass::RecordView(const FrameContext& frame,
         for (std::uint32_t index = 0; index < stream.Count; ++index)
         {
             const ShadowCasterItem& caster = casters.Items[VisibleCasters[index]];
-            transforms[index] = InstanceWorldWithClipPlane(caster.WorldMatrix, caster.ClipPlane).Transposed();
+            transforms[index] = InstanceWorldWithClipPlane(caster.WorldMatrix, DrawnClipPlane(caster)).Transposed();
         }
         LastStats.CastersDropped +=
             static_cast<std::uint32_t>(VisibleCasters.size()) - stream.Count;
@@ -314,7 +306,7 @@ bool ShadowDepthPass::RecordView(const FrameContext& frame,
         const StaticMeshSection& section = mesh->Sections[lead.SectionIndex];
 
         MeshDrawCommand draw{};
-        draw.Pipeline = Pipelines[ClipVariantOf(lead.ClipPlane)].Get(
+        draw.Pipeline = Pipelines[ClipVariantOf(DrawnClipPlane(lead))].Get(
             static_cast<std::size_t>(SelectShadowPipeline(lead.DoubleSided, flipFrontFace)));
         if (draw.Pipeline == VK_NULL_HANDLE)
         {
@@ -357,9 +349,7 @@ void ShadowDepthPass::Draw(const FrameContext& frame, const DrawContext& ctx)
         return;
     }
 
-    // A clipped family that cannot build costs only the clipped casters, which find no pipeline.
-    if (ctx.Casters.ClippedItems)
-        (void)(EnsureClippedShaders() && EnsurePipelines(ctx.Lights, 1));
+    EnsureClippedFamily(ctx);
 
     if (drawSpots)
         DrawSpotViews(frame, ctx);
@@ -484,6 +474,7 @@ void ShadowDepthPass::Teardown()
     }
     VertexShaders = {};
     FragmentShaders = {};
+    ClippedFamily = ClippedFamilyState::NotBuilt;
     for (auto& family : Pipelines)
         family.Reset();
     PipelineLayout = VK_NULL_HANDLE;

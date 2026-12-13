@@ -138,8 +138,6 @@ public:
         // Nonzero draws the queue into the outline mask instead of shading it,
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;
-        // Builds the clipped families before a clipped item first needs them.
-        bool PrewarmClipped = false;
     };
     void Draw(const FrameContext& frame, const DrawContext& ctx);
 
@@ -194,10 +192,16 @@ private:
     [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame,
                                             bool overdraw, std::size_t clip);
 #endif
-    // Created on the first clipped item, so a frame with none pays nothing for them.
+    // Created when a link is first active or a clipped item first drawn, so a game with
+    // neither pays nothing for them. All modules or none.
     [[nodiscard]] bool EnsureClippedShaders();
+    void DestroyShaders(std::size_t clip);
     // The families the view's items draw with, for each clip variant they use.
     [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent);
+    [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
+    {
+        return ::DrawnClipPlane(ClippedFamily, item.ClipPlane);
+    }
     [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(
         const CameraRenderData& camera, const RenderLightSet& lights);
     // Uploads and binds the instance stream -- the opaque draw order followed
@@ -247,10 +251,19 @@ private:
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
         ShaderHandle DebugFragment;
 #endif
+
+        [[nodiscard]] bool Complete() const
+        {
+            return Vertex.IsValid() && Fragment.IsValid() && OutlineMaskVertex.IsValid()
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+                && DebugFragment.IsValid()
+#endif
+                && OutlineMaskFragment.IsValid();
+        }
     };
     std::array<ForwardShaders, kClipVariantCount> ShaderSets;
     MeshClipMethod ClipMethod = MeshClipMethod::Discard;
-    bool ClippedFamilyFailureLogged = false;
+    ClippedFamilyState ClippedFamily = ClippedFamilyState::NotBuilt;
     // The DrawContext's slot, for the frame uniform and the family selection.
     std::uint8_t ActiveOutlineSlot = 0;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;

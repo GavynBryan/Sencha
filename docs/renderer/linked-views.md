@@ -334,8 +334,8 @@ visible set (`docs/deferred.md`, "Shadows of displaced entities").
 A mesh reaching through an opening is drawn as two clipped halves, from one table
 built before any view extracts: the view of the far zone draws the half carried
 through the link, the view of the near zone the half still there, and neither draws
-the whole mesh ([straddling-meshes.md](straddling-meshes.md)). A linked view makes
-the clipped pipelines ready even before a half appears in it.
+the whole mesh ([straddling-meshes.md](straddling-meshes.md)). Any active link makes
+the clipped pipelines ready, before a half appears in any view.
 
 `LinkedViewRenderFeature` (Offscreen, after shadow and pose) clears the target
 to the scene clear (`kSceneClear`) and records, inside the scissor, every content

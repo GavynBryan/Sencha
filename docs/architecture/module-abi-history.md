@@ -2740,14 +2740,13 @@ A mesh reaching through a link is drawn as two clipped halves
 (`docs/renderer/straddling-meshes.md`). `RenderQueueItem`, `MeshDrawInstance`,
 `ShadowCasterItem`, `ShadowCasterState` and `ShadowCasterGatherResult` gain a
 trailing `std::optional<Plane> ClipPlane`, and `RenderQueue` and `ShadowCasterSet`
-gain `ClippedItems`, so all of them grow. `DefaultRenderPipeline` gains the
+gain `ClippedItems` and `LinksActive`, so all of them grow. `DefaultRenderPipeline` gains the
 `StraddlingMeshTable Straddling` member (new `render/extract/StraddlingMeshes.h`);
 `RenderExtractionSystem::Extract`, `ShadowCasterExtractionSystem::Extract` and
 `AppendShadowCasterSections` gain trailing defaulted parameters, `ExtractQueue`
 gains a `straddling` parameter, and `LinkedViewExtractInputs` gains `Straddling`. `MeshForwardPass` and
 `ShadowDepthPass` hold their pipeline families per clip variant (new
-`graphics/vulkan/MeshClip.h`), so both move, and `MeshRenderFeature::Draw` gains a
-`throughLink` flag. `VulkanBootstrapPolicy` gains `OptionalDeviceFeatures` and
+`graphics/vulkan/MeshClip.h`), so both move. `VulkanBootstrapPolicy` gains `OptionalDeviceFeatures` and
 requires `depthClamp`; `VulkanDeviceService` gains `GetEnabledFeatures` and its
 member; `EngineGraphicsConfig` gains `ClipDistance`. `CrossingEnd` gains a leading
 `LinkId Link`, so its layout moves, and the World gains the `RecentLinkExits`

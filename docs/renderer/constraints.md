@@ -198,7 +198,9 @@ or descriptor built from it must re-check each frame.
 The material and mesh fields in the opaque sort key are masked to 12 and 20 bits
 (bit 52 above the material says whether the item is a clipped half).
 Run merging therefore compares the actual item fields, never the key. Do not
-"optimize" run detection to compare keys.
+"optimize" run detection to compare keys. A material past slot 4095 shares a key
+with a lower one: the two interleave and draw as separate runs, and the bits above
+the field are never touched (`RenderQueueSortKey.AMaterialPastTheTwelveBitFieldNeverReachesTheBitsAboveIt`).
 
 ## Determinism
 

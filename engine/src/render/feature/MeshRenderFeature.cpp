@@ -46,7 +46,7 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
         CpuScopeTimer timer(
             Instrumentation != nullptr ? Instrumentation->CpuScopes : nullptr,
             CpuScope::ForwardRecord);
-        Draw(frame, View, false);
+        Draw(frame, View);
     }
     EndGpuScope(frame, GpuScope::ForwardOpaque);
 
@@ -65,20 +65,19 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
     }
 }
 
-void MeshRenderFeature::Draw(const RenderFrame& frame, const RenderViewFrame& view, bool throughLink)
+void MeshRenderFeature::Draw(const RenderFrame& frame, const RenderViewFrame& view)
 {
     Pass.Draw(*frame.Backend, MeshForwardPass::DrawContext{ .Camera = view.Camera,
                                                             .Lights = view.Lights,
                                                             .Queue = view.Queue,
                                                             .Meshes = *Meshes,
                                                             .Materials = *Materials,
-                                                            .SkinnedMeshes = SkinnedMeshes,
-                                                            .PrewarmClipped = throughLink });
+                                                            .SkinnedMeshes = SkinnedMeshes });
 }
 
 void MeshRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws)
 {
-    Draw(frame, view, true);
+    Draw(frame, view);
     const MeshForwardPass::DrawStats stats = Pass.GetLastDrawStats();
     draws.QueueItems += stats.QueueItems;
     draws.DrawCalls += stats.DrawCalls;

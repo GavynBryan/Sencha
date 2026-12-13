@@ -13,8 +13,12 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
+
+class Logger;
 
 // Depth bias is baked into the pipeline rather than set dynamically, so the
 // family is compiled against the light set's values and recompiled when a cvar
@@ -122,8 +126,15 @@ private:
 
     // `clip` is a clip variant, ClipVariantOf.
     [[nodiscard]] bool EnsurePipelines(const RenderLightSet& lights, std::size_t clip);
-    // Created on the first clipped caster, so a frame with none pays nothing for them.
+    // Created when a link is first active or a clipped caster first drawn, so a game with
+    // neither pays nothing for them. Both modules or none.
     [[nodiscard]] bool EnsureClippedShaders();
+    // Builds the clipped family when this draw may need it; a failure is final until Teardown.
+    void EnsureClippedFamily(const DrawContext& ctx);
+    [[nodiscard]] std::optional<Plane> DrawnClipPlane(const ShadowCasterItem& caster) const
+    {
+        return ::DrawnClipPlane(ClippedFamily, caster.ClipPlane);
+    }
     // One atlas tile / one cube face as a recording target.
     [[nodiscard]] ViewTarget MakeSpotTarget(const SpotShadowViewJob& view) const;
     [[nodiscard]] ViewTarget MakeCubeFaceTarget(const PointShadowFaceJob& face) const;
@@ -167,6 +178,8 @@ private:
     std::array<ShaderHandle, kClipVariantCount> VertexShaders;
     std::array<ShaderHandle, kClipVariantCount> FragmentShaders;
     MeshClipMethod ClipMethod = MeshClipMethod::Discard;
+    ClippedFamilyState ClippedFamily = ClippedFamilyState::NotBuilt;
+    Logger* Log = nullptr;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
     std::array<PipelineVariantSet<kShadowPipelineCount, ShadowDepthBias>, kClipVariantCount> Pipelines;
     MeshDrawSubmitter Submitter;

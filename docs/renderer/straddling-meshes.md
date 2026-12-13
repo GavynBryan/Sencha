@@ -25,14 +25,20 @@ With no active link `Build` clears the table and returns: one resource lookup
    [Admission](#admission)). None, and the table stays empty.
 2. **Roots near an opening.** A cached query over roots carrying
    `WorldTransformHistory` (entities without `Parent`), walked only in the visible
-   partitions holding an end plus the persistent partition. A root qualifies for an
-   end when its presented origin lies in front of the aperture's plane, no farther
-   than `kApertureMoverReach` from it, and inside the rectangle grown by that reach
-   (`PointInFrontWithinApertureReach`). Level geometry carries no history and is
-   never walked.
-3. **Groups.** One pass over the transform propagation order gives each child the
-   root of its parent, so children and attachments (`PresentedWith`) go with their
-   root. The pass is linear in the order, once a frame, never once per candidate.
+   partitions holding an end plus the persistent partition, less the roots
+   `DisplacedEntities` records as standing in a zone outside them (what stands
+   elsewhere has its position in that zone's space), and plus the roots it records
+   as standing in one of those partitions while stored in another
+   ([`docs/zone/membership.md`](../zone/membership.md#standing-in-another-zone)),
+   each tested once. A root qualifies for an end when its presented origin lies in
+   front of the aperture's plane, no farther than `kApertureMoverReach` from it, and
+   inside the rectangle grown by that reach (`PointInFrontWithinApertureReach`).
+   Level geometry carries no history and is never walked.
+3. **Groups.** Each near root's descendants come from the transform propagation
+   order (`PropagationOrderCache::AppendDescendantsOfRoot`), so children and
+   attachments (`PresentedWith`) go with their root, in whatever partition they are
+   stored. The work is proportional to the near roots' own descendants: parented
+   entities elsewhere in the World are not visited.
 4. **Classification.** Each member with a visible static or skinned mesh is tested
    against its root's ends, first match wins: its local bounds, placed at the
    presented pose, reach through the aperture (`PlacedBoxReachesThroughAperture`).
@@ -92,10 +98,11 @@ A half carries `std::optional<Plane> ClipPlane` through `MeshDrawInstance`,
 a mesh instance is affine, so its bottom row is always `(0, 0, 0, 1)`; a clipped
 instance writes its plane's `(Normal, D)` there instead
 (`InstanceWorldWithClipPlane`, `graphics/vulkan/MeshClip.h`). The instance stream
-keeps its size and layout, and an unclipped draw writes what it always wrote. The
-clipped shader variants rebuild the affine matrix from the top three rows and read
-the plane from the fourth (`mesh_instance.glsli`). A vertex keeps
-`Dot(Normal, position) + D >= 0`.
+keeps its size and layout, and an unclipped draw writes what it always wrote: the
+function is inline, and its unclipped path is a test and a copy, since every draw of
+every game passes through it. The clipped shader variants rebuild the affine matrix
+from the top three rows and read the plane from the fourth (`mesh_instance.glsli`). A
+vertex keeps `Dot(Normal, position) + D >= 0`.
 
 The clipped bit sits in the opaque sort key (bit 52, taking one bit from the
 material field), and run merging compares clippedness, so a clipped item never
@@ -124,11 +131,23 @@ pass, and the clipped vertex shaders keep the shared `invariant` position, so a
 half's outline and its colour agree to the pixel. The shaders are compiled twice
 from one source (`sencha_compile_shader(... VARIANT ...)`, [shaders.md](shaders.md)).
 
-The clipped pipelines and shader modules are made on first use: when a queue holds
-a clipped item, when the caster set does, or when a linked view draws (a view
-through a link is where a straddling half first shows). A game with no links never
-makes them. A clipped family that fails to build loses only the clipped items,
-logged once; the frame draws everything else.
+The clipped pipelines and shader modules are built before the first half is drawn,
+not when it first shows: in the first frame with an active link, or with a clipped
+item, whichever comes first, that a view has something to draw. Extraction says so in the data the passes read:
+`RenderQueue::LinksActive` and `ShadowCasterSet::LinksActive`, set from
+`StraddlingMeshTable::LinksActive`. Both the forward pass and the shadow pass then
+build their clipped opaque and transparent families, so no half is the frame that
+compiles pipelines (`PipelineVariantSet.h` says why that hitch is visible). Links
+become active mostly at level load, where the build lands, but a zone streaming in
+can activate one mid-play and that frame pays it; the build's CPU time is not
+measured (it needs a device). A game with no links never builds them.
+
+A pass's clipped modules are all or none: a build that gets some and not others
+destroys what it made. A clipped family that fails to build is not retried until the
+pass is torn down, and is logged once by each pass. Its halves are drawn whole, the
+plane dropped from the instance and the ordinary pipeline used, so a mesh half way
+through a link shows in full in each view holding a half, poking through the wall in
+the main view, instead of vanishing.
 
 A material shader names its own fragment inputs, so the discard variant's location
 6 could collide with them. Under `Discard`, a clipped item with a material shader
@@ -144,7 +163,11 @@ shader.
 | Entries | no cap of their own: the meshes within reach of an opening that reach through it, two draws each in a view holding both zones | the halves are queue items like any other, under the frame scratch instance grant (`features-and-passes.md`, the short-grant rule) | `InstancesDropped` |
 
 The walk is linear in the history roots stored in the partitions holding an active
-end, not in the World. Measurements are in
+end, and the groups in those roots' descendants, not in the World: parented
+entities elsewhere are not visited. The lookup of a root's descendants is built by
+the first frame with a root near an opening after the hierarchy changes, 35
+instructions a parented entity, so a game with no active link never builds it.
+Measurements are in
 [`docs/plans/evidence/spatial-portals/straddling-meshes/`](../plans/evidence/spatial-portals/straddling-meshes/README.md).
 A spatial index replaces the walk in `CollectRootsNearOpenings`
 (`docs/deferred.md`, "Spatial index for straddling roots").

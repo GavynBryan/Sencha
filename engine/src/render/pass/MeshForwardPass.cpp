@@ -301,7 +301,7 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
 bool MeshForwardPass::EnsureClippedShaders()
 {
     ForwardShaders& clipped = ShaderSets[1];
-    if (clipped.Vertex.IsValid())
+    if (clipped.Complete())
         return true;
     const bool distance = ClipMethod == MeshClipMethod::ClipDistance;
     clipped = ForwardShaders{
@@ -337,7 +337,23 @@ bool MeshForwardPass::EnsureClippedShaders()
                                                                    "Mesh debug-view fragment, clip discard"),
 #endif
     };
-    return clipped.Vertex.IsValid();
+    if (clipped.Complete())
+        return true;
+    DestroyShaders(1);
+    return false;
+}
+
+void MeshForwardPass::DestroyShaders(std::size_t clip)
+{
+    ForwardShaders& set = ShaderSets[clip];
+    Shaders->Destroy(set.Vertex);
+    Shaders->Destroy(set.Fragment);
+    Shaders->Destroy(set.OutlineMaskVertex);
+    Shaders->Destroy(set.OutlineMaskFragment);
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    Shaders->Destroy(set.DebugFragment);
+#endif
+    set = {};
 }
 
 bool MeshForwardPass::EnsurePipelines(const FrameContext& frame, std::size_t clip)
@@ -473,23 +489,26 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame,
 
 bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent)
 {
-    const auto ensure = [&](std::size_t clip) {
+    const auto ensure = [&](std::size_t clip, bool transparent) {
         if (ActiveOutlineSlot != 0)
             return EnsureOutlineMaskPipelines(frame, clip);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
         if (ActiveDebugView != RenderDebugView::None)
             return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, clip);
 #endif
-        return EnsurePipelines(frame, clip) && (!wantTransparent || EnsureTransparentPipelines(frame, clip));
+        return EnsurePipelines(frame, clip) && (!transparent || EnsureTransparentPipelines(frame, clip));
     };
-    if (!ensure(0))
+    if (!ensure(0, wantTransparent))
         return false;
-    // A clipped family that cannot build costs only the clipped items, which find no pipeline.
-    if ((ctx.Queue.HasClippedItems() || ctx.PrewarmClipped) && !(EnsureClippedShaders() && ensure(1))
-        && !ClippedFamilyFailureLogged && Log != nullptr)
+
+    const bool clippedMayDraw = ctx.Queue.HasClippedItems() || ctx.Queue.LinksActive();
+    if (clippedMayDraw && ClippedFamily != ClippedFamilyState::Failed)
     {
-        Log->Error("The clipped mesh pipelines did not build; halves of meshes straddling links are not drawn");
-        ClippedFamilyFailureLogged = true;
+        // A straddling half may be transparent, so the warm-up builds both families.
+        const bool built = EnsureClippedShaders() && ensure(1, true);
+        ClippedFamily = built ? ClippedFamilyState::Ready : ClippedFamilyState::Failed;
+        if (!built && Log != nullptr)
+            Log->Error("The clipped mesh pipelines did not build; halves of meshes straddling links draw whole");
     }
     return true;
 }
@@ -589,14 +608,14 @@ uint32_t MeshForwardPass::BindInstanceStream(const FrameContext& frame,
     for (uint32_t i = 0; i < opaqueCount; ++i)
     {
         const RenderQueueItem& item = items[order[i]];
-        instances[i].World = InstanceWorldWithClipPlane(item.WorldMatrix, item.ClipPlane).Transposed();
+        instances[i].World = InstanceWorldWithClipPlane(item.WorldMatrix, DrawnClipPlane(item)).Transposed();
         instances[i].LightmapScaleBias = item.LightmapScaleBias;
     }
     for (uint32_t i = opaqueCount; i < stream.Count; ++i)
     {
         const RenderQueueItem& item =
             transparent[TransparentOrder[i - opaqueCount]];
-        instances[i].World = InstanceWorldWithClipPlane(item.WorldMatrix, item.ClipPlane).Transposed();
+        instances[i].World = InstanceWorldWithClipPlane(item.WorldMatrix, DrawnClipPlane(item)).Transposed();
         instances[i].LightmapScaleBias = item.LightmapScaleBias;
     }
 
@@ -662,7 +681,7 @@ BufferHandle ResolveVertexBuffer(const RenderQueueItem& item,
 VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                            const Material& material, const RenderQueueItem& item, bool blended)
 {
-    const std::size_t clip = ClipVariantOf(item.ClipPlane);
+    const std::size_t clip = ClipVariantOf(DrawnClipPlane(item));
     if (ActiveOutlineSlot != 0)
         return OutlineMaskPipelines[clip].Get(DebugPipelineIndex(item.Pipeline));
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
@@ -700,7 +719,7 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
         family.Fragment = Shaders->CreateModuleFromSpirv(
             type->FragmentSpirv.data(), static_cast<uint32_t>(type->FragmentSpirv.size()), type->Name.c_str());
 
-    const std::size_t clip = ClipVariantOf(item.ClipPlane);
+    const std::size_t clip = ClipVariantOf(DrawnClipPlane(item));
     const auto build = [&](std::size_t index) {
         return BuildNamed(*Pipelines, Device,
                           MakeShadedPipeline(ShaderSets[clip].Vertex, family.Fragment, PipelineLayout, frame, index,
@@ -912,18 +931,11 @@ void MeshForwardPass::Teardown()
     if (Shaders != nullptr)
     {
         ReleaseMaterialShaderFamilies();
-        for (const ForwardShaders& set : ShaderSets)
-        {
-            Shaders->Destroy(set.Vertex);
-            Shaders->Destroy(set.Fragment);
-            Shaders->Destroy(set.OutlineMaskVertex);
-            Shaders->Destroy(set.OutlineMaskFragment);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-            Shaders->Destroy(set.DebugFragment);
-#endif
-        }
+        for (std::size_t clip = 0; clip < kClipVariantCount; ++clip)
+            DestroyShaders(clip);
     }
     ShaderSets = {};
+    ClippedFamily = ClippedFamilyState::NotBuilt;
     for (std::size_t clip = 0; clip < kClipVariantCount; ++clip)
     {
         OutlineMaskPipelines[clip].Reset();

@@ -131,3 +131,95 @@ TEST(RenderQueueRuns, InterleavedPlacementsOfTwoMeshesCollapseToOneRunPerMeshAnd
     for (const RenderQueueRun& run : queue.OpaqueRuns())
         EXPECT_EQ(run.Count, 25u);
 }
+
+namespace
+{
+    RenderQueueItem HalfOf(std::uint32_t materialSlot, bool clipped)
+    {
+        RenderQueueItem item{};
+        item.Mesh = StaticMeshHandle{ 1, 1 };
+        item.Material = MaterialHandle{ materialSlot, 1 };
+        if (clipped)
+            item.ClipPlane = Plane::FromNormalAndPoint(Vec3d{ 0.0f, 0.0f, 1.0f }, Vec3d::Zero());
+        return item;
+    }
+
+    constexpr std::uint64_t kClippedBit = 1ull << 52;
+}
+
+TEST(RenderQueueRuns, AClippedItemNeverMergesIntoAnUnclippedRun)
+{
+    RenderQueue queue;
+    for (const bool clipped : { false, true, false, true, true })
+        queue.AddOpaque(HalfOf(5, clipped));
+    queue.SortOpaque();
+
+    ASSERT_EQ(queue.OpaqueRuns().size(), 2u);
+    for (const RenderQueueRun& run : queue.OpaqueRuns())
+    {
+        const bool leadClipped = queue.Opaque()[queue.OpaqueOrder()[run.First]].ClipPlane.has_value();
+        for (std::uint32_t i = 0; i < run.Count; ++i)
+            EXPECT_EQ(queue.Opaque()[queue.OpaqueOrder()[run.First + i]].ClipPlane.has_value(), leadClipped);
+    }
+    EXPECT_EQ(queue.OpaqueRuns()[0].Count + queue.OpaqueRuns()[1].Count, 5u);
+}
+
+TEST(RenderQueueRuns, ClippedItemsWithDifferentPlanesMergeIntoOneRun)
+{
+    RenderQueueItem near = HalfOf(5, true);
+    RenderQueueItem far = HalfOf(5, true);
+    far.ClipPlane = Plane::FromNormalAndPoint(Vec3d{ 1.0f, 0.0f, 0.0f }, Vec3d{ 4.0f, 0.0f, 0.0f });
+
+    RenderQueue queue;
+    queue.AddOpaque(near);
+    queue.AddOpaque(far);
+    queue.SortOpaque();
+
+    ASSERT_EQ(queue.OpaqueRuns().size(), 1u);
+    EXPECT_EQ(queue.OpaqueRuns()[0].Count, 2u);
+}
+
+TEST(RenderQueueSortKey, TheClippedBitSitsAboveTheMaterialAndBelowThePipeline)
+{
+    const std::uint64_t unclipped = BuildOpaqueSortKey(HalfOf(5, false));
+    const std::uint64_t clipped = BuildOpaqueSortKey(HalfOf(5, true));
+    EXPECT_EQ(clipped, unclipped | kClippedBit);
+
+    // Every unclipped item of the pipeline sorts before every clipped one, whatever its material.
+    EXPECT_LT(BuildOpaqueSortKey(HalfOf(0xFFF, false)), BuildOpaqueSortKey(HalfOf(0, true)));
+
+    RenderQueueItem otherPipeline = HalfOf(5, false);
+    otherPipeline.Pipeline = OpaquePipelineId::UnlitDoubleSided;
+    EXPECT_GT(BuildOpaqueSortKey(otherPipeline), clipped);
+}
+
+TEST(RenderQueueSortKey, AMaterialPastTheTwelveBitFieldNeverReachesTheBitsAboveIt)
+{
+    constexpr std::uint32_t kPast = 0x1000;
+    for (const bool clipped : { false, true })
+    {
+        const std::uint64_t base = BuildOpaqueSortKey(HalfOf(0, clipped));
+        EXPECT_EQ(BuildOpaqueSortKey(HalfOf(kPast, clipped)) >> 52, base >> 52);
+        EXPECT_EQ(BuildOpaqueSortKey(HalfOf(0xFFFFF, clipped)) >> 52, base >> 52);
+    }
+}
+
+TEST(RenderQueueRuns, MaterialsSharingATruncatedSortKeyStillDrawInSeparateRuns)
+{
+    // Slots 0 and 0x1000 sort alike, so they interleave; runs are built from the items' own
+    // fields, so no run holds both.
+    RenderQueue queue;
+    for (const std::uint32_t slot : { 0u, 0x1000u, 0u, 0x1000u })
+        queue.AddOpaque(HalfOf(slot, false));
+    queue.SortOpaque();
+
+    std::uint32_t covered = 0;
+    for (const RenderQueueRun& run : queue.OpaqueRuns())
+    {
+        const MaterialHandle lead = queue.Opaque()[queue.OpaqueOrder()[run.First]].Material;
+        for (std::uint32_t i = 0; i < run.Count; ++i)
+            EXPECT_EQ(queue.Opaque()[queue.OpaqueOrder()[run.First + i]].Material, lead);
+        covered += run.Count;
+    }
+    EXPECT_EQ(covered, 4u);
+}
