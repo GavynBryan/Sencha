@@ -41,6 +41,8 @@ public:
     void Clear();
     // Sorted, so IsStray is a search.
     void AddStray(EntityId entity, StoragePartitionId storedIn);
+    // Drawn by neither the partitions' walk nor Standing; the caller draws it.
+    void Withhold(EntityId entity, StoragePartitionId storedIn);
     void Seal();
 
     [[nodiscard]] bool IsStray(EntityId entity) const { return std::ranges::binary_search(Strays_, entity); }

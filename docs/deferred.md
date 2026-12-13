@@ -2677,3 +2677,110 @@ described in `docs/navigation/runtime.md`, "Agents".
   visibility, a platform without vague-linkage merging), or a profile that
   shows resource lookups on a per-frame path. The fix is a stable key per
   resource type in the same spirit as `ComponentTypeId`.
+
+## Spatial index for straddling roots
+
+- **What:** `StraddlingMeshTable::CollectRootsNearOpenings` walks every root
+  carrying transform history in the visible partitions holding an active link end,
+  plus the persistent partition, and tests each against each end it may be drawn
+  through. The cost is linear in those roots times those ends, once a frame
+  (`docs/plans/evidence/spatial-portals/straddling-meshes/`).
+- **Where:** `engine/src/render/extract/StraddlingMeshes.cpp`; the walk is the one
+  function a spatial index replaces.
+- **Trigger:** a spatial index over movers lands (PVS or spatial partitioning), or a
+  profile of a shipping level shows the pre-pass above 2% of the frame's CPU time.
+  Then answer the roots near each end from the index.
+
+## Meshes reaching past the mover reach
+
+- **What:** only roots whose presented origin stands within `kApertureMoverReach`
+  (2.5 m) of an end are tested. A mesh reaching through from a root standing
+  farther, such as a long pole carried by its end or a vehicle, is drawn whole and
+  pokes through the wall behind the far end. It is not counted.
+- **Where:** `CollectRootsNearOpenings` (`engine/src/render/extract/StraddlingMeshes.cpp`).
+- **Trigger:** content whose mesh reaches more than 2.5 m from its root's origin
+  through an opening. Then grow the reach per root by its group's bounds radius,
+  carried on a component the spawn writes, rather than widening the reach for all.
+
+## Posed bounds for straddling skinned meshes
+
+- **What:** a skinned mesh is tested for straddling with its rest-pose bounds, since
+  the posed bounds are computed on the GPU after extraction. A limb posed outside
+  the rest box can reach through an opening untested and be drawn whole.
+- **Where:** `LocalBoundsOf` in `engine/src/render/extract/StraddlingMeshes.cpp`;
+  the same gap as "Culling a posed mesh by its pose".
+- **Trigger:** the posed-bounds work in that entry, or a report of a limb poking
+  through the wall behind a link while its body does not straddle.
+
+## Rigid bodies straddling links
+
+- **What:** bodies carry no `WorldTransformHistory`, so the straddling table never
+  considers them: a crate pushed into an open doorway's aperture is drawn whole.
+- **Where:** the candidate query in `StraddlingMeshTable`; plan
+  `docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md`, section 2.
+- **Trigger:** Stage 7 (uncoupled body transfer). A body joins by carrying
+  transform history; nothing in the table changes.
+
+## A character stranded beside an aperture
+
+- **What:** a root is tested only while its origin is in front of the plane. A
+  character stopped in the rim band, its centre behind the plane it entered and
+  outside the rectangle, is drawn whole, poking through the wall behind the far
+  end, until `LinkTraversalSystem::StrandedTicks` (30 ticks) move it out.
+- **Where:** `PointInFrontWithinApertureReach` as used by
+  `CollectRootsNearOpenings`; the rescue in `engine/src/app/LinkTraversalSystem.cpp`.
+- **Trigger:** a report of a mesh seen poking through during that half second, or
+  the rescue's delay growing. Then admit a root behind the plane while
+  `LinkTraversalSystem` names it a straddler of that end.
+
+## Recent exits on clients
+
+- **What:** `RecentLinkExits` is written at `RelocateThroughLink`, which a client
+  runs only for crossings it predicts. A client's mirror of an entity the authority
+  carried out of a one-way end has no record, so it is drawn whole as it steps out.
+- **Where:** `engine/include/zone/RecentLinkExits.h`; the mirror's relocation
+  arrives as a serial change (`ReplicationInterpolation.cpp`), the same gap as
+  "Displaced entities on a client".
+- **Trigger:** networked play through a one-way link with a visible traveller.
+  Record the exit when a mirror's relocation serial changes and its pose crossed
+  an end, or replicate it with the zone stood in.
+
+## A projectile's crossing time when it stops in the tick
+
+- **What:** a projectile's relocation is timed at the fraction of the tick's chord
+  where it meets the plane. That is where the drawn pose crosses only when the
+  projectile flies the rest of the tick; one that strikes something, or stops
+  short of a second aperture, in the same tick is blended to a nearer end, so for
+  that frame it can be drawn a little behind the exit plane and clipped. A
+  character's crossing uses the blended pose (`FractionReachingExit`).
+- **Where:** `ProjectileSystem::CrossLink`, called from the tick's flight in
+  `engine/src/projectile/ProjectileSystem.cpp`.
+- **Trigger:** a bolt seen to flicker at an exit as it strikes just past it. Then
+  time the relocation once the tick's end position is known, from the blend.
+
+## Emitters attached to a straddling entity's far half
+
+- **What:** an emitter attached to a part of an entity that has passed the plane
+  while the entity straddles should take its frame from the carried half
+  (`docs/plans/spatial-portals/06-replication-and-presentation.md`, section 4.4).
+  The straddling table is built in render extraction, after the particle phase.
+- **Where:** `StraddlingMeshTable` (`engine/include/render/extract/StraddlingMeshes.h`);
+  particle anchoring in `engine/src/particles/`.
+- **Trigger:** the first emitter authored on a mover's part that can reach through
+  a link, such as a torch carried by a character. Then move the root and group
+  steps of the table where the particle phase can read them, and keep mesh
+  classification in extraction.
+
+## A seam along a straddling half at a grazing angle
+
+- **What:** the linked-view surface is drawn with a depth bias toward the eye
+  (`LinkedViewSurfaceDepthBias`), so in a thin band in front of the near aperture's
+  plane the surface wins over the near half. That band maps behind the exit plane in
+  the linked view, where the far half is clipped, so the linked view's clear colour
+  shows. The band is sub-pixel facing the eye and grows with the tangent of the
+  surface's tilt: `linked_straddle_oblique.png` shows four pixels along the top face.
+- **Where:** `LinkedViewSurfaceDepthBias` (`docs/renderer/linked-views.md`, "The
+  surface"); the halves in `RenderExtractionSystem::EmitStraddlingMeshes`.
+- **Trigger:** the seam reported on a character walking through a link seen from the
+  side. Then draw clipped near halves after the surface with no bias against it, so
+  the near half owns everything in front of its plane.

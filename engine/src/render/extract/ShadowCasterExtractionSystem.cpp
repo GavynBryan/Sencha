@@ -2,6 +2,7 @@
 
 #include <render/MeshOverrides.h>
 #include <render/extract/ExtractedPose.h>
+#include <render/extract/StraddlingMeshes.h>
 
 #include <world/transform/TransformHistory.h>
 
@@ -9,11 +10,6 @@
 #include <math/geometry/3d/AabbTransform.h>
 #include <render/RenderEntityKey.h>
 #include <render/SectionMaterial.h>
-
-namespace
-{
-
-}
 
 ShadowCasterGatherResult AppendShadowCasterSections(
     StaticMeshHandle meshHandle,
@@ -23,11 +19,13 @@ ShadowCasterGatherResult AppendShadowCasterSections(
     std::uint32_t sectionMask,
     const Mat4& worldMatrix,
     const Aabb3d& worldBounds,
-    ShadowCasterSet& casters)
+    ShadowCasterSet& casters,
+    std::optional<Plane> clipPlane)
 {
     ShadowCasterGatherResult result;
     result.MaterialStateHash = kFnv1aOffsetBasis;
     result.WorldBounds = worldBounds;
+    result.ClipPlane = clipPlane;
     if (sectionMaterials.empty())
         return result;
 
@@ -55,6 +53,7 @@ ShadowCasterGatherResult AppendShadowCasterSections(
             continue;
 
         result.EffectiveSectionMask |= 1u << sectionIndex;
+        casters.ClippedItems = casters.ClippedItems || clipPlane.has_value();
         casters.Items.push_back(ShadowCasterItem{
             .Mesh = meshHandle,
             .Material = materialHandle,
@@ -62,6 +61,7 @@ ShadowCasterGatherResult AppendShadowCasterSections(
             .WorldMatrix = worldMatrix,
             .WorldBounds = worldBounds,
             .DoubleSided = material->DoubleSided,
+            .ClipPlane = clipPlane,
         });
     }
     return result;
@@ -99,6 +99,7 @@ void AppendShadowCasterRecord(ShadowCasterSet& casters,
             .Materials = materials,
             .EffectiveShadowSectionMask = gathered.EffectiveSectionMask,
             .ShadowMaterialStateHash = gathered.MaterialStateHash,
+            .ClipPlane = gathered.ClipPlane,
         },
     });
 }
@@ -111,7 +112,8 @@ void ShadowCasterExtractionSystem::Extract(
     const MaterialSetCache& materialSets,
     ShadowCasterSet& casters,
     bool emitRecords,
-    double interpolationAlpha)
+    double interpolationAlpha,
+    const StraddlingMeshTable* straddling)
 {
     casters.Reset();
 
@@ -129,11 +131,13 @@ void ShadowCasterExtractionSystem::Extract(
     }
 
     CollectDisplacedInto(world, partitions, Displaced);
+    if (straddling != nullptr && !straddling->Empty())
+        straddling->WithholdFrom(Displaced);
 
     // Casters must use the same pose their mesh renders at, or a shadow
     // separates from the object dropping it.
     const auto gather = [&](EntityId entity, const StaticMeshComponent& renderer, const MeshOverrides* overrides,
-                            auto&& poseAt)
+                            auto&& poseAt, RenderEntityKey key = {}, const std::optional<Plane>& clipPlane = {})
     {
         if (!renderer.Visible || !renderer.CastShadows)
             return;
@@ -152,11 +156,12 @@ void ShadowCasterExtractionSystem::Extract(
         const Mat4 worldMatrix = poseAt().ToMat4();
         const ShadowCasterGatherResult gathered = AppendShadowCasterSections(
             renderer.Mesh, *mesh, *sectionMaterials, materials, drawn.SectionMask, worldMatrix,
-            TransformAabb(mesh->LocalBounds, worldMatrix), casters);
+            TransformAabb(mesh->LocalBounds, worldMatrix), casters, clipPlane);
         if (gathered.EffectiveSectionMask == 0 || !emitRecords)
             return;
 
-        AppendShadowCasterRecord(casters, RenderEntityKey{ .Entity = entity }, renderer.Mesh, drawn.Materials, gathered);
+        key.Entity = entity;
+        AppendShadowCasterRecord(casters, key, renderer.Mesh, drawn.Materials, gathered);
     };
 
     const auto emitChunk = [&](auto& view, auto&& poseAt)
@@ -191,5 +196,21 @@ void ShadowCasterExtractionSystem::Extract(
             continue;
         gather(entity, *renderer, world.TryGetIfRegistered<MeshOverrides>(entity),
                [&] { return ExtractedPoseOf(world, entity, *transform, interpolationAlpha); });
+    }
+
+    if (straddling == nullptr)
+        return;
+    for (const StraddlingMesh& entry : straddling->Entries())
+    {
+        const StaticMeshComponent* renderer = world.TryGetIfRegistered<StaticMeshComponent>(entry.Entity);
+        if (renderer == nullptr)
+            continue;
+        const MeshOverrides* overrides = world.TryGetIfRegistered<MeshOverrides>(entry.Entity);
+        if (partitions.Contains(entry.NearPartition))
+            gather(entry.Entity, *renderer, overrides, [&] { return entry.Pose; }, RenderEntityKey{},
+                   entry.NearPlane);
+        if (partitions.Contains(entry.FarPartition))
+            gather(entry.Entity, *renderer, overrides, [&] { return entry.CarriedPose; },
+                   RenderEntityKey{ .Scope = entry.CarriedScope, .Entity = {} }, entry.FarPlane);
     }
 }

@@ -65,6 +65,8 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | Target bytes | extent x (8 + depth texel bytes) per view drawn: about 32 MiB for one 1080p view at scale 1 with a 64-bit depth, 24 MiB with a 32-bit one | derived from the two above | a view whose target cannot be made draws flat | `linked_view_target_bytes`, `linked_view_targets_resident_count`, `linked_views_dropped_count` | windowed: `GoldenImage.ALinkedViewChangedWhileLiveRecovers` |
 | Projected area | 0 (any nonzero share) | `render.linked_views.min_area`, live | no request: the flat surface | not a drop | `LinkedViewSelection.BelowTheAreaThresholdTheApertureIsDrawnFlat` |
 | Displaced entities | 256 group members (each member of a crossing group counts, not each projectile) stored in one zone and standing in another; every view's collection (mesh, light and caster extraction) is at most that many checks, and its stray set at most that many entities | `kMaxDisplacedEntities` (`zone/DisplacedEntities.h`), fixed | a crossing group past it is not recorded and is drawn only by views of the zone storing it; logged once at each end of a run of frames with refusals | `DisplacedEntities::Refused` | `DisplacedEntities.AtTheLimitAGroupIsRefusedWholeCountedAndLoggedOnceAtEachEnd` |
+| Straddling reach | 2.5 m: a root whose presented origin stands within it of an aperture's plane and rectangle is tested for straddling; its meshes may reach any distance | `kApertureMoverReach` (`math/geometry/3d/ApertureFrame.h`), fixed, shared with the local collision reach | a root standing farther is drawn whole even if its mesh reaches through | not counted (`docs/deferred.md`, "Meshes reaching past the mover reach") | `StraddlingMeshes.ARootFartherThanTheMoverReachIsNotConsideredEvenIfItsMeshReachesThrough` |
+| Recent link exits | 256 roots that came out of a one-way end and stand within the reach of it | `kMaxRecentLinkExits` (`zone/RecentLinkExits.h`), fixed | a root past it is not recorded and is drawn whole while it steps out of that end; logged once at each end of a run of frames with refusals | `RecentLinkExits::Refused` | `RecentLinkExits.PastTheLimitARootIsRefusedAndCountedAndARecordedOneIsStillReplaced` |
 | Main view-uniform floor | 24 KiB, four 5888-byte blocks | `EngineGraphicsConfig::ScratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its particles and flat surfaces, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
@@ -96,8 +98,12 @@ and the reason each is required.
 - The Vulkan 1.2 descriptor-indexing set including
   `descriptorBindingSampledImageUpdateAfterBind` and
   `shaderSampledImageArrayNonUniformIndexing`
-- `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`
+- `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`, `depthClamp`
 - `VK_KHR_swapchain`
+
+`shaderClipDistance` is optional: without it, the halves of a mesh straddling a
+link discard their fragments behind the plane instead of being clipped
+([straddling-meshes.md](straddling-meshes.md#clip-method)).
 
 `VK_KHR_present_id` and `VK_KHR_present_wait` are optional. They only estimate
 latency and never pace a frame; without them the timing sample reports no
@@ -189,7 +195,8 @@ or descriptor built from it must re-check each frame.
 
 ### Sort key bits are truncated
 
-The material and mesh fields in the opaque sort key are masked to 14 and 20 bits.
+The material and mesh fields in the opaque sort key are masked to 12 and 20 bits
+(bit 52 above the material says whether the item is a clipped half).
 Run merging therefore compares the actual item fields, never the key. Do not
 "optimize" run detection to compare keys.
 

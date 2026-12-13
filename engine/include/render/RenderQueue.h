@@ -2,12 +2,14 @@
 
 #include <math/Mat.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Plane.h>
 #include <render/Material.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 #include <render/static_mesh/StaticMeshHandle.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -89,6 +91,10 @@ struct RenderQueueItem
     // sharing one skinned mesh pose independently and must not merge into
     // one instanced draw.
     uint32_t PoseSlot = UINT32_MAX;
+    // The side of a world plane drawn, for one half of a mesh straddling a link.
+    // Per instance, so a clipped item merges with any clipped item and never
+    // with an unclipped one: the two draw with different pipelines.
+    std::optional<Plane> ClipPlane = std::nullopt;
     uint64_t SortKey = 0;
 };
 
@@ -131,6 +137,9 @@ public:
         return TransparentItems;
     }
 
+    // Whether an item added since Reset carries a clip plane, and so needs the clipped pipelines.
+    [[nodiscard]] bool HasClippedItems() const { return ClippedItems; }
+
 private:
     std::vector<RenderQueueItem> OpaqueItems;
     std::vector<RenderQueueItem> TransparentItems;
@@ -139,6 +148,7 @@ private:
     // Reused (key, index) scratch for SortOpaque, kept across frames so the
     // per-frame sort does not reallocate.
     std::vector<std::pair<uint64_t, uint32_t>> OpaqueSortScratch;
+    bool ClippedItems = false;
 };
 
 // Fills `order` with indices into `items`, farthest bounds centre from

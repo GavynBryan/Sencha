@@ -2,12 +2,14 @@
 
 #include <math/Mat.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Plane.h>
 #include <render/Material.h>
 #include <render/MaterialSetCache.h>
 #include <render/RenderEntityKey.h>
 #include <render/static_mesh/StaticMeshHandle.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 struct ShadowCasterItem
@@ -18,6 +20,8 @@ struct ShadowCasterItem
     Mat4 WorldMatrix = Mat4::Identity();
     Aabb3d WorldBounds = Aabb3d::Empty();
     bool DoubleSided = false;
+    // As RenderQueueItem::ClipPlane: one half of a mesh straddling a link.
+    std::optional<Plane> ClipPlane = std::nullopt;
 };
 
 // Everything extracted for one caster entity that can change its shadow
@@ -32,6 +36,7 @@ struct ShadowCasterState
     MaterialSetHandle Materials;
     std::uint32_t EffectiveShadowSectionMask = 0;
     std::uint64_t ShadowMaterialStateHash = 0;
+    std::optional<Plane> ClipPlane = std::nullopt;
 
     bool operator==(const ShadowCasterState&) const = default;
 };
@@ -67,11 +72,14 @@ struct ShadowCasterSet
     std::vector<ShadowCasterItem> Items;
     // One record per caster entity that contributed at least one item.
     std::vector<ShadowCasterRecord> Records;
+    // Whether an item carries a clip plane, and so needs the clipped pipelines.
+    bool ClippedItems = false;
 
     void Reset()
     {
         Items.clear();
         Records.clear();
+        ClippedItems = false;
     }
 };
 

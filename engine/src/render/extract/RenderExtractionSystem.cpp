@@ -3,6 +3,7 @@
 #include <render/MeshOverrides.h>
 #include <render/PresentedWith.h>
 #include <render/extract/ExtractedPose.h>
+#include <render/extract/StraddlingMeshes.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 
 #include <anim/AnimPosePool.h>
@@ -125,7 +126,8 @@ void RenderExtractionSystem::Extract(
     RenderQueue& queue,
     double interpolationAlpha,
     SkinnedPoseFrameData* skinnedPoses,
-    OutlineFrame* outlines)
+    OutlineFrame* outlines,
+    const StraddlingMeshTable* straddling)
 {
     if (!world.IsRegistered<WorldTransform>()
         || !world.IsRegistered<StaticMeshComponent>())
@@ -139,11 +141,16 @@ void RenderExtractionSystem::Extract(
     EnsureQueries(world, skinnedRegistered);
 
     CollectDisplacedInto(world, partitions, Displaced);
+    const bool straddlers = straddling != nullptr && !straddling->Empty();
+    if (straddlers)
+        straddling->WithholdFrom(Displaced);
     const ViewTarget target{ .Caches = caches, .Camera = camera, .Queue = queue, .Outlines = outlines };
     EmitStaticMeshes(partitions, target, interpolationAlpha);
     if (caches.SkinnedMeshes != nullptr && skinnedRegistered)
         EmitSkinnedMeshes(world, partitions, target, interpolationAlpha, skinnedPoses);
     EmitDisplacedMeshes(world, target, interpolationAlpha, skinnedPoses);
+    if (straddlers)
+        EmitStraddlingMeshes(world, partitions, *straddling, target, interpolationAlpha, skinnedPoses);
 }
 
 void RenderExtractionSystem::ResolveLightmaps(
@@ -181,7 +188,8 @@ void RenderExtractionSystem::EnsureQueries(const World& world,
 
 template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
 void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt,
-                                      const ViewTarget& target, Configure&& configure, Outline&& outline)
+                                      const ViewTarget& target, const std::optional<Plane>& clipPlane,
+                                      Configure&& configure, Outline&& outline)
 {
     const Renderer& renderer = row.Mesh;
     if (!renderer.Visible || target.Camera.Excludes(row.Entity, row.PresentedWith))
@@ -212,6 +220,7 @@ void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache&
     instance.WorldBounds = worldBounds;
     instance.SectionMask = drawn.SectionMask;
     instance.CameraDepth = -cameraSpaceCenter.Z;
+    instance.ClipPlane = clipPlane;
     configure(instance);
     EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, target.Queue);
     if (target.Outlines != nullptr)
@@ -221,9 +230,10 @@ void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache&
 
 template <typename PoseAt>
 void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, PoseAt&& poseAt,
-                                            ZoneLightmapIndices lightmap, const ViewTarget& target)
+                                            ZoneLightmapIndices lightmap, const ViewTarget& target,
+                                            const std::optional<Plane>& clipPlane)
 {
-    EmitMesh(row, target.Caches.Meshes, poseAt, target,
+    EmitMesh(row, target.Caches.Meshes, poseAt, target, clipPlane,
              [&](MeshDrawInstance& instance) {
                  instance.Mesh = row.Mesh.Mesh;
                  instance.LightmapTextureIndex = lightmap.Lightmap;
@@ -240,21 +250,26 @@ void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& 
 template <typename PoseAt>
 void RenderExtractionSystem::EmitSkinnedMesh(const World& world, const MeshRow<SkinnedMeshComponent>& row,
                                              PoseAt&& poseAt, double poseAlpha, SkinnedPoseFrameData* skinnedPoses,
-                                             const ViewTarget& target)
+                                             const ViewTarget& target, PoseRegistration& registration,
+                                             const std::optional<Plane>& clipPlane)
 {
-    EmitMesh(row, *target.Caches.SkinnedMeshes, poseAt, target,
+    EmitMesh(row, *target.Caches.SkinnedMeshes, poseAt, target, clipPlane,
              [&](MeshDrawInstance& instance) {
                  instance.SkinnedMesh = row.Mesh.Mesh;
                  if (skinnedPoses == nullptr)
                      return;
-                 // The view that registers an instance ranks it by its own depth;
-                 // a later view finding it keeps that rank.
-                 const std::size_t registered = skinnedPoses->Instances.size();
-                 const std::uint32_t poseSlot =
-                     RegisterSkinnedPose(world, target.Caches, row.Mesh, row.Entity, poseAlpha, *skinnedPoses);
-                 if (poseSlot != UINT32_MAX && poseSlot >= registered)
-                     skinnedPoses->Instances[poseSlot].CameraDepth = instance.CameraDepth;
-                 instance.PoseSlot = poseSlot;
+                 if (!registration.Registered)
+                 {
+                     // The view that registers an instance ranks it by its own depth;
+                     // a later view finding it keeps that rank.
+                     const std::size_t registered = skinnedPoses->Instances.size();
+                     registration.Slot =
+                         RegisterSkinnedPose(world, target.Caches, row.Mesh, row.Entity, poseAlpha, *skinnedPoses);
+                     registration.Registered = true;
+                     if (registration.Slot != UINT32_MAX && registration.Slot >= registered)
+                         skinnedPoses->Instances[registration.Slot].CameraDepth = instance.CameraDepth;
+                 }
+                 instance.PoseSlot = registration.Slot;
              },
              [&](const MeshDrawInstance& instance, const GpuStaticMesh& mesh) {
                  // The composite is scissored to these bounds, so they have to hold the pose.
@@ -316,13 +331,14 @@ void RenderExtractionSystem::EmitSkinnedMeshes(const World& world, const Storage
         const auto overrides = view.template TryRead<MeshOverrides>();
         const auto presentedWith = view.template TryRead<PresentedWith>();
         Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
+            PoseRegistration registration;
             EmitSkinnedMesh(world,
                             MeshRow<SkinnedMeshComponent>{
                                 .Entity = view.Entity(i),
                                 .Mesh = renderers[i],
                                 .Overrides = overrides.empty() ? nullptr : &overrides[i],
                                 .PresentedWith = presentedWith.empty() ? EntityId{} : presentedWith[i].Root },
-                            [&] { return poseAt(i); }, interpolationAlpha, skinnedPoses, target);
+                            [&] { return poseAt(i); }, interpolationAlpha, skinnedPoses, target, registration);
         });
     };
 
@@ -364,10 +380,56 @@ void RenderExtractionSystem::EmitDisplacedMeshes(const World& world, const ViewT
                                .Entity = entity, .Mesh = *mesh, .Overrides = overrides, .PresentedWith = root },
                            poseAt, ZoneLightmapIndices{}, target);
         if (const SkinnedMeshComponent* mesh = skinned ? world.TryGet<SkinnedMeshComponent>(entity) : nullptr)
+        {
+            PoseRegistration registration;
             EmitSkinnedMesh(world,
                             MeshRow<SkinnedMeshComponent>{
                                 .Entity = entity, .Mesh = *mesh, .Overrides = overrides, .PresentedWith = root },
-                            poseAt, interpolationAlpha, skinnedPoses, target);
+                            poseAt, interpolationAlpha, skinnedPoses, target, registration);
+        }
+    }
+}
+
+// Each half the partitions hold: the near one where the mesh is, the far one carried
+// through the link, sampling probes rather than the far zone's baked lighting.
+void RenderExtractionSystem::EmitStraddlingMeshes(const World& world, const StoragePartitionSet& partitions,
+                                                  const StraddlingMeshTable& straddling, const ViewTarget& target,
+                                                  double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses)
+{
+    const bool skinned = target.Caches.SkinnedMeshes != nullptr && world.IsRegistered<SkinnedMeshComponent>();
+    for (const StraddlingMesh& entry : straddling.Entries())
+    {
+        const bool near = partitions.Contains(entry.NearPartition);
+        const bool far = partitions.Contains(entry.FarPartition);
+        if (!near && !far)
+            continue;
+        const MeshOverrides* overrides = world.TryGetIfRegistered<MeshOverrides>(entry.Entity);
+        const PresentedWith* presentedWith = world.TryGetIfRegistered<PresentedWith>(entry.Entity);
+        const EntityId root = presentedWith != nullptr ? presentedWith->Root : EntityId{};
+        const auto nearPose = [&] { return entry.Pose; };
+        const auto farPose = [&] { return entry.CarriedPose; };
+        if (const StaticMeshComponent* mesh = world.TryGetIfRegistered<StaticMeshComponent>(entry.Entity))
+        {
+            const MeshRow<StaticMeshComponent> row{
+                .Entity = entry.Entity, .Mesh = *mesh, .Overrides = overrides, .PresentedWith = root };
+            if (near)
+                EmitStaticMesh(row, nearPose, LookupZoneLightmap(LightmapTable, entry.StoredIn), target,
+                               entry.NearPlane);
+            if (far)
+                EmitStaticMesh(row, farPose, ZoneLightmapIndices{}, target, entry.FarPlane);
+        }
+        if (const SkinnedMeshComponent* mesh = skinned ? world.TryGet<SkinnedMeshComponent>(entry.Entity) : nullptr)
+        {
+            const MeshRow<SkinnedMeshComponent> row{
+                .Entity = entry.Entity, .Mesh = *mesh, .Overrides = overrides, .PresentedWith = root };
+            PoseRegistration registration;
+            if (near)
+                EmitSkinnedMesh(world, row, nearPose, interpolationAlpha, skinnedPoses, target, registration,
+                                entry.NearPlane);
+            if (far)
+                EmitSkinnedMesh(world, row, farPose, interpolationAlpha, skinnedPoses, target, registration,
+                                entry.FarPlane);
+        }
     }
 }
 

@@ -28,6 +28,8 @@ struct VulkanBootstrapPolicy
         // The lighting descriptor set binds a cube-array shadow map (dummy
         // until point shadows land). Universal on desktop hardware.
         DeviceFeatures.imageCubeArray = VK_TRUE;
+        // A linked view's surface clamps the depth of what crosses the near plane.
+        DeviceFeatures.depthClamp = VK_TRUE;
     }
 
     std::string AppName = "Sencha";
@@ -56,4 +58,6 @@ struct VulkanBootstrapPolicy
 
     VulkanQueueRequirements RequiredQueues;
     VkPhysicalDeviceFeatures DeviceFeatures{};
+    // Enabled where the device has them; VulkanDeviceService::GetEnabledFeatures says which.
+    VkPhysicalDeviceFeatures OptionalDeviceFeatures{};
 };

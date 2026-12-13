@@ -22,6 +22,7 @@
 #include <render/RenderViewFrame.h>
 #include <render/ViewShadowRequests.h>
 #include <render/extract/ShadowCasterExtractionSystem.h>
+#include <render/extract/StraddlingMeshes.h>
 #include <render/SkinnedPoseFrameData.h>
 #include <render/ShadowCasterSet.h>
 #include <render/ShadowResidency.h>
@@ -155,6 +156,8 @@ private:
     bool LightCapWarned = false;
     VulkanSwapchainService* Swapchain = nullptr;
 
+    // Built before any view extracts; every view's meshes and the casters read it.
+    StraddlingMeshTable Straddling;
     ShadowCasterExtractionSystem ShadowCasterExtractor;
     RenderViewExtraction Extraction;
 };

@@ -1,0 +1,44 @@
+// A mesh instance's placement. A clipped variant reads its plane from the world
+// matrix's bottom row, which an affine matrix leaves (0, 0, 0, 1):
+// docs/renderer/straddling-meshes.md, "Clip plane".
+
+layout(location = 0) in vec3 inPosition;
+layout(location = 3) in vec4 inWorld0;
+layout(location = 4) in vec4 inWorld1;
+layout(location = 5) in vec4 inWorld2;
+layout(location = 6) in vec4 inWorld3;
+
+#if defined(MESH_CLIP_DISTANCE) || defined(MESH_CLIP_DISCARD)
+mat4 InstanceWorld()
+{
+    return mat4(vec4(inWorld0.xyz, 0.0), vec4(inWorld1.xyz, 0.0), vec4(inWorld2.xyz, 0.0), vec4(inWorld3.xyz, 1.0));
+}
+
+float ClipPlaneDistance(vec4 worldPosition)
+{
+    return dot(vec4(inWorld0.w, inWorld1.w, inWorld2.w, inWorld3.w), worldPosition);
+}
+#else
+mat4 InstanceWorld()
+{
+    return mat4(inWorld0, inWorld1, inWorld2, inWorld3);
+}
+#endif
+
+#if defined(MESH_CLIP_DISTANCE)
+void WriteClipDistance(vec4 worldPosition)
+{
+    gl_ClipDistance[0] = ClipPlaneDistance(worldPosition);
+}
+#elif defined(MESH_CLIP_DISCARD)
+layout(location = 6) out float outClipDistance;
+
+void WriteClipDistance(vec4 worldPosition)
+{
+    outClipDistance = ClipPlaneDistance(worldPosition);
+}
+#else
+void WriteClipDistance(vec4 worldPosition)
+{
+}
+#endif

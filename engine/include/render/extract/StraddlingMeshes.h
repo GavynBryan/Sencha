@@ -1,0 +1,103 @@
+#pragma once
+
+#include <ecs/EntityId.h>
+#include <ecs/Query.h>
+#include <ecs/StoragePartitionId.h>
+#include <ecs/StoragePartitionSet.h>
+#include <math/geometry/3d/Plane.h>
+#include <math/geometry/3d/Transform3d.h>
+#include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
+#include <zone/WorldPartitionIds.h>
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+class DisplacedInView;
+class RecentLinkExits;
+class SkinnedMeshCache;
+class StaticMeshCache;
+class World;
+struct ApertureFrame;
+struct ResolvedLink;
+
+// One mesh reaching through an opening it stands in front of, drawn as two halves:
+// docs/renderer/straddling-meshes.md.
+struct StraddlingMesh
+{
+    EntityId Entity{};
+    StoragePartitionId StoredIn{};
+    LinkId Link{};
+    DockSide Near = DockSide::A;
+    StoragePartitionId NearPartition{};
+    StoragePartitionId FarPartition{};
+    // Where the mesh's ordinary draw would put it, and that taken through the link.
+    Transform3f Pose{};
+    Transform3f CarriedPose{};
+    // The planes whose fronts the near and far halves keep.
+    Plane NearPlane{};
+    Plane FarPlane{};
+    // RenderEntityKey scope of the far half, which is a second draw of the same entity.
+    std::uint64_t CarriedScope = 0;
+};
+
+// Whether a root in front of the end `near` of `link` may be drawn through it:
+// the end shows the way through, or the root came out of it.
+[[nodiscard]] bool AdmitsStraddleThrough(const ResolvedLink& link, DockSide near, EntityId root,
+                                         const RecentLinkExits* exits);
+
+[[nodiscard]] std::uint64_t CarriedRenderScope(LinkId link, DockSide far);
+
+// The frame's straddling meshes, built once before any view extracts and read by
+// every view's mesh and shadow-caster extraction.
+class StraddlingMeshTable
+{
+public:
+    // `active` is ActiveLinksOf(world) and `visible` the frame's visibility
+    // partitions. With no active link it clears the table and returns.
+    void Build(const World& world, std::span<const ResolvedLink> active, const StoragePartitionSet& visible,
+               const StaticMeshCache& meshes, const SkinnedMeshCache* skinnedMeshes, double interpolationAlpha);
+
+    [[nodiscard]] std::span<const StraddlingMesh> Entries() const { return Entries_; }
+    [[nodiscard]] bool Empty() const { return Entries_.empty(); }
+
+    // Keeps every entry out of a view's ordinary walks; seals `view`.
+    void WithholdFrom(DisplacedInView& view) const;
+
+private:
+    struct NearEnd
+    {
+        const ResolvedLink* Link = nullptr;
+        DockSide Side = DockSide::A;
+        const ApertureFrame* Frame = nullptr;
+    };
+    struct NearRoot
+    {
+        EntityId Root{};
+        // Its stretch of RootEnds: the ends it stands in front of and may be drawn through.
+        std::uint32_t FirstEnd = 0;
+        std::uint32_t EndCount = 0;
+    };
+
+    // The one place that answers which roots stand near an opening; a spatial
+    // index replaces its walk (docs/deferred.md).
+    void CollectRootsNearOpenings(const World& world, const StoragePartitionSet& visible,
+                                  std::span<const ResolvedLink> active, double interpolationAlpha);
+    void CollectGroups(const World& world);
+    void ClassifyMeshes(const World& world, const StaticMeshCache& meshes, const SkinnedMeshCache* skinnedMeshes,
+                        double interpolationAlpha);
+
+    std::vector<StraddlingMesh> Entries_;
+    const World* LastWorld = nullptr;
+    std::optional<Query<Read<WorldTransformHistory>, Without<Parent>>> Roots;
+    StoragePartitionSet Walked;
+    std::vector<NearEnd> Ends;
+    std::vector<NearRoot> NearRoots;
+    std::vector<std::uint32_t> RootEnds;
+    // Each group member with the index of its root in NearRoots.
+    std::vector<std::pair<EntityId, std::uint32_t>> Members;
+    std::vector<std::uint32_t> RootOfOrderEntry;
+};

@@ -775,6 +775,26 @@ TEST(GoldenImage, ALinkedViewChangedWhileLiveRecovers)
                  .ExtraArgs = "+set render_host.link lifecycle" });
 }
 
+TEST(GoldenImage, AMoverHalfwayThroughALinkIsDrawnAsTwoHalves)
+{
+    CheckScene({ .Name = "linked_straddle_head_on", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_head_on" });
+}
+
+TEST(GoldenImage, AMoverHalfwayThroughATurnedLinkIsDrawnAsTwoHalves)
+{
+    CheckScene({ .Name = "linked_straddle_oblique", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_oblique" });
+}
+
+// Without clip distances the halves discard behind their planes. The hardware's clipped
+// triangles interpolate a few edge pixels one level apart, so it keeps its own reference.
+TEST(GoldenImage, AMoverHalfwayThroughALinkIsDrawnByDiscarding)
+{
+    CheckScene({ .Name = "linked_straddle_head_on_discard", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_head_on", .Environment = "SENCHA_CLIP_DISTANCE=0" });
+}
+
 TEST(GoldenImage, AnEyeInsideTheNearDistanceOfAFlushLinkSeesOnlyItsFarSide)
 {
     CheckScene({ .Name = "linked_flush_near_head_on", .Map = "levels/golden_linked_views",

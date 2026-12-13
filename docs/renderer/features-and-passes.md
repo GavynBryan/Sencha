@@ -308,7 +308,9 @@ binding 1 is the per-instance stream written into frame scratch.
 | 9 | 1 | `R32G32B32A32_SFLOAT` | `MeshInstanceData::LightmapScaleBias` |
 
 `MeshInstanceData` is 80 bytes: a `Mat4` world matrix plus the lightmap
-scale/bias.
+scale/bias. The world matrix is affine, so its bottom row is free: an ordinary
+draw writes `(0, 0, 0, 1)` there and half of a straddling mesh writes its clip
+plane (`InstanceWorldWithClipPlane`, [straddling-meshes.md](straddling-meshes.md#clip-plane)).
 
 ### Draw sequence
 
@@ -341,7 +343,7 @@ run left over would need slice space that the short grant just proved is gone.
 
 ### Push constants
 
-`MeshPushConstants`, 80 bytes, visible to vertex and fragment stages. One
+`MeshPushConstants`, 112 bytes, visible to the fragment stage only. One
 `vkCmdPushConstants` per run. `MaterialSwitches` counts these; it equals
 `DrawCalls` until the pass starts skipping redundant material state, and the
 counter exists to show exactly that.
@@ -361,7 +363,8 @@ counter exists to show exactly that.
 | 64 | `ReceiveShadows` |
 | 68 | `LightmapTextureIndex` |
 | 72 | `AoTextureIndex` |
-| 76 | `Pad2` |
+| 76 | `AlphaCutoff` |
+| 80 | `Params` (`kMaterialShaderParamCount` vec4s, read by material shaders) |
 
 The `tint` parameter of `Draw` multiplies base color at the draw level. The game
 passes white; the editor uses it to dim context zones.

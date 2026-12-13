@@ -1,0 +1,436 @@
+// A mesh standing in front of a link's end and reaching through it is drawn as two
+// halves, the near one cut at the end's plane and the far one carried through and cut
+// at the other end's: each view draws the halves it holds and never the whole mesh.
+
+#include "LinkedViewTestScene.h"
+
+#include <core/logging/LoggingProvider.h>
+#include <ecs/StoragePartitionSet.h>
+#include <ecs/World.h>
+#include <render/MaterialCache.h>
+#include <render/MaterialSetCache.h>
+#include <render/PresentedWith.h>
+#include <render/ShadowCasterSet.h>
+#include <render/SkinnedPoseFrameData.h>
+#include <render/StaticMeshComponent.h>
+#include <render/extract/RenderExtractionSystem.h>
+#include <render/extract/ShadowCasterExtractionSystem.h>
+#include <render/extract/StraddlingMeshes.h>
+#include <render/skinned_mesh/SkinnedMeshCache.h>
+#include <render/skinned_mesh/SkinnedMeshComponent.h>
+#include <render/static_mesh/StaticMeshCache.h>
+#include <world/RuntimeWorld.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
+#include <world/transform/TransformPropagation.h>
+#include <zone/RecentLinkExits.h>
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <vector>
+
+namespace
+{
+constexpr StoragePartitionId kRoom{ 3 };
+constexpr StoragePartitionId kHall{ 4 };
+constexpr Vec3d kHallEnd{ 20.0f, 0.0f, 0.0f };
+
+// End A stands in the room at the origin, its front towards -Z; end B in the hall,
+// its front towards +Z. What goes behind A comes out in front of B.
+struct StraddleScene
+{
+    LoggingProvider Logging;
+    StaticMeshCache Meshes{ Logging, GpuBuffers{} };
+    SkinnedMeshCache SkinnedMeshes{ Logging, GpuBuffers{} };
+    MaterialCache Materials;
+    MaterialSetCache MaterialSets{ &Materials };
+    World Entities;
+    StaticMeshHandle Cube;
+    SkinnedMeshHandle Body;
+    MaterialSetHandle Set;
+    std::vector<ResolvedLink> Links;
+    StraddlingMeshTable Table;
+    CameraRenderData RoomEye = LinkedViewTestScene::Eye(Vec3d{ 0.0f, 0.0f, -8.0f }, 180.0f);
+    CameraRenderData HallEye = LinkedViewTestScene::Eye(kHallEnd + Vec3d{ 0.0f, 0.0f, 8.0f }, 0.0f);
+
+    explicit StraddleScene(std::uint32_t directions = DockDirectionBoth)
+    {
+        Entities.RegisterComponent<LocalTransform>();
+        Entities.RegisterComponent<WorldTransform>();
+        Entities.RegisterComponent<Parent>();
+        Entities.RegisterComponent<RelocationSerial>();
+        Entities.RegisterComponent<WorldTransformHistory>();
+        Entities.RegisterComponent<PresentedWith>();
+        Entities.RegisterComponent<StaticMeshComponent>();
+        Entities.RegisterComponent<SkinnedMeshComponent>();
+
+        GpuStaticMesh mesh;
+        mesh.LocalBounds = Aabb3d(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
+        mesh.Sections.push_back({ .IndexOffset = 0, .IndexCount = 3, .MaterialSlot = 0 });
+        Cube = Meshes.Adopt("cube", mesh);
+        MeshSkinning skinning;
+        skinning.JointCount = 2;
+        Body = SkinnedMeshes.Adopt("body", mesh, BufferHandle{}, skinning, {});
+        Material casting;
+        casting.CastShadows = true;
+        const std::array<MaterialHandle, 1> slots{ Materials.Create(casting) };
+        Set = MaterialSets.Acquire(slots);
+
+        Links.push_back(LinkedViewTestScene::Link(7, LinkedViewTestScene::Aperture(Vec3d::Zero(), 0.0f),
+                                                  LinkedViewTestScene::Aperture(kHallEnd, 180.0f), kRoom, kHall,
+                                                  directions));
+    }
+
+    // A root drawn at `at`, its pose history steady there.
+    EntityId Root(Vec3d at, StoragePartitionId storedIn = kRoom)
+    {
+        const EntityId entity = Entities.CreateEntity(storedIn);
+        LocalTransform local{};
+        local.Value.Position = at;
+        Entities.AddComponent(entity, local);
+        WorldTransform world{};
+        world.Value.Position = at;
+        Entities.AddComponent(entity, world);
+        WorldTransformHistory history;
+        history.Previous.Position = at;
+        history.Current.Position = at;
+        history.State = HistoryState::Steady;
+        Entities.AddComponent(entity, history);
+        return entity;
+    }
+
+    EntityId Child(EntityId root, Vec3d offset)
+    {
+        const EntityId entity = Entities.CreateEntity(Entities.GetEntityPartition(root));
+        LocalTransform local{};
+        local.Value.Position = offset;
+        Entities.AddComponent(entity, local);
+        Entities.AddComponent(entity, WorldTransform{});
+        Entities.AddComponent(entity, Parent{ root });
+        Entities.AddComponent(entity, PresentedWith{ root });
+        PropagateTransforms(Entities);
+        return entity;
+    }
+
+    void WithCube(EntityId entity)
+    {
+        StaticMeshComponent mesh;
+        mesh.Mesh = Cube;
+        mesh.Materials = Set;
+        Entities.AddComponent(entity, mesh);
+    }
+
+    void WithBody(EntityId entity)
+    {
+        SkinnedMeshComponent mesh;
+        mesh.Mesh = Body;
+        mesh.Materials = Set;
+        Entities.AddComponent(entity, mesh);
+    }
+
+    // In front of end A, reaching 0.3 m behind it.
+    EntityId CubeThroughTheRoomEnd()
+    {
+        const EntityId root = Root(Vec3d{ 0.0f, 0.0f, -0.2f });
+        WithCube(root);
+        return root;
+    }
+
+    static StoragePartitionSet Holding(std::initializer_list<StoragePartitionId> partitions)
+    {
+        StoragePartitionSet set;
+        for (const StoragePartitionId partition : partitions)
+            set.Add(partition);
+        return set;
+    }
+
+    const StraddlingMeshTable& Build(std::span<const ResolvedLink> active)
+    {
+        Table.Build(Entities, active, Holding({ kRoom, kHall, PersistentStoragePartition }), Meshes, &SkinnedMeshes,
+                    1.0);
+        return Table;
+    }
+
+    const StraddlingMeshTable& Build() { return Build(Links); }
+
+    RenderQueue Drawn(std::initializer_list<StoragePartitionId> partitions, const CameraRenderData& eye,
+                      SkinnedPoseFrameData* poses = nullptr)
+    {
+        RenderQueue queue;
+        RenderExtractionSystem extraction;
+        extraction.Extract(Entities, Holding(partitions),
+                           RenderExtractCaches{ Meshes, Materials, MaterialSets, nullptr, &SkinnedMeshes }, eye, queue,
+                           1.0, poses, nullptr, &Table);
+        return queue;
+    }
+
+    ShadowCasterSet CastBy(std::initializer_list<StoragePartitionId> partitions)
+    {
+        ShadowCasterSet casters;
+        ShadowCasterExtractionSystem extraction;
+        extraction.Extract(Entities, Holding(partitions), Meshes, Materials, MaterialSets, casters, true, 1.0,
+                           &Table);
+        return casters;
+    }
+};
+
+float XOf(const RenderQueueItem& item)
+{
+    return item.WorldMatrix[0][3];
+}
+
+bool KeepsFrontOf(const Plane& plane, const ApertureFrame& frame)
+{
+    return plane.NearlyEquals(Plane::FromNormalAndPoint(frame.Normal, frame.Origin), 1.0e-4f);
+}
+} // namespace
+
+TEST(StraddlingMeshes, AMeshReachingThroughTheOpeningItStandsInFrontOfStraddlesIt)
+{
+    StraddleScene scene;
+    const EntityId cube = scene.CubeThroughTheRoomEnd();
+    const StraddlingMeshTable& table = scene.Build();
+    ASSERT_EQ(table.Entries().size(), 1u);
+    const StraddlingMesh& entry = table.Entries()[0];
+    EXPECT_EQ(entry.Entity, cube);
+    EXPECT_EQ(entry.Near, DockSide::A);
+    EXPECT_EQ(entry.NearPartition, kRoom);
+    EXPECT_EQ(entry.FarPartition, kHall);
+    EXPECT_TRUE(KeepsFrontOf(entry.NearPlane, scene.Links[0].FrameA));
+    EXPECT_TRUE(KeepsFrontOf(entry.FarPlane, scene.Links[0].FrameB));
+    EXPECT_NEAR(entry.CarriedPose.Position.X, kHallEnd.X, 1.0e-4f);
+    EXPECT_NE(entry.CarriedScope, 0u);
+}
+
+TEST(StraddlingMeshes, AMeshReachingPastThePlaneBesideTheOpeningDoesNotStraddleIt)
+{
+    StraddleScene scene;
+    scene.WithCube(scene.Root(Vec3d{ 2.0f, 0.0f, -0.2f }));
+    EXPECT_TRUE(scene.Build().Empty());
+}
+
+TEST(StraddlingMeshes, AMeshBehindAFreestandingOpeningReachingOutOfItsFrontDoesNotStraddleIt)
+{
+    StraddleScene scene;
+    scene.WithCube(scene.Root(Vec3d{ 0.0f, 0.0f, 0.2f }));
+    EXPECT_TRUE(scene.Build().Empty());
+}
+
+TEST(StraddlingMeshes, AMeshWhollyInFrontDoesNotStraddle)
+{
+    StraddleScene scene;
+    scene.WithCube(scene.Root(Vec3d{ 0.0f, 0.0f, -0.6f }));
+    EXPECT_TRUE(scene.Build().Empty());
+}
+
+TEST(StraddlingMeshes, ARootFartherThanTheMoverReachIsNotConsideredEvenIfItsMeshReachesThrough)
+{
+    StraddleScene scene;
+    const EntityId far = scene.Root(Vec3d{ 0.0f, 0.0f, -(kApertureMoverReach + 0.1f) });
+    const EntityId limb = scene.Child(far, Vec3d{ 0.0f, 0.0f, kApertureMoverReach + 0.1f });
+    scene.WithCube(limb);
+    EXPECT_TRUE(scene.Build().Empty());
+
+    StraddleScene within;
+    const EntityId near = within.Root(Vec3d{ 0.0f, 0.0f, -(kApertureMoverReach - 0.1f) });
+    within.WithCube(within.Child(near, Vec3d{ 0.0f, 0.0f, kApertureMoverReach - 0.1f }));
+    EXPECT_EQ(within.Build().Entries().size(), 1u);
+}
+
+TEST(StraddlingMeshes, AOneWayExitStraddlesOnlyForARootThatCameOutOfIt)
+{
+    // Travellers enter at A only, so end B shows no way through.
+    StraddleScene scene(DockDirectionAToB);
+    const EntityId cube = scene.Root(kHallEnd + Vec3d{ 0.0f, 0.0f, 0.2f }, kHall);
+    scene.WithCube(cube);
+    EXPECT_TRUE(scene.Build().Empty());
+
+    scene.Entities.AddResource<RecentLinkExits>().Record(cube, scene.Links[0].Id, DockSide::B);
+    const StraddlingMeshTable& table = scene.Build();
+    ASSERT_EQ(table.Entries().size(), 1u);
+    EXPECT_EQ(table.Entries()[0].Near, DockSide::B);
+    EXPECT_EQ(table.Entries()[0].FarPartition, kRoom);
+}
+
+TEST(StraddlingMeshes, ChildrenAndAttachmentsStraddleWithTheirRoot)
+{
+    StraddleScene scene;
+    const EntityId root = scene.Root(Vec3d{ 0.0f, 0.0f, -1.0f });
+    const EntityId held = scene.Child(root, Vec3d{ 0.0f, 0.0f, 0.8f });
+    scene.WithCube(held);
+    const EntityId clear = scene.Child(root, Vec3d{ 0.0f, 0.0f, -0.5f });
+    scene.WithCube(clear);
+
+    const StraddlingMeshTable& table = scene.Build();
+    ASSERT_EQ(table.Entries().size(), 1u);
+    EXPECT_EQ(table.Entries()[0].Entity, held);
+}
+
+TEST(StraddlingMeshes, AViewHoldingTheNearSideDrawsOnlyTheNearHalfNeverTheWholeMesh)
+{
+    StraddleScene scene;
+    scene.CubeThroughTheRoomEnd();
+    (void)scene.Build();
+    const RenderQueue queue = scene.Drawn({ kRoom, PersistentStoragePartition }, scene.RoomEye);
+    ASSERT_EQ(queue.Opaque().size(), 1u);
+    ASSERT_TRUE(queue.Opaque()[0].ClipPlane.has_value());
+    EXPECT_TRUE(KeepsFrontOf(*queue.Opaque()[0].ClipPlane, scene.Links[0].FrameA));
+    EXPECT_NEAR(XOf(queue.Opaque()[0]), 0.0f, 1.0e-4f);
+}
+
+TEST(StraddlingMeshes, ALinkedViewOfTheFarSideDrawsTheCarriedHalf)
+{
+    StraddleScene scene;
+    scene.CubeThroughTheRoomEnd();
+    (void)scene.Build();
+    const RenderQueue queue = scene.Drawn({ kHall, PersistentStoragePartition }, scene.HallEye);
+    ASSERT_EQ(queue.Opaque().size(), 1u);
+    ASSERT_TRUE(queue.Opaque()[0].ClipPlane.has_value());
+    EXPECT_TRUE(KeepsFrontOf(*queue.Opaque()[0].ClipPlane, scene.Links[0].FrameB));
+    EXPECT_NEAR(XOf(queue.Opaque()[0]), kHallEnd.X, 1.0e-4f);
+    EXPECT_EQ(queue.Opaque()[0].LightmapTextureIndex, UINT32_MAX);
+}
+
+TEST(StraddlingMeshes, AViewHoldingBothSidesDrawsBothHalves)
+{
+    StraddleScene scene;
+    scene.CubeThroughTheRoomEnd();
+    (void)scene.Build();
+    const RenderQueue queue = scene.Drawn({ kRoom, kHall }, scene.HallEye);
+    ASSERT_EQ(queue.Opaque().size(), 1u) << "the hall eye sees only the carried half";
+    const RenderQueue fromAbove =
+        scene.Drawn({ kRoom, kHall }, LinkedViewTestScene::Eye(Vec3d{ 10.0f, 40.0f, 0.0f }, 0.0f, -90.0f));
+    ASSERT_EQ(fromAbove.Opaque().size(), 2u);
+    EXPECT_TRUE(fromAbove.Opaque()[0].ClipPlane.has_value());
+    EXPECT_TRUE(fromAbove.Opaque()[1].ClipPlane.has_value());
+}
+
+TEST(StraddlingMeshes, ACameraExcludingTheRootExcludesBothHalves)
+{
+    StraddleScene scene;
+    const EntityId root = scene.CubeThroughTheRoomEnd();
+    (void)scene.Build();
+    CameraRenderData eye = scene.RoomEye;
+    eye.ExcludedEntity = root;
+    EXPECT_TRUE(scene.Drawn({ kRoom }, eye).Opaque().empty());
+}
+
+TEST(StraddlingMeshes, ShadowCastersGetBothHalvesUnderDistinctKeys)
+{
+    StraddleScene scene;
+    const EntityId cube = scene.CubeThroughTheRoomEnd();
+    (void)scene.Build();
+    const ShadowCasterSet casters = scene.CastBy({ kRoom, kHall });
+    ASSERT_EQ(casters.Items.size(), 2u);
+    EXPECT_TRUE(casters.ClippedItems);
+    ASSERT_EQ(casters.Records.size(), 2u);
+    EXPECT_EQ(casters.Records[0].Key.Entity, cube);
+    EXPECT_EQ(casters.Records[1].Key.Entity, cube);
+    EXPECT_NE(casters.Records[0].Key.Scope, casters.Records[1].Key.Scope);
+}
+
+TEST(StraddlingMeshes, ASkinnedMeshIsPosedOnceAndDrawnAsBothHalves)
+{
+    StraddleScene scene;
+    const EntityId root = scene.Root(Vec3d{ 0.0f, 0.0f, -0.2f });
+    scene.WithBody(root);
+    (void)scene.Build();
+    SkinnedPoseFrameData poses;
+    const RenderQueue near = scene.Drawn({ kRoom }, scene.RoomEye, &poses);
+    poses.IndexInstances();
+    const RenderQueue far = scene.Drawn({ kHall }, scene.HallEye, &poses);
+    ASSERT_EQ(near.Opaque().size(), 1u);
+    ASSERT_EQ(far.Opaque().size(), 1u);
+    ASSERT_EQ(poses.Instances.size(), 1u);
+    EXPECT_EQ(poses.Instances[0].Key.Scope, 0u);
+    EXPECT_EQ(near.Opaque()[0].PoseSlot, 0u);
+    EXPECT_EQ(far.Opaque()[0].PoseSlot, 0u);
+
+    SkinnedPoseFrameData once;
+    const RenderQueue both =
+        scene.Drawn({ kRoom, kHall }, LinkedViewTestScene::Eye(Vec3d{ 10.0f, 40.0f, 0.0f }, 0.0f, -90.0f), &once);
+    ASSERT_EQ(both.Opaque().size(), 2u);
+    EXPECT_EQ(once.Instances.size(), 1u);
+}
+
+TEST(StraddlingMeshes, AFrameWithoutLinksBuildsNothingAndDrawsNothingClipped)
+{
+    StraddleScene scene;
+    scene.CubeThroughTheRoomEnd();
+    EXPECT_TRUE(scene.Build({}).Empty());
+    const RenderQueue queue = scene.Drawn({ kRoom }, scene.RoomEye);
+    ASSERT_EQ(queue.Opaque().size(), 1u);
+    EXPECT_FALSE(queue.HasClippedItems());
+    EXPECT_FALSE(queue.Opaque()[0].ClipPlane.has_value());
+}
+
+// The pre-pass's cost a frame against movers and links:
+// docs/plans/evidence/spatial-portals/straddling-meshes/README.md.
+TEST(StraddlingMeshBench, Generate)
+{
+    const char* out = std::getenv("SENCHA_STRADDLING_BENCH_OUT");
+    if (out == nullptr)
+        GTEST_SKIP() << "set SENCHA_STRADDLING_BENCH_OUT to record the straddling mesh bench";
+    const std::filesystem::path csv(out);
+    if (csv.has_parent_path())
+        std::filesystem::create_directories(csv.parent_path());
+    std::ofstream file(csv);
+    file << "links,movers,straddling,builds,ns_per_build,ns_per_mover\n";
+
+    constexpr int kBuilds = 300;
+    for (const int linkCount : { 0, 1, 4, 16 })
+        for (const int moverCount : { 1000, 4000, 16000 })
+        {
+            StraddleScene scene;
+            scene.Links.clear();
+            for (int link = 0; link < linkCount; ++link)
+                scene.Links.push_back(LinkedViewTestScene::Link(
+                    100u + static_cast<std::uint64_t>(link),
+                    LinkedViewTestScene::Aperture(Vec3d{ static_cast<float>(link) * 6.0f, 0.0f, 0.0f }, 0.0f),
+                    LinkedViewTestScene::Aperture(kHallEnd + Vec3d{ static_cast<float>(link) * 6.0f, 0.0f, 0.0f },
+                                                  180.0f),
+                    kRoom, kHall));
+            // One mover in a hundred straddles an opening; the rest stand in the room
+            // away from every one. Every other mover carries an attachment.
+            for (int index = 0; index < moverCount; ++index)
+            {
+                const bool straddles = linkCount > 0 && index % 100 == 0;
+                const Vec3d at = straddles
+                    ? Vec3d{ static_cast<float>((index / 100) % linkCount) * 6.0f, 0.0f, -0.2f }
+                    : Vec3d{ static_cast<float>(index % 100) * 1.0f, 0.0f, -10.0f - static_cast<float>(index / 100) };
+                const EntityId root = scene.Root(at);
+                scene.WithCube(root);
+                if (index % 2 == 0)
+                {
+                    const EntityId attachment = scene.Entities.CreateEntity(kRoom);
+                    LocalTransform local{};
+                    local.Value.Position = Vec3d{ 0.0f, 0.5f, 0.0f };
+                    scene.Entities.AddComponent(attachment, local);
+                    scene.Entities.AddComponent(attachment, WorldTransform{});
+                    scene.Entities.AddComponent(attachment, Parent{ root });
+                    scene.Entities.AddComponent(attachment, PresentedWith{ root });
+                    scene.WithCube(attachment);
+                }
+            }
+            PropagateTransforms(scene.Entities);
+
+            std::size_t straddling = scene.Build().Entries().size();
+            const auto start = std::chrono::steady_clock::now();
+            for (int build = 0; build < kBuilds; ++build)
+                straddling = scene.Build().Entries().size();
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            const double ns = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count())
+                            / kBuilds;
+            file << linkCount << ',' << moverCount << ',' << straddling << ',' << kBuilds << ',' << ns << ','
+                 << ns / moverCount << '\n';
+            std::printf("links %d movers %d straddling %zu: %.0f ns a build\n", linkCount, moverCount, straddling,
+                        ns);
+        }
+}

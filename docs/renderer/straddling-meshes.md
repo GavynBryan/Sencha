@@ -1,0 +1,163 @@
+# Straddling meshes
+
+A mesh reaching through an opening it stands in front of is drawn as two halves:
+the near half where the mesh is, keeping only what lies in front of the aperture it
+reaches into, and the far half carried through the link's mapping, keeping only
+what lies in front of the far aperture. No view draws the whole mesh while it
+straddles, so a character half way through a portal does not poke out of the wall
+behind it or vanish at the plane. Links, their frames and their mappings are in
+[`docs/zone/links.md`](../zone/links.md); the views through them are in
+[linked-views.md](linked-views.md).
+
+## The table
+
+`StraddlingMeshTable` (`render/extract/StraddlingMeshes.h`) is built once a frame by
+`DefaultRenderPipeline::ExtractRender`, inside `CpuScope::Extraction` and before
+any view extracts ([frame.md](frame.md#extract)). It does not change after that:
+the main view, every linked view and the shadow caster gather read the same entries.
+It is geometric and names no kind of entity: a character, a bolt and anything else
+whose root carries `WorldTransformHistory` straddle by the same test.
+
+With no active link `Build` clears the table and returns: one resource lookup
+(`ActiveLinksOf`) and an emptiness check. With links it runs four steps.
+
+1. **Ends.** Each end of each active link a mesh may be drawn through (see
+   [Admission](#admission)). None, and the table stays empty.
+2. **Roots near an opening.** A cached query over roots carrying
+   `WorldTransformHistory` (entities without `Parent`), walked only in the visible
+   partitions holding an end plus the persistent partition. A root qualifies for an
+   end when its presented origin lies in front of the aperture's plane, no farther
+   than `kApertureMoverReach` from it, and inside the rectangle grown by that reach
+   (`PointInFrontWithinApertureReach`). Level geometry carries no history and is
+   never walked.
+3. **Groups.** One pass over the transform propagation order gives each child the
+   root of its parent, so children and attachments (`PresentedWith`) go with their
+   root. The pass is linear in the order, once a frame, never once per candidate.
+4. **Classification.** Each member with a visible static or skinned mesh is tested
+   against its root's ends, first match wins: its local bounds, placed at the
+   presented pose, reach through the aperture (`PlacedBoxReachesThroughAperture`).
+   That is the box's section by the plane meeting the rectangle, or, for a box
+   wholly behind the plane, its shadow along the normal meeting it. A box reaching
+   past the plane beside the rectangle does not straddle: it is in the wall.
+
+Each entry carries the entity, the partition storing it, the link, the near side,
+the pose and the pose carried through the link, both planes, and the key scope of
+the far half.
+
+### Admission
+
+An end admits a root when it shows the way through (`ShowsWayThrough`: travellers
+may enter there and the far zone is drawn), or when the root came out of the link
+at that end (`RecentLinkExits`, [`docs/zone/links.md`](../zone/links.md#recent-exits)).
+The second is how a one-way link draws its traveller: at the exit, which lets no
+one in, the traveller's back half is still in the link as it steps out.
+`AdmitsStraddleThrough` is the one answer.
+
+### Bounds
+
+The test uses the mesh's local bounds. A static mesh's are exact. A skinned mesh
+answers with its rest-pose bounds, since the posed bounds are computed on the GPU;
+a limb posed far outside the rest box is not seen to reach through
+(`docs/deferred.md`, "Posed bounds for straddling skinned meshes").
+
+## Where each half draws
+
+Each view that holds the near partition (the zone of the end reached into) draws
+the near half; each view that holds the far partition draws the far half. The main
+view standing on the near side draws the near half; the linked view through the
+link draws the far half; a main view whose visible set holds both zones draws both.
+Camera exclusion applies to both halves, since both are the same entity.
+
+The ordinary walks skip an entry: `StraddlingMeshTable::WithholdFrom` marks it
+withheld in the view's `DisplacedInView` before the walk, with the pattern a
+displaced entity uses (`docs/zone/membership.md`, "Standing in another zone").
+Straddling halves are emitted after the ordinary walk.
+
+The near half keeps the baked lighting of the zone storing it. The far half has
+none, since that lighting belongs to another place: it samples probes, as any
+moved object does.
+
+Shadow casters follow the same table. The near half casts under the entity's own
+`RenderEntityKey`, the far half under `{ CarriedScope, Entity }`, where
+`CarriedRenderScope` packs the link and the far side. Each half is a distinct
+caster and is clipped like its draw.
+
+A skinned mesh is posed once. Both halves share one `PoseRegistration`, so the
+second half reuses the slot the first registered, and pose instances keep scope 0.
+
+## Clip plane
+
+A half carries `std::optional<Plane> ClipPlane` through `MeshDrawInstance`,
+`RenderQueueItem`, `ShadowCasterItem` and `ShadowCasterState`. The world matrix of
+a mesh instance is affine, so its bottom row is always `(0, 0, 0, 1)`; a clipped
+instance writes its plane's `(Normal, D)` there instead
+(`InstanceWorldWithClipPlane`, `graphics/vulkan/MeshClip.h`). The instance stream
+keeps its size and layout, and an unclipped draw writes what it always wrote. The
+clipped shader variants rebuild the affine matrix from the top three rows and read
+the plane from the fourth (`mesh_instance.glsli`). A vertex keeps
+`Dot(Normal, position) + D >= 0`.
+
+The clipped bit sits in the opaque sort key (bit 52, taking one bit from the
+material field), and run merging compares clippedness, so a clipped item never
+merges into an unclipped run. Clipped items merge with each other: the plane is
+per instance.
+
+## Clip method
+
+The device decides, once, how a clipped variant drops what lies behind its plane:
+
+| Method | When | What the variant does |
+|---|---|---|
+| `ClipDistance` | the device has `shaderClipDistance`, requested as an optional feature through `VulkanBootstrapPolicy::OptionalDeviceFeatures`, and the graphics config leaves `clipDistance` on | the vertex shader writes `gl_ClipDistance[0]`; the rasterizer clips |
+| `Discard` | otherwise | the vertex shader passes the distance in location 6 and the fragment shader discards behind the plane; clipped draws lose early depth rejection |
+
+`VulkanDeviceService` logs which on device creation ("clip distances enabled" or
+"not enabled"). `SENCHA_CLIP_DISTANCE=0` or `"clipDistance": false` in the
+graphics config forces the discard path; the golden test
+`GoldenImage.AMoverHalfwayThroughALinkIsDrawnByDiscarding` draws the head-on figure
+that way. Its image differs from the clip-distance one in 7 pixels by one level: the
+rasterizer interpolates across the triangles clipping makes, the discard across the
+whole ones.
+
+The same plane clips the forward colour, the outline mask and the shadow depth
+pass, and the clipped vertex shaders keep the shared `invariant` position, so a
+half's outline and its colour agree to the pixel. The shaders are compiled twice
+from one source (`sencha_compile_shader(... VARIANT ...)`, [shaders.md](shaders.md)).
+
+The clipped pipelines and shader modules are made on first use: when a queue holds
+a clipped item, when the caster set does, or when a linked view draws (a view
+through a link is where a straddling half first shows). A game with no links never
+makes them. A clipped family that fails to build loses only the clipped items,
+logged once; the frame draws everything else.
+
+A material shader names its own fragment inputs, so the discard variant's location
+6 could collide with them. Under `Discard`, a clipped item with a material shader
+falls back to the built-in shading; under `ClipDistance` it keeps its material
+shader.
+
+## Limits and cost
+
+| What | Value | Past it | Reported |
+|---|---|---|---|
+| Reach of a root | `kApertureMoverReach`, 2.5 m from the plane and past the rectangle's edge | a root whose origin stands farther does not straddle, even if its mesh reaches through; it is drawn whole | not counted: `docs/deferred.md`, "Meshes reaching past the mover reach" |
+| Recent exits | `kMaxRecentLinkExits`, 256 roots | a root coming out of a one-way end is not recorded and is drawn whole there | `RecentLinkExits::Refused`, logged once at each end of a run |
+| Entries | no cap of their own: the meshes within reach of an opening that reach through it, two draws each in a view holding both zones | the halves are queue items like any other, under the frame scratch instance grant (`features-and-passes.md`, the short-grant rule) | `InstancesDropped` |
+
+The walk is linear in the history roots stored in the partitions holding an active
+end, not in the World. Measurements are in
+[`docs/plans/evidence/spatial-portals/straddling-meshes/`](../plans/evidence/spatial-portals/straddling-meshes/README.md).
+A spatial index replaces the walk in `CollectRootsNearOpenings`
+(`docs/deferred.md`, "Spatial index for straddling roots").
+
+## What is not cut
+
+- Where a half's face meets the aperture at a grazing angle, a seam a pixel or two
+  wide can show the linked view's clear colour: the surface's depth bias draws the
+  linked view over the band just in front of the near plane, and in the linked view
+  that band is behind the exit plane (`docs/deferred.md`, "A seam along a straddling
+  half at a grazing angle"). The oblique golden shows four such pixels.
+
+- Rigid bodies carry no transform history today, so a crate pushed into an open
+  doorway is drawn whole (`docs/deferred.md`, "Rigid bodies straddling links").
+- A client's mirror of an entity coming out of a one-way link has no exit record,
+  so it is drawn whole at the exit (`docs/deferred.md`, "Recent exits on clients").

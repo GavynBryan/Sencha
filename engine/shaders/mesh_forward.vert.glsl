@@ -39,5 +39,6 @@ void main()
     outWorldTangent = worldTangent;
     outTangentSign = inTangent.w * orientation;
     outLightmapUv = inLightmapUv * inLightmapScaleBias.xy + inLightmapScaleBias.zw;
+    WriteClipDistance(worldPosition);
     gl_Position = MeshClipPosition(worldPosition);
 }

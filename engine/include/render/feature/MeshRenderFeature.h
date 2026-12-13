@@ -49,7 +49,8 @@ public:
     [[nodiscard]] MeshForwardPass& ForwardPass() { return Pass; }
 
 private:
-    void Draw(const RenderFrame& frame, const RenderViewFrame& view);
+    // `throughLink` builds the clipped pipelines before the first straddling mesh needs them.
+    void Draw(const RenderFrame& frame, const RenderViewFrame& view, bool throughLink);
 
     const RenderViewFrame& View;
     StaticMeshCache* Meshes = nullptr;

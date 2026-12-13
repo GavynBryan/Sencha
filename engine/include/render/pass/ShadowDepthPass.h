@@ -5,11 +5,13 @@
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <render/pass/LightBindings.h>
+#include <graphics/vulkan/MeshClip.h>
 #include <render/RenderLight.h>
 #include <render/ShadowCasterSet.h>
 #include <render/ShadowResidency.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
+#include <array>
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -118,7 +120,10 @@ private:
         VkViewport Viewport{};
     };
 
-    [[nodiscard]] bool EnsurePipelines(const RenderLightSet& lights);
+    // `clip` is a clip variant, ClipVariantOf.
+    [[nodiscard]] bool EnsurePipelines(const RenderLightSet& lights, std::size_t clip);
+    // Created on the first clipped caster, so a frame with none pays nothing for them.
+    [[nodiscard]] bool EnsureClippedShaders();
     // One atlas tile / one cube face as a recording target.
     [[nodiscard]] ViewTarget MakeSpotTarget(const SpotShadowViewJob& view) const;
     [[nodiscard]] ViewTarget MakeCubeFaceTarget(const PointShadowFaceJob& face) const;
@@ -158,10 +163,12 @@ private:
     VulkanPipelineCache* PipelineCache = nullptr;
     VulkanShaderCache* Shaders = nullptr;
 
-    ShaderHandle VertexShader;
-    ShaderHandle FragmentShader;
+    // Indexed by clip variant.
+    std::array<ShaderHandle, kClipVariantCount> VertexShaders;
+    std::array<ShaderHandle, kClipVariantCount> FragmentShaders;
+    MeshClipMethod ClipMethod = MeshClipMethod::Discard;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
-    PipelineVariantSet<kShadowPipelineCount, ShadowDepthBias> Pipelines;
+    std::array<PipelineVariantSet<kShadowPipelineCount, ShadowDepthBias>, kClipVariantCount> Pipelines;
     MeshDrawSubmitter Submitter;
     DrawStats LastStats;
 
