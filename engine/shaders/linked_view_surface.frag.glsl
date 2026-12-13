@@ -9,7 +9,9 @@ layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
 layout(push_constant) uniform SurfacePush
 {
     mat4 ViewProjection;
-    vec4 InverseExtent;
+    vec2 InverseExtent;
+    float DepthBias;
+    float Unused;
 } Push;
 
 layout(location = 0) flat in uint InTarget;
@@ -22,7 +24,7 @@ const uint kNoTarget = 0xFFFFFFFFu;
 
 void main()
 {
-    const vec2 uv = gl_FragCoord.xy * Push.InverseExtent.xy;
+    const vec2 uv = gl_FragCoord.xy * Push.InverseExtent;
     if (dot(InScreenLine, vec3(uv * 2.0 - 1.0, 1.0)) >= 0.0)
         discard;
     if (InTarget == kNoTarget)

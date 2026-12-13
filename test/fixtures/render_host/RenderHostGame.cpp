@@ -499,6 +499,10 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
         return LinksOfFigure("head_on");
     if (name == "straddle_oblique")
         return LinksOfFigure("oblique");
+    // Built for levels/golden_linked_arch: at the back of the arch's metre-deep vault,
+    // its rectangle enclosing the arch, joined to an end out in the open.
+    if (name == "arch")
+        return { { { Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f }, { Vec3d{ 0.0f, 1.5f, -5.0f }, 0.0f }, Vec2d{ 1.0f, 1.5f } } };
     return {};
 }
 
@@ -836,9 +840,7 @@ public:
             .Flags = CVarFlags::Transient,
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, particles, far_shadow, lifecycle, flush, "
-                    "straddle_head_on, straddle_oblique, clear_of_head_on). "
-                    "Empty "
-                    "places none.",
+                    "straddle_head_on, straddle_oblique, clear_of_head_on, arch). Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
         });
