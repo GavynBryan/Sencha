@@ -19,6 +19,7 @@
 
 #include "authoring/ColliderEditorAdapter.h"
 #include "authoring/ResponsesEditorAdapter.h"
+#include "authoring/StrideCycleEditorAdapter.h"
 #include "authoring/LinkEditorAdapters.h"
 #include "authoring/OpeningEditorAdapter.h"
 #include "authoring/WorldDockEditorAdapter.h"
@@ -232,6 +233,7 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeHeldEditorAdapter());
     Affordances->Registry().Register(MakeEquipmentStateEditorAdapter());
     Affordances->Registry().Register(MakeResponsesEditorAdapter());
+    Affordances->Registry().Register(MakeStrideCycleEditorAdapter());
     Affordances->Registry().Register(MakeColliderEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());
     Picking.SetEntityProxyProvider(
