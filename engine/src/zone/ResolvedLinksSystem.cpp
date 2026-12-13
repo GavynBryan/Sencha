@@ -100,7 +100,9 @@ void ResolvedLinksSystem::PreSimulate(PreSimulateContext&)
         for (const LinkTransition& transition : links.Transitions())
             if (transition.To == LinkResolution::Invalid)
                 Log->Warn("world link {} {}", LinkIdToString(transition.Id), LinkFaultName(transition.Fault));
-    Draw();
+    // With no active link there is nothing to draw, and nothing to clear unless lines were drawn.
+    if (!links.Active().empty() || Drawing)
+        Draw();
 }
 
 void ResolvedLinksSystem::Draw()
