@@ -1,11 +1,13 @@
 #include "brush/BrushOps.h"
 #include "brush/BrushSubtract.h"
+#include "brush/BrushTessellation.h"
 
 #include "BrushMeshChecks.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <set>
@@ -648,4 +650,134 @@ TEST(BrushSubtract, AWallOpensOnlyThePassageFaceItLiesAgainstNotAnArmBeyondIt)
     const BrushSubtractResult trimmed = Cut(wall, { passage });
     ASSERT_EQ(trimmed.Status, SolidBooleanStatus::Ok);
     EXPECT_NEAR(Area(trimmed.Mesh), 12.0 - 3.0 * 2.0, 1e-4) << "the far arm is in front of the wall, so it leaves it";
+}
+
+namespace
+{
+    // What a mesh draws: the area of its triangles, not of its loops.
+    double DrawnArea(const BrushMesh& mesh)
+    {
+        double area = 0.0;
+        std::vector<std::array<std::uint32_t, 3>> corners;
+        for (const BrushFace& face : mesh.Faces)
+        {
+            corners.clear();
+            BrushTriangulateFace(mesh, face, BrushCollinearVertices::Keep, corners);
+            for (const std::array<std::uint32_t, 3>& t : corners)
+            {
+                const Vec3d a = mesh.Vertices[face.Loop[t[0]]].Position;
+                area += (mesh.Vertices[face.Loop[t[1]]].Position - a).Cross(mesh.Vertices[face.Loop[t[2]]].Position - a).Magnitude() * 0.5;
+            }
+        }
+        return area;
+    }
+
+    bool PassesAPointTwice(const BrushMesh& mesh)
+    {
+        return std::ranges::any_of(mesh.Faces, [&](const BrushFace& face) {
+            std::set<std::array<float, 3>> points;
+            for (const std::uint32_t v : face.Loop)
+                points.insert({ mesh.Vertices[v].Position.X, mesh.Vertices[v].Position.Y, mesh.Vertices[v].Position.Z });
+            return points.size() != face.Loop.size();
+        });
+    }
+}
+
+// A U standing upright, its first corner one a fan of triangles cannot cover it from.
+TEST(BrushSubtract, AnUprightConcaveFaceOfAnOpenBrushIsTrimmedWhole)
+{
+    for (const bool alongX : { true, false })
+    {
+        BrushMesh sheet;
+        BrushFace face;
+        const std::array<std::array<float, 2>, 8> u{ { { 6, 4 }, { 4, 4 }, { 4, 2 }, { 2, 2 }, { 2, 4 }, { 0, 4 }, { 0, 0 }, { 6, 0 } } };
+        for (std::uint32_t i = 0; i < u.size(); ++i)
+        {
+            sheet.Vertices.push_back(BrushVertex{ alongX ? Vec3d{ u[i][0], 0, u[i][1] } : Vec3d{ 0, u[i][0], u[i][1] } });
+            face.Loop.push_back(i);
+        }
+        sheet.Faces.push_back(face);
+        sheet.Faces[0].Normal = BrushComputeFaceNormal(sheet, sheet.Faces[0]);
+        ASSERT_NEAR(Area(sheet), 20.0, 1e-5);
+        const BrushMesh hole = alongX ? BoxBetween({ 2.5f, -1, 0.5f }, { 3.5f, 1, 1.5f }) : BoxBetween({ -1, 2.5f, 0.5f }, { 1, 3.5f, 1.5f });
+        const BrushSubtractResult r = Cut(sheet, { hole });
+        ASSERT_EQ(r.Status, SolidBooleanStatus::Ok) << alongX;
+        EXPECT_NEAR(Area(r.Mesh), 19.0, 1e-4) << alongX;
+        EXPECT_NEAR(DrawnArea(r.Mesh), 19.0, 1e-4) << alongX;
+    }
+}
+
+TEST(BrushSubtract, AHoleTouchingAWallsEdgeAtOneCornerDrawsWhole)
+{
+    const std::vector<Vec2dd> diamond{ { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
+    for (std::size_t turn = 0; turn < diamond.size(); ++turn)
+    {
+        std::vector<Vec2dd> outline = diamond;
+        std::ranges::rotate(outline, outline.begin() + static_cast<std::ptrdiff_t>(turn));
+        for (const Vec3d at : { Vec3d{ 2, 0.125f, 0.5f }, Vec3d{ 2, 0.125f, 2.5f }, Vec3d{ 0.5f, 0.125f, 1.5f }, Vec3d{ 3.5f, 0.125f, 1.5f } })
+        {
+            const BrushMesh shaft = BrushOps::Translate(*BrushOps::MakePrism({ 0.5f, 1, 0.5f }, 1, outline), at);
+            const BrushSubtractResult r = Cut(kWall, { shaft });
+            ASSERT_EQ(r.Status, SolidBooleanStatus::Ok) << turn;
+            const double side = std::sqrt(0.5);
+            const double expected = Area(kWall) - 2 * 0.5 + 4 * side * 0.25;
+            EXPECT_NEAR(Area(r.Mesh), expected, 1e-4) << turn;
+            EXPECT_NEAR(DrawnArea(r.Mesh), expected, 1e-4) << turn;
+            EXPECT_FALSE(PassesAPointTwice(r.Mesh)) << turn;
+            EXPECT_TRUE(BrushIsClosed(r.Mesh)) << turn;
+        }
+    }
+}
+
+TEST(BrushSubtract, CuttersAHairApartMeetInTheSamePlanesWhateverTheirOrder)
+{
+    const std::vector<BrushMesh> boxes{ BoxBetween({ 1, -0.5f, 0.5f }, { 2, 0.75f, 2 }),
+                                        BoxBetween({ 2.00005f, -0.5f, 0.50005f }, { 3, 0.75f, 2.00005f }),
+                                        BoxBetween({ 2.00012f, -0.5f, 0.6f }, { 2.5f, 0.75f, 2.4f }) };
+    // The lowest of each run of near values, and none of the rest of it: 2.00005
+    // is 2, while 2.00012 is too far from 2 to be.
+    const std::set<float> xs{ 0, 1, 2, 2.00012f, 2.5f, 3, 4 }, zs{ 0, 0.5f, 0.6f, 2, 2.4f, 3 };
+    std::vector<std::size_t> order{ 0, 1, 2 };
+    do
+    {
+        const BrushSubtractResult r = Cut(kWall, { boxes[order[0]], boxes[order[1]], boxes[order[2]] });
+        ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+        EXPECT_NEAR(DrawnArea(r.Mesh), Area(r.Mesh), 1e-4);
+        EXPECT_NEAR(BrushSignedVolume(r.Mesh), (12.0 - 2.0 * 1.5 - 0.49988 * 0.4) * 0.25, 1e-4);
+        for (const BrushVertex& v : r.Mesh.Vertices)
+        {
+            EXPECT_TRUE(std::ranges::any_of(xs, [&](float x) { return std::abs(x - v.Position.X) < 1e-6f; })) << v.Position.X;
+            EXPECT_TRUE(std::ranges::any_of(zs, [&](float z) { return std::abs(z - v.Position.Z) < 1e-6f; })) << v.Position.Z;
+        }
+    } while (std::ranges::next_permutation(order).found);
+}
+
+TEST(BrushSubtract, ADiagonalCutterWithOneCornerSnappedStillCutsCleanly)
+{
+    // Turned 45 degrees, its leftmost corner lands a hair from the wall's end.
+    const float reach = std::sqrt(2.0f) * 0.5f;
+    for (const float hair : { -5e-5f, 5e-5f, 9e-5f })
+    {
+        const Transform3f turned({ reach + hair, 0.125f, 1.5f }, Quatf::FromAxisAngle(Vec3d{ 0, 1, 0 }, std::numbers::pi_v<float> / 4.0f),
+                                 Vec3d{ 1, 1, 1 });
+        const BrushSubtractResult r = Cut(kWall, { BrushOps::MakeBox({ 0.5f, 1, 0.5f }) }, { turned });
+        ASSERT_EQ(r.Status, SolidBooleanStatus::Ok) << hair;
+        EXPECT_TRUE(IsConsistentlyWound(r.Mesh)) << hair;
+        EXPECT_NEAR(BrushSignedVolume(r.Mesh), 3.0 - 0.25, 1e-3) << hair;
+        EXPECT_NEAR(DrawnArea(r.Mesh), Area(r.Mesh), 1e-4) << hair;
+    }
+}
+
+TEST(BrushSubtract, TwoHolesTouchingAtACornerDrawWhole)
+{
+    for (const Vec3d step : { Vec3d{ 0.5f, 0, 0.5f }, Vec3d{ 0.5f, 0, -0.5f } })
+    {
+        const BrushMesh a = BrushOps::Translate(BrushOps::MakeBox({ 0.25f, 1, 0.25f }), { 2, 0.125f, 1.5f });
+        const BrushSubtractResult r = Cut(kWall, { a, BrushOps::Translate(a, step) });
+        ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+        EXPECT_NEAR(Area(r.Mesh), Area(kWall) - 4 * 0.25 + 8 * 0.5 * 0.25, 1e-4);
+        EXPECT_NEAR(DrawnArea(r.Mesh), Area(r.Mesh), 1e-4);
+        EXPECT_FALSE(PassesAPointTwice(r.Mesh));
+        EXPECT_TRUE(BrushIsClosed(r.Mesh));
+    }
 }

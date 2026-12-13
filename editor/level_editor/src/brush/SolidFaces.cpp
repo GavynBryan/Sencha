@@ -6,6 +6,7 @@
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/Segment.h>
 
+#include <algorithm>
 #include <map>
 #include <utility>
 
@@ -27,11 +28,56 @@ namespace
         return sum.SqrMagnitude() > 0.0 ? sum.Normalized() : sum;
     }
 
+    // A corner of a boundary loop at a point the loop passes more than once.
+    // The solver leaves such a point, where its surface pinches, as one vertex
+    // per side with the same bits, so a side's faces close up only among
+    // themselves: which vertex a face is to use there depends on the corner.
+    struct PinchedCorner
+    {
+        std::uint32_t Vertex = 0;
+        std::uint32_t Before = 0;
+        std::uint32_t After = 0;
+    };
+
+    // Adds `loop` to `loops` as loops none of which passes a point twice, and
+    // its corners at such points to `pinched`.
+    void PartAtRepeats(const SolidTriangles& boundary, const std::vector<std::uint32_t>& loop,
+                       std::vector<std::vector<std::uint32_t>>& loops, std::vector<PinchedCorner>& pinched)
+    {
+        const auto samePoint = [&](std::uint32_t a) {
+            return [&boundary, a](std::uint32_t b) { return boundary.Positions[a] == boundary.Positions[b]; };
+        };
+        std::vector<std::uint32_t> open;
+        for (const std::uint32_t v : loop)
+        {
+            const auto first = std::ranges::find_if(open, samePoint(v));
+            if (first == open.end())
+            {
+                open.push_back(v);
+                continue;
+            }
+            if (open.end() - first >= 3)
+                loops.emplace_back(first, open.end());
+            open.erase(first + 1, open.end());
+        }
+        const bool parted = open.size() != loop.size();
+        if (open.size() >= 3)
+            loops.push_back(std::move(open));
+        if (!parted)
+            return;
+        for (std::size_t i = 0; i < loop.size(); ++i)
+            if (std::ranges::count_if(loop, samePoint(loop[i])) > 1)
+                pinched.push_back({ loop[i], loop[(i + loop.size() - 1) % loop.size()], loop[(i + 1) % loop.size()] });
+    }
+
     // A face group's boundary as closed loops of result vertices, traced around
     // each vertex through the group's own triangles so two loops meeting at a
-    // vertex come out as two loops.
+    // vertex come out as two loops. None passes a point twice: where the
+    // region pinches to a point, as at a hole touching its outline, the trace
+    // goes by it once per side, and is parted there.
     std::vector<std::vector<std::uint32_t>> BoundaryLoops(const SolidTriangles& boundary,
-                                                          std::span<const std::uint32_t> triangles)
+                                                          std::span<const std::uint32_t> triangles,
+                                                          std::vector<PinchedCorner>& pinched)
     {
         std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> edgeTriangle;
         for (std::uint32_t t : triangles)
@@ -75,8 +121,7 @@ namespace
                 current = { pivot, out };
                 currentTriangle = t;
             }
-            if (loop.size() >= 3)
-                loops.push_back(std::move(loop));
+            PartAtRepeats(boundary, loop, loops, pinched);
         }
         return loops;
     }
@@ -102,7 +147,8 @@ std::optional<SolidFaceRegion> SolidFaceRegionOf(const SolidTriangles& boundary,
                                                  PointPool<Vec3d>& minted)
 {
     SolidFaceRegion region;
-    region.Loops = BoundaryLoops(boundary, triangles);
+    std::vector<PinchedCorner> pinched;
+    region.Loops = BoundaryLoops(boundary, triangles, pinched);
     if (region.Loops.empty())
         return region;
     region.Normal = GroupNormal(boundary, triangles);
@@ -113,7 +159,9 @@ std::optional<SolidFaceRegion> SolidFaceRegionOf(const SolidTriangles& boundary,
         return region;
     }
 
-    const PlaneFramed frame(region.Normal);
+    // Framed at the face itself: the 2D work is in floats, which would lose
+    // its corners' precision at their distance from the world's origin.
+    const PlaneFramed frame(region.Normal, boundary.Positions[region.Loops.front().front()]);
     std::vector<std::vector<RegionCorner>> rings;
     for (const std::vector<std::uint32_t>& loop : region.Loops)
     {
@@ -126,7 +174,6 @@ std::optional<SolidFaceRegion> SolidFaceRegionOf(const SolidTriangles& boundary,
         SimpleRegionPieces(rings, kRegionTolerance, kSolidFaceWeld);
     if (!simple.has_value())
         return std::nullopt;
-    const double depth = boundary.Positions[region.Loops.front().front()].Dot(region.Normal);
     for (const std::vector<RegionCorner>& piece : *simple)
     {
         std::vector<std::uint32_t> points;
@@ -138,8 +185,25 @@ std::optional<SolidFaceRegion> SolidFaceRegionOf(const SolidTriangles& boundary,
                 points.push_back(corner.Vertex);
                 continue;
             }
-            const Vec3dd p = frame.From(corner.Position.As<double>()) + region.Normal * depth;
+            const Vec3dd p = frame.From(corner.Position.As<double>());
             points.push_back(static_cast<std::uint32_t>(boundary.Positions.size()) + minted.Intern(p.As<float>()));
+        }
+        // At a pinched point, the vertex of the corner this piece has there: a
+        // piece keeps at least one of the edges that met at it.
+        if (!pinched.empty())
+        {
+            const auto at = [&](std::uint32_t a, std::uint32_t b) {
+                return a < boundary.Positions.size() && boundary.Positions[a] == boundary.Positions[b];
+            };
+            for (std::size_t i = 0; i < points.size(); ++i)
+                for (const PinchedCorner& corner : pinched)
+                    if (at(points[i], corner.Vertex)
+                        && (at(points[(i + points.size() - 1) % points.size()], corner.Before)
+                            || at(points[(i + 1) % points.size()], corner.After)))
+                    {
+                        points[i] = corner.Vertex;
+                        break;
+                    }
         }
         region.Pieces.push_back(std::move(points));
     }

@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -537,6 +538,45 @@ namespace
     }
 }
 
+bool BrushOps::DropStraightVertex(BrushMesh& mesh, std::uint32_t vertex, std::span<const std::uint32_t> faces)
+{
+    struct Use
+    {
+        std::uint32_t Face, Index, Before, After;
+        bool          Soft;
+    };
+    std::vector<Use> uses;
+    for (const std::uint32_t f : faces)
+    {
+        const std::vector<std::uint32_t>& loop = mesh.Faces[f].Loop;
+        const auto at = std::find(loop.begin(), loop.end(), vertex);
+        if (at == loop.end())
+            continue;
+        const std::size_t n = loop.size();
+        const std::size_t index = static_cast<std::size_t>(at - loop.begin());
+        const std::uint32_t before = loop[(index + n - 1) % n], after = loop[(index + 1) % n];
+        const Vec3d incoming = mesh.Vertices[vertex].Position - mesh.Vertices[before].Position;
+        const Vec3d outgoing = mesh.Vertices[after].Position - mesh.Vertices[vertex].Position;
+        const double scale = incoming.Magnitude() * outgoing.Magnitude();
+        const bool soft = BrushEdgeIsSoft(mesh, before, vertex);
+        if (n <= 3 || scale <= 1e-10 || incoming.Cross(outgoing).Magnitude() > scale * 1e-5
+            || incoming.Dot(outgoing) <= 0.0 || soft != BrushEdgeIsSoft(mesh, vertex, after))
+            return false;
+        uses.push_back(Use{ f, static_cast<std::uint32_t>(index), before, after, soft });
+    }
+    for (const Use& use : uses)
+    {
+        std::vector<std::uint32_t>& loop = mesh.Faces[use.Face].Loop;
+        loop.erase(loop.begin() + use.Index);
+        if (!use.Soft)
+            continue;
+        BrushSetEdgeSoft(mesh, use.Before, vertex, false);
+        BrushSetEdgeSoft(mesh, vertex, use.After, false);
+        BrushSetEdgeSoft(mesh, use.Before, use.After, true);
+    }
+    return !uses.empty();
+}
+
 BrushMesh BrushOps::DissolveEdge(const BrushMesh& mesh, std::uint32_t a, std::uint32_t b)
 {
     if (a >= mesh.Vertices.size() || b >= mesh.Vertices.size() || a == b)
@@ -591,32 +631,11 @@ BrushMesh BrushOps::DissolveEdge(const BrushMesh& mesh, std::uint32_t a, std::ui
     out.Faces.push_back(std::move(face));
 
     // The dissolved edge's endpoints often become straight-through points (two
-    // coplanar quads becoming one rectangle). One leaves the mesh only when
-    // every face using it agrees, so no neighbour keeps an edge ending on it.
-    const auto removeIfStraightEverywhere = [&](std::uint32_t endpoint)
-    {
-        std::vector<std::pair<BrushFace*, std::size_t>> uses;
-        for (BrushFace& user : out.Faces)
-        {
-            const auto at = std::find(user.Loop.begin(), user.Loop.end(), endpoint);
-            if (at == user.Loop.end())
-                continue;
-            const std::size_t n = user.Loop.size();
-            const std::size_t index = static_cast<std::size_t>(at - user.Loop.begin());
-            const Vec3d current = out.Vertices[endpoint].Position;
-            const Vec3d incoming = current - out.Vertices[user.Loop[(index + n - 1) % n]].Position;
-            const Vec3d outgoing = out.Vertices[user.Loop[(index + 1) % n]].Position - current;
-            const double scale = incoming.Magnitude() * outgoing.Magnitude();
-            if (n <= 3 || scale <= 1e-10 || incoming.Cross(outgoing).Magnitude() > scale * 1e-5
-                || incoming.Dot(outgoing) <= 0.0)
-                return;
-            uses.emplace_back(&user, index);
-        }
-        for (const auto& [user, index] : uses)
-            user->Loop.erase(user->Loop.begin() + static_cast<std::ptrdiff_t>(index));
-    };
-    removeIfStraightEverywhere(a);
-    removeIfStraightEverywhere(b);
+    // coplanar quads becoming one rectangle).
+    std::vector<std::uint32_t> every(out.Faces.size());
+    std::iota(every.begin(), every.end(), 0u);
+    DropStraightVertex(out, a, every);
+    DropStraightVertex(out, b, every);
 
     out.Faces.back().Normal = BrushComputeFaceNormal(out, out.Faces.back());
     return out;

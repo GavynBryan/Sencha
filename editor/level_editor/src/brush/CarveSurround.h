@@ -150,12 +150,13 @@ struct PolygonSplit2D
 // single hole edge can span several outer edges where an earlier carve already
 // subdivided the boundary. The output boundary is then the outer edges the hole
 // does not share, the reversed hole edges the outer does not share, and, when
-// the hole touches nothing, two bridges joining them; faces are traced from
+// the hole touches nothing, two bridges joining them, or one when it touches at
+// a single point; faces are traced from
 // that arc set by the standard rotational rule.
 //
 // A hole touching the rim along one run yields one piece, along two runs yields
 // two, and a hole meeting the rim at a single point yields two pieces sharing
-// that vertex, which is legal. A hole strictly inside yields two pieces split
+// that vertex, which is legal, parted by the one bridge. A hole strictly inside yields two pieces split
 // by the bridges: a single bridge would make one piece with a doubled edge,
 // which the tessellator silently mis-triangulates.
 [[nodiscard]] SurroundResult SurroundPolygons(std::span<const Vec2d> outer, std::span<const Vec2d> hole,

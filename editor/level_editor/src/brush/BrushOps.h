@@ -159,6 +159,12 @@ struct BrushOps
     // primitive, for rooms built from a single brush seen from within.
     [[nodiscard]] static BrushMesh FlipAllFaces(const BrushMesh& mesh);
 
+    // Takes `vertex` out of the loops of `faces`, when every one of them that
+    // uses it passes straight through it along edges of one softness, and
+    // keeps at least three corners without it. `faces` must hold every face
+    // using it, so no neighbour keeps an edge ending on it. Whether it left.
+    static bool DropStraightVertex(BrushMesh& mesh, std::uint32_t vertex, std::span<const std::uint32_t> faces);
+
     // Merge the two faces sharing the undirected edge (a, b) into one ngon,
     // removing the edge. An endpoint stays in the merged loop unless every face
     // using it now passes straight through it; then it leaves them all.

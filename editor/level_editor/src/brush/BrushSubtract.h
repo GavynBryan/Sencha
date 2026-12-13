@@ -45,10 +45,11 @@ struct BrushSubtractResult
     BrushElementMap     ToSource;
 };
 
-// Coordinates of a cutter within this distance of a coordinate the target (or
-// an earlier cutter) already has on the same axis are snapped onto it, so a
-// cutter turned by a quarter turn still lies flush where it was meant to. The
-// brush weld tolerance.
+// Coordinates of a cutter within this distance of a coordinate the target has
+// on the same axis are snapped onto it, so a cutter turned by a quarter turn
+// still lies flush where it was meant to; cutters this close to each other
+// share one value the same way, whatever order they come in. The brush weld
+// tolerance.
 inline constexpr double kSubtractSnap = 1e-4;
 
 // Faces that survive keep their material verbatim, so their texture does not

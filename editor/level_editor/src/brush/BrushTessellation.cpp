@@ -20,9 +20,10 @@ namespace
     // arbitrary; callers orient by the polygon's signed area instead.
     std::vector<Vec2d> ProjectLoop(const BrushMesh& mesh, const BrushFace& face)
     {
+        // A mesh built in passing may not have its normals cached yet.
         Vec3d n = face.Normal;
         if (n.SqrMagnitude() <= 0.0f)
-            n = { 0.0f, 0.0f, 1.0f };
+            n = BrushComputeFaceNormal(mesh, face);
         const PlaneFrame frame(n);
 
         std::vector<Vec2d> points;

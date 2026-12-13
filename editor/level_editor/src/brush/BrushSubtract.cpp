@@ -1,17 +1,18 @@
 #include "BrushSubtract.h"
 
+#include "BrushBounds.h"
 #include "PlanarRegion.h"
 #include "PointPool.h"
 #include "SolidFaces.h"
 #include "BrushTessellation.h"
 #include "SolidBoolean.h"
 
-
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <deque>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -30,36 +31,42 @@ namespace
     // far above the rounding of retriangulating the same faces.
     constexpr double kOpenedArea = 1e-9;
 
-    // The values one axis already has, kept sorted, that later coordinates
-    // within kSubtractSnap are moved onto.
+    // The values coordinates on one axis may take: the target's own, then, for
+    // the cutters' that none of those is near, one value per run of values
+    // within kSubtractSnap of its lowest. Built from all of them at once, so
+    // the order the cutters come in changes nothing.
     class AxisSnap
     {
     public:
-        void Add(double value)
+        AxisSnap(std::vector<double> target, std::vector<double> cutters) : Target(std::move(target))
         {
-            const auto at = std::lower_bound(Values.begin(), Values.end(), value);
-            if (at == Values.end() || *at != value)
-                Values.insert(at, value);
+            std::ranges::sort(Target);
+            std::ranges::sort(cutters);
+            for (const double value : cutters)
+                if (!Near(Target, value).has_value() && (Shared.empty() || value - Shared.back() > kSubtractSnap))
+                    Shared.push_back(value);
         }
-        double Snap(double value)
+        [[nodiscard]] double Snap(double value) const
         {
-            const auto at = std::lower_bound(Values.begin(), Values.end(), value);
-            double best = value;
-            double bestDistance = kSubtractSnap;
-            if (at != Values.end() && std::abs(*at - value) <= bestDistance)
-            {
-                best = *at;
-                bestDistance = std::abs(*at - value);
-            }
-            if (at != Values.begin() && std::abs(*(at - 1) - value) < bestDistance)
-                best = *(at - 1);
-            if (best == value)
-                Add(value);
-            return best;
+            return Near(Target, value).value_or(Near(Shared, value).value_or(value));
         }
 
     private:
-        std::vector<double> Values;
+        // The nearest of `sorted` within the snap.
+        static std::optional<double> Near(const std::vector<double>& sorted, double value)
+        {
+            const auto above = std::ranges::lower_bound(sorted, value);
+            std::optional<double> best;
+            if (above != sorted.end() && *above - value <= kSubtractSnap)
+                best = *above;
+            if (above != sorted.begin() && value - *(above - 1) <= kSubtractSnap
+                && (!best.has_value() || value - *(above - 1) < *best - value))
+                best = *(above - 1);
+            return best;
+        }
+
+        std::vector<double> Target;
+        std::vector<double> Shared;
     };
 
     // The surface the target (input 0) keeps in a boundary.
@@ -142,14 +149,17 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
 {
     BrushSubtractResult result;
 
-    std::array<AxisSnap, 3> axes;
+    std::array<std::vector<double>, 3> targetValues, cutterValues;
+    const auto note = [](std::array<std::vector<double>, 3>& values, const Vec3dd& p) {
+        for (int a = 0; a < 3; ++a)
+            values[a].push_back(p.AtUnchecked(a));
+    };
     Placed targetPlaced;
     targetPlaced.Positions.reserve(target.Vertices.size());
     for (const BrushVertex& v : target.Vertices)
     {
         targetPlaced.Positions.push_back(v.Position.As<double>());
-        for (int a = 0; a < 3; ++a)
-            axes[a].Add(targetPlaced.Positions.back().AtUnchecked(a));
+        note(targetValues, targetPlaced.Positions.back());
     }
 
     std::vector<Placed> cutterPlaced(cutters.size());
@@ -159,11 +169,16 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
         for (const BrushVertex& v : cutters[c].Mesh->Vertices)
         {
             const Vec3d local = targetToWorld.InverseTransformPoint(cutters[c].ToWorld.TransformPoint(v.Position));
-            Vec3dd p = local.As<double>();
-            for (int a = 0; a < 3; ++a)
-                p.AtUnchecked(a) = axes[a].Snap(p.AtUnchecked(a));
-            cutterPlaced[c].Positions.push_back(p);
+            cutterPlaced[c].Positions.push_back(local.As<double>());
+            note(cutterValues, cutterPlaced[c].Positions.back());
         }
+    }
+    for (int a = 0; a < 3; ++a)
+    {
+        const AxisSnap axis(std::move(targetValues[a]), std::move(cutterValues[a]));
+        for (Placed& cutter : cutterPlaced)
+            for (Vec3dd& p : cutter.Positions)
+                p.AtUnchecked(a) = axis.Snap(p.AtUnchecked(a));
     }
 
     // A closed target is carved, or opened when it is a room; an open one is
@@ -321,10 +336,8 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             solidBounds.push_back(BoundsOf(input.Positions));
         // The solids whose bounds meet face f's.
         const auto meeting = [&](std::uint32_t f, std::span<const std::uint32_t> among) {
-            const Aabb3d bounds = BoundsOf(LoopPositions(target.Faces[f], targetPlaced.Positions));
-            const Vec3d pad{ static_cast<float>(kSubtractSnap), static_cast<float>(kSubtractSnap),
-                             static_cast<float>(kSubtractSnap) };
-            const Aabb3d near = Aabb3d::FromMinMax(bounds.Min - pad, bounds.Max + pad);
+            const Aabb3d near = PaddedBounds(BoundsOf(LoopPositions(target.Faces[f], targetPlaced.Positions)),
+                                             static_cast<float>(kSubtractSnap));
             std::vector<std::uint32_t> meets;
             for (std::uint32_t i : among)
                 if (near.Intersects(solidBounds[i]))
@@ -460,8 +473,9 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             const SubtractCutter& cutter = cutters[group.Input - 1];
             const BrushFace& cutterFace = cutter.Mesh->Faces[group.Face];
             std::vector<Vec3d> revealPositions;
-            for (std::uint32_t v : region->Loops.front())
-                revealPositions.push_back(boundary.Positions[v].As<float>());
+            for (const std::vector<std::uint32_t>& loop : region->Loops)
+                for (std::uint32_t v : loop)
+                    revealPositions.push_back(boundary.Positions[v].As<float>());
             const Vec3d revealNormal = normal.As<float>();
             if (cutterFace.Material.Material.Path.empty())
             {

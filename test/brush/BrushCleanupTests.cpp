@@ -5,6 +5,7 @@
 
 #include <bit>
 #include <cstdint>
+#include <set>
 #include <vector>
 
 // The cook's brush cleanup, a piece set at a time: (a) hidden faces, (c) merge
@@ -266,4 +267,80 @@ TEST(BrushCleanupTJunctions, AVertexNoFaceUsesSplitsNothing)
     EXPECT_EQ(ResolveTJunctions(pieces), (std::vector<std::uint8_t>{ 0 }));
     for (const BrushFace& face : pieces[0].Faces)
         EXPECT_EQ(face.Loop.size(), 4u);
+}
+
+// A pillar on a floor leaves a hole in the floor's top, wherever they stand.
+TEST(BrushCleanupHiddenFaces, AFaceLeftWithAHoleIsRebuiltFarFromTheOrigin)
+{
+    for (const float far : { 0.0f, 500.0f, 2000.0f, 4000.0f })
+    {
+        const Vec3d at{ far, far, far };
+        std::vector<BrushMesh> pieces{ Box(at, { 4.0f, 1.0f, 4.0f }), Box(at + Vec3d{ 0.5f, 2.0f, 0.5f }) };
+        const HiddenFacesResult result = RemoveHiddenFaces(pieces, std::vector<std::uint8_t>{ 1, 1 }, kBudget);
+        EXPECT_TRUE(result.Unsolved.empty()) << far;
+        EXPECT_NEAR(Area(pieces), 2 * 64.0 + 4 * 16.0 + 4 * 4.0, 1e-2) << far;
+    }
+}
+
+// The tip of a thin triangle, a neighbour's vertex within tolerance of both
+// its long edges.
+TEST(BrushCleanupTJunctions, AVertexNearTwoEdgesOfAFaceEntersItOnce)
+{
+    BrushMesh needle;
+    needle.Vertices = { BrushVertex{ { 0, 0, 0 } }, BrushVertex{ { 1, 0, 0.05f } }, BrushVertex{ { 1, 0, -0.05f } } };
+    needle.Faces.push_back(BrushFace{ .Loop = { 0, 1, 2 } });
+    BrushMesh other;
+    other.Vertices = { BrushVertex{ { 1.5e-4f, 0, 0 } }, BrushVertex{ { 0, 1, 0 } }, BrushVertex{ { 0, 1, 1 } } };
+    other.Faces.push_back(BrushFace{ .Loop = { 0, 1, 2 } });
+    std::vector<BrushMesh> pieces{ needle, other };
+    (void)ResolveTJunctions(pieces);
+    const std::vector<std::uint32_t>& loop = pieces[0].Faces[0].Loop;
+    EXPECT_EQ(std::set<std::uint32_t>(loop.begin(), loop.end()).size(), loop.size());
+}
+
+TEST(BrushCleanupMerge, ASubdividedSheetBecomesOneFaceWithFourCorners)
+{
+    BrushMesh sheet = BrushOps::MakePlane({ 16.0f, 0.0f, 16.0f }, 1, 8);
+    const double area = Area(sheet);
+    EXPECT_TRUE(MergeRedundantFaces(sheet));
+    ASSERT_EQ(sheet.Faces.size(), 1u);
+    EXPECT_EQ(sheet.Faces[0].Loop.size(), 4u);
+    EXPECT_NEAR(Area(sheet), area, 1e-3);
+}
+
+// The faces around a window can never be one face: its outline would be a ring.
+TEST(BrushCleanupMerge, FacesAroundAHoleStopShortOfClosingTheRing)
+{
+    BrushMesh sheet = BrushOps::MakePlane({ 1.5f, 0.0f, 1.5f }, 1, 3);
+    const auto middle = std::ranges::find_if(sheet.Faces, [&](const BrushFace& face) {
+        return std::ranges::all_of(face.Loop, [&](std::uint32_t v) {
+            const Vec3d p = sheet.Vertices[v].Position;
+            return std::abs(p.X) < 1.0f && std::abs(p.Z) < 1.0f;
+        });
+    });
+    ASSERT_NE(middle, sheet.Faces.end());
+    sheet.Faces.erase(middle);
+    const double area = Area(sheet);
+    EXPECT_TRUE(MergeRedundantFaces(sheet));
+    EXPECT_EQ(sheet.Faces.size(), 2u);
+    EXPECT_NEAR(Area(sheet), area, 1e-4);
+    for (const BrushFace& face : sheet.Faces)
+        EXPECT_EQ(std::set<std::uint32_t>(face.Loop.begin(), face.Loop.end()).size(), face.Loop.size());
+}
+
+TEST(BrushCleanupMerge, ASoftEdgeStaysSoftWhereItsHalvesBecomeOne)
+{
+    BrushMesh box = BrushOps::MakeBox({ 1.0f, 1.0f, 1.0f });
+    const std::array<std::uint32_t, 2> seed = BrushEdgePairs(box).front();
+    BrushMesh cut = BrushOps::InsertEdgeLoop(box, seed[0], seed[1], 0.5f);
+    const Vec3d middle = (box.Vertices[seed[0]].Position + box.Vertices[seed[1]].Position) * 0.5f;
+    const auto split = static_cast<std::uint32_t>(
+        std::ranges::find_if(cut.Vertices, [&](const BrushVertex& v) { return v.Position == middle; }) - cut.Vertices.begin());
+    ASSERT_LT(split, cut.Vertices.size());
+    BrushSetEdgeSoft(cut, seed[0], split, true);
+    BrushSetEdgeSoft(cut, split, seed[1], true);
+    EXPECT_TRUE(MergeRedundantFaces(cut));
+    EXPECT_EQ(cut.Faces.size(), 6u);
+    EXPECT_EQ(cut.SoftEdges.size(), 1u);
+    EXPECT_TRUE(BrushEdgeIsSoft(cut, seed[0], seed[1]));
 }

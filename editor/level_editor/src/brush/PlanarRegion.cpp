@@ -34,16 +34,16 @@ std::optional<std::vector<std::vector<RegionCorner>>> SimpleRegionPieces(
         points.push_back(std::move(ringPoints));
     }
 
+    // Whole rings, not one corner: a hole may touch the ring around it there.
     std::vector<int> depth(rings.size(), 0);
     std::vector<int> parent(rings.size(), -1);
     for (std::size_t i = 0; i < rings.size(); ++i)
         for (std::size_t j = 0; j < rings.size(); ++j)
-            if (i != j && ClassifyPointInPolygon2D(points[j], points[i].front(), tolerance) == PointPolygonRelation::Inside)
+            if (i != j && PolygonContainsPolygon2D(points[j], points[i], tolerance))
             {
                 ++depth[i];
                 if (parent[i] < 0
-                    || ClassifyPointInPolygon2D(points[static_cast<std::size_t>(parent[i])], points[j].front(), tolerance)
-                           == PointPolygonRelation::Inside)
+                    || PolygonContainsPolygon2D(points[static_cast<std::size_t>(parent[i])], points[j], tolerance))
                     parent[i] = static_cast<int>(j);
             }
 

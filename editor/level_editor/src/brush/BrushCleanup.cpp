@@ -60,12 +60,6 @@ namespace
         std::vector<std::uint32_t> Parent;
     };
 
-    Aabb3d Padded(const Aabb3d& bounds, float pad)
-    {
-        const Vec3d p{ pad, pad, pad };
-        return Aabb3d::FromMinMax(bounds.Min - p, bounds.Max + p);
-    }
-
     std::vector<Vec3dd> PositionsOf(const BrushMesh& mesh)
     {
         std::vector<Vec3dd> positions;
@@ -80,17 +74,20 @@ namespace
         return BrushFaceNewellVector(mesh, face).Normalized();
     }
 
-    // Whether every vertex of `other` lies in `face`'s plane, the two facing
-    // the same way.
-    bool InOnePlane(const BrushMesh& mesh, const BrushFace& face, const BrushMesh& otherMesh, const BrushFace& other)
+    // Whether `other` lies in the plane through `origin` facing `normal` (unit),
+    // facing the same way.
+    bool InPlane(const Vec3dd& normal, const Vec3dd& origin, const BrushMesh& otherMesh, const BrushFace& other)
     {
-        const Vec3dd normal = UnitNormal(mesh, face);
         if (normal.Dot(UnitNormal(otherMesh, other)) < 1.0 - kParallel)
             return false;
-        const Vec3dd origin = mesh.Vertices[face.Loop.front()].Position.As<double>();
         return std::ranges::all_of(other.Loop, [&](std::uint32_t v) {
             return std::abs(normal.Dot(otherMesh.Vertices[v].Position.As<double>() - origin)) <= kInPlane;
         });
+    }
+
+    bool InOnePlane(const BrushMesh& mesh, const BrushFace& face, const BrushMesh& otherMesh, const BrushFace& other)
+    {
+        return InPlane(UnitNormal(mesh, face), mesh.Vertices[face.Loop.front()].Position.As<double>(), otherMesh, other);
     }
 
     // Whether two faces in one plane, facing the same way, share area.
@@ -103,6 +100,23 @@ namespace
         for (std::uint32_t v : other.Loop)
             b.push_back(frame.To(otherMesh.Vertices[v].Position));
         return PolygonsOverlap2D(a, b, kInPlane);
+    }
+
+    bool HasEdge(const BrushFace& face, std::uint32_t a, std::uint32_t b)
+    {
+        for (std::size_t i = 0; i < face.Loop.size(); ++i)
+        {
+            const std::uint32_t p = face.Loop[i], q = face.Loop[(i + 1) % face.Loop.size()];
+            if ((p == a && q == b) || (p == b && q == a))
+                return true;
+        }
+        return false;
+    }
+
+    bool IsSimple(std::vector<std::uint32_t> loop)
+    {
+        std::ranges::sort(loop);
+        return std::ranges::adjacent_find(loop) == loop.end();
     }
 
     bool DrawnOverEachOther(const BrushMesh& a, const BrushMesh& b)
@@ -231,7 +245,7 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
         positions[p] = PositionsOf(pieces[p]);
         if (BrushSignedVolume(pieces[p], positions[p]) <= 0.0)
             continue;
-        bounds[p] = Padded(BrushWorldBounds(pieces[p], Transform3f::Identity()), kInPlane);
+        bounds[p] = PaddedBounds(BrushWorldBounds(pieces[p], Transform3f::Identity()), kInPlane);
         occluders.push_back(p);
     }
 
@@ -303,42 +317,142 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
 
 bool MergeRedundantFaces(BrushMesh& mesh)
 {
+    const auto count = static_cast<std::uint32_t>(mesh.Vertices.size());
+    // The faces using each vertex, a merged face standing for those it took in.
+    // A vertex inside a merged face is in no loop but stays listed.
+    std::vector<std::vector<std::uint32_t>> usersOf(count);
+    for (std::uint32_t f = 0; f < mesh.Faces.size(); ++f)
+        for (const std::uint32_t v : mesh.Faces[f].Loop)
+            if (usersOf[v].empty() || usersOf[v].back() != f)
+                usersOf[v].push_back(f);
+
+    // The outline of the face whose turn it is, as a ring linked through its
+    // vertices, so taking a neighbour in costs the neighbour's size alone.
+    std::vector<std::uint32_t> next(count, kNone);
+    std::vector<std::uint8_t> onSeam(count, 0);
+
+    // The one other face on edge a -> b of `f`; kNone at a border, or where
+    // more than two faces meet.
+    const auto across = [&](std::uint32_t f, std::uint32_t a, std::uint32_t b) {
+        std::uint32_t other = kNone;
+        for (const std::uint32_t g : usersOf[a])
+        {
+            if (g == f || !HasEdge(mesh.Faces[g], a, b))
+                continue;
+            if (other != kNone)
+                return kNone;
+            other = g;
+        }
+        return other;
+    };
+    // Takes `g` into the linked outline, across the single run of edges the two
+    // share; its corners new to the outline go to `grown`. False when what they
+    // share is not one run: the two as one would close a ring around a hole, or
+    // pinch at a point.
+    const auto takeIn = [&](const std::vector<std::uint32_t>& g, std::vector<std::uint32_t>& grown) {
+        const std::size_t n = g.size();
+        const auto shared = [&](std::size_t i) { return next[g[(i + 1) % n]] == g[i % n]; };
+        std::size_t corners = 0, edges = 0, first = n;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            corners += next[g[i]] != kNone ? 1u : 0u;
+            edges += shared(i) ? 1u : 0u;
+            if (shared(i) && !shared(i + n - 1))
+                first = i;
+        }
+        if (edges == 0 || first == n || corners != edges + 1)
+            return false;
+        for (std::size_t i = 0; i <= edges; ++i)
+            onSeam[g[(first + i) % n]] = 1;
+        for (std::size_t i = 1; i < edges; ++i)
+            next[g[(first + i) % n]] = kNone;
+        for (std::size_t i = edges; i < n; ++i)
+        {
+            next[g[(first + i) % n]] = g[(first + i + 1) % n];
+            grown.push_back(g[(first + i) % n]);
+        }
+        return true;
+    };
+
+    // Each face in turn takes in what it can, edge by edge outwards. One refused
+    // for its shape can fit once the outline has grown around it, or once it has
+    // grown itself: the refused are asked again, and the faces go round, until
+    // nothing merges.
     bool changed = false;
     for (bool merged = true; merged;)
     {
         merged = false;
-        std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::uint32_t>> edgeFaces;
         for (std::uint32_t f = 0; f < mesh.Faces.size(); ++f)
         {
-            const std::vector<std::uint32_t>& loop = mesh.Faces[f].Loop;
-            for (std::size_t i = 0; i < loop.size(); ++i)
+            BrushFace& face = mesh.Faces[f];
+            if (face.Loop.size() < 3 || !IsSimple(face.Loop))
+                continue;
+            for (std::size_t i = 0; i < face.Loop.size(); ++i)
+                next[face.Loop[i]] = face.Loop[(i + 1) % face.Loop.size()];
+            const Vec3dd origin = mesh.Vertices[face.Loop.front()].Position.As<double>();
+            Vec3dd area = BrushFaceNewellVector(mesh, face); // adds up as faces join
+            std::vector<std::uint32_t> every = face.Loop;    // each vertex the outline has had
+            std::vector<std::uint32_t> asking = face.Loop, refused;
+            bool grew = false;
+            for (bool again = true; again;)
             {
-                const std::uint32_t a = loop[i], b = loop[(i + 1) % loop.size()];
-                edgeFaces[{ std::min(a, b), std::max(a, b) }].push_back(f);
+                again = false;
+                for (std::size_t i = 0; i < asking.size(); ++i)
+                {
+                    const std::uint32_t a = asking[i], b = next[a];
+                    if (b == kNone)
+                        continue;
+                    const std::uint32_t g = across(f, a, b);
+                    if (g == kNone || !FacesDrawAlike(face.Material, mesh.Faces[g].Material)
+                        || !InPlane(area.Normalized(), origin, mesh, mesh.Faces[g]) || !IsSimple(mesh.Faces[g].Loop))
+                        continue;
+                    const Vec3dd added = BrushFaceNewellVector(mesh, mesh.Faces[g]);
+                    const std::size_t before = asking.size();
+                    if (!takeIn(mesh.Faces[g].Loop, asking))
+                    {
+                        refused.push_back(a);
+                        continue;
+                    }
+                    every.insert(every.end(), asking.begin() + static_cast<std::ptrdiff_t>(before), asking.end());
+                    area += added;
+                    for (const std::uint32_t v : mesh.Faces[g].Loop)
+                    {
+                        std::vector<std::uint32_t>& users = usersOf[v];
+                        if (std::ranges::find(users, f) != users.end())
+                            std::erase(users, g);
+                        else
+                            std::ranges::replace(users, g, f);
+                    }
+                    mesh.Faces[g].Loop.clear();
+                    grew = again = true;
+                }
+                asking = std::exchange(refused, {});
+                again = again && !asking.empty();
             }
-        }
-        for (std::uint32_t f = 0; f < mesh.Faces.size() && !merged; ++f)
-        {
-            const std::vector<std::uint32_t> loop = mesh.Faces[f].Loop;
-            for (std::size_t i = 0; i < loop.size() && !merged; ++i)
+            if (grew)
             {
-                const std::uint32_t a = loop[i], b = loop[(i + 1) % loop.size()];
-                const std::vector<std::uint32_t>& users = edgeFaces[{ std::min(a, b), std::max(a, b) }];
-                if (users.size() != 2)
-                    continue;
-                const std::uint32_t g = users[0] == f ? users[1] : users[0];
-                if (g <= f || !FacesDrawAlike(mesh.Faces[f].Material, mesh.Faces[g].Material)
-                    || !InOnePlane(mesh, mesh.Faces[f], mesh, mesh.Faces[g]))
-                    continue;
-                BrushMesh next = BrushOps::DissolveEdge(mesh, a, b);
-                if (next.Faces.size() >= mesh.Faces.size())
-                    continue; // refused: the two share more than this edge
-                mesh = std::move(next);
+                std::vector<std::uint32_t> loop;
+                const std::uint32_t start = *std::ranges::find_if(every, [&](std::uint32_t v) { return next[v] != kNone; });
+                for (std::uint32_t v = start; loop.empty() || v != start; v = next[v])
+                    loop.push_back(v);
+                face.Loop = std::move(loop);
                 merged = changed = true;
             }
+            for (const std::uint32_t v : every)
+                next[v] = kNone;
         }
     }
-    return changed;
+    if (!changed)
+        return false;
+
+    // Where a seam ended, the outlines may now run straight through.
+    for (std::uint32_t v = 0; v < count; ++v)
+        if (onSeam[v] != 0)
+            BrushOps::DropStraightVertex(mesh, v, usersOf[v]);
+    std::erase_if(mesh.Faces, [](const BrushFace& face) { return face.Loop.empty(); });
+    for (BrushFace& face : mesh.Faces)
+        face.Normal = BrushComputeFaceNormal(mesh, face);
+    return true;
 }
 
 std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, float tolerance)
@@ -469,8 +583,10 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, float t
                 if (split == splits.end())
                     continue;
                 const auto insert = [&](std::uint32_t v) {
-                    // A vertex the face already has would fold its loop.
-                    if (std::ranges::find(face.Loop, v) == face.Loop.end())
+                    // A vertex the face already has, or took on another of
+                    // its edges, would fold its loop.
+                    if (std::ranges::find(face.Loop, v) == face.Loop.end()
+                        && std::ranges::find(loop, v) == loop.end())
                         loop.push_back(v);
                 };
                 if (from < to)

@@ -43,8 +43,10 @@ struct HiddenFacesResult
 // (c) Within one piece: merges two faces sharing an edge when they lie in one
 // plane and draw alike (FacesDrawAlike: the same material and exactly the same
 // UV projection), then drops a vertex that every face using it passes straight
-// through, the rule BrushOps::DissolveEdge applies while authoring. Merges in
-// face order, so the result is deterministic. True when the mesh changed.
+// through (BrushOps::DropStraightVertex). Each face in order takes in its
+// neighbours outwards, across one edge or a run of them, for as long as the two
+// stay one simple outline, so the result is deterministic and a face costs
+// about its own size to take in. True when the mesh changed.
 bool MergeRedundantFaces(BrushMesh& mesh);
 
 // The brush weld tolerance: closer than this, two points are one point.

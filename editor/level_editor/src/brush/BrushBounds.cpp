@@ -7,3 +7,9 @@ Aabb3d BrushWorldBounds(const BrushMesh& mesh, const Transform3f& transform)
         bounds.ExpandToInclude(transform.TransformPoint(vertex.Position));
     return bounds;
 }
+
+Aabb3d PaddedBounds(const Aabb3d& bounds, float pad)
+{
+    const Vec3d grow{ pad, pad, pad };
+    return Aabb3d::FromMinMax(bounds.Min - grow, bounds.Max + grow);
+}
