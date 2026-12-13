@@ -3,6 +3,7 @@
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanSamplerCache.h>
+#include <graphics/vulkan/VulkanSwapchainService.h>
 
 #include <algorithm>
 #include <array>
@@ -54,8 +55,17 @@ bool PostEffectChain::Setup(const RendererServices& services, const PostEffectCa
     GlowPlane[1] = Planes.Create(plane);
     // Every effect compiles here rather than on the frame it first has weight,
     // which for a game's death or fade is the frame a hitch would be seen.
+    const VkFormat swapchainFormat = services.Swapchain != nullptr
+        ? services.Swapchain->GetFormat()
+        : VK_FORMAT_UNDEFINED;
     for (std::uint32_t id = 1; id <= catalog.Count(); ++id)
-        (void)Compile(PostEffectId{ id });
+    {
+        const PostEffectId effect{ id };
+        (void)Compile(effect);
+        const PostEffectType* type = catalog.Get(effect);
+        if (type != nullptr && type->Domain == PostEffectDomain::Screen && swapchainFormat != VK_FORMAT_UNDEFINED)
+            (void)PresentationPipeline(effect, swapchainFormat);
+    }
     return true;
 }
 
@@ -100,12 +110,18 @@ PostEffectChain::CompiledEffect* PostEffectChain::Compile(PostEffectId effect)
 VkPipeline PostEffectChain::PresentationPipeline(PostEffectId effect, VkFormat format)
 {
     CompiledEffect* compiled = Compile(effect);
-    if (compiled == nullptr)
+    if (compiled == nullptr || compiled->FailedPresentationFormat == format)
         return VK_NULL_HANDLE;
     const AttachmentFormatKey formats{ .Color = format };
     const bool built = compiled->OnPresentation.Ensure(
         formats, [&](std::size_t) { return Fullscreen.BuildPipeline(compiled->Fragment, formats); });
-    return built ? compiled->OnPresentation.Get(0) : VK_NULL_HANDLE;
+    if (!built)
+    {
+        compiled->FailedPresentationFormat = format;
+        return VK_NULL_HANDLE;
+    }
+    compiled->FailedPresentationFormat = VK_FORMAT_UNDEFINED;
+    return compiled->OnPresentation.Get(0);
 }
 
 const PostEffectFrameEntry* PostEffectChain::LastScreenEffect(const PostEffectFrame& effects, VkFormat format)
@@ -296,7 +312,7 @@ void PostEffectChain::RecordScreen(const FrameContext& frame, const PostEffectFr
 
     std::uint32_t input = frame.ScreenSourceBindless;
     const auto runsEarlier = [&](const PostEffectFrameEntry& entry) {
-        return &entry != last && entry.Domain == PostEffectDomain::Screen && Compile(entry.Effect) != nullptr;
+        return &entry < last && entry.Domain == PostEffectDomain::Screen && Compile(entry.Effect) != nullptr;
     };
     if (std::ranges::any_of(effects.Entries, runsEarlier))
     {

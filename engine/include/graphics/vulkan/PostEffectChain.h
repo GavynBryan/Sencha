@@ -46,6 +46,8 @@ private:
         VkPipeline Pipeline = VK_NULL_HANDLE;
         // A screen effect's pipeline for the presentation it ends on.
         PipelineVariantSet<1, AttachmentFormatKey> OnPresentation;
+        // The format its last build failed for, so a broken one is tried once a format.
+        VkFormat FailedPresentationFormat = VK_FORMAT_UNDEFINED;
     };
     struct PlaneCursor;
 

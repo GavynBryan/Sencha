@@ -57,6 +57,10 @@ TEST(CrtEffectCVars, TheEffectIsOffUntilEnabledAndHeldAtTheIntensity)
 
     f.Set("render.crt.enabled", "off");
     EXPECT_TRUE(f.Frame().Entries.empty());
+
+    f.Set("render.crt.enabled", "on");
+    f.Set("render.crt.intensity", "0");
+    EXPECT_TRUE(f.Frame().Entries.empty()) << "zero intensity lets go of the effect";
 }
 
 TEST(CrtEffectCVars, ALookTunableReachesTheHeldEffect)
@@ -72,6 +76,10 @@ TEST(CrtEffectCVars, ALookTunableReachesTheHeldEffect)
     const PostEffectFrame frame = f.Frame();
     ASSERT_EQ(frame.Entries.size(), 1u);
     EXPECT_EQ(frame.Entries[0].Params, expected.ToParams());
+
+    EXPECT_FALSE(f.Console.SetCVarFromString("render.crt.mask_pitch", "1", ConsoleValueSource{ "test" },
+                                             ConsolePhase::GameplayStarted).Succeeded())
+        << "mask pitch is at least 2 pixels";
 }
 
 TEST(CrtEffectCVars, AChoiceSavedBeforeRegistrationAppliesWhenItHappens)

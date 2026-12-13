@@ -39,25 +39,30 @@ struct LookTunable
 {
     const char* Name;
     float CrtEffectParams::* Field;
+    double Min;
     double Max;
     const char* Help;
 };
 
 constexpr LookTunable kLook[] = {
-    { "render.crt.curvature", &CrtEffectParams::Curvature, 0.5,
+    { "render.crt.curvature", &CrtEffectParams::Curvature, 0.0, 0.5,
       "How far the screen's corners pull in, as a fraction of its half extent." },
-    { "render.crt.corner_radius", &CrtEffectParams::CornerRadius, 0.5,
+    { "render.crt.corner_radius", &CrtEffectParams::CornerRadius, 0.0, 0.5,
       "Radius of the screen's rounded corners, in half extents." },
-    { "render.crt.vignette", &CrtEffectParams::Vignette, 1.0, "How much darker the corners are than the centre." },
-    { "render.crt.lines", &CrtEffectParams::LineCount, 2160.0, "Scanlines over the screen's height." },
-    { "render.crt.source_lines", &CrtEffectParams::SourceLines, 2160.0,
+    { "render.crt.vignette", &CrtEffectParams::Vignette, 0.0, 1.0,
+      "How much darker the corners are than the centre." },
+    { "render.crt.lines", &CrtEffectParams::LineCount, 0.0, 2160.0, "Scanlines over the screen's height." },
+    { "render.crt.source_lines", &CrtEffectParams::SourceLines, 0.0, 2160.0,
       "Rows the picture is sampled at, for the look of a low-resolution signal. 0 samples the frame as drawn." },
-    { "render.crt.scanlines", &CrtEffectParams::ScanlineStrength, 1.0, "How dark the gap between two scanlines is." },
-    { "render.crt.mask", &CrtEffectParams::MaskStrength, 1.0, "How strongly the phosphor stripes tint the picture." },
-    { "render.crt.mask_pitch", &CrtEffectParams::MaskPitchPixels, 16.0,
+    { "render.crt.scanlines", &CrtEffectParams::ScanlineStrength, 0.0, 1.0,
+      "How dark the gap between two scanlines is." },
+    { "render.crt.mask", &CrtEffectParams::MaskStrength, 0.0, 1.0,
+      "How strongly the phosphor stripes tint the picture." },
+    { "render.crt.mask_pitch", &CrtEffectParams::MaskPitchPixels, 2.0, 16.0,
       "Width of one red, green and blue triad, in window pixels." },
-    { "render.crt.blur", &CrtEffectParams::BlurTexels, 4.0, "Horizontal smear, in texels to each side." },
-    { "render.crt.gain", &CrtEffectParams::Gain, 4.0, "Brightness given back for what the scanlines and mask take." },
+    { "render.crt.blur", &CrtEffectParams::BlurTexels, 0.0, 4.0, "Horizontal smear, in texels to each side." },
+    { "render.crt.gain", &CrtEffectParams::Gain, 0.0, 4.0,
+      "Brightness given back for what the scanlines and mask take." },
 };
 }
 
@@ -111,7 +116,7 @@ void RegisterCrtEffectCVars(ConsoleRegistry& registry, World& world, const PostE
             .Flags = CVarFlags::None,
             .Help = tunable.Help,
             .Source = { "engine" },
-            .Min = 0.0,
+            .Min = tunable.Min,
             .Max = tunable.Max,
             .OnChange = [=](const CVarChangeContext& ctx) {
                 settings->Look.*tunable.Field = static_cast<float>(std::get<double>(ctx.NewValue));
