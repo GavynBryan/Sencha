@@ -63,7 +63,7 @@ so these counts are for a population crowded into the linked zones.
 
 `render_host` on `levels/golden_linked_views`, the same cube in both arms: 1.3 m in
 front of the opening (`render_host.link clear_of_head_on`) and half way through it
-(`straddle_head_on`). Every counter is constant from frame to frame; those that differ:
+(`straddle_head_on`). These are the count and byte counters whose medians differ; each is constant from frame to frame:
 
 | A frame | in front | half way | more |
 |---|---|---|---|
@@ -78,8 +78,20 @@ The main view draws the near half in place of the whole mesh, so its draw count 
 not move. The extra work is one draw in the linked view and the far half as a second
 shadow caster.
 
+CPU cost, in instructions per extracted frame: `callgrind` over 398 frames an arm with
+`--toggle-collect='DefaultRenderPipeline::ExtractRender*'`.
+
+| Where | in front | half way | more |
+|---|---|---|---|
+| all of `ExtractRender` | 83,324 | 90,443 | 7,118 |
+| `StraddlingMeshTable::Build` | 2,594 | 3,791 | 1,197 |
+| the linked view's extraction | 26,987 | 29,456 | 2,468 |
+| the shadow caster gather | 7,855 | 9,535 | 1,680 |
+
 ## Not covered
 
+- Wall-clock and GPU time for the pre-pass and for the straddling mesh: other builds
+  loaded the machine throughout, so both are given in instructions and draws.
 - The straddling mesh is a 12-triangle cube: `render_host` spawns no characters. A
   skinned character adds the same number of items per mesh, with its own vertex count;
   it is posed once (`StraddlingMeshes.ASkinnedMeshIsPosedOnceAndDrawnAsBothHalves`).
