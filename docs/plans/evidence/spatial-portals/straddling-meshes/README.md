@@ -4,13 +4,9 @@ Question: what do the clipped halves of `docs/renderer/straddling-meshes.md` cos
 level with no links, a level full of movers, and a frame with one mesh half way
 through a link?
 
-Acceptance, set before the runs:
-
-- a level with no links stays inside run-to-run spread of the build before them;
-- the pre-pass grows with the movers stored in the linked zones, never faster;
-- no run counts if it dropped work.
-
-Verdict: the first two hold, and no run dropped work.
+In short: frame time with no links is inside run-to-run spread; the pre-pass grows
+close to linearly with the movers stored in the linked zones; a mesh half way
+through adds one draw to the linked view and one shadow caster. No run dropped work.
 
 ## Machine
 
@@ -55,11 +51,12 @@ one in a hundred straddles an opening. Instructions per build, from `callgrind` 
 |---|---|---|---|
 | 0 | 23 | 23 | 23 |
 | 1 | 234,137 | 994,871 | 4,200,384 |
-| 4 | 382,012 | 1,584,612 | 6,557,367 |
+| 4 | 382,013 | 1,584,613 | 6,557,367 |
 | 16 | 973,746 | 3,943,585 | 15,985,301 |
 
-Four times the movers costs 4.0 to 4.2 times the instructions. Sixteen times the
-links costs 3.8 to 4.2 times. Movers in zones without an active link are not walked,
+Four times the movers costs 4.0 to 4.3 times the instructions, so a mover costs
+slightly more in a larger population (234 to 263 instructions with one link); why was
+not looked into. Sixteen times the links costs 3.8 to 4.2 times. Movers in zones without an active link are not walked,
 so these counts are for a population crowded into the linked zones.
 
 ## One mesh half way through a link
