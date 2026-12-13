@@ -314,7 +314,7 @@ bool SelectionActions::HasInstancedSelection() const
 std::optional<SelectionActions::ZoneFaceRef> SelectionActions::SelectedLinkFace() const
 {
     const std::span<const SelectableRef> selected = Selection.GetSelection();
-    if (!World.IsWorld() || World.IsWorldSceneFocused() || selected.size() != 1 || !selected.front().IsFace())
+    if (World.IsWorldSceneFocused() || selected.size() != 1 || !selected.front().IsFace())
         return std::nullopt;
     const EditorDocument& document = World.FocusDocument();
     const PersistentEntityId brush = document.GetScene().PersistentIdOf(selected.front().Entity);

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 namespace
@@ -209,14 +210,33 @@ PresentationSample PresentationSampleOf(const World& world, EntityId entity, dou
     return PresentationSampleAt(world, entity, alpha, 0);
 }
 
+namespace
+{
+    // The mapping a blend at `t` is drawn through, when it is drawn on the other
+    // side of a relocation from where it was blended.
+    std::optional<Transform3f> PresentationCarryAt(const WorldTransformHistory& history, float t)
+    {
+        // Only a frame drawn between an out-of-tick relocation and the next capture sees Carrying.
+        if (history.State == HistoryState::Carrying)
+            return CrossingOf(history);
+        if (DrawnBeforeCrossing(history, t))
+            return InverseRigidMapping(CrossingOf(history));
+        return std::nullopt;
+    }
+} // namespace
+
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
 {
     const float t = BlendFraction(alpha);
     const Transform3f blended = Transform3f::Interpolate(history.Previous, history.Current, t);
-    // Only a frame drawn between an out-of-tick relocation and the next capture sees Carrying.
-    if (history.State == HistoryState::Carrying)
-        return CrossingOf(history) * blended;
-    if (DrawnBeforeCrossing(history, t))
-        return InverseRigidMapping(CrossingOf(history)) * blended;
-    return blended;
+    const std::optional<Transform3f> carry = PresentationCarryAt(history, t);
+    return carry.has_value() ? *carry * blended : blended;
+}
+
+Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha)
+{
+    const float t = BlendFraction(alpha);
+    const Vec3d blended = Vec3d::Lerp(history.Previous.Position, history.Current.Position, t);
+    const std::optional<Transform3f> carry = PresentationCarryAt(history, t);
+    return carry.has_value() ? carry->TransformPoint(blended) : blended;
 }

@@ -5,6 +5,7 @@
 #include <app/RuntimeContent.h>
 #include <assets/data/DataAssetLease.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <assets/static_mesh/StaticMeshPrimitives.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
@@ -38,6 +39,7 @@
 #include <math/geometry/3d/Transform3d.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
@@ -493,6 +495,10 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
         return { { kInTheOpening, { Vec3d{ 40.0f, 4.5f, 6.0f }, 0.0f, -35.0f } } };
     if (name == "flush")
         return { { kFlatOnTheWall, kIntoRoomB } };
+    if (name == "straddle_head_on" || name == "clear_of_head_on")
+        return LinksOfFigure("head_on");
+    if (name == "straddle_oblique")
+        return LinksOfFigure("oblique");
     // Built for levels/golden_linked_arch: at the back of the arch's metre-deep vault,
     // its rectangle enclosing the arch, joined to an end out in the open.
     if (name == "arch")
@@ -500,12 +506,39 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
     return {};
 }
 
+// The straddle figures' mover: a cube placed into its link's first end so a part of
+// it reaches through, turned so the cut crosses its faces.
+struct StraddlePlacement
+{
+    Vec3d Position;
+    float YawDegrees = 0.0f;
+};
+
+std::optional<StraddlePlacement> StraddleOfFigure(std::string_view name)
+{
+    if (name == "straddle_head_on")
+        return StraddlePlacement{ Vec3d{ 0.3f, 1.6f, 4.5f }, 30.0f };
+    // The same cube 1.3 m in front, within the reach but not through: the bench's control.
+    if (name == "clear_of_head_on")
+        return StraddlePlacement{ Vec3d{ 0.3f, 1.6f, 5.5f }, 30.0f };
+    // 0.3 m in front of the oblique end, along its normal.
+    if (name == "straddle_oblique")
+        return StraddlePlacement{ Vec3d{ -2.793f, 1.6f, 6.73f }, 165.0f };
+    return std::nullopt;
+}
+
+// A material the level's brushes keep resident.
+constexpr std::string_view kStraddleCubeMaterial = "asset://materials/dev/blue.smat";
+
 struct LinkFigure
 {
     std::string Name;
     bool Placed = false;
     std::vector<EntityId> Entities;
     std::uint64_t FramesPlaced = 0;
+    // The straddle figures' cube, held until shutdown.
+    StaticMeshHandle CubeMesh;
+    MaterialSetHandle CubeMaterials;
 };
 
 struct LinkFigureSystem
@@ -579,7 +612,33 @@ struct LinkFigureSystem
             world.AddComponent<WorldLink>(entity, record);
             Figure.Entities.push_back(entity);
         }
+        if (const std::optional<StraddlePlacement> straddle = StraddleOfFigure(Figure.Name))
+            PlaceStraddlingBox(world, zone->Partition, *straddle);
         Figure.Placed = true;
+    }
+
+    // A cube on a root with pose history, which is what a mover is.
+    void PlaceStraddlingBox(World& world, StoragePartitionId partition, const StraddlePlacement& placement)
+    {
+        RuntimeAssets& assets = EnginePtr->Content().Assets();
+        const MaterialHandle material = assets.Materials.Find(kStraddleCubeMaterial);
+        if (!material.IsValid() || assets.StaticMeshes == nullptr)
+        {
+            EnginePtr->Logging().GetLogger<LinkFigureSystem>().Error(
+                "render_host: no {} resident to draw the cube of '{}'", kStraddleCubeMaterial, Figure.Name);
+            return;
+        }
+        Figure.CubeMesh =
+            assets.StaticMeshes->CreateFromData("render_host/straddle_cube", StaticMeshPrimitives::BuildCube(1.0f));
+        Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
+        const EntityId mover = world.CreateEntity(partition);
+        world.AddComponent<LocalTransform>(mover, LocalTransform{});
+        world.AddComponent<WorldTransform>(mover, WorldTransform{});
+        world.AddComponent<StaticMeshComponent>(
+            mover, StaticMeshComponent{ .Mesh = Figure.CubeMesh, .Materials = Figure.CubeMaterials });
+        PlaceSpawnedRoot(world, mover, placement.Position,
+                         Quatf::FromAxisAngle(Vec3d::Up(), placement.YawDegrees * kDegrees));
+        Figure.Entities.push_back(mover);
     }
 
     PersistentEntityId Place(World& world, StoragePartitionId partition, const LinkFigureEnd& end, Vec2d half,
@@ -781,7 +840,7 @@ public:
             .Flags = CVarFlags::Transient,
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, particles, far_shadow, lifecycle, flush, "
-                    "arch). Empty places none.",
+                    "straddle_head_on, straddle_oblique, clear_of_head_on, arch). Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
         });
@@ -843,6 +902,13 @@ public:
             if (world.IsAlive(entity))
                 world.DestroyEntity(entity);
         Links.Entities.clear();
+        RuntimeAssets& assets = GetEngine().Content().Assets();
+        if (Links.CubeMesh.IsValid() && assets.StaticMeshes != nullptr)
+            assets.StaticMeshes->Release(Links.CubeMesh);
+        if (Links.CubeMaterials.IsValid())
+            assets.MaterialSets.Release(Links.CubeMaterials);
+        Links.CubeMesh = {};
+        Links.CubeMaterials = {};
         world.GetResource<ActiveCameraService>().SetActive(EntityId{});
         if (Camera.IsValid() && world.IsAlive(Camera))
             world.DestroyEntity(Camera);

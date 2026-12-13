@@ -279,7 +279,8 @@ partition storing it, zone it stands in, that zone's partition}`.
   `DisplacedInView` for the view's partitions: `Standing`, the entities stored in
   a partition outside the set that stand in one of it, and the strays, the
   entities stored in the set that stand outside it. Mesh, skinned mesh, light and
-  shadow-caster extraction call it for every view, main and linked. They draw
+  shadow-caster extraction call it for every view, main and linked, and so does the
+  straddling pre-pass for the partitions it walks, to find the roots standing there. They draw
   `Standing` beside the chunk walk, and the chunk walk skips the strays
   (`DisplacedInView::ForEachRowDrawn`), so a view draws exactly what stands in
   its zones (`docs/renderer/linked-views.md`, "Extracting a view"). A view

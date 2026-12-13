@@ -34,6 +34,8 @@ public:
     {
         return EnabledDeviceExtensions;
     }
+    // The policy's required features and those of its optional ones the device has.
+    [[nodiscard]] const VkPhysicalDeviceFeatures& GetEnabledFeatures() const { return EnabledFeatures; }
 
 private:
     Logger& Log;
@@ -41,6 +43,7 @@ private:
     VkPhysicalDevice PhysicalDevice = VK_NULL_HANDLE;
     VkDevice Device = VK_NULL_HANDLE;
     std::vector<const char*> EnabledDeviceExtensions;
+    VkPhysicalDeviceFeatures EnabledFeatures{};
 
     bool CreateLogicalDevice(VulkanPhysicalDeviceService& physicalDevice,
                              const VulkanBootstrapPolicy& policy);

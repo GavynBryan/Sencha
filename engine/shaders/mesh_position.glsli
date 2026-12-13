@@ -4,16 +4,7 @@
 
 invariant gl_Position;
 
-layout(location = 0) in vec3 inPosition;
-layout(location = 3) in vec4 inWorld0;
-layout(location = 4) in vec4 inWorld1;
-layout(location = 5) in vec4 inWorld2;
-layout(location = 6) in vec4 inWorld3;
-
-mat4 InstanceWorld()
-{
-    return mat4(inWorld0, inWorld1, inWorld2, inWorld3);
-}
+#include "mesh_instance.glsli"
 
 vec4 MeshClipPosition(vec4 worldPosition)
 {

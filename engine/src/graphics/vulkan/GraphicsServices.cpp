@@ -21,6 +21,7 @@ VulkanBootstrapPolicy GraphicsServices::BuildPolicy(const EngineConfig& config,
     policy.DeviceFeatures.depthClamp = VK_TRUE;
     policy.RequiredInstanceExtensions = windows.GetRequiredVulkanInstanceExtensions();
     policy.RequiredDeviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    policy.OptionalDeviceFeatures.shaderClipDistance = config.Graphics.ClipDistance ? VK_TRUE : VK_FALSE;
 
     // present_id + present_wait report when a present reaches the display, for
     // latency estimates only. Optional because macOS/MoltenVK and older drivers lack them.

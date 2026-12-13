@@ -124,7 +124,7 @@ ApertureState StateOfAperture(std::span<const ApertureClaim> claims, std::span<c
 LinkEnd FindLinkEnd(WorldDocument& world, ZoneId zone, PersistentEntityId aperture)
 {
     LinkEnd end{ .Zone = zone, .Document = nullptr, .Entity = {} };
-    if (!world.IsWorld() || !aperture.IsValid())
+    if (!aperture.IsValid())
         return end;
     end.Document = world.ZoneDocument(zone);
     if (end.Document == nullptr)

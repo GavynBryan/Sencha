@@ -14,7 +14,7 @@ namespace
 std::size_t LinksIn(WorldDocument& world)
 {
     std::size_t count = 0;
-    const EditorScene& scene = world.WorldSceneDocument().GetScene();
+    const EditorScene& scene = world.LinkHostDocument().GetScene();
     for (const EntityId entity : scene.GetAllEntities())
         count += scene.GetRegistry().Components.HasComponent<WorldLink>(entity) ? 1 : 0;
     return count;
@@ -96,4 +96,26 @@ TEST_F(WorkspaceLinkFacesTest, AFaceDoesNotLinkToItselfOrToALeaningFace)
     Workspace.Actions.LinkToMarkedFace();
     EXPECT_EQ(LinksIn(Workspace.World), 0u) << "a floor or ceiling face carries no link end";
     EXPECT_FALSE(Commands.CanUndo());
+}
+
+// A level without a world holds its own links, so its faces link as a world's do.
+TEST_F(WorkspaceLinkFacesTest, FacesOfALevelWithoutAWorldLinkInTheLevel)
+{
+    Workspace.World.New();
+    ASSERT_FALSE(Workspace.World.IsWorld());
+    const EntityId near = AddWall(-10);
+    const EntityId far = AddWall(10);
+    SelectFaceLooking(near, { 1, 0, 0 });
+    ASSERT_TRUE(Workspace.Actions.CanMarkLinkFace());
+    Workspace.Actions.MarkLinkFace();
+    SelectFaceLooking(far, { -1, 0, 0 });
+    ASSERT_TRUE(Workspace.Actions.CanLinkToMarkedFace());
+    const std::size_t before = Scene().GetEntityCount();
+    Workspace.Actions.LinkToMarkedFace();
+    EXPECT_EQ(LinksIn(Workspace.World), 1u);
+    EXPECT_EQ(Scene().GetEntityCount(), before + 3) << "the link and both apertures, all in the level";
+    Workspace.World.Revalidate();
+    EXPECT_TRUE(Workspace.World.ValidationRecords().empty());
+    Commands.Undo();
+    EXPECT_EQ(Scene().GetEntityCount(), before) << "one step";
 }

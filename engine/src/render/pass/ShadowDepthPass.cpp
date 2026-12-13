@@ -1,12 +1,17 @@
 #include <render/pass/ShadowDepthPass.h>
 
+#include <core/logging/Logger.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <math/geometry/3d/Frustum.h>
+#include <render/ShadowDrawOrder.h>
+#include <shaders/kShadowDepthFragClipDiscardSpv.h>
 #include <shaders/kShadowDepthFragSpv.h>
+#include <shaders/kShadowDepthVertClipDiscardSpv.h>
+#include <shaders/kShadowDepthVertClipDistanceSpv.h>
 #include <shaders/kShadowDepthVertSpv.h>
 
 #include <algorithm>
@@ -15,30 +20,6 @@
 
 namespace
 {
-    // Casters draw together when they share the shadow pipeline, the mesh
-    // buffers, and the section's draw parameters: everything vkCmdDrawIndexed
-    // takes except the instance range.
-    [[nodiscard]] bool SameShadowDraw(const ShadowCasterItem& a,
-                                      const ShadowCasterItem& b)
-    {
-        return a.DoubleSided == b.DoubleSided
-            && a.Mesh == b.Mesh
-            && a.SectionIndex == b.SectionIndex;
-    }
-
-    // Sort order matching SameShadowDraw, so equal draws land adjacent.
-    [[nodiscard]] bool ShadowDrawOrderLess(const ShadowCasterItem& a,
-                                           const ShadowCasterItem& b)
-    {
-        if (a.DoubleSided != b.DoubleSided)
-            return static_cast<int>(a.DoubleSided) < static_cast<int>(b.DoubleSided);
-        if (a.Mesh.Index != b.Mesh.Index)
-            return a.Mesh.Index < b.Mesh.Index;
-        if (a.Mesh.Generation != b.Mesh.Generation)
-            return a.Mesh.Generation < b.Mesh.Generation;
-        return a.SectionIndex < b.SectionIndex;
-    }
-
     // A light cannot cast past its range, so one sphere test rejects a caster
     // for every view of that light at once.
     [[nodiscard]] bool WithinLightRange(const Vec4& sphere, const Aabb3d& bounds)
@@ -100,9 +81,11 @@ void ShadowDepthPass::Setup(const RendererServices& services, LightBindings& bin
     PipelineCache = services.Pipelines;
     Shaders = services.Shaders;
 
-    VertexShader = Shaders->CreateModuleFromSpirv(
+    ClipMethod = MeshClipMethodOf(services.Device);
+    Log = services.Logging != nullptr ? &services.Logging->GetLogger<ShadowDepthPass>() : nullptr;
+    VertexShaders[0] = Shaders->CreateModuleFromSpirv(
         kShadowDepthVertSpv, kShadowDepthVertSpvWordCount, "Shadow depth vertex");
-    FragmentShader = Shaders->CreateModuleFromSpirv(
+    FragmentShaders[0] = Shaders->CreateModuleFromSpirv(
         kShadowDepthFragSpv, kShadowDepthFragSpvWordCount, "Shadow depth fragment");
 
     PipelineLayout = Descriptors->GetDefaultPipelineLayout();
@@ -111,10 +94,43 @@ void ShadowDepthPass::Setup(const RendererServices& services, LightBindings& bin
     // Compile the depth variants at load. The bias values come from cvars, so
     // this warms the defaults; a run that changes them rebuilds once through
     // EnsurePipelines rather than on the first frame that casts a shadow.
-    (void)EnsurePipelines(RenderLightSet{});
+    (void)EnsurePipelines(RenderLightSet{}, 0);
 }
 
-bool ShadowDepthPass::EnsurePipelines(const RenderLightSet& lights)
+bool ShadowDepthPass::EnsureClippedShaders()
+{
+    if (VertexShaders[1].IsValid() && FragmentShaders[1].IsValid())
+        return true;
+    const bool distance = ClipMethod == MeshClipMethod::ClipDistance;
+    VertexShaders[1] = distance
+        ? Shaders->CreateModuleFromSpirv(kShadowDepthVertClipDistanceSpv, kShadowDepthVertClipDistanceSpvWordCount,
+                                         "Shadow depth vertex, clip distance")
+        : Shaders->CreateModuleFromSpirv(kShadowDepthVertClipDiscardSpv, kShadowDepthVertClipDiscardSpvWordCount,
+                                         "Shadow depth vertex, clip discard");
+    FragmentShaders[1] = distance
+        ? Shaders->CreateModuleFromSpirv(kShadowDepthFragSpv, kShadowDepthFragSpvWordCount, "Shadow depth fragment")
+        : Shaders->CreateModuleFromSpirv(kShadowDepthFragClipDiscardSpv, kShadowDepthFragClipDiscardSpvWordCount,
+                                         "Shadow depth fragment, clip discard");
+    if (VertexShaders[1].IsValid() && FragmentShaders[1].IsValid())
+        return true;
+    Shaders->Destroy(VertexShaders[1]);
+    Shaders->Destroy(FragmentShaders[1]);
+    VertexShaders[1] = {};
+    FragmentShaders[1] = {};
+    return false;
+}
+
+void ShadowDepthPass::EnsureClippedFamily(const DrawContext& ctx)
+{
+    if (ClippedFamily == ClippedFamilyState::Failed || !(ctx.Casters.ClippedItems || ctx.Casters.LinksActive))
+        return;
+    const bool built = EnsureClippedShaders() && EnsurePipelines(ctx.Lights, 1);
+    ClippedFamily = built ? ClippedFamilyState::Ready : ClippedFamilyState::Failed;
+    if (!built && Log != nullptr)
+        Log->Error("The clipped shadow pipelines did not build; casters straddling links cast whole");
+}
+
+bool ShadowDepthPass::EnsurePipelines(const RenderLightSet& lights, std::size_t clip)
 {
     if (PipelineLayout == VK_NULL_HANDLE)
         return false;
@@ -122,10 +138,10 @@ bool ShadowDepthPass::EnsurePipelines(const RenderLightSet& lights)
     const ShadowDepthBias bias{ std::max(lights.ShadowBiasConstant, 0.0f),
                                 std::max(lights.ShadowBiasSlope, 0.0f) };
 
-    return Pipelines.Ensure(bias, [&](std::size_t index) {
+    return Pipelines[clip].Ensure(bias, [&](std::size_t index) {
         GraphicsPipelineDesc desc{};
-        desc.VertexShader = VertexShader;
-        desc.FragmentShader = FragmentShader;
+        desc.VertexShader = VertexShaders[clip];
+        desc.FragmentShader = FragmentShaders[clip];
         desc.Layout = PipelineLayout;
         desc.VertexBindings = {
             { 0, sizeof(StaticMeshVertex), VK_VERTEX_INPUT_RATE_VERTEX },
@@ -244,8 +260,8 @@ bool ShadowDepthPass::RecordView(const FrameContext& frame,
         auto* transforms = static_cast<Mat4*>(stream.Grant.Mapped);
         for (std::uint32_t index = 0; index < stream.Count; ++index)
         {
-            transforms[index] =
-                casters.Items[VisibleCasters[index]].WorldMatrix.Transposed();
+            const ShadowCasterItem& caster = casters.Items[VisibleCasters[index]];
+            transforms[index] = InstanceWorldWithClipPlane(caster.WorldMatrix, DrawnClipPlane(caster)).Transposed();
         }
         LastStats.CastersDropped +=
             static_cast<std::uint32_t>(VisibleCasters.size()) - stream.Count;
@@ -290,8 +306,13 @@ bool ShadowDepthPass::RecordView(const FrameContext& frame,
         const StaticMeshSection& section = mesh->Sections[lead.SectionIndex];
 
         MeshDrawCommand draw{};
-        draw.Pipeline = Pipelines.Get(
+        draw.Pipeline = Pipelines[ClipVariantOf(DrawnClipPlane(lead))].Get(
             static_cast<std::size_t>(SelectShadowPipeline(lead.DoubleSided, flipFrontFace)));
+        if (draw.Pipeline == VK_NULL_HANDLE)
+        {
+            first = last;
+            continue;
+        }
         draw.VertexBuffer = Buffers->GetBuffer(mesh->VertexBuffer);
         draw.IndexBuffer = Buffers->GetBuffer(mesh->IndexBuffer);
         draw.IndexCount = section.IndexCount;
@@ -318,7 +339,7 @@ void ShadowDepthPass::Draw(const FrameContext& frame, const DrawContext& ctx)
 
     // Only a recording failure leaves targets untouched, reported so cached
     // content is not sampled as fresh.
-    if (!ctx.Casters.Items.empty() && !EnsurePipelines(ctx.Lights))
+    if (!ctx.Casters.Items.empty() && !EnsurePipelines(ctx.Lights, 0))
     {
         for (const SpotShadowViewJob& view : ctx.Views)
             FailSpotView(view, ctx);
@@ -327,6 +348,8 @@ void ShadowDepthPass::Draw(const FrameContext& frame, const DrawContext& ctx)
         LastStats.Skipped = true;
         return;
     }
+
+    EnsureClippedFamily(ctx);
 
     if (drawSpots)
         DrawSpotViews(frame, ctx);
@@ -443,12 +466,17 @@ void ShadowDepthPass::Teardown()
 {
     if (Shaders != nullptr)
     {
-        Shaders->Destroy(VertexShader);
-        Shaders->Destroy(FragmentShader);
+        for (std::size_t clip = 0; clip < kClipVariantCount; ++clip)
+        {
+            Shaders->Destroy(VertexShaders[clip]);
+            Shaders->Destroy(FragmentShaders[clip]);
+        }
     }
-    VertexShader = {};
-    FragmentShader = {};
-    Pipelines.Reset();
+    VertexShaders = {};
+    FragmentShaders = {};
+    ClippedFamily = ClippedFamilyState::NotBuilt;
+    for (auto& family : Pipelines)
+        family.Reset();
     PipelineLayout = VK_NULL_HANDLE;
     Bindings = nullptr;
 }

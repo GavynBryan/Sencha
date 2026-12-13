@@ -8,6 +8,7 @@
 #include "../support/BenchRecorder.h"
 
 #include "document/DocumentSerialization.h"
+#include "document/LinkCook.h"
 #include "document/WorldDocument.h"
 
 #include "ArenaComponents.h"
@@ -68,7 +69,7 @@ struct DemoWorld
         EXPECT_TRUE(World.CollectAuthoredTopology(Docks, Links));
         World.VisitOpenZones([&](ZoneId zone, EditorDocument& document, const auto&) {
             Zones.push_back(zone);
-            WorldDocument::CollectAuthoredApertures(document, zone, Apertures);
+            CollectAuthoredApertures(document, zone, Apertures);
         });
     }
 };

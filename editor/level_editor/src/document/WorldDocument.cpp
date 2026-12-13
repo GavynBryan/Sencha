@@ -1,5 +1,6 @@
 #include "WorldDocument.h"
 
+#include "LinkCook.h"
 #include "ZoneBounds.h"
 #include "project/ProjectFiles.h"
 
@@ -68,16 +69,14 @@ std::string SanitizeZoneFileName(std::string_view name)
 WorldDocument::WorldDocument(LoggingProvider& logging, UserState userState)
     : Logging_(logging)
     , UserState_(userState)
-    , LegacyDocument_(std::make_unique<EditorDocument>(logging))
     , Rng_(std::random_device{}())
 {
+    OpenLevel(MakeLevelDocument());
 }
 
 void WorldDocument::SetContentRoots(std::vector<std::filesystem::path> roots)
 {
     ContentRoots_ = std::move(roots);
-    if (LegacyDocument_ != nullptr)
-        LegacyDocument_->SetContentRoots(ContentRoots_);
     if (WorldScene_ != nullptr)
         WorldScene_->SetContentRoots(ContentRoots_);
     for (auto& [zone, open] : OpenZones_)
@@ -93,8 +92,6 @@ WorldDocument::~WorldDocument()
 void WorldDocument::SetAssetEnvironment(RuntimeAssets& assets)
 {
     Assets_ = &assets;
-    if (LegacyDocument_)
-        LegacyDocument_->SetAssetEnvironment(assets);
     if (WorldScene_)
         WorldScene_->SetAssetEnvironment(assets);
     for (auto& [zone, open] : OpenZones_)
@@ -137,7 +134,7 @@ bool WorldDocument::LoadWorld(std::string_view path)
 
     WriteUserSidecar();
     WorldMode_ = true;
-    LegacyDocument_.reset();
+    StandingErrors_.clear();
     OpenZones_.clear();
     FocusZone_ = ZoneId{};
     SelectedZone_ = ZoneId{};
@@ -159,20 +156,11 @@ bool WorldDocument::LoadWorld(std::string_view path)
     if (!focus.IsValid() || !SetFocusZone(focus))
     {
         // A world the editor cannot focus into is unusable: fall back to a fresh
-        // legacy document so the workspace always has an editable document.
+        // level so the workspace always has an editable document. The path is
+        // dropped first so no sidecar is written for a world that never opened.
         log.Error("world file '{}' has no loadable zone to focus", path);
-        WorldMode_ = false;
         WorldPath_.clear();
-        Manifest_ = {};
-        IndexDirty_ = true;
-        OpenZones_.clear();
-        WorldScene_.reset();
-        WorldSceneFocused_ = false;
-        LegacyDocument_ = std::make_unique<EditorDocument>(Logging_);
-    LegacyDocument_->SetContentRoots(ContentRoots_);
-        LegacyDocument_->SetContentRoots(ContentRoots_);
-        if (Assets_)
-            LegacyDocument_->SetAssetEnvironment(*Assets_);
+        OpenLevel(MakeLevelDocument());
         NotifyEditedDocumentChanged();
         return false;
     }
@@ -351,7 +339,7 @@ void WorldDocument::NewWorld(std::string_view name)
 
     WriteUserSidecar();
     WorldMode_ = true;
-    LegacyDocument_.reset();
+    StandingErrors_.clear();
     OpenZones_.clear();
     FocusZone_ = ZoneId{};
     SelectedZone_ = ZoneId{};
@@ -373,18 +361,13 @@ bool WorldDocument::HasSaveTarget() const
 {
     if (WorldMode_)
         return !WorldPath_.empty();
-    return LegacyDocument_->HasFilePath();
+    return FocusDocument().HasFilePath();
 }
 
 void WorldDocument::New()
 {
-    // Both branches discard document content: the world teardown drops every
-    // open zone, and the legacy path clears the scene in place.
     NotifyWillReplaceDocuments();
-
-    if (WorldMode_)
-        CloseWorldToLegacy();
-    LegacyDocument_->New();
+    OpenLevel(MakeLevelDocument());
     NotifyEditedDocumentChanged();
 }
 
@@ -412,17 +395,12 @@ bool WorldDocument::Load(std::string_view path)
     // Staged: a file that parses but does not load must not cost the user what
     // is already open. Only a document that came up whole replaces the current
     // one, so a rejected file leaves the session exactly as it was.
-    auto staged = std::make_unique<EditorDocument>(Logging_);
-    staged->SetContentRoots(ContentRoots_);
-    if (Assets_)
-        staged->SetAssetEnvironment(*Assets_);
+    std::unique_ptr<EditorDocument> staged = MakeLevelDocument();
     if (!staged->Load(path))
         return false;
 
     NotifyWillReplaceDocuments();
-    if (WorldMode_)
-        CloseWorldState();
-    LegacyDocument_ = std::move(staged);
+    OpenLevel(std::move(staged));
     NotifyEditedDocumentChanged();
     return true;
 }
@@ -431,9 +409,10 @@ bool WorldDocument::Save()
 {
     if (WorldMode_)
         return SaveWorld();
-    if (!LegacyDocument_->Save())
+    EditorDocument& level = FocusDocument();
+    if (!level.Save())
         return false;
-    if (std::string source = LegacyDocument_->SourceAssetPath(); !source.empty())
+    if (std::string source = level.SourceAssetPath(); !source.empty())
     {
         const std::string saved[] = { std::move(source) };
         PropagateSavedSources(saved);
@@ -445,24 +424,13 @@ bool WorldDocument::SaveAs(std::string_view path)
 {
     if (WorldMode_)
         return SaveWorldAs(path);
-    return LegacyDocument_->SaveAs(path);
-}
-
-WorldPartitionManifest& WorldDocument::Manifest()
-{
-    assert(WorldMode_ && "Manifest: world mode only");
-    return Manifest_;
-}
-
-const WorldPartitionManifest& WorldDocument::Manifest() const
-{
-    assert(WorldMode_ && "Manifest: world mode only");
-    return Manifest_;
+    const bool saved = FocusDocument().SaveAs(path);
+    NameLevelZone();
+    return saved;
 }
 
 const WorldPartitionIndex& WorldDocument::Index() const
 {
-    assert(WorldMode_ && "Index: world mode only");
     if (IndexDirty_)
     {
         Index_ = WorldPartitionIndex::Build(Manifest_);
@@ -474,8 +442,6 @@ const WorldPartitionIndex& WorldDocument::Index() const
 bool WorldDocument::LoadZone(ZoneId zone)
 {
     auto& log = Logging_.GetLogger<WorldDocument>();
-    if (!WorldMode_)
-        return false;
     if (IsZoneOpen(zone))
         return true;
 
@@ -538,8 +504,6 @@ bool WorldDocument::IsZoneOpen(ZoneId zone) const
 
 EditorDocument* WorldDocument::ZoneDocument(ZoneId zone)
 {
-    if (!WorldMode_)
-        return nullptr;
     const auto it = OpenZones_.find(zone);
     return it != OpenZones_.end() ? it->second.Document.get() : nullptr;
 }
@@ -555,8 +519,6 @@ bool WorldDocument::SetZoneVisible(ZoneId zone, bool visible)
 
 bool WorldDocument::SetFocusZone(ZoneId zone)
 {
-    if (!WorldMode_)
-        return false;
     if (zone == FocusZone_ && IsZoneOpen(zone))
     {
         SelectedZone_ = zone;
@@ -584,7 +546,7 @@ bool WorldDocument::SelectZone(ZoneId zone)
 
 bool WorldDocument::FocusWorldScene()
 {
-    if (!WorldMode_)
+    if (WorldScene_ == nullptr)
         return false;
     if (WorldSceneFocused_)
         return true;
@@ -600,20 +562,28 @@ bool WorldDocument::FocusWorldScene()
 
 EditorDocument& WorldDocument::WorldSceneDocument()
 {
-    assert(WorldMode_ && "WorldSceneDocument: world mode only");
+    assert(WorldScene_ != nullptr && "WorldSceneDocument: world mode only");
     return *WorldScene_;
 }
 
 const EditorDocument& WorldDocument::WorldSceneDocument() const
 {
-    assert(WorldMode_ && "WorldSceneDocument: world mode only");
+    assert(WorldScene_ != nullptr && "WorldSceneDocument: world mode only");
     return *WorldScene_;
+}
+
+EditorDocument& WorldDocument::LinkHostDocument()
+{
+    return WorldScene_ != nullptr ? *WorldScene_ : *OpenZones_.at(kSceneLevelZone).Document;
+}
+
+const EditorDocument& WorldDocument::LinkHostDocument() const
+{
+    return WorldScene_ != nullptr ? *WorldScene_ : *OpenZones_.at(kSceneLevelZone).Document;
 }
 
 EditorDocument& WorldDocument::FocusDocument()
 {
-    if (!WorldMode_)
-        return *LegacyDocument_;
     if (WorldSceneFocused_)
         return *WorldScene_;
     const auto it = OpenZones_.find(FocusZone_);
@@ -623,8 +593,6 @@ EditorDocument& WorldDocument::FocusDocument()
 
 const EditorDocument& WorldDocument::FocusDocument() const
 {
-    if (!WorldMode_)
-        return *LegacyDocument_;
     if (WorldSceneFocused_)
         return *WorldScene_;
     const auto it = OpenZones_.find(FocusZone_);
@@ -639,8 +607,6 @@ bool WorldDocument::HoldsFile(const std::filesystem::path& file) const
         return document != nullptr && document->HasFilePath()
                && std::filesystem::equivalent(std::filesystem::path(document->GetDisplayName()), file, ec);
     };
-    if (!WorldMode_)
-        return holds(LegacyDocument_.get());
     return (!WorldPath_.empty() && std::filesystem::equivalent(WorldPath_, file, ec)) || holds(WorldScene_.get())
            || std::ranges::any_of(OpenZones_, [&](const auto& open) { return holds(open.second.Document.get()); });
 }
@@ -655,8 +621,10 @@ void WorldDocument::FileMoved(const std::filesystem::path& from, const std::file
     };
     if (!WorldMode_)
     {
-        if (LegacyDocument_->HasFilePath() && was(std::filesystem::path(LegacyDocument_->GetDisplayName())))
-            LegacyDocument_->MoveTo(to.string());
+        EditorDocument& level = FocusDocument();
+        if (level.HasFilePath() && was(std::filesystem::path(level.GetDisplayName())))
+            level.MoveTo(to.string());
+        NameLevelZone();
         return;
     }
     if (!WorldPath_.empty() && was(WorldPath_))
@@ -671,8 +639,6 @@ void WorldDocument::TakeFileAsRead(const std::filesystem::path& file)
         if (document != nullptr && document->HasFilePath() && is(std::filesystem::path(document->GetDisplayName())))
             document->TakeFileAsRead();
     };
-    if (!WorldMode_)
-        return take(LegacyDocument_.get());
     if (!WorldPath_.empty() && is(WorldPath_))
         WorldBaseline_.Record(WorldPath_);
     take(WorldScene_.get());
@@ -682,8 +648,6 @@ void WorldDocument::TakeFileAsRead(const std::filesystem::path& file)
 
 bool WorldDocument::IsExternallyModified() const
 {
-    if (!WorldMode_)
-        return LegacyDocument_->IsExternallyModified();
     if (!WorldPath_.empty() && WorldBaseline_.FileChanged(WorldPath_))
         return true;
     if (WorldScene_ && WorldScene_->IsExternallyModified())
@@ -696,11 +660,6 @@ bool WorldDocument::IsExternallyModified() const
 
 void WorldDocument::DiscardChanges()
 {
-    if (!WorldMode_)
-    {
-        LegacyDocument_->MarkDirty(false);
-        return;
-    }
     WorldDirty_ = false;
     if (WorldScene_)
         WorldScene_->MarkDirty(false);
@@ -710,8 +669,6 @@ void WorldDocument::DiscardChanges()
 
 bool WorldDocument::IsDirty() const
 {
-    if (!WorldMode_)
-        return LegacyDocument_->IsDirty();
     if (WorldDirty_)
         return true;
     if (WorldScene_ && WorldScene_->IsDirty())
@@ -1100,16 +1057,14 @@ uint64_t WorldDocument::MintRawId()
             std::any_of(Manifest_.Transitions.begin(), Manifest_.Transitions.end(),
                         [&](const TransitionRecord& t) { return t.Id.Value == value; });
         bool connectionHit = false;
-        if (WorldScene_ != nullptr)
+        const EditorDocument& host = LinkHostDocument();
+        const Registry& registry = host.GetRegistry();
+        for (EntityId entity : host.GetScene().GetAllEntities())
         {
-            const Registry& registry = WorldScene_->GetRegistry();
-            for (EntityId entity : WorldScene_->GetScene().GetAllEntities())
-            {
-                if (const WorldDock* dock = registry.Components.TryGet<WorldDock>(entity))
-                    connectionHit |= dock->Id.Value == value;
-                if (const WorldLink* link = registry.Components.TryGet<WorldLink>(entity))
-                    connectionHit |= link->Id.Value == value;
-            }
+            if (const WorldDock* dock = registry.Components.TryGet<WorldDock>(entity))
+                connectionHit |= dock->Id.Value == value;
+            if (const WorldLink* link = registry.Components.TryGet<WorldLink>(entity))
+                connectionHit |= link->Id.Value == value;
         }
         if (zoneHit || graphHit || transitionHit || connectionHit)
             continue;
@@ -1188,50 +1143,14 @@ bool WorldDocument::CollectAuthoredTopology(std::vector<AuthoredDockCookInput>& 
                                             std::vector<AuthoredLinkCookInput>& links,
                                             std::string* error) const
 {
-    const EditorScene& worldScene = WorldSceneDocument().GetScene();
-    const Registry& registry = WorldSceneDocument().GetRegistry();
-    for (EntityId entity : worldScene.GetAllEntities())
-    {
-        const uint64_t authoredEntity = (static_cast<uint64_t>(entity.Generation) << 32)
-            | entity.Index;
-        if (const WorldDock* dock = registry.Components.TryGet<WorldDock>(entity))
-        {
-            const LocalTransform* transform = registry.Components.TryGet<LocalTransform>(entity);
-            if (transform == nullptr)
-            {
-                if (error != nullptr)
-                    *error = "a world dock has no transform";
-                return false;
-            }
-            docks.push_back({ *dock, transform->Value, authoredEntity });
-        }
-        if (const WorldLink* link = registry.Components.TryGet<WorldLink>(entity))
-            links.push_back({ *link, authoredEntity });
-    }
-    return true;
-}
-
-void WorldDocument::CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
-                                             std::vector<AuthoredApertureCookInput>& apertures)
-{
-    const EditorScene& scene = zoneDocument.GetScene();
-    const Registry& registry = zoneDocument.GetRegistry();
-    for (EntityId entity : scene.GetAllEntities())
-    {
-        const LinkAperture* aperture = registry.Components.TryGet<LinkAperture>(entity);
-        const PersistentIdComponent* id = registry.Components.TryGet<PersistentIdComponent>(entity);
-        const Transform3f* transform = scene.TryGetWorldTransform(entity);
-        if (aperture == nullptr || id == nullptr || !id->Id.IsValid() || transform == nullptr)
-            continue;
-        apertures.push_back({ .Id = id->Id, .Zone = zone, .Aperture = *aperture, .Transform = *transform });
-    }
+    return ::CollectAuthoredTopology(LinkHostDocument(), docks, links, error);
 }
 
 std::vector<NavLinkRecord> WorldDocument::WorldLinkNavLinksOf(const EditorDocument& zoneDocument, ZoneId zone) const
 {
     std::vector<AuthoredDockCookInput> docks;
     std::vector<AuthoredLinkCookInput> links;
-    if (!WorldMode_ || !CollectAuthoredTopology(docks, links))
+    if (!CollectAuthoredTopology(docks, links))
         return {};
     std::vector<AuthoredApertureCookInput> apertures;
     CollectAuthoredApertures(zoneDocument, zone, apertures);
@@ -1240,6 +1159,12 @@ std::vector<NavLinkRecord> WorldDocument::WorldLinkNavLinksOf(const EditorDocume
         return {};
     const ZoneHeader* header = FindZoneHeader(compiled, zone);
     return header != nullptr ? WorldLinkNavLinks(*header) : std::vector<NavLinkRecord>{};
+}
+
+PersistentEntityId WorldDocument::LinkEntity(LinkId link) const
+{
+    const auto found = LinkEntities_.find(link.Value);
+    return found != LinkEntities_.end() ? found->second : PersistentEntityId{};
 }
 
 std::span<const ApertureClaim> WorldDocument::ApertureClaims(PersistentEntityId aperture) const
@@ -1253,170 +1178,95 @@ void WorldDocument::RunValidation()
 {
     ValidationRecords_.clear();
     ApertureClaims_.clear();
-    if (!WorldMode_)
-        return;
+    LinkEntities_.clear();
 
-    // The authored manifest carries no dock or link endpoints: the topology
-    // they compile to is cooked from the world scene. Reachability is checked
-    // against that compiled topology, so a zone a dock reaches is reached.
-    WorldPartitionManifest compiled = Manifest_;
     std::vector<AuthoredDockCookInput> docks;
     std::vector<AuthoredLinkCookInput> links;
     std::vector<AuthoredApertureCookInput> apertures;
     std::vector<ZoneId> openZones;
-    for (const ZoneHeader& header : Manifest_.Zones)
-    {
-        const auto open = OpenZones_.find(header.Id);
-        if (open == OpenZones_.end())
-            continue;
-        openZones.push_back(header.Id);
-        CollectAuthoredApertures(*open->second.Document, header.Id, apertures);
-    }
+    const EditorDocument& host = LinkHostDocument();
+    VisitOpenZones([&](ZoneId zone, EditorDocument& document, const ZoneViewState&) {
+        openZones.push_back(zone);
+        CollectAuthoredApertures(document, zone, apertures);
+        if (&document != &host)
+            ReportLinksOutsideHost(document, zone, Manifest_, ValidationRecords_);
+    });
     const bool collected = CollectAuthoredTopology(docks, links);
-    if (collected && CookWorldTopology(compiled, docks, links, apertures))
-        ValidationRecords_ = ValidateWorldPartitionManifest(compiled, WorldPartitionIndex::Build(compiled));
-    else
-        ValidationRecords_ = ValidateWorldPartitionManifest(Manifest_, Index());
     if (collected)
         for (ContentRiskRecord& record : ValidateAuthoredLinks(Manifest_, docks, links, apertures, openZones))
             ValidationRecords_.push_back(std::move(record));
+    ValidateLinksInHost();
+    if (WorldMode_)
+        ValidateWorld(docks, links, apertures, collected);
 
-    std::vector<DockId> dockIds;
-    std::vector<LinkId> linkIds;
-    if (WorldScene_ != nullptr)
+    auto& log = Logging_.GetLogger<WorldDocument>();
+    std::unordered_set<std::string> errors;
+    for (const ContentRiskRecord& record : ValidationRecords_)
     {
-        const EditorScene& scene = WorldScene_->GetScene();
-        const Registry& registry = WorldScene_->GetRegistry();
-        for (EntityId entity : scene.GetAllEntities())
-        {
-            if (const WorldDock* dock = registry.Components.TryGet<WorldDock>(entity))
-            {
-                const LocalTransform* transform =
-                    registry.Components.TryGet<LocalTransform>(entity);
-                const bool duplicate = std::find(dockIds.begin(), dockIds.end(), dock->Id)
-                    != dockIds.end();
-                dockIds.push_back(dock->Id);
-                const auto addDockError = [&](std::string_view rule, std::string message)
-                {
-                    ValidationRecords_.push_back({
-                        .Severity = ContentRiskSeverity::Error,
-                        .Kind = ContentRiskSourceKind::Dock,
-                        .SourceId = dock->Id.Value,
-                        .RuleId = std::string(rule),
-                        .Message = std::move(message),
-                    });
-                };
-                if (!dock->Id.IsValid())
-                    addDockError("partition.dock.id_invalid", "world dock id is invalid");
-                if (duplicate)
-                    addDockError("partition.dock.id_duplicate",
-                        std::format("duplicate world dock id {}", DockIdToString(dock->Id)));
-                const bool zoneAKnown = FindZoneHeader(Manifest_, dock->ZoneA) != nullptr;
-                const bool zoneBKnown = FindZoneHeader(Manifest_, dock->ZoneB) != nullptr;
-                if (!zoneAKnown || !zoneBKnown)
-                    addDockError("partition.dock.zone_unresolved",
-                        std::format("world dock {} references an unresolved zone",
-                                    DockIdToString(dock->Id)));
-                if (dock->ZoneA == dock->ZoneB)
-                    addDockError("partition.dock.same_zone",
-                        std::format("world dock {} connects a zone to itself",
-                                    DockIdToString(dock->Id)));
-                const bool planeValid = std::isfinite(dock->HalfExtents.X)
-                    && std::isfinite(dock->HalfExtents.Y)
-                    && dock->HalfExtents.X > 0.0f && dock->HalfExtents.Y > 0.0f;
-                if (!planeValid)
-                    addDockError("partition.dock.plane_degenerate",
-                        std::format("world dock {} has non-positive plane dimensions",
-                                    DockIdToString(dock->Id)));
-                if (dock->Directions < 1u || dock->Directions > 3u)
-                    addDockError("partition.dock.semantics_invalid",
-                        std::format("world dock {} has invalid directionality",
-                                    DockIdToString(dock->Id)));
-
-                bool transformValid = transform != nullptr;
-                bool unitScale = false;
-                if (transform != nullptr)
-                {
-                    const Transform3f& value = transform->Value;
-                    const auto finite = [](Vec3d vector)
-                    { return std::isfinite(vector.X) && std::isfinite(vector.Y)
-                        && std::isfinite(vector.Z); };
-                    const Vec3d right = value.Right();
-                    const Vec3d up = value.Up();
-                    const Vec3d normal = -value.Forward();
-                    transformValid = finite(value.Position) && finite(right)
-                        && finite(up) && finite(normal)
-                        && std::abs(right.SqrMagnitude() - 1.0f) <= 1e-3f
-                        && std::abs(up.SqrMagnitude() - 1.0f) <= 1e-3f
-                        && std::abs(normal.SqrMagnitude() - 1.0f) <= 1e-3f
-                        && std::abs(right.Dot(up)) <= 1e-3f
-                        && std::abs(right.Dot(normal)) <= 1e-3f
-                        && std::abs(up.Dot(normal)) <= 1e-3f;
-                    unitScale = std::abs(value.Scale.X - 1.0f) <= 1e-4f
-                        && std::abs(value.Scale.Y - 1.0f) <= 1e-4f
-                        && std::abs(value.Scale.Z - 1.0f) <= 1e-4f;
-                }
-                if (!transformValid)
-                    addDockError("partition.dock.transform_invalid",
-                        std::format("world dock {} has a missing or invalid plane transform",
-                                    DockIdToString(dock->Id)));
-                if (transform != nullptr && !unitScale)
-                    addDockError("partition.dock.scale_not_unit",
-                        std::format("world dock {} must use unit entity scale",
-                                    DockIdToString(dock->Id)));
-
-                if (!zoneAKnown || !zoneBKnown || dock->ZoneA == dock->ZoneB
-                    || !transformValid)
-                    continue;
-                const Vec3d normal = (-transform->Value.Forward()).Normalized();
-                const ZoneId probeA = UniqueZoneAt(
-                    Manifest_, transform->Value.Position - normal);
-                const ZoneId probeB = UniqueZoneAt(
-                    Manifest_, transform->Value.Position + normal);
-                if (probeA != dock->ZoneA || probeB != dock->ZoneB)
-                {
-                    ValidationRecords_.push_back({
-                        .Severity = ContentRiskSeverity::Warning,
-                        .Kind = ContentRiskSourceKind::Dock,
-                        .SourceId = dock->Id.Value,
-                        .RuleId = "partition.dock.probe_mismatch",
-                        .Message = std::format("world dock {} side probes disagree with explicit zones",
-                                               DockIdToString(dock->Id)),
-                    });
-                }
-            }
-            if (const WorldLink* link = registry.Components.TryGet<WorldLink>(entity))
-            {
-                const PersistentEntityId linkIdentity = scene.PersistentIdOf(entity);
-                if (link->EndpointA.Target.IsValid())
-                    ApertureClaims_[link->EndpointA.Target.Value].push_back({ linkIdentity, *link, false });
-                if (link->EndpointB.Target.IsValid())
-                    ApertureClaims_[link->EndpointB.Target.Value].push_back({ linkIdentity, *link, true });
-                const bool duplicate = std::find(linkIds.begin(), linkIds.end(), link->Id)
-                    != linkIds.end();
-                linkIds.push_back(link->Id);
-                const bool spatial = link->EndpointA.Target.IsValid() && link->EndpointB.Target.IsValid();
-                const bool zonesKnown = FindZoneHeader(Manifest_, link->ZoneA) != nullptr
-                    && FindZoneHeader(Manifest_, link->ZoneB) != nullptr
-                    && (link->ZoneA != link->ZoneB || spatial);
-                if (!link->Id.IsValid() || duplicate || !zonesKnown
-                    || link->Kind != LinkKind::Teleport
-                    || link->Directions < 1u || link->Directions > 3u)
-                {
-                    ValidationRecords_.push_back({
-                        .Severity = ContentRiskSeverity::Error,
-                        .Kind = ContentRiskSourceKind::Link,
-                        .SourceId = link->Id.Value,
-                        .RuleId = "partition.link.authored_invalid",
-                        .Message = std::format("world link {} has invalid identity, zones, or semantics",
-                                               LinkIdToString(link->Id)),
-                    });
-                }
-            }
-        }
-
+        if (record.Severity != ContentRiskSeverity::Error)
+            continue;
+        std::string identity = std::format("{}|{}|{}", record.RuleId, record.SourceId, record.Message);
+        if (!StandingErrors_.contains(identity))
+            log.Error("{}: {}", record.RuleId, record.Message);
+        errors.insert(std::move(identity));
     }
+    StandingErrors_ = std::move(errors);
+}
 
+void WorldDocument::ValidateLinksInHost()
+{
+    const EditorDocument& host = LinkHostDocument();
+    const EditorScene& scene = host.GetScene();
+    const Registry& registry = host.GetRegistry();
+    std::vector<LinkId> linkIds;
+    for (EntityId entity : LinkEntitiesOf(host))
+    {
+        const WorldLink* link = registry.Components.TryGet<WorldLink>(entity);
+        const PersistentEntityId linkIdentity = scene.PersistentIdOf(entity);
+        LinkEntities_.try_emplace(link->Id.Value, linkIdentity);
+        if (link->EndpointA.Target.IsValid())
+            ApertureClaims_[link->EndpointA.Target.Value].push_back({ linkIdentity, *link, false });
+        if (link->EndpointB.Target.IsValid())
+            ApertureClaims_[link->EndpointB.Target.Value].push_back({ linkIdentity, *link, true });
+        const bool duplicate = std::find(linkIds.begin(), linkIds.end(), link->Id) != linkIds.end();
+        linkIds.push_back(link->Id);
+        if (std::optional<ContentRiskRecord> refused = LinkRefusedByManifest(Manifest_, *link))
+        {
+            ValidationRecords_.push_back(std::move(*refused));
+            continue;
+        }
+        const bool spatial = link->EndpointA.Target.IsValid() && link->EndpointB.Target.IsValid();
+        if (!link->Id.IsValid() || duplicate || (link->ZoneA == link->ZoneB && !spatial) || link->Kind != LinkKind::Teleport
+            || link->Directions < 1u || link->Directions > 3u)
+        {
+            ValidationRecords_.push_back({
+                .Severity = ContentRiskSeverity::Error,
+                .Kind = ContentRiskSourceKind::Link,
+                .SourceId = link->Id.Value,
+                .RuleId = "partition.link.authored_invalid",
+                .Message = std::format("world link {} has invalid identity, zones, or semantics",
+                                       LinkIdToString(link->Id)),
+            });
+        }
+    }
+}
+
+void WorldDocument::ValidateWorld(std::span<const AuthoredDockCookInput> docks,
+                                  std::span<const AuthoredLinkCookInput> links,
+                                  std::span<const AuthoredApertureCookInput> apertures, bool collected)
+{
+    // The authored manifest carries no dock or link endpoints: the topology
+    // they compile to is cooked from the world scene. Reachability is checked
+    // against that compiled topology, so a zone a dock reaches is reached.
+    WorldPartitionManifest compiled = Manifest_;
+    std::vector<ContentRiskRecord> manifestRecords =
+        collected && CookWorldTopology(compiled, docks, links, apertures)
+        ? ValidateWorldPartitionManifest(compiled, WorldPartitionIndex::Build(compiled))
+        : ValidateWorldPartitionManifest(Manifest_, Index());
+    ValidationRecords_.insert(ValidationRecords_.begin(), std::make_move_iterator(manifestRecords.begin()),
+                              std::make_move_iterator(manifestRecords.end()));
+
+    const std::vector<DockId> dockIds = ValidateDocks();
     const auto validateBindings = [&](const Registry& registry)
     {
         for (EntityId entity : registry.Components.GetAliveEntities())
@@ -1436,8 +1286,7 @@ void WorldDocument::RunValidation()
             });
         }
     };
-    if (WorldScene_ != nullptr)
-        validateBindings(WorldScene_->GetRegistry());
+    validateBindings(WorldScene_->GetRegistry());
     for (const auto& entry : OpenZones_)
         validateBindings(entry.second.Document->GetRegistry());
 
@@ -1494,13 +1343,113 @@ void WorldDocument::RunValidation()
                                    ZoneDisplayName(Manifest_, zone.Id), outside),
         });
     }
+}
 
-    auto& log = Logging_.GetLogger<WorldDocument>();
-    for (const ContentRiskRecord& record : ValidationRecords_)
+std::vector<DockId> WorldDocument::ValidateDocks()
+{
+    std::vector<DockId> dockIds;
+    const EditorScene& scene = WorldScene_->GetScene();
+    const Registry& registry = WorldScene_->GetRegistry();
+    for (EntityId entity : scene.GetAllEntities())
     {
-        if (record.Severity == ContentRiskSeverity::Error)
-            log.Error("{}: {}", record.RuleId, record.Message);
+        if (const WorldDock* dock = registry.Components.TryGet<WorldDock>(entity))
+        {
+            const LocalTransform* transform =
+                registry.Components.TryGet<LocalTransform>(entity);
+            const bool duplicate = std::find(dockIds.begin(), dockIds.end(), dock->Id)
+                != dockIds.end();
+            dockIds.push_back(dock->Id);
+            const auto addDockError = [&](std::string_view rule, std::string message)
+            {
+                ValidationRecords_.push_back({
+                    .Severity = ContentRiskSeverity::Error,
+                    .Kind = ContentRiskSourceKind::Dock,
+                    .SourceId = dock->Id.Value,
+                    .RuleId = std::string(rule),
+                    .Message = std::move(message),
+                });
+            };
+            if (!dock->Id.IsValid())
+                addDockError("partition.dock.id_invalid", "world dock id is invalid");
+            if (duplicate)
+                addDockError("partition.dock.id_duplicate",
+                    std::format("duplicate world dock id {}", DockIdToString(dock->Id)));
+            const bool zoneAKnown = FindZoneHeader(Manifest_, dock->ZoneA) != nullptr;
+            const bool zoneBKnown = FindZoneHeader(Manifest_, dock->ZoneB) != nullptr;
+            if (!zoneAKnown || !zoneBKnown)
+                addDockError("partition.dock.zone_unresolved",
+                    std::format("world dock {} references an unresolved zone",
+                                DockIdToString(dock->Id)));
+            if (dock->ZoneA == dock->ZoneB)
+                addDockError("partition.dock.same_zone",
+                    std::format("world dock {} connects a zone to itself",
+                                DockIdToString(dock->Id)));
+            const bool planeValid = std::isfinite(dock->HalfExtents.X)
+                && std::isfinite(dock->HalfExtents.Y)
+                && dock->HalfExtents.X > 0.0f && dock->HalfExtents.Y > 0.0f;
+            if (!planeValid)
+                addDockError("partition.dock.plane_degenerate",
+                    std::format("world dock {} has non-positive plane dimensions",
+                                DockIdToString(dock->Id)));
+            if (dock->Directions < 1u || dock->Directions > 3u)
+                addDockError("partition.dock.semantics_invalid",
+                    std::format("world dock {} has invalid directionality",
+                                DockIdToString(dock->Id)));
+
+            bool transformValid = transform != nullptr;
+            bool unitScale = false;
+            if (transform != nullptr)
+            {
+                const Transform3f& value = transform->Value;
+                const auto finite = [](Vec3d vector)
+                { return std::isfinite(vector.X) && std::isfinite(vector.Y)
+                    && std::isfinite(vector.Z); };
+                const Vec3d right = value.Right();
+                const Vec3d up = value.Up();
+                const Vec3d normal = -value.Forward();
+                transformValid = finite(value.Position) && finite(right)
+                    && finite(up) && finite(normal)
+                    && std::abs(right.SqrMagnitude() - 1.0f) <= 1e-3f
+                    && std::abs(up.SqrMagnitude() - 1.0f) <= 1e-3f
+                    && std::abs(normal.SqrMagnitude() - 1.0f) <= 1e-3f
+                    && std::abs(right.Dot(up)) <= 1e-3f
+                    && std::abs(right.Dot(normal)) <= 1e-3f
+                    && std::abs(up.Dot(normal)) <= 1e-3f;
+                unitScale = std::abs(value.Scale.X - 1.0f) <= 1e-4f
+                    && std::abs(value.Scale.Y - 1.0f) <= 1e-4f
+                    && std::abs(value.Scale.Z - 1.0f) <= 1e-4f;
+            }
+            if (!transformValid)
+                addDockError("partition.dock.transform_invalid",
+                    std::format("world dock {} has a missing or invalid plane transform",
+                                DockIdToString(dock->Id)));
+            if (transform != nullptr && !unitScale)
+                addDockError("partition.dock.scale_not_unit",
+                    std::format("world dock {} must use unit entity scale",
+                                DockIdToString(dock->Id)));
+
+            if (!zoneAKnown || !zoneBKnown || dock->ZoneA == dock->ZoneB
+                || !transformValid)
+                continue;
+            const Vec3d normal = (-transform->Value.Forward()).Normalized();
+            const ZoneId probeA = UniqueZoneAt(
+                Manifest_, transform->Value.Position - normal);
+            const ZoneId probeB = UniqueZoneAt(
+                Manifest_, transform->Value.Position + normal);
+            if (probeA != dock->ZoneA || probeB != dock->ZoneB)
+            {
+                ValidationRecords_.push_back({
+                    .Severity = ContentRiskSeverity::Warning,
+                    .Kind = ContentRiskSourceKind::Dock,
+                    .SourceId = dock->Id.Value,
+                    .RuleId = "partition.dock.probe_mismatch",
+                    .Message = std::format("world dock {} side probes disagree with explicit zones",
+                                           DockIdToString(dock->Id)),
+                });
+            }
+        }
     }
+    return dockIds;
 }
 
 void WorldDocument::CreateWorldSceneDocument()
@@ -1537,7 +1486,7 @@ std::string WorldDocument::UserSidecarPath() const
 
 void WorldDocument::WriteUserSidecar() const
 {
-    if (!WorldMode_ || WorldPath_.empty() || UserState_ == UserState::Ignored)
+    if (WorldPath_.empty() || UserState_ == UserState::Ignored)
         return;
 
     JsonValue::Object root;
@@ -1668,13 +1617,33 @@ void WorldDocument::CloseWorldState()
     WorldScene_.reset();
     OpenZones_.clear();
     ValidationRecords_.clear();
+    StandingErrors_.clear();
+    ApertureClaims_.clear();
+    LinkEntities_.clear();
 }
 
-void WorldDocument::CloseWorldToLegacy()
+std::unique_ptr<EditorDocument> WorldDocument::MakeLevelDocument()
+{
+    auto document = std::make_unique<EditorDocument>(Logging_);
+    document->SetContentRoots(ContentRoots_);
+    document->OnEdited = [this] { Revalidate(); };
+    document->SetRegistryIdentity(RegistryId{ NextRegistryIndex_++, 1 }, kSceneLevelZone);
+    if (Assets_)
+        document->SetAssetEnvironment(*Assets_);
+    return document;
+}
+
+void WorldDocument::OpenLevel(std::unique_ptr<EditorDocument> level)
 {
     CloseWorldState();
-    LegacyDocument_ = std::make_unique<EditorDocument>(Logging_);
-    LegacyDocument_->SetContentRoots(ContentRoots_);
-    if (Assets_)
-        LegacyDocument_->SetAssetEnvironment(*Assets_);
+    Manifest_.Zones.push_back(ZoneHeader{ .Id = kSceneLevelZone });
+    OpenZones_.emplace(kSceneLevelZone, OpenZone{ std::move(level), ZoneViewState{} });
+    FocusZone_ = kSceneLevelZone;
+    NameLevelZone();
+    RunValidation();
+}
+
+void WorldDocument::NameLevelZone()
+{
+    Manifest_.Zones.front().Name = std::filesystem::path(FocusDocument().GetDisplayName()).stem().string();
 }

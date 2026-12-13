@@ -1,7 +1,8 @@
 # World links
 
 A world link joins two places that do not touch. It is a `WorldLink` entity in
-the world scene. With no endpoints it is a demand edge: the linked zone streams
+the world scene, or in the level itself when the level has no world (see "A
+level without a world"). With no endpoints it is a demand edge: the linked zone streams
 in as a one-hop neighbour and nothing else happens. With two endpoints it is a
 *spatial link* between two *apertures*, planar rectangles authored in zones. What
 goes in at the front of one comes out at the front of the other, carried by one
@@ -115,8 +116,9 @@ runtime `EntityId`s to build `ResolvedLink` records from.
 
 ## Authoring
 
-Kyusu makes and edits a link through the one link in the world scene and the
-two apertures in their zones. Every edit below is one undo step, however many
+Kyusu makes and edits a link through the one link in its link host
+(`WorldDocument::LinkHostDocument`: the world scene, or a level's own document)
+and the two apertures in their zones. Every edit below is one undo step, however many
 documents it writes, and finds its entities by persistent id when it runs, so a
 step still lands after another step's undo restored them under new handles.
 The commands it is built from do the same: a placement, a delete, a duplicate
@@ -141,8 +143,9 @@ joining two brush faces:
 
 - `link.place_at` (a level operation, World category) joins a face of each of
   two brushes, named by id or `@name` in any open zone and by the way the face
-  looks. It is refused unless the world scene is focused, and, before anything
-  is made, while a draft is written, since a draft copies one document. It
+  looks. In a world it is refused unless the world scene is focused; a level
+  without a world holds the link itself. Before anything is made it is also
+  refused while a draft is written, since a draft copies one document. It
   answers as every mutation does.
 - **Mark Face for Link** on a selected face, then **Link to Marked Face** on
   a face selected in the same zone or another (the face verbs), makes the
@@ -207,14 +210,16 @@ height typed on the sheet keeps both bottom edges where they stand.
 With a zone focused, each aperture draws its rectangle and an arrow out of its
 front, coloured by state: linked, unlinked, invalid, or not upright. A linked
 aperture draws a line to its other end and that end's outline when that end's
-zone is open. With the world scene focused, the link draws both apertures and
-the line between them, and clicking either aperture selects the link. The
+zone is open. The link draws each aperture outside the focused document and the
+line between them, and clicking either selects the link: with the world scene
+focused, both. An aperture in the focused document draws itself, so in a level
+without a world each aperture is drawn once, by itself. The
 viewport does not draw the view through a link; play-in-editor shows it.
 
 ## Cook
 
 `CollectWorldCookInput` (`editor/level_editor/src/document/WorldCook.cpp`) loads
-every zone. `WorldDocument::CollectAuthoredApertures` reads each zone's apertures
+every zone. `CollectAuthoredApertures` (`document/LinkCook.h`) reads each zone's apertures
 with their world transforms. `ValidateAuthoredLinks`
 (`zone/WorldLinkValidation.h`) judges every link. An error fails the cook and a
 warning is logged. `CookWorldTopology` then writes each side's frame onto that
@@ -225,6 +230,11 @@ both in one zone when it is a same-zone link.
 The live validation in Kyusu (`WorldDocument::RunValidation`) runs the same
 rules against the zones that are open. A reference into a zone that is not open
 is not judged.
+
+`CookAuthoredLinks` (`editor/level_editor/src/document/LinkCook.h`) is the one
+compile both cooks call: persistent ids unique across every document read, no
+link outside its host, `ValidateAuthoredLinks`, `CookWorldTopology`, each zone's
+`WorldLinkNavLinks`, and the linked halos when a link carries light (below).
 
 ### Validation
 
@@ -243,6 +253,9 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.not_upright` | warning | the link does not keep up; characters cannot pass it |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
+| `partition.link.no_apertures` | error | a link names no aperture in a manifest of one zone, a level's or a world's: with one zone there is nothing to demand |
+| `partition.link.zone_unknown` | error | a link names a zone the manifest does not hold. A world scene opened or cooked as a plain level lands here: its links name the world's zones, so the message says to open the `.sworld`. The cook fails with it |
+| `partition.link.outside_world_scene` | error | in a world, a zone's document holds a link; a world's links belong in its world scene |
 
 `partition.link.endpoint_invalid` (`WorldPartitionValidation`) also checks the
 cooked manifest: either both endpoints carry a frame or neither does, and every
@@ -275,11 +288,58 @@ through it.
 
 ### Baked light
 
-The world cook builds one linked halo per direction a spatial link carries and
+The link cook builds one linked halo per direction a spatial link carries and
 gives it to the zone holding that direction's destination aperture, after
 `ValidateAuthoredLinks` and from the frames `CookWorldTopology` wrote. Baked
 direct light and probe rays cross for one hop, in the link's authored
 directions only.
+
+## A level without a world
+
+A bare `.sscene` holds links and apertures as a world does. The runtime loads it
+as zone `kSceneLevelZone` (`zone/ZoneId.h`) with full participation, so a link
+whose `ZoneA` and `ZoneB` are both that zone resolves and is crossed as any
+same-zone link is; nothing in resolution or traversal knows the level has no
+world.
+
+Kyusu holds such a level as a one-zone world in memory. `WorldDocument` keeps
+its document in the open zones under `kSceneLevelZone`, focused, with a manifest
+of that one zone named for the file (renamed by Save As and by a move); there
+is no world scene, and the level's document is the link host. Every link
+command, sheet and operation works through `LinkHostDocument`, so the same code
+serves both. What stays a world's alone is what a one-zone world has no use for:
+saving (the level saves as one `.sscene`, with no `.sworld` and no sidecar),
+the partition outline's zone tree, manifest edits, docks and zone bounds.
+"One zone" is a fact of the manifest (`HoldsOneZone`, `document/LinkCook.h`), not
+of the mode, and one rule reads it: a one-zone manifest, a level's or a real
+world's, gives a demand edge nothing to stream (the cook of a world of one zone
+refuses a same-zone link without ends all the same), so it reports
+`partition.link.no_apertures`, and a link's sheet shows no zone rows where there
+is no zone to choose. A world of one zone can still hold spatial links
+(`templates/fps/assets/portal_demo.sworld`). Picking an end writes `kSceneLevelZone` as that
+end's zone, which repairs a link saved before its ends were picked; such a link
+loads as written and reports `partition.link.no_apertures` until both are.
+
+`CollectLevelCookInput` (`document/LinkCook.h`), which `CookDocument`, the
+dependent recook and Kyusu's Cook all use for a level, compiles the level's
+links through `CookAuthoredLinks` over the one-zone manifest when the level
+holds a link. Docks are not read: a dock joins two zones. A level holding no
+link skips it and cooks exactly as before, the same bytes under the same
+content hash, and says nothing of its apertures: a world's zone recooked on its
+own holds apertures whose links are in the world scene, so only a level that
+holds a link judges its apertures (the editor's validation still flags an
+unlinked one). A level that fails the link rules fails its cook.
+
+A world scene opened or cooked as a plain level fails those rules. Its links
+name the world's zones, which the level's one zone is not, so validation and the
+cook report `partition.link.zone_unknown` and say to open the `.sworld`. Its
+world cook is unaffected: that cooks the scene as a document, not as a level.
+
+What validation costs follows what the link host holds. The collectors read the
+entities holding a link, an aperture or a dock through a query over those
+components, so a level with none validates in time that does not grow with its
+entity count, and removing the last link clears its records and claims on the
+next validation.
 
 ## Resolution
 
@@ -497,6 +557,28 @@ run-time entity is its own marker, wherever it walks. The exit zone is
 compared with the zone the entity is stored in, not with the link's other end:
 a guard stored in one zone and standing in another's area is refused a link
 within that other zone.
+
+### Recent exits
+
+`RelocateThroughLink` is the one funnel every link crossing goes through, a
+character's and a projectile's alike, and it is where a crossing is recorded for
+drawing. When the end the root came out of lets no traveller in (the far end of a
+one-way link), `RecordLinkExit` records `{ root, link, end }` in the World's
+`RecentLinkExits` resource, made on the first such crossing; any other crossing
+forgets what the root had recorded. The record is what lets the renderer draw the
+traveller's back half through an end nobody may enter
+([`docs/renderer/straddling-meshes.md`](../renderer/straddling-meshes.md#admission)).
+
+`ResolvedLinksSystem::PreSimulate` prunes the records each frame: a root that died,
+a link no longer active, and a root standing farther than `kApertureMoverReach`
+from the end it came out of. Nothing is saved; a load starts with none.
+
+At most `kMaxRecentLinkExits` (256) roots are recorded at once. Past it a crossing
+records nothing, so that traveller is drawn whole while it steps out of a one-way
+end; `RecentLinkExits::Refused` counts it and a warning is logged once when a run
+of frames with refusals starts and once when it ends. A root already recorded is
+still replaced at the limit. A client records nothing for a mirror it does not
+cross itself (`docs/deferred.md`, "Recent exits on clients").
 
 ### Who may cross
 

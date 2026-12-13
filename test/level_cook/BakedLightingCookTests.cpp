@@ -460,7 +460,7 @@ TEST_F(BakedLightingCookTest, NoLightingProfileWithdrawsPublishedLighting)
 
     const CookProfile& noLighting = BuiltInCookProfiles()[2];
     const DocumentCookResult unlit = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &noLighting });
     ASSERT_TRUE(unlit.Success) << unlit.Error;
     EXPECT_EQ(unlit.ProfileId, "no_lighting");
@@ -491,7 +491,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingKeepsSceneReferencingTheAtlas)
     preserveLighting.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &preserveLighting });
     ASSERT_TRUE(preserved.Success) << preserved.Error;
 
@@ -520,7 +520,7 @@ TEST_F(BakedLightingCookTest, MissingPreservedLightmapFailsBeforeCommit)
     preserveLighting.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &preserveLighting });
     EXPECT_FALSE(preserved.Success);
     EXPECT_NE(preserved.Error.find("preserved cook artifact is missing"),
@@ -544,7 +544,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingIsCumulativeAcrossStructureCooks)
     for (int pass = 0; pass < 2; ++pass)
     {
         const DocumentCookResult preserved = CookDocument(
-            level, Root, 16.0, nullptr, nullptr, {}, {},
+            level, Root, 16.0, nullptr, nullptr, {},
             DocumentCookOptions{ .Profile = &structureOnly });
         ASSERT_TRUE(preserved.Success) << preserved.Error;
         EXPECT_TRUE(CookedZoneLightmap().has_value());
@@ -564,14 +564,14 @@ TEST_F(BakedLightingCookTest, LightingProfileRestoresWithdrawnStepArtifacts)
 
     const CookProfile& noLighting = BuiltInCookProfiles()[2];
     const DocumentCookResult unlit = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &noLighting });
     ASSERT_TRUE(unlit.Success) << unlit.Error;
     ASSERT_FALSE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
 
     const CookProfile& lightingOnly = BuiltInCookProfiles()[1];
     const DocumentCookResult restored = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {},
+        level, Root, 16.0, nullptr, nullptr, {},
         DocumentCookOptions{ .Profile = &lightingOnly });
     ASSERT_TRUE(restored.Success) << restored.Error;
     EXPECT_FALSE(restored.CacheHit);
@@ -796,7 +796,7 @@ TEST_F(BakedLightingCookTest, ACutWallAndACleanedLevelBakeTheirLightmap)
     asAuthored.BuiltIn = false;
     asAuthored.BrushCleanup = { false, false, false };
     const DocumentCookResult authored = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, {}, DocumentCookOptions{ .Profile = &asAuthored });
+        level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &asAuthored });
     ASSERT_TRUE(authored.Success) << authored.Error;
     EXPECT_GT(authored.LightmapAtlasWidth, 0u);
 }

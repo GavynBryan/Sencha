@@ -4,6 +4,7 @@
 #include "document/DocumentRecook.h"
 #include "document/PublishedCook.h"
 #include "document/EditorDocument.h"
+#include "document/LinkCook.h"
 #include "document/WorldCook.h"
 #include "document/WorldDocument.h"
 #include "project/Project.h"
@@ -236,9 +237,9 @@ bool CookSession::Start(const CookProfile& profile,
         levelName = StandaloneCookName(World_.FocusDocument());
 
     std::string inputError;
-    std::optional<DocumentCookInput> input = CollectDocumentCookInput(
+    std::optional<DocumentCookInput> input = CollectLevelCookInput(
         World_.FocusDocument(), assetsRoot, cellSize, Engine_.Logging(), Assets_,
-        lighting, {}, options, &inputError);
+        lighting, options, &inputError);
     if (!input.has_value())
     {
         State->LastError = inputError;

@@ -29,7 +29,7 @@ constexpr std::string_view kLinkName = "Link";
 // Opens a closed zone first: an edit of the pair needs both ends.
 LinkEnd OpenLinkEnd(WorldDocument& world, ZoneId zone, PersistentEntityId aperture)
 {
-    if (world.IsWorld() && zone.IsValid() && !world.IsZoneOpen(zone))
+    if (zone.IsValid() && !world.IsZoneOpen(zone))
         (void)world.LoadZone(zone);
     return FindLinkEnd(world, zone, aperture);
 }
@@ -42,9 +42,7 @@ struct FoundLink
 
 std::optional<FoundLink> FindWorldLink(WorldDocument& world, PersistentEntityId link)
 {
-    if (!world.IsWorld())
-        return std::nullopt;
-    const EditorScene& scene = world.WorldSceneDocument().GetScene();
+    const EditorScene& scene = world.LinkHostDocument().GetScene();
     const EntityId entity = scene.EntityWithPersistentId(link);
     const WorldLink* value = entity.IsValid() ? scene.GetRegistry().Components.TryGet<WorldLink>(entity) : nullptr;
     if (value == nullptr)
@@ -144,16 +142,14 @@ std::unique_ptr<ICommand> Composite(std::vector<std::unique_ptr<ICommand>> comma
 PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a, const LinkApertureSite& b,
                                 std::uint32_t directions, SelectionService* selection)
 {
-    if (!world.IsWorld())
-        return {};
     EditorDocument* documentA = world.ZoneDocument(a.Zone);
     EditorDocument* documentB = world.ZoneDocument(b.Zone);
     if (documentA == nullptr || documentB == nullptr)
         return {};
-    EditorDocument& worldScene = world.WorldSceneDocument();
+    EditorDocument& host = world.LinkHostDocument();
 
     PlacedLink placed{ .Command = nullptr,
-                       .Link = worldScene.GetScene().MintPersistentId(),
+                       .Link = host.GetScene().MintPersistentId(),
                        .ApertureA = documentA->GetScene().MintPersistentId(),
                        .ApertureB = documentB->GetScene().MintPersistentId() };
     std::unordered_set<std::string> claimed;
@@ -171,8 +167,7 @@ PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
     link.EndpointB.Target = placed.ApertureB;
 
     PairPlacements placements(world, selection);
-    placements.Add(WorldLinkSnapshot(world, link, placed.Link, worldScene.GetScene().NextEntityName(kLinkName)),
-                   worldScene);
+    placements.Add(WorldLinkSnapshot(world, link, placed.Link, host.GetScene().NextEntityName(kLinkName)), host);
     placements.Add(LinkApertureSnapshot(world, b.Frame, b.HalfExtents, placed.ApertureB, nameB), *documentB);
     placements.Add(LinkApertureSnapshot(world, a.Frame, a.HalfExtents, placed.ApertureA, nameA), *documentA);
     placed.Command = placements.Command();
@@ -190,15 +185,13 @@ PlacedLink MakeLinkBetweenFaces(WorldDocument& world, const ZoneLinkFace& a, con
 std::unique_ptr<ICommand> MakeSetWorldLinkCommand(WorldDocument& world, PersistentEntityId link, WorldLink before,
                                                   WorldLink after)
 {
-    if (!world.IsWorld())
-        return nullptr;
-    EditorDocument& worldScene = world.WorldSceneDocument();
+    EditorDocument& host = world.LinkHostDocument();
     return std::make_unique<ValueCommand<WorldLink>>(
         std::move(before), std::move(after),
-        [&scene = worldScene.GetScene(), link](const WorldLink& value) {
+        [&scene = host.GetScene(), link](const WorldLink& value) {
             scene.SetComponent(scene.EntityWithPersistentId(link), value);
         },
-        worldScene);
+        host);
 }
 
 std::vector<ApertureEdit> LinkedApertures(WorldDocument& world, EditorDocument& document, PersistentEntityId aperture)
@@ -292,14 +285,14 @@ std::unique_ptr<ICommand> MakeDuplicateLinkPairCommand(WorldDocument& world, Per
         capture(endA, std::span(&endA.Entity, 1));
         capture(endB, std::span(&endB.Entity, 1));
     }
-    EditorDocument& worldScene = world.WorldSceneDocument();
-    BranchCopy linkCopy = CaptureBranchCopy(worldScene, std::span(&found->Entity, 1), DuplicateBranchPolicy::EntityOnly,
+    EditorDocument& host = world.LinkHostDocument();
+    BranchCopy linkCopy = CaptureBranchCopy(host, std::span(&found->Entity, 1), DuplicateBranchPolicy::EntityOnly,
                                             [&world, &copied](std::vector<EntitySnapshot>& snapshots) {
                                                 RemapWorldConnectionDuplicateSnapshots(world, snapshots, copied);
                                             });
 
     PairPlacements placements(world, &selection);
-    placements.Add(std::move(linkCopy.Snapshots.front()), worldScene);
+    placements.Add(std::move(linkCopy.Snapshots.front()), host);
     if (endA.Document == endB.Document)
     {
         placements.Add(std::move(apertureCopies[0].Snapshots[1]), *endB.Document);
@@ -319,22 +312,33 @@ std::unique_ptr<ICommand> MakeDeleteLinkPairCommand(WorldDocument& world, Persis
     const std::optional<FoundLink> found = FindWorldLink(world, link);
     if (!found.has_value())
         return nullptr;
-    EditorDocument& worldScene = world.WorldSceneDocument();
-    std::vector<std::unique_ptr<ICommand>> commands;
-    commands.push_back(
-        MakeDeleteEntitiesCommand(std::span(&found->Entity, 1), worldScene.GetScene(), worldScene, selection));
     const LinkEnd endA = OpenLinkEnd(world, found->Value.ZoneA, found->Value.EndpointA.Target);
     const LinkEnd endB = OpenLinkEnd(world, found->Value.ZoneB, found->Value.EndpointB.Target);
-    std::vector<EntityId> fromA;
-    if (endA.Loaded())
-        fromA.push_back(endA.Entity);
-    if (endB.Loaded() && endB.Document == endA.Document && endB.Entity != endA.Entity)
-        fromA.push_back(endB.Entity);
-    if (!fromA.empty())
-        commands.push_back(MakeDeleteEntitiesCommand(fromA, endA.Document->GetScene(), *endA.Document, selection));
-    if (endB.Loaded() && endB.Document != endA.Document)
-        commands.push_back(
-            MakeDeleteEntitiesCommand(std::span(&endB.Entity, 1), endB.Document->GetScene(), *endB.Document, selection));
+
+    // One delete per document, so a document holding the link and both its
+    // apertures loses all three in one command.
+    struct DocumentDeletes
+    {
+        EditorDocument* Document = nullptr;
+        std::vector<EntityId> Entities;
+    };
+    std::vector<DocumentDeletes> deletes;
+    const auto remove = [&](EditorDocument& document, EntityId entity) {
+        auto held = std::ranges::find(deletes, &document, &DocumentDeletes::Document);
+        if (held == deletes.end())
+            held = deletes.insert(deletes.end(), DocumentDeletes{ &document, {} });
+        if (std::ranges::find(held->Entities, entity) == held->Entities.end())
+            held->Entities.push_back(entity);
+    };
+    remove(world.LinkHostDocument(), found->Entity);
+    for (const LinkEnd& end : { endA, endB })
+        if (end.Loaded())
+            remove(*end.Document, end.Entity);
+
+    std::vector<std::unique_ptr<ICommand>> commands;
+    for (DocumentDeletes& document : deletes)
+        commands.push_back(MakeDeleteEntitiesCommand(document.Entities, document.Document->GetScene(),
+                                                     *document.Document, selection));
     return Composite(std::move(commands));
 }
 

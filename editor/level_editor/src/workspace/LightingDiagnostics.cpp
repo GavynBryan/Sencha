@@ -2,17 +2,16 @@
 #include "workspace/LightingDiagnostics.h"
 
 #include "actions/ActionOffer.h"
+#include "authoring/EntityReferences.h"
 #include "commands/CommandStack.h"
 #include "document/EntityLabel.h"
 #include "document/LightingReadModel.h"
 #include "properties/SettingProperties.h"
 #include "render/ShadowResidencyReadout.h"
-#include "selection/commands/SelectCommand.h"
 #include "workspace/EditorWorkspace.h"
 
 #include <bit>
 #include <format>
-#include <memory>
 
 namespace
 {
@@ -149,15 +148,8 @@ bool LightingDiagnostics::Reveal(std::string_view location)
 {
     const std::optional<LevelLocation> parsed = ParseLevelLocation(location);
     const PersistentEntityId* id = parsed.has_value() ? std::get_if<PersistentEntityId>(&*parsed) : nullptr;
-    if (id == nullptr)
-        return false;
-    const Registry& registry = Workspace.World.FocusDocument().GetRegistry();
-    const EntityId entity = Workspace.World.FocusDocument().GetScene().EntityWithPersistentId(*id);
-    if (!entity.IsValid())
-        return false;
-    Commands.Execute(std::make_unique<SelectCommand>(Workspace.Selection,
-                                                     SelectableRef::EntitySelection(registry.Id, entity)));
-    return true;
+    return id != nullptr
+        && SelectEntityReference(Workspace.World, Workspace.Selection, Commands, PersistentEntityIdToString(*id));
 }
 
 EntityId LightingDiagnostics::SelectedEntity() const

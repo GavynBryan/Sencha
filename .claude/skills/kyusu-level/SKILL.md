@@ -172,11 +172,13 @@ resumed, and `draft.rebase` replays the rest once the level allows it.
 
 A world link joins two places that do not touch (a portal), in one zone or
 two: `link.place_at brush_a=@HallEnd face_a=east brush_b=@Cellar face_b=west`,
-with the world scene focused (`world.focus target=world`). An aperture stands
+with the world scene focused (`world.focus target=world`; a level without a
+world holds the link itself and needs no focus). An aperture stands
 on each face: its bottom edge on the middle of the face's bottom edge, as wide
 and tall as the smaller of the two faces. Each face must be upright, within
 10 degrees (`link.face_not_upright`), and the two must differ
-(`link.same_face`). The link writes three documents, so no draft holds it.
+(`link.same_face`). The link writes up to three documents, so no draft
+holds it.
 
 Each aperture looks into the air its face borders, which is where a traveller
 walks up to it from:

@@ -217,7 +217,8 @@ So the view draws what the main view will draw once the eye has crossed, and the
 frames either side of a crossing agree.
 
 A per-draw clip plane is a different mechanism, for meshes straddling an
-aperture, and is not used here.
+aperture ([straddling-meshes.md](straddling-meshes.md)); the view draws such a
+mesh's far half clipped to the exit plane, as every view does.
 
 ## The surface
 
@@ -329,6 +330,12 @@ their zones from another zone's storage (step 2 above); particles are drawn by
 position, not partition. A displaced entity draws without baked lighting, since
 it has moved, and casts no shadow while the zone storing it is outside the
 visible set (`docs/deferred.md`, "Shadows of displaced entities").
+
+A mesh reaching through an opening is drawn as two clipped halves, from one table
+built before any view extracts: the view of the far zone draws the half carried
+through the link, the view of the near zone the half still there, and neither draws
+the whole mesh ([straddling-meshes.md](straddling-meshes.md)). Any active link makes
+the clipped pipelines ready, before a half appears in any view.
 
 `LinkedViewRenderFeature` (Offscreen, after shadow and pose) clears the target
 to the scene clear (`kSceneClear`) and records, inside the scissor, every content

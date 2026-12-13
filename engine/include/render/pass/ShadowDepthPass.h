@@ -5,14 +5,20 @@
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <render/pass/LightBindings.h>
+#include <graphics/vulkan/MeshClip.h>
 #include <render/RenderLight.h>
 #include <render/ShadowCasterSet.h>
 #include <render/ShadowResidency.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
+
+class Logger;
 
 // Depth bias is baked into the pipeline rather than set dynamically, so the
 // family is compiled against the light set's values and recompiled when a cvar
@@ -118,7 +124,17 @@ private:
         VkViewport Viewport{};
     };
 
-    [[nodiscard]] bool EnsurePipelines(const RenderLightSet& lights);
+    // `clip` is a clip variant, ClipVariantOf.
+    [[nodiscard]] bool EnsurePipelines(const RenderLightSet& lights, std::size_t clip);
+    // Created when a link is first active or a clipped caster first drawn, so a game with
+    // neither pays nothing for them. Both modules or none.
+    [[nodiscard]] bool EnsureClippedShaders();
+    // Builds the clipped family when this draw may need it; a failure is final until Teardown.
+    void EnsureClippedFamily(const DrawContext& ctx);
+    [[nodiscard]] std::optional<Plane> DrawnClipPlane(const ShadowCasterItem& caster) const
+    {
+        return ::DrawnClipPlane(ClippedFamily, caster.ClipPlane);
+    }
     // One atlas tile / one cube face as a recording target.
     [[nodiscard]] ViewTarget MakeSpotTarget(const SpotShadowViewJob& view) const;
     [[nodiscard]] ViewTarget MakeCubeFaceTarget(const PointShadowFaceJob& face) const;
@@ -158,10 +174,14 @@ private:
     VulkanPipelineCache* PipelineCache = nullptr;
     VulkanShaderCache* Shaders = nullptr;
 
-    ShaderHandle VertexShader;
-    ShaderHandle FragmentShader;
+    // Indexed by clip variant.
+    std::array<ShaderHandle, kClipVariantCount> VertexShaders;
+    std::array<ShaderHandle, kClipVariantCount> FragmentShaders;
+    MeshClipMethod ClipMethod = MeshClipMethod::Discard;
+    ClippedFamilyState ClippedFamily = ClippedFamilyState::NotBuilt;
+    Logger* Log = nullptr;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
-    PipelineVariantSet<kShadowPipelineCount, ShadowDepthBias> Pipelines;
+    std::array<PipelineVariantSet<kShadowPipelineCount, ShadowDepthBias>, kClipVariantCount> Pipelines;
     MeshDrawSubmitter Submitter;
     DrawStats LastStats;
 

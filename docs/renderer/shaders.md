@@ -19,6 +19,8 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `output_present.frag.glsl` | fragment | `kOutputPresentFragSpv`, the present draw |
 | `outline_composite.frag.glsl` | fragment | `kOutlineCompositeFragSpv`, the outline drawn over the presented frame |
 | `mesh_view.glsli` | include | frame UBO block and its structs |
+| `mesh_instance.glsli` | include | per-instance attributes, the instance world matrix and the clip distance a clipped variant writes |
+| `mesh_clip_fragment.glsli` | include | the fragment discard of the discard clip variant; empty otherwise |
 | `mesh_material.glsli` | include | fragment inputs, push constants, bindless sampling |
 | `lighting.glsli` | include | direct-light terms and shadow visibility composition |
 | `shadow_sampling.glsli` | include | spot and point shadow filters |
@@ -44,8 +46,12 @@ graph TD
   dbg --> light
   vert[mesh_forward.vert.glsl] --> frame
   vert --> pos[mesh_position.glsli]
+  pos --> inst[mesh_instance.glsli]
   mask[outline_mask.vert.glsl] --> frame
   mask --> pos
+  sdv[shadow_depth.vert.glsl] --> inst
+  frag --> clipf[mesh_clip_fragment.glsli]
+  dbg --> clipf
   out[output_present.frag.glsl] --> tone[tonemap.glsli]
   out --> enc[display_encode.glsli]
   comp[outline_composite.frag.glsl] --> enc
@@ -85,8 +91,13 @@ engine/shaders/foo.frag.glsl
 ```
 
 `cmake/SenchaShaders.cmake` provides `sencha_compile_shader`,
-`sencha_embed_spirv`, and `sencha_embed_text`. Wiring for the engine's five
+`sencha_embed_spirv`, and `sencha_embed_text`. Wiring for the engine's
 shaders is in `engine/CMakeLists.txt` under `if(SENCHA_ENABLE_VULKAN)`.
+`sencha_compile_shader(... VARIANT <name> DEFINES ...)` compiles the same source
+again under extra defines; the mesh forward, outline mask and shadow depth shaders
+are compiled that way into the clip variants of
+[straddling-meshes.md](straddling-meshes.md#clip-method), embedded as
+`k<Name>ClipDistanceSpv` (vertex shaders) and `k<Name>ClipDiscardSpv`.
 
 glslc is invoked with `-MD -MF` and CMake consumes the depfile, so touching a
 `.glsli` rebuilds only the shaders that include it, not the engine.
@@ -106,7 +117,7 @@ layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024]; // materi
 layout(set = 2, binding = 0) uniform sampler2DShadow        SpotShadowAtlas;
 layout(set = 2, binding = 1) uniform samplerCubeArrayShadow PointShadowCubes;
 layout(set = 2, binding = 2) uniform sampler3D ProbeVolumes[8 * 3];
-layout(push_constant) uniform MeshPush { ... } pushData;               // 80 bytes, FS only
+layout(push_constant) uniform MeshPush { ... } pushData;               // 112 bytes, FS only
 ```
 
 Vertex attribute locations are shared between the forward and shadow vertex

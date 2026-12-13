@@ -54,6 +54,7 @@ std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
         item.AoTextureIndex = aoIndex;
         item.LightmapScaleBias = instance.LightmapScaleBias;
         item.PoseSlot = instance.PoseSlot;
+        item.ClipPlane = instance.ClipPlane;
         // Blend is a different pass, not a pipeline bit: order replaces state
         // grouping as what the sort is for, so the item goes to the list whose
         // order is decided per view. Mask stays opaque -- it cuts fragments but

@@ -7,6 +7,7 @@
 #include <debug/DebugLines.h>
 #include <ecs/EntityText.h>
 #include <world/RuntimeWorld.h>
+#include <zone/RecentLinkExits.h>
 #include <zone/ResolvedLinks.h>
 
 #include <format>
@@ -94,8 +95,11 @@ ResolvedLinksSystem::ResolvedLinksSystem(RuntimeWorld& runtime, ConsoleRegistry*
 
 void ResolvedLinksSystem::PreSimulate(PreSimulateContext&)
 {
-    ResolvedLinks& links = Runtime.Entities().GetResource<ResolvedLinks>();
+    World& world = Runtime.Entities();
+    ResolvedLinks& links = world.GetResource<ResolvedLinks>();
     links.Update(Runtime);
+    if (RecentLinkExits* exits = world.TryGetResource<RecentLinkExits>())
+        exits->Prune(world, links.Active());
     if (Log != nullptr)
         for (const LinkTransition& transition : links.Transitions())
             if (transition.To == LinkResolution::Invalid)

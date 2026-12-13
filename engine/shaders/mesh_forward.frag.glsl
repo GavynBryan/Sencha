@@ -7,11 +7,13 @@
 #include "probe_sampling.glsli"
 #include "mesh_material.glsli"
 #include "lighting.glsli"
+#include "mesh_clip_fragment.glsli"
 
 layout(location = 0) out vec4 outColor;
 
 void main()
 {
+    DiscardBehindClipPlane();
     vec4 baseColor = SampleBaseColor();
     if (MATERIAL_ALPHA_MASK && baseColor.a < pushData.AlphaCutoff)
         discard;
