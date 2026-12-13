@@ -116,6 +116,7 @@ public:
 
     // Whether the link was requested and not removed, built or not.
     [[nodiscard]] bool Holds(LinkId link) const;
+    [[nodiscard]] bool HoldsAny() const { return !Entries.empty(); }
     // The set at one aperture; none while its link's sets are not built.
     [[nodiscard]] std::optional<StaticCollisionSource> Find(LocalCollisionKey key) const;
     [[nodiscard]] std::size_t BuiltLinks() const;

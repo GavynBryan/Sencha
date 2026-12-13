@@ -38,6 +38,58 @@ TEST(LinkTraversalBulkPass, SweepsAreRecordedOnlyWhenAsked)
     EXPECT_EQ(fx.Movers.RecordedSweeps()[0].Entity, walker);
 }
 
+TEST(LinkTraversalBulkPass, TheLastLinkGoingStopsRecordingAndReleasesItsSets)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.PreSimulate();
+    (void)fx.Sets.BuildPending();
+    ASSERT_TRUE(fx.Movers.RecordsSweeps());
+    ASSERT_EQ(fx.Sets.Stats().Alive, 2u);
+
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    EXPECT_FALSE(fx.Movers.RecordsSweeps());
+    EXPECT_FALSE(fx.Sets.HoldsAny());
+    EXPECT_EQ(fx.Physics.BodyCount(), 2u) << "only the level's floors";
+}
+
+TEST(LinkTraversalBulkPass, ASetRequestedButNotYetBuiltIsReleasedWhenTheLastLinkGoes)
+{
+    DoorWorld fx(Around::OpenFloors);
+    ASSERT_TRUE(fx.Sets.Holds(kDoor));
+    ASSERT_EQ(fx.Sets.Stats().Alive, 0u) << "requested, not built";
+
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    EXPECT_FALSE(fx.Sets.HoldsAny());
+    (void)fx.Sets.BuildPending();
+    EXPECT_EQ(fx.Sets.Stats().LinksBuilt, 0u) << "nothing is built for a link that is gone";
+}
+
+TEST(LinkTraversalBulkPass, ALinkMadeInAWorldThatHadNoneIsCrossed)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    fx.PreSimulate();
+    ASSERT_FALSE(fx.Movers.RecordsSweeps());
+
+    EntityBuildPackage links;
+    EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(),
+                                              LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture)));
+    ZoneImportError error;
+    ASSERT_TRUE(ImportPackageIntoPartition(fx.Runtime.Entities(), fx.Schema, links, PersistentStoragePartition,
+                                           ZoneStateScope{}, &error))
+        << error.Message;
+    fx.PreSimulate();
+    EXPECT_TRUE(fx.Movers.RecordsSweeps());
+    EXPECT_TRUE(fx.Sets.Holds(kDoor));
+
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    fx.WalkForward(walker, 120);
+    EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+}
+
 TEST(LinkTraversalBulkPass, ACharacterSweptInBulkCrossesAndStandsOnTheFarFloor)
 {
     DoorWorld fx(Around::OpenFloors);

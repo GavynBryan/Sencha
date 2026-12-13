@@ -370,6 +370,15 @@ after each sweep in both places a character is swept:
   `SensorOverlapSystem` observes the result. With no link resolved and no
   crossing in progress nothing is recorded, and a tick costs a resource lookup.
 
+A world with no links pays for none of this. Once the last link is gone and the
+frame after it has switched recording off, released every local collision set
+and cleared its debug lines, `LinkTraversalSystem::PreSimulate` returns after one
+check, and `ResolvedLinksSystem` does nothing past resolving. Measured with
+`callgrind` on a level with no links, both systems together cost about 780
+instructions a frame (3,300 before), most of it `ResolvedLinks::Update` asking
+whether a link was made, which is how a link made during play is noticed, and
+the resource lookups each system makes.
+
 ### State
 
 `LinkCrossing` (`movement/components/LinkCrossing.h`) is on every character
@@ -510,9 +519,9 @@ geometry in front of the far plane, carried through the mapping.
 `LinkTraversalSystem::ReconcileLocalCollision`, at the head of its
 `PreSimulate`, gives `LocalCollisionSets::Reconcile` the active links: it holds
 the sets of those whose zones are both in Physics and removes every other
-link's, by difference each frame, so a link that stopped being active is
-removed whether or not a transition said so; the physics phase builds what was
-requested before anything sweeps.
+link's, by difference each frame while any link resolves or any set is held, so
+a link that stopped being active is removed whether or not a transition said so;
+the physics phase builds what was requested before anything sweeps.
 
 The mover pool chooses, before each sweep, which static geometry a character
 meets (`CharacterMoverPool`, `CharacterMoveRequest::StaticCollision`): while it

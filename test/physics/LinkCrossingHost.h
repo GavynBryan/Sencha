@@ -3,11 +3,14 @@
 // A runtime world with physics, local collision sets, a mover pool and the
 // traversal system, stepped by hand in the order the engine's frame steps them.
 
+#include <app/GameContexts.h>
 #include <app/LinkTraversalSystem.h>
+#include <core/config/EngineConfig.h>
 #include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
+#include <input/InputFrame.h>
 #include <math/Angle.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementRegistration.h>
@@ -20,6 +23,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
+#include <runtime/RuntimeFrameLoop.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -125,6 +129,26 @@ namespace LinkCrossingTest
         {
             Runtime.Entities().GetResource<ResolvedLinks>().Update(Runtime);
             Traversal.ReconcileLocalCollision();
+        }
+
+        // A frame before its ticks as the engine runs it: links resolve, then the traversal system's PreSimulate.
+        void PreSimulate()
+        {
+            Runtime.Entities().GetResource<ResolvedLinks>().Update(Runtime);
+            EngineConfig config;
+            RuntimeFrameLoop loop;
+            InputFrame input;
+            PreSimulateContext context{ config, loop, input, Runtime.Entities(), Partitions };
+            Traversal.PreSimulate(context);
+        }
+
+        void DestroyLinks()
+        {
+            World& world = Runtime.Entities();
+            std::vector<EntityId> links;
+            world.ForEachComponent<WorldLink>([&](EntityId entity, const WorldLink&) { links.push_back(entity); });
+            for (const EntityId link : links)
+                world.DestroyEntity(link);
         }
 
         void SetParticipation(ZoneId zone, ZoneParticipation participation)
