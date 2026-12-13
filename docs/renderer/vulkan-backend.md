@@ -28,6 +28,7 @@ window service:
 | `DeviceFeatures.samplerAnisotropy` | constructor | `VK_TRUE` |
 | `DeviceFeatures.textureCompressionBC` | constructor | `VK_TRUE` |
 | `DeviceFeatures.imageCubeArray` | constructor | `VK_TRUE` |
+| `DeviceFeatures.depthClamp` | fixed | `VK_TRUE` |
 
 The policy is built inside `GraphicsServices`, which brings the Vulkan stack up
 during `Engine::Initialize`. That runs before any game hook that could construct
@@ -81,7 +82,7 @@ downstream assumes it.
 - `shaderSampledImageArrayNonUniformIndexing`
 
 **Policy features** (`VkPhysicalDeviceFeatures`, only those set in the policy
-are required): `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`.
+are required): `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`, `depthClamp`.
 
 **Extensions**: every entry in `RequiredDeviceExtensions`, plus `VK_KHR_swapchain`
 when a present queue is required.

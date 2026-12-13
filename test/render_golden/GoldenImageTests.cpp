@@ -804,3 +804,11 @@ TEST(GoldenImage, AMeshJustInFrontOfALinkDrawsOverIt)
     CheckScene({ .Name = "linked_flush_mesh_in_front", .Map = "levels/golden_linked_views",
                  .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 6.5,1.6,2.8,123,-8" });
 }
+
+TEST(GoldenImage, ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt)
+{
+    CheckScene({ .Name = "linked_arch_behind_eye", .Map = "levels/golden_linked_arch",
+                 .ExtraArgs = "+set render_host.link arch +set render_host.camera.pose 0.3,1.6,0.68,0,27 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
