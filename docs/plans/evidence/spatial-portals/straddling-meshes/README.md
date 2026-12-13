@@ -74,6 +74,21 @@ carried or crossing) into the walk beside a second copy of the reach test. Sixte
 times the links costs 3.6 times. Movers in zones without an active link are not
 walked, so these counts are for a population crowded into the linked zones.
 
+### Time
+
+The same bench, Release, pinned to one core, no build running, five runs; medians of
+each run's mean over 300 builds, in microseconds a frame. Runs agree within 2% except
+16 links and 1,000 movers (6%). Each run is in `prepass-time.csv`.
+
+| Links | 1,000 movers | 4,000 | 16,000 |
+|---|---|---|---|
+| 0 | under 0.1 | under 0.1 | under 0.1 |
+| 1 | 10.2 | 40.5 | 171.0 |
+| 4 | 16.4 | 65.7 | 269.8 |
+| 16 | 43.0 | 171.2 | 696.0 |
+
+One near root with 0, 10,000 or 50,000 unrelated parented entities costs 0.4 to 0.5.
+
 ### Parented entities in zones no link touches
 
 One near root with an attachment (two meshes straddle), and 0, 10,000 or 50,000
@@ -128,8 +143,8 @@ CPU cost, in instructions per extracted frame: `callgrind` over 398 frames an ar
 
 ## Not covered
 
-- Wall-clock and GPU time for the pre-pass and for the straddling mesh: other builds
-  loaded the machine throughout, so both are given in instructions and draws.
+- Wall-clock and GPU time for drawing the straddling mesh, which is given in
+  instructions and draws.
 - The straddling mesh is a 12-triangle cube: `render_host` spawns no characters. A
   skinned character adds the same number of items per mesh, with its own vertex count;
   it is posed once (`StraddlingMeshes.ASkinnedMeshIsPosedOnceAndDrawnAsBothHalves`).
