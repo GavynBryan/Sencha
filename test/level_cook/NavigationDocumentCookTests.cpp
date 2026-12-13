@@ -102,7 +102,7 @@ protected:
     {
         DocumentCookOptions options;
         options.ForceRebuild = force;
-        return CookDocument(levelPath, Root, 16.0, nullptr, nullptr, {}, {}, options);
+        return CookDocument(levelPath, Root, 16.0, nullptr, nullptr, {}, options);
     }
 
     fs::path NavigationPath() const { return Root / ".cooked/levels/nav/navigation.snav"; }

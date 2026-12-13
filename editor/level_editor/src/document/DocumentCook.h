@@ -143,28 +143,23 @@ private:
 // live overload, which supplies the asset system to resolve their refs.
 // `logging` and `assets` are optional: null logging cooks silently (headless),
 // null assets cooks brush-only (passthrough asset-handle components need the
-// shared asset system to resolve their refs).
-// `fromWorld` is what the rest of a world offers; what the bake can reach joins
-// its occlusion, light and cook hash. A standalone level cook has none.
+// shared asset system to resolve their refs). The level cooks without a world
+// (CollectLevelCookInput); a world's zones cook through CookWorld.
 [[nodiscard]] DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                                         const std::filesystem::path& assetsRoot,
                                         double cellSize,
                                         LoggingProvider* logging = nullptr,
                                         RuntimeAssets* assets = nullptr,
                                         const LightingCookParams& lightmapParams = {},
-                                        const WorldCookZoneInput& fromWorld = {},
                                         const DocumentCookOptions& options = {});
 
-// Collects the saved level's bake-occluding world geometry (brush faces plus
-// placements that cast into the bake) as one halo record for NEIGHBOR zone
-// cooks: triangles, their bounds, and a content hash over them. Null return
-// means the level failed to load. `assets` as for CookDocument (placements
-// need it to resolve their mesh refs).
-[[nodiscard]] std::optional<ProbeHaloZone> CollectZoneBakeHalo(
-    const std::filesystem::path& authoredLevelPath,
-    const std::filesystem::path& assetsRoot,
-    LoggingProvider* logging = nullptr,
-    RuntimeAssets* assets = nullptr);
+// A level's bake-occluding geometry (brush faces and placements that cast into
+// the bake): triangles, their bounds and a content hash over them, as a
+// neighbour zone's cook and light through a link read it.
+[[nodiscard]] ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
+                                            const std::filesystem::path& assetsRoot,
+                                            LoggingProvider& logging,
+                                            RuntimeAssets* assets = nullptr);
 
 // The lights a document's bake reads, in world space: its Direct lights, and
 // with includeIndirect its Indirect lights too, whose bounce feeds probes.

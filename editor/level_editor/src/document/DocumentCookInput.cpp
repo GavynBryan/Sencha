@@ -568,27 +568,20 @@ bool LoadDocumentForCook(EditorDocument& document,
     return document.Load(authoredScenePath.generic_string());
 }
 
-std::optional<ProbeHaloZone> CollectZoneBakeHalo(
-    const std::filesystem::path& authoredLevelPath,
-    const std::filesystem::path& assetsRoot,
-    LoggingProvider* logging,
-    RuntimeAssets* assets)
+ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
+                              const std::filesystem::path& assetsRoot,
+                              LoggingProvider& logging,
+                              RuntimeAssets* assets)
 {
-    LoggingProvider silent;
-    LoggingProvider& log = logging != nullptr ? *logging : silent;
-    EditorDocument doc(log);
-    if (!LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets))
-        return std::nullopt;
-
     // Pre-weld brush face triangles are geometrically the surfaces the zone's
     // own cook bakes into cell meshes (the weld dedupes vertices, it does not
     // move them), so neighbors occlude against the same geometry the zone
     // renders.
     const std::vector<CookBrushGeometry> brushes =
-        CollectCookBrushes(doc.GetScene(), doc.GetDefaultMaterial());
+        CollectCookBrushes(document.GetScene(), document.GetDefaultMaterial());
     const std::vector<LightmapPlacement> placements = CollectLightmapPlacements(
-        doc.GetRegistry().Components,
-        assets != nullptr ? &assets->Assets : nullptr, assetsRoot, log);
+        document.GetRegistry().Components,
+        assets != nullptr ? &assets->Assets : nullptr, assetsRoot, logging);
 
     ProbeHaloZone zone;
     for (const CookBrushGeometry& brush : brushes)

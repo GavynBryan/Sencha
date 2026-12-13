@@ -1,5 +1,6 @@
 #include "workspace/PartitionOutline.h"
 
+#include "authoring/EntityReferences.h"
 #include "authoring/PresentationProperties.h"
 
 #include "document/EditorEntityRecipe.h"
@@ -159,10 +160,9 @@ void PartitionOutline::Choose(const LevelLocation& location, ExplorerChoice choi
 
 std::vector<Problem> PartitionOutline::Problems(const DocumentRef& document) const
 {
+    const WorldDocument& world = Workspace.World;
     std::vector<Problem> problems;
-    if (!Workspace.World.IsWorld())
-        return problems;
-    for (const ContentRiskRecord& record : Workspace.World.ValidationRecords())
+    for (const ContentRiskRecord& record : world.ValidationRecords())
     {
         LevelLocation location = WorldScenePlace{};
         switch (record.Kind)
@@ -170,6 +170,11 @@ std::vector<Problem> PartitionOutline::Problems(const DocumentRef& document) con
         case ContentRiskSourceKind::Zone:       location = ZoneId{ record.SourceId }; break;
         case ContentRiskSourceKind::Graph:      location = GraphId{ record.SourceId }; break;
         case ContentRiskSourceKind::Transition: location = TransitionId{ record.SourceId }; break;
+        case ContentRiskSourceKind::Entity:     location = PersistentEntityId{ record.SourceId }; break;
+        case ContentRiskSourceKind::Link:
+            if (const PersistentEntityId entity = world.LinkEntity(LinkId{ record.SourceId }); entity.IsValid())
+                location = entity;
+            break;
         default:                                break;
         }
         problems.push_back({ .Severity = record.Severity == ContentRiskSeverity::Error ? ProblemSeverity::Error
@@ -185,7 +190,11 @@ bool PartitionOutline::Reveal(std::string_view key)
 {
     WorldDocument& world = Workspace.World;
     const std::optional<LevelLocation> location = ParseLevelLocation(key);
-    if (!world.IsWorld() || !location.has_value())
+    if (!location.has_value())
+        return false;
+    if (const PersistentEntityId* entity = std::get_if<PersistentEntityId>(&*location))
+        return SelectEntityReference(world, Workspace.Selection, Workspace.Commands, PersistentEntityIdToString(*entity));
+    if (!world.IsWorld())
         return false;
     if (std::holds_alternative<WorldScenePlace>(*location))
     {
