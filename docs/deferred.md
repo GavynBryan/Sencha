@@ -2124,6 +2124,26 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a measured per-snapshot or per-chunk cost from it. Then add it on
   an owned entity's first relocation instead, outside prediction replay.
 
+## Link records below the zone layer
+
+- **What:** a link's ids (`LinkId`, `DockSide`) and its resolved record
+  (`ResolvedLink`: frames, mappings, directions) are declared in `zone/`, so
+  `physics/` and `movement/` read zone headers to move, query and cut collision
+  through a link. Layering rule I names each file that does. Of what
+  `LocalCollisionSets` reads, only whether both sides are in the Physics set is
+  the zone layer's own.
+- **Where:** `engine/include/zone/WorldPartitionIds.h`,
+  `engine/include/zone/ResolvedLinks.h`; rule I in
+  `scripts/check_engine_layering.sh`. `physics/` readers:
+  `LinkedPhysicsQueries.h`, `LocalCollisionSets.{h,cpp}`.
+- **Trigger:** Stage 11 of
+  `docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md` (coupled
+  bodies, whose owner in `PhysicsStepSystem` keeps a link and side per body), or
+  any other `physics/` file that needs a link, whichever comes first. Then, before
+  that work, move the ids and the link's geometry into a layer below both, have
+  `zone/` fill in which sides are in Physics, and take the `physics/` files off
+  rule I's list.
+
 ## A spatial index over resolved link ends
 
 - **What:** with links resolved, each character's sweep is tested against every
