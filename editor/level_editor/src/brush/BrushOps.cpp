@@ -434,6 +434,8 @@ void BrushOps::AppendRebased(BrushMesh& target, const Transform3f& targetTransfo
         for (std::uint32_t& index : rebased.Loop)
             index += base;
         rebased.Material.Uv = UvProjectionBetween(face.Material.Uv, sourceTransform, targetTransform);
+        // The normal turns with the vertices: triangulation flattens a face along it.
+        rebased.Normal = BrushComputeFaceNormal(target, rebased);
         target.Faces.push_back(std::move(rebased));
     }
     // Soft edges are vertex pairs; carry them across at the new base.

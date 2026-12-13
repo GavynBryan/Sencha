@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -285,3 +286,48 @@ TEST_F(BrushCleanupCookTest, ALoopCutBoxCooksAsTheSixQuadsItDraws)
     EXPECT_EQ(Scene.TryGetBrushRecord(brush)->Mesh.Faces.size(), 10u) << "the authored brush is untouched";
 }
 
+namespace
+{
+    // Triangles whose stored vertex normals disagree with their own winding.
+    std::size_t FacesLitTheWrongWay(const std::vector<CookBrushGeometry>& brushes)
+    {
+        std::size_t wrong = 0;
+        for (const CookBrushGeometry& brush : brushes)
+            for (const CookFace& face : brush.Faces)
+                for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
+                {
+                    const auto& t = face.Triangles;
+                    const Vec3d n = (t[i + 1].Position - t[i].Position).Cross(t[i + 2].Position - t[i].Position).Normalized();
+                    for (std::size_t k = 0; k < 3; ++k)
+                        if (n.Dot(t[i + k].Normal) < 0.99f) { ++wrong; break; }
+                }
+        return wrong;
+    }
+
+    BrushMesh LPrism()
+    {
+        const std::array<Vec2dd, 6> l{ Vec2dd{ -1, -1 }, { 1, -1 }, { 1, 0 }, { 0, 0 }, { 0, 1 }, { -1, 1 } };
+        return *BrushOps::MakePrism({ 1, 1, 1 }, 1, l);
+    }
+}
+
+TEST_F(BrushCleanupCookTest, ATurnedBrushKeepsItsNormalsOnItsFaces)
+{
+    const Transform3f turned({ 0, 0, 0 }, Quatf::FromAxisAngle(Vec3d{ 0, 1, 0 }, 1.5707963f), Vec3d{ 1, 1, 1 });
+    Scene.CreateBrushFromMesh(turned, BrushOps::MakeBox({ 1, 1, 1 }));
+    Scene.RefreshDerivedTransforms();
+    EXPECT_EQ(FacesLitTheWrongWay(Cook(nullptr)), 0u) << "authored";
+    const CookBrushCleanupInput on = Steps({});
+    EXPECT_EQ(FacesLitTheWrongWay(Cook(&on)), 0u) << "cleaned";
+}
+
+TEST_F(BrushCleanupCookTest, ATurnedConcaveBrushKeepsItsWholeFaces)
+{
+    const Transform3f turned({ 0, 0, 0 }, Quatf::FromAxisAngle(Vec3d{ 1, 0, 0 }, 1.5707963f), Vec3d{ 1, 1, 1 });
+    Scene.CreateBrushFromMesh(turned, LPrism());
+    Scene.RefreshDerivedTransforms();
+    const double before = Area(Cook(nullptr));
+    const CookBrushCleanupInput on = Steps({});
+    EXPECT_NEAR(Area(Cook(&on)), before, 1e-3);
+    EXPECT_EQ(FacesLitTheWrongWay(Cook(&on)), 0u);
+}

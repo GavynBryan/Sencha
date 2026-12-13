@@ -596,20 +596,29 @@ void EditorWorkspace::SetSelectedBrushOrigin(OriginAnchor anchor)
     else
     {
         entity = Selection.GetPrimarySelection().Entity;
-        if (const std::optional<Aabb3d> bounds = ActiveDocument().GetScene().SourceWorldBounds(entity))
+        const EditorScene& scene = ActiveDocument().GetScene();
+        const BrushMesh* mesh = scene.TryGetBrushMesh(entity);
+        const Transform3f* transform = scene.TryGetWorldTransform(entity);
+        if (mesh != nullptr && transform != nullptr && !mesh->Vertices.empty())
         {
-            if (anchor == OriginAnchor::BoundsCenter)
+            // The box in the brush's own frame: the world box of a turned brush
+            // has its corners out in the open, off the brush.
+            const Aabb3d bounds = BrushWorldBounds(*mesh, Transform3f::Identity());
+            point = transform->TransformPoint(anchor == OriginAnchor::BoundsCenter ? bounds.Center() : bounds.Min);
+
+            // The bounds min of freeform geometry rarely sits on a lattice
+            // point; land the origin on the finest grid so the brush stays
+            // grid-addressable afterwards. A brush turned off the world axes
+            // has no grid to be addressable on, so its corner is taken exactly.
+            const auto onWorldAxis = [&](Vec3d axis) {
+                const Vec3d turned = transform->Rotation.RotateVector(axis);
+                return std::max({ std::abs(turned.X), std::abs(turned.Y), std::abs(turned.Z) }) > 1.0f - 1.0e-6f;
+            };
+            if (anchor == OriginAnchor::BoundsMinCorner && onWorldAxis({ 1, 0, 0 }) && onWorldAxis({ 0, 1, 0 }))
             {
-                point = bounds->Center();
-            }
-            else
-            {
-                // The bounds min of freeform geometry rarely sits on a lattice
-                // point; land the origin on the finest grid so the brush stays
-                // grid-addressable afterwards.
                 const auto snap = [](float x)
                 { return std::round(x / GridSettings::kMinSpacing) * GridSettings::kMinSpacing; };
-                point = Vec3d{ snap(bounds->Min.X), snap(bounds->Min.Y), snap(bounds->Min.Z) };
+                point = Vec3d{ snap(point->X), snap(point->Y), snap(point->Z) };
             }
         }
     }
