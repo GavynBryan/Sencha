@@ -288,6 +288,10 @@ If neither clears it, stop.
 
 ## 6. Stage 11: coupled bodies
 
+Prerequisite: the link ids and record move below the zone layer first
+(`docs/deferred.md`, "Link records below the zone layer"), so the owner in 6.1 reads no
+zone header.
+
 ### 6.1 Owner
 
 A new retained owner inside `PhysicsStepSystem`, beside `RigidBodyBinding`, holding one

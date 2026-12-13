@@ -11,6 +11,9 @@ blocked by the root `CMakeLists.txt`.
 - A **C++20** compiler (GCC, Clang, or MSVC)
 - **SDL3** — discovered via `find_package(SDL3 REQUIRED CONFIG)`
 - **Vulkan SDK** — currently required (see [Headless builds](#headless-builds))
+- **FreeType** — `freetype-devel` (Fedora), `libfreetype-dev` (Debian) or
+  `freetype:x64-windows` (vcpkg). RmlUi's font engine needs it whenever
+  `SENCHA_ENABLE_UI` is on, which is the default.
 - **Clang development libraries** — `clang-devel llvm-devel` (Fedora) or
   `clang libclang-dev llvm-dev` (Debian). They build
   `sencha-component-codegen`, the host tool that generates component metadata

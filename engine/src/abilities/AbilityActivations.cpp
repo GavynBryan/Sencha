@@ -7,6 +7,17 @@
 #include <cassert>
 #include <utility>
 
+namespace
+{
+    void ResetFor(EntityId owner, AbilityActivation& activation)
+    {
+        // Named: GCC 13 crashes assigning a braced temporary of this type.
+        AbilityActivation vacant;
+        vacant.Owner = owner;
+        activation = std::move(vacant);
+    }
+}
+
 AbilityRecord& AbilityActivations::Record(const ActiveAbilities& active, std::size_t slot)
 {
     AbilityActivation* activation = Pool.Find(active.Slots[slot]);
@@ -52,16 +63,14 @@ AbilityActivation& AbilityActivations::Ensure(ActiveAbilities& active, std::size
     Counts.PeakLive = std::max(Counts.PeakLive, Counts.Live);
     Counts.Spare = Spare.size();
     AbilityActivation& activation = *Pool.Find(active.Slots[slot]);
-    activation = AbilityActivation{};
-    activation.Owner = owner;
+    ResetFor(owner, activation);
     return activation;
 }
 
 AbilityActivation& AbilityActivations::Claim(ActiveAbilities& active, std::size_t slot, EntityId owner)
 {
     AbilityActivation& activation = Ensure(active, slot, owner);
-    activation = AbilityActivation{};
-    activation.Owner = owner;
+    ResetFor(owner, activation);
     return activation;
 }
 
