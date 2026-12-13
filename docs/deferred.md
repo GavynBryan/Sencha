@@ -2640,3 +2640,20 @@ described in `docs/navigation/runtime.md`, "Agents".
   Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
   the client record it from the relocation serial change and the link the pose
   crossed.
+
+## Resource keys that hold across a module boundary
+
+- **What:** `ResourceStore` keys resources by `std::type_index(typeid(T))`.
+  That identity is only as stable as RTTI across shared libraries, and every
+  lookup hashes it.
+- **Where:** `engine/include/ecs/ResourceStore.h`, used by
+  `World::AddResource`/`TryGetResource` and by `RuntimeZoneRecord::Resources`
+  for per-zone resources.
+- **Impact:** the engine and the game modules it loads today resolve the same
+  `type_info` for a shared resource type, so lookups agree. A module whose
+  `typeid` differs from the host's would not find the host's resource.
+- **Trigger:** a game module that registers or reads a resource type the host
+  also uses and is built so that RTTI is not merged across the boundary (hidden
+  visibility, a platform without vague-linkage merging), or a profile that
+  shows resource lookups on a per-frame path. The fix is a stable key per
+  resource type in the same spirit as `ComponentTypeId`.

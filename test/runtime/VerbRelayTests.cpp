@@ -429,7 +429,7 @@ public:
     // against live rows, record, then flush after the scope closes.
     void Apply()
     {
-        Query<Read<Marker>> marked(*WorldRef);
+        Query<With<Marker>> marked(*WorldRef);
         marked.ForEachChunk([this](auto& view) {
             for (std::uint32_t row = 0; row < view.Count(); ++row)
             {

@@ -721,18 +721,18 @@ TEST_F(ZoneClientSyncTest, NothingTheAuthorityDestroyedOrMovedOutWhileAZoneWasRe
     Offer({ kRoom, kHall });
     Settle();
 
-    const auto replicatedIn = [](Machine& machine, ZoneId zone) {
+    const auto entitiesIn = [](Machine& machine, ZoneId zone) {
         std::size_t count = 0;
         const StoragePartitionId partition = machine.Runtime.FindZone(zone)->Partition;
-        machine.Entities().ForEachComponent<NetReplicated>([&](EntityId entity, const NetReplicated&) {
+        machine.Entities().ForEachComponent<LocalTransform>([&](EntityId entity, const LocalTransform&) {
             count += machine.Entities().GetEntityPartition(entity) == partition ? 1 : 0;
         });
         return count;
     };
     EXPECT_EQ(Client.Live(kBarrel), 0u) << "the room kept a barrel the authority destroyed while it was revoked";
-    EXPECT_EQ(replicatedIn(Client, kRoom), replicatedIn(Authority, kRoom))
-        << "the room holds replicated entities the authority's room does not";
-    EXPECT_EQ(replicatedIn(Client, kHall), replicatedIn(Authority, kHall));
+    EXPECT_EQ(entitiesIn(Client, kRoom), entitiesIn(Authority, kRoom))
+        << "the room holds entities the authority's room does not";
+    EXPECT_EQ(entitiesIn(Client, kHall), entitiesIn(Authority, kHall));
     EXPECT_TRUE(Client.In(MirrorOf(wanderer), kHall));
     EXPECT_EQ(MirrorOf(Authority.Resolve(kCrate)), Client.Resolve(kCrate)) << "the crate was not bound again";
     EXPECT_TRUE(Client.Replication.LastApply().Complete());

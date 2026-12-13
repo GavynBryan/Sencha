@@ -226,7 +226,7 @@ struct ZoneRuntimeRecord
     ZoneLoadState LoadState;
     ZoneParticipation Participation;
     uint64_t StructuralVersion;
-    ResourceRegistry Resources; // strictly zone-scoped resources only
+    ResourceStore Resources; // strictly zone-scoped resources only
 };
 ```
 
