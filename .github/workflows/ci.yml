@@ -203,8 +203,8 @@ jobs:
 
       # sencha-component-codegen is a LibTooling program, and the release
       # toolchain archive is the one Windows distribution that carries Clang's
-      # libraries and CMake package. Only the parts the tool's build reads are
-      # unpacked, by 7-Zip: the runner's tar.exe never finished this archive.
+      # libraries and CMake package, which refuses to load unless every tool in
+      # bin/ is there. 7-Zip, because the runner's tar.exe never finished this archive.
       - name: Install LLVM
         shell: pwsh
         run: |
@@ -216,7 +216,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item $archive
           7z x C:\llvm-tar\llvm.tar -oC:\llvm-unpacked -y -bso0 `
-            "$env:LLVM_RELEASE\bin\clang.exe" "$env:LLVM_RELEASE\include" "$env:LLVM_RELEASE\lib"
+            "$env:LLVM_RELEASE\bin" "$env:LLVM_RELEASE\include" "$env:LLVM_RELEASE\lib"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item C:\llvm-tar -Recurse
           Move-Item "C:\llvm-unpacked\$env:LLVM_RELEASE" C:\llvm
