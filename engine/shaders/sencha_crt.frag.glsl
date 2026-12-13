@@ -52,12 +52,15 @@ void main()
     // A raised-cosine-squared beam, averaged over the pixel in closed form so lines
     // too fine to resolve fade to their mean rather than beat into moire. A bright
     // beam spreads, so it leaves a shallower gap. A beam peaks on the centre of its row.
-    float line = beamRow * lineCount - 0.5;
-    float pixelInLines = min(fwidth(line), 1.0);
-    float beam = 0.375 + 0.5 * cos(kTwoPi * line) * Sinc(0.5 * kTwoPi * pixelInLines)
-        + 0.125 * cos(2.0 * kTwoPi * line) * Sinc(kTwoPi * pixelInLines);
-    float luma = clamp(dot(colour, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    colour *= 1.0 - scanlineStrength * (1.0 - 0.5 * luma) * (1.0 - beam);
+    if (lineCount > 0.0)
+    {
+        float line = beamRow * lineCount - 0.5;
+        float pixelInLines = min(fwidth(line), 1.0);
+        float beam = 0.375 + 0.5 * cos(kTwoPi * line) * Sinc(0.5 * kTwoPi * pixelInLines)
+            + 0.125 * cos(2.0 * kTwoPi * line) * Sinc(kTwoPi * pixelInLines);
+        float luma = clamp(dot(colour, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        colour *= 1.0 - scanlineStrength * (1.0 - 0.5 * luma) * (1.0 - beam);
+    }
 
     // Vertical phosphor stripes on the target's own pixels, one colour peaking per third.
     float stripe = (gl_FragCoord.x - 0.5) / maskPitchPixels;
