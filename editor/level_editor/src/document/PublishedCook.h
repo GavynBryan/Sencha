@@ -1,5 +1,6 @@
 #pragma once
 
+#include <assets/runtime/ContentMount.h>
 #include <zone/ZoneId.h>
 
 #include <filesystem>
@@ -9,9 +10,9 @@
 
 class EditorDocument;
 
-// How a standalone cook of a document is named, and where a published cook is
-// found again on disk -- what the compiled view shows, including a cook from an
-// earlier editor session.
+// How a standalone cook of a document is named, where a published cook is found
+// again on disk -- what the compiled view shows, including a cook from an
+// earlier editor session -- and how the running editor takes one up.
 
 // A standalone cook takes the level's file name, "untitled" before a save.
 [[nodiscard]] std::string StandaloneCookName(const EditorDocument& document);
@@ -31,3 +32,10 @@ class EditorDocument;
 // when that cook is absent.
 [[nodiscard]] std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot,
                                                        std::string_view worldStem, std::optional<ZoneId> zone);
+
+// A scene a cook published, with every dependency it names that the cook wrote
+// into the cache -- the cell meshes and atlases a new cook adds -- each mounted
+// as MountCookedFile mounts one file, the scene last so it reads them as they
+// are now. What it names outside the cache is authored and was mounted with
+// the root. Collision blobs are read from disk by path and need no mount.
+void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);

@@ -25,6 +25,7 @@
 #include "EditorDocument.h"
 #include "LinkCook.h"
 #include "LightmapSurfaceCook.h"
+#include "PublishedCook.h"
 
 #include <core/assets/AssetPath.h>
 #include <assets/cook/BakeBvh.h>
