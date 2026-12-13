@@ -110,6 +110,8 @@ struct ApertureInterval
 // A capsule is the points within `radius` of the segment from `a` to `b`.
 [[nodiscard]] ApertureInterval CapsuleSupportInterval(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b,
                                                       float radius);
+// The box around the aperture's rectangle.
+[[nodiscard]] Aabb3d ApertureBounds(const ApertureFrame& frame);
 // The nearest and farthest a box reaches from `origin` along a unit `axis`.
 [[nodiscard]] ApertureInterval BoxSupportInterval(const Aabb3d& box, const Vec3d& origin, const Vec3d& axis);
 // Whether a box whose centre is `centre` meets the aperture's prism from in front:

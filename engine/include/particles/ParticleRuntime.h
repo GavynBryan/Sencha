@@ -8,6 +8,7 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Frustum.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <particles/ParticleAnchorPolicy.h>
@@ -300,6 +301,8 @@ struct ParticleEffectInstance
     // Where the origin was when the coming step began; equal to it across a jump.
     Vec3d StepFrom = Vec3d::Zero();
     ParticleStepPath Path = ParticleStepPath::Straight;
+    // Set by FindApertures while links are active: a state meets an aperture, or it holds linked states.
+    bool StepsLinks = false;
     // Started this update: its first step is of zero length.
     bool Fresh = true;
     // Scales its rate and distance emission: its effect's far rate while past its far distance.
@@ -577,6 +580,13 @@ private:
     std::vector<std::uint32_t> FreeLinked;
     // The last Advance stepped with links active, so every world-space state's FastestSquared holds.
     bool FastestKnown = false;
+    struct NearbyAperture
+    {
+        const ApertureFrame* Frame;
+        Aabb3d Bounds;
+    };
+    // FindApertures' scratch: the apertures a particle may enter, valid within one call.
+    std::vector<NearbyAperture> Apertures;
     std::uint32_t RefusedRequestsSinceUpdate = 0;
     std::uint32_t NextEffectSerial = 1;
     std::uint64_t UnseededState = 0;

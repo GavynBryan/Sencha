@@ -8,17 +8,6 @@
 
 namespace
 {
-    Aabb3d ApertureBounds(const ApertureFrame& aperture)
-    {
-        const Vec3d right = aperture.Right * aperture.HalfExtents.X;
-        const Vec3d up = aperture.Up * aperture.HalfExtents.Y;
-        Aabb3d bounds = Aabb3d::Empty();
-        for (const float u : { -1.0f, 1.0f })
-            for (const float v : { -1.0f, 1.0f })
-                bounds.ExpandToInclude(aperture.Origin + right * u + up * v);
-        return bounds;
-    }
-
     Aabb3d GrownBy(const Aabb3d& box, float distance)
     {
         return Aabb3d::FromMinMax(box.Min - Vec3d(distance, distance, distance),

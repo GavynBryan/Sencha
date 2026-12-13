@@ -53,6 +53,12 @@ inline Aabb3d Grown(const Aabb3d& box, float by)
     return Aabb3d(box.Min - margin, box.Max + margin);
 }
 
+Aabb3d BoxAround(const Vec3d& a, const Vec3d& b)
+{
+    return Aabb3d(Vec3d(std::min(a.X, b.X), std::min(a.Y, b.Y), std::min(a.Z, b.Z)),
+                  Vec3d(std::max(a.X, b.X), std::max(a.Y, b.Y), std::max(a.Z, b.Z)));
+}
+
 bool EmissionDone(const ParticleEmitterDefinition& definition, const ParticleEmitterState& state,
                   const ParticleEffectInstance& instance)
 {
@@ -844,6 +850,15 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
     // Steps with no link active keep no speeds.
     if (!FastestKnown)
         MeasureFastest();
+    constexpr float kBoundsMargin = ApertureTolerance::RectangleEdge + ApertureTolerance::PlaneSide;
+    Apertures.clear();
+    for (const ResolvedLink& link : links)
+        for (const DockSide side : { DockSide::A, DockSide::B })
+            if (Enters(kParticleLinkEntry, link, side))
+            {
+                const ApertureFrame& frame = side == DockSide::A ? link.FrameA : link.FrameB;
+                Apertures.push_back({ .Frame = &frame, .Bounds = Grown(ApertureBounds(frame), kBoundsMargin) });
+            }
     Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
         if (instance.Activity != ParticleActivity::Stepping || instance.Space != ParticleSimulationSpace::World)
             return;
@@ -852,35 +867,35 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
         const ParticleStepMotion motion =
             ParticleStepMotionOf<true>(instance, elapsed, environment.Wind, PassageOf(instance));
         const bool emits = instance.Emission == ParticleEmission::Playing && IsPresented(instance);
+        bool meets = instance.Linked != kNoLinkedStates || instance.Path == ParticleStepPath::ThroughLink;
+        Aabb3d spawnPath = BoxAround(motion.From, motion.To);
+        if (motion.Passage != nullptr)
+        {
+            spawnPath.ExpandToInclude(motion.Passage->Entry);
+            spawnPath.ExpandToInclude(motion.Passage->Exit);
+        }
         const auto mark = [&](const ParticleEmitterDefinition& definition, ParticleEmitterState& state, bool spawns) {
             Aabb3d reached = state.Count > 0 ? state.Bounds : Aabb3d::Empty();
-            float fastest = state.FastestSquared;
+            float fastest = state.Count > 0 ? state.FastestSquared : 0.0f;
             if (spawns)
             {
-                Aabb3d path = Aabb3d::Empty();
-                path.ExpandToInclude(motion.From);
-                path.ExpandToInclude(motion.To);
-                if (motion.Passage != nullptr)
-                {
-                    path.ExpandToInclude(motion.Passage->Entry);
-                    path.ExpandToInclude(motion.Passage->Exit);
-                }
-                reached = reached.ExpandedToInclude(Grown(path, definition.Shape == ParticleSpawnShape::Sphere ? definition.Radius : 0.0f));
+                const Aabb3d spawned = Grown(spawnPath, definition.Shape == ParticleSpawnShape::Sphere ? definition.Radius : 0.0f);
+                reached = state.Count > 0 ? reached.ExpandedToInclude(spawned) : spawned;
                 fastest = std::max(fastest, FastestSpawnSquared(definition, motion));
             }
+            state.FastestSquared = fastest;
             state.MeetsAperture = false;
             if (!reached.IsValid())
                 return;
             const Aabb3d swept = Grown(reached, ParticleStepReach(definition, std::sqrt(fastest), environment.Wind, step)
                                                     + definition.MaxReach);
-            for (const ResolvedLink& link : links)
-                for (const DockSide side : { DockSide::A, DockSide::B })
-                    if (Enters(kParticleLinkEntry, link, side)
-                        && BoxStraddlesAperture(side == DockSide::A ? link.FrameA : link.FrameB, swept))
-                    {
-                        state.MeetsAperture = true;
-                        return;
-                    }
+            for (const NearbyAperture& aperture : Apertures)
+                if (swept.Intersects(aperture.Bounds) && BoxStraddlesAperture(*aperture.Frame, swept))
+                {
+                    state.MeetsAperture = true;
+                    meets = true;
+                    return;
+                }
         };
         for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
         {
@@ -892,6 +907,7 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
             for (ParticleLinkedState& state : LinkedTable[instance.Linked].States
                                                   | std::views::take(LinkedTable[instance.Linked].Count))
                 mark(effect.Emitters[state.Emitter], state.State, false);
+        instance.StepsLinks = meets;
     });
 }
 

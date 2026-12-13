@@ -1060,7 +1060,8 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
 
 void ParticleRuntime::StepInstances(double seconds, double elapsed, const ParticleEnvironment& environment)
 {
-    // The form is chosen once: with no link active and no linked state held, no instance tests for either.
+    // With no link active and no linked state held, no instance tests for either; with links
+    // active, an instance FindApertures found clear of them steps the same way.
     if (environment.Links.empty() && !HoldsLinkedStates())
         Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
             if (instance.Activity == ParticleActivity::Stepping)
@@ -1068,7 +1069,11 @@ void ParticleRuntime::StepInstances(double seconds, double elapsed, const Partic
         });
     else
         Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
-            if (instance.Activity == ParticleActivity::Stepping)
+            if (instance.Activity != ParticleActivity::Stepping)
+                return;
+            if (!environment.Links.empty() && !instance.StepsLinks && instance.Linked == kNoLinkedStates)
+                Step<false>(instance, seconds, elapsed, environment);
+            else
                 Step<true>(instance, seconds, elapsed, environment);
         });
 }

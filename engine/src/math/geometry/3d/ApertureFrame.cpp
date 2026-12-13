@@ -139,6 +139,17 @@ bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre
         && up.Near <= frame.HalfExtents.Y && up.Far >= -frame.HalfExtents.Y;
 }
 
+Aabb3d ApertureBounds(const ApertureFrame& frame)
+{
+    const Vec3d right = frame.Right * frame.HalfExtents.X;
+    const Vec3d up = frame.Up * frame.HalfExtents.Y;
+    Aabb3d bounds = Aabb3d::Empty();
+    for (const float u : { -1.0f, 1.0f })
+        for (const float v : { -1.0f, 1.0f })
+            bounds.ExpandToInclude(frame.Origin + right * u + up * v);
+    return bounds;
+}
+
 bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box, float edgeTolerance)
 {
     const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);

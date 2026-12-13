@@ -293,7 +293,9 @@ struct AnchoredBench
         const double anchor = Bench::MillisecondsSince(start);
         start = Bench::Clock::now();
         const ParticleViewer viewer = ParticleTestContent::ViewerOf(Camera);
-        Content.Runtime.Advance(Content.Effects, kFrame, { .Viewers = Seen ? std::span<const ParticleViewer>(&viewer, 1) : std::span<const ParticleViewer>{} });
+        Content.Runtime.Advance(Content.Effects, kFrame,
+                                { .Viewers = Seen ? std::span<const ParticleViewer>(&viewer, 1) : std::span<const ParticleViewer>{},
+                                  .Links = Links });
         const double simulate = Bench::MillisecondsSince(start);
         Zones.EndFrameView();
         start = Bench::Clock::now();
@@ -342,6 +344,8 @@ struct AnchoredBench
     // Seen from Camera, as ParticleSystem sees from the presented one: instances
     // may pause or emit their far rate, and culling is intended and reported.
     bool Seen = false;
+    // The links every frame's step is given.
+    std::span<const ResolvedLink> Links;
     std::vector<double> Anchor, Simulate, Extract;
     std::uint64_t Live = 0;
     std::uint64_t Culled = 0, Paused = 0, Far = 0;
@@ -356,13 +360,23 @@ Vec3d CirclePoint(std::uint32_t index, std::uint32_t count, double seconds, floa
     return Vec3d(ring * static_cast<float>(std::cos(angle)), ring * static_cast<float>(std::sin(angle)), 0.0f);
 }
 
+// A link no particle comes near: what a world with one active link costs its instances far from it.
+ResolvedLink FarLink()
+{
+    return linked_zones::MakeResolvedLink(LinkId{ 1 }, linked_zones::At(Vec3d(5000.0f, 1.0f, 0.0f)),
+                                          linked_zones::At(Vec3d(5040.0f, 1.0f, 0.0f), 90.0f), Vec2d{ 3.0f, 3.0f });
+}
+
 // Held effects, one per entity, every entity moving each frame: the anchoring
 // pass places them all and their world-space particles trail behind.
-void MeasureAttached(std::uint32_t emitters)
+void MeasureAttached(std::uint32_t emitters, bool farLink)
 {
     constexpr std::uint32_t kPerEmitter = 24;
     AnchoredBench bench({ .Particles = emitters * 64, .BlockSize = 32, .Effects = emitters + 16,
                           .SpawnRequests = emitters + 16 });
+    const ResolvedLink far = FarLink();
+    if (farLink)
+        bench.Links = std::span<const ResolvedLink>(&far, 1);
     const DataAssetHandle effect = bench.Content.Add("asset://bench/attached.sdata", std::format(R"({{ "emitters": [ {{
         "max_particles": {}, "rate": {}, "inherit_velocity": 0.3, "lifetime": [0.9, 1.1], "speed": [0.5, 1],
         "size": [0.05, 0.1], "drag": 1 }} ] }})", kPerEmitter * 2, kPerEmitter));
@@ -392,7 +406,7 @@ void MeasureAttached(std::uint32_t emitters)
         move();
         bench.Frame(true);
     }
-    bench.Record(std::format("particles.attached.emitters_{}", emitters));
+    bench.Record(std::format("particles.attached.emitters_{}{}", emitters, farLink ? ".far_link" : ""));
 }
 
 // Few emitters moving fast, spawning by the metre along their path.
@@ -778,11 +792,14 @@ void MeasureCulling(std::uint32_t particles, bool mostlyOffScreen)
 // then from just above one corner with the vents simulating and pausing, then
 // all in view but past a far distance: what pausing and far emission save.
 void MeasureDetail(std::uint32_t emitters, std::string_view name, std::string_view detail, bool mostlyOffScreen,
-                   float distance)
+                   float distance, bool farLink = false)
 {
     AnchoredBench bench({ .Particles = emitters * 64, .BlockSize = 32, .Effects = emitters + 16,
                           .SpawnRequests = emitters + 16 });
     bench.Seen = true;
+    const ResolvedLink far = FarLink();
+    if (farLink)
+        bench.Links = std::span<const ResolvedLink>(&far, 1);
     const DataAssetHandle effect = bench.Content.Add("asset://bench/vent.sdata", std::format(R"({{ "emitters": [ {{
         "max_particles": 48, "rate": 30, "lifetime": [0.8, 1.2], "speed": [1, 2], "shape": "cone", "angle": 20,
         "size": [0.1, 0.3] }} ]{}{} }})", detail.empty() ? "" : ", ", detail));
@@ -1081,8 +1098,9 @@ TEST(ParticleBench, Generate)
     if (Wants("anchored"))
     {
         for (const std::uint32_t emitters : { 400u, 4000u })
-            if (Picks(std::format("attached_{}", emitters)))
-                MeasureAttached(emitters);
+            for (const bool farLink : { false, true })
+                if (Picks(std::format("attached_{}{}", emitters, farLink ? "_far_link" : "")))
+                    MeasureAttached(emitters, farLink);
         if (Picks("distance"))
         {
             MeasureDistance(64, 300.0f);
@@ -1145,6 +1163,8 @@ TEST(ParticleBench, Generate)
     {
         if (Picks("all_in_view"))
             MeasureDetail(2000, "all_in_view", "", false, 250.0f);
+        if (Picks("all_in_view_far_link"))
+            MeasureDetail(2000, "all_in_view_far_link", "", false, 250.0f, true);
         if (Picks("mostly_unseen_simulate"))
             MeasureDetail(2000, "mostly_unseen_simulate", R"("when_unseen": "simulate")", true, 250.0f);
         if (Picks("mostly_unseen_pause"))
