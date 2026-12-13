@@ -2168,8 +2168,10 @@ described in `docs/navigation/runtime.md`, "Agents".
   is compiled as a level without a world (`CollectLevelCookInput`): its world's
   links are in the world scene, so it has no linked halos and none of the
   navigation links a same-zone world link gives the zone, and its navigation
-  drops them until the next world cook. A level without a world compiles its
-  own links and is not affected.
+  drops them until the next world cook. A world scene recooked the same way, after
+  a scene it composes from was saved, fails with `partition.link.zone_unknown` if it
+  holds links, and its world keeps the last cooked scene until the next world cook.
+  A level without a world compiles its own links and is not affected.
 - **Where:** `BuildLinkedBakeHalo` (`engine/src/assets/cook/LinkedLightTransport.cpp`),
   `CookAuthoredLinks` in `editor/level_editor/src/document/LinkCook.cpp`,
   `editor/level_editor/src/document/DocumentRecook.cpp`;
