@@ -556,3 +556,84 @@ TEST_F(BrushCutDocumentTest, ACutterUnderAnArrayCutsARowOfHolesAndUnderAMirrorAP
     EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
                                                         Scene.InteractiveEvaluationPolicy())));
 }
+
+TEST_F(BrushCutDocumentTest, UndoingApplyPutsTheCuttersChildBackUnderIt)
+{
+    (void)MakeWall();
+    const EntityId cutter = MakeCutter({ 0, 0, 0.5f });
+    const EntityId frame = Scene.CreateBrush({ 0, 2, 0 }, { 0.1f, 0.1f, 0.1f });
+    ASSERT_TRUE(Scene.SetParent(frame, cutter));
+    Scene.RefreshDerivedTransforms();
+    const Transform3f local = *Scene.TryGetLocalTransform(frame);
+    const Transform3f world = *Scene.TryGetWorldTransform(frame);
+
+    std::unique_ptr<ICommand> apply = MakeApplySubtractCommand(cutter, Scene, Document, Selection);
+    ASSERT_NE(apply, nullptr);
+    for (int round = 0; round < 2; ++round)
+    {
+        apply->Execute();
+        Scene.RefreshDerivedTransforms();
+        EXPECT_EQ(Scene.GetParent(frame), EntityId{});
+        EXPECT_TRUE(Scene.TryGetWorldTransform(frame)->NearlyEquals(world));
+
+        // The cutter comes back under a new id; the child has to find it.
+        apply->Undo();
+        Scene.RefreshDerivedTransforms();
+        EXPECT_TRUE(Scene.IsCutter(Scene.GetParent(frame))) << "round " << round;
+        EXPECT_EQ(*Scene.TryGetLocalTransform(frame), local);
+        EXPECT_TRUE(Scene.TryGetWorldTransform(frame)->NearlyEquals(world));
+    }
+}
+
+TEST_F(BrushCutDocumentTest, ApplyDeletesABrushTheCutterRemovesAllOfAndKeepsItsChildren)
+{
+    // A block inside the cutter, holding a lamp and the cutter itself.
+    const EntityId block = Scene.CreateBrush({ 0, 0, 0 }, { 0.2f, 0.2f, 0.2f });
+    const EntityId lamp = Scene.CreateBrush({ 0, 3, 0 }, { 0.1f, 0.1f, 0.1f });
+    const EntityId cutter = MakeCutter({ 0, 0, 0 });
+    const EntityId frame = Scene.CreateBrush({ 0, 2, 0 }, { 0.1f, 0.1f, 0.1f });
+    const EntityId group = Scene.CreateBrush({ 5, 5, 5 }, { 0.1f, 0.1f, 0.1f });
+    const auto place = [&](EntityId child, EntityId parent) {
+        const Transform3f world = *Scene.TryGetWorldTransform(child);
+        ASSERT_TRUE(Scene.SetParent(child, parent));
+        Scene.SetWorldTransform(child, world);
+        Scene.RefreshDerivedTransforms();
+    };
+    Scene.RefreshDerivedTransforms();
+    place(block, group);
+    place(lamp, block);
+    place(cutter, block);
+    place(frame, cutter);
+    const std::size_t count = Scene.GetAllEntities().size();
+    const Transform3f lampWorld = *Scene.TryGetWorldTransform(lamp);
+    const Transform3f frameWorld = *Scene.TryGetWorldTransform(frame);
+    const PersistentEntityId blockId = Scene.PersistentIdOf(block);
+
+    std::unique_ptr<ICommand> apply = MakeApplySubtractCommand(cutter, Scene, Document, Selection);
+    ASSERT_NE(apply, nullptr);
+    for (int round = 0; round < 2; ++round)
+    {
+        apply->Execute();
+        Scene.RefreshDerivedTransforms();
+        EXPECT_EQ(Scene.GetAllEntities().size(), count - 2) << "the block and the cutter are gone";
+        EXPECT_FALSE(Scene.EntityWithPersistentId(blockId).IsValid());
+        EXPECT_EQ(Scene.GetParent(lamp), group);
+        EXPECT_EQ(Scene.GetParent(frame), group);
+        EXPECT_TRUE(Scene.TryGetWorldTransform(lamp)->NearlyEquals(lampWorld));
+        EXPECT_TRUE(Scene.TryGetWorldTransform(frame)->NearlyEquals(frameWorld));
+
+        apply->Undo();
+        Scene.RefreshDerivedTransforms();
+        EXPECT_EQ(Scene.GetAllEntities().size(), count);
+        const EntityId back = Scene.EntityWithPersistentId(blockId);
+        ASSERT_TRUE(back.IsValid());
+        EXPECT_EQ(Scene.TryGetBrushRecord(back)->Mesh.Faces.size(), 6u);
+        EXPECT_EQ(Scene.GetParent(back), group);
+        EXPECT_EQ(Scene.GetParent(lamp), back);
+        const EntityId cutterBack = Scene.GetParent(frame);
+        EXPECT_TRUE(Scene.IsCutter(cutterBack));
+        EXPECT_EQ(Scene.GetParent(cutterBack), back);
+        EXPECT_TRUE(Scene.TryGetWorldTransform(lamp)->NearlyEquals(lampWorld));
+        EXPECT_TRUE(Scene.TryGetWorldTransform(frame)->NearlyEquals(frameWorld));
+    }
+}

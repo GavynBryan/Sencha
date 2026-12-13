@@ -64,6 +64,11 @@ struct FaceMaterial
 // rotation), then each axis is scaled and offset.
 [[nodiscard]] Vec2d ProjectUv(const UvProjection& p, Vec3d localPos);
 
+// The projection that leaves the texture where it is when the points under it
+// move by `delta` in brush-local space:
+// ProjectUv(result, x + delta) == ProjectUv(p, x).
+[[nodiscard]] UvProjection UvProjectionShifted(const UvProjection& p, Vec3d delta);
+
 // Standard projection axes for a face with the given (brush-local) normal.
 // World-aligned: U/V are the two world axes orthogonal to the dominant normal
 // axis (box mapping: adjacent coplanar brushes tile seamlessly).

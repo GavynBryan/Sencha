@@ -236,6 +236,16 @@ bool EditorScene::SetParent(EntityId child, EntityId parent)
     return true;
 }
 
+std::vector<EntityId> EditorScene::ChildrenOf(EntityId parent) const
+{
+    std::vector<EntityId> children;
+    if (parent.IsValid())
+        for (EntityId candidate : Entities)
+            if (GetParent(candidate) == parent)
+                children.push_back(candidate);
+    return children;
+}
+
 void EditorScene::CollectSubtree(EntityId root, std::vector<EntityId>& out) const
 {
     if (!Registry_.Components.IsAlive(root))
@@ -247,9 +257,10 @@ void EditorScene::CollectSubtree(EntityId root, std::vector<EntityId>& out) cons
     const std::size_t first = out.size();
     out.push_back(root);
     for (std::size_t cursor = first; cursor < out.size(); ++cursor)
-        for (EntityId candidate : Entities)
-            if (GetParent(candidate) == out[cursor])
-                out.push_back(candidate);
+    {
+        const std::vector<EntityId> children = ChildrenOf(out[cursor]);
+        out.insert(out.end(), children.begin(), children.end());
+    }
 }
 
 void EditorScene::DestroySubtree(EntityId root)
@@ -343,10 +354,8 @@ void EditorScene::DestroyEntity(EntityId entity)
     // or strands a branch. Deleting a branch on purpose is DestroySubtree,
     // which reaches here with no children left to adopt.
     const EntityId grandparent = GetParent(entity);
-    for (EntityId candidate : Entities)
+    for (EntityId candidate : ChildrenOf(entity))
     {
-        if (candidate == entity || GetParent(candidate) != entity)
-            continue;
         const Transform3f held = ::ComposeWorldTransform(Registry_.Components, candidate);
         (void)SetParent(candidate, grandparent);
         SetWorldTransform(candidate, held);

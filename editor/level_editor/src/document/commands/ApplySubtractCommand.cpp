@@ -11,22 +11,52 @@
 #include "selection/SelectionService.h"
 #include "selection/commands/SelectCommand.h"
 
+#include <algorithm>
 #include <array>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
 
 namespace
 {
-    // `entity`'s record replaced by its pieces cut as `cut` holds them, flat,
-    // with an empty stack; detached first when its record is shared.
-    void Bake(EntityId entity, const BrushEvaluated& cut, EditorScene& scene, EditorDocument& document,
+    // `entity`'s record replaced by `flat`, its pieces as cut, with an empty
+    // stack; detached first when its record is shared.
+    void Bake(EntityId entity, BrushMesh flat, EditorScene& scene, EditorDocument& document,
               std::vector<std::unique_ptr<ICommand>>& commands)
     {
         if (std::unique_ptr<ICommand> detach = MakeDetachSharedBrushCommand(scene, document, entity))
             commands.push_back(std::move(detach));
         commands.push_back(MakeSetBrushRecordCommand(entity, *scene.TryGetBrushRecord(entity),
-                                                     BrushRecord{ FlattenBrushPieces(cut), {} }, scene, document));
+                                                     BrushRecord{ std::move(flat), {} }, scene, document));
+    }
+
+    // Deletes `doomed`, keeping every child that is not doomed itself: it moves
+    // to the nearest parent left, where it stands.
+    void DeleteKeepingChildren(std::vector<EntityId> doomed, EditorScene& scene, EditorDocument& document,
+                               std::vector<std::unique_ptr<ICommand>>& commands)
+    {
+        const auto isDoomed = [&](EntityId entity) { return std::ranges::find(doomed, entity) != doomed.end(); };
+        for (EntityId entity : doomed)
+        {
+            std::vector<EntityId> children = scene.ChildrenOf(entity);
+            std::erase_if(children, isDoomed);
+            if (children.empty())
+                continue;
+            EntityId parent = scene.GetParent(entity);
+            while (isDoomed(parent))
+                parent = scene.GetParent(parent);
+            commands.push_back(std::make_unique<ReparentEntitiesCommand>(children, parent,
+                                                                         ReparentTransformRule::KeepWorld, scene,
+                                                                         document));
+        }
+        // Leaf-up, so undo brings a parent back before the child restored under it.
+        const auto depth = [&](EntityId entity) {
+            return std::ranges::count_if(doomed, [&](EntityId other) { return scene.IsAncestorOf(other, entity); });
+        };
+        std::ranges::stable_sort(doomed, std::ranges::greater{}, depth);
+        for (EntityId entity : doomed)
+            commands.push_back(std::make_unique<DeleteEntityCommand>(entity, scene, document));
     }
 }
 
@@ -66,26 +96,25 @@ std::unique_ptr<ICommand> MakeApplySubtractCommand(EntityId cutter, EditorScene&
 
     std::vector<std::unique_ptr<ICommand>> commands;
     commands.push_back(std::make_unique<SelectCommand>(selection, SelectableRef{}));
+    std::vector<EntityId> doomed;
     for (std::size_t i = 0; i < targets.size(); ++i)
-        Bake(targets[i], cuts[i], scene, document, commands);
+    {
+        BrushMesh flat = FlattenBrushPieces(cuts[i]);
+        if (flat.Faces.empty() && !document.IsInherited(targets[i]))
+            doomed.push_back(targets[i]);
+        else
+            Bake(targets[i], std::move(flat), scene, document, commands);
+    }
     if (passage)
     {
-        Bake(cutter, *opened, scene, document, commands);
+        Bake(cutter, FlattenBrushPieces(*opened), scene, document, commands);
+        DeleteKeepingChildren(std::move(doomed), scene, document, commands);
         commands.push_back(std::make_unique<SelectCommand>(
             selection, SelectableRef::EntitySelection(scene.GetRegistry().Id, cutter)));
         return std::make_unique<CompositeCommand>(std::move(commands));
     }
 
-    std::vector<EntityId> branch;
-    scene.CollectSubtree(cutter, branch);
-    std::vector<EntityId> children;
-    for (EntityId entity : branch)
-        if (scene.GetParent(entity) == cutter)
-            children.push_back(entity);
-    if (!children.empty())
-        commands.push_back(std::make_unique<ReparentEntitiesCommand>(children, scene.GetParent(cutter),
-                                                                     ReparentTransformRule::KeepWorld, scene,
-                                                                     document));
-    commands.push_back(std::make_unique<DeleteEntityCommand>(cutter, scene, document));
+    doomed.push_back(cutter);
+    DeleteKeepingChildren(std::move(doomed), scene, document, commands);
     return std::make_unique<CompositeCommand>(std::move(commands));
 }

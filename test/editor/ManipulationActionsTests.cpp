@@ -2,6 +2,7 @@
 
 #include "actions/ActionCatalog.h"
 #include "actions/ActionContext.h"
+#include "brush/FaceMaterial.h"
 #include "workspace/ManipulationActions.h"
 #include "editmodes/ManipulatorSession.h"
 
@@ -113,4 +114,59 @@ TEST_F(ManipulationActionsTest, OriginToBoundsLandsOnATurnedBrush)
         for (std::size_t i = 0; i < before.size(); ++i)
             EXPECT_LT((after[i] - before[i]).Magnitude(), 1e-4f) << degrees << " degrees, corner " << i;
     }
+}
+
+TEST_F(ManipulationActionsTest, MovingTheOriginLeavesTextureAndChildrenWhereTheyAre)
+{
+    const EntityId brush = AddBrush(Vec3d{ 4, 0, 0 });
+    const EntityId child = AddBrush(Vec3d{ 8, 1, 0 });
+    ASSERT_TRUE(Scene().SetParent(child, brush));
+    Scene().SetTransform(brush, Transform3f({ 4.3f, 0.1f, 0 }, Quatf::FromAxisAngle(Vec3d{ 0, 1, 0 }, 0.5f),
+                                            Vec3d{ 1, 2, 1 }));
+    BrushMesh painted = *Scene().TryGetBrushMesh(brush);
+    for (BrushFace& face : painted.Faces)
+    {
+        face.Material.Uv.Scale = { 0.7f, 1.3f };
+        face.Material.Uv.Offset = { 0.2f, 0.4f };
+        face.Material.Uv.Rotation = 30.0f;
+        face.Material.Uv.WorldAligned = false;
+    }
+    Scene().SetBrushMesh(brush, painted);
+    Scene().RefreshDerivedTransforms();
+
+    const auto uvs = [&] {
+        std::vector<Vec2d> out;
+        const BrushMesh& mesh = *Scene().TryGetBrushMesh(brush);
+        for (const BrushFace& face : mesh.Faces)
+            for (const std::uint32_t v : face.Loop)
+                out.push_back(ProjectUv(face.Material.Uv, mesh.Vertices[v].Position));
+        return out;
+    };
+    const std::vector<Vec2d> texture = uvs();
+    const Transform3f childWorld = *Scene().TryGetWorldTransform(child);
+    const Transform3f childLocal = *Scene().TryGetLocalTransform(child);
+    const Vec3d origin = Scene().TryGetWorldTransform(brush)->Position;
+
+    const auto unmoved = [&](const char* when) {
+        Scene().RefreshDerivedTransforms();
+        const std::vector<Vec2d> now = uvs();
+        ASSERT_EQ(now.size(), texture.size());
+        for (std::size_t i = 0; i < now.size(); ++i)
+        {
+            EXPECT_NEAR(now[i].X, texture[i].X, 1e-4f) << when;
+            EXPECT_NEAR(now[i].Y, texture[i].Y, 1e-4f) << when;
+        }
+        EXPECT_LT((Scene().TryGetWorldTransform(child)->Position - childWorld.Position).Magnitude(), 1e-4f) << when;
+    };
+
+    SelectEntity(brush);
+    ASSERT_TRUE(Stack.Invoke("origin.corner"));
+    unmoved("after the move");
+    EXPECT_GT((Scene().TryGetWorldTransform(brush)->Position - origin).Magnitude(), 0.1f);
+    EXPECT_FALSE(Scene().TryGetBrushMesh(brush)->Faces[0].Material.Uv.WorldAligned) << "still a face projection";
+
+    Commands.Undo();
+    unmoved("after undo");
+    EXPECT_EQ(Scene().TryGetWorldTransform(brush)->Position, origin);
+    EXPECT_EQ(*Scene().TryGetLocalTransform(child), childLocal);
 }

@@ -133,6 +133,13 @@ Vec2d ProjectUv(const UvProjection& p, Vec3d localPos)
     };
 }
 
+UvProjection UvProjectionShifted(const UvProjection& p, Vec3d delta)
+{
+    UvProjection out = p;
+    out.Offset = p.Offset - (ProjectUv(p, delta) - p.Offset);
+    return out;
+}
+
 UvProjection UvProjectionForNormal(Vec3d normal, bool worldAligned)
 {
     UvProjection p;

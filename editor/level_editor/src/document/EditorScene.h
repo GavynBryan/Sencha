@@ -91,6 +91,8 @@ public:
     // a dead child, a dead parent, self-parenting, and any parent that is a
     // descendant of the child, so the scene can never hold a cycle.
     bool SetParent(EntityId child, EntityId parent);
+    // The entities parented directly to `parent`, in tracked order.
+    [[nodiscard]] std::vector<EntityId> ChildrenOf(EntityId parent) const;
     // Appends `root` and every descendant, parents before children. The order
     // is what subtree operations need in both directions: forward for restore
     // and duplication, reverse for leaf-up destruction.

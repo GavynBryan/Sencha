@@ -26,6 +26,20 @@ ReparentEntitiesCommand::ReparentEntitiesCommand(std::span<const EntityId> entit
         Entries.push_back(Entry{ .Entity = entity, .PreviousParent = EntityId{} });
 }
 
+void ReparentEntitiesCommand::Reacquire()
+{
+    const auto find = [this](EntityId& entity, PersistentEntityId identity) {
+        if (identity.IsValid())
+            entity = Scene.EntityWithPersistentId(identity);
+    };
+    find(NewParent, NewParentIdentity);
+    for (Entry& entry : Entries)
+    {
+        find(entry.Entity, entry.Identity);
+        find(entry.PreviousParent, entry.PreviousParentIdentity);
+    }
+}
+
 void ReparentEntitiesCommand::Execute()
 {
     // Capture once: redo replays the same previous-state record, so an
@@ -35,6 +49,8 @@ void ReparentEntitiesCommand::Execute()
         for (Entry& entry : Entries)
         {
             entry.PreviousParent = Scene.GetParent(entry.Entity);
+            entry.Identity = Scene.PersistentIdOf(entry.Entity);
+            entry.PreviousParentIdentity = Scene.PersistentIdOf(entry.PreviousParent);
             if (const Transform3f* local = Scene.TryGetLocalTransform(entry.Entity))
                 entry.PreviousLocal = *local;
             // Composed live, like the conversion that will consume it: the
@@ -46,8 +62,11 @@ void ReparentEntitiesCommand::Execute()
             const std::span<const EntityId> order = Scene.GetAllEntities();
             PreviousOrder.assign(order.begin(), order.end());
         }
+        NewParentIdentity = Scene.PersistentIdOf(NewParent);
         Captured = true;
     }
+    else
+        Reacquire();
 
     for (Entry& entry : Entries)
     {
@@ -101,6 +120,7 @@ void ReparentEntitiesCommand::Execute()
 
 void ReparentEntitiesCommand::Undo()
 {
+    Reacquire();
     for (auto it = Entries.rbegin(); it != Entries.rend(); ++it)
     {
         if (it->PreviousParent == NewParent)
