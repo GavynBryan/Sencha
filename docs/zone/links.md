@@ -487,6 +487,28 @@ compared with the zone the entity is stored in, not with the link's other end:
 a guard stored in one zone and standing in another's area is refused a link
 within that other zone.
 
+### Recent exits
+
+`RelocateThroughLink` is the one funnel every link crossing goes through, a
+character's and a projectile's alike, and it is where a crossing is recorded for
+drawing. When the end the root came out of lets no traveller in (the far end of a
+one-way link), `RecordLinkExit` records `{ root, link, end }` in the World's
+`RecentLinkExits` resource, made on the first such crossing; any other crossing
+forgets what the root had recorded. The record is what lets the renderer draw the
+traveller's back half through an end nobody may enter
+([`docs/renderer/straddling-meshes.md`](../renderer/straddling-meshes.md#admission)).
+
+`ResolvedLinksSystem::PreSimulate` prunes the records each frame: a root that died,
+a link no longer active, and a root standing farther than `kApertureMoverReach`
+from the end it came out of. Nothing is saved; a load starts with none.
+
+At most `kMaxRecentLinkExits` (256) roots are recorded at once. Past it a crossing
+records nothing, so that traveller is drawn whole while it steps out of a one-way
+end; `RecentLinkExits::Refused` counts it and a warning is logged once when a run
+of frames with refusals starts and once when it ends. A root already recorded is
+still replaced at the limit. A client records nothing for a mirror it does not
+cross itself (`docs/deferred.md`, "Recent exits on clients").
+
 ### Who may cross
 
 `AdmitCrossing` (`zone/CrossingAdmission.h`) is the one answer to whether an

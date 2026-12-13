@@ -109,6 +109,32 @@ TEST(TransformHistory, ResolveClampsAlphaOutsideTheTick)
     EXPECT_FLOAT_EQ(ResolvePresentationPose(history, 2.0).Position.X, 10.0f);
 }
 
+TEST(TransformHistory, ThePositionAloneResolvesAsThePoseOnEitherSideOfACrossing)
+{
+    WorldTransformHistory history;
+    history.Previous.Position = Vec3d(0.0f, 0.0f, 0.0f);
+    history.Current.Position = Vec3d(10.0f, 0.0f, 0.0f);
+    history.Current.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), 1.0f);
+    history.State = HistoryState::Steady;
+    const Transform3f mapping(Vec3d(100.0f, 0.0f, 5.0f), Quatf::FromAxisAngle(Vec3d::Up(), 1.5f), Vec3d::One());
+    const auto expectSame = [&](double alpha) {
+        const Vec3d pose = ResolvePresentationPose(history, alpha).Position;
+        const Vec3d position = ResolvePresentationPosition(history, alpha);
+        EXPECT_NEAR(position.X, pose.X, 1.0e-4f) << "alpha " << alpha;
+        EXPECT_NEAR(position.Y, pose.Y, 1.0e-4f) << "alpha " << alpha;
+        EXPECT_NEAR(position.Z, pose.Z, 1.0e-4f) << "alpha " << alpha;
+    };
+    for (const double alpha : { 0.0, 0.3, 1.0 })
+        expectSame(alpha);
+    CarryWorldTransformHistory(history, mapping, 0.5f);
+    ASSERT_EQ(history.State, HistoryState::Carrying);
+    for (const double alpha : { 0.0, 0.3, 1.0 })
+        expectSame(alpha);
+    history.State = HistoryState::Crossing;
+    for (const double alpha : { 0.25, 0.75 })
+        expectSame(alpha);
+}
+
 TEST(TransformHistory, SnapAllCollapsesEveryHistory)
 {
     HistoryWorld world;

@@ -26,6 +26,7 @@
 #include <world/relocation/Relocation.h>
 #include <zone/AsyncZoneLoader.h>
 #include <zone/DisplacedEntities.h>
+#include <zone/RecentLinkExits.h>
 #include <zone/WorldPartitionRuntime.h>
 #include <zone/ZoneHunting.h>
 #include <zone/ZoneMembership.h>
@@ -824,6 +825,8 @@ void Engine::RegisterSimulationFramePhases()
         auto& entities = runtimeWorld.Entities();
         if (DisplacedEntities* displaced = entities.TryGetResource<DisplacedEntities>())
             displaced->ReportRefusals(engine.Logging().GetLogger<DisplacedEntities>());
+        if (RecentLinkExits* exits = entities.TryGetResource<RecentLinkExits>())
+            exits->ReportRefusals(engine.Logging().GetLogger<RecentLinkExits>());
         FocusPartitions& focus = entities.HasResource<FocusPartitions>() ? entities.GetResource<FocusPartitions>()
                                                                           : entities.AddResource<FocusPartitions>();
         if (hunted != nullptr)

@@ -19,6 +19,8 @@ struct ZoneCrossingRow;
 // One end of a dock or a link as an entity entering it meets it.
 struct CrossingEnd
 {
+    // Invalid for a dock.
+    LinkId Link{};
     DockSide Entered = DockSide::A;
     std::uint32_t Directions = 0;
     // False when the edge turns a traveller about more than world up; a dock never does.
@@ -52,8 +54,8 @@ struct CrossingAdmission
 void RecordStandingZone(World& world, std::span<const EntityId> group, const CrossingEnd& entered,
                         const CrossingAdmission& admitted);
 
-// Every link crossing relocates through this, so none can skip the record. The
-// root stays stored where it was; a zone change `admitted` names is the caller's.
-// Nothing is recorded when the relocation refuses.
+// Every link crossing relocates through this, so none skips the records: the zone it
+// stands in, and the exit of an end letting no traveller in (zone/RecentLinkExits.h).
+// A zone change `admitted` names is the caller's; a refused relocation records nothing.
 RelocationResult RelocateThroughLink(World& world, EntityId root, const RigidRelocation& relocation,
                                      const CrossingEnd& entered, const CrossingAdmission& admitted);

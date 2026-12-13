@@ -1,0 +1,118 @@
+// A root that came out of a link at an end letting no traveller in is remembered
+// there while it stays within reach of the end, so its trailing half is still
+// drawn through the link: docs/zone/links.md, "Recent exits".
+
+#include "LinkedViewTestScene.h"
+
+#include <ecs/World.h>
+#include <world/transform/TransformComponents.h>
+#include <zone/CrossingAdmission.h>
+#include <zone/RecentLinkExits.h>
+
+#include <gtest/gtest.h>
+
+#include <vector>
+
+namespace
+{
+constexpr LinkId kLink{ 5 };
+constexpr Vec3d kExitEnd{ 20.0f, 0.0f, 0.0f };
+
+struct ExitScene
+{
+    World Entities;
+    std::vector<ResolvedLink> Active;
+
+    ExitScene()
+    {
+        Entities.RegisterComponent<WorldTransform>();
+        Active.push_back(LinkedViewTestScene::Link(kLink.Value, LinkedViewTestScene::Aperture(Vec3d::Zero(), 0.0f),
+                                                   LinkedViewTestScene::Aperture(kExitEnd, 180.0f),
+                                                   StoragePartitionId{ 1 }, StoragePartitionId{ 2 },
+                                                   DockDirectionAToB));
+    }
+
+    EntityId At(Vec3d position)
+    {
+        const EntityId entity = Entities.CreateEntity();
+        WorldTransform transform{};
+        transform.Value.Position = position;
+        Entities.AddComponent(entity, transform);
+        return entity;
+    }
+
+    const RecentLinkExits* Exits() const { return Entities.TryGetResource<RecentLinkExits>(); }
+};
+
+CrossingEnd EnteredAt(DockSide side, std::uint32_t directions)
+{
+    return CrossingEnd{ .Link = kLink, .Entered = side, .Directions = directions };
+}
+} // namespace
+
+TEST(RecentLinkExits, ACrossingOutOfAnEndLettingNoOneInIsRecorded)
+{
+    ExitScene scene;
+    const EntityId root = scene.At(kExitEnd);
+    RecordLinkExit(scene.Entities, root, EnteredAt(DockSide::A, DockDirectionAToB));
+    ASSERT_NE(scene.Exits(), nullptr);
+    EXPECT_TRUE(scene.Exits()->CameOutOf(root, kLink, DockSide::B));
+    EXPECT_FALSE(scene.Exits()->CameOutOf(root, kLink, DockSide::A));
+}
+
+TEST(RecentLinkExits, ACrossingOutOfAnEndLettingTravellersInRecordsNothingAndForgetsTheLast)
+{
+    ExitScene scene;
+    const EntityId root = scene.At(kExitEnd);
+    RecordLinkExit(scene.Entities, root, EnteredAt(DockSide::B, DockDirectionBoth));
+    EXPECT_EQ(scene.Exits(), nullptr) << "no resource until something needs recording";
+
+    RecordLinkExit(scene.Entities, root, EnteredAt(DockSide::A, DockDirectionAToB));
+    RecordLinkExit(scene.Entities, root, EnteredAt(DockSide::B, DockDirectionBoth));
+    EXPECT_TRUE(scene.Exits()->Entries().empty());
+}
+
+TEST(RecentLinkExits, ADockCrossingRecordsNothing)
+{
+    ExitScene scene;
+    const EntityId root = scene.At(kExitEnd);
+    RecordLinkExit(scene.Entities, root, CrossingEnd{ .Entered = DockSide::A, .Directions = DockDirectionAToB });
+    EXPECT_EQ(scene.Exits(), nullptr);
+}
+
+TEST(RecentLinkExits, PruningDropsWhatDiedWhatLeftReachAndWhatNamesALinkNoLongerActive)
+{
+    ExitScene scene;
+    const EntityId stays = scene.At(kExitEnd + Vec3d{ 0.0f, 0.0f, kApertureMoverReach - 0.1f });
+    const EntityId leaves = scene.At(kExitEnd + Vec3d{ 0.0f, 0.0f, kApertureMoverReach + 0.1f });
+    const EntityId dies = scene.At(kExitEnd);
+    for (const EntityId root : { stays, leaves, dies })
+        RecordLinkExit(scene.Entities, root, EnteredAt(DockSide::A, DockDirectionAToB));
+    scene.Entities.DestroyEntity(dies);
+
+    RecentLinkExits& exits = scene.Entities.GetResource<RecentLinkExits>();
+    exits.Prune(scene.Entities, scene.Active);
+    ASSERT_EQ(exits.Entries().size(), 1u);
+    EXPECT_EQ(exits.Entries()[0].Root, stays);
+
+    exits.Prune(scene.Entities, {});
+    EXPECT_TRUE(exits.Entries().empty());
+}
+
+TEST(RecentLinkExits, PastTheLimitARootIsRefusedAndCountedAndARecordedOneIsStillReplaced)
+{
+    ExitScene scene;
+    RecentLinkExits& exits = scene.Entities.AddResource<RecentLinkExits>();
+    std::vector<EntityId> roots;
+    for (std::size_t index = 0; index < kMaxRecentLinkExits; ++index)
+    {
+        roots.push_back(scene.At(kExitEnd));
+        EXPECT_TRUE(exits.Record(roots.back(), kLink, DockSide::B));
+    }
+    EXPECT_FALSE(exits.Record(scene.At(kExitEnd), kLink, DockSide::B));
+    EXPECT_EQ(exits.Refused(), 1u);
+    EXPECT_EQ(exits.Entries().size(), kMaxRecentLinkExits);
+    EXPECT_TRUE(exits.Record(roots.front(), kLink, DockSide::A));
+    EXPECT_TRUE(exits.CameOutOf(roots.front(), kLink, DockSide::A));
+    EXPECT_FALSE(exits.CameOutOf(roots.front(), kLink, DockSide::B));
+}
