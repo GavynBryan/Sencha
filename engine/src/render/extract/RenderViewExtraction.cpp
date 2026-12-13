@@ -10,9 +10,11 @@ RenderViewExtraction::RenderViewExtraction(Logger* log)
 
 void RenderViewExtraction::ExtractQueue(const World& world, const StoragePartitionSet& partitions,
                                         const RenderExtractCaches& caches, double interpolationAlpha,
-                                        RenderViewFrame& view, SkinnedPoseFrameData* poses, OutlineFrame* outlines)
+                                        RenderViewFrame& view, SkinnedPoseFrameData* poses, OutlineFrame* outlines,
+                                        const StraddlingMeshTable* straddling)
 {
-    Meshes.Extract(world, partitions, caches, view.Camera, view.Queue, interpolationAlpha, poses, outlines);
+    Meshes.Extract(world, partitions, caches, view.Camera, view.Queue, interpolationAlpha, poses, outlines,
+                   straddling);
     view.Queue.SortOpaque();
 }
 
@@ -78,7 +80,8 @@ std::size_t RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInpu
         const std::size_t posed = poses != nullptr ? poses->Instances.size() : 0;
         if (poses != nullptr)
             poses->IndexInstances();
-        ExtractQueue(inputs.Entities, partitions, inputs.Caches, inputs.InterpolationAlpha, view, poses, nullptr);
+        ExtractQueue(inputs.Entities, partitions, inputs.Caches, inputs.InterpolationAlpha, view, poses, nullptr,
+                     inputs.Straddling);
         if (poses != nullptr)
             for (std::size_t instance = posed; instance < poses->Instances.size(); ++instance)
                 poses->Instances[instance].LinkedOnly = true;

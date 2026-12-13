@@ -267,8 +267,9 @@ This is the consumer `docs/deferred.md` names for "Presentation consumers observ
 teleport". The mechanism is Stage 2's; the particle phase consumes it.
 
 An emitter attached to a part of an entity that has passed the plane while the entity
-straddles reads its frame from the entity's carried half (`04`, section 3). That
-belongs to Stage 8 and needs the crossing record.
+straddles reads its frame from the entity's carried half (`04`, section 3). Stage 8
+built that answer in render extraction, after the particle phase
+(`docs/deferred.md`, "Emitters attached to a straddling entity's far half").
 
 ### 4.5 Authored world emitters
 

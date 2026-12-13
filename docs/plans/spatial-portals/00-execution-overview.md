@@ -303,9 +303,9 @@ depends on unmerged work waits for it or is folded into it.
 | 6 | Presentation and gameplay consumers: orbit camera, traces and projectiles, navigation links. | `06` |
 | 6P | Particle compatibility: particles drawn per view, particle crossing, attached emitters. | `03` section 4.2, `06` section 4 |
 | 6C | Local collision at apertures, built at run time; characters use it; the recess probe is deleted. The composite surface is drawn with depth clamp (done). | `04` section 7, `02` section 3.5, `03` section 8 |
-| 8 | Clipped crossing representations for characters and projectiles: device clip distance, fragment discard where it is missing. Runs after 6P; the depth-clamped surface is done. | `04` |
+| 8 | Clipped representations of meshes reaching through an aperture, from one geometric table built before extraction (amended: no per-kind crossing records), with exits of one-way links recorded at the crossing funnel: device clip distance, fragment discard where it is missing. Done. | `04` |
 | | **v0.1 complete** | |
-| 7 | Uncoupled body transfer on the local collision set. Zone migration for zone-owned entities through the membership transfer. Straddling bodies publish crossing records to Stage 8. | `04` |
+| 7 | Uncoupled body transfer on the local collision set. Zone migration for zone-owned entities through the membership transfer. A body straddles in Stage 8 once it carries transform history; nothing is published to it. | `04` |
 | | **v0.2 complete** | |
 | 9 | Physics facade prerequisites. | `04` |
 | 10 | Coupling investigation, two candidates, one deleted: how moving things on the far side feel a straddling body. Static geometry is already settled by Stage 6C. | `04` |

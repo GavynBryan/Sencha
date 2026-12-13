@@ -5,6 +5,7 @@
 #include <ecs/World.h>
 #include <math/Mat.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Plane.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
 #include <render/ShadowCasterSet.h>
@@ -18,6 +19,8 @@
 #include <optional>
 #include <span>
 
+class StraddlingMeshTable;
+
 // Per-instance gather summary, feeding the caster diff: which sections
 // actually cast after material filtering, the shadow-relevant material state
 // hash (per-section cast and double-sided flags only), and the instance's
@@ -27,6 +30,7 @@ struct ShadowCasterGatherResult
     std::uint32_t EffectiveSectionMask = 0;
     std::uint64_t MaterialStateHash = 0;
     Aabb3d WorldBounds = Aabb3d::Empty();
+    std::optional<Plane> ClipPlane = std::nullopt;
 };
 
 // Per-section shadow-caster policy, shared by the runtime extractor and the
@@ -43,7 +47,8 @@ ShadowCasterGatherResult AppendShadowCasterSections(
     std::uint32_t sectionMask,
     const Mat4& worldMatrix,
     const Aabb3d& worldBounds,
-    ShadowCasterSet& casters);
+    ShadowCasterSet& casters,
+    std::optional<Plane> clipPlane = std::nullopt);
 
 // One mesh instance's caster gather: honors the component's Visible and
 // CastShadows switches, derives world bounds from the mesh bounds, and
@@ -77,7 +82,8 @@ public:
     // feed the caster diff. Building and sorting it costs one entry per caster
     // per frame, so it is skipped while no on-change shadow slot is asking for
     // events. Draw items are always extracted. Casters are what stands in the
-    // partitions' zones (CollectDisplacedInto), as for the meshes drawn there.
+    // partitions' zones (CollectDisplacedInto), as for the meshes drawn there,
+    // and each half of a `straddling` mesh the partitions hold, under its own key.
     void Extract(const World& world,
                  const StoragePartitionSet& partitions,
                  const StaticMeshCache& meshes,
@@ -85,7 +91,8 @@ public:
                  const MaterialSetCache& materialSets,
                  ShadowCasterSet& casters,
                  bool emitRecords = true,
-                 double interpolationAlpha = 1.0);
+                 double interpolationAlpha = 1.0,
+                 const StraddlingMeshTable* straddling = nullptr);
 
 private:
     const World* LastWorld = nullptr;

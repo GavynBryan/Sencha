@@ -144,6 +144,8 @@ std::optional<EngineGraphicsConfig> DeserializeGraphicsConfig(
             config.EnableValidation, sectionError)
         || !ReadI32Either(root, "deviceIndex", "device_index",
             config.DeviceIndex, sectionError)
+        || !ReadBoolEither(root, "clipDistance", "clip_distance",
+            config.ClipDistance, sectionError)
         || !ReadU64Either(root, "frameScratchBytesPerFrame",
             "frame_scratch_bytes_per_frame",
             config.FrameScratchBytesPerFrame, sectionError, 1)

@@ -38,6 +38,7 @@ struct LinkedViewExtractInputs
     const ParticleMeshSource* ParticleMeshes = nullptr;
     JobSystem* Jobs = nullptr;
     ProbeVolumeSet* Probes = nullptr;
+    const StraddlingMeshTable* Straddling = nullptr;
 };
 
 // Fills a frame's view records from the World, one record per camera: the main
@@ -50,7 +51,7 @@ public:
 
     void ExtractQueue(const World& world, const StoragePartitionSet& partitions, const RenderExtractCaches& caches,
                       double interpolationAlpha, RenderViewFrame& view, SkinnedPoseFrameData* poses,
-                      OutlineFrame* outlines);
+                      OutlineFrame* outlines, const StraddlingMeshTable* straddling);
     // The view's lights and probe volumes into a light set whose tunables are already set.
     void ExtractLights(const World& world, const StoragePartitionSet& partitions, RenderViewFrame& view,
                        ProbeVolumeSet* probes);

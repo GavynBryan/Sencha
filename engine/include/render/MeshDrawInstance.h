@@ -4,6 +4,7 @@
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/AabbTransform.h>
+#include <math/geometry/3d/Plane.h>
 #include <render/Material.h>
 #include <render/MaterialCache.h>
 #include <render/static_mesh/GpuStaticMesh.h>
@@ -11,6 +12,7 @@
 #include <render/static_mesh/StaticMeshHandle.h>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 class RenderQueue;
@@ -72,6 +74,9 @@ struct MeshDrawInstance
     // The instance's slot in the frame's SkinnedPoseFrameData; UINT32_MAX
     // draws rest geometry. Every section the expansion emits shares it.
     std::uint32_t PoseSlot = UINT32_MAX;
+    // The world plane whose front alone is drawn, for one half of a
+    // mesh straddling a link: docs/renderer/straddling-meshes.md.
+    std::optional<Plane> ClipPlane = std::nullopt;
 };
 
 // Appends one opaque item per section `instance.SectionMask` selects, resolving

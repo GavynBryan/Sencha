@@ -96,6 +96,9 @@ void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::o
 [[nodiscard]] Transform3f ResolvePresentationPose(const WorldTransformHistory& history,
                                                   double alpha);
 
+// ResolvePresentationPose's position alone, without blending the rotation.
+[[nodiscard]] Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha);
+
 // The pose `entity` is drawn at this frame: its history blended at `alpha` when
 // it carries one; otherwise its local transform composed onto its parent's
 // drawn pose; its WorldTransform when it has no local transform; identity when

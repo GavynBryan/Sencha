@@ -28,7 +28,8 @@ window service:
 | `DeviceFeatures.samplerAnisotropy` | constructor | `VK_TRUE` |
 | `DeviceFeatures.textureCompressionBC` | constructor | `VK_TRUE` |
 | `DeviceFeatures.imageCubeArray` | constructor | `VK_TRUE` |
-| `DeviceFeatures.depthClamp` | fixed | `VK_TRUE` |
+| `DeviceFeatures.depthClamp` | constructor | `VK_TRUE`; the linked-view surface clamps depth ([linked-views.md](linked-views.md#the-surface)) |
+| `OptionalDeviceFeatures.shaderClipDistance` | `config.Graphics.ClipDistance` | `VK_TRUE`; enabled when the device has it, else clipped mesh halves discard ([straddling-meshes.md](straddling-meshes.md#clip-method)) |
 
 The policy is built inside `GraphicsServices`, which brings the Vulkan stack up
 during `Engine::Initialize`. That runs before any game hook that could construct
@@ -82,7 +83,10 @@ downstream assumes it.
 - `shaderSampledImageArrayNonUniformIndexing`
 
 **Policy features** (`VkPhysicalDeviceFeatures`, only those set in the policy
-are required): `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`, `depthClamp`.
+are required): `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`,
+`depthClamp`. `OptionalDeviceFeatures` never rejects a device: each bit is enabled
+where the device has it, and `VulkanDeviceService::GetEnabledFeatures` says which
+were.
 
 **Extensions**: every entry in `RequiredDeviceExtensions`, plus `VK_KHR_swapchain`
 when a present queue is required.

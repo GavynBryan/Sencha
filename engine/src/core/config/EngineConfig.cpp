@@ -129,6 +129,7 @@ void ApplyEnvironmentOverrides(EngineConfig& config)
     readBool("SENCHA_VALIDATE_SYNC", config.Graphics.ValidateSynchronization);
     readBool("SENCHA_VALIDATE_GPU_ASSISTED", config.Graphics.ValidateGpuAssisted);
     readBool("SENCHA_VALIDATE_BEST_PRACTICES", config.Graphics.ValidateBestPractices);
+    readBool("SENCHA_CLIP_DISTANCE", config.Graphics.ClipDistance);
     if (const char* scratch = std::getenv("SENCHA_FRAME_SCRATCH_BYTES"))
     {
         unsigned long long bytes = 0;
