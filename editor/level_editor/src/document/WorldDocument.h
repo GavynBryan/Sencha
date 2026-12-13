@@ -43,7 +43,7 @@ struct LegacyTransitionMigrationReport
     std::size_t CollapsedPairs = 0;
 };
 
-// A link in the world scene that names an aperture.
+// A link in the link host document that names an aperture.
 struct ApertureClaim
 {
     PersistentEntityId Link;
@@ -57,12 +57,9 @@ struct ApertureClaim
     }
 };
 
-// The container above EditorDocument: the authored partition manifest plus the set
-// of open zone documents. Exactly one of two modes at a time:
-//   Legacy: no manifest; one anonymous zone document (a bare .sscene). Every
-//           existing single-level behavior routes through this mode unchanged.
-//   World:  manifest-backed (.sworld); zones open and close individually.
-// Constructed in legacy mode; LoadWorld and NewWorld switch to world mode.
+// The authored partition manifest and the open zone documents: a world (.sworld),
+// or a level without one held as its one zone, kSceneLevelZone. Constructed
+// holding an empty level. docs/zone/links.md, "A level without a world".
 class WorldDocument
 {
 public:
@@ -121,11 +118,11 @@ public:
     void NewWorld(std::string_view name);            // one minted graph and zone, focus on it
 
     // True when Save can write without asking for a path: the world file in
-    // world mode, the focus document's file otherwise.
+    // world mode, the level's file otherwise.
     [[nodiscard]] bool HasSaveTarget() const;
 
-    // Legacy single-document file actions. Called in world mode they close the
-    // world (persisting its sidecar) and drop back to legacy mode first.
+    // A level's file actions. Called in world mode they close the world
+    // (persisting its sidecar) first.
     void New();
     bool Load(std::string_view path);
     bool Save();
@@ -134,16 +131,25 @@ public:
     // Manifest validation plus the editor-side scene-resolvability check, rerun
     // on world load, save, and every manifest verb. Errors are logged as they
     // are produced; the records stay here for the partition panel to display.
-    // The world scene's docks and links as the topology cook reads them. False
+    // The link host's docks and links as the topology cook reads them. False
     // with `error` set when a dock has no transform.
     [[nodiscard]] bool CollectAuthoredTopology(std::vector<AuthoredDockCookInput>& docks,
                                                std::vector<AuthoredLinkCookInput>& links,
                                                std::string* error = nullptr) const;
+    [[nodiscard]] static bool CollectAuthoredTopology(const EditorDocument& linkHost,
+                                                      std::vector<AuthoredDockCookInput>& docks,
+                                                      std::vector<AuthoredLinkCookInput>& links,
+                                                      std::string* error = nullptr);
     // The link apertures one zone's document holds, as the topology cook reads them.
     static void CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
                                          std::vector<AuthoredApertureCookInput>& apertures);
+    // An error for each link `zoneDocument` holds when that zone is not where
+    // its world keeps links: a link in a world belongs in the world scene.
+    static void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone,
+                                       const WorldPartitionManifest& manifest,
+                                       std::vector<ContentRiskRecord>& records);
     // WorldLinkNavLinks for `zone`, its apertures read from `zoneDocument` (the zone
-    // or a draft of it); none outside a world.
+    // or a draft of it).
     [[nodiscard]] std::vector<NavLinkRecord> WorldLinkNavLinksOf(const EditorDocument& zoneDocument,
                                                                  ZoneId zone) const;
 
@@ -151,12 +157,16 @@ public:
     {
         return ValidationRecords_;
     }
-    // The links naming `aperture`, in the world scene's order, as the last
-    // validation found them; none outside a world.
+    // The links naming `aperture`, in the link host's order, as the last
+    // validation found them.
     [[nodiscard]] std::span<const ApertureClaim> ApertureClaims(PersistentEntityId aperture) const;
+    // The entity holding the link `link`, as the last validation found it;
+    // invalid when none does.
+    [[nodiscard]] PersistentEntityId LinkEntity(LinkId link) const;
 
-    [[nodiscard]] WorldPartitionManifest& Manifest();          // World mode only (asserts)
-    [[nodiscard]] const WorldPartitionManifest& Manifest() const;
+    // A level without a world answers its one-zone manifest.
+    [[nodiscard]] WorldPartitionManifest& Manifest() { return Manifest_; }
+    [[nodiscard]] const WorldPartitionManifest& Manifest() const { return Manifest_; }
     [[nodiscard]] const WorldPartitionIndex& Index() const;    // rebuilt on manifest edits
 
     // Zone lifecycle. LoadZone deserializes the zone's scene into a fresh
@@ -169,7 +179,7 @@ public:
     bool SetZoneVisible(ZoneId zone, bool visible);
 
     // An open zone's document, for cross-zone operations (the move command).
-    // Null when the zone is not open or the document is in legacy mode.
+    // Null when the zone is not open.
     [[nodiscard]] EditorDocument* ZoneDocument(ZoneId zone);
 
     // The world scene: authored global content, one document per world, open
@@ -178,6 +188,10 @@ public:
     // only (asserts).
     [[nodiscard]] EditorDocument& WorldSceneDocument();
     [[nodiscard]] const EditorDocument& WorldSceneDocument() const;
+
+    // Where links live: the world scene, or a level's own document.
+    [[nodiscard]] EditorDocument& LinkHostDocument();
+    [[nodiscard]] const EditorDocument& LinkHostDocument() const;
 
     // Focus. SetFocusZone loads the zone if needed, then fires
     // OnEditedDocumentChanged (after the switch; the workspace uses it to reset
@@ -197,17 +211,10 @@ public:
     [[nodiscard]] const EditorDocument& FocusDocument() const;
 
     // Deterministic iteration for rendering and the tree: manifest order.
-    // fn(ZoneId, EditorDocument&, const ZoneViewState&), open zones only. Legacy
-    // mode visits the single anonymous document.
+    // fn(ZoneId, EditorDocument&, const ZoneViewState&), open zones only.
     template <typename Fn>
     void VisitOpenZones(Fn&& fn)
     {
-        if (!WorldMode_)
-        {
-            if (LegacyDocument_)
-                fn(ZoneId{}, *LegacyDocument_, LegacyView_);
-            return;
-        }
         for (const ZoneHeader& zone : Manifest_.Zones)
         {
             const auto it = OpenZones_.find(zone.Id);
@@ -218,16 +225,15 @@ public:
     }
 
     [[nodiscard]] bool IsDirty() const;   // any zone document dirty, or the manifest edited
-    // Whether `file` is the world file, the world scene, an open zone's scene,
-    // or the legacy document's.
+    // Whether `file` is the world file, the world scene, or an open zone's scene.
     [[nodiscard]] bool HoldsFile(const std::filesystem::path& file) const;
-    // The legacy document's file, or the world file within its own folder,
-    // moved: it lives there now. A zone's scene is the world's to move.
+    // The level's file, or the world file within its own folder, moved: it
+    // lives there now. A zone's scene is the world's to move.
     void FileMoved(const std::filesystem::path& from, const std::filesystem::path& to);
     // `file`, one of its own, was rewritten to say the same: it is taken as read.
     void TakeFileAsRead(const std::filesystem::path& file);
     // Any file this world last read or wrote changed on disk since: the world
-    // file, the world scene, an open zone's scene, or the legacy document's.
+    // file, the world scene, or an open zone's scene.
     [[nodiscard]] bool IsExternallyModified() const;
     // Every edit forgotten without saving, for a world about to be closed.
     void DiscardChanges();
@@ -285,13 +291,13 @@ public:
     void Revalidate();
 
     // Fires after the edited document changes: a zone focus change, a focus
-    // switch to the world scene, or a wholesale replacement (new, open, close to
-    // legacy). Every path that leaves a different document under the editing
-    // stack raises it, so the workspace rebinds without the caller arranging it.
+    // switch to the world scene, or a wholesale replacement (new, open). Every
+    // path that leaves a different document under the editing stack raises it,
+    // so the workspace rebinds without the caller arranging it.
     std::function<void()> OnEditedDocumentChanged;
 
     // Fires immediately before the open documents are replaced wholesale (world
-    // load, new world, close-to-legacy, legacy new and load), while every one of
+    // load, new world, level new and load), while every one of
     // them is still alive. Receivers must terminate anything that captured
     // document state: a preview entity or a captured mesh reverts here or not at
     // all. Validation runs first, so a rejected file never fires this.
@@ -331,6 +337,12 @@ private:
                            std::optional<Value> value);
     void AssignSceneRefsForNewZones();
     void RunValidation();
+    void ValidateLinksInHost();
+    // Manifest, docks, gate bindings, scene refs and zone bounds: what only a
+    // world has.
+    void ValidateWorld(std::span<const AuthoredDockCookInput> docks, std::span<const AuthoredLinkCookInput> links,
+                       std::span<const AuthoredApertureCookInput> apertures, bool collected);
+    std::vector<DockId> ValidateDocks();
     // Recomputes each non-overridden coarse AABB from open Zone content.
     void RefreshDerivedZoneBounds();
     // A fresh world scene document with its own registry identity, loaded from
@@ -344,9 +356,14 @@ private:
     // Persists the outgoing world's sidecar and tears the world state down,
     // leaving no editable document behind. Callers install one.
     void CloseWorldState();
-    // Persists the outgoing world's sidecar and returns to legacy mode with a
-    // fresh single document.
-    void CloseWorldToLegacy();
+    // An empty document with the identity of the level's one zone. Identity is
+    // given before content, so load into it after.
+    [[nodiscard]] std::unique_ptr<EditorDocument> MakeLevelDocument();
+    // Closes whatever is open and holds `level` as the one zone of a level
+    // without a world, focused and validated.
+    void OpenLevel(std::unique_ptr<EditorDocument> level);
+    // The one-zone manifest names the level after its file.
+    void NameLevelZone();
     // Runs OnWillReplaceDocuments if anything is listening. Every path that
     // destroys or replaces an open document calls this while it is still alive.
     void NotifyWillReplaceDocuments();
@@ -366,6 +383,7 @@ private:
     FileBaseline WorldBaseline_;
     std::vector<ContentRiskRecord> ValidationRecords_;
     std::unordered_map<std::uint64_t, std::vector<ApertureClaim>> ApertureClaims_;
+    std::unordered_map<std::uint64_t, PersistentEntityId> LinkEntities_;
 
     ZoneId FocusZone_;
     ZoneId SelectedZone_;
@@ -373,8 +391,6 @@ private:
     WorldViewSettings* ViewSettings_ = nullptr;
     std::unordered_map<ZoneId, OpenZone> OpenZones_;
     std::unique_ptr<EditorDocument> WorldScene_;
-    std::unique_ptr<EditorDocument> LegacyDocument_;
-    ZoneViewState LegacyView_;
 
     std::vector<std::filesystem::path> ContentRoots_;
     uint16_t NextRegistryIndex_ = 2;

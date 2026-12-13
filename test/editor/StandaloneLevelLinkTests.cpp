@@ -1,0 +1,406 @@
+// A level without a world is a one-zone world: its document is zone
+// kSceneLevelZone and holds its own links, which author, validate and reveal as
+// a world's do.
+
+#include "WorkspaceFixture.h"
+
+#include "authoring/EditorComponentAdapter.h"
+#include "authoring/EntityReferences.h"
+#include "authoring/LinkEditorAdapters.h"
+#include "authoring/OpeningEditorAdapter.h"
+#include "commands/CommandStack.h"
+#include "document/DocumentSerialization.h"
+#include "document/EditorDocument.h"
+#include "document/EditorScene.h"
+#include "document/LinkAuthoring.h"
+#include "document/SpaceComponents.h"
+#include "document/WorldDocument.h"
+#include "document/commands/LinkPairCommands.h"
+#include "operations/EditorOperations.h"
+#include "operations/LevelOperations.h"
+#include "operations/LevelTarget.h"
+#include "problems/ProblemList.h"
+#include "properties/PropertyTree.h"
+#include "selection/SelectionContext.h"
+#include "selection/SelectionService.h"
+#include "workspace/LevelLocation.h"
+#include "workspace/PartitionOutline.h"
+
+#include <core/json/JsonParser.h>
+#include <core/json/JsonStringify.h>
+#include <core/logging/LoggingProvider.h>
+#include <zone/WorldConnectionComponents.h>
+#include <zone/WorldLinkValidation.h>
+#include <zone/ZoneId.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace
+{
+std::filesystem::path FreshFolder(std::string_view name)
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path()
+        / (std::string(name) + "_" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(folder);
+    return folder;
+}
+
+bool HasRule(std::span<const ContentRiskRecord> records, std::string_view rule)
+{
+    return std::ranges::any_of(records, [&](const ContentRiskRecord& record) { return record.RuleId == rule; });
+}
+
+class StandaloneLevelLinkTest : public ::testing::Test
+{
+protected:
+    static void SetUpTestSuite() { RegisterDocumentSerializers(); }
+
+    void TearDown() override
+    {
+        std::error_code ignored;
+        if (!Folder.empty())
+            std::filesystem::remove_all(Folder, ignored);
+    }
+
+    [[nodiscard]] EditorDocument& Level() { return World.FocusDocument(); }
+    [[nodiscard]] EditorScene& Scene() { return Level().GetScene(); }
+
+    static LinkApertureSite Site(Vec3d at)
+    {
+        Transform3f frame = Transform3f::Identity();
+        frame.Position = at;
+        return { kSceneLevelZone, frame, Vec2d{ 1.0f, 2.0f } };
+    }
+
+    PlacedLink PlacePair()
+    {
+        PlacedLink placed = MakePlaceLinkCommand(World, Site({ -10, 2, 0 }), Site({ 10, 2, 0 }), DockDirectionBoth,
+                                                 &Selection);
+        EXPECT_NE(placed.Command, nullptr);
+        Stack.Execute(std::move(placed.Command));
+        return placed;
+    }
+
+    [[nodiscard]] std::vector<const WorldLink*> Links()
+    {
+        std::vector<const WorldLink*> links;
+        for (const EntityId entity : Scene().GetAllEntities())
+            if (const WorldLink* link = Scene().GetRegistry().Components.TryGet<WorldLink>(entity))
+                links.push_back(link);
+        return links;
+    }
+
+    [[nodiscard]] std::size_t Apertures()
+    {
+        return static_cast<std::size_t>(std::ranges::count_if(Scene().GetAllEntities(), [&](EntityId entity) {
+            return Scene().GetRegistry().Components.HasComponent<LinkAperture>(entity);
+        }));
+    }
+
+    [[nodiscard]] const WorldLink* LinkKnownBy(PersistentEntityId id)
+    {
+        const EntityId entity = Scene().EntityWithPersistentId(id);
+        return entity.IsValid() ? Scene().GetRegistry().Components.TryGet<WorldLink>(entity) : nullptr;
+    }
+
+    [[nodiscard]] const LinkAperture* ApertureOf(PersistentEntityId id)
+    {
+        const EntityId entity = Scene().EntityWithPersistentId(id);
+        return entity.IsValid() ? Scene().GetRegistry().Components.TryGet<LinkAperture>(entity) : nullptr;
+    }
+
+    [[nodiscard]] std::vector<std::string> LinkRules(LinkId link) const
+    {
+        std::vector<std::string> rules;
+        for (const ContentRiskRecord& record : World.ValidationRecords())
+            if (record.Kind == ContentRiskSourceKind::Link && record.SourceId == link.Value)
+                rules.push_back(record.RuleId);
+        return rules;
+    }
+
+    EntityId AddAperture(Vec3d at)
+    {
+        const EntityId entity = Scene().CreateEntity(at);
+        Scene().GetRegistry().Components.AddComponent(entity, LinkAperture{ Vec2d{ 1.0f, 2.0f } });
+        Scene().RefreshDerivedTransforms();
+        return entity;
+    }
+
+    EntityId AddOpening(Vec3d sill, float width, float height)
+    {
+        const EntityId entity = Scene().CreateEntity(sill);
+        Scene().GetRegistry().Components.AddComponent(entity, Opening{ .Width = width, .Height = height });
+        Scene().RefreshDerivedTransforms();
+        return entity;
+    }
+
+    // A link as a level saved before its ends were picked holds it: no ends, no zones.
+    EntityId AddBareLink()
+    {
+        WorldLink link;
+        link.Id = World.MintLinkId();
+        const EntityId entity = Scene().CreateEntity(Vec3d::Zero());
+        Scene().GetRegistry().Components.AddComponent(entity, link);
+        return entity;
+    }
+
+    EditorComponentInspectorContext Inspect(EntityId entity)
+    {
+        return { .World = World,
+                 .Document = Level(),
+                 .Scene = Scene(),
+                 .Selection = Selection,
+                 .Commands = Stack,
+                 .Entity = entity };
+    }
+
+    EditorComponentContext Draw(EntityId entity)
+    {
+        Scene().RefreshDerivedTransforms();
+        const Transform3f* transform = Scene().TryGetWorldTransform(entity);
+        return { .World = World,
+                 .Document = Level(),
+                 .Scene = Scene(),
+                 .Commands = Stack,
+                 .Entity = entity,
+                 .Transform = transform != nullptr ? *transform : Transform3f::Identity(),
+                 .Selected = false };
+    }
+
+    LoggingProvider Logging;
+    WorldDocument World{ Logging, WorldDocument::UserState::Ignored };
+    SelectionContext Context;
+    SelectionService Selection{ Context };
+    CommandStack Stack;
+    std::filesystem::path Folder;
+};
+
+TEST_F(StandaloneLevelLinkTest, ALevelIsZoneOneOfAOneZoneWorldAndHoldsItsLinks)
+{
+    EXPECT_FALSE(World.IsWorld());
+    ASSERT_EQ(World.Manifest().Zones.size(), 1u);
+    EXPECT_EQ(World.Manifest().Zones.front().Id, kSceneLevelZone);
+    EXPECT_EQ(World.FocusZone(), kSceneLevelZone);
+    EXPECT_EQ(World.ZoneDocument(kSceneLevelZone), &Level());
+    EXPECT_EQ(Level().GetRegistry().Zone, kSceneLevelZone);
+    EXPECT_EQ(&World.LinkHostDocument(), &Level());
+
+    World.New();
+    EXPECT_EQ(World.FocusZone(), kSceneLevelZone);
+    EXPECT_EQ(&World.LinkHostDocument(), &Level());
+
+    World.NewWorld("Links");
+    EXPECT_EQ(&World.LinkHostDocument(), &World.WorldSceneDocument());
+    EXPECT_NE(World.Manifest().Zones.front().Id, kSceneLevelZone);
+}
+
+TEST_F(StandaloneLevelLinkTest, TheEndPickerListsTheLevelsAperturesAndPickingOneNamesTheLevelsZone)
+{
+    const PersistentEntityId first = Scene().PersistentIdOf(AddAperture({ -4, 2, 0 }));
+    const PersistentEntityId second = Scene().PersistentIdOf(AddAperture({ 4, 2, 0 }));
+    const EntityId bare = AddBareLink();
+    World.Revalidate();
+    EXPECT_TRUE(HasRule(World.ValidationRecords(), LinkRule::NoApertures)) << "a link with no ends joins nothing";
+
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeWorldLinkEditorAdapter();
+    EditorComponentInspectorContext context = Inspect(bare);
+    const std::optional<EntityReferenceFilter> filter = adapter->ReferenceFilter(context, "endpoint_a");
+    ASSERT_TRUE(filter.has_value());
+    std::vector<std::string> offered;
+    for (const EntityReferenceChoice& choice : EntityReferenceCandidates(World, *filter))
+        offered.push_back(choice.Value);
+    EXPECT_EQ(offered.size(), 2u);
+    EXPECT_NE(std::ranges::find(offered, PersistentEntityIdToString(first)), offered.end());
+    EXPECT_NE(std::ranges::find(offered, PersistentEntityIdToString(second)), offered.end());
+
+    ASSERT_EQ(adapter->SetInspectorValue(context, "endpoint_a", PersistentEntityIdToString(first)),
+              PropertyEditResult::Applied);
+    ASSERT_EQ(adapter->SetInspectorValue(context, "endpoint_b", PersistentEntityIdToString(second)),
+              PropertyEditResult::Applied);
+    const WorldLink* link = Scene().GetRegistry().Components.TryGet<WorldLink>(bare);
+    EXPECT_EQ(link->ZoneA, kSceneLevelZone);
+    EXPECT_EQ(link->ZoneB, kSceneLevelZone);
+    EXPECT_TRUE(LinkRules(link->Id).empty());
+    EXPECT_EQ(StateOfLink(*link, World.ValidationRecords()), LinkState::Linked);
+    EXPECT_EQ(FindProperty(adapter->InspectorNodes(context), "zone_a"), nullptr) << "one zone has no zone rows";
+}
+
+TEST_F(StandaloneLevelLinkTest, LinkToOpeningJoinsTwoOpeningsOfTheLevel)
+{
+    const EntityId door = AddOpening({ -10, 0, 0 }, 1.0f, 2.2f);
+    const EntityId arch = AddOpening({ 10, 0, 0 }, 1.6f, 2.0f);
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeOpeningEditorAdapter();
+    EditorComponentInspectorContext context = Inspect(door);
+    ASSERT_EQ(adapter->SetInspectorValue(context, "link_to", PersistentEntityIdToString(Scene().PersistentIdOf(arch))),
+              PropertyEditResult::Applied);
+    ASSERT_EQ(Links().size(), 1u);
+    EXPECT_EQ(Links().front()->ZoneA, kSceneLevelZone);
+    EXPECT_EQ(Links().front()->ZoneB, kSceneLevelZone);
+    EXPECT_EQ(Apertures(), 2u);
+    EXPECT_TRUE(LinkRules(Links().front()->Id).empty());
+    Stack.Undo();
+    EXPECT_TRUE(Links().empty());
+    EXPECT_EQ(Apertures(), 0u);
+    EXPECT_FALSE(Stack.CanUndo());
+}
+
+TEST_F(StandaloneLevelLinkTest, PlaceAtWritesTheLinkIntoTheLevel)
+{
+    AddOpening({ -10, 0, 0 }, 1.2f, 2.4f);
+    const EntityId far = AddOpening({ 10, 0, 0 }, 1.2f, 2.4f);
+    const std::string near = PersistentEntityIdToString(Scene().PersistentIdOf(Scene().GetAllEntities().front()));
+    LevelTarget level{ World, Stack };
+    EditorOperations operations;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
+    const JsonValue answer = operations.Invoke(
+        "link.place_at",
+        *JsonParse(R"({"opening_a": ")" + near + R"(", "opening_b": ")"
+                   + PersistentEntityIdToString(Scene().PersistentIdOf(far)) + R"("})"));
+    ASSERT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
+    EXPECT_TRUE(answer.Find("data")->Find("problems")->AsArray().empty()) << JsonStringify(answer);
+    ASSERT_EQ(Links().size(), 1u);
+    EXPECT_EQ(Links().front()->ZoneA, kSceneLevelZone);
+    EXPECT_EQ(Apertures(), 2u);
+    Stack.Undo();
+    EXPECT_TRUE(Links().empty());
+}
+
+TEST_F(StandaloneLevelLinkTest, ResizingOneApertureResizesItsPartner)
+{
+    const PlacedLink placed = PlacePair();
+    std::vector<ApertureEdit> edits = LinkedApertures(World, Level(), placed.ApertureA);
+    ASSERT_EQ(edits.size(), 2u);
+    ResizeLinkedApertures(edits, Vec2d{ 0.0f, 0.0f }, Vec2d{ 1.5f, 2.0f });
+    Stack.Execute(MakeSetAperturesCommand(std::move(edits)));
+    EXPECT_EQ(ApertureOf(placed.ApertureA)->HalfExtents, (Vec2d{ 1.5f, 2.0f }));
+    EXPECT_EQ(ApertureOf(placed.ApertureB)->HalfExtents, (Vec2d{ 1.5f, 2.0f }));
+    Stack.Undo();
+    EXPECT_EQ(ApertureOf(placed.ApertureB)->HalfExtents, (Vec2d{ 1.0f, 2.0f }));
+}
+
+TEST_F(StandaloneLevelLinkTest, DuplicatingAndDeletingAPairAreOneStepEach)
+{
+    const PlacedLink placed = PlacePair();
+    Stack.Execute(MakeDuplicateLinkPairCommand(World, placed.Link, Selection));
+    ASSERT_EQ(Links().size(), 2u);
+    EXPECT_EQ(Apertures(), 4u);
+    for (const WorldLink* link : Links())
+        EXPECT_TRUE(LinkRules(link->Id).empty());
+    Stack.Undo();
+    EXPECT_EQ(Links().size(), 1u);
+
+    Stack.Execute(MakeDeleteLinkPairCommand(World, placed.Link, Selection));
+    EXPECT_TRUE(Links().empty());
+    EXPECT_EQ(Apertures(), 0u) << "the link and both apertures, all in one document";
+    Stack.Undo();
+    ASSERT_NE(LinkKnownBy(placed.Link), nullptr);
+    EXPECT_NE(ApertureOf(placed.ApertureA), nullptr);
+    EXPECT_NE(ApertureOf(placed.ApertureB), nullptr);
+    EXPECT_TRUE(LinkRules(LinkKnownBy(placed.Link)->Id).empty());
+    Stack.Redo();
+    EXPECT_TRUE(Links().empty());
+    EXPECT_EQ(Apertures(), 0u);
+}
+
+TEST_F(StandaloneLevelLinkTest, EachApertureIsDrawnOnce)
+{
+    const PlacedLink placed = PlacePair();
+    ViewportAffordanceOutput output;
+    MakeWorldLinkEditorAdapter()->BuildViewport(Draw(Scene().EntityWithPersistentId(placed.Link)), output);
+    for (const PersistentEntityId aperture : { placed.ApertureA, placed.ApertureB })
+        MakeLinkApertureEditorAdapter()->BuildViewport(Draw(Scene().EntityWithPersistentId(aperture)), output);
+    ASSERT_EQ(output.PickProxies.size(), 2u);
+    EXPECT_EQ(output.PickProxies[0].Entity, Scene().EntityWithPersistentId(placed.ApertureA));
+    EXPECT_EQ(output.PickProxies[1].Entity, Scene().EntityWithPersistentId(placed.ApertureB));
+}
+
+TEST_F(StandaloneLevelLinkTest, AWorldsLinkInAZoneIsAnError)
+{
+    World.NewWorld("Links");
+    const ZoneId zone = World.Manifest().Zones.front().Id;
+    ASSERT_TRUE(World.SetFocusZone(zone));
+    AddBareLink();
+    World.Revalidate();
+    EXPECT_TRUE(HasRule(World.ValidationRecords(), LinkRule::OutsideWorldScene));
+    EXPECT_FALSE(HasRule(World.ValidationRecords(), LinkRule::NoApertures)) << "a world may hold a demand-only link";
+}
+
+TEST_F(StandaloneLevelLinkTest, SavingAsOrMovingTheLevelRenamesItsZone)
+{
+    Folder = FreshFolder("sencha_standalone_link_names");
+    ASSERT_TRUE(World.SaveAs((Folder / "hall.sscene").string()));
+    EXPECT_EQ(World.Manifest().Zones.front().Name, "hall");
+    std::filesystem::rename(Folder / "hall.sscene", Folder / "atrium.sscene");
+    World.FileMoved(Folder / "hall.sscene", Folder / "atrium.sscene");
+    EXPECT_EQ(World.Manifest().Zones.front().Name, "atrium");
+}
+
+TEST_F(StandaloneLevelLinkTest, LoadingALevelValidatesItAndLeavingItForgetsItsClaims)
+{
+    Folder = FreshFolder("sencha_standalone_link_load");
+    const PlacedLink placed = PlacePair();
+    AddBareLink();
+    ASSERT_TRUE(World.SaveAs((Folder / "pair.sscene").string()));
+
+    WorldDocument reopened{ Logging, WorldDocument::UserState::Ignored };
+    ASSERT_TRUE(reopened.Load((Folder / "pair.sscene").string()));
+    EXPECT_TRUE(HasRule(reopened.ValidationRecords(), LinkRule::NoApertures));
+    EXPECT_EQ(reopened.ApertureClaims(placed.ApertureA).size(), 1u);
+    EXPECT_EQ(reopened.Manifest().Zones.front().Name, "pair");
+
+    reopened.NewWorld("Elsewhere");
+    EXPECT_TRUE(reopened.ApertureClaims(placed.ApertureA).empty());
+    EXPECT_FALSE(reopened.LinkEntity(LinkKnownBy(placed.Link)->Id).IsValid());
+}
+
+class StandaloneLevelProblemTest : public WorkspaceTest
+{
+protected:
+    void SetUp() override { Workspace.World.New(); }
+
+    PartitionOutline Outline{ Workspace };
+};
+
+TEST_F(StandaloneLevelProblemTest, ALinkProblemRevealsTheLink)
+{
+    WorldLink bare;
+    bare.Id = Workspace.World.MintLinkId();
+    const EntityId entity = Scene().CreateEntity(Vec3d::Zero());
+    Scene().GetRegistry().Components.AddComponent(entity, bare);
+    Workspace.World.Revalidate();
+
+    const std::vector<Problem> problems = Outline.Problems({});
+    const std::string expected = LevelLocationKey(Scene().PersistentIdOf(entity));
+    const auto found = std::ranges::find(problems, expected, &Problem::Location);
+    ASSERT_NE(found, problems.end()) << "a level's link problem says where the link is";
+    Workspace.Selection.ClearSelection();
+    ASSERT_TRUE(Outline.Reveal(found->Location));
+    EXPECT_EQ(Workspace.Selection.GetPrimarySelection().Entity, entity);
+}
+
+TEST_F(StandaloneLevelProblemTest, AWorldsLinkProblemFocusesTheWorldSceneAndSelectsTheLink)
+{
+    Workspace.World.NewWorld("Links");
+    EditorScene& worldScene = Workspace.World.WorldSceneDocument().GetScene();
+    WorldLink broken;
+    broken.Id = Workspace.World.MintLinkId();
+    broken.ZoneA = Workspace.World.Manifest().Zones.front().Id;
+    broken.ZoneB = ZoneId{ 999 };
+    const EntityId entity = worldScene.CreateEntity(Vec3d::Zero());
+    worldScene.GetRegistry().Components.AddComponent(entity, broken);
+    Workspace.World.Revalidate();
+
+    const std::vector<Problem> problems = Outline.Problems({});
+    const auto found =
+        std::ranges::find(problems, LevelLocationKey(worldScene.PersistentIdOf(entity)), &Problem::Location);
+    ASSERT_NE(found, problems.end());
+    ASSERT_TRUE(Outline.Reveal(found->Location));
+    EXPECT_TRUE(Workspace.World.IsWorldSceneFocused());
+    EXPECT_EQ(Workspace.Selection.GetPrimarySelection().Entity, entity);
+}
+} // namespace

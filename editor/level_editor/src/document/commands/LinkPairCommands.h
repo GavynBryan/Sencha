@@ -38,10 +38,10 @@ struct PlacedLink
     PersistentEntityId ApertureB;
 };
 
-// An aperture at each site and the link joining them, end A at `a`. Given a
-// selection, what is placed in the focused document is selected: the link with
-// the world scene focused, an aperture with its zone focused. No command
-// outside a world, or when a site's zone is not open.
+// An aperture at each site and the link joining them in the link host, end A
+// at `a`. Given a selection, what is placed in the focused document is
+// selected: the link with the world scene focused, an aperture with its zone
+// focused. No command when a site's zone is not open.
 [[nodiscard]] PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
                                               const LinkApertureSite& b, std::uint32_t directions,
                                               SelectionService* selection);
