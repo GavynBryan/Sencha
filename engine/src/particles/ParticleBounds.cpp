@@ -5,7 +5,24 @@
 #include <particles/ParticleMotion.h>
 #include <particles/ParticleRuntime.h>
 
+#include <algorithm>
 #include <numbers>
+
+namespace
+{
+// Turbulence keeps each axis within twice its strength of the particle's path.
+constexpr float kWanderPerStrength = 2.0f * std::numbers::sqrt3_v<float>;
+
+Vec3d PullOf(const ParticleEmitterDefinition& definition, const Vec3d& wind)
+{
+    return ParticlePullOf(definition.Acceleration, wind, definition.Drag * definition.WindResponse);
+}
+} // namespace
+
+Vec3d ParticlePullTurned(const ParticleEmitterDefinition& definition, const Vec3d& wind, const Quatf& toStored)
+{
+    return toStored.RotateVector(PullOf(definition, wind));
+}
 
 Aabb3d ParticleDrawnBounds(const ParticleEmitterDefinition& definition, const ParticleEmitterState& state,
                            const ParticleEmitterFrame* local)
@@ -33,11 +50,20 @@ Aabb3d ParticleDrawnBounds(const ParticleEmitterView& view)
 
 float ParticleTravelBound(const ParticleEmitterDefinition& definition, const Vec3d& wind)
 {
-    // Turbulence keeps each axis within twice its strength of the particle's path.
-    constexpr float kWanderPerStrength = 2.0f * std::numbers::sqrt3_v<float>;
-    const Vec3d pull = definition.Acceleration + wind * (definition.Drag * definition.WindResponse);
+    const Vec3d pull = PullOf(definition, wind);
     const ParticleMotionStep life = ParticleMotionOver(definition.Drag, definition.Lifetime.Max);
     const float offset = definition.Shape == ParticleSpawnShape::Sphere ? definition.Radius : 0.0f;
     return offset + definition.Speed.Max * life.VelocityGain + pull.Magnitude() * life.AccelerationGain
          + definition.Turbulence * kWanderPerStrength;
+}
+
+float ParticleStepReach(const ParticleEmitterDefinition& definition, float fastest, const Vec3d& wind, float seconds)
+{
+    // Under drag nothing outruns the faster of its start and its terminal speed;
+    // without it, a particle gains its pull over at most its life.
+    const float pull = PullOf(definition, wind).Magnitude();
+    const float speed = definition.Drag > 0.0f ? std::max(fastest, pull / definition.Drag)
+                                               : fastest + pull * definition.Lifetime.Max;
+    // A wander's change is at most twice the wander itself.
+    return speed * seconds + 2.0f * definition.Turbulence * kWanderPerStrength;
 }

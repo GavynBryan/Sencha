@@ -15,7 +15,7 @@ Code: `engine/include/particles/`, `engine/src/particles/`.
 | `ParticleEffect` (`particle.effect` data subtype) | one effect's compiled emitters: checked values, baked lifetime tables, render settings |
 | `ParticleRuntime` (World resource) | every living particle, every effect instance, the frame's spawn requests, the leases on effects being played |
 | `ParticleSystem` (scheduled, `PresentationUpdate`) | the elapsed-time measurement, the `particles.*` live settings, the frame's `ParticleEnvironment`, refusal logging |
-| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the wind, and the `ParticleViewer`s (each camera the frame draws particles for: the presented one first, then the one carried through each link it looks into) |
+| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the wind, and the `ParticleViewer`s (each camera the frame draws particles for: the presented one first, then the one carried through each link it looks into) |
 | `ParticleBounds.h` | what an emitter draws covers (`ParticleDrawnBounds`, shared by extraction, the level of detail and Hoshi's marks; a ribbon's head included) and how far its particles can travel (`ParticleTravelBound`) |
 | `ParticleAnchoring` (owned by the system) | keeping anchored instances in step with the World each frame: starting placed emitters, placing, hiding and ending |
 | `ParticleOperations` (`vfx.emit`, `vfx.attach`) | turning a cosmetic verb or lease into a spawn request or a release; nothing else |
@@ -385,13 +385,42 @@ a crossing through a mapping or a return from hidden, and no inherited
 velocity. The serial changes in the frame the drawn pose jumps, so a crossing
 drawn on its near side for part of a frame's alpha is a path up to the frame it
 is drawn across. A world-space instance's particles stay where they were
-spawned, in the space the anchor left; the frame's mapping
-(`FrameRelocations`) is not read, since carrying the step's start through it
-would place the crossing frame's distance particles behind the far aperture. A rate or burst particle in that step spawns at the new
-pose. A world-space instance's emitters also mark their strips broken, so the
-next particle a ribbon keeps starts a new strip (Ribbons, below). A fresh
-instance paused before its first step keeps where it was first placed, so the
-frame its anchor starts moving it steps from there.
+spawned. A rate or burst particle in that step spawns at the new pose. A
+world-space instance's emitters also mark their strips broken, so the next
+particle a ribbon keeps starts a new strip (Ribbons, below). A fresh instance
+paused before its first step keeps where it was first placed, so the frame its
+anchor starts moving it steps from there.
+
+**Through a link, a path.** One relocation is not a jump for a world-space
+instance: its anchor's root carried through a link. `ParticleAnchoring` notes
+the frame's relocation of the root (`FrameRelocations`: the serial after it and
+the mapping) with the runtime, one note an instance, and when the instance is
+next placed with exactly that serial, one past the last it saw, the step looks
+for the link (`ParticleRuntime::ResolveRelocations`). The note is kept until the
+instance is placed with that serial or ends, since the drawn serial changes a
+frame or so after the relocation
+(`ParticleLink.ARelocationDrawnAFrameLaterIsStillAPath`). The path from where the
+step began to where the anchor would be had it not been carried (the new origin
+through the inverse mapping) must pass an aperture, and its continuation must
+land within 1 cm of the drawn origin; then the step runs up to the entry plane
+and on from the exit plane:
+
+- distance emission lays that true path, so a trail has no gap at the aperture
+  and keeps its spacing across it (`ParticleLink.ATrailLaidThroughALinkHasNoGap`);
+- a particle spawned before the crossing instant sits on the near side, turned
+  into the near side's frame (its cone axis and inherited velocity), and one
+  after on the far side;
+- inherited velocity is the path's length along both pieces over the real time;
+- particles already emitted stay where they were, on the side they were emitted.
+  Before the step each emitter's chain is exchanged with its linked state for
+  that link and side (made if needed; Through a link, below), so the emitter's
+  own state is always on the side the emitter is, and what it laid on the near
+  side is a linked state behind it, culled by its own bounds. A ribbon breaks at
+  the aperture.
+
+Anything else stays a jump: a relocation the path does not find (a dock, a
+mapping that is not a link's), no active link, a paused instance, or an
+instance with no linked state left for it (`RefusedCrossings`).
 
 **Local space.** A local-space instance stores positions and velocities in its
 frame's space, so a jump of its anchor, a crossing through a mapping included,
@@ -590,6 +619,134 @@ surface-mapping layer above particles, which callers of `vfx.emit` already
 reach through its `normal` and `point`. A decal a contact might leave is not
 built; see `docs/deferred.md`, "Decals left by particle contacts".
 
+## Through a link
+
+A world-space particle whose step carries it through the front of an active
+link's aperture goes on from the other aperture, its position and velocity
+carried through the link's mapping (`docs/zone/links.md`). Local-space
+particles move with their frame and never cross.
+
+**Which apertures.** `ParticleEnvironment::Links` holds the World's active links
+(`ActiveLinksOf`); with none, nothing below runs. A particle enters where `LinkEntry::Shown` lets it: the link's
+`Directions` let a traveller in at that aperture and the far zone is drawn
+(`ShowsWayThrough`). An aperture approached from behind is not a crossing
+(`AParticleCrossesOnlyWhereTheLinkLetsItInFromTheFront`). The test is the
+shared one, `ContinueThroughLinks` (`zone/ResolvedLinks.h`, on
+`CrossApertureFromFront`), which traces, projectiles and the orbit camera use.
+
+**The step with no link.** The emitter step is one template with the link work
+compiled in or out (`EmitterStep<kLinking>`, in `ParticleStateStep.cpp` with
+`ParticleRuntime::Step`, so the step inlines into the loop over states). An
+instance steps the linking form only while a link is active, it is in world
+space and `FindApertures` found it needing it (below); otherwise it steps the
+form with no crossing test, no passage and no speed bookkeeping, the step from
+before links. `StepInstances` picks the form once an update: with no link
+active and no linked state held anywhere, no instance tests for either, and the
+step's loops are the ones from before links. Link data an instance holds is
+apart from it: its linked states and its passage live in a runtime table entry
+(`ParticleLinkedStates`), and the instance keeps only that entry's index, so
+the loops over an instance's states test it only while some instance holds an
+entry (`HoldsLinkedStates`, one count for the runtime), and a game that has
+never had a link tests nothing. Relocation notes are made only by a relocation,
+and the update's sweep of them is skipped while there are none. A state's fastest
+particle (`FastestSquared`) is kept while links are active by `FindApertures`
+(the speed it will spawn at, raised, and zero while the state is empty) and by
+arrivals; the update that first sees an active link measures it from the
+velocities (`AParticleFlyingBeforeALinkIsActiveCrossesOnItsFirstStepWithIt`). Linked
+states outlive the links: with none active they move on, unchecked, by the
+form with no crossing (`ALinkedStateMovesOnWhenTheLinksGo`).
+
+**Finding the particles.** Before the step, `FindApertures` grows each state's
+bounds by how far a particle of it can go this step (`ParticleStepReach`: the
+fastest it holds or will spawn, or under drag the terminal speed if faster,
+times the step, plus twice the turbulence, plus `MaxReach`), with the path its
+origin covers for a state that emits. A box that meets an aperture's bounds and
+straddles its plane over its rectangle (`BoxStraddlesAperture`) meets the
+aperture (`ParticleEmitterState::MeetsAperture`) and tests each particle's step
+against the links; every other state keeps its loop, the fused one included. An
+instance with no such state, no linked state and no passage
+(`ParticleEffectInstance::StepsLinks` false) steps the form with no link test
+whole, so a link far from it costs it the aperture test and nothing in the step.
+
+**Splitting the step.** A particle that does not collide is flown exactly to the
+crossing fraction of its chord, carried through the mapping, and flown the rest
+of the step. Gravity, acceleration and wind are world-space, so on the far side
+it falls the way that side's down points. Through an upright link that is where
+the mapping puts the end of its whole flight
+(`AParticleCrossingMidStepEndsWhereTheMappingPutsItsWholeFlight`), and on a
+straight path where it ends does not depend on how the time is split
+(`WhereAParticleCrossesDoesNotDependOnHowTheStepIsSplit`). On a curved path the
+crossing instant is the chord's, the limit sensors share. A particle crosses at
+most once a step: the rest of the step is flown from the exit without another
+test (`AParticleCrossesOnceAStepAtMost`). It keeps its seed, age and lifetime,
+so it is drawn as it would have been.
+
+**Linked states.** A crossed particle leaves its state by the swap-removal
+expiry uses and is appended to a *linked state* (`ParticleLinkedState`): a
+second state of the same emitter, keyed by the link and the aperture entered,
+with its own chain and bounds, made when the first particle needs it. Keys are
+spatial, as seen from where the emitter is: a particle in a linked state that
+goes back through the link it came by returns to its emitter's own state
+(`AParticleCrossingBackReturnsToItsEmittersState`), and any other crossing
+goes to that emitter's linked state for the link and aperture it entered. A
+linked state emits nothing, is culled by its own bounds
+(`ALinkedStateIsCulledByItsOwnBounds`), and is dropped once its last particle
+expires; the instance retires when every state has
+(`ALinkedStateHoldsWhatCrossedAndRetiresWithItsLastParticle`, which checks the
+block invariant on every chain). `max_particles` bounds the emitter's own
+state; particles that have crossed no longer count against it.
+
+Within an update an instance's own states step first, then its linked states in
+the order they were made, each moving only the particles it held when the
+update began. A particle arriving in a state is where its crossing left it and
+is not moved again that update, and a state made by a crossing is stepped in the
+same pass holding only arrivals.
+
+**Collision at an aperture.** A colliding particle in a state that meets an
+aperture casts `RaycastThroughLinks` with the engine's local collision sets
+(`ParticleEnvironment::LocalCollision`, the character movers' sets) and the
+entry particles cross by (`kParticleLinkEntry`, `LinkEntry::Shown`), so the wall
+a flush aperture is set on is open across it
+(`ParticleThroughFlushWallTest.AColliderPassesADoorSetFlatOnItsWall`) and is
+still met beside it. The ray's passage (`LinkedRaycastHit::Through`) is the one
+decision: when it reaches the aperture before any contact, the rest of the chord
+is carried through the mapping, as a bounce reflects it, and swept again from
+the exit with `RaycastFromLinkExit`, so what stands in front of the exit is
+struck and the wall the exit is set on is not. No second test of the same chord
+against the apertures runs, so the ray and the crossing cannot disagree
+(`AColliderCrossesALinkOnlySeenWhereTheWallBehindItsPlaneLeavesNoOpening`,
+`ALinkOnlyATravellerMeetsDoesNotLetAColliderThroughAWallBeyondIt`, which
+failed before). A link whose zones have no physics holds no sets, and a
+`Shown` entry then reads the level alone; a wall flush with an aperture that has
+no opening cut in it blocks sized particles, as the ray finds it. A colliding
+particle's path is a chord already, so it is carried rather than flown again:
+the whole step's velocity is rotated through the mapping, so gravity applied on
+the far side is the way that side's down points only for a particle that does
+not collide or for an upright link, and exact in those cases alone. Rays come from the budget and fair
+shares as before (a linked state is promised rays as an emitter that has
+finished emitting is); the crossing costs none. A far zone drawn without physics
+has no bodies, so a colliding particle falls through there, as anywhere such.
+
+**Limits.** The table of link data holds one entry an instance at most, taken
+when its first linked state or passage needs one and given back when it holds
+neither; it is reserved at `particles.max_effects`, so it never grows and is
+never full (`EveryInstanceMayHoldLinkedStatesAtOnce`). At most
+`kMaxLinkedParticleStates` (4) linked states an instance, every emitter's
+together: a particle that would need a fifth expires at the
+aperture, counted as `RefusedCrossings` and logged once at each end of a streak
+(`PastTheLinkedStateLimitAParticleExpiresAtTheApertureAndIsCounted`). A
+crossing into a state that needs a block when the pool has none expires there
+(`RefusedParticles`).
+
+**Workers.** A state that meets an aperture moves in its serial step, since its
+crossings append to other chains; the rest move ahead as before (Workers).
+Move and MoveEach are one copy per `kLinking`, called by the serial step and by
+`MoveParticleState` alike, so a worker's move is the serial move's code.
+`ParticleLink.ParticlesThroughALinkMatchTheSerialStepAcrossWorkers` compares
+every column and bound against the serial step with 0, 1, 3 and 8 workers, and
+`ALinkNoParticleReachesChangesNothing` that a link nothing reaches changes no
+bit.
+
 ## Storage
 
 Particles are not entities. They live in `ParticleBlockPool`: one column per
@@ -689,6 +846,10 @@ the pool past its peak.
 - **Turbulence**: three noise changes per wandering particle per step.
 - **Contact effects**: O(1) per contact, at most `particles.max_contact_effects`
   requests an update.
+- **Links**: with no active link, one empty check an update. With L active
+  links, a box test per state per aperture (2L) an update, and for each
+  particle of a state that meets an aperture one segment test per aperture a
+  step; a crossing is an O(1) append, its removal part of the expiry scan.
 
 ## Workers
 
@@ -718,7 +879,14 @@ particles.
 own columns, its emitter and the step, so where it runs does not change it; a
 box's minimum and maximum are exact, and merging in range order keeps which of
 two equal values (a signed zero) wins, so the merged box is the serial box bit
-for bit. `JobSystem(0)` runs the same ranges inline in order: it is the serial
+for bit. An emitter moved ahead moves by the form of the step its serial step
+would (Through a link), and that form is one copy of Move and MoveEach per
+`kLinking`, which the serial step and `MoveParticleState` both call. The
+contraction of a multiply-add is not left to the compiler: a particle's position
+and velocity are advanced with `std::fma` (`ParticleScaledSum`), which is exactly
+rounded wherever it is inlined, and the acceleration's terms are computed whole
+once before the loop (the world-space pull rounded once a component,
+`ParticlePullOf`; a local-space one turned out of line, `ParticlePullTurned`). `JobSystem(0)` runs the same ranges inline in order: it is the serial
 reference with the plan included.
 `ParticleAir.WanderingParticlesMovedAcrossWorkersMatchTheSerialStep` steps two
 transient instances and a turning local-space one (turbulent quads, a turbulent
@@ -761,6 +929,10 @@ particles are cosmetic and the simulation never reads them.
 | Bounces per particle per step | authored `bounces_per_step`, 1 to 4 | the effect | the particle waits at its last contact until the next step |
 | Contact effects per update | 32 | `particles.max_contact_effects`, live | refused and counted (`RefusedContactEffects`) |
 | Contact effect depth | 2 | `kMaxParticleEffectDepth`, compiled | refused and counted |
+| Linked states per effect instance | 4 | `kMaxLinkedParticleStates`, compiled | a particle that would need another expires at the aperture (`RefusedCrossings`); an anchor whose path through a link would need one jumps, counted the same |
+| Link data entries (linked states and passage) | one an instance, reserved at `particles.max_effects` | the instance limit | cannot be exceeded: every instance can hold one at once |
+| Relocation notes | one an instance, reserved at `particles.max_effects` | the instance limit | cannot be exceeded: a later relocation replaces the instance's note |
+| Crossings per particle per step | 1 | compiled | the rest of its step is flown from the exit without another test |
 | Drawn particles per frame (quads and ribbon joints) | 65536 | `render.particles.max_instances`, live | see the rendering doc |
 | Drawn mesh particles per frame | 16384 | `render.particles.max_mesh_instances`, live | see the rendering doc |
 
@@ -819,8 +991,9 @@ The render stats panel shows them under "Particles", and a capture records them.
 `scripts/bench_particles.sh` runs `ParticleBench.Generate` from the profile
 preset, pinned to the performance cores; `SENCHA_PARTICLE_BENCH_ONLY` picks
 groups (`transient`, `anchored`, `collision`, `facing`, `culling`, `detail`,
-`ribbon`, `mesh`, `workers`) and `SENCHA_PARTICLE_BENCH_BINARY` runs a saved
-earlier build for an A/B. Simulate is one update (`Admit` and `Advance`),
+`ribbon`, `mesh`, `workers`, `links`), `SENCHA_PARTICLE_BENCH_SCENARIO` one
+scenario of the transient, anchored, detail and links groups for a profiler, and
+`SENCHA_PARTICLE_BENCH_BINARY` runs a saved earlier build for an A/B. Simulate is one update (`Admit` and `Advance`),
 extract one `ParticleExtractor::Extract` of every particle, medians of 120
 frames of 1/60 s after the population reached steady state. A run that
 refused, capped or dropped work fails; culling in the culling and
@@ -844,6 +1017,10 @@ and reported apart.
   sorted, ribbon, mesh) and of the 100k sparse one at the default drawn budget,
   serially and on 4, 8 and 12 threads; the dense population calm and turbulent
   stepped the same ways at 10k, 65536 and 100k.
+- **links**: four dense emitters spraying at an aperture 1 m away, at 10k and
+  50k (four emitters of at most 16384 each): with no link (`links_none`), with a link no particle reaches
+  (`links_far`), and through the link (`links_through`, which fails if nothing
+  crossed).
 
 **Method.** Measured 2026-11-28 on an Intel i7-13620H (six performance cores,
 twelve threads, pinned to them), GCC 15.3.1, profile preset. The machine is
@@ -944,6 +1121,50 @@ but 32 of its 131 contact effects a frame. Turbulence adds about 26 ns a
 particle a step serially. Pausing the 1688 unseen vents of 2000 cuts their step
 from 0.36 to 0.15 ms. Extraction is proportional to what is in view: with a
 fifth of 100k sparse particles on screen it costs 0.32 ms.
+
+**Through a link** (2026-12-12, three runs each of the build before particles
+crossed links and the build after, interleaved; each run waited for a one-minute
+load under 2.5 and was discarded if a compiler, profiler or other process past
+80 % of a core ran during it; best of three, spread the range as a share of the
+median). The links group simulates 0.034 ms at 10k and 0.173 ms at 50k with no
+link, 0.033 and 0.173 ms with a link nothing reaches, and 0.283 and 1.42 ms
+through the link, crossing 83 and 417 particles a frame with none refused.
+
+*No link.* Instructions are the first measure, since they do not move with the
+machine: `ParticleRuntime::Advance`, inclusive, under Callgrind, 210 updates
+each, the build before against the build after: 4000 held emitters 1820.3 M
+against 1777.6 M (-2.3 %), 250 vents unloading (destroy) 133.3 M against 129.9 M
+(-2.6 %), 2000 vents mostly unseen and simulating 1073.4 M against 1046.1 M
+(-2.5 %), the churn population of 100k 1583 M against 1563 M (-1.2 %). The step
+has no residual in instructions: without the explicit fused multiply-add of a
+particle's move (`ParticleScaledSum`) it is -1.5 % to -1.6 %, and the fusion
+takes about 0.9 % more. Wall-clock across the 50 simulation scenarios has a
+median difference of +0.2 % (-4.0 % to +8.8 %), most within the run-to-run
+spread of 1 to 5 %; the largest are on effects with many instances each holding
+few particles: churn 10k +6.1 % and 100k +8.8 % (spread under 2 %), 400 held emitters
++7.0 %, 4000 held +4.8 %, the detail runs +2.4 % to +4.6 %, 2000 vents unloading
++3.8 % to +4.5 %. Those are not the step's cycles: run alone, one scenario to a
+process, pinned to the performance cores below a load of 2, alternating the
+builds, the process's cycles are 1858 M against 1861 M for churn 100k (best of
+five), 2396 M against 2400 M for 4000 held (best of three) and 854 M against 866 M
+(+1.4 %) for the unseen vents (best of three, spread 4 %). Which of the suite's
+runs before one shifts the other by that much, the heap's state going into it
+among the candidates, is not established. Extraction is unchanged (median +0.0 %
+over 122 scenarios). The link check in `Retires` runs only after every emitter of
+an instance is empty, so an instance still holding particles pays nothing in it.
+
+*One link far from the emitters.* `FindApertures` tests each world-space state
+against the apertures while any link is active, and an instance it finds clear of
+them steps the form with no link test, so the cost of a far link is that test
+and nothing in the step. Against no link, 4000 held emitters simulate 0.513 ms
+and 0.612 ms with a link far from them (+19 %), 400 simulate 0.0455 ms and
+0.0547 ms (+20 %), and 2000 placed emitters in view 0.425 ms and 0.470 ms
+(+11 %); in instructions of `Advance`, +18.6 % and +12.9 % for the first and the
+last. Before an instance clear of the apertures stepped the form with no link
+test, the same scenarios cost +70 % and +49 %. About 390 instructions an emitter
+remain in `FindApertures`; a game with links pays them, one with none pays
+nothing (`docs/deferred.md`, "The aperture test for emitters far from every
+link").
 
 ## GPU simulation
 
@@ -1078,6 +1299,18 @@ none of those.
   cosmetic events do not reach remote clients (`docs/deferred.md`).
 - Gravity is a runtime constant (9.81 m/s^2 down) scaled per emitter; the
   engine has no single owner of gravity.
+- A billboard whose centre has not crossed an aperture is cut by the aperture
+  surface's depth, and drawn whole on the far side once it has: for one step
+  half a sprite is missing at the plane.
+- A particle that crosses a link is tested against the chord of its step, and
+  split at the chord's crossing fraction: a curve through a non-upright link
+  crosses at the chord's instant, not the arc's.
+- An emitter's `max_particles` bounds its own state, not what has crossed a
+  link, so an emitter firing through one may hold up to `max_particles` on each
+  side.
+- An emitter attached to a part of an entity that straddles an aperture reads
+  its frame from the entity, not the carried part (Stage 8 of
+  `docs/plans/spatial-portals/`).
 - Only wandering particles move across workers, and only past
   `kParallelWanderers`: a colliding emitter's step and every emitter's expiry
   and emission run on the frame thread (`docs/deferred.md`, "Colliding particles

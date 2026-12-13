@@ -742,6 +742,15 @@ TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
                               "+set render_host.particles.point [40,1.6,2.5] +set render_host.link particles" });
 }
 
+// The burst moves, so each frame claims the same clamped 5 ms (frames are 16.7 ms apart) and the steps repeat exactly.
+TEST(GoldenImage, ABurstThroughALinkSeenFromTheNearSide)
+{
+    CheckScene({ .Name = "linked_particles_through", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_through_link.sdata "
+                              "+set render_host.particles.point [0,2,5] +set render_host.particles.normal [0,0,-1] "
+                              "+set render_host.link particles +set r.target_fps 60 +set time.max_frame_delta 0.005" });
+}
+
 TEST(GoldenImage, AShadowedLightOnTheFarSideOfALink)
 {
     CheckScene({ .Name = "linked_far_shadow", .Map = "levels/golden_linked_views",

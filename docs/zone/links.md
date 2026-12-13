@@ -100,7 +100,10 @@ first aperture the segment enters from the front and the remainder carried
 through the mapping, with the entered side's mapping. `LinkEntry::Travel`
 enters only where the link's `Directions` let a traveller in and the far zone is
 in the Physics set, so what the remainder meets there exists;
-`LinkEntry::Sight`, a camera boom's, enters either aperture. The earliest crossing wins. A tie goes to the lower link id,
+`LinkEntry::Shown`, a particle's, where the `Directions` let it in and the far
+zone is drawn (`ShowsWayThrough`), since a particle is only seen
+(`docs/particles/runtime.md`, "Through a link"); `LinkEntry::Sight`, a camera
+boom's, enters either aperture. The earliest crossing wins. A tie goes to the lower link id,
 then to side A. The remainder is not tested again.
 
 The bake keeps its own continuation (`FindLinkedRayCrossing`,

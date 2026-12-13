@@ -2709,3 +2709,27 @@ only `Register` and `Defaults`: import, initialize, write and remove go through
 (`Registry::Resources`); a registry's resources live on `Registry::Components`.
 `Query(const World&)` requires `IsReadOnly`, and `Query` / `ChunkView::TryRead`
 reject empty tag types and duplicate or conflicting accessors at compile time.
+
+## v111
+
+World-space particles pass through links. `ParticleEmitterState` gains
+`MeetsAperture` and `FastestSquared`; `ParticleEffectInstance` gains `Path`
+and `Linked`, an index into the runtime's table of link data (new
+`ParticleLinkedState`, `ParticleLinkedStates`, `ParticleStepPath` and
+`ParticlePathPassage`), so `ParticleRuntime`'s instance pool moves.
+`ParticleEnvironment` gains `Links` and `LocalCollision`, `ParticleUpdateStats`
+gains `Crossings` and `RefusedCrossings`, and `ParticleSources` gains
+`LocalCollision`, so `ParticleSystem` moves. `ParticleRuntime` gains
+`NoteRelocation`, `LinkedStatesOf` and private members, and `ParticleAnchoring`
+a `NoteRelocations` step. `ParticleBounds.h` gains `ParticlePullTurned` and
+`ParticleMotion.h` `ParticlePullOf`. `LinkEntry` gains `Shown`
+between `Travel` and `Sight`, so `Sight`'s value moves, and `zone/ResolvedLinks.h`
+gains `Enters`; `ApertureFrame.h` gains `BoxStraddlesAperture` and
+`ApertureBounds`, `ParticleBounds.h` `ParticleStepReach`, and `ParticleMotion.h`
+`ParticleScaledSum`. `ParticleEffectInstance` also gains `StepsLinks`, and
+`ParticleRuntime.h` now includes `zone/ResolvedLinks.h`, so
+`ParticleEnvironment::Links` is a span of a complete type. `RaycastThroughLinks`
+and `SweepShapeThroughLinks` (`physics/LinkedPhysicsQueries.h`) gain a trailing
+`LinkEntry entry` defaulting to `Travel`, which their callers compiled against
+the old header call unchanged. Save, scene, cooked and wire formats
+are unchanged.
