@@ -30,7 +30,7 @@ public:
     DataSourceScope(const DataSourceScope&) = delete;
     DataSourceScope& operator=(const DataSourceScope&) = delete;
 
-    [[nodiscard]] DataSourceReader Reader()
+    [[nodiscard]] DataSourceReader Reader() &
     {
         if (!Roots)
             return {};
