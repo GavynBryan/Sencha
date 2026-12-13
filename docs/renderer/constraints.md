@@ -96,7 +96,7 @@ and the reason each is required.
 - The Vulkan 1.2 descriptor-indexing set including
   `descriptorBindingSampledImageUpdateAfterBind` and
   `shaderSampledImageArrayNonUniformIndexing`
-- `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`
+- `samplerAnisotropy`, `textureCompressionBC`, `imageCubeArray`, `depthClamp`
 - `VK_KHR_swapchain`
 
 `VK_KHR_present_id` and `VK_KHR_present_wait` are optional. They only estimate
