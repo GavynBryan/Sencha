@@ -370,14 +370,16 @@ after each sweep in both places a character is swept:
   `SensorOverlapSystem` observes the result. With no link resolved and no
   crossing in progress nothing is recorded, and a tick costs a resource lookup.
 
-A world with no links pays for none of this. Once the last link is gone and the
-frame after it has switched recording off, released every local collision set
-and cleared its debug lines, `LinkTraversalSystem::PreSimulate` returns after one
-check, and `ResolvedLinksSystem` does nothing past resolving. Measured with
-`callgrind` on a level with no links, both systems together cost about 780
-instructions a frame (3,300 before), most of it `ResolvedLinks::Update` asking
-whether a link was made, which is how a link made during play is noticed, and
-the resource lookups each system makes.
+A world with no links pays for none of this. The frame that sees the last link
+gone switches recording off, releases every local collision set and clears its
+debug lines, once no straddler is left; from the next frame
+`LinkTraversalSystem::PreSimulate` returns after one check, and
+`ResolvedLinksSystem` does nothing past resolving. Both systems together then
+cost about 780 instructions a frame (3,300 before), most of it
+`ResolvedLinks::Update` asking whether a link was made, which is how a link made
+during play is noticed, and the resource lookups each system makes. Measured with
+`valgrind --tool=callgrind` on the Release `render_host --headless`,
+`levels/bench_stress` (no links), 600 frames, then `callgrind_annotate --inclusive=yes`.
 
 ### State
 

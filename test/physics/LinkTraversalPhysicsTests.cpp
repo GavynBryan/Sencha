@@ -90,6 +90,44 @@ TEST(LinkTraversalBulkPass, ALinkMadeInAWorldThatHadNoneIsCrossed)
     EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
 }
 
+TEST(LinkTraversalBulkPass, AStraddlerWhoseLinkGoesKeepsTraversalAwakeUntilItIsResolved)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.SetDebugDraw("world.links.traversal.debug.draw", true);
+    fx.PreSimulate();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    for (int tick = 0; tick < 60 && fx.Traversal.Straddlers().empty(); ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 3.0f));
+    ASSERT_FALSE(fx.Traversal.Straddlers().empty());
+    fx.PreSimulate();
+    ASSERT_TRUE(fx.Draws("world.links.traversal"));
+
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    EXPECT_TRUE(fx.Movers.RecordsSweeps()) << "a straddler still stands at the link";
+    EXPECT_FALSE(fx.Sets.HoldsAny());
+
+    fx.Traversal.ResolveVanishedLinks();
+    ASSERT_TRUE(fx.Traversal.Straddlers().empty());
+    fx.PreSimulate();
+    EXPECT_FALSE(fx.Movers.RecordsSweeps());
+    EXPECT_FALSE(fx.Draws("world.links.traversal"));
+}
+
+TEST(LinkTraversalBulkPass, LinkDebugLinesAreClearedWhenTheLastLinkGoesAndNeverDrawnWithoutOne)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.SetDebugDraw("world.links.debug.draw", true);
+    fx.PreSimulate();
+    ASSERT_TRUE(fx.Draws("world.links"));
+
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    EXPECT_FALSE(fx.Draws("world.links"));
+    fx.PreSimulate();
+    EXPECT_FALSE(fx.Draws("world.links"));
+}
+
 TEST(LinkTraversalBulkPass, ACharacterSweptInBulkCrossesAndStandsOnTheFarFloor)
 {
     DoorWorld fx(Around::OpenFloors);
