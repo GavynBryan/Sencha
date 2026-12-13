@@ -120,8 +120,8 @@ sweeps. Building reads the static bodies standing then.
   a set reads the level standing when it is built, so nothing earlier is needed,
   and a game with no active link records nothing.
 - `Reconcile` holds the sets of exactly the active links whose zones are both in
-  Physics, each frame: it requests those and removes every other link's, whatever
-  transitions the frame saw. Work is proportional to the links held and given.
+  Physics, each frame while any link resolves or any set is held: it requests
+  those and removes every other link's, whatever transitions the frame saw. Work is proportional to the links held and given.
 - Removing a set under a character that uses it returns the character to the
   level's static geometry that tick.
 - A link whose build was refused (over the triangle cap, or the world out of

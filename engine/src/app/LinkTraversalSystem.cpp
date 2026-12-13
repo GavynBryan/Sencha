@@ -139,15 +139,25 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
 
 void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
 {
+    const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
+    const bool linked = links != nullptr && (!links->Active().empty() || !links->Waiting().empty());
+    if (!linked && Idle())
+        return;
     ReconcileLocalCollision();
     PollLeases();
     if (Host.Movers != nullptr)
-    {
-        const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
-        Host.Movers->RecordSweeps(!Straddlers_.empty()
-                                  || (links != nullptr && (!links->Active().empty() || !links->Waiting().empty())));
-    }
+        Host.Movers->RecordSweeps(linked || !Straddlers_.empty());
     Draw();
+}
+
+bool LinkTraversalSystem::Idle() const
+{
+    if (!Straddlers_.empty() || Drawing)
+        return false;
+    if (Host.Movers == nullptr)
+        return true;
+    const LocalCollisionSets* sets = Host.Movers->LocalCollision();
+    return !Host.Movers->RecordsSweeps() && (sets == nullptr || !sets->HoldsAny());
 }
 
 void LinkTraversalSystem::ReconcileLocalCollision()
@@ -290,6 +300,8 @@ void LinkTraversalSystem::PollLeases()
 
 void LinkTraversalSystem::ResolveVanishedLinks()
 {
+    if (Straddlers_.empty())
+        return;
     const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
     for (std::size_t index = 0; index < Straddlers_.size();)
     {
@@ -391,7 +403,7 @@ void LinkTraversalSystem::Drain()
 
 void LinkTraversalSystem::RescueStranded()
 {
-    if (!IsSimulationAuthority(Entities) || !Entities.IsRegistered<CharacterController>())
+    if (Straddlers_.empty() || !IsSimulationAuthority(Entities) || !Entities.IsRegistered<CharacterController>())
         return;
     for (Straddler& straddler : Straddlers_)
     {
