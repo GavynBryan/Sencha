@@ -84,10 +84,15 @@ public:
     using EntityProxyProvider = std::function<std::optional<std::pair<SelectableRef, float>>(
         const EditorViewport&, Vec2d, const Ray3d&, const EditorScene&)>;
 
+    // Entities the views leave undrawn though they are visible in the scene: a
+    // pointer passes through what it cannot show.
+    using UndrawnQuery = std::function<bool(const EditorScene&, EntityId)>;
+
     void SetEntityProxyProvider(EntityProxyProvider provider)
     {
         ProxyProvider = std::move(provider);
     }
+    void SetUndrawnQuery(UndrawnQuery query) { Undrawn = std::move(query); }
     [[nodiscard]] SelectableRef Pick(const EditorViewport& viewport,
                                      Vec2d point,
                                      const EditorScene& scene,
@@ -161,5 +166,9 @@ private:
 
     [[nodiscard]] Ray3d BuildRay(const EditorViewport& viewport, Vec2d point) const;
 
+    // Whether a pointer can land on the entity: visible, unlocked and drawn.
+    [[nodiscard]] bool IsPickable(const EditorScene& scene, EntityId entity) const;
+
     EntityProxyProvider ProxyProvider;
+    UndrawnQuery        Undrawn;
 };

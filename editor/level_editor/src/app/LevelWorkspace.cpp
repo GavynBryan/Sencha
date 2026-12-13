@@ -177,6 +177,7 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("world");
     Problems.Clear("lighting");
     Problems.Clear("components");
+    Problems.Clear("brush cuts");
 
     // An edit still open ends while what it edits is alive; then everything
     // bound to the workspace goes before the workspace does.

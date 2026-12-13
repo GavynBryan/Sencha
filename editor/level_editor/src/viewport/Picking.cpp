@@ -365,6 +365,8 @@ SelectableRef PickingService::PickBrushElement(const EditorViewport& viewport,
     for (RayPieceCandidate& candidate :
          GatherRayPieceCandidates(scene, ray, /*skipLocked*/ true, BrushRoleFilter::All, request.RestrictTo))
     {
+        if (!IsPickable(scene, candidate.Entity))
+            continue;
         const bool wantFaces = AllowsFaces(request) && candidate.Live;
         const bool wantBody = AllowsEntities(request);
         if (!wantFaces && !wantBody)
@@ -465,7 +467,7 @@ SelectableRef PickingService::PickEdge(const EditorViewport& viewport,
     {
         if (request.RestrictTo.IsValid() && entity != request.RestrictTo)
             continue;
-        if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity))
+        if (!IsPickable(scene, entity))
             continue;
         const SourceWorldElements* elements = scene.PlacementFacts().GetSourceWorldElements(entity);
         if (elements == nullptr)
@@ -517,7 +519,7 @@ SelectableRef PickingService::PickVertex(const EditorViewport& viewport,
     {
         if (request.RestrictTo.IsValid() && entity != request.RestrictTo)
             continue;
-        if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity))
+        if (!IsPickable(scene, entity))
             continue;
         const SourceWorldElements* elements = scene.PlacementFacts().GetSourceWorldElements(entity);
         if (elements == nullptr)
@@ -638,7 +640,7 @@ std::vector<SelectableRef> PickingService::PickInRect(const EditorViewport& view
     {
         for (EntityId entity : scene.GetAllEntities())
         {
-            if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity))
+            if (!IsPickable(scene, entity))
                 continue;
             const SourceWorldElements* elements = facts.GetSourceWorldElements(entity);
             if (elements == nullptr)
@@ -666,8 +668,7 @@ std::vector<SelectableRef> PickingService::PickInRect(const EditorViewport& view
     {
         for (EntityId entity : scene.GetAllEntities())
         {
-            if (!scene.IsEntityEffectivelyVisible(entity) || scene.IsEntityEffectivelyLocked(entity)
-                || scene.TryGetBrush(entity) == nullptr)
+            if (!IsPickable(scene, entity) || scene.TryGetBrush(entity) == nullptr)
                 continue;
             const BrushEvaluated* evaluated = facts.GetEvaluation(entity);
             const std::span<const Transform3f> placements = facts.GetPiecePlacements(entity);
@@ -778,6 +779,12 @@ std::optional<SurfaceHit> CastRayAgainstBrushes(const EditorScene& scene, const 
         }
     }
     return hit;
+}
+
+bool PickingService::IsPickable(const EditorScene& scene, EntityId entity) const
+{
+    return scene.IsEntityEffectivelyVisible(entity) && !scene.IsEntityEffectivelyLocked(entity)
+        && !(Undrawn && Undrawn(scene, entity));
 }
 
 Ray3d PickingService::BuildRay(const EditorViewport& viewport, Vec2d point) const

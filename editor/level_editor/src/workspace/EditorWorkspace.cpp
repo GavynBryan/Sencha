@@ -219,6 +219,17 @@ void EditorWorkspace::Build()
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)
         { return Affordances->Pick(viewport, point, ray, scene); });
+    // View > Cutters off leaves the violet cutters undrawn. One being edited
+    // still shows its outline and handles, so those stay grabbable.
+    Picking.SetUndrawnQuery(
+        [this](const EditorScene& scene, EntityId entity)
+        {
+            if (WorldView.ShowCutters || !scene.IsCutter(entity) || scene.RoleOf(entity) != BrushRole::Volume)
+                return false;
+            return MeshEdit.GetElementKind() == MeshElementKind::Object
+                || std::ranges::none_of(Selection.GetSelection(),
+                                        [&](const SelectableRef& ref) { return ref.Entity == entity; });
+        });
 
     BuildInteractionState();
 

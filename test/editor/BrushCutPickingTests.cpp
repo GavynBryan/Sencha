@@ -9,6 +9,7 @@
 #include "viewport/Picking.h"
 #include "viewport/ViewportProjection.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -125,4 +126,60 @@ TEST_F(BrushCutPickingTest, EdgesEquallyNearTheCursorGoToTheOneInFrontUnderIt)
     Scene().RefreshDerivedTransforms();
 
     EXPECT_EQ(PickEdge({ 2, 0.1f, 0.5f }).Entity, level);
+}
+
+// A doorway cutter standing proud of its wall, with View > Cutters off.
+TEST_F(BrushCutPickingTest, ACutterNotDrawnIsClickedThrough)
+{
+    const EntityId wall = AddBrush({ 0, 0, 0 }, { 2, 0.125f, 1.5f });
+    const EntityId cutter = AddCutter({ 1.25f, 0, 0 }, { 0.5f, 0.5f, 2 });
+    const EditorViewport top = TopViewport();
+    const auto at = [&](Vec3d world, BrushPickMode mode) {
+        return Workspace.Picking.Pick(top, PixelOf(top, world), Scene(), BrushPickRequest{ .Mode = mode });
+    };
+    const auto boxed = [&](MeshElementKind mode) {
+        const std::vector<SelectableRef> refs =
+            Workspace.Picking.PickInRect(top, { 0, 0 }, { 400, 400 }, Scene(), mode);
+        return std::ranges::any_of(refs, [&](const SelectableRef& ref) { return ref.Entity == cutter; });
+    };
+    const Vec3d proud{ 1.25f, 0.5f, 1.9f };
+    const Vec3d edge{ 1.25f, 0.5f, 2 };
+    const Vec3d corner{ 1.75f, 0.5f, 2 };
+    ASSERT_EQ(at(proud, BrushPickMode::EntityOnly).Entity, cutter);
+    ASSERT_EQ(at(proud, BrushPickMode::FaceOnly).Entity, cutter);
+    ASSERT_EQ(at(edge, BrushPickMode::EdgeOnly).Entity, cutter);
+    ASSERT_EQ(at(corner, BrushPickMode::VertexOnly).Entity, cutter);
+
+    Workspace.WorldView.ShowCutters = false;
+    EXPECT_FALSE(at(proud, BrushPickMode::EntityOnly).IsValid());
+    EXPECT_FALSE(at(proud, BrushPickMode::FaceOnly).IsValid());
+    EXPECT_FALSE(at(edge, BrushPickMode::EdgeOnly).IsValid());
+    EXPECT_FALSE(at(corner, BrushPickMode::VertexOnly).IsValid());
+    for (const MeshElementKind mode :
+         { MeshElementKind::Object, MeshElementKind::Vertex, MeshElementKind::Edge, MeshElementKind::Face })
+        EXPECT_FALSE(boxed(mode)) << static_cast<int>(mode);
+    EXPECT_EQ(at({ -1, 0, 0 }, BrushPickMode::EntityOnly).Entity, wall);
+    EXPECT_EQ(Scene().Cuts().TargetsOf(cutter), std::vector<EntityId>{ wall }) << "it still cuts";
+
+    // Selected, its outline shows; a click on the body still passes through.
+    SelectEntity(cutter);
+    EXPECT_FALSE(at(proud, BrushPickMode::EntityOnly).IsValid());
+    // Editing its elements shows their handles, which can be grabbed.
+    Workspace.MeshEdit.SetElementKind(MeshElementKind::Vertex);
+    SelectElements(cutter, MeshElementKind::Vertex, { 0 });
+    EXPECT_EQ(at(corner, BrushPickMode::VertexOnly).Entity, cutter);
+    EXPECT_TRUE(boxed(MeshElementKind::Vertex));
+}
+
+// A passage is a room of air with walls of its own, drawn like any other brush.
+TEST_F(BrushCutPickingTest, APassageStaysClickableWithCuttersNotDrawn)
+{
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    const EntityId passage = Scene().CreateBrushFromMesh(
+        Transform3f::Translation({ 0, 0, 0 }), BrushOps::FlipAllFaces(BrushOps::MakeBox({ 1, 1, 1 })), { subtract });
+    Scene().RefreshDerivedTransforms();
+    Workspace.WorldView.ShowCutters = false;
+    const EditorViewport top = TopViewport();
+    EXPECT_EQ(Workspace.Picking.Pick(top, PixelOf(top, { 0.5f, 0, 0.5f }), Scene()).Entity, passage);
 }

@@ -18,7 +18,7 @@ struct WorldViewSettings
     // centres of the zones they join.
     bool ShowZoneGraph = false;
     // Cutters drawn violet. Hidden, they still cut: hiding the entity is what
-    // stops a cut.
+    // stops a cut. A cutter not drawn is not clicked either.
     bool ShowCutters = true;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     // Session-only override for Solid viewports. None follows the production
