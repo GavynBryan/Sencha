@@ -139,6 +139,28 @@ bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre
         && up.Near <= frame.HalfExtents.Y && up.Far >= -frame.HalfExtents.Y;
 }
 
+Aabb3d ApertureBounds(const ApertureFrame& frame)
+{
+    const Vec3d right = frame.Right * frame.HalfExtents.X;
+    const Vec3d up = frame.Up * frame.HalfExtents.Y;
+    Aabb3d bounds = Aabb3d::Empty();
+    for (const float u : { -1.0f, 1.0f })
+        for (const float v : { -1.0f, 1.0f })
+            bounds.ExpandToInclude(frame.Origin + right * u + up * v);
+    return bounds;
+}
+
+bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box, float edgeTolerance)
+{
+    const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
+    const ApertureInterval across = BoxSupportInterval(box, frame.Origin, frame.Right);
+    const ApertureInterval up = BoxSupportInterval(box, frame.Origin, frame.Up);
+    const float halfAcross = frame.HalfExtents.X + edgeTolerance;
+    const float halfUp = frame.HalfExtents.Y + edgeTolerance;
+    return depth.Near < 0.0f && depth.Far >= 0.0f && across.Near <= halfAcross && across.Far >= -halfAcross
+        && up.Near <= halfUp && up.Far >= -halfUp;
+}
+
 bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin)
 {
     const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);

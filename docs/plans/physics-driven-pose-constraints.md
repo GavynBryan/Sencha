@@ -1,5 +1,7 @@
 # Driven Pose Constraints and Backend Residency
 
+Note: its `Registry::Resources` references predate the single resource store; a registry's resources now live on `Registry::Components`.
+
 Status: approved plan (2026-07-20), fourth revision. Revision one modeled
 constraints as free-standing entities. Revision two corrected ownership but
 patched around substrate gaps locally. Revision three closed the gaps but

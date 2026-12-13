@@ -2688,3 +2688,48 @@ two pipelines, and `LinkedViewSurfaceDepthBias` and
 `LinkedViewSurfacePipelineState` are new. `render/LinkedViewCamera.h` gains
 `EyeInApertureOpening` and `ScreenSideBehindAperture`. Save, scene, cooked and
 wire formats are unchanged.
+
+## v110
+
+**ECS cleanup and correctness.** Non-template `World` methods move out of
+`ecs/World.h` into `engine/src/ecs/World.cpp`, `World::AddComponentsRawBatch`
+and `RemoveComponentsRawBatch` become private (`CommandBuffer` is a friend),
+`ComponentMeta` absorbs `Provisioning`, `World::FrameCounter` starts at `1`,
+and `World::Resources` moves onto `ecs/ResourceStore.h`. `ResourceRegistry` is removed
+and `RuntimeZoneRecord::Resources` becomes a `ResourceStore` (`Register` is now `Add`). `Archetype` replaces `LastChunkByPartition_`
+with `AvailableByPartition_` and sizes tag-only chunks to
+`ChunkSizeBytes / sizeof(EntityIndex)`. `CommandBuffer` drops
+`ComponentPayload::Align` and the redundant `CreateEntity()` overload and
+routes overwrites through `World::ReplaceComponentRaw`. `World` gains
+`InitializeComponentRaw`, `AddComponentRaw` loses its unused alignment
+parameter, and `InitializeComponent<T>` / `ReplaceComponent<T>` forward to the
+raw forms. `WorldComponentSchema` adds `IndexByType_`, and its `Entry` keeps
+only `Register` and `Defaults`: import, initialize, write and remove go through
+`World`'s raw operations. `Registry` drops its second resource bag
+(`Registry::Resources`); a registry's resources live on `Registry::Components`.
+`Query(const World&)` requires `IsReadOnly`, and `Query` / `ChunkView::TryRead`
+reject empty tag types and duplicate or conflicting accessors at compile time.
+
+## v111
+
+World-space particles pass through links. `ParticleEmitterState` gains
+`MeetsAperture` and `FastestSquared`; `ParticleEffectInstance` gains `Path`
+and `Linked`, an index into the runtime's table of link data (new
+`ParticleLinkedState`, `ParticleLinkedStates`, `ParticleStepPath` and
+`ParticlePathPassage`), so `ParticleRuntime`'s instance pool moves.
+`ParticleEnvironment` gains `Links` and `LocalCollision`, `ParticleUpdateStats`
+gains `Crossings` and `RefusedCrossings`, and `ParticleSources` gains
+`LocalCollision`, so `ParticleSystem` moves. `ParticleRuntime` gains
+`NoteRelocation`, `LinkedStatesOf` and private members, and `ParticleAnchoring`
+a `NoteRelocations` step. `ParticleBounds.h` gains `ParticlePullTurned` and
+`ParticleMotion.h` `ParticlePullOf`. `LinkEntry` gains `Shown`
+between `Travel` and `Sight`, so `Sight`'s value moves, and `zone/ResolvedLinks.h`
+gains `Enters`; `ApertureFrame.h` gains `BoxStraddlesAperture` and
+`ApertureBounds`, `ParticleBounds.h` `ParticleStepReach`, and `ParticleMotion.h`
+`ParticleScaledSum`. `ParticleEffectInstance` also gains `StepsLinks`, and
+`ParticleRuntime.h` now includes `zone/ResolvedLinks.h`, so
+`ParticleEnvironment::Links` is a span of a complete type. `RaycastThroughLinks`
+and `SweepShapeThroughLinks` (`physics/LinkedPhysicsQueries.h`) gain a trailing
+`LinkEntry entry` defaulting to `Travel`, which their callers compiled against
+the old header call unchanged. Save, scene, cooked and wire formats
+are unchanged.

@@ -1,9 +1,9 @@
 #pragma once
 
+#include <ecs/ResourceStore.h>
 #include <ecs/StoragePartitionId.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
-#include <world/ResourceRegistry.h>
 #include <world/ZoneTransfer.h>
 #include <zone/ZoneId.h>
 #include <zone/ZoneParticipation.h>
@@ -72,7 +72,7 @@ struct RuntimeZoneRecord
     ZoneStateScope StateScope;
     // False when the level it belongs to is about to be forgotten, so its detach captures nothing.
     bool CapturedAtDetach = true;
-    ResourceRegistry Resources;
+    ResourceStore Resources;
 };
 
 // One runtime entity universe with streamed zones represented as storage

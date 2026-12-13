@@ -287,7 +287,9 @@ owned entity, and a few bits on the wire when it changes.
 A World resource listing the frame's relocations in order: entity, serial
 after, mapping, tick fraction. A consumer that wants to carry its own history
 across reads the mapping; one that only needs to reset compares serials and
-never reads it.
+never reads it. Particle anchoring reads it: a world-space effect on an entity
+carried through a link lays its trail up to the entry and on from the exit
+(`docs/particles/runtime.md`, "Jumps").
 
 The engine's `EndFrame` phase empties it with `ClearFrameRelocations` after the
 `EndFrame` systems have run. A host that drives its own frames (a test, a tool

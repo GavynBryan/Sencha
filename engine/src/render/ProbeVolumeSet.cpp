@@ -227,5 +227,5 @@ void AttachZoneProbes(ProbeVolumeSet& set, RuntimeZoneRecord& zone,
     if (file.Volumes.empty())
         return;
     if (set.AddVolumes(zone.Partition, file) > 0)
-        zone.Resources.Register<ZoneProbeResidency>(&set, zone.Partition);
+        zone.Resources.Add<ZoneProbeResidency>(&set, zone.Partition);
 }

@@ -114,6 +114,8 @@ private:
         std::vector<Entry> Entries;
     };
 
+    // Nothing a link left behind is still to undo: no straddler, held sets, recorded sweeps or drawn lines.
+    [[nodiscard]] bool Idle() const;
     Straddler& Track(EntityId entity, LinkId link, DockSide on);
     void Release(Straddler& straddler);
     void Forget(EntityId entity);

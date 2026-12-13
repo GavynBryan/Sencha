@@ -157,9 +157,9 @@ q.ForEachChunk([](auto& view)
 
 | `referenceFrame` | Matches chunk if...                              |
 |-----------------|--------------------------------------------------|
-| `0`             | T column was ever written (LastWrittenFrame > 0) |
-| `N`             | T column was written after frame N               |
-| `CurrentFrame() - 1` | T column was written in the previous frame |
+| `0`             | T column was ever written (`LastWrittenFrame > 0`; live frames start at 1) |
+| `N`             | T column was written strictly after frame `N`    |
+| `CurrentFrame() - 1` | T column was written in the current frame (`>= CurrentFrame()`) |
 
 **Conservative semantics**: a chunk that had `Write<T>` access granted but no rows
 actually modified will still pass the filter. Systems using `Changed<T>` must handle

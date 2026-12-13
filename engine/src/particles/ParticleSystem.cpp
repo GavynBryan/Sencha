@@ -17,7 +17,9 @@
 
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <iterator>
+#include <string>
 #include <string_view>
 #include <tuple>
 
@@ -69,6 +71,7 @@ ParticleSystem::ParticleSystem(DataAssetCache& effects, Logger* log, const Parti
     , Log(log)
     , Presentation(sources.Presentation)
     , Jobs(sources.Jobs)
+    , LocalCollision(sources.LocalCollision)
 {
     if (sources.Physics != nullptr)
         Collision.emplace(*sources.Physics);
@@ -92,6 +95,8 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
         .Wind = Presentation != nullptr ? WindVelocity(Presentation->Wind) : Vec3d::Zero(),
         .Viewers = Viewers,
         .Jobs = Jobs,
+        .Links = ActiveLinksOf(ctx.Entities),
+        .LocalCollision = LocalCollision,
     };
     const auto start = std::chrono::steady_clock::now();
     runtime->Admit(*Effects);
@@ -127,6 +132,7 @@ void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
 
 void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
 {
+    const std::string linkedLimit = std::format("the linked states an effect holds ({})", kMaxLinkedParticleStates);
     const struct
     {
         std::uint32_t Refused;
@@ -141,6 +147,8 @@ void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
         { stats.RefusedContactEffects, "particles.max_contact_effects, the contact depth or the request limit",
           "contact effects refused" },
         { stats.RefusedLocalCollision, "world space for collision", "local-space starts of colliding effects refused" },
+        { stats.RefusedCrossings, linkedLimit,
+          "particles expired at an aperture or anchor paths not laid through a link" },
     };
     static_assert(std::size(limits) == std::tuple_size_v<decltype(Refusals)>);
     for (std::size_t index = 0; index < Refusals.size(); ++index)

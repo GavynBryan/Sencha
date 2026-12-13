@@ -445,6 +445,13 @@ if the figure's claim were broken.
   block, seen only through the link. Particles drawn with the main camera land far from
   the opening or not at all; unsorted for the carried camera, the puffs overlap in the
   wrong order.
+- `linked_particles_through`: head_on, with a burst of orange sparks fired from 0.8 m
+  in front of the opening straight into it, slowed to rest by drag half a metre to a
+  metre past room B's end (`docs/particles/runtime.md`, "Through a link"): the sparks
+  float just behind the opening's plane, over room B, and none in room A. Sparks not
+  carried through the link come to rest behind the wall in room A's space, where the
+  surface hides them, so the opening is head_on's; carried without the mapping's turn
+  they rest away from room B's end, out of the opening's frame.
 - `linked_far_shadow`: The far end raised and pitched down 35 degrees over room B: the
   floor, the pillar and its shadow from room B's light. Only the linked view asks for
   that light's shadow; if its grant did not reach the view's lights the shadow is

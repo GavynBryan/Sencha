@@ -27,6 +27,8 @@ private:
         ParticleEndPolicy Policy = ParticleEndPolicy::Expire;
     };
 
+    // Tells each anchored instance of the frame's relocation of its anchor's root, if any.
+    void NoteRelocations(const World& world, ParticleRuntime& runtime);
     void SweepPlaced(World& world, const StoragePartitionSet& visible, double alpha, ParticleRuntime& runtime,
                      DataAssetCache& effects);
     void PlaceAtAnchor(World& world, double alpha, ParticleRuntime& runtime, ParticleEffectHandle effect);

@@ -13,12 +13,27 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <cstring>
 #include <iterator>
 #include <memory>
 #include <numbers>
 #include <string>
 #include <string_view>
 #include <vector>
+
+// Every column of every living particle, emitter by emitter, and each emitter's bounds.
+struct ParticleStateBytes
+{
+    std::vector<float> Floats;
+    std::vector<std::uint32_t> Words;
+    std::size_t Wanderers = 0;
+
+    [[nodiscard]] bool BitwiseEqual(const ParticleStateBytes& other) const
+    {
+        return Words == other.Words && Floats.size() == other.Floats.size()
+            && std::memcmp(Floats.data(), other.Floats.data(), Floats.size() * sizeof(float)) == 0;
+    }
+};
 
 // Effects compiled from their authored `data` and resident in a real cache,
 // beside a runtime that plays them: what every particle test starts from.
@@ -152,6 +167,32 @@ struct ParticleTestContent
                     visit(view, first + i);
             });
         });
+    }
+
+    [[nodiscard]] ParticleStateBytes StateBytes() const
+    {
+        ParticleStateBytes out;
+        const ParticleColumnsView columns = Runtime.Blocks().Columns();
+        Runtime.ForEachEmitter([&](const ParticleEmitterView& view) {
+            const Aabb3d bounds = view.State.Bounds;
+            out.Floats.insert(out.Floats.end(), { bounds.Min.X, bounds.Min.Y, bounds.Min.Z, bounds.Max.X, bounds.Max.Y,
+                                                  bounds.Max.Z });
+            out.Words.push_back(view.State.Count);
+            if (view.Definition.Turbulence > 0.0f)
+                out.Wanderers += view.State.Count;
+            Runtime.ForEachRun(view.State, [&](std::size_t first, std::uint32_t count) {
+                for (std::size_t p = first; p < first + count; ++p)
+                {
+                    out.Floats.insert(out.Floats.end(),
+                                      { columns.PositionX[p], columns.PositionY[p], columns.PositionZ[p],
+                                        columns.VelocityX[p], columns.VelocityY[p], columns.VelocityZ[p], columns.Age[p],
+                                        columns.InverseLifetime[p], columns.RestAge[p] });
+                    out.Words.push_back(columns.Seed[p]);
+                    out.Words.push_back(columns.StartsStrip[p]);
+                }
+            });
+        });
+        return out;
     }
 
     DataAssetCache Effects;

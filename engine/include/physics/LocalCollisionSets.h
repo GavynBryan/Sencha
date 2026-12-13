@@ -116,6 +116,7 @@ public:
 
     // Whether the link was requested and not removed, built or not.
     [[nodiscard]] bool Holds(LinkId link) const;
+    [[nodiscard]] bool HoldsAny() const { return !Entries.empty(); }
     // The set at one aperture; none while its link's sets are not built.
     [[nodiscard]] std::optional<StaticCollisionSource> Find(LocalCollisionKey key) const;
     [[nodiscard]] std::size_t BuiltLinks() const;
@@ -180,6 +181,7 @@ private:
     void Build(Entry& entry);
     void Release(Side& side);
     void Release(Entry& entry);
+    void TrackStaticChangesWhileHeld();
 
     // Whether `what` of the link was already logged, which it is from then on until the link is removed.
     bool FirstReport(LinkId link, Report what);

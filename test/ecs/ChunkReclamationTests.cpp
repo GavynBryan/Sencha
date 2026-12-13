@@ -1,9 +1,3 @@
-// Chunk slabs are reclaimed when they lose their last row, so resident chunk
-// memory tracks how many chunks are live at once rather than how many have ever
-// been live. The streaming-scale version of this bound lives in
-// test/runtime/StreamingCostBoundsTests.cpp; what belongs here is the storage
-// mechanism it depends on.
-
 #include <ecs/Ecs.h>
 
 #include <gtest/gtest.h>
@@ -35,7 +29,6 @@ protected:
         return entity;
     }
 
-    // The archetype holding ReclaimPosition-only rows, or null before one exists.
     const Archetype* PositionArchetype() const
     {
         const ComponentId id = World_.GetComponentId<ReclaimPosition>();
@@ -47,9 +40,6 @@ protected:
         return nullptr;
     }
 
-    // Counted on the owning archetype, not on the World: every CreateEntity
-    // passes through the empty-signature archetype on its way to a component, so
-    // a world-wide census also sees that archetype's slab.
     size_t PositionChunks() const
     {
         const Archetype* archetype = PositionArchetype();
@@ -80,7 +70,7 @@ protected:
 };
 } // namespace
 
-TEST_F(ChunkReclamationTest, EmptiedSlabsAreReusedInsteadOfGrowingTheCensus)
+TEST_F(ChunkReclamationTest, EmptiedHeadersAreReusedInsteadOfGrowingTheCensus)
 {
     constexpr StoragePartitionId zone{ 1 };
     const uint32_t perChunk = RowsPerChunk(zone);
@@ -94,10 +84,9 @@ TEST_F(ChunkReclamationTest, EmptiedSlabsAreReusedInsteadOfGrowingTheCensus)
 
     for (const EntityId entity : entities)
         World_.DestroyEntity(entity);
-    EXPECT_EQ(PositionChunks(), peak) << "reclamation reuses slabs, it does not free them";
+    EXPECT_EQ(PositionChunks(), peak) << "headers remain indexed while blocks return to pool";
     EXPECT_EQ(PositionEmptyChunks(), peak);
 
-    // The second round of the same population must fit in the same memory.
     entities.clear();
     for (uint32_t index = 0; index < perChunk * 3; ++index)
         entities.push_back(Spawn(zone, static_cast<float>(index)));
@@ -105,7 +94,6 @@ TEST_F(ChunkReclamationTest, EmptiedSlabsAreReusedInsteadOfGrowingTheCensus)
     EXPECT_EQ(PositionChunks(), peak);
     EXPECT_EQ(PositionEmptyChunks(), 0u);
 
-    // And the rows are intact, so the reused storage is being written properly.
     for (uint32_t index = 0; index < entities.size(); ++index)
     {
         const ReclaimPosition* position =
@@ -115,9 +103,31 @@ TEST_F(ChunkReclamationTest, EmptiedSlabsAreReusedInsteadOfGrowingTheCensus)
     }
 }
 
-// Rows from different partitions must never share a chunk, so a reclaimed slab
-// changes hands rather than being shared. The partition that emptied it must also
-// lose its claim on it, or its next row would land in another partition's storage.
+TEST_F(ChunkReclamationTest, PartiallyEmptiedEarlierChunksAreReusedBeforeAllocatingNewOnes)
+{
+    constexpr StoragePartitionId zone{ 1 };
+    const uint32_t perChunk = RowsPerChunk(zone);
+
+    std::vector<EntityId> entities;
+    entities.reserve(perChunk * 2);
+    for (uint32_t index = 0; index < perChunk * 2; ++index)
+        entities.push_back(Spawn(zone, static_cast<float>(index)));
+
+    ASSERT_EQ(PositionChunks(), 2u);
+
+    // Leave one surviving row in chunk 0 so it cannot be freed, then refill those slots.
+    for (uint32_t index = 1; index < perChunk; ++index)
+        World_.DestroyEntity(entities[index]);
+    EXPECT_EQ(PositionEmptyChunks(), 0u);
+
+    for (uint32_t index = 1; index < perChunk; ++index)
+        entities[index] = Spawn(zone, static_cast<float>(index + 10000));
+
+    EXPECT_EQ(PositionChunks(), 2u) << "freed slots in chunk 0 must be reused";
+    EXPECT_FLOAT_EQ(std::as_const(World_).TryGet<ReclaimPosition>(entities[0])->X, 0.0f);
+    EXPECT_FLOAT_EQ(std::as_const(World_).TryGet<ReclaimPosition>(entities[1])->X, 10001.0f);
+}
+
 TEST_F(ChunkReclamationTest, AReclaimedSlabCanServeADifferentPartition)
 {
     constexpr StoragePartitionId first{ 1 };
@@ -129,11 +139,10 @@ TEST_F(ChunkReclamationTest, AReclaimedSlabCanServeADifferentPartition)
     ASSERT_EQ(PositionArchetype()->FreeChunkCount(), 1u);
 
     const EntityId adopted = Spawn(second, 2.0f);
-    EXPECT_EQ(PositionChunks(), peak) << "the freed slab should have been claimed";
+    EXPECT_EQ(PositionChunks(), peak);
     EXPECT_EQ(World_.GetEntityPartition(adopted), second);
     EXPECT_EQ(PositionArchetype()->FreeChunkCount(), 0u);
 
-    // The original partition returning needs storage of its own.
     const EntityId returning = Spawn(first, 3.0f);
     EXPECT_EQ(World_.GetEntityPartition(returning), first);
     EXPECT_GT(PositionChunks(), peak);
@@ -142,7 +151,6 @@ TEST_F(ChunkReclamationTest, AReclaimedSlabCanServeADifferentPartition)
     EXPECT_FLOAT_EQ(std::as_const(World_).TryGet<ReclaimPosition>(returning)->X, 3.0f);
 }
 
-// Releasing on the last row means a slab that still holds one row is still in use.
 TEST_F(ChunkReclamationTest, ASlabKeepingOneRowIsNotReclaimed)
 {
     constexpr StoragePartitionId zone{ 1 };
@@ -159,9 +167,6 @@ TEST_F(ChunkReclamationTest, ASlabKeepingOneRowIsNotReclaimed)
     EXPECT_EQ(PositionArchetype()->FreeChunkCount(), 1u);
 }
 
-// A recycled slab must not report its previous tenant's write frame, or a
-// Changed<T> consumer would place the new rows in the wrong frame — too old to
-// notice, or too new and never quiet. The row arriving is what stamps it.
 TEST_F(ChunkReclamationTest, ARecycledSlabIsStampedWhenItsNewTenantArrives)
 {
     constexpr StoragePartitionId first{ 1 };
@@ -169,27 +174,24 @@ TEST_F(ChunkReclamationTest, ARecycledSlabIsStampedWhenItsNewTenantArrives)
 
     World_.AdvanceFrame();
     World_.AdvanceFrame();
-    World_.AdvanceFrame();
-    ASSERT_EQ(World_.CurrentFrame(), 3u);
+    const uint32_t firstFrame = World_.CurrentFrame();
+    ASSERT_EQ(firstFrame, 3u);
 
     const EntityId original = Spawn(first, 1.0f);
     const Archetype* archetype = PositionArchetype();
     ASSERT_NE(archetype, nullptr);
-    ASSERT_EQ(archetype->Chunks[0]->ColumnLastWrittenFrame(0), 3u);
+    ASSERT_EQ(archetype->Chunks[0]->ColumnLastWrittenFrame(0), firstFrame);
 
     World_.DestroyEntity(original);
     World_.AdvanceFrame();
     World_.AdvanceFrame();
-    ASSERT_EQ(World_.CurrentFrame(), 5u);
+    const uint32_t secondFrame = World_.CurrentFrame();
+    ASSERT_EQ(secondFrame, 5u);
 
-    // By signature, so no component write can be what stamps the column: the row
-    // itself has to.
     ArchetypeSignature signature;
     signature.set(World_.GetComponentId<ReclaimPosition>());
     const EntityId adopted = World_.CreateEntityWithSignature(second, signature);
     ASSERT_TRUE(World_.IsAlive(adopted));
 
-    EXPECT_EQ(archetype->Chunks[0]->ColumnLastWrittenFrame(0), 5u)
-        << "the new tenant's row must read as this frame's write, not the previous "
-           "tenant's";
+    EXPECT_EQ(archetype->Chunks[0]->ColumnLastWrittenFrame(0), secondFrame);
 }

@@ -1657,7 +1657,9 @@ int Engine::Run(Game& game)
                 LoggingState,
                 ParticleSources{ .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
                                  .Presentation = presentation != nullptr ? &presentation->Current() : nullptr,
-                                 .Jobs = &Jobs() });
+                                 .Jobs = &Jobs(),
+                                 .LocalCollision =
+                                     physics != nullptr ? physics->GetCharacterMovers().LocalCollision() : nullptr });
         }
     }
     // Every place a game binds has run.

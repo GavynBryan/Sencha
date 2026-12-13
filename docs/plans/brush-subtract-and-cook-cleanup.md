@@ -1,9 +1,7 @@
 # Brush subtraction and cook-time geometry cleanup
 
-Status: **draft for the owner's sign-off, 2026-12-11.** No code is written.
-The owner's brief asked for sign-off before any code, so the implementer's
-first act is to confirm sign-off, and separately confirm the removal in
-slice 3, which has not had an explicit yes.
+Status: **all four slices built, 2026-12-13; the owner's playtest is pending.**
+Face-based links (section 8) have only been tested headlessly.
 
 Source facts below were read on `main` at d8450360b. Anything marked
 **[check]** was not verified and must be read before it is relied on.

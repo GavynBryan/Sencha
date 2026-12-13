@@ -8,7 +8,6 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -106,39 +105,6 @@ TEST(ParticleAir, WindNeedsADragToCarryAParticle)
 
 namespace
 {
-// Every column of every living particle, emitter by emitter, and each emitter's bounds.
-struct ParticleStateBytes
-{
-    std::vector<float> Floats;
-    std::vector<std::uint32_t> Words;
-    std::size_t Wanderers = 0;
-};
-
-ParticleStateBytes StateOf(const ParticleTestContent& content)
-{
-    ParticleStateBytes out;
-    const ParticleColumnsView columns = content.Runtime.Blocks().Columns();
-    content.Runtime.ForEachEmitter([&](const ParticleEmitterView& view) {
-        const Aabb3d bounds = view.State.Bounds;
-        out.Floats.insert(out.Floats.end(), { bounds.Min.X, bounds.Min.Y, bounds.Min.Z, bounds.Max.X, bounds.Max.Y,
-                                              bounds.Max.Z });
-        out.Words.push_back(view.State.Count);
-        if (view.Definition.Turbulence > 0.0f)
-            out.Wanderers += view.State.Count;
-        content.Runtime.ForEachRun(view.State, [&](std::size_t first, std::uint32_t count) {
-            for (std::size_t p = first; p < first + count; ++p)
-            {
-                out.Floats.insert(out.Floats.end(), { columns.PositionX[p], columns.PositionY[p], columns.PositionZ[p],
-                                                      columns.VelocityX[p], columns.VelocityY[p], columns.VelocityZ[p],
-                                                      columns.Age[p], columns.InverseLifetime[p], columns.RestAge[p] });
-                out.Words.push_back(columns.Seed[p]);
-                out.Words.push_back(columns.StartsStrip[p]);
-            }
-        });
-    });
-    return out;
-}
-
 ParticleStateBytes PlayedWith(JobSystem* jobs)
 {
     ParticleTestContent content({ .Particles = 98304, .BlockSize = 32, .Effects = 16, .SpawnRequests = 16 });
@@ -162,7 +128,7 @@ ParticleStateBytes PlayedWith(JobSystem* jobs)
         content.Runtime.Advance(content.Effects, 1.0 / 60.0 + 0.0013 * (frame % 3),
                                 { .Wind = Vec3d(1.0f, 0.0f, 0.5f), .Jobs = jobs });
     }
-    return StateOf(content);
+    return content.StateBytes();
 }
 } // namespace
 
@@ -175,10 +141,6 @@ TEST(ParticleAir, WanderingParticlesMovedAcrossWorkersMatchTheSerialStep)
     for (const std::uint32_t workers : { 0u, 1u, 3u, 8u })
     {
         JobSystem jobs(workers);
-        const ParticleStateBytes parallel = PlayedWith(&jobs);
-        ASSERT_EQ(parallel.Floats.size(), serial.Floats.size()) << workers << " workers";
-        ASSERT_EQ(parallel.Words, serial.Words) << workers << " workers";
-        EXPECT_EQ(std::memcmp(parallel.Floats.data(), serial.Floats.data(), serial.Floats.size() * sizeof(float)), 0)
-            << workers << " workers";
+        EXPECT_TRUE(PlayedWith(&jobs).BitwiseEqual(serial)) << workers << " workers";
     }
 }

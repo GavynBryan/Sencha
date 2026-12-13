@@ -3,7 +3,10 @@
 #include <attach/Attachment.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformHistory.h>
+
+#include <algorithm>
 
 namespace
 {
@@ -19,6 +22,7 @@ ParticleEndPolicy LossPolicyOf(const ParticleRuntime& runtime, const ParticleEff
 void ParticleAnchoring::Place(World& world, const StoragePartitionSet& visible, double alpha,
                               ParticleRuntime& runtime, DataAssetCache& effects)
 {
+    NoteRelocations(world, runtime);
     SweepPlaced(world, visible, alpha, runtime, effects);
 
     Endings.clear();
@@ -47,6 +51,28 @@ void ParticleAnchoring::Place(World& world, const StoragePartitionSet& visible, 
         PlaceAtAnchor(world, alpha, runtime, handle);
     for (const Ending& ending : Endings)
         runtime.End(ending.Effect, ending.Policy);
+}
+
+void ParticleAnchoring::NoteRelocations(const World& world, ParticleRuntime& runtime)
+{
+    const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    if (relocations == nullptr || relocations->All().empty())
+        return;
+    Following.clear();
+    runtime.ForEachAnchored([&](ParticleEffectHandle handle, const ParticleEffectInstance&) { Following.push_back(handle); });
+    for (const ParticleEffectHandle handle : Following)
+    {
+        const EntityId anchor = runtime.Find(handle)->Anchor.Entity;
+        if (!world.IsAlive(anchor))
+            continue;
+        // A relocation moves a root, and its pose is what the anchor is drawn after.
+        const EntityId root = PresentationRootOf(world, anchor);
+        const std::span<const FrameRelocation> all = relocations->All();
+        const auto latest = std::find_if(all.rbegin(), all.rend(),
+                                         [&](const FrameRelocation& relocation) { return relocation.Entity == root; });
+        if (latest != all.rend())
+            runtime.NoteRelocation(handle, latest->Serial, latest->Mapping);
+    }
 }
 
 void ParticleAnchoring::SweepPlaced(World& world, const StoragePartitionSet& visible, double alpha,

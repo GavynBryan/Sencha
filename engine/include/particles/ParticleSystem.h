@@ -15,6 +15,7 @@ class ConsoleRegistry;
 class DataAssetCache;
 class EngineSchedule;
 class JobSystem;
+class LocalCollisionSets;
 class Logger;
 class LoggingProvider;
 class PhysicsWorld;
@@ -32,6 +33,7 @@ struct ParticleSources
     const PresentationSettings* Presentation = nullptr;
     // The frame lane wandering particles may be moved across.
     JobSystem* Jobs = nullptr;
+    const LocalCollisionSets* LocalCollision = nullptr;
 };
 
 // Steps the World's ParticleRuntime once per rendered frame by the simulation's
@@ -58,9 +60,10 @@ private:
     std::optional<PhysicsQueries> Collision;
     const PresentationSettings* Presentation = nullptr;
     JobSystem* Jobs = nullptr;
+    const LocalCollisionSets* LocalCollision = nullptr;
     ParticleAnchoring Anchoring;
     std::optional<double> LastSeconds;
-    std::array<RepeatedFailureLog, 6> Refusals;
+    std::array<RepeatedFailureLog, 7> Refusals;
     std::vector<ParticleViewer> Viewers;
     LinkedViewSelection LinkedViews;
 };
