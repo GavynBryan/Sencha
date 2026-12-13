@@ -50,6 +50,16 @@ CrossingEnd EnteredAt(DockSide side, std::uint32_t directions)
 }
 } // namespace
 
+TEST(RecentLinkExits, AnyCameOutOfAnswersForTheEndWhoeverCameOut)
+{
+    RecentLinkExits exits;
+    EXPECT_FALSE(exits.AnyCameOutOf(kLink, DockSide::B));
+    ASSERT_TRUE(exits.Record(EntityId{ 3, 1 }, kLink, DockSide::B));
+    EXPECT_TRUE(exits.AnyCameOutOf(kLink, DockSide::B));
+    EXPECT_FALSE(exits.AnyCameOutOf(kLink, DockSide::A));
+    EXPECT_FALSE(exits.AnyCameOutOf(LinkId{ 6 }, DockSide::B));
+}
+
 TEST(RecentLinkExits, ACrossingOutOfAnEndLettingNoOneInIsRecorded)
 {
     ExitScene scene;

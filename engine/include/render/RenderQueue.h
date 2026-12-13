@@ -140,6 +140,11 @@ public:
     // Whether an item added since Reset carries a clip plane, and so needs the clipped pipelines.
     [[nodiscard]] bool HasClippedItems() const { return ClippedItems; }
 
+    // Whether a link is active this frame, so a clipped half may be drawn through it: the
+    // pass builds the clipped pipelines ahead of the first. Cleared by Reset.
+    [[nodiscard]] bool LinksActive() const { return LinksActiveThisFrame; }
+    void SetLinksActive(bool active) { LinksActiveThisFrame = active; }
+
 private:
     std::vector<RenderQueueItem> OpaqueItems;
     std::vector<RenderQueueItem> TransparentItems;
@@ -149,6 +154,7 @@ private:
     // per-frame sort does not reallocate.
     std::vector<std::pair<uint64_t, uint32_t>> OpaqueSortScratch;
     bool ClippedItems = false;
+    bool LinksActiveThisFrame = false;
 };
 
 // Fills `order` with indices into `items`, farthest bounds centre from

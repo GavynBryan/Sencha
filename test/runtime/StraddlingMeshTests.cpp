@@ -24,6 +24,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
+#include <zone/DisplacedEntities.h>
 #include <zone/RecentLinkExits.h>
 
 #include <gtest/gtest.h>
@@ -32,6 +33,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -271,6 +273,108 @@ TEST(StraddlingMeshes, ChildrenAndAttachmentsStraddleWithTheirRoot)
     const StraddlingMeshTable& table = scene.Build();
     ASSERT_EQ(table.Entries().size(), 1u);
     EXPECT_EQ(table.Entries()[0].Entity, held);
+}
+
+TEST(StraddlingMeshes, ANestedChildAndAChildStoredInAnotherZoneStraddleWithTheirRoot)
+{
+    StraddleScene scene;
+    const EntityId root = scene.Root(Vec3d{ 0.0f, 0.0f, -1.0f });
+    const EntityId arm = scene.Child(root, Vec3d{ 0.0f, 0.0f, 0.4f });
+    const EntityId hand = scene.Child(arm, Vec3d{ 0.0f, 0.0f, 0.4f });
+    scene.WithCube(hand);
+    const EntityId carried = scene.Entities.CreateEntity(kHall);
+    LocalTransform pose{};
+    pose.Value.Position = Vec3d{ 0.0f, 0.0f, 0.9f };
+    scene.Entities.AddComponent(carried, pose);
+    scene.Entities.AddComponent(carried, WorldTransform{});
+    scene.Entities.AddComponent(carried, Parent{ root });
+    scene.Entities.AddComponent(carried, PresentedWith{ root });
+    scene.WithCube(carried);
+    PropagateTransforms(scene.Entities);
+
+    const StraddlingMeshTable& table = scene.Build();
+    ASSERT_EQ(table.Entries().size(), 2u);
+    std::vector<EntityId> straddlers;
+    for (const StraddlingMesh& entry : table.Entries())
+        straddlers.push_back(entry.Entity);
+    EXPECT_TRUE(std::ranges::find(straddlers, hand) != straddlers.end());
+    EXPECT_TRUE(std::ranges::find(straddlers, carried) != straddlers.end());
+}
+
+TEST(StraddlingMeshes, AChildMovedToAnotherRootBetweenBuildsStraddlesWithTheNewOne)
+{
+    StraddleScene scene;
+    const EntityId near = scene.Root(Vec3d{ 0.0f, 0.0f, -1.0f });
+    const EntityId far = scene.Root(Vec3d{ 8.0f, 0.0f, -6.0f });
+    const EntityId limb = scene.Child(far, Vec3d{ -8.0f, 0.0f, 5.8f });
+    scene.WithCube(limb);
+    EXPECT_TRUE(scene.Build().Empty()) << "its root is far from every opening";
+
+    scene.Entities.AdvanceFrame();
+    scene.Entities.TryGet<Parent>(limb)->Entity = near;
+    scene.Entities.TryGet<LocalTransform>(limb)->Value.Position = Vec3d{ 0.0f, 0.0f, 0.8f };
+    PropagateTransforms(scene.Entities);
+    ASSERT_EQ(scene.Build().Entries().size(), 1u);
+    EXPECT_EQ(scene.Table.Entries()[0].Entity, limb);
+
+    scene.Entities.AdvanceFrame();
+    scene.Entities.DestroyEntity(limb);
+    PropagateTransforms(scene.Entities);
+    EXPECT_TRUE(scene.Build().Empty());
+}
+
+TEST(StraddlingMeshes, ARootStoredInAZoneNobodyWalksButStandingInAWalkedOneStraddles)
+{
+    StraddleScene scene;
+    constexpr StoragePartitionId kElsewhere{ 9 };
+    const EntityId root = scene.Root(Vec3d{ 0.0f, 0.0f, -0.2f }, kElsewhere);
+    scene.WithCube(root);
+    EXPECT_TRUE(scene.Build().Empty()) << "nothing says it stands in the room";
+
+    const std::array<EntityId, 1> group{ root };
+    ASSERT_TRUE(scene.Entities.AddResource<DisplacedEntities>().Record(scene.Entities, group, ZoneId{ 1 }, kRoom));
+    const StraddlingMeshTable& table = scene.Build();
+    ASSERT_EQ(table.Entries().size(), 1u);
+    EXPECT_EQ(table.Entries()[0].Entity, root);
+    EXPECT_EQ(table.Entries()[0].StoredIn, kElsewhere);
+    EXPECT_EQ(table.Entries()[0].Near, DockSide::A);
+}
+
+TEST(StraddlingMeshes, ARootStoredInAWalkedZoneButStandingInAnotherIsNotTestedAtItsStoredPosition)
+{
+    StraddleScene scene;
+    const EntityId root = scene.Root(Vec3d{ 0.0f, 0.0f, -0.2f });
+    scene.WithCube(root);
+    const std::array<EntityId, 1> group{ root };
+    ASSERT_TRUE(scene.Entities.AddResource<DisplacedEntities>().Record(scene.Entities, group, ZoneId{ 1 },
+                                                                       StoragePartitionId{ 9 }));
+    EXPECT_TRUE(scene.Build().Empty());
+}
+
+TEST(StraddlingMeshes, ARootStoredInAWalkedZoneAndRecordedDisplacedIsTestedOnce)
+{
+    StraddleScene scene;
+    const EntityId root = scene.Root(Vec3d{ 0.0f, 0.0f, -0.2f }, kHall);
+    scene.WithCube(root);
+    const std::array<EntityId, 1> group{ root };
+    ASSERT_TRUE(scene.Entities.AddResource<DisplacedEntities>().Record(scene.Entities, group, ZoneId{ 1 }, kRoom));
+    EXPECT_EQ(scene.Build().Entries().size(), 1u);
+}
+
+TEST(StraddlingMeshes, AFrameWithAnActiveLinkReadiesTheClippedPipelinesBeforeAnyHalfIsDrawn)
+{
+    StraddleScene scene;
+    scene.WithCube(scene.Root(Vec3d{ 0.0f, 0.0f, -6.0f }));
+    (void)scene.Build();
+    EXPECT_TRUE(scene.Table.LinksActive());
+    EXPECT_TRUE(scene.Drawn({ kRoom }, scene.RoomEye).LinksActive());
+    EXPECT_FALSE(scene.Drawn({ kRoom }, scene.RoomEye).HasClippedItems());
+    EXPECT_TRUE(scene.CastBy({ kRoom }).LinksActive);
+
+    (void)scene.Build({});
+    EXPECT_FALSE(scene.Table.LinksActive());
+    EXPECT_FALSE(scene.Drawn({ kRoom }, scene.RoomEye).LinksActive());
+    EXPECT_FALSE(scene.CastBy({ kRoom }).LinksActive);
 }
 
 TEST(StraddlingMeshes, AViewHoldingTheNearSideDrawsOnlyTheNearHalfNeverTheWholeMesh)

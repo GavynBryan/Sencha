@@ -35,6 +35,12 @@ bool RecentLinkExits::CameOutOf(EntityId root, LinkId link, DockSide end) const
     });
 }
 
+bool RecentLinkExits::AnyCameOutOf(LinkId link, DockSide end) const
+{
+    return std::ranges::any_of(Entries_,
+                               [&](const RecentLinkExit& entry) { return entry.Link == link && entry.Exit == end; });
+}
+
 void RecentLinkExits::Prune(const World& world, std::span<const ResolvedLink> active)
 {
     std::erase_if(Entries_, [&](const RecentLinkExit& entry) {

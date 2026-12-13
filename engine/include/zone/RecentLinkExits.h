@@ -36,6 +36,7 @@ public:
     void Forget(EntityId root);
 
     [[nodiscard]] bool CameOutOf(EntityId root, LinkId link, DockSide end) const;
+    [[nodiscard]] bool AnyCameOutOf(LinkId link, DockSide end) const;
 
     // Drops what died, what names a link no longer active, and what stands
     // farther than kApertureMoverReach from the end it came out of.

@@ -74,12 +74,15 @@ struct ShadowCasterSet
     std::vector<ShadowCasterRecord> Records;
     // Whether an item carries a clip plane, and so needs the clipped pipelines.
     bool ClippedItems = false;
+    // As RenderQueue::LinksActive.
+    bool LinksActive = false;
 
     void Reset()
     {
         Items.clear();
         Records.clear();
         ClippedItems = false;
+        LinksActive = false;
     }
 };
 

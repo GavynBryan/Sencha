@@ -130,6 +130,7 @@ void ShadowCasterExtractionSystem::Extract(
         LastWorld = &world;
     }
 
+    casters.LinksActive = straddling != nullptr && straddling->LinksActive();
     CollectDisplacedInto(world, partitions, Displaced);
     if (straddling != nullptr && !straddling->Empty())
         straddling->WithholdFrom(Displaced);

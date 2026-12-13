@@ -35,6 +35,7 @@ void RenderQueue::Reset()
     OpaqueOrderIndices.clear();
     OpaqueRunList.clear();
     ClippedItems = false;
+    LinksActiveThisFrame = false;
 }
 
 void RenderQueue::AddTransparent(const RenderQueueItem& item)

@@ -17,18 +17,9 @@
 
 namespace
 {
-    constexpr std::uint32_t kNoRoot = UINT32_MAX;
-
     StoragePartitionId PartitionOfEnd(const ResolvedLink& link, DockSide side)
     {
         return ExitPartition(link, OtherSide(side));
-    }
-
-    bool AnyExitThrough(const RecentLinkExits* exits, LinkId link, DockSide side)
-    {
-        return exits != nullptr && std::ranges::any_of(exits->Entries(), [&](const RecentLinkExit& exit) {
-                   return exit.Link == link && exit.Exit == side;
-               });
     }
 
     // A skinned mesh answers with its rest bounds: docs/renderer/straddling-meshes.md, "Bounds".
@@ -66,6 +57,7 @@ void StraddlingMeshTable::Build(const World& world, std::span<const ResolvedLink
                                 const SkinnedMeshCache* skinnedMeshes, double interpolationAlpha)
 {
     Entries_.clear();
+    LinksActive_ = !active.empty();
     if (active.empty() || !world.IsRegistered<WorldTransformHistory>() || !world.IsRegistered<Parent>())
         return;
 
@@ -95,9 +87,9 @@ void StraddlingMeshTable::CollectRootsNearOpenings(const World& world, const Sto
     for (const ResolvedLink& link : active)
         for (const DockSide side : { DockSide::A, DockSide::B })
         {
-            if (!ShowsWayThrough(link, side) && !AnyExitThrough(exits, link.Id, side))
+            if (!ShowsWayThrough(link, side) && !(exits != nullptr && exits->AnyCameOutOf(link.Id, side)))
                 continue;
-            Ends.push_back(NearEnd{ .Link = &link, .Side = side, .Frame = EndOf(link, side).Frame });
+            Ends.push_back(NearEnd{ .Link = &link, .Side = side, .Frame = *EndOf(link, side).Frame });
             if (visible.Contains(PartitionOfEnd(link, side)))
                 Walked.Add(PartitionOfEnd(link, side));
         }
@@ -111,32 +103,44 @@ void StraddlingMeshTable::CollectRootsNearOpenings(const World& world, const Sto
         Roots.emplace(world);
         LastWorld = &world;
     }
+    CollectDisplacedInto(world, Walked, Displaced);
     Roots->ForEachChunkIn(Walked, [&](auto& view) {
         const auto histories = view.template Read<WorldTransformHistory>();
-        for (std::uint32_t i = 0; i < view.Count(); ++i)
-        {
-            const EntityId root = view.Entity(i);
-            const Vec3d at = ResolvePresentationPosition(histories[i], interpolationAlpha);
-            const auto firstEnd = static_cast<std::uint32_t>(RootEnds.size());
-            for (std::uint32_t end = 0; end < Ends.size(); ++end)
-            {
-                const NearEnd& near = Ends[end];
-                if (!PointInFrontWithinApertureReach(*near.Frame, at, kApertureMoverReach))
-                    continue;
-                if (AdmitsStraddleThrough(*near.Link, near.Side, root, exits))
-                    RootEnds.push_back(end);
-            }
-            const auto endCount = static_cast<std::uint32_t>(RootEnds.size()) - firstEnd;
-            if (endCount > 0)
-                NearRoots.push_back(NearRoot{ .Root = root, .FirstEnd = firstEnd, .EndCount = endCount });
-        }
+        Displaced.ForEachRowDrawn(view, [&](std::uint32_t i) {
+            ConsiderRoot(view.Entity(i), histories[i], exits, interpolationAlpha);
+        });
     });
+
+    // A root stored in a zone nobody walks stands in one of those that are walked.
+    for (const EntityId entity : Displaced.Standing)
+        if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
+            history != nullptr && world.TryGetIfRegistered<Parent>(entity) == nullptr)
+            ConsiderRoot(entity, *history, exits, interpolationAlpha);
+}
+
+void StraddlingMeshTable::ConsiderRoot(EntityId root, const WorldTransformHistory& history,
+                                       const RecentLinkExits* exits, double interpolationAlpha)
+{
+    const Vec3d at = ResolvePresentationPosition(history, interpolationAlpha);
+    const auto firstEnd = static_cast<std::uint32_t>(RootEnds.size());
+    const NearEnd* const ends = Ends.data();
+    const auto endCount = static_cast<std::uint32_t>(Ends.size());
+    for (std::uint32_t end = 0; end < endCount; ++end)
+    {
+        const NearEnd& near = ends[end];
+        if (!PointInFrontWithinApertureReach(near.Frame, at, kApertureMoverReach))
+            continue;
+        if (AdmitsStraddleThrough(*near.Link, near.Side, root, exits))
+            RootEnds.push_back(end);
+    }
+    const auto admitted = static_cast<std::uint32_t>(RootEnds.size()) - firstEnd;
+    if (admitted > 0)
+        NearRoots.push_back(NearRoot{ .Root = root, .FirstEnd = firstEnd, .EndCount = admitted });
 }
 
 void StraddlingMeshTable::CollectGroups(const World& world)
 {
     Members.clear();
-    std::ranges::sort(NearRoots, {}, &NearRoot::Root);
     for (std::uint32_t root = 0; root < NearRoots.size(); ++root)
         Members.emplace_back(NearRoots[root].Root, root);
 
@@ -144,19 +148,13 @@ void StraddlingMeshTable::CollectGroups(const World& world)
     if (order == nullptr)
         return;
     const std::vector<PropagationEntry>& entries = order->GetOrder();
-    RootOfOrderEntry.assign(entries.size(), kNoRoot);
-    for (std::uint32_t index = 0; index < entries.size(); ++index)
+    for (std::uint32_t root = 0; root < NearRoots.size(); ++root)
     {
-        const PropagationEntry& entry = entries[index];
-        std::uint32_t root = kNoRoot;
-        if (entry.ParentOrderIndex < index)
-            root = RootOfOrderEntry[entry.ParentOrderIndex];
-        else if (const auto found = std::ranges::lower_bound(NearRoots, entry.Parent, {}, &NearRoot::Root);
-                 found != NearRoots.end() && found->Root == entry.Parent)
-            root = static_cast<std::uint32_t>(found - NearRoots.begin());
-        RootOfOrderEntry[index] = root;
-        if (root != kNoRoot && world.IsAlive(entry.Child))
-            Members.emplace_back(entry.Child, root);
+        Below.clear();
+        order->AppendDescendantsOfRoot(NearRoots[root].Root, Below);
+        for (const std::uint32_t index : Below)
+            if (world.IsAlive(entries[index].Child))
+                Members.emplace_back(entries[index].Child, root);
     }
 }
 

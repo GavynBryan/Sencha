@@ -141,6 +141,7 @@ void RenderExtractionSystem::Extract(
     EnsureQueries(world, skinnedRegistered);
 
     CollectDisplacedInto(world, partitions, Displaced);
+    queue.SetLinksActive(straddling != nullptr && straddling->LinksActive());
     const bool straddlers = straddling != nullptr && !straddling->Empty();
     if (straddlers)
         straddling->WithholdFrom(Displaced);

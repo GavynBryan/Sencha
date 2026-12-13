@@ -4,10 +4,12 @@
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionId.h>
 #include <ecs/StoragePartitionSet.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
+#include <zone/DisplacedEntities.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <cstdint>
@@ -16,12 +18,10 @@
 #include <utility>
 #include <vector>
 
-class DisplacedInView;
 class RecentLinkExits;
 class SkinnedMeshCache;
 class StaticMeshCache;
 class World;
-struct ApertureFrame;
 struct ResolvedLink;
 
 // One mesh reaching through an opening it stands in front of, drawn as two halves:
@@ -63,6 +63,8 @@ public:
 
     [[nodiscard]] std::span<const StraddlingMesh> Entries() const { return Entries_; }
     [[nodiscard]] bool Empty() const { return Entries_.empty(); }
+    // Whether the last Build had an active link, so a half may be drawn through one.
+    [[nodiscard]] bool LinksActive() const { return LinksActive_; }
 
     // Keeps every entry out of a view's ordinary walks; seals `view`.
     void WithholdFrom(DisplacedInView& view) const;
@@ -72,7 +74,8 @@ private:
     {
         const ResolvedLink* Link = nullptr;
         DockSide Side = DockSide::A;
-        const ApertureFrame* Frame = nullptr;
+        // Held by value: every root is tested against every end's frame.
+        ApertureFrame Frame{};
     };
     struct NearRoot
     {
@@ -86,11 +89,14 @@ private:
     // index replaces its walk (docs/deferred.md).
     void CollectRootsNearOpenings(const World& world, const StoragePartitionSet& visible,
                                   std::span<const ResolvedLink> active, double interpolationAlpha);
+    void ConsiderRoot(EntityId root, const WorldTransformHistory& history, const RecentLinkExits* exits,
+                      double interpolationAlpha);
     void CollectGroups(const World& world);
     void ClassifyMeshes(const World& world, const StaticMeshCache& meshes, const SkinnedMeshCache* skinnedMeshes,
                         double interpolationAlpha);
 
     std::vector<StraddlingMesh> Entries_;
+    bool LinksActive_ = false;
     const World* LastWorld = nullptr;
     std::optional<Query<Read<WorldTransformHistory>, Without<Parent>>> Roots;
     StoragePartitionSet Walked;
@@ -99,5 +105,6 @@ private:
     std::vector<std::uint32_t> RootEnds;
     // Each group member with the index of its root in NearRoots.
     std::vector<std::pair<EntityId, std::uint32_t>> Members;
-    std::vector<std::uint32_t> RootOfOrderEntry;
+    std::vector<std::uint32_t> Below;
+    DisplacedInView Displaced;
 };

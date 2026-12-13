@@ -2682,9 +2682,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** `StraddlingMeshTable::CollectRootsNearOpenings` walks every root
   carrying transform history in the visible partitions holding an active link end,
-  plus the persistent partition, and tests each against each end it may be drawn
-  through. The cost is linear in those roots times those ends, once a frame
-  (`docs/plans/evidence/spatial-portals/straddling-meshes/`).
+  plus the persistent partition and the roots recorded as standing in one of those,
+  and tests each against each end it may be drawn through. The cost is linear in
+  those roots times those ends, once a frame, about 130 instructions a root with
+  two ends. The roots' descendants cost only their own count, and parented
+  entities elsewhere in the World are not visited
+  (`docs/plans/evidence/spatial-portals/straddling-meshes/`). One cost of other
+  content remains: `Query::ForEachChunkIn` tests every chunk of the root archetype
+  against the walked partitions, so roots stored in other zones add chunks (1,441
+  instructions a build for 5,000 of them).
 - **Where:** `engine/src/render/extract/StraddlingMeshes.cpp`; the walk is the one
   function a spatial index replaces.
 - **Trigger:** a spatial index over movers lands (PVS or spatial partitioning), or a

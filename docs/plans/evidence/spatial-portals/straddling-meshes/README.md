@@ -5,8 +5,9 @@ level with no links, a level full of movers, and a frame with one mesh half way
 through a link?
 
 In short: frame time with no links is inside run-to-run spread; the pre-pass grows
-close to linearly with the movers stored in the linked zones; a mesh half way
-through adds one draw to the linked view and one shadow caster. No run dropped work.
+linearly with the movers stored in the linked zones and not with anything stored
+elsewhere; a mesh half way through adds one draw to the linked view and one shadow
+caster. No run dropped work.
 
 ## Machine
 
@@ -32,8 +33,10 @@ machine. Per-run medians are in `zero-link-runs.csv`.
 
 `Extract_Meshes` run medians span 0.0033 to 0.0035 ms (base) and 0.0035 to
 0.0037 ms (now): about 0.1 µs a frame more, at the edge of the spread.
-`callgrind` counts 23 instructions a frame in `StraddlingMeshTable::Build` and 137
-in the `ActiveLinksOf` call before it.
+`callgrind` counts 24 instructions a frame in `StraddlingMeshTable::Build` (23 when
+the runs were made; the table now also records whether a link is active, which the
+passes read to build the clipped pipelines) and 137 in the `ActiveLinksOf` call
+before it.
 
 These runs predate the last two edits to the pre-pass (the aperture tests made
 inline, each end's frame looked up once). Both sit behind the active-link check, and
@@ -45,19 +48,54 @@ inline, each end's frame looked up once). Both sit behind the active-link check,
 set): every mover stands in a linked zone, every other one carries an attachment, and
 one in a hundred straddles an opening. Instructions per build, from `callgrind` with
 `--toggle-collect='StraddlingMeshTable::Build*'` and a dump before each case
-(`prepass-instructions.csv`):
+(`--dump-before='*StraddleScene::StraddleScene*'`), 301 builds a case, one of them
+cold. After the fixes to the review of the draws (`prepass-instructions.csv`; the
+first measurement is `prepass-instructions-before.csv`):
 
 | Links | 1,000 movers | 4,000 | 16,000 |
 |---|---|---|---|
-| 0 | 23 | 23 | 23 |
-| 1 | 234,137 | 994,871 | 4,200,384 |
-| 4 | 382,013 | 1,584,613 | 6,557,367 |
-| 16 | 973,746 | 3,943,585 | 15,985,301 |
+| 0 | 24 | 24 | 24 |
+| 1 | 206,834 | 822,993 | 3,287,939 |
+| 4 | 312,707 | 1,244,650 | 4,972,481 |
+| 16 | 736,469 | 2,931,294 | 11,710,641 |
 
-Four times the movers costs 4.0 to 4.3 times the instructions, so a mover costs
-slightly more in a larger population (234 to 263 instructions with one link); why was
-not looked into. Sixteen times the links costs 3.8 to 4.2 times. Movers in zones without an active link are not walked,
-so these counts are for a population crowded into the linked zones.
+Four times the movers costs 4.0 times the instructions (206.8, 205.7 and 205.5
+instructions a mover with one link). Before, a mover cost more in a larger
+population (234 to 263 instructions): each entry of the transform propagation order
+was looked up by binary search among the near roots, so the search deepened with
+their number, and the pass visited every parented entity in the World. Both are
+gone: a near root's descendants now come from a lookup by parent
+(`PropagationOrderCache::AppendDescendantsOfRoot`). The root walk is 129
+instructions a root, from 137, with each end's frame held by value in the array the
+walk reads; rejecting a root from its two stored poses before interpolating it, when
+both lie past the same side of every end's plane, measured 105 and was dropped: it
+saves 11% of a build and carries the condition under which it is valid (a history not
+carried or crossing) into the walk beside a second copy of the reach test. Sixteen
+times the links costs 3.6 times. Movers in zones without an active link are not
+walked, so these counts are for a population crowded into the linked zones.
+
+### Parented entities in zones no link touches
+
+One near root with an attachment (two meshes straddle), and 0, 10,000 or 50,000
+parented entities stored in a zone nobody walks, one root to ten children. Instructions
+per build; the lookup that answers a root's children is built by the first build after
+the hierarchy changes, so it is shown apart:
+
+| Unrelated parented entities | before, per build | now, per build | lookup, once | now, without the lookup |
+|---|---|---|---|---|
+| 0 | 6,431 | 6,571 | 761 | 6,569 |
+| 10,000 | 546,719 | 8,028 | 351,557 | 6,860 |
+| 50,000 | 2,707,818 | 13,832 | 1,752,339 | 8,010 |
+
+Before, each build visited every parented entity in the World. Now a build costs the
+near roots' descendants and the walk, plus 1,441 instructions with 50,000 parented
+entities elsewhere: the root query tests each chunk of the root archetype against the
+walked partitions, and the 5,000 unrelated roots add chunks to it (`Query.h` and
+`StoragePartitionSet.h` lines in `CollectRootsNearOpenings` go from 46,100 to 348,000
+over 301 builds). That is a property of `Query::ForEachChunkIn`, not of this pass.
+The lookup costs 35 instructions a parented entry, once after the hierarchy changes
+and only in a frame where a root is near an opening; a game with no active link never
+builds it.
 
 ## One mesh half way through a link
 
@@ -97,3 +135,8 @@ CPU cost, in instructions per extracted frame: `callgrind` over 398 frames an ar
   it is posed once (`StraddlingMeshes.ASkinnedMeshIsPosedOnceAndDrawnAsBothHalves`).
 - The discard fallback's cost was not measured.
 - Movers spread over many zones were not measured.
+- The `render_host` counters and `ExtractRender` instruction counts above were taken
+  before the descendants lookup and the clipped-pipeline warm-up; `render_host` opens a
+  window, so they were not repeated. The pre-pass's own cost is in the table above.
+- The CPU time of building the clipped pipelines, which now happens on the first
+  frame with an active link: it needs a device, so it was not measured.
