@@ -137,23 +137,22 @@ void ParticleRuntime::Advance(DataAssetCache& effects, double seconds, const Par
     PlanCollisionRays(environment);
     ContactEffectsLeft = ContactEffectRoom();
     MoveAhead(step, elapsed, environment);
-    Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
-        if (instance.Activity == ParticleActivity::Stepping)
-            Step(instance, step, elapsed, environment);
-    });
+    StepInstances(step, elapsed, environment);
 
     Retiring.clear();
+    const bool linkedLive = HoldsLinkedStates();
     Instances.ForEach([&](ParticleEffectHandle handle, const ParticleEffectInstance& instance) {
-        if (Retires(instance))
+        if (Retires(instance, linkedLive))
             Retiring.push_back(handle);
     });
     for (const ParticleEffectHandle handle : Retiring)
         if (Destroy(handle))
             ++Stats.EffectsRetired;
-    std::erase_if(RelocationNotes, [&](const RelocationNote& note) {
-        const ParticleEffectInstance* instance = Instances.Find(note.Effect);
-        return instance == nullptr || instance->AnchorSerial == note.Serial;
-    });
+    if (!RelocationNotes.empty())
+        std::erase_if(RelocationNotes, [&](const RelocationNote& note) {
+            const ParticleEffectInstance* instance = Instances.Find(note.Effect);
+            return instance == nullptr || instance->AnchorSerial == note.Serial;
+        });
     FastestKnown = !environment.Links.empty();
 }
 
@@ -416,6 +415,7 @@ void ParticleRuntime::Refresh(DataAssetCache& effects)
 void ParticleRuntime::Attend(const ParticleEnvironment& environment)
 {
     const std::span<const ParticleViewer> viewers = environment.Viewers;
+    const bool linkedLive = HoldsLinkedStates();
     Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
         instance.EmissionScale = 1.0f;
         const ParticleDetail& detail = Effects[instance.EffectSlot].Effect->Detail;
@@ -438,7 +438,7 @@ void ParticleRuntime::Attend(const ParticleEnvironment& environment)
             if (Settings.PauseUnseen
                 && UnseenPolicyOf(instance.Kind, detail.WhenUnseen, moving) == ParticleUnseenPolicy::Pause
                 && std::ranges::none_of(viewers, [&](const ParticleViewer& viewer) {
-                       return MayBeSeen(instance, viewer, environment.Wind);
+                       return MayBeSeen(instance, viewer, environment.Wind, linkedLive);
                    }))
                 activity = ParticleActivity::Paused;
         }
@@ -459,7 +459,7 @@ void ParticleRuntime::Attend(const ParticleEnvironment& environment)
 // Whether anything the instance holds or could spawn may yet reach the view: a
 // particle stays within its travel bound of where it is and of where it spawns.
 bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const ParticleViewer& viewer,
-                                const Vec3d& wind) const
+                                const Vec3d& wind, bool linkedLive) const
 {
     const ParticleEffect& effect = *Effects[instance.EffectSlot].Effect;
     const bool local = instance.Space == ParticleSimulationSpace::Local;
@@ -483,7 +483,7 @@ bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const Pa
         if (viewer.View.IntersectsAabb(Grown(spawns, travel + definition.MaxReach)))
             return true;
     }
-    if (instance.Linked == kNoLinkedStates)
+    if (!linkedLive)
         return false;
     for (const ParticleLinkedState& state : LinkedStatesOf(instance))
     {
@@ -617,6 +617,7 @@ void ParticleRuntime::MoveAhead(double seconds, double elapsed, const ParticleEn
     // Every state that moves without colliding or meeting an aperture, a visit
     // each, in the order the steps take them: a crossing moves particles between chains.
     const bool links = !environment.Links.empty();
+    const bool linkedLive = HoldsLinkedStates();
     const auto forEachMover = [&](auto&& visit) {
         Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
             if (instance.Activity != ParticleActivity::Stepping)
@@ -629,7 +630,7 @@ void ParticleRuntime::MoveAhead(double seconds, double elapsed, const ParticleEn
             };
             for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
                 consider(emitter, instance.Emitters[emitter]);
-            if (instance.Linked != kNoLinkedStates) [[unlikely]]
+            if (linkedLive && instance.Linked != kNoLinkedStates) [[unlikely]]
                 for (ParticleLinkedState& state : LinkedTable[instance.Linked].States
                                                       | std::views::take(LinkedTable[instance.Linked].Count))
                     consider(state.Emitter, state.State);
@@ -671,7 +672,7 @@ void ParticleRuntime::MoveAhead(double seconds, double elapsed, const ParticleEn
         ParticleUpdateStats untouchedStats;
         std::uint32_t untouchedLive = 0;
         ParticleStepContacts none;
-        const ParticleStepMotion motion = ParticleStepMotionOf(instance, elapsed, environment.Wind, nullptr);
+        const ParticleStepMotion motion = ParticleStepMotionOf<false>(instance, elapsed, environment.Wind);
         range.Bounds = MoveParticleState({ .Pool = Pool,
                                            .Stats = untouchedStats,
                                            .Live = untouchedLive,
@@ -848,7 +849,8 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
             return;
         const ParticleEffect& effect = *Effects[instance.EffectSlot].Effect;
         const float step = instance.Fresh ? 0.0f : static_cast<float>(seconds);
-        const ParticleStepMotion motion = ParticleStepMotionOf(instance, elapsed, environment.Wind, PassageOf(instance));
+        const ParticleStepMotion motion =
+            ParticleStepMotionOf<true>(instance, elapsed, environment.Wind, PassageOf(instance));
         const bool emits = instance.Emission == ParticleEmission::Playing && IsPresented(instance);
         const auto mark = [&](const ParticleEmitterDefinition& definition, ParticleEmitterState& state, bool spawns) {
             Aabb3d reached = state.Count > 0 ? state.Bounds : Aabb3d::Empty();
@@ -873,7 +875,7 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
                                                     + definition.MaxReach);
             for (const ResolvedLink& link : links)
                 for (const DockSide side : { DockSide::A, DockSide::B })
-                    if (Enters(LinkEntry::Shown, link, side)
+                    if (Enters(kParticleLinkEntry, link, side)
                         && BoxStraddlesAperture(side == DockSide::A ? link.FrameA : link.FrameB, swept))
                     {
                         state.MeetsAperture = true;
@@ -920,12 +922,12 @@ void ParticleRuntime::FreeParticles(ParticleEffectInstance& instance)
     ReleaseEmptyLinked(instance);
 }
 
-bool ParticleRuntime::Retires(const ParticleEffectInstance& instance) const
+bool ParticleRuntime::Retires(const ParticleEffectInstance& instance, bool linkedLive) const
 {
     for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
         if (instance.Emitters[emitter].Count > 0)
             return false;
-    if (instance.Linked != kNoLinkedStates) [[unlikely]]
+    if (linkedLive) [[unlikely]]
         for (const ParticleLinkedState& state : LinkedStatesOf(instance))
             if (state.State.Count > 0)
                 return false;

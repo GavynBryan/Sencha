@@ -1044,6 +1044,14 @@ void MeasureLinks(std::uint32_t particles, std::string_view variant)
     measured.Record(scenario);
 }
 
+// SENCHA_PARTICLE_BENCH_SCENARIO names one scenario of the anchored, detail and links groups, to
+// run it alone under a profiler.
+bool Picks(std::string_view scenario)
+{
+    const char* only = std::getenv("SENCHA_PARTICLE_BENCH_SCENARIO");
+    return only == nullptr || std::string_view(only).empty() || std::string_view(only) == scenario;
+}
+
 bool Wants(std::string_view group)
 {
     const char* only = std::getenv("SENCHA_PARTICLE_BENCH_ONLY");
@@ -1073,13 +1081,19 @@ TEST(ParticleBench, Generate)
     if (Wants("anchored"))
     {
         for (const std::uint32_t emitters : { 400u, 4000u })
-            MeasureAttached(emitters);
-        MeasureDistance(64, 300.0f);
-        MeasureDistance(640, 300.0f);
-        MeasureDistance(64, 1200.0f);
+            if (Picks(std::format("attached_{}", emitters)))
+                MeasureAttached(emitters);
+        if (Picks("distance"))
+        {
+            MeasureDistance(64, 300.0f);
+            MeasureDistance(640, 300.0f);
+            MeasureDistance(64, 1200.0f);
+        }
         for (const std::uint32_t emitters : { 250u, 2000u })
             for (const ParticleEndPolicy policy : { ParticleEndPolicy::Expire, ParticleEndPolicy::Destroy })
-                MeasureZoneDetach(emitters, policy);
+                if (Picks(std::format("zone_detach_{}_{}", emitters,
+                                      policy == ParticleEndPolicy::Destroy ? "destroy" : "expire")))
+                    MeasureZoneDetach(emitters, policy);
     }
     if (Wants("collision"))
     {
@@ -1129,10 +1143,14 @@ TEST(ParticleBench, Generate)
                 MeasureLinks(particles, variant);
     if (Wants("detail"))
     {
-        MeasureDetail(2000, "all_in_view", "", false, 250.0f);
-        MeasureDetail(2000, "mostly_unseen_simulate", R"("when_unseen": "simulate")", true, 250.0f);
-        MeasureDetail(2000, "mostly_unseen_pause", "", true, 250.0f);
-        MeasureDetail(2000, "far_quarter_rate", R"("far_distance": 100, "far_rate": 0.25)", false, 250.0f);
+        if (Picks("all_in_view"))
+            MeasureDetail(2000, "all_in_view", "", false, 250.0f);
+        if (Picks("mostly_unseen_simulate"))
+            MeasureDetail(2000, "mostly_unseen_simulate", R"("when_unseen": "simulate")", true, 250.0f);
+        if (Picks("mostly_unseen_pause"))
+            MeasureDetail(2000, "mostly_unseen_pause", "", true, 250.0f);
+        if (Picks("far_quarter_rate"))
+            MeasureDetail(2000, "far_quarter_rate", R"("far_distance": 100, "far_rate": 0.25)", false, 250.0f);
     }
 
     ASSERT_TRUE(Recorder.WriteJson(json)) << "cannot write " << json.generic_string();

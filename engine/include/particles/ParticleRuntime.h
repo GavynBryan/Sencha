@@ -13,6 +13,7 @@
 #include <particles/ParticleAnchorPolicy.h>
 #include <particles/ParticleBlockPool.h>
 #include <particles/ParticleEffect.h>
+#include <zone/ResolvedLinks.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <array>
@@ -29,7 +30,6 @@ class DataAssetCache;
 class JobSystem;
 class LocalCollisionSets;
 class PhysicsQueries;
-struct ResolvedLink;
 
 using ParticleEffectHandle = Handle<struct ParticleEffectInstanceTag>;
 
@@ -424,6 +424,7 @@ public:
     template <typename Fn>
     void ForEachEmitter(Fn&& visit) const
     {
+        const bool linked = HoldsLinkedStates();
         Instances.ForEach([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
             const bool local = instance.Space == ParticleSimulationSpace::Local;
             if (local && !IsPresented(instance))
@@ -434,7 +435,7 @@ public:
                     visit(ParticleEmitterView{ slot.Effect->Emitters[emitter], instance.Emitters[emitter],
                                                instance.EffectSlot, slot.Serial, emitter,
                                                local ? &instance.Frame : nullptr, RibbonHeadOf(instance, emitter) });
-            if (instance.Linked != kNoLinkedStates) [[unlikely]]
+            if (linked) [[unlikely]]
                 for (const ParticleLinkedState& state : LinkedStatesOf(instance))
                     if (state.State.Count > 0)
                         visit(ParticleEmitterView{ slot.Effect->Emitters[state.Emitter], state.State,
@@ -494,6 +495,8 @@ private:
     [[nodiscard]] const RelocationNote* NoteFor(ParticleEffectHandle effect) const;
     // Its linked states, given an entry when it has none; the table holds one an instance at most.
     ParticleLinkedStates& LinkedEntryOf(ParticleEffectInstance& instance);
+    // Whether any instance holds a table entry: with none, no instance has linked states or a passage.
+    [[nodiscard]] bool HoldsLinkedStates() const { return LinkedTable.size() != FreeLinked.size(); }
     // Returns its entry once it holds no linked state.
     void ReleaseEmptyLinked(ParticleEffectInstance& instance);
     [[nodiscard]] const ParticlePathPassage* PassageOf(const ParticleEffectInstance& instance) const;
@@ -510,7 +513,7 @@ private:
     // Decides whether each instance steps this update, and at what emission scale.
     void Attend(const ParticleEnvironment& environment);
     [[nodiscard]] bool MayBeSeen(const ParticleEffectInstance& instance, const ParticleViewer& viewer,
-                                 const Vec3d& wind) const;
+                                 const Vec3d& wind, bool linkedLive) const;
     void ResolveContactEffects(DataAssetCache& effects, EffectSlot& slot) const;
     void PlanCollisionRays(const ParticleEnvironment& environment);
     [[nodiscard]] std::uint32_t ContactEffectRoom() const;
@@ -524,6 +527,7 @@ private:
     template <typename Fn>
     void ForEachCollidingState(Fn&& visit) const
     {
+        const bool linked = HoldsLinkedStates();
         Instances.ForEach([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
             if (instance.Space != ParticleSimulationSpace::World || instance.Activity == ParticleActivity::Paused)
                 return;
@@ -531,7 +535,7 @@ private:
             for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
                 if (effect.Emitters[emitter].Collision.Enabled)
                     visit(instance, effect.Emitters[emitter], instance.Emitters[emitter], true);
-            if (instance.Linked != kNoLinkedStates) [[unlikely]]
+            if (linked) [[unlikely]]
                 for (const ParticleLinkedState& state : LinkedStatesOf(instance))
                     if (effect.Emitters[state.Emitter].Collision.Enabled)
                         visit(instance, effect.Emitters[state.Emitter], state.State, false);
@@ -545,9 +549,13 @@ private:
     // Moves the particles of every emitter that does not collide across
     // environment.Jobs, when there is wander enough, before the serial steps.
     void MoveAhead(double seconds, double elapsed, const ParticleEnvironment& environment);
+    // Steps every stepping instance, by the form that tests for links only while one is active
+    // or a linked state is held.
+    void StepInstances(double seconds, double elapsed, const ParticleEnvironment& environment);
+    template <bool kMayLink>
     void Step(ParticleEffectInstance& instance, double seconds, double elapsed, const ParticleEnvironment& environment);
     void FreeParticles(ParticleEffectInstance& instance);
-    [[nodiscard]] bool Retires(const ParticleEffectInstance& instance) const;
+    [[nodiscard]] bool Retires(const ParticleEffectInstance& instance, bool linkedLive) const;
     void EndNow(ParticleEffectHandle handle, ParticleEffectInstance& instance, ParticleEndPolicy policy);
 
     ParticleLimits Bounds;

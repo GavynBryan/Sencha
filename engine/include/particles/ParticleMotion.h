@@ -37,3 +37,9 @@ struct ParticleMotionStep
     return { std::fma(wind.X, windGain, acceleration.X), std::fma(wind.Y, windGain, acceleration.Y),
              std::fma(wind.Z, windGain, acceleration.Z) };
 }
+
+// `base + v * gain`, rounded once a component however the caller is inlined.
+[[nodiscard]] inline Vec3d ParticleScaledSum(const Vec3d& base, const Vec3d& v, float gain)
+{
+    return { std::fma(v.X, gain, base.X), std::fma(v.Y, gain, base.Y), std::fma(v.Z, gain, base.Z) };
+}

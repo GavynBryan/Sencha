@@ -67,6 +67,37 @@ TEST(LinkedPhysicsQueries, ARayThroughAnApertureStrikesWhatIsInFrontOfTheOther)
     EXPECT_NEAR(traced.Hit.Distance, 5.0f + 4.5f, 1e-3f) << "the distance counts both sides";
 }
 
+// What `entry` lets a query enter: a link whose far zone is drawn and not played in is one an eye or
+// a particle crosses and a traveller does not, and a link the far zone plays in without being drawn the reverse.
+TEST(LinkedPhysicsQueries, ARayEntersTheAperturesItsEntryLetsIt)
+{
+    const Vec3d from(0.0f, 1.0f, -5.0f);
+    const Vec3d ahead(0.0f, 0.0f, 1.0f);
+    {
+        LinkedRange range;
+        range.Links[0].ParticipationB = { .Visible = true };
+        const PhysicsQueries queries(range.Physics);
+        const LinkedRaycastHit travel = RaycastThroughLinks(queries, range.Links, nullptr, from, ahead, 20.0f, kEverything);
+        EXPECT_FALSE(travel.Through.has_value()) << "a traveller does not meet a door that does not open to physics";
+        EXPECT_EQ(travel.Hit.Entity, kWall);
+        const LinkedRaycastHit shown =
+            RaycastThroughLinks(queries, range.Links, nullptr, from, ahead, 20.0f, kEverything, LinkEntry::Shown);
+        ASSERT_TRUE(shown.Through.has_value());
+        EXPECT_EQ(shown.Hit.Entity, kFarTarget);
+    }
+    {
+        LinkedRange range;
+        range.Links[0].ParticipationB = { .Physics = true };
+        const PhysicsQueries queries(range.Physics);
+        const LinkedRaycastHit travel = RaycastThroughLinks(queries, range.Links, nullptr, from, ahead, 20.0f, kEverything);
+        EXPECT_TRUE(travel.Through.has_value());
+        const LinkedRaycastHit shown =
+            RaycastThroughLinks(queries, range.Links, nullptr, from, ahead, 20.0f, kEverything, LinkEntry::Shown);
+        EXPECT_FALSE(shown.Through.has_value()) << "a link its far zone does not draw is not entered by what is only seen";
+        EXPECT_EQ(shown.Hit.Entity, kWall);
+    }
+}
+
 TEST(LinkedPhysicsQueries, ARayBesideTheApertureStrikesTheWall)
 {
     LinkedRange range;

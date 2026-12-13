@@ -38,7 +38,7 @@ namespace
     // Whether a shape swept from `origin` along `unitDirection` reaches, from in front, the plane of an aperture
     // a traveller may enter whose set is built: the choice `LocalCollisionSets::Choose` makes for a character.
     bool ReachesAnAperture(std::span<const ResolvedLink> links, const LocalCollisionSets& sets, const Vec3d& origin,
-                           const Vec3d& unitDirection, float maxDistance, float shapeRadius)
+                           const Vec3d& unitDirection, float maxDistance, float shapeRadius, LinkEntry entry)
     {
         const Vec3d grow(shapeRadius, shapeRadius, shapeRadius);
         const Aabb3d swept = Aabb3d::FromCenterHalfExtent(origin, grow)
@@ -46,7 +46,7 @@ namespace
                                                                                  grow));
         for (const ResolvedLink& link : links)
             for (const DockSide side : { DockSide::A, DockSide::B })
-                if (LetsTravellerIn(side, link.Directions) && ExitInPhysics(link, side) && sets.Find({ link.Id, side })
+                if (Enters(entry, link, side) && sets.Find({ link.Id, side })
                     && BoxReachesApertureFromFront(FrameAt(link, side), origin, swept))
                     return true;
         return false;
@@ -77,7 +77,8 @@ namespace
     }
 
     LinkedPath PlanPath(std::span<const ResolvedLink> links, const LocalCollisionSets* sets, const Vec3d& origin,
-                        const Vec3d& unitDirection, float maxDistance, float shapeRadius, StaticCollisionSource level)
+                        const Vec3d& unitDirection, float maxDistance, float shapeRadius, StaticCollisionSource level,
+                        LinkEntry entry)
     {
         LinkedPath path;
         path.Stretches[path.Count++] = Stretch{ .From = origin,
@@ -87,9 +88,9 @@ namespace
         if (links.empty() || !(maxDistance > 0.0f))
             return path;
         path.BeyondReach = sets != nullptr && !(shapeRadius < LocalCollisionSets::QueryShapeReach)
-            && ReachesAnAperture(links, *sets, origin, unitDirection, maxDistance, shapeRadius);
+            && ReachesAnAperture(links, *sets, origin, unitDirection, maxDistance, shapeRadius, entry);
         const std::optional<LinkContinuation> through =
-            ContinueThroughLinks(links, origin, origin + unitDirection * maxDistance);
+            ContinueThroughLinks(links, origin, origin + unitDirection * maxDistance, entry);
         if (!through)
             return path;
         const ResolvedLink& link = *through->Link;
@@ -98,9 +99,14 @@ namespace
         std::optional<StaticCollisionSource> exitSet = level;
         if (sets != nullptr)
         {
-            entrySet = sets->Find({ link.Id, through->Entered });
-            exitSet = sets->Find({ link.Id, exitSide });
-            if (!entrySet || !exitSet)
+            const std::optional<StaticCollisionSource> entered = sets->Find({ link.Id, through->Entered });
+            const std::optional<StaticCollisionSource> exited = sets->Find({ link.Id, exitSide });
+            if (entered && exited)
+            {
+                entrySet = entered;
+                exitSet = exited;
+            }
+            else if (entry == LinkEntry::Travel)
                 return path;
         }
 
@@ -228,21 +234,21 @@ namespace
 
 LinkedRaycastHit RaycastThroughLinks(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
                                      const LocalCollisionSets* sets, const Vec3d& origin, const Vec3d& unitDirection,
-                                     float maxDistance, const PhysicsQueryFilter& filter)
+                                     float maxDistance, const PhysicsQueryFilter& filter, LinkEntry entry)
 {
     return RaycastAlong(queries,
-                        PlanPath(links, sets, origin, unitDirection, maxDistance, 0.0f, filter.StaticCollision),
+                        PlanPath(links, sets, origin, unitDirection, maxDistance, 0.0f, filter.StaticCollision, entry),
                         origin, unitDirection, maxDistance, filter);
 }
 
 LinkedSweepHit SweepShapeThroughLinks(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
                                       const LocalCollisionSets* sets, const CollisionShape& shape,
                                       const Vec3d& origin, const Quatf& rotation, const Vec3d& unitDirection,
-                                      float maxDistance, const PhysicsQueryFilter& filter)
+                                      float maxDistance, const PhysicsQueryFilter& filter, LinkEntry entry)
 {
     return SweepAlong(queries,
                       PlanPath(links, sets, origin, unitDirection, maxDistance, CollisionShapeBoundingRadius(shape),
-                               filter.StaticCollision),
+                               filter.StaticCollision, entry),
                       shape, origin, rotation, unitDirection, maxDistance, filter);
 }
 

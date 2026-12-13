@@ -15,6 +15,9 @@
 
 inline constexpr std::uint32_t kNoStateSlot = 0xFFFFFFFFu;
 
+// The apertures a particle enters, whichever query decides it.
+inline constexpr LinkEntry kParticleLinkEntry = LinkEntry::Shown;
+
 // What the emitter did over one step, in the space its particles are stored in.
 struct ParticleStepMotion
 {
@@ -59,9 +62,12 @@ struct ParticleRecord
     std::uint32_t Seed = 0;
 };
 
-// `passage` is the instance's while its path runs through a link, else null.
-[[nodiscard]] inline ParticleStepMotion ParticleStepMotionOf(const ParticleEffectInstance& instance, double elapsed, const Vec3d& wind,
-                                                             const ParticlePathPassage* passage)
+// `passage` is the instance's while its path runs through a link, else null; a step with no
+// link in play (`kLinking` false) has none.
+template <bool kLinking>
+[[nodiscard]] inline ParticleStepMotion ParticleStepMotionOf(const ParticleEffectInstance& instance, double elapsed,
+                                                             const Vec3d& wind,
+                                                             [[maybe_unused]] const ParticlePathPassage* passage = nullptr)
 {
     ParticleStepMotion motion;
     motion.Wind = wind;
@@ -74,11 +80,12 @@ struct ParticleRecord
     motion.To = instance.Frame.Origin;
     motion.Axis = instance.Frame.Axis;
     Vec3d travelled = motion.To - motion.From;
-    if (passage != nullptr) [[unlikely]]
-    {
-        motion.Passage = passage;
-        travelled = passage->Back.Conjugate().RotateVector(passage->Entry - motion.From) + (motion.To - passage->Exit);
-    }
+    if constexpr (kLinking)
+        if (passage != nullptr) [[unlikely]]
+        {
+            motion.Passage = passage;
+            travelled = passage->Back.Conjugate().RotateVector(passage->Entry - motion.From) + (motion.To - passage->Exit);
+        }
     if (!instance.Fresh && elapsed > 0.0)
         motion.Velocity = travelled * static_cast<float>(1.0 / elapsed);
     return motion;
@@ -133,11 +140,12 @@ public:
     [[nodiscard]] ParticleEmitterState& State(std::uint32_t slot);
     [[nodiscard]] std::optional<LinkContinuation> Ahead(const Vec3d& from, const Vec3d& to) const
     {
-        return ContinueThroughLinks(Links, from, to, LinkEntry::Shown);
+        return ContinueThroughLinks(Links, from, to, kParticleLinkEntry);
     }
+    [[nodiscard]] const ResolvedLink& Find(LinkId link) const;
     // Its emitter's own state back through the link that brought it, else the linked state
     // for that link and side, made when first needed; kNoStateSlot past kMaxLinkedParticleStates.
-    [[nodiscard]] std::uint32_t Destination(std::uint32_t from, const LinkContinuation& through);
+    [[nodiscard]] std::uint32_t Destination(std::uint32_t from, LinkId link, DockSide entered);
     // Appends a particle to a slot's chain, its bounds grown by it: false when the pool has no block.
     [[nodiscard]] bool Arrive(std::uint32_t slot, const ParticleRecord& particle);
     // What arrived in a slot before it stepped, which its step did not move; it is stepped now.

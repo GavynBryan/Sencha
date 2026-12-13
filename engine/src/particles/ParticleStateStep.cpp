@@ -41,11 +41,13 @@ enum class ContactOutcome : std::uint8_t
     Destroyed,
 };
 
+template <bool kLinking>
 float PathLength(const ParticleStepMotion& motion)
 {
-    if (motion.Passage == nullptr)
-        return (motion.To - motion.From).Magnitude();
-    return (motion.Passage->Entry - motion.From).Magnitude() + (motion.To - motion.Passage->Exit).Magnitude();
+    if constexpr (kLinking)
+        if (motion.Passage != nullptr)
+            return (motion.Passage->Entry - motion.From).Magnitude() + (motion.To - motion.Passage->Exit).Magnitude();
+    return (motion.To - motion.From).Magnitude();
 }
 
 // Where the emitter was `fraction` of the way along its path, and whether that is before the link it passed.
@@ -213,8 +215,8 @@ public:
     }
 
 private:
-    // Move and MoveEach take the acceleration's terms whole, computed before the loop, so the
-    // compiler fuses a particle's arithmetic the same way whichever caller inlines them (Workers).
+    // Move and MoveEach fuse their multiply-adds by hand, so a particle's bits do not depend on
+    // which caller inlines them (docs/particles/runtime.md, "Workers").
     void Move(float seconds, std::uint32_t firstBlock, std::uint32_t remaining)
     {
         const ParticleMotionStep motion = ParticleMotionOver(Definition.Drag, seconds);
@@ -238,12 +240,12 @@ private:
                 const float x0 = vx[i];
                 const float y0 = vy[i];
                 const float z0 = vz[i];
-                px[i] += x0 * motion.VelocityGain + drift.X;
-                py[i] += y0 * motion.VelocityGain + drift.Y;
-                pz[i] += z0 * motion.VelocityGain + drift.Z;
-                vx[i] = x0 * motion.Decay + pull.X;
-                vy[i] = y0 * motion.Decay + pull.Y;
-                vz[i] = z0 * motion.Decay + pull.Z;
+                px[i] += std::fma(x0, motion.VelocityGain, drift.X);
+                py[i] += std::fma(y0, motion.VelocityGain, drift.Y);
+                pz[i] += std::fma(z0, motion.VelocityGain, drift.Z);
+                vx[i] = std::fma(x0, motion.Decay, pull.X);
+                vy[i] = std::fma(y0, motion.Decay, pull.Y);
+                vz[i] = std::fma(z0, motion.Decay, pull.Z);
                 age[i] += seconds;
                 lowX = std::min(lowX, px[i]);
                 lowY = std::min(lowY, py[i]);
@@ -283,8 +285,8 @@ private:
                 }
                 const std::uint32_t seed = Columns.Seed[p];
                 const Vec3d start(Columns.VelocityX[p], Columns.VelocityY[p], Columns.VelocityZ[p]);
-                Vec3d to = from + start * motion.VelocityGain + drift;
-                Vec3d velocity = start * motion.Decay + pull;
+                Vec3d to = ParticleScaledSum(from, start, motion.VelocityGain) + drift;
+                Vec3d velocity = ParticleScaledSum(pull, start, motion.Decay);
                 if (turbulent)
                     to += ParticleTurbulenceBetween(Definition, seed, age, endAge);
                 [[maybe_unused]] ParticlePassing passing{ .From = Slot };
@@ -365,39 +367,47 @@ private:
                 to = from;
                 return ContactOutcome::Moving;
             }
-            std::optional<LinkContinuation> through;
-            if constexpr (kLinking)
-                if (passing != nullptr && passing->To == kNoStateSlot)
-                    through = Links->Ahead(from, to);
             if (Contacts.Cast == Contacts.Rays)
             {
                 ++Stats.RaysRefused;
                 if (collision.OutOfRays == ParticleRayShortfall::Skip)
-                    return through && !Carry(*through, from, to, velocity, *passing) ? ContactOutcome::Destroyed
-                                                                                     : ContactOutcome::Moving;
+                {
+                    const std::optional<LinkContinuation> through = AheadOnPath(from, to, passing);
+                    return through && !Carry(through->Link->Id, through->Entered, through->Mapping, through->Exit, from,
+                                             to, velocity, *passing)
+                             ? ContactOutcome::Destroyed
+                             : ContactOutcome::Moving;
+                }
                 ++Stats.DestroyedOutOfRays;
                 return ContactOutcome::Destroyed;
             }
             ++Contacts.Cast;
             ++Stats.RaysCast;
             const Vec3d direction = path * (1.0f / length);
-            const RaycastHit hit = Cast(from, direction, length + radius, passing);
+            const LinkedRaycastHit traced = Cast(from, direction, length + radius, passing);
+            // The ray's own passage is the decision: it reaches the aperture first, or a contact
+            // stands in front of it. What lies past an aperture is met from the exit once crossed.
+            if (const std::optional<LinkPassage>& crossing = traced.Through)
+            {
+                if (passing != nullptr && passing->To == kNoStateSlot && crossing->Distance <= length)
+                {
+                    if (!Carry(crossing->Id, crossing->Entered, crossing->Mapping, crossing->Exit, from, to, velocity,
+                               *passing))
+                        return ContactOutcome::Destroyed;
+                    continue;
+                }
+                return ContactOutcome::Moving;
+            }
+            const RaycastHit& hit = traced.Hit;
             // A ray leaving a surface, as one starting inside a solid does, is no contact.
             const bool meets = hit.Hit && path.Dot(hit.Normal) < 0.0f;
+            if (!meets)
+                return ContactOutcome::Moving;
             const Vec3d normal = hit.Normal;
             // Where the centre is when its surface touches the struck surface's
             // plane, or where it starts if it is nearer than its radius already.
-            const float facing = meets ? -direction.Dot(normal) : 1.0f;
-            const float reached = meets ? std::max(hit.Distance - radius / facing, 0.0f) : length;
-            if (through && reached >= through->Crossing.Fraction * length)
-            {
-                // It reaches the aperture first: the rest of its path goes on from the other.
-                if (!Carry(*through, from, to, velocity, *passing))
-                    return ContactOutcome::Destroyed;
-                continue;
-            }
-            if (!meets)
-                return ContactOutcome::Moving;
+            const float facing = -direction.Dot(normal);
+            const float reached = std::max(hit.Distance - radius / facing, 0.0f);
             ++Stats.Collisions;
             ++bounce;
             const float clearance = (hit.Distance - reached) * facing;
@@ -424,42 +434,50 @@ private:
         }
     }
 
-    // On from the exit of the link a particle passed this step, or, near an aperture,
-    // up to it: what lies past an aperture is met from the other side once crossed.
-    [[nodiscard]] RaycastHit Cast(const Vec3d& from, const Vec3d& direction, float length,
-                                  const ParticlePassing* passing) const
+    // On from the exit of the link a particle passed this step, or, near an aperture, up to
+    // it, with the passage the path makes (docs/particles/runtime.md, "Collision at an aperture").
+    [[nodiscard]] LinkedRaycastHit Cast(const Vec3d& from, const Vec3d& direction, float length,
+                                        const ParticlePassing* passing) const
     {
         if constexpr (kLinking)
         {
             if (passing != nullptr && passing->Link != nullptr)
                 return RaycastFromLinkExit(*Contacts.Queries, *passing->Link, passing->Entered, Links->Sets, from,
-                                           direction, length, Contacts.Filter)
-                    .Hit;
+                                           direction, length, Contacts.Filter);
             if (Crosses)
-            {
-                const LinkedRaycastHit ahead = RaycastThroughLinks(*Contacts.Queries, Links->Links, Links->Sets, from,
-                                                                   direction, length, Contacts.Filter);
-                return ahead.Through ? RaycastHit{} : ahead.Hit;
-            }
+                return RaycastThroughLinks(*Contacts.Queries, Links->Links, Links->Sets, from, direction, length,
+                                           Contacts.Filter, kParticleLinkEntry);
         }
-        return Contacts.Queries->Raycast(from, direction, length, Contacts.Filter);
+        return { .Hit = Contacts.Queries->Raycast(from, direction, length, Contacts.Filter), .Through = std::nullopt };
     }
 
-    // A colliding particle's path is a chord already: its rest is carried through the
-    // mapping, as a bounce reflects it. False, counted, when it has nowhere to go on in.
-    bool Carry(const LinkContinuation& through, Vec3d& from, Vec3d& to, Vec3d& velocity, ParticlePassing& passing)
+    // With no ray to spend, the aperture the chord reaches while it has yet to cross one.
+    [[nodiscard]] std::optional<LinkContinuation> AheadOnPath(const Vec3d& from, const Vec3d& to,
+                                                              const ParticlePassing* passing) const
     {
-        passing.To = Links->Destination(passing.From, through);
+        if constexpr (kLinking)
+            if (passing != nullptr && passing->To == kNoStateSlot)
+                return Links->Ahead(from, to);
+        return std::nullopt;
+    }
+
+    // A colliding particle's path is a chord already: its rest is carried through the mapping,
+    // as a bounce reflects it, its whole-step velocity turned with it. False, counted, when it
+    // has nowhere to go on in.
+    bool Carry(LinkId link, DockSide entered, const Transform3f& mapping, const Vec3d& exit, Vec3d& from, Vec3d& to,
+               Vec3d& velocity, ParticlePassing& passing)
+    {
+        passing.To = Links->Destination(passing.From, link, entered);
         if (passing.To == kNoStateSlot)
         {
             ++Stats.RefusedCrossings;
             return false;
         }
-        passing.Link = through.Link;
-        passing.Entered = through.Entered;
-        from = through.Exit;
-        to = through.End;
-        velocity = through.Mapping.Rotation.RotateVector(velocity);
+        passing.Link = &Links->Find(link);
+        passing.Entered = entered;
+        from = exit;
+        to = mapping.TransformPoint(to);
+        velocity = mapping.Rotation.RotateVector(velocity);
         return true;
     }
 
@@ -471,7 +489,7 @@ private:
         const std::optional<LinkContinuation> through = Links->Ahead(from, to);
         if (!through)
             return ContactOutcome::Moving;
-        passing.To = Links->Destination(passing.From, *through);
+        passing.To = Links->Destination(passing.From, through->Link->Id, through->Entered);
         if (passing.To == kNoStateSlot)
         {
             ++Stats.RefusedCrossings;
@@ -683,7 +701,7 @@ private:
                 Spawn(AgeAt(low + (j - State.RateCarry) / rate));
             State.RateCarry = owed - whole;
         }
-        const double distance = static_cast<double>(PathLength(Motion));
+        const double distance = static_cast<double>(PathLength<kLinking>(Motion));
         if (Definition.PerMetre > 0.0f && EmissionScale > 0.0 && StepSeconds > 0.0 && distance > 0.0)
         {
             // The part of the step inside the window is the part of the path travelled in it.
@@ -865,7 +883,14 @@ ParticleEmitterState& ParticleInstanceLinks::State(std::uint32_t slot)
                                        : Table[Instance.Linked].States[slot - kMaxParticleEmitters].State;
 }
 
-std::uint32_t ParticleInstanceLinks::Destination(std::uint32_t from, const LinkContinuation& through)
+const ResolvedLink& ParticleInstanceLinks::Find(LinkId link) const
+{
+    const auto found = std::ranges::lower_bound(Links, link.Value, {}, [](const ResolvedLink& each) { return each.Id.Value; });
+    assert(found != Links.end() && found->Id == link);
+    return *found;
+}
+
+std::uint32_t ParticleInstanceLinks::Destination(std::uint32_t from, LinkId link, DockSide entered)
 {
     std::uint32_t emitter = from;
     ParticleLinkedStates& linked = AcquireLinkedStates(Table, Free, Capacity, Instance);
@@ -873,16 +898,16 @@ std::uint32_t ParticleInstanceLinks::Destination(std::uint32_t from, const LinkC
     {
         const ParticleLinkedState& state = linked.States[from - kMaxParticleEmitters];
         emitter = state.Emitter;
-        if (state.Link == through.Link->Id && state.Entered == OtherSide(through.Entered))
+        if (state.Link == link && state.Entered == OtherSide(entered))
             return emitter;
     }
-    const std::uint32_t found = FindLinkedState(linked, emitter, through.Link->Id, through.Entered);
+    const std::uint32_t found = FindLinkedState(linked, emitter, link, entered);
     if (found != kNoStateSlot)
         return kMaxParticleEmitters + found;
     if (linked.Count == kMaxLinkedParticleStates)
         return kNoStateSlot;
     linked.States[linked.Count] = ParticleLinkedState{
-        .Link = through.Link->Id, .Entered = through.Entered, .Emitter = emitter, .State = { .StripBroken = true }
+        .Link = link, .Entered = entered, .Emitter = emitter, .State = { .StripBroken = true }
     };
     return kMaxParticleEmitters + linked.Count++;
 }
@@ -904,14 +929,16 @@ Aabb3d ParticleInstanceLinks::Stepping(std::uint32_t slot)
     return Arrivals[slot];
 }
 
+template <bool kMayLink>
 void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, double elapsed,
                            const ParticleEnvironment& environment)
 {
     const EffectSlot& slot = Effects[instance.EffectSlot];
     const ParticleEffect& effect = *slot.Effect;
     const double step = instance.Fresh ? 0.0 : seconds;
-    const bool linking = !environment.Links.empty() && instance.Space == ParticleSimulationSpace::World;
-    const ParticleStepMotion motion = ParticleStepMotionOf(instance, elapsed, environment.Wind, linking ? PassageOf(instance) : nullptr);
+    const bool linking = kMayLink && !environment.Links.empty() && instance.Space == ParticleSimulationSpace::World;
+    const ParticleStepMotion motion = linking ? ParticleStepMotionOf<true>(instance, elapsed, environment.Wind, PassageOf(instance))
+                                              : ParticleStepMotionOf<false>(instance, elapsed, environment.Wind);
     const bool emitting = instance.Emission == ParticleEmission::Playing && IsPresented(instance);
     const bool transient = instance.Kind == ParticleInstanceKind::Transient;
     // `holding` is what the state held before any state stepped; `links` is set for a linking step.
@@ -976,48 +1003,74 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
     };
 
-    if (linking)
+    if constexpr (kMayLink)
     {
-        ParticleInstanceLinks links(environment.Links, environment.LocalCollision, instance, LinkedTable, FreeLinked,
-                            Bounds.Effects, Pool);
-        // A state is given particles by the states stepped before it, and moves only those it held before.
-        std::array<std::uint32_t, ParticleInstanceLinks::kStates> held{};
-        for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
-            held[emitter] = instance.Emitters[emitter].Count;
-        const std::span<const ParticleLinkedState> before = LinkedStatesOf(instance);
-        for (std::uint32_t linked = 0; linked < before.size(); ++linked)
-            held[kMaxParticleEmitters + linked] = before[linked].State.Count;
-        for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
-            stepState(std::true_type{}, emitter, instance.Emitters[emitter], true, held[emitter], &links, emitter);
-        // Then the linked states, those its crossings make as the step goes included.
-        for (std::uint32_t linked = 0; instance.Linked != kNoLinkedStates && linked < LinkedTable[instance.Linked].Count;
-             ++linked)
+        if (linking)
         {
-            ParticleLinkedState& state = LinkedTable[instance.Linked].States[linked];
-            stepState(std::true_type{}, state.Emitter, state.State, false, held[kMaxParticleEmitters + linked], &links,
-                      kMaxParticleEmitters + linked);
+            ParticleInstanceLinks links(environment.Links, environment.LocalCollision, instance, LinkedTable, FreeLinked,
+                                Bounds.Effects, Pool);
+            // A state is given particles by the states stepped before it, and moves only those it held before.
+            std::array<std::uint32_t, ParticleInstanceLinks::kStates> held{};
+            for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
+                held[emitter] = instance.Emitters[emitter].Count;
+            const std::span<const ParticleLinkedState> before = LinkedStatesOf(instance);
+            for (std::uint32_t linked = 0; linked < before.size(); ++linked)
+                held[kMaxParticleEmitters + linked] = before[linked].State.Count;
+            for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
+                stepState(std::true_type{}, emitter, instance.Emitters[emitter], true, held[emitter], &links, emitter);
+            // Then the linked states, those its crossings make as the step goes included.
+            for (std::uint32_t linked = 0; instance.Linked != kNoLinkedStates && linked < LinkedTable[instance.Linked].Count;
+                 ++linked)
+            {
+                ParticleLinkedState& state = LinkedTable[instance.Linked].States[linked];
+                stepState(std::true_type{}, state.Emitter, state.State, false, held[kMaxParticleEmitters + linked], &links,
+                          kMaxParticleEmitters + linked);
+            }
+            instance.Path = ParticleStepPath::Straight;
         }
-        instance.Path = ParticleStepPath::Straight;
+        else
+        {
+            // What passed a link before the links went lives out its life where it is. One call
+            // site, so the step inlines into this loop.
+            const std::uint32_t linkedCount = instance.Linked != kNoLinkedStates ? LinkedTable[instance.Linked].Count : 0;
+            for (std::uint32_t stateSlot = 0; stateSlot < instance.EmitterCount + linkedCount; ++stateSlot)
+            {
+                const bool home = stateSlot < instance.EmitterCount;
+                ParticleLinkedState* linked =
+                    home ? nullptr : &LinkedTable[instance.Linked].States[stateSlot - instance.EmitterCount];
+                ParticleEmitterState& state = home ? instance.Emitters[stateSlot] : linked->State;
+                stepState(std::false_type{}, home ? stateSlot : linked->Emitter, state, home, state.Count, nullptr,
+                          stateSlot);
+            }
+        }
     }
     else
     {
-        // What passed a link before the links went lives out its life where it is. One call
-        // site, so the step inlines into this loop.
-        const std::uint32_t linkedCount = instance.Linked != kNoLinkedStates ? LinkedTable[instance.Linked].Count : 0;
-        for (std::uint32_t stateSlot = 0; stateSlot < instance.EmitterCount + linkedCount; ++stateSlot)
-        {
-            const bool home = stateSlot < instance.EmitterCount;
-            ParticleLinkedState* linked =
-                home ? nullptr : &LinkedTable[instance.Linked].States[stateSlot - instance.EmitterCount];
-            ParticleEmitterState& state = home ? instance.Emitters[stateSlot] : linked->State;
-            stepState(std::false_type{}, home ? stateSlot : linked->Emitter, state, home, state.Count, nullptr,
-                      stateSlot);
-        }
+        // With no linked state held anywhere, an instance is its emitters' states.
+        for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
+            stepState(std::false_type{}, emitter, instance.Emitters[emitter], true, instance.Emitters[emitter].Count,
+                      nullptr, emitter);
     }
-    if (instance.Linked != kNoLinkedStates) [[unlikely]]
-        ReleaseEmptyLinked(instance);
+    if constexpr (kMayLink)
+        if (instance.Linked != kNoLinkedStates) [[unlikely]]
+            ReleaseEmptyLinked(instance);
     instance.StepFrom = instance.Frame.Origin;
     instance.Fresh = false;
+}
+
+void ParticleRuntime::StepInstances(double seconds, double elapsed, const ParticleEnvironment& environment)
+{
+    // The form is chosen once: with no link active and no linked state held, no instance tests for either.
+    if (environment.Links.empty() && !HoldsLinkedStates())
+        Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
+            if (instance.Activity == ParticleActivity::Stepping)
+                Step<false>(instance, seconds, elapsed, environment);
+        });
+    else
+        Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
+            if (instance.Activity == ParticleActivity::Stepping)
+                Step<true>(instance, seconds, elapsed, environment);
+        });
 }
 
 ParticleMovedBounds MoveParticleState(const ParticleStateStep& step, bool linking, float seconds, std::uint32_t block,

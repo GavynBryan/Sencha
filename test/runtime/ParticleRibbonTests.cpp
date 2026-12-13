@@ -2,6 +2,7 @@
 // through expiry and block reuse, the strip reaches its emitter, a jump breaks
 // it, and culling, the budget and a lost anchor keep it whole.
 
+#include "ParticleRibbonStream.h"
 #include "ParticleTestContent.h"
 
 #include <math/HalfFloat.h>
@@ -18,6 +19,8 @@
 #include <numbers>
 #include <vector>
 
+using namespace ribbon_stream;
+
 namespace
 {
 constexpr std::uint32_t kEverything = std::numeric_limits<std::uint32_t>::max();
@@ -28,32 +31,6 @@ std::string Ribbon(std::string_view lifetime = "[0.5, 0.5]", std::string_view ex
 {
     return std::format(R"({{ "emitters": [ {{ "render": "ribbon", "max_particles": 4096, "per_metre": 4,
         "lifetime": {}, "size": [0.2, 0.2]{} }} ] }})", lifetime, extra);
-}
-
-Vec3d PositionOf(const ParticleRenderInstance& instance)
-{
-    return Vec3d(instance.Position[0], instance.Position[1], instance.Position[2]);
-}
-
-bool IsJoint(const ParticleRenderInstance& instance)
-{
-    return (instance.Appearance >> 28 & 3u) == static_cast<std::uint32_t>(ParticleQuadShape::Ribbon);
-}
-
-bool EndsStrip(const ParticleRenderInstance& instance)
-{
-    return (instance.Appearance & kParticleRibbonEnds) != 0;
-}
-
-// The segments particle_billboard.vert.glsl draws from the stream: one from
-// each ribbon joint that does not end its strip to the record after it.
-std::vector<std::array<Vec3d, 2>> Segments(const ParticleRenderFrame& frame)
-{
-    std::vector<std::array<Vec3d, 2>> segments;
-    for (std::size_t k = 0; k + 1 < frame.Instances.size(); ++k)
-        if (IsJoint(frame.Instances[k]) && !EndsStrip(frame.Instances[k]))
-            segments.push_back({ PositionOf(frame.Instances[k]), PositionOf(frame.Instances[k + 1]) });
-    return segments;
 }
 
 // The ribbon's corners at a joint as the shader places them: across the

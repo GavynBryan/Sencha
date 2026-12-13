@@ -17,7 +17,9 @@
 
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <iterator>
+#include <string>
 #include <string_view>
 #include <tuple>
 
@@ -130,6 +132,7 @@ void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
 
 void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
 {
+    const std::string linkedLimit = std::format("the linked states an effect holds ({})", kMaxLinkedParticleStates);
     const struct
     {
         std::uint32_t Refused;
@@ -144,7 +147,7 @@ void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
         { stats.RefusedContactEffects, "particles.max_contact_effects, the contact depth or the request limit",
           "contact effects refused" },
         { stats.RefusedLocalCollision, "world space for collision", "local-space starts of colliding effects refused" },
-        { stats.RefusedCrossings, "the linked states an effect holds (4)",
+        { stats.RefusedCrossings, linkedLimit,
           "particles expired at an aperture or anchor paths not laid through a link" },
     };
     static_assert(std::size(limits) == std::tuple_size_v<decltype(Refusals)>);
