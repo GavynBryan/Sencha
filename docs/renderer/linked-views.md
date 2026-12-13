@@ -298,7 +298,10 @@ The eye inside a deep arch, looking up until the rectangle's foot is behind it, 
 case (`GoldenImage.ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt`,
 `linked_arch_behind_eye`). Cutting the rectangle in front of the eye is not the remedy:
 at any distance large enough to bound the unit, an eye nearer the opening than that
-would see the cut.
+would see the cut. The shader's step is the same at every depth: below depth 0.5 (nearer
+than twice the near distance) it is wider than the rasterizer's unit, by less than a
+micrometre. Where a surface is clipped in depth (`Clip`), it moves the near and far cuts
+by the same 2^-21 of depth.
 
 **The far plane.** Depth clamp removes far clipping as it removes near clipping:
 a fragment past the far plane takes depth 1 and is drawn. A rectangle that

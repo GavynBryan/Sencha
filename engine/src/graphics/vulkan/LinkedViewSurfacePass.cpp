@@ -13,6 +13,7 @@
 #include <cstring>
 
 static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 64);
+static_assert(offsetof(LinkedViewSurfacePushConstants, DepthBias) == 72);
 static_assert(sizeof(LinkedViewSurfacePushConstants) == 80);
 static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
 static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
@@ -148,9 +149,9 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
 
     LinkedViewSurfacePushConstants push{};
     push.ViewProjection = viewProjection.Transposed();
-    push.InverseExtent = Vec4(1.0f / static_cast<float>(frame.TargetExtent.width),
-                              1.0f / static_cast<float>(frame.TargetExtent.height),
-                              LinkedViewSurfaceDepthBias::Constant * kDepthBiasStep, 0.0f);
+    push.InverseExtent = Vec2d(1.0f / static_cast<float>(frame.TargetExtent.width),
+                               1.0f / static_cast<float>(frame.TargetExtent.height));
+    push.DepthBias = LinkedViewSurfaceDepthBias::Constant * kDepthBiasStep;
 
     const VkBuffer buffer = Buffers->GetBuffer(grant.Buffer);
     const VkDeviceSize offset = grant.Offset;

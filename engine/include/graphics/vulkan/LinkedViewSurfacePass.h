@@ -19,8 +19,9 @@ class VulkanDescriptorCache;
 struct LinkedViewSurfacePushConstants
 {
     Mat4 ViewProjection;
-    // One over the target's width and height in xy; the constant depth bias, in depth, in z.
-    Vec4 InverseExtent;
+    Vec2d InverseExtent;
+    float DepthBias = 0.0f;
+    float Unused = 0.0f;
 };
 
 struct LinkedViewSurfaceDrawResult

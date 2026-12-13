@@ -6,7 +6,9 @@
 layout(push_constant) uniform SurfacePush
 {
     mat4 ViewProjection;
-    vec4 InverseExtent;
+    vec2 InverseExtent;
+    float DepthBias;
+    float Unused;
 } Push;
 
 layout(location = 0) in vec3 InOrigin;
@@ -42,5 +44,5 @@ void main()
         return;
     }
     gl_Position = Push.ViewProjection * vec4(InOrigin + InRight * x + InUp * y, 1.0);
-    gl_Position.z += Push.InverseExtent.z * gl_Position.w;
+    gl_Position.z += Push.DepthBias * gl_Position.w;
 }
