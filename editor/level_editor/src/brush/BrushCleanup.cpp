@@ -627,8 +627,8 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, std::sp
                 order.push_back(p);
     const float reach = tolerance * tolerance;
 
-    // Every vertex either takes the bits of the first canonical vertex of
-    // another piece within tolerance, or becomes canonical itself.
+    // Every vertex either takes the bits of a canonical vertex of another piece
+    // within tolerance, or becomes canonical itself.
     struct Canonical
     {
         Vec3d         Position;
@@ -642,6 +642,14 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, std::sp
     const auto offersTo = [&](std::uint32_t c, std::uint32_t p) {
         return canon[c].Piece == p || !isDetail(canon[c].Piece);
     };
+    struct Match
+    {
+        float         SqrDistance = 0.0f;
+        std::uint32_t Canon = 0;
+        std::uint32_t Vertex = 0;
+        auto operator<=>(const Match&) const = default;
+    };
+    std::vector<Match> matches;
     for (const std::uint32_t p : order)
     {
         BrushMesh& mesh = pieces[p];
@@ -651,31 +659,38 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, std::sp
         for (const BrushFace& face : mesh.Faces)
             for (const std::uint32_t v : face.Loop)
                 used[v] = 1;
+
+        matches.clear();
         for (std::uint32_t v = 0; v < mesh.Vertices.size(); ++v)
+            if (used[v] != 0)
+                grid.ForNear(mesh.Vertices[v].Position, tolerance, [&](std::uint32_t c) {
+                    const float distance = Vec3d::SqrDistance(canon[c].Position, mesh.Vertices[v].Position);
+                    if (offersTo(c, p) && distance <= reach)
+                        matches.push_back(Match{ distance, c, v });
+                });
+        // Closest first, so a vertex already at a canonical's position has it
+        // before one merely near: two of a piece's vertices never share a
+        // position, which would collapse an edge of it.
+        std::ranges::sort(matches);
+        std::vector<std::uint8_t> matched(mesh.Vertices.size(), 0);
+        for (const Match& match : matches)
         {
-            if (used[v] == 0)
+            if (matched[match.Vertex] != 0 || !took[p].emplace(match.Canon, match.Vertex).second)
                 continue;
-            Vec3d& position = mesh.Vertices[v].Position;
-            std::uint32_t best = kNone;
-            grid.ForNear(position, tolerance, [&](std::uint32_t c) {
-                if (c < best && canon[c].Piece != p && offersTo(c, p)
-                    && Vec3d::SqrDistance(canon[c].Position, position) <= reach)
-                    best = c;
-            });
-            // Two of one piece's vertices never take one position: that would
-            // collapse an edge of it.
-            if (best != kNone && took[p].emplace(best, v).second)
+            matched[match.Vertex] = 1;
+            Vec3d& position = mesh.Vertices[match.Vertex].Position;
+            if (!SameBits(position, canon[match.Canon].Position))
             {
-                if (!SameBits(position, canon[best].Position))
-                {
-                    position = canon[best].Position;
-                    changed[p] = 1;
-                }
-                continue;
+                position = canon[match.Canon].Position;
+                changed[p] = 1;
             }
-            grid.Add(static_cast<std::uint32_t>(canon.size()), position);
-            canon.push_back(Canonical{ position, p, v });
         }
+        for (std::uint32_t v = 0; v < mesh.Vertices.size(); ++v)
+            if (used[v] != 0 && matched[v] == 0)
+            {
+                grid.Add(static_cast<std::uint32_t>(canon.size()), mesh.Vertices[v].Position);
+                canon.push_back(Canonical{ mesh.Vertices[v].Position, p, v });
+            }
     }
 
     // Every canonical vertex lying on an edge, away from its ends, splits it.

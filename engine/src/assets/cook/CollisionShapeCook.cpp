@@ -25,17 +25,18 @@ std::vector<std::byte> BakeCollisionBlob(
         return {};
     }
 
-    JPH::VertexList vertices;
-    vertices.reserve(positions.size());
-    for (const Vec3d& p : positions)
-        vertices.push_back(JPH::Float3(p.X, p.Y, p.Z));
-
-    JPH::IndexedTriangleList triangles;
+    const auto corner = [&](std::size_t i) {
+        const Vec3d& p = positions[indices[i]];
+        return JPH::Float3(p.X, p.Y, p.Z);
+    };
+    JPH::TriangleList triangles;
     triangles.reserve(indices.size() / 3);
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
-        triangles.push_back(JPH::IndexedTriangle(indices[i], indices[i + 1], indices[i + 2], 0));
+        triangles.push_back(JPH::Triangle(corner(i), corner(i + 1), corner(i + 2)));
 
-    JPH::Shape::ShapeResult result = BuildTriangleMeshShape(std::move(vertices), std::move(triangles));
+    // Only corners the cook gave one position: a wider share would move the
+    // level's geometry and hide a seam the cook left open.
+    const JPH::Shape::ShapeResult result = TriangleMeshSettings(triangles, 0.0f).Create();
     if (result.HasError())
     {
         if (error != nullptr)

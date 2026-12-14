@@ -26,7 +26,8 @@ int LoadZoneCollision(
     colliderSignature.set(world.GetComponentId<LocalTransform>());
     colliderSignature.set(world.GetComponentId<Collider>());
 
-    int loaded = 0;
+    std::vector<CollisionShapeCache::Part> parts;
+    Vec3d origin = Vec3d::Zero();
     for (const SmapCollisionCell& cell : cells)
     {
         std::vector<std::byte> bytes;
@@ -37,19 +38,22 @@ int LoadZoneCollision(
         const CollisionShapeHandle handle = cache.LoadBlob(bytes);
         if (!handle.IsValid())
             continue;
-
-        Transform3f transform;
-        transform.Position = cell.Origin;
-
-        const EntityId entity = world.CreateEntityWithSignature(
-            partition,
-            colliderSignature);
-        *world.TryGet<LocalTransform>(entity) =
-            LocalTransform{ transform };
-        Collider collider;
-        collider.Mesh = handle;
-        *world.TryGet<Collider>(entity) = collider;
-        ++loaded;
+        if (parts.empty())
+            origin = cell.Origin;
+        parts.push_back({ handle, cell.Origin - origin });
     }
-    return loaded;
+    const CollisionShapeHandle joined = cache.Join(parts);
+    for (const CollisionShapeCache::Part& part : parts)
+        cache.Release(part.Shape);
+    if (!joined.IsValid())
+        return 0;
+
+    Transform3f transform;
+    transform.Position = origin;
+    const EntityId entity = world.CreateEntityWithSignature(partition, colliderSignature);
+    *world.TryGet<LocalTransform>(entity) = LocalTransform{ transform };
+    Collider collider;
+    collider.Mesh = joined;
+    *world.TryGet<Collider>(entity) = collider;
+    return static_cast<int>(parts.size());
 }

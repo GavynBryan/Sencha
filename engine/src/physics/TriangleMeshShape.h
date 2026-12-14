@@ -5,13 +5,11 @@
 
 #include <Jolt/Jolt.h>
 
-#include <Jolt/Geometry/IndexedTriangle.h>
+#include <Jolt/Geometry/Triangle.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
-#include <Jolt/Physics/Collision/Shape/Shape.h>
 
-// Degenerate and repeated triangles are dropped first.
-[[nodiscard]] JPH::MeshShapeSettings SanitizedMeshSettings(JPH::VertexList vertices,
-                                                           JPH::IndexedTriangleList triangles);
-
-[[nodiscard]] JPH::Shape::ShapeResult BuildTriangleMeshShape(JPH::VertexList vertices,
-                                                             JPH::IndexedTriangleList triangles);
+// Corners within `shareWithin` of each other become one vertex, which is how
+// Jolt knows two triangles are one surface and its flat edges are not struck;
+// 0 shares only corners at the same position. Degenerate and repeated triangles
+// are dropped.
+[[nodiscard]] JPH::MeshShapeSettings TriangleMeshSettings(const JPH::TriangleList& triangles, float shareWithin);

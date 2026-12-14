@@ -84,8 +84,9 @@ inline constexpr float kTJunctionTolerance = 1e-4f;
 // (b) Across every piece, open ones included: a vertex within `tolerance` of
 // another piece's vertex takes that vertex's position bits, and a vertex lying
 // on an edge, away from its ends, is inserted into every face using that edge.
-// Positions written are always bit copies of one canonical vertex, the first
-// in (piece, vertex) order; nothing is averaged and nothing welds. An inserted
+// Positions written are always bit copies of one canonical vertex, the nearest
+// of an earlier piece, and no two of a piece's vertices take the same one;
+// nothing is averaged and nothing welds. An inserted
 // vertex is collinear in its face, so tessellate with collinear vertices kept.
 // A piece marked in `detail` fits itself to the others, which never take a
 // position or a vertex from it. Per piece, 1 when it changed.
