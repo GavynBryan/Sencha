@@ -1521,14 +1521,17 @@ std::optional<BrushOps::SectionComponents> BrushOps::ClassifySection(
     return result;
 }
 
-BrushMesh BrushOps::Clip(const BrushMesh& mesh, const Plane& plane, bool keepPositiveSide, ClipCap cap)
+namespace
+{
+// BrushOps::Clip for a mesh whose faces point outward.
+BrushMesh ClipOutward(const BrushMesh& mesh, const Plane& plane, bool keepPositiveSide, BrushOps::ClipCap cap)
 {
     // Kept is always the positive side of `p`: the caller's choice is folded
     // into the plane so every rule below reads one way.
     Plane p = plane.Normalized();
     if (!keepPositiveSide)
         p = Plane(p.Normal * -1.0f, -p.D);
-    const float tolerance = kClipSnap;
+    const float tolerance = BrushOps::kClipSnap;
 
     // Every vertex is classified once, in 3D, so each face sees the same
     // on-plane set as its neighbours.
@@ -1738,7 +1741,7 @@ BrushMesh BrushOps::Clip(const BrushMesh& mesh, const Plane& plane, bool keepPos
         }
     }
 
-    if (cap == ClipCap::Capped && !segments.empty())
+    if (cap == BrushOps::ClipCap::Capped && !segments.empty())
     {
         // The section as a graph: welded endpoints, no duplicates, then its
         // components. Cycles are capped below; chains are the source's own
@@ -1746,8 +1749,8 @@ BrushMesh BrushOps::Clip(const BrushMesh& mesh, const Plane& plane, bool keepPos
         std::sort(segments.begin(), segments.end());
         segments.erase(std::unique(segments.begin(), segments.end()), segments.end());
         boundaryPoint.resize(section.Size(), 0);
-        const std::optional<SectionComponents> components =
-            ClassifySection(static_cast<std::uint32_t>(section.Size()), segments, boundaryPoint);
+        const std::optional<BrushOps::SectionComponents> components =
+            BrushOps::ClassifySection(static_cast<std::uint32_t>(section.Size()), segments, boundaryPoint);
         if (!components.has_value())
             return {};
         const std::vector<std::vector<std::uint32_t>>& contours = components->Cycles;
@@ -1800,8 +1803,16 @@ BrushMesh BrushOps::Clip(const BrushMesh& mesh, const Plane& plane, bool keepPos
     }
 
     BrushValidateAndRepair(out);
-    BrushOrientFacesOutward(out); // freshly rebuilt mesh: orient the cut cap + pieces
+    BrushAlignWinding(out); // the cap agrees with the pieces, which keep the source's winding
     return out;
+}
+}
+
+BrushMesh BrushOps::Clip(const BrushMesh& mesh, const Plane& plane, bool keepPositiveSide, ClipCap cap)
+{
+    if (!BrushWindsInward(mesh))
+        return ClipOutward(mesh, plane, keepPositiveSide, cap);
+    return FlipAllFaces(ClipOutward(FlipAllFaces(mesh), plane, keepPositiveSide, cap));
 }
 
 namespace

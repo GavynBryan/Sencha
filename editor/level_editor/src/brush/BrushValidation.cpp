@@ -220,7 +220,7 @@ BrushRepairResult BrushValidateAndRepair(BrushMesh& mesh, float weldTolerance)
     return result;
 }
 
-void BrushOrientFacesOutward(BrushMesh& mesh)
+void BrushAlignWinding(BrushMesh& mesh)
 {
     const std::uint32_t faceCount = static_cast<std::uint32_t>(mesh.Faces.size());
     if (faceCount == 0)
@@ -244,16 +244,20 @@ void BrushOrientFacesOutward(BrushMesh& mesh)
     // Seeds and neighbours are walked in index order so the result is deterministic.
     std::vector<bool> visited(faceCount, false);
     std::vector<std::uint32_t> stack;
+    std::vector<std::uint32_t> shell;
     for (std::uint32_t seed = 0; seed < faceCount; ++seed)
     {
         if (visited[seed])
             continue;
         visited[seed] = true;
+        shell.clear();
+        std::size_t reversed = 0;
         stack.push_back(seed);
         while (!stack.empty())
         {
             const std::uint32_t f = stack.back();
             stack.pop_back();
+            shell.push_back(f);
             const std::vector<std::uint32_t>& loop = mesh.Faces[f].Loop;
             const std::size_t n = loop.size();
             for (std::size_t i = 0; i < n; ++i)
@@ -271,56 +275,53 @@ void BrushOrientFacesOutward(BrushMesh& mesh)
                     // the shared edge in the SAME direction as f means it is wound the
                     // opposite way in space, so reverse it to agree.
                     if (neighbor.A == a && neighbor.B == b)
+                    {
                         std::reverse(mesh.Faces[neighbor.Face].Loop.begin(),
                                      mesh.Faces[neighbor.Face].Loop.end());
+                        ++reversed;
+                    }
                     visited[neighbor.Face] = true;
                     stack.push_back(neighbor.Face);
                 }
             }
         }
+        // The seed's direction was arbitrary; the shell keeps its majority's.
+        if (reversed * 2 > shell.size())
+            for (const std::uint32_t f : shell)
+                std::reverse(mesh.Faces[f].Loop.begin(), mesh.Faces[f].Loop.end());
     }
 
     for (BrushFace& face : mesh.Faces)
         face.Normal = BrushComputeFaceNormal(mesh, face);
+}
 
-    // The mesh is now wound consistently (all-outward or all-inward). Pick the sign.
-    bool closed = true;
-    for (const auto& [key, incident] : edges)
-    {
-        (void)key;
-        if (incident.size() != 2)
-        {
-            closed = false;
-            break;
-        }
-    }
+bool BrushWindsInward(const BrushMesh& mesh)
+{
+    if (BrushIsClosed(mesh))
+        return BrushSignedVolume(mesh) < 0.0;
 
-    bool flipAll = false;
-    if (closed)
+    // No enclosed volume to sign: a majority vote against the centroid.
+    const Vec3d center = BrushMeshCentroid(mesh);
+    int outward = 0;
+    int inward = 0;
+    for (const BrushFace& face : mesh.Faces)
     {
-        flipAll = BrushSignedVolume(mesh) < 0.0;
+        if (BrushComputeFaceNormal(mesh, face).Dot(BrushFaceCentroid(mesh, face) - center) >= 0.0f)
+            ++outward;
+        else
+            ++inward;
     }
-    else
-    {
-        // Open mesh: no enclosed volume. Best-effort majority vote against the mesh
-        // centroid (mutual consistency still holds; only the global sign is a guess).
-        const Vec3d center = BrushMeshCentroid(mesh);
-        int outward = 0;
-        int inward = 0;
-        for (const BrushFace& face : mesh.Faces)
-        {
-            if (face.Normal.Dot(BrushFaceCentroid(mesh, face) - center) >= 0.0f)
-                ++outward;
-            else
-                ++inward;
-        }
-        flipAll = inward > outward;
-    }
+    return inward > outward;
+}
 
-    if (flipAll)
-        for (BrushFace& face : mesh.Faces)
-        {
-            std::reverse(face.Loop.begin(), face.Loop.end());
-            face.Normal = -face.Normal;
-        }
+void BrushOrientFacesOutward(BrushMesh& mesh)
+{
+    BrushAlignWinding(mesh);
+    if (!BrushWindsInward(mesh))
+        return;
+    for (BrushFace& face : mesh.Faces)
+    {
+        std::reverse(face.Loop.begin(), face.Loop.end());
+        face.Normal = -face.Normal;
+    }
 }

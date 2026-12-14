@@ -33,10 +33,17 @@ void BrushWeldVertices(BrushMesh& mesh, float tolerance = 1e-4f);
 // repairs to itself with Changed == false.
 BrushRepairResult BrushValidateAndRepair(BrushMesh& mesh, float weldTolerance = 1e-4f);
 
-// Reorient every face to point outward with a consistent winding, for any
-// orientable manifold brush (concave included): flood-fills winding consistency
-// across shared edges, then picks the outward global sign by signed volume (closed
-// mesh) or a centroid majority vote (open mesh). Recomputes cached normals.
-// Call at construction and for an explicit "recalculate normals"; in-place edit
-// ops deliberately do not, so they leave authored normals alone.
+// Winds every face of a shell the same way, for any orientable manifold brush
+// (concave included), keeping the direction most of its faces already had.
+// Recomputes cached normals.
+void BrushAlignWinding(BrushMesh& mesh);
+
+// Whether a consistently wound mesh faces inward, as an Inner brush does: the
+// sign of the enclosed volume, or for an open mesh a best-effort majority vote
+// of its faces against the centroid.
+[[nodiscard]] bool BrushWindsInward(const BrushMesh& mesh);
+
+// BrushAlignWinding, then turned outward if BrushWindsInward. Call at
+// construction and for an explicit "recalculate normals"; edit ops deliberately
+// do not, so they leave authored normals alone.
 void BrushOrientFacesOutward(BrushMesh& mesh);
