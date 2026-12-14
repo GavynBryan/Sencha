@@ -96,9 +96,11 @@ namespace
 {
     using FrameScript = std::function<void(Engine&, World&, int frame)>;
     FrameScript Script;
+    bool WaitsForWrites = true;
 
     bool WaitForTheLaneToPass(Engine& engine)
     {
+        EXPECT_EQ(engine.Tasks().WorkerCount(), 1u) << "a later task passing says nothing about an earlier one";
         auto passed = std::make_shared<std::atomic<bool>>(false);
         (void)engine.Tasks().Submit<int>(
             [passed] {
@@ -118,10 +120,10 @@ namespace
         if (!Script)
             return;
         Script(engine, world, frame);
-        if (engine.Saves().WriteStatus() == SaveStatus::Working)
-        {
-            EXPECT_TRUE(WaitForTheLaneToPass(engine)) << "the save never left the task lane";
-        }
+        if (!WaitsForWrites || engine.Saves().WriteStatus() != SaveStatus::Working)
+            return;
+        WaitsForWrites = WaitForTheLaneToPass(engine);
+        EXPECT_TRUE(WaitsForWrites) << "the save never left the task lane";
     }
 
     struct ScriptProbe
@@ -143,9 +145,10 @@ namespace
     }
 
     void RunFps(std::string_view level, int frames, const std::filesystem::path& root, FrameScript script,
-                double tickRate = 60.0, std::function<void(EngineConfig&)> adjust = {})
+                double tickRate = 60.0, std::function<void(EngineConfig&)> adjust = {}, bool waitsForWrites = true)
     {
         Script = std::move(script);
+        WaitsForWrites = waitsForWrites;
         {
             TemplateModuleRun<ScriptProbe> run(TEST_FPS_MODULE_PATH, SENCHA_REPO_ROOT "/templates/fps/assets", level,
                                                frames, [&root, tickRate, &adjust](EngineConfig& config) {
@@ -158,6 +161,7 @@ namespace
             EXPECT_EQ(run.Exit(), 0);
         }
         Script = {};
+        WaitsForWrites = true;
     }
 
     std::filesystem::path SlotFile(const std::filesystem::path& root, std::string_view slot)
@@ -554,7 +558,7 @@ TEST(SavedGames, AWriteOnTheAsyncLaneAtQuitStillReachesTheDisk)
             EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
             requestedOn = frame;
         }
-    });
+    }, 60.0, {}, false);
     ASSERT_NE(requestedOn, 0);
     EXPECT_TRUE(ReadSave(SlotFile(root, "default")).has_value()) << "the quit dropped the save";
     std::filesystem::remove_all(root);
