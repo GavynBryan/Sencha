@@ -31,8 +31,8 @@ struct BrushPrimitiveParams
 // Brush edit verbs — each a pure function BrushMesh -> BrushMesh, wrapped by an
 // undoable command in the editor. Pure so they are unit-tested with zero UI.
 // Results are run through BrushValidateAndRepair (weld + recompute normals).
-// Construction ops (MakeBox/MakeCylinder/MakePlane/Clip) also orient outward;
-// in-place edits preserve the existing winding (FlipFace / the recalc-normals
+// Construction ops (MakeBox/MakeCylinder/MakePlane) also orient outward;
+// edits, Clip among them, preserve the existing winding (FlipFace / the recalc-normals
 // verb are the explicit ways to change it).
 // (docs/plans/sencha-level-editor/03-brush-representation.md §3)
 //=============================================================================
@@ -364,7 +364,8 @@ struct BrushOps
     // tool makes each its own brush). An empty mesh means the cut could not
     // be completed: a section component that is neither a cycle nor a
     // boundary-anchored chain. A cut that touches nothing returns the solid
-    // whole or empty by side.
+    // whole or empty by side. An Inner brush stays Inner: the pieces keep the
+    // way the source faces, and the cap faces with them.
     [[nodiscard]] static BrushMesh Clip(const BrushMesh& mesh, const Plane& plane,
                                         bool keepPositiveSide, ClipCap cap = ClipCap::Capped);
 
