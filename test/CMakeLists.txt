@@ -634,15 +634,15 @@ if(TARGET level_cook_tests)
 endif()
 
 if(TARGET template_tests)
-    # Every case needs its template's content cooked: the blank scene by the
-    # fixture above, the FPS content by the host-map fixture.
-    set(_template_fixtures TemplateContent)
+    # Every case needs its template's content cooked, by one fixture name:
+    # Visual Studio's discovery step breaks on a list of them.
     if(SENCHA_HOST_MAP_FIXTURE)
-        list(APPEND _template_fixtures ${SENCHA_HOST_MAP_FIXTURE})
+        set_property(TEST CookTemplateHostMap CookEngineFixtureContent APPEND PROPERTY
+            FIXTURES_SETUP TemplateContent)
     endif()
     gtest_discover_tests(template_tests
         DISCOVERY_TIMEOUT 30
-        PROPERTIES FIXTURES_REQUIRED "${_template_fixtures}"
+        PROPERTIES FIXTURES_REQUIRED TemplateContent
     )
 endif()
 

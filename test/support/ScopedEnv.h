@@ -13,24 +13,31 @@ public:
     {
         if (const char* old = std::getenv(name))
             Previous = old;
-        if (value != nullptr)
-            setenv(name, value, 1);
-        else
-            unsetenv(name);
+        Write(name, value);
     }
 
     ~ScopedEnv()
     {
-        if (Previous.has_value())
-            setenv(Name, Previous->c_str(), 1);
-        else
-            unsetenv(Name);
+        Write(Name, Previous.has_value() ? Previous->c_str() : nullptr);
     }
 
     ScopedEnv(const ScopedEnv&) = delete;
     ScopedEnv& operator=(const ScopedEnv&) = delete;
 
 private:
+    static void Write(const char* name, const char* value)
+    {
+#if defined(_WIN32)
+        // An empty value removes the entry.
+        _putenv_s(name, value != nullptr ? value : "");
+#else
+        if (value != nullptr)
+            setenv(name, value, 1);
+        else
+            unsetenv(name);
+#endif
+    }
+
     const char* Name;
     std::optional<std::string> Previous;
 };
