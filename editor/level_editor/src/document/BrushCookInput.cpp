@@ -88,6 +88,10 @@ std::vector<CookBrushGeometry> CollectCookBrushes(const EditorScene& scene,
     // them is charted or tessellated.
     std::vector<EntityId> owners;
     std::vector<BrushMesh> pieces;
+    // For hidden faces: which of them are rooms, what each was placed from, and the rooms' air.
+    std::vector<std::uint8_t> isRoom;
+    std::vector<PlacedBrush> placed;
+    std::vector<PlacedBrush> air;
 
     // Renderers pass skipLocked=false; the cook follows suit — a locked brush is
     // still part of the level geometry, locking is an editing affordance only.
@@ -109,6 +113,12 @@ std::vector<CookBrushGeometry> CollectCookBrushes(const EditorScene& scene,
             cut != nullptr && failures != nullptr
             && (BrushCutReportIsError(*cut) || cut->Status == SolidBooleanStatus::OverBudget))
             failures->push_back(CookBrushFailure{ entity, 0, *cut });
+        const BrushRecord* record = scene.TryGetBrushRecord(entity);
+        const bool room = record != nullptr && record->FacesInward;
+        if (cleaning && room)
+            if (const BrushEvaluated* uncut = UncutPieces(scene, entity, policy))
+                for (const BrushPiece& piece : uncut->Pieces)
+                    air.push_back(PlacedBrush{ piece.Mesh, PieceWorldTransform(*transform, piece) });
         for (const BrushPiece& piece : evaluated->Pieces)
         {
             if (!Admits(BrushRoleFilter::Solids, evaluated->Meshes[piece.MeshIndex].Role))
@@ -124,6 +134,8 @@ std::vector<CookBrushGeometry> CollectCookBrushes(const EditorScene& scene,
                 if (!world.Faces.empty())
                 {
                     owners.push_back(entity);
+                    isRoom.push_back(room ? 1 : 0);
+                    placed.push_back(PlacedBrush{ piece.Mesh, PieceWorldTransform(*transform, piece) });
                     pieces.push_back(std::move(world));
                 }
                 continue;
@@ -168,7 +180,8 @@ std::vector<CookBrushGeometry> CollectCookBrushes(const EditorScene& scene,
             occludes[p] = std::ranges::all_of(pieces[p].Faces, [&](const BrushFace& face) {
                 return opaque(face.Material.Material);
             }) ? 1 : 0;
-        const HiddenFacesResult hidden = RemoveHiddenFaces(pieces, occludes, policy.MaxCutTriangles);
+        const HiddenFacesResult hidden = RemoveHiddenFaces(pieces, occludes, policy.MaxCutTriangles,
+                                                           RoomsOfPieces{ isRoom, placed, air });
         for (const HiddenFaceConflict& conflict : hidden.Conflicts)
             if (owners[conflict.Piece] != owners[conflict.Other])
                 note({ CookBrushCleanupNote::Kind::DrawnTwice, owners[conflict.Piece], owners[conflict.Other] });

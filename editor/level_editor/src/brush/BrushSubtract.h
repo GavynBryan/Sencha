@@ -21,9 +21,10 @@ struct SubtractCutter
 {
     const BrushMesh* Mesh = nullptr; // in its own frame
     Transform3f      ToWorld;
-    // An open brush beside a room being opened: it has no inside, so only its
-    // faces lying flush against the room's walls, facing away, take part, and
-    // each opens only the wall face it lies on. Ignored by any other target.
+    // Takes part by its faces alone, whether or not it has an inside: each one
+    // lying flush against a face of the target and facing away from it removes
+    // what it covers of that face and nothing else. An open brush beside a room
+    // being opened is one. A closed solid ignores it.
     bool             Flush = false;
 };
 

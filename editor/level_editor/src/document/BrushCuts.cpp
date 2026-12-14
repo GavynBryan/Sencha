@@ -36,14 +36,6 @@ namespace
         return record.FacesInward || !record.Closed;
     }
 
-    // A brush's pieces before any cut. What reaches a brush is read uncut, so
-    // two brushes opening each other never wait on each other's result.
-    const BrushEvaluated* UncutPieces(const EditorScene& scene, EntityId entity, const BrushEvaluationPolicy& policy)
-    {
-        const BrushComponent* brush = scene.TryGetBrush(entity);
-        return brush != nullptr ? scene.GetBrushMeshStore().Evaluated(brush->Id, policy) : nullptr;
-    }
-
     // `uncut` with each listed piece's mesh replaced by its cut. Every mesh
     // but the record's own is copied, so nothing aliases `uncut`'s storage.
     BrushEvaluated Assemble(const BrushEvaluated& uncut, std::vector<std::pair<std::uint32_t, BrushSubtractResult>> cuts)
@@ -216,6 +208,12 @@ void BrushCuts::RefreshCutters(const EditorScene& scene, const BrushEvaluationPo
         Forgotten_ = (keep - 1)->Generation;
         Moves_.erase(Moves_.begin(), keep);
     }
+}
+
+const BrushEvaluated* UncutPieces(const EditorScene& scene, EntityId entity, const BrushEvaluationPolicy& policy)
+{
+    const BrushComponent* brush = scene.TryGetBrush(entity);
+    return brush != nullptr ? scene.GetBrushMeshStore().Evaluated(brush->Id, policy) : nullptr;
 }
 
 std::vector<const BrushCuts::CutterFacts*> BrushCuts::Reaching(const EditorScene& scene, EntityId entity,
