@@ -194,6 +194,25 @@ TEST_F(BrushCleanupCookTest, AFaceBehindANonOpaqueBrushSurvives)
     EXPECT_GE(std::ranges::count_if(solid, [](const Vec3d& p) { return p.X == 1.0f; }), 3);
 }
 
+TEST_F(BrushCleanupCookTest, ABlockFlushInARoomAPassageOpensCooksWithoutTheFacesWhereTheyMeet)
+{
+    const auto room = [&](Vec3d center, Vec3d half, BrushModifierStack stack = {}) {
+        return Scene.CreateBrushFromMesh(Transform3f::Translation(center),
+                                         BrushOps::FlipAllFaces(BrushOps::MakeBox(half)), std::move(stack));
+    };
+    room({ 0, 0, 0 }, { 4, 2, 4 });
+    room({ 6, -1, 0 }, { 2, 1, 1 }, { Subtract() });
+    Box({ -3, -1, -3 }); // in the room's corner: on the floor and against two walls
+    Scene.RefreshDerivedTransforms();
+
+    const double authored = Area(Cook(nullptr));
+    const CookBrushCleanupInput hidden = Steps({ true, false, false });
+    std::vector<CookBrushCleanupNote> notes;
+    // Three faces of the block, and as much of the room behind each.
+    EXPECT_NEAR(Area(Cook(&hidden, nullptr, &notes)), authored - 2 * 3 * 4.0, 1e-3);
+    EXPECT_TRUE(notes.empty());
+}
+
 TEST_F(BrushCleanupCookTest, EverySeamVertexPairIsBitIdenticalAndNothingWelds)
 {
     // A slab, a box on it whose corners land mid-edge, and a box whose face

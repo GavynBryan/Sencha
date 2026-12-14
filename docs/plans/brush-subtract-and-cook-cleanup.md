@@ -393,7 +393,12 @@ neighbouring zone may not be loaded.
 `brush/SolidFaces.*`, which the Subtract kernel now shares):
 - A room (an Inner brush, closed and facing inward) is no occluder. Its solid
   is everything outside it, so two rooms lying flush would hide each other
-  completely.
+  completely. *Changed 2026-12-13:* a solid standing in a room and the room hide
+  each other where they meet (a ramp flush with the floor and walls). The solid
+  must lie wholly within the rooms' air, read uncut so a passage changes
+  nothing; a solid that does not may be what the room is hollowed out of. Solids
+  in a room are united apart from those outside, which would otherwise swallow
+  them. Each side is cut in its own frame, so a room off the grid works too.
 - A face that survives whole keeps its loop. A vertex the union makes on an
   edge such a face keeps is inserted there, so the piece has no T-junction of
   its own.
