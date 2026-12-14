@@ -4,6 +4,7 @@
 
 #if defined(_WIN32)
 #include <crtdbg.h>
+#include <xmemory>
 #else
 #include <cstdlib>
 #include <new>
@@ -25,10 +26,15 @@ std::size_t AllocationCount()
 // miss the engine. The debug C runtime is one per process and reports them all.
 namespace
 {
-    int CountAllocation(int operation, void*, std::size_t, int blockType, long,
+    // A debug container allocates one of these to check its iterators. Release
+    // containers do not, so a block of this size is not counted.
+    constexpr std::size_t kIteratorRecordSize = sizeof(std::_Container_proxy);
+
+    int CountAllocation(int operation, void*, std::size_t size, int blockType, long,
                         const unsigned char*, int)
     {
-        if (operation != _HOOK_FREE && _BLOCK_TYPE(blockType) != _CRT_BLOCK)
+        if (operation != _HOOK_FREE && _BLOCK_TYPE(blockType) != _CRT_BLOCK
+            && size != kIteratorRecordSize)
             gAllocations.fetch_add(1, std::memory_order_relaxed);
         return 1;
     }

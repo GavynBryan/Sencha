@@ -118,8 +118,8 @@ Three rules follow for engine code:
   `.cpp` file.
 
 Each link prints how many functions it exported. Past the limit the link fails
-with `LNK1189`. Objects compiled with `/GL` have no symbol table to read, so the
-tool refuses them.
+with `LNK1189`. The tool reads x64 objects only. Objects compiled with `/GL` have
+no symbol table to read, so it refuses them too.
 
 ## Warnings
 

@@ -454,7 +454,8 @@ TEST(ComponentPropertySource, APlacedCounterRenamedInTheInspectorIsFoundByItsNew
     f.Selection.SetSelection({ SelectableRef::EntitySelection(f.World.FocusDocument().GetScene().GetRegistry().Id, counter) });
     ASSERT_EQ(FindCounter(components, coins, EntityId{}), counter);
 
-    const PropertyNode* name = FindNode(f.Source.Nodes(), "Counter/name");
+    const std::vector<PropertyNode> nodes = f.Source.Nodes();
+    const PropertyNode* name = FindNode(nodes, "Counter/name");
     ASSERT_NE(name, nullptr) << "a counter's name is shown";
     EXPECT_EQ(name->Value, "count.coins");
     PropertyEditSession session;

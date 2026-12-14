@@ -21,9 +21,9 @@ TEST(AllocationCounter, CountsEveryFormOfNew)
 {
     const std::size_t before = AllocationCount();
     delete new int(1);
-    delete[] new int[4];
+    delete[] new int[5];
     delete new (std::nothrow) int(2);
-    delete[] new (std::nothrow) int[4];
+    delete[] new (std::nothrow) int[5];
     delete new Wide;
     delete[] new Wide[2];
     EXPECT_EQ(AllocationCount() - before, 6u);

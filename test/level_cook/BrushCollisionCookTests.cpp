@@ -201,21 +201,15 @@ TEST_F(BrushCollisionCookTest, FailedPublicationLeavesImportedAssetsAndIndexUnto
 {
     const fs::path levelPath = AuthorTexturedLevel("failing");
 
-    // Sabotage the commit: a read-only .cooked/levels blocks every rename into
-    // it, so the transaction stages everything then rolls back at commit. All
-    // cook output (including the texture import) stages elsewhere first, so the
-    // cook reaches commit before failing.
-    const fs::path cookedLevels = Root / ".cooked/levels";
-    fs::create_directories(cookedLevels);
-    fs::permissions(cookedLevels, fs::perms::owner_read | fs::perms::owner_exec,
-                    fs::perm_options::replace);
+    // A file where the cooked levels belong blocks every rename into it. All cook
+    // output stages elsewhere first, so only the commit fails.
+    fs::create_directories(Root / ".cooked");
+    std::ofstream(Root / ".cooked/levels") << "not a directory";
 
     const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
 
-    // Restore before asserting so TearDown can clean up regardless of outcome.
-    fs::permissions(cookedLevels, fs::perms::owner_all, fs::perm_options::replace);
-
     EXPECT_FALSE(result.Success);
+    EXPECT_NE(result.Error.find("could not publish cook artifact"), std::string::npos) << result.Error;
     EXPECT_FALSE(fs::exists(Root / ".cooked/textures/dev/checker.png.stex"))
         << "a failed cook must not publish the referenced-texture import";
     EXPECT_FALSE(fs::exists(Root / ".cooked/index.json"))

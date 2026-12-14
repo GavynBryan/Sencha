@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <system_error>
 
 #if defined(_WIN32)
 #include <winsock2.h>
@@ -31,6 +32,7 @@ namespace
         return ::ioctlsocket(static_cast<SOCKET>(handle), FIONBIO, &on) == 0;
     }
     bool WouldBlock() { return ::WSAGetLastError() == WSAEWOULDBLOCK; }
+    std::string LastSocketError() { return std::system_category().message(::WSAGetLastError()); }
     constexpr int kNoSignal = 0;
 #else
     void CloseHandle(int handle) { ::close(handle); }
@@ -40,6 +42,7 @@ namespace
         return flags >= 0 && ::fcntl(handle, F_SETFL, flags | O_NONBLOCK) == 0;
     }
     bool WouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK; }
+    std::string LastSocketError() { return std::strerror(errno); }
 #if defined(MSG_NOSIGNAL)
     constexpr int kNoSignal = MSG_NOSIGNAL;
 #else
@@ -101,9 +104,9 @@ bool LineSocketServer::Open(const std::filesystem::path& path, std::string& erro
     ::chmod(path.parent_path().c_str(), S_IRWXU);
 #endif
 
-    // A socket file left by an editor that died answers nobody; one that
-    // answers belongs to a running editor and is not taken from it.
-    if (std::filesystem::exists(path, ignored))
+    // A socket file that answers belongs to a running editor; one that does not
+    // was left by an editor that died. Windows finds one only if not followed.
+    if (std::filesystem::exists(std::filesystem::symlink_status(path, ignored)))
     {
         LineSocketClient probe;
         std::string unused;
@@ -124,7 +127,7 @@ bool LineSocketServer::Open(const std::filesystem::path& path, std::string& erro
     if (::bind(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0
         || ::listen(handle, 8) != 0 || !MakeNonBlocking(handle))
     {
-        error = "could not listen at " + path.string() + ": " + std::strerror(errno);
+        error = "could not listen at " + path.string() + ": " + LastSocketError();
         CloseHandle(handle);
         return false;
     }

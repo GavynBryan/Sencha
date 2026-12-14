@@ -2931,3 +2931,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the seam reported on a character walking through a link seen from the
   side. Then draw clipped near halves after the surface with no bias against it, so
   the near half owns everything in front of its plane.
+
+## User directories on Windows
+
+- **What:** `UserConfigDirectory` and `UserDataDirectory` read `XDG_CONFIG_HOME`,
+  `XDG_DATA_HOME` and `HOME`. Windows sets none of them, so both answer the
+  directory the program was started from, and settings and saves land there.
+- **Where:** `engine/src/platform/UserPaths.cpp`; `ScopedEnv`
+  (`test/support/ScopedEnv.h`) cannot set an empty variable on Windows, which its
+  tests will need.
+- **Trigger:** the first game or editor build handed to a Windows user. Then answer
+  the known folders for roaming and local application data, and decide whether files
+  already written beside the program are moved.

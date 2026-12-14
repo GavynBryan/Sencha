@@ -62,7 +62,7 @@ TEST_F(TextureImportStoreTest, ResolvesSourceFromVirtualPathNotRegistry)
     ASSERT_TRUE(source.has_value());
     EXPECT_EQ(source->RelPath, "textures/pixel.png");
     EXPECT_TRUE(source->MetaFile().ends_with("textures/pixel.png.meta"));
-    EXPECT_TRUE(source->CookedFile().ends_with(".cooked/textures/pixel.png.stex"));
+    EXPECT_EQ(std::filesystem::path(source->CookedFile()), Root / ".cooked/textures/pixel.png.stex");
 
     EXPECT_FALSE(ResolveTextureSource(Roots(), "asset://textures/missing.png").has_value());
     EXPECT_FALSE(ResolveTextureSource(Roots(), "textures/pixel.png").has_value());

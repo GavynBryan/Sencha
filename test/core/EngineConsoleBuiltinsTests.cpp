@@ -189,6 +189,7 @@ TEST(EngineConsoleBuiltins, CaptureCommandsGateOnModeAndWriteParseableJson)
     const std::optional<JsonValue> parsed = JsonParse(buffer.str(), &error);
     ASSERT_TRUE(parsed.has_value()) << error.Message;
     EXPECT_EQ(parsed->Find("frame_count")->AsNumber(), 1.0);
+    file.close();
     std::filesystem::remove(path);
 }
 #endif
