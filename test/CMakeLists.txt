@@ -43,6 +43,10 @@ file(GLOB_RECURSE ENGINE_FEATURE_TEST_SOURCES CONFIGURE_DEPENDS
 file(GLOB_RECURSE RUNTIME_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/*.cpp
 )
+# Reads glibc's heap totals, and only scripts/bench_replication.sh runs it.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(FILTER RUNTIME_TEST_SOURCES EXCLUDE REGEX "/EntityReplicationBench\\.cpp$")
+endif()
 
 file(GLOB_RECURSE ECS_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/ecs/*.cpp
