@@ -18,7 +18,12 @@ are a game's decisions, made in the game's systems.
 - `CameraExclusion` (`camera/CameraExclusion.h`) -- on a camera entity, the one
   entity that camera does not draw. Runtime-only: what a camera excludes
   follows from who is looking through it. Read by `render/extract/Camera.cpp`;
-  a dead excluded entity excludes nothing.
+  a dead excluded entity excludes nothing. Where a world link shows the entity a
+  second time, only the image the eye stands in is left out: a first-person player
+  walking through a link does not see the half of their body around the eye, and
+  does see their body through a link that looks at it, or their far half coming out
+  of an exit in sight (`docs/renderer/straddling-meshes.md`, "What a camera
+  excludes").
 - `CameraSubject` (`camera/CameraSubject.h`) -- on a camera entity, whose point
   of view it presents: the pawn a first-person eye sits in, or the body an orbit
   boom follows from outside it. Runtime-only, set with `SetCameraSubject` by the

@@ -197,6 +197,9 @@ TEST(PresentedViewThroughLink, AnEyeHeldAheadOfItsBodyThroughTheRectangleIsCarri
     EXPECT_TRUE(Near(frame.View.Pose.Position, (eye.Door().AToB * body * held).Position));
     EXPECT_GT(ApertureSignedDistance(eye.Door().FrameB, frame.View.Pose.Position), 0.0f) << "drawn in the hall";
     EXPECT_EQ(frame.View.CarriedThrough, eye.Door().Id);
+    CameraRenderData drawn;
+    ASSERT_TRUE(CameraRenderDataSystem::Build(frame, world, drawn));
+    EXPECT_EQ(drawn.ExcludedImage, CarriedRenderScope(eye.Door().Id, DockSide::B));
 
     // A camera with no rig above it is its own anchor: where it stands is its side.
     const EntityId alone = world.CreateEntity();
@@ -207,6 +210,8 @@ TEST(PresentedViewThroughLink, AnEyeHeldAheadOfItsBodyThroughTheRectangleIsCarri
                                                           PresentationTime{ .Alpha = 0.0, .FrameIndex = 1 });
     ASSERT_TRUE(standing.Valid);
     EXPECT_FALSE(standing.View.CarriedThrough.IsValid());
+    ASSERT_TRUE(CameraRenderDataSystem::Build(standing, world, drawn));
+    EXPECT_EQ(drawn.ExcludedImage, kImageWhereItStands);
     EXPECT_TRUE(Near(standing.View.Pose.Position, (body * held).Position));
 }
 

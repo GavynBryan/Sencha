@@ -40,7 +40,7 @@ struct StraddlingMesh
     // The planes whose fronts the near and far halves keep.
     Plane NearPlane{};
     Plane FarPlane{};
-    // RenderEntityKey scope of the far half, which is a second draw of the same entity.
+    // The far half's image (CarriedRenderScope), and its RenderEntityKey scope as a shadow caster.
     std::uint64_t CarriedScope = 0;
 };
 
@@ -48,8 +48,6 @@ struct StraddlingMesh
 // the end shows the way through, or the root came out of it.
 [[nodiscard]] bool AdmitsStraddleThrough(const ResolvedLink& link, DockSide near, EntityId root,
                                          const RecentLinkExits* exits);
-
-[[nodiscard]] std::uint64_t CarriedRenderScope(LinkId link, DockSide far);
 
 // The frame's straddling meshes, built once before any view extracts and read by
 // every view's mesh and shadow-caster extraction.

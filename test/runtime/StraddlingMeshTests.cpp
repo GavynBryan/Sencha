@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <vector>
 
 namespace
@@ -416,14 +417,56 @@ TEST(StraddlingMeshes, AViewHoldingBothSidesDrawsBothHalves)
     EXPECT_TRUE(fromAbove.Opaque()[1].ClipPlane.has_value());
 }
 
-TEST(StraddlingMeshes, ACameraExcludingTheRootExcludesBothHalves)
+TEST(StraddlingMeshes, ACameraExcludingTheRootHidesOnlyTheImageItsEyeStandsIn)
 {
-    StraddleScene scene;
-    const EntityId root = scene.CubeThroughTheRoomEnd();
-    (void)scene.Build();
-    CameraRenderData eye = scene.RoomEye;
-    eye.ExcludedEntity = root;
-    EXPECT_TRUE(scene.Drawn({ kRoom }, eye).Opaque().empty());
+    struct Row
+    {
+        const char* Eye;
+        std::uint64_t Image;
+        bool Whole;
+        bool NearHalf;
+        bool FarHalf;
+    };
+    const Row rows[] = {
+        { "where the body stands", kImageWhereItStands, false, false, true },
+        { "carried out of the hall end", CarriedRenderScope(LinkId{ 7 }, DockSide::B), true, true, false },
+        { "carried out of the room end", CarriedRenderScope(LinkId{ 7 }, DockSide::A), true, true, true },
+        { "carried out of another link", CarriedRenderScope(LinkId{ 8 }, DockSide::B), true, true, true },
+        { "past two links", kNoImage, true, true, true },
+    };
+    for (const bool skinned : { false, true })
+    {
+        StraddleScene straddling;
+        const EntityId through = straddling.Root(Vec3d{ 0.0f, 0.0f, -0.2f });
+        StraddleScene clear;
+        const EntityId inFront = clear.Root(Vec3d{ 0.0f, 0.0f, -0.6f });
+        skinned ? straddling.WithBody(through) : straddling.WithCube(through);
+        skinned ? clear.WithBody(inFront) : clear.WithCube(inFront);
+        ASSERT_EQ(straddling.Build().Entries().size(), 1u);
+        ASSERT_TRUE(clear.Build().Empty());
+
+        CameraRenderData above = LinkedViewTestScene::Eye(Vec3d{ 10.0f, 40.0f, 0.0f }, 0.0f, -90.0f);
+        for (const Row& row : rows)
+        {
+            SCOPED_TRACE(std::string(skinned ? "skinned, " : "static, ") + row.Eye);
+            above.ExcludedImage = row.Image;
+            above.ExcludedEntity = inFront;
+            EXPECT_EQ(clear.Drawn({ kRoom, kHall }, above).Opaque().size(), row.Whole ? 1u : 0u);
+
+            above.ExcludedEntity = through;
+            bool nearHalf = false;
+            bool farHalf = false;
+            const RenderQueue halves = straddling.Drawn({ kRoom, kHall }, above);
+            for (const RenderQueueItem& item : halves.Opaque())
+            {
+                ASSERT_TRUE(item.ClipPlane.has_value());
+                nearHalf |= KeepsFrontOf(*item.ClipPlane, straddling.Links[0].FrameA);
+                farHalf |= KeepsFrontOf(*item.ClipPlane, straddling.Links[0].FrameB);
+            }
+            EXPECT_EQ(nearHalf, row.NearHalf);
+            EXPECT_EQ(farHalf, row.FarHalf);
+        }
+    }
 }
 
 TEST(StraddlingMeshes, ShadowCastersGetBothHalvesUnderDistinctKeys)

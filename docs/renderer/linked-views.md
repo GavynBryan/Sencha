@@ -109,14 +109,17 @@ For each chosen request, into the next record:
 1. **Camera.** `CarryCameraThroughLink`: the view matrix is the main view's
    composed with the inverse mapping, so the carried camera has the main
    projection apart from its near plane and its image lines up with the main
-   image on screen. The carried camera excludes no entity: an eye seen through a
-   link sees whoever stands there, its own body included. The one exception is
-   the view back at the eye's own rig (`LooksBackAtTheRig`): when the eye was
-   carried through a link away from its camera, the view back in through the end
-   it came out of stands exactly where the camera stands, inside the body the
-   main view hides, so it hides that body too. `PresentedView` records the carry
-   (`CarriedThrough`, `CarriedOutOf`) from the same decision that moved the eye,
-   whatever offset caused it; nothing downstream names an effect.
+   image on screen. It excludes the entity the main view does, in the image that
+   stands around the carried eye (`ImageSeenThrough`,
+   [straddling-meshes.md](straddling-meshes.md#what-a-camera-excludes)). Looking
+   into the aperture a first-person player is walking through, that is the half of
+   their body already past it; their body standing in sight of the far end is
+   another image and is drawn. When the main eye was itself carried through a link
+   away from its camera, the view back in through the end it came out of stands
+   where the camera stands, inside the body, and hides the body there.
+   `PresentedView` records that carry (`CarriedThrough`, `CarriedOutOf`) from the
+   same decision that moved the eye, whatever offset caused it; nothing downstream
+   names an effect.
 2. **Partitions.** The far zone's and the persistent partition
    (`PartitionsSeenThrough`). Never every resident zone, so a zone beyond the
    far zone (another room through a doorway past the exit) does not appear in

@@ -168,6 +168,14 @@ private:
         const Renderer& Mesh;
         const MeshOverrides* Overrides = nullptr;
         EntityId PresentedWith;
+        std::uint64_t Image = kImageWhereItStands;
+
+        [[nodiscard]] MeshRow CarriedAs(std::uint64_t image) const
+        {
+            MeshRow carried = *this;
+            carried.Image = image;
+            return carried;
+        }
     };
 
     // An entity's pose slot, registered by the first of its draws in a view that

@@ -2766,3 +2766,12 @@ gains `Screen` before `DevelopmentOverlay`, whose value moves, and `GpuScope` ga
 `CrtEffectParams`, for the `sencha.crt` effect the engine now registers, and
 `render/post/CrtEffectCVars.h` its player settings. Save, scene,
 cooked and wire formats are unchanged.
+
+## v114
+
+A camera's exclusion names one image of the excluded entity. `CameraRenderData` gains
+`ExcludedImage` and loses `CarriedThrough` and `CarriedOutOf`, so its layout moves;
+`CameraRenderData::Excludes` takes the image drawn. `LooksBackAtTheRig` is removed.
+`render/extract/ImageScope.h` is new and holds `CarriedRenderScope`, moved from
+`render/extract/StraddlingMeshes.h`. `PresentedView`, save, scene, cooked and wire
+formats are unchanged.

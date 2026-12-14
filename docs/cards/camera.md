@@ -18,7 +18,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 - `PresentedFrame` (`engine/include/camera/PresentedFrame.h:18`): the view this frame is drawn with, consumed by the PresentationUpdate lane and render extraction (`engine/src/render/extract/Camera.cpp`).
 - `ProjectWorldPoint` (`engine/include/camera/PresentedFrame.h:59`): screen placement for world points, for HUD markers.
-- `CameraExclusion` (`engine/include/camera/CameraExclusion.h:20`): entities hidden from their owner's view, consumed by render extraction.
+- `CameraExclusion` (`engine/include/camera/CameraExclusion.h:21`): the entity hidden from its owner's view, in the image the eye stands in, consumed by render extraction.
 
 ## 4. Central decisions
 

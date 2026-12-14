@@ -72,7 +72,7 @@ Each view that holds the near partition (the zone of the end reached into) draws
 the near half; each view that holds the far partition draws the far half. The main
 view standing on the near side draws the near half; the linked view through the
 link draws the far half; a main view whose visible set holds both zones draws both.
-Camera exclusion applies to both halves, since both are the same entity.
+Camera exclusion is decided for each half by itself ([below](#what-a-camera-excludes)).
 
 The ordinary walks skip an entry: `StraddlingMeshTable::WithholdFrom` marks it
 withheld in the view's `DisplacedInView` before the walk, with the pattern a
@@ -90,6 +90,36 @@ caster and is clipped like its draw.
 
 A skinned mesh is posed once. Both halves share one `PoseRegistration`, so the
 second half reuses the slot the first registered, and pose instances keep scope 0.
+
+## What a camera excludes
+
+An excluded entity has two images: itself where it stands, whole or as its near half,
+and the half carried through a link. An eye stands somewhere too: with its camera, or
+past the links it was carried or looks through. A camera skips the excluded entity only
+in the image on the eye's own side, the one whose inside it would otherwise see
+(`CameraRenderData::Excludes`).
+
+`render/extract/ImageScope.h` names both with one value. Zero is where the entity
+stands; `CarriedRenderScope(link, far side)` is what a link carried out of that side.
+`CameraRenderData::ExcludedImage` holds the eye's:
+
+| Eye | `ExcludedImage` |
+|---|---|
+| The main view, with its camera | `kImageWhereItStands` |
+| The main view, carried through a link by its presented offset | that link, out of the side it came out of |
+| A linked view of an eye standing with its camera | the link it looks through, out of the far side |
+| A linked view back in through the end the eye was carried out of | `kImageWhereItStands` |
+| A linked view of a carried eye through any other end | `kNoImage`: a half is carried through one link, so nothing of the body is there |
+
+`ImageSeenThrough` is the step from a view to the one through an aperture. So, for a
+first-person player and a camera excluding their body:
+
+- walking into an aperture, neither the near half nor the half past the aperture
+  appears in front of the eye, in the main view or in the aperture;
+- the same aperture still shows their whole body where it stands in sight of the far end;
+- an exit in sight of the main view shows their far half coming out of it.
+
+A camera that excludes nothing, such as a third-person one, draws every image.
 
 ## Clip plane
 

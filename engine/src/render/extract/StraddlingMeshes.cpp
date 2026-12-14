@@ -4,6 +4,7 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <render/StaticMeshComponent.h>
 #include <render/extract/ExtractedPose.h>
+#include <render/extract/ImageScope.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/static_mesh/StaticMeshCache.h>
@@ -45,11 +46,6 @@ namespace
 bool AdmitsStraddleThrough(const ResolvedLink& link, DockSide near, EntityId root, const RecentLinkExits* exits)
 {
     return ShowsWayThrough(link, near) || (exits != nullptr && exits->CameOutOf(root, link.Id, near));
-}
-
-std::uint64_t CarriedRenderScope(LinkId link, DockSide far)
-{
-    return (link.Value << 1) | (far == DockSide::B ? 1u : 0u);
 }
 
 void StraddlingMeshTable::Build(const World& world, std::span<const ResolvedLink> active,

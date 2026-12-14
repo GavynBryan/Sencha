@@ -163,20 +163,31 @@ TEST(CameraRenderDataExclusion, ACameraWithHistoryIsDrawnFromTheBlend)
 
 // A first-person camera hides its body and whatever is drawn as part of it;
 // a camera excluding nothing hides nothing, even what names no root.
-TEST(CameraRenderDataExclusion, ExcludesItsEntityAndWhatIsPresentedWithIt)
+TEST(CameraRenderDataExclusion, ExcludesItsEntityAndWhatIsPresentedWithItInTheImageTheEyeStandsIn)
 {
     CameraRenderData camera;
     const EntityId body{ 3, 1 };
     const EntityId rifle{ 4, 1 };
     const EntityId other{ 5, 1 };
-    EXPECT_FALSE(camera.Excludes(rifle, EntityId{}));
-    EXPECT_FALSE(camera.Excludes(rifle, body));
+    const std::uint64_t carried = CarriedRenderScope(LinkId{ 7 }, DockSide::B);
+    for (const std::uint64_t image : { kImageWhereItStands, carried })
+    {
+        EXPECT_FALSE(camera.Excludes(rifle, EntityId{}, image));
+        EXPECT_FALSE(camera.Excludes(rifle, body, image));
+    }
 
     camera.ExcludedEntity = body;
-    EXPECT_TRUE(camera.Excludes(body, EntityId{}));
-    EXPECT_TRUE(camera.Excludes(rifle, body));
-    EXPECT_FALSE(camera.Excludes(rifle, other));
-    EXPECT_FALSE(camera.Excludes(other, EntityId{}));
+    for (const std::uint64_t eye : { kImageWhereItStands, carried })
+    {
+        camera.ExcludedImage = eye;
+        for (const std::uint64_t image : { kImageWhereItStands, carried })
+        {
+            EXPECT_EQ(camera.Excludes(body, EntityId{}, image), image == eye);
+            EXPECT_EQ(camera.Excludes(rifle, body, image), image == eye);
+            EXPECT_FALSE(camera.Excludes(rifle, other, image));
+            EXPECT_FALSE(camera.Excludes(other, EntityId{}, image));
+        }
+    }
 }
 
 TEST(CameraRenderDataTime, TheViewCarriesThePresentedMoment)

@@ -135,8 +135,9 @@ A camera excluding an entity also excludes every entity `PresentedWith` it
 (`CameraRenderData::Excludes`, the one rule static and skinned extraction
 share), so a first-person player sees neither their body nor what it wears.
 `PresentedWith` names the outermost body, so what a worn entity itself wears is
-hidden with that body too. Shadows ignore camera exclusion, as they do for the
-body.
+hidden with that body too. Through a world link both are hidden in the same image
+(`docs/renderer/straddling-meshes.md`, "What a camera excludes"). Shadows ignore
+camera exclusion, as they do for the body.
 
 ## Where attachments exist
 
