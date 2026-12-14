@@ -1,13 +1,11 @@
 #include "TriangleMeshShape.h"
 
-JPH::MeshShapeSettings SanitizedMeshSettings(JPH::VertexList vertices, JPH::IndexedTriangleList triangles)
-{
-    JPH::MeshShapeSettings settings(std::move(vertices), std::move(triangles));
-    settings.Sanitize();
-    return settings;
-}
+#include <Jolt/Geometry/Indexify.h>
 
-JPH::Shape::ShapeResult BuildTriangleMeshShape(JPH::VertexList vertices, JPH::IndexedTriangleList triangles)
+JPH::MeshShapeSettings TriangleMeshSettings(const JPH::TriangleList& triangles, float shareWithin)
 {
-    return SanitizedMeshSettings(std::move(vertices), std::move(triangles)).Create();
+    JPH::VertexList vertices;
+    JPH::IndexedTriangleList indexed;
+    JPH::Indexify(triangles, vertices, indexed, shareWithin);
+    return JPH::MeshShapeSettings(std::move(vertices), std::move(indexed)); // sanitizes
 }

@@ -68,6 +68,35 @@ TEST(CollisionCook, BlobRoundTripsAndIsRaycastable)
     EXPECT_NEAR(hit.Normal.Y, 1.0f, 0.05f);
 }
 
+// The cook hands the bake three corners a triangle, none shared. Flat edges are
+// only known for flat once the triangles either side share their corners.
+TEST(CollisionCook, TrianglesMeetingAtTheSameCornersShareThem)
+{
+    std::vector<Vec3d> shared, apart;
+    std::vector<uint32_t> sharedIndices, apartIndices;
+    constexpr uint32_t side = 4;
+    for (uint32_t z = 0; z <= side; ++z)
+        for (uint32_t x = 0; x <= side; ++x)
+            shared.push_back(Vec3d(static_cast<float>(x), 0.0f, static_cast<float>(z)));
+    for (uint32_t z = 0; z < side; ++z)
+        for (uint32_t x = 0; x < side; ++x)
+        {
+            const uint32_t a = z * (side + 1) + x, b = a + 1, c = a + side + 1, d = c + 1;
+            for (const uint32_t i : { a, c, d, a, d, b })
+            {
+                sharedIndices.push_back(i);
+                apartIndices.push_back(static_cast<uint32_t>(apart.size()));
+                apart.push_back(shared[i]);
+            }
+        }
+    EXPECT_EQ(BakeCollisionBlob(apart, apartIndices), BakeCollisionBlob(shared, sharedIndices));
+
+    // Corners a hair apart are a seam the cook left open: they stay apart.
+    std::vector<Vec3d> hair = apart;
+    hair.back().Y += 5e-5f;
+    EXPECT_GT(BakeCollisionBlob(hair, apartIndices).size(), BakeCollisionBlob(apart, apartIndices).size());
+}
+
 TEST(CollisionCook, DynamicBodyRestsOnCookedFloorThroughScene)
 {
     const std::vector<std::byte> blob = BakeFloorBlob();

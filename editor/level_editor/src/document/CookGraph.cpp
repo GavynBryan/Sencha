@@ -36,7 +36,7 @@ namespace
             CookOutputFamilies::Structure, 1, true },
         CookStepDefinition{
             CookStepIds::Collision, kBrushCellsDependencies,
-            CookOutputFamilies::Collision, 1, true },
+            CookOutputFamilies::Collision, 2, true },
         CookStepDefinition{
             DocumentCookStepIds::OcclusionGeometry, kBrushCellsDependencies, {}, 1, false },
         CookStepDefinition{

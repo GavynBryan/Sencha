@@ -395,6 +395,29 @@ TEST(BrushCleanupTJunctions, NearCoincidentCornersTakeTheFirstPiecesBitsAndNothi
     EXPECT_EQ(shared, 4u);
 }
 
+TEST(BrushCleanupTJunctions, ACornerOnAnothersPositionKeepsItFromOneMerelyNear)
+{
+    // The second piece has a corner on the first's exactly and another a hair
+    // along the same edge, listed first. Were the near one given the position,
+    // the two would coincide and the faces between them collapse.
+    const auto hairStep = [](bool nearFirst) {
+        BrushMesh mesh;
+        const Vec3d exact{ 1.0f, 1.0f, 1.0f }, near{ 1.0f, 1.0f, 1.00007f };
+        mesh.Vertices = { BrushVertex{ nearFirst ? near : exact }, BrushVertex{ nearFirst ? exact : near },
+                          BrushVertex{ { 2.0f, 1.0f, 1.0f } }, BrushVertex{ { 2.0f, 1.0f, 1.00007f } } };
+        const std::uint32_t n = nearFirst ? 0 : 1, e = nearFirst ? 1 : 0;
+        mesh.Faces.push_back(BrushFace{ .Loop = { e, n, 3, 2 } });
+        return mesh;
+    };
+    for (const bool nearFirst : { true, false })
+    {
+        std::vector<BrushMesh> pieces{ Box({ 0.0f, 0.0f, 0.0f }), hairStep(nearFirst) };
+        (void)ResolveTJunctions(pieces);
+        EXPECT_FALSE(SameBits(pieces[1].Vertices[0].Position, pieces[1].Vertices[1].Position)) << nearFirst;
+        EXPECT_TRUE(SameBits(pieces[1].Vertices[nearFirst ? 1 : 0].Position, Vec3d{ 1.0f, 1.0f, 1.0f })) << nearFirst;
+    }
+}
+
 TEST(BrushCleanupTJunctions, ASoftEdgeStaysSoftAlongBothHalves)
 {
     std::vector<BrushMesh> pieces{ Box({ 0.0f, 0.0f, 0.0f }, { 4.0f, 1.0f, 1.0f }),

@@ -237,6 +237,9 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mGravityFactor = desc.GravityScale;
     settings.mLinearDamping = desc.LinearDamping;
     settings.mAngularDamping = desc.AngularDamping;
+    // A moving body crosses the level's flat seams, between two cells of it
+    // too, without striking the edges there.
+    settings.mEnhancedInternalEdgeRemoval = desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
     if (desc.Motion == BodyMotion::Dynamic && desc.Mass > 0.0f)
     {
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;

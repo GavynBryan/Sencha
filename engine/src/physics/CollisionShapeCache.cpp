@@ -2,13 +2,14 @@
 
 #include "CollisionShapeCacheImpl.h"
 #include "JoltStartup.h"
+#include "PhysicsWorldImpl.h"
 #include "TriangleMeshShape.h"
 
 #include <sstream>
 #include <string>
 
 #include <Jolt/Core/StreamWrapper.h>
-#include <Jolt/Geometry/Indexify.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 
 CollisionShapeCache::CollisionShapeCache()
     : Impl(std::make_unique<CollisionShapeCacheImpl>())
@@ -48,10 +49,9 @@ CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Ve
         const auto index = static_cast<JPH::uint32>(first / 3);
         soup.push_back(JPH::Triangle(corner(0), corner(1), corner(2), 0, index));
     }
-    JPH::VertexList vertices;
-    JPH::IndexedTriangleList indexed;
-    JPH::Indexify(soup, vertices, indexed);
-    JPH::MeshShapeSettings settings = SanitizedMeshSettings(std::move(vertices), std::move(indexed));
+    // Triangles clipped at run time meet only to within rounding.
+    constexpr float kShareWithin = 1e-4f;
+    JPH::MeshShapeSettings settings = TriangleMeshSettings(soup, kShareWithin);
     settings.mPerTriangleUserData = true;
     if (settings.mIndexedTriangles.empty())
         return MeshBuild{ .Status = MeshBuildStatus::NoTriangles };
@@ -59,6 +59,19 @@ CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Ve
     if (result.HasError() || !result.IsValid())
         return MeshBuild{};
     return MeshBuild{ .Shape = Impl->Add(result.Get()), .Status = MeshBuildStatus::Built };
+}
+
+CollisionShapeHandle CollisionShapeCache::Join(std::span<const Part> parts)
+{
+    EnsureJoltRegistered();
+    JPH::StaticCompoundShapeSettings joined;
+    for (const Part& part : parts)
+        if (const JPH::ShapeRefC shape = Impl->Resolve(part.Shape); shape != nullptr)
+            joined.AddShape(ToJph(part.Position), JPH::Quat::sIdentity(), shape);
+    if (joined.mSubShapes.empty())
+        return CollisionShapeHandle{};
+    const JPH::Shape::ShapeResult result = joined.Create();
+    return result.HasError() || !result.IsValid() ? CollisionShapeHandle{} : Impl->Add(result.Get());
 }
 
 void CollisionShapeCache::Release(CollisionShapeHandle handle)
@@ -77,7 +90,10 @@ bool CollisionShapeCache::Has(CollisionShapeHandle handle) const
 std::size_t CollisionShapeCache::SizeBytes(CollisionShapeHandle handle) const
 {
     const JPH::ShapeRefC shape = Impl->Resolve(handle);
-    return shape != nullptr ? shape->GetStats().mSizeBytes : 0;
+    if (shape == nullptr)
+        return 0;
+    JPH::Shape::VisitedShapes visited; // a joined shape counts its parts
+    return shape->GetStatsRecursive(visited).mSizeBytes;
 }
 
 std::size_t CollisionShapeCache::Count() const

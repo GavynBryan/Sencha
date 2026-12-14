@@ -8,6 +8,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
+#include <algorithm>
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
@@ -148,6 +149,59 @@ TEST_F(BrushCollisionCookTest, BrushBecomesWalkableCollision)
     PhysicsQueries queries(world);
     const RaycastHit hit = queries.Raycast(Vec3d(0.0f, 50.0f, 0.0f), Vec3d(0.0f, -1.0f, 0.0f), 100.0f);
     EXPECT_TRUE(hit.Hit); // the cooked brush collision is solid and positioned
+}
+
+// Flat floor laid in four brushes, two to a cook cell. A ball rolled along it
+// crosses a seam inside a cell and one between cells, and rolls as it would on
+// one slab.
+TEST_F(BrushCollisionCookTest, ABallRollsFlatAcrossBrushAndCellSeams)
+{
+    EditorDocument doc(Logging);
+    doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+    for (const float x : { 1.0f, 3.0f, 5.0f, 7.0f })
+        doc.GetScene().CreateBrush(Vec3d{ x, -0.5f, 2.0f }, Vec3d{ 1.0f, 0.5f, 1.5f });
+    const fs::path levelPath = Root / "levels/floor.json";
+    fs::create_directories(levelPath.parent_path());
+    ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
+    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 4.0);
+    ASSERT_TRUE(result.Success) << result.Error;
+    SmapContents metadata;
+    SmapError error;
+    ASSERT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels/floor.smap", metadata, &error)) << error.Message;
+    ASSERT_EQ(metadata.Collision.size(), 2u);
+
+    PhysicsWorld world;
+    CollisionShapeCache cache;
+    world.SetShapeCache(&cache);
+    World ecs;
+    ecs.RegisterComponent<LocalTransform>();
+    RegisterPhysicsComponents(ecs);
+    EXPECT_EQ(LoadZoneCollision(ecs, cache, metadata.Collision, (Root / ".cooked").generic_string()), 2);
+    EXPECT_EQ(cache.Count(), 1u) << "the cells are one shape";
+    RigidBodyBinding scene(world);
+    StoragePartitionSet partitions;
+    partitions.Add(StoragePartitionId::Default());
+    scene.SyncToPhysics(ecs, partitions);
+    ASSERT_EQ(scene.BodyCount(), 1u);
+
+    constexpr float radius = 0.15f;
+    BodyDesc ball;
+    ball.Shape = CollisionShape::MakeSphere(radius);
+    ball.Motion = BodyMotion::Dynamic;
+    ball.Layer = CollisionLayer::Moving;
+    ball.Position = { 0.5f, radius, 2.2f };
+    const PhysicsBodyId id = world.AddBody(ball);
+    world.SetLinearVelocity(id, { 6, 0, 0 });
+    float highest = 0.0f, farthest = 0.0f;
+    for (int tick = 0; tick < 120 && farthest < 7.0f; ++tick)
+    {
+        world.Step(1.0f / 60.0f);
+        const Vec3d at = world.GetBodyTransform(id).Position;
+        highest = std::max(highest, at.Y);
+        farthest = at.X;
+    }
+    EXPECT_GE(farthest, 6.5f) << "past every seam";
+    EXPECT_LT(highest, radius + 1e-3f) << "the ball hopped";
 }
 
 // A material that references a source PNG: the cook must produce a runtime .stex

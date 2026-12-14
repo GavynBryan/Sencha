@@ -18,6 +18,18 @@ Every field has a default, so a level authors only what it changes:
 choice as the collider section's Motion row: anything but Static adds the
 component, Static removes it, and the component's own section shows the rest.
 
+## Crossing the level's seams
+
+A level's cooked collision is a triangle mesh per cook cell, and everything a
+zone loads is joined into one static body (`LoadZoneCollision`). Dynamic bodies
+are created with the backend's internal edge removal, which works within one
+body: a ball rolls over the flush seam of two brushes, and of two cells, as it
+does over one slab. The bake gives corners at the same position one vertex and
+moves none.
+
+A lip is still a lip: brushes about 0.15 mm or more out of line bump what rolls
+over them, and so does the seam between two zones, which are two bodies.
+
 ## The component is the round-trip state
 
 `RigidBodyBinding` creates a body from the component, so the velocities and
