@@ -97,6 +97,7 @@ void RegisterDocumentSerializers()
     RegisterEditorOnlyComponent<EntityNameComponent>(serializers);
     RegisterEditorOnlyComponent<BrushVolume>(serializers);
     RegisterEditorOnlyComponent<VolumeSensor>(serializers);
+    RegisterEditorOnlyComponent<BrushDetail>(serializers);
     RegisterEditorOnlyComponent<Note>(serializers);
 }
 

@@ -18,12 +18,6 @@
 
 class EditorScene;
 
-// A brush's pieces before any cut, or null when the entity has no brush. What
-// reaches a brush is read uncut, so two brushes opening each other never wait
-// on each other's result.
-[[nodiscard]] const BrushEvaluated* UncutPieces(const EditorScene& scene, EntityId entity,
-                                                const BrushEvaluationPolicy& policy);
-
 // How a brush the cutters reach was cut. Any status but Ok leaves the whole
 // brush as authored: a brush is never shown or cooked half cut.
 struct BrushCutReport

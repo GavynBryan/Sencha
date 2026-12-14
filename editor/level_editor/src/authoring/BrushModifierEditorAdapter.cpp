@@ -5,13 +5,18 @@
 #include "brush/BrushModifier.h"
 #include "commands/CommandStack.h"
 #include "document/BrushComponents.h"
+#include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/EntityLabel.h"
+#include "document/commands/RawComponentAddCommand.h"
+#include "document/commands/RawComponentRemoveCommand.h"
 #include "document/commands/ValueCommand.h"
 #include "properties/PropertyTree.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/SettingProperties.h"
+
+#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <algorithm>
 #include <array>
@@ -178,12 +183,19 @@ namespace
                                                               : "Exceeds the preview piece budget."));
                 modifiers.Children.push_back(std::move(row));
             }
-            return { std::move(modifiers) };
+            std::vector<PropertyNode> rows;
+            if (context.Scene.RoleOf(context.Entity) == BrushRole::Solid)
+                rows.push_back(ToggleProperty("detail", "Detail", IsDetail(context),
+                                              "Never cuts or splits the brushes around it when cooked"));
+            rows.push_back(std::move(modifiers));
+            return rows;
         }
 
         PropertyEditResult SetInspectorValue(EditorComponentInspectorContext& context, std::string_view key,
                                              std::string_view value) const override
         {
+            if (key == "detail")
+                return SetDetail(context, value);
             const BrushModifierStack* stored = context.Scene.TryGetBrushModifiers(context.Entity);
             const std::optional<PropertyKeyIndex> row = ParseRowKey(key);
             if (stored == nullptr || !row.has_value() || row->Index >= stored->size())
@@ -231,6 +243,30 @@ namespace
         }
 
     private:
+        static bool IsDetail(const EditorComponentInspectorContext& context)
+        {
+            return context.Scene.GetRegistry().Components.HasComponent<BrushDetail>(context.Entity);
+        }
+
+        static PropertyEditResult SetDetail(EditorComponentInspectorContext& context, std::string_view value)
+        {
+            const std::optional<bool> on = ParseToggle(value);
+            IComponentSerializer* serializer =
+                EditorSceneSerializers().FindByType(ResolveComponentTypeId<BrushDetail>());
+            if (!on.has_value() || serializer == nullptr)
+                return PropertyEditResult::Refused;
+            if (*on == IsDetail(context))
+                return PropertyEditResult::Unchanged;
+            if (*on)
+                context.Commands.Execute(std::make_unique<RawComponentAddCommand>(
+                    context.Entity, context.Scene.GetRegistry().Components.GetComponentId<BrushDetail>(),
+                    std::vector<std::byte>{}, context.Scene, context.Document));
+            else
+                context.Commands.Execute(std::make_unique<RawComponentRemoveCommand>(context.Entity, *serializer,
+                                                                                     context.Scene, context.Document));
+            return PropertyEditResult::Applied;
+        }
+
         static PropertyEditResult Commit(EditorComponentInspectorContext& context, BrushModifierStack before,
                                          BrushModifierStack after)
         {

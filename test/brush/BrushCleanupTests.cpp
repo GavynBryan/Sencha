@@ -75,32 +75,42 @@ namespace
     const double kRampSeen = 4.0 * std::sqrt(1.25) + 2.0 * 4.0;      // slope and top
     constexpr double kRampCovers = 3.0 * 4.0 + 2.0 * 1.25 + 0.5 * 4.0; // floor, two sides, end
 
-    // Pieces and the rooms' air, all at `toWorld`; every piece opaque unless said.
-    HiddenFacesResult InRooms(std::vector<BrushMesh>& pieces, const std::vector<std::uint8_t>& isRoom,
-                              const std::vector<BrushMesh>& rooms, const Transform3f& toWorld = Transform3f::Identity(),
-                              std::vector<std::uint8_t> opaque = {})
+    constexpr FaceSight kPlain{ true, false };
+    constexpr FaceSight kGlass{ false, false };
+
+    // `pieces` as authored, placed at `toWorld` and cleaned. Every face is
+    // plain unless `sight` says otherwise, per piece.
+    HiddenFacesResult Clean(std::vector<BrushMesh>& pieces, const std::vector<FaceSight>& sight = {},
+                            const std::vector<std::uint8_t>& detail = {},
+                            const Transform3f& toWorld = Transform3f::Identity())
     {
         const std::vector<BrushMesh> sources = pieces;
-        std::vector<PlacedBrush> placed, air;
+        std::vector<HiddenFacePiece> facts;
         for (std::size_t p = 0; p < sources.size(); ++p)
         {
-            placed.push_back(PlacedBrush{ &sources[p], toWorld });
+            facts.push_back(HiddenFacePiece{
+                { &sources[p], toWorld },
+                std::vector<FaceSight>(sources[p].Faces.size(), p < sight.size() ? sight[p] : kPlain),
+                p < detail.size() && detail[p] != 0 });
             pieces[p] = {};
             BrushOps::AppendRebased(pieces[p], Transform3f::Identity(), sources[p], toWorld);
         }
-        for (const BrushMesh& room : rooms)
-            air.push_back(PlacedBrush{ &room, toWorld });
-        if (opaque.empty())
-            opaque.assign(pieces.size(), 1);
-        return RemoveHiddenFaces(pieces, opaque, kBudget, RoomsOfPieces{ isRoom, placed, air });
+        return RemoveHiddenFaces(pieces, facts, kBudget);
+    }
+
+    BrushMesh WithoutFaceToward(const BrushMesh& mesh, Vec3d normal)
+    {
+        for (std::uint32_t f = 0; f < mesh.Faces.size(); ++f)
+            if (mesh.Faces[f].Normal.Dot(normal) > 0.999f)
+                return BrushOps::DeleteFace(mesh, f);
+        return {};
     }
 }
 
 TEST(BrushCleanupHiddenFaces, TwoOverlappingSolidsKeepOnlyTheSurfaceOfTheirUnion)
 {
     std::vector<BrushMesh> pieces{ Box({ 0.0f, 0.0f, 0.0f }), Box({ 1.0f, 0.0f, 0.0f }) };
-    const std::vector<std::uint8_t> opaque{ 1, 1 };
-    const HiddenFacesResult result = RemoveHiddenFaces(pieces, opaque, kBudget);
+    const HiddenFacesResult result = Clean(pieces);
 
     EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 1, 1 }));
     EXPECT_TRUE(result.Unsolved.empty());
@@ -118,7 +128,7 @@ TEST(BrushCleanupHiddenFaces, TwoOverlappingSolidsKeepOnlyTheSurfaceOfTheirUnion
 TEST(BrushCleanupHiddenFaces, SolidsPressedFlushLoseTheFacesBetweenThem)
 {
     std::vector<BrushMesh> pieces{ Box({ 0.0f, 0.0f, 0.0f }), Box({ 2.0f, 0.0f, 0.0f }) };
-    const HiddenFacesResult result = RemoveHiddenFaces(pieces, std::vector<std::uint8_t>{ 1, 1 }, kBudget);
+    const HiddenFacesResult result = Clean(pieces);
 
     EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 1, 1 }));
     EXPECT_EQ(pieces[0].Faces.size(), 5u);
@@ -132,81 +142,74 @@ TEST(BrushCleanupHiddenFaces, AFaceBehindANonOpaqueSolidSurvives)
 {
     std::vector<BrushMesh> pieces{ Box({ 0.0f, 0.0f, 0.0f }), Box({ 1.0f, 0.0f, 0.0f }) };
     const std::vector<BrushMesh> before = pieces;
-    const HiddenFacesResult result = RemoveHiddenFaces(pieces, std::vector<std::uint8_t>{ 1, 0 }, kBudget);
+    const HiddenFacesResult result = Clean(pieces, { kPlain, kGlass });
 
     EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 0 }));
     EXPECT_DOUBLE_EQ(Area(pieces), Area(before));
 }
 
-TEST(BrushCleanupHiddenFaces, FlushRoomsAndOpenSurfacesHideNothingAndKeepEveryFace)
+TEST(BrushCleanupHiddenFaces, SurfacesNeverHideEachOther)
 {
-    BrushMesh room = BrushOps::FlipAllFaces(Box({ 0.0f, 0.0f, 0.0f }));
-    BrushMesh nextRoom = BrushOps::FlipAllFaces(Box({ 2.0f, 0.0f, 0.0f }));
-    BrushMesh floor = BrushOps::Translate(BrushOps::MakePlane({ 3.0f, 0.0f, 3.0f }, 1), { 0.0f, 0.0f, 0.0f });
-    BrushMesh solid = Box({ 0.0f, 0.25f, 0.0f }, { 0.5f, 0.25f, 0.5f });
-    std::vector<BrushMesh> pieces{ room, nextRoom, floor, solid };
-    const std::vector<BrushMesh> before = pieces;
-    const HiddenFacesResult result = InRooms(pieces, { 1, 1, 0, 0 }, { room, nextRoom });
-
-    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 0, 0, 0 }));
-    for (std::size_t p = 0; p < pieces.size(); ++p)
-        EXPECT_EQ(pieces[p].Faces.size(), before[p].Faces.size()) << p;
+    std::vector<BrushMesh> pieces{ Room({ -1, -1, -1 }, { 1, 1, 1 }), Room({ 1, -1, -1 }, { 3, 1, 1 }),
+                                   BrushOps::MakePlane({ 3.0f, 0.0f, 3.0f }, 1),
+                                   BrushOps::FlipAllFaces(BrushOps::MakePlane({ 3.0f, 0.0f, 3.0f }, 1)) };
+    EXPECT_EQ(Clean(pieces).Changed, (std::vector<std::uint8_t>{ 0, 0, 0, 0 }));
 }
 
 TEST(BrushCleanupHiddenFaces, ARampFlushInARoomLeavesOnlyWhatCanBeSeenOfEither)
 {
-    // As authored in a test level: the ramp meets the floor, both side walls and the end wall.
+    // The ramp meets the floor, both side walls and the end wall.
     const BrushMesh room = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
-    std::vector<BrushMesh> pieces{ room, Ramp() };
-    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { room });
-
-    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 1, 1 }));
-    EXPECT_TRUE(result.Unsolved.empty());
-    EXPECT_EQ(pieces[1].Faces.size(), 2u) << "the slope and the top";
-    EXPECT_NEAR(Area(pieces[1]), kRampSeen, 1e-4);
-    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-4);
-    for (const BrushFace& face : pieces[0].Faces)
-        EXPECT_GT(face.Normal.Dot(Vec3d{ 4.25f, -2.0f, -2.0f } - pieces[0].Vertices[face.Loop[0]].Position), 0.0f)
-            << "the room still faces in";
-    for (const BrushFace& face : pieces[1].Faces)
-        EXPECT_GT(face.Normal.Y, 0.0f) << "the ramp still faces out";
-}
-
-TEST(BrushCleanupHiddenFaces, ARoomAPassageOpenedHidesAndIsHiddenLikeAClosedOne)
-{
-    const BrushMesh air = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
-    const BrushMesh passage = Room({ -3.0f, -4.0f, -3.0f }, { 2.0f, -1.0f, -1.0f });
-    const std::vector<SubtractCutter> opening{ SubtractCutter{ &passage, Transform3f::Identity() } };
-    const BrushMesh room = SubtractFromBrush(air, Transform3f::Identity(), opening, kBudget).Mesh;
-    ASSERT_FALSE(BrushIsClosed(room));
-
-    std::vector<BrushMesh> pieces{ room, Ramp() };
-    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { air, passage });
-    EXPECT_TRUE(result.Unsolved.empty());
-    EXPECT_NEAR(Area(pieces[1]), kRampSeen, 1e-4);
-    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-4);
-}
-
-TEST(BrushCleanupHiddenFaces, ASolidFlushInARoomTurnedOffTheGridIsCleanedTheSame)
-{
     Transform3f turned = Transform3f::Identity();
     turned.Rotation = Quat<float>::FromAxisAngle({ 0, 1, 0 }, 0.37f) * Quat<float>::FromAxisAngle({ 1, 0, 0 }, 0.21f);
     turned.Position = { 13.1f, -2.7f, 41.3f };
-    const BrushMesh room = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
-    std::vector<BrushMesh> pieces{ room, Ramp() };
-    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { room }, turned);
-    EXPECT_TRUE(result.Unsolved.empty());
-    EXPECT_NEAR(Area(pieces[1]), kRampSeen, 1e-2);
-    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-2);
+    for (const Transform3f& toWorld : { Transform3f::Identity(), turned })
+    {
+        std::vector<BrushMesh> pieces{ room, Ramp() };
+        const HiddenFacesResult result = Clean(pieces, {}, {}, toWorld);
+        EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 1, 1 }));
+        EXPECT_TRUE(result.Unsolved.empty());
+        EXPECT_EQ(pieces[1].Faces.size(), 2u) << "the slope and the top";
+        EXPECT_NEAR(Area(pieces[1]), kRampSeen, 1e-3);
+        EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-3);
+        const Vec3d middle = toWorld.TransformPoint({ 4.25f, -2.0f, -2.0f });
+        for (const BrushFace& face : pieces[0].Faces)
+            EXPECT_GT(face.Normal.Dot(middle - pieces[0].Vertices[face.Loop[0]].Position), 0.0f) << "still faces in";
+    }
 }
 
-TEST(BrushCleanupHiddenFaces, SolidsStandingTogetherInARoomHideEachOtherAndTheFloorUnderBoth)
+TEST(BrushCleanupHiddenFaces, AWallInARoomWithAMissingWallIsCleanedAsInASealedOne)
+{
+    const BrushMesh room = WithoutFaceToward(Room({ 0, 0, 0 }, { 8, 4, 4 }), { 0, 0, 1 });
+    ASSERT_FALSE(BrushIsClosed(room));
+    // Floor to ceiling and against the far wall; the open side is at z = 0.
+    std::vector<BrushMesh> pieces{ room, Box({ 4, 2, 3 }, { 0.5f, 2, 1 }) };
+    const HiddenFacesResult result = Clean(pieces);
+    EXPECT_TRUE(result.Unsolved.empty());
+    EXPECT_EQ(pieces[1].Faces.size(), 3u) << "both sides and the near end";
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - 2 * 2.0 - 4.0, 1e-4);
+}
+
+TEST(BrushCleanupHiddenFaces, APillarSunkThroughTheFloorCutsItAndKeepsItsStub)
+{
+    const BrushMesh floor = BrushOps::MakePlane({ 4, 0, 4 }, 1);
+    ASSERT_GT(floor.Faces.front().Normal.Y, 0.999f);
+    std::vector<BrushMesh> pieces{ floor, Box({ 0, 1, 0 }, { 0.5f, 2, 0.5f }) };
+    EXPECT_EQ(Clean(pieces).Changed, (std::vector<std::uint8_t>{ 1, 0 }));
+    EXPECT_NEAR(Area(pieces[0]), 64.0 - 1.0, 1e-4);
+
+    // Wholly behind the floor, or above it, a solid covers nothing of it.
+    std::vector<BrushMesh> apart{ floor, Box({ 0, -1, 0 }), Box({ 0, 3, 0 }) };
+    EXPECT_EQ(Clean(apart).Changed, (std::vector<std::uint8_t>{ 0, 0, 0 }));
+}
+
+TEST(BrushCleanupHiddenFaces, SolidsTogetherInARoomHideEachOtherAndTheFloorUnderBoth)
 {
     const BrushMesh room = Room({ 0, 0, 0 }, { 8, 4, 4 });
     // Side by side on the floor, the second across two flush rooms' shared plane.
     const BrushMesh next = Room({ 8, 0, 0 }, { 12, 4, 4 });
     std::vector<BrushMesh> pieces{ room, Box({ 5, 1, 2 }), Box({ 8, 1, 2 }, { 2, 1, 1 }), next };
-    const HiddenFacesResult result = InRooms(pieces, { 1, 0, 0, 1 }, { room, next });
+    const HiddenFacesResult result = Clean(pieces);
     EXPECT_TRUE(result.Unsolved.empty());
     EXPECT_NEAR(Area(pieces[1]), 24.0 - 4.0 - 4.0, 1e-4) << "the side pressed to its neighbour, and its underside";
     EXPECT_NEAR(Area(pieces[2]), 40.0 - 4.0 - 8.0, 1e-4);
@@ -214,35 +217,72 @@ TEST(BrushCleanupHiddenFaces, SolidsStandingTogetherInARoomHideEachOtherAndTheFl
     EXPECT_NEAR(Area(pieces[3]), Area(next) - 4.0 - 4.0, 1e-4);
 }
 
-TEST(BrushCleanupHiddenFaces, ASolidARoomIsHollowedOutOfHidesNeitherTheRoomNorWhatStandsInIt)
+TEST(BrushCleanupHiddenFaces, ARoomWhollyInsideASolidKeepsEveryFaceAndIsReported)
 {
     const BrushMesh room = Room({ -2, 0, -2 }, { 2, 3, 2 });
-    const BrushMesh shell = Box({ 0, 1.5f, 0 }, { 3, 2.5f, 3 });
-    std::vector<BrushMesh> pieces{ shell, room, Box({ 0, 1, 0 }) };
-    const HiddenFacesResult result = InRooms(pieces, { 0, 1, 0 }, { room });
-    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 1, 1 }));
-    EXPECT_NEAR(Area(pieces[1]), Area(room) - 4.0, 1e-4) << "only the floor under the crate";
-    EXPECT_NEAR(Area(pieces[2]), 24.0 - 4.0, 1e-4) << "only the crate's underside";
+    const BrushMesh block = Box({ 0, 1.5f, 0 }, { 3, 2.5f, 3 });
+    std::vector<BrushMesh> pieces{ block, room };
+    const HiddenFacesResult result = Clean(pieces);
+    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 0 }));
+    EXPECT_EQ(result.Buried, std::vector<std::uint32_t>{ 1 });
+    EXPECT_EQ(pieces[1].Faces.size(), room.Faces.size());
 
-    // A room poking out through the shell's side is not eaten by it either.
-    const BrushMesh poking = Room({ -2, 0, -2 }, { 4, 3, 2 });
-    std::vector<BrushMesh> facade{ shell, poking };
-    EXPECT_EQ(InRooms(facade, { 0, 1 }, { poking }).Changed, (std::vector<std::uint8_t>{ 0, 0 }));
+    // Cut out of the block, the same room is seen, and so is a crate in it.
+    const BrushMesh hole = Box({ 0, 1.5f, 0 }, { 2, 1.5f, 2 });
+    const std::vector<SubtractCutter> cutter{ SubtractCutter{ &hole, Transform3f::Identity() } };
+    const BrushMesh hollow = SubtractFromBrush(block, Transform3f::Identity(), cutter, kBudget).Mesh;
+    std::vector<BrushMesh> carved{ hollow, Box({ 0, 1, 0 }) };
+    EXPECT_TRUE(Clean(carved).Buried.empty());
+    EXPECT_NEAR(Area(carved[0]), Area(hollow) - 4.0, 1e-4);
+    EXPECT_NEAR(Area(carved[1]), 24.0 - 4.0, 1e-4);
 }
 
-TEST(BrushCleanupHiddenFaces, ARoomWithGlassWallsLeavesTheFacesAgainstThem)
+TEST(BrushCleanupHiddenFaces, OnlyTheGlassFacesOfARoomLeaveWhatLiesAgainstThem)
 {
-    const BrushMesh room = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
-    std::vector<BrushMesh> pieces{ room, Ramp() };
-    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { room }, Transform3f::Identity(), { 0, 1 });
-    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 1, 0 }));
-    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-4);
+    const BrushMesh room = Room({ 0, 0, 0 }, { 8, 4, 4 });
+    const BrushMesh crate = Box({ 1, 1, 1 }); // on the floor, and against the walls at x = 0 and z = 0
+    std::vector<HiddenFacePiece> facts{ { { &room, {} }, {} }, { { &crate, {} }, std::vector<FaceSight>(6, kPlain) } };
+    for (const BrushFace& face : room.Faces)
+        facts[0].Sight.push_back(face.Normal.X > 0.999f ? kGlass : kPlain);
+    std::vector<BrushMesh> pieces{ room, crate };
+    EXPECT_TRUE(RemoveHiddenFaces(pieces, facts, kBudget).Unsolved.empty());
+    EXPECT_EQ(pieces[1].Faces.size(), 4u) << "the side against the glass stays";
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - 3 * 4.0, 1e-4) << "the crate covers all three";
+}
+
+TEST(BrushCleanupHiddenFaces, ADoubleSidedSheetIsNeverCut)
+{
+    const BrushMesh sheet = BrushOps::MakePlane({ 4, 0, 4 }, 1);
+    std::vector<BrushMesh> pieces{ sheet, Box({ 0, 1, 0 }) };
+    EXPECT_EQ(Clean(pieces, { FaceSight{ true, true } }).Changed, (std::vector<std::uint8_t>{ 0, 1 }));
+    EXPECT_EQ(pieces[1].Faces.size(), 5u) << "from either side the sheet covers it";
+}
+
+TEST(BrushCleanupHiddenFaces, ADetailSolidHidesNothingAndStillLosesWhatIsCovered)
+{
+    const BrushMesh room = Room({ 0, 0, 0 }, { 8, 4, 4 });
+    const BrushMesh pillar = Box({ 4, 2, 2 }, { 0.5f, 2, 0.5f });
+    const BrushMesh block = Box({ 5.5f, 1, 2 });
+    std::vector<BrushMesh> pieces{ room, pillar, block };
+    const HiddenFacesResult result = Clean(pieces, {}, { 0, 1, 0 });
+    EXPECT_TRUE(result.Unsolved.empty());
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - 4.0, 1e-4) << "only the floor under the block";
+    EXPECT_NEAR(Area(pieces[2]), 24.0 - 4.0, 1e-4) << "the block keeps its side against the pillar";
+    EXPECT_NEAR(Area(pieces[1]), 16.0 - 2.0, 1e-4) << "top and bottom gone, and what the block covers";
+}
+
+TEST(BrushCleanupHiddenFaces, ADetailSurfaceIsCutButHidesNothing)
+{
+    const BrushMesh floor = BrushOps::MakePlane({ 4, 0, 4 }, 1);
+    std::vector<BrushMesh> pieces{ floor, Box({ 0, 1, 0 }) };
+    EXPECT_EQ(Clean(pieces, {}, { 1, 0 }).Changed, (std::vector<std::uint8_t>{ 1, 0 }));
+    EXPECT_NEAR(Area(pieces[0]), 64.0 - 4.0, 1e-4);
 }
 
 TEST(BrushCleanupHiddenFaces, AFullyBuriedSolidLosesEverything)
 {
     std::vector<BrushMesh> pieces{ Box({ 0.0f, 0.0f, 0.0f }, { 2.0f, 2.0f, 2.0f }), Box({ 0.0f, 0.0f, 0.0f }) };
-    const HiddenFacesResult result = RemoveHiddenFaces(pieces, std::vector<std::uint8_t>{ 1, 1 }, kBudget);
+    const HiddenFacesResult result = Clean(pieces);
 
     EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 1 }));
     EXPECT_TRUE(pieces[1].Faces.empty());
@@ -254,7 +294,7 @@ TEST(BrushCleanupHiddenFaces, OverlappingCoplanarFacesWithDifferentMaterialsAreR
     std::vector<BrushMesh> pieces{ Box({ 0.0f, 0.0f, 0.0f }), Box({ 1.0f, 0.0f, 0.0f }) };
     Paint(pieces[0], "asset://materials/a.smat");
     Paint(pieces[1], "asset://materials/b.smat");
-    const HiddenFacesResult result = RemoveHiddenFaces(pieces, std::vector<std::uint8_t>{ 1, 1 }, kBudget);
+    const HiddenFacesResult result = Clean(pieces);
     ASSERT_EQ(result.Conflicts.size(), 1u);
     EXPECT_EQ(result.Conflicts.front().Piece, 0u);
     EXPECT_EQ(result.Conflicts.front().Other, 1u);
@@ -262,13 +302,13 @@ TEST(BrushCleanupHiddenFaces, OverlappingCoplanarFacesWithDifferentMaterialsAreR
     std::vector<BrushMesh> alike{ Box({ 0.0f, 0.0f, 0.0f }), Box({ 1.0f, 0.0f, 0.0f }) };
     Paint(alike[0], "asset://materials/a.smat");
     Paint(alike[1], "asset://materials/a.smat");
-    EXPECT_TRUE(RemoveHiddenFaces(alike, std::vector<std::uint8_t>{ 1, 1 }, kBudget).Conflicts.empty());
+    EXPECT_TRUE(Clean(alike).Conflicts.empty());
 
     // Flush, facing each other: one plane, but nothing is drawn twice.
     std::vector<BrushMesh> flush{ Box({ 0.0f, 0.0f, 0.0f }), Box({ 2.0f, 0.0f, 0.0f }) };
     Paint(flush[0], "asset://materials/a.smat");
     Paint(flush[1], "asset://materials/b.smat");
-    EXPECT_TRUE(RemoveHiddenFaces(flush, std::vector<std::uint8_t>{ 1, 1 }, kBudget).Conflicts.empty());
+    EXPECT_TRUE(Clean(flush).Conflicts.empty());
 }
 
 TEST(BrushCleanupMerge, ALoopCutBoxMergesBackToSixFacesAndEightVertices)
@@ -403,7 +443,7 @@ TEST(BrushCleanupHiddenFaces, AFaceLeftWithAHoleIsRebuiltFarFromTheOrigin)
     {
         const Vec3d at{ far, far, far };
         std::vector<BrushMesh> pieces{ Box(at, { 4.0f, 1.0f, 4.0f }), Box(at + Vec3d{ 0.5f, 2.0f, 0.5f }) };
-        const HiddenFacesResult result = RemoveHiddenFaces(pieces, std::vector<std::uint8_t>{ 1, 1 }, kBudget);
+        const HiddenFacesResult result = Clean(pieces);
         EXPECT_TRUE(result.Unsolved.empty()) << far;
         EXPECT_NEAR(Area(pieces), 2 * 64.0 + 4 * 16.0 + 4 * 4.0, 1e-2) << far;
     }
@@ -470,4 +510,23 @@ TEST(BrushCleanupMerge, ASoftEdgeStaysSoftWhereItsHalvesBecomeOne)
     EXPECT_EQ(cut.Faces.size(), 6u);
     EXPECT_EQ(cut.SoftEdges.size(), 1u);
     EXPECT_TRUE(BrushEdgeIsSoft(cut, seed[0], seed[1]));
+}
+
+TEST(BrushCleanupTJunctions, ADetailPieceFitsItsNeighboursAndNeverSplitsOrMovesThem)
+{
+    // The detail box comes first and stands on the slab's top edge, a hair off it.
+    const BrushMesh detail = Box({ 0, 2.00004f, 0.5f }, { 0.5f, 1, 0.5f });
+    const BrushMesh slab = Box({ 0, 0, 0 }, { 4, 1, 1 });
+    const BrushMesh post = Box({ 0, -2, 0.5f }, { 0.5f, 1, 0.5f });
+    std::vector<BrushMesh> pieces{ detail, slab, post };
+    (void)ResolveTJunctions(pieces, std::vector<std::uint8_t>{ 1, 0, 0 });
+    EXPECT_EQ(pieces[1].Vertices.size(), 10u) << "two from the post below, none from the detail box above";
+    for (std::size_t v = 0; v < slab.Vertices.size(); ++v)
+        EXPECT_TRUE(SameBits(pieces[1].Vertices[v].Position, slab.Vertices[v].Position));
+
+    // Laid along a longer detail edge, a structural piece's corners split it.
+    std::vector<BrushMesh> along{ Box({ 0, 2, 0 }, { 4, 1, 1 }), Box({ 0, 0, 0 }) };
+    (void)ResolveTJunctions(along, std::vector<std::uint8_t>{ 1, 0 });
+    EXPECT_EQ(along[0].Vertices.size(), 12u);
+    EXPECT_EQ(along[1].Vertices.size(), 8u);
 }

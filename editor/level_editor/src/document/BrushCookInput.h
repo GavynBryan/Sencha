@@ -1,5 +1,6 @@
 #pragma once
 
+#include "brush/BrushCleanup.h"
 #include "brush/BrushEvaluation.h"
 #include "brush/BrushTessellation.h"
 #include "document/BrushCuts.h"
@@ -48,13 +49,13 @@ struct CookBrushFailure
 };
 
 // Which cleanup steps the cook runs on its copy of the brushwork, and what it
-// needs to know that brushes do not say: whether a material is fully opaque.
-// Opaque is given each face's effective material; without one, no material is
-// opaque and nothing hides anything.
+// needs to know that brushes do not say: how a material looks from either side.
+// Sight is given each face's effective material; without one, nothing hides
+// anything.
 struct CookBrushCleanupInput
 {
-    CookBrushCleanup                     Steps;
-    std::function<bool(const AssetRef&)> Opaque;
+    CookBrushCleanup                          Steps;
+    std::function<FaceSight(const AssetRef&)> Sight;
 };
 
 // What cleanup could not settle as authored, for the author to fix.
@@ -64,6 +65,7 @@ struct CookBrushCleanupNote
     {
         DrawnTwice, // Entity and Other draw faces over each other with different materials; one is kept
         Uncleaned,  // Entity's hidden faces could not be worked out; it cooks with all of them
+        Buried,     // Entity is a surface wholly inside solids; it cooks with all of its faces
     };
     Kind     What = Kind::DrawnTwice;
     EntityId Entity;

@@ -2729,17 +2729,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a cooked level whose brush or collision triangle count shows in
   a profile.
 
-## Per-brush cleanup opt-out
-
-- **What:** hidden-face removal treats every closed, outward, fully opaque
-  brush as an occluder. A brush cannot say "keep my covered faces".
-- **Where:** the occluder test in `RemoveHiddenFaces`,
-  `editor/level_editor/src/brush/BrushCleanup.cpp`; opacity comes from
-  `CollectCookBrushes` in `document/BrushCookInput.cpp`.
-- **Consumer:** cook cleanup.
-- **Trigger:** a covered face that must stay and that material opacity cannot
-  express, such as a face a moving brush later uncovers.
-
 ## T-junctions across zones
 
 - **What:** cook cleanup shares seam vertices only within one zone document.
@@ -2749,20 +2738,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   `CollectCookBrushes`.
 - **Consumer:** the world cook.
 - **Trigger:** a visible crack at a dock between two zones.
-
-## Solids in open rooms, or poking out of closed ones
-
-- **What:** a solid hides a room's surface, and the room its flush faces, only
-  when closed Inner brushes hold all of it. A solid in a room with a face
-  separated or an edge left open, or one sunk into the floor, cooks with every
-  face it has where they meet. Nothing says whether such a solid stands in the
-  room or is what the room is hollowed out of.
-- **Where:** `StandsInAir` in `editor/level_editor/src/brush/BrushCleanup.cpp`;
-  the rooms' air comes from `CollectCookBrushes`.
-- **Consumer:** cook cleanup.
-- **Trigger:** covered faces a mapper wants gone in such a room. An open room
-  could still lose what a solid lies flush on, since that solid is in front of
-  it; the solid's own face must stay, as it shows from behind a lone wall.
 
 ## Hidden-face islands past the solver budget
 

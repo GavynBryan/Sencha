@@ -4,6 +4,7 @@
 #include "authoring/ComponentPropertySource.h"
 #include "brush/BrushModifier.h"
 #include "brush/BrushOps.h"
+#include "document/BrushComponents.h"
 #include "properties/PropertyMoveVerbs.h"
 
 #include <gtest/gtest.h>
@@ -87,6 +88,25 @@ TEST_F(BrushModifierRowsTest, AChosenKindIsAddedAsOneStepAndReadsAsItself)
     Commands.Undo();
     Commands.Undo();
     EXPECT_EQ(Find("brush:m0"), nullptr) << "undoing both leaves the stack as it was";
+}
+
+TEST_F(BrushModifierRowsTest, DetailIsASwitchThatTurnsOnAndOffAsOneStepEach)
+{
+    const auto isDetail = [&] { return Scene().GetRegistry().Components.HasComponent<BrushDetail>(Brush); };
+    const auto set = [&](std::string_view value) {
+        EXPECT_TRUE(Components.BeginEdit("brush:detail"));
+        return Components.CommitEdit("brush:detail", value);
+    };
+    ASSERT_NE(Find("brush:detail"), nullptr);
+    EXPECT_FALSE(isDetail());
+    EXPECT_EQ(set("true"), PropertyEditResult::Applied);
+    EXPECT_TRUE(isDetail());
+    EXPECT_EQ(set("false"), PropertyEditResult::Applied);
+    EXPECT_FALSE(isDetail());
+    Commands.Undo();
+    EXPECT_TRUE(isDetail());
+    Commands.Undo();
+    EXPECT_FALSE(isDetail());
 }
 
 TEST_F(BrushModifierRowsTest, AModifierMovesAsEveryListsElementDoes)

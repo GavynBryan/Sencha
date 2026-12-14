@@ -28,6 +28,7 @@ struct HiddenFacesResult
 {
     std::vector<std::uint8_t>       Changed;   // per piece: 1 when it lost any surface
     std::vector<HiddenFaceConflict> Conflicts; // each pair once, lower piece first
+    std::vector<std::uint32_t>      Buried;    // surfaces wholly covered by solids, kept whole
     std::vector<std::uint32_t>      Unsolved;  // pieces the solver could not settle: covered faces may be left in, each once
 };
 
@@ -37,35 +38,36 @@ struct PlacedBrush
     Transform3f      ToWorld;
 };
 
-// What hidden faces need to know of rooms and the pieces' world meshes do not
-// tell. A room a passage opened is no longer closed, so its mesh encloses
-// nothing; and off the grid only a brush's own frame holds its faces flat and
-// flush to the bit.
-struct RoomsOfPieces
+// How a face's material looks from either side.
+struct FaceSight
 {
-    std::span<const std::uint8_t> IsRoom; // per piece: 1 for an Inner brush's, opened or not
-    std::span<const PlacedBrush>  Pieces; // per piece: the mesh it was placed from, face for face
-    std::span<const PlacedBrush>  Air;    // every Inner brush's pieces before any cut, so closed
+    bool Opaque = false;
+    bool DoubleSided = true;
 };
 
-// (a) Removes every face, or part of a face, of an occluder that lies inside
-// another occluder or pressed flush against one. An occluder is a closed piece
-// enclosing its volume outward (not a room) whose `opaque` entry is non-zero:
-// the caller's judgement that every face's material is fully opaque. An open
-// surface keeps every face and hides nothing. Occluders are united an island at
-// a time, an island being those joined by touching bounds, and each piece is
-// handed back the faces that survive: a face that survives whole keeps its loop
-// as it was, a face that survives in part is rebuilt from the union.
-//
-// An occluder standing in a room (the rooms' air holds all of it) and the
-// room hide each other where they meet: the room's surface loses what the
-// solid covers, and the solid, when the room is opaque, loses what lies flush
-// against its walls. A solid the air does not hold all of may instead be what a
-// room is hollowed out of, and nothing says which, so it neither hides a room's
-// surface nor is united with the solids standing in one. Rooms never hide each
-// other.
-[[nodiscard]] HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const std::uint8_t> opaque,
-                                                  std::uint64_t maxTriangles, const RoomsOfPieces& rooms = {});
+// What a piece's world mesh does not say. Off the grid only a brush's own
+// frame holds its faces flat and flush to the bit, so cuts are made there.
+struct HiddenFacePiece
+{
+    PlacedBrush            Placed; // what the world mesh was placed from, face for face
+    std::vector<FaceSight> Sight;  // per face
+    bool                   Detail = false;
+};
+
+// (a) Removes what cannot be seen of every piece. A solid is a closed piece
+// enclosing its volume outward with every face opaque; it is filled. A piece
+// that encloses nothing outward (a room, sealed or not, or a loose face) is a
+// surface, seen only from the side it faces. Any other piece, such as a glass
+// block, keeps every face and hides nothing.
+//  - Solids joined by touching bounds are united, and keep what survives.
+//  - A surface loses what a solid covers of its front. One that would lose
+//    every face keeps them all and is reported in Buried. A double-sided face
+//    is never cut.
+//  - A solid loses what lies flush against the front of an opaque surface face.
+// A detail piece hides nothing of any other; it still loses its own.
+// A face that survives whole keeps its loop. `pieces` are in world space.
+[[nodiscard]] HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const HiddenFacePiece> facts,
+                                                  std::uint64_t maxTriangles);
 
 // (c) Within one piece: merges two faces sharing an edge when they lie in one
 // plane and draw alike (FacesDrawAlike: the same material and exactly the same
@@ -85,7 +87,8 @@ inline constexpr float kTJunctionTolerance = 1e-4f;
 // Positions written are always bit copies of one canonical vertex, the first
 // in (piece, vertex) order; nothing is averaged and nothing welds. An inserted
 // vertex is collinear in its face, so tessellate with collinear vertices kept.
-// Per piece, 1 when it changed.
+// A piece marked in `detail` fits itself to the others, which never take a
+// position or a vertex from it. Per piece, 1 when it changed.
 //
 // Complexity: points sit in a uniform hash grid of kTJunctionCell cells. The
 // snap visits at most eight cells per vertex; each edge walks the cells along
@@ -93,4 +96,5 @@ inline constexpr float kTJunctionTolerance = 1e-4f;
 // the cells visited)).
 inline constexpr float kTJunctionCell = 1.0f;
 [[nodiscard]] std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces,
+                                                          std::span<const std::uint8_t> detail = {},
                                                           float tolerance = kTJunctionTolerance);
