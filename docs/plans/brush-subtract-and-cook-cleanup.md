@@ -391,14 +391,32 @@ neighbouring zone may not be loaded.
 
 *Built 2026-12-12* (`brush/BrushCleanup.*`, faces rebuilt through
 `brush/SolidFaces.*`, which the Subtract kernel now shares):
-- A room (an Inner brush, closed and facing inward) is no occluder. Its solid
-  is everything outside it, so two rooms lying flush would hide each other
-  completely. *Changed 2026-12-13:* a solid standing in a room and the room hide
-  each other where they meet (a ramp flush with the floor and walls). The solid
-  must lie wholly within the rooms' air, read uncut so a passage changes
-  nothing; a solid that does not may be what the room is hollowed out of. Solids
-  in a room are united apart from those outside, which would otherwise swallow
-  them. Each side is cut in its own frame, so a room off the grid works too.
+- What a brush is decides what it hides; nothing asks whether a brush is a
+  room. (*Agreed 2026-12-13*, replacing a first version that needed sealed
+  rooms.) A closed outward brush of opaque faces is a **solid**, filled all the
+  way through. A brush that encloses nothing outward, such as a room (sealed or
+  not) or a loose face, is a **surface**, seen only from the side it faces. A
+  glass block is neither: it keeps every face and hides nothing.
+  - A surface loses what a solid covers of its front. This is a Subtract with
+    the surface turned round, so the air before it is what is cut.
+  - A solid loses what is pressed flush against the front of an opaque surface
+    face. Opacity is read per face there, so one window leaves the rest of a
+    room hiding what it should.
+  - Surfaces never hide each other, so two rooms lying flush keep their walls.
+  - Each is cut in its own frame, against its neighbours as placed, so a room
+    off the grid works and no order matters.
+- Consequences. A room left inside a solid that was never cut out would lose
+  every face; it keeps them all and warns `brush.cleanup.buried_surface`. A box
+  pressed against the front of a freestanding one-sided sheet loses that face,
+  so from behind the sheet the box looks hollow: give the sheet thickness, a
+  double-sided material, or mark it Detail. A double-sided face is never cut. A
+  pillar sunk through a floor keeps the stub below it.
+- **Detail** (`BrushDetail`, the `detail` tag on the entity; a switch on the
+  Brush panel, off by default): the brush loses its own hidden faces but hides
+  none of any other brush's, and step (b) fits it to its neighbours, never them
+  to it. Collision, navigation and lightmap charts treat it as any brush. A
+  dividing wall marked Detail leaves the floor whole beneath it, where baked
+  light can leak; it is for pillars and trim.
 - A face that survives whole keeps its loop. A vertex the union makes on an
   edge such a face keeps is inserted there, so the piece has no T-junction of
   its own.

@@ -381,14 +381,15 @@ namespace
     // Whether a material is fully opaque, read from its .smat under the content
     // root once per material. One that cannot be read is not opaque: it hides
     // nothing, so the worst a missing material does is leave faces in.
-    std::function<bool(const AssetRef&)> MaterialOpacity(const std::filesystem::path& assetsRoot)
+    std::function<FaceSight(const AssetRef&)> MaterialSight(const std::filesystem::path& assetsRoot)
     {
         return [assetsRoot](const AssetRef& material) {
-            if (material.Path.empty())
-                return false;
             MaterialDescription description;
-            return LoadMaterialFromFile((assetsRoot / ContentRelativePath(material.Path)).generic_string(), description)
-                && description.AlphaMode == MaterialAlphaMode::Opaque;
+            if (material.Path.empty()
+                || !LoadMaterialFromFile((assetsRoot / ContentRelativePath(material.Path)).generic_string(),
+                                         description))
+                return FaceSight{};
+            return FaceSight{ description.AlphaMode == MaterialAlphaMode::Opaque, description.DoubleSided };
         };
     }
 
@@ -402,6 +403,13 @@ namespace
             diagnostic.Rule = "brush.cleanup.drawn_twice";
             diagnostic.Message = EntityLabel(document, note.Entity) + " and " + EntityLabel(document, note.Other)
                 + " draw faces in the same place with different materials; the cook keeps one of them";
+        }
+        else if (note.What == CookBrushCleanupNote::Kind::Buried)
+        {
+            diagnostic.Rule = "brush.cleanup.buried_surface";
+            diagnostic.Message = EntityLabel(document, note.Entity)
+                + " lies wholly inside solid brushes, so none of it would be seen; it cooks with all its faces."
+                  " Cut the solids with a Subtract brush to make space for it";
         }
         else
         {
@@ -534,7 +542,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
                   { return linked.DirectLights.empty() && !linked.FeedsProbes; });
     std::vector<CookBrushFailure> brushFailures;
-    const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialOpacity(assetsRoot) };
+    const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialSight(assetsRoot) };
     std::vector<CookBrushCleanupNote> cleanupNotes;
     snapshot.Brushes = CollectCookBrushes(
         document.GetScene(), document.GetDefaultMaterial(),
