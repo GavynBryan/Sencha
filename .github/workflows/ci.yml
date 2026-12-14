@@ -125,6 +125,8 @@ jobs:
         run: cmake --install build-ci --prefix "$RUNNER_TEMP/sencha-sdk"
 
       - name: Build every template against the installed SDK
+        env:
+          LD_LIBRARY_PATH: ${{ steps.sdl.outputs.prefix }}/lib
         run: |
           set -o pipefail
           sdk="$RUNNER_TEMP/sencha-sdk"
