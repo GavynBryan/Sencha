@@ -76,6 +76,7 @@ namespace
 
         void OnShutdown(GameShutdownContext&) override
         {
+            TicksAtShutdown = Launching->Ticks;
             if (const ZoneTraversalTable* table =
                     GetEngine().World().Entities().TryGetResource<ZoneTraversalTable>())
                 PendingAtShutdown = table->Pending();
@@ -83,6 +84,7 @@ namespace
 
         std::string Root;
         LaunchingSystem* Launching = nullptr;
+        int TicksAtShutdown = 0;
         std::size_t PendingAtShutdown = 0;
     };
 }
@@ -101,7 +103,6 @@ TEST(ZoneMembershipFrame, SeedsDoNotPileUpWhileNoWorldManifestIsLoaded)
     ASSERT_EQ(engine.Run(game), 0);
     engine.Shutdown();
 
-    ASSERT_NE(game.Launching, nullptr);
-    ASSERT_GT(game.Launching->Ticks, 1) << "no fixed tick ran";
+    ASSERT_GT(game.TicksAtShutdown, 1) << "no fixed tick ran";
     EXPECT_EQ(game.PendingAtShutdown, 0u) << "every launch's seed is still held with no step to read it";
 }

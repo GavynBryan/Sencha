@@ -356,7 +356,7 @@ void InstallFontFixture(const TempAssetRoot& root)
 {
     const std::filesystem::path cookedFace =
         std::filesystem::path(SENCHA_REPO_ROOT)
-        / "test/fixtures/content/assets/.cooked/ui/fonts/Inter-Regular.ttf.sfont";
+        / "engine/assets/.cooked/ui/fonts/Inter-Regular.ttf.sfont";
     std::ifstream cooked(cookedFace, std::ios::binary);
     ASSERT_TRUE(cooked.is_open()) << "cooked font fixture missing: " << cookedFace;
     const std::string bytes((std::istreambuf_iterator<char>(cooked)), {});

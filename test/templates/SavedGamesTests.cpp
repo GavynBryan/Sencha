@@ -97,6 +97,33 @@ namespace
     using FrameScript = std::function<void(Engine&, World&, int frame)>;
     FrameScript Script;
 
+    bool WaitForTheLaneToPass(Engine& engine)
+    {
+        auto passed = std::make_shared<std::atomic<bool>>(false);
+        (void)engine.Tasks().Submit<int>(
+            [passed] {
+                passed->store(true);
+                return 0;
+            },
+            [](int) {});
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!passed->load() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::yield();
+        return passed->load();
+    }
+
+    // Frames are the runs' clock, so the disk's speed must not count against them.
+    void RunScriptFrame(Engine& engine, World& world, int frame)
+    {
+        if (!Script)
+            return;
+        Script(engine, world, frame);
+        if (engine.Saves().WriteStatus() == SaveStatus::Working)
+        {
+            EXPECT_TRUE(WaitForTheLaneToPass(engine)) << "the save never left the task lane";
+        }
+    }
+
     struct ScriptProbe
     {
         Engine* Host = nullptr;
@@ -104,8 +131,7 @@ namespace
 
         void FrameUpdate(FrameUpdateContext& ctx)
         {
-            if (Script)
-                Script(*Host, ctx.Entities, ++Frames);
+            RunScriptFrame(*Host, ctx.Entities, ++Frames);
         }
     };
 
@@ -2480,8 +2506,7 @@ namespace
 
         void FrameUpdate(FrameUpdateContext& ctx)
         {
-            if (Script)
-                Script(*Host, ctx.Entities, ++Frames);
+            RunScriptFrame(*Host, ctx.Entities, ++Frames);
         }
 
         void ZoneResidency(ZoneResidencyContext& ctx)
@@ -3078,24 +3103,6 @@ TEST(SavedGames, ADeleteDuringThatSlotsRestoreIsBusyAndTheSlotIsGoneOnceItIsAcce
     EXPECT_EQ(Listed(*listed, "restored"), nullptr);
     EXPECT_NE(failure.find("restored"), std::string::npos) << failure;
     std::filesystem::remove_all(root);
-}
-
-namespace
-{
-    bool WaitForTheLaneToPass(Engine& engine)
-    {
-        auto passed = std::make_shared<std::atomic<bool>>(false);
-        (void)engine.Tasks().Submit<int>(
-            [passed] {
-                passed->store(true);
-                return 0;
-            },
-            [](int) {});
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (!passed->load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::yield();
-        return passed->load();
-    }
 }
 
 TEST(SavedGames, AListingOrAThumbnailAskedForBeforeADeleteDoesNotAnswerWithTheDeletedSlot)
