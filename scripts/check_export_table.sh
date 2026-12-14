@@ -59,6 +59,11 @@ for flag in /Gy- /Gy; do
     diff "${WORK}/expected" "${WORK}/table.def" || fail "sample (${flag}) exports differ"
 done
 
+touch -d '2001-01-01' "${WORK}/table.def"
+before="$(stat -c %Y "${WORK}/table.def")"
+export_table sample.obj || fail "repeat: $(cat "${WORK}/log")"
+[[ "$(stat -c %Y "${WORK}/table.def")" == "${before}" ]] || fail "an unchanged table was rewritten"
+
 # More sections than the plain format can number, so Clang writes the big one.
 {
     echo 'inline int Shared(int a) { return a; }'
@@ -76,5 +81,13 @@ head -c 300 "${WORK}/sample.obj" > "${WORK}/cut.obj"
 export_table cut.obj && fail "a truncated object was accepted"
 grep -q 'cut.obj: truncated object' "${WORK}/log" || fail "a truncated object was not named"
 export_table missing.obj && fail "a missing object was accepted"
+
+compile sample.cpp x86.obj --target=i686-pc-windows-msvc
+export_table x86.obj && fail "a 32-bit object was accepted"
+grep -q 'x86.obj: not an x64 object' "${WORK}/log" || fail "a 32-bit object was not named"
+compile sample.cpp lto.obj -flto
+export_table lto.obj && fail "a link-time-code object was accepted"
+: > "${WORK}/objects"
+"${TOOL}" "${WORK}/objects" "${WORK}/table.def" 2> /dev/null && fail "an empty object list was accepted"
 
 exit "${status}"

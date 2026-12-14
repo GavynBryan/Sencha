@@ -29,6 +29,13 @@ TEST(AllocationCounter, CountsEveryFormOfNew)
     EXPECT_EQ(AllocationCount() - before, 6u);
 }
 
+TEST(AllocationCounter, CountsAllocationsInsideTheEngine)
+{
+    const std::size_t before = AllocationCount();
+    const JobSystem jobs(1);
+    EXPECT_GT(AllocationCount(), before);
+}
+
 TEST(AllocationCounter, CountsAllocationsOnWorkers)
 {
     JobSystem jobs(4);

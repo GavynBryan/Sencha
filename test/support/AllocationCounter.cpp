@@ -1,17 +1,45 @@
 #include "AllocationCounter.h"
 
 #include <atomic>
-#include <cstdlib>
-#include <new>
 
 #if defined(_WIN32)
-#include <malloc.h>
+#include <crtdbg.h>
+#else
+#include <cstdlib>
+#include <new>
 #endif
 
 namespace
 {
     std::atomic<std::size_t> gAllocations{ 0 };
+}
 
+std::size_t AllocationCount()
+{
+    return gAllocations.load(std::memory_order_relaxed);
+}
+
+#if defined(_WIN32)
+
+// A Windows DLL calls its own operator new, so replacing the program's would
+// miss the engine. The debug C runtime is one per process and reports them all.
+namespace
+{
+    int CountAllocation(int operation, void*, std::size_t, int blockType, long,
+                        const unsigned char*, int)
+    {
+        if (operation != _HOOK_FREE && _BLOCK_TYPE(blockType) != _CRT_BLOCK)
+            gAllocations.fetch_add(1, std::memory_order_relaxed);
+        return 1;
+    }
+
+    [[maybe_unused]] const _CRT_ALLOC_HOOK gPreviousHook = _CrtSetAllocHook(CountAllocation);
+}
+
+#else
+
+namespace
+{
     void* Allocate(std::size_t size)
     {
         gAllocations.fetch_add(1, std::memory_order_relaxed);
@@ -22,21 +50,8 @@ namespace
     {
         gAllocations.fetch_add(1, std::memory_order_relaxed);
         const std::size_t align = static_cast<std::size_t>(alignment);
-#if defined(_WIN32)
-        return _aligned_malloc(size == 0 ? 1 : size, align);
-#else
         const std::size_t rounded = ((size == 0 ? 1 : size) + align - 1) / align * align;
         return std::aligned_alloc(align, rounded);
-#endif
-    }
-
-    void FreeAligned(void* memory)
-    {
-#if defined(_WIN32)
-        _aligned_free(memory);
-#else
-        std::free(memory);
-#endif
     }
 
     template <typename Result>
@@ -46,11 +61,6 @@ namespace
             throw std::bad_alloc();
         return memory;
     }
-}
-
-std::size_t AllocationCount()
-{
-    return gAllocations.load(std::memory_order_relaxed);
 }
 
 void* operator new(std::size_t size) { return Checked(Allocate(size)); }
@@ -74,9 +84,11 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete(void* memory, const std::nothrow_t&) noexcept { std::free(memory); }
 void operator delete[](void* memory, const std::nothrow_t&) noexcept { std::free(memory); }
-void operator delete(void* memory, std::align_val_t) noexcept { FreeAligned(memory); }
-void operator delete[](void* memory, std::align_val_t) noexcept { FreeAligned(memory); }
-void operator delete(void* memory, std::size_t, std::align_val_t) noexcept { FreeAligned(memory); }
-void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept { FreeAligned(memory); }
-void operator delete(void* memory, std::align_val_t, const std::nothrow_t&) noexcept { FreeAligned(memory); }
-void operator delete[](void* memory, std::align_val_t, const std::nothrow_t&) noexcept { FreeAligned(memory); }
+void operator delete(void* memory, std::align_val_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::align_val_t) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t, std::align_val_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept { std::free(memory); }
+void operator delete(void* memory, std::align_val_t, const std::nothrow_t&) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::align_val_t, const std::nothrow_t&) noexcept { std::free(memory); }
+
+#endif
