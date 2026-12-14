@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <numeric>
 #include <ranges>
@@ -235,20 +236,52 @@ namespace
         return area;
     }
 
-    // Takes from `mesh`, in world space, what `cutters` cover of the front of
-    // its faces. `placed` is the mesh it was placed from, face for face, and is
-    // what is cut: turned round, so the air before its faces is the side a
-    // cutter takes from. A face a cutter made is left out.
-    Survival LoseTo(BrushMesh& mesh, const PlacedBrush& placed, std::span<const SubtractCutter> cutters,
-                    std::uint64_t maxTriangles)
+    // A piece that covers another, and how it is cut from it.
+    struct Cover
     {
+        std::uint32_t  Piece = 0;
+        SubtractCutter Cutter;
+    };
+
+    BrushMesh FacesWhere(const BrushMesh& mesh, std::span<const FaceSight> sight, auto keep)
+    {
+        BrushMesh out = mesh;
+        out.Faces.clear();
+        for (std::size_t f = 0; f < mesh.Faces.size(); ++f)
+            if (keep(sight[f]))
+                out.Faces.push_back(mesh.Faces[f]);
+        return out;
+    }
+
+    // Takes from `mesh`, in world space, what `covers` hide of the front of its
+    // faces, cutting `placed`, the mesh it was placed from. A cover the solver
+    // cannot read is moved to `unreadable` and hides nothing.
+    Survival LoseTo(BrushMesh& mesh, const PlacedBrush& placed, std::vector<Cover> covers, std::uint64_t maxTriangles,
+                    std::vector<std::uint32_t>& unreadable)
+    {
+        // Turned round, so the air before a face is the side a cutter takes from.
         const BrushMesh turned = BrushOps::FlipAllFaces(*placed.Mesh);
-        BrushSubtractResult cut = SubtractFromBrush(turned, placed.ToWorld, cutters, maxTriangles);
+        BrushSubtractResult cut;
+        for (;;)
+        {
+            if (covers.empty())
+                return Survival::Whole;
+            std::vector<SubtractCutter> cutters;
+            for (const Cover& cover : covers)
+                cutters.push_back(cover.Cutter);
+            cut = SubtractFromBrush(turned, placed.ToWorld, cutters, maxTriangles);
+            const bool unread =
+                cut.Status == SolidBooleanStatus::NotClosed || cut.Status == SolidBooleanStatus::NoVolume;
+            if (!unread || cut.FailedInput == 0)
+                break;
+            unreadable.push_back(covers[cut.FailedInput - 1].Piece);
+            covers.erase(covers.begin() + (cut.FailedInput - 1));
+        }
         if (cut.Status != SolidBooleanStatus::Ok)
             return Survival::Failed;
         if (std::ranges::none_of(cut.Removes, [](std::uint8_t removes) { return removes != 0; }))
             return Survival::Whole;
-        std::vector<BrushFace> own;
+        std::vector<BrushFace> own; // without the faces the cutters made
         for (std::size_t f = 0; f < cut.Mesh.Faces.size(); ++f)
             if (const std::uint32_t source = cut.ToSource.FaceTable[f]; source != kBrushNoElement)
             {
@@ -272,56 +305,28 @@ namespace
         return Survival::Cut;
     }
 
-    // Whether the air holds all of a solid, to the weld tolerance.
-    bool StandsInAir(const PlacedBrush& solid, const Aabb3d& bounds, std::span<const PlacedBrush> air,
-                     std::span<const Aabb3d> airBounds, std::uint64_t maxTriangles)
-    {
-        std::vector<SubtractCutter> holding;
-        for (std::size_t a = 0; a < air.size(); ++a)
-            if (bounds.Intersects(airBounds[a]))
-                holding.push_back(SubtractCutter{ air[a].Mesh, air[a].ToWorld });
-        if (holding.empty())
-            return false;
-        const BrushSubtractResult outside = SubtractFromBrush(*solid.Mesh, solid.ToWorld, holding, maxTriangles);
-        return outside.Status == SolidBooleanStatus::Ok && outside.Mesh.Faces.empty();
-    }
-
 }
 
-HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const std::uint8_t> opaque,
-                                    std::uint64_t maxTriangles, const RoomsOfPieces& rooms)
+HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const HiddenFacePiece> facts,
+                                    std::uint64_t maxTriangles)
 {
     HiddenFacesResult result;
     result.Changed.assign(pieces.size(), 0);
 
-    // A room is not united with the solids: its solid is everything outside it,
-    // so two rooms lying flush would hide each other entirely.
     std::vector<std::vector<Vec3dd>> positions(pieces.size());
     std::vector<Aabb3d> bounds(pieces.size(), Aabb3d::Empty());
-    std::vector<std::uint32_t> occluders;
+    std::vector<std::uint32_t> occluders, detailSolids, surfaces;
     for (std::uint32_t p = 0; p < pieces.size(); ++p)
     {
-        if (p >= opaque.size() || opaque[p] == 0 || pieces[p].Faces.empty() || !BrushIsClosed(pieces[p]))
-            continue;
-        positions[p] = PositionsOf(pieces[p]);
-        if (BrushSignedVolume(pieces[p], positions[p]) <= 0.0)
+        if (pieces[p].Faces.empty())
             continue;
         bounds[p] = PaddedBounds(BrushWorldBounds(pieces[p], Transform3f::Identity()), kInPlane);
-        occluders.push_back(p);
+        positions[p] = PositionsOf(pieces[p]);
+        if (!BrushIsClosed(pieces[p]) || BrushSignedVolume(pieces[p], positions[p]) <= 0.0)
+            surfaces.push_back(p);
+        else if (std::ranges::all_of(facts[p].Sight, &FaceSight::Opaque))
+            (facts[p].Detail ? detailSolids : occluders).push_back(p);
     }
-
-    // The occluders standing in a room.
-    std::vector<Aabb3d> airBounds;
-    for (const PlacedBrush& air : rooms.Air)
-        airBounds.push_back(BrushWorldBounds(*air.Mesh, air.ToWorld));
-    std::vector<std::uint8_t> standing(pieces.size(), 0);
-    std::vector<std::uint32_t> stood;
-    for (const std::uint32_t p : occluders)
-        if (p < rooms.Pieces.size() && StandsInAir(rooms.Pieces[p], bounds[p], rooms.Air, airBounds, maxTriangles))
-        {
-            standing[p] = 1;
-            stood.push_back(p);
-        }
 
     // Islands of touching bounds, swept along x so only neighbours are compared.
     std::vector<std::uint32_t> byX = occluders;
@@ -334,8 +339,7 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
         for (std::size_t j = i + 1; j < byX.size() && bounds[byX[j]].Min.X <= bounds[byX[i]].Max.X; ++j)
             if (bounds[byX[i]].Intersects(bounds[byX[j]]))
             {
-                if (standing[byX[i]] == standing[byX[j]])
-                    islands.Join(byX[i], byX[j]);
+                islands.Join(byX[i], byX[j]);
                 touching.emplace_back(std::min(byX[i], byX[j]), std::max(byX[i], byX[j]));
             }
 
@@ -387,46 +391,83 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
         }
     }
 
-    // Where the solids standing in rooms meet them. Both sides lose to the
-    // other as it was placed, so their order changes nothing.
-    if (!stood.empty())
+    const auto touchingCovers = [&](std::uint32_t p, std::span<const Cover> among, std::vector<Cover>& out) {
+        for (const Cover& cover : among)
+            if (bounds[p].Intersects(bounds[cover.Piece]))
+                out.push_back(cover);
+    };
+
+    // Every cover is a piece as it was placed, so the order pieces lose in
+    // changes nothing.
+    std::vector<Cover> filled;
+    for (const std::uint32_t p : occluders)
+        filled.push_back(Cover{ p, { facts[p].Placed.Mesh, facts[p].Placed.ToWorld } });
+    std::deque<BrushMesh> backs; // each surface's opaque faces as what lies behind them
+    std::vector<Cover> walls;
+    for (const std::uint32_t r : surfaces)
     {
-        const auto settle = [&](std::uint32_t p, const PlacedBrush& placed, std::span<const SubtractCutter> cutters) {
-            switch (LoseTo(pieces[p], placed, cutters, maxTriangles))
-            {
-            case Survival::Whole: break;
-            case Survival::Cut: result.Changed[p] = 1; break;
-            case Survival::Failed: result.Unsolved.push_back(p); break;
-            }
-        };
-        // Each opaque room's walls as what lies behind them: turned round.
-        std::vector<std::pair<std::uint32_t, BrushMesh>> walls;
-        for (std::uint32_t r = 0; r < std::min(pieces.size(), rooms.Pieces.size()); ++r)
+        if (facts[r].Detail)
+            continue;
+        BrushMesh opaque =
+            FacesWhere(*facts[r].Placed.Mesh, facts[r].Sight, [](const FaceSight& sight) { return sight.Opaque; });
+        if (opaque.Faces.empty())
+            continue;
+        backs.push_back(BrushOps::FlipAllFaces(opaque));
+        walls.push_back(Cover{ r, { &backs.back(), facts[r].Placed.ToWorld, /*Flush*/ true } });
+    }
+
+    for (const std::uint32_t r : surfaces)
+    {
+        std::vector<Cover> covers;
+        touchingCovers(r, filled, covers);
+        if (covers.empty())
+            continue;
+        const auto oneSided = [](const FaceSight& sight) { return !sight.DoubleSided; };
+        const auto doubleSided = [](const FaceSight& sight) { return sight.DoubleSided; };
+        const BrushMesh cuttable = FacesWhere(*facts[r].Placed.Mesh, facts[r].Sight, oneSided);
+        if (cuttable.Faces.empty())
+            continue;
+        BrushMesh kept = FacesWhere(pieces[r], facts[r].Sight, oneSided);
+        const Survival survival =
+            LoseTo(kept, { &cuttable, facts[r].Placed.ToWorld }, std::move(covers), maxTriangles, result.Unsolved);
+        if (survival == Survival::Failed)
+            result.Unsolved.push_back(r);
+        if (survival != Survival::Cut)
+            continue;
+        if (cuttable.Faces.size() < facts[r].Sight.size())
+            BrushOps::AppendRebased(kept, Transform3f::Identity(), FacesWhere(pieces[r], facts[r].Sight, doubleSided),
+                                    Transform3f::Identity());
+        if (kept.Faces.empty())
         {
-            if (r >= rooms.IsRoom.size() || rooms.IsRoom[r] == 0 || pieces[r].Faces.empty())
-                continue;
-            bounds[r] = BrushWorldBounds(pieces[r], Transform3f::Identity());
-            if (r < opaque.size() && opaque[r] != 0)
-                walls.emplace_back(r, BrushOps::FlipAllFaces(*rooms.Pieces[r].Mesh));
-            std::vector<SubtractCutter> covering;
-            for (const std::uint32_t p : stood)
-                if (bounds[r].Intersects(bounds[p]))
-                    covering.push_back(SubtractCutter{ rooms.Pieces[p].Mesh, rooms.Pieces[p].ToWorld });
-            if (!covering.empty())
-                settle(r, rooms.Pieces[r], covering);
+            result.Buried.push_back(r);
+            continue;
         }
-        for (const std::uint32_t p : stood)
+        pieces[r] = std::move(kept);
+        result.Changed[r] = 1;
+    }
+
+    const auto loseFlush = [&](std::uint32_t p, std::vector<Cover> covers) {
+        touchingCovers(p, walls, covers);
+        if (covers.empty() || pieces[p].Faces.empty())
+            return;
+        // What the union left of it exists only in world space.
+        const BrushMesh united = result.Changed[p] != 0 ? pieces[p] : BrushMesh{};
+        const PlacedBrush placed =
+            result.Changed[p] != 0 ? PlacedBrush{ &united, Transform3f::Identity() } : facts[p].Placed;
+        switch (LoseTo(pieces[p], placed, std::move(covers), maxTriangles, result.Unsolved))
         {
-            std::vector<SubtractCutter> against;
-            for (const auto& [r, behind] : walls)
-                if (bounds[r].Intersects(bounds[p]))
-                    against.push_back(SubtractCutter{ &behind, rooms.Pieces[r].ToWorld, /*Flush*/ true });
-            if (against.empty() || pieces[p].Faces.empty())
-                continue;
-            // What the union left of it exists only in world space.
-            const BrushMesh united = result.Changed[p] != 0 ? pieces[p] : BrushMesh{};
-            settle(p, result.Changed[p] != 0 ? PlacedBrush{ &united, Transform3f::Identity() } : rooms.Pieces[p], against);
+        case Survival::Whole: break;
+        case Survival::Cut: result.Changed[p] = 1; break;
+        case Survival::Failed: result.Unsolved.push_back(p); break;
         }
+    };
+    for (const std::uint32_t p : occluders)
+        loseFlush(p, {});
+    for (const std::uint32_t p : detailSolids)
+    {
+        std::vector<Cover> covers;
+        touchingCovers(p, filled, covers);
+        loseFlush(p, std::move(covers));
     }
     std::ranges::sort(result.Unsolved);
     const auto repeats = std::ranges::unique(result.Unsolved);
@@ -574,9 +615,16 @@ bool MergeRedundantFaces(BrushMesh& mesh)
     return true;
 }
 
-std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, float tolerance)
+std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, std::span<const std::uint8_t> detail,
+                                            float tolerance)
 {
     std::vector<std::uint8_t> changed(pieces.size(), 0);
+    const auto isDetail = [&](std::uint32_t p) { return p < detail.size() && detail[p] != 0; };
+    std::vector<std::uint32_t> order;
+    for (const bool detailTurn : { false, true })
+        for (std::uint32_t p = 0; p < pieces.size(); ++p)
+            if (isDetail(p) == detailTurn)
+                order.push_back(p);
     const float reach = tolerance * tolerance;
 
     // Every vertex either takes the bits of the first canonical vertex of
@@ -591,7 +639,10 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, float t
     PointGrid grid(kTJunctionCell);
     // Per piece: canonical -> its vertex that took that canonical's bits.
     std::vector<std::unordered_map<std::uint32_t, std::uint32_t>> took(pieces.size());
-    for (std::uint32_t p = 0; p < pieces.size(); ++p)
+    const auto offersTo = [&](std::uint32_t c, std::uint32_t p) {
+        return canon[c].Piece == p || !isDetail(canon[c].Piece);
+    };
+    for (const std::uint32_t p : order)
     {
         BrushMesh& mesh = pieces[p];
         // Only vertices a face uses are points of the surface: one a merge or
@@ -607,7 +658,8 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, float t
             Vec3d& position = mesh.Vertices[v].Position;
             std::uint32_t best = kNone;
             grid.ForNear(position, tolerance, [&](std::uint32_t c) {
-                if (c < best && canon[c].Piece != p && Vec3d::SqrDistance(canon[c].Position, position) <= reach)
+                if (c < best && canon[c].Piece != p && offersTo(c, p)
+                    && Vec3d::SqrDistance(canon[c].Position, position) <= reach)
                     best = c;
             });
             // Two of one piece's vertices never take one position: that would
@@ -651,7 +703,7 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, float t
             ++stamp;
             std::vector<std::pair<float, std::uint32_t>> hits;
             grid.ForAlong(a, b, tolerance, [&](std::uint32_t c) {
-                if (visited[c] == stamp)
+                if (visited[c] == stamp || !offersTo(c, p))
                     return;
                 visited[c] = stamp;
                 const Vec3d& q = canon[c].Position;

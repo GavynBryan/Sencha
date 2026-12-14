@@ -55,6 +55,15 @@ VolumeSensor
 {
 };
 
+// A brush the cook fits to its neighbours and never the other way round: it
+// hides none of their faces and splits none of their edges.
+struct SENCHA_COMPONENT("detail")
+       SENCHA_SCHEMA("detail")
+       SENCHA_SCENE_CHUNK("BDTL")
+BrushDetail
+{
+};
+
 #if !defined(SENCHA_CODEGEN)
 #  include "document/BrushComponents.sencha.h"
 #endif

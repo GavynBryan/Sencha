@@ -96,6 +96,35 @@ namespace
 {
     using FrameScript = std::function<void(Engine&, World&, int frame)>;
     FrameScript Script;
+    bool WaitsForWrites = true;
+
+    bool WaitForTheLaneToPass(Engine& engine)
+    {
+        EXPECT_EQ(engine.Tasks().WorkerCount(), 1u) << "a later task passing says nothing about an earlier one";
+        auto passed = std::make_shared<std::atomic<bool>>(false);
+        (void)engine.Tasks().Submit<int>(
+            [passed] {
+                passed->store(true);
+                return 0;
+            },
+            [](int) {});
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!passed->load() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::yield();
+        return passed->load();
+    }
+
+    // Frames are the runs' clock, so the disk's speed must not count against them.
+    void RunScriptFrame(Engine& engine, World& world, int frame)
+    {
+        if (!Script)
+            return;
+        Script(engine, world, frame);
+        if (!WaitsForWrites || engine.Saves().WriteStatus() != SaveStatus::Working)
+            return;
+        WaitsForWrites = WaitForTheLaneToPass(engine);
+        EXPECT_TRUE(WaitsForWrites) << "the save never left the task lane";
+    }
 
     struct ScriptProbe
     {
@@ -104,8 +133,7 @@ namespace
 
         void FrameUpdate(FrameUpdateContext& ctx)
         {
-            if (Script)
-                Script(*Host, ctx.Entities, ++Frames);
+            RunScriptFrame(*Host, ctx.Entities, ++Frames);
         }
     };
 
@@ -117,9 +145,10 @@ namespace
     }
 
     void RunFps(std::string_view level, int frames, const std::filesystem::path& root, FrameScript script,
-                double tickRate = 60.0, std::function<void(EngineConfig&)> adjust = {})
+                double tickRate = 60.0, std::function<void(EngineConfig&)> adjust = {}, bool waitsForWrites = true)
     {
         Script = std::move(script);
+        WaitsForWrites = waitsForWrites;
         {
             TemplateModuleRun<ScriptProbe> run(TEST_FPS_MODULE_PATH, SENCHA_REPO_ROOT "/templates/fps/assets", level,
                                                frames, [&root, tickRate, &adjust](EngineConfig& config) {
@@ -132,6 +161,7 @@ namespace
             EXPECT_EQ(run.Exit(), 0);
         }
         Script = {};
+        WaitsForWrites = true;
     }
 
     std::filesystem::path SlotFile(const std::filesystem::path& root, std::string_view slot)
@@ -528,7 +558,7 @@ TEST(SavedGames, AWriteOnTheAsyncLaneAtQuitStillReachesTheDisk)
             EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
             requestedOn = frame;
         }
-    });
+    }, 60.0, {}, false);
     ASSERT_NE(requestedOn, 0);
     EXPECT_TRUE(ReadSave(SlotFile(root, "default")).has_value()) << "the quit dropped the save";
     std::filesystem::remove_all(root);
@@ -2480,8 +2510,7 @@ namespace
 
         void FrameUpdate(FrameUpdateContext& ctx)
         {
-            if (Script)
-                Script(*Host, ctx.Entities, ++Frames);
+            RunScriptFrame(*Host, ctx.Entities, ++Frames);
         }
 
         void ZoneResidency(ZoneResidencyContext& ctx)
@@ -3078,24 +3107,6 @@ TEST(SavedGames, ADeleteDuringThatSlotsRestoreIsBusyAndTheSlotIsGoneOnceItIsAcce
     EXPECT_EQ(Listed(*listed, "restored"), nullptr);
     EXPECT_NE(failure.find("restored"), std::string::npos) << failure;
     std::filesystem::remove_all(root);
-}
-
-namespace
-{
-    bool WaitForTheLaneToPass(Engine& engine)
-    {
-        auto passed = std::make_shared<std::atomic<bool>>(false);
-        (void)engine.Tasks().Submit<int>(
-            [passed] {
-                passed->store(true);
-                return 0;
-            },
-            [](int) {});
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (!passed->load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::yield();
-        return passed->load();
-    }
 }
 
 TEST(SavedGames, AListingOrAThumbnailAskedForBeforeADeleteDoesNotAnswerWithTheDeletedSlot)

@@ -439,3 +439,95 @@ TEST(ClipCarved, APlaneOnABoxFaceKeepsTheSolidSideWholeAndTheOtherEmpty)
         strictlyBeyond = strictlyBeyond || onFace.SignedDistanceTo(v.Position) > BrushOps::kClipSnap;
     EXPECT_FALSE(strictlyBeyond) << "the tool reports this as a miss";
 }
+
+// A room is the same shape with its faces turned in. Whatever the plane does to
+// the solid it must do to the room, face for face, and leave it a room.
+TEST(ClipRoom, ARoomIsCutAsTheSolidOfItsShapeAndStaysARoom)
+{
+    struct Case
+    {
+        const char* Name;
+        BrushMesh   Solid;
+        Plane       Cut;
+    };
+    const BrushMesh box = BrushOps::MakeBox({ 2, 2, 2 });
+    const std::vector<Case> cases{
+        { "box, straight", box, Plane::FromNormalAndPoint({ 1, 0, 0 }, { 0.5f, 0, 0 }) },
+        { "box, slanted", box, Plane::FromNormalAndPoint(Vec3d{ 1, 2, 0.5f }.Normalized(), { 0.3f, 0, 0 }) },
+        { "box, on a wall", box, Plane::FromNormalAndPoint({ 1, 0, 0 }, { 2, 0, 0 }) },
+        { "tunnel, across", CarvedBox(true, 0.5f), Plane::FromNormalAndPoint({ 1, 0, 0 }, { 0, 0, 0 }) },
+        { "doorway, dismembered", CarvedBox(true, 0.0f), Plane::FromNormalAndPoint({ 0, 1, 0 }, { 0, 0, 0 }) },
+        { "recess, on its back wall", CarvedBox(false, 0.5f), Plane::FromNormalAndPoint({ 1, 0, 0 }, { 1.5f, 0, 0 }) },
+    };
+    for (const Case& c : cases)
+        for (const bool keep : { true, false })
+            for (const BrushOps::ClipCap cap : { BrushOps::ClipCap::Capped, BrushOps::ClipCap::Open })
+            {
+                const std::string label = std::string(c.Name) + (keep ? " front" : " back")
+                                        + (cap == BrushOps::ClipCap::Open ? " uncapped" : "");
+                const BrushMesh solid = BrushOps::Clip(c.Solid, c.Cut, keep, cap);
+                const BrushMesh room = BrushOps::Clip(BrushOps::FlipAllFaces(c.Solid), c.Cut, keep, cap);
+                ASSERT_EQ(room.Faces.size(), solid.Faces.size()) << label;
+                ASSERT_EQ(room.Vertices.size(), solid.Vertices.size()) << label;
+                EXPECT_NEAR(BrushSignedVolume(room), -BrushSignedVolume(solid), 1e-3) << label;
+                const BrushMesh turned = BrushOps::FlipAllFaces(room);
+                for (std::size_t f = 0; f < turned.Faces.size(); ++f)
+                    EXPECT_GT(turned.Faces[f].Normal.Dot(solid.Faces[f].Normal), 0.999f) << label << " face " << f;
+                if (cap == BrushOps::ClipCap::Capped && !room.Faces.empty())
+                    ExpectSolid(turned, label);
+            }
+}
+
+// An L-shaped corridor with both ends open has no volume to say which way it
+// faces; each kept face must still point the way it did, and the cap with them.
+TEST(ClipRoom, AnOpenCorridorKeepsEveryFacesDirection)
+{
+    const std::vector<Vec2d> plan{ { 0, 0 }, { 6, 0 }, { 6, 1 }, { 1, 1 }, { 1, 6 }, { 0, 6 } };
+    BrushMesh corridor;
+    for (const float y : { 0.0f, 1.0f })
+        for (const Vec2d& p : plan)
+            corridor.Vertices.push_back(BrushVertex{ { p.X, y, p.Y } });
+    const std::uint32_t n = static_cast<std::uint32_t>(plan.size());
+    BrushFace floor, ceiling;
+    for (std::uint32_t i = 0; i < n; ++i)
+    {
+        floor.Loop.push_back(i);
+        ceiling.Loop.push_back(n + (n - 1 - i));
+        const std::uint32_t j = (i + 1) % n;
+        BrushFace wall;
+        wall.Loop = { i, n + i, n + j, j };
+        if (i != 1 && i != 4) // the two ends
+            corridor.Faces.push_back(wall);
+    }
+    corridor.Faces.push_back(floor);
+    corridor.Faces.push_back(ceiling);
+    BrushAlignWinding(corridor);
+
+    for (const bool inner : { true, false })
+    {
+        const BrushMesh source = BrushWindsInward(corridor) == inner ? corridor : BrushOps::FlipAllFaces(corridor);
+        for (const Plane& plane : { Plane::FromNormalAndPoint({ 1, 0, 0 }, { 3, 0, 0 }),
+                                    Plane::FromNormalAndPoint({ 0, 1, 0 }, { 0, 0.5f, 0 }) })
+            for (const bool keep : { true, false })
+            {
+                const BrushMesh half = BrushOps::Clip(source, plane, keep);
+                ASSERT_FALSE(half.Faces.empty());
+                BrushMesh aligned = half;
+                BrushAlignWinding(aligned);
+                for (std::size_t f = 0; f < half.Faces.size(); ++f)
+                {
+                    EXPECT_EQ(aligned.Faces[f].Loop, half.Faces[f].Loop) << "faces disagree";
+                    const Vec3d centre = BrushFaceCentroid(half, half.Faces[f]);
+                    for (const BrushFace& was : source.Faces)
+                    {
+                        const Vec3d normal = BrushComputeFaceNormal(source, was);
+                        const float offset = normal.Dot(centre - source.Vertices[was.Loop[0]].Position);
+                        if (std::abs(offset) < kTol && std::abs(normal.Dot(half.Faces[f].Normal)) > 0.999f)
+                        {
+                            EXPECT_GT(normal.Dot(half.Faces[f].Normal), 0.0f) << "a face turned round";
+                        }
+                    }
+                }
+            }
+    }
+}

@@ -111,7 +111,7 @@ namespace
         // Everything is opaque but glass, as the cook reads it from .smat files.
         static CookBrushCleanupInput Steps(CookBrushCleanup steps)
         {
-            return CookBrushCleanupInput{ steps, [](const AssetRef& material) { return material.Path != kGlass; } };
+            return CookBrushCleanupInput{ steps, [](const AssetRef& material) { return FaceSight{ material.Path != kGlass, false }; } };
         }
 
         std::vector<CookBrushGeometry> Cook(const CookBrushCleanupInput* cleanup, CookChartSet* charts = nullptr,
@@ -211,6 +211,36 @@ TEST_F(BrushCleanupCookTest, ABlockFlushInARoomAPassageOpensCooksWithoutTheFaces
     // Three faces of the block, and as much of the room behind each.
     EXPECT_NEAR(Area(Cook(&hidden, nullptr, &notes)), authored - 2 * 3 * 4.0, 1e-3);
     EXPECT_TRUE(notes.empty());
+}
+
+TEST_F(BrushCleanupCookTest, ADetailPillarLeavesTheFloorUnderItInOnePiece)
+{
+    Scene.CreateBrushFromMesh(Transform3f::Identity(), BrushOps::FlipAllFaces(BrushOps::MakeBox({ 4, 2, 4 })));
+    const EntityId pillar = Box({ 0, 0, 0 }, { 0.5f, 2, 0.5f });
+    Scene.RefreshDerivedTransforms();
+    const CookBrushCleanupInput all = Steps({});
+    EXPECT_GT(Cook(&all).front().Faces.size(), 6u);
+
+    Scene.GetRegistry().Components.AddComponent(pillar, BrushDetail{});
+    const std::vector<CookBrushGeometry> cooked = Cook(&all);
+    ASSERT_EQ(cooked.size(), 2u);
+    EXPECT_EQ(cooked.front().Faces.size(), 6u);
+    EXPECT_EQ(Positions(cooked.front()).size(), 6u * 6u) << "two triangles a face";
+    EXPECT_EQ(cooked.back().Faces.size(), 4u) << "its ends lie on the floor and ceiling";
+}
+
+TEST_F(BrushCleanupCookTest, ARoomLeftInsideASolidCooksWholeAndIsReported)
+{
+    Box({ 0, 0, 0 }, { 4, 4, 4 });
+    const EntityId room =
+        Scene.CreateBrushFromMesh(Transform3f::Identity(), BrushOps::FlipAllFaces(BrushOps::MakeBox({ 2, 2, 2 })));
+    Scene.RefreshDerivedTransforms();
+    const CookBrushCleanupInput all = Steps({});
+    std::vector<CookBrushCleanupNote> notes;
+    EXPECT_EQ(Cook(&all, nullptr, &notes).size(), 2u);
+    ASSERT_EQ(notes.size(), 1u);
+    EXPECT_EQ(notes.front().What, CookBrushCleanupNote::Kind::Buried);
+    EXPECT_EQ(notes.front().Entity, room);
 }
 
 TEST_F(BrushCleanupCookTest, EverySeamVertexPairIsBitIdenticalAndNothingWelds)

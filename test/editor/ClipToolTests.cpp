@@ -187,6 +187,25 @@ TEST_F(ClipToolTest, ATopViewLineKeepsSplitsOrDropsHalves)
     }
 }
 
+TEST_F(ClipToolTest, ARoomSplitsIntoTwoRooms)
+{
+    const EntityId brush = Scene().CreateBrushFromMesh(
+        Transform3f::Translation({}), BrushOps::FlipAllFaces(BrushOps::MakeBox({ 1, 1, 1 })));
+    SelectEntity(brush);
+    EditorViewport top = TopViewport();
+    Tool().SetMode(Context(), ClipMode::Split);
+    Draw(top, Vec3d{ 0, 0, -3 }, Vec3d{ 0, 0, 3 });
+    Press(SDLK_RETURN);
+
+    ASSERT_EQ(BrushCount(), 2u);
+    for (const EntityId entity : Scene().GetAllEntities())
+        if (const BrushMesh* half = Scene().TryGetBrushMesh(entity))
+        {
+            EXPECT_TRUE(BrushIsClosed(*half));
+            EXPECT_NEAR(BrushSignedVolume(*half), -4.0, 1e-3);
+        }
+}
+
 TEST_F(ClipToolTest, EscapeRestoresAndAMissedLineCommitsNothing)
 {
     const EntityId brush = AddBrush({ 0, 0, 0 }, { 1, 1, 1 });
