@@ -23,6 +23,7 @@
 #include <render/StaticMeshComponent.h>
 #include <render/outline/OutlineContributions.h>
 #include <render/MaterialShaderCatalog.h>
+#include <render/post/CrtEffect.h>
 #include <render/post/PostEffectCatalog.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/post/PostEffectContributions.h>
@@ -277,11 +278,12 @@ private:
 struct PostEffectFigureSystem
 {
     PostEffectFigureSystem(Engine& engine, const double& fade, const double& displace, const double& bloom,
-                           const PostEffectId& displaceEffect)
+                           const double& crt, const PostEffectId& displaceEffect)
         : EnginePtr(&engine)
         , Fade(fade)
         , Displace(displace)
         , Bloom(bloom)
+        , Crt(crt)
         , DisplaceEffect(displaceEffect)
     {
     }
@@ -301,12 +303,14 @@ struct PostEffectFigureSystem
         hold(EnginePtr->PostEffects().Find("sencha.fade"), Fade, {});
         hold(DisplaceEffect, Displace, {});
         hold(EnginePtr->PostEffects().Find("sencha.bloom"), Bloom, { 0.6f, 1.0f, 1.0f });
+        hold(EnginePtr->PostEffects().Find(kCrtEffectName), Crt, CrtEffectParams{}.ToParams());
     }
 
     Engine* EnginePtr = nullptr;
     const double& Fade;
     const double& Displace;
     const double& Bloom;
+    const double& Crt;
     const PostEffectId& DisplaceEffect;
     PresentationWriterId Writer;
 };
@@ -778,6 +782,17 @@ public:
             .OnChange = [this](const CVarChangeContext& ctx) { PostBloom = std::get<double>(ctx.NewValue); },
         });
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.post.crt",
+            .Owner = "render_host",
+            .Type = CVarType::Double,
+            .DefaultValue = 0.0,
+            .CurrentValue = 0.0,
+            .Flags = CVarFlags::Transient,
+            .Help = "Weight of the engine's CRT screen effect, for the post effect goldens.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { PostCrt = std::get<double>(ctx.NewValue); },
+        });
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.ui",
             .Owner = "render_host",
             .Type = CVarType::String,
@@ -881,7 +896,7 @@ public:
 
     void OnRegisterSystems(SystemRegisterContext& ctx) override
     {
-        ctx.Schedule.Register<PostEffectFigureSystem>(GetEngine(), PostFade, PostDisplace, PostBloom, DisplaceEffect);
+        ctx.Schedule.Register<PostEffectFigureSystem>(GetEngine(), PostFade, PostDisplace, PostBloom, PostCrt, DisplaceEffect);
         ctx.Schedule.Register<ScriptedCameraPathSystem>(Camera, ScriptedCamera);
         ctx.Schedule.Register<CameraPoseSystem>(Camera, Pose);
         ctx.Schedule.Register<UiHostSystem>(GetEngine(), UiPackagePath, Picture);
@@ -924,6 +939,7 @@ private:
     double PostFade = 0.0;
     double PostDisplace = 0.0;
     double PostBloom = 0.0;
+    double PostCrt = 0.0;
     PostEffectId DisplaceEffect;
     std::string UiPackagePath;
     ParticleFigure Particles;

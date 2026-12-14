@@ -22,6 +22,7 @@ const char* ToString(GpuScope scope)
     case GpuScope::PhaseOutput:     return "Phase/Output";
     case GpuScope::PhaseApplicationUi: return "Phase/ApplicationUi";
     case GpuScope::PhaseDevelopmentOverlay: return "Phase/DevelopmentOverlay";
+    case GpuScope::PhaseScreen: return "Phase/Screen";
     case GpuScope::ShadowViews: return "Shadow/Views";
     case GpuScope::SkinPose:    return "Skin/Pose";
     case GpuScope::ForwardOpaque:   return "Forward/Opaque";

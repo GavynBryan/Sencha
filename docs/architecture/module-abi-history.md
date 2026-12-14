@@ -2757,3 +2757,12 @@ resource (new `zone/RecentLinkExits.h`). `DisplacedInView` gains `Withhold`;
 exports them. `TransformHistory.h` gains `ResolvePresentationPosition`. The opaque sort key's material field narrows from
 13 to 12 bits for the clipped bit. Save, scene, cooked and wire formats are
 unchanged; the graphics config reads the new `clipDistance` key with a default.
+
+## v113
+
+Post effects gain a third domain. `PostEffectDomain` gains `Screen`, `RenderPhase`
+gains `Screen` before `DevelopmentOverlay`, whose value moves, and `GpuScope` gains
+`PhaseScreen`. `render/post/CrtEffect.h` is new: `kCrtEffectName` and
+`CrtEffectParams`, for the `sencha.crt` effect the engine now registers, and
+`render/post/CrtEffectCVars.h` its player settings. Save, scene,
+cooked and wire formats are unchanged.

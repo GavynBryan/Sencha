@@ -1,9 +1,11 @@
 #include "brush/BrushCleanup.h"
 #include "brush/BrushOps.h"
+#include "brush/BrushSubtract.h"
 
 #include <gtest/gtest.h>
 
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <set>
 #include <vector>
@@ -53,6 +55,45 @@ namespace
     }
 
     constexpr std::uint64_t kBudget = 1u << 20;
+
+    BrushMesh Room(Vec3d lo, Vec3d hi)
+    {
+        return BrushOps::FlipAllFaces(Box((lo + hi) * 0.5f, (hi - lo) * 0.5f));
+    }
+
+    // A block [3.5, 6.5] x [-4, -3.5] x [-4, 0] whose low end slopes to the floor.
+    BrushMesh Ramp()
+    {
+        BrushMesh ramp = Box({ 5.0f, -3.75f, -2.0f }, { 1.5f, 0.25f, 2.0f });
+        for (BrushVertex& v : ramp.Vertices)
+            if (v.Position.X < 4.0f && v.Position.Y > -3.75f)
+                v.Position.X = 4.5f;
+        for (BrushFace& face : ramp.Faces)
+            face.Normal = BrushComputeFaceNormal(ramp, face);
+        return ramp;
+    }
+    const double kRampSeen = 4.0 * std::sqrt(1.25) + 2.0 * 4.0;      // slope and top
+    constexpr double kRampCovers = 3.0 * 4.0 + 2.0 * 1.25 + 0.5 * 4.0; // floor, two sides, end
+
+    // Pieces and the rooms' air, all at `toWorld`; every piece opaque unless said.
+    HiddenFacesResult InRooms(std::vector<BrushMesh>& pieces, const std::vector<std::uint8_t>& isRoom,
+                              const std::vector<BrushMesh>& rooms, const Transform3f& toWorld = Transform3f::Identity(),
+                              std::vector<std::uint8_t> opaque = {})
+    {
+        const std::vector<BrushMesh> sources = pieces;
+        std::vector<PlacedBrush> placed, air;
+        for (std::size_t p = 0; p < sources.size(); ++p)
+        {
+            placed.push_back(PlacedBrush{ &sources[p], toWorld });
+            pieces[p] = {};
+            BrushOps::AppendRebased(pieces[p], Transform3f::Identity(), sources[p], toWorld);
+        }
+        for (const BrushMesh& room : rooms)
+            air.push_back(PlacedBrush{ &room, toWorld });
+        if (opaque.empty())
+            opaque.assign(pieces.size(), 1);
+        return RemoveHiddenFaces(pieces, opaque, kBudget, RoomsOfPieces{ isRoom, placed, air });
+    }
 }
 
 TEST(BrushCleanupHiddenFaces, TwoOverlappingSolidsKeepOnlyTheSurfaceOfTheirUnion)
@@ -97,19 +138,105 @@ TEST(BrushCleanupHiddenFaces, AFaceBehindANonOpaqueSolidSurvives)
     EXPECT_DOUBLE_EQ(Area(pieces), Area(before));
 }
 
-TEST(BrushCleanupHiddenFaces, RoomsAndOpenSurfacesHideNothingAndKeepEveryFace)
+TEST(BrushCleanupHiddenFaces, FlushRoomsAndOpenSurfacesHideNothingAndKeepEveryFace)
 {
     BrushMesh room = BrushOps::FlipAllFaces(Box({ 0.0f, 0.0f, 0.0f }));
     BrushMesh nextRoom = BrushOps::FlipAllFaces(Box({ 2.0f, 0.0f, 0.0f }));
     BrushMesh floor = BrushOps::Translate(BrushOps::MakePlane({ 3.0f, 0.0f, 3.0f }, 1), { 0.0f, 0.0f, 0.0f });
-    BrushMesh solid = Box({ 0.0f, 0.5f, 0.0f }, { 0.5f, 0.5f, 0.5f });
+    BrushMesh solid = Box({ 0.0f, 0.25f, 0.0f }, { 0.5f, 0.25f, 0.5f });
     std::vector<BrushMesh> pieces{ room, nextRoom, floor, solid };
     const std::vector<BrushMesh> before = pieces;
-    const HiddenFacesResult result = RemoveHiddenFaces(pieces, std::vector<std::uint8_t>{ 1, 1, 1, 1 }, kBudget);
+    const HiddenFacesResult result = InRooms(pieces, { 1, 1, 0, 0 }, { room, nextRoom });
 
     EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 0, 0, 0 }));
     for (std::size_t p = 0; p < pieces.size(); ++p)
         EXPECT_EQ(pieces[p].Faces.size(), before[p].Faces.size()) << p;
+}
+
+TEST(BrushCleanupHiddenFaces, ARampFlushInARoomLeavesOnlyWhatCanBeSeenOfEither)
+{
+    // As authored in a test level: the ramp meets the floor, both side walls and the end wall.
+    const BrushMesh room = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
+    std::vector<BrushMesh> pieces{ room, Ramp() };
+    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { room });
+
+    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 1, 1 }));
+    EXPECT_TRUE(result.Unsolved.empty());
+    EXPECT_EQ(pieces[1].Faces.size(), 2u) << "the slope and the top";
+    EXPECT_NEAR(Area(pieces[1]), kRampSeen, 1e-4);
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-4);
+    for (const BrushFace& face : pieces[0].Faces)
+        EXPECT_GT(face.Normal.Dot(Vec3d{ 4.25f, -2.0f, -2.0f } - pieces[0].Vertices[face.Loop[0]].Position), 0.0f)
+            << "the room still faces in";
+    for (const BrushFace& face : pieces[1].Faces)
+        EXPECT_GT(face.Normal.Y, 0.0f) << "the ramp still faces out";
+}
+
+TEST(BrushCleanupHiddenFaces, ARoomAPassageOpenedHidesAndIsHiddenLikeAClosedOne)
+{
+    const BrushMesh air = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
+    const BrushMesh passage = Room({ -3.0f, -4.0f, -3.0f }, { 2.0f, -1.0f, -1.0f });
+    const std::vector<SubtractCutter> opening{ SubtractCutter{ &passage, Transform3f::Identity() } };
+    const BrushMesh room = SubtractFromBrush(air, Transform3f::Identity(), opening, kBudget).Mesh;
+    ASSERT_FALSE(BrushIsClosed(room));
+
+    std::vector<BrushMesh> pieces{ room, Ramp() };
+    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { air, passage });
+    EXPECT_TRUE(result.Unsolved.empty());
+    EXPECT_NEAR(Area(pieces[1]), kRampSeen, 1e-4);
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-4);
+}
+
+TEST(BrushCleanupHiddenFaces, ASolidFlushInARoomTurnedOffTheGridIsCleanedTheSame)
+{
+    Transform3f turned = Transform3f::Identity();
+    turned.Rotation = Quat<float>::FromAxisAngle({ 0, 1, 0 }, 0.37f) * Quat<float>::FromAxisAngle({ 1, 0, 0 }, 0.21f);
+    turned.Position = { 13.1f, -2.7f, 41.3f };
+    const BrushMesh room = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
+    std::vector<BrushMesh> pieces{ room, Ramp() };
+    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { room }, turned);
+    EXPECT_TRUE(result.Unsolved.empty());
+    EXPECT_NEAR(Area(pieces[1]), kRampSeen, 1e-2);
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-2);
+}
+
+TEST(BrushCleanupHiddenFaces, SolidsStandingTogetherInARoomHideEachOtherAndTheFloorUnderBoth)
+{
+    const BrushMesh room = Room({ 0, 0, 0 }, { 8, 4, 4 });
+    // Side by side on the floor, the second across two flush rooms' shared plane.
+    const BrushMesh next = Room({ 8, 0, 0 }, { 12, 4, 4 });
+    std::vector<BrushMesh> pieces{ room, Box({ 5, 1, 2 }), Box({ 8, 1, 2 }, { 2, 1, 1 }), next };
+    const HiddenFacesResult result = InRooms(pieces, { 1, 0, 0, 1 }, { room, next });
+    EXPECT_TRUE(result.Unsolved.empty());
+    EXPECT_NEAR(Area(pieces[1]), 24.0 - 4.0 - 4.0, 1e-4) << "the side pressed to its neighbour, and its underside";
+    EXPECT_NEAR(Area(pieces[2]), 40.0 - 4.0 - 8.0, 1e-4);
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - 4.0 - 4.0 - 4.0, 1e-4) << "floor under both, and the wall inside the second";
+    EXPECT_NEAR(Area(pieces[3]), Area(next) - 4.0 - 4.0, 1e-4);
+}
+
+TEST(BrushCleanupHiddenFaces, ASolidARoomIsHollowedOutOfHidesNeitherTheRoomNorWhatStandsInIt)
+{
+    const BrushMesh room = Room({ -2, 0, -2 }, { 2, 3, 2 });
+    const BrushMesh shell = Box({ 0, 1.5f, 0 }, { 3, 2.5f, 3 });
+    std::vector<BrushMesh> pieces{ shell, room, Box({ 0, 1, 0 }) };
+    const HiddenFacesResult result = InRooms(pieces, { 0, 1, 0 }, { room });
+    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 1, 1 }));
+    EXPECT_NEAR(Area(pieces[1]), Area(room) - 4.0, 1e-4) << "only the floor under the crate";
+    EXPECT_NEAR(Area(pieces[2]), 24.0 - 4.0, 1e-4) << "only the crate's underside";
+
+    // A room poking out through the shell's side is not eaten by it either.
+    const BrushMesh poking = Room({ -2, 0, -2 }, { 4, 3, 2 });
+    std::vector<BrushMesh> facade{ shell, poking };
+    EXPECT_EQ(InRooms(facade, { 0, 1 }, { poking }).Changed, (std::vector<std::uint8_t>{ 0, 0 }));
+}
+
+TEST(BrushCleanupHiddenFaces, ARoomWithGlassWallsLeavesTheFacesAgainstThem)
+{
+    const BrushMesh room = Room({ 2.0f, -4.0f, -4.0f }, { 6.5f, -0.5f, 0.0f });
+    std::vector<BrushMesh> pieces{ room, Ramp() };
+    const HiddenFacesResult result = InRooms(pieces, { 1, 0 }, { room }, Transform3f::Identity(), { 0, 1 });
+    EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 1, 0 }));
+    EXPECT_NEAR(Area(pieces[0]), Area(room) - kRampCovers, 1e-4);
 }
 
 TEST(BrushCleanupHiddenFaces, AFullyBuriedSolidLosesEverything)

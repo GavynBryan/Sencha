@@ -191,8 +191,8 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
 
     // Every solid the cutters bring, and whose each is. A cutter is its own
     // solid. A flush one brings, for each of its faces lying against a face of
-    // the room being opened, the room in front of that face, which opens only
-    // the faces it lies against.
+    // the target, the room in front of that face, which opens only the faces it
+    // lies against.
     const double reach = BoundsOf(targetPlaced.Positions).Size().Magnitude();
     std::deque<Slab> blocks;
     std::vector<SolidInput> solids;
@@ -212,7 +212,7 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             owner.push_back(c);
             continue;
         }
-        if (mode != Mode::Open)
+        if (mode == Mode::Carve)
             continue;
         for (const BrushFace& face : cutters[c].Mesh->Faces)
         {
@@ -373,10 +373,18 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             return solved;
         };
 
+        // Face f trimmed by the blocks lying on it and the solids it meets.
+        const auto trimAlone = [&](std::uint32_t f) {
+            std::vector<std::uint32_t> listed = against[f];
+            for (const std::uint32_t i : meeting(f, solid))
+                listed.push_back(i);
+            return trimFace(f, listed);
+        };
+
         if (mode == Mode::Trim)
             for (std::uint32_t f = 0; f < target.Faces.size(); ++f)
             {
-                const SolidBooleanResult trimmed = trimFace(f, meeting(f, everything));
+                const SolidBooleanResult trimmed = trimAlone(f);
                 if (trimmed.Status != SolidBooleanStatus::Ok)
                     return fail(trimmed);
             }
@@ -409,10 +417,7 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
                     (void)faceAsIs(f, true);
                 if (against[f].empty())
                     continue;
-                std::vector<std::uint32_t> listed = against[f];
-                for (std::uint32_t i : meeting(f, solid))
-                    listed.push_back(i);
-                const SolidBooleanResult trimmed = trimFace(f, listed);
+                const SolidBooleanResult trimmed = trimAlone(f);
                 if (trimmed.Status != SolidBooleanStatus::Ok)
                     return fail(trimmed);
             }
