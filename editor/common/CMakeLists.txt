@@ -39,6 +39,9 @@ add_library(editor_common STATIC
 )
 
 target_link_libraries(editor_common PUBLIC sencha::engine)
+if(WIN32)
+    target_link_libraries(editor_common PRIVATE ws2_32)
+endif()
 sencha_warnings(editor_common)
 
 

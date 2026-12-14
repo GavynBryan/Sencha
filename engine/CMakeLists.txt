@@ -930,7 +930,7 @@ endif()
 if(WIN32)
     # winmm for timeBeginPeriod/timeEndPeriod used by FramePacer to achieve
     # 1ms sleep granularity on Windows.
-    target_link_libraries(sencha_engine PRIVATE winmm)
+    target_link_libraries(sencha_engine PRIVATE winmm ws2_32)
 endif()
 
 include(FetchContent)

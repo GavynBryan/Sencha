@@ -188,7 +188,7 @@ void EditAddedAs(std::span<std::byte> added, Edit&& edit)
     std::memcpy(added.data(), &component, sizeof(Component));
 }
 
-class IComponentSerializer;
+struct IComponentSerializer;
 
 class EditorComponentAdapterRegistry
 {

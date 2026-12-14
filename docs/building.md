@@ -125,7 +125,7 @@ tool refuses them.
 
 Every first-party target calls `sencha_warnings()` from
 [`cmake/SenchaWarnings.cmake`](../cmake/SenchaWarnings.cmake), which is the one
-place the warning set is defined: `-Wall -Wextra -Wshadow -Wnon-virtual-dtor`
+place the warning set is defined: `-Wall -Wextra -Wshadow -Wnon-virtual-dtor -Wmismatched-tags`
 on GCC and Clang, `/W4 /permissive-` on MSVC. Third-party targets never call it,
 and the tree builds clean.
 

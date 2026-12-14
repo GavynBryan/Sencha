@@ -25,7 +25,7 @@ class AssetSystem;
 class EditorScene;
 class LoggingProvider;
 class PersistentEntityIndex;
-class Registry;
+struct Registry;
 struct IComponentSerializer;
 struct SceneSerializationContext;
 

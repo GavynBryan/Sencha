@@ -1,5 +1,7 @@
 #include "ipc/LineSocket.h"
 
+#include <net/PlatformSockets.h>
+
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -44,6 +46,11 @@ namespace
     constexpr int kNoSignal = 0;
 #endif
 #endif
+
+    int OpenStreamSocket()
+    {
+        return PlatformSocketsReady() ? static_cast<int>(::socket(AF_UNIX, SOCK_STREAM, 0)) : -1;
+    }
 
     bool AddressOf(const std::filesystem::path& path, sockaddr_un& address, std::string& error)
     {
@@ -108,7 +115,7 @@ bool LineSocketServer::Open(const std::filesystem::path& path, std::string& erro
         std::filesystem::remove(path, ignored);
     }
 
-    const int handle = static_cast<int>(::socket(AF_UNIX, SOCK_STREAM, 0));
+    const int handle = OpenStreamSocket();
     if (handle < 0)
     {
         error = "could not make a socket";
@@ -244,7 +251,7 @@ bool LineSocketClient::Connect(const std::filesystem::path& path, std::string& e
     sockaddr_un address{};
     if (!AddressOf(path, address, error))
         return false;
-    const int handle = static_cast<int>(::socket(AF_UNIX, SOCK_STREAM, 0));
+    const int handle = OpenStreamSocket();
     if (handle < 0)
     {
         error = "could not make a socket";
