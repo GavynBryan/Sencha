@@ -7,6 +7,7 @@
 #include "brush/BrushMesh.h"
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
+#include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
@@ -104,6 +105,7 @@ TEST(LinkAuthoring, AFaceFrameStandsOnTheMiddleOfItsBottomEdge)
 // traveller walks up to it through, so the link carries them.
 TEST(LinkAuthoring, AnApertureLooksIntoTheAirItsFaceBorders)
 {
+    RegisterDocumentSerializers();
     LoggingProvider logging;
     EditorDocument document(logging);
     EditorScene& scene = document.GetScene();
