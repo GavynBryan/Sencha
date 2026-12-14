@@ -2931,15 +2931,3 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the seam reported on a character walking through a link seen from the
   side. Then draw clipped near halves after the surface with no bias against it, so
   the near half owns everything in front of its plane.
-
-## Windows user names outside the system code page
-
-- **What:** the engine keeps paths as narrow strings, which Windows reads in the
-  system code page. A user folder with characters that page lacks, such as a
-  Japanese name on an English system, cannot be named, so settings and saves there
-  are neither read nor written.
-- **Where:** `engine/src/platform/UserPaths.cpp`; the `std::string` paths in
-  `EngineRuntimeConfig` and the file code that takes them.
-- **Trigger:** the first game or editor build handed to Windows users outside the
-  team. Then set UTF-8 as the process code page in each program's manifest, which
-  needs no change to the paths themselves.

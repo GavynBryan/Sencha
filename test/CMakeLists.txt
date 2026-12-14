@@ -486,11 +486,24 @@ if(PARTICIPANT_TEST_SOURCES)
     list(APPEND SENCHA_TEST_TARGETS participant_tests)
 endif()
 
-# Held to the same warning set as the code under test, applied over the
-# accumulated list so a test executable added above cannot miss it.
+# Held to the same warning set and code page as the code under test, applied over
+# the accumulated list so a test executable added above cannot miss them.
 foreach(sencha_test_target IN LISTS SENCHA_TEST_TARGETS)
     sencha_warnings(${sencha_test_target})
+    sencha_utf8_code_page(${sencha_test_target})
 endforeach()
+
+if(WIN32)
+    set(_programs "")
+    foreach(_program app kyusu kyusu_batch kyusu_client CubeDemo sencha-export-table)
+        if(TARGET ${_program})
+            list(APPEND _programs "$<TARGET_FILE:${_program}>")
+        endif()
+    endforeach()
+    add_test(NAME programs_read_text_as_utf8
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAMS=${_programs}"
+                -P ${CMAKE_SOURCE_DIR}/cmake/CheckUtf8CodePage.cmake)
+endif()
 
 add_custom_target(engine_tests DEPENDS ${SENCHA_TEST_TARGETS})
 

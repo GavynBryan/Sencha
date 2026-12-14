@@ -121,6 +121,18 @@ Each link prints how many functions it exported. Past the limit the link fails
 with `LNK1189`. The tool reads x64 objects only. Objects compiled with `/GL` have
 no symbol table to read, so it refuses them too.
 
+## Text on Windows
+
+The engine keeps text and paths as narrow strings. Windows normally converts
+those through the system code page, which loses any character the page lacks: a
+user folder with a Japanese name cannot be opened on an English system.
+
+So every program calls `sencha_utf8_code_page()` from `cmake/SenchaCodePage.cmake`,
+which embeds a manifest that makes UTF-8 the program's code page. It covers the
+environment, the command line and file paths, and needs Windows 10 version 1903 or
+later. A game module takes the code page of the program that loads it. A new
+program calls the function and joins the `programs_read_text_as_utf8` test.
+
 ## Warnings
 
 Every first-party target calls `sencha_warnings()` from

@@ -1,12 +1,33 @@
 #include <gtest/gtest.h>
 
+#include <core/io/FileBytes.h>
 #include <platform/UserPaths.h>
 
 #include "support/ScopedEnv.h"
 
+#include <filesystem>
+#include <string>
+
 // One owner for "where do a user's settings and saves live". The console's
 // settings archive, the save slots and the launcher's project catalog build on
 // it, so the rule is pinned once here.
+
+// The directory and the file go through narrow strings, as a host passes them.
+TEST(UserPaths, ASaveIsWrittenUnderAUserNameInAnyScript)
+{
+    const std::filesystem::path home = std::filesystem::temp_directory_path() / u8"sencha_\u8336_Zo\u00eb";
+    std::filesystem::remove_all(home);
+    std::filesystem::create_directories(home / "sencha");
+#if defined(_WIN32)
+    ScopedEnv data("LOCALAPPDATA", home.string().c_str());
+#else
+    ScopedEnv data("XDG_DATA_HOME", home.string().c_str());
+#endif
+    const std::string save = (UserDataDirectory() / "sencha" / "slot.ssav").string();
+    EXPECT_TRUE(WriteFileText(save, "tea"));
+    EXPECT_TRUE(std::filesystem::exists(home / "sencha" / "slot.ssav")) << save;
+    std::filesystem::remove_all(home);
+}
 
 #if defined(_WIN32)
 

@@ -4,3 +4,4 @@
 add_executable(sencha-export-table ExportTable.cpp CoffExports.cpp)
 target_compile_features(sencha-export-table PRIVATE cxx_std_20)
 sencha_warnings(sencha-export-table)
+sencha_utf8_code_page(sencha-export-table)

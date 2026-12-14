@@ -4,6 +4,7 @@
 add_executable(kyusu_client src/main.cpp)
 target_link_libraries(kyusu_client PRIVATE editor_common)
 sencha_warnings(kyusu_client)
+sencha_utf8_code_page(kyusu_client)
 
 set_target_properties(kyusu_client PROPERTIES
     INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
