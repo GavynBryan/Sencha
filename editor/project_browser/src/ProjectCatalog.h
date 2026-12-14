@@ -23,8 +23,7 @@ struct ProjectCatalogEntry
 class ProjectCatalog
 {
 public:
-    // $XDG_CONFIG_HOME/sencha/recent_projects.json, falling back to
-    // ~/.config/sencha/. Isolated here so a platform port changes one function.
+    // sencha/recent_projects.json under UserConfigDirectory().
     [[nodiscard]] static std::filesystem::path DefaultCatalogPath();
 
     // A missing file is an empty catalog (first run), not an error.

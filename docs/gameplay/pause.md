@@ -384,7 +384,7 @@ so a game module's setting registered in `OnStart` is still applied.
 **Where the file lives is decided by two parties, and a default configuration
 persists nothing.** The host names a directory in
 `EngineConsoleConfig::SettingsRoot` — `app` resolves the platform's
-configuration directory (`platform/UserPaths.h`, `~/.config/sencha` on Linux);
+configuration directory (`platform/UserPaths.h`, `~/.config/sencha` on Linux, `%APPDATA%\sencha` on Windows);
 a test, a tool or an editor leaves it empty and can never touch a user's disk.
 The game names itself in `App.Name` from `OnConfigure`, and `Engine` composes
 `CVarArchive::FileFor(root, name)` after that hook, the first point where both

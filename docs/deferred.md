@@ -2932,14 +2932,14 @@ described in `docs/navigation/runtime.md`, "Agents".
   side. Then draw clipped near halves after the surface with no bias against it, so
   the near half owns everything in front of its plane.
 
-## User directories on Windows
+## Windows user names outside the system code page
 
-- **What:** `UserConfigDirectory` and `UserDataDirectory` read `XDG_CONFIG_HOME`,
-  `XDG_DATA_HOME` and `HOME`. Windows sets none of them, so both answer the
-  directory the program was started from, and settings and saves land there.
-- **Where:** `engine/src/platform/UserPaths.cpp`; `ScopedEnv`
-  (`test/support/ScopedEnv.h`) cannot set an empty variable on Windows, which its
-  tests will need.
-- **Trigger:** the first game or editor build handed to a Windows user. Then answer
-  the known folders for roaming and local application data, and decide whether files
-  already written beside the program are moved.
+- **What:** the engine keeps paths as narrow strings, which Windows reads in the
+  system code page. A user folder with characters that page lacks, such as a
+  Japanese name on an English system, cannot be named, so settings and saves there
+  are neither read nor written.
+- **Where:** `engine/src/platform/UserPaths.cpp`; the `std::string` paths in
+  `EngineRuntimeConfig` and the file code that takes them.
+- **Trigger:** the first game or editor build handed to Windows users outside the
+  team. Then set UTF-8 as the process code page in each program's manifest, which
+  needs no change to the paths themselves.
