@@ -19,9 +19,8 @@ DocumentNavigation BuildDocumentNavigation(const EditorDocument& document,
     if (!settings.Settings)
         return result;
 
-    const std::vector<CookBrushGeometry> brushes =
-        CollectCookBrushes(document.GetScene(), document.GetDefaultMaterial());
-    const std::vector<BrushCell> cells = ClusterBrushesIntoCells(brushes, cellSize);
+    const CookBrushStreams brushes = CollectCookBrushes(document);
+    const std::vector<BrushCell> cells = ClusterBrushesIntoCells(brushes.CollisionBrushes(), cellSize);
     const StaticCollisionGeometry geometry = CollectStaticCollisionGeometry(cells);
     const std::vector<NavLinkRecord> links = CollectNavLinks(document);
     NavigationCookResult cooked = CookZoneNavigation(NavigationCookInput{

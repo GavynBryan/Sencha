@@ -101,7 +101,7 @@ TEST_F(DocumentCookSnapshotTest, CollisionOnlySnapshotSkipsLightingInputs)
     EXPECT_TRUE(input->Snapshot().ProbeVolumes.empty());
 
     // Structure is captured regardless of the lighting selection.
-    EXPECT_FALSE(input->Snapshot().Brushes.empty());
+    EXPECT_FALSE(input->Snapshot().Brushes.Render.empty());
     EXPECT_TRUE(input->Snapshot().PassthroughScene.IsObject());
 }
 

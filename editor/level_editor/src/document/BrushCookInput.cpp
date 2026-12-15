@@ -1,13 +1,18 @@
 #include "BrushCookInput.h"
 #include "brush/BrushWorkCounters.h"
 
+#include "BrushComponents.h"
+#include "EditorDocument.h"
 #include "EditorScene.h"
 #include "SceneBrushWalk.h"
 #include "brush/BrushCleanup.h"
 #include "brush/BrushLightmapCharts.h"
 #include "brush/BrushOps.h"
 #include "brush/BrushTessellation.h"
+#include "brush/BrushValidation.h"
 #include "brush/FaceMaterial.h"
+
+#include <assets/cook/CollisionShapeCook.h>
 
 #include <algorithm>
 #include <span>
@@ -71,24 +76,230 @@ CookBrushGeometry CollectBrushGeometry(const BrushMesh& mesh,
     return brush;
 }
 
-std::vector<CookBrushGeometry> CollectCookBrushes(const EditorScene& scene,
-                                                  const AssetRef& levelDefault,
-                                                  CookChartSet* charts,
-                                                  float chartConeDegrees,
-                                                  float luxelSize,
-                                                  const BrushEvaluationPolicy& policy,
-                                                  std::vector<CookBrushFailure>* failures,
-                                                  const CookBrushCleanupInput* cleanup,
-                                                  std::vector<CookBrushCleanupNote>* notes)
+namespace
+{
+    // The group id Detail cleans in; a level's own groups follow it.
+    constexpr std::uint32_t kDetailCleanupGroup = 1;
+
+    // A piece in its world placement, and where its brush asked it to go.
+    struct CookPiece
+    {
+        EntityId         Owner;
+        const BrushMesh* Mesh = nullptr;
+        Transform3f      ToWorld;
+        // Absent: the piece cooks as drawn and touches nothing.
+        std::optional<CleanupMembership> Cleanup;
+        bool Drawn = true;
+        bool CollidesAsDrawn = true;
+    };
+
+    class NoteSink
+    {
+    public:
+        explicit NoteSink(std::vector<CookBrushNote>* notes) : Notes(notes) {}
+
+        void operator()(CookBrushNote added) const
+        {
+            if (Notes == nullptr)
+                return;
+            const auto same = [&](const CookBrushNote& n) {
+                return n.What == added.What && n.Entity == added.Entity && n.Other == added.Other;
+            };
+            if (std::ranges::none_of(*Notes, same))
+                Notes->push_back(added);
+        }
+
+    private:
+        std::vector<CookBrushNote>* Notes;
+    };
+
+    std::optional<CleanupMembership> MembershipOf(const BrushCookSettings& settings, const CleanupGroups& groups,
+                                                  EntityId entity, const NoteSink& note)
+    {
+        switch (settings.Cleanup)
+        {
+        case BrushCleanup::Main: return CleanupMembership{};
+        case BrushCleanup::Detail: return CleanupMembership{ kDetailCleanupGroup, true };
+        case BrushCleanup::None: return std::nullopt;
+        case BrushCleanup::Group: break;
+        }
+        const CleanupGroup* group = groups.Find(settings.Group);
+        if (group == nullptr)
+        {
+            note({ CookBrushNote::Kind::UnknownGroup, entity, {} });
+            return CleanupMembership{};
+        }
+        return CleanupMembership{ kDetailCleanupGroup + group->Id.Value, group->TrimsAgainstMain };
+    }
+
+    // The brush's box in its own frame, or the convex hull of its vertices in
+    // world space; nullopt when it has no such shape.
+    std::optional<CookBrushGeometry> SimplifiedCollision(BrushCollision shape, const BrushEvaluated& evaluated,
+                                                         const Transform3f& entityWorld, const AssetRef& levelDefault)
+    {
+        Aabb3d local = Aabb3d::Empty();
+        std::vector<Vec3d> world;
+        for (const BrushPiece& piece : evaluated.Pieces)
+        {
+            if (!Admits(BrushRoleFilter::Solids, evaluated.Meshes[piece.MeshIndex].Role))
+                continue;
+            const BrushMesh& mesh = *piece.Mesh;
+            if (!BrushIsClosed(mesh) || BrushWindsInward(mesh))
+                return std::nullopt;
+            const Transform3f toWorld = PieceWorldTransform(entityWorld, piece);
+            for (const BrushFace& face : mesh.Faces)
+                for (const std::uint32_t v : face.Loop)
+                {
+                    local.ExpandToInclude(piece.Placement.TransformPoint(mesh.Vertices[v].Position));
+                    world.push_back(toWorld.TransformPoint(mesh.Vertices[v].Position));
+                }
+        }
+        if (world.empty())
+            return std::nullopt;
+        if (shape == BrushCollision::Box)
+            return CollectBrushGeometry(BrushOps::MakeBox((local.Max - local.Min) * 0.5f),
+                                        entityWorld * Transform3f::Translation((local.Min + local.Max) * 0.5f),
+                                        levelDefault);
+
+        const std::vector<Vec3d> hull = CookConvexHullTriangles(world);
+        if (hull.empty())
+            return std::nullopt;
+        CookBrushGeometry brush;
+        brush.WorldBounds = Aabb3d::Empty();
+        CookFace& face = brush.Faces.emplace_back();
+        face.Material = levelDefault;
+        for (std::size_t i = 0; i + 2 < hull.size(); i += 3)
+        {
+            const Vec3d normal = (hull[i + 1] - hull[i]).Cross(hull[i + 2] - hull[i]).Normalized();
+            for (std::size_t corner = i; corner < i + 3; ++corner)
+            {
+                face.Triangles.push_back(StaticMeshVertex{ .Position = hull[corner], .Normal = normal });
+                brush.WorldBounds.ExpandToInclude(hull[corner]);
+            }
+        }
+        return brush;
+    }
+
+    // One stream: `pieces` cleaned among themselves by their groups when
+    // `cleanup` asks, then tessellated in their order.
+    std::vector<CookBrushGeometry> CookStream(std::span<const CookPiece* const> pieces, const AssetRef& levelDefault,
+                                              CookChartSet* charts, float chartConeDegrees, float luxelSize,
+                                              std::uint64_t maxCutTriangles, const CookBrushCleanupInput* cleanup,
+                                              const NoteSink& note)
+    {
+        std::vector<CookBrushGeometry> brushes;
+        const auto asDrawn = [&](const CookPiece& piece) {
+            CookBrushGeometry brush =
+                CollectBrushGeometry(*piece.Mesh, piece.ToWorld, levelDefault, charts, chartConeDegrees, luxelSize);
+            // An all-faces-deleted brush yields no geometry; drop it so it never
+            // becomes an empty cell assignment.
+            if (!brush.Faces.empty())
+                brushes.push_back(std::move(brush));
+        };
+        if (cleanup == nullptr || !cleanup->Steps.Any())
+        {
+            for (const CookPiece* piece : pieces)
+                asDrawn(*piece);
+            return brushes;
+        }
+
+        // Every cleaned piece in world space, with its entity, before any of
+        // them is charted or tessellated; kept in `pieces` order with the ones
+        // that cook as drawn.
+        std::vector<EntityId> owners;
+        std::vector<BrushMesh> world;
+        std::vector<HiddenFacePiece> facts;
+        std::vector<std::optional<std::uint32_t>> slot;
+        for (const CookPiece* piece : pieces)
+        {
+            slot.emplace_back();
+            if (!piece->Cleanup.has_value())
+                continue;
+            BrushMesh placed;
+            BrushOps::AppendRebased(placed, Transform3f::Identity(), *piece->Mesh, piece->ToWorld);
+            // Effective materials, so cleanup compares what the faces draw.
+            for (BrushFace& face : placed.Faces)
+                face.Material.Material = EffectiveMaterial(face.Material, levelDefault);
+            if (placed.Faces.empty())
+                continue;
+            slot.back() = static_cast<std::uint32_t>(world.size());
+            owners.push_back(piece->Owner);
+            facts.push_back(HiddenFacePiece{ { piece->Mesh, piece->ToWorld }, {}, *piece->Cleanup });
+            world.push_back(std::move(placed));
+        }
+
+        const CookBrushCleanup& steps = cleanup->Steps;
+        if (steps.RemoveHiddenFaces)
+        {
+            // Keyed as SameAsset compares: by id where there is one.
+            std::unordered_map<std::string, FaceSight> sightOf;
+            const auto sight = [&](const AssetRef& material) {
+                if (!cleanup->Sight)
+                    return FaceSight{};
+                const auto [at, added] =
+                    sightOf.try_emplace(material.Id.IsValid() ? AssetIdToString(material.Id) : material.Path);
+                if (added)
+                    at->second = cleanup->Sight(material);
+                return at->second;
+            };
+            for (std::size_t p = 0; p < world.size(); ++p)
+                for (const BrushFace& face : world[p].Faces)
+                    facts[p].Sight.push_back(sight(face.Material.Material));
+            const HiddenFacesResult hidden = RemoveHiddenFaces(world, facts, maxCutTriangles);
+            for (const HiddenFaceConflict& conflict : hidden.Conflicts)
+                if (owners[conflict.Piece] != owners[conflict.Other])
+                    note({ CookBrushNote::Kind::DrawnTwice, owners[conflict.Piece], owners[conflict.Other] });
+            for (const std::uint32_t piece : hidden.Unsolved)
+                note({ CookBrushNote::Kind::Uncleaned, owners[piece], {} });
+            for (const std::uint32_t piece : hidden.Buried)
+                note({ CookBrushNote::Kind::Buried, owners[piece], {} });
+        }
+        if (steps.MergeRedundantFaces)
+            for (BrushMesh& mesh : world)
+                (void)MergeRedundantFaces(mesh);
+        if (steps.ResolveTJunctions)
+        {
+            std::vector<CleanupMembership> groups;
+            for (const HiddenFacePiece& piece : facts)
+                groups.push_back(piece.Cleanup);
+            (void)ResolveTJunctions(world, groups);
+        }
+
+        for (std::size_t i = 0; i < pieces.size(); ++i)
+        {
+            if (!pieces[i]->Cleanup.has_value())
+            {
+                asDrawn(*pieces[i]);
+                continue;
+            }
+            if (!slot[i].has_value() || world[*slot[i]].Faces.empty())
+                continue; // no faces, or buried whole
+            CookBrushGeometry brush = CollectBrushGeometry(world[*slot[i]], Transform3f::Identity(), levelDefault,
+                                                           charts, chartConeDegrees, luxelSize,
+                                                           BrushCollinearVertices::Keep);
+            if (!brush.Faces.empty())
+                brushes.push_back(std::move(brush));
+        }
+        return brushes;
+    }
+}
+
+CookBrushStreams CollectCookBrushes(const EditorDocument& document,
+                                    CookChartSet* charts,
+                                    float chartConeDegrees,
+                                    float luxelSize,
+                                    const BrushEvaluationPolicy& policy,
+                                    std::vector<CookBrushFailure>* failures,
+                                    const CookBrushCleanupInput* cleanup,
+                                    std::vector<CookBrushNote>* notes)
 {
     ++BrushWorkCounters::Frame().CookCollects;
-    std::vector<CookBrushGeometry> brushes;
-    const bool cleaning = cleanup != nullptr && cleanup->Steps.Any();
-    // Cleaning: every piece in world space, with its entity, before any of
-    // them is charted or tessellated.
-    std::vector<EntityId> owners;
-    std::vector<BrushMesh> pieces;
-    std::vector<HiddenFacePiece> facts;
+    const EditorScene& scene = document.GetScene();
+    const AssetRef& levelDefault = document.GetDefaultMaterial();
+    const World& world = scene.GetRegistry().Components;
+    const NoteSink note(notes);
+    std::vector<CookPiece> pieces;
+    std::vector<CookBrushGeometry> shapes;
 
     // Renderers pass skipLocked=false; the cook follows suit — a locked brush is
     // still part of the level geometry, locking is an editing affordance only.
@@ -110,93 +321,51 @@ std::vector<CookBrushGeometry> CollectCookBrushes(const EditorScene& scene,
             cut != nullptr && failures != nullptr
             && (BrushCutReportIsError(*cut) || cut->Status == SolidBooleanStatus::OverBudget))
             failures->push_back(CookBrushFailure{ entity, 0, *cut });
-        for (const BrushPiece& piece : evaluated->Pieces)
+
+        const BrushCookSettings* asked = world.TryGetIfRegistered<BrushCookSettings>(entity);
+        const BrushCookSettings settings = asked != nullptr ? *asked : BrushCookSettings{};
+        if (!settings.VisibleInGame && settings.Collision == BrushCollision::None)
         {
-            if (!Admits(BrushRoleFilter::Solids, evaluated->Meshes[piece.MeshIndex].Role))
-                continue;
-            if (cleaning)
-            {
-                BrushMesh world;
-                BrushOps::AppendRebased(world, Transform3f::Identity(), *piece.Mesh,
-                                        PieceWorldTransform(*transform, piece));
-                // Effective materials, so cleanup compares what the faces draw.
-                for (BrushFace& face : world.Faces)
-                    face.Material.Material = EffectiveMaterial(face.Material, levelDefault);
-                if (!world.Faces.empty())
-                {
-                    owners.push_back(entity);
-                    facts.push_back(HiddenFacePiece{ { piece.Mesh, PieceWorldTransform(*transform, piece) }, {},
-                                                     scene.GetRegistry().Components.HasComponent<BrushDetail>(entity) });
-                    pieces.push_back(std::move(world));
-                }
-                continue;
-            }
-            CookBrushGeometry brush = CollectBrushGeometry(
-                *piece.Mesh, PieceWorldTransform(*transform, piece), levelDefault, charts,
-                chartConeDegrees, luxelSize);
-            // An all-faces-deleted brush yields no geometry; drop it so it never
-            // becomes an empty cell assignment.
-            if (!brush.Faces.empty())
-                brushes.push_back(std::move(brush));
+            note({ CookBrushNote::Kind::Unseen, entity, {} });
+            continue;
         }
+        bool collidesAsDrawn = settings.Collision == BrushCollision::AsDrawn;
+        if (settings.Collision == BrushCollision::Box || settings.Collision == BrushCollision::Hull)
+        {
+            if (std::optional<CookBrushGeometry> shape =
+                    SimplifiedCollision(settings.Collision, *evaluated, *transform, levelDefault))
+                shapes.push_back(std::move(*shape));
+            else
+            {
+                note({ CookBrushNote::Kind::ShapeAsDrawn, entity, {} });
+                collidesAsDrawn = true;
+            }
+        }
+        const std::optional<CleanupMembership> membership =
+            MembershipOf(settings, document.GetCleanupGroups(), entity, note);
+        for (const BrushPiece& piece : evaluated->Pieces)
+            if (Admits(BrushRoleFilter::Solids, evaluated->Meshes[piece.MeshIndex].Role))
+                pieces.push_back(CookPiece{ entity, piece.Mesh, PieceWorldTransform(*transform, piece), membership,
+                                            settings.VisibleInGame, collidesAsDrawn });
     }
-    if (!cleaning)
-        return brushes;
 
-    const CookBrushCleanup& steps = cleanup->Steps;
-    const auto note = [&](CookBrushCleanupNote added) {
-        if (notes == nullptr)
-            return;
-        const auto same = [&](const CookBrushCleanupNote& n) {
-            return n.What == added.What && n.Entity == added.Entity && n.Other == added.Other;
-        };
-        if (std::ranges::none_of(*notes, same))
-            notes->push_back(added);
+    const auto where = [&](auto keep) {
+        std::vector<const CookPiece*> kept;
+        for (const CookPiece& piece : pieces)
+            if (keep(piece))
+                kept.push_back(&piece);
+        return kept;
     };
-    if (steps.RemoveHiddenFaces)
-    {
-        // Keyed as SameAsset compares: by id where there is one.
-        std::unordered_map<std::string, FaceSight> sightOf;
-        const auto sight = [&](const AssetRef& material) {
-            if (!cleanup->Sight)
-                return FaceSight{};
-            const auto [at, added] =
-                sightOf.try_emplace(material.Id.IsValid() ? AssetIdToString(material.Id) : material.Path);
-            if (added)
-                at->second = cleanup->Sight(material);
-            return at->second;
-        };
-        for (std::size_t p = 0; p < pieces.size(); ++p)
-            for (const BrushFace& face : pieces[p].Faces)
-                facts[p].Sight.push_back(sight(face.Material.Material));
-        const HiddenFacesResult hidden = RemoveHiddenFaces(pieces, facts, policy.MaxCutTriangles);
-        for (const HiddenFaceConflict& conflict : hidden.Conflicts)
-            if (owners[conflict.Piece] != owners[conflict.Other])
-                note({ CookBrushCleanupNote::Kind::DrawnTwice, owners[conflict.Piece], owners[conflict.Other] });
-        for (const std::uint32_t piece : hidden.Unsolved)
-            note({ CookBrushCleanupNote::Kind::Uncleaned, owners[piece], {} });
-        for (const std::uint32_t piece : hidden.Buried)
-            note({ CookBrushCleanupNote::Kind::Buried, owners[piece], {} });
-    }
-    if (steps.MergeRedundantFaces)
-        for (BrushMesh& mesh : pieces)
-            (void)MergeRedundantFaces(mesh);
-    if (steps.ResolveTJunctions)
-    {
-        std::vector<std::uint8_t> detail;
-        for (const HiddenFacePiece& piece : facts)
-            detail.push_back(piece.Detail ? 1 : 0);
-        (void)ResolveTJunctions(pieces, detail);
-    }
-
-    for (const BrushMesh& mesh : pieces)
-    {
-        if (mesh.Faces.empty())
-            continue; // buried whole
-        CookBrushGeometry brush = CollectBrushGeometry(mesh, Transform3f::Identity(), levelDefault, charts,
-                                                       chartConeDegrees, luxelSize, BrushCollinearVertices::Keep);
-        if (!brush.Faces.empty())
-            brushes.push_back(std::move(brush));
-    }
-    return brushes;
+    const auto cook = [&](std::span<const CookPiece* const> stream, CookChartSet* streamCharts) {
+        return CookStream(stream, levelDefault, streamCharts, chartConeDegrees, luxelSize, policy.MaxCutTriangles,
+                          cleanup, note);
+    };
+    CookBrushStreams streams;
+    streams.Render = cook(where([](const CookPiece& piece) { return piece.Drawn; }), charts);
+    if (shapes.empty() && std::ranges::all_of(pieces, [](const CookPiece& p) { return p.Drawn && p.CollidesAsDrawn; }))
+        return streams;
+    streams.Collision = cook(where([](const CookPiece& piece) { return piece.CollidesAsDrawn; }), nullptr);
+    streams.Collision->insert(streams.Collision->end(), std::make_move_iterator(shapes.begin()),
+                              std::make_move_iterator(shapes.end()));
+    return streams;
 }

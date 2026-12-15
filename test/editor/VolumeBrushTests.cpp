@@ -48,7 +48,7 @@ TEST_F(VolumeBrushTest, AVolumeNeverCooks)
     (void)AddBrush({ 0, -0.5, 0 }, { 4, 0.5, 4 });
     (void)Volume({ 0, 1.5, 0 }, { 4, 1.5, 4 });
     Scene().RefreshDerivedTransforms();
-    EXPECT_EQ(CollectCookBrushes(Scene(), Default).size(), 1u);
+    EXPECT_EQ(CollectCookBrushes(Workspace.ActiveDocument()).Render.size(), 1u);
 }
 
 TEST_F(VolumeBrushTest, ARayCastAgainstSurfacesPassesThroughAVolume)

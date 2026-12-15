@@ -2,6 +2,7 @@
 // navigation file beside its scene, from the same cells the collision bake
 // reads. Headless: no asset system, no graphics.
 
+#include "document/BrushComponents.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
@@ -98,6 +99,32 @@ protected:
         return levelPath;
     }
 
+    // The two slabs with no link, the second cooking as `second` asks.
+    fs::path AuthorSlabs(const BrushCookSettings& second)
+    {
+        EditorDocument doc(Logging);
+        doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+        doc.GetScene().CreateBrush(Vec3d{ 5, -0.5f, 5 }, Vec3d{ 5, 0.5f, 5 });
+        const EntityId slab = doc.GetScene().CreateBrush(Vec3d{ 19, -0.5f, 5 }, Vec3d{ 5, 0.5f, 5 });
+        doc.GetScene().GetRegistry().Components.AddComponent(slab, second);
+        const fs::path levelPath = Root / "levels/nav.json";
+        fs::create_directories(levelPath.parent_path());
+        EXPECT_TRUE(doc.SaveAs(levelPath.generic_string()));
+        return levelPath;
+    }
+
+    // The farthest a cooked navigation vertex reaches along X.
+    float FarthestX() const
+    {
+        NavigationFile file;
+        std::string error;
+        EXPECT_TRUE(DecodeNavigationFile(ReadBytes(NavigationPath()), file, &error)) << error;
+        float farthest = -1e9f;
+        for (const Vec3d& p : file.Positions)
+            farthest = std::max(farthest, p.X);
+        return farthest;
+    }
+
     DocumentCookResult Cook(const fs::path& levelPath, bool force = false)
     {
         DocumentCookOptions options;
@@ -173,4 +200,21 @@ TEST_F(NavigationDocumentCookTest, InvalidLinkIdentityRoundTripsAndFailsTheCook)
     EXPECT_FALSE(result.Success);
     EXPECT_TRUE(std::any_of(result.Diagnostics.begin(), result.Diagnostics.end(),
         [](const CookDiagnostic& d) { return d.Rule == "nav.link.id_invalid"; }));
+}
+
+// Navigation walks what collides, not what is drawn.
+TEST_F(NavigationDocumentCookTest, NavigationCoversWhatCollidesNotWhatIsDrawn)
+{
+    WriteSettings();
+    BrushCookSettings ghost;
+    ghost.Collision = BrushCollision::None;
+    const DocumentCookResult drawn = Cook(AuthorSlabs(ghost), true);
+    ASSERT_TRUE(drawn.Success) << drawn.Error;
+    EXPECT_LE(FarthestX(), 10.0f + 1e-3f) << "the slab nobody can stand on has no navigation";
+
+    BrushCookSettings clip;
+    clip.VisibleInGame = false;
+    const DocumentCookResult hidden = Cook(AuthorSlabs(clip), true);
+    ASSERT_TRUE(hidden.Success) << hidden.Error;
+    EXPECT_GT(FarthestX(), 23.0f) << "the slab nobody can see is walked";
 }

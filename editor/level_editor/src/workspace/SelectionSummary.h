@@ -9,7 +9,7 @@ class ComponentPropertySource;
 class FaceUvSource;
 class LightingDiagnostics;
 class PartitionOutline;
-class ScenePresentationSource;
+class SceneSettingsSource;
 
 // The Level's selection as the shell presents it: named for what it is, with
 // the verbs for the element kind in hand and the settings they read, and a
@@ -20,4 +20,4 @@ class ScenePresentationSource;
 [[nodiscard]] WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, ElementVerbs& verbs,
                                                   const EntityVerbs& entityVerbs, FaceUvSource& uv,
                                                   ComponentPropertySource& components, PartitionOutline& partition,
-                                                  ScenePresentationSource& scene, LightingDiagnostics& lighting);
+                                                  SceneSettingsSource& scene, LightingDiagnostics& lighting);

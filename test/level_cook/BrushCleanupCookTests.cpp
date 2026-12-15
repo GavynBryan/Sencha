@@ -115,10 +115,11 @@ namespace
         }
 
         std::vector<CookBrushGeometry> Cook(const CookBrushCleanupInput* cleanup, CookChartSet* charts = nullptr,
-                                            std::vector<CookBrushCleanupNote>* notes = nullptr)
+                                            std::vector<CookBrushNote>* notes = nullptr)
         {
-            return CollectCookBrushes(Scene, Document.GetDefaultMaterial(), charts, 45.0f, 0.25f,
-                                      BrushEvaluationPolicy::Cook(), nullptr, cleanup, notes);
+            return CollectCookBrushes(Document, charts, 45.0f, 0.25f, BrushEvaluationPolicy::Cook(), nullptr, cleanup,
+                                      notes)
+                .Render;
         }
 
         // Overlapping, flush, glass, a cut wall and a loop-cut box: every case
@@ -207,7 +208,7 @@ TEST_F(BrushCleanupCookTest, ABlockFlushInARoomAPassageOpensCooksWithoutTheFaces
 
     const double authored = Area(Cook(nullptr));
     const CookBrushCleanupInput hidden = Steps({ true, false, false });
-    std::vector<CookBrushCleanupNote> notes;
+    std::vector<CookBrushNote> notes;
     // Three faces of the block, and as much of the room behind each.
     EXPECT_NEAR(Area(Cook(&hidden, nullptr, &notes)), authored - 2 * 3 * 4.0, 1e-3);
     EXPECT_TRUE(notes.empty());
@@ -221,7 +222,9 @@ TEST_F(BrushCleanupCookTest, ADetailPillarLeavesTheFloorUnderItInOnePiece)
     const CookBrushCleanupInput all = Steps({});
     EXPECT_GT(Cook(&all).front().Faces.size(), 6u);
 
-    Scene.GetRegistry().Components.AddComponent(pillar, BrushDetail{});
+    BrushCookSettings detail;
+    detail.Cleanup = BrushCleanup::Detail;
+    Scene.GetRegistry().Components.AddComponent(pillar, detail);
     const std::vector<CookBrushGeometry> cooked = Cook(&all);
     ASSERT_EQ(cooked.size(), 2u);
     EXPECT_EQ(cooked.front().Faces.size(), 6u);
@@ -236,10 +239,10 @@ TEST_F(BrushCleanupCookTest, ARoomLeftInsideASolidCooksWholeAndIsReported)
         Scene.CreateBrushFromMesh(Transform3f::Identity(), BrushOps::FlipAllFaces(BrushOps::MakeBox({ 2, 2, 2 })));
     Scene.RefreshDerivedTransforms();
     const CookBrushCleanupInput all = Steps({});
-    std::vector<CookBrushCleanupNote> notes;
+    std::vector<CookBrushNote> notes;
     EXPECT_EQ(Cook(&all, nullptr, &notes).size(), 2u);
     ASSERT_EQ(notes.size(), 1u);
-    EXPECT_EQ(notes.front().What, CookBrushCleanupNote::Kind::Buried);
+    EXPECT_EQ(notes.front().What, CookBrushNote::Kind::Buried);
     EXPECT_EQ(notes.front().Entity, room);
 }
 
@@ -307,10 +310,10 @@ TEST_F(BrushCleanupCookTest, TwoBrushesDrawnOverEachOtherInDifferentMaterialsAre
     Scene.RefreshDerivedTransforms();
 
     const CookBrushCleanupInput cleanup = Steps({});
-    std::vector<CookBrushCleanupNote> notes;
+    std::vector<CookBrushNote> notes;
     (void)Cook(&cleanup, nullptr, &notes);
     ASSERT_EQ(notes.size(), 1u);
-    EXPECT_EQ(notes.front().What, CookBrushCleanupNote::Kind::DrawnTwice);
+    EXPECT_EQ(notes.front().What, CookBrushNote::Kind::DrawnTwice);
     EXPECT_EQ(notes.front().Entity, a);
     EXPECT_EQ(notes.front().Other, b);
 }

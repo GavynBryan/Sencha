@@ -15,12 +15,12 @@
 #include <optional>
 #include <vector>
 
-class EditorScene;
+class EditorDocument;
 
 //=============================================================================
 // CollectCookBrushes — the single bridge from authored brushes to the cook.
 //
-// Walks the scene's visible brushes, evaluates each through its modifier stack,
+// Walks the document's visible brushes, evaluates each through its modifier stack,
 // tessellates every evaluated piece through BrushTessellate (the exact
 // triangles the editor previews), and emits one CookBrushGeometry per piece:
 // its faces with effective materials resolved against the level default, plus
@@ -58,18 +58,39 @@ struct CookBrushCleanupInput
     std::function<FaceSight(const AssetRef&)> Sight;
 };
 
-// What cleanup could not settle as authored, for the author to fix.
-struct CookBrushCleanupNote
+// What the cook could not do as a brush asks, for the author to fix.
+struct CookBrushNote
 {
     enum class Kind : std::uint8_t
     {
-        DrawnTwice, // Entity and Other draw faces over each other with different materials; one is kept
-        Uncleaned,  // Entity's hidden faces could not be worked out; it cooks with all of them
-        Buried,     // Entity is a surface wholly inside solids; it cooks with all of its faces
+        DrawnTwice,   // Entity and Other draw faces over each other with different materials; one is kept
+        Uncleaned,    // Entity's hidden faces could not be worked out; it cooks with all of them
+        Buried,       // Entity is a surface wholly inside solids; it cooks with all of its faces
+        ShapeAsDrawn, // Entity's Box or Hull collision needs a closed outward brush; it collides as drawn
+        Unseen,       // Entity is not visible in game and does not collide: it cooks to nothing
+        UnknownGroup, // Entity names a cleanup group the level does not have; it cleans as Main
     };
     Kind     What = Kind::DrawnTwice;
     EntityId Entity;
     EntityId Other;
+};
+
+// The brushwork as the game draws it and as it collides. They differ only where
+// a brush asks (BrushCookSettings); a brush not colliding as drawn cuts nothing
+// from the collision around it, and a Box or Hull joins uncleaned.
+struct CookBrushStreams
+{
+    // Visible brushes, cleaned among themselves.
+    std::vector<CookBrushGeometry> Render;
+    // Brushes colliding as drawn, cleaned among themselves, then every Box and
+    // Hull. Absent when it would be Render: every brush is drawn and collides
+    // as drawn, so the level is cleaned once.
+    std::optional<std::vector<CookBrushGeometry>> Collision;
+
+    [[nodiscard]] const std::vector<CookBrushGeometry>& CollisionBrushes() const
+    {
+        return Collision.has_value() ? *Collision : Render;
+    }
 };
 
 // One mesh at `transform`, tessellated into cook faces with materials resolved
@@ -86,27 +107,29 @@ struct CookBrushCleanupNote
                                                      float luxelSize = 0.25f,
                                                      BrushCollinearVertices collinear = BrushCollinearVertices::Drop);
 
-// `charts` non-null turns on lightmap chart generation: every emitted face is
-// stamped with a document-global chart id and per-vertex chart-space UVs
-// (BrushLightmapCharts), and `charts` receives each chart's extent. `policy`
-// is the evaluation limit: the cook's deterministic hard limit by default, the
-// editor's interactive one for the viewport preview. Brushes that fail it emit
-// what evaluated and are listed in `failures` when given.
+// `charts` non-null turns on lightmap chart generation for the render stream:
+// every face it emits is stamped with a document-global chart id and
+// per-vertex chart-space UVs (BrushLightmapCharts), and `charts` receives each
+// chart's extent. `policy` is the evaluation limit: the cook's deterministic
+// hard limit by default, the editor's interactive one for the viewport
+// preview. Brushes that fail it emit what evaluated and are listed in
+// `failures` when given.
 //
-// `cleanup` with any step on gathers every piece in world space first, cleans
-// them together (BrushCleanup: hidden faces, then merge, then T-junctions),
-// and only then charts and tessellates them, keeping collinear vertices so the
-// seam vertices cleanup shares stay in the triangles. Each piece keeps its
-// entity, so the cell it lands in does not change. Without it, or with every
-// step off, the brushes cook exactly as authored, byte for byte. The authored
-// brushes are never touched. `notes` receives what cleanup could not settle.
-[[nodiscard]] std::vector<CookBrushGeometry> CollectCookBrushes(
-    const EditorScene& scene,
-    const AssetRef& levelDefault,
+// `cleanup` with any step on gathers every piece of a stream in world space
+// first, cleans them together by their cleanup groups (BrushCleanup: hidden
+// faces, then merge, then T-junctions), and only then charts and tessellates
+// them, keeping collinear vertices so the seam vertices cleanup shares stay in
+// the triangles. A brush whose cleanup is None skips all of it. Each piece
+// keeps its entity, so the cell it lands in does not change. Without it, or
+// with every step off, the brushes cook exactly as authored, byte for byte.
+// The authored brushes are never touched. `notes` receives what the cook could
+// not do as asked.
+[[nodiscard]] CookBrushStreams CollectCookBrushes(
+    const EditorDocument& document,
     CookChartSet* charts = nullptr,
     float chartConeDegrees = 45.0f,
     float luxelSize = 0.25f,
     const BrushEvaluationPolicy& policy = BrushEvaluationPolicy::Cook(),
     std::vector<CookBrushFailure>* failures = nullptr,
     const CookBrushCleanupInput* cleanup = nullptr,
-    std::vector<CookBrushCleanupNote>* notes = nullptr);
+    std::vector<CookBrushNote>* notes = nullptr);

@@ -315,7 +315,7 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
 
     std::vector<std::vector<Vec3dd>> positions(pieces.size());
     std::vector<Aabb3d> bounds(pieces.size(), Aabb3d::Empty());
-    std::vector<std::uint32_t> occluders, detailSolids, surfaces;
+    std::vector<std::uint32_t> occluders, surfaces;
     for (std::uint32_t p = 0; p < pieces.size(); ++p)
     {
         if (pieces[p].Faces.empty())
@@ -325,10 +325,14 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
         if (!BrushIsClosed(pieces[p]) || BrushSignedVolume(pieces[p], positions[p]) <= 0.0)
             surfaces.push_back(p);
         else if (std::ranges::all_of(facts[p].Sight, &FaceSight::Opaque))
-            (facts[p].Detail ? detailSolids : occluders).push_back(p);
+            occluders.push_back(p);
     }
+    const auto sameGroup = [&](std::uint32_t a, std::uint32_t b) {
+        return facts[a].Cleanup.Group == facts[b].Cleanup.Group;
+    };
 
-    // Islands of touching bounds, swept along x so only neighbours are compared.
+    // Islands of touching bounds within one group, swept along x so only
+    // neighbours are compared.
     std::vector<std::uint32_t> byX = occluders;
     std::ranges::sort(byX, [&](std::uint32_t a, std::uint32_t b) {
         return bounds[a].Min.X != bounds[b].Min.X ? bounds[a].Min.X < bounds[b].Min.X : a < b;
@@ -337,7 +341,7 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
     std::vector<std::pair<std::uint32_t, std::uint32_t>> touching;
     for (std::size_t i = 0; i < byX.size(); ++i)
         for (std::size_t j = i + 1; j < byX.size() && bounds[byX[j]].Min.X <= bounds[byX[i]].Max.X; ++j)
-            if (bounds[byX[i]].Intersects(bounds[byX[j]]))
+            if (sameGroup(byX[i], byX[j]) && bounds[byX[i]].Intersects(bounds[byX[j]]))
             {
                 islands.Join(byX[i], byX[j]);
                 touching.emplace_back(std::min(byX[i], byX[j]), std::max(byX[i], byX[j]));
@@ -391,11 +395,15 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
         }
     }
 
-    const auto touchingCovers = [&](std::uint32_t p, std::span<const Cover> among, std::vector<Cover>& out) {
+    // `among` that `p` cleans against, and that `admits` lets through.
+    const auto touchingCovers = [&](std::uint32_t p, std::span<const Cover> among, std::vector<Cover>& out,
+                                    auto admits) {
         for (const Cover& cover : among)
-            if (bounds[p].Intersects(bounds[cover.Piece]))
+            if (CleansAgainst(facts[p].Cleanup, facts[cover.Piece].Cleanup) && admits(cover.Piece)
+                && bounds[p].Intersects(bounds[cover.Piece]))
                 out.push_back(cover);
     };
+    const auto any = [](std::uint32_t) { return true; };
 
     // Every cover is a piece as it was placed, so the order pieces lose in
     // changes nothing.
@@ -406,8 +414,6 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
     std::vector<Cover> walls;
     for (const std::uint32_t r : surfaces)
     {
-        if (facts[r].Detail)
-            continue;
         BrushMesh opaque =
             FacesWhere(*facts[r].Placed.Mesh, facts[r].Sight, [](const FaceSight& sight) { return sight.Opaque; });
         if (opaque.Faces.empty())
@@ -419,7 +425,7 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
     for (const std::uint32_t r : surfaces)
     {
         std::vector<Cover> covers;
-        touchingCovers(r, filled, covers);
+        touchingCovers(r, filled, covers, any);
         if (covers.empty())
             continue;
         const auto oneSided = [](const FaceSight& sight) { return !sight.DoubleSided; };
@@ -446,8 +452,13 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
         result.Changed[r] = 1;
     }
 
-    const auto loseFlush = [&](std::uint32_t p, std::vector<Cover> covers) {
-        touchingCovers(p, walls, covers);
+    // A solid already united with its own group's solids loses to the other
+    // groups' it cleans against as they were placed, and to every opaque
+    // surface face pressed against it.
+    const auto loseFlush = [&](std::uint32_t p) {
+        std::vector<Cover> covers;
+        touchingCovers(p, filled, covers, [&](std::uint32_t other) { return !sameGroup(p, other); });
+        touchingCovers(p, walls, covers, any);
         if (covers.empty() || pieces[p].Faces.empty())
             return;
         // What the union left of it exists only in world space.
@@ -462,13 +473,7 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
         }
     };
     for (const std::uint32_t p : occluders)
-        loseFlush(p, {});
-    for (const std::uint32_t p : detailSolids)
-    {
-        std::vector<Cover> covers;
-        touchingCovers(p, filled, covers);
-        loseFlush(p, std::move(covers));
-    }
+        loseFlush(p);
     std::ranges::sort(result.Unsolved);
     const auto repeats = std::ranges::unique(result.Unsolved);
     result.Unsolved.erase(repeats.begin(), repeats.end());
@@ -615,15 +620,16 @@ bool MergeRedundantFaces(BrushMesh& mesh)
     return true;
 }
 
-std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, std::span<const std::uint8_t> detail,
+std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, std::span<const CleanupMembership> groups,
                                             float tolerance)
 {
     std::vector<std::uint8_t> changed(pieces.size(), 0);
-    const auto isDetail = [&](std::uint32_t p) { return p < detail.size() && detail[p] != 0; };
+    const auto groupOf = [&](std::uint32_t p) { return p < groups.size() ? groups[p] : CleanupMembership{}; };
+    // Main first, so a piece trimming against it finds every Main vertex canonical.
     std::vector<std::uint32_t> order;
-    for (const bool detailTurn : { false, true })
+    for (const bool mainTurn : { true, false })
         for (std::uint32_t p = 0; p < pieces.size(); ++p)
-            if (isDetail(p) == detailTurn)
+            if ((groupOf(p).Group == kMainCleanupGroup) == mainTurn)
                 order.push_back(p);
     const float reach = tolerance * tolerance;
 
@@ -640,7 +646,7 @@ std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces, std::sp
     // Per piece: canonical -> its vertex that took that canonical's bits.
     std::vector<std::unordered_map<std::uint32_t, std::uint32_t>> took(pieces.size());
     const auto offersTo = [&](std::uint32_t c, std::uint32_t p) {
-        return canon[c].Piece == p || !isDetail(canon[c].Piece);
+        return canon[c].Piece == p || CleansAgainst(groupOf(p), groupOf(canon[c].Piece));
     };
     struct Match
     {

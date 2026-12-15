@@ -23,3 +23,10 @@
     std::span<const Vec3d> positions,
     std::span<const uint32_t> indices,
     std::string* error = nullptr);
+
+// The convex hull of `points` as outward triangles, each corner a bit copy of
+// an input point. Empty with `error` set when the points enclose no volume
+// (fewer than four, or all on one plane or line).
+[[nodiscard]] std::vector<Vec3d> CookConvexHullTriangles(
+    std::span<const Vec3d> points,
+    std::string* error = nullptr);

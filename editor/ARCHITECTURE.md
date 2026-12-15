@@ -313,8 +313,10 @@ that opens a project in a new process).
 - Document/scene model: `EditorDocument`, `EditorScene`, `DocumentSerialization`,
   `EntitySnapshot`.
 - `BrushVolume` (the `volume` tag, in `BrushComponents.h`: a brush enclosing
-  air, never geometry) and `BrushDetail` (the `detail` tag: a brush the cook
-  fits to its neighbours, never them to it), declared editor-only. `NoteComponent.h` holds `Note`
+  air, never geometry) and `BrushCookSettings` (`brush_cook`: the brush's cleanup
+  group, collision shape and whether the game draws it; the level's groups are
+  `CleanupGroups`, a document setting), declared editor-only. The old `detail`
+  tag is retired and loads as Detail cleanup (`LoadRetiredComponent`). `NoteComponent.h` holds `Note`
   (text, author, open or resolved), a remark parented to what it is about,
   editor-only too. The spatial model's `space`, `shell`, `opening` and
   `generated_wall` components are retired

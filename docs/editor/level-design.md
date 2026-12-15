@@ -170,6 +170,39 @@ with visibility and lock, rename, reparent by dragging within the tree, move to
 zone, zone manifest edits, streaming preview policy, and a map view of the zone
 graph. Selecting a row selects the entity; F frames it.
 
+## Cleanup and collision
+
+Every solid brush has three cook settings, on its Brush rows. Several brushes
+selected show their shared value, or Mixed, and change together in one step.
+
+**Cleanup** says which brushes it cleans with: hidden faces removed, seams
+fitted (`docs/plans/brush-subtract-and-cook-cleanup.md` §7).
+
+- **Main**, the default: every Main brush cleans with every other.
+- **Detail**: Detail brushes clean with each other and lose what Main covers;
+  Main is never cut by them. Before groups, Detail brushes did not clean with
+  each other; they now do.
+- **A named group**: its brushes clean only with each other. A group that trims
+  against Main also loses what Main covers, as Detail does. Two groups never
+  touch, and neither does a group and Detail. Groups belong to the level; one in
+  use cannot be removed.
+- **None**: cooked exactly as drawn. It cuts nothing and nothing cuts it.
+
+**Collision** says what it collides as: **As drawn** (the default), **Box** (its
+box in its own frame), **Hull** (the convex hull of every vertex its modifiers
+make) or **None**. A brush that does not collide as drawn cuts nothing from the
+collision of the brushes around it, so a floor under a walk-through rug still
+collides whole. Box and Hull need a closed outward brush; on a room or an open
+brush they collide as drawn and the cook warns `brush.collision.not_solid`.
+
+**Visible in game**, on by default: off, the brush collides and steers
+navigation but draws nothing, bakes no light and hides nothing. A brush neither
+visible nor colliding cooks to nothing, and the cook warns
+`brush.cook.does_nothing`.
+
+Rendering, lightmaps and occlusion read what is drawn; collision and navigation
+read what collides. When every brush keeps the defaults these are one cook.
+
 ## Workflows
 
 | Task | Pointer | Keys |
@@ -191,7 +224,11 @@ graph. Selecting a row selects the entity; F frames it.
 | See what the cook made of the level | View → Compiled, once the level has been cooked (in any session). The views show that cook instead of the live brushes, with buried faces gone, coplanar faces of one brush joined and seams split; every view draws its triangles' edges in amber. View → Baked Lighting turns its lightmaps on and off. A notice says when the level has changed since | palette: "Compiled", "Baked Lighting" |
 | Put a room inside a solid block | cut the block with a Subtract brush. A solid is filled: a room brush left inside one cooks whole and the cook warns that it is buried | — |
 | Cook brushes exactly as drawn | duplicate a cook profile, then turn off Remove hidden faces, Merge redundant faces and Resolve T-junctions under Brush cleanup. A warning names two brushes that draw faces over each other in different materials | Cook Profiles |
-| Keep a pillar or trim from cutting up the floor and walls it touches | select it → Brush → Detail. Cooked, it still loses its own covered faces; the brushes around it stay whole. Leave it off for dividing walls, where light could leak beneath | — |
+| Keep a pillar or trim from cutting up the floor and walls it touches | select it → Cleanup → Detail. Cooked, Detail brushes clean against each other and lose what Main covers; Main stays whole. Leave it off for dividing walls, where light could leak beneath | — |
+| Keep a set of brushes cleaning only among themselves | select them → Cleanup → New group…, or a group already made. Groups are renamed, removed and set to trim against Main or not in Scene settings (nothing selected), or under the zone in a world | — |
+| Cook a brush exactly as drawn | select it → Cleanup → None | — |
+| Collide as something simpler than the brush (stairs as a ramp, a detailed prop as a box) | select it → Collision → Box or Hull. Collision → None makes it walk-through. Both leave the brushes around it colliding whole | — |
+| Make an invisible wall or clip brush | select it → turn off Visible in game. It still collides and steers navigation | — |
 | Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its handles. Sizes are in the entity's frame and scale with it, as the mesh does | — |
 | Turn a placement | press on the spot, drag away, release | Esc cancels |
 | A choice or action on it | — | Space (hold over it, release on a petal) |

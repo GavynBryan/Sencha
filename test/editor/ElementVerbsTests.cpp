@@ -13,7 +13,7 @@
 #include "workspace/FaceUvSource.h"
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/PartitionOutline.h"
-#include "workspace/ScenePresentationSource.h"
+#include "workspace/SceneSettingsSource.h"
 #include "workspace/SelectionSummary.h"
 
 #include <gtest/gtest.h>
@@ -52,7 +52,7 @@ protected:
     FaceUvSource Uv{ Workspace, nullptr };
     EntityVerbs Entities{ Workspace, {} };
     PartitionOutline Partition{ Workspace };
-    ScenePresentationSource SceneSettings{ Workspace };
+    SceneSettingsSource SceneSettings{ Workspace };
     LightingDiagnostics Lighting{ Workspace, Commands, {} };
     ComponentPropertySource Components{ Workspace.World, Workspace.Selection, Commands,
                                         Workspace.Affordances->Registry() };

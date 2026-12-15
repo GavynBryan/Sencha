@@ -257,7 +257,7 @@ namespace
         EditorDocument reloaded(Logging);
         ASSERT_TRUE(reloaded.LoadFromSceneText(Document.ToSceneText()));
         const std::vector<CookBrushGeometry> cooked =
-            CollectCookBrushes(reloaded.GetScene(), reloaded.GetDefaultMaterial());
+            CollectCookBrushes(reloaded).Render;
 
         ASSERT_EQ(cooked.size(), 1u);
         ExpectNear(cooked.front().WorldBounds.Center(), Vec3d{ 20.0f, 0.0f, 0.0f });

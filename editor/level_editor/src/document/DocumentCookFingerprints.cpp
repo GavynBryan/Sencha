@@ -207,7 +207,7 @@ namespace
                     components != nullptr && components->IsObject())
                     for (const auto& [key, payload] : components->AsObject())
                         keys.insert(key);
-        if (!snapshot.Brushes.empty())
+        if (!snapshot.Brushes.Render.empty())
             keys.insert(CellEntityComponentKeys().begin(), CellEntityComponentKeys().end());
 
         CookFingerprint fingerprint("component_schemas", 1);
@@ -226,7 +226,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     std::span<const LinkedBakeHalo* const> linkedHalos)
 {
     const LightingCookParams& lightmapParams = snapshot.Lighting;
-    const std::vector<CookBrushGeometry>& brushes = snapshot.Brushes;
+    const std::vector<CookBrushGeometry>& brushes = snapshot.Brushes.Render;
     const std::vector<LightmapPlacement>& placements = snapshot.Placements;
     const std::vector<BakeDirectLight>& bakeLights = snapshot.BakeLights;
     const bool linkedLightmap = std::ranges::any_of(
@@ -318,6 +318,10 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
                 HashBytes64(JsonStringify(snapshot.PassthroughScene, false)))
         .AddU64("presentation",
                 HashBytes64(JsonStringify(WritePresentationSettingsLayer(snapshot.Presentation), false)));
+    // Collision and navigation read their own cells only where some brush does
+    // not collide as it is drawn; otherwise brush_cells covers them.
+    if (snapshot.Brushes.Collision.has_value())
+        documentFingerprint.AddDependency("collision_cells", HashBrushInputs(*snapshot.Brushes.Collision, cellSize));
     if (BakesLightmap(snapshot))
     {
         documentFingerprint.AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)

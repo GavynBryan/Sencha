@@ -2,7 +2,7 @@
 
 #include "authoring/PresentationProperties.h"
 #include "workspace/PartitionOutline.h"
-#include "workspace/ScenePresentationSource.h"
+#include "workspace/SceneSettingsSource.h"
 
 #include <gtest/gtest.h>
 
@@ -57,7 +57,7 @@ protected:
     }
 
     PartitionOutline Outline{ Workspace };
-    ScenePresentationSource SceneSettings{ Workspace };
+    SceneSettingsSource SceneSettings{ Workspace };
 };
 } // namespace
 

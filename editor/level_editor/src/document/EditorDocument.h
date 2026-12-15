@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EntitySnapshot.h"
+#include "CleanupGroups.h"
 #include "EditorScene.h"
 #include "SceneInstanceProjection.h"
 
@@ -287,6 +288,10 @@ public:
     [[nodiscard]] const PresentationSettingsLayer& GetPresentation() const;
     void SetPresentation(PresentationSettingsLayer presentation);
 
+    // The cleanup groups its brushes name; set through MakeSetCleanupGroupsCommand.
+    [[nodiscard]] const CleanupGroups& GetCleanupGroups() const { return CleanupGroups_; }
+    void SetCleanupGroups(CleanupGroups groups) { CleanupGroups_ = std::move(groups); }
+
 private:
     // Builds the document's current source form: live values merged over the
     // retained source's trivia and unknowns. ToSceneText renders it; Save also
@@ -315,6 +320,7 @@ private:
 
     AssetRef DefaultMaterial{ AssetType::Material, "asset://materials/dev/gray.smat" };
     PresentationSettingsLayer Presentation;
+    CleanupGroups CleanupGroups_;
 
     // Always present (constructor-injected). The asset system and catalog are
     // non-owning and optional: null until SetAssetEnvironment (brush-only).

@@ -75,7 +75,6 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     const double cellSize = request.CellSize;
     std::vector<ProbeVolumeInput>& probeVolumes = snapshot.ProbeVolumes;
     CookChartSet& charts = snapshot.Charts;
-    std::vector<CookBrushGeometry>& brushes = snapshot.Brushes;
     std::vector<LightmapPlacement>& placements = snapshot.Placements;
     CookArtifactTransaction transaction(assetsRoot, sourceRel);
     const DocumentBakeExtent bakeExtent = SelectDocumentBakeExtent(snapshot);
@@ -122,7 +121,14 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     const DocumentCookReuse reuse =
         ResolveDocumentCookReuse(priorReceipt, assetsRoot, snapshot, fingerprints);
     progress.Begin(DocumentCookStepIds::BrushCells);
-    std::vector<BrushCell> cells = ClusterBrushesIntoCells(brushes, cellSize);
+    std::vector<BrushCell> cells = ClusterBrushesIntoCells(snapshot.Brushes.Render, cellSize);
+    // Collision and navigation read the render cells unless some brush asked
+    // to collide otherwise than it is drawn.
+    std::vector<BrushCell> ownCollisionCells;
+    if (snapshot.Brushes.Collision.has_value())
+        ownCollisionCells = ClusterBrushesIntoCells(*snapshot.Brushes.Collision, cellSize);
+    const std::vector<BrushCell>& collisionCells =
+        snapshot.Brushes.Collision.has_value() ? ownCollisionCells : cells;
     progress.Complete();
     if (progress.Cancelled(result))
         return result;
@@ -171,14 +177,14 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         .Result = result,
     };
 
-    if (!EmitCellArtifacts(ctx, cells, runCollision, pendingMeshes, cellEntities,
+    if (!EmitCellArtifacts(ctx, cells, collisionCells, runCollision, pendingMeshes, cellEntities,
                            collisionEntries))
         return result;
 
     // Navigation reads the same cells the collision bake just consumed, so the
     // two products agree on what is solid.
     if (runNavigation
-        && !CookDocumentNavigation(ctx, snapshot, cells, navigationArtifact))
+        && !CookDocumentNavigation(ctx, snapshot, collisionCells, navigationArtifact))
         return result;
 
     // One occlusion BVH over every cell's world triangles serves both bakes:
