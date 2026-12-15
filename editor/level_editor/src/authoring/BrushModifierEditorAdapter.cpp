@@ -125,7 +125,7 @@ namespace
         return settings != nullptr ? *settings : BrushCookSettings{};
     }
 
-    std::string CleanupText(const BrushCookSettings& settings, const CleanupGroups& groups)
+    std::string CleanupText(const BrushCookSettings& settings, const EditorDocument& document)
     {
         switch (settings.Cleanup)
         {
@@ -134,7 +134,7 @@ namespace
         case BrushCleanup::None: return "None";
         case BrushCleanup::Group: break;
         }
-        const CleanupGroup* group = groups.Find(settings.Group);
+        const CleanupGroup* group = document.FindCleanupGroup(settings.Group);
         return group != nullptr ? group->Name : "Missing group";
     }
 
@@ -282,7 +282,7 @@ namespace
             for (const EntityId holder : holders)
             {
                 const BrushCookSettings settings = CookSettingsOf(context, holder);
-                cleanup.push_back(CleanupText(settings, groups));
+                cleanup.push_back(CleanupText(settings, context.Document));
                 collision.emplace_back(kCollisionChoices[static_cast<std::size_t>(settings.Collision)]);
                 visible.emplace_back(settings.VisibleInGame ? "true" : "false");
             }

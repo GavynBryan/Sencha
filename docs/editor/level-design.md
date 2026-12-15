@@ -185,7 +185,11 @@ fitted (`docs/plans/brush-subtract-and-cook-cleanup.md` §7).
 - **A named group**: its brushes clean only with each other. A group that trims
   against Main also loses what Main covers, as Detail does. Two groups never
   touch, and neither does a group and Detail. Groups belong to the level; one in
-  use cannot be removed.
+  use cannot be removed, and a group cannot be named Main, Detail, None or
+  Missing group. Moving a brush to another zone takes its group along by name,
+  listing it there if that zone has none of the name. A placed scene's brushes
+  keep cleaning in the groups their own scene lists, apart from the level's
+  groups, and an older scene's Detail tag counts as Detail there too.
 - **None**: cooked exactly as drawn. It cuts nothing and nothing cuts it.
 
 **Collision** says what it collides as: **As drawn** (the default), **Box** (its
@@ -201,7 +205,10 @@ visible nor colliding cooks to nothing, and the cook warns
 `brush.cook.does_nothing`.
 
 Rendering, lightmaps and occlusion read what is drawn; collision and navigation
-read what collides. When every brush keeps the defaults these are one cook.
+read what collides. When every brush keeps the defaults these are one cook. The
+cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
+is drawn: a brush that is not visible is reported only for hidden faces the
+cook could not work out, since nobody sees it.
 
 ## Workflows
 

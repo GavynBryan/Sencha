@@ -506,11 +506,8 @@ PropertyEditResult PartitionOutline::CommitEdit(std::string_view key, std::strin
         EditorDocument* document = PickedZoneDocument();
         if (document == nullptr)
             return PropertyEditResult::Gone;
-        const std::optional<CleanupGroups> edited = EditCleanupGroups(document->GetCleanupGroups(), key, value);
-        if (!edited.has_value())
-            return PropertyEditResult::Refused;
-        Workspace.Commands.Execute(MakeSetCleanupGroupsCommand(document->GetCleanupGroups(), *edited, *document));
-        return PropertyEditResult::Applied;
+        return ApplyCleanupGroups(*document, Workspace.Commands,
+                                  EditCleanupGroups(document->GetCleanupGroups(), key, value));
     }
     const auto applied = [](bool changed) { return changed ? PropertyEditResult::Applied : PropertyEditResult::Refused; };
     const auto count = [&](std::string_view text, int least) -> std::optional<std::optional<int32_t>> {
@@ -626,11 +623,7 @@ PropertyEditResult PartitionOutline::Act(std::string_view key, std::string_view 
         EditorDocument* document = PickedZoneDocument();
         if (document == nullptr)
             return PropertyEditResult::Gone;
-        const std::optional<CleanupGroups> edited = ActOnCleanupGroups(*document, key, verb);
-        if (!edited.has_value())
-            return PropertyEditResult::Refused;
-        Workspace.Commands.Execute(MakeSetCleanupGroupsCommand(document->GetCleanupGroups(), *edited, *document));
-        return PropertyEditResult::Applied;
+        return ApplyCleanupGroups(*document, Workspace.Commands, ActOnCleanupGroups(*document, key, verb));
     }
 
     if (key == "zone" && What() == Picked::Zone)

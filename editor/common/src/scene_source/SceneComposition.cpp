@@ -204,6 +204,7 @@ namespace
                 resolved.Components = entity.Components;
                 resolved.SourceComponents = entity.Components;
                 resolved.SourceBrushMeshes = &document.BrushMeshes;
+                resolved.SourceSettings = &document.Settings;
                 out.Entities.push_back(std::move(resolved));
             }
             if (!ComposeLayers(document, asset, out))

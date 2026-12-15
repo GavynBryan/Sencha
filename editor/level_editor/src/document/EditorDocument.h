@@ -291,6 +291,12 @@ public:
     // The cleanup groups its brushes name; set through MakeSetCleanupGroupsCommand.
     [[nodiscard]] const CleanupGroups& GetCleanupGroups() const { return CleanupGroups_; }
     void SetCleanupGroups(CleanupGroups groups) { CleanupGroups_ = std::move(groups); }
+    // A group its brushes name: the level's own, or one an instanced scene brought.
+    [[nodiscard]] const CleanupGroup* FindCleanupGroup(CleanupGroupId id) const
+    {
+        const CleanupGroup* own = CleanupGroups_.Find(id);
+        return own != nullptr ? own : Projection.FindImportedCleanupGroup(id);
+    }
 
 private:
     // Builds the document's current source form: live values merged over the

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -101,9 +102,13 @@ namespace
             Document.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
         }
 
-        EntityId Box(Vec3d center, Vec3d half = { 1, 1, 1 })
+        EntityId Box(Vec3d center, Vec3d half = { 1, 1, 1 }, const char* material = nullptr)
         {
-            return Scene.CreateBrushFromMesh(Transform3f::Translation(center), BrushOps::MakeBox(half));
+            BrushMesh mesh = BrushOps::MakeBox(half);
+            if (material != nullptr)
+                for (BrushFace& face : mesh.Faces)
+                    face.Material.Material = AssetRef{ AssetType::Material, material };
+            return Scene.CreateBrushFromMesh(Transform3f::Translation(center), std::move(mesh));
         }
 
         EntityId Floor() { return Box({ 0, -1, 0 }, { 4, 1, 4 }); }
@@ -419,4 +424,48 @@ TEST_F(BrushCookSettingsTest, ABrushNamingAMissingGroupCleansAsMainAndSaysSo)
     (void)Cook(&notes);
     ASSERT_EQ(notes.size(), 1u);
     EXPECT_EQ(notes.front().What, CookBrushNote::Kind::UnknownGroup);
+}
+
+// What a brush that is not drawn does is the collision stream's business; the
+// drawn stream alone says what is seen.
+TEST_F(BrushCookSettingsTest, AnInvisibleClipBrushOverAWallOfAnotherMaterialIsNotDrawnTwice)
+{
+    Box({ 0, 0, 0 }, { 1, 1, 1 }, "asset://materials/brick.smat");
+    Set(Box({ 1, 0, 0 }), Collision(BrushCollision::AsDrawn, false));
+    std::vector<CookBrushNote> notes;
+    const CookBrushStreams streams = Cook(&notes);
+    EXPECT_TRUE(notes.empty());
+    ASSERT_EQ(streams.Render.size(), 1u);
+    ASSERT_TRUE(streams.Collision.has_value());
+    EXPECT_EQ(streams.Collision->size(), 2u);
+}
+
+TEST_F(BrushCookSettingsTest, AnInvisibleSurfaceInsideASolidIsNotReportedAsBuried)
+{
+    Box({ 0, 0, 0 }, { 4, 4, 4 });
+    Set(Scene.CreateBrushFromMesh(Transform3f::Identity(), BrushOps::FlipAllFaces(BrushOps::MakeBox({ 2, 2, 2 }))),
+        Collision(BrushCollision::AsDrawn, false));
+    std::vector<CookBrushNote> notes;
+    (void)Cook(&notes);
+    EXPECT_TRUE(notes.empty());
+}
+
+TEST_F(BrushCookSettingsTest, ALevelListingAGroupNamedLikeACleanupChoiceDoesNotLoad)
+{
+    AddGroup(true);
+    CleanupGroups groups = Document.GetCleanupGroups();
+    groups.Groups.front().Name = "Main";
+    Document.SetCleanupGroups(std::move(groups));
+
+    EditorDocument loaded(Logging);
+    std::string error;
+    EXPECT_FALSE(loaded.LoadFromSceneText(Document.ToSceneText(), &error));
+    EXPECT_NE(error.find("cleanup_groups"), std::string::npos) << error;
+}
+
+TEST_F(BrushCookSettingsTest, AFailedLoadLeavesNoGroupsBehind)
+{
+    AddGroup(true);
+    EXPECT_FALSE(Document.LoadFromSceneText("this is not a scene {"));
+    EXPECT_TRUE(Document.GetCleanupGroups().Groups.empty());
 }

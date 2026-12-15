@@ -367,6 +367,7 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
     // fresh document and swap only on success (WorldDocument::Load, LoadZone).
     Scene.Clear();
     Retained_ = SceneSourceDocument{};
+    CleanupGroups_ = {};
 
     std::string parseError;
     std::optional<SceneSourceDocument> parsed = ParseSceneSource(text, &parseError);
@@ -457,15 +458,11 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
         if (std::string invalid; !ReadPresentationSettingsLayer(Json5ToJson(*presentation), Presentation, invalid))
             return fail("settings.presentation: " + invalid);
 
-    CleanupGroups_ = {};
-    if (const Json5Value* groups = parsed->Settings.Find("cleanup_groups"))
-    {
-        std::string invalid;
-        std::optional<CleanupGroups> read = ReadCleanupGroups(Json5ToJson(*groups), invalid);
-        if (!read.has_value())
-            return fail("settings.cleanup_groups: " + invalid);
-        CleanupGroups_ = std::move(*read);
-    }
+    std::string invalid;
+    std::optional<CleanupGroups> groups = ReadCleanupGroupsSetting(parsed->Settings, invalid);
+    if (!groups.has_value())
+        return fail("settings.cleanup_groups: " + invalid);
+    CleanupGroups_ = std::move(*groups);
 
     if (const Json5Value* material = parsed->Settings.Find("default_material"))
         if (std::optional<AssetRef> ref = AssetRefFromJson(Json5ToJson(*material)))

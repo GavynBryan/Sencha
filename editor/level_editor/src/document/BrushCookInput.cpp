@@ -113,7 +113,7 @@ namespace
         std::vector<CookBrushNote>* Notes;
     };
 
-    std::optional<CleanupMembership> MembershipOf(const BrushCookSettings& settings, const CleanupGroups& groups,
+    std::optional<CleanupMembership> MembershipOf(const BrushCookSettings& settings, const EditorDocument& document,
                                                   EntityId entity, const NoteSink& note)
     {
         switch (settings.Cleanup)
@@ -123,7 +123,7 @@ namespace
         case BrushCleanup::None: return std::nullopt;
         case BrushCleanup::Group: break;
         }
-        const CleanupGroup* group = groups.Find(settings.Group);
+        const CleanupGroup* group = document.FindCleanupGroup(settings.Group);
         if (group == nullptr)
         {
             note({ CookBrushNote::Kind::UnknownGroup, entity, {} });
@@ -181,11 +181,13 @@ namespace
     }
 
     // One stream: `pieces` cleaned among themselves by their groups when
-    // `cleanup` asks, then tessellated in their order.
-    std::vector<CookBrushGeometry> CookStream(std::span<const CookPiece* const> pieces, const AssetRef& levelDefault,
-                                              CookChartSet* charts, float chartConeDegrees, float luxelSize,
-                                              std::uint64_t maxCutTriangles, const CookBrushCleanupInput* cleanup,
-                                              const NoteSink& note)
+    // `cleanup` asks, then tessellated in their order. Only the drawn stream
+    // reports what the cleanup found about what is seen; the collision stream
+    // reports a brush it could not clean only when the drawn stream lacks it.
+    std::vector<CookBrushGeometry> CookStream(std::span<const CookPiece* const> pieces, bool drawnStream,
+                                              const AssetRef& levelDefault, CookChartSet* charts,
+                                              float chartConeDegrees, float luxelSize, std::uint64_t maxCutTriangles,
+                                              const CookBrushCleanupInput* cleanup, const NoteSink& note)
     {
         std::vector<CookBrushGeometry> brushes;
         const auto asDrawn = [&](const CookPiece& piece) {
@@ -207,6 +209,7 @@ namespace
         // them is charted or tessellated; kept in `pieces` order with the ones
         // that cook as drawn.
         std::vector<EntityId> owners;
+        std::vector<bool> drawn;
         std::vector<BrushMesh> world;
         std::vector<HiddenFacePiece> facts;
         std::vector<std::optional<std::uint32_t>> slot;
@@ -224,6 +227,7 @@ namespace
                 continue;
             slot.back() = static_cast<std::uint32_t>(world.size());
             owners.push_back(piece->Owner);
+            drawn.push_back(piece->Drawn);
             facts.push_back(HiddenFacePiece{ { piece->Mesh, piece->ToWorld }, {}, *piece->Cleanup });
             world.push_back(std::move(placed));
         }
@@ -246,13 +250,17 @@ namespace
                 for (const BrushFace& face : world[p].Faces)
                     facts[p].Sight.push_back(sight(face.Material.Material));
             const HiddenFacesResult hidden = RemoveHiddenFaces(world, facts, maxCutTriangles);
-            for (const HiddenFaceConflict& conflict : hidden.Conflicts)
-                if (owners[conflict.Piece] != owners[conflict.Other])
-                    note({ CookBrushNote::Kind::DrawnTwice, owners[conflict.Piece], owners[conflict.Other] });
+            if (drawnStream)
+            {
+                for (const HiddenFaceConflict& conflict : hidden.Conflicts)
+                    if (owners[conflict.Piece] != owners[conflict.Other])
+                        note({ CookBrushNote::Kind::DrawnTwice, owners[conflict.Piece], owners[conflict.Other] });
+                for (const std::uint32_t piece : hidden.Buried)
+                    note({ CookBrushNote::Kind::Buried, owners[piece], {} });
+            }
             for (const std::uint32_t piece : hidden.Unsolved)
-                note({ CookBrushNote::Kind::Uncleaned, owners[piece], {} });
-            for (const std::uint32_t piece : hidden.Buried)
-                note({ CookBrushNote::Kind::Buried, owners[piece], {} });
+                if (drawnStream || !drawn[piece])
+                    note({ CookBrushNote::Kind::Uncleaned, owners[piece], {} });
         }
         if (steps.MergeRedundantFaces)
             for (BrushMesh& mesh : world)
@@ -342,7 +350,7 @@ CookBrushStreams CollectCookBrushes(const EditorDocument& document,
             }
         }
         const std::optional<CleanupMembership> membership =
-            MembershipOf(settings, document.GetCleanupGroups(), entity, note);
+            MembershipOf(settings, document, entity, note);
         for (const BrushPiece& piece : evaluated->Pieces)
             if (Admits(BrushRoleFilter::Solids, evaluated->Meshes[piece.MeshIndex].Role))
                 pieces.push_back(CookPiece{ entity, piece.Mesh, PieceWorldTransform(*transform, piece), membership,
@@ -356,15 +364,15 @@ CookBrushStreams CollectCookBrushes(const EditorDocument& document,
                 kept.push_back(&piece);
         return kept;
     };
-    const auto cook = [&](std::span<const CookPiece* const> stream, CookChartSet* streamCharts) {
-        return CookStream(stream, levelDefault, streamCharts, chartConeDegrees, luxelSize, policy.MaxCutTriangles,
-                          cleanup, note);
+    const auto cook = [&](std::span<const CookPiece* const> stream, bool drawnStream, CookChartSet* streamCharts) {
+        return CookStream(stream, drawnStream, levelDefault, streamCharts, chartConeDegrees, luxelSize,
+                          policy.MaxCutTriangles, cleanup, note);
     };
     CookBrushStreams streams;
-    streams.Render = cook(where([](const CookPiece& piece) { return piece.Drawn; }), charts);
+    streams.Render = cook(where([](const CookPiece& piece) { return piece.Drawn; }), true, charts);
     if (shapes.empty() && std::ranges::all_of(pieces, [](const CookPiece& p) { return p.Drawn && p.CollidesAsDrawn; }))
         return streams;
-    streams.Collision = cook(where([](const CookPiece& piece) { return piece.CollidesAsDrawn; }), nullptr);
+    streams.Collision = cook(where([](const CookPiece& piece) { return piece.CollidesAsDrawn; }), false, nullptr);
     streams.Collision->insert(streams.Collision->end(), std::make_move_iterator(shapes.begin()),
                               std::make_move_iterator(shapes.end()));
     return streams;

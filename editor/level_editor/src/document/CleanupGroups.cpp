@@ -1,6 +1,10 @@
 #include "document/CleanupGroups.h"
 
+#include "scene_source/Json5Convert.h"
+#include "scene_source/Json5Value.h"
+
 #include <algorithm>
+#include <array>
 #include <format>
 #include <set>
 
@@ -24,11 +28,25 @@ CleanupGroupId CleanupGroups::NextId() const
     return CleanupGroupId{ highest + 1 };
 }
 
+CleanupGroupId CleanupGroups::IdOfNamed(const CleanupGroup& group)
+{
+    if (const CleanupGroup* named = FindByName(group.Name))
+        return named->Id;
+    return Groups.emplace_back(NextId(), group.Name, group.TrimsAgainstMain).Id;
+}
+
 std::string CleanupGroups::UnusedName() const
 {
     for (std::size_t n = 1;; ++n)
         if (std::string name = std::format("Group {}", n); FindByName(name) == nullptr)
             return name;
+}
+
+bool IsBuiltInCleanupChoice(std::string_view name)
+{
+    static constexpr std::array<std::string_view, 5> kBuiltIn = { "Main", "Detail", "None", kNewCleanupGroupChoice,
+                                                                  "Missing group" };
+    return std::ranges::find(kBuiltIn, name) != kBuiltIn.end();
 }
 
 JsonValue WriteCleanupGroups(const CleanupGroups& groups)
@@ -58,7 +76,7 @@ std::optional<CleanupGroups> ReadCleanupGroups(const JsonValue& json, std::strin
         const JsonValue* id = entry.Find("id");
         const JsonValue* name = entry.Find("name");
         const JsonValue* trims = entry.Find("trims_against_main");
-        if (id == nullptr || !id->IsNumber() || id->AsNumber() < 1.0 || id->AsNumber() > 4294967295.0
+        if (id == nullptr || !id->IsNumber() || id->AsNumber() < 1.0 || id->AsNumber() >= static_cast<double>(kImportedCleanupGroupBase)
             || id->AsNumber() != static_cast<double>(static_cast<std::uint32_t>(id->AsNumber())))
         {
             error = "a group needs a whole positive id";
@@ -67,6 +85,11 @@ std::optional<CleanupGroups> ReadCleanupGroups(const JsonValue& json, std::strin
         if (name == nullptr || !name->IsString() || name->AsString().empty())
         {
             error = "a group needs a name";
+            return std::nullopt;
+        }
+        if (IsBuiltInCleanupChoice(name->AsString()))
+        {
+            error = std::format("'{}' is not a name a group can take", name->AsString());
             return std::nullopt;
         }
         if (trims != nullptr && !trims->IsBool())
@@ -84,4 +107,10 @@ std::optional<CleanupGroups> ReadCleanupGroups(const JsonValue& json, std::strin
         groups.Groups.push_back(std::move(group));
     }
     return groups;
+}
+
+std::optional<CleanupGroups> ReadCleanupGroupsSetting(const Json5Value& settings, std::string& error)
+{
+    const Json5Value* groups = settings.Find("cleanup_groups");
+    return groups != nullptr ? ReadCleanupGroups(Json5ToJson(*groups), error) : std::optional(CleanupGroups{});
 }

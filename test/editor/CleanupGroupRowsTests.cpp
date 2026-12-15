@@ -2,6 +2,8 @@
 
 #include "authoring/CleanupGroupProperties.h"
 #include "document/BrushComponents.h"
+#include "workspace/LevelLocation.h"
+#include "workspace/PartitionOutline.h"
 #include "workspace/SceneSettingsSource.h"
 
 #include <gtest/gtest.h>
@@ -82,4 +84,48 @@ TEST_F(CleanupGroupRowsTest, AGroupABrushNamesCannotBeRemoved)
     EXPECT_TRUE(Groups().Groups.empty());
     Commands.Undo();
     EXPECT_EQ(Groups().Groups.size(), 1u);
+}
+
+TEST_F(CleanupGroupRowsTest, AGroupCannotTakeANameTheCleanupChoiceOffers)
+{
+    ASSERT_EQ(Settings.Act("cleanup_groups", "add", {}), PropertyEditResult::Applied);
+    const std::string key = "cleanup_groups.g" + std::to_string(Groups().Groups.front().Id.Value) + ".name";
+    for (const std::string_view name : { "Missing group", "New group\xE2\x80\xA6" })
+        EXPECT_NE(Commit(key, name), PropertyEditResult::Applied) << name;
+}
+
+namespace
+{
+class ZoneCleanupGroupRowsTest : public WorkspaceTest
+{
+protected:
+    void SetUp() override
+    {
+        WorkspaceTest::SetUp();
+        for (const OutlineNode& node : Outline.OutlineNodes())
+            if (node.Key.starts_with("zone:"))
+            {
+                const std::optional<LevelLocation> location = ParseLevelLocation(node.Key);
+                ASSERT_TRUE(location.has_value());
+                Outline.Choose(*location, ExplorerChoice::Pick);
+                break;
+            }
+        ASSERT_EQ(Outline.Act("cleanup_groups", "add", {}), PropertyEditResult::Applied);
+    }
+
+    PartitionOutline Outline{ Workspace };
+};
+} // namespace
+
+TEST_F(ZoneCleanupGroupRowsTest, ARowSetToWhatItAlreadyIsAddsNoStep)
+{
+    const CleanupGroups& groups = Workspace.World.FocusDocument().GetCleanupGroups();
+    ASSERT_EQ(groups.Groups.size(), 1u);
+    ASSERT_TRUE(groups.Groups.front().TrimsAgainstMain);
+    const std::string key = "cleanup_groups.g" + std::to_string(groups.Groups.front().Id.Value) + ".trims";
+    Commands.Clear();
+
+    ASSERT_TRUE(Outline.BeginEdit(key));
+    EXPECT_EQ(Outline.CommitEdit(key, "1"), PropertyEditResult::Unchanged);
+    EXPECT_FALSE(Commands.CanUndo());
 }

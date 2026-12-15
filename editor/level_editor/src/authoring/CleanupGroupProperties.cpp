@@ -2,12 +2,13 @@
 
 #include "document/BrushComponents.h"
 #include "document/EditorDocument.h"
+#include "document/commands/ValueCommand.h"
 #include "properties/SettingProperties.h"
 
+#include <commands/CommandStack.h>
 #include <core/text/ValueText.h>
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <format>
 #include <string>
@@ -56,13 +57,6 @@ std::size_t BrushesNaming(const EditorDocument& document, CleanupGroupId id)
     }));
 }
 } // namespace
-
-bool IsBuiltInCleanupChoice(std::string_view name)
-{
-    static constexpr std::array<std::string_view, 5> kBuiltIn = { "Main", "Detail", "None", kNewCleanupGroupChoice,
-                                                                  "Missing group" };
-    return std::ranges::find(kBuiltIn, name) != kBuiltIn.end();
-}
 
 PropertyNode CleanupGroupProperties(const EditorDocument& document)
 {
@@ -134,4 +128,15 @@ std::optional<CleanupGroups> ActOnCleanupGroups(const EditorDocument& document, 
         return std::nullopt;
     std::erase_if(edited.Groups, [&](const CleanupGroup& group) { return group.Id == row->Group; });
     return edited;
+}
+
+PropertyEditResult ApplyCleanupGroups(EditorDocument& document, CommandStack& commands,
+                                      const std::optional<CleanupGroups>& edited)
+{
+    if (!edited.has_value())
+        return PropertyEditResult::Refused;
+    if (*edited == document.GetCleanupGroups())
+        return PropertyEditResult::Unchanged;
+    commands.Execute(MakeSetCleanupGroupsCommand(document.GetCleanupGroups(), *edited, document));
+    return PropertyEditResult::Applied;
 }

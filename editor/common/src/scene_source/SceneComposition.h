@@ -64,6 +64,8 @@ struct ResolvedSceneEntity
     // consumer instantiating a brush component can fetch the geometry it
     // names. Non-owning; valid while the source lookup's documents are.
     const Json5Value* SourceBrushMeshes = nullptr;
+    // The settings of that same document, for whatever its ids are relative to.
+    const Json5Value* SourceSettings = nullptr;
     CompositionProvenance Provenance;
     std::vector<std::string> RemovedComponents;
 };

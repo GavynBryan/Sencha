@@ -2,16 +2,13 @@
 
 #include "document/CleanupGroups.h"
 #include "properties/PropertyNode.h"
+#include "properties/PropertySource.h"
 
 #include <optional>
 #include <string_view>
 
+class CommandStack;
 class EditorDocument;
-
-// The Cleanup choice's own entries besides the level's groups; no group may
-// take one as its name.
-inline constexpr std::string_view kNewCleanupGroupChoice = "New group\xE2\x80\xA6";
-[[nodiscard]] bool IsBuiltInCleanupChoice(std::string_view name);
 
 // Rows for a level's cleanup groups: name, trims against Main, and verbs to add
 // a group and remove one. A group some brush names cannot be removed; its row
@@ -29,3 +26,8 @@ inline constexpr std::string_view kNewCleanupGroupChoice = "New group\xE2\x80\xA
 // group some brush of `document` names is.
 [[nodiscard]] std::optional<CleanupGroups> ActOnCleanupGroups(const EditorDocument& document, std::string_view key,
                                                               std::string_view verb);
+
+// Sets `document`'s groups to what an edit above returned, as one undoable step:
+// Refused for nullopt, Unchanged when they already are.
+[[nodiscard]] PropertyEditResult ApplyCleanupGroups(EditorDocument& document, CommandStack& commands,
+                                                    const std::optional<CleanupGroups>& edited);

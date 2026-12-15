@@ -21,13 +21,8 @@ PropertyEditResult SceneSettingsSource::CommitEdit(std::string_view key, std::st
     EditorDocument& document = Workspace.World.FocusDocument();
     if (IsCleanupGroupKey(key))
     {
-        const std::optional<CleanupGroups> edited = EditCleanupGroups(document.GetCleanupGroups(), key, value);
-        if (!edited.has_value())
-            return PropertyEditResult::Refused;
-        if (*edited == document.GetCleanupGroups())
-            return PropertyEditResult::Unchanged;
-        Workspace.Commands.Execute(MakeSetCleanupGroupsCommand(document.GetCleanupGroups(), *edited, document));
-        return PropertyEditResult::Applied;
+        return ApplyCleanupGroups(document, Workspace.Commands,
+                                  EditCleanupGroups(document.GetCleanupGroups(), key, value));
     }
     if (!IsPresentationKey(key))
         return PropertyEditResult::Gone;
@@ -45,9 +40,5 @@ PropertyEditResult SceneSettingsSource::Act(std::string_view key, std::string_vi
     if (!IsCleanupGroupKey(key))
         return PropertyEditResult::Gone;
     EditorDocument& document = Workspace.World.FocusDocument();
-    const std::optional<CleanupGroups> edited = ActOnCleanupGroups(document, key, verb);
-    if (!edited.has_value())
-        return PropertyEditResult::Refused;
-    Workspace.Commands.Execute(MakeSetCleanupGroupsCommand(document.GetCleanupGroups(), *edited, document));
-    return PropertyEditResult::Applied;
+    return ApplyCleanupGroups(document, Workspace.Commands, ActOnCleanupGroups(document, key, verb));
 }
