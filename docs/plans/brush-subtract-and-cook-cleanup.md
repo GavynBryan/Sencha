@@ -409,14 +409,25 @@ neighbouring zone may not be loaded.
   every face; it keeps them all and warns `brush.cleanup.buried_surface`. A box
   pressed against the front of a freestanding one-sided sheet loses that face,
   so from behind the sheet the box looks hollow: give the sheet thickness, a
-  double-sided material, or mark it Detail. A double-sided face is never cut. A
+  double-sided material, or give it Detail cleanup. A double-sided face is never cut. A
   pillar sunk through a floor keeps the stub below it.
-- **Detail** (`BrushDetail`, the `detail` tag on the entity; a switch on the
-  Brush panel, off by default): the brush loses its own hidden faces but hides
-  none of any other brush's, and step (b) fits it to its neighbours, never them
-  to it. Collision, navigation and lightmap charts treat it as any brush. A
-  dividing wall marked Detail leaves the floor whole beneath it, where baked
-  light can leak; it is for pillars and trim.
+- **Cleanup groups** (`BrushCookSettings::Cleanup`, the `brush_cook`
+  component; Main when absent). Steps (a) and (b) run within a group: a brush
+  hides and fits only brushes of its own group. A group that trims against Main
+  also loses what Main hides and is fitted to Main, never Main to it. Detail is
+  the built-in group that trims; a named group is the level's
+  (`settings.cleanup_groups`) and trims or not as it says; None cooks as drawn
+  and touches nobody. A dividing wall given Detail leaves the floor whole beneath
+  it, where baked light can leak; it is for pillars and trim.
+  (*Changed 2026-12-14*: Detail was a tag, `detail`, and Detail brushes did not
+  clean each other; they now do. A scene with the tag loads it as Detail.)
+- **Collision and visibility** (`BrushCookSettings::Collision`, `VisibleInGame`).
+  What is drawn and what collides are two streams. Each is cleaned on its own,
+  so a brush that does not collide as drawn (Box, Hull, None) cuts nothing from
+  its neighbours' collision, and a hidden brush nothing from what is drawn. Box
+  and Hull shapes join the collision stream uncleaned. With every brush at the
+  defaults the two are one stream, cleaned once. Rendering, lightmaps and
+  occlusion read the drawn stream; collision and navigation the other.
 - A face that survives whole keeps its loop. A vertex the union makes on an
   edge such a face keeps is inserted there, so the piece has no T-junction of
   its own.

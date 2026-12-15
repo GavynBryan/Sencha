@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "commands/CommandStack.h"
+#include "document/BrushComponents.h"
 #include "document/DocumentSerialization.h"
 #include "document/WorldDocument.h"
 #include "document/commands/MoveEntitiesToZoneCommand.h"
@@ -59,6 +60,24 @@ protected:
         auto command = MakeMoveEntitiesToZoneCommand(entities, World, TargetZone, Selection);
         ASSERT_NE(command, nullptr);
         Stack.Execute(std::move(command));
+    }
+
+    // The cleanup group of the one brush `document` holds, by name.
+    [[nodiscard]] static std::string GroupNameOfOnlyBrush(const EditorDocument& document)
+    {
+        const EntityId brush = document.GetScene().GetAllEntities().front();
+        const BrushCookSettings* cook =
+            document.GetScene().GetRegistry().Components.TryGetIfRegistered<BrushCookSettings>(brush);
+        const CleanupGroup* group = cook != nullptr ? document.FindCleanupGroup(cook->Group) : nullptr;
+        return group != nullptr ? group->Name : std::string{};
+    }
+
+    void MakeEntityCleanInGroup(std::uint32_t id)
+    {
+        BrushCookSettings cook;
+        cook.Cleanup = BrushCleanup::Group;
+        cook.Group = CleanupGroupId{ id };
+        Source().GetScene().GetRegistry().Components.AddComponent(Entity, cook);
     }
 
     LoggingProvider Logging;   // sink-less: silent
@@ -263,4 +282,40 @@ TEST_F(MoveEntitiesToZoneTest, UnloadClearsUndoStack)
     // The move's target is dirty and refuses to unload; the clean sibling goes.
     ASSERT_TRUE(World.UnloadZone(sibling));
     EXPECT_FALSE(Stack.CanUndo());
+}
+
+TEST_F(MoveEntitiesToZoneTest, ABrushsCleanupGroupCrossesByNameAndTheTargetListsItInTheSameStep)
+{
+    Source().SetCleanupGroups({ { { CleanupGroupId{ 1 }, "Walls", true }, { CleanupGroupId{ 2 }, "Props", false } } });
+    const CleanupGroups targetBefore{ { { CleanupGroupId{ 1 }, "Rubble", true } } };
+    Target().SetCleanupGroups(targetBefore);
+    MakeEntityCleanInGroup(2);
+
+    ExecuteMove();
+    EXPECT_EQ(GroupNameOfOnlyBrush(Target()), "Props");
+    ASSERT_NE(Target().GetCleanupGroups().FindByName("Props"), nullptr);
+    EXPECT_FALSE(Target().GetCleanupGroups().FindByName("Props")->TrimsAgainstMain);
+    EXPECT_EQ(Target().GetCleanupGroups().Groups.size(), 2u);
+
+    Stack.Undo();
+    EXPECT_EQ(Target().GetCleanupGroups(), targetBefore);
+    EXPECT_EQ(GroupNameOfOnlyBrush(Source()), "Props");
+
+    Stack.Redo();
+    EXPECT_EQ(GroupNameOfOnlyBrush(Target()), "Props");
+    EXPECT_EQ(Target().GetCleanupGroups().Groups.size(), 2u);
+}
+
+TEST_F(MoveEntitiesToZoneTest, ABrushsCleanupGroupTakesTheTargetsOwnGroupOfThatName)
+{
+    Source().SetCleanupGroups({ { { CleanupGroupId{ 1 }, "Props", false } } });
+    Target().SetCleanupGroups({ { { CleanupGroupId{ 1 }, "Rubble", true }, { CleanupGroupId{ 7 }, "Props", true } } });
+    MakeEntityCleanInGroup(1);
+
+    ExecuteMove();
+    const BrushCookSettings* cook = Target().GetScene().GetRegistry().Components.TryGetIfRegistered<BrushCookSettings>(
+        Target().GetScene().GetAllEntities().front());
+    ASSERT_NE(cook, nullptr);
+    EXPECT_EQ(cook->Group, CleanupGroupId{ 7 });
+    EXPECT_EQ(Target().GetCleanupGroups().Groups.size(), 2u);
 }

@@ -143,7 +143,7 @@ TEST_F(TriggerVolumeCookTest, ATriggerVolumeCooksToItsEntityWithAFittedSensorAnd
     std::string error;
     const std::optional<DocumentCookInput> input = Cook(&error);
     ASSERT_TRUE(input.has_value()) << error;
-    EXPECT_EQ(input->Snapshot().Brushes.size(), 1u) << "the trigger volume was cooked as geometry";
+    EXPECT_EQ(input->Snapshot().Brushes.Render.size(), 1u) << "the trigger volume was cooked as geometry";
 
     const JsonValue* cooked = CookedEntity(*input, Entities(), pad);
     ASSERT_NE(cooked, nullptr) << "the trigger volume's entity did not reach the level";
@@ -189,7 +189,7 @@ TEST_F(TriggerVolumeCookTest, AVolumeWithoutASensorStaysAir)
     const std::optional<DocumentCookInput> input = Cook();
     ASSERT_TRUE(input.has_value());
     EXPECT_EQ(CookedEntity(*input, Entities(), room), nullptr);
-    EXPECT_TRUE(input->Snapshot().Brushes.empty());
+    EXPECT_TRUE(input->Snapshot().Brushes.Render.empty());
 }
 
 TEST_F(TriggerVolumeCookTest, AResizedTriggerVolumeCooksItsNewBox)

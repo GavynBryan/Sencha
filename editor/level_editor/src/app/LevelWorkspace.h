@@ -63,7 +63,7 @@ class ProblemList;
 class LightingDiagnostics;
 class HierarchyOutline;
 class PartitionOutline;
-class ScenePresentationSource;
+class SceneSettingsSource;
 class GamePresentationLayer;
 class PropertyHandles;
 class EntityVerbs;
@@ -234,7 +234,7 @@ private:
     std::unique_ptr<EntityVerbs> Entities;
     std::unique_ptr<WorldExplorer> WorldOutline;
     std::unique_ptr<PartitionOutline> Partition;
-    std::unique_ptr<ScenePresentationSource> SceneSettings;
+    std::unique_ptr<SceneSettingsSource> SceneSettings;
     std::unique_ptr<HierarchyOutline> Hierarchy;
     std::unique_ptr<LightingDiagnostics> Lighting;
     ActionCatalog& Catalog;

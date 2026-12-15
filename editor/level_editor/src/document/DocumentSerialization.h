@@ -35,6 +35,9 @@ void RegisterDocumentSerializers();
 // Whether a component key names a component the editor no longer has. A scene
 // that still carries one loads without it, and the next save leaves it out.
 [[nodiscard]] bool IsRetiredComponent(std::string_view jsonKey);
+// Gives `entity` what retired component `jsonKey` meant where its meaning
+// survives in another form: a `detail` tag is Detail cleanup.
+void LoadRetiredComponent(std::string_view jsonKey, EntityId entity, World& world);
 
 // The loaded game module's gameplay vocabulary -- its tags, attributes,
 // abilities, and locomotion modes -- as something every authoring document can

@@ -895,14 +895,14 @@ namespace
         (void)direct.GetScene().CreateBrush(Vec3d{ 5.0f, 1.0f, 0.0f });
         direct.GetScene().RefreshDerivedTransforms();
         const std::vector<CookBrushGeometry> authored =
-            CollectCookBrushes(direct.GetScene(), direct.GetDefaultMaterial());
+            CollectCookBrushes(direct).Render;
 
         EditorDocument host = LoadHost(HostText());
         host.SetDefaultMaterial(AssetRef{ AssetType::Material,
                                           "asset://materials/dev/gray.smat" });
         host.GetScene().RefreshDerivedTransforms();
         const std::vector<CookBrushGeometry> projected =
-            CollectCookBrushes(host.GetScene(), host.GetDefaultMaterial());
+            CollectCookBrushes(host).Render;
 
         ASSERT_EQ(authored.size(), 1u);
         ASSERT_EQ(projected.size(), 1u);

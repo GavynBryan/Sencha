@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+class EditorDocument;
 class EditorWorkspace;
 struct PresentationSettingsLayer;
 
@@ -58,6 +59,8 @@ private:
     [[nodiscard]] std::string ValueOf(std::string_view key) const;
     [[nodiscard]] const PresentationSettingsLayer* GameLayer() const;
     PropertyEditResult CommitPresentation(std::string_view key, std::string_view value);
+    // The picked zone's scene when it is open: the one its settings rows edit.
+    [[nodiscard]] EditorDocument* PickedZoneDocument() const;
     // Runs a manifest verb as one step; false when the verb changed nothing.
     template <typename Verb>
     bool Edit(Verb&& verb);

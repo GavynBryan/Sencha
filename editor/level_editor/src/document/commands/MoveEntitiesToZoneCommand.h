@@ -1,5 +1,6 @@
 #pragma once
 
+#include "document/CleanupGroups.h"
 #include "document/EntitySnapshot.h"
 
 #include "commands/ICommand.h"
@@ -9,6 +10,7 @@
 #include <zone/ZoneId.h>
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -22,7 +24,9 @@ class WorldDocument;
 // a restore in the other. Restore into the target mints fresh BrushIds (ids
 // are per-document); undo re-seats the originals in the source. Moving one
 // placement of an instanced brush un-instances the moved copy: mesh sharing is
-// per-document state and does not survive the crossing.
+// per-document state and does not survive the crossing. A brush's cleanup
+// group crosses by name: the target lists it, in the same undoable step, when
+// it has none of that name.
 class MoveEntitiesToZoneCommand : public ICommand
 {
 public:
@@ -39,6 +43,10 @@ private:
     // Identities are unique across the world, so they find the entities in
     // whichever document holds them, whatever handles restores gave them.
     std::vector<PersistentEntityId> Ids;
+    // The cleanup group of each of Ids, in the source's terms; none for a
+    // brush that cleans in no group.
+    std::vector<std::optional<CleanupGroup>> Groups;
+    CleanupGroups TargetGroupsBefore;
     bool Captured = false;
 };
 

@@ -1,6 +1,7 @@
 #include "BrushModifierEditorAdapter.h"
 
 #include "authoring/BrushModifierRows.h"
+#include "authoring/CleanupGroupProperties.h"
 #include "brush/BrushEvaluation.h"
 #include "brush/BrushModifier.h"
 #include "commands/CommandStack.h"
@@ -9,7 +10,9 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/EntityLabel.h"
+#include "commands/CompositeCommand.h"
 #include "document/commands/RawComponentAddCommand.h"
+#include "document/commands/RawComponentEditCommand.h"
 #include "document/commands/RawComponentRemoveCommand.h"
 #include "document/commands/ValueCommand.h"
 #include "properties/PropertyTree.h"
@@ -21,7 +24,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <format>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -111,6 +116,65 @@ namespace
         return std::visit([&](auto& params) { return SetModifierField(params, field, value); }, modifier.Params);
     }
 
+    constexpr std::array<std::string_view, 4> kCollisionChoices = { "As drawn", "Box", "Hull", "None" };
+
+    BrushCookSettings CookSettingsOf(const EditorComponentInspectorContext& context, EntityId entity)
+    {
+        const BrushCookSettings* settings =
+            context.Scene.GetRegistry().Components.TryGetIfRegistered<BrushCookSettings>(entity);
+        return settings != nullptr ? *settings : BrushCookSettings{};
+    }
+
+    std::string CleanupText(const BrushCookSettings& settings, const EditorDocument& document)
+    {
+        switch (settings.Cleanup)
+        {
+        case BrushCleanup::Main: return "Main";
+        case BrushCleanup::Detail: return "Detail";
+        case BrushCleanup::None: return "None";
+        case BrushCleanup::Group: break;
+        }
+        const CleanupGroup* group = document.FindCleanupGroup(settings.Group);
+        return group != nullptr ? group->Name : "Missing group";
+    }
+
+    // One row over every holder: their common value, or mixed.
+    PropertyNode SharedRow(PropertyNode row, const std::vector<std::string>& values)
+    {
+        row.Mixed = std::ranges::adjacent_find(values, std::ranges::not_equal_to{}) != values.end();
+        row.Value = row.Mixed ? std::string{} : values.front();
+        return row;
+    }
+
+    std::vector<std::byte> BytesOf(const BrushCookSettings& settings)
+    {
+        std::vector<std::byte> bytes(sizeof(BrushCookSettings));
+        std::memcpy(bytes.data(), &settings, sizeof(BrushCookSettings));
+        return bytes;
+    }
+
+    // The settings `holder` takes from `before`, written as the component: added,
+    // edited, or removed when they are the defaults a brush has without one.
+    std::unique_ptr<ICommand> SetCookSettings(EditorComponentInspectorContext& context, EntityId holder,
+                                              const BrushCookSettings& before, const BrushCookSettings& after)
+    {
+        World& world = context.Scene.GetRegistry().Components;
+        const ComponentId id = world.GetComponentId<BrushCookSettings>();
+        const bool held = world.HasComponent<BrushCookSettings>(holder);
+        if (after == BrushCookSettings{})
+        {
+            IComponentSerializer* serializer =
+                EditorSceneSerializers().FindByType(ResolveComponentTypeId<BrushCookSettings>());
+            return held && serializer != nullptr ? std::make_unique<RawComponentRemoveCommand>(
+                                                       holder, *serializer, context.Scene, context.Document)
+                                                 : nullptr;
+        }
+        if (held)
+            return std::make_unique<RawComponentEditCommand>(holder, id, BytesOf(before), BytesOf(after),
+                                                             context.Scene, context.Document);
+        return std::make_unique<RawComponentAddCommand>(holder, id, BytesOf(after), context.Scene, context.Document);
+    }
+
     class BrushModifierEditorAdapter final : public IEditorComponentAdapter
     {
     public:
@@ -184,9 +248,6 @@ namespace
                 modifiers.Children.push_back(std::move(row));
             }
             std::vector<PropertyNode> rows;
-            if (context.Scene.RoleOf(context.Entity) == BrushRole::Solid)
-                rows.push_back(ToggleProperty("detail", "Detail", IsDetail(context),
-                                              "Never cuts or splits the brushes around it when cooked"));
             rows.push_back(std::move(modifiers));
             return rows;
         }
@@ -194,8 +255,6 @@ namespace
         PropertyEditResult SetInspectorValue(EditorComponentInspectorContext& context, std::string_view key,
                                              std::string_view value) const override
         {
-            if (key == "detail")
-                return SetDetail(context, value);
             const BrushModifierStack* stored = context.Scene.TryGetBrushModifiers(context.Entity);
             const std::optional<PropertyKeyIndex> row = ParseRowKey(key);
             if (stored == nullptr || !row.has_value() || row->Index >= stored->size())
@@ -204,6 +263,125 @@ namespace
             if (!SetField(edited[row->Index], row->Rest, value))
                 return PropertyEditResult::Refused;
             return Commit(context, *stored, std::move(edited));
+        }
+
+        std::vector<ComponentTypeId> PresentedComponents() const override
+        {
+            return { ResolveComponentTypeId<BrushCookSettings>() };
+        }
+
+        // How the brushes cook besides their shape (BrushCookSettings): a volume
+        // cooks no geometry, so a selection holding one shows none of it.
+        std::vector<PropertyNode> SharedInspectorNodes(const EditorComponentInspectorContext& context,
+                                                       std::span<const EntityId> holders) const override
+        {
+            if (std::ranges::any_of(holders, [&](EntityId e) { return context.Scene.RoleOf(e) != BrushRole::Solid; }))
+                return {};
+            const CleanupGroups& groups = context.Document.GetCleanupGroups();
+            std::vector<std::string> cleanup, collision, visible;
+            for (const EntityId holder : holders)
+            {
+                const BrushCookSettings settings = CookSettingsOf(context, holder);
+                cleanup.push_back(CleanupText(settings, context.Document));
+                collision.emplace_back(kCollisionChoices[static_cast<std::size_t>(settings.Collision)]);
+                visible.emplace_back(settings.VisibleInGame ? "true" : "false");
+            }
+
+            PropertyNode cleanupRow = TextProperty("cleanup", "Cleanup", {},
+                                                   "Which brushes it cleans with when cooked: Main with Main, Detail "
+                                                   "with Detail and fitted to Main, a group with its own members, "
+                                                   "None with nothing");
+            cleanupRow.Descriptor.Kind = PropertyKind::Choice;
+            cleanupRow.Descriptor.Choices = { "Main", "Detail" };
+            for (const CleanupGroup& group : groups.Groups)
+                cleanupRow.Descriptor.Choices.push_back(group.Name);
+            cleanupRow.Descriptor.Choices.emplace_back("None");
+            cleanupRow.Descriptor.Choices.emplace_back(kNewCleanupGroupChoice);
+
+            std::vector<PropertyNode> rows;
+            rows.push_back(SharedRow(std::move(cleanupRow), cleanup));
+            rows.push_back(SharedRow(ChoiceProperty("collision", "Collision", kCollisionChoices, 0,
+                                                    "What it collides as in the game"),
+                                     collision));
+            rows.push_back(SharedRow(ToggleProperty("visible", "Visible in game", true,
+                                                    "Off, it only collides and guides navigation: a clip brush"),
+                                     visible));
+            if (holders.size() == 1)
+            {
+                const BrushCookSettings settings = CookSettingsOf(context, holders.front());
+                const BrushRecord* record = context.Scene.TryGetBrushRecord(holders.front());
+                const bool shaped =
+                    settings.Collision == BrushCollision::Box || settings.Collision == BrushCollision::Hull;
+                if (shaped && record != nullptr && (record->FacesInward || !BrushIsClosed(record->Mesh)))
+                    rows.push_back(NoteProperty("collision_note", "Collides as drawn",
+                                                "A Box or Hull needs a closed brush facing outward"));
+                if (!settings.VisibleInGame && settings.Collision == BrushCollision::None)
+                    rows.push_back(NoteProperty("cook_note", "Cooks to nothing",
+                                                "Neither drawn nor colliding in the game"));
+            }
+            return rows;
+        }
+
+        SharedInspectorEdit EditSharedInspector(EditorComponentInspectorContext& context,
+                                                std::span<const EntityId> holders, std::string_view key,
+                                                std::string_view value) const override
+        {
+            const CleanupGroups& groups = context.Document.GetCleanupGroups();
+            std::vector<std::unique_ptr<ICommand>> commands;
+            std::function<void(BrushCookSettings&)> apply;
+            if (key == "cleanup" && value == kNewCleanupGroupChoice)
+            {
+                CleanupGroups grown = groups;
+                const CleanupGroupId id = grown.NextId();
+                grown.Groups.push_back(CleanupGroup{ id, grown.UnusedName(), true });
+                commands.push_back(MakeSetCleanupGroupsCommand(groups, std::move(grown), context.Document));
+                apply = [id](BrushCookSettings& s) { s.Cleanup = BrushCleanup::Group, s.Group = id; };
+            }
+            else if (key == "cleanup")
+            {
+                const CleanupGroup* group = groups.FindByName(value);
+                const std::optional<BrushCleanup> mode = value == "Main"     ? std::optional(BrushCleanup::Main)
+                                                       : value == "Detail" ? std::optional(BrushCleanup::Detail)
+                                                       : value == "None"   ? std::optional(BrushCleanup::None)
+                                                       : group != nullptr  ? std::optional(BrushCleanup::Group)
+                                                                           : std::nullopt;
+                if (!mode.has_value())
+                    return { PropertyEditResult::Refused, nullptr };
+                const CleanupGroupId id = group != nullptr && *mode == BrushCleanup::Group ? group->Id : CleanupGroupId{};
+                apply = [mode, id](BrushCookSettings& s) { s.Cleanup = *mode, s.Group = id; };
+            }
+            else if (key == "collision")
+            {
+                const std::optional<std::size_t> choice = ParseChoice(value, kCollisionChoices);
+                if (!choice.has_value())
+                    return { PropertyEditResult::Refused, nullptr };
+                apply = [choice](BrushCookSettings& s) { s.Collision = static_cast<BrushCollision>(*choice); };
+            }
+            else if (key == "visible")
+            {
+                const std::optional<bool> on = ParseToggle(value);
+                if (!on.has_value())
+                    return { PropertyEditResult::Refused, nullptr };
+                apply = [on](BrushCookSettings& s) { s.VisibleInGame = *on; };
+            }
+            else
+                return {};
+
+            bool changed = false;
+            for (const EntityId holder : holders)
+            {
+                const BrushCookSettings before = CookSettingsOf(context, holder);
+                BrushCookSettings after = before;
+                apply(after);
+                if (after == before)
+                    continue;
+                changed = true;
+                if (std::unique_ptr<ICommand> command = SetCookSettings(context, holder, before, after))
+                    commands.push_back(std::move(command));
+            }
+            if (!changed)
+                return { PropertyEditResult::Unchanged, nullptr };
+            return { PropertyEditResult::Applied, std::make_unique<CompositeCommand>(std::move(commands)) };
         }
 
         PropertyEditResult ActInspector(EditorComponentInspectorContext& context, std::string_view key,
@@ -243,30 +421,6 @@ namespace
         }
 
     private:
-        static bool IsDetail(const EditorComponentInspectorContext& context)
-        {
-            return context.Scene.GetRegistry().Components.HasComponent<BrushDetail>(context.Entity);
-        }
-
-        static PropertyEditResult SetDetail(EditorComponentInspectorContext& context, std::string_view value)
-        {
-            const std::optional<bool> on = ParseToggle(value);
-            IComponentSerializer* serializer =
-                EditorSceneSerializers().FindByType(ResolveComponentTypeId<BrushDetail>());
-            if (!on.has_value() || serializer == nullptr)
-                return PropertyEditResult::Refused;
-            if (*on == IsDetail(context))
-                return PropertyEditResult::Unchanged;
-            if (*on)
-                context.Commands.Execute(std::make_unique<RawComponentAddCommand>(
-                    context.Entity, context.Scene.GetRegistry().Components.GetComponentId<BrushDetail>(),
-                    std::vector<std::byte>{}, context.Scene, context.Document));
-            else
-                context.Commands.Execute(std::make_unique<RawComponentRemoveCommand>(context.Entity, *serializer,
-                                                                                     context.Scene, context.Document));
-            return PropertyEditResult::Applied;
-        }
-
         static PropertyEditResult Commit(EditorComponentInspectorContext& context, BrushModifierStack before,
                                          BrushModifierStack after)
         {

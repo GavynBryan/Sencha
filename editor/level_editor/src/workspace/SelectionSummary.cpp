@@ -11,7 +11,7 @@
 #include "workspace/FaceUvSource.h"
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/PartitionOutline.h"
-#include "workspace/ScenePresentationSource.h"
+#include "workspace/SceneSettingsSource.h"
 
 #include <world/identity/PersistentIdComponent.h>
 
@@ -42,7 +42,7 @@ std::string KnownAs(const EditorDocument& document, EntityId entity)
 
 WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, ElementVerbs& verbs,
                                     const EntityVerbs& entityVerbs, FaceUvSource& uv, ComponentPropertySource& components,
-                                    PartitionOutline& partition, ScenePresentationSource& scene,
+                                    PartitionOutline& partition, SceneSettingsSource& scene,
                                     LightingDiagnostics& lighting)
 {
     const std::span<const SelectableRef> selected = workspace.Selection.GetSelection();

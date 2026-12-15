@@ -31,8 +31,9 @@ and they would have to be re-baked into every rebuilt tile.
 ## Data path
 
 1. **Source geometry.** `CollectStaticCollisionGeometry` (the one static-collision
-   triangle source) gives the zone's brush-cell triangles in world space. The
-   collision bake reads the same triangles per cell.
+   triangle source) gives the zone's collision-cell triangles in world space:
+   what collides, not what is drawn (`docs/editor/level-design.md`, "Cleanup
+   and collision"). The collision bake reads the same triangles per cell.
 2. **Settings.** The project's single `navigation.settings` data asset lists build
    profiles (agent radius, height, slope, climb, voxel size, tile size) and the
    authored area names. Only the cook reads it. `NavigationSettingsSchema()`

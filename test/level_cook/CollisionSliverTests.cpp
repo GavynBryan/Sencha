@@ -1,5 +1,5 @@
 // How thin the triangles are that the cook hands the collision bake. Static
-// collision is the cooked render triangles, and nothing between the brush and
+// collision is the cooked brush triangles, and nothing between the brush and
 // the bake filters by size, so each level here is one a level designer could
 // leave by accident and that could mint slivers. Brushes a hair off flush keep
 // their hair-thin lip, which plays as the flush seam does; what they may never
@@ -78,8 +78,8 @@ namespace
             Scene.RefreshDerivedTransforms();
             const CookBrushCleanupInput cleanup{ {}, [](const AssetRef&) { return FaceSight{ true, false }; } };
             const std::vector<CookBrushGeometry> cooked =
-                CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-                                   BrushEvaluationPolicy::Cook(), nullptr, &cleanup, nullptr);
+                CollectCookBrushes(Document, nullptr, 45.0f, 0.25f, BrushEvaluationPolicy::Cook(), nullptr, &cleanup,
+                                   nullptr).CollisionBrushes();
             return ClusterBrushesIntoCells(cooked, 16.0);
         }
 

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <set>
+#include <tuple>
 #include <vector>
 
 // The cook's brush cleanup, a piece set at a time: (a) hidden faces, (c) merge
@@ -78,10 +79,13 @@ namespace
     constexpr FaceSight kPlain{ true, false };
     constexpr FaceSight kGlass{ false, false };
 
+    constexpr CleanupMembership kMain{};
+    constexpr CleanupMembership kDetail{ 1, true };
+
     // `pieces` as authored, placed at `toWorld` and cleaned. Every face is
     // plain unless `sight` says otherwise, per piece.
     HiddenFacesResult Clean(std::vector<BrushMesh>& pieces, const std::vector<FaceSight>& sight = {},
-                            const std::vector<std::uint8_t>& detail = {},
+                            const std::vector<CleanupMembership>& groups = {},
                             const Transform3f& toWorld = Transform3f::Identity())
     {
         const std::vector<BrushMesh> sources = pieces;
@@ -91,7 +95,7 @@ namespace
             facts.push_back(HiddenFacePiece{
                 { &sources[p], toWorld },
                 std::vector<FaceSight>(sources[p].Faces.size(), p < sight.size() ? sight[p] : kPlain),
-                p < detail.size() && detail[p] != 0 });
+                p < groups.size() ? groups[p] : kMain });
             pieces[p] = {};
             BrushOps::AppendRebased(pieces[p], Transform3f::Identity(), sources[p], toWorld);
         }
@@ -241,7 +245,7 @@ TEST(BrushCleanupHiddenFaces, OnlyTheGlassFacesOfARoomLeaveWhatLiesAgainstThem)
 {
     const BrushMesh room = Room({ 0, 0, 0 }, { 8, 4, 4 });
     const BrushMesh crate = Box({ 1, 1, 1 }); // on the floor, and against the walls at x = 0 and z = 0
-    std::vector<HiddenFacePiece> facts{ { { &room, {} }, {} }, { { &crate, {} }, std::vector<FaceSight>(6, kPlain) } };
+    std::vector<HiddenFacePiece> facts{ { { &room, {} }, {}, kMain }, { { &crate, {} }, std::vector<FaceSight>(6, kPlain), kMain } };
     for (const BrushFace& face : room.Faces)
         facts[0].Sight.push_back(face.Normal.X > 0.999f ? kGlass : kPlain);
     std::vector<BrushMesh> pieces{ room, crate };
@@ -264,7 +268,7 @@ TEST(BrushCleanupHiddenFaces, ADetailSolidHidesNothingAndStillLosesWhatIsCovered
     const BrushMesh pillar = Box({ 4, 2, 2 }, { 0.5f, 2, 0.5f });
     const BrushMesh block = Box({ 5.5f, 1, 2 });
     std::vector<BrushMesh> pieces{ room, pillar, block };
-    const HiddenFacesResult result = Clean(pieces, {}, { 0, 1, 0 });
+    const HiddenFacesResult result = Clean(pieces, {}, { kMain, kDetail, kMain });
     EXPECT_TRUE(result.Unsolved.empty());
     EXPECT_NEAR(Area(pieces[0]), Area(room) - 4.0, 1e-4) << "only the floor under the block";
     EXPECT_NEAR(Area(pieces[2]), 24.0 - 4.0, 1e-4) << "the block keeps its side against the pillar";
@@ -275,8 +279,66 @@ TEST(BrushCleanupHiddenFaces, ADetailSurfaceIsCutButHidesNothing)
 {
     const BrushMesh floor = BrushOps::MakePlane({ 4, 0, 4 }, 1);
     std::vector<BrushMesh> pieces{ floor, Box({ 0, 1, 0 }) };
-    EXPECT_EQ(Clean(pieces, {}, { 1, 0 }).Changed, (std::vector<std::uint8_t>{ 1, 0 }));
+    EXPECT_EQ(Clean(pieces, {}, { kDetail, kMain }).Changed, (std::vector<std::uint8_t>{ 1, 0 }));
     EXPECT_NEAR(Area(pieces[0]), 64.0 - 4.0, 1e-4);
+}
+
+// Cleanup groups: the same group cleans together, groups never touch, and a
+// group trimming against Main fits itself to Main one way.
+TEST(BrushCleanupGroups, DetailSolidsCleanEachOtherAndTrimAgainstAMainFloorThatStaysWhole)
+{
+    const BrushMesh floor = Box({ 0, -1, 0 }, { 4, 1, 4 });
+    // Two steps of a staircase, overlapping by half, standing on the floor.
+    std::vector<BrushMesh> pieces{ floor, Box({ 0, 1, 0 }), Box({ 1, 1.5f, 0 }, { 1, 1.5f, 1 }) };
+    const HiddenFacesResult result = Clean(pieces, {}, { kMain, kDetail, kDetail });
+    EXPECT_TRUE(result.Unsolved.empty());
+    EXPECT_EQ(result.Changed[0], 0) << "Main loses nothing to Detail";
+    EXPECT_EQ(pieces[0].Faces.size(), 6u);
+    // The union of [-1, 1] x [0, 2] and [0, 2] x [0, 3], 2 deep: an L of area 8
+    // and outline 12, without the 3 x 2 bottom on the floor.
+    EXPECT_NEAR(Area(pieces[1]) + Area(pieces[2]), 2 * 8.0 + 12 * 2.0 - 3 * 2.0, 1e-3);
+    EXPECT_EQ(result.Changed[1], 1);
+    EXPECT_EQ(result.Changed[2], 1);
+}
+
+TEST(BrushCleanupGroups, AnIsolatedGroupNeitherTrimsMainNorIsTrimmedByIt)
+{
+    constexpr CleanupMembership kIsolated{ 7, false };
+    const BrushMesh floor = Box({ 0, -1, 0 }, { 4, 1, 4 });
+    std::vector<BrushMesh> pieces{ floor, Box({ 0, 1, 0 }), Box({ 1, 1, 0 }) };
+    const HiddenFacesResult result = Clean(pieces, {}, { kMain, kIsolated, kIsolated });
+    EXPECT_EQ(result.Changed[0], 0);
+    EXPECT_NEAR(Area(pieces[0]), Area(floor), 1e-4);
+    // The two members unite: [-1, 2] x [0, 2] x [-1, 1], with its bottom kept.
+    EXPECT_NEAR(Area(pieces[1]) + Area(pieces[2]), 2.0 * (3.0 * 2.0 + 3.0 * 2.0 + 2.0 * 2.0), 1e-3);
+}
+
+TEST(BrushCleanupGroups, TwoGroupsNeverTouchEvenWhenBothTrimAgainstMain)
+{
+    for (const CleanupMembership other : { CleanupMembership{ 7, false }, CleanupMembership{ 7, true } })
+    {
+        std::vector<BrushMesh> pieces{ Box({ 0, 0, 0 }), Box({ 1, 0, 0 }) };
+        const HiddenFacesResult result = Clean(pieces, {}, { kDetail, other });
+        EXPECT_EQ(result.Changed, (std::vector<std::uint8_t>{ 0, 0 }));
+        EXPECT_NEAR(Area(pieces), 2 * 24.0, 1e-4);
+    }
+}
+
+TEST(BrushCleanupGroups, SeamsFitOnlyWithinAGroupAndOneWayToMain)
+{
+    // A box standing a hair above the slab's end: its corners lie on the slab's
+    // top edges, and the slab's corners on its bottom edges.
+    const BrushMesh slab = Box({ 0, 0, 0 }, { 4, 1, 1 });
+    const BrushMesh standing = Box({ 4, 2.00004f, 0 });
+    for (const auto& [group, slabVertices, standingVertices] :
+         { std::tuple{ CleanupMembership{ 7, false }, 8u, 8u }, std::tuple{ CleanupMembership{ 7, true }, 8u, 10u },
+           std::tuple{ kMain, 10u, 10u } })
+    {
+        std::vector<BrushMesh> pieces{ standing, slab };
+        (void)ResolveTJunctions(pieces, std::vector<CleanupMembership>{ group, kMain });
+        EXPECT_EQ(pieces[1].Vertices.size(), slabVertices) << group.Group << " " << group.TrimsAgainstMain;
+        EXPECT_EQ(pieces[0].Vertices.size(), standingVertices) << group.Group << " " << group.TrimsAgainstMain;
+    }
 }
 
 TEST(BrushCleanupHiddenFaces, AFullyBuriedSolidLosesEverything)
@@ -542,14 +604,14 @@ TEST(BrushCleanupTJunctions, ADetailPieceFitsItsNeighboursAndNeverSplitsOrMovesT
     const BrushMesh slab = Box({ 0, 0, 0 }, { 4, 1, 1 });
     const BrushMesh post = Box({ 0, -2, 0.5f }, { 0.5f, 1, 0.5f });
     std::vector<BrushMesh> pieces{ detail, slab, post };
-    (void)ResolveTJunctions(pieces, std::vector<std::uint8_t>{ 1, 0, 0 });
+    (void)ResolveTJunctions(pieces, std::vector<CleanupMembership>{ kDetail, kMain, kMain });
     EXPECT_EQ(pieces[1].Vertices.size(), 10u) << "two from the post below, none from the detail box above";
     for (std::size_t v = 0; v < slab.Vertices.size(); ++v)
         EXPECT_TRUE(SameBits(pieces[1].Vertices[v].Position, slab.Vertices[v].Position));
 
     // Laid along a longer detail edge, a structural piece's corners split it.
     std::vector<BrushMesh> along{ Box({ 0, 2, 0 }, { 4, 1, 1 }), Box({ 0, 0, 0 }) };
-    (void)ResolveTJunctions(along, std::vector<std::uint8_t>{ 1, 0 });
+    (void)ResolveTJunctions(along, std::vector<CleanupMembership>{ kDetail, kMain });
     EXPECT_EQ(along[0].Vertices.size(), 12u);
     EXPECT_EQ(along[1].Vertices.size(), 8u);
 }

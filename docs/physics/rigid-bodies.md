@@ -20,8 +20,11 @@ component, Static removes it, and the component's own section shows the rest.
 
 ## Crossing the level's seams
 
-A level's cooked collision is a triangle mesh per cook cell, and everything a
-zone loads is joined into one static body (`LoadZoneCollision`). Dynamic bodies
+A level's cooked collision is a triangle mesh per cook cell, of what collides
+rather than what is drawn: a brush may collide as its box, its hull, or not at
+all, or collide unseen (`docs/editor/level-design.md`, "Cleanup and
+collision"). Everything a zone loads is joined into one static body
+(`LoadZoneCollision`). Dynamic bodies
 are created with the backend's internal edge removal, which works within one
 body: a ball rolls over the flush seam of two brushes, and of two cells, as it
 does over one slab. The bake gives corners at the same position one vertex and

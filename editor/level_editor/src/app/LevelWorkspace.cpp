@@ -54,7 +54,7 @@
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/HierarchyOutline.h"
 #include "workspace/PartitionOutline.h"
-#include "workspace/ScenePresentationSource.h"
+#include "workspace/SceneSettingsSource.h"
 
 #include <render/GamePresentationLayer.h>
 #include "workspace/PropertyHandles.h"
@@ -347,7 +347,7 @@ void LevelWorkspace::BuildSelectionSources()
     Entities->OfferZoneMoves(Catalog, ActionHandlers);
     WorldOutline = std::make_unique<WorldExplorer>(*Workspace);
     Partition = std::make_unique<PartitionOutline>(*Workspace);
-    SceneSettings = std::make_unique<ScenePresentationSource>(*Workspace);
+    SceneSettings = std::make_unique<SceneSettingsSource>(*Workspace);
     Hierarchy = std::make_unique<HierarchyOutline>(*Workspace, *WorldOutline, *Partition);
     ExplorerRows.Offer(Catalog, ActionHandlers, Hierarchy->Row());
     OfferAction(Catalog, ActionHandlers, MaterialRescanAction(), { .Invoke = [this] {

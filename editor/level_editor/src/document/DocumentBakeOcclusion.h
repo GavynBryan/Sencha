@@ -55,7 +55,7 @@ struct DocumentBakeExtent
     if (halo.empty())
         return extent;
 
-    for (const CookBrushGeometry& brush : snapshot.Brushes)
+    for (const CookBrushGeometry& brush : snapshot.Brushes.Render)
         extent.Bounds.ExpandToInclude(brush.WorldBounds);
     for (const LightmapPlacement& placement : snapshot.Placements)
         if (placement.CastsIntoBake)
