@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 class ConsoleRegistry;
@@ -71,6 +72,12 @@ private:
     std::vector<ParticleViewer> Viewers;
     LinkedViewSelection LinkedViews;
 };
+
+// Appends the camera carried through every aperture the renderer's selection asks a
+// view for from `eye`, at every depth, under `settings` with the whole budget, drawn or
+// not. docs/renderer/linked-views.md, "Particle detail".
+void AppendLinkedViewers(LinkedViewSelection& selection, std::span<const ResolvedLink> active,
+                         const CameraRenderData& eye, LinkedViewSettings settings, std::vector<ParticleViewer>& out);
 
 // Installs the World's ParticleRuntime, sized by the particles.* cvars, and
 // registers the system that steps it. Only where a window presents: a machine

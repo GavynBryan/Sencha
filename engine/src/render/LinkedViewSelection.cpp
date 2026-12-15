@@ -99,7 +99,8 @@ LinkedViewSettings ReadLinkedViewSettings(const ConsoleRegistry* console)
 {
     const LinkedViewSettings defaults;
     const auto read = [&](std::string_view name, double fallback, double low, double high) {
-        return std::clamp(ReadCVarDouble(console, name, fallback), low, high);
+        const double value = ReadCVarDouble(console, name, fallback);
+        return std::isnan(value) ? fallback : std::clamp(value, low, high);
     };
     const auto count = [&](std::string_view name, std::uint32_t fallback, std::uint32_t low, std::uint32_t high) {
         return static_cast<std::uint32_t>(std::round(read(name, fallback, low, high)));

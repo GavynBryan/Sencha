@@ -2,7 +2,9 @@
 
 #include "AllocationCounter.h"
 
+#include <core/console/ConsoleRegistry.h>
 #include <ecs/World.h>
+#include <particles/ParticleSystem.h>
 #include <render/LinkedViewCamera.h>
 #include <render/LinkedViewSelection.h>
 #include <render/PointLightComponent.h>
@@ -17,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace LinkedViewTestScene;
@@ -433,6 +436,83 @@ TEST(LinkedViewSelection, AFacingPairShowsAChainAsDeepAsTheBudgetAndTheDepthAllo
                 EXPECT_EQ(selection.Flat()[0].SeenBy, deepest);
             }
         }
+    }
+}
+
+// Particle detail plans with the renderer's selection and the whole budget: a facing pair
+// has a viewer at the carried eye of every level the renderer may draw, whatever its
+// render.linked_views.max, and none past the depth.
+TEST(LinkedViewParticleViewers, AFacingPairHasAViewerAtEveryLevelTheRendererMayDraw)
+{
+    const std::vector<ResolvedLink> links{ FacingPair(1, 0.0f, 0.0f, 4.0f, kRoom) };
+    LinkedViewSelection particles;
+    LinkedViewSelection renderer;
+    std::vector<ParticleViewer> viewers;
+    for (std::uint32_t depth = 1; depth <= kMaxLinkedViewDepth; ++depth)
+    {
+        viewers.clear();
+        AppendLinkedViewers(particles, links, kCorridorEye, LinkedViewSettings{ .MaxViews = 1, .MaxDepth = depth },
+                            viewers);
+        ASSERT_EQ(viewers.size(), depth) << "one viewer a level, " << depth << " deep";
+        renderer.Select(links, {}, kCorridorEye, LinkedViewSettings{ .MaxViews = kMaxLinkedViews, .MaxDepth = depth },
+                        {});
+        ASSERT_EQ(renderer.Chosen().size(), depth);
+        for (std::size_t level = 0; level < depth; ++level)
+        {
+            // Each level's eye stands one gap of four metres further back down the corridor.
+            EXPECT_NEAR(viewers[level].Position.Z, 2.0f + 4.0f * static_cast<float>(level + 1), 1e-3f) << level;
+            EXPECT_NEAR((viewers[level].Position - renderer.Chosen()[level].Camera.Position).Magnitude(), 0.0f, 1e-4f)
+                << "the eye the renderer draws level " << level + 1 << " from";
+        }
+    }
+}
+
+// The cvars as ReadLinkedViewSettings takes them: each clamped to its range, counts
+// rounded, and a value that is not a number read as the default.
+TEST(LinkedViewSettings, EachCvarIsClampedToItsRange)
+{
+    const LinkedViewSettings defaults;
+    const LinkedViewSettings unset = ReadLinkedViewSettings(nullptr);
+    EXPECT_EQ(unset.MaxViews, defaults.MaxViews);
+    EXPECT_EQ(unset.MaxDepth, defaults.MaxDepth);
+    EXPECT_EQ(unset.MinArea, defaults.MinArea);
+    EXPECT_EQ(unset.NestedMinArea, defaults.NestedMinArea);
+
+    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+    struct Row
+    {
+        double Max;
+        double MaxDepth;
+        double MinArea;
+        double NestedMinArea;
+        LinkedViewSettings Expected;
+    };
+    const Row rows[] = {
+        { 9.0, 0.0, -0.5, 2.0, { .MaxViews = 8, .MaxDepth = 1, .MinArea = 0.0f, .NestedMinArea = 1.0f } },
+        { -1.0, 9.0, 1.5, -1.0, { .MaxViews = 0, .MaxDepth = 8, .MinArea = 1.0f, .NestedMinArea = 0.0f } },
+        { 0.0, 1.0, 0.0, 0.0, { .MaxViews = 0, .MaxDepth = 1, .MinArea = 0.0f, .NestedMinArea = 0.0f } },
+        { 8.0, 8.0, 1.0, 1.0, { .MaxViews = 8, .MaxDepth = 8, .MinArea = 1.0f, .NestedMinArea = 1.0f } },
+        { 3.6, 2.4, 0.25, 0.002, { .MaxViews = 4, .MaxDepth = 2, .MinArea = 0.25f, .NestedMinArea = 0.002f } },
+        { kNaN, kNaN, kNaN, kNaN, defaults },
+    };
+    for (const Row& row : rows)
+    {
+        ConsoleRegistry console;
+        const auto set = [&](const char* name, double value) {
+            ASSERT_TRUE(console.RegisterCVar(
+                { .Name = name, .Type = CVarType::Double, .DefaultValue = value, .CurrentValue = value }));
+        };
+        set("render.linked_views.max", row.Max);
+        set("render.linked_views.max_depth", row.MaxDepth);
+        set("render.linked_views.min_area", row.MinArea);
+        set("render.linked_views.nested_min_area", row.NestedMinArea);
+        const LinkedViewSettings read = ReadLinkedViewSettings(&console);
+        SCOPED_TRACE(testing::Message() << "max " << row.Max << ", depth " << row.MaxDepth << ", area " << row.MinArea
+                                        << ", nested area " << row.NestedMinArea);
+        EXPECT_EQ(read.MaxViews, row.Expected.MaxViews);
+        EXPECT_EQ(read.MaxDepth, row.Expected.MaxDepth);
+        EXPECT_FLOAT_EQ(read.MinArea, row.Expected.MinArea);
+        EXPECT_FLOAT_EQ(read.NestedMinArea, row.Expected.NestedMinArea);
     }
 }
 

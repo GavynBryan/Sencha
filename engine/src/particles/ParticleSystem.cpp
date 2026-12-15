@@ -123,13 +123,17 @@ void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
     CameraRenderData eye;
     if (!CameraRenderDataSystem::Build(ctx.Frame, ctx.Entities, eye))
         return;
-    // The renderer's settings with the whole budget, to cover the views its margin
-    // for last frame's views can bring forward.
-    LinkedViewSettings settings = ReadLinkedViewSettings(Console);
+    AppendLinkedViewers(LinkedViews, links->Active(), eye, ReadLinkedViewSettings(Console), Viewers);
+}
+
+void AppendLinkedViewers(LinkedViewSelection& selection, std::span<const ResolvedLink> active,
+                         const CameraRenderData& eye, LinkedViewSettings settings, std::vector<ParticleViewer>& out)
+{
+    // The whole budget, to cover the views the renderer's margin for last frame's views can bring forward.
     settings.MaxViews = kMaxLinkedViews;
-    LinkedViews.Select(links->Active(), {}, eye, settings, {});
-    for (const LinkedViewRequest& request : LinkedViews.Requests())
-        Viewers.push_back(ParticleViewer{ .View = request.Camera.ViewFrustum, .Position = request.Camera.Position });
+    selection.Select(active, {}, eye, settings, {});
+    for (const LinkedViewRequest& request : selection.Requests())
+        out.push_back(ParticleViewer{ .View = request.Camera.ViewFrustum, .Position = request.Camera.Position });
 }
 
 void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
