@@ -132,7 +132,7 @@ TEST(CollisionCook, DynamicBodyRestsOnCookedFloorThroughScene)
     partitions.Add(StoragePartitionId::Default());
     for (int i = 0; i < 240; ++i)
     {
-        scene.SyncToPhysics(ecs, partitions);
+        scene.SyncToPhysics(ecs, partitions, kFixedDt);
         world.Step(kFixedDt);
         scene.SyncFromPhysics(ecs, partitions);
     }

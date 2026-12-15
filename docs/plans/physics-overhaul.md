@@ -155,7 +155,12 @@ request.
 
 ### 1b. Kinematic bodies report their velocity
 
-Suspected bug, not confirmed: kinematic bodies are moved with a position set
+**Done** on `claude/physics-kinematic-velocity`. The bug was real: a character on
+a moving kinematic platform stood still while it slid away. Kinematic bodies now
+move with `MoveKinematic`; teleports, placements and snaps set the pose with no
+velocity (`docs/physics/rigid-bodies.md`, "Kinematic bodies").
+
+The bug as first described: kinematic bodies are moved with a position set
 (`RigidBodyBinding.cpp:282-285`), which gives the body no velocity, while a character
 standing on one reads the ground velocity from Jolt (`CharacterMover.cpp:152`).
 

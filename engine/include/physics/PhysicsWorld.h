@@ -109,8 +109,12 @@ public:
     [[nodiscard]] BodyTransform GetBodyTransform(PhysicsBodyId id) const;
     // Continuous pose change: sensor observation sweeps from the previous sample.
     void SetBodyTransform(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation);
-    // Discontinuous relocation: preserve velocity and reset the sensor sweep origin.
+    // Discontinuous relocation: a dynamic body keeps its velocity, a kinematic one
+    // stops, and the sensor sweep origin resets.
     void TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation);
+    // A kinematic body reaches the pose at the end of the next step of `dt`
+    // seconds, at the velocity that covers it. Any other body is set there.
+    void MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt);
 
     [[nodiscard]] Vec3d GetLinearVelocity(PhysicsBodyId id) const;
     void SetLinearVelocity(PhysicsBodyId id, const Vec3d& velocity);

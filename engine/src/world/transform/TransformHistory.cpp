@@ -117,6 +117,11 @@ void RequestTransformHistorySnap(World& world, EntityId entity)
     }
 }
 
+bool SnapsAtNextCapture(const WorldTransformHistory& history)
+{
+    return IsSnapping(history.State);
+}
+
 void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::optional<Quatf> rotation)
 {
     const auto place = [&](Transform3f& pose) {

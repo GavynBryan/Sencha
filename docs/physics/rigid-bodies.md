@@ -6,11 +6,11 @@ body that moves:
 
 | Field | Meaning |
 |---|---|
-| `motion` | `static`, `kinematic` (moved by setting its transform; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
+| `motion` | `static`, `kinematic` (moved by setting its transform, at the velocity that covers the move; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
 | `mass` | kilograms; zero or less takes the mass from the shape |
 | `gravity_scale` | how much of the world's gravity a dynamic body falls with |
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
-| `linear_velocity`, `angular_velocity` | metres and radians per second in world space |
+| `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
 
 Every field has a default, so a level authors only what it changes:
@@ -57,7 +57,42 @@ pushed every step, so a run-time edit acts on the next tick.
   parented body's pose relative to its parent's `WorldTransform`, so its
   `LocalTransform` composes to where the body is, as every other child's does.
 - Kinematic and static bodies are pushed from the entity's world transform and
-  never pulled.
+  never pulled ("Kinematic bodies" below).
+
+## Kinematic bodies
+
+Game code moves a kinematic body by writing its entity's transform during fixed
+logic. Each tick `RigidBodyBinding::SyncToPhysics` hands the body that pose with
+the tick's length (`PhysicsWorld::MoveKinematicBody`), and the step moves it
+there at the velocity that covers the distance: a body that went 0.1 m in a
+sixtieth of a second moves at 6 m/s through the step and ends it on the pose.
+Its spin comes from the turn the same way. That velocity is the body's until
+the next push, so what touches it after the step reads it: a character standing
+on the body takes the velocity of the point it stands on as its ground velocity
+and is carried at the body's speed, round a turntable as well as along a line
+(`KinematicPlatformCarry` in `test/physics/`). A turntable carries a rider's
+position, not its facing. A body held still has no velocity.
+
+Some poses are not moved to, and a body put on one is set there with no
+velocity, so it neither sweeps the world between nor flings what it meets:
+
+- **A new body** is created on its entity's pose, so its first push covers no
+  distance.
+- **A placement or a relocation through a link** (`PlaceEntity`,
+  `RelocateEntity`) teleports the body through its mirror rule
+  (`PhysicsRelocation.cpp`); `PhysicsWorld::TeleportBody` stops a kinematic body
+  and leaves a dynamic one its velocity.
+- **A snap.** An entity whose `WorldTransformHistory` is snapping this tick
+  (`RequestTransformHistorySnap`, as a replicated snap or a spawn asks) is
+  teleported rather than moved.
+
+Any other transform write is motion, however far it goes. Move a kinematic body
+somewhere discontinuously through `PlaceEntity` or `RelocateEntity`, never by
+writing its transform alone.
+
+`RigidBody`'s velocity fields are what a dynamic body starts with. A kinematic
+body's velocity belongs to the backend and is derived from its transform; the
+component's fields are neither read for it nor written from it.
 
 ## Saves
 

@@ -11,6 +11,7 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 
 namespace
 {
@@ -60,7 +61,7 @@ void Tick(
 {
     for (int index = 0; index < steps; ++index)
     {
-        binding.SyncToPhysics(ecs, ActivePartitions());
+        binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
         physics.Step(kFixedDt);
         binding.SyncFromPhysics(ecs, ActivePartitions());
     }
@@ -175,12 +176,12 @@ TEST(RigidBodyBinding, RemovingColliderRemovesBody)
         Collider{ CollisionShape::MakeBox(
             Vec3d(0.5f, 0.5f, 0.5f)) });
 
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(binding.BodyCount(), 1u);
     EXPECT_EQ(physics.BodyCount(), 1u);
 
     ecs.RemoveComponent<Collider>(box);
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(binding.BodyCount(), 0u);
     EXPECT_EQ(physics.BodyCount(), 0u);
 }
@@ -199,7 +200,7 @@ TEST(RigidBodyBinding, BindingTeardownRemovesBodiesFromSharedWorld)
             box,
             Collider{ CollisionShape::MakeBox(
                 Vec3d(0.5f, 0.5f, 0.5f)) });
-        binding.SyncToPhysics(ecs, ActivePartitions());
+        binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
         EXPECT_EQ(physics.BodyCount(), 1u);
     }
 
@@ -227,13 +228,87 @@ TEST(RigidBodyBinding, KinematicBodyFollowsAuthoredTransform)
             1.0f,
         });
 
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     physics.Step(kFixedDt);
 
     ecs.TryGet<LocalTransform>(platform)->Value.Position =
         Vec3d(0.0f, 2.0f, 0.0f);
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(binding.BodyCount(), 1u);
+}
+
+namespace
+{
+EntityId KinematicBox(World& ecs, const Vec3d& position)
+{
+    const EntityId entity = SpawnAt(ecs, position);
+    ecs.AddComponent<Collider>(entity, Collider{ CollisionShape::MakeBox(Vec3d(1.0f, 0.25f, 1.0f)) });
+    ecs.AddComponent<RigidBody>(entity, RigidBody{ .Motion = BodyMotion::Kinematic });
+    return entity;
+}
+
+bool Near(const Vec3d& a, const Vec3d& b, float tolerance)
+{
+    return (a - b).Magnitude() < tolerance;
+}
+} // namespace
+
+TEST(RigidBodyBinding, AKinematicBodyMovesToItsTransformAtTheVelocityThatCoversIt)
+{
+    PhysicsWorld physics;
+    World ecs;
+    SetUpPhysics(ecs);
+    RigidBodyBinding binding(physics);
+    const EntityId platform = KinematicBox(ecs, Vec3d(0.0f, 0.0f, 0.0f));
+
+    Tick(binding, ecs, physics, 1);
+    const PhysicsBodyId body = ecs.TryGet<PhysicsBodyLink>(platform)->Body;
+    EXPECT_EQ(physics.GetLinearVelocity(body), Vec3d::Zero()) << "a new body has no previous pose to move from";
+    EXPECT_EQ(physics.GetAngularVelocity(body), Vec3d::Zero());
+
+    const Quatf turned = Quatf::FromAxisAngle(Vec3d::Up(), 0.05f);
+    ecs.TryGet<LocalTransform>(platform)->Value = Transform3f{ Vec3d(0.1f, 0.0f, 0.0f), turned, Vec3d::One() };
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
+    EXPECT_TRUE(Near(physics.GetBodyTransform(body).Position, Vec3d::Zero(), 1e-6f)) << "it gets there by moving";
+    physics.Step(kFixedDt);
+    binding.SyncFromPhysics(ecs, ActivePartitions());
+    EXPECT_TRUE(Near(physics.GetBodyTransform(body).Position, Vec3d(0.1f, 0.0f, 0.0f), 1e-5f));
+    EXPECT_TRUE(Near(physics.GetLinearVelocity(body), Vec3d(6.0f, 0.0f, 0.0f), 1e-3f));
+    EXPECT_TRUE(Near(physics.GetAngularVelocity(body), Vec3d(0.0f, 3.0f, 0.0f), 1e-3f));
+    EXPECT_EQ(ecs.TryGet<RigidBody>(platform)->LinearVelocity, Vec3d::Zero())
+        << "a kinematic body's velocity is the backend's; the component's is a dynamic body's start";
+
+    Tick(binding, ecs, physics, 1);
+    EXPECT_TRUE(Near(physics.GetLinearVelocity(body), Vec3d::Zero(), 1e-4f)) << "held still, it stops";
+    EXPECT_TRUE(Near(physics.GetAngularVelocity(body), Vec3d::Zero(), 1e-4f));
+}
+
+// A snapping history marks a pose nothing moved to, such as a replicated snap.
+TEST(RigidBodyBinding, AKinematicBodyWhoseHistorySnapsIsSetThereWithoutVelocity)
+{
+    PhysicsWorld physics;
+    World ecs;
+    SetUpPhysics(ecs);
+    ecs.RegisterComponent<WorldTransformHistory>();
+    RigidBodyBinding binding(physics);
+    const EntityId platform = KinematicBox(ecs, Vec3d::Zero());
+    WorldTransformHistory steady;
+    steady.State = HistoryState::Steady;
+    ecs.AddComponent<WorldTransformHistory>(platform, steady);
+    Tick(binding, ecs, physics, 1);
+    const PhysicsBodyId body = ecs.TryGet<PhysicsBodyLink>(platform)->Body;
+
+    ecs.TryGet<LocalTransform>(platform)->Value.Position = Vec3d(0.1f, 0.0f, 0.0f);
+    Tick(binding, ecs, physics, 1);
+    ASSERT_TRUE(Near(physics.GetLinearVelocity(body), Vec3d(6.0f, 0.0f, 0.0f), 1e-3f));
+
+    ecs.TryGet<LocalTransform>(platform)->Value.Position = Vec3d(500.0f, 0.0f, 0.0f);
+    RequestTransformHistorySnap(ecs, platform);
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
+    EXPECT_TRUE(Near(physics.GetBodyTransform(body).Position, Vec3d(500.0f, 0.0f, 0.0f), 1e-3f));
+    physics.Step(kFixedDt);
+    EXPECT_TRUE(Near(physics.GetBodyTransform(body).Position, Vec3d(500.0f, 0.0f, 0.0f), 1e-3f));
+    EXPECT_EQ(physics.GetLinearVelocity(body), Vec3d::Zero()) << "it never crossed the world between the two";
 }
 
 TEST(RigidBodyBinding, ReconcileSkipsWhenNothingStructuralChanged)
@@ -249,12 +324,12 @@ TEST(RigidBodyBinding, ReconcileSkipsWhenNothingStructuralChanged)
         Collider{ CollisionShape::MakeBox(
             Vec3d(0.5f, 0.5f, 0.5f)) });
 
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(binding.ReconcilePasses(), 1u);
 
     for (int index = 0; index < 10; ++index)
     {
-        binding.SyncToPhysics(ecs, ActivePartitions());
+        binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
         physics.Step(kFixedDt);
         binding.SyncFromPhysics(ecs, ActivePartitions());
     }
@@ -266,7 +341,7 @@ TEST(RigidBodyBinding, ReconcileSkipsWhenNothingStructuralChanged)
         second,
         Collider{ CollisionShape::MakeBox(
             Vec3d(0.5f, 0.5f, 0.5f)) });
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(binding.ReconcilePasses(), 2u);
     EXPECT_EQ(binding.BodyCount(), 2u);
 }
@@ -289,7 +364,7 @@ TEST(RigidBodyBinding, ChurnOutsideTheActiveSetDoesNotReconcile)
         box,
         Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)) });
 
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     ASSERT_EQ(binding.ReconcilePasses(), 1u);
     ASSERT_EQ(binding.BodyCount(), 1u);
 
@@ -299,7 +374,7 @@ TEST(RigidBodyBinding, ChurnOutsideTheActiveSetDoesNotReconcile)
         sleeper,
         Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)) });
 
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(binding.ReconcilePasses(), 1u)
         << "a spawn outside the active set must not rescan the world";
     EXPECT_EQ(binding.BodyCount(), 1u);
@@ -308,13 +383,13 @@ TEST(RigidBodyBinding, ChurnOutsideTheActiveSetDoesNotReconcile)
     // the active set the body appears.
     StoragePartitionSet widened = ActivePartitions();
     widened.Add(kDormant);
-    binding.SyncToPhysics(ecs, widened);
+    binding.SyncToPhysics(ecs, widened, kFixedDt);
     EXPECT_EQ(binding.ReconcilePasses(), 2u);
     EXPECT_EQ(binding.BodyCount(), 2u);
 
     // And churn inside the active set is still noticed.
     ecs.DestroyEntity(sleeper);
-    binding.SyncToPhysics(ecs, widened);
+    binding.SyncToPhysics(ecs, widened, kFixedDt);
     EXPECT_EQ(binding.ReconcilePasses(), 3u);
     EXPECT_EQ(binding.BodyCount(), 1u);
 }
@@ -333,11 +408,11 @@ TEST(RigidBodyBinding, BodyLinkTracksColliderLifetime)
             Vec3d(0.5f, 0.5f, 0.5f)) });
     EXPECT_FALSE(ecs.HasComponent<PhysicsBodyLink>(box));
 
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_TRUE(ecs.HasComponent<PhysicsBodyLink>(box));
 
     ecs.RemoveComponent<Collider>(box);
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_FALSE(ecs.HasComponent<PhysicsBodyLink>(box));
 }
 
@@ -353,11 +428,11 @@ TEST(RigidBodyBinding, DestroyingEntityRemovesBody)
         box,
         Collider{ CollisionShape::MakeBox(
             Vec3d(0.5f, 0.5f, 0.5f)) });
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(physics.BodyCount(), 1u);
 
     ecs.DestroyEntity(box);
-    binding.SyncToPhysics(ecs, ActivePartitions());
+    binding.SyncToPhysics(ecs, ActivePartitions(), kFixedDt);
     EXPECT_EQ(binding.BodyCount(), 0u);
     EXPECT_EQ(physics.BodyCount(), 0u);
 }
