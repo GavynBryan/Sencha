@@ -47,11 +47,6 @@ bool AdmitsStraddleThrough(const ResolvedLink& link, DockSide near, EntityId roo
     return ShowsWayThrough(link, near) || (exits != nullptr && exits->CameOutOf(root, link.Id, near));
 }
 
-std::uint64_t CarriedRenderScope(LinkId link, DockSide far)
-{
-    return (link.Value << 1) | (far == DockSide::B ? 1u : 0u);
-}
-
 void StraddlingMeshTable::Build(const World& world, std::span<const ResolvedLink> active,
                                 const StoragePartitionSet& visible, const StaticMeshCache& meshes,
                                 const SkinnedMeshCache* skinnedMeshes, double interpolationAlpha)
@@ -188,7 +183,7 @@ void StraddlingMeshTable::ClassifyMeshes(const World& world, const StaticMeshCac
                 .CarriedPose = MappingFrom(link, near) * pose,
                 .NearPlane = Plane::FromNormalAndPoint(nearFrame.Normal, nearFrame.Origin),
                 .FarPlane = Plane::FromNormalAndPoint(farFrame.Normal, farFrame.Origin),
-                .CarriedScope = CarriedRenderScope(link.Id, OtherSide(near)),
+                .Carried = EntityImage::CarriedOutOf(link.Id, OtherSide(near)),
             });
             break;
         }

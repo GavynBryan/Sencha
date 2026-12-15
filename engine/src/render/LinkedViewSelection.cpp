@@ -57,11 +57,6 @@ struct SeenAperture
 }
 } // namespace
 
-bool LooksBackAtTheRig(const CameraRenderData& eye, const LinkedViewKey& key)
-{
-    return eye.CarriedThrough.IsValid() && key == LinkedViewKey{ eye.CarriedThrough, eye.CarriedOutOf };
-}
-
 bool RanksAhead(const LinkedViewRequest& a, const LinkedViewRequest& b)
 {
     if (a.NearVolume != b.NearVolume)

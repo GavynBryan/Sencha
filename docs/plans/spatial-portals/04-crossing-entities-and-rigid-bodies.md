@@ -200,8 +200,14 @@ the GPU (`docs/deferred.md`, "Posed bounds for straddling skinned meshes").
 ### 3.6 Characters
 
 A character's mesh straddles while its placed bounds reach through the aperture and
-its root stands within the reach, whether or not its capsule has crossed. With the
-first-person body, the player sees their own far half in the linked view.
+its root stands within the reach, whether or not its capsule has crossed.
+
+Amended 2026-12-14. This section first had a first-person player see their own far half
+in the linked view. As seen from the eye walking in, that half is a slab of body along
+the bottom of the opening, so a camera's exclusion now names one image of the body: the
+aperture walked into hides the far half and still shows the body standing in sight of
+its far end, and an exit in sight of the main view shows the far half coming out of it
+([`docs/renderer/straddling-meshes.md`](../../renderer/straddling-meshes.md#what-a-camera-excludes)).
 
 ### 3.7 Tests
 

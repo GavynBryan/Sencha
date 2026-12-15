@@ -695,6 +695,14 @@ file(GLOB SENCHA_ABI_FINGERPRINT_HEADERS CONFIGURE_DEPENDS
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/PresentedView.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/CameraProjection.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/FrameClock.h"
+    # The main view's camera: Engine holds the render pipeline, whose inline
+    # GetCameraData() reads CameraRenderData out of the first RenderViewFrame.
+    "${SENCHA_ENGINE_INCLUDE_DIR}/render/RenderViewFrame.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/render/extract/Camera.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/render/extract/EntityImage.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/zone/WorldPartitionIds.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/math/geometry/3d/Frustum.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/math/geometry/3d/Plane.h"
     # The presentation layer: Engine holds the post effect catalog by value, a
     # module builds effect, outline and owner values, and it compiles the post
     # effect push block from post_effect.glsli into its own SPIR-V.

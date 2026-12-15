@@ -2766,3 +2766,20 @@ gains `Screen` before `DevelopmentOverlay`, whose value moves, and `GpuScope` ga
 `CrtEffectParams`, for the `sencha.crt` effect the engine now registers, and
 `render/post/CrtEffectCVars.h` its player settings. Save, scene,
 cooked and wire formats are unchanged.
+
+## v114
+
+A camera's exclusion names one image of the excluded entity. `CameraRenderData` gains
+`ExcludedImage`, an `EntityImage`, and loses `CarriedThrough` and `CarriedOutOf`, so its
+layout moves; `CameraRenderData::Excludes` takes the image drawn. `LooksBackAtTheRig` is
+removed. `render/extract/EntityImage.h` is new and holds `EntityImage` and
+`ImageSeenThrough`. `CarriedRenderScope` is removed from `render/extract/StraddlingMeshes.h`:
+`StraddlingMesh::CarriedScope` becomes `Carried`, an `EntityImage`, and a far half casts
+under `kCarriedHalfCasterScope`.
+
+**Fingerprint.** `render/RenderViewFrame.h`, `render/extract/Camera.h`,
+`render/extract/EntityImage.h`, `zone/WorldPartitionIds.h`, `math/geometry/3d/Frustum.h`
+and `math/geometry/3d/Plane.h` join the fingerprint: `Engine` holds the render pipeline,
+whose inline `GetCameraData()` reads `CameraRenderData` out of the main view's record.
+The module layout tests freeze `CameraRenderData`. `PresentedView`, save, scene, cooked
+and wire formats are unchanged.

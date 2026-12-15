@@ -31,8 +31,7 @@ inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
 
 // `main` carried through `mapping` with `far`'s plane as its near plane, or main's
 // own when the eye is nearer the plane than that, as the eye will see it once
-// across. It excludes no entity: through a link the eye sees whoever stands there,
-// except back at its own rig (LooksBackAtTheRig).
+// across. It excludes no entity.
 [[nodiscard]] CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Transform3f& mapping,
                                                       const ApertureFrame& far);
 

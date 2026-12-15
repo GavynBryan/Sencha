@@ -72,7 +72,7 @@ Each view that holds the near partition (the zone of the end reached into) draws
 the near half; each view that holds the far partition draws the far half. The main
 view standing on the near side draws the near half; the linked view through the
 link draws the far half; a main view whose visible set holds both zones draws both.
-Camera exclusion applies to both halves, since both are the same entity.
+Camera exclusion is decided for each half by itself ([below](#what-a-camera-excludes)).
 
 The ordinary walks skip an entry: `StraddlingMeshTable::WithholdFrom` marks it
 withheld in the view's `DisplacedInView` before the walk, with the pattern a
@@ -84,12 +84,45 @@ none, since that lighting belongs to another place: it samples probes, as any
 moved object does.
 
 Shadow casters follow the same table. The near half casts under the entity's own
-`RenderEntityKey`, the far half under `{ CarriedScope, Entity }`, where
-`CarriedRenderScope` packs the link and the far side. Each half is a distinct
-caster and is clipped like its draw.
+`RenderEntityKey`, the far half under `{ kCarriedHalfCasterScope, Entity }`. An
+entity straddles at most one link a frame (the table keeps the first end it reaches
+through), so the scope only has to tell its two halves apart and names no link. Each
+half is a distinct caster and is clipped like its draw.
 
 A skinned mesh is posed once. Both halves share one `PoseRegistration`, so the
 second half reuses the slot the first registered, and pose instances keep scope 0.
+
+## What a camera excludes
+
+An excluded entity has two images: itself where it stands, whole or as its near half,
+and the half carried through a link. An eye stands somewhere too: with its camera, or
+past the links it was carried or looks through. A camera skips the excluded entity only
+in the image on the eye's own side, the one whose inside it would otherwise see
+(`CameraRenderData::Excludes`).
+
+`EntityImage` (`render/extract/EntityImage.h`) names both with one value:
+`WhereItStands()`, `CarriedOutOf(link, side)` for the half a link carried out of that
+side, or `None()`. Two images are equal only when they name the same kind, link and
+side; nothing is packed, so every link id is distinct. `StraddlingMesh::Carried` is a
+far half's image and `CameraRenderData::ExcludedImage` the eye's:
+
+| Eye | `ExcludedImage` |
+|---|---|
+| The main view, with its camera | `WhereItStands()` |
+| The main view, carried through a link by its presented offset | that link, out of the side it came out of |
+| A linked view of an eye standing with its camera | the link it looks through, out of the far side |
+| A linked view back in through the end the eye was carried out of | `WhereItStands()` |
+| A linked view of a carried eye through any other end | `None()`: a half is carried through one link, so nothing of the body is there |
+
+`ImageSeenThrough` is the step from a view to the one through an aperture. So, for a
+first-person player and a camera excluding their body:
+
+- walking into an aperture, neither the near half nor the half past the aperture
+  appears in front of the eye, in the main view or in the aperture;
+- the same aperture still shows their whole body where it stands in sight of the far end;
+- an exit in sight of the main view shows their far half coming out of it.
+
+A camera that excludes nothing, such as a third-person one, draws every image.
 
 ## Clip plane
 

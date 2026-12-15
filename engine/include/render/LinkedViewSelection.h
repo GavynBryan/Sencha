@@ -25,10 +25,6 @@ struct LinkedViewKey
     friend bool operator==(const LinkedViewKey&, const LinkedViewKey&) = default;
 };
 
-// Whether the view `key` names looks back in through the end `eye` was carried
-// out of: its camera stands where the eye's own rig stands.
-[[nodiscard]] bool LooksBackAtTheRig(const CameraRenderData& eye, const LinkedViewKey& key);
-
 struct LinkedViewSettings
 {
     // render.linked_views.max, clamped to kMaxLinkedViews by the reader.

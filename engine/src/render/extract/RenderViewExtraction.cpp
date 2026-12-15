@@ -72,8 +72,9 @@ std::size_t RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInpu
         RenderViewFrame& view = views[active];
         StoragePartitionSet& partitions = Partitions[active - 1];
         view.Camera = CarryCameraThroughLink(main.Camera, request.Mapping, request.Far);
-        if (LooksBackAtTheRig(main.Camera, request.Key))
-            view.Camera.ExcludedEntity = main.Camera.ExcludedEntity;
+        view.Camera.ExcludedEntity = main.Camera.ExcludedEntity;
+        view.Camera.ExcludedImage =
+            ImageSeenThrough(main.Camera.ExcludedImage, request.Key.Link, request.Key.Near);
         view.DirectionProjection = main.DirectionProjection;
         PartitionsSeenThrough(request, partitions);
 

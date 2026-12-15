@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <vector>
 
 namespace
@@ -208,7 +209,7 @@ TEST(StraddlingMeshes, AMeshReachingThroughTheOpeningItStandsInFrontOfStraddlesI
     EXPECT_TRUE(KeepsFrontOf(entry.NearPlane, scene.Links[0].FrameA));
     EXPECT_TRUE(KeepsFrontOf(entry.FarPlane, scene.Links[0].FrameB));
     EXPECT_NEAR(entry.CarriedPose.Position.X, kHallEnd.X, 1.0e-4f);
-    EXPECT_NE(entry.CarriedScope, 0u);
+    EXPECT_EQ(entry.Carried, EntityImage::CarriedOutOf(scene.Links[0].Id, DockSide::B));
 }
 
 TEST(StraddlingMeshes, AMeshReachingPastThePlaneBesideTheOpeningDoesNotStraddleIt)
@@ -416,14 +417,59 @@ TEST(StraddlingMeshes, AViewHoldingBothSidesDrawsBothHalves)
     EXPECT_TRUE(fromAbove.Opaque()[1].ClipPlane.has_value());
 }
 
-TEST(StraddlingMeshes, ACameraExcludingTheRootExcludesBothHalves)
+TEST(StraddlingMeshes, ACameraExcludingTheRootHidesOnlyTheImageItsEyeStandsIn)
 {
-    StraddleScene scene;
-    const EntityId root = scene.CubeThroughTheRoomEnd();
-    (void)scene.Build();
-    CameraRenderData eye = scene.RoomEye;
-    eye.ExcludedEntity = root;
-    EXPECT_TRUE(scene.Drawn({ kRoom }, eye).Opaque().empty());
+    constexpr std::uint64_t kTopBit = std::uint64_t{ 1 } << 63;
+    struct Row
+    {
+        const char* Eye;
+        EntityImage Image;
+        bool Whole;
+        bool NearHalf;
+        bool FarHalf;
+    };
+    const Row rows[] = {
+        { "where the body stands", EntityImage::WhereItStands(), false, false, true },
+        { "carried out of the hall end", EntityImage::CarriedOutOf(LinkId{ 7 }, DockSide::B), true, true, false },
+        { "carried out of the room end", EntityImage::CarriedOutOf(LinkId{ 7 }, DockSide::A), true, true, true },
+        { "carried out of another link", EntityImage::CarriedOutOf(LinkId{ 8 }, DockSide::B), true, true, true },
+        { "carried out of a link differing in its top bit", EntityImage::CarriedOutOf(LinkId{ 7 | kTopBit }, DockSide::B),
+          true, true, true },
+        { "past two links", EntityImage::None(), true, true, true },
+    };
+    for (const bool skinned : { false, true })
+    {
+        StraddleScene straddling;
+        const EntityId through = straddling.Root(Vec3d{ 0.0f, 0.0f, -0.2f });
+        StraddleScene clear;
+        const EntityId inFront = clear.Root(Vec3d{ 0.0f, 0.0f, -0.6f });
+        skinned ? straddling.WithBody(through) : straddling.WithCube(through);
+        skinned ? clear.WithBody(inFront) : clear.WithCube(inFront);
+        ASSERT_EQ(straddling.Build().Entries().size(), 1u);
+        ASSERT_TRUE(clear.Build().Empty());
+
+        CameraRenderData above = LinkedViewTestScene::Eye(Vec3d{ 10.0f, 40.0f, 0.0f }, 0.0f, -90.0f);
+        for (const Row& row : rows)
+        {
+            SCOPED_TRACE(std::string(skinned ? "skinned, " : "static, ") + row.Eye);
+            above.ExcludedImage = row.Image;
+            above.ExcludedEntity = inFront;
+            EXPECT_EQ(clear.Drawn({ kRoom, kHall }, above).Opaque().size(), row.Whole ? 1u : 0u);
+
+            above.ExcludedEntity = through;
+            bool nearHalf = false;
+            bool farHalf = false;
+            const RenderQueue halves = straddling.Drawn({ kRoom, kHall }, above);
+            for (const RenderQueueItem& item : halves.Opaque())
+            {
+                ASSERT_TRUE(item.ClipPlane.has_value());
+                nearHalf |= KeepsFrontOf(*item.ClipPlane, straddling.Links[0].FrameA);
+                farHalf |= KeepsFrontOf(*item.ClipPlane, straddling.Links[0].FrameB);
+            }
+            EXPECT_EQ(nearHalf, row.NearHalf);
+            EXPECT_EQ(farHalf, row.FarHalf);
+        }
+    }
 }
 
 TEST(StraddlingMeshes, ShadowCastersGetBothHalvesUnderDistinctKeys)
@@ -438,6 +484,24 @@ TEST(StraddlingMeshes, ShadowCastersGetBothHalvesUnderDistinctKeys)
     EXPECT_EQ(casters.Records[0].Key.Entity, cube);
     EXPECT_EQ(casters.Records[1].Key.Entity, cube);
     EXPECT_NE(casters.Records[0].Key.Scope, casters.Records[1].Key.Scope);
+}
+
+// The far half's caster scope names no link, so an entity reaching through two
+// openings at once must straddle one.
+TEST(StraddlingMeshes, AMeshReachingThroughTwoOpeningsStraddlesOneAndCastsTwoHalves)
+{
+    StraddleScene scene;
+    scene.Links.push_back(LinkedViewTestScene::Link(8, LinkedViewTestScene::Aperture(Vec3d::Zero(), 0.0f),
+                                                    LinkedViewTestScene::Aperture(kHallEnd + Vec3d{ 0.0f, 0.0f, 20.0f },
+                                                                                  180.0f),
+                                                    kRoom, kHall));
+    const EntityId cube = scene.CubeThroughTheRoomEnd();
+    ASSERT_EQ(scene.Build().Entries().size(), 1u);
+    const ShadowCasterSet casters = scene.CastBy({ kRoom, kHall });
+    ASSERT_EQ(casters.Records.size(), 2u);
+    EXPECT_EQ(casters.Records[0].Key.Entity, cube);
+    EXPECT_EQ(casters.Records[1].Key.Entity, cube);
+    EXPECT_NE(casters.Records[0].Key, casters.Records[1].Key);
 }
 
 TEST(StraddlingMeshes, ASkinnedMeshIsPosedOnceAndDrawnAsBothHalves)
