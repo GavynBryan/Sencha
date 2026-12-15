@@ -131,12 +131,14 @@ TEST_F(PresentationPropertiesTest, TheWorldAGraphAndAZoneEachEditTheirOwnLayer)
     Pick(KeyStartingWith("graph:"));
     EXPECT_EQ(Commit(Outline, "presentation.bloom.intensity", "0.4"), PropertyEditResult::Applied);
     EXPECT_EQ(Workspace.World.Manifest().Graphs.front().Presentation.Bloom.Intensity, 0.4f);
-    const PropertyNode* enabled = Find(Outline.Nodes(), "presentation.bloom.enabled");
+    const std::vector<PropertyNode> ofGraph = Outline.Nodes();
+    const PropertyNode* enabled = Find(ofGraph, "presentation.bloom.enabled");
     ASSERT_NE(enabled, nullptr);
     EXPECT_NE(enabled->Descriptor.Tooltip.find("world"), std::string::npos) << enabled->Descriptor.Tooltip;
 
     Pick(KeyStartingWith("zone:"));
-    const PropertyNode* intensity = Find(Outline.Nodes(), "presentation.bloom.intensity");
+    const std::vector<PropertyNode> ofZone = Outline.Nodes();
+    const PropertyNode* intensity = Find(ofZone, "presentation.bloom.intensity");
     ASSERT_NE(intensity, nullptr);
     EXPECT_EQ(intensity->Value, "0.4");
     EXPECT_NE(intensity->Descriptor.Tooltip.find("graph"), std::string::npos) << intensity->Descriptor.Tooltip;

@@ -16,7 +16,7 @@
 #include <vector>
 
 class ComponentPropertySource;
-class IComponentSerializer;
+struct IComponentSerializer;
 struct RuntimeField;
 struct EditorViewport;
 class EditorWorkspace;

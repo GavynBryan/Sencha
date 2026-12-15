@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-class AttributeSet;
+struct AttributeSet;
 
 // One attribute's Base as an application found it and as it left it, clamped.
 struct EffectAttributeChange

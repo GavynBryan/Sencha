@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "ScopedEnv.h"
+
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
 #include <app/Game.h>
@@ -27,32 +29,6 @@
 //=============================================================================
 namespace
 {
-    // The environment is process state; a test that changes it puts it back.
-    // The user's configuration home is pointed at a scratch directory for the
-    // whole test, so that if an engine ever does reach for it again, the
-    // evidence lands where the test can see it and not in the developer's home.
-    class ScopedEnv
-    {
-    public:
-        ScopedEnv(const char* name, const char* value) : Name(name)
-        {
-            if (const char* old = std::getenv(name))
-                Previous = old;
-            setenv(name, value, 1);
-        }
-        ~ScopedEnv()
-        {
-            if (Previous.has_value())
-                setenv(Name, Previous->c_str(), 1);
-            else
-                unsetenv(Name);
-        }
-
-    private:
-        const char* Name;
-        std::optional<std::string> Previous;
-    };
-
     struct Scratch
     {
         std::filesystem::path Dir;

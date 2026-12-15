@@ -8,7 +8,7 @@
 #include <string_view>
 
 class ComponentSerializerRegistry;
-class Registry;
+struct Registry;
 class World;
 struct SceneSerializationContext;
 

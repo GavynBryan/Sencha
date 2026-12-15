@@ -15,6 +15,7 @@
 #include <ui/UiService.h>
 
 #include <DeviceTestSupport.h>
+#include <ScopedEnv.h>
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
@@ -168,11 +169,12 @@ namespace
     class EngineShutdownTest : public ::testing::TestWithParam<ShellAtExit>
     {
     protected:
+        ScopedEnv PresentMode{ "SENCHA_PRESENT_MODE", "IMMEDIATE" };
+
         void SetUp() override
         {
             if (!DisplayAvailable())
                 GTEST_SKIP() << "no display; the application shell needs a window";
-            setenv("SENCHA_PRESENT_MODE", "IMMEDIATE", 1);
             SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         }
 
@@ -236,7 +238,7 @@ TEST(EngineShutdownSettings, AnOptionsPageOpenAtExitCommitsBeforeTheGameShutsDow
 {
     if (!DisplayAvailable())
         GTEST_SKIP() << "no display; the application shell needs a window";
-    setenv("SENCHA_PRESENT_MODE", "IMMEDIATE", 1);
+    const ScopedEnv presentMode("SENCHA_PRESENT_MODE", "IMMEDIATE");
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
 
     const std::filesystem::path root = std::filesystem::temp_directory_path()

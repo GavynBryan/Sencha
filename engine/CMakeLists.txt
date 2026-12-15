@@ -117,6 +117,7 @@ include("${CMAKE_SOURCE_DIR}/cmake/SenchaShaders.cmake")
 # What a module's post effect shader includes; the SDK sets this to its installed copy.
 set(SENCHA_SHADER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders" CACHE INTERNAL "")
 include("${CMAKE_SOURCE_DIR}/cmake/SenchaComponentCodegen.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/SenchaExportTable.cmake")
 
 if(NOT SENCHA_ENABLE_VULKAN)
     # Only the Vulkan graphics subtree here. The ImGui debug panels are gated
@@ -779,13 +780,6 @@ add_library(sencha_engine SHARED
 )
 add_library(sencha::engine ALIAS sencha_engine)
 
-# The ELF and MinGW builds export every non-hidden symbol from the shared
-# engine, and consumers are built against that surface. MSVC exports nothing
-# without a declspec or a module definition file, so let CMake generate the
-# export table and keep one surface across toolchains. Game modules are a
-# separate case: they export one factory through SENCHA_GAME_EXPORT.
-set_target_properties(sencha_engine PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-
 # Mirror the on-disk src/ and include/ layout in IDE project trees (Visual
 # Studio, Xcode, Qt Creator). Cosmetic for Ninja/Make. Generated headers live
 # under the binary dir and are intentionally left out of the source-tree group.
@@ -944,7 +938,7 @@ endif()
 if(WIN32)
     # winmm for timeBeginPeriod/timeEndPeriod used by FramePacer to achieve
     # 1ms sleep granularity on Windows.
-    target_link_libraries(sencha_engine PRIVATE winmm)
+    target_link_libraries(sencha_engine PRIVATE winmm ws2_32)
 endif()
 
 include(FetchContent)
@@ -1226,6 +1220,13 @@ endif()
 target_compile_definitions(sencha_engine PRIVATE
     SENCHA_BUILD_SHA="${SENCHA_BUILD_SHA_VALUE}"
     SENCHA_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
+
+# ImGui exports itself through IMGUI_API, and Recast stays private to the engine.
+set(_exported_thirdparty)
+if(TARGET sencha_cook_thirdparty)
+    list(APPEND _exported_thirdparty sencha_cook_thirdparty)
+endif()
+sencha_export_functions(sencha_engine ${_exported_thirdparty})
 
 add_library(engine ALIAS sencha_engine)
 

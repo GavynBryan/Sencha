@@ -5,6 +5,7 @@
 add_executable(kyusu_batch src/main.cpp src/ProjectSceneUpgrade.cpp)
 target_link_libraries(kyusu_batch PRIVATE level_authoring)
 sencha_warnings(kyusu_batch)
+sencha_utf8_code_page(kyusu_batch)
 
 set_target_properties(kyusu_batch PROPERTIES
     INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")

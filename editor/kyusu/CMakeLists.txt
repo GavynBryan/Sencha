@@ -10,6 +10,7 @@ add_executable(kyusu
 
 target_link_libraries(kyusu PRIVATE level_editor material_editor data_editor animation_editor ability_editor particle_editor ui_preview project_browser)
 sencha_warnings(kyusu)
+sencha_utf8_code_page(kyusu)
 target_include_directories(kyusu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 target_compile_definitions(kyusu PRIVATE

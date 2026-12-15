@@ -80,7 +80,7 @@ TEST_F(ComponentOperationsTest, WhatCannotBeSetRefusesWithWhatCould)
     EXPECT_EQ(Code(unknown), "component.field_unknown");
     EXPECT_NE(JsonStringify(*unknown.Find("detail")).find("near_plane"), std::string::npos) << "the fields it has";
 
-    EXPECT_EQ(Code(Call("component.set",
-                        R"({"subject": "@Hall", "component": "Camera", "field": "near_plane", "value": "\"loud\""})")),
-              "component.value_invalid");
+    constexpr std::string_view textForANumber =
+        R"({"subject": "@Hall", "component": "Camera", "field": "near_plane", "value": "\"loud\""})";
+    EXPECT_EQ(Code(Call("component.set", textForANumber)), "component.value_invalid");
 }

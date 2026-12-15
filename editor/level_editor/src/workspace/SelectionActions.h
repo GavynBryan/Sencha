@@ -25,7 +25,7 @@ class LoggingProvider;
 class MeshEditService;
 class SelectionService;
 class WorldDocument;
-class IMeshEditTarget;
+struct IMeshEditTarget;
 struct RuntimeAssets;
 
 // The verbs that act on the current selection as a whole: copy it, join it,
@@ -116,7 +116,7 @@ private:
     // The selected entities that resolve to a brush, snapshotted before any
     // command runs: executing one must not invalidate the span being walked.
     [[nodiscard]] std::vector<EntityId> SelectedBrushEntities() const;
-    void ExecuteAsOneStep(std::vector<std::unique_ptr<class ICommand>> commands);
+    void ExecuteAsOneStep(std::vector<std::unique_ptr<struct ICommand>> commands);
     // The face the selection is, when it is exactly one face of a brush in a zone.
     struct ZoneFaceRef
     {

@@ -63,6 +63,9 @@ file(TO_CMAKE_PATH "${SENCHA_CLANG_RESOURCE_DIR}" SENCHA_CLANG_RESOURCE_DIR)
 add_executable(sencha-component-codegen ComponentCodegen.cpp)
 add_executable(sencha::component-codegen ALIAS sencha-component-codegen)
 
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SenchaCodePage.cmake")
+sencha_utf8_code_page(sencha-component-codegen)
+
 target_compile_definitions(sencha-component-codegen PRIVATE
     SENCHA_CLANG_RESOURCE_DIR="${SENCHA_CLANG_RESOURCE_DIR}")
 

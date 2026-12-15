@@ -6,7 +6,7 @@
 #include <vector>
 
 class ComponentSerializerRegistry;
-class IComponentSerializer;
+struct IComponentSerializer;
 
 // The icon a component is placed by, as it declares it (SENCHA_PLACE_ICON); None
 // when it declares none, or one no icon is named.

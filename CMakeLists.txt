@@ -94,6 +94,7 @@ include("${CMAKE_SOURCE_DIR}/cmake/SenchaOptions.cmake")
 # subdirectory can call it, and after SenchaOptions.cmake because it reads
 # SENCHA_WARNINGS_AS_ERRORS.
 include("${CMAKE_SOURCE_DIR}/cmake/SenchaWarnings.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/SenchaCodePage.cmake")
 
 if(SENCHA_ENABLE_TSAN AND SENCHA_ENABLE_ASAN)
     message(FATAL_ERROR "SENCHA_ENABLE_TSAN and SENCHA_ENABLE_ASAN are mutually exclusive")
@@ -128,6 +129,7 @@ endif()
 # The component metadata generator, built or taken prebuilt before the engine
 # that runs it. The tool links no engine code.
 add_subdirectory(tools/component-codegen)
+add_subdirectory(tools/export-table)
 
 add_subdirectory(engine)
 

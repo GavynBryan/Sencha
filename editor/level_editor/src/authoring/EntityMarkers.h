@@ -11,7 +11,7 @@
 #include <vector>
 
 class EditorScene;
-class IComponentSerializer;
+struct IComponentSerializer;
 
 // An entity standing in the views as an icon at its origin, picked by how near
 // the pointer is to it there.

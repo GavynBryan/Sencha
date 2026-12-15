@@ -199,7 +199,7 @@ TEST(SourceReloadRoots, AnEditToTheEnginesStylesheetRecooksTheGameDocumentsThatL
     const std::filesystem::path engine =
         std::filesystem::temp_directory_path() / ("sencha_source_reload_engine_" + std::to_string(rd()));
     WriteText(engine / "ui" / "base.rcss", "div { display: block; }");
-    const ScopedEnv engineRoot("SENCHA_ENGINE_CONTENT", engine.c_str());
+    const ScopedEnv engineRoot("SENCHA_ENGINE_CONTENT", engine.string().c_str());
 
     Fixture f("/ui/base.rcss");
     ASSERT_TRUE(f.Package.IsValid()) << "the game's document did not cook against the engine's stylesheet";
