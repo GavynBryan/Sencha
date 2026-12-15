@@ -6,6 +6,7 @@
 #include <graphics/vulkan/RenderTargetStore.h>
 #include <graphics/vulkan/Renderer.h>
 #include <render/LinkedViewCamera.h>
+#include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
 
 #include <array>
@@ -13,13 +14,6 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
-
-struct LinkedViewTarget
-{
-    RenderTargetId Id{};
-    RenderExtent Extent{};
-    std::uint32_t Bindless = kNoLinkedViewTarget;
-};
 
 // The scope a linked view records in: its target in exactly the main scene scope's
 // formats, so every pipeline compiled for the scene serves it, opened and cleared over

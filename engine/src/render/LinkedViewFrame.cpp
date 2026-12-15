@@ -42,45 +42,16 @@ LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, cons
     return surface;
 }
 
-void AdmitLinkedViews(const ScratchRoom& room, const ScratchNeed& main, std::span<const LinkedViewScratchNeeds> views,
-                      std::span<const std::size_t> parents, std::span<LinkedViewAdmission> out)
-{
-    ScratchNeed reserved = main;
-    for (std::size_t view = 0; view < views.size() && view < out.size(); ++view)
-    {
-        const std::size_t parent = view < parents.size() ? parents[view] : kNoLinkedViewSlot;
-        if (parent != kNoLinkedViewSlot && (parent >= view || out[parent] != LinkedViewAdmission::Whole))
-        {
-            out[view] = LinkedViewAdmission::Dropped;
-            continue;
-        }
-        const ScratchNeed essential = CombinedNeed(reserved, views[view].Essential);
-        const ScratchNeed whole = CombinedNeed(essential, views[view].Optional);
-        if (FitsScratch(room, whole))
-        {
-            out[view] = LinkedViewAdmission::Whole;
-            reserved = whole;
-        }
-        else if (FitsScratch(room, essential))
-        {
-            out[view] = LinkedViewAdmission::WithoutOptional;
-            reserved = essential;
-        }
-        else
-            out[view] = LinkedViewAdmission::Dropped;
-    }
-}
-
 void LinkedViewFrame::BeginFrame()
 {
     ViewCount = 0;
     Counts = {};
 }
 
-LinkedView* LinkedViewFrame::AddView(const LinkedViewRequest& request, std::size_t record, std::size_t parent,
-                                     const PixelRect& scissor)
+LinkedView* LinkedViewFrame::AddView(const LinkedViewRequest& request, std::size_t parent, const PixelRect& scissor)
 {
-    if (ViewCount >= Slots.size())
+    const std::size_t record = kMainRenderView + 1 + ViewCount;
+    if (ViewCount >= Slots.size() || parent >= record)
         return nullptr;
     LinkedView& view = Slots[ViewCount++];
     view = LinkedView{ .Key = request.Key,
@@ -91,15 +62,6 @@ LinkedView* LinkedViewFrame::AddView(const LinkedViewRequest& request, std::size
                        .Screen = request.Screen,
                        .Scissor = scissor };
     return &view;
-}
-
-std::size_t LinkedViewFrame::ParentSlotOf(std::size_t slot) const
-{
-    const std::size_t parent = Slots[slot].Parent;
-    for (std::size_t other = 0; other < ViewCount; ++other)
-        if (Slots[other].Record == parent)
-            return other;
-    return kNoLinkedViewSlot;
 }
 
 std::uint32_t LinkedViewFrame::AppendSurfacesIn(std::size_t record, const RenderViewFrame& view,

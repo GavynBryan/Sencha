@@ -5,6 +5,8 @@
 #include <ecs/World.h>
 #include <math/Angle.h>
 #include <render/CameraProjection.h>
+#include <render/FrameComposition.h>
+#include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
@@ -40,6 +42,9 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     offscreenFrame.Phase = RenderPhase::Offscreen;
     RenderFrame sceneFrame;
     sceneFrame.Phase = RenderPhase::MainColor;
+    // The decision and declaration the offscreen feature makes, run over the empty frame.
+    LinkedViewDrawPlan plan;
+    FrameComposition composition;
 
     const auto frame = [&] {
         const std::size_t active = extraction.ExtractLinkedViews(
@@ -50,6 +55,9 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
         EXPECT_EQ(active, 1u);
         offscreen.OnDraw(offscreenFrame);
         composite.OnDraw(sceneFrame);
+        composition.Clear();
+        plan.Decide(state.Views(), ScratchRoom{}, ScratchNeed{}, {}, LinkedViewTargetSource{});
+        plan.Declare(state.Views(), views, {}, composition);
     };
     const std::size_t before = AllocationCount();
     for (int repeat = 0; repeat < 3; ++repeat)
@@ -62,6 +70,7 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     EXPECT_EQ(state.RequestCounts().DepthLimited, 0u);
     EXPECT_EQ(state.RequestCounts().BelowArea, 0u);
     EXPECT_TRUE(state.HeldLastFrame().empty());
+    EXPECT_TRUE(composition.Resolve().empty()) << "no view declared";
 }
 
 // The pipeline's wrapper reads no cvar, cache or resource when the world

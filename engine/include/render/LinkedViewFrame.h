@@ -1,7 +1,6 @@
 #pragma once
 
 #include <core/logging/RepeatedFailureLog.h>
-#include <graphics/FrameScratchRing.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <graphics/RenderExtent.h>
@@ -35,14 +34,13 @@ enum class LinkedViewOutcome : std::uint8_t
     ParentNotDrawn,
 };
 
-inline constexpr std::size_t kNoLinkedViewSlot = SIZE_MAX;
-
 struct LinkedView
 {
     LinkedViewKey Key{};
     LinkedViewPath Path{};
-    // Index of the view record it was extracted into, and of the one its surface is drawn in.
-    std::size_t Record = 0;
+    // The view record it was extracted into, one past its slot, and the record its
+    // surface is drawn in, always an earlier one.
+    std::size_t Record = kMainRenderView + 1;
     std::size_t Parent = kMainRenderView;
     ApertureFrame Near{};
     NdcBounds Screen{};
@@ -88,29 +86,6 @@ static_assert(sizeof(LinkedViewSurfaceInstance) == 64);
                                                               const LinkedViewSurfaceLook& look,
                                                               std::uint32_t target = kNoLinkedViewTarget);
 
-// The frame scratch one view takes: what it cannot draw without (its view
-// uniform block and instance stream) and what it can drop (particles, mesh
-// particles, flat surfaces).
-struct LinkedViewScratchNeeds
-{
-    ScratchNeed Essential{};
-    ScratchNeed Optional{};
-};
-
-enum class LinkedViewAdmission : std::uint8_t
-{
-    Dropped,
-    // Drawn without its particles and flat surfaces.
-    WithoutOptional,
-    Whole,
-};
-
-// Admits `views` in the order chosen, each beside `main` and the views before it, its
-// optional work shed first. A view whose parent slot (kNoLinkedViewSlot: the main view)
-// was not admitted whole is dropped without reserving. docs/renderer/linked-views.md, "Limits".
-void AdmitLinkedViews(const ScratchRoom& room, const ScratchNeed& main, std::span<const LinkedViewScratchNeeds> views,
-                      std::span<const std::size_t> parents, std::span<LinkedViewAdmission> out);
-
 // Whether views were dropped this frame, and the start and end of a run of frames
 // that dropped some: one log line each.
 struct LinkedViewDropReport
@@ -143,17 +118,14 @@ public:
     // Empties the frame's views and surfaces; keeps storage and last frame's held views.
     void BeginFrame();
 
-    // Nullptr past kMaxLinkedViews.
-    LinkedView* AddView(const LinkedViewRequest& request, std::size_t record, std::size_t parent,
-                        const PixelRect& scissor);
+    // Takes the next slot and the record after it. Nullptr past kMaxLinkedViews, or
+    // when `parent` is not an earlier record.
+    LinkedView* AddView(const LinkedViewRequest& request, std::size_t parent, const PixelRect& scissor);
     [[nodiscard]] std::span<LinkedView> Views() { return std::span<LinkedView>(Slots).first(ViewCount); }
     [[nodiscard]] std::span<const LinkedView> Views() const
     {
         return std::span<const LinkedView>(Slots).first(ViewCount);
     }
-    // The slot of the view `Views()[slot]` is seen in, or kNoLinkedViewSlot for the main view.
-    [[nodiscard]] std::size_t ParentSlotOf(std::size_t slot) const;
-
     // The surfaces record `record` draws, seen from `view`'s camera: each view seen in
     // it, its image when it drew and the flat colour when not, then the apertures it
     // draws flat. Returns how many show an image.

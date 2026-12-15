@@ -3,6 +3,7 @@
 #include <graphics/RenderFeature.h>
 #include <graphics/vulkan/LinkedViewRecorder.h>
 #include <render/FrameComposition.h>
+#include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
 #include <render/RenderViewFrame.h>
 #include <render/SceneViewContent.h>
@@ -21,10 +22,9 @@ class Logger;
 [[nodiscard]] LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces,
                                                     std::uint64_t uniformAlignment);
 
-// Draws each linked view the frame chose into its own target before the scene,
-// declared through a FrameComposition in which a view waits on the views seen in
-// it: every scene content feature records the view's record, in the main view's
-// order. docs/renderer/linked-views.md.
+// Draws each linked view the frame chose into its own target before the scene, as
+// LinkedViewDrawPlan decides and orders them: every scene content feature records
+// the view's record, in the main view's order. docs/renderer/linked-views.md.
 class LinkedViewRenderFeature final : public IRenderFeature
 {
 public:
@@ -48,10 +48,16 @@ private:
         std::uint64_t TargetBytes = 0;
     };
 
-    void Admit();
-    void Decide(std::size_t slot);
-    void Declare(std::size_t slot);
-    void RecordView(const RenderFrame& frame, const FrameView& view);
+    // What binds a slot's composition node to its view.
+    struct SlotBody
+    {
+        LinkedViewRenderFeature* Feature = nullptr;
+        std::size_t Slot = 0;
+    };
+
+    void MeasureNeeds();
+    void ShedAndCount();
+    void RecordView(const RenderFrame& frame, std::size_t slot);
     void DrawContent(const FrameContext& context);
     void Publish(const LinkedViewDropReport& report);
 
@@ -63,14 +69,12 @@ private:
     Logger* Log = nullptr;
     LinkedViewRecorder Recorder;
     FrameComposition Composition;
+    LinkedViewDrawPlan Plan;
     std::array<LinkedViewScratchNeeds, kMaxLinkedViews> Needs{};
-    std::array<std::size_t, kMaxLinkedViews> ParentSlots{};
-    std::array<LinkedViewAdmission, kMaxLinkedViews> Admissions{};
-    std::array<LinkedViewTarget, kMaxLinkedViews> Targets{};
-    // The point each slot's view publishes once recorded, for the view it is seen in to wait on.
-    std::array<DependencyPointId, kMaxLinkedViews> Recorded{};
+    std::array<SlotBody, kMaxLinkedViews> SlotBodies{};
+    std::array<FrameViewRecord, kMaxLinkedViews> Bodies{};
     // The frame and record the view being recorded draws, for DrawContent.
     const RenderFrame* Recording = nullptr;
-    const RenderViewFrame* Drawing = nullptr;
+    std::size_t DrawingRecord = kMainRenderView;
     ViewTotals Totals;
 };
