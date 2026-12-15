@@ -2612,10 +2612,29 @@ described in `docs/navigation/runtime.md`, "Agents".
   Views whose scissors do not overlap, and that are not seen in one another,
   could draw into one target.
 - **Where:** `LinkedViewRecorder` (`graphics/vulkan/`),
-  `LinkedViewRenderFeature::Decide`.
+  `LinkedViewDrawPlan::Decide`.
 - **Consumer:** a game that raises `render.linked_views.max` at high resolution.
 - **Trigger:** `linked_view_target_bytes` over 10% of the device's VRAM at
   1440p or above with the shipped or the game's budget.
+
+## One linked view plan a frame, cameras only where used
+
+- **What:** `LinkedViewSelection::Offer` carries a camera through its link (an
+  oblique projection and a frustum) for every request, chosen or not, and
+  `ParticleSystem` runs the same selection again at presentation update with the
+  whole budget and no memory of last frame's views (`AppendLinkedViewers`). The
+  camera could be built only for a request that is taken or kept as a viewer, and
+  the particles and the renderer could share one plan, which would also close the
+  one case where a view the renderer draws has no particle viewer
+  (`docs/renderer/linked-views.md`, "Particle detail").
+- **Where:** `render/LinkedViewSelection.cpp`, `particles/ParticleSystem.cpp`,
+  `render/extract/RenderViewExtraction.cpp`.
+- **Consumer:** scenes with many active links in sight, where requests far outnumber
+  the views drawn.
+- **Trigger:** the owed windowed cost measurements at budgets 1, 2, 4 and 8 showing
+  selection or the particle viewer plan as a measurable share of the
+  `Extract/LinkedViews` scope or the particle update. Sharing the plan also has to
+  settle its order: particles plan at presentation update, before extraction.
 
 ## Editor viewports on the scene view content
 

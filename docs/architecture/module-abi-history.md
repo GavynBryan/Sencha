@@ -2795,6 +2795,12 @@ every depth: `LinkedViewRequest` gains `Path`, `SeenBy`, `Depth` and the carried
 `Camera`, flat apertures name the view that sees them, `Select` takes held paths and
 `CollectAperturesSeenInView` is removed; `ReadLinkedViewSettings` and
 `kMaxLinkedViewDepth` are new. `CarryCameraThroughLink` takes the untilted projection.
-`LinkedViewFrame`, `AdmitLinkedViews` and `LinkedViewOutcome` (`ParentNotDrawn`) carry
-each view's parent. `ParticleSystem`'s constructor takes the console. `RenderQueue`,
-save, scene, cooked and wire formats are unchanged.
+`LinkedViewFrame` and `LinkedViewOutcome` (`ParentNotDrawn`) carry each view's parent as
+the record it is seen in; `LinkedViewFrame::AddView` takes the parent record and assigns
+the view's own. `AdmitLinkedViews` is replaced by `LinkedViewDrawPlan`
+(`render/LinkedViewDrawPlan.h`), which also takes `LinkedViewScratchNeeds`,
+`LinkedViewAdmission` and `LinkedViewTarget` (from `LinkedViewRecorder.h`, so the
+fingerprinted `graphics/vulkan/` headers change). `ISceneViewContent::RecordView` takes the
+index of the record it draws. `ParticleSystem`'s constructor takes the console, and
+`AppendLinkedViewers` is new. `RenderQueue`, save, scene, cooked and wire formats are
+unchanged.
