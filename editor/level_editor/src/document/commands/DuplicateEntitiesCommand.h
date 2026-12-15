@@ -52,6 +52,7 @@ private:
     std::vector<Transform3f>    Transforms;
     BranchCopy                  Copy;
     std::vector<EntityId>       Created; // the copies, in record order
+    CleanupGroups               GroupsBefore;
     SelectionSnapshot           PreviousSelection;
     DuplicateBranchPolicy       Branch = DuplicateBranchPolicy::Subtree;
     bool                        AsInstance = false;

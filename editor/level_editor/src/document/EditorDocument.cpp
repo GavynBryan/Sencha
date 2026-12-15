@@ -6,6 +6,7 @@
 
 #include "brush/BrushMeshSerialization.h"
 #include "brush/BrushModifierSerialization.h"
+#include "BrushComponents.h"
 #include "EntityNameComponent.h"
 
 #include "project/ProjectFiles.h"
@@ -323,6 +324,9 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
             savedMeshes.push_back(baked->Source);
 
         Json5Value fresh = SerializeEntityComponents(entity, Registry_, context);
+        if (Json5Value* cook = fresh.FindMutable("brush_cook"))
+            if (Json5Value* group = cook->FindMutable("group"); group != nullptr && group->IsNumber())
+                group->Number = LevelCleanupGroupFor(CleanupGroupId{ static_cast<std::uint32_t>(group->Number) }).Value;
 
         if (const auto retained = retainedById.find(id->Id.Value);
             retained != retainedById.end())
@@ -352,6 +356,30 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
         out.BrushMeshes = std::move(meshes);
     }
     return out;
+}
+
+CleanupGroupId EditorDocument::LevelCleanupGroupFor(CleanupGroupId id) const
+{
+    if (!IsImportedCleanupGroup(id))
+        return id;
+    const CleanupGroup* imported = Projection.FindImportedCleanupGroup(id);
+    const CleanupGroup* named = imported != nullptr ? CleanupGroups_.FindByName(imported->Name) : nullptr;
+    return named != nullptr ? named->Id : CleanupGroupId{};
+}
+
+void EditorDocument::OwnCleanupGroups(std::span<const EntityId> entities)
+{
+    World& world = Registry_.Components;
+    if (!world.IsRegistered<BrushCookSettings>())
+        return;
+    for (const EntityId entity : entities)
+    {
+        BrushCookSettings* cook = world.TryGet<BrushCookSettings>(entity);
+        if (cook == nullptr || cook->Cleanup != BrushCleanup::Group || !IsImportedCleanupGroup(cook->Group))
+            continue;
+        const CleanupGroup* imported = Projection.FindImportedCleanupGroup(cook->Group);
+        cook->Group = imported != nullptr ? CleanupGroups_.IdOfNamed(*imported) : CleanupGroupId{};
+    }
 }
 
 std::string EditorDocument::ToSceneText()

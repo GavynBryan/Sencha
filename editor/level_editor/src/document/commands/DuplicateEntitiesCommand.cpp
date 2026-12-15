@@ -38,6 +38,7 @@ void DuplicateEntitiesCommand::Execute()
         Captured = true;
     }
 
+    GroupsBefore = Document.GetCleanupGroups();
     Created = RestoreBranchCopy(Document, Copy, Transforms, AsInstance);
     std::vector<SelectableRef> selection;
     const RegistryId registry = Scene.GetRegistry().Id;
@@ -55,6 +56,7 @@ void DuplicateEntitiesCommand::Undo()
     for (auto it = Copy.CopyIds.rbegin(); it != Copy.CopyIds.rend(); ++it)
         Scene.DestroyEntity(Scene.EntityWithPersistentId(*it));
     Created.clear();
+    Document.SetCleanupGroups(GroupsBefore);
     Selection.ApplySnapshot(PreviousSelection);
     Document.MarkDirty();
 }

@@ -16,6 +16,7 @@ using CleanupGroupId = StrongId<struct CleanupGroupIdTag, std::uint32_t>;
 
 // Ids from here up are the groups an instanced scene brings; a level's own never reach them.
 inline constexpr std::uint32_t kImportedCleanupGroupBase = 0x80000000u;
+[[nodiscard]] constexpr bool IsImportedCleanupGroup(CleanupGroupId id) { return id.Value >= kImportedCleanupGroupBase; }
 
 // The Cleanup choice's own entries besides the level's groups; no group may take one as its name.
 inline constexpr std::string_view kNewCleanupGroupChoice = "New group\xE2\x80\xA6";

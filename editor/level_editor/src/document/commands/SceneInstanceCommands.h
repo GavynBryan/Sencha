@@ -94,7 +94,11 @@ public:
     {
     }
 
-    void Execute() override { (void)Document.BreakSceneInstance(Instance, &Record); }
+    void Execute() override
+    {
+        GroupsBefore = Document.GetCleanupGroups();
+        (void)Document.BreakSceneInstance(Instance, &Record);
+    }
 
     void Undo() override
     {
@@ -111,6 +115,7 @@ public:
             if (root.IsValid())
                 Document.GetScene().DestroySubtree(root);
         }
+        Document.SetCleanupGroups(GroupsBefore);
         (void)Document.RestoreSceneInstance(Record);
     }
 
@@ -118,4 +123,5 @@ private:
     SceneInstanceId Instance;
     EditorDocument& Document;
     SceneInstanceRecord Record;
+    CleanupGroups GroupsBefore;
 };

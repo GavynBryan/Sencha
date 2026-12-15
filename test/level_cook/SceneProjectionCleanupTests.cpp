@@ -9,8 +9,13 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/commands/DuplicateEntitiesCommand.h"
+#include "document/commands/SceneInstanceCommands.h"
 #include "scene_source/Json5Parser.h"
 #include "scene_source/Json5Writer.h"
+
+#include "selection/SelectionContext.h"
+#include "selection/SelectionService.h"
 
 #include <core/logging/LoggingProvider.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -126,6 +131,29 @@ namespace
             return nullptr;
         }
 
+        static BrushCookSettings* MutableSettingsOf(EditorDocument& document, std::uint64_t id)
+        {
+            for (const EntityId entity : document.GetScene().GetAllEntities())
+                if (IdOf(document, entity).Value == id)
+                    return document.GetScene().GetRegistry().Components.TryGet<BrushCookSettings>(entity);
+            return nullptr;
+        }
+
+        // The brush settings of the one brush a document owns, not projects.
+        static const BrushCookSettings* OwnedBrushSettings(const EditorDocument& document)
+        {
+            const BrushCookSettings* found = nullptr;
+            for (const EntityId entity : document.GetScene().GetAllEntities())
+                if (const BrushCookSettings* settings =
+                        document.GetScene().GetRegistry().Components.TryGetIfRegistered<BrushCookSettings>(entity);
+                    settings != nullptr && IdOf(document, entity).Value != kProjectedBrush)
+                {
+                    EXPECT_EQ(found, nullptr) << "one owned brush expected";
+                    found = settings;
+                }
+            return found;
+        }
+
         static std::string InstancesOf(const std::string& sceneText)
         {
             const std::optional<Json5Value> root = Json5Parse(sceneText);
@@ -232,4 +260,93 @@ TEST_F(SceneProjectionCleanupTest, AnOldDetailTagOnAnInstancedBrushLoadsAsDetail
     const std::string instances = InstancesOf(host.ToSceneText());
     EXPECT_EQ(instances.find("brush_cook"), std::string::npos) << instances;
     EXPECT_EQ(instances.find("detail"), std::string::npos) << instances;
+}
+
+TEST_F(SceneProjectionCleanupTest, ADuplicateOfAProjectedBrushLandsInTheLevelGroupOfItsGroupsName)
+{
+    const PersistentEntityId brush = AuthorSource(InGroup(1), Listing("Props"));
+    EditorDocument level(Logging);
+    level.SetCleanupGroups(Listing("Walls"));
+    EditorDocument host = Place(level, brush);
+    SelectionContext context;
+    SelectionService selection{ context };
+    const EntityId projected = host.GetScene().EntityWithPersistentId(PersistentEntityId{ kProjectedBrush });
+    const Transform3f where = Transform3f::Translation({ 3, 0, 0 });
+
+    DuplicateEntitiesCommand duplicate(std::span(&projected, 1), std::span(&where, 1), host.GetScene(), host, selection,
+                                       DuplicateBranchPolicy::Subtree);
+    duplicate.Execute();
+
+    const EditorDocument reloaded = Load(host.ToSceneText());
+    const BrushCookSettings* copy = OwnedBrushSettings(reloaded);
+    ASSERT_NE(copy, nullptr);
+    ASSERT_EQ(copy->Cleanup, BrushCleanup::Group);
+    const CleanupGroup* group = reloaded.GetCleanupGroups().Find(copy->Group);
+    ASSERT_NE(group, nullptr) << "the copy names a group the level lists";
+    EXPECT_EQ(group->Name, "Props");
+    EXPECT_FALSE(group->TrimsAgainstMain) << "the source group's trim setting travels with it";
+    EXPECT_EQ(reloaded.GetCleanupGroups().Groups.size(), 2u);
+
+    duplicate.Undo();
+    EXPECT_EQ(host.GetCleanupGroups().Groups.size(), 1u) << "the listed group goes with the copy";
+    duplicate.Execute();
+    EXPECT_EQ(host.GetCleanupGroups().Groups.size(), 2u);
+}
+
+TEST_F(SceneProjectionCleanupTest, BreakingAnInstanceGivesItsBrushesLevelGroupsAndUndoTakesThemBack)
+{
+    const PersistentEntityId brush = AuthorSource(InGroup(1), Listing("Props"));
+    EditorDocument level(Logging);
+    level.SetCleanupGroups(Listing("Walls"));
+    EditorDocument host = Place(level, brush);
+
+    BreakSceneInstanceCommand sever(SceneInstanceId{ 0xf0 }, host);
+    sever.Execute();
+
+    const EditorDocument reloaded = Load(host.ToSceneText());
+    const BrushCookSettings* severed = SettingsOf(reloaded, kProjectedBrush);
+    ASSERT_NE(severed, nullptr);
+    const CleanupGroup* group = reloaded.GetCleanupGroups().Find(severed->Group);
+    ASSERT_NE(group, nullptr);
+    EXPECT_EQ(group->Name, "Props");
+
+    sever.Undo();
+    EXPECT_EQ(host.GetCleanupGroups().Groups.size(), 1u);
+    ASSERT_NE(SettingsOf(host, kProjectedBrush), nullptr);
+    EXPECT_EQ(host.FindCleanupGroup(SettingsOf(host, kProjectedBrush)->Group)->Name, "Props");
+}
+
+TEST_F(SceneProjectionCleanupTest, AnImportedGroupIsNeverSavedOnABrushTheLevelOwns)
+{
+    const PersistentEntityId brush = AuthorSource(InGroup(1), Listing("Props"));
+    EditorDocument level(Logging);
+    EditorDocument host = Place(level, brush);
+    const CleanupGroupId imported = SettingsOf(host, kProjectedBrush)->Group;
+    ASSERT_TRUE(IsImportedCleanupGroup(imported));
+    Box(host, { 4, 0, 0 }, InGroup(imported.Value));
+
+    const EditorDocument reloaded = Load(host.ToSceneText());
+    const BrushCookSettings* owned = OwnedBrushSettings(reloaded);
+    ASSERT_NE(owned, nullptr);
+    EXPECT_FALSE(IsImportedCleanupGroup(owned->Group));
+}
+
+TEST_F(SceneProjectionCleanupTest, AnOverrideToALevelGroupSharingTheSourceGroupsIdSurvivesASaveAndLoad)
+{
+    const PersistentEntityId brush = AuthorSource(InGroup(1), Listing("Props"));
+    EditorDocument level(Logging);
+    level.SetCleanupGroups(Listing("Walls")); // id 1, the id the source's "Props" has
+    EditorDocument host = Place(level, brush);
+    BrushCookSettings* projected = MutableSettingsOf(host, kProjectedBrush);
+    ASSERT_NE(projected, nullptr);
+    projected->Group = CleanupGroupId{ 1 };
+
+    const std::string saved = host.ToSceneText();
+    EXPECT_NE(InstancesOf(saved).find("brush_cook"), std::string::npos) << InstancesOf(saved);
+
+    const EditorDocument reloaded = Load(saved);
+    const BrushCookSettings* overridden = SettingsOf(reloaded, kProjectedBrush);
+    ASSERT_NE(overridden, nullptr);
+    ASSERT_NE(reloaded.FindCleanupGroup(overridden->Group), nullptr);
+    EXPECT_EQ(reloaded.FindCleanupGroup(overridden->Group)->Name, "Walls");
 }

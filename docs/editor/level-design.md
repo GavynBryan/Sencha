@@ -189,7 +189,12 @@ fitted (`docs/plans/brush-subtract-and-cook-cleanup.md` §7).
   Missing group. Moving a brush to another zone takes its group along by name,
   listing it there if that zone has none of the name. A placed scene's brushes
   keep cleaning in the groups their own scene lists, apart from the level's
-  groups, and an older scene's Detail tag counts as Detail there too.
+  groups, and an older scene's Detail tag counts as Detail there too. A copy
+  of a placed brush, and a brush of an instance that is broken, take the level
+  group of their group's name, listed when the level has none; undo takes the
+  listing back. A level group chosen for a placed brush is saved as an
+  override and read back as the level's group, even when its number is the
+  scene's group's.
 - **None**: cooked exactly as drawn. It cuts nothing and nothing cuts it.
 
 **Collision** says what it collides as: **As drawn** (the default), **Box** (its

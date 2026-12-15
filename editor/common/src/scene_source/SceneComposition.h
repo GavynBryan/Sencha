@@ -60,6 +60,9 @@ struct ResolvedSceneEntity
     // post-override values would make an override already recorded look like
     // no override at all, and the harvest would drop it.
     Json5Value SourceComponents;
+    // What the resolving document's own patch states over SourceComponents,
+    // as written: its values are that document's, whatever they equal.
+    Json5Value Overrides;
     // The brush-mesh sidecar of the document that defined this entity, so a
     // consumer instantiating a brush component can fetch the geometry it
     // names. Non-owning; valid while the source lookup's documents are.

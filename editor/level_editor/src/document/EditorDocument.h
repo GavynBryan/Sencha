@@ -297,8 +297,14 @@ public:
         const CleanupGroup* own = CleanupGroups_.Find(id);
         return own != nullptr ? own : Projection.FindImportedCleanupGroup(id);
     }
+    // Brushes of `entities` that name an imported group name the level group of that name instead,
+    // listed when the level has none. The caller restores GetCleanupGroups() to undo it.
+    void OwnCleanupGroups(std::span<const EntityId> entities);
 
 private:
+    // `id` as a level-owned brush may save it: an imported group becomes the level group of that
+    // name, or none when the level has no such group.
+    [[nodiscard]] CleanupGroupId LevelCleanupGroupFor(CleanupGroupId id) const;
     // Builds the document's current source form: live values merged over the
     // retained source's trivia and unknowns. ToSceneText renders it; Save also
     // scans it for unresolved asset references before writing.

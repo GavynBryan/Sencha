@@ -69,7 +69,14 @@ namespace
 
     void RenameCleanupGroup(Json5Value& brushCook, CleanupGroupId id)
     {
-        brushCook.FindMutable("group")->Number = static_cast<double>(id.Value);
+        if (Json5Value* group = brushCook.FindMutable("group"); group != nullptr && group->IsNumber())
+            group->Number = static_cast<double>(id.Value);
+    }
+
+    bool StatesCleanupGroup(const Json5Value& overrides)
+    {
+        const Json5Value* cook = overrides.Find("brush_cook");
+        return cook != nullptr && cook->Find("group") != nullptr;
     }
 
     [[nodiscard]] SceneElementPath InnerPath(const SceneElementPath& outer)
@@ -344,8 +351,7 @@ void SceneInstanceProjection::Expand()
             // names another, which is already in this document's ids.
             Json5Value renumbered;
             const Json5Value* brushCook = &member.second;
-            if (imported.has_value() && member.first == "brush_cook"
-                && NamedCleanupGroup(element.Components) == NamedCleanupGroup(element.SourceComponents))
+            if (imported.has_value() && member.first == "brush_cook" && !StatesCleanupGroup(element.Overrides))
             {
                 renumbered = member.second;
                 RenameCleanupGroup(renumbered, *imported);
