@@ -4,7 +4,13 @@
 
 #include <gtest/gtest.h>
 
+#include <core/hash/Fnv1a.h>
+#include <physics/CollisionShapeCache.h>
 #include <physics/PhysicsWorld.h>
+
+#include <cstdint>
+#include <initializer_list>
+#include <vector>
 
 namespace
 {
@@ -281,4 +287,94 @@ TEST(PhysicsWorld, StaticChangesAreTrackedOnlyWhenAskedAndBoundedAtTheirBoxLimit
     const std::vector<Aabb3d> bounded = world.TakeStaticChanges();
     ASSERT_EQ(bounded.size(), PhysicsWorld::MaxStaticChangeBoxes) << "past it, merged into the last";
     EXPECT_GE(bounded.back().Max.X, 5000.0f) << "which grew to cover the change";
+}
+
+namespace
+{
+struct SceneTrace
+{
+    std::uint64_t Hash = kFnv1aOffsetBasis;
+    bool SleeperStartedAsleep = false;
+    int SleeperWokeAtTick = -1;
+};
+
+void HashFloats(std::uint64_t& hash, std::initializer_list<float> values)
+{
+    for (const float value : values)
+        HashFnv1aValue(hash, value);
+}
+
+// A sphere rolls down a triangle-mesh slope into a sleeping box; a stack of three settles beyond it.
+SceneTrace RunTraceScene()
+{
+    CollisionShapeCache shapes;
+    PhysicsWorld world;
+    world.SetShapeCache(&shapes);
+
+    const std::vector<Vec3d> ground = {
+        Vec3d(-12.0f, 6.0f, -3.0f), Vec3d(-12.0f, 6.0f, 3.0f), Vec3d(0.0f, 0.0f, -3.0f),
+        Vec3d(0.0f, 0.0f, -3.0f),   Vec3d(-12.0f, 6.0f, 3.0f), Vec3d(0.0f, 0.0f, 3.0f),
+        Vec3d(0.0f, 0.0f, -6.0f),   Vec3d(0.0f, 0.0f, 6.0f),   Vec3d(20.0f, 0.0f, -6.0f),
+        Vec3d(20.0f, 0.0f, -6.0f),  Vec3d(0.0f, 0.0f, 6.0f),   Vec3d(20.0f, 0.0f, 6.0f),
+    };
+    BodyDesc groundDesc;
+    groundDesc.MeshShape = shapes.BuildMesh(ground).Shape;
+    groundDesc.Motion = BodyMotion::Static;
+    groundDesc.Layer = CollisionLayer::Static;
+
+    const auto dynamic = [](const CollisionShape& shape, const Vec3d& position) {
+        BodyDesc desc;
+        desc.Shape = shape;
+        desc.Position = position;
+        desc.Motion = BodyMotion::Dynamic;
+        desc.Layer = CollisionLayer::Moving;
+        return desc;
+    };
+    BodyDesc sleeperDesc = dynamic(CollisionShape::MakeBox(Vec3d(0.4f, 0.4f, 0.4f)), Vec3d(8.0f, 0.4f, 0.2f));
+    sleeperDesc.StartAsleep = true;
+
+    std::vector<PhysicsBodyId> bodies{ world.AddBody(groundDesc), world.AddBody(sleeperDesc) };
+    const PhysicsBodyId sleeper = bodies.back();
+    for (int level = 0; level < 3; ++level)
+        bodies.push_back(world.AddBody(dynamic(CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)),
+                                               Vec3d(15.0f + 0.1f * level, 0.5f + 1.02f * level, 0.3f))));
+    bodies.push_back(world.AddBody(dynamic(CollisionShape::MakeSphere(0.5f), Vec3d(-11.0f, 6.2f, 0.0f))));
+    for (const PhysicsBodyId body : bodies)
+        EXPECT_TRUE(body.IsValid());
+
+    SceneTrace trace;
+    for (int tick = 0; tick < 600; ++tick)
+    {
+        world.Step(kFixedDt);
+        if (tick == 0)
+            trace.SleeperStartedAsleep = !world.IsBodyActive(sleeper);
+        else if (trace.SleeperWokeAtTick < 0 && world.IsBodyActive(sleeper))
+            trace.SleeperWokeAtTick = tick;
+        for (const PhysicsBodyId body : bodies)
+        {
+            const BodyTransform pose = world.GetBodyTransform(body);
+            const Vec3d linear = world.GetLinearVelocity(body);
+            const Vec3d angular = world.GetAngularVelocity(body);
+            HashFloats(trace.Hash, { pose.Position.X, pose.Position.Y, pose.Position.Z, pose.Rotation.X,
+                                     pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, linear.X, linear.Y,
+                                     linear.Z, angular.X, angular.Y, angular.Z });
+        }
+    }
+    return trace;
+}
+} // namespace
+
+// The expected hash is one constant for every platform and build configuration: a
+// mismatch anywhere is a determinism break to find, never a value to re-record there.
+TEST(PhysicsWorld, TraceHashIsStable)
+{
+    constexpr std::uint64_t kExpected = 0x9c68beed127f77ecull;
+
+    const SceneTrace first = RunTraceScene();
+    const SceneTrace second = RunTraceScene();
+
+    EXPECT_TRUE(first.SleeperStartedAsleep);
+    EXPECT_GT(first.SleeperWokeAtTick, 0) << "the sphere must wake the sleeping box";
+    EXPECT_EQ(first.Hash, second.Hash) << "the same scene twice in one process";
+    EXPECT_EQ(first.Hash, kExpected) << std::hex << "0x" << first.Hash;
 }

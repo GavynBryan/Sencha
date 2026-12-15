@@ -95,7 +95,7 @@ float DeltaAxisAngle(const Quatf& from, const Quatf& to, Vec3d& axisOut)
         delta = Quatf(-delta.X, -delta.Y, -delta.Z, -delta.W);
 
     const float w = delta.W > 1.0f ? 1.0f : delta.W;
-    const float angle = 2.0f * std::acos(w);
+    const float angle = 2.0f * JPH::ACos(w);
     const float s = std::sqrt(1.0f - w * w);
     if (s < 1e-6f || angle < 1e-6f)
     {

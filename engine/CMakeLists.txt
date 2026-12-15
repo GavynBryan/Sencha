@@ -953,8 +953,7 @@ target_include_directories(sencha_engine SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 # Jolt physics: the runtime physics backend, compiled into the engine .so. Linked
 # PRIVATE and firewalled behind the engine's physics facade (PIMPL), so no JPH
 # header leaks through a public engine header and the FetchContent target stays
-# out of the SDK export -- the glslang/VMA discipline above. Default float build:
-# reproducible on one build, no CROSS_PLATFORM_DETERMINISTIC cost. The sample,
+# out of the SDK export -- the glslang/VMA discipline above. Float build. The sample,
 # viewer, and test apps are off (library only); OVERRIDE_CXX_FLAGS/ENABLE_ALL_WARNINGS
 # off so Jolt does not clobber our flags or fail our build on its own warnings.
 # Jolt defaults to the static MSVC runtime while everything else here uses the
@@ -968,8 +967,20 @@ set(TARGET_VIEWER                OFF CACHE BOOL "" FORCE)
 set(OVERRIDE_CXX_FLAGS           OFF CACHE BOOL "" FORCE)
 set(ENABLE_ALL_WARNINGS          OFF CACHE BOOL "" FORCE)
 set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
-set(CROSS_PLATFORM_DETERMINISTIC OFF CACHE BOOL "" FORCE)
 set(DOUBLE_PRECISION             OFF CACHE BOOL "" FORCE)
+# The step is bit-identical on every platform (docs/physics/rigid-bodies.md, "Determinism").
+# Instruction sets are pinned to the AVX2 floor Jolt's defaults already required; AVX-512
+# stays off (most desktop CPUs lack it) and FMADD off (fused results differ from mul-add).
+set(CROSS_PLATFORM_DETERMINISTIC ON  CACHE BOOL "" FORCE)
+set(USE_SSE4_1                   ON  CACHE BOOL "" FORCE)
+set(USE_SSE4_2                   ON  CACHE BOOL "" FORCE)
+set(USE_AVX                      ON  CACHE BOOL "" FORCE)
+set(USE_AVX2                     ON  CACHE BOOL "" FORCE)
+set(USE_AVX512                   OFF CACHE BOOL "" FORCE)
+set(USE_LZCNT                    ON  CACHE BOOL "" FORCE)
+set(USE_TZCNT                    ON  CACHE BOOL "" FORCE)
+set(USE_F16C                     ON  CACHE BOOL "" FORCE)
+set(USE_FMADD                    OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     JoltPhysics
     GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
@@ -978,6 +989,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JoltPhysics)
 target_link_libraries(sencha_engine PRIVATE Jolt)
+# Engine maths that feeds the step must not fuse a multiply-add another compiler would not.
+target_compile_options(sencha_engine PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
 
 # Recast/Detour: the navigation backend (docs/plans/navigation-core.md). Recast
 # builds navmesh tiles in the cook and, for localized rebuilds, at runtime;
