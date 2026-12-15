@@ -169,18 +169,18 @@ TEST(CameraRenderDataExclusion, ExcludesItsEntityAndWhatIsPresentedWithItInTheIm
     const EntityId body{ 3, 1 };
     const EntityId rifle{ 4, 1 };
     const EntityId other{ 5, 1 };
-    const std::uint64_t carried = CarriedRenderScope(LinkId{ 7 }, DockSide::B);
-    for (const std::uint64_t image : { kImageWhereItStands, carried })
+    const EntityImage carried = EntityImage::CarriedOutOf(LinkId{ 7 }, DockSide::B);
+    for (const EntityImage image : { EntityImage::WhereItStands(), carried })
     {
         EXPECT_FALSE(camera.Excludes(rifle, EntityId{}, image));
         EXPECT_FALSE(camera.Excludes(rifle, body, image));
     }
 
     camera.ExcludedEntity = body;
-    for (const std::uint64_t eye : { kImageWhereItStands, carried })
+    for (const EntityImage eye : { EntityImage::WhereItStands(), carried })
     {
         camera.ExcludedImage = eye;
-        for (const std::uint64_t image : { kImageWhereItStands, carried })
+        for (const EntityImage image : { EntityImage::WhereItStands(), carried })
         {
             EXPECT_EQ(camera.Excludes(body, EntityId{}, image), image == eye);
             EXPECT_EQ(camera.Excludes(rifle, body, image), image == eye);

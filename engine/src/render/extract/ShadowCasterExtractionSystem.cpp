@@ -212,6 +212,6 @@ void ShadowCasterExtractionSystem::Extract(
                    entry.NearPlane);
         if (partitions.Contains(entry.FarPartition))
             gather(entry.Entity, *renderer, overrides, [&] { return entry.CarriedPose; },
-                   RenderEntityKey{ .Scope = entry.CarriedScope, .Entity = {} }, entry.FarPlane);
+                   RenderEntityKey{ .Scope = kCarriedHalfCasterScope, .Entity = {} }, entry.FarPlane);
     }
 }

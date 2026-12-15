@@ -9,6 +9,7 @@
 #include <graphics/RenderFeature.h>  // RenderFeatureServices, RenderFrame
 #include <movement/components/MotionChannels.h>  // MotionRequest
 #include <navigation/NavigationTypes.h>  // NavLocation, NavRegion
+#include <render/extract/Camera.h>  // CameraRenderData
 
 #include <gtest/gtest.h>
 
@@ -49,6 +50,20 @@ static_assert(offsetof(MotionRequest, TurnRadians) == 28, "MotionRequest layout 
 static_assert(offsetof(MotionRequest, PlanarOverridden) == 32, "MotionRequest layout changed");
 static_assert(sizeof(MotionRequest) == 36, "MotionRequest size changed");
 
+// A module reads the main view's camera through the inline
+// DefaultRenderPipeline::GetCameraData().
+static_assert(offsetof(CameraRenderData, Entity) == 0, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, View) == 8, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, Projection) == 72, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, ViewProjection) == 136, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, Position) == 200, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, TimeSeconds) == 216, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, ViewFrustum) == 224, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, ExcludedEntity) == 320, "CameraRenderData layout changed");
+static_assert(offsetof(CameraRenderData, ExcludedImage) == 328, "CameraRenderData layout changed");
+static_assert(sizeof(EntityImage) == 16, "EntityImage size changed");
+static_assert(sizeof(CameraRenderData) == 344, "CameraRenderData size changed — bump SENCHA_GAME_ABI_VERSION");
+
 TEST(ModuleAbi, DescriptorLayoutIsFrozen)
 {
     EXPECT_EQ(sizeof(GameModuleAbi), 40u);
@@ -81,4 +96,10 @@ TEST(ModuleAbi, FeatureContractLayoutIsFrozen)
 {
     EXPECT_EQ(sizeof(RenderFrame), 48u);
     EXPECT_EQ(sizeof(RenderFeatureServices), 48u);
+}
+
+TEST(ModuleAbi, MainViewCameraLayoutIsFrozen)
+{
+    EXPECT_EQ(sizeof(CameraRenderData), 344u);
+    EXPECT_EQ(offsetof(CameraRenderData, ExcludedImage), 328u);
 }

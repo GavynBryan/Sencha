@@ -162,18 +162,18 @@ TEST(LinkedViewExtraction, AViewHidesWhatTheEyeHidesInTheImageItLooksOutOf)
     CameraRenderData& eye = scene.Views[kMainRenderView].Camera;
     eye.ExcludedEntity = body;
     ASSERT_EQ(scene.Extract(2, ParticleBudgets{ 1000, 1000 }), 3u);
-    EXPECT_TRUE(scene.Views[1].Camera.Excludes(body, {}, CarriedRenderScope(LinkId{ 1 }, DockSide::B)));
-    EXPECT_TRUE(scene.Views[2].Camera.Excludes(body, {}, CarriedRenderScope(LinkId{ 2 }, DockSide::B)));
-    EXPECT_FALSE(scene.Views[1].Camera.Excludes(body, {}, kImageWhereItStands)) << "the eye sees whoever stands there";
-    EXPECT_FALSE(scene.Views[2].Camera.Excludes(body, {}, kImageWhereItStands));
+    EXPECT_TRUE(scene.Views[1].Camera.Excludes(body, {}, EntityImage::CarriedOutOf(LinkId{ 1 }, DockSide::B)));
+    EXPECT_TRUE(scene.Views[2].Camera.Excludes(body, {}, EntityImage::CarriedOutOf(LinkId{ 2 }, DockSide::B)));
+    EXPECT_FALSE(scene.Views[1].Camera.Excludes(body, {}, EntityImage::WhereItStands())) << "the eye sees whoever stands there";
+    EXPECT_FALSE(scene.Views[2].Camera.Excludes(body, {}, EntityImage::WhereItStands()));
 
     // The eye's offset carried it out of the first link's room end, away from its body in the hall.
-    eye.ExcludedImage = CarriedRenderScope(LinkId{ 1 }, DockSide::A);
+    eye.ExcludedImage = EntityImage::CarriedOutOf(LinkId{ 1 }, DockSide::A);
     ASSERT_EQ(scene.Extract(2, ParticleBudgets{ 1000, 1000 }), 3u);
     ASSERT_EQ(scene.State.Views()[0].Key, (LinkedViewKey{ LinkId{ 1 }, DockSide::A }));
-    EXPECT_TRUE(scene.Views[1].Camera.Excludes(body, {}, kImageWhereItStands))
+    EXPECT_TRUE(scene.Views[1].Camera.Excludes(body, {}, EntityImage::WhereItStands()))
         << "its camera stands inside the body the eye hides";
-    EXPECT_EQ(scene.Views[2].Camera.ExcludedImage, kNoImage) << "another link still shows the body";
+    EXPECT_EQ(scene.Views[2].Camera.ExcludedImage, EntityImage::None()) << "another link still shows the body";
 }
 
 TEST(LinkedViewExtraction, TheParticleBudgetIsHandedOnFromTheMainViewInOrder)

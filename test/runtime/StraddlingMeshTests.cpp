@@ -209,7 +209,7 @@ TEST(StraddlingMeshes, AMeshReachingThroughTheOpeningItStandsInFrontOfStraddlesI
     EXPECT_TRUE(KeepsFrontOf(entry.NearPlane, scene.Links[0].FrameA));
     EXPECT_TRUE(KeepsFrontOf(entry.FarPlane, scene.Links[0].FrameB));
     EXPECT_NEAR(entry.CarriedPose.Position.X, kHallEnd.X, 1.0e-4f);
-    EXPECT_NE(entry.CarriedScope, 0u);
+    EXPECT_EQ(entry.Carried, EntityImage::CarriedOutOf(scene.Links[0].Id, DockSide::B));
 }
 
 TEST(StraddlingMeshes, AMeshReachingPastThePlaneBesideTheOpeningDoesNotStraddleIt)
@@ -419,20 +419,23 @@ TEST(StraddlingMeshes, AViewHoldingBothSidesDrawsBothHalves)
 
 TEST(StraddlingMeshes, ACameraExcludingTheRootHidesOnlyTheImageItsEyeStandsIn)
 {
+    constexpr std::uint64_t kTopBit = std::uint64_t{ 1 } << 63;
     struct Row
     {
         const char* Eye;
-        std::uint64_t Image;
+        EntityImage Image;
         bool Whole;
         bool NearHalf;
         bool FarHalf;
     };
     const Row rows[] = {
-        { "where the body stands", kImageWhereItStands, false, false, true },
-        { "carried out of the hall end", CarriedRenderScope(LinkId{ 7 }, DockSide::B), true, true, false },
-        { "carried out of the room end", CarriedRenderScope(LinkId{ 7 }, DockSide::A), true, true, true },
-        { "carried out of another link", CarriedRenderScope(LinkId{ 8 }, DockSide::B), true, true, true },
-        { "past two links", kNoImage, true, true, true },
+        { "where the body stands", EntityImage::WhereItStands(), false, false, true },
+        { "carried out of the hall end", EntityImage::CarriedOutOf(LinkId{ 7 }, DockSide::B), true, true, false },
+        { "carried out of the room end", EntityImage::CarriedOutOf(LinkId{ 7 }, DockSide::A), true, true, true },
+        { "carried out of another link", EntityImage::CarriedOutOf(LinkId{ 8 }, DockSide::B), true, true, true },
+        { "carried out of a link differing in its top bit", EntityImage::CarriedOutOf(LinkId{ 7 | kTopBit }, DockSide::B),
+          true, true, true },
+        { "past two links", EntityImage::None(), true, true, true },
     };
     for (const bool skinned : { false, true })
     {
@@ -481,6 +484,24 @@ TEST(StraddlingMeshes, ShadowCastersGetBothHalvesUnderDistinctKeys)
     EXPECT_EQ(casters.Records[0].Key.Entity, cube);
     EXPECT_EQ(casters.Records[1].Key.Entity, cube);
     EXPECT_NE(casters.Records[0].Key.Scope, casters.Records[1].Key.Scope);
+}
+
+// The far half's caster scope names no link, so an entity reaching through two
+// openings at once must straddle one.
+TEST(StraddlingMeshes, AMeshReachingThroughTwoOpeningsStraddlesOneAndCastsTwoHalves)
+{
+    StraddleScene scene;
+    scene.Links.push_back(LinkedViewTestScene::Link(8, LinkedViewTestScene::Aperture(Vec3d::Zero(), 0.0f),
+                                                    LinkedViewTestScene::Aperture(kHallEnd + Vec3d{ 0.0f, 0.0f, 20.0f },
+                                                                                  180.0f),
+                                                    kRoom, kHall));
+    const EntityId cube = scene.CubeThroughTheRoomEnd();
+    ASSERT_EQ(scene.Build().Entries().size(), 1u);
+    const ShadowCasterSet casters = scene.CastBy({ kRoom, kHall });
+    ASSERT_EQ(casters.Records.size(), 2u);
+    EXPECT_EQ(casters.Records[0].Key.Entity, cube);
+    EXPECT_EQ(casters.Records[1].Key.Entity, cube);
+    EXPECT_NE(casters.Records[0].Key, casters.Records[1].Key);
 }
 
 TEST(StraddlingMeshes, ASkinnedMeshIsPosedOnceAndDrawnAsBothHalves)

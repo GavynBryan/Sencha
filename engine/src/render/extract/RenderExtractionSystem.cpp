@@ -417,7 +417,7 @@ void RenderExtractionSystem::EmitStraddlingMeshes(const World& world, const Stor
                 EmitStaticMesh(row, nearPose, LookupZoneLightmap(LightmapTable, entry.StoredIn), target,
                                entry.NearPlane);
             if (far)
-                EmitStaticMesh(row.CarriedAs(entry.CarriedScope), farPose, ZoneLightmapIndices{}, target,
+                EmitStaticMesh(row.CarriedAs(entry.Carried), farPose, ZoneLightmapIndices{}, target,
                                entry.FarPlane);
         }
         if (const SkinnedMeshComponent* mesh = skinned ? world.TryGet<SkinnedMeshComponent>(entry.Entity) : nullptr)
@@ -429,7 +429,7 @@ void RenderExtractionSystem::EmitStraddlingMeshes(const World& world, const Stor
                 EmitSkinnedMesh(world, row, nearPose, interpolationAlpha, skinnedPoses, target, registration,
                                 entry.NearPlane);
             if (far)
-                EmitSkinnedMesh(world, row.CarriedAs(entry.CarriedScope), farPose, interpolationAlpha, skinnedPoses,
+                EmitSkinnedMesh(world, row.CarriedAs(entry.Carried), farPose, interpolationAlpha, skinnedPoses,
                                 target, registration, entry.FarPlane);
         }
     }

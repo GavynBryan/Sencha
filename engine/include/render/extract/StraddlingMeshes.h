@@ -7,6 +7,7 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <render/extract/EntityImage.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/DisplacedEntities.h>
@@ -40,9 +41,12 @@ struct StraddlingMesh
     // The planes whose fronts the near and far halves keep.
     Plane NearPlane{};
     Plane FarPlane{};
-    // The far half's image (CarriedRenderScope), and its RenderEntityKey scope as a shadow caster.
-    std::uint64_t CarriedScope = 0;
+    EntityImage Carried = EntityImage::None();
 };
+
+// The RenderEntityKey scope a far half casts its shadow under. An entity straddles at
+// most one link a frame, so the scope only tells its two halves apart.
+inline constexpr std::uint64_t kCarriedHalfCasterScope = 1;
 
 // Whether a root in front of the end `near` of `link` may be drawn through it:
 // the end shows the way through, or the root came out of it.

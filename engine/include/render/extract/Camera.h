@@ -8,9 +8,7 @@
 #include <math/geometry/3d/Frustum.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <graphics/RenderExtent.h>
-#include <render/extract/ImageScope.h>
-
-#include <cstdint>
+#include <render/extract/EntityImage.h>
 
 //=============================================================================
 // CameraRenderData
@@ -36,12 +34,12 @@ struct CameraRenderData
     // entity a viewer must not see is a property of where that viewer sits.
     // Shadow extraction ignores it, so an excluded entity still casts its shadow.
     EntityId ExcludedEntity;
-    // The image of it this camera skips: the one its eye stands in (ImageScope.h).
-    std::uint64_t ExcludedImage = kImageWhereItStands;
+    // The image of it this camera skips: the one its eye stands in.
+    EntityImage ExcludedImage = EntityImage::WhereItStands();
 
     // Whether this camera skips `image` of an entity drawn as part of `presentedWith` (its
     // PresentedWith root, or invalid when it has none) as well as that of the excluded one.
-    [[nodiscard]] bool Excludes(EntityId entity, EntityId presentedWith, std::uint64_t image) const
+    [[nodiscard]] bool Excludes(EntityId entity, EntityId presentedWith, EntityImage image) const
     {
         return ExcludedEntity.IsValid() && (entity == ExcludedEntity || presentedWith == ExcludedEntity)
             && image == ExcludedImage;

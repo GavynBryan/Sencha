@@ -168,9 +168,9 @@ private:
         const Renderer& Mesh;
         const MeshOverrides* Overrides = nullptr;
         EntityId PresentedWith;
-        std::uint64_t Image = kImageWhereItStands;
+        EntityImage Image = EntityImage::WhereItStands();
 
-        [[nodiscard]] MeshRow CarriedAs(std::uint64_t image) const
+        [[nodiscard]] MeshRow CarriedAs(EntityImage image) const
         {
             MeshRow carried = *this;
             carried.Image = image;

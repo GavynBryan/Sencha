@@ -39,6 +39,7 @@ struct FirstPersonWalk
     RenderViewExtraction Extraction;
     LinkedViewFrame State;
     std::array<RenderViewFrame, kMaxRenderViews> Views;
+    PresentedFrame Presented;
 
     explicit FirstPersonWalk(float startInFront)
         : Walk(startInFront, BehindTheWalker(kBehind))
@@ -57,13 +58,24 @@ struct FirstPersonWalk
     const RenderQueue& MainQueue() const { return Views[kMainRenderView].Queue; }
     bool IsStraddling() const { return !Straddling.Empty(); }
 
-    // What the link's entry shows this frame, or null when it has no view.
-    const RenderQueue* ThroughTheEntry() const
+    // What one end of the link shows this frame, or null when it has no view.
+    const RenderQueue* Through(DockSide near) const
     {
         for (const LinkedView& view : State.Views())
-            if (view.Key == LinkedViewKey{ kDoor, DockSide::A })
+            if (view.Key == LinkedViewKey{ kDoor, near })
                 return &Views[view.Record].Queue;
         return nullptr;
+    }
+    const RenderQueue* ThroughTheEntry() const { return Through(DockSide::A); }
+
+    void ExcludeNothing() { Walk.Zones.Entities().RemoveComponent<CameraExclusion>(Walk.Camera); }
+
+    // Holds the eye `eye` from the walker's centre, in the walker's frame.
+    void HoldEye(const Transform3f& eye)
+    {
+        World& world = Walk.Zones.Entities();
+        world.TryGet<LocalTransform>(Walk.Camera)->Value = eye;
+        world.TryGet<WorldTransform>(Walk.Camera)->Value = world.TryGet<WorldTransform>(Walk.Pawn)->Value * eye;
     }
 
     void Draw(double alpha)
@@ -74,10 +86,10 @@ struct FirstPersonWalk
         visible.Add(Walk.Door().PartitionA);
         for (RenderViewFrame& view : Views)
             view.Reset();
-        const PresentedFrame presented = ResolvePresentedFrame(
-            world, Walk.Camera, RenderExtent{ 1280, 720 }, PresentationTime{ .Alpha = alpha, .FrameIndex = 1 });
+        Presented = ResolvePresentedFrame(world, Walk.Camera, RenderExtent{ 1280, 720 },
+                                          PresentationTime{ .Alpha = alpha, .FrameIndex = 1 });
         RenderViewFrame& main = Views[kMainRenderView];
-        ASSERT_TRUE(CameraRenderDataSystem::Build(presented, world, main.Camera));
+        ASSERT_TRUE(CameraRenderDataSystem::Build(Presented, world, main.Camera));
         main.DirectionProjection = main.Camera.Projection;
         const std::array<ResolvedLink, 1> links{ Walk.Door() };
         const RenderExtractCaches caches{ Meshes, Materials, MaterialSets };
@@ -164,4 +176,62 @@ TEST(FirstPersonThroughLink, OnceAcrossTheEyeSeesItsOwnTrailingHalfInTheEntryAnd
     }
     EXPECT_GT(trailing, 0);
     EXPECT_GT(clear, 0);
+}
+
+TEST(FirstPersonThroughLink, AnEyeAheadOfItsBodyLookingBackSeesTheCarriedHalfAndNotTheBodyItStandsIn)
+{
+    FirstPersonWalk scene(0.1f);
+    // Thirty centimetres ahead of the walker, past the entry, turned back toward the room.
+    scene.HoldEye(Transform3f{ Vec3d(0.0f, 0.5f, 0.3f), Quatf::Identity(), Vec3d::One() });
+    scene.Walk.Capture();
+    scene.Draw(1.0);
+    if (HasFatalFailure())
+        return;
+
+    ASSERT_EQ(scene.Walk.Serial(), 0u) << "the body has not crossed";
+    ASSERT_TRUE(scene.IsStraddling());
+    ASSERT_EQ(scene.Presented.View.CarriedThrough, kDoor);
+    ASSERT_EQ(scene.Presented.View.CarriedOutOf, DockSide::B);
+    EXPECT_TRUE(scene.MainQueue().Opaque().empty()) << "the eye stands in the carried half";
+
+    const RenderQueue* back = scene.Through(DockSide::B);
+    ASSERT_NE(back, nullptr) << "the exit the eye came out of is in front of it";
+    ASSERT_EQ(back->Opaque().size(), 1u) << "the body around the camera stays hidden";
+    EXPECT_NEAR(ZOf(back->Opaque()[0]), scene.Walk.Centre().Z - kBehind, 1.0e-3f)
+        << "the half carried out of the exit, six metres down the room";
+}
+
+TEST(FirstPersonThroughLink, ACameraExcludingNothingDrawsEveryImageInTheMainViewAndTheEntry)
+{
+    FirstPersonWalk scene(0.9f);
+    scene.ExcludeNothing();
+    int whole = 0;
+    int straddling = 0;
+    while (scene.Walk.Centre().Z + kSpeed * kTickSeconds < 0.0f)
+    {
+        scene.EachFrameOfTick([&] {
+            const float home = scene.Walk.Centre().Z;
+            ASSERT_EQ(scene.MainQueue().Opaque().size(), 1u) << "walker at " << home;
+            EXPECT_LT(std::abs(ZOf(scene.MainQueue().Opaque()[0]) - home), kSpeed * kTickSeconds);
+
+            const RenderQueue* seen = scene.ThroughTheEntry();
+            ASSERT_NE(seen, nullptr);
+            const bool halves = scene.IsStraddling();
+            ASSERT_EQ(seen->Opaque().size(), halves ? 2u : 1u) << "walker at " << home;
+            bool standing = false;
+            bool carried = false;
+            for (const RenderQueueItem& item : seen->Opaque())
+            {
+                standing |= std::abs(ZOf(item) - home) < kSpeed * kTickSeconds;
+                carried |= std::abs(ZOf(item) - (home - kBehind)) < kSpeed * kTickSeconds;
+            }
+            EXPECT_TRUE(standing) << "the body where it stands";
+            EXPECT_EQ(carried, halves) << "the half carried out of the far end";
+            ++(halves ? straddling : whole);
+        });
+        if (HasFatalFailure())
+            return;
+    }
+    EXPECT_GT(whole, 0);
+    EXPECT_GT(straddling, 0);
 }

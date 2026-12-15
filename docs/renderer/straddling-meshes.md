@@ -84,9 +84,10 @@ none, since that lighting belongs to another place: it samples probes, as any
 moved object does.
 
 Shadow casters follow the same table. The near half casts under the entity's own
-`RenderEntityKey`, the far half under `{ CarriedScope, Entity }`, where
-`CarriedRenderScope` packs the link and the far side. Each half is a distinct
-caster and is clipped like its draw.
+`RenderEntityKey`, the far half under `{ kCarriedHalfCasterScope, Entity }`. An
+entity straddles at most one link a frame (the table keeps the first end it reaches
+through), so the scope only has to tell its two halves apart and names no link. Each
+half is a distinct caster and is clipped like its draw.
 
 A skinned mesh is posed once. Both halves share one `PoseRegistration`, so the
 second half reuses the slot the first registered, and pose instances keep scope 0.
@@ -99,17 +100,19 @@ past the links it was carried or looks through. A camera skips the excluded enti
 in the image on the eye's own side, the one whose inside it would otherwise see
 (`CameraRenderData::Excludes`).
 
-`render/extract/ImageScope.h` names both with one value. Zero is where the entity
-stands; `CarriedRenderScope(link, far side)` is what a link carried out of that side.
-`CameraRenderData::ExcludedImage` holds the eye's:
+`EntityImage` (`render/extract/EntityImage.h`) names both with one value:
+`WhereItStands()`, `CarriedOutOf(link, side)` for the half a link carried out of that
+side, or `None()`. Two images are equal only when they name the same kind, link and
+side; nothing is packed, so every link id is distinct. `StraddlingMesh::Carried` is a
+far half's image and `CameraRenderData::ExcludedImage` the eye's:
 
 | Eye | `ExcludedImage` |
 |---|---|
-| The main view, with its camera | `kImageWhereItStands` |
+| The main view, with its camera | `WhereItStands()` |
 | The main view, carried through a link by its presented offset | that link, out of the side it came out of |
 | A linked view of an eye standing with its camera | the link it looks through, out of the far side |
-| A linked view back in through the end the eye was carried out of | `kImageWhereItStands` |
-| A linked view of a carried eye through any other end | `kNoImage`: a half is carried through one link, so nothing of the body is there |
+| A linked view back in through the end the eye was carried out of | `WhereItStands()` |
+| A linked view of a carried eye through any other end | `None()`: a half is carried through one link, so nothing of the body is there |
 
 `ImageSeenThrough` is the step from a view to the one through an aperture. So, for a
 first-person player and a camera excluding their body:

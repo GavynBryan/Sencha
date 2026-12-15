@@ -4,7 +4,6 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <render/StaticMeshComponent.h>
 #include <render/extract/ExtractedPose.h>
-#include <render/extract/ImageScope.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/static_mesh/StaticMeshCache.h>
@@ -184,7 +183,7 @@ void StraddlingMeshTable::ClassifyMeshes(const World& world, const StaticMeshCac
                 .CarriedPose = MappingFrom(link, near) * pose,
                 .NearPlane = Plane::FromNormalAndPoint(nearFrame.Normal, nearFrame.Origin),
                 .FarPlane = Plane::FromNormalAndPoint(farFrame.Normal, farFrame.Origin),
-                .CarriedScope = CarriedRenderScope(link.Id, OtherSide(near)),
+                .Carried = EntityImage::CarriedOutOf(link.Id, OtherSide(near)),
             });
             break;
         }

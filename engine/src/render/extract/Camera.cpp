@@ -23,8 +23,8 @@ bool CameraRenderDataSystem::Build(const PresentedFrame& frame,
     out.ViewProjection = frame.ViewProjection;
     out.Position = frame.View.Pose.Position;
     out.ExcludedImage = frame.View.CarriedThrough.IsValid()
-        ? CarriedRenderScope(frame.View.CarriedThrough, frame.View.CarriedOutOf)
-        : kImageWhereItStands;
+        ? EntityImage::CarriedOutOf(frame.View.CarriedThrough, frame.View.CarriedOutOf)
+        : EntityImage::WhereItStands();
     out.TimeSeconds = frame.SimulationSeconds;
     out.ViewFrustum = Frustum::FromViewProjection(out.ViewProjection);
     // Exclusion is optional vocabulary: an editor viewport camera and a bare
