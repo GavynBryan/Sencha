@@ -2783,3 +2783,11 @@ and `math/geometry/3d/Plane.h` join the fingerprint: `Engine` holds the render p
 whose inline `GetCameraData()` reads `CameraRenderData` out of the main view's record.
 The module layout tests freeze `CameraRenderData`. `PresentedView`, save, scene, cooked
 and wire formats are unchanged.
+
+## v115
+
+Kinematic bodies move with the velocity that covers each tick's move.
+`RigidBodyBinding::SyncToPhysics` takes the tick's `dt`. `PhysicsWorld` gains
+`MoveKinematicBody`, and `TeleportBody` now zeroes a kinematic body's velocity.
+`world/transform/TransformHistory.h` gains `SnapsAtNextCapture`. No component layout
+changes. Save, scene, cooked and wire formats are unchanged.

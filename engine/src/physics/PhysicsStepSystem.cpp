@@ -40,7 +40,7 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     if (ctx.Entities.IsRegistered<WorldTransform>())
         PropagateTransforms(ctx.Entities, ctx.Partitions, TransformPropagationDomain::Simulation,
                             ctx.Config.Runtime.TransformForceFullPropagation);
-    Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions);
+    Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions, dt);
     ReportBeyondReach();
     (void)CollisionSets.BuildPending();
     Simulation.Step(dt, CollisionSteps);

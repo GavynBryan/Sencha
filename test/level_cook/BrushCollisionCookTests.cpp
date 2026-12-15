@@ -144,7 +144,7 @@ TEST_F(BrushCollisionCookTest, BrushBecomesWalkableCollision)
     RigidBodyBinding scene(world);
     StoragePartitionSet partitions;
     partitions.Add(StoragePartitionId::Default());
-    scene.SyncToPhysics(ecs, partitions);
+    scene.SyncToPhysics(ecs, partitions, 1.0f / 60.0f);
     EXPECT_EQ(scene.BodyCount(), 1u);
 
     PhysicsQueries queries(world);
@@ -182,7 +182,7 @@ TEST_F(BrushCollisionCookTest, ABallRollsFlatAcrossBrushAndCellSeams)
     RigidBodyBinding scene(world);
     StoragePartitionSet partitions;
     partitions.Add(StoragePartitionId::Default());
-    scene.SyncToPhysics(ecs, partitions);
+    scene.SyncToPhysics(ecs, partitions, 1.0f / 60.0f);
     ASSERT_EQ(scene.BodyCount(), 1u);
 
     constexpr float radius = 0.15f;
@@ -325,7 +325,7 @@ TEST_F(BrushCollisionCookTest, AnInvisibleBrushCollidesAndANonCollidingOneIsWalk
     RigidBodyBinding bodies(world);
     StoragePartitionSet partitions;
     partitions.Add(StoragePartitionId::Default());
-    bodies.SyncToPhysics(ecs, partitions);
+    bodies.SyncToPhysics(ecs, partitions, 1.0f / 60.0f);
 
     const PhysicsQueries queries(world);
     const RaycastHit onClip = queries.Raycast(Vec3d(-2.0f, 10.0f, 0.3f), Vec3d(0.0f, -1.0f, 0.0f), 20.0f);
