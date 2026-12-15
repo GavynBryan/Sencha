@@ -62,6 +62,8 @@ Requests are ranked by:
 
 The top `render.linked_views.max` requests get a view. The rest draw the fallback
 surface and are counted. Rank never depends on entity allocation or zone load order.
+Superseded for nesting: views now take further views inside them from the same
+budget, best first by area (`docs/renderer/linked-views.md`, "Views inside views").
 
 Destination zones that are resident but not Visible are not drawn, even if a link names
 them: presentation transforms are propagated over the Visible set only, so anything
@@ -125,7 +127,7 @@ Recorded in `docs/renderer/constraints.md` in the same change:
 
 | Limit | Default | Set by | Past it |
 |---|---|---|---|
-| Linked views per frame | 2 | `render.linked_views.max`, live | lowest ranked requests draw the fallback surface; counted as dropped |
+| Linked views per frame | 2 (now 4, every depth together; `docs/renderer/constraints.md`) | `render.linked_views.max`, live | lowest ranked requests draw the fallback surface; counted as dropped |
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped |
 | Target bytes | derived from the two above | reported | a view whose target cannot be acquired draws the fallback surface; counted |
 | Projected area threshold | measured in Stage 0 | `render.linked_views.min_area`, live | below it, no request |

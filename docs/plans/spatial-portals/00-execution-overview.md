@@ -72,7 +72,9 @@ the suite is corrected in the same change.
 
 ### 1.4 Not in this suite
 
-- Recursive views. A portal seen through a portal shows the fallback surface.
+- Recursive views in v0.1. A portal seen through a portal showed the fallback
+  surface; nested views have since landed (`docs/renderer/linked-views.md`,
+  "Views inside views"), so D7 no longer covers views.
 - Endpoints that move while linked, scaling links, mirrored links. Moving one is
   removing a link and making another (Stage 15).
 - Cutting the drawn wall. Collision is cut around an aperture (D6); what the player
@@ -217,8 +219,10 @@ collision set is one mechanism for characters, bodies and links made during play
 
 ### D7. One hop
 
-Views, rays, traces, particles, lights and traversal follow at most one link per
-operation. A particle or body may cross again on a later step.
+Rays, traces, particles, lights and traversal follow at most one link per
+operation. A particle or body may cross again on a later step. Views were in this
+list for v0.1; they now nest to `render.linked_views.max_depth` within one
+budget a frame (`docs/renderer/linked-views.md`).
 
 ### D8. One active link per body
 
@@ -375,7 +379,6 @@ Each is added to `docs/deferred.md` by the stage that creates it.
 | Runtime open and close of a link | Stage 1 | The first content that gates a link. Generalise `DockGateBinding` to links, not a second gate. |
 | Cross-zone navigation through a link | Stage 6 | The cross-zone planner. Links have positions from Stage 1. |
 | Linked views in Kyusu viewports | Stage 4 | The first level whose layout cannot be judged from the aperture overlay and PIE. |
-| Recursive views | Stage 4 | Content with two links facing each other, and a measured budget for the depth. |
 | Curved-path crossing within one step | Stage 3 | The existing "Continuous sensor trajectories" trigger; solve it once there. |
 
 Resolved by this suite: "Presentation consumers observing a teleport" (Stage 2).
