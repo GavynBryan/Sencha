@@ -75,7 +75,8 @@ void MeshRenderFeature::Draw(const RenderFrame& frame, const RenderViewFrame& vi
                                                             .SkinnedMeshes = SkinnedMeshes });
 }
 
-void MeshRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws)
+void MeshRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,
+                                   SceneViewDraws& draws)
 {
     Draw(frame, view);
     const MeshForwardPass::DrawStats stats = Pass.GetLastDrawStats();

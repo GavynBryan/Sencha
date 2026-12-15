@@ -22,18 +22,17 @@ void LinkedViewCompositeFeature::OnDraw(const RenderFrame& frame)
     if (State.Views().empty() && main.FlatApertures.empty())
         return;
     SceneViewDraws draws;
-    RecordView(frame, main, draws);
+    RecordView(frame, kMainRenderView, main, draws);
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
     Instrumentation->Stats->LinkedViewCompositeDraws = State.DrawnCount();
     Instrumentation->Stats->LinkedViewFallbackDraws += draws.FlatSurfaces;
 }
 
-void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view,
+void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, std::size_t record, const RenderViewFrame& view,
                                             SceneViewDraws& draws)
 {
     Surfaces.clear();
-    const auto record = static_cast<std::size_t>(&view - Views.data());
     const std::uint32_t withTarget = State.AppendSurfacesIn(record, view, Surfaces);
     if (Surfaces.empty())
         return;
