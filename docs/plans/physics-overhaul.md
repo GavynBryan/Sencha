@@ -101,9 +101,9 @@ list once, for every consumer. The list in that section is Stage 1's acceptance 
 | "Migration between active zones never recreates a body" | Unchanged. Every stage must keep `PhysicsPartitionMigrationTests` passing |
 | "Identical input gives identical ordered traces" | Stage 1a and the ordering rule in section 2 |
 
-**Open, for the owner:** the portal plan is being worked in another session. Its
-Stage 9 section should be amended to point here once the owner confirms that this
-plan owns the work. This plan does not edit the portal documents.
+The owner decided on 2026-12-15 that this plan owns portal Stage 9. The portal
+documents are amended from the portal side; this plan does not edit them. The
+conditions the portal work set for Stages 3c and 4 are written into those sections.
 
 Two portal interactions need care and are called out again in their stages:
 
@@ -222,7 +222,8 @@ Today only character movers and queries can name a local collision set
 - Proposed mechanism: allow the Moving and LocalCollision object layers to pair, and
   decide each pair in the contact listener's validate step from a per-body source
   stored in `PhysicsWorldImpl`. A body with the default source rejects every local
-  set; a body naming a set rejects ordinary static bodies and every other set.
+  set; a body naming an aperture's sets rejects ordinary static bodies and every
+  other aperture's sets.
 - Measure the validate cost with 600 bodies near an active aperture. If it is
   material, stop and report; do not invent a second mechanism.
 - `MeetsStaticCollision` in `StaticCollisionFilter.h` is the existing rule. Extend it;
@@ -355,11 +356,18 @@ triangles come from bodies with different filters.
 - `SourcedTriangles` must carry each triangle's filter.
 - Build one local set body per distinct filter at an aperture, and let a
   `StaticCollisionSource` name the aperture's group of sets, not one body.
-- Each set counts against the limits in `docs/physics/local-collision.md` (Limits).
-  Recheck those limits with a clip beside an aperture.
-- Agree this with whoever owns the portal work before building it. Test: a clip that
-  stops only characters, placed against an aperture, stops a character and lets a ray
-  through, on both sides.
+- Extend `MeetsStaticCollision` to accept any set in the named group; do not write a
+  second rule. The Stage 1f validate step must accept every set in the named group
+  and still reject the sets of every other aperture.
+- The limits in `docs/physics/local-collision.md` (Limits) are per aperture today and
+  stay per aperture: they cap the total across all of an aperture's sets. An aperture
+  over its limit keeps its World-channel set and drops the others first. Log that
+  once, then by count.
+- Tests, agreed with the portal work:
+  - A clip that stops only characters, placed against an aperture, stops a character
+    and lets a ray through, on both sides.
+  - A body or character already standing in the aperture when its sets are rebuilt
+    keeps colliding, with no gap of one tick.
 
 ### 3d. Surface materials
 
@@ -421,9 +429,19 @@ Today: logic, body step, character movers, link traversal, sensors. With pushes 
 portal twins, a character's push lands one tick late and a twin syncs one tick late.
 
 - Write down the candidate orders and what each delays by a tick.
-- Pick one with the portal work's owner.
 - The order must stay a single serial pass. No iterating to convergence.
-- Add a test per rule: platform carry, a push, a crossing in the same tick.
+- Whatever order is chosen must keep these, agreed with the portal work:
+  1. Link traversal runs after every system that moves a body or character in the
+     tick, so a crossing is decided against the final pose of the tick that caused
+     it. Today's order meets this.
+  2. Portal Stage 10's twin or proxy resync runs after traversal and before the next
+     body step, so a twin is never a whole step behind its body.
+  3. When a body changes its static collision source (Stage 1f) because it entered
+     or left an aperture, the change takes effect before the body step that needs it.
+- Add a test per rule: platform carry, a push, and a crossing in the same tick. The
+  last means a character pushes a prop that crosses a link in that same tick:
+  traversal sees the pushed pose, and serial and parallel workers give the same
+  trace.
 
 ### Cross-platform check
 
