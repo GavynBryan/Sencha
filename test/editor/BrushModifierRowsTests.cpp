@@ -162,9 +162,9 @@ TEST_F(BrushModifierRowsTest, ANewGroupIsMadeAndJoinedInOneStep)
         EXPECT_EQ(world.TryGet<BrushCookSettings>(brush)->Cleanup, BrushCleanup::Group);
         EXPECT_EQ(world.TryGet<BrushCookSettings>(brush)->Group, group.Id);
     }
-    EXPECT_EQ(Find("brush:cleanup")->Value, group.Name);
-    EXPECT_NE(std::ranges::find(Find("brush:cleanup")->Descriptor.Choices, group.Name),
-              Find("brush:cleanup")->Descriptor.Choices.end());
+    const PropertyNode* chosen = Find("brush:cleanup");
+    EXPECT_EQ(chosen->Value, group.Name);
+    EXPECT_NE(std::ranges::find(chosen->Descriptor.Choices, group.Name), chosen->Descriptor.Choices.end());
 
     Commands.Undo();
     EXPECT_TRUE(document.GetCleanupGroups().Groups.empty());
