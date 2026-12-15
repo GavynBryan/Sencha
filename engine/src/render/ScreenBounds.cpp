@@ -43,3 +43,20 @@ NdcBounds ProjectToNdc(const Aabb3d& box, const Mat4& viewProjection)
         return NdcBounds{ .Min = { -1.0f, -1.0f }, .Max = { 1.0f, 1.0f }, .WholeView = true };
     return bounds;
 }
+
+NdcBounds ClipBounds(const NdcBounds& bounds, const NdcBounds& within)
+{
+    if (bounds.IsEmpty() || within.IsEmpty())
+        return NdcBounds{};
+    if (bounds.WholeView)
+        return within;
+    if (within.WholeView)
+        return bounds;
+    NdcBounds clipped;
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        clipped.Min[axis] = std::max(bounds.Min[axis], within.Min[axis]);
+        clipped.Max[axis] = std::min(bounds.Max[axis], within.Max[axis]);
+    }
+    return clipped;
+}

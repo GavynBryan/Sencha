@@ -20,3 +20,6 @@ struct NdcBounds
 };
 
 [[nodiscard]] NdcBounds ProjectToNdc(const Aabb3d& box, const Mat4& viewProjection);
+
+// The part of `bounds` inside `within`: empty when they do not meet.
+[[nodiscard]] NdcBounds ClipBounds(const NdcBounds& bounds, const NdcBounds& within);

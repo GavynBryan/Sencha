@@ -7,6 +7,7 @@
 #include <render/LinkedViewSelection.h>
 #include <render/PointLightComponent.h>
 #include <render/RenderLight.h>
+#include <render/RenderViewFrame.h>
 #include <render/SpotLightComponent.h>
 #include <render/extract/LightExtractionSystem.h>
 #include <world/RuntimeWorld.h>
@@ -15,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace LinkedViewTestScene;
@@ -36,6 +38,24 @@ ApertureFrame Facing(float x, float z = 0.0f, Vec2d half = Vec2d{ 1.0f, 1.5f })
 ApertureFrame Elsewhere(float x)
 {
     return Aperture(Vec3d{ x, 1.5f, -80.0f }, 0.0f);
+}
+
+// Two ends of link `id` facing each other `gap` metres apart in one zone, the near
+// one at `nearZ` facing the eye: a corridor of views, each a link deeper.
+ResolvedLink FacingPair(std::uint64_t id, float x, float nearZ, float gap, StoragePartitionId zone)
+{
+    return Link(id, Facing(x, nearZ), Aperture(Vec3d{ x, 1.5f, nearZ + gap }, 0.0f), zone, zone);
+}
+
+// Two metres in front of the corridor's near end.
+const CameraRenderData kCorridorEye = Eye(Vec3d{ 0.0f, 1.5f, 2.0f }, 0.0f);
+
+bool Inside(const NdcBounds& inner, const NdcBounds& outer)
+{
+    if (outer.WholeView)
+        return true;
+    return !inner.WholeView && inner.Min[0] >= outer.Min[0] && inner.Min[1] >= outer.Min[1]
+        && inner.Max[0] <= outer.Max[0] && inner.Max[1] <= outer.Max[1];
 }
 
 std::vector<LinkedViewKey> KeysOf(std::span<const LinkedViewRequest> requests)
@@ -117,7 +137,8 @@ TEST(LinkedViewSelection, BelowTheAreaThresholdTheApertureIsDrawnFlat)
                      {});
     EXPECT_TRUE(selection.Requests().empty());
     ASSERT_EQ(selection.Flat().size(), 1u);
-    EXPECT_EQ(selection.Flat()[0], links[0].FrameA);
+    EXPECT_EQ(selection.Flat()[0].Frame, links[0].FrameA);
+    EXPECT_EQ(selection.BelowAreaCount(), 1u);
 }
 
 TEST(LinkedViewSelection, AOneWayLinkShowsNoViewIntoItsExit)
@@ -159,7 +180,7 @@ TEST(LinkedViewSelection, AnEndWaitingOnItsOtherZoneIsDrawnFlat)
     selection.Select({}, waiting, kEye, LinkedViewSettings{}, {});
     EXPECT_TRUE(selection.Requests().empty());
     ASSERT_EQ(selection.Flat().size(), 1u);
-    EXPECT_EQ(selection.Flat()[0], waiting[0].Frame);
+    EXPECT_EQ(selection.Flat()[0].Frame, waiting[0].Frame);
 }
 
 TEST(LinkedViewSelection, PastTheCapTheLowestRankedAreDrawnFlatAndCounted)
@@ -253,7 +274,7 @@ TEST(LinkedViewSelection, TheViewStaysWithLastFramesApertureWhileTheirSizesCross
         Link(2, Facing(1.5f, -4.0f), Elsewhere(50.0f), kRoom, kHall),
     };
     LinkedViewSelection selection;
-    LinkedViewKey held{};
+    LinkedViewPath held{};
     std::uint32_t changes = 0;
     for (int frame = 0; frame < 9; ++frame)
     {
@@ -261,41 +282,43 @@ TEST(LinkedViewSelection, TheViewStaysWithLastFramesApertureWhileTheirSizesCross
         const float sway = (frame % 2 == 0 ? 1.0f : -1.0f) * 4.0f;
         const CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, 6.0f }, sway);
         selection.Select(links, {}, eye, LinkedViewSettings{ .MaxViews = 1 },
-                         frame == 0 ? std::span<const LinkedViewKey>{} : std::span<const LinkedViewKey>(&held, 1));
+                         frame == 0 ? std::span<const LinkedViewPath>{} : std::span<const LinkedViewPath>(&held, 1));
         ASSERT_EQ(selection.Chosen().size(), 1u);
         const LinkedViewRequest& other = selection.OverCap()[0];
         if (frame == 0)
         {
             ASSERT_NE(selection.Chosen()[0].Area, other.Area) << "the sway makes one strictly larger";
         }
-        if (frame > 0 && !(selection.Chosen()[0].Key == held))
+        if (frame > 0 && !(selection.Chosen()[0].Path == held))
             ++changes;
-        held = selection.Chosen()[0].Key;
+        held = selection.Chosen()[0].Path;
     }
     EXPECT_EQ(changes, 0u) << "without the margin the view would move every frame";
 }
 
-TEST(LinkedViewSelection, AViewMeetsTheOtherEndOfItsLinkAsAFlatSurfaceAndAsksForNoView)
+TEST(LinkedViewSelection, OneLinkDeepAViewMeetsTheOtherEndOfItsLinkAsAFlatSurface)
 {
     // A same-zone pair facing each other, the eye between them looking into the near end.
     const ApertureFrame near = Facing(0.0f);
     const ApertureFrame far = Aperture(Vec3d{ 0.0f, 1.5f, 12.0f }, 0.0f);
     const std::vector<ResolvedLink> links{ Link(1, near, far, kRoom, kRoom) };
     LinkedViewSelection selection;
-    selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
+    selection.Select(links, {}, kEye, LinkedViewSettings{ .MaxDepth = 1 }, {});
     ASSERT_EQ(selection.Chosen().size(), 1u);
+    EXPECT_TRUE(selection.OverCap().empty());
 
-    const LinkedViewRequest& request = selection.Chosen()[0];
-    const CameraRenderData carried = CarryCameraThroughLink(kEye, request.Mapping, request.Far);
-    std::vector<ApertureFrame> seen;
-    CollectAperturesSeenInView(links, {}, carried, request.FarZone, seen);
     // The carried eye stands behind the far end, looking out of it back at the near one.
-    ASSERT_EQ(seen.size(), 1u);
-    EXPECT_EQ(seen[0], near);
+    ASSERT_EQ(selection.Flat().size(), 1u);
+    EXPECT_EQ(selection.Flat()[0].SeenBy, 1u);
+    EXPECT_EQ(selection.Flat()[0].Frame, near);
+    EXPECT_EQ(selection.DepthLimitedCount(), 1u);
 
-    std::vector<ApertureFrame> elsewhere;
-    CollectAperturesSeenInView(links, {}, carried, ZoneId{ 0x999 }, elsewhere);
-    EXPECT_TRUE(elsewhere.empty());
+    // In another zone the view meets nothing: it draws its far zone only.
+    const std::vector<ResolvedLink> apart{ Link(1, near, far, kRoom, kHall) };
+    selection.Select(apart, {}, kEye, LinkedViewSettings{ .MaxDepth = 1 }, {});
+    ASSERT_EQ(selection.Chosen().size(), 1u);
+    EXPECT_TRUE(selection.Flat().empty());
+    EXPECT_EQ(selection.DepthLimitedCount(), 0u);
 }
 
 TEST(LinkedViewSelection, AViewFromAnEyeOnTheNearPlaneDoesNotMeetItsOwnFarEnd)
@@ -307,11 +330,8 @@ TEST(LinkedViewSelection, AViewFromAnEyeOnTheNearPlaneDoesNotMeetItsOwnFarEnd)
         LinkedViewSelection selection;
         selection.Select(links, {}, eye, LinkedViewSettings{}, {});
         ASSERT_EQ(selection.Chosen().size(), 1u) << inFront;
-        const LinkedViewRequest& request = selection.Chosen()[0];
-        const CameraRenderData carried = CarryCameraThroughLink(eye, request.Mapping, request.Far);
-        std::vector<ApertureFrame> seen;
-        CollectAperturesSeenInView(links, {}, carried, request.FarZone, seen);
-        EXPECT_TRUE(seen.empty()) << inFront << ": the far end would cover the view with its flat surface";
+        EXPECT_EQ(selection.Requests().size(), 1u) << inFront << ": the far end would ask for a view inside its own";
+        EXPECT_TRUE(selection.Flat().empty()) << inFront << ": the far end would cover the view with its flat surface";
     }
 }
 
@@ -338,7 +358,7 @@ TEST(LinkedViewSelection, AViewsLightsComeFromItsFarZoneAndThePersistentPartitio
     selection.Select(links, {}, kEye, LinkedViewSettings{}, {});
     ASSERT_EQ(selection.Chosen().size(), 1u);
     const LinkedViewRequest& request = selection.Chosen()[0];
-    const CameraRenderData carried = CarryCameraThroughLink(kEye, request.Mapping, request.Far);
+    const CameraRenderData carried = CarryCameraThroughLink(kEye, kEye.Projection, request.Mapping, request.Far);
 
     World world;
     world.RegisterComponent<WorldTransform>();
@@ -369,4 +389,189 @@ TEST(LinkedViewSelection, AViewsLightsComeFromItsFarZoneAndThePersistentPartitio
     std::vector<PointShadowRequest> points;
     extractor.Extract(world, seen, carried, lights, spots, points);
     EXPECT_EQ(lights.Count, 2u) << "the far zone's light and the persistent one";
+}
+
+TEST(LinkedViewSelection, AFacingPairShowsAChainAsDeepAsTheBudgetAndTheDepthAllow)
+{
+    const std::vector<ResolvedLink> links{ FacingPair(1, 0.0f, 0.0f, 4.0f, kRoom) };
+    LinkedViewSelection selection;
+    for (std::uint32_t budget = 1; budget <= kMaxLinkedViews; ++budget)
+    {
+        for (std::uint32_t depth = 1; depth <= kMaxLinkedViewDepth; ++depth)
+        {
+            selection.Select(links, {}, kCorridorEye, LinkedViewSettings{ .MaxViews = budget, .MaxDepth = depth }, {});
+            const std::span<const LinkedViewRequest> chosen = selection.Chosen();
+            const std::uint32_t deepest = std::min(budget, depth);
+            ASSERT_EQ(chosen.size(), deepest) << budget << " views, " << depth << " deep";
+            for (std::size_t view = 0; view < chosen.size(); ++view)
+            {
+                EXPECT_EQ(chosen[view].Key, (LinkedViewKey{ LinkId{ 1 }, DockSide::A }));
+                EXPECT_EQ(chosen[view].Depth, view + 1);
+                EXPECT_EQ(chosen[view].SeenBy, view) << "each level is seen in the one before";
+                if (view > 0)
+                {
+                    EXPECT_LT(chosen[view].Area, chosen[view - 1].Area);
+                    EXPECT_TRUE(Inside(chosen[view].Screen, chosen[view - 1].Screen));
+                    EXPECT_NE(chosen[view].Path, chosen[view - 1].Path) << "one link, a different chain";
+                }
+            }
+            if (budget < depth)
+            {
+                // One past the budget: the next level asks and is counted as dropped.
+                ASSERT_EQ(selection.OverCap().size(), 1u);
+                EXPECT_EQ(selection.OverCap()[0].Depth, deepest + 1);
+                EXPECT_EQ(selection.OverCap()[0].SeenBy, deepest);
+                EXPECT_EQ(selection.DepthLimitedCount(), 0u);
+                EXPECT_TRUE(selection.Flat().empty());
+            }
+            else
+            {
+                // At the depth: the deepest view draws the next level flat, and it is not a drop.
+                EXPECT_TRUE(selection.OverCap().empty());
+                EXPECT_EQ(selection.DepthLimitedCount(), 1u);
+                ASSERT_EQ(selection.Flat().size(), 1u);
+                EXPECT_EQ(selection.Flat()[0].SeenBy, deepest);
+            }
+        }
+    }
+}
+
+TEST(LinkedViewSelection, TwoChainsShareTheBudgetBestFirstByArea)
+{
+    // Two corridors in their own zones. The first's levels stand 6, 10, 14 and 18 m from
+    // their eyes and the second's 16 and 20 m, so four views go three and one.
+    const std::vector<ResolvedLink> links{
+        FacingPair(1, -1.5f, 0.0f, 4.0f, kRoom),
+        FacingPair(2, 1.5f, -10.0f, 4.0f, kHall),
+    };
+    const LinkedViewSettings deepest{ .MaxViews = kMaxLinkedViews, .MaxDepth = kMaxLinkedViewDepth };
+    LinkedViewSelection whole;
+    whole.Select(links, {}, kEye, deepest, {});
+    ASSERT_EQ(whole.Chosen().size(), kMaxLinkedViews);
+
+    std::vector<LinkedViewPath> everyPath;
+    for (const LinkedViewRequest& request : whole.Requests())
+        everyPath.push_back(request.Path);
+    for (const std::span<const LinkedViewPath> held : { std::span<const LinkedViewPath>{},
+                                                        std::span<const LinkedViewPath>(everyPath) })
+    {
+        LinkedViewSelection selection;
+        for (std::uint32_t budget = 0; budget <= kMaxLinkedViews; ++budget)
+        {
+            LinkedViewSettings settings = deepest;
+            settings.MaxViews = budget;
+            selection.Select(links, {}, kEye, settings, held);
+            const std::span<const LinkedViewRequest> chosen = selection.Chosen();
+            ASSERT_EQ(chosen.size(), budget);
+            for (std::size_t view = 0; view < chosen.size(); ++view)
+            {
+                EXPECT_LE(chosen[view].SeenBy, view) << "never before the view it is seen in";
+                EXPECT_EQ(chosen[view].Path, whole.Chosen()[view].Path) << "a smaller budget keeps the larger one's first views";
+                if (view > 0)
+                {
+                    EXPECT_LE(chosen[view].Area, chosen[view - 1].Area) << "the most screen first";
+                }
+            }
+        }
+    }
+
+    // Four views go to both corridors, the nearer taking three.
+    LinkedViewSettings four = deepest;
+    four.MaxViews = 4;
+    LinkedViewSelection selection;
+    selection.Select(links, {}, kEye, four, {});
+    std::uint32_t nearer = 0;
+    for (const LinkedViewRequest& view : selection.Chosen())
+        nearer += view.Key.Link == LinkId{ 1 } ? 1u : 0u;
+    EXPECT_EQ(nearer, 3u);
+}
+
+TEST(LinkedViewSelection, ZonesLoadedTheOtherWayRoundChooseTheSameNestedViews)
+{
+    const auto links = [](StoragePartitionId first, StoragePartitionId second) {
+        return std::vector<ResolvedLink>{
+            FacingPair(1, -1.5f, 0.0f, 4.0f, first),
+            FacingPair(2, 1.5f, -3.0f, 4.0f, second),
+        };
+    };
+    const LinkedViewSettings settings{ .MaxViews = 6, .MaxDepth = 5 };
+    LinkedViewSelection first;
+    LinkedViewSelection second;
+    const std::vector<ResolvedLink> loadedFirst = links(kRoom, kHall);
+    const std::vector<ResolvedLink> loadedSecond = links(kHall, kRoom);
+    first.Select(loadedFirst, {}, kEye, settings, {});
+    second.Select(loadedSecond, {}, kEye, settings, {});
+    ASSERT_EQ(first.Requests().size(), second.Requests().size());
+    for (std::size_t index = 0; index < first.Requests().size(); ++index)
+    {
+        const LinkedViewRequest& a = first.Requests()[index];
+        const LinkedViewRequest& b = second.Requests()[index];
+        EXPECT_EQ(a.Key, b.Key) << index;
+        EXPECT_EQ(a.Path, b.Path) << index;
+        EXPECT_EQ(a.SeenBy, b.SeenBy) << index;
+        EXPECT_EQ(a.Depth, b.Depth) << index;
+        EXPECT_EQ(a.Area, b.Area) << index;
+    }
+    EXPECT_EQ(first.Chosen().size(), 6u);
+}
+
+// One link deep, the selection is the one it was before views nested: the main
+// eye's requests ranked and cut at the cap, and every aperture a view meets flat.
+TEST(LinkedViewSelection, OneLinkDeepTheMainEyesRequestsAreRankedAndCutAtTheCap)
+{
+    const std::vector<ResolvedLink> links{
+        FacingPair(1, -3.0f, -6.0f, 4.0f, kRoom),
+        Link(2, Facing(-1.0f, 0.0f), Elsewhere(50.0f), kRoom, kHall),
+        FacingPair(3, 1.0f, -2.0f, 3.0f, kCellar),
+        Link(4, Facing(3.0f, -10.0f), Elsewhere(70.0f), kRoom, kHall),
+    };
+    LinkedViewSelection selection;
+    selection.Select(links, {}, kEye, LinkedViewSettings{ .MaxViews = 2, .MaxDepth = 1 }, {});
+    ASSERT_EQ(selection.Requests().size(), 4u);
+    std::vector<LinkedViewRequest> ranked(selection.Requests().begin(), selection.Requests().end());
+    std::ranges::sort(ranked, RanksAhead);
+    EXPECT_EQ(KeysOf(selection.Requests()), KeysOf(ranked));
+    for (const LinkedViewRequest& request : selection.Requests())
+    {
+        EXPECT_EQ(request.Depth, 1u);
+        EXPECT_EQ(request.SeenBy, kMainEye);
+    }
+    EXPECT_EQ(KeysOf(selection.Chosen()),
+              (std::vector<LinkedViewKey>{ { LinkId{ 2 }, DockSide::A }, { LinkId{ 3 }, DockSide::A } }));
+    // The cellar corridor's view meets its own near end, flat.
+    EXPECT_EQ(selection.DepthLimitedCount(), 1u);
+    ASSERT_EQ(selection.Flat().size(), 1u);
+    EXPECT_EQ(selection.Flat()[0].SeenBy, 2u);
+    EXPECT_EQ(selection.Flat()[0].Frame, links[2].FrameA);
+}
+
+TEST(LinkedViewSelection, TheNestedAreaFloorEndsAChainWhereItsLevelsGrowTooSmall)
+{
+    const std::vector<ResolvedLink> links{ FacingPair(1, 0.0f, 0.0f, 4.0f, kRoom) };
+    LinkedViewSettings settings{ .MaxViews = kMaxLinkedViews, .MaxDepth = kMaxLinkedViewDepth, .NestedMinArea = 0.0f };
+    LinkedViewSelection selection;
+    selection.Select(links, {}, kCorridorEye, settings, {});
+    ASSERT_EQ(selection.Chosen().size(), kMaxLinkedViews);
+    const float third = selection.Chosen()[2].Area;
+    ASSERT_GT(third, 0.001f) << "the default floor keeps three levels";
+
+    // At the third level's area it is kept; just above, it is drawn flat.
+    settings.NestedMinArea = third;
+    selection.Select(links, {}, kCorridorEye, settings, {});
+    EXPECT_EQ(selection.Chosen().size(), 3u);
+    EXPECT_EQ(selection.BelowAreaCount(), 1u);
+    ASSERT_EQ(selection.Flat().size(), 1u);
+    EXPECT_EQ(selection.Flat()[0].SeenBy, 3u);
+    EXPECT_TRUE(selection.OverCap().empty()) << "not a drop";
+
+    settings.NestedMinArea = std::nextafter(third, 1.0f);
+    selection.Select(links, {}, kCorridorEye, settings, {});
+    EXPECT_EQ(selection.Chosen().size(), 2u);
+    EXPECT_EQ(selection.BelowAreaCount(), 1u);
+
+    // It never applies to the main eye's own apertures.
+    settings.NestedMinArea = 1.0f;
+    selection.Select(links, {}, kCorridorEye, settings, {});
+    ASSERT_EQ(selection.Chosen().size(), 1u);
+    EXPECT_EQ(selection.Chosen()[0].Depth, 1u);
 }

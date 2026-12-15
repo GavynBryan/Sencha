@@ -2783,3 +2783,18 @@ and `math/geometry/3d/Plane.h` join the fingerprint: `Engine` holds the render p
 whose inline `GetCameraData()` reads `CameraRenderData` out of the main view's record.
 The module layout tests freeze `CameraRenderData`. `PresentedView`, save, scene, cooked
 and wire formats are unchanged.
+
+## v115
+
+Linked views nest. `kMaxLinkedViews` rises from 4 to 8, so `kMaxRenderViews` is 9 and
+`DefaultRenderPipeline`'s view array, which `Engine` holds, grows; its first record and
+the camera `GetCameraData()` reads stay where they were. `RenderViewFrame` loses
+`ShowsLinkedViews`. `RenderStats` gains `LinkedViewsDepthLimited`, `LinkedViewsBelowArea`
+and `LinkedViewDrawnPixels` (capture schema 15). `LinkedViewSelection` plans views at
+every depth: `LinkedViewRequest` gains `Path`, `SeenBy`, `Depth` and the carried
+`Camera`, flat apertures name the view that sees them, `Select` takes held paths and
+`CollectAperturesSeenInView` is removed; `ReadLinkedViewSettings` and
+`kMaxLinkedViewDepth` are new. `CarryCameraThroughLink` takes the untilted projection.
+`LinkedViewFrame`, `AdmitLinkedViews` and `LinkedViewOutcome` (`ParentNotDrawn`) carry
+each view's parent. `ParticleSystem`'s constructor takes the console. `RenderQueue`,
+save, scene, cooked and wire formats are unchanged.

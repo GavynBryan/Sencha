@@ -159,15 +159,24 @@ namespace EngineConsoleBuiltins
         const LinkedViewSettings linkedViews;
         const LinkedViewSurfaceLook linkedSurfaces;
         registerRenderDouble("render.linked_views.max", static_cast<double>(linkedViews.MaxViews),
-                             "Views through links drawn per frame. Past it the lowest ranked apertures show the "
-                             "flat surface and are counted as dropped.",
+                             "Views through links drawn per frame, a view seen through another included. Past it "
+                             "the apertures covering the least screen show the flat surface and are counted as "
+                             "dropped.",
                              0.0, static_cast<double>(kMaxLinkedViews));
+        registerRenderDouble("render.linked_views.max_depth", static_cast<double>(linkedViews.MaxDepth),
+                             "Links an aperture may be seen through and still show a view; deeper ones show the "
+                             "flat surface. 1 draws no view inside another.",
+                             1.0, static_cast<double>(kMaxLinkedViewDepth));
         registerRenderDouble("render.linked_views.scale", 1.0,
                              "A linked view's target as a share of the scene's extent, clamped to [0.25, 1].",
                              0.25, 1.0);
         registerRenderDouble("render.linked_views.min_area", static_cast<double>(linkedViews.MinArea),
                              "Share of the screen an aperture must cover to ask for a view; below it, the flat "
                              "surface.",
+                             0.0, 1.0);
+        registerRenderDouble("render.linked_views.nested_min_area", static_cast<double>(linkedViews.NestedMinArea),
+                             "Share of the screen an aperture seen through a link must cover, clipped to the view "
+                             "it is seen in, to ask for a view; below it, the flat surface.",
                              0.0, 1.0);
         registerRenderDouble("render.linked_views.fallback_r", static_cast<double>(linkedSurfaces.FallbackColor.X),
                              "Flat surface red, linear: an aperture with no view to show.", 0.0, 1.0);

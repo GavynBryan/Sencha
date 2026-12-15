@@ -22,8 +22,9 @@ class Logger;
                                                     std::uint64_t uniformAlignment);
 
 // Draws each linked view the frame chose into its own target before the scene,
-// declared through a FrameComposition: every scene content feature records the
-// view's record, in the main view's order. docs/renderer/linked-views.md.
+// declared through a FrameComposition in which a view waits on the views seen in
+// it: every scene content feature records the view's record, in the main view's
+// order. docs/renderer/linked-views.md.
 class LinkedViewRenderFeature final : public IRenderFeature
 {
 public:
@@ -43,10 +44,13 @@ private:
         SceneViewDraws Draws;
         std::uint32_t ParticlesDropped = 0;
         std::uint64_t TargetPixels = 0;
+        std::uint64_t DrawnPixels = 0;
         std::uint64_t TargetBytes = 0;
     };
 
     void Admit();
+    void Decide(std::size_t slot);
+    void Declare(std::size_t slot);
     void RecordView(const RenderFrame& frame, const FrameView& view);
     void DrawContent(const FrameContext& context);
     void Publish(const LinkedViewDropReport& report);
@@ -60,7 +64,11 @@ private:
     LinkedViewRecorder Recorder;
     FrameComposition Composition;
     std::array<LinkedViewScratchNeeds, kMaxLinkedViews> Needs{};
+    std::array<std::size_t, kMaxLinkedViews> ParentSlots{};
     std::array<LinkedViewAdmission, kMaxLinkedViews> Admissions{};
+    std::array<LinkedViewTarget, kMaxLinkedViews> Targets{};
+    // The point each slot's view publishes once recorded, for the view it is seen in to wait on.
+    std::array<DependencyPointId, kMaxLinkedViews> Recorded{};
     // The frame and record the view being recorded draws, for DrawContent.
     const RenderFrame* Recording = nullptr;
     const RenderViewFrame* Drawing = nullptr;

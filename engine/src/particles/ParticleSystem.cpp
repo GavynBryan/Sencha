@@ -9,7 +9,6 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <particles/ParticleRuntime.h>
-#include <render/LinkedViewCamera.h>
 #include <render/PresentationSettings.h>
 #include <render/RenderViewFrame.h>
 #include <render/extract/Camera.h>
@@ -66,9 +65,11 @@ void RegisterLiveLimit(ConsoleRegistry& console, const char* name, std::uint32_t
 }
 } // namespace
 
-ParticleSystem::ParticleSystem(DataAssetCache& effects, Logger* log, const ParticleSources& sources)
+ParticleSystem::ParticleSystem(DataAssetCache& effects, Logger* log, const ConsoleRegistry* console,
+                               const ParticleSources& sources)
     : Effects(&effects)
     , Log(log)
+    , Console(console)
     , Presentation(sources.Presentation)
     , Jobs(sources.Jobs)
     , LocalCollision(sources.LocalCollision)
@@ -122,12 +123,13 @@ void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
     CameraRenderData eye;
     if (!CameraRenderDataSystem::Build(ctx.Frame, ctx.Entities, eye))
         return;
-    LinkedViews.Select(links->Active(), {}, eye, LinkedViewSettings{ .MaxViews = kMaxLinkedViews }, {});
+    // The renderer's settings with the whole budget, to cover the views its margin
+    // for last frame's views can bring forward.
+    LinkedViewSettings settings = ReadLinkedViewSettings(Console);
+    settings.MaxViews = kMaxLinkedViews;
+    LinkedViews.Select(links->Active(), {}, eye, settings, {});
     for (const LinkedViewRequest& request : LinkedViews.Requests())
-    {
-        const CameraRenderData carried = CarryCameraThroughLink(eye, request.Mapping, request.Far);
-        Viewers.push_back(ParticleViewer{ .View = carried.ViewFrustum, .Position = carried.Position });
-    }
+        Viewers.push_back(ParticleViewer{ .View = request.Camera.ViewFrustum, .Position = request.Camera.Position });
 }
 
 void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
@@ -181,7 +183,7 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
     if (!world.HasResource<ParticleRuntime>())
         world.AddResource<ParticleRuntime>(limits);
 
-    ParticleSystem& system = schedule.Register<ParticleSystem>(effects, &logging.GetLogger<ParticleSystem>(), sources);
+    ParticleSystem& system = schedule.Register<ParticleSystem>(effects, &logging.GetLogger<ParticleSystem>(), &console, sources);
     (void)console.RegisterCVar({
         .Name = "particles.max_step",
         .Owner = "engine",

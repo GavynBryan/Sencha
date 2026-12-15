@@ -58,17 +58,6 @@ namespace
                                 read("render.particles.max_mesh_instances", kDefaultParticleMeshInstanceBudget) };
     }
 
-    [[nodiscard]] LinkedViewSettings ReadLinkedViewSettings(const ConsoleRegistry* console)
-    {
-        const LinkedViewSettings defaults;
-        const double views = ReadCVarDouble(console, "render.linked_views.max", static_cast<double>(defaults.MaxViews));
-        const double area = ReadCVarDouble(console, "render.linked_views.min_area", static_cast<double>(defaults.MinArea));
-        return LinkedViewSettings{
-            .MaxViews = static_cast<std::uint32_t>(std::clamp(std::round(views), 0.0, static_cast<double>(kMaxLinkedViews))),
-            .MinArea = static_cast<float>(std::clamp(area, 0.0, 1.0)),
-        };
-    }
-
     [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
     {
         const LinkedViewSurfaceLook defaults;
@@ -236,7 +225,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     // Staged last, so the features above keep the order they resolved to before
     // linked views existed; the dependencies alone place these two.
     LinkedViewCompositeFeature* surfaces = graphics.MainRenderer.StageFeature(
-        std::make_unique<LinkedViewCompositeFeature>(LinkedViews, main),
+        std::make_unique<LinkedViewCompositeFeature>(LinkedViews, std::span<const RenderViewFrame>(Views)),
         FeatureRegistration{ .Id = kLinkedViewSurfaces, .DependsOn = kLinkedViewSurfaceDeps });
     LinkedViewRenderFeature* linkedViews = graphics.MainRenderer.StageFeature(
         std::make_unique<LinkedViewRenderFeature>(LinkedViews, std::span<RenderViewFrame>(Views)),

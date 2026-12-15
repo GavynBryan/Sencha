@@ -42,7 +42,9 @@ struct ParticleSources
 class ParticleSystem
 {
 public:
-    ParticleSystem(DataAssetCache& effects, Logger* log, const ParticleSources& sources = {});
+    // `console` holds the render.linked_views.* settings the viewers are planned with.
+    ParticleSystem(DataAssetCache& effects, Logger* log, const ConsoleRegistry* console,
+                   const ParticleSources& sources = {});
 
     void PresentationUpdate(PresentationUpdateContext& ctx);
 
@@ -51,12 +53,14 @@ public:
 
 private:
     void ReportRefusals(const ParticleUpdateStats& stats);
-    // The presented camera and the camera carried through each link it looks
-    // into, whether or not the renderer's cap lets that view draw.
+    // The presented camera and the camera carried through each aperture the
+    // renderer's selection asks a view for, at every depth, whether or not its cap
+    // lets that view draw.
     void CollectViewers(const PresentationUpdateContext& ctx);
 
     DataAssetCache* Effects = nullptr;
     Logger* Log = nullptr;
+    const ConsoleRegistry* Console = nullptr;
     std::optional<PhysicsQueries> Collision;
     const PresentationSettings* Presentation = nullptr;
     JobSystem* Jobs = nullptr;

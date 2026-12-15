@@ -21,9 +21,15 @@ struct LinkedViewTarget
     std::uint32_t Bindless = kNoLinkedViewTarget;
 };
 
-// The scope a linked view records in: its target, cleared, in exactly the main
-// scene scope's formats, so every pipeline compiled for the scene serves it.
-[[nodiscard]] RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const FrameContext& sceneFormats);
+// The scope a linked view records in: its target in exactly the main scene scope's
+// formats, so every pipeline compiled for the scene serves it, opened and cleared over
+// `scissor` alone, so the clear costs what the view draws.
+[[nodiscard]] RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const FrameContext& sceneFormats,
+                                                      const PixelRect& scissor);
+// What the passes inside `scope`, opened from `desc`, draw with: the whole target's
+// extent, so the view lines up with the screen, and the scope's area as their scissor.
+[[nodiscard]] FrameContext MakeLinkedViewPassContext(const FrameContext& scope, const RenderScopeDesc& desc,
+                                                     VkExtent2D targetExtent);
 
 // The backend half of the linked views: one scene-format target per view slot,
 // written and sampled within the frame, and the scope a view records into.

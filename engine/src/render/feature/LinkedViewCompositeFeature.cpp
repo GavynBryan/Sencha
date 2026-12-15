@@ -2,9 +2,10 @@
 
 #include <profiling/RenderStats.h>
 
-LinkedViewCompositeFeature::LinkedViewCompositeFeature(const LinkedViewFrame& state, const RenderViewFrame& main)
+LinkedViewCompositeFeature::LinkedViewCompositeFeature(const LinkedViewFrame& state,
+                                                       std::span<const RenderViewFrame> views)
     : State(state)
-    , Main(main)
+    , Views(views)
 {
 }
 
@@ -17,10 +18,11 @@ bool LinkedViewCompositeFeature::Setup(const RenderFeatureServices& services)
 
 void LinkedViewCompositeFeature::OnDraw(const RenderFrame& frame)
 {
-    if (State.Views().empty() && Main.FlatApertures.empty())
+    const RenderViewFrame& main = Views[kMainRenderView];
+    if (State.Views().empty() && main.FlatApertures.empty())
         return;
     SceneViewDraws draws;
-    RecordView(frame, Main, draws);
+    RecordView(frame, main, draws);
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
     Instrumentation->Stats->LinkedViewCompositeDraws = State.DrawnCount();
@@ -31,17 +33,8 @@ void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, const Rend
                                             SceneViewDraws& draws)
 {
     Surfaces.clear();
-    std::uint32_t withTarget = 0;
-    if (view.ShowsLinkedViews)
-        for (const LinkedView& linked : State.Views())
-        {
-            const bool drawn = linked.Outcome == LinkedViewOutcome::Drawn;
-            Surfaces.push_back(MakeLinkedViewSurface(linked.Near, view.Camera, State.Look,
-                                                     drawn ? linked.TargetBindless : kNoLinkedViewTarget));
-            withTarget += drawn ? 1u : 0u;
-        }
-    for (const ApertureFrame& flat : view.FlatApertures)
-        Surfaces.push_back(MakeLinkedViewSurface(flat, view.Camera, State.Look));
+    const auto record = static_cast<std::size_t>(&view - Views.data());
+    const std::uint32_t withTarget = State.AppendSurfacesIn(record, view, Surfaces);
     if (Surfaces.empty())
         return;
     const LinkedViewSurfaceNearPlane nearPlane =

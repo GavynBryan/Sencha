@@ -54,27 +54,44 @@ Vec4 ViewSpacePlane(const Mat4& view, const Vec3d& normal, float offset)
     return view.Inverse().Transposed() * Vec4(normal.X, normal.Y, normal.Z, offset);
 }
 
-CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Transform3f& mapping,
-                                        const ApertureFrame& far)
+CameraRenderData CarryCameraThroughLink(const CameraRenderData& eye, const Mat4& projection,
+                                        const Transform3f& mapping, const ApertureFrame& far)
 {
     CameraRenderData carried;
-    carried.Entity = main.Entity;
-    carried.TimeSeconds = main.TimeSeconds;
-    carried.Position = mapping.TransformPoint(main.Position);
-    carried.View = main.View * mapping.ToMat4().AffineInverse();
+    carried.Entity = eye.Entity;
+    carried.TimeSeconds = eye.TimeSeconds;
+    carried.Position = mapping.TransformPoint(eye.Position);
+    carried.View = eye.View * mapping.ToMat4().AffineInverse();
 
     // Nearer the exit plane than the near distance, only the empty recess lies
-    // between, and the main near plane serves.
-    const bool clipAtExit = -ApertureSignedDistance(far, carried.Position) >= NearPlaneDistance(main.Projection);
+    // between, and the untilted near plane serves.
+    const bool clipAtExit = -ApertureSignedDistance(far, carried.Position) >= NearPlaneDistance(projection);
     const Plane exit = Plane::FromNormalAndPoint(far.Normal, far.Origin);
     carried.Projection = clipAtExit
-        ? MakeObliqueProjection(main.Projection, ViewSpacePlane(carried.View, exit.Normal, exit.D))
-        : main.Projection;
+        ? MakeObliqueProjection(projection, ViewSpacePlane(carried.View, exit.Normal, exit.D))
+        : projection;
     carried.ViewProjection = carried.Projection * carried.View;
     carried.ViewFrustum = Frustum::FromViewProjection(carried.ViewProjection);
     if (clipAtExit)
         carried.ViewFrustum.Planes[Frustum::Near] = exit;
     return carried;
+}
+
+Frustum NarrowFrustumToBounds(const Frustum& frustum, const Mat4& viewProjection, const NdcBounds& bounds)
+{
+    if (bounds.WholeView || bounds.IsEmpty())
+        return frustum;
+    // A clip coordinate c keeps c / w on the bound's side: c - bound * w on one, bound * w - c on the other.
+    const auto side = [&](int row, float bound, float sign) {
+        const Vec4 plane = (RowOf(viewProjection, row) - RowOf(viewProjection, 3) * bound) * sign;
+        return Plane(Vec3d(plane.X, plane.Y, plane.Z), plane.W).Normalized();
+    };
+    Frustum narrowed = frustum;
+    narrowed.Planes[Frustum::Left] = side(0, std::clamp(bounds.Min[0], -1.0f, 1.0f), 1.0f);
+    narrowed.Planes[Frustum::Right] = side(0, std::clamp(bounds.Max[0], -1.0f, 1.0f), -1.0f);
+    narrowed.Planes[Frustum::Bottom] = side(1, std::clamp(bounds.Min[1], -1.0f, 1.0f), 1.0f);
+    narrowed.Planes[Frustum::Top] = side(1, std::clamp(bounds.Max[1], -1.0f, 1.0f), -1.0f);
+    return narrowed;
 }
 
 ApertureCorners CornersOf(const ApertureFrame& frame)
@@ -166,6 +183,18 @@ PixelRect ScissorForBounds(const NdcBounds& bounds, RenderExtent extent)
                       .Y = static_cast<std::int32_t>(top),
                       .Width = static_cast<std::uint32_t>(right - left),
                       .Height = static_cast<std::uint32_t>(bottom - top) };
+}
+
+NdcBounds ScissorScreenBounds(const PixelRect& scissor, RenderExtent extent)
+{
+    if (extent.IsEmpty() || scissor.IsEmpty())
+        return NdcBounds{};
+    const auto ndc = [](float pixel, std::uint32_t length) { return pixel / static_cast<float>(length) * 2.0f - 1.0f; };
+    const auto left = static_cast<float>(scissor.X);
+    const auto top = static_cast<float>(scissor.Y);
+    return NdcBounds{ .Min = { ndc(left, extent.Width), ndc(top, extent.Height) },
+                      .Max = { ndc(left + static_cast<float>(scissor.Width), extent.Width),
+                               ndc(top + static_cast<float>(scissor.Height), extent.Height) } };
 }
 
 RenderExtent LinkedViewTargetExtent(RenderExtent main, float scale)

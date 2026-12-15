@@ -17,7 +17,8 @@ namespace
 {
 LinkedViewRequest RequestFor(std::uint64_t link, DockSide near = DockSide::A)
 {
-    return LinkedViewRequest{ .Key = { LinkId{ link }, near }, .Near = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f) };
+    const LinkedViewKey key{ LinkId{ link }, near };
+    return LinkedViewRequest{ .Key = key, .Path = ExtendPath({}, key), .Near = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f) };
 }
 
 // The view uniform block as the forward pass takes it: 5712 bytes on a 256-byte boundary.
@@ -82,7 +83,7 @@ TEST(LinkedViewScratch, ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem)
         { .Essential = Need(0, 500, 0), .Optional = Need(0, 0, 0) },
     } };
     std::array<LinkedViewAdmission, 4> admitted{};
-    AdmitLinkedViews(room, main, views, admitted);
+    AdmitLinkedViews(room, main, views, {}, admitted);
     EXPECT_EQ(admitted[0], LinkedViewAdmission::Whole);
     EXPECT_EQ(admitted[1], LinkedViewAdmission::WithoutOptional);
     EXPECT_EQ(admitted[2], LinkedViewAdmission::Dropped);
@@ -100,6 +101,43 @@ TEST(LinkedViewScratch, ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem)
     EXPECT_TRUE(FitsScratch(room, taken));
 }
 
+// A view seen inside another shows on that view's surface: when the view it is seen
+// in is dropped or sheds its surfaces, it has nowhere to show and takes no scratch,
+// so the views after it keep the room.
+TEST(LinkedViewScratch, AViewInsideOneNotAdmittedWholeIsDroppedWithoutTakingScratch)
+{
+    ScratchRoom room;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = 3 * kBlock;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::World)] = 3000;
+    room.SharedLeft = 0;
+    const ScratchNeed main = Need(kBlock, 1000, 0);
+    const std::array<LinkedViewScratchNeeds, 5> views{ {
+        // No optional room at all: drawn without its surfaces.
+        { .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 100) },
+        // Inside the first; would take the last block the third needs.
+        { .Essential = Need(kBlock, 1000, 0) },
+        { .Essential = Need(kBlock, 1000, 0) },
+        // Inside the third, which is whole.
+        { .Essential = Need(0, 0, 0) },
+        // Inside the second, which was dropped.
+        { .Essential = Need(0, 0, 0) },
+    } };
+    const std::array<std::size_t, 5> parents{ kNoLinkedViewSlot, 0, kNoLinkedViewSlot, 2, 1 };
+    std::array<LinkedViewAdmission, 5> admitted{};
+    AdmitLinkedViews(room, main, views, parents, admitted);
+    EXPECT_EQ(admitted[0], LinkedViewAdmission::WithoutOptional);
+    EXPECT_EQ(admitted[1], LinkedViewAdmission::Dropped);
+    EXPECT_EQ(admitted[2], LinkedViewAdmission::Whole) << "the dropped view took none of the room";
+    EXPECT_EQ(admitted[3], LinkedViewAdmission::Whole);
+    EXPECT_EQ(admitted[4], LinkedViewAdmission::Dropped);
+
+    // A parent named after its child is never one.
+    const std::array<std::size_t, 2> backwards{ 1, kNoLinkedViewSlot };
+    std::array<LinkedViewAdmission, 2> refused{};
+    AdmitLinkedViews(room, main, std::span(views).first(2), backwards, refused);
+    EXPECT_EQ(refused[0], LinkedViewAdmission::Dropped);
+}
+
 TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
 {
     ScratchRoom room;
@@ -107,7 +145,7 @@ TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
     room.SharedLeft = 0;
     const std::array<LinkedViewScratchNeeds, 1> views{ { { .Essential = Need(kBlock, 0, 0) } } };
     std::array<LinkedViewAdmission, 1> admitted{};
-    AdmitLinkedViews(room, Need(kBlock, 0, 0), views, admitted);
+    AdmitLinkedViews(room, Need(kBlock, 0, 0), views, {}, admitted);
     EXPECT_EQ(admitted[0], LinkedViewAdmission::Dropped);
 }
 
@@ -140,7 +178,7 @@ TEST(LinkedViewScratch, ASliceWithinTheUniformPaddingOfFullStillLeavesTheMainVie
         ASSERT_TRUE(ring.Allocate(streamBytes, GpuFrameScratch::kVertexAlignment).IsValid());
         std::array<LinkedViewAdmission, 1> admitted{};
         AdmitLinkedViews(ring.Room(), CombinedNeed(needs.Essential, needs.Optional),
-                         std::array<LinkedViewScratchNeeds, 1>{ needs }, admitted);
+                         std::array<LinkedViewScratchNeeds, 1>{ needs }, {}, admitted);
         EXPECT_EQ(admitted[0], slice.Admission) << "slice " << slice.Slice;
         if (admitted[0] != LinkedViewAdmission::Dropped)
         {
@@ -156,8 +194,8 @@ TEST(LinkedViewFrame, PastTheViewSlotsAViewIsRefused)
     LinkedViewFrame frame;
     frame.BeginFrame();
     for (std::uint32_t view = 0; view < kMaxLinkedViews; ++view)
-        EXPECT_NE(frame.AddView(RequestFor(view + 1), 1 + view, PixelRect{}), nullptr);
-    EXPECT_EQ(frame.AddView(RequestFor(99), 99, PixelRect{}), nullptr);
+        EXPECT_NE(frame.AddView(RequestFor(view + 1), 1 + view, kMainRenderView, PixelRect{}), nullptr);
+    EXPECT_EQ(frame.AddView(RequestFor(99), 99, kMainRenderView, PixelRect{}), nullptr);
     EXPECT_EQ(frame.Views().size(), kMaxLinkedViews);
 }
 
@@ -165,16 +203,16 @@ TEST(LinkedViewFrame, OnlyViewsThatDrewRankAsHeldNextFrame)
 {
     LinkedViewFrame frame;
     frame.BeginFrame();
-    frame.AddView(RequestFor(1), 1, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
-    frame.AddView(RequestFor(2), 2, PixelRect{})->Outcome = LinkedViewOutcome::NoTarget;
-    frame.AddView(RequestFor(3, DockSide::B), 3, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
+    frame.AddView(RequestFor(1), 1, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
+    frame.AddView(RequestFor(2), 2, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::NoTarget;
+    frame.AddView(RequestFor(3, DockSide::B), 3, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
     (void)frame.FinishRecording();
 
     frame.BeginFrame();
-    const std::span<const LinkedViewKey> held = frame.HeldLastFrame();
+    const std::span<const LinkedViewPath> held = frame.HeldLastFrame();
     ASSERT_EQ(held.size(), 2u);
-    EXPECT_EQ(held[0], (LinkedViewKey{ LinkId{ 1 }, DockSide::A }));
-    EXPECT_EQ(held[1], (LinkedViewKey{ LinkId{ 3 }, DockSide::B }));
+    EXPECT_EQ(held[0], RequestFor(1).Path);
+    EXPECT_EQ(held[1], RequestFor(3, DockSide::B).Path);
     EXPECT_TRUE(frame.Views().empty());
 }
 
@@ -183,8 +221,8 @@ TEST(LinkedViewFrame, DroppingLogsOnceWhenItStartsAndOnceWhenItStops)
     LinkedViewFrame frame;
     const auto runFrame = [&](std::uint32_t overCap, bool targetFails) {
         frame.BeginFrame();
-        frame.NoteRequests(1 + overCap, overCap);
-        frame.AddView(RequestFor(1), 1, PixelRect{})->Outcome =
+        frame.NoteRequests({ .Requested = 1 + overCap, .OverCap = overCap });
+        frame.AddView(RequestFor(1), 1, kMainRenderView, PixelRect{})->Outcome =
             targetFails ? LinkedViewOutcome::NoTarget : LinkedViewOutcome::Drawn;
         return frame.FinishRecording();
     };
@@ -214,10 +252,10 @@ TEST(LinkedViewFrame, DroppedCountsTheCapAndChosenViewsThatDidNotDraw)
 {
     LinkedViewFrame frame;
     frame.BeginFrame();
-    frame.NoteRequests(5, 2);
-    frame.AddView(RequestFor(1), 1, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
-    frame.AddView(RequestFor(2), 2, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
-    frame.AddView(RequestFor(3), 3, PixelRect{});
+    frame.NoteRequests({ .Requested = 5, .OverCap = 2 });
+    frame.AddView(RequestFor(1), 1, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
+    frame.AddView(RequestFor(2), 2, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
+    frame.AddView(RequestFor(3), 3, kMainRenderView, PixelRect{});
     EXPECT_EQ(frame.RequestCount(), 5u);
     EXPECT_EQ(frame.DrawnCount(), 1u);
     EXPECT_EQ(frame.DroppedCount(), 4u);
@@ -227,16 +265,68 @@ TEST(LinkedViewFrame, TheDropReportNamesEachCause)
 {
     LinkedViewFrame frame;
     frame.BeginFrame();
-    frame.NoteRequests(6, 2);
-    frame.AddView(RequestFor(1), 1, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
-    frame.AddView(RequestFor(2), 2, PixelRect{})->Outcome = LinkedViewOutcome::NoTarget;
-    frame.AddView(RequestFor(3), 3, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
-    frame.AddView(RequestFor(4), 4, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
+    frame.NoteRequests({ .Requested = 6, .OverCap = 2 });
+    frame.AddView(RequestFor(1), 1, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::Drawn;
+    frame.AddView(RequestFor(2), 2, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::NoTarget;
+    frame.AddView(RequestFor(3), 3, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
+    frame.AddView(RequestFor(4), 4, kMainRenderView, PixelRect{})->Outcome = LinkedViewOutcome::NoScratch;
+    frame.AddView(RequestFor(5), 5, 3, PixelRect{})->Outcome = LinkedViewOutcome::ParentNotDrawn;
     const LinkedViewDropReport report = frame.FinishRecording();
-    EXPECT_EQ(report.Dropped, 5u);
+    EXPECT_EQ(report.Dropped, 6u);
     EXPECT_EQ(report.OverCap, 2u);
     EXPECT_EQ(report.NoTarget, 1u);
     EXPECT_EQ(report.NoScratch, 2u);
+    EXPECT_EQ(report.ParentNotDrawn, 1u);
+}
+
+TEST(LinkedViewFrame, AViewsSurfaceIsDrawnOnlyInTheViewItIsSeenIn)
+{
+    LinkedViewFrame frame;
+    frame.BeginFrame();
+    LinkedView* first = frame.AddView(RequestFor(1), 1, kMainRenderView, PixelRect{});
+    LinkedView* inside = frame.AddView(RequestFor(2), 2, 1, PixelRect{});
+    LinkedView* missing = frame.AddView(RequestFor(3), 3, 1, PixelRect{});
+    LinkedView* beside = frame.AddView(RequestFor(4), 4, kMainRenderView, PixelRect{});
+    first->Outcome = LinkedViewOutcome::Drawn;
+    first->TargetBindless = 7;
+    inside->Outcome = LinkedViewOutcome::Drawn;
+    inside->TargetBindless = 9;
+    missing->Outcome = LinkedViewOutcome::NoTarget;
+    beside->Outcome = LinkedViewOutcome::NoScratch;
+    EXPECT_EQ(frame.ParentSlotOf(0), kNoLinkedViewSlot);
+    EXPECT_EQ(frame.ParentSlotOf(1), 0u);
+    EXPECT_EQ(frame.ParentSlotOf(2), 0u);
+
+    std::array<RenderViewFrame, 3> records;
+    records[1].FlatApertures.push_back(Aperture(Vec3d{ 5.0f, 1.5f, 0.0f }, 180.0f));
+    std::vector<LinkedViewSurfaceInstance> surfaces;
+
+    EXPECT_EQ(frame.AppendSurfacesIn(kMainRenderView, records[0], surfaces), 1u);
+    ASSERT_EQ(surfaces.size(), 2u) << "the two views seen in the main view, and nothing deeper";
+    EXPECT_EQ(surfaces[0].Target, 7u);
+    EXPECT_EQ(surfaces[1].Target, kNoLinkedViewTarget) << "a view that did not draw shows the flat colour";
+    EXPECT_EQ(frame.SurfaceCountIn(kMainRenderView, records[0]), surfaces.size());
+
+    surfaces.clear();
+    EXPECT_EQ(frame.AppendSurfacesIn(1, records[1], surfaces), 1u);
+    ASSERT_EQ(surfaces.size(), 3u) << "its two views and its flat aperture";
+    EXPECT_EQ(surfaces[0].Target, 9u);
+    EXPECT_EQ(surfaces[1].Target, kNoLinkedViewTarget);
+    EXPECT_EQ(surfaces[2].Target, kNoLinkedViewTarget);
+    EXPECT_EQ(frame.SurfaceCountIn(1, records[1]), surfaces.size());
+
+    surfaces.clear();
+    EXPECT_EQ(frame.AppendSurfacesIn(2, records[2], surfaces), 0u);
+    EXPECT_TRUE(surfaces.empty());
+
+    // Drawn without its optional work, the first view sheds its flat apertures and the
+    // views inside it are not drawn: no surface of theirs is left to take unreserved scratch.
+    records[1].FlatApertures.clear();
+    inside->Outcome = LinkedViewOutcome::ParentNotDrawn;
+    missing->Outcome = LinkedViewOutcome::ParentNotDrawn;
+    surfaces.clear();
+    EXPECT_EQ(frame.AppendSurfacesIn(1, records[1], surfaces), 0u);
+    EXPECT_TRUE(surfaces.empty());
 }
 
 TEST(LinkedViewFrame, ASteadyFrameAllocatesNothing)
@@ -244,7 +334,7 @@ TEST(LinkedViewFrame, ASteadyFrameAllocatesNothing)
     LinkedViewFrame frame;
     const auto fill = [&] {
         frame.BeginFrame();
-        LinkedView* view = frame.AddView(RequestFor(1), 1, PixelRect{});
+        LinkedView* view = frame.AddView(RequestFor(1), 1, kMainRenderView, PixelRect{});
         view->Outcome = LinkedViewOutcome::Drawn;
         (void)frame.FinishRecording();
     };

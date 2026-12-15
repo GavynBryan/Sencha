@@ -32,8 +32,6 @@ struct RenderViewFrame
     LightExtractionCounts LightCounts;
     // Link apertures this view draws as the flat surface.
     std::vector<ApertureFrame> FlatApertures;
-    // Whether the frame's linked views are shown on this view's apertures; the main view only.
-    bool ShowsLinkedViews = false;
     // Surfaces drawn in this view are clamped to the nearest depth, not clipped by the near plane: a view
     // whose near plane is the camera's. A linked view's near plane is its exit plane.
     bool ClampsSurfaceDepth = false;
@@ -51,14 +49,14 @@ struct RenderViewFrame
         PointShadowRequests.clear();
         LightCounts = {};
         FlatApertures.clear();
-        ShowsLinkedViews = false;
         ClampsSurfaceDepth = false;
     }
 };
 
 inline constexpr std::size_t kMainRenderView = 0;
-// The most linked views a frame draws; render.linked_views.max is clamped to it.
-inline constexpr std::uint32_t kMaxLinkedViews = 4;
+// The most linked views a frame draws at every depth together; render.linked_views.max
+// is clamped to it. docs/renderer/constraints.md, "Linked views".
+inline constexpr std::uint32_t kMaxLinkedViews = 8;
 inline constexpr std::size_t kMaxRenderViews = 1 + kMaxLinkedViews;
 
 // The frame's drawn-particle budgets: quads and ribbon joints, and mesh particles.

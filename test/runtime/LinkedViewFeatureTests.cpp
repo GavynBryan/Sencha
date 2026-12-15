@@ -32,11 +32,10 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     MaterialSetCache materialSets;
     World world;
     std::array<RenderViewFrame, kMaxRenderViews> views;
-    RenderViewFrame& main = views[kMainRenderView];
     LinkedViewFrame state;
     RenderViewExtraction extraction;
     LinkedViewRenderFeature offscreen(state, views);
-    LinkedViewCompositeFeature composite(state, main);
+    LinkedViewCompositeFeature composite(state, views);
     RenderFrame offscreenFrame;
     offscreenFrame.Phase = RenderPhase::Offscreen;
     RenderFrame sceneFrame;
@@ -57,8 +56,12 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
         frame();
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_TRUE(state.Views().empty());
-    EXPECT_TRUE(main.FlatApertures.empty());
+    for (const RenderViewFrame& view : views)
+        EXPECT_TRUE(view.FlatApertures.empty());
     EXPECT_EQ(state.DroppedCount(), 0u);
+    EXPECT_EQ(state.RequestCounts().DepthLimited, 0u);
+    EXPECT_EQ(state.RequestCounts().BelowArea, 0u);
+    EXPECT_TRUE(state.HeldLastFrame().empty());
 }
 
 // The pipeline's wrapper reads no cvar, cache or resource when the world

@@ -100,7 +100,7 @@ TEST(LinkedViewCrossing, TheFramesEitherSideOfACrossingShowTheSamePlace)
     EXPECT_EQ(selection.Chosen()[0].Key.Near, DockSide::A);
     EXPECT_TRUE(selection.Chosen()[0].NearVolume) << "a step from the plane, the near volume reaches it";
     const CameraRenderData carried =
-        CarryCameraThroughLink(before, selection.Chosen()[0].Mapping, selection.Chosen()[0].Far);
+        CarryCameraThroughLink(before, before.Projection, selection.Chosen()[0].Mapping, selection.Chosen()[0].Far);
 
     // After it the eye is drawn past the exit, where the linked view stood a frame before.
     const CameraRenderData after = walk.PresentedEye(kCrossedAt + 0.01);
