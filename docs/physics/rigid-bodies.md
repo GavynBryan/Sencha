@@ -67,3 +67,30 @@ level authored, its velocities and sleep included. A body code adds at its
 defaults writes nothing. A dynamic body also holds its entity's placement, so
 the patch keeps where it went (`docs/gameplay/saves.md`, "Placement"); a
 kinematic body's transform is derived from whatever moves it and is not kept.
+
+## Determinism
+
+Jolt is built with `CROSS_PLATFORM_DETERMINISTIC` (`engine/CMakeLists.txt`): the
+body step gives bit-identical results for identical inputs on every supported
+platform, compiler and build configuration. The claim covers the step, not the
+game; movement, abilities and other game code have floating-point maths of their
+own. Inputs must reach the step in the same order and with the same bits, so code
+that feeds it never iterates an unordered container and, inside
+`engine/src/physics/`, uses Jolt's trigonometry rather than the C library's.
+
+Every instruction-set option is set, so no machine or compiler picks its own: SSE4.1,
+SSE4.2, AVX, AVX2, LZCNT, TZCNT and F16C on, the floor Jolt's defaults already
+required of every machine that ran Sencha; AVX-512 off, since most desktop CPUs lack
+it; FMADD off, since a fused multiply-add rounds once where a multiply and an add
+round twice. Jolt's results match across x86 instruction sets and ARM, so the set
+trades only hardware reach against speed. The engine is also built with
+`-ffp-contract=off`, so the compiler never fuses its own maths that feeds the step.
+
+`PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
+every body's pose and velocities by their exact bits against one constant for every
+platform. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
+i7-13620H, one pinned CPU), the switch costs nothing measurable here: the summed
+`physics_and_sync_median` of all 26 cases went from 20.00 ms to 19.83 ms, and 2,048
+moving bodies from 0.669 ms to 0.668 ms a tick. GCC already built Jolt without
+contraction, so only Jolt's explicit fused instructions went. Jolt puts the cost at
+about 8%, most of it MSVC leaving `/fp:fast`; the Windows cost is not yet measured.
