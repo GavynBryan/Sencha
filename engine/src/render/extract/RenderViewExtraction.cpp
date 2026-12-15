@@ -3,7 +3,7 @@
 #include <render/LinkedViewCamera.h>
 #include <render/ProbeVolumeSet.h>
 
-#include <array>
+#include <algorithm>
 #include <cstdint>
 
 RenderViewExtraction::RenderViewExtraction(Logger* log)
@@ -54,36 +54,23 @@ std::size_t RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInpu
     RenderViewFrame& main = views[kMainRenderView];
     main.ClampsSurfaceDepth = true;
     state.SetTargetExtent(LinkedViewTargetExtent(inputs.Extent, inputs.Scale));
-    Selection.Select(inputs.Active, inputs.Waiting, main.Camera, inputs.Settings, state.HeldLastFrame());
-    state.NoteRequests(LinkedViewRequestCounts{
-        .Requested = static_cast<std::uint32_t>(Selection.Requests().size()),
-        .OverCap = static_cast<std::uint32_t>(Selection.OverCap().size()),
-        .DepthLimited = Selection.DepthLimitedCount(),
-        .BelowArea = Selection.BelowAreaCount(),
-    });
+    // Every view chosen gets the next record, so a view's record is its eye's number in the selection.
+    static_assert(kMainEye == kMainRenderView);
+    LinkedViewSettings settings = inputs.Settings;
+    settings.MaxViews = state.TargetExtent().IsEmpty()
+        ? 0u
+        : static_cast<std::uint32_t>(std::min<std::size_t>({ settings.MaxViews, kMaxLinkedViews, views.size() - 1 }));
+    Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
 
-    // The record each eye of the selection was extracted into: the main eye's, then each
-    // chosen view's, or none when it was not, and nothing it sees is drawn.
-    constexpr std::size_t kNoRecord = SIZE_MAX;
-    std::array<std::size_t, 1 + kMaxLinkedViews> recordOf;
-    recordOf.fill(kNoRecord);
-    recordOf[kMainEye] = kMainRenderView;
-
-    std::size_t active = 1;
-    const std::span<const LinkedViewRequest> chosen = Selection.Chosen();
-    for (std::size_t index = 0; index < chosen.size(); ++index)
+    for (const LinkedViewRequest& request : Selection.Chosen())
     {
-        const LinkedViewRequest& request = chosen[index];
-        const std::size_t parent = recordOf[request.SeenBy];
-        if (parent == kNoRecord)
-            continue;
         const PixelRect scissor = ScissorForBounds(request.Screen, state.TargetExtent());
-        if (active >= views.size() || scissor.IsEmpty() || state.AddView(request, active, parent, scissor) == nullptr)
-        {
-            views[parent].FlatApertures.push_back(request.Near);
-            continue;
-        }
-        recordOf[index + 1] = active;
+        const bool roomLeft = !scissor.IsEmpty() && 1 + state.Views().size() < views.size();
+        LinkedView* added = roomLeft ? state.AddView(request, request.SeenBy, scissor) : nullptr;
+        if (added == nullptr)
+            break;
+        const std::size_t active = added->Record;
+        const std::size_t parent = request.SeenBy;
         RenderViewFrame& view = views[active];
         StoragePartitionSet& partitions = Partitions[active - 1];
         view.Camera = request.Camera;
@@ -116,14 +103,26 @@ std::size_t RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInpu
             meshes.Budget = left.MeshInstances;
             ExtractParticles(*inputs.Particles, view, left.Instances, inputs.Caches.Textures, meshes, inputs.Jobs);
         }
-        ++active;
     }
 
+    // A request seen by an eye with no record is not drawn even flat; one chosen without a
+    // record of its own is counted with those past the cap.
+    const std::size_t records = 1 + state.Views().size();
+    const std::size_t unplaced = Selection.Chosen().size() - state.Views().size();
+    state.NoteRequests(LinkedViewRequestCounts{
+        .Requested = static_cast<std::uint32_t>(Selection.Requests().size()),
+        .OverCap = static_cast<std::uint32_t>(Selection.OverCap().size() + unplaced),
+        .DepthLimited = Selection.DepthLimitedCount(),
+        .BelowArea = Selection.BelowAreaCount(),
+    });
+    for (const LinkedViewRequest& request : Selection.Chosen().subspan(state.Views().size()))
+        if (request.SeenBy < records)
+            views[request.SeenBy].FlatApertures.push_back(request.Near);
     for (const LinkedViewFlatAperture& flat : Selection.Flat())
-        if (recordOf[flat.SeenBy] != kNoRecord)
-            views[recordOf[flat.SeenBy]].FlatApertures.push_back(flat.Frame);
+        if (flat.SeenBy < records)
+            views[flat.SeenBy].FlatApertures.push_back(flat.Frame);
     for (const LinkedViewRequest& dropped : Selection.OverCap())
-        if (recordOf[dropped.SeenBy] != kNoRecord)
-            views[recordOf[dropped.SeenBy]].FlatApertures.push_back(dropped.Near);
-    return active;
+        if (dropped.SeenBy < records)
+            views[dropped.SeenBy].FlatApertures.push_back(dropped.Near);
+    return records;
 }

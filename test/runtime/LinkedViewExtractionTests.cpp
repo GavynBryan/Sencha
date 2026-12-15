@@ -146,7 +146,9 @@ struct Corridor
         main.DirectionProjection = main.Camera.Projection;
     }
 
-    std::size_t Extract(LinkedViewSettings settings, JobSystem* jobs = nullptr)
+    // Into the first `records` view records, the main view's included.
+    std::size_t Extract(LinkedViewSettings settings, JobSystem* jobs = nullptr, std::size_t records = kMaxRenderViews,
+                        RenderExtent extent = RenderExtent{ 1280, 720 })
     {
         for (RenderViewFrame& view : std::span<RenderViewFrame>(Views).subspan(1))
             view.Reset();
@@ -156,14 +158,14 @@ struct Corridor
                 .Entities = Entities,
                 .Active = Links,
                 .Caches = RenderExtractCaches{ Meshes, Materials, MaterialSets },
-                .Extent = RenderExtent{ 1280, 720 },
+                .Extent = extent,
                 .Settings = settings,
                 .Particles = &Particles.Runtime,
                 .ParticleBudget = ParticleBudgets{ 1000, 1000 },
                 .ParticleMeshes = &NoMeshes,
                 .Jobs = jobs,
             },
-            Views, State, nullptr);
+            std::span<RenderViewFrame>(Views).first(records), State, nullptr);
     }
 };
 
@@ -311,6 +313,32 @@ TEST(LinkedViewExtraction, PastTheBudgetTheDeepestLevelIsDrawnFlatInTheViewItIsS
     EXPECT_EQ(corridor.State.OverCapCount(), 0u);
     ASSERT_EQ(corridor.Views[1].FlatApertures.size(), 1u);
     EXPECT_EQ(corridor.State.RequestCounts().DepthLimited, 1u);
+}
+
+// Every request selection makes becomes a view or is counted past the cap, whatever the
+// records or the target the frame has: none is lost uncounted.
+TEST(LinkedViewExtraction, EveryRequestIsAViewOrCountedPastTheCap)
+{
+    Corridor corridor;
+    const LinkedViewSettings settings{ .MaxViews = 4, .MaxDepth = 4 };
+    ASSERT_EQ(corridor.Extract(settings, nullptr, 2), 2u) << "the main record and one more";
+    ASSERT_EQ(corridor.State.Views().size(), 1u);
+    EXPECT_EQ(corridor.State.RequestCount(), corridor.State.Views().size() + corridor.State.OverCapCount());
+    EXPECT_EQ(corridor.State.OverCapCount(), 1u) << "the second level, past the one record left";
+    ASSERT_EQ(corridor.Views[1].FlatApertures.size(), 1u);
+    EXPECT_EQ(corridor.Views[1].FlatApertures[0], corridor.Links[0].FrameA);
+
+    // With no target to draw into, every request is counted and drawn flat where it is seen.
+    ASSERT_EQ(corridor.Extract(settings, nullptr, kMaxRenderViews, RenderExtent{}), 1u);
+    EXPECT_TRUE(corridor.State.Views().empty());
+    EXPECT_EQ(corridor.State.RequestCount(), 1u);
+    EXPECT_EQ(corridor.State.OverCapCount(), 1u);
+    EXPECT_EQ(corridor.Views[kMainRenderView].FlatApertures.size(), 1u);
+
+    // With every record, the same frame draws its four levels and drops none.
+    ASSERT_EQ(corridor.Extract(settings), 5u);
+    EXPECT_EQ(corridor.State.RequestCount(), corridor.State.Views().size() + corridor.State.OverCapCount());
+    EXPECT_EQ(corridor.State.OverCapCount(), 0u);
 }
 
 TEST(LinkedViewExtraction, ANestedViewHidesNoImageOfTheEyesBody)
