@@ -736,10 +736,10 @@ TEST(GoldenImage, NothingBehindTheExitPlaneShowsThroughALink)
                  .ExtraArgs = "+set render_host.link exit_plane" });
 }
 
-TEST(GoldenImage, ALinkSeenThroughALinkShowsTheFlatSurface)
+TEST(GoldenImage, ALinkSeenThroughALinkPastTheDepthLimitShowsTheFlatSurface)
 {
     CheckScene({ .Name = "linked_through_link", .Map = "levels/golden_linked_views",
-                 .ExtraArgs = "+set render_host.link link_through_link" });
+                 .ExtraArgs = "+set render_host.link link_through_link +set render.linked_views.max_depth 1" });
 }
 
 TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
