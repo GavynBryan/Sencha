@@ -45,13 +45,31 @@ struct FaceSight
     bool DoubleSided = true;
 };
 
+// Which pieces clean together. A piece cleans with the pieces of its own
+// group; one whose group trims against Main also fits itself to Main, one way:
+// Main never takes anything from it, and no other group ever touches it.
+inline constexpr std::uint32_t kMainCleanupGroup = 0;
+struct CleanupMembership
+{
+    std::uint32_t Group = kMainCleanupGroup;
+    bool          TrimsAgainstMain = false;
+
+    bool operator==(const CleanupMembership&) const = default;
+};
+
+// Whether a piece of `piece` loses faces to, or takes positions from, a piece of `from`.
+[[nodiscard]] constexpr bool CleansAgainst(CleanupMembership piece, CleanupMembership from)
+{
+    return piece.Group == from.Group || (piece.TrimsAgainstMain && from.Group == kMainCleanupGroup);
+}
+
 // What a piece's world mesh does not say. Off the grid only a brush's own
 // frame holds its faces flat and flush to the bit, so cuts are made there.
 struct HiddenFacePiece
 {
     PlacedBrush            Placed; // what the world mesh was placed from, face for face
     std::vector<FaceSight> Sight;  // per face
-    bool                   Detail = false;
+    CleanupMembership      Cleanup;
 };
 
 // (a) Removes what cannot be seen of every piece. A solid is a closed piece
@@ -64,7 +82,9 @@ struct HiddenFacePiece
 //    every face keeps them all and is reported in Buried. A double-sided face
 //    is never cut.
 //  - A solid loses what lies flush against the front of an opaque surface face.
-// A detail piece hides nothing of any other; it still loses its own.
+// All of it only among pieces that clean against each other (CleansAgainst):
+// solids unite within one group, and a group trimming against Main loses
+// what Main's solids cover of it.
 // A face that survives whole keeps its loop. `pieces` are in world space.
 [[nodiscard]] HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const HiddenFacePiece> facts,
                                                   std::uint64_t maxTriangles);
@@ -88,8 +108,8 @@ inline constexpr float kTJunctionTolerance = 1e-4f;
 // of an earlier piece, and no two of a piece's vertices take the same one;
 // nothing is averaged and nothing welds. An inserted
 // vertex is collinear in its face, so tessellate with collinear vertices kept.
-// A piece marked in `detail` fits itself to the others, which never take a
-// position or a vertex from it. Per piece, 1 when it changed.
+// A piece takes positions and vertices only from pieces it cleans against
+// (`groups`, per piece; all Main when empty). Per piece, 1 when it changed.
 //
 // Complexity: points sit in a uniform hash grid of kTJunctionCell cells. The
 // snap visits at most eight cells per vertex; each edge walks the cells along
@@ -97,5 +117,5 @@ inline constexpr float kTJunctionTolerance = 1e-4f;
 // the cells visited)).
 inline constexpr float kTJunctionCell = 1.0f;
 [[nodiscard]] std::vector<std::uint8_t> ResolveTJunctions(std::span<BrushMesh> pieces,
-                                                          std::span<const std::uint8_t> detail = {},
+                                                          std::span<const CleanupMembership> groups = {},
                                                           float tolerance = kTJunctionTolerance);

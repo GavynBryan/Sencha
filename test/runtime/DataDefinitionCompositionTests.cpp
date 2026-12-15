@@ -206,9 +206,9 @@ TEST(DataDefinitionComposition, AStructuralFailureNamesTheFieldThatCausedIt)
     memory.Add("asset://effects/attributes.sdata", R"({ "type": "gameplay.attribute_declarations", "version": 1,
         "data": { "attributes": [] } })");
 
-    const DataValidationError* missing =
-        ErrorAt(memory.Stage(R"({ "type": "effect.definition", "version": 1,
-            "extends": "asset://effects/absent.sdata", "data": {} })"), "$.extends");
+    const DataDefinitionStaging absent = memory.Stage(R"({ "type": "effect.definition", "version": 1,
+        "extends": "asset://effects/absent.sdata", "data": {} })");
+    const DataValidationError* missing = ErrorAt(absent, "$.extends");
     ASSERT_NE(missing, nullptr);
     EXPECT_NE(missing->Message.find("does not exist"), std::string::npos);
 
@@ -217,9 +217,9 @@ TEST(DataDefinitionComposition, AStructuralFailureNamesTheFieldThatCausedIt)
     ASSERT_NE(ErrorAt(cycle, "$.extends"), nullptr);
     EXPECT_NE(ErrorAt(cycle, "$.extends")->Message.find("itself"), std::string::npos);
 
-    const DataValidationError* wrongKind =
-        ErrorAt(memory.Stage(R"({ "type": "effect.definition", "version": 1,
-            "includes": [ "asset://effects/attributes.sdata" ], "data": {} })"), "$.includes[0]");
+    const DataDefinitionStaging mixed = memory.Stage(R"({ "type": "effect.definition", "version": 1,
+        "includes": [ "asset://effects/attributes.sdata" ], "data": {} })");
+    const DataValidationError* wrongKind = ErrorAt(mixed, "$.includes[0]");
     ASSERT_NE(wrongKind, nullptr);
     EXPECT_NE(wrongKind->Message.find("gameplay.attribute_declarations"), std::string::npos);
 
@@ -243,9 +243,10 @@ TEST(DataDefinitionComposition, AFragmentThatExtendsIsRefusedAtItsInclude)
     memory.Add("asset://effects/fire.sdata", R"({ "type": "effect.definition", "version": 1, "abstract": true,
         "includes": [ "asset://effects/heavy.sdata" ], "data": {} })");
 
-    const DataValidationError* direct = ErrorAt(memory.Stage(R"({ "type": "effect.definition", "version": 1,
+    const DataDefinitionStaging including = memory.Stage(R"({ "type": "effect.definition", "version": 1,
         "extends": "asset://effects/armor_base.sdata", "includes": [ "asset://effects/heavy.sdata" ],
-        "data": {} })"), "$.includes[0]");
+        "data": {} })");
+    const DataValidationError* direct = ErrorAt(including, "$.includes[0]");
     ASSERT_NE(direct, nullptr);
     EXPECT_NE(direct->Message.find("extends another definition"), std::string::npos) << direct->Message;
 

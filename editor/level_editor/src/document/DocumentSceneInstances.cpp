@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <string>
 #include <utility>
+#include <vector>
 
 void EditorDocument::MintMissingInstanceIds()
 {
@@ -124,6 +125,11 @@ bool EditorDocument::BreakSceneInstance(SceneInstanceId id, SceneInstanceRecord*
     // The live entities stay exactly as they are; they simply stop being a
     // projection. Everything the placement contributed -- nested content
     // included -- becomes plain local entities of this document.
+    std::vector<EntityId> members;
+    for (const EntityId entity : Scene.GetAllEntities())
+        if (Projection.OwnerOf(entity) == id)
+            members.push_back(entity);
+    OwnCleanupGroups(members);
     Projection.Forget(id);
     Retained_.Instances.erase(found);
     MarkDirty();

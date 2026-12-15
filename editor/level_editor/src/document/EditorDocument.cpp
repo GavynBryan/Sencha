@@ -6,6 +6,7 @@
 
 #include "brush/BrushMeshSerialization.h"
 #include "brush/BrushModifierSerialization.h"
+#include "BrushComponents.h"
 #include "EntityNameComponent.h"
 
 #include "project/ProjectFiles.h"
@@ -279,13 +280,16 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
                                                  : Json5Value::MakeObject();
     std::erase_if(out.Settings.Members,
         [](const Json5Value::Member& member)
-        { return member.first == "default_material" || member.first == "presentation"; });
+        { return member.first == "default_material" || member.first == "presentation"
+                 || member.first == "cleanup_groups"; });
     if (DefaultMaterial.IsValid())
         out.Settings.Members.emplace_back("default_material",
                                           Json5FromJson(AssetRefToJson(Current(DefaultMaterial))));
     if (!Presentation.IsEmpty())
         out.Settings.Members.emplace_back("presentation",
                                           Json5FromJson(WritePresentationSettingsLayer(Presentation)));
+    if (!CleanupGroups_.Groups.empty())
+        out.Settings.Members.emplace_back("cleanup_groups", Json5FromJson(WriteCleanupGroups(CleanupGroups_)));
 
 
     std::unordered_map<std::uint64_t, const SceneSourceEntity*> retainedById;
@@ -320,6 +324,9 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
             savedMeshes.push_back(baked->Source);
 
         Json5Value fresh = SerializeEntityComponents(entity, Registry_, context);
+        if (Json5Value* cook = fresh.FindMutable("brush_cook"))
+            if (Json5Value* group = cook->FindMutable("group"); group != nullptr && group->IsNumber())
+                group->Number = LevelCleanupGroupFor(CleanupGroupId{ static_cast<std::uint32_t>(group->Number) }).Value;
 
         if (const auto retained = retainedById.find(id->Id.Value);
             retained != retainedById.end())
@@ -351,6 +358,30 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
     return out;
 }
 
+CleanupGroupId EditorDocument::LevelCleanupGroupFor(CleanupGroupId id) const
+{
+    if (!IsImportedCleanupGroup(id))
+        return id;
+    const CleanupGroup* imported = Projection.FindImportedCleanupGroup(id);
+    const CleanupGroup* named = imported != nullptr ? CleanupGroups_.FindByName(imported->Name) : nullptr;
+    return named != nullptr ? named->Id : CleanupGroupId{};
+}
+
+void EditorDocument::OwnCleanupGroups(std::span<const EntityId> entities)
+{
+    World& world = Registry_.Components;
+    if (!world.IsRegistered<BrushCookSettings>())
+        return;
+    for (const EntityId entity : entities)
+    {
+        BrushCookSettings* cook = world.TryGet<BrushCookSettings>(entity);
+        if (cook == nullptr || cook->Cleanup != BrushCleanup::Group || !IsImportedCleanupGroup(cook->Group))
+            continue;
+        const CleanupGroup* imported = Projection.FindImportedCleanupGroup(cook->Group);
+        cook->Group = imported != nullptr ? CleanupGroups_.IdOfNamed(*imported) : CleanupGroupId{};
+    }
+}
+
 std::string EditorDocument::ToSceneText()
 {
     Projection.Harvest();
@@ -364,6 +395,7 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
     // fresh document and swap only on success (WorldDocument::Load, LoadZone).
     Scene.Clear();
     Retained_ = SceneSourceDocument{};
+    CleanupGroups_ = {};
 
     std::string parseError;
     std::optional<SceneSourceDocument> parsed = ParseSceneSource(text, &parseError);
@@ -398,10 +430,15 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
         {
             if (member.first == "persistent_id")
                 continue; // the record id is authoritative
+            if (IsRetiredComponent(member.first))
+            {
+                LoadRetiredComponent(member.first, entity, Registry_.Components);
+                continue;
+            }
             IComponentSerializer* serializer =
                 EditorSceneSerializers().FindByJsonKey(member.first);
             if (serializer == nullptr)
-                continue; // unknown component: retained, not lost, unless retired
+                continue; // unknown component: retained, not lost
             serializer->RegisterStorage(Registry_);
             const JsonValue component = Json5ToJson(member.second);
             JsonReadArchive archive(component);
@@ -448,6 +485,12 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
     if (const Json5Value* presentation = parsed->Settings.Find("presentation"))
         if (std::string invalid; !ReadPresentationSettingsLayer(Json5ToJson(*presentation), Presentation, invalid))
             return fail("settings.presentation: " + invalid);
+
+    std::string invalid;
+    std::optional<CleanupGroups> groups = ReadCleanupGroupsSetting(parsed->Settings, invalid);
+    if (!groups.has_value())
+        return fail("settings.cleanup_groups: " + invalid);
+    CleanupGroups_ = std::move(*groups);
 
     if (const Json5Value* material = parsed->Settings.Find("default_material"))
         if (std::optional<AssetRef> ref = AssetRefFromJson(Json5ToJson(*material)))
@@ -716,6 +759,7 @@ void EditorDocument::New()
 {
     Scene.Clear();
     Retained_ = SceneSourceDocument{};
+    CleanupGroups_ = {};
     Projection.Reset();
     FilePath.clear();
     Baseline.RecordAbsent();

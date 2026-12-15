@@ -54,6 +54,7 @@ using SnapshotRemap = std::function<void(std::vector<EntitySnapshot>&)>;
 // The copies, in record order, each one's parent link rebound to the copy of
 // its parent. A passed source's copy goes to its placement, when one is given,
 // in world space; descendants keep their local transforms. With `asInstance`
-// the copies share their sources' brush meshes.
+// the copies share their sources' brush meshes. Copies of placed brushes take
+// the level group of their imported group's name, listing it when missing.
 std::vector<EntityId> RestoreBranchCopy(EditorDocument& document, const BranchCopy& copy,
                                         std::span<const Transform3f> placements, bool asInstance);

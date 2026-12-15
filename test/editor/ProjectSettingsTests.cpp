@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <filesystem>
 
 // A project's settings as properties: each change is saved at once, a relative
 // content root is taken from the project's directory, and a save that fails
@@ -57,10 +58,10 @@ TEST(ProjectSettings, ARelativeRootIsTakenFromTheProjectAndARootCanBeRemoved)
     settings.Show(Descriptor());
     EXPECT_EQ(Commit(settings, "root.add", "shared/../more"), PropertyEditResult::Applied);
     ASSERT_EQ(settings.Shown()->ContentRoots.size(), 2u);
-    EXPECT_EQ(settings.Shown()->ContentRoots[1], "/work/tea/more");
+    EXPECT_EQ(std::filesystem::path(settings.Shown()->ContentRoots[1]), "/work/tea/more");
     EXPECT_EQ(settings.Act("root:0", "remove", {}), PropertyEditResult::Applied);
     ASSERT_EQ(settings.Shown()->ContentRoots.size(), 1u);
-    EXPECT_EQ(settings.Shown()->ContentRoots[0], "/work/tea/more");
+    EXPECT_EQ(std::filesystem::path(settings.Shown()->ContentRoots[0]), "/work/tea/more");
 }
 
 TEST(ProjectSettings, AFailedSaveKeepsWhatWasThereAndSaysWhy)
@@ -72,7 +73,8 @@ TEST(ProjectSettings, AFailedSaveKeepsWhatWasThereAndSaysWhy)
     settings.Show(Descriptor());
     EXPECT_EQ(Commit(settings, "module", "/elsewhere/game.so"), PropertyEditResult::Refused);
     EXPECT_EQ(settings.Shown()->GameModulePath, "/work/tea/build/game.so");
-    const PropertyNode* problem = Find(settings.Nodes(), "problem");
+    const std::vector<PropertyNode> nodes = settings.Nodes();
+    const PropertyNode* problem = Find(nodes, "problem");
     ASSERT_NE(problem, nullptr);
     EXPECT_EQ(problem->Value, "read-only file");
 }

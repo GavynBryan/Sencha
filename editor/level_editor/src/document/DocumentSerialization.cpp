@@ -21,27 +21,35 @@
 #include <string>
 #include <unordered_set>
 
-// A BrushId persists as its raw u32; the mesh it points at is serialized
-// separately by EditorDocument as a sidecar (03-§5). Must be visible before
-// ComponentSerializer<BrushComponent> is instantiated below.
-template <>
-struct SceneFieldCodec<BrushId>
+// An editor id persists as its raw u32: a BrushId names a mesh EditorDocument
+// serializes as a sidecar (03-§5), a CleanupGroupId one of the level's cleanup
+// groups. Must be visible before the components holding them are instantiated.
+template <typename Id>
+struct RawEditorIdCodec
 {
-    static bool Save(IWriteArchive& archive, std::string_view key, BrushId value,
-                     SceneSerializationContext&)
+    static bool Save(IWriteArchive& archive, std::string_view key, Id value, SceneSerializationContext&)
     {
         archive.Field(key, static_cast<std::uint32_t>(value.Value));
         return archive.Ok();
     }
 
-    static bool Load(IReadArchive& archive, std::string_view key, BrushId& value,
-                     SceneSerializationContext&)
+    static bool Load(IReadArchive& archive, std::string_view key, Id& value, SceneSerializationContext&)
     {
         std::uint32_t raw = 0;
         archive.Field(key, raw);
-        value = BrushId{ raw };
+        value = Id{ raw };
         return archive.Ok();
     }
+};
+
+template <>
+struct SceneFieldCodec<BrushId> : RawEditorIdCodec<BrushId>
+{
+};
+
+template <>
+struct SceneFieldCodec<CleanupGroupId> : RawEditorIdCodec<CleanupGroupId>
+{
 };
 
 #include <world/serialization/SceneSerializer.h>
@@ -75,9 +83,23 @@ bool IsEditorOnlyComponent(std::string_view jsonKey)
 
 bool IsRetiredComponent(std::string_view jsonKey)
 {
-    // The spatial model's components (docs/plans/brush-subtract-and-cook-cleanup.md, section 8).
-    static constexpr std::array<std::string_view, 4> kRetired = { "space", "shell", "opening", "generated_wall" };
+    // The spatial model's components (docs/plans/brush-subtract-and-cook-cleanup.md,
+    // section 8), and the Detail tag that brush_cook's cleanup replaced.
+    static constexpr std::array<std::string_view, 5> kRetired = { "space", "shell", "opening", "generated_wall",
+                                                                  "detail" };
     return std::ranges::find(kRetired, jsonKey) != kRetired.end();
+}
+
+void LoadRetiredComponent(std::string_view jsonKey, EntityId entity, World& world)
+{
+    if (jsonKey != "detail")
+        return;
+    BrushCookSettings detail;
+    detail.Cleanup = BrushCleanup::Detail;
+    if (BrushCookSettings* settings = world.TryGet<BrushCookSettings>(entity))
+        settings->Cleanup = BrushCleanup::Detail;
+    else
+        world.AddComponent(entity, detail);
 }
 
 void RegisterDocumentSerializers()
@@ -97,7 +119,7 @@ void RegisterDocumentSerializers()
     RegisterEditorOnlyComponent<EntityNameComponent>(serializers);
     RegisterEditorOnlyComponent<BrushVolume>(serializers);
     RegisterEditorOnlyComponent<VolumeSensor>(serializers);
-    RegisterEditorOnlyComponent<BrushDetail>(serializers);
+    RegisterEditorOnlyComponent<BrushCookSettings>(serializers);
     RegisterEditorOnlyComponent<Note>(serializers);
 }
 

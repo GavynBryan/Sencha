@@ -1,8 +1,13 @@
 #pragma once
 
 #include "brush/BrushId.h"
+#include "document/CleanupGroups.h"
 
+#include <core/metadata/EnumSchema.h>
 #include <ecs/ComponentAnnotations.h>
+
+#include <array>
+#include <cstdint>
 
 // A brush is an editable polygon mesh; the component holds a stable BrushId
 // into the EditorScene's BrushMeshStore (heavy mesh data kept out of the
@@ -55,13 +60,67 @@ VolumeSensor
 {
 };
 
-// A brush the cook fits to its neighbours and never the other way round: it
-// hides none of their faces and splits none of their edges.
-struct SENCHA_COMPONENT("detail")
-       SENCHA_SCHEMA("detail")
-       SENCHA_SCENE_CHUNK("BDTL")
-BrushDetail
+// Which brushes a brush cleans with when cooked (docs/editor/level-design.md,
+// "Cleanup and collision").
+enum class BrushCleanup : std::uint8_t
 {
+    Main,   // with every other Main brush, both ways
+    Detail, // with other Detail brushes, and trimmed to fit Main
+    Group,  // with the level's cleanup group it names
+    None,   // cooked as drawn, and touches nothing
+};
+
+template <>
+struct EnumSchema<BrushCleanup>
+{
+    static constexpr std::array Values = {
+        EnumValue{ BrushCleanup::Main, "main", {}, "Cleans with every other Main brush." },
+        EnumValue{ BrushCleanup::Detail, "detail", {}, "Cleans with Detail brushes and fits itself to Main." },
+        EnumValue{ BrushCleanup::Group, "group", {}, "Cleans with the members of its cleanup group." },
+        EnumValue{ BrushCleanup::None, "none", {}, "Cooks exactly as drawn." },
+    };
+};
+
+// What a brush collides as in the game.
+enum class BrushCollision : std::uint8_t
+{
+    AsDrawn,
+    Box,  // the brush's box in its own frame
+    Hull, // the convex hull of its vertices
+    None,
+};
+
+template <>
+struct EnumSchema<BrushCollision>
+{
+    static constexpr std::array Values = {
+        EnumValue{ BrushCollision::AsDrawn, "as_drawn", {}, "Collides as its cooked faces." },
+        EnumValue{ BrushCollision::Box, "box", {}, "Collides as its box in its own frame." },
+        EnumValue{ BrushCollision::Hull, "hull", {}, "Collides as the convex hull of its vertices." },
+        EnumValue{ BrushCollision::None, "none", {}, "Does not collide." },
+    };
+};
+
+// How a brush cooks besides its shape. Editor-only: the cook reads and strips
+// it. A brush without one cooks with these defaults.
+struct SENCHA_COMPONENT("brush_cook")
+       SENCHA_SCHEMA("brush_cook")
+       SENCHA_SCENE_CHUNK("BCOK")
+BrushCookSettings
+{
+    SENCHA_FIELD("cleanup")
+    BrushCleanup Cleanup = BrushCleanup::Main;
+
+    SENCHA_FIELD("group")
+    CleanupGroupId Group;
+
+    SENCHA_FIELD("collision")
+    BrushCollision Collision = BrushCollision::AsDrawn;
+
+    SENCHA_FIELD("visible_in_game")
+    bool VisibleInGame = true;
+
+    bool operator==(const BrushCookSettings&) const = default;
 };
 
 #if !defined(SENCHA_CODEGEN)

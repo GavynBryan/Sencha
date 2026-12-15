@@ -3,12 +3,14 @@
 #include "../../physics/JoltStartup.h"
 #include "../../physics/TriangleMeshShape.h"
 
+#include <climits>
 #include <cstring>
 #include <sstream>
 
 #include <Jolt/Jolt.h>
 
 #include <Jolt/Core/StreamWrapper.h>
+#include <Jolt/Geometry/ConvexHullBuilder.h>
 #include <Jolt/Math/Float3.h>
 
 std::vector<std::byte> BakeCollisionBlob(
@@ -52,4 +54,47 @@ std::vector<std::byte> BakeCollisionBlob(
     std::vector<std::byte> blob(serialized.size());
     std::memcpy(blob.data(), serialized.data(), serialized.size());
     return blob;
+}
+
+std::vector<Vec3d> CookConvexHullTriangles(std::span<const Vec3d> points, std::string* error)
+{
+    EnsureJoltRegistered();
+    const auto fail = [&](std::string message) {
+        if (error != nullptr)
+            *error = "convex hull: " + std::move(message);
+        return std::vector<Vec3d>{};
+    };
+    if (points.size() < 4)
+        return fail("fewer than four points");
+
+    JPH::ConvexHullBuilder::Positions positions;
+    positions.reserve(points.size());
+    for (const Vec3d& p : points)
+        positions.push_back(JPH::Vec3(p.X, p.Y, p.Z));
+    JPH::ConvexHullBuilder builder(positions);
+    const char* reason = nullptr;
+    // Points within this of the hull add nothing to it: the brush weld tolerance.
+    constexpr float kOnHull = 1e-4f;
+    if (builder.Initialize(INT_MAX, kOnHull, reason) != JPH::ConvexHullBuilder::EResult::Success)
+        return fail(reason != nullptr ? reason : "the points enclose no volume");
+    JPH::Vec3 centre;
+    float volume = 0.0f;
+    builder.GetCenterOfMassAndVolume(centre, volume);
+    if (!(volume > 0.0f))
+        return fail("the points enclose no volume");
+
+    // Jolt winds each face counter-clockwise seen from outside; a fan keeps that.
+    std::vector<Vec3d> triangles;
+    for (const JPH::ConvexHullBuilder::Face* face : builder.GetFaces())
+    {
+        const JPH::ConvexHullBuilder::Edge* first = face->mFirstEdge;
+        for (const JPH::ConvexHullBuilder::Edge* edge = first->mNextEdge; edge->mNextEdge != first;
+             edge = edge->mNextEdge)
+        {
+            triangles.push_back(points[static_cast<std::size_t>(first->mStartIdx)]);
+            triangles.push_back(points[static_cast<std::size_t>(edge->mStartIdx)]);
+            triangles.push_back(points[static_cast<std::size_t>(edge->mNextEdge->mStartIdx)]);
+        }
+    }
+    return triangles;
 }

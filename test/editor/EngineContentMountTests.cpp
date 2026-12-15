@@ -2,6 +2,7 @@
 // engine's own root after the project's, so the engine fact schema a rig
 // extends resolves there too.
 
+#include "ScopedEnv.h"
 #include "project/ProjectContentMount.h"
 
 #include <assets/runtime/EngineContentRoot.h>
@@ -12,7 +13,6 @@
 
 #include <gtest/gtest.h>
 
-#include <cstdlib>
 #include <filesystem>
 
 TEST(EngineContentMount, TheEngineFactSchemaResolvesInAnEditorsStack)
@@ -24,7 +24,7 @@ TEST(EngineContentMount, TheEngineFactSchemaResolvesInAnEditorsStack)
     std::filesystem::create_directories(root / "animation");
     std::filesystem::copy_file(std::filesystem::path(SENCHA_REPO_ROOT) / "engine/assets/animation/engine.facts.sdata",
                                root / "animation/engine.facts.sdata");
-    ASSERT_EQ(setenv("SENCHA_ENGINE_CONTENT", root.c_str(), 1), 0);
+    const ScopedEnv engineRoot("SENCHA_ENGINE_CONTENT", root.string().c_str());
     EXPECT_EQ(EngineContentRoot(), root);
 
     {
@@ -37,6 +37,5 @@ TEST(EngineContentMount, TheEngineFactSchemaResolvesInAnEditorsStack)
         EXPECT_TRUE(assets.Assets.LoadLease("asset://animation/engine.facts.sdata", AssetType::Data));
     }
 
-    unsetenv("SENCHA_ENGINE_CONTENT");
     std::filesystem::remove_all(root);
 }

@@ -81,6 +81,7 @@ std::span<const std::string_view> CellEntityComponentKeys()
 
 bool EmitCellArtifacts(const DocumentCookContext& ctx,
                        const std::vector<BrushCell>& cells,
+                       const std::vector<BrushCell>& collisionCells,
                        bool emitCollision,
                        std::vector<PendingCellMesh>& meshes,
                        JsonValue::Array& entities,
@@ -92,6 +93,35 @@ bool EmitCellArtifacts(const DocumentCookContext& ctx,
     CookStepProgress& progress = ctx.Progress;
     DocumentCookResult& result = ctx.Result;
     const std::string stemStr(ctx.Stem());
+    // Collision: bake a cell's triangles into a pre-baked Jolt blob, a sibling
+    // of the cell meshes. Authored brushes become collidable with no collider
+    // authoring; the runtime loads these from the sidecar at map load.
+    const auto bakeCollision = [&](const BrushCell& cell) {
+        std::vector<Vec3d> collisionPositions;
+        std::vector<std::uint32_t> collisionIndices;
+        AppendCellCollisionTriangles(cell, CollisionTriangleSpace::CellLocal,
+                                     collisionPositions, collisionIndices);
+        const std::vector<std::byte> collisionBlob =
+            BakeCollisionBlob(collisionPositions, collisionIndices);
+        if (collisionBlob.empty())
+            return;
+        const std::string colRel = stemStr + "/" + CellBase(cell.Coord) + ".scol";
+        const std::filesystem::path colPhysical = assetsRoot / ".cooked" / colRel;
+        const std::filesystem::path colStaged = transaction.Stage(colPhysical);
+        std::error_code ec;
+        std::filesystem::create_directories(colStaged.parent_path(), ec);
+        std::ofstream colFile(colStaged, std::ios::binary);
+        colFile.write(reinterpret_cast<const char*>(collisionBlob.data()),
+                      static_cast<std::streamsize>(collisionBlob.size()));
+        if (colFile.good())
+        {
+            collision.push_back(CellCollisionEntry{ colRel, cell.Origin });
+            catalog.AddCollision(AssetPathOf(colRel), ".cooked/" + colRel);
+        }
+    };
+    // One cell set for both keeps each cell's blob beside its mesh.
+    const bool collisionIsRender = &collisionCells == &cells;
+
     progress.Begin(CookStepIds::RenderMeshes);
     for (const BrushCell& cell : cells)
     {
@@ -122,39 +152,20 @@ bool EmitCellArtifacts(const DocumentCookContext& ctx,
         result.GeneratedMeshPaths.push_back(meshAssetPath);
         for (const AssetRef& material : order)
             catalog.AddMaterial(material.Path);
-
-        // Collision: bake the same cell triangles into a pre-baked Jolt blob, a
-        // sibling of the cell mesh. Authored brushes become collidable with no
-        // collider authoring; the runtime loads these from the sidecar at map load.
-        if (emitCollision)
-        {
-            std::vector<Vec3d> collisionPositions;
-            std::vector<std::uint32_t> collisionIndices;
-            AppendCellCollisionTriangles(cell, CollisionTriangleSpace::CellLocal,
-                                         collisionPositions, collisionIndices);
-            const std::vector<std::byte> collisionBlob =
-                BakeCollisionBlob(collisionPositions, collisionIndices);
-            if (!collisionBlob.empty())
-            {
-                const std::string colRel =
-                    stemStr + "/" + CellBase(cell.Coord) + ".scol";
-                const std::filesystem::path colPhysical = assetsRoot / ".cooked" / colRel;
-                const std::filesystem::path colStaged = transaction.Stage(colPhysical);
-                std::ofstream colFile(colStaged, std::ios::binary);
-                colFile.write(reinterpret_cast<const char*>(collisionBlob.data()),
-                              static_cast<std::streamsize>(collisionBlob.size()));
-                if (colFile.good())
-                {
-                    collision.push_back(CellCollisionEntry{ colRel, cell.Origin });
-                    catalog.AddCollision(AssetPathOf(colRel), ".cooked/" + colRel);
-                }
-            }
-        }
+        if (emitCollision && collisionIsRender)
+            bakeCollision(cell);
     }
     progress.Complete();
     if (emitCollision)
     {
         progress.Begin(CookStepIds::Collision);
+        if (!collisionIsRender)
+            for (const BrushCell& cell : collisionCells)
+            {
+                if (progress.Cancelled(result))
+                    return false;
+                bakeCollision(cell);
+            }
         progress.Complete();
     }
     return true;

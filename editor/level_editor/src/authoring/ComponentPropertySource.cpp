@@ -271,6 +271,8 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
         for (const EntityId entity : entities)
             if (world.HasComponent(entity, id))
                 holders.push_back(entity);
+        if (Adapters.IsPresented(serializer->TypeId()))
+            continue;
         const bool elsewhere = std::ranges::find(ShownElsewhere, serializer->TypeId()) != ShownElsewhere.end();
         if (elsewhere && !holders.empty())
             continue;
@@ -312,16 +314,17 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 group.Descriptor.Label = std::move(label);
         if (adapter != nullptr && adapter->AuthorsInspectorRows() && !adapter->InspectorRowsFollowFields())
         {
-            // An adapter's rows describe one object; several together have no
-            // one stack or list to show.
+            group.Children = adapter->SharedInspectorNodes(InspectorContext(holders.front()), holders);
+            // An adapter's own rows describe one object; several together have
+            // no one stack or list to show.
+            std::vector<PropertyNode> own;
             if (holders.size() == 1)
-            {
-                group.Children = adapter->InspectorNodes(InspectorContext(holders.front()));
-                PrefixPropertyKeys(group.Children, key + kAdapterSeparator);
-            }
+                own = adapter->InspectorNodes(InspectorContext(holders.front()));
             else
-                group.Children.push_back(NoteProperty(key + kAdapterSeparator + "together", "",
-                                                      "Each object's own: select one to change it."));
+                own.push_back(NoteProperty("together", "", "Each object's own: select one to change it."));
+            group.Children.insert(group.Children.end(), std::make_move_iterator(own.begin()),
+                                  std::make_move_iterator(own.end()));
+            PrefixPropertyKeys(group.Children, key + kAdapterSeparator);
             nodes.push_back(std::move(group));
             continue;
         }
@@ -529,23 +532,33 @@ EditorComponentInspectorContext ComponentPropertySource::InspectorContext(Entity
                                             .Entity = entity };
 }
 
-EntityId ComponentPropertySource::SoleHolder(std::string_view adapterKey) const
+std::vector<EntityId> ComponentPropertySource::Holders(std::string_view adapterKey) const
 {
+    std::vector<EntityId> holders;
     const IComponentSerializer* serializer =
         EditorSceneSerializers().FindByJsonKey(adapterKey.substr(0, adapterKey.find(kAdapterSeparator)));
     if (serializer == nullptr)
-        return {};
+        return holders;
     const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
     const ComponentId id = world.GetComponentIdByType(serializer->TypeId());
-    EntityId holder{};
     for (const EntityId entity : Entities())
         if (id != InvalidComponentId && world.HasComponent(entity, id))
-        {
-            if (holder.IsValid())
-                return {};
-            holder = entity;
-        }
-    return holder;
+            holders.push_back(entity);
+    return holders;
+}
+
+EntityId ComponentPropertySource::SoleHolder(std::string_view adapterKey) const
+{
+    const std::vector<EntityId> holders = Holders(adapterKey);
+    return holders.size() == 1 ? holders.front() : EntityId{};
+}
+
+bool ComponentPropertySource::IsSharedRow(const AdapterProperty& property, std::span<const EntityId> holders) const
+{
+    return property.Adapter != nullptr && !holders.empty()
+        && FindProperty(property.Adapter->SharedInspectorNodes(InspectorContext(holders.front()), holders),
+                        property.Key)
+               != nullptr;
 }
 
 const std::vector<std::byte>& ComponentPropertySource::Baseline(EntityId entity, IComponentSerializer& serializer,
@@ -614,7 +627,10 @@ bool ComponentPropertySource::BeginEdit(std::string_view key)
     // An adapter's property is set in one command when it commits; there are
     // no bytes to hold open.
     if (key.find(kAdapterSeparator) != std::string_view::npos)
-        return SoleHolder(key).IsValid();
+    {
+        const std::vector<EntityId> holders = Holders(key);
+        return holders.size() == 1 || IsSharedRow(AdapterPropertyOf(key), holders);
+    }
     if (Phase != EditPhase::Idle)
         CancelEdit(EditingKey);
     const std::optional<Field> field = Resolve(key);
@@ -756,6 +772,14 @@ PropertyEditResult ComponentPropertySource::CommitEdit(std::string_view key, std
     if (key.find(kAdapterSeparator) != std::string_view::npos)
     {
         const AdapterProperty property = AdapterPropertyOf(key);
+        if (const std::vector<EntityId> holders = Holders(key); IsSharedRow(property, holders))
+        {
+            EditorComponentInspectorContext context = InspectorContext(holders.front());
+            SharedInspectorEdit edit = property.Adapter->EditSharedInspector(context, holders, property.Key, value);
+            if (edit.Command != nullptr)
+                Commands.Execute(std::move(edit.Command));
+            return edit.Result;
+        }
         if (!property.Holder.IsValid() || property.Adapter == nullptr)
             return PropertyEditResult::Gone;
         EditorComponentInspectorContext context = InspectorContext(property.Holder);

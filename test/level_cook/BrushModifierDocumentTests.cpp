@@ -295,14 +295,14 @@ TEST_F(BrushModifierDocumentTest, CookCollectsPiecesLikeHandPlacedBrushes)
     const EntityId arrayed = Scene.CreateBrush({ 0, 0, 0 }, { 1, 1, 1 });
     Scene.SetBrushModifiers(arrayed, { Array(3, { 4, 0, 0 }) });
     const std::vector<CookBrushGeometry> viaModifier =
-        CollectCookBrushes(Scene, Document.GetDefaultMaterial());
+        CollectCookBrushes(Document).Render;
     EXPECT_EQ(viaModifier.size(), 3u);
 
     EditorDocument other(Logging);
     for (int i = 0; i < 3; ++i)
         (void)other.GetScene().CreateBrush({ 4.0f * i, 0, 0 }, { 1, 1, 1 });
     const std::vector<CookBrushGeometry> byHand =
-        CollectCookBrushes(other.GetScene(), other.GetDefaultMaterial());
+        CollectCookBrushes(other).Render;
     ASSERT_EQ(byHand.size(), 3u);
 
     const std::vector<Vec3d> a = SortedVertices(viaModifier);
@@ -321,8 +321,7 @@ TEST_F(BrushModifierDocumentTest, CookReportsAStackPastTheHardLimitAndIgnoresThe
     const EntityId brush = Scene.CreateBrush({}, { 1, 1, 1 });
     Scene.SetBrushModifiers(brush, { Array(1000, { 1, 0, 0 }), Array(1000, { 0, 1, 0 }) });
     std::vector<CookBrushFailure> failures;
-    (void)CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-                             BrushEvaluationPolicy::Cook(), &failures);
+    (void)CollectCookBrushes(Document, nullptr, 45.0f, 0.25f, BrushEvaluationPolicy::Cook(), &failures);
     ASSERT_EQ(failures.size(), 1u);
     EXPECT_EQ(failures[0].Entity, brush);
     EXPECT_EQ(failures[0].Modifier, 1u);
@@ -333,8 +332,7 @@ TEST_F(BrushModifierDocumentTest, CookReportsAStackPastTheHardLimitAndIgnoresThe
     EXPECT_EQ(PieceCount(Scene, brush), 1u); // preview stopped before the array
     failures.clear();
     const std::vector<CookBrushGeometry> cooked = CollectCookBrushes(
-        Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-        BrushEvaluationPolicy::Cook(), &failures);
+        Document, nullptr, 45.0f, 0.25f, BrushEvaluationPolicy::Cook(), &failures).Render;
     EXPECT_TRUE(failures.empty());
     EXPECT_EQ(cooked.size(), 50u);
 }

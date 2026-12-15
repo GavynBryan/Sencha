@@ -155,6 +155,7 @@ TEST(AnimConsole, TraceStartsRecordingAndExportWritesIt)
     ASSERT_TRUE(read.has_value());
     EXPECT_EQ(read->Find("type")->AsString(), kAnimTraceType);
     EXPECT_FALSE(read->Find("records")->AsArray().empty());
+    in.close();
     std::filesystem::remove(file);
 }
 

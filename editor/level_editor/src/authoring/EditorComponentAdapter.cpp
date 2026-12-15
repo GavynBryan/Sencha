@@ -102,6 +102,14 @@ const IEditorComponentAdapter* EditorComponentAdapterRegistry::Find(
     return it == Adapters.end() ? nullptr : it->second.get();
 }
 
+bool EditorComponentAdapterRegistry::IsPresented(ComponentTypeId type) const
+{
+    return std::ranges::any_of(Adapters, [&](const auto& entry) {
+        const std::vector<ComponentTypeId> presented = entry.second->PresentedComponents();
+        return std::ranges::find(presented, type) != presented.end();
+    });
+}
+
 EditorAffordanceService::EditorAffordanceService(
     WorldDocument& world, SelectionService& selection, CommandStack& commands,
     GridSettings& grid)

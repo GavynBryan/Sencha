@@ -105,8 +105,8 @@ namespace
 
         std::vector<CookBrushGeometry> Cook(std::vector<CookBrushFailure>* failures = nullptr)
         {
-            return CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-                                      BrushEvaluationPolicy::Cook(), failures);
+            return CollectCookBrushes(Document, nullptr, 45.0f, 0.25f, BrushEvaluationPolicy::Cook(), failures)
+                .Render;
         }
 
         std::size_t CutterCount() const
@@ -207,7 +207,7 @@ TEST_F(BrushCutDocumentTest, TheCookTakesTheCutTheViewportShows)
     const std::vector<Vec3d> cooked = SortedVertices(Cook(&failures));
     EXPECT_TRUE(failures.empty());
     const std::vector<Vec3d> previewed = SortedVertices(CollectCookBrushes(
-        Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f, Scene.InteractiveEvaluationPolicy()));
+        Document, nullptr, 45.0f, 0.25f, Scene.InteractiveEvaluationPolicy()).Render);
     EXPECT_GT(cooked.size(), 36u); // more than the uncut box's twelve triangles; the cutter cooks nothing
     EXPECT_EQ(cooked, previewed);
 }
@@ -240,8 +240,8 @@ TEST_F(BrushCutDocumentTest, AVioletCutterLeavesOpenBrushesAloneAndCutsOnlyClose
     std::vector<CookBrushFailure> failures;
     const std::vector<Vec3d> cooked = SortedVertices(Cook(&failures));
     EXPECT_TRUE(failures.empty());
-    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-                                                        Scene.InteractiveEvaluationPolicy())));
+    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Document, nullptr, 45.0f, 0.25f,
+                                                        Scene.InteractiveEvaluationPolicy()).Render));
 }
 
 // Two rooms 4 x 4 x 3 side by side, sharing the plane x = 2, as cutTest draws them.
@@ -270,8 +270,8 @@ TEST_F(BrushCutDocumentTest, AnInnerSubtractBrushFlushAgainstARoomOpensItAndDraw
     std::vector<CookBrushFailure> failures;
     const std::vector<Vec3d> cooked = SortedVertices(Cook(&failures));
     EXPECT_TRUE(failures.empty());
-    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-                                                        Scene.InteractiveEvaluationPolicy())));
+    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Document, nullptr, 45.0f, 0.25f,
+                                                        Scene.InteractiveEvaluationPolicy()).Render));
 }
 
 TEST_F(BrushCutDocumentTest, AnInnerSubtractBrushJoinsTwoRoomsAndLeavesUntouchedRoomsAlone)
@@ -371,8 +371,8 @@ TEST_F(BrushCutDocumentTest, AWallSeparatedFromARoomStillOpensForThePassageFlush
     std::vector<CookBrushFailure> failures;
     const std::vector<Vec3d> cooked = SortedVertices(Cook(&failures));
     EXPECT_TRUE(failures.empty());
-    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-                                                        Scene.InteractiveEvaluationPolicy())));
+    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Document, nullptr, 45.0f, 0.25f,
+                                                        Scene.InteractiveEvaluationPolicy()).Render));
     separate->Undo();
     EXPECT_NEAR(Area(room), 2 * (16 + 12 + 12) - 2, 1e-4) << "undo puts the room back, opened";
 }
@@ -553,8 +553,8 @@ TEST_F(BrushCutDocumentTest, ACutterUnderAnArrayCutsARowOfHolesAndUnderAMirrorAP
     std::vector<CookBrushFailure> failures;
     const std::vector<Vec3d> cooked = SortedVertices(Cook(&failures));
     EXPECT_TRUE(failures.empty());
-    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Scene, Document.GetDefaultMaterial(), nullptr, 45.0f, 0.25f,
-                                                        Scene.InteractiveEvaluationPolicy())));
+    EXPECT_EQ(cooked, SortedVertices(CollectCookBrushes(Document, nullptr, 45.0f, 0.25f,
+                                                        Scene.InteractiveEvaluationPolicy()).Render));
 }
 
 TEST_F(BrushCutDocumentTest, UndoingApplyPutsTheCuttersChildBackUnderIt)

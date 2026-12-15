@@ -7,6 +7,7 @@ add_executable(CubeDemo
 )
 target_link_libraries(CubeDemo PRIVATE engine)
 sencha_warnings(CubeDemo)
+sencha_utf8_code_page(CubeDemo)
 
 # Dev-asset generator: produces the demo's .smesh at build time so the demo
 # exercises the file-based asset path end to end (docs/assets/pipeline.md,
@@ -15,6 +16,7 @@ sencha_warnings(CubeDemo)
 add_executable(GenerateCubeDemoAssets GenerateCubeDemoAssets.cpp)
 target_link_libraries(GenerateCubeDemoAssets PRIVATE engine)
 sencha_warnings(GenerateCubeDemoAssets)
+sencha_utf8_code_page(GenerateCubeDemoAssets)
 
 add_custom_command(TARGET CubeDemo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

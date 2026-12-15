@@ -1,6 +1,7 @@
 #include "workspace/PartitionOutline.h"
 
 #include "authoring/EntityReferences.h"
+#include "authoring/CleanupGroupProperties.h"
 #include "authoring/PresentationProperties.h"
 
 #include "document/EditorEntityRecipe.h"
@@ -299,7 +300,8 @@ std::vector<PropertyNode> PartitionOutline::ZoneNodes(ZoneId id) const
         return { std::move(group),
                  NoteProperty("presentation", "Presentation", "Load the zone to edit its scene's settings") };
     const PresentationLayerStack below = PresentationLayersAt(GameLayer(), &manifest, id, nullptr);
-    return { std::move(group), PresentationProperties(document->GetPresentation(), below.Layers()) };
+    return { std::move(group), PresentationProperties(document->GetPresentation(), below.Layers()),
+             CleanupGroupProperties(*document) };
 }
 
 std::vector<PropertyNode> PartitionOutline::GraphNodes(GraphId id) const
@@ -416,6 +418,13 @@ const PresentationSettingsLayer* PartitionOutline::GameLayer() const
     return Workspace.GamePresentation != nullptr ? Workspace.GamePresentation->Get() : nullptr;
 }
 
+EditorDocument* PartitionOutline::PickedZoneDocument() const
+{
+    WorldDocument& world = Workspace.World;
+    const ZoneId zone = world.SelectedZone();
+    return What() == Picked::Zone && world.IsZoneOpen(zone) ? world.ZoneDocument(zone) : nullptr;
+}
+
 PropertyEditResult PartitionOutline::CommitPresentation(std::string_view key, std::string_view value)
 {
     WorldDocument& world = Workspace.World;
@@ -492,6 +501,14 @@ PropertyEditResult PartitionOutline::CommitEdit(std::string_view key, std::strin
         return PropertyEditResult::Unchanged;
     if (IsPresentationKey(key))
         return CommitPresentation(key, value);
+    if (IsCleanupGroupKey(key))
+    {
+        EditorDocument* document = PickedZoneDocument();
+        if (document == nullptr)
+            return PropertyEditResult::Gone;
+        return ApplyCleanupGroups(*document, Workspace.Commands,
+                                  EditCleanupGroups(document->GetCleanupGroups(), key, value));
+    }
     const auto applied = [](bool changed) { return changed ? PropertyEditResult::Applied : PropertyEditResult::Refused; };
     const auto count = [&](std::string_view text, int least) -> std::optional<std::optional<int32_t>> {
         if (text.empty())
@@ -600,6 +617,14 @@ PropertyEditResult PartitionOutline::Act(std::string_view key, std::string_view 
         return PropertyEditResult::Gone;
     const auto applied = [](bool changed) { return changed ? PropertyEditResult::Applied : PropertyEditResult::Refused; };
     const WorldPartitionManifest& manifest = world.Manifest();
+
+    if (IsCleanupGroupKey(key))
+    {
+        EditorDocument* document = PickedZoneDocument();
+        if (document == nullptr)
+            return PropertyEditResult::Gone;
+        return ApplyCleanupGroups(*document, Workspace.Commands, ActOnCleanupGroups(*document, key, verb));
+    }
 
     if (key == "zone" && What() == Picked::Zone)
     {

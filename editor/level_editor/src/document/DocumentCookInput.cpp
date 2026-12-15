@@ -218,7 +218,7 @@ std::vector<LightmapPlacement> CollectLightmapPlacements(
 Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
 {
     Aabb3d bounds = Aabb3d::Empty();
-    for (const CookBrushGeometry& brush : snapshot.Brushes)
+    for (const CookBrushGeometry& brush : snapshot.Brushes.Render)
         bounds.ExpandToInclude(brush.WorldBounds);
     for (const LightmapPlacement& placement : snapshot.Placements)
         for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
@@ -393,29 +393,42 @@ namespace
         };
     }
 
-    CookDiagnostic CleanupDiagnostic(const EditorDocument& document, const CookBrushCleanupNote& note)
+    CookDiagnostic BrushNoteDiagnostic(const EditorDocument& document, const CookBrushNote& note)
     {
         CookDiagnostic diagnostic;
         diagnostic.Severity = CookDiagnosticSeverity::Warning;
         diagnostic.Source = CookDiagnosticSource::Document;
-        if (note.What == CookBrushCleanupNote::Kind::DrawnTwice)
+        const std::string brush = EntityLabel(document, note.Entity);
+        switch (note.What)
         {
+        case CookBrushNote::Kind::DrawnTwice:
             diagnostic.Rule = "brush.cleanup.drawn_twice";
-            diagnostic.Message = EntityLabel(document, note.Entity) + " and " + EntityLabel(document, note.Other)
+            diagnostic.Message = brush + " and " + EntityLabel(document, note.Other)
                 + " draw faces in the same place with different materials; the cook keeps one of them";
-        }
-        else if (note.What == CookBrushCleanupNote::Kind::Buried)
-        {
+            break;
+        case CookBrushNote::Kind::Buried:
             diagnostic.Rule = "brush.cleanup.buried_surface";
-            diagnostic.Message = EntityLabel(document, note.Entity)
+            diagnostic.Message = brush
                 + " lies wholly inside solid brushes, so none of it would be seen; it cooks with all its faces."
                   " Cut the solids with a Subtract brush to make space for it";
-        }
-        else
-        {
+            break;
+        case CookBrushNote::Kind::Uncleaned:
             diagnostic.Rule = "brush.cleanup.uncleaned";
-            diagnostic.Message = EntityLabel(document, note.Entity)
-                + " could not be checked for hidden faces; it cooks with all of them";
+            diagnostic.Message = brush + " could not be checked for hidden faces; it cooks with all of them";
+            break;
+        case CookBrushNote::Kind::UnknownGroup:
+            diagnostic.Rule = "brush.cleanup.unknown_group";
+            diagnostic.Message = brush + " names a cleanup group this level does not have; it cleans as Main";
+            break;
+        case CookBrushNote::Kind::ShapeAsDrawn:
+            diagnostic.Rule = "brush.collision.not_solid";
+            diagnostic.Message = brush
+                + " collides as a Box or Hull, which needs a closed brush facing outward; it collides as drawn";
+            break;
+        case CookBrushNote::Kind::Unseen:
+            diagnostic.Rule = "brush.cook.does_nothing";
+            diagnostic.Message = brush + " is not visible in game and does not collide, so it cooks to nothing";
+            break;
         }
         return diagnostic;
     }
@@ -543,14 +556,14 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
                   { return linked.DirectLights.empty() && !linked.FeedsProbes; });
     std::vector<CookBrushFailure> brushFailures;
     const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialSight(assetsRoot) };
-    std::vector<CookBrushCleanupNote> cleanupNotes;
+    std::vector<CookBrushNote> cleanupNotes;
     snapshot.Brushes = CollectCookBrushes(
-        document.GetScene(), document.GetDefaultMaterial(),
+        document,
         BakesLightmap(snapshot) ? &snapshot.Charts : nullptr,
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
-    for (const CookBrushCleanupNote& note : cleanupNotes)
-        snapshot.BrushDiagnostics.push_back(CleanupDiagnostic(document, note));
+    for (const CookBrushNote& note : cleanupNotes)
+        snapshot.BrushDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())
     {
         // A modifier stack past the hard piece limit, or a cut that cannot be
@@ -588,7 +601,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         {
             snapshot.Charts = {};
             snapshot.Brushes = CollectCookBrushes(
-                document.GetScene(), document.GetDefaultMaterial(), nullptr,
+                document, nullptr,
                 snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
                 BrushEvaluationPolicy::Cook(), nullptr, &cleanup);
             if (snapshot.ProbeVolumes.empty())
@@ -627,8 +640,7 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
     // move them), so neighbors occlude against the same geometry the zone
     // renders. Uncleaned: the faces cleanup removes are buried in solids or
     // pressed between them, where no ray from outside reaches.
-    const std::vector<CookBrushGeometry> brushes =
-        CollectCookBrushes(document.GetScene(), document.GetDefaultMaterial());
+    const std::vector<CookBrushGeometry> brushes = CollectCookBrushes(document).Render;
     const std::vector<LightmapPlacement> placements = CollectLightmapPlacements(
         document.GetRegistry().Components,
         assets != nullptr ? &assets->Assets : nullptr, assetsRoot, logging);

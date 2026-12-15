@@ -1,6 +1,7 @@
 #pragma once
 
 #include "authoring/EntityMarkers.h"
+#include "commands/ICommand.h"
 #include "authoring/EntityReferences.h"
 #include "overlay/EditorOverlayState.h"
 #include "properties/PropertySource.h"
@@ -98,6 +99,13 @@ struct EditorComponentContext
     bool Selected = false;
 };
 
+// What an edit of a shared inspector row makes of every holder at once.
+struct SharedInspectorEdit
+{
+    PropertyEditResult        Result = PropertyEditResult::Gone;
+    std::unique_ptr<ICommand> Command; // set when Result is Applied
+};
+
 struct EditorComponentInspectorContext
 {
     WorldDocument& World;
@@ -141,6 +149,24 @@ public:
     {
         return {};
     }
+    // Rows shown however many holders are selected: a value they disagree on
+    // shows mixed, and an edit is one command over all of them. `context` is
+    // the first holder's; keys are apart from InspectorNodes' own.
+    [[nodiscard]] virtual std::vector<PropertyNode> SharedInspectorNodes(const EditorComponentInspectorContext&,
+                                                                         std::span<const EntityId> /*holders*/) const
+    {
+        return {};
+    }
+    [[nodiscard]] virtual SharedInspectorEdit EditSharedInspector(EditorComponentInspectorContext&,
+                                                                  std::span<const EntityId> /*holders*/,
+                                                                  std::string_view /*key*/,
+                                                                  std::string_view /*value*/) const
+    {
+        return {};
+    }
+    // Components whose state this adapter's rows show and edit: they get no
+    // group of their own and are not offered to add.
+    [[nodiscard]] virtual std::vector<ComponentTypeId> PresentedComponents() const { return {}; }
     // What the component's heading says on this one entity, when the entity
     // makes it a different tool -- empty for the component's own name.
     [[nodiscard]] virtual std::string InspectorLabel(const EditorComponentInspectorContext&) const { return {}; }
@@ -188,13 +214,15 @@ void EditAddedAs(std::span<std::byte> added, Edit&& edit)
     std::memcpy(added.data(), &component, sizeof(Component));
 }
 
-class IComponentSerializer;
+struct IComponentSerializer;
 
 class EditorComponentAdapterRegistry
 {
 public:
     bool Register(std::unique_ptr<IEditorComponentAdapter> adapter);
     [[nodiscard]] const IEditorComponentAdapter* Find(ComponentTypeId type) const;
+    // Whether some adapter's rows present `type` (PresentedComponents).
+    [[nodiscard]] bool IsPresented(ComponentTypeId type) const;
 
     // Registered adapters paired with the serializer that answers "does this
     // entity have the component". Iterating these (rather than every registered

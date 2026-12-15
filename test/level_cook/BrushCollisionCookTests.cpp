@@ -4,6 +4,7 @@
 // static bodies -> a downward ray hits the cooked brush. Headless: no
 // AssetSystem, no graphics.
 
+#include "document/BrushComponents.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
@@ -255,21 +256,15 @@ TEST_F(BrushCollisionCookTest, FailedPublicationLeavesImportedAssetsAndIndexUnto
 {
     const fs::path levelPath = AuthorTexturedLevel("failing");
 
-    // Sabotage the commit: a read-only .cooked/levels blocks every rename into
-    // it, so the transaction stages everything then rolls back at commit. All
-    // cook output (including the texture import) stages elsewhere first, so the
-    // cook reaches commit before failing.
-    const fs::path cookedLevels = Root / ".cooked/levels";
-    fs::create_directories(cookedLevels);
-    fs::permissions(cookedLevels, fs::perms::owner_read | fs::perms::owner_exec,
-                    fs::perm_options::replace);
+    // A file where the cooked levels belong blocks every rename into it. All cook
+    // output stages elsewhere first, so only the commit fails.
+    fs::create_directories(Root / ".cooked");
+    std::ofstream(Root / ".cooked/levels") << "not a directory";
 
     const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
 
-    // Restore before asserting so TearDown can clean up regardless of outcome.
-    fs::permissions(cookedLevels, fs::perms::owner_all, fs::perm_options::replace);
-
     EXPECT_FALSE(result.Success);
+    EXPECT_NE(result.Error.find("could not publish cook artifact"), std::string::npos) << result.Error;
     EXPECT_FALSE(fs::exists(Root / ".cooked/textures/dev/checker.png.stex"))
         << "a failed cook must not publish the referenced-texture import";
     EXPECT_FALSE(fs::exists(Root / ".cooked/index.json"))
@@ -294,4 +289,72 @@ TEST_F(BrushCollisionCookTest, FullCacheHitRefreshesMissingReferencedArtifact)
     ASSERT_TRUE(second.Success) << second.Error;
     EXPECT_TRUE(fs::exists(stex))
         << "the recook should restore the missing referenced artifact";
+}
+
+// A brush hidden in game still collides and draws nothing; a brush that does
+// not collide is walked through, onto the floor under it.
+TEST_F(BrushCollisionCookTest, AnInvisibleBrushCollidesAndANonCollidingOneIsWalkedThrough)
+{
+    EditorDocument doc(Logging);
+    doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+    EditorScene& scene = doc.GetScene();
+    World& components = scene.GetRegistry().Components;
+    scene.CreateBrush(Vec3d{ 0, -0.5f, 0 }, Vec3d{ 4, 0.5f, 4 });
+    BrushCookSettings clip;
+    clip.VisibleInGame = false;
+    components.AddComponent(scene.CreateBrush(Vec3d{ -2, 1, 0 }, Vec3d{ 1, 1, 1 }), clip);
+    BrushCookSettings ghost;
+    ghost.Collision = BrushCollision::None;
+    components.AddComponent(scene.CreateBrush(Vec3d{ 2, 1, 0 }, Vec3d{ 1, 1, 1 }), ghost);
+    const fs::path levelPath = Root / "levels/streams.json";
+    fs::create_directories(levelPath.parent_path());
+    ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
+    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    ASSERT_TRUE(result.Success) << result.Error;
+
+    SmapContents metadata;
+    SmapError error;
+    ASSERT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels/streams.smap", metadata, &error)) << error.Message;
+    PhysicsWorld world;
+    CollisionShapeCache cache;
+    world.SetShapeCache(&cache);
+    World ecs;
+    ecs.RegisterComponent<LocalTransform>();
+    RegisterPhysicsComponents(ecs);
+    ASSERT_GT(LoadZoneCollision(ecs, cache, metadata.Collision, (Root / ".cooked").generic_string()), 0);
+    RigidBodyBinding bodies(world);
+    StoragePartitionSet partitions;
+    partitions.Add(StoragePartitionId::Default());
+    bodies.SyncToPhysics(ecs, partitions);
+
+    const PhysicsQueries queries(world);
+    const RaycastHit onClip = queries.Raycast(Vec3d(-2.0f, 10.0f, 0.3f), Vec3d(0.0f, -1.0f, 0.0f), 20.0f);
+    ASSERT_TRUE(onClip.Hit);
+    EXPECT_NEAR(onClip.Point.Y, 2.0f, 1e-3f);
+    const RaycastHit throughGhost = queries.Raycast(Vec3d(2.0f, 10.0f, 0.3f), Vec3d(0.0f, -1.0f, 0.0f), 20.0f);
+    ASSERT_TRUE(throughGhost.Hit);
+    EXPECT_NEAR(throughGhost.Point.Y, 0.0f, 1e-3f);
+}
+
+TEST_F(BrushCollisionCookTest, ALevelOfOnlyHiddenBrushesCooksCollisionAndNoMesh)
+{
+    EditorDocument doc(Logging);
+    doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+    BrushCookSettings clip;
+    clip.VisibleInGame = false;
+    doc.GetScene().GetRegistry().Components.AddComponent(doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 }), clip);
+    const fs::path levelPath = Root / "levels/clip.json";
+    fs::create_directories(levelPath.parent_path());
+    ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
+    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    ASSERT_TRUE(result.Success) << result.Error;
+
+    SmapContents metadata;
+    SmapError error;
+    ASSERT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels/clip.smap", metadata, &error)) << error.Message;
+    EXPECT_EQ(metadata.Collision.size(), 1u);
+    std::size_t meshes = 0;
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(Root / ".cooked"))
+        meshes += entry.path().extension() == ".smesh" ? 1 : 0;
+    EXPECT_EQ(meshes, 0u);
 }

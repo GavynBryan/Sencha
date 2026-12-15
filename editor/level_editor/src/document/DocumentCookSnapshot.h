@@ -49,7 +49,7 @@ struct DocumentCookSnapshot
     PresentationSettingsLayer Presentation;
     std::vector<std::string> ComposedFrom;
     LightingCookParams Lighting;
-    std::vector<CookBrushGeometry> Brushes;
+    CookBrushStreams Brushes;
     // What brush cleanup could not settle (two brushes drawn over each other,
     // a brush it could not check); warnings, reported with the cook.
     std::vector<CookDiagnostic> BrushDiagnostics;

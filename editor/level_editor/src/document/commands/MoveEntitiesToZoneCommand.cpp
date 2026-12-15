@@ -1,5 +1,6 @@
 #include "MoveEntitiesToZoneCommand.h"
 
+#include "document/BrushComponents.h"
 #include "document/EditorDocument.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
@@ -31,14 +32,31 @@ void MoveEntitiesToZoneCommand::Execute()
     {
         Snapshots.reserve(Ids.size());
         for (const PersistentEntityId id : Ids)
-            Snapshots.push_back(Source.CaptureEntity(Source.GetScene().EntityWithPersistentId(id)));
+        {
+            const EntityId entity = Source.GetScene().EntityWithPersistentId(id);
+            Snapshots.push_back(Source.CaptureEntity(entity));
+            const BrushCookSettings* cook =
+                Source.GetScene().GetRegistry().Components.TryGetIfRegistered<BrushCookSettings>(entity);
+            const CleanupGroup* group = cook != nullptr && cook->Cleanup == BrushCleanup::Group
+                ? Source.FindCleanupGroup(cook->Group)
+                : nullptr;
+            Groups.push_back(group != nullptr ? std::optional(*group) : std::nullopt);
+        }
         Captured = true;
     }
 
     for (const PersistentEntityId id : Ids)
         Source.GetScene().DestroyEntity(Source.GetScene().EntityWithPersistentId(id));
-    for (const EntitySnapshot& snapshot : Snapshots)
-        (void)Target.RestoreEntity(snapshot, /*freshMesh*/ true);
+    TargetGroupsBefore = Target.GetCleanupGroups();
+    CleanupGroups groups = TargetGroupsBefore;
+    for (std::size_t i = 0; i < Snapshots.size(); ++i)
+    {
+        const EntityId moved = Target.RestoreEntity(Snapshots[i], /*freshMesh*/ true);
+        BrushCookSettings* cook = Target.GetScene().GetRegistry().Components.TryGet<BrushCookSettings>(moved);
+        if (cook != nullptr && cook->Cleanup == BrushCleanup::Group)
+            cook->Group = Groups[i].has_value() ? groups.IdOfNamed(*Groups[i]) : CleanupGroupId{};
+    }
+    Target.SetCleanupGroups(std::move(groups));
 
     Source.MarkDirty();
     Target.MarkDirty();
@@ -48,6 +66,7 @@ void MoveEntitiesToZoneCommand::Undo()
 {
     for (const PersistentEntityId id : Ids)
         Target.GetScene().DestroyEntity(Target.GetScene().EntityWithPersistentId(id));
+    Target.SetCleanupGroups(TargetGroupsBefore);
     // freshMesh false re-seats the original BrushId, free again because
     // Execute's destroy released it (or still live for an instanced source,
     // which the restore then rejoins).

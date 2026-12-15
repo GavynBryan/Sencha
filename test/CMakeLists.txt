@@ -43,6 +43,10 @@ file(GLOB_RECURSE ENGINE_FEATURE_TEST_SOURCES CONFIGURE_DEPENDS
 file(GLOB_RECURSE RUNTIME_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/*.cpp
 )
+# Reads glibc's heap totals, and only scripts/bench_replication.sh runs it.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(FILTER RUNTIME_TEST_SOURCES EXCLUDE REGEX "/EntityReplicationBench\\.cpp$")
+endif()
 
 file(GLOB_RECURSE ECS_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/ecs/*.cpp
@@ -482,11 +486,24 @@ if(PARTICIPANT_TEST_SOURCES)
     list(APPEND SENCHA_TEST_TARGETS participant_tests)
 endif()
 
-# Held to the same warning set as the code under test, applied over the
-# accumulated list so a test executable added above cannot miss it.
+# Held to the same warning set and code page as the code under test, applied over
+# the accumulated list so a test executable added above cannot miss them.
 foreach(sencha_test_target IN LISTS SENCHA_TEST_TARGETS)
     sencha_warnings(${sencha_test_target})
+    sencha_utf8_code_page(${sencha_test_target})
 endforeach()
+
+if(WIN32)
+    set(_programs "")
+    foreach(_program app kyusu kyusu_batch kyusu_client CubeDemo sencha-export-table)
+        if(TARGET ${_program})
+            list(APPEND _programs "$<TARGET_FILE:${_program}>")
+        endif()
+    endforeach()
+    add_test(NAME programs_read_text_as_utf8
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAMS=${_programs}"
+                -P ${CMAKE_SOURCE_DIR}/cmake/CheckUtf8CodePage.cmake)
+endif()
 
 add_custom_target(engine_tests DEPENDS ${SENCHA_TEST_TARGETS})
 
@@ -634,15 +651,15 @@ if(TARGET level_cook_tests)
 endif()
 
 if(TARGET template_tests)
-    # Every case needs its template's content cooked: the blank scene by the
-    # fixture above, the FPS content by the host-map fixture.
-    set(_template_fixtures TemplateContent)
+    # Every case needs its template's content cooked, by one fixture name:
+    # Visual Studio's discovery step breaks on a list of them.
     if(SENCHA_HOST_MAP_FIXTURE)
-        list(APPEND _template_fixtures ${SENCHA_HOST_MAP_FIXTURE})
+        set_property(TEST CookTemplateHostMap CookEngineFixtureContent APPEND PROPERTY
+            FIXTURES_SETUP TemplateContent)
     endif()
     gtest_discover_tests(template_tests
         DISCOVERY_TIMEOUT 30
-        PROPERTIES FIXTURES_REQUIRED "${_template_fixtures}"
+        PROPERTIES FIXTURES_REQUIRED TemplateContent
     )
 endif()
 
@@ -694,6 +711,15 @@ if(NOT WIN32)
                 ${CMAKE_GENERATOR}
                 ${CMAKE_MAKE_PROGRAM}
     )
+    find_program(SENCHA_CLANG_EXECUTABLE clang)
+    if(SENCHA_CLANG_EXECUTABLE)
+        add_test(
+            NAME export_table
+            COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_export_table.sh
+                    $<TARGET_FILE:sencha-export-table>
+                    ${SENCHA_CLANG_EXECUTABLE}
+        )
+    endif()
     add_test(
         NAME component_index_validation
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_component_index.sh ${CMAKE_SOURCE_DIR}

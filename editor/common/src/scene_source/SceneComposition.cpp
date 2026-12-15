@@ -204,6 +204,7 @@ namespace
                 resolved.Components = entity.Components;
                 resolved.SourceComponents = entity.Components;
                 resolved.SourceBrushMeshes = &document.BrushMeshes;
+                resolved.SourceSettings = &document.Settings;
                 out.Entities.push_back(std::move(resolved));
             }
             if (!ComposeLayers(document, asset, out))
@@ -440,6 +441,8 @@ namespace
             entity.Components = ::ComposeLayers<Json5Value>(baseLayer, includes, { &local, asset, nullptr }, policy,
                                                             report, &entity.SourceComponents);
             entity.Provenance = std::move(report.Provenance);
+            if (entity.IsInherited)
+                entity.Overrides = std::move(local);
             for (CompositionDiagnostic& diagnostic : report.Diagnostics)
                 out.Diagnostics.push_back(AtEntity(std::move(diagnostic), entity.Id));
             return nulled;
@@ -579,7 +582,10 @@ namespace
             // it. Applied outward, so a nested instance's own overrides count
             // as part of the source the outer placement overrides.
             for (ResolvedSceneEntity& entity : inner.Entities)
+            {
                 entity.SourceComponents = entity.Components;
+                entity.Overrides = Json5Value{};
+            }
 
             EntityRemovals nulled;
             applyByPath(instance.Patches,
@@ -590,6 +596,7 @@ namespace
                     CompositionReport report;
                     ApplyCompositionPatch(entity.Components, stated, instance.Source, { .Schema = &EntitySchema() },
                                           report);
+                    entity.Overrides = std::move(stated);
                     for (CompositionDiagnostic& diagnostic : report.Diagnostics)
                         out.Diagnostics.push_back(AtEntity(std::move(diagnostic), entity.Id));
                     if (!names.empty())

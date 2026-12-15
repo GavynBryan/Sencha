@@ -90,23 +90,86 @@ TEST_F(BrushModifierRowsTest, AChosenKindIsAddedAsOneStepAndReadsAsItself)
     EXPECT_EQ(Find("brush:m0"), nullptr) << "undoing both leaves the stack as it was";
 }
 
-TEST_F(BrushModifierRowsTest, DetailIsASwitchThatTurnsOnAndOffAsOneStepEach)
+TEST_F(BrushModifierRowsTest, CleanupIsAChoiceThatSetsAndClearsTheBrushCookSettingsAsOneStepEach)
 {
-    const auto isDetail = [&] { return Scene().GetRegistry().Components.HasComponent<BrushDetail>(Brush); };
-    const auto set = [&](std::string_view value) {
-        EXPECT_TRUE(Components.BeginEdit("brush:detail"));
-        return Components.CommitEdit("brush:detail", value);
+    const auto settings = [&]() -> const BrushCookSettings* {
+        return Scene().GetRegistry().Components.TryGetIfRegistered<BrushCookSettings>(Brush);
     };
-    ASSERT_NE(Find("brush:detail"), nullptr);
-    EXPECT_FALSE(isDetail());
-    EXPECT_EQ(set("true"), PropertyEditResult::Applied);
-    EXPECT_TRUE(isDetail());
-    EXPECT_EQ(set("false"), PropertyEditResult::Applied);
-    EXPECT_FALSE(isDetail());
+    const auto set = [&](std::string_view key, std::string_view value) {
+        EXPECT_TRUE(Components.BeginEdit(key));
+        return Components.CommitEdit(key, value);
+    };
+    const PropertyNode* cleanup = Find("brush:cleanup");
+    ASSERT_NE(cleanup, nullptr);
+    EXPECT_EQ(cleanup->Value, "Main");
+    EXPECT_EQ(settings(), nullptr) << "a brush with the defaults carries nothing";
+    EXPECT_EQ(Find("brush_cook"), nullptr) << "no group of its own: the brush rows present it";
+
+    EXPECT_EQ(set("brush:cleanup", "Detail"), PropertyEditResult::Applied);
+    ASSERT_NE(settings(), nullptr);
+    EXPECT_EQ(settings()->Cleanup, BrushCleanup::Detail);
+    EXPECT_EQ(set("brush:cleanup", "Main"), PropertyEditResult::Applied);
+    EXPECT_EQ(settings(), nullptr) << "back to the defaults, the component goes";
+    EXPECT_EQ(set("brush:cleanup", "Nowhere"), PropertyEditResult::Refused);
     Commands.Undo();
-    EXPECT_TRUE(isDetail());
+    ASSERT_NE(settings(), nullptr);
+    EXPECT_EQ(settings()->Cleanup, BrushCleanup::Detail);
     Commands.Undo();
-    EXPECT_FALSE(isDetail());
+    EXPECT_EQ(settings(), nullptr);
+}
+
+TEST_F(BrushModifierRowsTest, SeveralBrushesShowMixedValuesAndChangeTogetherAsOneStep)
+{
+    const EntityId other = AddBrush({ 4, 0, 0 });
+    BrushCookSettings box;
+    box.Collision = BrushCollision::Box;
+    Scene().GetRegistry().Components.AddComponent(other, box);
+    Select({ SelectableRef::EntitySelection(Registry(), Brush), SelectableRef::EntitySelection(Registry(), other) });
+
+    const PropertyNode* collision = Find("brush:collision");
+    ASSERT_NE(collision, nullptr) << "the cook rows show for several brushes";
+    EXPECT_TRUE(collision->Mixed);
+    EXPECT_FALSE(Find("brush:visible")->Mixed);
+    EXPECT_EQ(Find("brush:visible")->Value, "true");
+
+    EXPECT_TRUE(Components.BeginEdit("brush:visible"));
+    EXPECT_EQ(Components.CommitEdit("brush:visible", "false"), PropertyEditResult::Applied);
+    const World& world = Scene().GetRegistry().Components;
+    EXPECT_FALSE(world.TryGet<BrushCookSettings>(Brush)->VisibleInGame);
+    EXPECT_FALSE(world.TryGet<BrushCookSettings>(other)->VisibleInGame);
+    EXPECT_EQ(world.TryGet<BrushCookSettings>(other)->Collision, BrushCollision::Box) << "only the row edited changes";
+    Commands.Undo();
+    EXPECT_FALSE(world.HasComponent<BrushCookSettings>(Brush));
+    EXPECT_TRUE(world.TryGet<BrushCookSettings>(other)->VisibleInGame);
+}
+
+TEST_F(BrushModifierRowsTest, ANewGroupIsMadeAndJoinedInOneStep)
+{
+    const EntityId other = AddBrush({ 4, 0, 0 });
+    Select({ SelectableRef::EntitySelection(Registry(), Brush), SelectableRef::EntitySelection(Registry(), other) });
+    const PropertyNode* cleanup = Find("brush:cleanup");
+    ASSERT_NE(cleanup, nullptr);
+    const std::string make = cleanup->Descriptor.Choices.back();
+    EXPECT_TRUE(Components.BeginEdit("brush:cleanup"));
+    EXPECT_EQ(Components.CommitEdit("brush:cleanup", make), PropertyEditResult::Applied);
+
+    const EditorDocument& document = Workspace.ActiveDocument();
+    ASSERT_EQ(document.GetCleanupGroups().Groups.size(), 1u);
+    const CleanupGroup group = document.GetCleanupGroups().Groups.front();
+    const World& world = Scene().GetRegistry().Components;
+    for (const EntityId brush : { Brush, other })
+    {
+        EXPECT_EQ(world.TryGet<BrushCookSettings>(brush)->Cleanup, BrushCleanup::Group);
+        EXPECT_EQ(world.TryGet<BrushCookSettings>(brush)->Group, group.Id);
+    }
+    EXPECT_EQ(Find("brush:cleanup")->Value, group.Name);
+    EXPECT_NE(std::ranges::find(Find("brush:cleanup")->Descriptor.Choices, group.Name),
+              Find("brush:cleanup")->Descriptor.Choices.end());
+
+    Commands.Undo();
+    EXPECT_TRUE(document.GetCleanupGroups().Groups.empty());
+    EXPECT_FALSE(world.HasComponent<BrushCookSettings>(Brush));
+    EXPECT_FALSE(world.HasComponent<BrushCookSettings>(other));
 }
 
 TEST_F(BrushModifierRowsTest, AModifierMovesAsEveryListsElementDoes)

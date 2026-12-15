@@ -13,6 +13,7 @@ add_executable(app ${APP_SOURCES})
 
 target_link_libraries(app PRIVATE engine app_host_arguments)
 sencha_warnings(app)
+sencha_utf8_code_page(app)
 
 # Install the runtime host into the SDK (engine-roadmap.md: SDK boundary, shipped). RPATH
 # $ORIGIN/../lib so the installed app finds libsencha_engine.so beside it without

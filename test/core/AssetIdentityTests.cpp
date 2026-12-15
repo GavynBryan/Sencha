@@ -95,6 +95,7 @@ TEST(AssetIdentity, ASidecarKeepsItsIdBesideItsSettings)
     const std::optional<JsonValue> root = JsonParse(std::string(std::istreambuf_iterator<char>(written), {}));
     ASSERT_TRUE(root.has_value());
     EXPECT_EQ(StatedAssetId(*root), kId);
+    written.close();
     std::filesystem::remove(sidecar);
 
     MeshImportSettings mesh;

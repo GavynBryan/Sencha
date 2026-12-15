@@ -858,7 +858,8 @@ and the replace happen. Each file is replaced in one step by `WriteFileBytes`
 are synced to disk, and the staging file is renamed over the old one; a rename
 that fails leaves the old file as it was. The saves root is `Runtime.SavesRoot`: a desktop host
 sets it to the platform's data directory (`UserDataDirectory()`, under
-`sencha`), `--saves <dir|none>` overrides it, and a headless host, a tool or a
+`sencha`: `~/.local/share/sencha` on Linux, `%LOCALAPPDATA%\sencha` on Windows),
+`--saves <dir|none>` overrides it, and a headless host, a tool or a
 test leaves it empty, which keeps saves in memory only.
 
 The bytes are a core `BinaryHeader` (`SSAV`, format 2), versioned chunks in a

@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -114,9 +115,13 @@ private:
     [[nodiscard]] PropertyEditResult ActOnReference(std::string_view key, std::string_view value,
                                                     std::string_view verb);
     [[nodiscard]] EditorComponentInspectorContext InspectorContext(EntityId entity) const;
-    // The one selected entity holding the component an adapter key names, or
-    // invalid: adapters edit one object at a time.
+    // The selected entities holding the component an adapter key names.
+    [[nodiscard]] std::vector<EntityId> Holders(std::string_view adapterKey) const;
+    // The one selected entity holding it, or invalid: an adapter's own rows
+    // edit one object at a time.
     [[nodiscard]] EntityId SoleHolder(std::string_view adapterKey) const;
+    // Whether an adapter key names one of its shared rows, which edit every holder.
+    [[nodiscard]] bool IsSharedRow(const AdapterProperty& property, std::span<const EntityId> holders) const;
     // The component as the placement's source defines it, for a member of a
     // scene instance: empty when the source has no such component. Built on a
     // scratch entity, so kept until the selection changes.

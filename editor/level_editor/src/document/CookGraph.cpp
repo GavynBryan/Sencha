@@ -36,7 +36,7 @@ namespace
             CookOutputFamilies::Structure, 1, true },
         CookStepDefinition{
             CookStepIds::Collision, kBrushCellsDependencies,
-            CookOutputFamilies::Collision, 2, true },
+            CookOutputFamilies::Collision, 3, true },
         CookStepDefinition{
             DocumentCookStepIds::OcclusionGeometry, kBrushCellsDependencies, {}, 1, false },
         CookStepDefinition{
@@ -53,7 +53,7 @@ namespace
             CookOutputFamilies::IrradianceProbes, 1, true },
         CookStepDefinition{
             CookStepIds::Navigation, kBrushCellsDependencies,
-            CookOutputFamilies::Navigation, 1, true },
+            CookOutputFamilies::Navigation, 2, true },
         CookStepDefinition{
             CookStepIds::ReferencedAssets, kNoDependencies,
             CookOutputFamilies::ReferencedAssets, 1, true },

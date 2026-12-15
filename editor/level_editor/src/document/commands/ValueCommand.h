@@ -86,3 +86,11 @@ private:
         std::move(before), std::move(after),
         [&document](const PresentationSettingsLayer& layer) { document.SetPresentation(layer); }, document);
 }
+
+[[nodiscard]] inline std::unique_ptr<ICommand> MakeSetCleanupGroupsCommand(CleanupGroups before, CleanupGroups after,
+                                                                           EditorDocument& document)
+{
+    return std::make_unique<ValueCommand<CleanupGroups>>(
+        std::move(before), std::move(after),
+        [&document](const CleanupGroups& groups) { document.SetCleanupGroups(groups); }, document);
+}

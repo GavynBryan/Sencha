@@ -54,6 +54,31 @@ namespace
                      PersistentEntityIdToString(id));
     }
 
+    // The cleanup group id a brush_cook among `components` names; none when
+    // it names no group.
+    std::optional<std::uint32_t> NamedCleanupGroup(const Json5Value& components)
+    {
+        const Json5Value* cook = components.Find("brush_cook");
+        const Json5Value* cleanup = cook != nullptr ? cook->Find("cleanup") : nullptr;
+        const Json5Value* group = cook != nullptr ? cook->Find("group") : nullptr;
+        if (cleanup == nullptr || !cleanup->IsString() || cleanup->Text != "group" || group == nullptr
+            || !group->IsNumber())
+            return std::nullopt;
+        return static_cast<std::uint32_t>(group->Number);
+    }
+
+    void RenameCleanupGroup(Json5Value& brushCook, CleanupGroupId id)
+    {
+        if (Json5Value* group = brushCook.FindMutable("group"); group != nullptr && group->IsNumber())
+            group->Number = static_cast<double>(id.Value);
+    }
+
+    bool StatesCleanupGroup(const Json5Value& overrides)
+    {
+        const Json5Value* cook = overrides.Find("brush_cook");
+        return cook != nullptr && cook->Find("group") != nullptr;
+    }
+
     [[nodiscard]] SceneElementPath InnerPath(const SceneElementPath& outer)
     {
         SceneElementPath inner;
@@ -80,8 +105,38 @@ std::optional<Json5Value> SceneInstanceProjection::PatchFromBaseline(const Json5
     return PatchFrom(WithoutDocumentLocal(baseline), WithoutDocumentLocal(live), &Rules.EntitySchema());
 }
 
+const CleanupGroup* SceneInstanceProjection::FindImportedCleanupGroup(CleanupGroupId id) const
+{
+    const auto found = std::ranges::find(ImportedGroups, id, [](const ImportedGroup& group) { return group.Group.Id; });
+    return found != ImportedGroups.end() ? &found->Group : nullptr;
+}
+
+std::optional<CleanupGroupId> SceneInstanceProjection::ImportedGroupOf(const ResolvedSceneEntity& element)
+{
+    const std::optional<std::uint32_t> named = NamedCleanupGroup(element.SourceComponents);
+    if (!named.has_value() || element.SourceSettings == nullptr)
+        return std::nullopt;
+    const CleanupGroupId sourceId{ *named };
+    const auto seen = std::ranges::find_if(ImportedGroups, [&](const ImportedGroup& group) {
+        return group.Settings == element.SourceSettings && group.SourceId == sourceId;
+    });
+    if (seen != ImportedGroups.end())
+        return seen->Group.Id;
+
+    std::string error;
+    const std::optional<CleanupGroups> listed = ReadCleanupGroupsSetting(*element.SourceSettings, error);
+    const CleanupGroup* source = listed.has_value() ? listed->Find(sourceId) : nullptr;
+    if (source == nullptr)
+        return CleanupGroupId{};
+    CleanupGroup group = *source;
+    group.Id = CleanupGroupId{ kImportedCleanupGroupBase + static_cast<std::uint32_t>(ImportedGroups.size()) };
+    ImportedGroups.push_back({ element.SourceSettings, sourceId, std::move(group) });
+    return ImportedGroups.back().Group.Id;
+}
+
 void SceneInstanceProjection::Reset()
 {
+    ImportedGroups.clear();
     Elements.clear();
     AbsorbedIds_.clear();
     Diagnostics_ = SceneProjectionDiagnostics{};
@@ -139,6 +194,11 @@ Json5Value SceneInstanceProjection::SerializeSourceBaseline(
     {
         if (IsDocumentLocalComponent(member.first))
             continue;
+        if (IsRetiredComponent(member.first))
+        {
+            LoadRetiredComponent(member.first, scratch, Registry_.Components);
+            continue;
+        }
         IComponentSerializer* serializer =
             EditorSceneSerializers().FindByJsonKey(member.first);
         if (serializer == nullptr)
@@ -192,6 +252,7 @@ void SceneInstanceProjection::Expand()
                 Scene.DestroyEntity(entity);
     }
     Elements.clear();
+    ImportedGroups.clear();
     Diagnostics_ = SceneProjectionDiagnostics{};
     ComposedFrom_.clear();
 
@@ -235,6 +296,7 @@ void SceneInstanceProjection::Expand()
         const EntityId entity = Registry_.Components.CreateEntity();
         Registry_.Components.AddComponent(entity,
                                           PersistentIdComponent{ element.Id });
+        const std::optional<CleanupGroupId> imported = ImportedGroupOf(element);
 
         for (const Json5Value::Member& member : element.Components.Members)
         {
@@ -275,12 +337,27 @@ void SceneInstanceProjection::Expand()
                 continue;
             }
 
+            if (IsRetiredComponent(member.first))
+            {
+                LoadRetiredComponent(member.first, entity, Registry_.Components);
+                continue;
+            }
             IComponentSerializer* serializer =
                 EditorSceneSerializers().FindByJsonKey(member.first);
             if (serializer == nullptr)
                 continue; // unknown to this build; the record still holds it
             serializer->RegisterStorage(Registry_);
-            const JsonValue value = Json5ToJson(member.second);
+            // A group the source named stays the source's until an override
+            // names another, which is already in this document's ids.
+            Json5Value renumbered;
+            const Json5Value* brushCook = &member.second;
+            if (imported.has_value() && member.first == "brush_cook" && !StatesCleanupGroup(element.Overrides))
+            {
+                renumbered = member.second;
+                RenameCleanupGroup(renumbered, *imported);
+                brushCook = &renumbered;
+            }
+            const JsonValue value = Json5ToJson(*brushCook);
             JsonReadArchive archive(value);
             if (!serializer->Load(archive, entity, Registry_, context))
                 log.Warn("scene projection: component '{}' on '{}' failed to load",
@@ -297,7 +374,10 @@ void SceneInstanceProjection::Expand()
         record.Root = element.IsInstanceRoot;
         record.Added = element.IsAdded;
         record.Inherited = element.IsInherited;
-        record.Baseline = SerializeSourceBaseline(element.SourceComponents, context);
+        Json5Value sourceComponents = element.SourceComponents;
+        if (imported.has_value())
+            RenameCleanupGroup(*sourceComponents.FindMutable("brush_cook"), *imported);
+        record.Baseline = SerializeSourceBaseline(sourceComponents, context);
         Elements.emplace(element.Id.Value, std::move(record));
     }
 

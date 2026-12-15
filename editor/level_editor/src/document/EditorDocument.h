@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EntitySnapshot.h"
+#include "CleanupGroups.h"
 #include "EditorScene.h"
 #include "SceneInstanceProjection.h"
 
@@ -287,7 +288,23 @@ public:
     [[nodiscard]] const PresentationSettingsLayer& GetPresentation() const;
     void SetPresentation(PresentationSettingsLayer presentation);
 
+    // The cleanup groups its brushes name; set through MakeSetCleanupGroupsCommand.
+    [[nodiscard]] const CleanupGroups& GetCleanupGroups() const { return CleanupGroups_; }
+    void SetCleanupGroups(CleanupGroups groups) { CleanupGroups_ = std::move(groups); }
+    // A group its brushes name: the level's own, or one an instanced scene brought.
+    [[nodiscard]] const CleanupGroup* FindCleanupGroup(CleanupGroupId id) const
+    {
+        const CleanupGroup* own = CleanupGroups_.Find(id);
+        return own != nullptr ? own : Projection.FindImportedCleanupGroup(id);
+    }
+    // Brushes of `entities` that name an imported group name the level group of that name instead,
+    // listed when the level has none. The caller restores GetCleanupGroups() to undo it.
+    void OwnCleanupGroups(std::span<const EntityId> entities);
+
 private:
+    // `id` as a level-owned brush may save it: an imported group becomes the level group of that
+    // name, or none when the level has no such group.
+    [[nodiscard]] CleanupGroupId LevelCleanupGroupFor(CleanupGroupId id) const;
     // Builds the document's current source form: live values merged over the
     // retained source's trivia and unknowns. ToSceneText renders it; Save also
     // scans it for unresolved asset references before writing.
@@ -315,6 +332,7 @@ private:
 
     AssetRef DefaultMaterial{ AssetType::Material, "asset://materials/dev/gray.smat" };
     PresentationSettingsLayer Presentation;
+    CleanupGroups CleanupGroups_;
 
     // Always present (constructor-injected). The asset system and catalog are
     // non-owning and optional: null until SetAssetEnvironment (brush-only).

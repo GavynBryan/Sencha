@@ -15,7 +15,7 @@ include_guard(GLOBAL)
 # must not ride along on anything that links the target.
 function(sencha_warnings target)
     target_compile_options(${target} PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wshadow;-Wnon-virtual-dtor>
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wshadow;-Wnon-virtual-dtor;-Wmismatched-tags>
         $<$<CXX_COMPILER_ID:MSVC>:/W4;/permissive->
     )
 

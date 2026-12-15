@@ -1,5 +1,7 @@
 #include <net/UdpTransport.h>
 
+#include <net/PlatformSockets.h>
+
 #include <cerrno>
 #include <cstring>
 
@@ -90,7 +92,7 @@ UdpTransport::~UdpTransport()
 
 bool UdpTransport::Open(std::uint16_t port)
 {
-    if (IsOpen())
+    if (IsOpen() || !PlatformSocketsReady())
         return false;
 
     const int handle = static_cast<int>(::socket(AF_INET, SOCK_DGRAM, 0));

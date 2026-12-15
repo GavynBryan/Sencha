@@ -22,6 +22,7 @@
 #include <render/feature/SkyRenderFeature.h>
 
 #include <DeviceTestSupport.h>
+#include <ScopedEnv.h>
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
@@ -74,13 +75,14 @@ namespace
     class PresentationTest : public ::testing::Test
     {
     protected:
+        ScopedEnv PresentMode{ "SENCHA_PRESENT_MODE", "IMMEDIATE" };
+
         virtual void Configure(EngineConfig&) {}
 
         void SetUp() override
         {
             if (!DisplayAvailable())
                 GTEST_SKIP() << "no display; presentations need a window system";
-            setenv("SENCHA_PRESENT_MODE", "IMMEDIATE", 1);
             Logging.AddSink<ValidationErrorCount>(ValidationErrors);
             Config.Graphics.EnableValidation = true;
             Configure(Config);

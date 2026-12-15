@@ -126,5 +126,6 @@ std::vector<EntityId> RestoreBranchCopy(EditorDocument& document, const BranchCo
             scene.SetWorldTransform(entity, placements[copy.RootOf[i]]);
         created.push_back(entity);
     }
+    document.OwnCleanupGroups(created);
     return created;
 }

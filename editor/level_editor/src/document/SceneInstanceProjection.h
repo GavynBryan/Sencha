@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorSceneComponentRules.h"
+#include "document/CleanupGroups.h"
 #include "scene_source/SceneComposition.h"
 #include "scene_source/SceneSourceCache.h"
 #include "scene_source/SceneSourceDocument.h"
@@ -13,6 +14,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -25,7 +27,7 @@ class AssetSystem;
 class EditorScene;
 class LoggingProvider;
 class PersistentEntityIndex;
-class Registry;
+struct Registry;
 struct IComponentSerializer;
 struct SceneSerializationContext;
 
@@ -147,6 +149,10 @@ public:
         return Elements.contains(id.Value);
     }
 
+    // The cleanup group a projected brush names, one its source scene listed
+    // under its own ids and the projection renumbered above the level's.
+    [[nodiscard]] const CleanupGroup* FindImportedCleanupGroup(CleanupGroupId id) const;
+
 private:
     // One expanded entity the projection owns, keyed by its persistent id.
     struct ProjectedElement
@@ -178,6 +184,18 @@ private:
         bool RootAlive = false;
     };
 
+    // One cleanup group a source scene lists, as the projection renumbered it.
+    struct ImportedGroup
+    {
+        const Json5Value* Settings = nullptr; // identifies the source scene
+        CleanupGroupId SourceId;
+        CleanupGroup Group;
+    };
+
+    // The renumbered id of the group `element`'s brush names in its source;
+    // zero, which cleans as Main, when the source does not list it.
+    [[nodiscard]] std::optional<CleanupGroupId> ImportedGroupOf(const ResolvedSceneEntity& element);
+
     // The rebuild itself, with the many early exits its diagnostics need.
     // Rebuild wraps it so the announcement has one home.
     void Expand();
@@ -205,6 +223,7 @@ private:
     std::unique_ptr<SceneSourceCache> Sources_;
     std::unordered_map<std::uint64_t, ProjectedElement> Elements;
     std::unordered_set<std::uint64_t> AbsorbedIds_;
+    std::vector<ImportedGroup> ImportedGroups;
     SceneProjectionDiagnostics Diagnostics_;
     std::vector<std::string> ComposedFrom_;
     std::function<void()> Observer;
