@@ -493,6 +493,10 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
     if (name == "link_through_link")
         return { { kInTheOpening, kIntoRoomB },
                  { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 1.6f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
+    // The opening's end and one 6.8 m behind the camera facing it: a corridor of views,
+    // each level 6.8 m farther back down room A than the last.
+    if (name == "corridor")
+        return { { kInTheOpening, { Vec3d{ 0.0f, 2.0f, 11.0f }, 0.0f } } };
     if (name == "particles")
         return { { kInTheOpening, kIntoRoomB } };
     if (name == "far_shadow")
@@ -854,7 +858,7 @@ public:
             .CurrentValue = std::string{},
             .Flags = CVarFlags::Transient,
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
-                    "one_pixel, full_screen, exit_plane, link_through_link, particles, far_shadow, lifecycle, flush, "
+                    "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
                     "straddle_head_on, straddle_oblique, clear_of_head_on, arch). Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },

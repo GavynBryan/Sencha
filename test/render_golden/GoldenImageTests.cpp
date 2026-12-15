@@ -742,6 +742,34 @@ TEST(GoldenImage, ALinkSeenThroughALinkPastTheDepthLimitShowsTheFlatSurface)
                  .ExtraArgs = "+set render_host.link link_through_link +set render.linked_views.max_depth 1" });
 }
 
+TEST(GoldenImage, ALinkSeenThroughALinkShowsItsFarSide)
+{
+    CheckScene({ .Name = "linked_nested", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link link_through_link +set render.linked_views.max 4 "
+                              "+set render.linked_views.max_depth 2" });
+}
+
+TEST(GoldenImage, FacingEndsShowACorridorAsDeepAsTheBudget)
+{
+    CheckScene({ .Name = "linked_corridor", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link corridor +set render.linked_views.max 4 "
+                              "+set render.linked_views.max_depth 4" });
+}
+
+TEST(GoldenImage, ACorridorOnABudgetOfOneViewShowsOneLevel)
+{
+    CheckScene({ .Name = "linked_corridor_budget_1", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link corridor +set render.linked_views.max 1 "
+                              "+set render.linked_views.max_depth 4" });
+}
+
+TEST(GoldenImage, NestedLinkedViewsAtHalfScale)
+{
+    CheckScene({ .Name = "linked_corridor_half_scale", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link corridor +set render.linked_views.max 4 "
+                              "+set render.linked_views.max_depth 4 +set render.linked_views.scale 0.5" });
+}
+
 TEST(GoldenImage, ParticlesAreDrawnInALinkedView)
 {
     CheckScene({ .Name = "linked_particles", .Map = "levels/golden_linked_views",
