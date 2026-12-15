@@ -218,6 +218,11 @@ path forced on matches the clip-distance path.
 
 ## 4. Stage 9: physics facade prerequisites (v1.0)
 
+Amended 2026-12-15: built by `docs/plans/physics-overhaul.md` Stage 1 (1c to 1e), on
+branch `claude/physics-overhaul-plan` until it merges. The table below is that stage's
+acceptance list. Its last row is met there by an ordinary fixed constraint; the
+constraint across a rotated aperture is not a stock joint and stays with Stage 10.
+
 Added to `PhysicsWorld` as backend-free functions, each with a test, each consumed by
 Stage 10 or by ordinary rigid-body behaviour. Not a mirror of the backend.
 
@@ -478,7 +483,8 @@ loads measure slow. That is a cache of this path, never a second one.
   swaps the level's static geometry for it (`02`, section 3.5).
 - **Bodies (Stage 7).** A body overlapping the prism collides with the set in place of
   the level's static geometry. This needs a per-body choice of static collision in
-  the facade; shape it as that, not as a portal rule.
+  the facade; shape it as that, not as a portal rule. `docs/plans/physics-overhaul.md`
+  Stage 1f builds it.
 - **Coupled bodies (Stage 11).** Unchanged for static geometry; coupling adds the far
   representation for moving things (section 6.3).
 - **Links made during play (Stage 15).** A link made at run time becomes active like
