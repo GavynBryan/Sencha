@@ -123,6 +123,12 @@ Build as six pull requests in this order. Each stands alone.
 
 ### 1a. Cross-platform determinism
 
+**Done** on `claude/physics-determinism`. Linux Debug and Release give the committed
+trace hash; the Windows run is still owed (see the blocker below). No 600-body
+benchmark existed; the cost was measured with `scripts/bench_sensors.sh` and is
+recorded in `docs/physics/rigid-bodies.md`, "Determinism". The stale lines in
+section 3 are fixed.
+
 - In `engine/CMakeLists.txt`, set `CROSS_PLATFORM_DETERMINISTIC ON`. Read
   `Build/CMakeLists.txt` in the Jolt source to see which instruction-set options that
   switch changes, then set every `USE_*` option explicitly so no machine picks its own
