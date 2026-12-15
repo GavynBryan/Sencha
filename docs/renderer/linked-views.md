@@ -575,11 +575,12 @@ if the figure's claim were broken.
   show what its carried eye sees, clear colour and the floor's edge; a missing flat
   surface shows the back wall.
 - `linked_nested`: linked_through_link at `render.linked_views.max_depth 2`: the square
-  left of the pillar now shows its far side, a view two links deep from (3, 3, 8.8)
-  looking past the end at (0, 1.6, -6): the edge of room A's floor at z -8 and the clear
-  colour beyond it, with everything else as head_on. The flat dark square means the
-  nested view was not drawn; room A's wall or room B's back wall inside the square means
-  the nested camera was carried through the wrong mapping or not twice.
+  left of the pillar now shows its far side, a view two links deep from (3, 1.7, 8.8)
+  looking past the end at (0, 0.3, -6): clear colour with a thin dark strip across it, the
+  unlit end of room A's floor from the exit plane at z -6 to its edge at z -8, nearly
+  edge-on. Everything else is head_on. The flat dark square means the nested view was not
+  drawn; room A's wall or room B's back wall inside the square means the nested camera was
+  carried through the wrong mapping or not twice.
 - `linked_corridor`: The `corridor` figure, the opening's end joined to an end at
   (0, 2, 11) facing it, 6.8 m apart with the camera between, at `max 4`, `max_depth 4`:
   the opening shows room A again from 6.8 m farther back, its wall and opening smaller and
@@ -645,11 +646,6 @@ if the figure's claim were broken.
   is behind the eye; the surface is flat magenta. It fills the arch's pointed outline,
   stone either side. A bias that grows with the rectangle's depth behind the eye draws
   the whole rectangle over the stone.
-
-`linked_nested`, `linked_corridor`, `linked_corridor_budget_1` and
-`linked_corridor_half_scale` have no reference image yet; each case fails with "no
-reference image" and leaves its capture beside where the reference goes until one is
-inspected and committed.
 
 The `linked_oblique`, `linked_grazing` and `linked_through_link` references moved
 when the recess box behind the aperture was removed. The first two lose the strip

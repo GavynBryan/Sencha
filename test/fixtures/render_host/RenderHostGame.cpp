@@ -492,7 +492,7 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
         return { { kInTheOpening, { Vec3d{ 40.0f, 2.0f, 9.602f }, 0.0f } } };
     if (name == "link_through_link")
         return { { kInTheOpening, kIntoRoomB },
-                 { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 1.6f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
+                 { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 0.3f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
     // The opening's end and one 6.8 m behind the camera facing it: a corridor of views,
     // each level 6.8 m farther back down room A than the last.
     if (name == "corridor")
