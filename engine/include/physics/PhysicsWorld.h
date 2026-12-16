@@ -13,6 +13,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsConstraintTypes.h>
+#include <physics/PhysicsContacts.h>
 #include <physics/PhysicsTypes.h>
 
 //=============================================================================
@@ -75,6 +76,8 @@ struct BodyDesc
     BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
     float Friction = kDefaultBodyFriction;
     float Restitution = kDefaultBodyRestitution;
+    // Every solid pair this body is in appears in PhysicsWorld::ContactEvents.
+    bool ReportsContacts = false;
     // For a MeshShape from CollisionShapeCache::BuildMesh, one per triangle in the
     // order it was built from: a hit on a triangle reports its source, not UserData.
     std::span<const TriangleSource> TriangleSources{};
@@ -157,6 +160,16 @@ public:
     [[nodiscard]] float GetFriction(PhysicsBodyId id) const;
     void SetRestitution(PhysicsBodyId id, float restitution);
     [[nodiscard]] float GetRestitution(PhysicsBodyId id) const;
+
+    // --- Contacts ------------------------------------------------------------
+    void SetReportsContacts(PhysicsBodyId id, bool reports);
+    [[nodiscard]] bool ReportsContacts(PhysicsBodyId id) const;
+    // What the last step found, one event per pair of bodies of which either
+    // reports, in entity order. Valid until the next step.
+    [[nodiscard]] std::span<const ContactEvent> ContactEvents() const;
+    // One per world: setting another replaces it, and an empty one accepts every
+    // contact. Contacts already accepted stand until their bodies move or wake.
+    void SetContactPredicate(ContactPredicate predicate);
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 

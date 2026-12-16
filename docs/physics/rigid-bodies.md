@@ -143,6 +143,144 @@ makes every contact with it frictionless, and one bouncy body bounces off a
 dead floor. A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
 keeps resting contacts from jittering.
 
+## Contact events
+
+A body created with `BodyDesc::ReportsContacts`, or given
+`PhysicsWorld::SetReportsContacts`, has the solid bodies it touches reported:
+after `Step`, `PhysicsWorld::ContactEvents` (`physics/PhysicsContacts.h`) holds
+one `ContactEvent` for every pair in which either body reports. A pair in which
+neither does costs two array reads per contact and is never reported.
+
+No component carries the flag, so nothing authored reaches it yet: game code sets
+it on the body in an entity's `PhysicsBodyLink`. The flag is the body's, not the
+entity's, and a body built again when its zone returns starts without it
+(`docs/deferred.md`, "Authored contact reporting").
+
+**One event per pair.** A box on a triangle-mesh floor may touch several triangles,
+and one in a corner several surfaces; it landed once. The event is the pair's
+strongest contact of the step, by estimated impulse: its point is the centre of
+that contact's patch, and its normal is unit length from the first body to the
+second. The first body is the one with the lower entity, then the lower body id. A
+triangle given its own source (`BodyDesc::TriangleSources`) is reported as that
+entity, as a query hit on it is. Events are sorted by first entity, second entity,
+point, then body ids, so neither the backend's order nor the order bodies were made
+in shows through.
+
+| Transition | When |
+|---|---|
+| `Began` | the first step the pair touches |
+| `Persisted` | each later step it is still in contact |
+| `Ended` | the first step it is not, with the place last reported and no impulse |
+
+- **Touching.** The backend finds contacts up to 2 cm before bodies meet. A pair
+  begins only when it overlaps or will close the gap within the step, so a body
+  passing a centimetre from a wall touches nothing. Once begun it ends when the
+  backend finds no contact, more than 2 cm apart, so a body settling does not
+  begin over and over.
+- **Sleep is silent.** While both bodies are asleep or static the backend looks for
+  no contacts, and the pair reports nothing: no `Ended` when it falls asleep, and
+  `Persisted` again once it wakes. Keep what a `Began` said until its `Ended`
+  rather than reading each step's events as everything that touches.
+- **Removal ends.** A body removed, by destruction or because its zone left physics,
+  ends its contacts in the next step, asleep or not. The event still names its
+  entity, which may no longer be alive. A zone that returns begins them again.
+- **A teleport** ends a contact only by taking the bodies apart: a crate placed
+  elsewhere on the floor it stood on persists.
+- **Turning reporting off** ends, in the next step, what only that body reported.
+- **More than one collision step.** The events are the whole tick's, at the strongest
+  contact of any of its steps. A pair that touched and parted within one tick is
+  reported as touching, and ends in the next.
+- **Nothing else pairs.** Sensors keep their own path
+  (`docs/physics/sensor-overlaps.md`). A character is not a body the solver meets, so
+  it is in no event, and neither are two bodies of which none is dynamic.
+- **Limits.** There is at most one event per contact the backend solves, one per swept
+  body and one per pair that ended, so `PhysicsWorldConfig::MaxContactConstraints`
+  bounds them. A step that overflows it drops contacts, which end here as if the bodies had parted; it is
+  counted and reported as any overflow is. Two swept bodies that meet others first
+  can, rarely, be reported touching in a step where they did not.
+
+### Cost
+
+Measured on the same pinned CPU and preset as "Determinism", before and after the
+listener, as medians of three or four alternating runs. With nothing reporting,
+`scripts/bench_sensors.sh` sums to 6.94 ms either way over its cases but `dense_moving`,
+whose 8,192 sensor pairs each call the listener: 6.38 ms went to 6.60 ms at 60 Hz, 6.55
+to 6.61 at 120 Hz. `BodyContactBench` steps 600 awake crates in stacks of three (run
+`core_tests --gtest_filter=BodyContactBench.Generate` with `SENCHA_CONTACT_BENCH_OUT`
+naming a file):
+
+| Crates | Before | Nothing reports | A predicate accepts all | Every crate reports |
+|---|---|---|---|---|
+| Still | 0.79 ms | 0.79 ms | 0.80 ms | 1.56 ms |
+| Sliding | 1.45 ms | 1.44 ms | 1.50 ms | 2.47 ms |
+
+A reported pair costs about 1.3 to 1.7 microseconds a step, so flag the bodies something
+listens to rather than every prop.
+
+### The impulse is an estimate
+
+`EstimatedImpulse` is worked out when the contact is found, before the solver runs.
+The backend offers the solved value through no public call: it is private to the
+contact cache and leaves it only inside a saved-state stream. The estimate solves the
+one pair as if nothing else touched either body. Measured against mass times the
+change in velocity gravity does not explain (`ContactImpulseEstimate` in
+`test/physics/`):
+
+| Case | Estimated | Applied |
+|---|---|---|
+| A 2 kg box landing flat at 5 m/s | 10.33 N s | 10.33 N s |
+| The same box dropped from 1 m | 9.16 | 9.16 |
+| A ball at 6 m/s, restitution 0.5 | 18.49 | 18.33 |
+| A 2 kg ball, swept, striking a wall at 45 degrees at 212 m/s | 300.0 | 300.0 |
+| A landing found 1.5 cm early, first step | 10.33 | 8.53, and the rest in the next |
+| The ground under a resting stack of four such boxes | 0.33 | 1.31 |
+| Between the boxes of that stack | 0 | the weight above each |
+
+So one body striking another is right, and anything carrying a load is not: the ground
+is estimated to hold the lowest box alone, and boxes that fall together are not seen to
+press on each other. A body swept along its step is estimated as struck through its
+centre, since it still stands where the step began and its lever arm is unknown: exact
+for a ball, too high for a box catching an edge.
+
+It answers how hard one thing hit another, for a sound, damage or an effect. It does
+not answer how much a body is carrying. For the whole solved impulse on a dynamic
+body, compare its velocity with the one it had before the step, less gravity and
+damping; that has no share per contact.
+
+## Contact predicate
+
+`PhysicsWorld::SetContactPredicate` takes one function that accepts or rejects a
+contact before it is solved. It is given a `BodyContact`: both entities, both bodies,
+the point and the normal, in the same order as an event. Where it returns false the
+bodies pass through each other and no event is reported. It is asked about each
+contact, so a body can stand on a mesh's floor while passing through its wall. A
+triangle it rejects has already played its part in hiding the internal edges of its
+neighbours ("Crossing the level's seams"), so reject whole surfaces, not one triangle
+of a flat one.
+
+It runs inside the step, on the thread that steps. It must depend only on its
+arguments and on what does not change during the step, and it must call nothing on
+the world, whose bodies are locked.
+
+**When it is asked.** The backend keeps its answer for as long as two bodies stay
+where they are against each other, within 1 mm and 2 degrees, whether the answer was
+yes or no:
+
+| Pair | Asked |
+|---|---|
+| Moving against each other | every step, from the one after they start |
+| Still, accepted | no: it stays solid even if the answer would now be no |
+| Still, rejected | no: it stays passable even if the answer would now be yes |
+| Asleep | no; again when either wakes |
+
+So a predicate whose answer changes with time acts when the bodies next move or wake,
+and setting or clearing the predicate does not disturb what is at rest.
+
+**What the point is.** Midway between the two surfaces, from the poses the step began
+with; the surfaces may still be up to 2 cm apart, or overlap. For a body that is swept
+this step it is where the sweep meets the other body, taken as standing still. It says
+nothing of where the bodies were before or will be after. Sensors are not asked about.
+
 ## Saves
 
 `RigidBody` is `Saved` (`docs/gameplay/saves.md`, "What a save holds of an
@@ -169,6 +307,9 @@ it; FMADD off, since a fused multiply-add rounds once where a multiply and an ad
 round twice. Jolt's results match across x86 instruction sets and ARM, so the set
 trades only hardware reach against speed. The engine is also built with
 `-ffp-contract=off`, so the compiler never fuses its own maths that feeds the step.
+
+The contact listener is always installed and changes nothing the step computes: the
+trace hash is the same with it as without.
 
 `PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
 every body's pose and velocities by their exact bits against one constant for every

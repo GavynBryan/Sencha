@@ -34,6 +34,7 @@ PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config)
         Impl->ObjectVsBroadPhase,
         Impl->ObjectVsObject);
     Impl->System.SetGravity(ToJph(config.Gravity));
+    Impl->System.SetContactListener(&Impl->Contacts);
     Impl->MaxDriveClosingSpeed = config.MaxDriveClosingSpeed;
     Impl->MaxDriveClosingAngularSpeed = config.MaxDriveClosingAngularSpeed;
 }
@@ -115,8 +116,10 @@ const PhysicsCapacityFailures& PhysicsWorld::GetCapacityFailures() const
 void PhysicsWorld::Step(float dt, int collisionSteps)
 {
     DriveConstraints(dt);
+    Impl->Contacts.BeginStep(dt / static_cast<float>(collisionSteps));
     if (Impl->System.Update(dt, collisionSteps, &Impl->Temp, &Impl->Jobs) != JPH::EPhysicsUpdateError::None)
         ++Impl->CapacityFailures.OverflowedSteps;
+    Impl->Contacts.EndStep();
 }
 
 // Locked velocity-drive prototype. The target pose is the frame at the start of
@@ -263,6 +266,8 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     const JPH::BodyID id = bodies.CreateAndAddBody(settings, activation);
     if (id.IsInvalid())
         ++Impl->CapacityFailures.BodiesRefused;
+    if (!id.IsInvalid() && desc.ReportsContacts)
+        Impl->Contacts.SetReports(FromJph(id), true);
     if (!id.IsInvalid() && desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
         ++Impl->SensorCount;
     if (!id.IsInvalid() && desc.Motion != BodyMotion::Static && !desc.IsTrigger)
@@ -325,6 +330,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     bodies.RemoveBody(bid);
     bodies.DestroyBody(bid);
     Impl->TriangleSources.erase(id.Value);
+    Impl->Contacts.SetReports(id, false);
 
     if (wakesNeighbours)
     {
@@ -483,6 +489,27 @@ void PhysicsWorld::SetRestitution(PhysicsBodyId id, float restitution)
 float PhysicsWorld::GetRestitution(PhysicsBodyId id) const
 {
     return Impl->System.GetBodyInterface().GetRestitution(ToJph(id));
+}
+
+void PhysicsWorld::SetReportsContacts(PhysicsBodyId id, bool reports)
+{
+    if (Impl->System.GetBodyInterface().IsAdded(ToJph(id)))
+        Impl->Contacts.SetReports(id, reports);
+}
+
+bool PhysicsWorld::ReportsContacts(PhysicsBodyId id) const
+{
+    return Impl->Contacts.Reports(id);
+}
+
+std::span<const ContactEvent> PhysicsWorld::ContactEvents() const
+{
+    return Impl->Contacts.Events();
+}
+
+void PhysicsWorld::SetContactPredicate(ContactPredicate predicate)
+{
+    Impl->Contacts.SetPredicate(std::move(predicate));
 }
 
 PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstraintDesc& desc)

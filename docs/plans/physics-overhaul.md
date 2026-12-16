@@ -95,7 +95,8 @@ list once, for every consumer. The list in that section is Stage 1's acceptance 
 
 | Portal need | Built in |
 |---|---|
-| Impulses, mass and inertia, motion quality, contact hook, solved impulse readout, per-pair exclusion, a body sharing a shape without an entity | Stage 1c to 1e |
+| Impulses, mass and inertia, motion quality, contact hook, per-pair exclusion, a body sharing a shape without an entity | Stage 1c to 1e |
+| Solved impulse readout | Not available per contact from Jolt 5.5.0. Stage 1d gives an estimate, and a dynamic body's whole solved impulse follows from its change in velocity (`docs/physics/rigid-bodies.md`, "The impulse is an estimate") |
 | A per-body choice of static collision for rigid bodies (portal Stage 7) | Stage 1f |
 | A bilateral transform constraint between two bodies | Stage 1e supplies an ordinary fixed constraint. A constraint across a rotated aperture is not a stock joint and stays with portal Stage 10 |
 | "Migration between active zones never recreates a body" | Unchanged. Every stage must keep `PhysicsPartitionMigrationTests` passing |
@@ -189,21 +190,29 @@ Authoring: add `friction`, `restitution` to `Collider` and `motion_quality` to
 
 ### 1d. Contact events and the contact hook
 
+**Done** on `claude/physics-contacts`: `PhysicsWorld::ContactEvents` reports one event per
+touching pair and `SetContactPredicate` rejects contacts one by one, but the impulse is an
+estimate, not the solved value (`docs/physics/rigid-bodies.md`, "Contact events").
+
 One Jolt `ContactListener`, owned by `PhysicsWorldImpl`. Two facade features on it:
 
 - **Contact events.** After `Step`, `PhysicsWorld` exposes the tick's contacts as a
   span of backend-free records: both entities, world point, normal, whether the
-  contact began, persisted or ended, and the solved normal impulse. Bodies opt in
-  with a flag on `BodyDesc`; unflagged pairs produce no records. Sort the records by
-  (first entity, second entity, point) before exposing them, so the order never
-  depends on Jolt's internal order.
+  contact began, persisted or ended, and an estimate of the normal impulse. Jolt
+  5.5.0 calls its listener before the solver runs and has no public call that returns
+  the solved impulse afterwards. Bodies opt in with a flag on `BodyDesc`; unflagged
+  pairs produce no records. Sort the records by (first entity, second entity, point,
+  body ids) before exposing them, so the order never depends on Jolt's internal
+  order.
 - **Contact hook.** A caller-supplied predicate that accepts or rejects a contact
   before it is solved, given both entities, the point and the normal. It runs inside
   the step, so it must be pure and must not touch the world. Document that on the
   type. Map it to `OnContactValidate`. Check in the Jolt source what position data
   `OnContactValidate` receives (`inBaseOffset` plus the `CollideShapeResult`); portal
   document `02` section 3.5 records a limit here and the hook must not promise more
-  than Jolt gives.
+  than Jolt gives. Jolt keeps the answer while two bodies stay within 1 mm and 2
+  degrees of each other, so a predicate whose answer changes acts only once they move
+  or wake.
 
 Shape both so that surface identity on hits (`docs/deferred.md:2211`) and
 character-versus-body contacts (`docs/deferred.md:513`) add a consumer later without
@@ -243,7 +252,8 @@ Today only character movers and queries can name a local collision set
   do not write a parallel one.
 
 Stage 1 is done when every row of portal document `04` section 4 has a function and a
-test, the trace hash is committed, and existing suites pass unchanged.
+test, save the solved impulse readout Jolt does not offer (1d), the trace hash is
+committed, and existing suites pass unchanged.
 
 ## 6. Stage 2: collision channels
 

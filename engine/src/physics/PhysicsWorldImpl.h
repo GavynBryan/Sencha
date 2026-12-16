@@ -26,6 +26,7 @@
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsTypes.h>
+#include "BodyContactListener.h"
 #include "PhysicsLayers.h"
 
 // 16 MB of scratch for one Update. Ample for room-scale zones; the allocator
@@ -84,6 +85,7 @@ struct PhysicsWorldImpl
     std::vector<Aabb3d> StaticChanges;
     // BodyDesc::TriangleSources of each body given them, by body id, until it is removed.
     std::unordered_map<uint32_t, std::vector<TriangleSource>> TriangleSources;
+    BodyContactListener Contacts;
 
     // From PhysicsWorldConfig (see its comment on tunneling).
     float MaxDriveClosingSpeed = 50.0f;
@@ -92,6 +94,7 @@ struct PhysicsWorldImpl
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)
         , Jobs(JPH::cMaxPhysicsJobs)
+        , Contacts(*this)
     {
     }
 };

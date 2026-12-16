@@ -2841,3 +2841,11 @@ the new members at their defaults, so the scene version and the save format do
 not change; the schema fingerprints of `Collider` and `RigidBody` change, so
 cooked scenes holding them are recooked. Neither is replicated: the wire is
 unchanged.
+
+## v119
+
+Bodies report what they touch, and a contact can be turned down before it is solved.
+`physics/PhysicsContacts.h` is new: `BodyContact`, `ContactTransition`, `ContactEvent`
+and `ContactPredicate`. `PhysicsWorld` gains `SetReportsContacts`, `ReportsContacts`,
+`ContactEvents` and `SetContactPredicate`. `BodyDesc` gains `ReportsContacts`, so its
+layout moves. No component changes. Save, scene, cooked and wire formats are unchanged.
