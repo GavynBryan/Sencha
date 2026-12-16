@@ -1,5 +1,5 @@
 // Linked queries at apertures set flat on a wall: each leg meets the local collision
-// set of the aperture it is at, within that set's reach, and the level's beyond it.
+// set of an aperture while it could touch the opening, and the level's elsewhere.
 // A hit on a set reports the entity and the space of the geometry it copies.
 
 #include "LinkCrossingHost.h"
@@ -159,7 +159,9 @@ TEST(LinkedQueriesAtLocalCollision, CarriedGeometryMetBeforeThePlaneIsReportedPa
     ASSERT_TRUE(swept.Hit.Hit);
     EXPECT_EQ(swept.Hit.Entity, kHallStep);
     ASSERT_TRUE(swept.Through.has_value());
-    EXPECT_LT(swept.Hit.Fraction * 40.0f, swept.Through->Distance) << "met by the sphere's front, short of the plane";
+    EXPECT_LT(swept.Through->Distance, 4.95f) << "met by the sphere's front, short of the plane 5 m out";
+    EXPECT_NEAR(swept.Through->Distance, swept.Hit.Fraction * 40.0f, 1e-3f) << "it crosses where it touches";
+    EXPECT_NEAR(swept.Through->Exit.X, 40.0f, 1e-3f);
     EXPECT_NEAR(swept.Hit.Point.X, 39.95f, 1e-2f) << "on the step's face, in the hall";
     EXPECT_NEAR(swept.Hit.Point.Y, 0.05f, 1e-2f);
     EXPECT_NEAR(swept.Hit.Point.Z, 0.0f, 1e-2f);
@@ -168,7 +170,7 @@ TEST(LinkedQueriesAtLocalCollision, CarriedGeometryMetBeforeThePlaneIsReportedPa
     EXPECT_FALSE(swept.Hit.Carried) << "already carried to where the step stands";
 }
 
-// A query resumed at an exit meets the exit's set within its reach and the level's beyond it, so
+// A query resumed at an exit meets the exit's set while it could touch the opening, then the level's, so
 // a shape on the plane of a door set flat on its wall is not stopped by the wall behind it.
 TEST(LinkedQueriesAtLocalCollision, AQueryResumedAtAnExitMeetsItsSetThenTheLevel)
 {
@@ -180,20 +182,20 @@ TEST(LinkedQueriesAtLocalCollision, AQueryResumedAtAnExitMeetsItsSetThenTheLevel
     const Vec3d intoTheHall(-1.0f, 0.0f, 0.0f);
 
     const LinkedRaycastHit ray =
-        RaycastFromLinkExit(queries, door, DockSide::A, &fx.Sets, onThePlane, intoTheHall, 20.0f, kEverything);
+        RaycastFromLinkExit(queries, fx.Links(), door, DockSide::A, &fx.Sets, onThePlane, intoTheHall, 20.0f, kEverything);
     ASSERT_TRUE(ray.Hit.Hit);
     EXPECT_EQ(ray.Hit.Entity, kHallFar) << "past the set's reach, on the level's";
     EXPECT_NEAR(ray.Hit.Distance, 9.5f, 1e-3f);
     EXPECT_FALSE(ray.Through.has_value());
 
-    const LinkedSweepHit sweep = SweepShapeFromLinkExit(queries, door, DockSide::A, &fx.Sets,
+    const LinkedSweepHit sweep = SweepShapeFromLinkExit(queries, fx.Links(), door, DockSide::A, &fx.Sets,
                                                         CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
                                                         intoTheHall, 20.0f, kEverything);
     ASSERT_TRUE(sweep.Hit.Hit);
     EXPECT_EQ(sweep.Hit.Entity, kHallFar) << "not the wall the door is set on, which its set cuts away";
     EXPECT_NEAR(sweep.Hit.Fraction * 20.0f, 9.4f, 2e-2f);
 
-    const LinkedSweepHit level = SweepShapeFromLinkExit(queries, door, DockSide::A, nullptr,
+    const LinkedSweepHit level = SweepShapeFromLinkExit(queries, fx.Links(), door, DockSide::A, nullptr,
                                                         CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
                                                         intoTheHall, 20.0f, kEverything);
     const ShapeSweepHit plain = queries.SweepShape(CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
@@ -211,7 +213,7 @@ TEST(LinkedQueriesAtLocalCollision, GeometryTheExitsSetCarriedIsReportedInTheEnt
     Box(fx.Physics, kRoomPillar, Vec3d(0.0f, 1.0f, -0.04f), Vec3d(0.5f, 1.0f, 0.02f));
     fx.Build();
     const LinkedSweepHit swept = SweepShapeFromLinkExit(
-        PhysicsQueries(fx.Physics), fx.Links()[0], DockSide::A, &fx.Sets, CollisionShape::MakeSphere(0.1f),
+        PhysicsQueries(fx.Physics), fx.Links(), fx.Links()[0], DockSide::A, &fx.Sets, CollisionShape::MakeSphere(0.1f),
         Vec3d(40.0f, 1.0f, 0.0f), Quatf::Identity(), Vec3d(-1.0f, 0.0f, 0.0f), 20.0f, kEverything);
     ASSERT_TRUE(swept.Hit.Hit);
     EXPECT_EQ(swept.Hit.Entity, kRoomPillar);
@@ -221,37 +223,6 @@ TEST(LinkedQueriesAtLocalCollision, GeometryTheExitsSetCarriedIsReportedInTheEnt
     EXPECT_NEAR(swept.Hit.Point.Y, 1.0f, 0.03f);
     EXPECT_GT(swept.Hit.Point.Z, -0.07f) << "on the thin pillar it overlaps";
     EXPECT_LT(swept.Hit.Point.Z, -0.01f);
-}
-
-// An object whose contact falls at the edge of the entry set's reach, or the exit's, is met
-// once, where it stands, whichever side of the edge the sweep's stretch is cut at.
-TEST(LinkedQueriesAtLocalCollision, ASweepStraddlingTheEdgeOfAnApertureSetsReachMeetsWhatIsThereOnce)
-{
-    constexpr float radius = 0.2f;
-    const float edge = LocalCollisionSets::ReachMargin - radius;
-    for (const float over : { -0.002f, -0.0001f, 0.0f, 0.0001f, 0.002f })
-    {
-        DoorWalls room(Walls::Flush);
-        // A pillar whose face the sphere's front meets with its centre `over` past the entry's edge.
-        Box(room.Physics, kRoomPillar, Vec3d(0.0f, 1.0f, -edge + over + radius + 0.25f), Vec3d(0.3f, 1.0f, 0.25f));
-        room.Build();
-        const LinkedSweepHit entry = room.Sweep(radius, Vec3d(0.0f, 1.0f, -5.0f));
-        ASSERT_TRUE(entry.Hit.Hit) << "entry edge " << over;
-        EXPECT_EQ(entry.Hit.Entity, kRoomPillar) << over;
-        EXPECT_FALSE(entry.Through.has_value()) << over;
-        EXPECT_NEAR(entry.Hit.Fraction * 40.0f, 5.0f - edge + over, 2e-3f) << over;
-
-        DoorWalls hall(Walls::Flush);
-        // And one whose face the sphere's front meets past the exit's.
-        Box(hall.Physics, kRoomPillar, Vec3d(40.0f - edge - over - radius - 0.25f, 1.0f, 0.0f),
-            Vec3d(0.25f, 1.0f, 0.3f));
-        hall.Build();
-        const LinkedSweepHit exit = hall.Sweep(radius, Vec3d(0.0f, 1.0f, -5.0f));
-        ASSERT_TRUE(exit.Hit.Hit) << "exit edge " << over;
-        EXPECT_EQ(exit.Hit.Entity, kRoomPillar) << over;
-        EXPECT_TRUE(exit.Through.has_value()) << over;
-        EXPECT_NEAR(exit.Hit.Fraction * 40.0f, 5.0f + edge + over, 2e-3f) << over;
-    }
 }
 
 TEST(LinkedQueriesAtLocalCollision, ALinkWhoseSetsWereRefusedGivesNoPassage)

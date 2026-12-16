@@ -420,7 +420,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
     std::array<EntityId, kMostPassedPerTick> passed{};
     std::size_t passedCount = 0;
     const float path = remaining;
-    // One link a tick: once crossed, or refused, the rest of the tick flies straight.
+    // One link a tick: once refused, the rest of the tick meets every aperture as solid.
     std::span<const ResolvedLink> links = ActiveLinksOf(world);
     std::optional<LinkPassage> crossed;
     Vec3d direction = straight;
@@ -436,11 +436,13 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
             const LinkPassage& through = *swept.Through;
             if (!CrossLink(projectile, state, through, (path - remaining + through.Distance) / path))
                 continue;
+            links = ActiveLinksOf(world);
             crossed = through;
             position = through.Exit;
             direction = through.ExitDirection;
-            remaining = ShortOfAnotherAperture(world, through, position, direction, remaining - through.Distance);
-            if (swept.Met && swept.Met->Distance > remaining)
+            const float onward = std::max(remaining - through.Distance, 0.0f);
+            remaining = ShortOfAnotherAperture(world, through, position, direction, onward);
+            if (remaining < onward)
                 continue;
         }
         const std::optional<Contact>& contact = swept.Met;
@@ -544,7 +546,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
     {
         const CollisionShape sphere = CollisionShape::MakeSphere(definition.Definition.Radius);
         const LinkedSweepHit sweep = exited != nullptr
-            ? SweepShapeFromLinkExit(queries, *exited, crossed->Entered, Host.LocalCollision, sphere, from,
+            ? SweepShapeFromLinkExit(queries, links, *exited, crossed->Entered, Host.LocalCollision, sphere, from,
                                      Quatf::Identity(), direction, distance, filter)
             : SweepShapeThroughLinks(queries, links, Host.LocalCollision, sphere, from, Quatf::Identity(), direction,
                                      distance, filter);
@@ -559,7 +561,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
     else
     {
         const LinkedRaycastHit ray = exited != nullptr
-            ? RaycastFromLinkExit(queries, *exited, crossed->Entered, Host.LocalCollision, from, direction, distance,
+            ? RaycastFromLinkExit(queries, links, *exited, crossed->Entered, Host.LocalCollision, from, direction, distance,
                                   filter)
             : RaycastThroughLinks(queries, links, Host.LocalCollision, from, direction, distance, filter);
         swept.Through = ray.Through;

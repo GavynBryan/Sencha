@@ -73,11 +73,13 @@ moving bodies, characters and triggers are met as before.
 - **Queries.** `PhysicsQueryFilter::StaticCollision`, used by the exit room
   check (`CharacterHasRoomAt`) and the rescue's room checks.
 - **Linked queries.** `RaycastThroughLinks` and `SweepShapeThroughLinks`, given
-  the sets, meet the entry aperture's set from where the shape is wholly inside
-  its reach up to the plane, and the exit's until the shape leaves it; the level's
-  before and after (`docs/zone/links.md`, "Queries through a link"). The reach box
-  is `SegmentWithinApertureReach`, the segment form of `BoxWithinApertureReach`,
-  narrowed by the shape's bounding radius.
+  the sets, meet an aperture's set wherever along the path the shape could touch
+  its opening, whether or not its centre passes the plane there, and the level's
+  everywhere else (`docs/zone/links.md`, "Queries through a link"). That stretch is
+  `SegmentWithinApertureReach`, the segment form of `BoxWithinApertureReach`, with
+  the shape's bounding radius and `CollisionCut` as its margin.
+  A query heading into an end that lets nothing in meets the level's there; a
+  character's choice does not ask which way the link runs.
 - **Bodies.** None yet (plan Stage 7). A body that overlaps an aperture's prism
   will name a set the same way, through a per-body choice in the facade.
 
@@ -139,7 +141,7 @@ sweeps. Building reads the static bodies standing then.
 |---|---|---|---|---|
 | Triangles in one set | `LocalCollisionSets::MaxTriangles`, 4096 | The portal demo's sets hold 350 and 362; a detailed level mesh within the reach is a few thousand. At the cap a link's build costs about 5 ms optimized ("Cost"), so a link never takes much more than a quarter of a frame | Neither of the link's sets is built: the link is a solid wall and refuses its crossings by name | `LocalCollisionStats::OverTriangleCap` at every build; logged as an error once per link |
 | Reach | `LocalCollisionSets::ReachMargin`, 2.5 m past the rectangle and either side of the plane | Every template's character is the default 0.3 m by 1.8 m capsule. Its probes reach 0.72 m past the capsule, so a capsule touching the rectangle's edge, with `ClearHysteresis`, probes 1.42 m past it, leaving 1.08 m of one tick's travel (65 m/s at 60 Hz); the fastest authored speed is a 6.9 m/s jump | Something whose probe box, grown by its travel, does not fit the reach meets the level's static geometry at that aperture, so the aperture is solid to it | `LocalCollisionStats::BeyondReach`, counted by `CharacterMoverPool` for each choice (`LocalCollisionSets::Choose` itself changes nothing); `PhysicsStepSystem` logs a warning when it starts and when it ends |
-| Shapes a linked query sweeps | `LocalCollisionSets::QueryShapeReach`, 1.245 m of bounding radius: half of `ReachMargin` less `CollisionCut` | Inside the reach the shape is wholly within it, so the set holds all it can touch; up to the reach it is at least that far from the opening, so the level's wall across a flush aperture cannot reach it. A projectile's sphere is centimetres | It meets the level's static geometry on both legs, so a flush wall's aperture is solid to it, as to a character beyond the reach | `BeyondReach` on `LinkedSweepHit`, set when its swept bounds reach the plane of an aperture of a link with built sets, from in front (the test `Choose` makes). It is never set on `LinkedRaycastHit`: a ray has no size, so `physics.trace` cannot be beyond reach. `ProjectileSystem` counts it (`BeyondReach()`) and logs a warning once when a run of ticks with any starts and once when it ends |
+| Shapes a linked query sweeps | `LocalCollisionSets::QueryShapeReach`, 1.245 m of bounding radius: half of `ReachMargin` less `CollisionCut` | A shape that could touch the opening has its centre within its radius and `CollisionCut` of it, so its far side is within twice its radius and `CollisionCut`: under the cap that is inside the reach, and the set holds all it can touch. A projectile's sphere is centimetres | It meets the level's static geometry on both legs, so a flush wall's aperture is solid to it, as to a character beyond the reach | `BeyondReach` on `LinkedSweepHit`, set when its swept bounds reach the plane of an aperture of a link with built sets, from in front (the test `Choose` makes). It is never set on `LinkedRaycastHit`: a ray has no size, so `physics.trace` cannot be beyond reach. `ProjectileSystem` counts it (`BeyondReach()`) and logs a warning once when a run of ticks with any starts and once when it ends |
 | Sets alive | at most two bodies per active link with both zones in Physics (a side with nothing solid has none). No link cap exists (`docs/zone/links.md`); the bound is `PhysicsWorldConfig::MaxBodies`, 10240 by default, which gameplay bodies share. A link's rebuild gives back its old bodies before it makes its new, so it never holds more than its two | When the world has no body left, that link's build fails: both its sets are dropped, it is a solid wall and refuses crossings by name, and nothing else is built less. Gameplay bodies are refused at the same cap as any other body, and counted with it (`PhysicsCapacityFailures::BodiesRefused`); the sets take no reserve and are never evicted for them | `LocalCollisionStats::Alive`, `BuildFailures`; logged as an error once per link, naming `MaxBodies` |
 
 `TheTriangleCapAtItsBoundary`, `TheReachAtItsBoundary`,
@@ -182,8 +184,11 @@ removed. Measured for a set at the cap, 4096 triangles, with Jolt's
 
 At the portal demo's 350 triangles the two cost 5.6 KB a set.
 
-**Queries.** A linked query that passes a link runs up to four queries instead of
-two, each over a shorter stretch; one that passes none is unchanged. A plain
+**Queries.** A linked query runs one query for each part of its path that meets
+different static geometry: one when it comes to no opening, up to four when it
+passes a link, and two more for each other opening its shape could touch. Finding
+those parts is a scan of the active links for each, besides the one that finds the
+passage; with no active link it is the plain query. A plain
 `PhysicsQueries::Raycast` casts with the backend's single-hit cast, as it did
 before triangle sources existed, unless its filter ignores entities and the world
 holds a body with triangle sources; only then does the collector that passes over

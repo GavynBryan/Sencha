@@ -795,10 +795,31 @@ would meet it: it meets whatever is behind the aperture instead.
 
 Given the local collision sets (`docs/physics/local-collision.md`), each leg
 meets the static geometry a crossing character would, so a wall the aperture is
-set flat on is open in the opening and solid at its rim. The path is four
-stretches: the level's static geometry up to where the shape is wholly inside
-the entry aperture's reach, the entry's set up to the plane, the exit's set
-until the shape leaves the exit's reach, and the level's again. A link whose
+set flat on is open in the opening and solid at its rim. The rule is one for
+every aperture: a shape meets an aperture's set along the part of its path where
+it could touch the opening (its centre within its bounding radius and
+`CollisionCut` of the rectangle and the plane), and the level's static geometry
+everywhere else. Where the query ends does not matter, so a projectile whose
+tick stops with its front on the plane and its centre still in front of it does
+not strike the wall the aperture is set on
+(`LinkedQueryOpening.ASweepEndingShortOfTheApertureDoesNotMeetTheWallItIsSetOn`).
+
+An aperture is open this way to a shape in front of it when `LinkEntry` lets it
+in, or when it is moving away from the plane, as one that has just come out of a
+one-way end is. It stays solid to a shape whose centre would go in by a second
+passage, since a query passes one link. Of two openings a shape could touch at
+once it meets the set of the one it passes, else of the first in link order,
+whose copy of the other's wall is whole.
+
+A shape may touch far geometry through an opening before its centre reaches the
+plane, in a query that ends there. It crosses where it touches: `Through`'s
+distance is the hit's, and its exit is the point of the opening nearest the
+shape's centre, within the shape's radius of it, so a crossing at a grazing angle
+passes over no stretch of the near room unswept. A query passes one link, so far
+geometry touched through any other opening past the first, or while moving away
+from the plane, is reported where the shape touches it, in the space it is in.
+
+A link whose
 sets are not built is not passed: the query is the plain one along the whole
 path, which meets whatever is behind the aperture, as the link refuses a
 character there (`CrossingRefusal::NoLocalCollision`). A swept shape whose
@@ -810,9 +831,10 @@ that a traveller may enter, which is the test a character's choice of set makes.
 A ray has no size, so a ray's `BeyondReach` is never set. Without the sets every
 leg meets the level's.
 
-`RaycastFromLinkExit` and `SweepShapeFromLinkExit` are the last two stretches
+`RaycastFromLinkExit` and `SweepShapeFromLinkExit` are the part past the passage
 alone, for something that has already crossed: from where it now stands it meets
-the exit aperture's set within reach and the level's beyond, and passes no
+the exit aperture's set while it could touch that opening, the sets of the other
+links' apertures by the same rule, and the level's elsewhere, and passes no
 further link. A hit on geometry the exit's set carried is reported in the space
 of the aperture that was entered, with no `Through`. With no link in the way, any
 length, including zero or less, is the plain query.
@@ -823,7 +845,7 @@ lies past the passage: what the far leg meets of the far side, and geometry the
 entry's set carried through the mapping, which a swept shape's front can reach
 through the opening before its centre reaches the plane. Such a hit's point and
 normal are carried into the far space, and its distance, still counted along the
-path, is short of `Through->Distance` by no more than the shape's reach.
+path, is `Through->Distance`.
 Geometry the exit's set carried stands before the passage: met by the far leg,
 it is reported in the near space without `Through`.
 
