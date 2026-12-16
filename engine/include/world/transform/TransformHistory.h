@@ -82,6 +82,10 @@ void CaptureWorldTransformHistory(World& world,
 // records no relocation (docs/gameplay/relocation.md, "RelocationSerial").
 void RequestTransformHistorySnap(World& world, EntityId entity);
 
+// Whether the next capture collapses the history: the pose it takes was not
+// reached by moving from the previous one.
+[[nodiscard]] bool SnapsAtNextCapture(const WorldTransformHistory& history);
+
 // A relocation through a rigid `mapping` at `tickFraction` of the tick the next
 // capture closes. A second one before that capture composes with the first.
 void CarryWorldTransformHistory(WorldTransformHistory& history, const Transform3f& mapping, float tickFraction);

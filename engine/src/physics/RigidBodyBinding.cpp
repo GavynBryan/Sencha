@@ -12,6 +12,7 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 
 namespace
 {
@@ -63,6 +64,13 @@ Vec3d ReadScale(const World& world, EntityId entity)
             world.TryGet<LocalTransform>(entity))
         return transform->Value.Scale;
     return Vec3d::One();
+}
+
+// A pose that was not moved to, such as a placement or a replicated snap.
+bool PlacedThisTick(const World& world, EntityId entity)
+{
+    const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
+    return history != nullptr && SnapsAtNextCapture(*history);
 }
 
 BodyTransform InParentFrame(const World& world, EntityId entity, const BodyTransform& pose)
@@ -203,7 +211,7 @@ void RigidBodyBinding::Reconcile(
             return;
 
         Owned.push_back(BodyRecord{ entity, id });
-        if (body != nullptr && !body->Asleep)
+        if (motion == BodyMotion::Dynamic && !body->Asleep)
         {
             Simulation->SetLinearVelocity(
                 id,
@@ -251,7 +259,8 @@ void RigidBodyBinding::Reconcile(
 
 void RigidBodyBinding::SyncToPhysics(
     World& world,
-    const StoragePartitionSet& partitions)
+    const StoragePartitionSet& partitions,
+    float dt)
 {
     assert(!(world.IsRegistered<Collider>()
              && !world.IsRegistered<PhysicsBodyLink>())
@@ -281,8 +290,12 @@ void RigidBodyBinding::SyncToPhysics(
         {
             if (bodies[index].Motion == BodyMotion::Kinematic)
             {
-                const BodyTransform wanted = ReadPose(readOnly, view.Entity(index));
-                Simulation->SetBodyTransform(links[index].Body, wanted.Position, wanted.Rotation);
+                const EntityId entity = view.Entity(index);
+                const BodyTransform wanted = ReadPose(readOnly, entity);
+                if (PlacedThisTick(readOnly, entity))
+                    Simulation->TeleportBody(links[index].Body, wanted.Position, wanted.Rotation);
+                else
+                    Simulation->MoveKinematicBody(links[index].Body, wanted.Position, wanted.Rotation, dt);
             }
             else if (bodies[index].Motion == BodyMotion::Dynamic)
             {

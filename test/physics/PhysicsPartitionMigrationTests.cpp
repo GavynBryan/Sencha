@@ -72,7 +72,7 @@ TEST(PhysicsPartitionMigration, ActiveToActiveKeepsBackendBodyAndEntityIdentity)
     const StoragePartitionSet active = Active(first, second);
 
     const EntityId projectile = SpawnProjectile(world, first);
-    binding.SyncToPhysics(world, active);
+    binding.SyncToPhysics(world, active, 1.0f / 60.0f);
 
     const PhysicsBodyLink* before =
         world.TryGet<PhysicsBodyLink>(projectile);
@@ -81,7 +81,7 @@ TEST(PhysicsPartitionMigration, ActiveToActiveKeepsBackendBodyAndEntityIdentity)
     ASSERT_TRUE(originalBody.IsValid());
 
     ASSERT_TRUE(world.MoveEntityToPartition(projectile, second));
-    binding.SyncToPhysics(world, active);
+    binding.SyncToPhysics(world, active, 1.0f / 60.0f);
 
     const PhysicsBodyLink* after =
         world.TryGet<PhysicsBodyLink>(projectile);
@@ -115,11 +115,11 @@ TEST(PhysicsPartitionMigration, MovingIntoDormantPartitionEvictsThenRestores)
     active.Add(first);
 
     const EntityId projectile = SpawnProjectile(world, first);
-    binding.SyncToPhysics(world, active);
+    binding.SyncToPhysics(world, active, 1.0f / 60.0f);
     ASSERT_TRUE(world.HasComponent<PhysicsBodyLink>(projectile));
 
     ASSERT_TRUE(world.MoveEntityToPartition(projectile, dormant));
-    binding.SyncToPhysics(world, active);
+    binding.SyncToPhysics(world, active, 1.0f / 60.0f);
 
     EXPECT_TRUE(world.IsAlive(projectile));
     EXPECT_EQ(world.GetEntityPartition(projectile), dormant);
@@ -131,7 +131,7 @@ TEST(PhysicsPartitionMigration, MovingIntoDormantPartitionEvictsThenRestores)
         4.0f);
 
     active.Add(dormant);
-    binding.SyncToPhysics(world, active);
+    binding.SyncToPhysics(world, active, 1.0f / 60.0f);
 
     EXPECT_TRUE(world.HasComponent<PhysicsBodyLink>(projectile));
     EXPECT_EQ(binding.BodyCount(), 1u);

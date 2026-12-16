@@ -95,7 +95,7 @@ float DeltaAxisAngle(const Quatf& from, const Quatf& to, Vec3d& axisOut)
         delta = Quatf(-delta.X, -delta.Y, -delta.Z, -delta.W);
 
     const float w = delta.W > 1.0f ? 1.0f : delta.W;
-    const float angle = 2.0f * std::acos(w);
+    const float angle = 2.0f * JPH::ACos(w);
     const float s = std::sqrt(1.0f - w * w);
     if (s < 1e-6f || angle < 1e-6f)
     {
@@ -342,10 +342,24 @@ void PhysicsWorld::SetBodyTransform(PhysicsBodyId id, const Vec3d& position, con
 void PhysicsWorld::TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
 {
     SetBodyTransform(id, position, rotation);
+    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
+    if (bodies.GetMotionType(ToJph(id)) == JPH::EMotionType::Kinematic)
+        bodies.SetLinearAndAngularVelocity(ToJph(id), JPH::Vec3::sZero(), JPH::Vec3::sZero());
     const auto activator = std::find_if(Impl->SensorActivators.begin(), Impl->SensorActivators.end(),
         [id](const auto& candidate) { return candidate.Body == id; });
     if (activator != Impl->SensorActivators.end())
         activator->PreviousPosition = position;
+}
+
+void PhysicsWorld::MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt)
+{
+    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
+    if (!(dt > 0.0f) || bodies.GetMotionType(ToJph(id)) != JPH::EMotionType::Kinematic)
+    {
+        SetBodyTransform(id, position, rotation);
+        return;
+    }
+    bodies.MoveKinematic(ToJph(id), ToJphR(position), ToJph(rotation), dt);
 }
 
 Vec3d PhysicsWorld::GetLinearVelocity(PhysicsBodyId id) const
