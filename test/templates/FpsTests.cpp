@@ -22,6 +22,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 
 #include <filesystem>
@@ -384,7 +385,7 @@ namespace
             {
                 GameplayTagRegistry& tags = world.GetResource<GameplayTagRegistry>();
                 world.TryGet<GameplayTagContainer>(body)->GrantBaseline(*tags.RegisterTag("test.saved"));
-                world.TryGet<LocalTransform>(body)->Value.Position = kMovedTo;
+                (void)PlaceEntity(world, body, kMovedTo);
                 (void)WriteCounter(world, *tags.RegisterTag("test.held"), body, 2);
                 if (const PersistentIdComponent* id = world.TryGet<PersistentIdComponent>(body))
                     GivenBodyId = id->Id;
