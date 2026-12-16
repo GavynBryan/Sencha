@@ -36,7 +36,7 @@ microseconds of extraction at 1280x720.
 Per-run frame medians span 0.765 to 0.797 ms over both arms.
 
 Heap, from `heaptrack` over two runs of 300 frames an arm, here with the linked
-records made on demand (base `5276b4e55`, whose renderer is the timing base's):
+records made on demand (`1e6d9ff41`); base is the same build as above:
 
 | Bytes at the peak | base | now |
 |---|---|---|
