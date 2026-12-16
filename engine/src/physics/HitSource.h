@@ -22,6 +22,9 @@ struct PhysicsWorldImpl;
 [[nodiscard]] TriangleSource SourceOfHit(const PhysicsWorldImpl& world, const JPH::Body& body,
                                          const JPH::SubShapeID& part);
 
+// A body without an entity is never ignored, though a caller with none to ignore may say so.
+[[nodiscard]] bool IsIgnored(std::span<const EntityId> ignored, EntityId entity);
+
 // Whether a filter that ignores `ignored` passes over what `part` of `body` names. A
 // body with triangle sources is never ignored whole, so its triangles are asked here.
 [[nodiscard]] bool IgnoresTriangle(const PhysicsWorldImpl& world, std::span<const EntityId> ignored, JPH::BodyID body,

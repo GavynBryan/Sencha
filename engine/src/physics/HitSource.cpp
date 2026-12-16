@@ -31,11 +31,16 @@ TriangleSource SourceOfHit(const PhysicsWorldImpl& world, const JPH::Body& body,
     return TriangleSource{ .Entity = UnpackEntity(body.GetUserData()) };
 }
 
+bool IsIgnored(std::span<const EntityId> ignored, EntityId entity)
+{
+    return entity.IsValid() && std::ranges::find(ignored, entity) != ignored.end();
+}
+
 bool IgnoresTriangle(const PhysicsWorldImpl& world, std::span<const EntityId> ignored, JPH::BodyID body,
                      const JPH::Shape& shape, const JPH::SubShapeID& part)
 {
     if (ignored.empty())
         return false;
     const TriangleSource* source = TriangleSourceOf(world, body, shape, part);
-    return source != nullptr && std::ranges::find(ignored, source->Entity) != ignored.end();
+    return source != nullptr && IsIgnored(ignored, source->Entity);
 }
