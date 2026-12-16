@@ -135,11 +135,12 @@ dispositions are in [sensor-overlap-review.md](sensor-overlap-review.md).
 
 ## Movement and relocation contract
 
-`PhysicsWorld::SetBodyTransform` retains its continuous-movement meaning. Its
-existing kinematic binding caller still sweeps between samples, including fast
-crossings. `TeleportBody` sets the pose and resets only that body's retained
-sweep origin to the destination. It preserves linear/angular velocity and active
-pair state, so occupancy compares the old sample with the destination and
+`PhysicsWorld::SetBodyTransform` retains its continuous-movement meaning, as does
+`MoveKinematicBody`, which the kinematic binding uses: observation still sweeps
+between samples, including fast crossings. `TeleportBody` sets the pose and
+resets only that body's retained sweep origin to the destination. It preserves a
+dynamic body's linear/angular velocity (a kinematic body stops) and active pair
+state, so occupancy compares the old sample with the destination and
 publishes normal endpoint Enter/Stay/Exit. Physical movement after a teleport
 still sweeps from the relocated pose. `DrivenPoseTarget::Teleported` uses that
 same operation before the step integrates the supplied target velocity.

@@ -2786,6 +2786,14 @@ and wire formats are unchanged.
 
 ## v115
 
+Kinematic bodies move with the velocity that covers each tick's move.
+`RigidBodyBinding::SyncToPhysics` takes the tick's `dt`. `PhysicsWorld` gains
+`MoveKinematicBody`, and `TeleportBody` now zeroes a kinematic body's velocity.
+`world/transform/TransformHistory.h` gains `SnapsAtNextCapture`. No component layout
+changes. Save, scene, cooked and wire formats are unchanged.
+
+## v116
+
 Linked views nest. `kMaxLinkedViews` rises from 4 to 8, so `kMaxRenderViews` is 9 and
 `DefaultRenderPipeline`'s view array, which `Engine` holds, grows; its first record and
 the camera `GetCameraData()` reads stay where they were. `RenderViewFrame` loses

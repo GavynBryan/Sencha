@@ -37,6 +37,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Reconcile restores evicted bodies faithfully: `PhysicsResidency.ReconcileRestoresEvictedBodiesFaithfully` (`test/physics/PhysicsResidencyTests.cpp`).
 - Evict and restore cycles are stable: `PhysicsResidency.EvictRestoreCyclesAreStable` (`test/physics/PhysicsResidencyTests.cpp`).
 - Reconcile skips when nothing structural changed: `RigidBodyBinding.ReconcileSkipsWhenNothingStructuralChanged` (`test/physics/RigidBodyBindingTests.cpp`).
+- The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`).
 
 ### Unchecked
 
@@ -44,7 +45,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 ## 6. Size
 
-- 3,751 lines in 42 files.
+- 5,945 lines in 59 files of `engine/include/physics` and `engine/src/physics`, counted 2026-12-15.
 - CCN 17 `RigidBodyBinding::SyncToPhysics` (`engine/src/physics/RigidBodyBinding.cpp:250`); CCN 16 `RigidBodyBinding::Reconcile` (`engine/src/physics/RigidBodyBinding.cpp:160`); CCN 14 `SensorOverlaps::Commit` (`engine/src/physics/SensorOverlaps.cpp:40`).
 
 ## 7. Docs that contradict the code

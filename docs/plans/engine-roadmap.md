@@ -84,9 +84,10 @@ Done and load-bearing:
   project. (The superseded roadmap's Phase 0, shipped.)
 - Reflection: module-stable `ComponentTypeId` and `TypeSchema`/`Field` metadata shared
   by serialization, the inspector, and the module boundary.
-- Physics: Jolt behind a PIMPL firewall (`engine/src/physics/`), `PhysicsScene` per
-  registry, `CharacterControllerSystem`, `PhysicsQueries` (raycast/shapecast/overlap),
-  `ZoneCollisionLoader`, enforced by the physics-isolation fitness test.
+- Physics: Jolt behind a PIMPL firewall (`engine/src/physics/`), one shared
+  `PhysicsWorld` bound to ECS by `RigidBodyBinding`, `CharacterControllerSystem`,
+  `PhysicsQueries` (raycast/shapecast/overlap), `ZoneCollisionLoader`, enforced by the
+  physics-isolation fitness test.
 - Gameplay framework: AbilityKit (gameplay tags, attributes, effects, abilities as POD
   components plus data plus uniform systems), the data-driven movement stack
   (`MovementProfile`, ground/air locomotion, jump execution, `MovementIntent`), and

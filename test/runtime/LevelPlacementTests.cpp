@@ -158,7 +158,7 @@ namespace
             active.Add(Runtime.FindZone(kRoom)->Partition);
             for (int step = 0; step < steps; ++step)
             {
-                Bodies.SyncToPhysics(Entities(), active);
+                Bodies.SyncToPhysics(Entities(), active, kDt);
                 Physics.Step(kDt);
                 Bodies.SyncFromPhysics(Entities(), active);
             }

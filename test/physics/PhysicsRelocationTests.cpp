@@ -83,7 +83,7 @@ TEST(PhysicsRelocation, ALiveBodyIsTeleportedWithItsVelocitiesTurnedAndKeepsItsB
     body.GravityScale = 0.0f;
     body.LinearDamping = 0.0f;
     fx.Entities.AddComponent<RigidBody>(crate, body);
-    fx.Bodies.SyncToPhysics(fx.Entities, fx.Active);
+    fx.Bodies.SyncToPhysics(fx.Entities, fx.Active, 0.25f);
     const PhysicsBodyId id = fx.Entities.TryGet<PhysicsBodyLink>(crate)->Body;
 
     ASSERT_EQ(fx.Relocate(crate).Outcome, RelocationOutcome::Relocated);
@@ -93,7 +93,7 @@ TEST(PhysicsRelocation, ALiveBodyIsTeleportedWithItsVelocitiesTurnedAndKeepsItsB
     EXPECT_TRUE(Near(fx.Physics.GetBodyTransform(id).Position, arrived));
     EXPECT_TRUE(Near(fx.Physics.GetLinearVelocity(id), turned));
 
-    fx.Bodies.SyncToPhysics(fx.Entities, fx.Active);
+    fx.Bodies.SyncToPhysics(fx.Entities, fx.Active, 0.25f);
     fx.Physics.Step(0.25f);
     fx.Bodies.SyncFromPhysics(fx.Entities, fx.Active);
     EXPECT_EQ(fx.Entities.TryGet<PhysicsBodyLink>(crate)->Body, id) << "a move between active zones keeps the body";
@@ -130,7 +130,7 @@ TEST(PhysicsRelocation, APlacementTellsTheBodyAndTheMoverThroughTheSameMirrors)
     RigidBody body;
     body.GravityScale = 0.0f;
     fx.Entities.AddComponent<RigidBody>(crate, body);
-    fx.Bodies.SyncToPhysics(fx.Entities, fx.Active);
+    fx.Bodies.SyncToPhysics(fx.Entities, fx.Active, 0.25f);
     const PhysicsBodyId id = fx.Entities.TryGet<PhysicsBodyLink>(crate)->Body;
     const EntityId walker = fx.Spawn(Vec3d(0.0f, 2.0f, 0.0f));
     fx.Entities.AddComponent<CharacterController>(walker, CharacterController{});
@@ -146,4 +146,38 @@ TEST(PhysicsRelocation, APlacementTellsTheBodyAndTheMoverThroughTheSameMirrors)
     ASSERT_TRUE(fx.Movers.Step(fx.Entities, walker, MotionRequest{ .GravityScale = 0.0f }, 1.0f / 60.0f, Vec3d::Zero()));
     EXPECT_TRUE(Near(fx.Entities.TryGet<LocalTransform>(walker)->Value.Position, Vec3d(-3.0f, 2.0f, 0.0f)))
         << "the mover sweeps from where it was placed";
+}
+
+// A moving kinematic body put somewhere else by a placement or a link is set
+// there with no velocity: it neither sweeps the world between nor flings what it meets.
+TEST(PhysicsRelocation, AMovingKinematicBodyIsSetDownWithoutVelocity)
+{
+    for (const bool placed : { true, false })
+    {
+        PhysicsRelocationWorld fx;
+        const EntityId lift = fx.Spawn(Vec3d(0.0f, 5.0f, 0.0f));
+        fx.Entities.AddComponent<Collider>(lift, Collider{ CollisionShape::MakeBox(Vec3d(1.0f, 0.25f, 1.0f)) });
+        fx.Entities.AddComponent<RigidBody>(lift, RigidBody{ .Motion = BodyMotion::Kinematic });
+        fx.Bodies.SyncToPhysics(fx.Entities, fx.Active, 0.25f);
+        fx.Physics.Step(0.25f);
+        const PhysicsBodyId id = fx.Entities.TryGet<PhysicsBodyLink>(lift)->Body;
+        fx.Entities.TryGet<LocalTransform>(lift)->Value.Position = Vec3d(1.0f, 5.0f, 0.0f);
+        fx.Entities.TryGet<WorldTransform>(lift)->Value.Position = Vec3d(1.0f, 5.0f, 0.0f);
+        fx.Bodies.SyncToPhysics(fx.Entities, fx.Active, 0.25f);
+        fx.Physics.Step(0.25f);
+        ASSERT_TRUE(Near(fx.Physics.GetLinearVelocity(id), Vec3d(4.0f, 0.0f, 0.0f)));
+
+        const Vec3d arrived = placed ? Vec3d(-30.0f, 5.0f, 0.0f) : kMapping.TransformPoint(Vec3d(1.0f, 5.0f, 0.0f));
+        if (placed)
+            ASSERT_EQ(PlaceEntity(fx.Entities, lift, arrived), PlacementOutcome::Placed);
+        else
+            ASSERT_EQ(fx.Relocate(lift).Outcome, RelocationOutcome::Relocated);
+        EXPECT_TRUE(Near(fx.Physics.GetBodyTransform(id).Position, arrived)) << (placed ? "placed" : "relocated");
+        EXPECT_EQ(fx.Physics.GetLinearVelocity(id), Vec3d::Zero()) << (placed ? "placed" : "relocated");
+
+        fx.Bodies.SyncToPhysics(fx.Entities, fx.Active, 0.25f);
+        fx.Physics.Step(0.25f);
+        EXPECT_TRUE(Near(fx.Physics.GetBodyTransform(id).Position, arrived)) << (placed ? "placed" : "relocated");
+        EXPECT_EQ(fx.Physics.GetLinearVelocity(id), Vec3d::Zero()) << "the next step moves it from where it was set down";
+    }
 }

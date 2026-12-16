@@ -49,7 +49,7 @@ TEST(RigidBodyBinding, GravityEditWakesSleepingBody)
     body.GravityScale = 0.0f;
     world.AddComponent<RigidBody>(entity, body);
 
-    binding.SyncToPhysics(world, DefaultPartitions());
+    binding.SyncToPhysics(world, DefaultPartitions(), dt);
     const PhysicsBodyLink* link = std::as_const(world).TryGet<PhysicsBodyLink>(entity);
     ASSERT_NE(link, nullptr);
 
@@ -65,7 +65,7 @@ TEST(RigidBodyBinding, GravityEditWakesSleepingBody)
     ASSERT_NE(edited, nullptr);
     edited->GravityScale = 1.0f;
 
-    binding.SyncToPhysics(world, DefaultPartitions());
+    binding.SyncToPhysics(world, DefaultPartitions(), dt);
     EXPECT_TRUE(physics.IsBodyActive(link->Body));
 
     physics.Step(dt);

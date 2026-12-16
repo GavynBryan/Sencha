@@ -38,9 +38,12 @@ public:
     RigidBodyBinding(const RigidBodyBinding&) = delete;
     RigidBodyBinding& operator=(const RigidBodyBinding&) = delete;
 
+    // `dt` is the step this feeds: a kinematic body moves to its entity's pose
+    // over it, unless the entity was placed there this tick.
     void SyncToPhysics(
         World& world,
-        const StoragePartitionSet& partitions);
+        const StoragePartitionSet& partitions,
+        float dt);
     void SyncFromPhysics(
         World& world,
         const StoragePartitionSet& partitions);

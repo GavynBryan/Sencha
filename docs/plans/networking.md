@@ -62,8 +62,10 @@ pays, three ways.** Lockstep looks tempting because the engine is deterministic,
 it loses on this engine's own architecture, not on taste (Section 2.1): per-client
 zone residency means no peer even holds the whole world; drop-in join needs state
 transfer anyway, so snapshots get built regardless; and the engine's determinism
-guarantee is serial-vs-parallel within one process, not bit-identical floats across
-CPUs, compilers, and Jolt builds. What determinism actually buys networking:
+guarantee covers less than lockstep needs. The body step gives bit-identical results
+for identical inputs on every supported platform; game code has its own floating-point
+maths and makes no such promise, so the whole game is not deterministic across CPUs
+and compilers. What determinism actually buys networking:
 prediction resimulation that converges exactly, loopback tests that assert
 byte-identical replication streams, and cheap state-hash desync detection
 (Section 2.2).
@@ -215,12 +217,16 @@ Verified against the tree at ratification (2026-08-07).
   (`ZoneParticipation.h`).
 - **Physics.** Jolt behind a PIMPL, linked PRIVATE. One shared `PhysicsWorld` for
   all zones, stepped once per fixed tick, single-threaded
-  (`PhysicsStepSystem.h:12-21`, `PhysicsWorldImpl.h:31`). Per-registry
-  `PhysicsScene` bridges ECS to bodies and removes them on zone destruction.
+  (`PhysicsStepSystem.h:12-21`, `PhysicsWorldImpl.h:31`). `RigidBodyBinding`
+  bridges ECS to bodies and removes them when their zone leaves physics.
   Character movement is a custom kinematic capsule (`CharacterMover`) over Jolt's
   CharacterVirtual; the mover owns vertical velocity as pool-internal state, outside
-  any component (`CharacterMover.h:11-18`, `CharacterMoverPool`). No determinism
-  claim or test exists for physics.
+  any component (`CharacterMover.h:11-18`, `CharacterMoverPool`). The body step is
+  built cross-platform deterministic (`docs/physics/rigid-bodies.md`, "Determinism").
+  `PhysicsWorld.DeterministicAcrossRuns`, `RigidBodyBinding.DeterministicAcrossIdenticalRuns`
+  and `PhysicsConstraint.DeterministicAcrossIdenticalRuns` check repeat runs in one
+  process; `PhysicsWorld.TraceHashIsStable` checks a committed trace hash that every
+  platform must reproduce.
 - **Input.** `InputFrame` held state plus edge lists, sampled in PumpPlatform,
   edges drained on the first fixed tick and preserved across zero-tick frames
   (`FrameDriver.cpp:52-57,116-118`). No action mapping layer exists (Track A item 1,
@@ -271,12 +277,12 @@ sessions start together. Three properties of Sencha, each deliberate, disqualify
    exactly the snapshot machinery lockstep exists to avoid building. Once snapshots
    exist, input-sync buys only bandwidth, and Section 6's interest-scoped deltas
    already bound that.
-3. **The determinism guarantee is the wrong shape.** Sencha's determinism is
-   serial-equals-parallel within one process and one binary (Section 1). Lockstep
-   needs bit-identical float behavior across different CPUs, OSes, and a Jolt build
-   that makes no such promise here (no determinism claim exists in the physics
-   layer). One divergent low bit desyncs the session unrecoverably without, again,
-   snapshot transfer.
+3. **The determinism guarantee is the wrong shape.** Only the body step is
+   bit-identical across platforms (Section 1). Lockstep needs the whole simulation to
+   be: movement, abilities and every other system with its own floating-point maths,
+   on different CPUs, OSes and compilers, and those make no such promise. One
+   divergent low bit desyncs the session unrecoverably without, again, snapshot
+   transfer.
 
 Rollback netcode (predict everything, rewind everything) fails on the same residency
 grounds plus whole-world state capture per tick. It stays a non-goal (Section 13).

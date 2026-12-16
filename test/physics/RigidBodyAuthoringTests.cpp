@@ -72,7 +72,7 @@ protected:
     {
         for (int step = 0; step < steps; ++step)
         {
-            Bodies.SyncToPhysics(Entities(), Active);
+            Bodies.SyncToPhysics(Entities(), Active, kDt);
             Physics.Step(kDt);
             Bodies.SyncFromPhysics(Entities(), Active);
         }

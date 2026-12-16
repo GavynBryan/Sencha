@@ -70,7 +70,7 @@ void Tick(RigidBodyBinding& binding, World& ecs, PhysicsWorld& physics, int step
 {
     for (int i = 0; i < steps; ++i)
     {
-        binding.SyncToPhysics(ecs, partitions);
+        binding.SyncToPhysics(ecs, partitions, kFixedDt);
         physics.Step(kFixedDt);
         binding.SyncFromPhysics(ecs, partitions);
     }
@@ -203,7 +203,7 @@ TEST(PhysicsResidency, StepSystemEvictsOnPhysicsDomainExit)
 
     StoragePartitionSet zone;
     zone.Add(kBallPartition);
-    step.GetRigidBodies().SyncToPhysics(ecs, zone);
+    step.GetRigidBodies().SyncToPhysics(ecs, zone, kFixedDt);
     ASSERT_EQ(step.GetSimulation().BodyCount(), 1u);
 
     // The zone leaves the physics domain (dormancy — and Detaching arrives
