@@ -20,6 +20,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <math/Mat.h>
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <physics/CollisionShape.h>
@@ -118,6 +119,26 @@ inline JPH::EMotionType ToJph(BodyMotion motion)
     case BodyMotion::Dynamic: return JPH::EMotionType::Dynamic;
     }
     return JPH::EMotionType::Static;
+}
+
+inline JPH::EMotionQuality ToJph(BodyMotionQuality quality)
+{
+    return quality == BodyMotionQuality::Swept ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+}
+
+inline BodyMotionQuality FromJph(JPH::EMotionQuality quality)
+{
+    return quality == JPH::EMotionQuality::LinearCast ? BodyMotionQuality::Swept : BodyMotionQuality::Discrete;
+}
+
+// The rotation and scale part; the translation is dropped.
+inline Mat3d FromJph3x3(JPH::Mat44Arg m)
+{
+    Mat3d out;
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 3; ++column)
+            out[row][column] = m(static_cast<JPH::uint>(row), static_cast<JPH::uint>(column));
+    return out;
 }
 
 // Build a backend shape from a primitive descriptor. Shared by body creation and

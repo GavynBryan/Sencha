@@ -2824,4 +2824,20 @@ the view's own. `AdmitLinkedViews` is replaced by `LinkedViewDrawPlan`
 fingerprinted `graphics/vulkan/` headers change). `ISceneViewContent::RecordView` takes the
 index of the record it draws. `ParticleSystem`'s constructor takes the console, and
 `AppendLinkedViewers` is new. `RenderQueue`, save, scene, cooked and wire formats are
+
+## v118
+
+Bodies take impulses, report their mass and carry a motion quality and a surface.
+`PhysicsWorld` gains `ApplyImpulse`, `ApplyImpulseAt`, `ApplyAngularImpulse`,
+`GetMassProperties` (new `BodyMassProperties`), `SetMotionQuality`,
+`GetMotionQuality`, `SetFriction`, `GetFriction`, `SetRestitution` and
+`GetRestitution`. `physics/PhysicsTypes.h` gains `BodyMotionQuality` with an
+`EnumSchema`, `kDefaultBodyFriction` and `kDefaultBodyRestitution`. `BodyDesc`
+gains `MotionQuality`, `Friction` and `Restitution`, so its layout moves.
+`Collider` gains `Friction` and `Restitution` and grows; `RigidBody` gains
+`MotionQuality` in its tail padding. Every default is the backend's own, so
+existing content behaves as before. Scene and save JSON read a record without
+the new members at their defaults, so the scene version and the save format do
+not change; the schema fingerprints of `Collider` and `RigidBody` change, so
+cooked scenes holding them are recooked. Neither is replicated: the wire is
 unchanged.

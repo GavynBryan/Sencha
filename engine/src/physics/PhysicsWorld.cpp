@@ -214,6 +214,12 @@ void RecordStaticChange(PhysicsWorldImpl& impl, const JPH::AABox& bounds)
     else
         impl.StaticChanges.back().ExpandToInclude(box);
 }
+
+// A pair's friction is the square root of a product, which one negative value makes NaN.
+float AtLeastZero(float friction)
+{
+    return std::max(friction, 0.0f);
+}
 } // namespace
 
 PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
@@ -237,6 +243,9 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mGravityFactor = desc.GravityScale;
     settings.mLinearDamping = desc.LinearDamping;
     settings.mAngularDamping = desc.AngularDamping;
+    settings.mMotionQuality = ToJph(desc.MotionQuality);
+    settings.mFriction = AtLeastZero(desc.Friction);
+    settings.mRestitution = desc.Restitution;
     // A moving body crosses the level's flat seams, between two cells of it
     // too, without striking the edges there.
     settings.mEnhancedInternalEdgeRemoval = desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
@@ -413,6 +422,67 @@ void PhysicsWorld::WakeBody(PhysicsBodyId id)
 {
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     bodies.ActivateBody(ToJph(id));
+}
+
+void PhysicsWorld::ApplyImpulse(PhysicsBodyId id, const Vec3d& impulse)
+{
+    Impl->System.GetBodyInterface().AddImpulse(ToJph(id), ToJph(impulse));
+}
+
+void PhysicsWorld::ApplyImpulseAt(PhysicsBodyId id, const Vec3d& impulse, const Vec3d& worldPoint)
+{
+    Impl->System.GetBodyInterface().AddImpulse(ToJph(id), ToJph(impulse), ToJphR(worldPoint));
+}
+
+void PhysicsWorld::ApplyAngularImpulse(PhysicsBodyId id, const Vec3d& angularImpulse)
+{
+    Impl->System.GetBodyInterface().AddAngularImpulse(ToJph(id), ToJph(angularImpulse));
+}
+
+BodyMassProperties PhysicsWorld::GetMassProperties(PhysicsBodyId id) const
+{
+    const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
+    if (!lock.Succeeded())
+        return BodyMassProperties{};
+    const JPH::Body& body = lock.GetBody();
+    BodyMassProperties properties;
+    properties.CenterOfMass = FromJphR(body.GetCenterOfMassPosition());
+    if (!body.IsDynamic())
+        return properties;
+    properties.InverseMass = body.GetMotionProperties()->GetInverseMass();
+    properties.Mass = properties.InverseMass > 0.0f ? 1.0f / properties.InverseMass : 0.0f;
+    properties.InverseInertia = FromJph3x3(body.GetInverseInertia());
+    return properties;
+}
+
+void PhysicsWorld::SetMotionQuality(PhysicsBodyId id, BodyMotionQuality quality)
+{
+    Impl->System.GetBodyInterface().SetMotionQuality(ToJph(id), ToJph(quality));
+}
+
+BodyMotionQuality PhysicsWorld::GetMotionQuality(PhysicsBodyId id) const
+{
+    return FromJph(Impl->System.GetBodyInterface().GetMotionQuality(ToJph(id)));
+}
+
+void PhysicsWorld::SetFriction(PhysicsBodyId id, float friction)
+{
+    Impl->System.GetBodyInterface().SetFriction(ToJph(id), AtLeastZero(friction));
+}
+
+float PhysicsWorld::GetFriction(PhysicsBodyId id) const
+{
+    return Impl->System.GetBodyInterface().GetFriction(ToJph(id));
+}
+
+void PhysicsWorld::SetRestitution(PhysicsBodyId id, float restitution)
+{
+    Impl->System.GetBodyInterface().SetRestitution(ToJph(id), restitution);
+}
+
+float PhysicsWorld::GetRestitution(PhysicsBodyId id) const
+{
+    return Impl->System.GetBodyInterface().GetRestitution(ToJph(id));
 }
 
 PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstraintDesc& desc)

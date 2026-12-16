@@ -2,6 +2,7 @@
 
 #include <ecs/ComponentAnnotations.h>
 #include <physics/CollisionShapeSchema.h>
+#include <physics/PhysicsTypes.h>
 
 //=============================================================================
 // Collider
@@ -28,6 +29,13 @@ Collider
     SENCHA_LABEL("Sensor")
     SENCHA_TOOLTIP("Reports what overlaps it instead of blocking.")
     bool IsTrigger = false;
+    SENCHA_FIELD("friction")
+    SENCHA_TOOLTIP("How much it grips what slides on it. A contact uses the square root of both surfaces' product.")
+    float Friction = kDefaultBodyFriction;
+    SENCHA_FIELD("restitution")
+    SENCHA_LABEL("Bounce")
+    SENCHA_TOOLTIP("How much of an impact's speed comes back, from 0 to 1. A contact uses the higher of both surfaces'.")
+    float Restitution = kDefaultBodyRestitution;
 };
 
 #if !defined(SENCHA_CODEGEN)

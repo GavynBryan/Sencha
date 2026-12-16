@@ -123,8 +123,8 @@ Build as six pull requests in this order. Each stands alone.
 
 ### 1a. Cross-platform determinism
 
-**Done** on `claude/physics-determinism`. Linux Debug and Release give the committed
-trace hash; the Windows run is still owed (see the blocker below). No 600-body
+**Done** (pull request #275). Linux Debug and Release and the Windows CI job all give
+the committed trace hash. No 600-body
 benchmark existed; the cost was measured with `scripts/bench_sensors.sh` and is
 recorded in `docs/physics/rigid-bodies.md`, "Determinism". The stale lines in
 section 3 are fixed.
@@ -148,10 +148,8 @@ The claim after this stage: **the body step gives bit-identical results for iden
 inputs on every supported platform.** It is not a claim that the whole game is
 deterministic across platforms; game code has its own floating-point maths.
 
-Known blocker: CI currently fails at configure in both repositories (FreeType), so
-the Windows half of the hash check cannot run automatically until that is fixed.
-Until then, run it by hand on both platforms and record the result in the pull
-request.
+CI runs the hash check on Linux and Windows for every Sencha pull request. Loss
+Function's CI still fails at configure (FreeType), so check that repository locally.
 
 ### 1b. Kinematic bodies report their velocity
 
@@ -172,6 +170,10 @@ standing on one reads the ground velocity from Jolt (`CharacterMover.cpp:152`).
 - If it passes, record why in the pull request and close this item.
 
 ### 1c. Mass, impulses, material, motion quality
+
+**Done** on `claude/physics-mass-impulses`: impulses, mass properties, motion quality
+and surfaces are in the facade and authorable, at Jolt's defaults, so existing content
+and the trace hash are unchanged (`docs/physics/rigid-bodies.md`, "Impulses and mass").
 
 Add to `PhysicsWorld`, each with a test:
 
