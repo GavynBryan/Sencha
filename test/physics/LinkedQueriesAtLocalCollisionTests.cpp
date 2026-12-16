@@ -180,20 +180,20 @@ TEST(LinkedQueriesAtLocalCollision, AQueryResumedAtAnExitMeetsItsSetThenTheLevel
     const Vec3d intoTheHall(-1.0f, 0.0f, 0.0f);
 
     const LinkedRaycastHit ray =
-        RaycastFromLinkExit(queries, door, DockSide::A, &fx.Sets, onThePlane, intoTheHall, 20.0f, kEverything);
+        RaycastFromLinkExit(queries, fx.Links(), door, DockSide::A, &fx.Sets, onThePlane, intoTheHall, 20.0f, kEverything);
     ASSERT_TRUE(ray.Hit.Hit);
     EXPECT_EQ(ray.Hit.Entity, kHallFar) << "past the set's reach, on the level's";
     EXPECT_NEAR(ray.Hit.Distance, 9.5f, 1e-3f);
     EXPECT_FALSE(ray.Through.has_value());
 
-    const LinkedSweepHit sweep = SweepShapeFromLinkExit(queries, door, DockSide::A, &fx.Sets,
+    const LinkedSweepHit sweep = SweepShapeFromLinkExit(queries, fx.Links(), door, DockSide::A, &fx.Sets,
                                                         CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
                                                         intoTheHall, 20.0f, kEverything);
     ASSERT_TRUE(sweep.Hit.Hit);
     EXPECT_EQ(sweep.Hit.Entity, kHallFar) << "not the wall the door is set on, which its set cuts away";
     EXPECT_NEAR(sweep.Hit.Fraction * 20.0f, 9.4f, 2e-2f);
 
-    const LinkedSweepHit level = SweepShapeFromLinkExit(queries, door, DockSide::A, nullptr,
+    const LinkedSweepHit level = SweepShapeFromLinkExit(queries, fx.Links(), door, DockSide::A, nullptr,
                                                         CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
                                                         intoTheHall, 20.0f, kEverything);
     const ShapeSweepHit plain = queries.SweepShape(CollisionShape::MakeSphere(0.1f), onThePlane, Quatf::Identity(),
@@ -211,7 +211,7 @@ TEST(LinkedQueriesAtLocalCollision, GeometryTheExitsSetCarriedIsReportedInTheEnt
     Box(fx.Physics, kRoomPillar, Vec3d(0.0f, 1.0f, -0.04f), Vec3d(0.5f, 1.0f, 0.02f));
     fx.Build();
     const LinkedSweepHit swept = SweepShapeFromLinkExit(
-        PhysicsQueries(fx.Physics), fx.Links()[0], DockSide::A, &fx.Sets, CollisionShape::MakeSphere(0.1f),
+        PhysicsQueries(fx.Physics), fx.Links(), fx.Links()[0], DockSide::A, &fx.Sets, CollisionShape::MakeSphere(0.1f),
         Vec3d(40.0f, 1.0f, 0.0f), Quatf::Identity(), Vec3d(-1.0f, 0.0f, 0.0f), 20.0f, kEverything);
     ASSERT_TRUE(swept.Hit.Hit);
     EXPECT_EQ(swept.Hit.Entity, kRoomPillar);

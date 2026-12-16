@@ -2791,3 +2791,12 @@ Kinematic bodies move with the velocity that covers each tick's move.
 `MoveKinematicBody`, and `TeleportBody` now zeroes a kinematic body's velocity.
 `world/transform/TransformHistory.h` gains `SnapsAtNextCapture`. No component layout
 changes. Save, scene, cooked and wire formats are unchanged.
+
+## v116
+
+A linked query meets an aperture's local collision set wherever its shape could touch
+the opening. `RaycastFromLinkExit` and `SweepShapeFromLinkExit`
+(`physics/LinkedPhysicsQueries.h`) take the active links after the queries, and the
+`LinkEntry` last, defaulting to `Travel`. `LinkPassage::Distance` may lie past the
+query's end. No component or struct layout changes. Save, scene, cooked and wire
+formats are unchanged.

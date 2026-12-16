@@ -442,8 +442,8 @@ private:
         if constexpr (kLinking)
         {
             if (passing != nullptr && passing->Link != nullptr)
-                return RaycastFromLinkExit(*Contacts.Queries, *passing->Link, passing->Entered, Links->Sets, from,
-                                           direction, length, Contacts.Filter);
+                return RaycastFromLinkExit(*Contacts.Queries, Links->Links, *passing->Link, passing->Entered,
+                                           Links->Sets, from, direction, length, Contacts.Filter, kParticleLinkEntry);
             if (Crosses)
                 return RaycastThroughLinks(*Contacts.Queries, Links->Links, Links->Sets, from, direction, length,
                                            Contacts.Filter, kParticleLinkEntry);
