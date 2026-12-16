@@ -21,6 +21,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `CharacterMoveResult` (`engine/include/physics/CharacterMover.h:84`): support and collision results, returned to the mover pool by `Move` (`engine/src/physics/CharacterMoverPool.cpp:237`).
 - `PhysicsQueries` (`engine/include/physics/PhysicsQueries.h:49`): rays and sweeps, consumed by projectile, perception, spatial and logic.
 - `RaycastThroughLinks`, `SweepShapeThroughLinks` (`engine/include/physics/LinkedPhysicsQueries.h`): the same continued through one world link, meeting the local collision sets at its apertures, consumed by `physics.trace` and projectiles (`docs/zone/links.md`, "Queries through a link").
+- The bodies a reporting body touches, `ContactEvent` (`engine/include/physics/PhysicsContacts.h`): no consumer yet (`docs/deferred.md`, "Authored contact reporting").
 - Sensor enter, stay and exit, `SensorOccurrence` (`engine/include/physics/SensorOverlaps.h:26`): consumed by logic responses.
 
 ## 4. Central decisions
@@ -28,6 +29,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `RigidBodyBinding::SyncToPhysics` (`engine/src/physics/RigidBodyBinding.cpp:250`): pushes changed authored transforms and shapes into the simulation.
 - `RigidBodyBinding::Reconcile` (`engine/src/physics/RigidBodyBinding.cpp:160`): creates and removes bodies when components or residency change.
 - `SensorOverlaps::Commit` (`engine/src/physics/SensorOverlaps.cpp:40`): turns this tick's overlap sample into enter, stay and exit occurrences.
+- `BodyContactListener::EndStep` (`engine/src/physics/BodyContactListener.cpp:256`): turns the contacts a step found into one began, persisted or ended event per pair.
 
 ## 5. Invariants
 
@@ -37,6 +39,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Reconcile restores evicted bodies faithfully: `PhysicsResidency.ReconcileRestoresEvictedBodiesFaithfully` (`test/physics/PhysicsResidencyTests.cpp`).
 - Evict and restore cycles are stable: `PhysicsResidency.EvictRestoreCyclesAreStable` (`test/physics/PhysicsResidencyTests.cpp`).
 - Reconcile skips when nothing structural changed: `RigidBodyBinding.ReconcileSkipsWhenNothingStructuralChanged` (`test/physics/RigidBodyBindingTests.cpp`).
+- Contact events do not depend on the order bodies were made in: `BodyContactEvents.TheirOrderDoesNotDependOnTheOrderBodiesWereMadeIn` (`test/physics/BodyContactEventTests.cpp`).
 - The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`).
 
 ### Unchecked
@@ -45,7 +48,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 ## 6. Size
 
-- 5,945 lines in 59 files of `engine/include/physics` and `engine/src/physics`, counted 2026-12-15.
+- 6,577 lines in 62 files of `engine/include/physics` and `engine/src/physics`, counted 2026-12-15.
 - CCN 17 `RigidBodyBinding::SyncToPhysics` (`engine/src/physics/RigidBodyBinding.cpp:250`); CCN 16 `RigidBodyBinding::Reconcile` (`engine/src/physics/RigidBodyBinding.cpp:160`); CCN 14 `SensorOverlaps::Commit` (`engine/src/physics/SensorOverlaps.cpp:40`).
 
 ## 7. Docs that contradict the code

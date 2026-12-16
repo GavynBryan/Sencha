@@ -2222,7 +2222,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first content that must choose a sound or effect by surface.
   Add an authored surface tag on the collider (or per brush material), carried
   through the backend's sub-shape lookup onto the hit, and through cue ports to
-  presentation.
+  presentation. `BodyContact` (`physics/PhysicsContacts.h`) takes the same field
+  for each of its bodies: `MakeBodyContact` (`BodyContactListener.cpp`) already has
+  both sub-shapes.
+
+## Authored contact reporting
+
+- **What:** a body reports its contacts when code sets the flag
+  (`BodyDesc::ReportsContacts`, `PhysicsWorld::SetReportsContacts`). No component
+  carries it, so content cannot ask for it, and a body built again when its zone
+  returns starts silent until code sets it again.
+- **Where:** `RigidBodyBinding::Reconcile` (`engine/src/physics/RigidBodyBinding.cpp`),
+  which builds the `BodyDesc`, and `physics/components/Collider.h`.
+- **Consumer:** props striking characters and impact sounds
+  (`docs/plans/physics-overhaul.md`, Stage 4).
+- **Trigger:** the first feature that needs contacts from authored content, or from a
+  body that must keep reporting across its zone's return.
 
 ## Particles behind blended meshes
 
