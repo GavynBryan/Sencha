@@ -116,8 +116,9 @@ anything else.
 A tick's sweep continues through the first linked aperture it enters from the
 front, in a direction the link lets a traveller go (`SweepShapeThroughLinks`,
 `docs/zone/links.md`, "Queries through a link"), meeting each aperture's local
-collision set (`ProjectileSystem::Services::LocalCollision`), so a door set flat
-on a wall is open and its rim solid. Anything met before the aperture is met
+collision set (`ProjectileSystem::Services::LocalCollision`) wherever its sphere could touch
+the opening, so a door set flat on a wall is open and its rim solid wherever the
+tick ends. Anything met before the aperture is met
 there. Otherwise the projectile is relocated through the link
 (`RelocateEntity`) at the fraction of the tick where its sphere's centre
 crossed: its velocity is turned by the relocation's own rule, its serial
@@ -125,7 +126,8 @@ advances so no machine draws it between the two apertures, and the rest of the
 tick flies on from the other aperture, meeting, striking and splashing there.
 One link a tick: past one, the rest of the tick flies on, but stops in front of
 any other aperture it would reach, to cross it on the next tick, as a character
-does; a refused one leaves the rest of the tick to fly straight. Whether it may
+does; a refused one leaves the rest of the tick to fly straight, every aperture
+solid to it. Whether it may
 cross is `AdmitCrossing` (`docs/zone/links.md`, "Who may cross"), which no
 crossing rule claims a projectile for: any valid link whose `Directions` let it
 in and whose far zone is in the Physics set. It stays stored where it was
@@ -146,11 +148,11 @@ falling projectile falls the far side's way, within the chord of one tick.
 
 A sphere's front can meet geometry the exit's set carried through the opening
 before its centre reaches the entry's plane, so its contact lies behind the exit's
-plane. It is relocated first, and the contact counts as made at the exit: its
-distance is never negative, and a projectile that passes or ignores what it met
+plane. It crosses there, at the point of the opening nearest its centre, and the
+contact counts as made at the exit, so a projectile that passes or ignores what it met
 resumes from the exit rather than from inside the wall the exit is set on. Every
 sweep from the exit on, in the rest of the tick, meets the exit aperture's set
-within its reach and the level's beyond (`SweepShapeFromLinkExit`), so a sphere
+while it could touch that opening (`SweepShapeFromLinkExit`), so a sphere
 resting on the plane of a door set flat on its wall is not stopped by the wall
 behind it.
 

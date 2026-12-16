@@ -2794,6 +2794,15 @@ changes. Save, scene, cooked and wire formats are unchanged.
 
 ## v116
 
+A linked query meets an aperture's local collision set wherever its shape could touch
+the opening. `RaycastFromLinkExit` and `SweepShapeFromLinkExit`
+(`physics/LinkedPhysicsQueries.h`) take the active links after the queries, and the
+`LinkEntry` last, defaulting to `Travel`. A shape that touches far geometry through an
+opening passes where it touches, so `LinkPassage::Distance` is never past the hit. No component or struct layout changes. Save, scene, cooked and wire
+formats are unchanged.
+
+## v117
+
 Linked views nest. `kMaxLinkedViews` rises from 4 to 8, so `kMaxRenderViews` is 9.
 `DefaultRenderPipeline`, which `Engine` holds, keeps its views in a `RenderViewRecords`
 (`render/RenderViewRecords.h`, new and fingerprinted) in place of the view array: the main

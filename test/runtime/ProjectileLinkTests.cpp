@@ -20,6 +20,7 @@
 #include <effects/EffectRegistry.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <math/Angle.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
@@ -382,6 +383,85 @@ TEST_F(ProjectileThroughFlushWallTest, ItPassesADoorSetFlatOnItsWallAndStrikesWh
     EXPECT_FLOAT_EQ(HealthOf(RoomWall), 100.0f) << "the wall the door is set on is open in the door";
     EXPECT_FLOAT_EQ(HealthOf(HallWall), 100.0f);
     EXPECT_NEAR(Position(bolt).X, 35.6f, 0.02f);
+}
+
+// The distance it starts from sets where its ticks end: some end with its sphere on the
+// door's plane and its centre still in front of it.
+TEST_F(ProjectileThroughFlushWallTest, ItPassesTheDoorWhereverItsTicksEnd)
+{
+    Bolt([](Projectile& p) { p.Speed = 4.0f; });
+    const auto passes = [&](float degrees, float distance) {
+        const Vec3d direction(std::sin(ToRadians(degrees)), 0.0f, std::cos(ToRadians(degrees)));
+        const EntityId bolt = Launch(Vec3d(0.0f, 1.0f, 0.0f) - direction * distance, {}, direction);
+        Ticks(5);
+        EXPECT_TRUE(Flying(bolt)) << degrees << " degrees, from " << distance << " m";
+        EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 1u) << degrees << " degrees, from " << distance << " m";
+        Entities().DestroyEntity(bolt);
+    };
+    for (const float degrees : { 0.0f, 30.0f, 60.0f })
+        for (int start = 0; start < 40; ++start)
+            passes(degrees, 1.0f + 0.01f * static_cast<float>(start));
+    EXPECT_FLOAT_EQ(HealthOf(RoomWall), 100.0f);
+    EXPECT_FLOAT_EQ(HealthOf(HallWall), 100.0f);
+}
+
+// Both doors of one link on the two walls of a corner, so a bolt leaving one may reach the
+// other within a tick. Whatever it strikes, it is never a wall across an opening.
+TEST_F(ProjectileThroughFlushWallTest, InACornerOfTwoDoorsItNeverStrikesAWallAcrossAnOpening)
+{
+    constexpr LinkId kCorner{ 0xe5 };
+    constexpr PersistentEntityId kBack{ 0x60 };
+    constexpr PersistentEntityId kSide{ 0x61 };
+    ZoneImportError error;
+    ASSERT_TRUE(ImportPackageIntoPartition(Entities(), Zones.Schema,
+                                           ZoneWith({ { kBack, At(Vec3d(100.0f, 1.0f, 0.0f)) },
+                                                      { kSide, At(Vec3d(101.5f, 1.0f, -1.5f), 90.0f) } }),
+                                           Zones.PartitionOf(kRoom), ZoneStateScope{}, &error))
+        << error.Message;
+    Zones.Author({ Link(kCorner, kRoom, kBack, kRoom, kSide) });
+    Zones.Resolve();
+    const EntityId back = Box(Vec3d(99.0f, 1.0f, 0.25f), Vec3d(3.0f, 4.0f, 0.25f));
+    const EntityId side = Box(Vec3d(101.75f, 1.0f, -3.0f), Vec3d(0.25f, 4.0f, 3.0f));
+    Sets.Reconcile(Zones.Links().Active());
+    (void)Sets.BuildPending();
+    ASSERT_TRUE(Sets.Find({ kCorner, DockSide::A }));
+
+    constexpr float radius = 0.05f;
+    std::uint32_t crossings = 0;
+    for (const float speed : { 1.333f, 4.0f, 12.0f })
+    {
+        Bolt([speed](Projectile& p) {
+            p.Speed = speed;
+            p.Radius = radius;
+        });
+        for (int angle = -70; angle <= 70; angle += 10)
+            for (int start = 0; start < 12; ++start)
+            {
+                const float yaw = ToRadians(static_cast<float>(angle));
+                const Vec3d direction(std::sin(yaw), 0.0f, std::cos(yaw));
+                const EntityId bolt = Launch(Vec3d(100.0f, 1.0f, 0.0f) - direction * (0.5f + 0.013f * static_cast<float>(start)),
+                                             {}, direction);
+                const float backBefore = HealthOf(back);
+                const float sideBefore = HealthOf(side);
+                for (int tick = 0; tick < 20 && Entities().IsAlive(bolt) && Flying(bolt); ++tick)
+                    Tick();
+                const Vec3d at = Position(bolt);
+                const float inside = 1.0f - 2.0f * radius;
+                if (HealthOf(back) < backBefore)
+                {
+                    EXPECT_GT(std::abs(at.X - 100.0f), inside) << speed << " m/s, " << angle << " degrees, start " << start;
+                }
+                if (HealthOf(side) < sideBefore)
+                {
+                    EXPECT_GT(std::abs(at.Z + 1.5f), inside) << speed << " m/s, " << angle << " degrees, start " << start;
+                }
+                crossings += RelocationSerialOf(Entities(), bolt);
+                (void)Entities().TryGet<AttributeSet>(back)->SetBase(Health, 100.0f);
+                (void)Entities().TryGet<AttributeSet>(side)->SetBase(Health, 100.0f);
+                Entities().DestroyEntity(bolt);
+            }
+    }
+    EXPECT_GT(crossings, 3u * 15u * 12u) << "more than one crossing a bolt: some pass both doors";
 }
 
 TEST_F(ProjectileThroughFlushWallTest, OnTheRimItStrikesTheWallTheDoorIsSetOn)
