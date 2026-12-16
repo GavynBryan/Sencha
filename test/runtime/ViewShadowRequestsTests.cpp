@@ -70,7 +70,7 @@ TEST(ViewShadowRequests, OneViewIsGrantedExactlyAsTheDirectUpdate)
         directResidency.Update(direct.SpotShadowRequests, direct.PointShadowRequests, {}, kTwoSpotSlots);
         directResidency.ApplyGrants(direct.Lights);
 
-        requests.Merge(std::span<const RenderViewFrame>(&merged, 1));
+        requests.Merge(merged, {});
         mergedResidency.Update(requests.Spot(), requests.Point(), {}, kTwoSpotSlots);
         requests.ApplyGrants(mergedResidency, merged);
 
@@ -95,7 +95,7 @@ TEST(ViewShadowRequests, ALightTwoViewsSeeIsRequestedOnceAndShadowsBoth)
     views[1].SpotShadowRequests = { Spot(14, 0, 8.0f), Spot(11, 2, 1.0f) };
 
     ViewShadowRequests requests;
-    requests.Merge(views);
+    requests.Merge(views[0], std::span<const RenderViewFrame>(views).subspan(1));
     ASSERT_EQ(requests.Spot().size(), 2u);
     EXPECT_EQ(requests.Spot()[0].Key, KeyOf(11));
     EXPECT_FLOAT_EQ(requests.Spot()[0].Score, 4.0f) << "the main view's request is the one kept";
@@ -125,7 +125,7 @@ TEST(ViewShadowRequests, ALinkedViewsLightPastTheBudgetIsDeniedAndCounted)
     views[1].SpotShadowRequests = { Spot(15, 0, 1.0f) };
 
     ViewShadowRequests requests;
-    requests.Merge(views);
+    requests.Merge(views[0], std::span<const RenderViewFrame>(views).subspan(1));
     ShadowResidency residency;
     residency.Update(requests.Spot(), requests.Point(), {}, kTwoSpotSlots);
     requests.ApplyGrants(residency, views[1]);

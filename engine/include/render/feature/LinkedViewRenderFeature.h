@@ -3,8 +3,9 @@
 #include <graphics/RenderFeature.h>
 #include <graphics/vulkan/LinkedViewRecorder.h>
 #include <render/FrameComposition.h>
+#include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
-#include <render/RenderViewFrame.h>
+#include <render/RenderViewRecords.h>
 #include <render/SceneViewContent.h>
 
 #include <array>
@@ -21,13 +22,13 @@ class Logger;
 [[nodiscard]] LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces,
                                                     std::uint64_t uniformAlignment);
 
-// Draws each linked view the frame chose into its own target before the scene,
-// declared through a FrameComposition: every scene content feature records the
-// view's record, in the main view's order. docs/renderer/linked-views.md.
+// Draws each linked view the frame chose into its own target before the scene, as
+// LinkedViewDrawPlan decides and orders them: every scene content feature records
+// the view's record, in the main view's order. docs/renderer/linked-views.md.
 class LinkedViewRenderFeature final : public IRenderFeature
 {
 public:
-    LinkedViewRenderFeature(LinkedViewFrame& state, std::span<RenderViewFrame> views);
+    LinkedViewRenderFeature(LinkedViewFrame& state, RenderViewRecords& views);
 
     // The content a view is made of, in the main view's resolved MainColor order.
     void SetContent(std::vector<ISceneViewContent*> content) { Content = std::move(content); }
@@ -43,26 +44,37 @@ private:
         SceneViewDraws Draws;
         std::uint32_t ParticlesDropped = 0;
         std::uint64_t TargetPixels = 0;
+        std::uint64_t DrawnPixels = 0;
         std::uint64_t TargetBytes = 0;
     };
 
-    void Admit();
-    void RecordView(const RenderFrame& frame, const FrameView& view);
+    // What binds a slot's composition node to its view.
+    struct SlotBody
+    {
+        LinkedViewRenderFeature* Feature = nullptr;
+        std::size_t Slot = 0;
+    };
+
+    void MeasureNeeds();
+    void ShedAndCount();
+    void RecordView(const RenderFrame& frame, std::size_t slot);
     void DrawContent(const FrameContext& context);
     void Publish(const LinkedViewDropReport& report);
 
     LinkedViewFrame& State;
-    std::span<RenderViewFrame> Views;
+    RenderViewRecords& Views;
     std::vector<ISceneViewContent*> Content;
     GpuFrameScratch* Scratch = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
     Logger* Log = nullptr;
     LinkedViewRecorder Recorder;
     FrameComposition Composition;
+    LinkedViewDrawPlan Plan;
     std::array<LinkedViewScratchNeeds, kMaxLinkedViews> Needs{};
-    std::array<LinkedViewAdmission, kMaxLinkedViews> Admissions{};
+    std::array<SlotBody, kMaxLinkedViews> SlotBodies{};
+    std::array<FrameViewRecord, kMaxLinkedViews> Bodies{};
     // The frame and record the view being recorded draws, for DrawContent.
     const RenderFrame* Recording = nullptr;
-    const RenderViewFrame* Drawing = nullptr;
+    std::size_t DrawingRecord = kMainRenderView;
     ViewTotals Totals;
 };

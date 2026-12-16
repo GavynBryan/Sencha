@@ -13,7 +13,7 @@
 class ViewShadowRequests
 {
 public:
-    void Merge(std::span<const RenderViewFrame> views);
+    void Merge(const RenderViewFrame& main, std::span<const RenderViewFrame> linked);
 
     [[nodiscard]] std::span<const SpotShadowRequest> Spot() const { return SpotRequests; }
     [[nodiscard]] std::span<const PointShadowRequest> Point() const { return PointRequests; }

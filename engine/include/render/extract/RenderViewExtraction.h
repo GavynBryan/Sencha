@@ -6,6 +6,7 @@
 #include <render/LinkedViewFrame.h>
 #include <render/LinkedViewSelection.h>
 #include <render/RenderViewFrame.h>
+#include <render/RenderViewRecords.h>
 #include <render/extract/LightExtractionSystem.h>
 #include <render/extract/ParticleExtraction.h>
 #include <render/extract/RenderExtractionSystem.h>
@@ -58,14 +59,13 @@ public:
     void ExtractParticles(const ParticleRuntime& runtime, RenderViewFrame& view, std::uint32_t budget,
                           const TextureCache* textures, const ParticleMeshSource& meshes, JobSystem* jobs);
 
-    // Chooses the frame's linked views against the main record (`views[0]`),
-    // extracts each into the next record, and fills `state`. Returns how many
-    // records are in use: one when no view is drawn.
-    [[nodiscard]] std::size_t ExtractLinkedViews(const LinkedViewExtractInputs& inputs, std::span<RenderViewFrame> views,
-                                                 LinkedViewFrame& state, SkinnedPoseFrameData* poses);
+    // Chooses the frame's linked views against the main record, extracts each into
+    // the next record of `views`, and fills `state`.
+    void ExtractLinkedViews(const LinkedViewExtractInputs& inputs, RenderViewRecords& views, LinkedViewFrame& state,
+                            SkinnedPoseFrameData* poses);
 
     // The frame of a world that resolves no links: only the main view, no inputs read.
-    [[nodiscard]] static std::size_t EndWithoutLinkedViews(LinkedViewFrame& state);
+    static void EndWithoutLinkedViews(RenderViewRecords& views, LinkedViewFrame& state);
 
     // The partitions the last call extracted linked view `slot` from.
     [[nodiscard]] const StoragePartitionSet& PartitionsOf(std::size_t slot) const { return Partitions[slot]; }

@@ -19,10 +19,11 @@ bool SkyRenderFeature::Setup(const RenderFeatureServices& services)
 void SkyRenderFeature::OnDraw(const RenderFrame& frame)
 {
     SceneViewDraws draws;
-    RecordView(frame, View, draws);
+    RecordView(frame, kMainRenderView, View, draws);
 }
 
-void SkyRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws)
+void SkyRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,
+                                  SceneViewDraws& draws)
 {
     if (!view.Lights.SkyEnabled)
         return;

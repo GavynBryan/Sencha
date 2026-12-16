@@ -81,10 +81,11 @@ void LinkedViewRecorder::NoteQuiet(std::size_t slot)
         Targets.Evict(Ids[slot]);
 }
 
-RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const FrameContext& sceneFormats)
+RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const FrameContext& sceneFormats,
+                                        const PixelRect& scissor)
 {
     RenderScopeDesc desc{};
-    desc.Area.extent = target.Extent;
+    desc.Area = VkRect2D{ { scissor.X, scissor.Y }, { scissor.Width, scissor.Height } };
     desc.Color = { target.ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };
     VkClearValue depthClear{};
     depthClear.depthStencil = { 1.0f, 0 };
@@ -100,6 +101,15 @@ RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const Fr
     return desc;
 }
 
+FrameContext MakeLinkedViewPassContext(const FrameContext& scope, const RenderScopeDesc& desc,
+                                       VkExtent2D targetExtent)
+{
+    FrameContext passes = scope;
+    passes.Scissor = desc.Area;
+    passes.TargetExtent = targetExtent;
+    return passes;
+}
+
 void LinkedViewRecorder::Record(const FrameContext& frame, std::size_t slot, const PixelRect& scissor,
                                 const std::function<void(const FrameContext&)>& draw)
 {
@@ -108,10 +118,9 @@ void LinkedViewRecorder::Record(const FrameContext& frame, std::size_t slot, con
     const RenderTargetView& target = *Acquired[slot];
     RenderTargetSession session(frame.Cmd, target);
     {
-        const RenderScope scope(frame, MakeLinkedViewScopeDesc(target, SceneFormats));
-        FrameContext view = scope.Context();
-        view.Scissor = VkRect2D{ { scissor.X, scissor.Y }, { scissor.Width, scissor.Height } };
-        draw(view);
+        const RenderScopeDesc desc = MakeLinkedViewScopeDesc(target, SceneFormats, scissor);
+        const RenderScope scope(frame, desc);
+        draw(MakeLinkedViewPassContext(scope.Context(), desc, target.Extent));
     }
     session.End();
 }

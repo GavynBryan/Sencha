@@ -66,7 +66,7 @@ TEST(CarriedCamera, TheFarSideLinesUpWithTheNearApertureOnScreen)
 {
     const CameraRenderData eye = Eye(Vec3d{ 0.4f, 1.6f, 6.0f }, 10.0f);
     const Transform3f mapping = ApertureMapping(kNearEnd, kFarEnd);
-    const CameraRenderData carried = CarryCameraThroughLink(eye, mapping, kFarEnd);
+    const CameraRenderData carried = CarryCameraThroughLink(eye, eye.Projection, mapping, kFarEnd);
 
     for (const Vec3d far : { Vec3d{ 43.0f, 1.0f, 0.5f }, Vec3d{ 47.0f, 2.5f, -1.0f }, Vec3d{ 41.0f, 1.5f, 0.0f } })
     {
@@ -81,10 +81,90 @@ TEST(CarriedCamera, TheFarSideLinesUpWithTheNearApertureOnScreen)
     EXPECT_FALSE(carried.ExcludedEntity.IsValid());
 }
 
+// A view seen through a view: carried twice, the eye is where one carry through both
+// mappings puts it, and the exit plane is built on the untilted projection, never on
+// the first view's oblique one, so its far plane is the one-carry far plane too.
+TEST(CarriedCamera, CarriedAgainItIsTheEyeCarriedThroughBothMappings)
+{
+    const CameraRenderData eye = Eye(Vec3d{ 0.4f, 1.6f, 6.0f }, 10.0f);
+    const Transform3f first = ApertureMapping(kNearEnd, kFarEnd);
+    // A second link whose near end stands twelve metres in front of the first's far end, facing back at it.
+    const ApertureFrame secondNear = Aperture(Vec3d{ 52.0f, 1.5f, 0.0f }, 90.0f);
+    const ApertureFrame secondFar = Aperture(Vec3d{ 100.0f, 1.5f, 20.0f }, 0.0f);
+    const Transform3f second = ApertureMapping(secondNear, secondFar);
+
+    const CameraRenderData once = CarryCameraThroughLink(eye, eye.Projection, first, kFarEnd);
+    const CameraRenderData twice = CarryCameraThroughLink(once, eye.Projection, second, secondFar);
+    const CameraRenderData through = CarryCameraThroughLink(eye, eye.Projection, second * first, secondFar);
+    EXPECT_NEAR((twice.Position - through.Position).Magnitude(), 0.0f, 1.0e-3f);
+    for (int row = 0; row < 4; ++row)
+        for (int col = 0; col < 4; ++col)
+        {
+            EXPECT_NEAR(twice.View[row][col], through.View[row][col], 1.0e-3f) << row << "," << col;
+            EXPECT_NEAR(twice.Projection[row][col], through.Projection[row][col],
+                        1.0e-3f * std::max(1.0f, std::abs(through.Projection[row][col])))
+                << row << "," << col;
+        }
+
+    // Lined up with the main image, and clipped at the second far end.
+    const Vec3d far = secondFar.Origin + secondFar.Normal * 5.0f + Vec3d(0.3f, -0.2f, 0.0f);
+    const Vec3d near = first.InverseTransformPoint(second.InverseTransformPoint(far));
+    const Vec4 seenNear = Clip(eye.ViewProjection, near);
+    const Vec4 seenFar = Clip(twice.ViewProjection, far);
+    EXPECT_NEAR(seenFar.X / seenFar.W, seenNear.X / seenNear.W, 1.0e-3f);
+    EXPECT_NEAR(seenFar.Y / seenFar.W, seenNear.Y / seenNear.W, 1.0e-3f);
+    const Vec4 onPlane = Clip(twice.ViewProjection, secondFar.Origin);
+    EXPECT_NEAR(onPlane.Z / onPlane.W, 0.0f, 1.0e-3f);
+
+    // Built on the first view's oblique projection instead, the far plane tilts again.
+    const CameraRenderData stacked = CarryCameraThroughLink(once, once.Projection, second, secondFar);
+    float difference = 0.0f;
+    for (int col = 0; col < 4; ++col)
+        difference = std::max(difference, std::abs(stacked.Projection[2][col] - through.Projection[2][col]));
+    EXPECT_GT(difference, 1.0e-3f) << "the rule would be untested if stacking changed nothing";
+}
+
+// A view draws only inside its aperture's screen bounds, so its cull frustum is moved
+// in to them: nothing whose own bounds reach that rectangle is culled.
+TEST(CarriedCamera, TheNarrowedFrustumKeepsEverythingThatReachesItsBounds)
+{
+    const CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, 6.0f }, 0.0f);
+    const NdcBounds bounds{ .Min = { -0.3f, -0.1f }, .Max = { 0.2f, 0.5f } };
+    const Frustum narrowed = NarrowFrustumToBounds(eye.ViewFrustum, eye.ViewProjection, bounds);
+    std::uint32_t kept = 0;
+    std::uint32_t culled = 0;
+    for (float x = -12.0f; x <= 12.0f; x += 0.75f)
+        for (float y = -6.0f; y <= 9.0f; y += 0.75f)
+            for (const float z : { 2.0f, -4.0f, -20.0f })
+            {
+                const Aabb3d box = Aabb3d::FromCenterHalfExtent(Vec3d(x, y, z), Vec3d(0.2f, 0.2f, 0.2f));
+                const NdcBounds onScreen = ProjectToNdc(box, eye.ViewProjection);
+                if (onScreen.IsEmpty() || onScreen.WholeView || !eye.ViewFrustum.IntersectsAabb(box))
+                    continue;
+                if (!ClipBounds(onScreen, bounds).IsEmpty())
+                {
+                    EXPECT_TRUE(narrowed.IntersectsAabb(box)) << x << "," << y << "," << z;
+                    ++kept;
+                }
+                else if (!narrowed.IntersectsAabb(box))
+                    ++culled;
+            }
+    EXPECT_GT(kept, 10u);
+    EXPECT_GT(culled, 100u) << "what lands outside the bounds is culled";
+    EXPECT_EQ(narrowed.Planes[Frustum::Near], eye.ViewFrustum.Planes[Frustum::Near]);
+    EXPECT_EQ(narrowed.Planes[Frustum::Far], eye.ViewFrustum.Planes[Frustum::Far]);
+
+    // The whole view narrows nothing.
+    const Frustum whole =
+        NarrowFrustumToBounds(eye.ViewFrustum, eye.ViewProjection, NdcBounds{ .WholeView = true });
+    for (int plane = 0; plane < Frustum::PlaneCount; ++plane)
+        EXPECT_EQ(whole.Planes[plane], eye.ViewFrustum.Planes[plane]);
+}
+
 TEST(CarriedCamera, NothingBetweenTheEyeAndTheExitPlaneSurvives)
 {
     const CameraRenderData eye = Eye(Vec3d{ 0.0f, 1.5f, 3.0f }, 0.0f);
-    const CameraRenderData carried = CarryCameraThroughLink(eye, ApertureMapping(kNearEnd, kFarEnd), kFarEnd);
+    const CameraRenderData carried = CarryCameraThroughLink(eye, eye.Projection, ApertureMapping(kNearEnd, kFarEnd), kFarEnd);
 
     // Behind the far end (the recess the carried eye stands in) and in front of it.
     const Vec3d behind{ 39.0f, 1.5f, 0.0f };
@@ -116,7 +196,7 @@ TEST(CarriedCamera, StandingInTheApertureTheFarFloorAtTheExitIsDrawn)
         ASSERT_LT(std::abs(seenNear.Y), seenNear.W);
         ASSERT_GT(seenNear.Z, 0.0f);
 
-        const CameraRenderData carried = CarryCameraThroughLink(eye, mapping, kFarEnd);
+        const CameraRenderData carried = CarryCameraThroughLink(eye, eye.Projection, mapping, kFarEnd);
         const Vec4 seenFar = Clip(carried.ViewProjection, far);
         ASSERT_GT(seenFar.W, 0.0f);
         EXPECT_GT(seenFar.Z / seenFar.W, 0.0f) << inFront << " m in front: the far floor at the exit is clipped";
@@ -134,7 +214,7 @@ TEST(CarriedCamera, StaysFiniteWithTheEyeOnThePlaneOrGrazingIt)
     for (const CameraRenderData& eye : { Eye(Vec3d{ 0.0f, 1.5f, 0.0f }, 0.0f), Eye(Vec3d{ 0.2f, 1.5f, 1.0e-5f }, 0.0f),
                                          Eye(Vec3d{ 0.0f, 1.5f, 0.05f }, 89.0f), Eye(Vec3d{ 0.0f, 1.5f, 2.0f }, 88.0f, 30.0f) })
     {
-        const CameraRenderData carried = CarryCameraThroughLink(eye, mapping, kFarEnd);
+        const CameraRenderData carried = CarryCameraThroughLink(eye, eye.Projection, mapping, kFarEnd);
         EXPECT_TRUE(AllFinite(carried.Projection));
         EXPECT_TRUE(AllFinite(carried.ViewProjection));
         // Nearer the plane than the near distance the main projection is kept;
@@ -266,6 +346,29 @@ TEST(LinkedViewScreen, AScissorHoldsItsBoundsWithAPixelToSpare)
     EXPECT_EQ(ScissorForBounds(NdcBounds{ .WholeView = true }, extent), (PixelRect{ .X = 0, .Y = 0, .Width = 200, .Height = 100 }));
     EXPECT_TRUE(ScissorForBounds(NdcBounds{}, extent).IsEmpty());
     EXPECT_TRUE(ScissorForBounds(bounds, RenderExtent{}).IsEmpty());
+}
+
+TEST(LinkedViewScreen, AScissorsScreenBoundsAreItsPixelsEdges)
+{
+    const RenderExtent extent{ 1280, 720 };
+    const NdcBounds whole = ScissorScreenBounds(PixelRect{ 0, 0, 1280, 720 }, extent);
+    EXPECT_FLOAT_EQ(whole.Min[0], -1.0f);
+    EXPECT_FLOAT_EQ(whole.Min[1], -1.0f);
+    EXPECT_FLOAT_EQ(whole.Max[0], 1.0f);
+    EXPECT_FLOAT_EQ(whole.Max[1], 1.0f);
+
+    // The scissor around bounds holds them, and its own scissor is itself.
+    const NdcBounds bounds{ .Min = { -0.31f, 0.12f }, .Max = { 0.47f, 0.66f } };
+    const PixelRect scissor = ScissorForBounds(bounds, extent);
+    const NdcBounds covered = ScissorScreenBounds(scissor, extent);
+    EXPECT_LE(covered.Min[0], bounds.Min[0]);
+    EXPECT_LE(covered.Min[1], bounds.Min[1]);
+    EXPECT_GE(covered.Max[0], bounds.Max[0]);
+    EXPECT_GE(covered.Max[1], bounds.Max[1]);
+    const PixelRect again = ScissorForBounds(covered, extent);
+    EXPECT_LE(again.X, scissor.X);
+    EXPECT_GE(again.X + static_cast<std::int32_t>(again.Width), scissor.X + static_cast<std::int32_t>(scissor.Width));
+    EXPECT_TRUE(ScissorScreenBounds(PixelRect{}, extent).IsEmpty());
 }
 
 TEST(LinkedViewTargetExtent, IsTheMainExtentScaledAndClamped)

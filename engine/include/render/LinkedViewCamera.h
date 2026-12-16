@@ -29,11 +29,16 @@ inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
 // The view-space form of a world plane (normal, offset) under `view`.
 [[nodiscard]] Vec4 ViewSpacePlane(const Mat4& view, const Vec3d& normal, float offset);
 
-// `main` carried through `mapping` with `far`'s plane as its near plane, or main's
-// own when the eye is nearer the plane than that, as the eye will see it once
-// across. It excludes no entity.
-[[nodiscard]] CameraRenderData CarryCameraThroughLink(const CameraRenderData& main, const Transform3f& mapping,
-                                                      const ApertureFrame& far);
+// `eye` carried through `mapping`, its near plane `far`'s plane, the oblique plane built
+// on the untilted `projection` even when `eye` was itself carried. It excludes no entity.
+// docs/renderer/linked-views.md, "Clipping at the exit plane".
+[[nodiscard]] CameraRenderData CarryCameraThroughLink(const CameraRenderData& eye, const Mat4& projection,
+                                                      const Transform3f& mapping, const ApertureFrame& far);
+
+// `frustum` with its side planes moved in to `bounds` under `viewProjection`, its near
+// and far planes kept: a view drawn only inside `bounds` culls nothing it would draw.
+[[nodiscard]] Frustum NarrowFrustumToBounds(const Frustum& frustum, const Mat4& viewProjection,
+                                            const NdcBounds& bounds);
 
 // The four corners of an aperture's rectangle in world space.
 struct ApertureCorners
@@ -74,6 +79,8 @@ struct PixelRect
 
 // The pixels of `extent` holding `bounds`, grown by one pixel and clipped to it.
 [[nodiscard]] PixelRect ScissorForBounds(const NdcBounds& bounds, RenderExtent extent);
+// What `scissor` covers of a target of `extent`, in normalized device coordinates.
+[[nodiscard]] NdcBounds ScissorScreenBounds(const PixelRect& scissor, RenderExtent extent);
 
 // What a linked view's target is sized from: the main target's extent times
 // `scale`, each side clamped to [kMinSide, kMaxSide]. Zero when the main extent is.

@@ -15,7 +15,7 @@ Code: `engine/include/particles/`, `engine/src/particles/`.
 | `ParticleEffect` (`particle.effect` data subtype) | one effect's compiled emitters: checked values, baked lifetime tables, render settings |
 | `ParticleRuntime` (World resource) | every living particle, every effect instance, the frame's spawn requests, the leases on effects being played |
 | `ParticleSystem` (scheduled, `PresentationUpdate`) | the elapsed-time measurement, the `particles.*` live settings, the frame's `ParticleEnvironment`, refusal logging |
-| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the wind, and the `ParticleViewer`s (each camera the frame draws particles for: the presented one first, then the one carried through each link it looks into) |
+| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the wind, and the `ParticleViewer`s (each camera the frame may draw particles for: the presented one first, then the one carried through each aperture the renderer's selection asks a view for, at every depth) |
 | `ParticleBounds.h` | what an emitter draws covers (`ParticleDrawnBounds`, shared by extraction, the level of detail and Hoshi's marks; a ribbon's head included) and how far its particles can travel (`ParticleTravelBound`) |
 | `ParticleAnchoring` (owned by the system) | keeping anchored instances in step with the World each frame: starting placed emitters, placing, hiding and ending |
 | `ParticleOperations` (`vfx.emit`, `vfx.attach`) | turning a cosmetic verb or lease into a spawn request or a release; nothing else |
@@ -127,8 +127,10 @@ published before presentation update: the same view-projection, and so the same
 frustum, that extraction culls by later in the frame, then the camera carried
 through each link end the presented camera looks into, built by the selection
 and carried camera the renderer uses ([linked views](../renderer/linked-views.md#particle-detail)).
-Every link end that requests a view counts, past the renderer's cap or not, so
-the set never misses a view the renderer draws. An instance is seen when any
+Every link end that requests a view counts, past the renderer's cap or not, at
+every depth the renderer's settings allow; the one view the set can miss is one
+seen inside a view the renderer keeps only for its margin for last frame's views
+([linked views](../renderer/linked-views.md#particle-detail)). An instance is seen when any
 viewer may see it, and is far only when it is past its far distance from every
 viewer. With no viewer (a frame with no camera, Hoshi's preview, the tests and
 benchmarks that step the runtime directly) every instance is seen and emits its

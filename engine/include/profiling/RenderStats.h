@@ -126,7 +126,13 @@ struct RenderStats
     std::uint32_t LinkedViewsRequested = 0;
     std::uint32_t LinkedViewsDrawn = 0;
     std::uint32_t LinkedViewsDropped = 0;
+    // Apertures drawn flat for lying past render.linked_views.max_depth, or covering
+    // less than its area floor; not drops.
+    std::uint32_t LinkedViewsDepthLimited = 0;
+    std::uint32_t LinkedViewsBelowArea = 0;
     std::uint64_t LinkedViewTargetPixels = 0;
+    // The pixels the drawn views' scissors cover: what they shade, against the target pixels they hold.
+    std::uint64_t LinkedViewDrawnPixels = 0;
     std::uint64_t LinkedViewTargetBytes = 0;
     std::uint32_t LinkedViewTargetsResident = 0;
     std::uint32_t LinkedViewQueueItems = 0;

@@ -61,3 +61,28 @@ TEST(ScreenBounds, AWholeViewWinsAUnionAndAnEmptyAddsNothing)
     unioned.Include(front);
     EXPECT_TRUE(unioned.WholeView) << "a later box must not shrink a whole view";
 }
+
+TEST(ScreenBounds, ClippingKeepsWhatLiesInsideBoth)
+{
+    const NdcBounds whole{ .Min = { -1, -1 }, .Max = { 1, 1 }, .WholeView = true };
+    const NdcBounds left{ .Min = { -0.8f, -0.5f }, .Max = { 0.2f, 0.5f } };
+    const NdcBounds right{ .Min = { 0.0f, -0.2f }, .Max = { 0.6f, 0.9f } };
+
+    const NdcBounds both = ClipBounds(left, right);
+    EXPECT_FALSE(both.WholeView);
+    EXPECT_FLOAT_EQ(both.Min[0], 0.0f);
+    EXPECT_FLOAT_EQ(both.Min[1], -0.2f);
+    EXPECT_FLOAT_EQ(both.Max[0], 0.2f);
+    EXPECT_FLOAT_EQ(both.Max[1], 0.5f);
+
+    const NdcBounds apart{ .Min = { 0.5f, -0.5f }, .Max = { 0.9f, 0.5f } };
+    EXPECT_TRUE(ClipBounds(left, apart).IsEmpty());
+    EXPECT_TRUE(ClipBounds(left, NdcBounds{}).IsEmpty());
+    EXPECT_TRUE(ClipBounds(NdcBounds{}, whole).IsEmpty());
+
+    // The whole view is the other side's bounds, whichever side it is on.
+    EXPECT_FLOAT_EQ(ClipBounds(whole, left).Max[0], 0.2f);
+    EXPECT_FALSE(ClipBounds(whole, left).WholeView);
+    EXPECT_FLOAT_EQ(ClipBounds(left, whole).Min[0], -0.8f);
+    EXPECT_TRUE(ClipBounds(whole, whole).WholeView);
+}

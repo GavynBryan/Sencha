@@ -1,7 +1,6 @@
 #pragma once
 
 #include <core/logging/RepeatedFailureLog.h>
-#include <graphics/FrameScratchRing.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <graphics/RenderExtent.h>
@@ -31,13 +30,18 @@ enum class LinkedViewOutcome : std::uint8_t
     NoTarget,
     // The frame scratch could not carry it beside the main view.
     NoScratch,
+    // The view it is seen in was not drawn, or drew without its surfaces.
+    ParentNotDrawn,
 };
 
 struct LinkedView
 {
     LinkedViewKey Key{};
-    // Index of the view record it was extracted into.
-    std::size_t Record = 0;
+    LinkedViewPath Path{};
+    // The view record it was extracted into, one past its slot, and the record its
+    // surface is drawn in, always an earlier one.
+    std::size_t Record = kMainRenderView + 1;
+    std::size_t Parent = kMainRenderView;
     ApertureFrame Near{};
     NdcBounds Screen{};
     // The pixels of its target it draws, around the aperture.
@@ -82,29 +86,6 @@ static_assert(sizeof(LinkedViewSurfaceInstance) == 64);
                                                               const LinkedViewSurfaceLook& look,
                                                               std::uint32_t target = kNoLinkedViewTarget);
 
-// The frame scratch one view takes: what it cannot draw without (its view
-// uniform block and instance stream) and what it can drop (particles, mesh
-// particles, flat surfaces).
-struct LinkedViewScratchNeeds
-{
-    ScratchNeed Essential{};
-    ScratchNeed Optional{};
-};
-
-enum class LinkedViewAdmission : std::uint8_t
-{
-    Dropped,
-    // Drawn without its particles and flat surfaces.
-    WithoutOptional,
-    Whole,
-};
-
-// Admits `views` in rank order. A linked view records before the main view, so
-// each is admitted only beside everything the main view will take (`main`) and
-// everything the views admitted before it take; its optional work goes first.
-void AdmitLinkedViews(const ScratchRoom& room, const ScratchNeed& main, std::span<const LinkedViewScratchNeeds> views,
-                      std::span<LinkedViewAdmission> out);
-
 // Whether views were dropped this frame, and the start and end of a run of frames
 // that dropped some: one log line each.
 struct LinkedViewDropReport
@@ -114,8 +95,21 @@ struct LinkedViewDropReport
     std::uint32_t OverCap = 0;
     std::uint32_t NoTarget = 0;
     std::uint32_t NoScratch = 0;
+    std::uint32_t ParentNotDrawn = 0;
     bool Started = false;
     std::optional<RepeatedFailureLog::Episode> Ended;
+};
+
+// What selection made of the frame's requests.
+struct LinkedViewRequestCounts
+{
+    // Chosen and past the cap.
+    std::uint32_t Requested = 0;
+    std::uint32_t OverCap = 0;
+    // Apertures drawn flat for lying deeper than render.linked_views.max_depth, or
+    // covering less than its area floor: not drops.
+    std::uint32_t DepthLimited = 0;
+    std::uint32_t BelowArea = 0;
 };
 
 class LinkedViewFrame
@@ -124,21 +118,25 @@ public:
     // Empties the frame's views and surfaces; keeps storage and last frame's held views.
     void BeginFrame();
 
-    // Nullptr past kMaxLinkedViews.
-    LinkedView* AddView(const LinkedViewRequest& request, std::size_t record, const PixelRect& scissor);
+    // Takes the next slot and the record after it. Nullptr past kMaxLinkedViews, or
+    // when `parent` is not an earlier record.
+    LinkedView* AddView(const LinkedViewRequest& request, std::size_t parent, const PixelRect& scissor);
     [[nodiscard]] std::span<LinkedView> Views() { return std::span<LinkedView>(Slots).first(ViewCount); }
     [[nodiscard]] std::span<const LinkedView> Views() const
     {
         return std::span<const LinkedView>(Slots).first(ViewCount);
     }
+    // The surfaces record `record` draws, seen from `view`'s camera: each view seen in
+    // it, its image when it drew and the flat colour when not, then the apertures it
+    // draws flat. Returns how many show an image.
+    std::uint32_t AppendSurfacesIn(std::size_t record, const RenderViewFrame& view,
+                                   std::vector<LinkedViewSurfaceInstance>& out) const;
+    [[nodiscard]] std::size_t SurfaceCountIn(std::size_t record, const RenderViewFrame& view) const;
 
-    void NoteRequests(std::uint32_t requested, std::uint32_t overCap)
-    {
-        Requested = requested;
-        OverCap = overCap;
-    }
-    [[nodiscard]] std::uint32_t RequestCount() const { return Requested; }
-    [[nodiscard]] std::uint32_t OverCapCount() const { return OverCap; }
+    void NoteRequests(const LinkedViewRequestCounts& counts) { Counts = counts; }
+    [[nodiscard]] const LinkedViewRequestCounts& RequestCounts() const { return Counts; }
+    [[nodiscard]] std::uint32_t RequestCount() const { return Counts.Requested; }
+    [[nodiscard]] std::uint32_t OverCapCount() const { return Counts.OverCap; }
     [[nodiscard]] std::uint32_t DrawnCount() const;
     // Over the cap, or chosen and not drawn.
     [[nodiscard]] std::uint32_t DroppedCount() const;
@@ -146,9 +144,9 @@ public:
     // After the views recorded: remembers which drew, for next frame's rank, and
     // closes the frame's drop period.
     [[nodiscard]] LinkedViewDropReport FinishRecording();
-    [[nodiscard]] std::span<const LinkedViewKey> HeldLastFrame() const
+    [[nodiscard]] std::span<const LinkedViewPath> HeldLastFrame() const
     {
-        return std::span<const LinkedViewKey>(Held).first(HeldCount);
+        return std::span<const LinkedViewPath>(Held).first(HeldCount);
     }
 
     // Every view target's extent this frame: the main target's, scaled.
@@ -161,9 +159,8 @@ private:
     RenderExtent Extent{};
     std::array<LinkedView, kMaxLinkedViews> Slots{};
     std::size_t ViewCount = 0;
-    std::array<LinkedViewKey, kMaxLinkedViews> Held{};
+    std::array<LinkedViewPath, kMaxLinkedViews> Held{};
     std::size_t HeldCount = 0;
-    std::uint32_t Requested = 0;
-    std::uint32_t OverCap = 0;
+    LinkedViewRequestCounts Counts;
     RepeatedFailureLog Drops;
 };

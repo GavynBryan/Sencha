@@ -48,7 +48,7 @@ void ParticleMeshRenderFeature::OnDraw(const RenderFrame& frame)
     }
 }
 
-void ParticleMeshRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view,
+void ParticleMeshRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,
                                            SceneViewDraws& draws)
 {
     if (HasWork(view))

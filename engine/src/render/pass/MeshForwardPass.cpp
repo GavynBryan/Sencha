@@ -905,7 +905,7 @@ MeshForwardPass::DrawToken MeshForwardPass::DrawOpaque(const FrameContext& frame
         clear.colorAttachment = 0;
 
         VkClearRect rect{};
-        rect.rect.extent = frame.TargetExtent;
+        rect.rect = ScissorOf(frame);
         rect.layerCount = 1;
         vkCmdClearAttachments(frame.Cmd, 1, &clear, 1, &rect);
     }

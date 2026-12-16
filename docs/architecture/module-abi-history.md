@@ -2800,3 +2800,28 @@ the opening. `RaycastFromLinkExit` and `SweepShapeFromLinkExit`
 `LinkEntry` last, defaulting to `Travel`. A shape that touches far geometry through an
 opening passes where it touches, so `LinkPassage::Distance` is never past the hit. No component or struct layout changes. Save, scene, cooked and wire
 formats are unchanged.
+
+## v117
+
+Linked views nest. `kMaxLinkedViews` rises from 4 to 8, so `kMaxRenderViews` is 9.
+`DefaultRenderPipeline`, which `Engine` holds, keeps its views in a `RenderViewRecords`
+(`render/RenderViewRecords.h`, new and fingerprinted) in place of the view array: the main
+record, and the camera `GetCameraData()` reads, stay where they were, and the linked
+views' records move to storage the first drawn view allocates, so the pipeline shrinks.
+`RenderViewExtraction`, `LinkedViewDrawPlan`, `ViewShadowRequests` and the linked view and
+shadow features take the records in place of a span. `RenderViewFrame` loses
+`ShowsLinkedViews`. `RenderStats` gains `LinkedViewsDepthLimited`, `LinkedViewsBelowArea`
+and `LinkedViewDrawnPixels` (capture schema 15). `LinkedViewSelection` plans views at
+every depth: `LinkedViewRequest` gains `Path`, `SeenBy`, `Depth` and the carried
+`Camera`, flat apertures name the view that sees them, `Select` takes held paths and
+`CollectAperturesSeenInView` is removed; `ReadLinkedViewSettings` and
+`kMaxLinkedViewDepth` are new. `CarryCameraThroughLink` takes the untilted projection.
+`LinkedViewFrame` and `LinkedViewOutcome` (`ParentNotDrawn`) carry each view's parent as
+the record it is seen in; `LinkedViewFrame::AddView` takes the parent record and assigns
+the view's own. `AdmitLinkedViews` is replaced by `LinkedViewDrawPlan`
+(`render/LinkedViewDrawPlan.h`), which also takes `LinkedViewScratchNeeds`,
+`LinkedViewAdmission` and `LinkedViewTarget` (from `LinkedViewRecorder.h`, so the
+fingerprinted `graphics/vulkan/` headers change). `ISceneViewContent::RecordView` takes the
+index of the record it draws. `ParticleSystem`'s constructor takes the console, and
+`AppendLinkedViewers` is new. `RenderQueue`, save, scene, cooked and wire formats are
+unchanged.

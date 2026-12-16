@@ -34,7 +34,8 @@ void ParticleRenderFeature::OnDraw(const RenderFrame& frame)
     }
 }
 
-void ParticleRenderFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws)
+void ParticleRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,
+                                       SceneViewDraws& draws)
 {
     if (HasWork(view))
         draws.DrawCalls += Pass.Draw(*frame.Backend, view.Camera.ViewProjection, view.Particles).DrawCalls;

@@ -1,4 +1,5 @@
 #include <render/RenderViewFrame.h>
+#include <render/RenderViewRecords.h>
 
 #include <array>
 
@@ -50,7 +51,9 @@ TEST(RenderViewFrame, ParticleBudgetIsFilledByTheMainViewFirst)
     views[1].Particles.Instances.resize(30);
 
     const auto left = [&](ParticleBudgets budget, std::size_t earlier) {
-        return ParticleBudgetsLeft(budget, std::span<const RenderViewFrame>(views).first(earlier));
+        for (const RenderViewFrame& view : std::span<const RenderViewFrame>(views).first(earlier))
+            budget = ParticleBudgetsLeft(budget, view);
+        return budget;
     };
     EXPECT_EQ(left({ 100, 8 }, 1).Instances, 40u);
     EXPECT_EQ(left({ 100, 8 }, 2).Instances, 10u);
@@ -58,4 +61,29 @@ TEST(RenderViewFrame, ParticleBudgetIsFilledByTheMainViewFirst)
     EXPECT_EQ(left({ 100, 8 }, 0).Instances, 100u);
     EXPECT_EQ(left({ 100, 8 }, 2).MeshInstances, 3u);
     EXPECT_EQ(left({ 100, 4 }, 1).MeshInstances, 0u);
+}
+
+TEST(RenderViewRecords, LinkedStorageIsMadeByTheFirstLinkedViewAndKept)
+{
+    RenderViewRecords views;
+    const RenderViewFrame* main = &views.Main();
+    views.Reset();
+    EXPECT_EQ(views.Count(), 1u);
+    EXPECT_TRUE(views.Linked().empty());
+    EXPECT_FALSE(views.HoldsLinkedStorage());
+
+    RenderViewFrame* first = &views.AddLinked();
+    EXPECT_TRUE(views.HoldsLinkedStorage());
+    EXPECT_EQ(&views[1], first);
+    EXPECT_EQ(&views[kMainRenderView], main) << "features bind the main record once";
+    for (std::uint32_t view = 1; view < kMaxLinkedViews; ++view)
+        (void)views.AddLinked();
+    EXPECT_EQ(views.Count(), kMaxRenderViews);
+    EXPECT_EQ(&views[1], first);
+
+    first->FlatApertures.emplace_back();
+    views.Reset();
+    EXPECT_EQ(views.Count(), 1u);
+    EXPECT_EQ(&views.AddLinked(), first) << "a later frame reuses the storage";
+    EXPECT_TRUE(first->FlatApertures.empty());
 }

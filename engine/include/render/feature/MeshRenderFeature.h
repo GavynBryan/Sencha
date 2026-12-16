@@ -42,7 +42,8 @@ public:
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
     void OnDraw(const RenderFrame& frame) override;
     void Teardown() override;
-    void RecordView(const RenderFrame& frame, const RenderViewFrame& view, SceneViewDraws& draws) override;
+    void RecordView(const RenderFrame& frame, std::size_t record, const RenderViewFrame& view,
+                    SceneViewDraws& draws) override;
 
     // For the outline feature, which draws through the same pass and pipeline
     // layout. Good once this feature is set up.

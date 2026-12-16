@@ -596,25 +596,26 @@ protected:
     std::vector<float> LightsSeenInTheHall()
     {
         PropagateTransforms(Entities());
-        std::array<RenderViewFrame, kMaxRenderViews> views;
-        views[kMainRenderView].Camera = LinkedViewTestScene::Eye(Vec3d(0.0f, 1.0f, -6.0f), 180.0f);
-        views[kMainRenderView].DirectionProjection = views[kMainRenderView].Camera.Projection;
+        RenderViewRecords views;
+        views.Main().Camera = LinkedViewTestScene::Eye(Vec3d(0.0f, 1.0f, -6.0f), 180.0f);
+        views.Main().DirectionProjection = views.Main().Camera.Projection;
         LinkedViewFrame state;
         RenderViewExtraction extraction;
         StaticMeshCache meshes{ Logging, GpuBuffers{} };
         MaterialCache materials;
         MaterialSetCache materialSets;
-        const std::size_t records = extraction.ExtractLinkedViews(
+        extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{ .Entities = Entities(),
                                      .Active = Zones.Links().Active(),
                                      .Caches = RenderExtractCaches{ meshes, materials, materialSets },
                                      .Extent = RenderExtent{ 1280, 720 },
                                      .Settings = LinkedViewSettings{ .MaxViews = 1 } },
             views, state, nullptr);
-        EXPECT_EQ(records, 2u) << "one view, through the room's door";
+        EXPECT_EQ(views.Count(), 2u) << "one view, through the room's door";
         std::vector<float> lights;
-        for (std::uint32_t light = 0; records == 2u && light < views[1].Lights.Count; ++light)
-            lights.push_back(views[1].Lights.Lights[light].PositionRange.X);
+        for (const RenderViewFrame& view : views.Linked())
+            for (std::uint32_t light = 0; light < view.Lights.Count; ++light)
+                lights.push_back(view.Lights.Lights[light].PositionRange.X);
         return lights;
     }
 };

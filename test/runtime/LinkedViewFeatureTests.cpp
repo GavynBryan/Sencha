@@ -5,6 +5,8 @@
 #include <ecs/World.h>
 #include <math/Angle.h>
 #include <render/CameraProjection.h>
+#include <render/FrameComposition.h>
+#include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
@@ -31,34 +33,44 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     MaterialCache materials;
     MaterialSetCache materialSets;
     World world;
-    std::array<RenderViewFrame, kMaxRenderViews> views;
-    RenderViewFrame& main = views[kMainRenderView];
+    RenderViewRecords views;
     LinkedViewFrame state;
     RenderViewExtraction extraction;
     LinkedViewRenderFeature offscreen(state, views);
-    LinkedViewCompositeFeature composite(state, main);
+    LinkedViewCompositeFeature composite(state, views.Main());
     RenderFrame offscreenFrame;
     offscreenFrame.Phase = RenderPhase::Offscreen;
     RenderFrame sceneFrame;
     sceneFrame.Phase = RenderPhase::MainColor;
+    // The decision and declaration the offscreen feature makes, run over the empty frame.
+    LinkedViewDrawPlan plan;
+    FrameComposition composition;
 
     const auto frame = [&] {
-        const std::size_t active = extraction.ExtractLinkedViews(
+        extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{ .Entities = world,
                                      .Caches = RenderExtractCaches{ meshes, materials, materialSets },
                                      .Extent = RenderExtent{ 1280, 720 } },
             views, state, nullptr);
-        EXPECT_EQ(active, 1u);
+        EXPECT_EQ(views.Count(), 1u);
         offscreen.OnDraw(offscreenFrame);
         composite.OnDraw(sceneFrame);
+        composition.Clear();
+        plan.Decide(state.Views(), ScratchRoom{}, ScratchNeed{}, {}, LinkedViewTargetSource{});
+        plan.Declare(state.Views(), views, {}, composition);
     };
     const std::size_t before = AllocationCount();
     for (int repeat = 0; repeat < 3; ++repeat)
         frame();
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_TRUE(state.Views().empty());
-    EXPECT_TRUE(main.FlatApertures.empty());
+    EXPECT_FALSE(views.HoldsLinkedStorage());
+    EXPECT_TRUE(views.Main().FlatApertures.empty());
     EXPECT_EQ(state.DroppedCount(), 0u);
+    EXPECT_EQ(state.RequestCounts().DepthLimited, 0u);
+    EXPECT_EQ(state.RequestCounts().BelowArea, 0u);
+    EXPECT_TRUE(state.HeldLastFrame().empty());
+    EXPECT_TRUE(composition.Resolve().empty()) << "no view declared";
 }
 
 // The pipeline's wrapper reads no cvar, cache or resource when the world
@@ -74,6 +86,7 @@ TEST(LinkedViewFeatures, TheWrapperBuildsNoInputsForAWorldWithNoLinks)
         pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_EQ(pipeline.ViewCount(), 1u);
+    EXPECT_FALSE(pipeline.HoldsLinkedViewStorage());
 }
 
 TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)

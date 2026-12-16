@@ -31,6 +31,7 @@
 #include <shaders/kGoldenParamsEmitFragSpv.h>
 #include <ui/UiService.h>
 #include <world/ComponentRegistrar.h>
+#include <camera/CameraExclusion.h>
 #include <components/ActiveCameraService.h>
 #include <components/CameraComponent.h>
 #include <core/console/ConsoleRegistry.h>
@@ -402,6 +403,9 @@ struct ParticleFigure
     bool Emitted = false;
 };
 
+// A capture names a drawn frame, so the figure is emitted at one: its age must not depend on when content was ready.
+constexpr std::uint64_t kParticleFigureFrame = 30;
+
 struct ParticleFigureSystem
 {
     ParticleFigureSystem(Engine& engine, ParticleFigure& figure)
@@ -420,6 +424,13 @@ struct ParticleFigureSystem
         VerbDispatcher* verbs = EnginePtr->TryVerbs();
         if (Figure.Effect->Get(content.Assets().Assets, content.Assets().DataAssets) == nullptr || verbs == nullptr)
             return;
+        const std::uint64_t frame = EnginePtr->Graphics().MainRenderer.GetFramesDrawn();
+        if (frame < kParticleFigureFrame)
+            return;
+        if (frame > kParticleFigureFrame)
+            EnginePtr->Logging().GetLogger<ParticleFigureSystem>().Error(
+                "render_host.particles emitted at drawn frame {}, not {}: its age in a capture is not the reference's",
+                frame, kParticleFigureFrame);
 
         VerbBindingDesc desc;
         desc.Key = "render_host.particles";
@@ -492,15 +503,22 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
         return { { kInTheOpening, { Vec3d{ 40.0f, 2.0f, 9.602f }, 0.0f } } };
     if (name == "link_through_link")
         return { { kInTheOpening, kIntoRoomB },
-                 { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 1.6f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
+                 { { Vec3d{ 37.0f, 1.6f, -3.0f }, 180.0f }, { Vec3d{ 0.0f, 0.3f, -6.0f }, 0.0f }, Vec2d{ 0.7f, 0.7f } } };
+    // The opening's end and one 6.8 m behind the camera facing it: a corridor of views,
+    // each level 6.8 m farther back down room A than the last.
+    if (name == "corridor")
+        return { { kInTheOpening, { Vec3d{ 0.0f, 2.0f, 11.0f }, 0.0f } } };
     if (name == "particles")
         return { { kInTheOpening, kIntoRoomB } };
     if (name == "far_shadow")
         return { { kInTheOpening, { Vec3d{ 40.0f, 4.5f, 6.0f }, 0.0f, -35.0f } } };
     if (name == "flush")
         return { { kFlatOnTheWall, kIntoRoomB } };
-    if (name == "straddle_head_on" || name == "clear_of_head_on")
+    if (name == "straddle_head_on" || name == "clear_of_head_on" || name == "own_body_head_on")
         return LinksOfFigure("head_on");
+    // The far end stands free in room A right of the opening, facing the camera.
+    if (name == "own_body_exit_in_sight")
+        return { { kInTheOpening, { Vec3d{ 3.4f, 2.0f, 5.5f }, 180.0f } } };
     if (name == "straddle_oblique")
         return LinksOfFigure("oblique");
     // Built for levels/golden_linked_arch: at the back of the arch's metre-deep vault,
@@ -516,12 +534,16 @@ struct StraddlePlacement
 {
     Vec3d Position;
     float YawDegrees = 0.0f;
+    // The camera excludes the cube, as a first-person camera excludes its own body.
+    bool CamerasOwnBody = false;
 };
 
 std::optional<StraddlePlacement> StraddleOfFigure(std::string_view name)
 {
     if (name == "straddle_head_on")
         return StraddlePlacement{ Vec3d{ 0.3f, 1.6f, 4.5f }, 30.0f };
+    if (name == "own_body_head_on" || name == "own_body_exit_in_sight")
+        return StraddlePlacement{ Vec3d{ 0.3f, 1.6f, 4.5f }, 30.0f, true };
     // The same cube 1.3 m in front, within the reach but not through: the bench's control.
     if (name == "clear_of_head_on")
         return StraddlePlacement{ Vec3d{ 0.3f, 1.6f, 5.5f }, 30.0f };
@@ -547,8 +569,9 @@ struct LinkFigure
 
 struct LinkFigureSystem
 {
-    LinkFigureSystem(Engine& engine, LinkFigure& figure)
+    LinkFigureSystem(Engine& engine, const EntityId& camera, LinkFigure& figure)
         : EnginePtr(&engine)
+        , Camera(camera)
         , Figure(figure)
     {
     }
@@ -643,6 +666,8 @@ struct LinkFigureSystem
         PlaceSpawnedRoot(world, mover, placement.Position,
                          Quatf::FromAxisAngle(Vec3d::Up(), placement.YawDegrees * kDegrees));
         Figure.Entities.push_back(mover);
+        if (placement.CamerasOwnBody)
+            world.AddComponent<CameraExclusion>(Camera, CameraExclusion{ mover });
     }
 
     PersistentEntityId Place(World& world, StoragePartitionId partition, const LinkFigureEnd& end, Vec2d half,
@@ -666,6 +691,7 @@ struct LinkFigureSystem
     static constexpr float kDegrees = 3.14159265358979323846f / 180.0f;
 
     Engine* EnginePtr;
+    const EntityId& Camera;
     LinkFigure& Figure;
 };
 
@@ -854,8 +880,9 @@ public:
             .CurrentValue = std::string{},
             .Flags = CVarFlags::Transient,
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
-                    "one_pixel, full_screen, exit_plane, link_through_link, particles, far_shadow, lifecycle, flush, "
-                    "straddle_head_on, straddle_oblique, clear_of_head_on, arch). Empty places none.",
+                    "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
+                    "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch). "
+                    "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
         });
@@ -903,7 +930,7 @@ public:
         ctx.Schedule.Register<DebugLineFigureSystem>(DebugLineFigure);
         ctx.Schedule.Register<OutlineFigureSystem>(OutlineFigure);
         ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles);
-        ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Links);
+        ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Camera, Links);
     }
 
     void OnShutdown(GameShutdownContext&) override

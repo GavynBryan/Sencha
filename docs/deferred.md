@@ -2593,15 +2593,49 @@ described in `docs/navigation/runtime.md`, "Agents".
   the editor's composition, waiting on its shadow work, with the selection,
   carried camera and surface pass the runtime uses.
 
-## Recursive linked views
+## Previous-frame image on the last nested aperture
 
-- **What:** a view never asks for another (one hop); an aperture seen through a
-  link shows the flat surface.
-- **Where:** `CollectAperturesSeenInView` (`render/LinkedViewSelection.h`),
-  `LinkedViewRenderFeature`.
-- **Consumer:** content with two links facing each other.
-- **Trigger:** that content, and a measured budget for the depth. A view of a
-  view is a view depending on its parent's target in the feature's composition.
+- **What:** where nested views end (the budget is spent, the depth limit or the
+  nested area floor is reached), the last aperture shows the flat colour. It
+  could show the previous frame's image of the view it would have drawn,
+  reprojected, so a corridor of facing ends looks endless.
+- **Where:** `LinkedViewSelection::Offer` (`render/LinkedViewSelection.h`),
+  `LinkedViewCompositeFeature`, `LinkedViewRecorder`'s targets.
+- **Consumer:** content with facing links whose flat end cap players notice.
+- **Trigger:** the end cap reported as visible at the shipped budget
+  (`render.linked_views.max` 4, `max_depth` 4).
+
+## Shared targets for views with disjoint screen rectangles
+
+- **What:** every view slot owns a whole-screen target (times
+  `render.linked_views.scale`) though a view draws only inside its scissor.
+  Views whose scissors do not overlap, and that are not seen in one another,
+  could draw into one target.
+- **Where:** `LinkedViewRecorder` (`graphics/vulkan/`),
+  `LinkedViewDrawPlan::Decide`.
+- **Consumer:** a game that raises `render.linked_views.max` at high resolution.
+- **Trigger:** `linked_view_target_bytes` over 10% of the device's VRAM at
+  1440p or above with the shipped or the game's budget.
+
+## One linked view plan a frame, cameras only where used
+
+- **What:** `LinkedViewSelection::Offer` carries a camera through its link (an
+  oblique projection and a frustum) for every request, chosen or not, and
+  `ParticleSystem` runs the same selection again at presentation update with the
+  whole budget and no memory of last frame's views (`AppendLinkedViewers`). The
+  camera could be built only for a request that is taken or kept as a viewer, and
+  the particles and the renderer could share one plan, which would also close the
+  one case where a view the renderer draws has no particle viewer
+  (`docs/renderer/linked-views.md`, "Particle detail").
+- **Where:** `render/LinkedViewSelection.cpp`, `particles/ParticleSystem.cpp`,
+  `render/extract/RenderViewExtraction.cpp`.
+- **Consumer:** scenes with many active links in sight, where requests far outnumber
+  the views drawn.
+- **Trigger:** a scene with many active links in sight where selection or the particle
+  viewer plan is a measurable share of the `Extract/LinkedViews` scope or the
+  particle update. With one link in sight the whole scope is 9 microseconds at six
+  views (`docs/plans/evidence/spatial-portals/nested-view-cost/`). Sharing the plan also has to
+  settle its order: particles plan at presentation update, before extraction.
 
 ## Editor viewports on the scene view content
 

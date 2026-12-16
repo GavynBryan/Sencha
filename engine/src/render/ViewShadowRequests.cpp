@@ -34,15 +34,17 @@ void Stamp(std::span<const Grant> grants, std::span<const Request> merged, std::
 }
 } // namespace
 
-void ViewShadowRequests::Merge(std::span<const RenderViewFrame> views)
+void ViewShadowRequests::Merge(const RenderViewFrame& main, std::span<const RenderViewFrame> linked)
 {
     SpotRequests.clear();
     PointRequests.clear();
-    for (const RenderViewFrame& view : views)
-    {
+    const auto append = [this](const RenderViewFrame& view) {
         Append(SpotRequests, std::span<const SpotShadowRequest>(view.SpotShadowRequests), SpotRequests.size());
         Append(PointRequests, std::span<const PointShadowRequest>(view.PointShadowRequests), PointRequests.size());
-    }
+    };
+    append(main);
+    for (const RenderViewFrame& view : linked)
+        append(view);
 }
 
 void ViewShadowRequests::ApplyGrants(const ShadowResidency& residency, RenderViewFrame& view) const

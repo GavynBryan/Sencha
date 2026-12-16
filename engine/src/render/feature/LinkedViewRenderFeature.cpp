@@ -5,6 +5,7 @@
 #include <profiling/RenderStats.h>
 #include <render/pass/MeshForwardPass.h>
 
+
 namespace
 {
 [[nodiscard]] std::uint64_t AlignUp(std::uint64_t value, std::uint64_t alignment)
@@ -36,10 +37,19 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
     return needs;
 }
 
-LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, std::span<RenderViewFrame> views)
+LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, RenderViewRecords& views)
     : State(state)
     , Views(views)
 {
+    for (std::size_t slot = 0; slot < kMaxLinkedViews; ++slot)
+    {
+        SlotBodies[slot] = SlotBody{ .Feature = this, .Slot = slot };
+        Bodies[slot] = FrameViewRecord{ [](void* self, const RenderFrame& frame, const FrameView&) {
+                                           const SlotBody& body = *static_cast<const SlotBody*>(self);
+                                           body.Feature->RecordView(frame, body.Slot);
+                                       },
+                                        &SlotBodies[slot] };
+    }
 }
 
 bool LinkedViewRenderFeature::Setup(const RenderFeatureServices& services)
@@ -52,21 +62,37 @@ bool LinkedViewRenderFeature::Setup(const RenderFeatureServices& services)
     return true;
 }
 
-void LinkedViewRenderFeature::Admit()
+void LinkedViewRenderFeature::MeasureNeeds()
 {
-    const std::span<LinkedView> views = State.Views();
     const std::uint64_t uniformAlignment = Scratch->GetUniformAlignment();
-    const RenderViewFrame& main = Views[kMainRenderView];
-    const LinkedViewScratchNeeds mainNeeds =
-        ScratchNeedsOf(main, views.size() + main.FlatApertures.size(), uniformAlignment);
+    const std::span<const LinkedView> views = State.Views();
     for (std::size_t slot = 0; slot < views.size(); ++slot)
     {
         const RenderViewFrame& record = Views[views[slot].Record];
-        Needs[slot] = ScratchNeedsOf(record, record.FlatApertures.size(), uniformAlignment);
+        Needs[slot] =
+            ScratchNeedsOf(record, State.SurfaceCountIn(views[slot].Record, record), uniformAlignment);
     }
-    AdmitLinkedViews(Scratch->Room(), CombinedNeed(mainNeeds.Essential, mainNeeds.Optional),
-                     std::span<const LinkedViewScratchNeeds>(Needs).first(views.size()),
-                     std::span<LinkedViewAdmission>(Admissions).first(views.size()));
+}
+
+void LinkedViewRenderFeature::ShedAndCount()
+{
+    for (const LinkedView& view : State.Views())
+    {
+        if (view.Outcome != LinkedViewOutcome::Drawn)
+            continue;
+        RenderViewFrame& record = Views[view.Record];
+        if (Plan.AdmissionOf(view) == LinkedViewAdmission::WithoutOptional)
+        {
+            Totals.ParticlesDropped +=
+                static_cast<std::uint32_t>(record.Particles.Instances.size() + record.Particles.MeshInstances.size());
+            record.Particles.Clear();
+            record.FlatApertures.clear();
+        }
+        const RenderExtent extent = Plan.TargetOf(view).Extent;
+        Totals.TargetPixels += static_cast<std::uint64_t>(extent.Width) * extent.Height;
+        Totals.DrawnPixels += static_cast<std::uint64_t>(view.Scissor.Width) * view.Scissor.Height;
+        Totals.TargetBytes += Recorder.TargetBytes(extent);
+    }
 }
 
 void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
@@ -76,47 +102,26 @@ void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
     Totals = {};
 
     const std::span<LinkedView> views = State.Views();
-    std::array<bool, kMaxLinkedViews> drawing{};
     if (!views.empty() && Scratch != nullptr)
     {
-        Admit();
-        for (std::size_t slot = 0; slot < views.size(); ++slot)
-        {
-            LinkedView& view = views[slot];
-            RenderViewFrame& record = Views[view.Record];
-            if (Admissions[slot] == LinkedViewAdmission::Dropped)
-            {
-                view.Outcome = LinkedViewOutcome::NoScratch;
-                continue;
-            }
-            const std::optional<LinkedViewTarget> target = Recorder.Acquire(slot, State.TargetExtent());
-            if (!target)
-            {
-                view.Outcome = LinkedViewOutcome::NoTarget;
-                continue;
-            }
-            if (Admissions[slot] == LinkedViewAdmission::WithoutOptional)
-            {
-                Totals.ParticlesDropped += static_cast<std::uint32_t>(record.Particles.Instances.size()
-                                                                      + record.Particles.MeshInstances.size());
-                record.Particles.Clear();
-                record.FlatApertures.clear();
-            }
-            view.Outcome = LinkedViewOutcome::Drawn;
-            view.TargetBindless = target->Bindless;
-            drawing[slot] = true;
-            Totals.TargetPixels += static_cast<std::uint64_t>(target->Extent.Width) * target->Extent.Height;
-            Totals.TargetBytes += Recorder.TargetBytes(target->Extent);
-            Composition.AddView({
-                .View = { .Name = "linked_view", .Target = target->Id, .Camera = record.Camera, .User = &view },
-                .Record = { [](void* self, const RenderFrame& context, const FrameView& declared)
-                            { static_cast<LinkedViewRenderFeature*>(self)->RecordView(context, declared); },
-                            this },
-            });
-        }
+        MeasureNeeds();
+        const RenderViewFrame& main = Views.Main();
+        const LinkedViewScratchNeeds mainNeeds = ScratchNeedsOf(
+            main, State.SurfaceCountIn(kMainRenderView, main), Scratch->GetUniformAlignment());
+        const LinkedViewTargetSource targets{
+            .Acquire = [](void* self, std::size_t slot) {
+                auto& feature = *static_cast<LinkedViewRenderFeature*>(self);
+                return feature.Recorder.Acquire(slot, feature.State.TargetExtent());
+            },
+            .Self = this,
+        };
+        Plan.Decide(views, Scratch->Room(), CombinedNeed(mainNeeds.Essential, mainNeeds.Optional),
+                    std::span<const LinkedViewScratchNeeds>(Needs).first(views.size()), targets);
+        ShedAndCount();
+        Plan.Declare(views, Views, Bodies, Composition);
     }
-    for (std::size_t slot = 0; slot < drawing.size(); ++slot)
-        if (!drawing[slot])
+    for (std::size_t slot = 0; slot < kMaxLinkedViews; ++slot)
+        if (slot >= views.size() || views[slot].Outcome != LinkedViewOutcome::Drawn)
             Recorder.NoteQuiet(slot);
 
     if (Totals.TargetPixels > 0)
@@ -128,15 +133,14 @@ void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
     Publish(State.FinishRecording());
 }
 
-void LinkedViewRenderFeature::RecordView(const RenderFrame& frame, const FrameView& declared)
+void LinkedViewRenderFeature::RecordView(const RenderFrame& frame, std::size_t slot)
 {
-    const LinkedView& view = *static_cast<const LinkedView*>(declared.User);
-    const std::size_t slot = static_cast<std::size_t>(&view - State.Views().data());
+    const LinkedView& view = State.Views()[slot];
     Recording = &frame;
-    Drawing = &Views[view.Record];
+    DrawingRecord = view.Record;
     Recorder.Record(*frame.Backend, slot, view.Scissor, [this](const FrameContext& context) { DrawContent(context); });
     Recording = nullptr;
-    Drawing = nullptr;
+    DrawingRecord = kMainRenderView;
 }
 
 void LinkedViewRenderFeature::DrawContent(const FrameContext& context)
@@ -144,7 +148,7 @@ void LinkedViewRenderFeature::DrawContent(const FrameContext& context)
     RenderFrame inner = *Recording;
     inner.Backend = &context;
     for (ISceneViewContent* content : Content)
-        content->RecordView(inner, *Drawing, Totals.Draws);
+        content->RecordView(inner, DrawingRecord, Views[DrawingRecord], Totals.Draws);
 }
 
 void LinkedViewRenderFeature::Publish(const LinkedViewDropReport& report)
@@ -153,8 +157,9 @@ void LinkedViewRenderFeature::Publish(const LinkedViewDropReport& report)
     {
         if (report.Started)
             Log->Warn("Linked views dropped to the flat surface: {} this frame ({} past render.linked_views.max, {} "
-                      "without a target, {} without frame scratch); counting until none are",
-                      report.Dropped, report.OverCap, report.NoTarget, report.NoScratch);
+                      "without a target, {} without frame scratch, {} inside a view not drawn whole); counting "
+                      "until none are",
+                      report.Dropped, report.OverCap, report.NoTarget, report.NoScratch, report.ParentNotDrawn);
         if (report.Ended.has_value())
             Log->Info("Linked views are all drawn again after {} frames that dropped {} in all",
                       report.Ended->Periods, report.Ended->Failures);
@@ -165,7 +170,10 @@ void LinkedViewRenderFeature::Publish(const LinkedViewDropReport& report)
     stats.LinkedViewsRequested = State.RequestCount();
     stats.LinkedViewsDrawn = State.DrawnCount();
     stats.LinkedViewsDropped = report.Dropped;
+    stats.LinkedViewsDepthLimited = State.RequestCounts().DepthLimited;
+    stats.LinkedViewsBelowArea = State.RequestCounts().BelowArea;
     stats.LinkedViewTargetPixels = Totals.TargetPixels;
+    stats.LinkedViewDrawnPixels = Totals.DrawnPixels;
     stats.LinkedViewTargetBytes = Totals.TargetBytes;
     stats.LinkedViewQueueItems = Totals.Draws.QueueItems;
     stats.LinkedViewDrawCalls = Totals.Draws.DrawCalls;

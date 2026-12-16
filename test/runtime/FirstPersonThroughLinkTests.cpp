@@ -38,7 +38,7 @@ struct FirstPersonWalk
     StraddlingMeshTable Straddling;
     RenderViewExtraction Extraction;
     LinkedViewFrame State;
-    std::array<RenderViewFrame, kMaxRenderViews> Views;
+    RenderViewRecords Views;
     PresentedFrame Presented;
 
     explicit FirstPersonWalk(float startInFront)
@@ -55,7 +55,7 @@ struct FirstPersonWalk
         Walk.Zones.Entities().AddComponent(Walk.Camera, CameraExclusion{ Walk.Pawn });
     }
 
-    const RenderQueue& MainQueue() const { return Views[kMainRenderView].Queue; }
+    const RenderQueue& MainQueue() const { return Views.Main().Queue; }
     bool IsStraddling() const { return !Straddling.Empty(); }
 
     // What one end of the link shows this frame, or null when it has no view.
@@ -84,24 +84,23 @@ struct FirstPersonWalk
         StoragePartitionSet visible;
         visible.Add(PersistentStoragePartition);
         visible.Add(Walk.Door().PartitionA);
-        for (RenderViewFrame& view : Views)
-            view.Reset();
+        Views.Reset();
         Presented = ResolvePresentedFrame(world, Walk.Camera, RenderExtent{ 1280, 720 },
                                           PresentationTime{ .Alpha = alpha, .FrameIndex = 1 });
-        RenderViewFrame& main = Views[kMainRenderView];
+        RenderViewFrame& main = Views.Main();
         ASSERT_TRUE(CameraRenderDataSystem::Build(Presented, world, main.Camera));
         main.DirectionProjection = main.Camera.Projection;
         const std::array<ResolvedLink, 1> links{ Walk.Door() };
         const RenderExtractCaches caches{ Meshes, Materials, MaterialSets };
         Straddling.Build(world, links, visible, Meshes, nullptr, alpha);
         Extraction.ExtractQueue(world, visible, caches, alpha, main, nullptr, nullptr, &Straddling);
-        (void)Extraction.ExtractLinkedViews(LinkedViewExtractInputs{ .Entities = world,
-                                                                     .Active = links,
-                                                                     .Caches = caches,
-                                                                     .InterpolationAlpha = alpha,
-                                                                     .Extent = RenderExtent{ 1280, 720 },
-                                                                     .Straddling = &Straddling },
-                                            Views, State, nullptr);
+        Extraction.ExtractLinkedViews(LinkedViewExtractInputs{ .Entities = world,
+                                                               .Active = links,
+                                                               .Caches = caches,
+                                                               .InterpolationAlpha = alpha,
+                                                               .Extent = RenderExtent{ 1280, 720 },
+                                                               .Straddling = &Straddling },
+                                      Views, State, nullptr);
     }
 
     template <typename Check>

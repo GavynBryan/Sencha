@@ -697,8 +697,9 @@ file(GLOB SENCHA_ABI_FINGERPRINT_HEADERS CONFIGURE_DEPENDS
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/CameraProjection.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/FrameClock.h"
     # The main view's camera: Engine holds the render pipeline, whose inline
-    # GetCameraData() reads CameraRenderData out of the first RenderViewFrame.
+    # GetCameraData() reads CameraRenderData out of the main view's RenderViewFrame.
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/RenderViewFrame.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/render/RenderViewRecords.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/extract/Camera.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/extract/EntityImage.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/zone/WorldPartitionIds.h"

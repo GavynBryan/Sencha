@@ -58,17 +58,6 @@ namespace
                                 read("render.particles.max_mesh_instances", kDefaultParticleMeshInstanceBudget) };
     }
 
-    [[nodiscard]] LinkedViewSettings ReadLinkedViewSettings(const ConsoleRegistry* console)
-    {
-        const LinkedViewSettings defaults;
-        const double views = ReadCVarDouble(console, "render.linked_views.max", static_cast<double>(defaults.MaxViews));
-        const double area = ReadCVarDouble(console, "render.linked_views.min_area", static_cast<double>(defaults.MinArea));
-        return LinkedViewSettings{
-            .MaxViews = static_cast<std::uint32_t>(std::clamp(std::round(views), 0.0, static_cast<double>(kMaxLinkedViews))),
-            .MinArea = static_cast<float>(std::clamp(area, 0.0, 1.0)),
-        };
-    }
-
     [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
     {
         const LinkedViewSurfaceLook defaults;
@@ -218,7 +207,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
 
     graphics.MainRenderer.StageFeature(
         std::make_unique<ShadowRenderFeature>(
-            bindings, main.Lights, ShadowCasters, *Meshes, Residency, &FrameViews),
+            bindings, main.Lights, ShadowCasters, *Meshes, Residency, &Views),
         FeatureRegistration{ .Id = kShadow,
                              .DependsOn = SkinnedMeshes != nullptr
                                  ? std::span<const std::string_view>(kShadowDeps)
@@ -239,7 +228,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
         std::make_unique<LinkedViewCompositeFeature>(LinkedViews, main),
         FeatureRegistration{ .Id = kLinkedViewSurfaces, .DependsOn = kLinkedViewSurfaceDeps });
     LinkedViewRenderFeature* linkedViews = graphics.MainRenderer.StageFeature(
-        std::make_unique<LinkedViewRenderFeature>(LinkedViews, std::span<RenderViewFrame>(Views)),
+        std::make_unique<LinkedViewRenderFeature>(LinkedViews, Views),
         FeatureRegistration{ .Id = "runtime_linked_views", .DependsOn = kLinkedViewDeps });
 
     // The pointers are only compared until the commit succeeds.
@@ -357,12 +346,12 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interp
         links != nullptr ? links->Waiting() : std::span<const WaitingLinkEnd>{};
     if (active.empty() && waiting.empty())
     {
-        ActiveViewCount = Extraction.EndWithoutLinkedViews(LinkedViews);
+        Extraction.EndWithoutLinkedViews(Views, LinkedViews);
     }
     else
     {
         LinkedViews.Look = ReadLinkedViewLook(Console);
-        ActiveViewCount = Extraction.ExtractLinkedViews(
+        Extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{
                 .Entities = world,
                 .Active = active,
@@ -381,24 +370,17 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interp
             },
             Views, LinkedViews, SkinnedPoses.get());
     }
-    RecordsInUse = std::max(RecordsInUse, ActiveViewCount);
-    FrameViews = std::span<RenderViewFrame>(Views).first(ActiveViewCount);
 
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
-    for (const RenderViewFrame& view : FrameViews.subspan(1))
+    for (const RenderViewFrame& view : Views.Linked())
         Instrumentation->Stats->ParticlesDroppedFromLinkedViews +=
             view.Particles.ParticlesOverBudget + view.Particles.MeshParticlesOverBudget;
 }
 
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
-    // Records past the ones a frame has used hold nothing to empty.
-    for (RenderViewFrame& view : std::span<RenderViewFrame>(Views).first(RecordsInUse))
-        view.Reset();
-    RecordsInUse = 1;
-    ActiveViewCount = 1;
-    FrameViews = std::span<RenderViewFrame>(Views).first(1);
+    Views.Reset();
     LinkedViews.BeginFrame();
     if (SkinnedPoses != nullptr)
         SkinnedPoses->Reset();
@@ -498,16 +480,17 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     {
         CpuScopeTimer timer(scopes, CpuScope::ShadowResidency);
         const ShadowResidencyBudgets budgets = EngineConsoleBuiltins::ReadShadowResidencyBudgets(Console);
-        if (FrameViews.size() == 1)
+        if (Views.Linked().empty())
         {
             Residency.Update(main.SpotShadowRequests, main.PointShadowRequests, CasterEvents, budgets);
             Residency.ApplyGrants(main.Lights);
         }
         else
         {
-            ShadowRequests.Merge(FrameViews);
+            ShadowRequests.Merge(main, Views.Linked());
             Residency.Update(ShadowRequests.Spot(), ShadowRequests.Point(), CasterEvents, budgets);
-            for (RenderViewFrame& view : FrameViews)
+            ShadowRequests.ApplyGrants(Residency, main);
+            for (RenderViewFrame& view : Views.Linked())
                 ShadowRequests.ApplyGrants(Residency, view);
         }
     }

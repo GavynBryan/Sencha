@@ -20,28 +20,18 @@ void LinkedViewCompositeFeature::OnDraw(const RenderFrame& frame)
     if (State.Views().empty() && Main.FlatApertures.empty())
         return;
     SceneViewDraws draws;
-    RecordView(frame, Main, draws);
+    RecordView(frame, kMainRenderView, Main, draws);
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
     Instrumentation->Stats->LinkedViewCompositeDraws = State.DrawnCount();
     Instrumentation->Stats->LinkedViewFallbackDraws += draws.FlatSurfaces;
 }
 
-void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, const RenderViewFrame& view,
+void LinkedViewCompositeFeature::RecordView(const RenderFrame& frame, std::size_t record, const RenderViewFrame& view,
                                             SceneViewDraws& draws)
 {
     Surfaces.clear();
-    std::uint32_t withTarget = 0;
-    if (view.ShowsLinkedViews)
-        for (const LinkedView& linked : State.Views())
-        {
-            const bool drawn = linked.Outcome == LinkedViewOutcome::Drawn;
-            Surfaces.push_back(MakeLinkedViewSurface(linked.Near, view.Camera, State.Look,
-                                                     drawn ? linked.TargetBindless : kNoLinkedViewTarget));
-            withTarget += drawn ? 1u : 0u;
-        }
-    for (const ApertureFrame& flat : view.FlatApertures)
-        Surfaces.push_back(MakeLinkedViewSurface(flat, view.Camera, State.Look));
+    const std::uint32_t withTarget = State.AppendSurfacesIn(record, view, Surfaces);
     if (Surfaces.empty())
         return;
     const LinkedViewSurfaceNearPlane nearPlane =
