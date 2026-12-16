@@ -343,6 +343,20 @@ Work:
   reaches only outward solids it overlaps. The kernel treats every mesh as the volume it
   encloses: an inward target's solid is everything outside it, so its cut is the union of
   its inside with the cutters', of which it keeps only its own faces.
+- 2026-12-15 — **Inner brushes that share a plane draw it once.** Each brush is solved alone,
+  and the solver lets the first solid of a union keep a face two share, so a passage pushed
+  into a room with level floors drew two. Who draws is now an input of the kernel,
+  `SubtractCutter::DrawsShared`: the room before the passage, and of two passages the one with
+  the lower persistent id, or the child where one hangs from the other, since a cutter never
+  cuts its descendants. A room has no such exemption: it opens a passage parented to it. `BrushCuts` decides it and folds it into the cut's hash. A face
+  sharing a plane and a facing with a cutter's face is cut by itself, as an open brush's faces
+  are, and loses what the cutter draws of it. Faces pressed together, facing opposite ways,
+  still both go. For a face cut this way `kSubtractSnap` is measured from its own plane, so
+  sloped faces off the grid count as shared too. Two rooms that overlap without a passage
+  still each draw all their faces.
+  Cutting shared faces alone costs a drag of one passage between two rooms, floors level, 1.12 ms a
+  frame against 0.93 ms before; with nothing level, 0.94 against 0.90 (`BrushCutDragBench`,
+  profile preset, one pinned CPU).
 - 2026-12-12 — **Open brushes meet passages only.** An open brush (a lone face, or a brush
   with a face separated) has no inside: a passage trims each of its faces as the front of a
   slab behind it, and a face lying flush against the passage opens only the passage face it

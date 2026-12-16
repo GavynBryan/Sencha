@@ -2,6 +2,7 @@
 
 #include "BrushBounds.h"
 #include "PlanarRegion.h"
+#include "PointGrid.h"
 #include "PointPool.h"
 #include "SolidFaces.h"
 #include "BrushTessellation.h"
@@ -69,16 +70,6 @@ namespace
         std::vector<double> Shared;
     };
 
-    // The surface the target (input 0) keeps in a boundary.
-    double TargetArea(const SolidTriangles& boundary)
-    {
-        double area = 0.0;
-        for (std::size_t t = 0; t < boundary.Triangles.size(); ++t)
-            if (boundary.Input[t] == 0)
-                area += SolidTriangleArea(boundary, t);
-        return area;
-    }
-
     // A closed block whose face 0 is one face's loop at its exact positions,
     // reaching `depth` behind it: what a face of an open brush is cut as, so
     // the solid boolean can answer for a surface with no inside of its own.
@@ -138,6 +129,29 @@ namespace
         return bounds;
     }
 
+    // Whether two faces of one plane can cover any of the same area: their
+    // bounds share more than an edge's worth of it.
+    bool ShareArea(const Aabb3d& a, const Aabb3d& b)
+    {
+        int wide = 0;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const double shared = static_cast<double>(std::min(a.Max.AtUnchecked(axis), b.Max.AtUnchecked(axis)))
+                - std::max(a.Min.AtUnchecked(axis), b.Min.AtUnchecked(axis));
+            if (shared < -kSubtractSnap)
+                return false;
+            wide += shared > kSubtractSnap;
+        }
+        return wide >= 2;
+    }
+
+    // `p` moved onto the plane when it is within the snap of it.
+    Vec3dd SnappedToPlane(const Vec3dd& p, const Vec3dd& normal, const Vec3dd& at)
+    {
+        const double off = normal.Dot(p - at);
+        return std::abs(off) <= kSubtractSnap ? p - normal * off : p;
+    }
+
     struct Placed
     {
         std::vector<Vec3dd> Positions;
@@ -192,24 +206,63 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
     // Every solid the cutters bring, and whose each is. A cutter is its own
     // solid. A flush one brings, for each of its faces lying against a face of
     // the target, the room in front of that face, which opens only the faces it
-    // lies against.
+    // lies against. One that draws shared faces brings the block behind each,
+    // which takes from a room's face exactly what they share.
     const double reach = BoundsOf(targetPlaced.Positions).Size().Magnitude();
     std::deque<Slab> blocks;
     std::vector<SolidInput> solids;
     std::vector<std::uint32_t> owner;
     std::vector<std::uint32_t> solid;                     // the solids that are cutters themselves
     std::vector<std::vector<std::uint32_t>> against(target.Faces.size()); // per face: blocks lying on it
+    // Per face: cut by itself, not through the room's union, which a block on
+    // it would reach past and whose tie between shared faces nobody chose.
+    std::vector<std::uint8_t> alone(target.Faces.size(), 0);
     std::vector<Vec3dd> faceNormal;
     for (const BrushFace& face : target.Faces)
         faceNormal.push_back(BrushFaceNewellVector(target, face).Normalized());
+    // The target's faces in the plane through `at` facing along `normal`.
+    const auto facesInPlaneOf = [&](const Vec3dd& normal, const Vec3dd& at) {
+        std::vector<std::uint32_t> found;
+        for (std::uint32_t f = 0; f < target.Faces.size(); ++f)
+            if (faceNormal[f].Dot(normal) > 1.0 - kFlushAngle
+                && std::abs(normal.Dot(targetPlaced.Positions[target.Faces[f].Loop.front()] - at)) <= kSubtractSnap)
+                found.push_back(f);
+        return found;
+    };
+    const auto layAgainst = [&](std::uint32_t c, Slab block, std::span<const std::uint32_t> faces) {
+        for (std::uint32_t f : faces)
+            against[f].push_back(static_cast<std::uint32_t>(solids.size()));
+        blocks.push_back(std::move(block));
+        solids.push_back(SolidInput{ &blocks.back().Mesh, blocks.back().Positions, false });
+        owner.push_back(c);
+    };
     for (std::uint32_t c = 0; c < cutters.size(); ++c)
     {
         const std::span<const Vec3dd> placed = cutterPlaced[c].Positions;
         if (!cutters[c].Flush)
         {
+            const bool inward = BrushSignedVolume(*cutters[c].Mesh, placed) < 0.0;
             solid.push_back(static_cast<std::uint32_t>(solids.size()));
-            solids.push_back(SolidInput{ cutters[c].Mesh, placed, BrushSignedVolume(*cutters[c].Mesh, placed) < 0.0 });
+            solids.push_back(SolidInput{ cutters[c].Mesh, placed, inward });
             owner.push_back(c);
+            if (mode != Mode::Open)
+                continue;
+            for (const BrushFace& face : cutters[c].Mesh->Faces)
+            {
+                std::vector<Vec3dd> loop = LoopPositions(face, placed);
+                if (!inward)
+                    std::ranges::reverse(loop);
+                Slab behind = SlabBehind(loop, reach);
+                const Aabb3d bounds = BoundsOf(loop);
+                std::vector<std::uint32_t> shared = facesInPlaneOf(behind.Normal, loop.front());
+                std::erase_if(shared, [&](std::uint32_t f) {
+                    return !ShareArea(bounds, BoundsOf(LoopPositions(target.Faces[f], targetPlaced.Positions)));
+                });
+                for (std::uint32_t f : shared)
+                    alone[f] = 1;
+                if (cutters[c].DrawsShared && !shared.empty())
+                    layAgainst(c, std::move(behind), shared);
+            }
             continue;
         }
         if (mode == Mode::Carve)
@@ -219,19 +272,11 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             std::vector<Vec3dd> loop = LoopPositions(face, placed);
             std::ranges::reverse(loop);
             Slab room = SlabBehind(loop, reach);
-            std::vector<std::uint32_t> lies;
-            for (std::uint32_t f = 0; f < target.Faces.size(); ++f)
-                if (faceNormal[f].Dot(room.Normal) > 1.0 - kFlushAngle
-                    && std::abs(room.Normal.Dot(targetPlaced.Positions[target.Faces[f].Loop.front()] - loop.front()))
-                           <= kSubtractSnap)
-                    lies.push_back(f);
-            if (lies.empty())
-                continue;
+            const std::vector<std::uint32_t> lies = facesInPlaneOf(room.Normal, loop.front());
             for (std::uint32_t f : lies)
-                against[f].push_back(static_cast<std::uint32_t>(solids.size()));
-            blocks.push_back(std::move(room));
-            solids.push_back(SolidInput{ &blocks.back().Mesh, blocks.back().Positions, false });
-            owner.push_back(c);
+                alone[f] = 1;
+            if (!lies.empty())
+                layAgainst(c, std::move(room), lies);
         }
     }
     result.Removes.assign(cutters.size(), 0);
@@ -241,12 +286,13 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
         return result;
     }
 
-    // `first` with the listed solids taken away, or united with it; inputs and
+    // `first` with the listed solids, as `placed`, taken away, or united with it; inputs and
     // failure renumbered to the cutters: 0 `first`, c + 1 cutter c.
-    const auto solve = [&](const SolidInput& first, std::span<const std::uint32_t> listed, bool united) {
+    const auto solve = [&](const SolidInput& first, std::span<const SolidInput> placed,
+                           std::span<const std::uint32_t> listed, bool united) {
         std::vector<SolidInput> inputs{ first };
         for (std::uint32_t i : listed)
-            inputs.push_back(solids[i]);
+            inputs.push_back(placed[i]);
         SolidBooleanResult solved =
             united ? CombineSolids(inputs, {}, maxTriangles)
                    : CombineSolids(std::span(inputs).first(1), std::span(inputs).subspan(1), maxTriangles);
@@ -289,7 +335,7 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
     SolidTriangles boundary;
     if (mode == Mode::Carve)
     {
-        SolidBooleanResult solved = solve(targetInput, everything, false);
+        SolidBooleanResult solved = solve(targetInput, solids, everything, false);
         if (solved.Status != SolidBooleanStatus::Ok)
             return fail(solved);
         boundary = std::move(solved.Boundary);
@@ -302,18 +348,32 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
     }
     else
     {
-        // The target's kept faces, gathered from separate solves: points are
-        // shared by bits, so a corner two solves both make is one vertex.
-        std::map<std::array<double, 3>, std::uint32_t> pointAt;
+        // The target's kept faces, gathered from separate solves: points that
+        // differ by rounding are one, so a corner two solves both make is one
+        // vertex. The target's own corners come first and so keep their bits.
+        boundary.Positions = targetPlaced.Positions;
+        PointGrid grid(1.0f);
+        for (std::uint32_t v = 0; v < boundary.Positions.size(); ++v)
+            grid.Add(v, boundary.Positions[v].As<float>());
         const auto point = [&](const Vec3dd& p) {
-            const std::array<double, 3> key{ p.X + 0.0, p.Y + 0.0, p.Z + 0.0 };
-            const auto [at, added] = pointAt.emplace(key, static_cast<std::uint32_t>(boundary.Positions.size()));
-            if (added)
-                boundary.Positions.push_back(p);
-            return at->second;
+            const Vec3d at = p.As<float>();
+            std::uint32_t found = kBrushNoElement;
+            grid.ForNear(at, static_cast<float>(kSubtractSnap), [&](std::uint32_t v) {
+                if (v < found && (boundary.Positions[v] - p).Magnitude() <= kSolidFaceWeld)
+                    found = v;
+            });
+            if (found != kBrushNoElement)
+                return found;
+            const auto added = static_cast<std::uint32_t>(boundary.Positions.size());
+            boundary.Positions.push_back(p);
+            grid.Add(added, at);
+            return added;
         };
         const auto add = [&](std::uint32_t face, const Vec3dd& a, const Vec3dd& b, const Vec3dd& c) {
-            boundary.Triangles.push_back({ point(a), point(b), point(c) });
+            const std::array<std::uint32_t, 3> corners{ point(a), point(b), point(c) };
+            if (corners[0] == corners[1] || corners[1] == corners[2] || corners[2] == corners[0])
+                return;
+            boundary.Triangles.push_back(corners);
             boundary.Input.push_back(0);
             boundary.Face.push_back(face);
         };
@@ -354,11 +414,40 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             }
             const double whole = faceAsIs(f, false);
             const std::vector<Vec3dd> loop = LoopPositions(target.Faces[f], targetPlaced.Positions);
-            const Slab slab = SlabBehind(loop, BoundsOf(loop).Size().Magnitude() + reach);
-            SolidBooleanResult solved = solve(SolidInput{ &slab.Mesh, slab.Positions, false }, listed, false);
+            Slab slab = SlabBehind(loop, BoundsOf(loop).Size().Magnitude() + reach);
+            // A face cut alone is cut in its own plane: what is within the snap
+            // of the plane is in it, however the plane tilts. Its own corners
+            // are put back after.
+            std::map<std::array<double, 3>, Vec3dd> corner;
+            std::vector<std::vector<Vec3dd>> flattened;
+            std::vector<SolidInput> inPlane = solids;
+            if (alone[f] != 0)
+            {
+                flattened.reserve(listed.size());
+                for (std::uint32_t i : listed)
+                {
+                    std::vector<Vec3dd>& flat = flattened.emplace_back();
+                    for (const Vec3dd& p : solids[i].Positions)
+                        flat.push_back(SnappedToPlane(p, slab.Normal, loop.front()));
+                    inPlane[i].Positions = flat;
+                }
+                for (std::size_t v = 0; v < loop.size(); ++v)
+                {
+                    Vec3dd& front = slab.Positions[v];
+                    front = SnappedToPlane(front, slab.Normal, loop.front());
+                    corner.emplace(std::array<double, 3>{ front.X, front.Y, front.Z }, loop[v]);
+                }
+            }
+            SolidBooleanResult solved = solve(SolidInput{ &slab.Mesh, slab.Positions, false }, inPlane, listed, false);
             if (solved.Status != SolidBooleanStatus::Ok)
                 return solved;
-            const SolidTriangles& cut = solved.Boundary;
+            SolidTriangles& cut = solved.Boundary;
+            if (alone[f] != 0)
+                for (Vec3dd& p : cut.Positions)
+                {
+                    const auto own = corner.find({ p.X, p.Y, p.Z });
+                    p = own != corner.end() ? own->second : p;
+                }
             const auto front = [&](std::size_t t) { return cut.Input[t] == 0 && cut.Face[t] == 0; };
             double kept = 0.0;
             for (std::size_t t = 0; t < cut.Triangles.size(); ++t)
@@ -373,11 +462,20 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             return solved;
         };
 
-        // Face f trimmed by the blocks lying on it and the solids it meets.
+        // Only what reaches behind face f's plane can take from it.
+        const auto reachesBehind = [&](std::uint32_t i, std::uint32_t f) {
+            const Vec3dd& at = targetPlaced.Positions[target.Faces[f].Loop.front()];
+            return std::ranges::any_of(solids[i].Positions, [&](const Vec3dd& p) {
+                return faceNormal[f].Dot(p - at) < -kSubtractSnap;
+            });
+        };
+        // Face f trimmed by the blocks lying on it and the solids it meets. An
+        // open brush's are all asked, as no union has refused a bad one.
         const auto trimAlone = [&](std::uint32_t f) {
             std::vector<std::uint32_t> listed = against[f];
             for (const std::uint32_t i : meeting(f, solid))
-                listed.push_back(i);
+                if (mode == Mode::Trim || reachesBehind(i, f))
+                    listed.push_back(i);
             return trimFace(f, listed);
         };
 
@@ -390,32 +488,46 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
             }
         else
         {
-            // The room united with every cutter that is a solid; its faces a
-            // flush brush lies against are trimmed alone, so nothing else of
-            // the room, or of anything beyond it, meets that brush's room.
-            double whole = 0.0;
-            for (std::uint32_t f = 0; f < target.Faces.size(); ++f)
-                whole += faceAsIs(f, false);
+            // The room united with every cutter that is a solid, but for the
+            // faces cut alone.
             if (!solid.empty())
             {
-                const SolidBooleanResult solved = solve(targetInput, solid, true);
+                const SolidBooleanResult solved = solve(targetInput, solids, solid, true);
                 if (solved.Status != SolidBooleanStatus::Ok)
                     return fail(solved);
                 const SolidTriangles& united = solved.Boundary;
-                if (TargetArea(united) < whole * (1.0 - kOpenedArea))
-                    credit(united, [&](std::size_t t) { return united.Input[t] == 0; }, solid);
+                const auto keptFace = [&](std::size_t t) {
+                    return united.Input[t] == 0 && alone[united.Face[t]] == 0;
+                };
+                std::vector<double> kept(target.Faces.size(), 0.0);
+                for (std::size_t t = 0; t < united.Triangles.size(); ++t)
+                    if (keptFace(t))
+                        kept[united.Face[t]] += SolidTriangleArea(united, t);
+                bool opened = false;
+                for (std::uint32_t f = 0; f < target.Faces.size(); ++f)
+                {
+                    if (alone[f] != 0)
+                        continue;
+                    opened = opened || kept[f] < faceAsIs(f, false) * (1.0 - kOpenedArea);
+                    // A face gone whole has no edge left to show who took it.
+                    if (kept[f] == 0.0)
+                        for (std::uint32_t i : meeting(f, solid))
+                            result.Removes[owner[i]] = 1;
+                }
+                if (opened)
+                    credit(united, keptFace, solid);
                 // Its faces leave the union facing out of the inside; turned
                 // back, they face into it as the target's faces do.
                 for (std::size_t t = 0; t < united.Triangles.size(); ++t)
-                    if (united.Input[t] == 0 && against[united.Face[t]].empty())
+                    if (keptFace(t))
                         add(united.Face[t], united.Positions[united.Triangles[t][0]],
                             united.Positions[united.Triangles[t][2]], united.Positions[united.Triangles[t][1]]);
             }
             for (std::uint32_t f = 0; f < target.Faces.size(); ++f)
             {
-                if (solid.empty() && against[f].empty())
+                if (solid.empty() && alone[f] == 0)
                     (void)faceAsIs(f, true);
-                if (against[f].empty())
+                if (alone[f] == 0)
                     continue;
                 const SolidBooleanResult trimmed = trimAlone(f);
                 if (trimmed.Status != SolidBooleanStatus::Ok)
@@ -511,6 +623,10 @@ BrushSubtractResult SubtractFromBrush(const BrushMesh& target, const Transform3f
 
     for (const std::uint32_t vertex : vertices.MintedVertices())
         InsertOnCollinearEdges(out, vertex, kMintedOnEdge);
+    // A face cut alone does not know where its neighbours' cuts meet its edges.
+    if (mode == Mode::Open && std::ranges::any_of(alone, [](std::uint8_t a) { return a != 0; }))
+        for (std::uint32_t vertex = 0; vertex < out.Vertices.size(); ++vertex)
+            InsertOnCollinearEdges(out, vertex, kMintedOnEdge);
 
     for (BrushFace& face : out.Faces)
         face.Normal = BrushComputeFaceNormal(out, face);

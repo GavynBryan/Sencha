@@ -11,6 +11,7 @@
 #include <cmath>
 #include <numbers>
 #include <set>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -381,6 +382,235 @@ TEST(BrushSubtract, AnInnerCutterApartFromARoomLeavesItWhole)
     EXPECT_EQ(r.Removes, std::vector<std::uint8_t>{ 0 });
     EXPECT_EQ(PositionSet(r.Mesh), PositionSet(kRoom));
     EXPECT_EQ(r.Mesh.Faces.size(), kRoom.Faces.size());
+}
+
+namespace
+{
+    // A convex Inner brush placed in the world. Rooms draw what they share with
+    // a passage; of two passages, the one with the lower Rank does.
+    struct Air
+    {
+        BrushMesh   Mesh;
+        bool        Passage = false;
+        int         Rank = 0;
+        Transform3f ToWorld = Transform3f::Identity();
+    };
+
+    // The room between the box's corners, drawn a quarter turn round and turned back.
+    Air OnItsSide(std::pair<Vec3d, Vec3d> box, Air air)
+    {
+        const auto& [min, max] = box;
+        air.Mesh = RoomBetween({ min.Y, -max.X, min.Z }, { max.Y, -min.X, max.Z });
+        air.ToWorld.Rotation = Quat<float>::FromAxisAngle({ 0, 0, 1 }, std::numbers::pi_v<float> / 2);
+        return air;
+    }
+
+    // A room from x0 to x1, `height` high, between two slanting walls: the one
+    // along y = 0.37 x is every such room's, whatever its ends.
+    BrushMesh Sloped(float x0, float x1, float height)
+    {
+        BrushMesh mesh = BoxBetween({ x0, 0, 0 }, { x1, height, height });
+        for (BrushVertex& v : mesh.Vertices)
+            v.Position.Y += 0.37f * v.Position.X;
+        mesh = BrushOps::FlipAllFaces(mesh);
+        for (BrushFace& face : mesh.Faces)
+            face.Normal = BrushComputeFaceNormal(mesh, face);
+        return mesh;
+    }
+
+    // What each brush draws with every brush that meets it opening it, as the
+    // scene pairs them: rooms never open rooms.
+    std::vector<BrushMesh> SolveAll(const std::vector<Air>& airs)
+    {
+        std::vector<BrushMesh> drawn;
+        for (const Air& target : airs)
+        {
+            std::vector<SubtractCutter> cutters;
+            for (const Air& other : airs)
+                if (&other != &target && (target.Passage || other.Passage))
+                {
+                    const bool otherDraws = target.Passage && (!other.Passage || other.Rank < target.Rank);
+                    cutters.push_back(SubtractCutter{ &other.Mesh, other.ToWorld, false, otherDraws });
+                }
+            const BrushSubtractResult r =
+                SubtractFromBrush(target.Mesh, target.ToWorld, cutters, BrushEvaluationPolicy::kHardCutTriangleLimit);
+            EXPECT_EQ(r.Status, SolidBooleanStatus::Ok);
+            drawn.push_back(r.Mesh);
+        }
+        return drawn;
+    }
+
+    struct WorldTriangle
+    {
+        std::array<Vec3dd, 3> Corners;
+        Vec3dd                Normal;
+    };
+
+    std::vector<WorldTriangle> WorldTriangles(const BrushMesh& mesh, const Transform3f& toWorld)
+    {
+        std::vector<WorldTriangle> out;
+        std::vector<std::array<std::uint32_t, 3>> corners;
+        for (const BrushFace& face : mesh.Faces)
+        {
+            BrushTriangulateFace(mesh, face, BrushCollinearVertices::Keep, corners);
+            for (const std::array<std::uint32_t, 3>& tri : corners)
+            {
+                WorldTriangle t;
+                for (int k = 0; k < 3; ++k)
+                    t.Corners[k] = toWorld.TransformPoint(mesh.Vertices[face.Loop[tri[k]]].Position).As<double>();
+                t.Normal = (t.Corners[1] - t.Corners[0]).Cross(t.Corners[2] - t.Corners[0]);
+                if (t.Normal.Magnitude() < 1e-9)
+                    continue;
+                t.Normal = t.Normal.Normalized();
+                out.push_back(t);
+            }
+        }
+        return out;
+    }
+
+    bool Covers(const WorldTriangle& t, Vec3dd p, Vec3dd normal)
+    {
+        if (t.Normal.Dot(normal) < 0.999 || std::abs((p - t.Corners[0]).Dot(normal)) > 2.0 * kSubtractSnap)
+            return false;
+        for (int k = 0; k < 3; ++k)
+            if ((t.Corners[(k + 1) % 3] - t.Corners[k]).Cross(p - t.Corners[k]).Dot(normal) < 0.0)
+                return false;
+        return true;
+    }
+
+    // A convex Inner brush's faces look into its air.
+    bool InAir(const std::vector<WorldTriangle>& air, Vec3dd p)
+    {
+        return std::ranges::all_of(air, [&](const WorldTriangle& t) { return (p - t.Corners[0]).Dot(t.Normal) > 0.0; });
+    }
+
+    // Samples every authored face of `airs`: where air meets solid the faces
+    // drawn are exactly one, and where it does not they are none.
+    void ExpectDrawnOnce(const std::vector<Air>& airs)
+    {
+        const std::vector<BrushMesh> drawn = SolveAll(airs);
+        std::vector<std::vector<WorldTriangle>> authored, after;
+        for (std::size_t i = 0; i < airs.size(); ++i)
+        {
+            authored.push_back(WorldTriangles(airs[i].Mesh, airs[i].ToWorld));
+            after.push_back(WorldTriangles(drawn[i], airs[i].ToWorld));
+        }
+        constexpr int kSteps = 23;
+        constexpr double kAside = 4e-3;
+        std::size_t samples = 0, twice = 0, holes = 0, buried = 0;
+        std::string first;
+        for (const std::vector<WorldTriangle>& faces : authored)
+            for (const WorldTriangle& face : faces)
+                for (int i = 0; i < kSteps; ++i)
+                    for (int j = 0; i + j < kSteps; ++j)
+                    {
+                        const double u = (i + 0.317) / (kSteps + 0.05), v = (j + 0.291) / (kSteps + 0.05);
+                        const Vec3dd p = face.Corners[0] + (face.Corners[1] - face.Corners[0]) * u
+                            + (face.Corners[2] - face.Corners[0]) * v;
+                        const auto openAt = [&](double side) {
+                            return std::ranges::any_of(authored, [&](const std::vector<WorldTriangle>& air) {
+                                return InAir(air, p + face.Normal * side);
+                            });
+                        };
+                        std::size_t faced = 0;
+                        for (const std::vector<WorldTriangle>& mesh : after)
+                            faced += std::ranges::any_of(mesh, [&](const WorldTriangle& t) { return Covers(t, p, face.Normal); });
+                        const std::size_t wanted = openAt(kAside) && !openAt(-kAside) ? 1 : 0;
+                        ++samples;
+                        twice += wanted == 1 && faced > 1;
+                        holes += wanted == 1 && faced == 0;
+                        buried += wanted == 0 && faced > 0;
+                        if (faced != wanted && first.empty())
+                            first = "at (" + std::to_string(p.X) + ", " + std::to_string(p.Y) + ", " + std::to_string(p.Z)
+                                + ") facing (" + std::to_string(face.Normal.X) + ", " + std::to_string(face.Normal.Y) + ", "
+                                + std::to_string(face.Normal.Z) + ")";
+                    }
+        EXPECT_GT(samples, 0u);
+        EXPECT_EQ(twice, 0u) << "drawn twice, first " << first;
+        EXPECT_EQ(holes, 0u) << "not drawn, first " << first;
+        EXPECT_EQ(buried, 0u) << "drawn inside the air, first " << first;
+    }
+}
+
+TEST(BrushSubtract, InnerBrushesThatShareAPlaneDrawItOnce)
+{
+    const Air room{ kRoom };
+    const auto passage = [](Vec3d min, Vec3d max, int rank = 0) { return Air{ RoomBetween(min, max), true, rank }; };
+    const std::vector<std::pair<const char*, std::vector<Air>>> cases{
+        { "flush", { room, Air{ kPassage, true } } },
+        { "pushed in, floors level", { room, passage({ 3, 1, 0 }, { 6, 2, 2 }) } },
+        { "pushed in, floor and side wall level", { room, passage({ 3, 0, 0 }, { 6, 2, 2 }) } },
+        { "pushed in, floor and ceiling level", { room, passage({ 3, 1, 0 }, { 6, 2, 3 }) } },
+        { "pushed in, every side level", { room, passage({ 3, 0, 0 }, { 6, 4, 3 }) } },
+        { "pushed in, nothing level", { room, passage({ 3, 1, 1 }, { 6, 2, 2 }) } },
+        { "joining two rooms", { room, Air{ RoomBetween({ 6, 0, 0 }, { 9, 4, 3 }) }, passage({ 3, 1, 0 }, { 7, 2, 2 }) } },
+        { "in a T", { passage({ 0, 0, 0 }, { 6, 1, 2 }, 0), passage({ 2, 0.5f, 0 }, { 3, 5, 2 }, 1) } },
+        { "in a T, the other way round", { passage({ 2, 0.5f, 0 }, { 3, 5, 2 }, 1), passage({ 0, 0, 0 }, { 6, 1, 2 }, 0) } },
+        { "crossing inside a room", { room, passage({ -1, 1, 0 }, { 5, 2, 2 }, 0), passage({ 1, -1, 0 }, { 2, 5, 2 }, 1) } },
+        { "one passage drawn twice over", { passage({ 0, 0, 0 }, { 6, 1, 2 }, 0), passage({ 0, 0, 0 }, { 6, 1, 2 }, 1) } },
+        { "wholly inside, floors level", { room, passage({ 1, 1, 0 }, { 2, 2, 2 }) } },
+        { "wholly inside, beside one pushed in",
+          { room, passage({ 1, 1, 0 }, { 2, 2, 2 }, 0), passage({ 3, 1, 0 }, { 6, 2, 2 }, 1) } },
+        { "floors a hair apart", { room, passage({ 3, 1, 5e-5f }, { 6, 2, 2 }) } },
+        { "room drawn on its side", { OnItsSide({ { 0, 0, 0 }, { 4, 4, 3 } }, Air{}), passage({ 3, 0, 0 }, { 6, 2, 2 }) } },
+        { "passage drawn on its side", { room, OnItsSide({ { 3, 0, 0 }, { 6, 2, 2 } }, Air{ {}, true }) } },
+        { "sharing a sloped wall", { Air{ Sloped(0, 4, 3) }, Air{ Sloped(1, 6, 2), true } } },
+        { "crossing with a sloped wall shared", { Air{ Sloped(0, 4, 3), true, 1 }, Air{ Sloped(1, 6, 2), true, 0 } } },
+    };
+    Transform3f askew = Transform3f::Identity();
+    askew.Rotation = Quat<float>::FromAxisAngle(Vec3d{ 1, 2, 3 }.Normalized(), 0.7f);
+    askew.Position = { 1.3f, -2.7f, 0.9f };
+    for (const auto& [name, airs] : cases)
+    {
+        SCOPED_TRACE(name);
+        ExpectDrawnOnce(airs);
+        std::vector<Air> reversed(airs.rbegin(), airs.rend());
+        {
+            SCOPED_TRACE("cutters in the other order");
+            ExpectDrawnOnce(reversed);
+        }
+        SCOPED_TRACE("the whole of it turned off the grid");
+        for (Air& air : reversed)
+            air.ToWorld = askew * air.ToWorld;
+        ExpectDrawnOnce(reversed);
+    }
+}
+
+TEST(BrushSubtract, SolvingInnerBrushesThatShareAPlaneAgainGivesTheSameBits)
+{
+    const std::vector<Air> airs{ Air{ kRoom }, Air{ RoomBetween({ 3, 0, 0 }, { 6, 2, 2 }), true, 1 },
+                                 Air{ RoomBetween({ 5, -1, 0 }, { 5.5f, 3, 2 }), true, 0 } };
+    const std::vector<BrushMesh> first = SolveAll(airs);
+    for (int run = 0; run < 5; ++run)
+    {
+        const std::vector<BrushMesh> again = SolveAll(airs);
+        for (std::size_t i = 0; i < airs.size(); ++i)
+        {
+            ASSERT_EQ(again[i].Faces.size(), first[i].Faces.size());
+            ASSERT_EQ(again[i].Vertices.size(), first[i].Vertices.size());
+            for (std::size_t v = 0; v < first[i].Vertices.size(); ++v)
+                EXPECT_EQ(again[i].Vertices[v].Position, first[i].Vertices[v].Position);
+            for (std::size_t f = 0; f < first[i].Faces.size(); ++f)
+                EXPECT_EQ(again[i].Faces[f].Loop, first[i].Faces[f].Loop);
+        }
+    }
+}
+
+TEST(BrushSubtract, ARoomOpenedAcrossItsFloorLineHasNoCrackAlongIt)
+{
+    const BrushMesh pushed = RoomBetween({ 3, 1, 0 }, { 6, 2, 2 });
+    EXPECT_EQ(TJunctions(Cut(kRoom, { kPassage }).Mesh), 0u) << "flush";
+    EXPECT_EQ(TJunctions(Cut(kRoom, { pushed }).Mesh), 0u) << "pushed in";
+    const std::vector<SubtractCutter> room{ SubtractCutter{ &kRoom, Transform3f::Identity(), false, true } };
+    EXPECT_EQ(TJunctions(SubtractFromBrush(pushed, Transform3f::Identity(), room,
+                                           BrushEvaluationPolicy::kHardCutTriangleLimit).Mesh), 0u);
+}
+
+TEST(BrushSubtract, APassageInsideARoomOnItsFloorTakesNothingFromIt)
+{
+    const BrushSubtractResult r = Cut(kRoom, { RoomBetween({ 1, 1, 0 }, { 2, 2, 2 }), RoomBetween({ 3, 1, 0 }, { 6, 2, 2 }) });
+    ASSERT_EQ(r.Status, SolidBooleanStatus::Ok);
+    EXPECT_EQ(r.Removes, (std::vector<std::uint8_t>{ 0, 1 }));
 }
 
 namespace

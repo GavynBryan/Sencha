@@ -70,6 +70,34 @@ namespace
                 pinched.push_back({ loop[i], loop[(i + loop.size() - 1) % loop.size()], loop[(i + 1) % loop.size()] });
     }
 
+    // Takes out of `loop` each tip it runs out to and straight back from: the
+    // solver leaves one, of no width, where two surfaces coincide up to rounding.
+    void DropSpikes(const SolidTriangles& boundary, std::vector<std::uint32_t>& loop)
+    {
+        constexpr double kWeld = kSolidFaceWeld;
+        const auto isTip = [&](std::size_t i) {
+            const Vec3dd& tip = boundary.Positions[loop[i]];
+            Vec3dd nearer = boundary.Positions[loop[(i + loop.size() - 1) % loop.size()]];
+            Vec3dd farther = boundary.Positions[loop[(i + 1) % loop.size()]];
+            if ((farther - tip).SqrMagnitude() < (nearer - tip).SqrMagnitude())
+                std::swap(nearer, farther);
+            return (nearer - tip).SqrMagnitude() > kWeld * kWeld
+                && SqrDistanceToSegment(nearer, tip, farther) <= kWeld * kWeld;
+        };
+        for (std::size_t i = 0, level = 0; loop.size() >= 3 && level < loop.size();)
+        {
+            if (isTip(i))
+            {
+                loop.erase(loop.begin() + static_cast<std::ptrdiff_t>(i));
+                i = i == 0 ? 0 : i - 1;
+                level = 0;
+                continue;
+            }
+            i = (i + 1) % loop.size();
+            ++level;
+        }
+    }
+
     // A face group's boundary as closed loops of result vertices, traced around
     // each vertex through the group's own triangles so two loops meeting at a
     // vertex come out as two loops. None passes a point twice: where the
@@ -121,6 +149,7 @@ namespace
                 current = { pivot, out };
                 currentTriangle = t;
             }
+            DropSpikes(boundary, loop);
             PartAtRepeats(boundary, loop, loops, pinched);
         }
         return loops;

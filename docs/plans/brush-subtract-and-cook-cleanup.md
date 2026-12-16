@@ -166,7 +166,8 @@ there is nothing for the mapper to manage. A cutter qualifies when all hold:
   viewport must agree);
 - its bounds overlap the piece's bounds;
 - the target is not a descendant of the cutter. A door frame, Dock, door
-  mount or nav link parented to a cutter travels with it and is not cut.
+  mount or nav link parented to a cutter travels with it and is not cut. A room
+  with no Subtract is not a cutter, so it opens a passage parented to it.
 
 A target's own stack is evaluated first; cuts apply to its final pieces. A
 cutter through one copy of an arrayed wall cuts that copy only, and that copy
