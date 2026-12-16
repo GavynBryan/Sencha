@@ -8,6 +8,7 @@
 #include "authoring/ComponentPropertySource.h"
 #include "document/EditorDocument.h"
 
+#include <core/text/ValueText.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
 
@@ -203,4 +204,44 @@ TEST_F(ColliderAuthoringTest, TheMotionRowGivesTheColliderABodyAndStaticTakesItA
     EXPECT_EQ(Entities().TryGet<RigidBody>(crate)->Motion, BodyMotion::Dynamic);
     Workspace.Commands.Undo();
     EXPECT_FALSE(Entities().HasComponent<RigidBody>(crate));
+}
+
+TEST_F(ColliderAuthoringTest, AColliderOffersItsFrictionAndBounceAndEachEditIsAStep)
+{
+    const EntityId crate = Crate();
+    ASSERT_EQ(Inspector->Act("components", "add", "collider"), PropertyEditResult::Applied);
+    std::vector<PropertyNode> rows = Inspector->Nodes();
+    ASSERT_NE(Find(rows, "collider:friction"), nullptr);
+    ASSERT_NE(Find(rows, "collider:restitution"), nullptr);
+    EXPECT_NEAR(*ParseNumber(Find(rows, "collider:friction")->Value), 0.2, 1e-6);
+    EXPECT_EQ(*ParseNumber(Find(rows, "collider:restitution")->Value), 0.0);
+
+    ASSERT_EQ(Inspector->CommitEdit("collider:friction", "0.9"), PropertyEditResult::Applied);
+    ASSERT_EQ(Inspector->CommitEdit("collider:restitution", "0.5"), PropertyEditResult::Applied);
+    EXPECT_FLOAT_EQ(ColliderOn(crate).Friction, 0.9f);
+    EXPECT_FLOAT_EQ(ColliderOn(crate).Restitution, 0.5f);
+    EXPECT_EQ(Inspector->CommitEdit("collider:friction", "-1"), PropertyEditResult::Refused);
+    ASSERT_EQ(Inspector->CommitEdit("collider:restitution", "1.5"), PropertyEditResult::Applied);
+    EXPECT_FLOAT_EQ(ColliderOn(crate).Restitution, 1.0f) << "a bounce past the range was not held to it";
+    Workspace.Commands.Undo();
+    EXPECT_FLOAT_EQ(ColliderOn(crate).Restitution, 0.5f);
+
+    Workspace.Commands.Undo();
+    EXPECT_FLOAT_EQ(ColliderOn(crate).Restitution, 0.0f);
+    Workspace.Commands.Undo();
+    EXPECT_FLOAT_EQ(ColliderOn(crate).Friction, 0.2f);
+}
+
+TEST_F(ColliderAuthoringTest, ABodysSectionOffersItsMotionQuality)
+{
+    const EntityId crate = Crate();
+    ASSERT_EQ(Inspector->Act("components", "add", "collider"), PropertyEditResult::Applied);
+    ASSERT_EQ(Inspector->CommitEdit("collider:motion", "Dynamic"), PropertyEditResult::Applied);
+
+    const std::vector<PropertyNode> rows = Inspector->Nodes();
+    const PropertyNode* quality = Find(rows, "RigidBody/motion_quality");
+    ASSERT_NE(quality, nullptr);
+    EXPECT_EQ(quality->Value, "discrete");
+    ASSERT_EQ(Inspector->CommitEdit("RigidBody/motion_quality", "swept"), PropertyEditResult::Applied);
+    EXPECT_EQ(Entities().TryGet<RigidBody>(crate)->MotionQuality, BodyMotionQuality::Swept);
 }

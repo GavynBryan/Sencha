@@ -309,6 +309,12 @@ public:
         }
         nodes.push_back(ToggleProperty("sensor", "Sensor", collider->IsTrigger,
                                        "Reports what overlaps it instead of blocking."));
+        nodes.push_back(NumberProperty("friction", "Friction", collider->Friction, 0.0, -1.0, 0.05,
+                                       "How much it grips what slides on it. A contact uses the square root of "
+                                       "both surfaces' product."));
+        nodes.push_back(NumberProperty("restitution", "Bounce", collider->Restitution, 0.0, 1.0, 0.05,
+                                       "How much of an impact's speed comes back, from 0 to 1. A contact uses the "
+                                       "higher of both surfaces'."));
         nodes.push_back(ChoiceProperty(
             "motion", "Motion", kMotions,
             static_cast<std::size_t>(std::ranges::find(kMotionKinds, MotionOf(context.Scene, context.Entity))
@@ -378,6 +384,20 @@ public:
             if (!on)
                 return PropertyEditResult::Refused;
             after.IsTrigger = *on;
+        }
+        else if (key == "friction")
+        {
+            const std::optional<double> friction = ParseNumber(value);
+            if (!friction || *friction < 0.0)
+                return PropertyEditResult::Refused;
+            after.Friction = static_cast<float>(*friction);
+        }
+        else if (key == "restitution")
+        {
+            const std::optional<double> restitution = ParseNumber(value, 0.0, 1.0);
+            if (!restitution)
+                return PropertyEditResult::Refused;
+            after.Restitution = static_cast<float>(*restitution);
         }
         else
             return PropertyEditResult::Gone;
@@ -474,7 +494,8 @@ private:
     static PropertyEditResult Commit(EditorComponentInspectorContext& context, const Collider& before,
                                      const Collider& after)
     {
-        if (after.Shape == before.Shape && after.IsTrigger == before.IsTrigger)
+        if (after.Shape == before.Shape && after.IsTrigger == before.IsTrigger && after.Friction == before.Friction
+            && after.Restitution == before.Restitution)
             return PropertyEditResult::Unchanged;
         context.Commands.Execute(std::make_unique<ValueCommand<Collider>>(
             before, after,

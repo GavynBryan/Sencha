@@ -45,6 +45,10 @@ RigidBody
     SENCHA_FIELD("asleep")
     SENCHA_TOOLTIP("Starts settled: a dynamic body that does not move until something touches it.")
     bool Asleep = false;
+
+    SENCHA_FIELD("motion_quality")
+    SENCHA_TOOLTIP("Swept stops a small, fast dynamic body at a thin wall it would otherwise pass through, at a cost.")
+    BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
 };
 
 template <>

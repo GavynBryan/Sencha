@@ -196,6 +196,8 @@ void RigidBodyBinding::Reconcile(
         desc.Motion = motion;
         desc.Layer = DeriveLayer(motion, collider.IsTrigger);
         desc.IsTrigger = collider.IsTrigger;
+        desc.Friction = collider.Friction;
+        desc.Restitution = collider.Restitution;
         desc.Mass = body != nullptr ? body->Mass : 1.0f;
         desc.UserData = PackEntity(entity);
         if (body != nullptr)
@@ -204,6 +206,7 @@ void RigidBodyBinding::Reconcile(
             desc.LinearDamping = body->LinearDamping;
             desc.AngularDamping = body->AngularDamping;
             desc.StartAsleep = body->Asleep;
+            desc.MotionQuality = body->MotionQuality;
         }
 
         const PhysicsBodyId id = Simulation->AddBody(desc);
