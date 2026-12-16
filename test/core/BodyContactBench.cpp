@@ -1,0 +1,91 @@
+#include "BenchRecorder.h"
+
+#include <physics/PhysicsWorld.h>
+#include <physics/RigidBodyBinding.h>
+
+#include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <format>
+
+namespace
+{
+enum class Asked
+{
+    Nothing,
+    Events,
+    Predicate,
+};
+
+constexpr std::uint32_t kStacks = 200;
+constexpr std::uint32_t kLevels = 3;
+
+// 600 awake crates in stacks of three on one floor. Sliding ones are collided afresh
+// every step; still ones reuse the last step's contacts.
+std::vector<double> StepTimes(bool sliding, Asked asked, int reps)
+{
+    PhysicsWorld world;
+    BodyDesc ground;
+    ground.Shape = CollisionShape::MakeBox(Vec3d(200.0f, 0.5f, 200.0f));
+    ground.Position = Vec3d(0.0f, -0.5f, 0.0f);
+    ground.Layer = CollisionLayer::Static;
+    (void)world.AddBody(ground);
+    std::vector<PhysicsBodyId> crates;
+    for (std::uint32_t i = 0; i < kStacks * kLevels; ++i)
+    {
+        const std::uint32_t stack = i / kLevels;
+        BodyDesc crate;
+        crate.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f));
+        crate.Position = Vec3d(static_cast<float>(stack % 20) * 4.0f, 0.5f + static_cast<float>(i % kLevels),
+                               static_cast<float>(stack / 20) * 4.0f);
+        crate.Motion = BodyMotion::Dynamic;
+        crate.UserData = PackEntity(EntityId{ i + 1, 1 });
+        crate.ReportsContacts = asked == Asked::Events;
+        crates.push_back(world.AddBody(crate));
+    }
+    if (asked == Asked::Predicate)
+        world.SetContactPredicate([](const BodyContact& contact) { return contact.FirstEntity.Index != 100000; });
+
+    std::vector<double> times;
+    for (int tick = 0; tick < 120 + reps; ++tick)
+    {
+        for (const PhysicsBodyId crate : crates)
+        {
+            if (sliding)
+                world.SetLinearVelocity(crate, Vec3d((tick / 30) % 2 == 0 ? 1.0f : -1.0f, 0.0f, 0.0f));
+            world.WakeBody(crate);
+        }
+        const auto start = Bench::Clock::now();
+        world.Step(1.0f / 60.0f);
+        if (tick >= 120)
+            times.push_back(Bench::MillisecondsSince(start));
+        if (asked == Asked::Events && tick >= 120)
+        {
+            EXPECT_GE(world.ContactEvents().size(), crates.size());
+        }
+    }
+    EXPECT_EQ(world.GetCapacityFailures().OverflowedSteps, 0u);
+    return times;
+}
+} // namespace
+
+TEST(BodyContactBench, Generate)
+{
+    const char* path = std::getenv("SENCHA_CONTACT_BENCH_OUT");
+    if (path == nullptr || path[0] == '\0')
+        GTEST_SKIP() << "Set SENCHA_CONTACT_BENCH_OUT to record what the contact listener costs a step";
+    const int reps = Bench::RepsFromEnvironment("SENCHA_CONTACT_BENCH_REPS", 1200);
+    Bench::Recorder recorder;
+    for (const bool sliding : { false, true })
+    {
+        const char* motion = sliding ? "sliding" : "still";
+        for (const auto& [name, asked] : { std::pair{ "nothing", Asked::Nothing }, std::pair{ "events", Asked::Events },
+                                           std::pair{ "predicate", Asked::Predicate } })
+        {
+            std::vector<double> times = StepTimes(sliding, asked, reps);
+            recorder.Record(std::format("contacts.{}.{}.step_median", motion, name), "ms", Bench::Median(times));
+            recorder.Record(std::format("contacts.{}.{}.step_p95", motion, name), "ms", Bench::Percentile(times, 0.95));
+        }
+    }
+    EXPECT_TRUE(recorder.WriteJson(path));
+}
