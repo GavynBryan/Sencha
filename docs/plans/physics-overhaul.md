@@ -173,6 +173,10 @@ standing on one reads the ground velocity from Jolt (`CharacterMover.cpp:152`).
 
 ### 1c. Mass, impulses, material, motion quality
 
+**Done** on `claude/physics-mass-impulses`: impulses, mass properties, motion quality
+and surfaces are in the facade and authorable, at Jolt's defaults, so existing content
+and the trace hash are unchanged (`docs/physics/rigid-bodies.md`, "Impulses and mass").
+
 Add to `PhysicsWorld`, each with a test:
 
 | Function | Notes |

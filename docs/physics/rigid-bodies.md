@@ -12,11 +12,16 @@ body that moves:
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
+| `motion_quality` | `discrete` (the default) or `swept`; see "Motion quality" |
 
 Every field has a default, so a level authors only what it changes:
 `"RigidBody": {"motion": "dynamic"}` is a crate that falls. Kyusu offers the
 choice as the collider section's Motion row: anything but Static adds the
 component, Static removes it, and the component's own section shows the rest.
+
+`Collider` carries the surface, since a static collider has one too:
+`friction` (default 0.2) and `restitution`, shown as Bounce (default 0). See
+"Surfaces".
 
 ## Crossing the level's seams
 
@@ -41,8 +46,9 @@ moving, a stack that starts settled. After every step it pulls each awake
 dynamic body's pose, velocities and sleep back into `LocalTransform` and
 `RigidBody`, and it captures the same when a body is removed for a zone that
 leaves physics. A body built again from the component therefore carries on
-where it was. Damping is read when the body is created; gravity scale is
-pushed every step, so a run-time edit acts on the next tick.
+where it was. Damping, motion quality, friction and restitution are read when
+the body is created; gravity scale is pushed every step, so a run-time edit
+acts on the next tick.
 
 - **Sleep.** A body the backend puts to sleep has its last pose, zero
   velocities and `asleep` pulled once; while it sleeps the pull leaves its
@@ -93,6 +99,49 @@ writing its transform alone.
 `RigidBody`'s velocity fields are what a dynamic body starts with. A kinematic
 body's velocity belongs to the backend and is derived from its transform; the
 component's fields are neither read for it nor written from it.
+
+## Impulses and mass
+
+`PhysicsWorld::ApplyImpulse` changes a body's velocity by the impulse over its
+mass at once, before the next step; `ApplyImpulseAt` takes a world point and also
+spins the body by the impulse's moment about its centre of mass;
+`ApplyAngularImpulse` spins it alone. Each wakes a dynamic body and does
+nothing to a static or kinematic one, whose motion is not the solver's.
+
+`GetMassProperties` reports what an impulse meets: the mass and its inverse,
+the centre of mass in world space, and the inverse inertia tensor in world
+space at the body's current pose (`Mat3d`, row-major). A shape off its body's
+origin moves the centre of mass with it, so a body's position and its centre
+of mass differ. A static or kinematic body reports zero mass, inverse mass and
+inverse inertia, the inverse values an impulse calculation needs for a body
+that does not move; its centre of mass is still reported.
+
+## Motion quality
+
+A `discrete` body is tested where each step leaves it: a body small and fast
+enough to cross a wall within one step passes through it. A `swept` body is
+cast along its step and stopped at the first thing in its path, for a
+projectile-sized prop or anything thrown hard. It costs a cast per step for
+each such body moving more than a fraction of its own size, so it is not the
+default. Only a dynamic body that is not a sensor is swept; the backend cannot
+stop a kinematic one, and a static body has no motion quality to set.
+`BodyDesc::MotionQuality` sets it at creation and
+`PhysicsWorld::SetMotionQuality` at any time outside the step.
+
+## Surfaces
+
+Every body has a friction and a restitution (`BodyDesc::Friction`,
+`BodyDesc::Restitution`, and `SetFriction`, `SetRestitution` on a live body).
+Their defaults, 0.2 and 0 (`kDefaultBodyFriction`, `kDefaultBodyRestitution`),
+are Jolt's own. The binding takes them from the collider, so the level's static
+collision, whose colliders author nothing, has the defaults.
+
+A contact combines the two bodies' values with the backend's default rule,
+which Sencha does not change: friction is the square root of the product of
+the two, and restitution is the larger of the two. So a surface of friction 0
+makes every contact with it frictionless, and one bouncy body bounces off a
+dead floor. A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
+keeps resting contacts from jittering.
 
 ## Saves
 
