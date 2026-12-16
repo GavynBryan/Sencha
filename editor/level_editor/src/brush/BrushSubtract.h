@@ -26,6 +26,10 @@ struct SubtractCutter
     // what it covers of that face and nothing else. An open brush beside a room
     // being opened is one. A closed solid ignores it.
     bool             Flush = false;
+    // Where a face of a room and one of this cutter's share a plane and face
+    // the same way, whether the cutter draws what they share, so the room loses
+    // it. Of two rooms opening each other, exactly one is told so.
+    bool             DrawsShared = false;
 };
 
 struct BrushSubtractResult

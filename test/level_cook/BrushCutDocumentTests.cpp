@@ -19,6 +19,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <utility>
 #include <vector>
 
 namespace
@@ -70,6 +72,17 @@ namespace
             for (const BrushPiece& piece : Scene.TryGetBrushPieces(brush)->Pieces)
                 for (const BrushFace& face : piece.Mesh->Faces)
                     area += BrushFaceNewellVector(*piece.Mesh, face).Magnitude() * 0.5;
+            return area;
+        }
+
+        // Its floors and ceilings alone.
+        double LevelArea(EntityId brush) const
+        {
+            double area = 0.0;
+            for (const BrushPiece& piece : Scene.TryGetBrushPieces(brush)->Pieces)
+                for (const BrushFace& face : piece.Mesh->Faces)
+                    if (std::abs(face.Normal.Z) > 0.999f)
+                        area += BrushFaceNewellVector(*piece.Mesh, face).Magnitude() * 0.5;
             return area;
         }
 
@@ -290,6 +303,92 @@ TEST_F(BrushCutDocumentTest, AnInnerSubtractBrushJoinsTwoRoomsAndLeavesUntouched
     std::ranges::sort(rooms);
     EXPECT_EQ(opened, rooms);
     EXPECT_NEAR(Area(passage), 2 * (2 + 4 + 2) - 2 * 2, 1e-4) << "open at both ends";
+}
+
+TEST_F(BrushCutDocumentTest, APassagePushedIntoARoomWithLevelFloorsDrawsOneFloor)
+{
+    const EntityId room = MakeRoom({ 0, 0, 1.5f }, { 4, 4, 3 });
+    const EntityId passage = MakeRoom({ 2.5f, 0, 1 }, { 3, 1, 2 }, { Subtract() }); // x from 1 to 4, the wall at 2
+    EXPECT_NEAR(Area(room), 2 * (16 + 12 + 12) - 2, 1e-4) << "whole but for the doorway";
+    EXPECT_NEAR(Area(passage), 2 * (2 + 4 + 2) - 2, 1e-4) << "nothing of it inside the room";
+
+    std::vector<CookBrushFailure> failures;
+    const std::vector<CookBrushGeometry> cooked = Cook(&failures);
+    EXPECT_TRUE(failures.empty());
+    double floor = 0.0;
+    for (const CookBrushGeometry& brush : cooked)
+        for (const CookFace& face : brush.Faces)
+            for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
+            {
+                const Vec3d& a = face.Triangles[i].Position;
+                const Vec3d n = (face.Triangles[i + 1].Position - a).Cross(face.Triangles[i + 2].Position - a);
+                if (std::abs(a.Z) < 1e-5f && std::abs(n.Z) > 0.999f * n.Magnitude())
+                    floor += 0.5 * n.Magnitude();
+            }
+    EXPECT_NEAR(floor, 16 + 2, 1e-4) << "the cook's floor, once";
+}
+
+TEST_F(BrushCutDocumentTest, OneOfTwoCrossingPassagesDrawsTheirSharedFloorAndDraggingNeverSwapsThem)
+{
+    const EntityId first = MakeRoom({ 0, 0, 1 }, { 6, 1, 2 }, { Subtract() });
+    const EntityId second = MakeRoom({ 0, 2, 1 }, { 1, 5, 2 }, { Subtract() }); // y from -0.5 to 4.5
+    const bool firstDraws = Scene.PersistentIdOf(first).Value < Scene.PersistentIdOf(second).Value;
+    const EntityId drawer = firstDraws ? first : second;
+    const EntityId loser = firstDraws ? second : first;
+    const double whole[2] = { 2 * 6.0, 2 * 5.0 };
+    for (int step = 0; step < 8; ++step)
+    {
+        Move(second, { 0.25f * static_cast<float>(step % 5) - 0.5f, 2, 1 });
+        Scene.RefreshDerivedTransforms();
+        EXPECT_NEAR(LevelArea(drawer), whole[firstDraws ? 0 : 1], 1e-4) << "step " << step;
+        EXPECT_NEAR(LevelArea(loser), whole[firstDraws ? 1 : 0] - 2 * 1.0, 1e-4) << "step " << step;
+    }
+}
+
+TEST_F(BrushCutDocumentTest, APassageMadeARoomTakesBackTheFloorItShares)
+{
+    const EntityId first = MakeRoom({ 0, 0, 1 }, { 6, 1, 2 }, { Subtract() });
+    const EntityId second = MakeRoom({ 0, 2, 1 }, { 1, 5, 2 }, { Subtract() });
+    ASSERT_NEAR(LevelArea(first) + LevelArea(second), 2 * (6 + 5 - 1), 1e-4);
+    for (const EntityId room : { first, second })
+    {
+        Scene.SetBrushModifiers(room, {});
+        EXPECT_NEAR(LevelArea(room), room == first ? 2 * 6 : 2 * 5, 1e-4);
+        EXPECT_NEAR(LevelArea(first) + LevelArea(second), 2 * (6 + 5 - 1), 1e-4);
+        Scene.SetBrushModifiers(room, { Subtract() });
+    }
+}
+
+TEST_F(BrushCutDocumentTest, ARoomOpensAPassageParentedToItAsItDoesAnyOther)
+{
+    const EntityId room = MakeRoom({ 0, 0, 1.5f }, { 4, 4, 3 });
+    const EntityId passage = MakeRoom({ 2.5f, 0, 1 }, { 3, 1, 2 }, { Subtract() });
+    const double roomArea = Area(room), passageArea = Area(passage);
+    ASSERT_TRUE(Scene.SetParent(passage, room));
+    Scene.SetWorldTransform(passage, Transform3f::Translation({ 2.5f, 0, 1 }));
+    Scene.RefreshDerivedTransforms();
+    EXPECT_NEAR(Area(room), roomArea, 1e-4);
+    EXPECT_NEAR(Area(passage), passageArea, 1e-4);
+}
+
+TEST_F(BrushCutDocumentTest, AChildPassageDrawsWhatItSharesWithTheOneItHangsFrom)
+{
+    const EntityId first = MakeRoom({ 0, 0, 1 }, { 6, 1, 2 }, { Subtract() });
+    const EntityId second = MakeRoom({ 0, 2, 1 }, { 1, 5, 2 }, { Subtract() });
+    ASSERT_NEAR(LevelArea(first) + LevelArea(second), 2 * (6 + 5 - 1), 1e-4);
+    const auto hang = [&](EntityId child, EntityId parent) {
+        const Transform3f world = *Scene.TryGetWorldTransform(child);
+        ASSERT_TRUE(Scene.SetParent(child, parent));
+        Scene.SetWorldTransform(child, world);
+        Scene.RefreshDerivedTransforms();
+    };
+    for (const auto& [child, parent] : { std::pair{ first, second }, std::pair{ second, first } })
+    {
+        hang(child, parent);
+        EXPECT_NEAR(LevelArea(child), child == first ? 2 * 6 : 2 * 5, 1e-4);
+        EXPECT_NEAR(LevelArea(first) + LevelArea(second), 2 * (6 + 5 - 1), 1e-4);
+        hang(child, {});
+    }
 }
 
 TEST_F(BrushCutDocumentTest, AnOutwardCutterLeavesRoomsAlone)

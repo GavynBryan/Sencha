@@ -44,11 +44,14 @@ struct BrushCutReport
 // cutter that reaches them subtracted (docs/plans/brush-subtract-and-cook-cleanup.md,
 // section 4). A cutter is a brush whose stack holds an enabled Subtract. It
 // reaches a brush in the same scene when it is effectively visible, the brush
-// is not one of its descendants, and their pieces' bounds meet:
+// is not one of its descendants, and their pieces' bounds meet. A room without
+// a Subtract opens a passage hanging from it as it does any other:
 //  - an outward cutter reaches outward solids it overlaps, and carves them;
 //  - an Inner cutter reaches rooms (Inner brushes) it overlaps or touches, and
 //    opens them; every room and Inner cutter it meets opens it in turn, so its
-//    faces outside them draw the passage;
+//    faces outside them draw the passage. Faces two of them share, in one
+//    plane and facing the same way, one draws: the room before the Inner
+//    cutter, and of two Inner cutters the one with the lower persistent id;
 //  - an Inner cutter reaches an open brush (a lone face, or a brush with a
 //    face separated) it overlaps or touches, and trims each face of it that
 //    lies inside it or flush against it from behind. An open brush opens a
@@ -118,7 +121,7 @@ private:
     struct CutterFacts
     {
         EntityId      Entity;
-        std::uint64_t Stamp = 0; // its record revision and world transform, folded
+        std::uint64_t Stamp = 0; // its identity, parents when a cutter, record revision and world transform, folded
         Aabb3d        WorldBounds;
         std::uint32_t Order = 0; // in scene order
         bool          Inner = false;
@@ -137,8 +140,8 @@ private:
     };
 
     void RefreshCutters(const EditorScene& scene, const BrushEvaluationPolicy& policy) const;
-    // The visible brushes, other than `entity` and its ancestors, that reach
-    // `entity` (`uncut` placed at `world`), in scene order.
+    // The visible brushes, other than `entity` and cutters it hangs from, that
+    // reach `entity` (`uncut` placed at `world`), in scene order.
     [[nodiscard]] std::vector<const CutterFacts*> Reaching(const EditorScene& scene, EntityId entity,
                                                            const BrushEvaluated& uncut, const Transform3f& world) const;
     [[nodiscard]] std::uint64_t Inputs(const EditorScene& scene, EntityId entity, const BrushEvaluated& uncut,

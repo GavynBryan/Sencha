@@ -62,6 +62,20 @@ protected:
         }
     }
 
+    // Two rooms of air away from the row, and an Inner cutter pushed into both.
+    void BuildPassage()
+    {
+        const auto inner = [&](Vec3d at, Vec3d half, BrushModifierStack stack) {
+            return Scene().CreateBrushFromMesh(Transform3f::Translation(at), BrushOps::FlipAllFaces(BrushOps::MakeBox(half)),
+                                               std::move(stack));
+        };
+        (void)inner({ 0, 1.5f, 40 }, { 4, 1.5f, 4 }, {});
+        (void)inner({ 12, 1.5f, 40 }, { 4, 1.5f, 4 }, {});
+        BrushModifier subtract;
+        subtract.Params = SubtractModifier{};
+        Passage = inner({ 6, 1, 40 }, { 3, 1, 0.5f }, { subtract });
+    }
+
     bool Frame()
     {
         Scene().RefreshDerivedTransforms();
@@ -100,6 +114,7 @@ protected:
     const AssetRef Default{ AssetType::Material, "asset://materials/dev/gray.smat" };
     std::uint32_t NextMesh = 1;
     std::vector<EntityId> Cutters;
+    EntityId Passage;
     BrushDrawSet Draws;
     BrushBakeCache Bakes;
 };
@@ -112,6 +127,7 @@ TEST_F(BrushCutDragBench, Generate)
         GTEST_SKIP() << "set SENCHA_BRUSH_CUT_DRAG_BENCH_OUT to record the cutter drag bench";
 
     BuildLevel();
+    BuildPassage();
     ASSERT_TRUE(Frame());
     Bench::Recorder recorder;
     const Vec3d along{ 0.01f, 0, 0 };
@@ -120,6 +136,9 @@ TEST_F(BrushCutDragBench, Generate)
     // Into the room's corner: both walls and the floor.
     Drag(recorder, "cut_drag.corner", { Cutters[7] }, { -5.2f, -0.2f, 0.2f }, { 0.002f, 0, 0 });
     Drag(recorder, "cut_drag.all_twenty", Cutters, { -1.2f, 0, 0 }, along);
+    const Vec3d across{ 0, 0, 0.01f };
+    Drag(recorder, "cut_drag.passage_level", { Passage }, { 0, 0, -1.2f }, across);
+    Drag(recorder, "cut_drag.passage_raised", { Passage }, { 0, 0.3f, -1.2f }, across);
     for (const Bench::Metric& metric : recorder.Metrics())
         printf("%-48s %10.4f %s\n", metric.Name.c_str(), metric.Value, metric.Unit.c_str());
     ASSERT_TRUE(recorder.WriteJson(out));

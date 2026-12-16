@@ -44,6 +44,18 @@ namespace
         return brush != nullptr ? scene.GetBrushMeshStore().Evaluated(brush->Id, policy) : nullptr;
     }
 
+    // Whether `other` draws what it and `entity` share of one plane. Persistent
+    // ids are unique in a document and saved with it, so neither a drag, a
+    // reload nor the cook changes who does.
+    bool DrawsSharedFaces(const EditorScene& scene, EntityId other, EntityId entity)
+    {
+        if (!scene.IsCutter(entity))
+            return false;
+        // A passage hanging from this one is never opened by it, so keeps all its faces.
+        return !scene.IsCutter(other) || scene.IsAncestorOf(entity, other)
+            || scene.PersistentIdOf(other).Value < scene.PersistentIdOf(entity).Value;
+    }
+
     // `uncut` with each listed piece's mesh replaced by its cut. Every mesh
     // but the record's own is copied, so nothing aliases `uncut`'s storage.
     BrushEvaluated Assemble(const BrushEvaluated& uncut, std::vector<std::pair<std::uint32_t, BrushSubtractResult>> cuts)
@@ -161,6 +173,10 @@ void BrushCuts::RefreshCutters(const EditorScene& scene, const BrushEvaluationPo
             continue;
         std::uint64_t stamp = kFnv1aOffsetBasis;
         HashFnv1aValue(stamp, entity);
+        HashFnv1aValue(stamp, scene.PersistentIdOf(entity).Value);
+        if (cutter)
+            for (EntityId up = scene.GetParent(entity); up.IsValid(); up = scene.GetParent(up))
+                HashFnv1aValue(stamp, up);
         HashFnv1aValue(stamp, record->Revision);
         HashFnv1aValue(stamp, *toWorld);
         HashFnv1aValue(stamp, policy.MaxPieces);
@@ -234,12 +250,11 @@ std::vector<const BrushCuts::CutterFacts*> BrushCuts::Reaching(const EditorScene
     const Aabb3d bounds = TransformAabb(uncut.LocalBounds, world.ToMat4());
     std::vector<const CutterFacts*> reaching;
     const auto consider = [&](const CutterFacts& other) {
-        if (other.Entity != entity && Meets(touching, bounds, other.WorldBounds)
-            && !scene.IsAncestorOf(other.Entity, entity))
+        if (other.Entity != entity && Meets(touching, bounds, other.WorldBounds))
             reaching.push_back(&other);
     };
     for (const CutterFacts& cutter : Cutters_)
-        if (open ? cutter.Inner : cutter.Inner == record->FacesInward)
+        if ((open ? cutter.Inner : cutter.Inner == record->FacesInward) && !scene.IsAncestorOf(cutter.Entity, entity))
             consider(cutter);
     if (passage)
     {
@@ -290,7 +305,10 @@ std::uint64_t BrushCuts::Inputs(const EditorScene& scene, EntityId entity, const
     {
         hash = own;
         for (const CutterFacts* cutter : reaching)
+        {
             HashFnv1aValue(hash, cutter->Stamp);
+            HashFnv1aValue(hash, DrawsSharedFaces(scene, cutter->Entity, entity));
+        }
         hash = hash == 0 ? 1 : hash;
     }
     reach = Reach{ asked, Generation_, PaddedBounds(TransformAabb(uncut.LocalBounds, world->ToMat4()), kTouch), hash };
@@ -355,9 +373,11 @@ bool BrushCuts::CutInto(const EditorScene& scene, EntityId entity, const BrushEv
         const Transform3f& cutterWorld = *scene.TryGetWorldTransform(cutter);
         // An open brush meets a passage only where it lies flush against it.
         const bool flush = facts->Open && !scene.IsCutter(cutter);
+        const bool drawsShared = DrawsSharedFaces(scene, cutter, entity);
         ForEachPieceWorldBounds(*pieces, cutterWorld, [&](const BrushPiece& piece, const Aabb3d& bounds) {
             placed.push_back(PlacedCutter{
-                cutter, SubtractCutter{ piece.Mesh, PieceWorldTransform(cutterWorld, piece), flush }, bounds });
+                cutter, SubtractCutter{ piece.Mesh, PieceWorldTransform(cutterWorld, piece), flush, drawsShared },
+                bounds });
         });
     }
 
