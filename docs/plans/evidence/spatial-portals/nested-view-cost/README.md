@@ -35,6 +35,19 @@ microseconds of extraction at 1280x720.
 
 Per-run frame medians span 0.765 to 0.797 ms over both arms.
 
+Heap, from `heaptrack` over two runs of 300 frames an arm, here with the linked
+records made on demand (base `5276b4e55`, whose renderer is the timing base's):
+
+| Bytes at the peak | base | now |
+|---|---|---|
+| `DefaultRenderPipeline`, view records included | 40,472 | 15,768 |
+| `RenderStatsHistory`, which holds the new counters | 335,872 | 344,064 |
+| The linked records (50 KiB once a linked view is drawn) | in the pipeline | not allocated |
+| Whole process | 39.9 and 40.0 MB | 40.0 and 40.1 MB |
+
+The whole-process figures differ by less than the runs do from strings and hash
+tables elsewhere; the two rows above them are the same in every run of an arm.
+
 ## One hop
 
 `levels/golden_linked_views`, link `head_on`, five runs of 2000 frames an arm, now
