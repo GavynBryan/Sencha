@@ -33,11 +33,11 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     MaterialCache materials;
     MaterialSetCache materialSets;
     World world;
-    std::array<RenderViewFrame, kMaxRenderViews> views;
+    RenderViewRecords views;
     LinkedViewFrame state;
     RenderViewExtraction extraction;
     LinkedViewRenderFeature offscreen(state, views);
-    LinkedViewCompositeFeature composite(state, views);
+    LinkedViewCompositeFeature composite(state, views.Main());
     RenderFrame offscreenFrame;
     offscreenFrame.Phase = RenderPhase::Offscreen;
     RenderFrame sceneFrame;
@@ -47,12 +47,12 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     FrameComposition composition;
 
     const auto frame = [&] {
-        const std::size_t active = extraction.ExtractLinkedViews(
+        extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{ .Entities = world,
                                      .Caches = RenderExtractCaches{ meshes, materials, materialSets },
                                      .Extent = RenderExtent{ 1280, 720 } },
             views, state, nullptr);
-        EXPECT_EQ(active, 1u);
+        EXPECT_EQ(views.Count(), 1u);
         offscreen.OnDraw(offscreenFrame);
         composite.OnDraw(sceneFrame);
         composition.Clear();
@@ -64,8 +64,8 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
         frame();
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_TRUE(state.Views().empty());
-    for (const RenderViewFrame& view : views)
-        EXPECT_TRUE(view.FlatApertures.empty());
+    EXPECT_FALSE(views.HoldsLinkedStorage());
+    EXPECT_TRUE(views.Main().FlatApertures.empty());
     EXPECT_EQ(state.DroppedCount(), 0u);
     EXPECT_EQ(state.RequestCounts().DepthLimited, 0u);
     EXPECT_EQ(state.RequestCounts().BelowArea, 0u);
@@ -86,6 +86,7 @@ TEST(LinkedViewFeatures, TheWrapperBuildsNoInputsForAWorldWithNoLinks)
         pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_EQ(pipeline.ViewCount(), 1u);
+    EXPECT_FALSE(pipeline.HoldsLinkedViewStorage());
 }
 
 TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)

@@ -2794,9 +2794,13 @@ changes. Save, scene, cooked and wire formats are unchanged.
 
 ## v116
 
-Linked views nest. `kMaxLinkedViews` rises from 4 to 8, so `kMaxRenderViews` is 9 and
-`DefaultRenderPipeline`'s view array, which `Engine` holds, grows; its first record and
-the camera `GetCameraData()` reads stay where they were. `RenderViewFrame` loses
+Linked views nest. `kMaxLinkedViews` rises from 4 to 8, so `kMaxRenderViews` is 9.
+`DefaultRenderPipeline`, which `Engine` holds, keeps its views in a `RenderViewRecords`
+(`render/RenderViewRecords.h`, new and fingerprinted) in place of the view array: the main
+record, and the camera `GetCameraData()` reads, stay where they were, and the linked
+views' records move to storage the first drawn view allocates, so the pipeline shrinks.
+`RenderViewExtraction`, `LinkedViewDrawPlan`, `ViewShadowRequests` and the linked view and
+shadow features take the records in place of a span. `RenderViewFrame` loses
 `ShowsLinkedViews`. `RenderStats` gains `LinkedViewsDepthLimited`, `LinkedViewsBelowArea`
 and `LinkedViewDrawnPixels` (capture schema 15). `LinkedViewSelection` plans views at
 every depth: `LinkedViewRequest` gains `Path`, `SeenBy`, `Depth` and the carried

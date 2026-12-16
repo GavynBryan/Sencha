@@ -2631,9 +2631,10 @@ described in `docs/navigation/runtime.md`, "Agents".
   `render/extract/RenderViewExtraction.cpp`.
 - **Consumer:** scenes with many active links in sight, where requests far outnumber
   the views drawn.
-- **Trigger:** the owed windowed cost measurements at budgets 1, 2, 4 and 8 showing
-  selection or the particle viewer plan as a measurable share of the
-  `Extract/LinkedViews` scope or the particle update. Sharing the plan also has to
+- **Trigger:** a scene with many active links in sight where selection or the particle
+  viewer plan is a measurable share of the `Extract/LinkedViews` scope or the
+  particle update. With one link in sight the whole scope is 9 microseconds at six
+  views (`docs/plans/evidence/spatial-portals/nested-view-cost/`). Sharing the plan also has to
   settle its order: particles plan at presentation update, before extraction.
 
 ## Editor viewports on the scene view content

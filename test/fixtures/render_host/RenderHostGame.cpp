@@ -403,6 +403,9 @@ struct ParticleFigure
     bool Emitted = false;
 };
 
+// A capture names a drawn frame, so the figure is emitted at one: its age must not depend on when content was ready.
+constexpr std::uint64_t kParticleFigureFrame = 30;
+
 struct ParticleFigureSystem
 {
     ParticleFigureSystem(Engine& engine, ParticleFigure& figure)
@@ -421,6 +424,13 @@ struct ParticleFigureSystem
         VerbDispatcher* verbs = EnginePtr->TryVerbs();
         if (Figure.Effect->Get(content.Assets().Assets, content.Assets().DataAssets) == nullptr || verbs == nullptr)
             return;
+        const std::uint64_t frame = EnginePtr->Graphics().MainRenderer.GetFramesDrawn();
+        if (frame < kParticleFigureFrame)
+            return;
+        if (frame > kParticleFigureFrame)
+            EnginePtr->Logging().GetLogger<ParticleFigureSystem>().Error(
+                "render_host.particles emitted at drawn frame {}, not {}: its age in a capture is not the reference's",
+                frame, kParticleFigureFrame);
 
         VerbBindingDesc desc;
         desc.Key = "render_host.particles";

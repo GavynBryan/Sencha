@@ -53,7 +53,7 @@ void LinkedViewDrawPlan::Decide(std::span<LinkedView> views, const ScratchRoom& 
     }
 }
 
-void LinkedViewDrawPlan::Declare(std::span<const LinkedView> views, std::span<const RenderViewFrame> records,
+void LinkedViewDrawPlan::Declare(std::span<const LinkedView> views, const RenderViewRecords& records,
                                  std::span<const FrameViewRecord> bodies, FrameComposition& composition)
 {
     static constexpr std::array<std::string_view, kMaxLinkedViews> kRecordedNames{
@@ -65,7 +65,7 @@ void LinkedViewDrawPlan::Declare(std::span<const LinkedView> views, std::span<co
     for (std::size_t slot = views.size(); slot-- > 0;)
     {
         const LinkedView& view = views[slot];
-        if (view.Outcome != LinkedViewOutcome::Drawn || slot >= bodies.size() || view.Record >= records.size())
+        if (view.Outcome != LinkedViewOutcome::Drawn || slot >= bodies.size() || view.Record >= records.Count())
             continue;
         std::array<DependencyPointId, kMaxLinkedViews> seenInIt{};
         std::size_t seen = 0;

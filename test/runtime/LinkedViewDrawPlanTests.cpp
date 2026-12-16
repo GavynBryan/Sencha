@@ -55,7 +55,7 @@ struct PlannedFrame
     LinkedViewFrame Frame;
     LinkedViewDrawPlan Plan;
     FrameComposition Composition;
-    std::array<RenderViewFrame, kMaxRenderViews> Records;
+    RenderViewRecords Records;
     std::vector<std::size_t> TargetFails;
     std::vector<std::size_t> Acquired;
     std::vector<std::size_t> Ran;
@@ -84,6 +84,7 @@ struct PlannedFrame
             EXPECT_NE(Frame.AddView(LinkedViewRequest{ .Key = key, .Path = ExtendPath({}, key) }, parent,
                                     PixelRect{ .Width = 8, .Height = 8 }),
                       nullptr);
+            (void)Records.AddLinked();
         }
         for (std::size_t slot = 0; slot < kMaxLinkedViews; ++slot)
         {

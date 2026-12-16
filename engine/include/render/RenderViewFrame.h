@@ -11,7 +11,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <vector>
 
 // One view's share of the frame: the camera it is drawn from and what extraction
@@ -66,19 +65,12 @@ struct ParticleBudgets
     std::uint32_t MeshInstances = 0;
 };
 
-// What `budget` leaves once `earlier` views took theirs: the main view fills
-// first, linked views take the rest in order.
-[[nodiscard]] inline ParticleBudgets ParticleBudgetsLeft(ParticleBudgets budget, std::span<const RenderViewFrame> earlier)
+// What `budget` leaves once `view` took its share.
+[[nodiscard]] inline ParticleBudgets ParticleBudgetsLeft(ParticleBudgets budget, const RenderViewFrame& view)
 {
-    std::size_t instances = 0;
-    std::size_t meshInstances = 0;
-    for (const RenderViewFrame& view : earlier)
-    {
-        instances += view.Particles.Instances.size();
-        meshInstances += view.Particles.MeshInstances.size();
-    }
     const auto left = [](std::uint32_t total, std::size_t taken) {
         return total > taken ? static_cast<std::uint32_t>(total - taken) : 0u;
     };
-    return ParticleBudgets{ left(budget.Instances, instances), left(budget.MeshInstances, meshInstances) };
+    return ParticleBudgets{ left(budget.Instances, view.Particles.Instances.size()),
+                            left(budget.MeshInstances, view.Particles.MeshInstances.size()) };
 }

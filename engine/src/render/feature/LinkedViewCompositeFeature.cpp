@@ -2,10 +2,9 @@
 
 #include <profiling/RenderStats.h>
 
-LinkedViewCompositeFeature::LinkedViewCompositeFeature(const LinkedViewFrame& state,
-                                                       std::span<const RenderViewFrame> views)
+LinkedViewCompositeFeature::LinkedViewCompositeFeature(const LinkedViewFrame& state, const RenderViewFrame& main)
     : State(state)
-    , Views(views)
+    , Main(main)
 {
 }
 
@@ -18,11 +17,10 @@ bool LinkedViewCompositeFeature::Setup(const RenderFeatureServices& services)
 
 void LinkedViewCompositeFeature::OnDraw(const RenderFrame& frame)
 {
-    const RenderViewFrame& main = Views[kMainRenderView];
-    if (State.Views().empty() && main.FlatApertures.empty())
+    if (State.Views().empty() && Main.FlatApertures.empty())
         return;
     SceneViewDraws draws;
-    RecordView(frame, kMainRenderView, main, draws);
+    RecordView(frame, kMainRenderView, Main, draws);
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
     Instrumentation->Stats->LinkedViewCompositeDraws = State.DrawnCount();

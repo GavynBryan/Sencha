@@ -3,7 +3,7 @@
 #include <graphics/RenderFeature.h>
 #include <render/pass/LightBindings.h>
 #include <render/RenderLight.h>
-#include <render/RenderViewFrame.h>
+#include <render/RenderViewRecords.h>
 #include <render/ShadowCasterSet.h>
 #include <render/pass/ShadowDepthPass.h>
 #include <render/ShadowResidency.h>
@@ -29,14 +29,14 @@ struct RenderFrameHealth;
 class ShadowRenderFeature final : public IRenderFeature
 {
 public:
-    // `frameViews`, when given, names the records the frame draws (the span is
-    // reread each frame); a failed shadow view is revoked from all their lights.
+    // `views`, when given, holds the frame's linked views: a failed shadow view is
+    // revoked from their lights too.
     ShadowRenderFeature(std::shared_ptr<LightBindings> bindings,
                         RenderLightSet& lights,
                         const ShadowCasterSet& casters,
                         StaticMeshCache& meshes,
                         ShadowResidency& residency,
-                        const std::span<RenderViewFrame>* frameViews = nullptr);
+                        RenderViewRecords* views = nullptr);
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::Offscreen; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
@@ -49,7 +49,7 @@ private:
     const ShadowCasterSet& Casters;
     StaticMeshCache& Meshes;
     ShadowResidency& Residency;
-    const std::span<RenderViewFrame>* FrameViews = nullptr;
+    RenderViewRecords* Views = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
     RenderFrameHealth* Health = nullptr;
     ShadowDepthPass Pass;

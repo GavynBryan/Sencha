@@ -68,9 +68,9 @@ caster as new. `CasterRecordsWereBuilt` carries that state.
 
 The frame's per-view state lives in `RenderViewFrame` records
 (`render/RenderViewFrame.h`): camera, queue, light set with its sky switch,
-particle draw set and shadow requests. `DefaultRenderPipeline` holds a fixed
-array of them, the main view first; a feature drawing a view binds its record,
-whose address does not move. The main view is drawn by the MainColor features
+particle draw set and shadow requests. `DefaultRenderPipeline` holds
+them in a `RenderViewRecords`: the main view's built in at a fixed address, which
+features bind, and the linked views' allocated by the first one drawn. The main view is drawn by the MainColor features
 inside the scene scope; linked views are drawn into their own targets in
 Offscreen and composited before the meshes ([linked-views.md](linked-views.md)).
 

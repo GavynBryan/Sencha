@@ -6,7 +6,6 @@
 #include <render/RenderViewFrame.h>
 #include <render/SceneViewContent.h>
 
-#include <span>
 #include <vector>
 
 // Draws, before the meshes, the surface of every aperture a view sees: the image of
@@ -14,8 +13,7 @@
 class LinkedViewCompositeFeature final : public IRenderFeature, public ISceneViewContent
 {
 public:
-    // `views` are the frame's view records, the main view first.
-    LinkedViewCompositeFeature(const LinkedViewFrame& state, std::span<const RenderViewFrame> views);
+    LinkedViewCompositeFeature(const LinkedViewFrame& state, const RenderViewFrame& main);
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::MainColor; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
@@ -26,7 +24,7 @@ public:
 
 private:
     const LinkedViewFrame& State;
-    std::span<const RenderViewFrame> Views;
+    const RenderViewFrame& Main;
     const RenderInstrumentation* Instrumentation = nullptr;
     LinkedViewSurfacePass Pass;
     std::vector<LinkedViewSurfaceInstance> Surfaces;

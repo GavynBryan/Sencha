@@ -37,7 +37,7 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
     return needs;
 }
 
-LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, std::span<RenderViewFrame> views)
+LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, RenderViewRecords& views)
     : State(state)
     , Views(views)
 {
@@ -105,7 +105,7 @@ void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
     if (!views.empty() && Scratch != nullptr)
     {
         MeasureNeeds();
-        const RenderViewFrame& main = Views[kMainRenderView];
+        const RenderViewFrame& main = Views.Main();
         const LinkedViewScratchNeeds mainNeeds = ScratchNeedsOf(
             main, State.SurfaceCountIn(kMainRenderView, main), Scratch->GetUniformAlignment());
         const LinkedViewTargetSource targets{

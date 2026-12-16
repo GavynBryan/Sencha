@@ -5,7 +5,7 @@
 #include <graphics/RenderTargetId.h>
 #include <render/FrameComposition.h>
 #include <render/LinkedViewFrame.h>
-#include <render/RenderViewFrame.h>
+#include <render/RenderViewRecords.h>
 
 #include <array>
 #include <cstddef>
@@ -60,7 +60,7 @@ public:
     // Declares every drawn view, each depending on the drawn views seen in it, so
     // `composition` records a view's children before it samples them. `bodies` is
     // the record body of each slot.
-    void Declare(std::span<const LinkedView> views, std::span<const RenderViewFrame> records,
+    void Declare(std::span<const LinkedView> views, const RenderViewRecords& records,
                  std::span<const FrameViewRecord> bodies, FrameComposition& composition);
 
     [[nodiscard]] LinkedViewAdmission AdmissionOf(const LinkedView& view) const { return Admissions[view.Record]; }

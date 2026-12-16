@@ -53,7 +53,7 @@ struct TwoLinks
         Link(1, Aperture(Vec3d{ -1.5f, 1.5f, 0.0f }, 180.0f), kHallEnd, kRoom, kHall),
         Link(2, Aperture(Vec3d{ 1.5f, 1.5f, 0.0f }, 180.0f), kCellarEnd, kRoom, kCellar),
     };
-    std::array<RenderViewFrame, kMaxRenderViews> Views;
+    RenderViewRecords Views;
     LinkedViewFrame State;
     RenderViewExtraction Extraction;
 
@@ -76,7 +76,7 @@ struct TwoLinks
         (void)Particles.Emit(still, kHallEnd.Origin + kHallEnd.Normal * 5.0f);
         (void)Particles.Emit(still, kCellarEnd.Origin + kCellarEnd.Normal * 5.0f);
 
-        RenderViewFrame& main = Views[kMainRenderView];
+        RenderViewFrame& main = Views.Main();
         main.Camera = kEye;
         main.DirectionProjection = kEye.Projection;
         main.Lights.DiffuseWrap = 0.6f;
@@ -96,7 +96,7 @@ struct TwoLinks
 
     std::size_t Extract(std::uint32_t maxViews, ParticleBudgets budget)
     {
-        return Extraction.ExtractLinkedViews(
+        Extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{
                 .Entities = Entities,
                 .Active = Links,
@@ -108,6 +108,7 @@ struct TwoLinks
                 .ParticleMeshes = &NoMeshes,
             },
             Views, State, nullptr);
+        return Views.Count();
     }
 };
 
@@ -126,7 +127,7 @@ struct Corridor
     std::vector<ResolvedLink> Links{
         Link(1, Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f), Aperture(Vec3d{ 0.0f, 1.5f, 4.0f }, 0.0f), kRoom, kRoom),
     };
-    std::array<RenderViewFrame, kMaxRenderViews> Views;
+    RenderViewRecords Views;
     LinkedViewFrame State;
     RenderViewExtraction Extraction;
 
@@ -141,19 +142,16 @@ struct Corridor
         const DataAssetHandle still = Particles.Add("asset://fx/still.sdata", kStill);
         (void)Particles.Emit(still, Vec3d{ 0.2f, 1.4f, 3.0f });
 
-        RenderViewFrame& main = Views[kMainRenderView];
+        RenderViewFrame& main = Views.Main();
         main.Camera = Eye(Vec3d{ 0.0f, 1.5f, 2.0f }, 0.0f);
         main.DirectionProjection = main.Camera.Projection;
     }
 
-    // Into the first `records` view records, the main view's included.
-    std::size_t Extract(LinkedViewSettings settings, JobSystem* jobs = nullptr, std::size_t records = kMaxRenderViews,
+    std::size_t Extract(LinkedViewSettings settings, JobSystem* jobs = nullptr,
                         RenderExtent extent = RenderExtent{ 1280, 720 })
     {
-        for (RenderViewFrame& view : std::span<RenderViewFrame>(Views).subspan(1))
-            view.Reset();
-        Views[kMainRenderView].FlatApertures.clear();
-        return Extraction.ExtractLinkedViews(
+        Views.Main().FlatApertures.clear();
+        Extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{
                 .Entities = Entities,
                 .Active = Links,
@@ -165,7 +163,8 @@ struct Corridor
                 .ParticleMeshes = &NoMeshes,
                 .Jobs = jobs,
             },
-            std::span<RenderViewFrame>(Views).first(records), State, nullptr);
+            Views, State, nullptr);
+        return Views.Count();
     }
 };
 
@@ -210,14 +209,14 @@ TEST(LinkedViewExtraction, EachChosenViewFillsTheNextRecordFromItsOwnZone)
     EXPECT_EQ(hall.DirectionProjection, kEye.Projection);
     EXPECT_EQ(hall.Particles.Instances.size(), 10u);
     EXPECT_EQ(cellar.Particles.Instances.size(), 10u);
-    EXPECT_TRUE(scene.Views[kMainRenderView].FlatApertures.empty());
+    EXPECT_TRUE(scene.Views.Main().FlatApertures.empty());
 }
 
 TEST(LinkedViewExtraction, OnlyTheMainViewClampsItsSurfacesToTheNearestDepth)
 {
     TwoLinks scene;
     ASSERT_EQ(scene.Extract(2, ParticleBudgets{ 1000, 1000 }), 3u);
-    EXPECT_TRUE(scene.Views[kMainRenderView].ClampsSurfaceDepth);
+    EXPECT_TRUE(scene.Views.Main().ClampsSurfaceDepth);
     EXPECT_FALSE(scene.Views[1].ClampsSurfaceDepth);
     EXPECT_FALSE(scene.Views[2].ClampsSurfaceDepth);
 }
@@ -226,7 +225,7 @@ TEST(LinkedViewExtraction, AViewHidesWhatTheEyeHidesInTheImageItLooksOutOf)
 {
     TwoLinks scene;
     const EntityId body = scene.Entities.CreateEntity(kHall);
-    CameraRenderData& eye = scene.Views[kMainRenderView].Camera;
+    CameraRenderData& eye = scene.Views.Main().Camera;
     eye.ExcludedEntity = body;
     ASSERT_EQ(scene.Extract(2, ParticleBudgets{ 1000, 1000 }), 3u);
     EXPECT_TRUE(scene.Views[1].Camera.Excludes(body, {}, EntityImage::CarriedOutOf(LinkId{ 1 }, DockSide::B)));
@@ -246,7 +245,7 @@ TEST(LinkedViewExtraction, AViewHidesWhatTheEyeHidesInTheImageItLooksOutOf)
 TEST(LinkedViewExtraction, TheParticleBudgetIsHandedOnFromTheMainViewInOrder)
 {
     TwoLinks scene;
-    scene.Views[kMainRenderView].Particles.Instances.resize(20);
+    scene.Views.Main().Particles.Instances.resize(20);
     (void)scene.Extract(2, ParticleBudgets{ 30, 1000 });
     EXPECT_EQ(scene.Views[1].Particles.Instances.size(), 10u) << "the ten the main view left";
     EXPECT_EQ(scene.Views[1].Particles.ParticlesOverBudget, 0u);
@@ -259,8 +258,8 @@ TEST(LinkedViewExtraction, PastTheCapTheNearEndIsDrawnFlatInTheMainView)
     TwoLinks scene;
     EXPECT_EQ(scene.Extract(1, ParticleBudgets{ 1000, 1000 }), 2u);
     EXPECT_EQ(scene.State.OverCapCount(), 1u);
-    ASSERT_EQ(scene.Views[kMainRenderView].FlatApertures.size(), 1u);
-    EXPECT_EQ(scene.Views[kMainRenderView].FlatApertures[0], scene.Links[1].FrameA);
+    ASSERT_EQ(scene.Views.Main().FlatApertures.size(), 1u);
+    EXPECT_EQ(scene.Views.Main().FlatApertures[0], scene.Links[1].FrameA);
     EXPECT_EQ(scene.State.DroppedCount(), 1u + 1u) << "the one past the cap, and the chosen one not drawn yet";
 }
 
@@ -288,14 +287,14 @@ TEST(LinkedViewExtraction, ANestedViewFillsARecordAfterTheViewItIsShownIn)
         EXPECT_FALSE(record.Camera.ViewFrustum.Planes[Frustum::Left] == full.Planes[Frustum::Left]);
         EXPECT_EQ(record.Particles.Instances.size(), 10u) << "the particles behind the eye, through every level";
     }
-    EXPECT_TRUE(corridor.Views[kMainRenderView].FlatApertures.empty());
+    EXPECT_TRUE(corridor.Views.Main().FlatApertures.empty());
     for (std::size_t record = 1; record < 4; ++record)
         EXPECT_TRUE(corridor.Views[record].FlatApertures.empty()) << record;
     ASSERT_EQ(corridor.Views[4].FlatApertures.size(), 1u) << "the fifth level, past the depth";
     EXPECT_EQ(corridor.Views[4].FlatApertures[0], corridor.Links[0].FrameA);
     EXPECT_EQ(corridor.State.RequestCounts().DepthLimited, 1u);
     EXPECT_EQ(corridor.State.OverCapCount(), 0u);
-    EXPECT_TRUE(corridor.Views[kMainRenderView].ClampsSurfaceDepth);
+    EXPECT_TRUE(corridor.Views.Main().ClampsSurfaceDepth);
     EXPECT_FALSE(corridor.Views[2].ClampsSurfaceDepth);
 }
 
@@ -316,26 +315,26 @@ TEST(LinkedViewExtraction, PastTheBudgetTheDeepestLevelIsDrawnFlatInTheViewItIsS
 }
 
 // Every request selection makes becomes a view or is counted past the cap, whatever the
-// records or the target the frame has: none is lost uncounted.
+// budget or the target the frame has: none is lost uncounted.
 TEST(LinkedViewExtraction, EveryRequestIsAViewOrCountedPastTheCap)
 {
     Corridor corridor;
     const LinkedViewSettings settings{ .MaxViews = 4, .MaxDepth = 4 };
-    ASSERT_EQ(corridor.Extract(settings, nullptr, 2), 2u) << "the main record and one more";
+    ASSERT_EQ(corridor.Extract(LinkedViewSettings{ .MaxViews = 1, .MaxDepth = 4 }), 2u) << "the main record and one more";
     ASSERT_EQ(corridor.State.Views().size(), 1u);
     EXPECT_EQ(corridor.State.RequestCount(), corridor.State.Views().size() + corridor.State.OverCapCount());
-    EXPECT_EQ(corridor.State.OverCapCount(), 1u) << "the second level, past the one record left";
+    EXPECT_EQ(corridor.State.OverCapCount(), 1u) << "the second level, past the one view allowed";
     ASSERT_EQ(corridor.Views[1].FlatApertures.size(), 1u);
     EXPECT_EQ(corridor.Views[1].FlatApertures[0], corridor.Links[0].FrameA);
 
     // With no target to draw into, every request is counted and drawn flat where it is seen.
-    ASSERT_EQ(corridor.Extract(settings, nullptr, kMaxRenderViews, RenderExtent{}), 1u);
+    ASSERT_EQ(corridor.Extract(settings, nullptr, RenderExtent{}), 1u);
     EXPECT_TRUE(corridor.State.Views().empty());
     EXPECT_EQ(corridor.State.RequestCount(), 1u);
     EXPECT_EQ(corridor.State.OverCapCount(), 1u);
-    EXPECT_EQ(corridor.Views[kMainRenderView].FlatApertures.size(), 1u);
+    EXPECT_EQ(corridor.Views.Main().FlatApertures.size(), 1u);
 
-    // With every record, the same frame draws its four levels and drops none.
+    // With the whole budget, the same frame draws its four levels and drops none.
     ASSERT_EQ(corridor.Extract(settings), 5u);
     EXPECT_EQ(corridor.State.RequestCount(), corridor.State.Views().size() + corridor.State.OverCapCount());
     EXPECT_EQ(corridor.State.OverCapCount(), 0u);
@@ -345,7 +344,7 @@ TEST(LinkedViewExtraction, ANestedViewHidesNoImageOfTheEyesBody)
 {
     Corridor corridor;
     const EntityId body = corridor.Entities.CreateEntity(kRoom);
-    corridor.Views[kMainRenderView].Camera.ExcludedEntity = body;
+    corridor.Views.Main().Camera.ExcludedEntity = body;
     ASSERT_EQ(corridor.Extract(LinkedViewSettings{ .MaxViews = 3, .MaxDepth = 3 }), 4u);
     EXPECT_EQ(corridor.Views[1].Camera.ExcludedImage, EntityImage::CarriedOutOf(LinkId{ 1 }, DockSide::B));
     EXPECT_EQ(corridor.Views[2].Camera.ExcludedImage, EntityImage::None()) << "two links from the body";

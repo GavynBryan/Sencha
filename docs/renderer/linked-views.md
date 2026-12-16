@@ -13,8 +13,12 @@ editor does (`docs/deferred.md`, "Linked views in Kyusu viewports").
 
 ## Views in the runtime frame
 
-`DefaultRenderPipeline` holds the frame's views as a fixed array of
-`RenderViewFrame` records (`render/RenderViewFrame.h`), the main view first.
+`DefaultRenderPipeline` holds the frame's views as `RenderViewFrame` records
+(`render/RenderViewFrame.h`) in a `RenderViewRecords`
+(`render/RenderViewRecords.h`). The main view's record is built in and never moves,
+so features bind it once. The linked views' records are allocated together by the
+first view drawn and kept from then on: a game that never draws a linked view never
+holds them (`RenderViewRecords.LinkedStorageIsMadeByTheFirstLinkedViewAndKept`).
 A record is everything one camera's extraction produces: the camera and its
 untilted projection, the render queue, the light set (which carries the view's
 ambient and sky switch), the particle draw set, the shadow requests and the link
@@ -25,7 +29,7 @@ one past its slot, and it names the record it is seen in (`LinkedView::Parent`,
 the main view's for the first level); a view's record is also its eye's number in
 the selection (`LinkedViewRequest::SeenBy`). Extraction never chooses more views
 than it has records and targets for: the budget it hands selection is
-`render.linked_views.max` bounded by the records it was given, and zero when the
+`render.linked_views.max` bounded by `kMaxLinkedViews`, and zero when the
 target extent is empty, so every chosen request gets the next record, and a request
 that somehow did not would be counted with those past the cap rather than lost
 (`LinkedViewExtraction.EveryRequestIsAViewOrCountedPastTheCap`). A content feature
@@ -477,12 +481,13 @@ and an emptiness check in `DefaultRenderPipeline::ExtractLinkedViews`, which rea
 cvar and no cache until a link exists; a CPU scope timer; `LinkedViewFrame`'s
 begin and finish (fixed arrays, a drop period closed); the offscreen feature
 quieting eight empty target slots; and the composite's emptiness check. Only the
-main record is reset, and shadows take the direct path. No view, target, scratch
+main record is reset, and shadows take the direct path. No view, linked record, target, scratch
 block, pass or allocation follows (`LinkedViewFeatures.WithNoLinksNothingIsExtractedRecordedOrAllocated`,
 `TheWrapperBuildsNoInputsForAWorldWithNoLinks`).
 Particle detail builds the main viewer as before and looks up the resolved
-links. None of this was measured; it is a handful of branches beside a frame's
-extraction.
+links. Measured against the build before nesting, frame time is inside the
+run-to-run spread and the `Extract/LinkedViews` scope is about 0.1 microseconds
+(`docs/plans/evidence/spatial-portals/nested-view-cost/README.md`).
 
 With links, selection is linear in active link ends for the main eye and again
 for each view taken (at most `kMaxLinkedViews` times), and each drawn view costs a

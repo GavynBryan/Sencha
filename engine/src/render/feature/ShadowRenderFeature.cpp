@@ -14,13 +14,13 @@ ShadowRenderFeature::ShadowRenderFeature(
     const ShadowCasterSet& casters,
     StaticMeshCache& meshes,
     ShadowResidency& residency,
-    const std::span<RenderViewFrame>* frameViews)
+    RenderViewRecords* views)
     : Bindings(std::move(bindings))
     , Lights(lights)
     , Casters(casters)
     , Meshes(meshes)
     , Residency(residency)
-    , FrameViews(frameViews)
+    , Views(views)
 {
 }
 
@@ -51,12 +51,11 @@ bool ShadowRenderFeature::Setup(const RenderFeatureServices& services)
 
 void ShadowRenderFeature::OnDraw(const RenderFrame& frame)
 {
-    std::array<RenderLightSet*, kMaxRenderViews> others{};
+    std::array<RenderLightSet*, kMaxLinkedViews> others{};
     std::size_t otherCount = 0;
-    if (FrameViews != nullptr)
-        for (RenderViewFrame& view : *FrameViews)
-            if (&view.Lights != &Lights && otherCount < others.size())
-                others[otherCount++] = &view.Lights;
+    if (Views != nullptr)
+        for (RenderViewFrame& view : Views->Linked())
+            others[otherCount++] = &view.Lights;
 
     BeginGpuScope(frame, GpuScope::ShadowViews);
     {

@@ -20,6 +20,7 @@
 #include <render/LinkedViewFrame.h>
 #include <render/LinkedViewSelection.h>
 #include <render/RenderViewFrame.h>
+#include <render/RenderViewRecords.h>
 #include <render/ViewShadowRequests.h>
 #include <render/extract/ShadowCasterExtractionSystem.h>
 #include <render/extract/StraddlingMeshes.h>
@@ -77,7 +78,8 @@ public:
     // Chooses the frame's linked views and extracts each into the next record;
     // a world with no resolved links reads nothing else.
     void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent);
-    [[nodiscard]] std::size_t ViewCount() const { return ActiveViewCount; }
+    [[nodiscard]] std::size_t ViewCount() const { return Views.Count(); }
+    [[nodiscard]] bool HoldsLinkedViewStorage() const { return Views.HoldsLinkedStorage(); }
 
     // The engine's instrumentation bundle; extraction publishes its frame
     // counters through it while the mode is Counters or above.
@@ -100,8 +102,8 @@ public:
     [[nodiscard]] ProbeVolumeSet& GetProbeVolumes() { return ProbeVolumes; }
 
 private:
-    [[nodiscard]] RenderViewFrame& MainView() { return Views[kMainRenderView]; }
-    [[nodiscard]] const RenderViewFrame& MainView() const { return Views[kMainRenderView]; }
+    [[nodiscard]] RenderViewFrame& MainView() { return Views.Main(); }
+    [[nodiscard]] const RenderViewFrame& MainView() const { return Views.Main(); }
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
@@ -113,14 +115,7 @@ private:
     // and re-dispatch stale skinning against a camera that no longer exists.
     void PublishEmptyFrameOutputs();
 
-    // The frame's views; the main view is first. A feature drawing a view binds
-    // its record, whose address is fixed for the pipeline's life.
-    std::array<RenderViewFrame, kMaxRenderViews> Views;
-    // The main view, then this frame's linked views.
-    std::size_t ActiveViewCount = 1;
-    std::span<RenderViewFrame> FrameViews{ Views.data(), 1 };
-    // Records any frame since the last reset filled.
-    std::size_t RecordsInUse = kMaxRenderViews;
+    RenderViewRecords Views;
     LinkedViewFrame LinkedViews;
     ViewShadowRequests ShadowRequests;
     ParticleMeshSource ParticleMeshes;

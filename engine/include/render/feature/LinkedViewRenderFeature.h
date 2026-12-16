@@ -5,7 +5,7 @@
 #include <render/FrameComposition.h>
 #include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
-#include <render/RenderViewFrame.h>
+#include <render/RenderViewRecords.h>
 #include <render/SceneViewContent.h>
 
 #include <array>
@@ -28,7 +28,7 @@ class Logger;
 class LinkedViewRenderFeature final : public IRenderFeature
 {
 public:
-    LinkedViewRenderFeature(LinkedViewFrame& state, std::span<RenderViewFrame> views);
+    LinkedViewRenderFeature(LinkedViewFrame& state, RenderViewRecords& views);
 
     // The content a view is made of, in the main view's resolved MainColor order.
     void SetContent(std::vector<ISceneViewContent*> content) { Content = std::move(content); }
@@ -62,7 +62,7 @@ private:
     void Publish(const LinkedViewDropReport& report);
 
     LinkedViewFrame& State;
-    std::span<RenderViewFrame> Views;
+    RenderViewRecords& Views;
     std::vector<ISceneViewContent*> Content;
     GpuFrameScratch* Scratch = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
