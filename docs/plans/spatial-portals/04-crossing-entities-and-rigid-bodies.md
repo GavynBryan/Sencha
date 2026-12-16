@@ -218,10 +218,10 @@ path forced on matches the clip-distance path.
 
 ## 4. Stage 9: physics facade prerequisites (v1.0)
 
-Amended 2026-12-15: built by `docs/plans/physics-overhaul.md` Stage 1 (1c to 1e), on
-branch `claude/physics-overhaul-plan` until it merges. The table below is that stage's
-acceptance list. Its last row is met there by an ordinary fixed constraint; the
-constraint across a rotated aperture is not a stock joint and stays with Stage 10.
+Amended 2026-12-15: built by `docs/plans/physics-overhaul.md` Stage 1 (1c to 1e). The
+table below is that stage's acceptance list. Its last row is met there by an ordinary
+fixed constraint; the constraint across a rotated aperture is not a stock joint and
+stays with Stage 10.
 
 Added to `PhysicsWorld` as backend-free functions, each with a test, each consumed by
 Stage 10 or by ordinary rigid-body behaviour. Not a mirror of the backend.
