@@ -2797,6 +2797,6 @@ changes. Save, scene, cooked and wire formats are unchanged.
 A linked query meets an aperture's local collision set wherever its shape could touch
 the opening. `RaycastFromLinkExit` and `SweepShapeFromLinkExit`
 (`physics/LinkedPhysicsQueries.h`) take the active links after the queries, and the
-`LinkEntry` last, defaulting to `Travel`. `LinkPassage::Distance` may lie past the
-query's end. No component or struct layout changes. Save, scene, cooked and wire
+`LinkEntry` last, defaulting to `Travel`. A shape that touches far geometry through an
+opening passes where it touches, so `LinkPassage::Distance` is never past the hit. No component or struct layout changes. Save, scene, cooked and wire
 formats are unchanged.

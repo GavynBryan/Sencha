@@ -19,7 +19,7 @@ struct LinkPassage
     LinkId Id{};
     EntityId Link{};
     DockSide Entered = DockSide::A;
-    // Along the query, to where it entered the aperture.
+    // Along the query, to where it entered the aperture: never past the hit it leads to.
     float Distance = 0.0f;
     Transform3f Mapping = Transform3f::Identity();
     // Where it left the other aperture, and the direction it carried on in.
@@ -31,9 +31,8 @@ struct LinkPassage
 struct LinkedRaycastHit
 {
     RaycastHit Hit;
-    // Set when the hit is on the far side of a link: the ray passed it first, or met geometry a set
-    // carried back through it before the aperture, whose distance may then lie past the query's end.
-    // On a miss, when the ray passed a link before its end.
+    // Set when the hit is on the far side of a link: the ray passed it first, or touched geometry
+    // through its opening. On a miss, when the ray passed a link before its end.
     std::optional<LinkPassage> Through;
     // Always false: a ray has no size to exceed a set's reach. Here so both answers read alike.
     bool BeyondReach = false;

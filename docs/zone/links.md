@@ -812,10 +812,12 @@ once it meets the set of the one it passes, else of the first in link order,
 whose copy of the other's wall is whole.
 
 A shape may touch far geometry through an opening before its centre reaches the
-plane, in a query that ends there. The hit is then past the passage the shape is
-making: `Through` names it, its distance past the query's end. With the
-centre headed outside the rectangle there is no passage to name, and the hit is
-reported where the geometry stands.
+plane, in a query that ends there. It crosses where it touches: `Through`'s
+distance is the hit's, and its exit is the point of the opening nearest the
+shape's centre, within the shape's radius of it, so a crossing at a grazing angle
+passes over no stretch of the near room unswept. A query passes one link, so far
+geometry touched through any other opening past the first, or while moving away
+from the plane, is reported where the shape touches it, in the space it is in.
 
 A link whose
 sets are not built is not passed: the query is the plain one along the whole
@@ -843,7 +845,7 @@ lies past the passage: what the far leg meets of the far side, and geometry the
 entry's set carried through the mapping, which a swept shape's front can reach
 through the opening before its centre reaches the plane. Such a hit's point and
 normal are carried into the far space, and its distance, still counted along the
-path, is short of `Through->Distance` by no more than the shape's reach.
+path, is `Through->Distance`.
 Geometry the exit's set carried stands before the passage: met by the far leg,
 it is reported in the near space without `Through`.
 

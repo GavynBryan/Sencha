@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace
 {
@@ -16,6 +17,7 @@ namespace
         // Along the whole path.
         float Start = 0.0f;
         float Length = 0.0f;
+        // Past a passage this query made, or one made before it.
         bool PastPassage = false;
         // The aperture the leg ends by entering, or began by leaving.
         const ResolvedLink* Passed = nullptr;
@@ -44,7 +46,6 @@ namespace
 
     struct Stretch
     {
-        float From = 0.0f;
         float To = 0.0f;
         std::optional<Opening> At{};
     };
@@ -126,7 +127,7 @@ namespace
     // meets the one it passes, else the first in link order.
     Stretch StretchFrom(const LinkedQuery& query, const LinkedPath& path, const Leg& leg, float from)
     {
-        Stretch stretch{ .From = from, .To = leg.Length };
+        Stretch stretch{ .To = leg.Length };
         if (path.Sets == nullptr)
             return stretch;
         const auto meet = [&](const ResolvedLink& link, DockSide side) {
@@ -190,6 +191,7 @@ namespace
         path.Legs[path.Count++] = Leg{ .From = origin,
                                        .Direction = unitDirection,
                                        .Length = maxDistance,
+                                       .PastPassage = true,
                                        .Passed = &link,
                                        .PassedSide = OtherSide(entered) };
         if (maxDistance > 0.0f && query.ShapeRadius < LocalCollisionSets::QueryShapeReach)
@@ -197,33 +199,41 @@ namespace
         return path;
     }
 
-    // The passage a shape touching geometry through an aperture is making, its centre yet to reach the plane.
-    std::optional<LinkPassage> PassageAhead(const LinkedQuery& query, const Leg& leg, const Opening& opening)
+    // A shape whose front is through an opening crosses at the opening's nearest point, within its own radius.
+    LinkPassage PassageWhereTouching(const Leg& leg, const Opening& opening, float distance)
     {
-        const std::optional<LinkContinuation> ahead =
-            ContinueThroughLinks(std::span(opening.Link, 1), leg.From,
-                                 leg.From + leg.Direction * (leg.Length + kApertureMoverReach), query.Entry);
-        if (!ahead || ahead->Entered != opening.Side)
-            return std::nullopt;
-        return PassageOf(*ahead, leg.Direction, ahead->Crossing.Fraction * (leg.Length + kApertureMoverReach));
+        const ApertureFrame& frame = FrameAt(*opening.Link, opening.Side);
+        const Vec2d centre = ApertureCoordinates(frame, leg.From + leg.Direction * distance);
+        const Vec3d nearest = frame.Origin
+            + frame.Right * std::clamp(centre.X, -frame.HalfExtents.X, frame.HalfExtents.X)
+            + frame.Up * std::clamp(centre.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y);
+        const Transform3f& mapping = MappingFrom(*opening.Link, opening.Side);
+        return PassageOf({ .Link = opening.Link,
+                           .Entered = opening.Side,
+                           .Mapping = mapping,
+                           .Exit = mapping.TransformPoint(nearest) },
+                         leg.Direction, leg.Start + distance);
     }
 
-    // Geometry a set carried is reported where it stands, on its side of the passage.
+    // Places a hit made `distance` along the leg. Geometry a set carried is reported where it stands when the
+    // shape is entering by that opening, or began by leaving it; else where the shape touched it.
     template <typename Hit>
-    std::optional<LinkPassage> PlaceHit(Hit& hit, const LinkedQuery& query, const LinkedPath& path, const Leg& leg,
-                                        const Stretch& stretch)
+    std::optional<LinkPassage> PlaceHit(Hit& hit, const LinkedPath& path, const Leg& leg, const Stretch& stretch,
+                                        float distance)
     {
-        const std::optional<LinkPassage> onThisSide = leg.PastPassage ? path.Through : std::nullopt;
-        if (!hit.Carried)
-            return onThisSide;
+        const std::optional<LinkPassage> behind = leg.PastPassage ? path.Through : std::nullopt;
+        if (!std::exchange(hit.Carried, false))
+            return behind;
         const Opening& opening = *stretch.At;
+        const bool entering =
+            !leg.PastPassage && leg.Direction.Dot(FrameAt(*opening.Link, opening.Side).Normal) < 0.0f;
+        const bool left = leg.PastPassage && leg.Passed == opening.Link && leg.PassedSide == opening.Side;
+        if (!entering && !left)
+            return behind;
         const Transform3f& carriedTo = MappingFrom(*opening.Link, opening.Side);
         hit.Point = carriedTo.TransformPoint(hit.Point);
         hit.Normal = carriedTo.Rotation.RotateVector(hit.Normal);
-        hit.Carried = false;
-        if (leg.Passed == opening.Link && leg.PassedSide == opening.Side)
-            return leg.PastPassage ? std::nullopt : path.Through;
-        return leg.PastPassage || leg.Passed != nullptr ? onThisSide : PassageAhead(query, leg, opening);
+        return entering ? std::optional(PassageWhereTouching(leg, opening, distance)) : std::nullopt;
     }
 
     PhysicsQueryFilter MeetingStatic(const PhysicsQueryFilter& filter, StaticCollisionSource source)
@@ -247,8 +257,9 @@ namespace
                                                  MeetingStatic(filter, stretch.At ? stretch.At->Set : query.Level));
                 if (hit.Hit)
                 {
-                    hit.Distance += leg.Start + at;
-                    const std::optional<LinkPassage> through = PlaceHit(hit, query, path, leg, stretch);
+                    const float distance = at + hit.Distance;
+                    hit.Distance = leg.Start + distance;
+                    const std::optional<LinkPassage> through = PlaceHit(hit, path, leg, stretch, distance);
                     return { hit, through, path.BeyondReach };
                 }
                 at = stretch.To;
@@ -265,7 +276,7 @@ namespace
                      path.BeyondReach };
         for (const Leg& leg : std::span(path.Legs).first(path.Count))
         {
-            const Quatf turned = leg.PastPassage ? path.Through->Mapping.Rotation * rotation : rotation;
+            const Quatf turned = leg.PastPassage && path.Through ? path.Through->Mapping.Rotation * rotation : rotation;
             for (float at = 0.0f; at < leg.Length;)
             {
                 const Stretch stretch = StretchFrom(query, path, leg, at);
@@ -274,9 +285,10 @@ namespace
                                                        MeetingStatic(filter, stretch.At ? stretch.At->Set : query.Level));
                 if (hit.Hit)
                 {
+                    const float distance = at + std::clamp(hit.Fraction, 0.0f, 1.0f) * length;
                     if (length != maxDistance)
-                        hit.Fraction = (leg.Start + at + std::clamp(hit.Fraction, 0.0f, 1.0f) * length) / maxDistance;
-                    const std::optional<LinkPassage> through = PlaceHit(hit, query, path, leg, stretch);
+                        hit.Fraction = (leg.Start + distance) / maxDistance;
+                    const std::optional<LinkPassage> through = PlaceHit(hit, path, leg, stretch, distance);
                     return { hit, through, path.BeyondReach };
                 }
                 at = stretch.To;

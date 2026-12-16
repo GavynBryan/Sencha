@@ -158,5 +158,97 @@ TEST(LinkedQueryOpening, GeometryTouchedThroughTheOpeningBeforeTheCentreCrossesI
         EXPECT_NEAR(swept.Through->Exit.X, 40.0f, 1e-3f);
         EXPECT_NEAR(swept.Through->ExitDirection.X, -1.0f, 1e-3f);
     }
-    EXPECT_NEAR(shortOfIt.Through->Distance, length + 0.01f, 1e-3f) << "past the end of the sweep";
+    EXPECT_LE(shortOfIt.Through->Distance, length) << "it crosses where it touches, within the sweep";
+}
+
+// At a grazing angle the centre would cross far along the plane from where the ball touches. It
+// crosses within its radius of where it is, so no stretch of the near room goes unswept.
+TEST(LinkedQueryOpening, AGrazingTouchCrossesAtTheNearestPointOfTheOpening)
+{
+    FlushDoors doors;
+    doors.Box(kHallStep, Vec3d(39.87f, 0.0f, 0.0f), Vec3d(0.1f, 1.9f, 0.9f));
+    doors.Build();
+    const Vec3d grazing = Vec3d(0.0f, 1.0f, 0.08f).Normalized();
+    const Vec3d from = Vec3d(0.0f, 0.0f, -0.015f) - grazing * kTick;
+    const LinkedSweepHit swept = doors.Sweep(from, grazing);
+    ASSERT_TRUE(swept.Hit.Hit);
+    EXPECT_EQ(swept.Hit.Entity, kHallStep);
+    ASSERT_TRUE(swept.Through.has_value());
+    const Vec3d centre = doors.Links[0].AToB.TransformPoint(from + grazing * swept.Through->Distance);
+    EXPECT_LE((swept.Through->Exit - centre).Magnitude(), kBall + 1e-3f);
+}
+
+// Two doors on one wall, passed over by a ball near enough to touch either: level, set, level,
+// set, level, and what stands past them all is met once, at its distance.
+TEST(LinkedQueryOpening, ASweepAlongAWallMeetsEachOpeningInItAndTheLevelBetween)
+{
+    FlushDoors doors;
+    doors.Links.push_back(linked_zones::MakeResolvedLink(LinkId{ 0xe2 }, At(Vec3d(3.0f, 0.0f, 0.0f)),
+                                                         At(Vec3d(80.0f, 0.0f, 0.0f), 90.0f), Vec2d{ 1.0f, 2.0f }));
+    doors.Box(kHallStep, Vec3d(5.5f, 0.0f, -0.25f), Vec3d(0.5f, 1.0f, 0.25f));
+    doors.Build();
+    ASSERT_TRUE(doors.Sets.Find({ LinkId{ 0xe2 }, DockSide::A }));
+    const Vec3d along(1.0f, 0.0f, 0.0f);
+    const LinkedSweepHit swept = doors.Sweep(Vec3d(-3.0f, 0.0f, -0.055f), along, 10.0f);
+    ASSERT_TRUE(swept.Hit.Hit);
+    EXPECT_EQ(swept.Hit.Entity, kHallStep);
+    EXPECT_NEAR(swept.Hit.Fraction * 10.0f, 8.0f - kBall, 2e-3f);
+    EXPECT_FALSE(swept.Through.has_value());
+}
+
+// A post standing on the wall beside the opening, struck as the sweep changes from the level's
+// geometry to the set's on the way in, or back on the way out.
+TEST(LinkedQueryOpening, WhatStandsWhereASweepChangesGeometryIsMetOnce)
+{
+    const float edge = 1.0f + kBall + ApertureTolerance::CollisionCut;
+    const Vec3d along(1.0f, 0.0f, 0.0f);
+    for (const float over : { -0.002f, -0.0001f, 0.0f, 0.0001f, 0.002f })
+        for (const float boundary : { -edge, edge })
+        {
+            FlushDoors doors;
+            const float face = boundary + over + kBall;
+            doors.Box(kHallStep, Vec3d(face + 0.25f, 0.0f, -0.25f), Vec3d(0.25f, 1.0f, 0.25f));
+            doors.Build();
+            const LinkedSweepHit swept = doors.Sweep(Vec3d(boundary - 0.5f, 0.0f, -0.055f), along, 1.0f);
+            ASSERT_TRUE(swept.Hit.Hit) << boundary << " " << over;
+            EXPECT_EQ(swept.Hit.Entity, kHallStep) << boundary << " " << over;
+            EXPECT_NEAR(swept.Hit.Fraction, 0.5f + over, 2e-3f) << boundary << " " << over;
+            EXPECT_FALSE(swept.Through.has_value()) << boundary << " " << over;
+        }
+}
+
+TEST(LinkedQueryOpening, AShapeBehindThePlaneMeetsTheWallTheApertureIsSetOn)
+{
+    FlushDoors doors;
+    doors.Build();
+    const LinkedSweepHit swept = doors.Sweep(Vec3d(0.0f, 0.0f, 0.7f), Vec3d(0.0f, 0.0f, -1.0f), 1.0f);
+    ASSERT_TRUE(swept.Hit.Hit);
+    EXPECT_EQ(swept.Hit.Entity, kRoomWall) << "from behind, the wall's back is whole";
+    EXPECT_NEAR(swept.Hit.Fraction, 0.2f - kBall, 2e-3f);
+    EXPECT_FALSE(swept.Through.has_value());
+}
+
+// Out of one door and against a second, whose set carries a post standing in front of its far end:
+// one query passes one link, so the post is met where the ball touches it, in the hall.
+TEST(LinkedQueryOpening, GeometryTouchedThroughASecondOpeningIsReportedWhereItIsTouched)
+{
+    FlushDoors doors;
+    const Vec3d second(38.0f, 0.0f, 0.0f);
+    doors.Links.push_back(linked_zones::MakeResolvedLink(LinkId{ 0xe2 }, At(second, -90.0f),
+                                                         At(Vec3d(80.0f, 0.0f, 0.0f)), Vec2d{ 1.0f, 2.0f }));
+    doors.Box(kHallStep, Vec3d(80.0f, 0.0f, -0.12f), Vec3d(0.9f, 1.0f, 0.1f));
+    doors.Build();
+    ASSERT_NEAR(doors.Links[1].FrameA.Normal.X, 1.0f, 1e-4f);
+    ASSERT_TRUE(doors.Sets.Find({ LinkId{ 0xe2 }, DockSide::A }));
+    const float shortOfThePlane = 2.0f - 0.01f;
+    const LinkedSweepHit swept = SweepShapeFromLinkExit(
+        PhysicsQueries(doors.Physics), doors.Links, doors.Links[0], DockSide::A, &doors.Sets,
+        CollisionShape::MakeSphere(kBall), Vec3d(40.0f, 0.0f, 0.0f), Quatf::Identity(), kOutOfTheHallDoor,
+        shortOfThePlane, PhysicsQueryFilter{});
+    ASSERT_TRUE(swept.Hit.Hit);
+    EXPECT_EQ(swept.Hit.Entity, kHallStep);
+    EXPECT_NEAR(swept.Hit.Point.X, 37.98f, 1e-2f) << "behind the second door's plane, not at x = 80";
+    EXPECT_GT(swept.Hit.Normal.X, 0.9f) << "facing the ball";
+    EXPECT_FALSE(swept.Hit.Carried);
+    EXPECT_FALSE(swept.Through.has_value());
 }

@@ -434,13 +434,12 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
         {
             links = {};
             const LinkPassage& through = *swept.Through;
-            if (!CrossLink(projectile, state, through, std::min((path - remaining + through.Distance) / path, 1.0f)))
+            if (!CrossLink(projectile, state, through, (path - remaining + through.Distance) / path))
                 continue;
             links = ActiveLinksOf(world);
             crossed = through;
             position = through.Exit;
             direction = through.ExitDirection;
-            // A sphere touching the far side sooner than its centre reaches the plane is past its path's end.
             const float onward = std::max(remaining - through.Distance, 0.0f);
             remaining = ShortOfAnotherAperture(world, through, position, direction, onward);
             if (remaining < onward)

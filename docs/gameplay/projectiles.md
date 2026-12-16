@@ -148,9 +148,8 @@ falling projectile falls the far side's way, within the chord of one tick.
 
 A sphere's front can meet geometry the exit's set carried through the opening
 before its centre reaches the entry's plane, so its contact lies behind the exit's
-plane. It is relocated first, and the contact counts as made at the exit: its
-distance is never negative, even when the tick's path ends before the plane, and
-a projectile that passes or ignores what it met
+plane. It crosses there, at the point of the opening nearest its centre, and the
+contact counts as made at the exit, so a projectile that passes or ignores what it met
 resumes from the exit rather than from inside the wall the exit is set on. Every
 sweep from the exit on, in the rest of the tick, meets the exit aperture's set
 while it could touch that opening (`SweepShapeFromLinkExit`), so a sphere
