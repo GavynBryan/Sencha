@@ -37,6 +37,26 @@ struct EnumSchema<BodyMotion>
     };
 };
 
+// How a body meets what lies on its path through one step.
+enum class BodyMotionQuality : uint8_t
+{
+    Discrete = 0,
+    Swept = 1,
+};
+
+template <>
+struct EnumSchema<BodyMotionQuality>
+{
+    static constexpr std::array Values = {
+        EnumValue{ BodyMotionQuality::Discrete, "discrete", {}, "Tested where each step ends: a small, fast body can pass through a thin wall." },
+        EnumValue{ BodyMotionQuality::Swept, "swept", {}, "A dynamic body is swept along each step, so it stops at a wall it would pass. Costs more." },
+    };
+};
+
+// What a body's surface gives a contact unless it is authored otherwise.
+inline constexpr float kDefaultBodyFriction = 0.2f;
+inline constexpr float kDefaultBodyRestitution = 0.0f;
+
 // Coarse collision category. Drives broadphase pairing: Static never pairs with
 // Static, everything solid pairs with Static and Moving, Trigger reports overlap
 // without resolving it. A fixed, mechanical set; gameplay collision rules layer

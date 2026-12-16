@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <ecs/EntityId.h>
+#include <math/Mat.h>
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
@@ -71,9 +72,22 @@ struct BodyDesc
     float LinearDamping = 0.05f;
     float AngularDamping = 0.05f;
     bool StartAsleep = false;
+    BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
+    float Friction = kDefaultBodyFriction;
+    float Restitution = kDefaultBodyRestitution;
     // For a MeshShape from CollisionShapeCache::BuildMesh, one per triangle in the
     // order it was built from: a hit on a triangle reports its source, not UserData.
     std::span<const TriangleSource> TriangleSources{};
+};
+
+// A body that impulses do not move (static or kinematic) has zero mass, inverse
+// mass and inverse inertia here.
+struct BodyMassProperties
+{
+    float Mass = 0.0f;
+    float InverseMass = 0.0f;
+    Vec3d CenterOfMass = Vec3d::Zero();
+    Mat3d InverseInertia{};
 };
 
 // Work the backend refused because a configured capacity ran out.
@@ -127,6 +141,22 @@ public:
 
     [[nodiscard]] bool IsBodyActive(PhysicsBodyId id) const;
     void WakeBody(PhysicsBodyId id);
+
+    // World space. Each wakes a dynamic body and does nothing to any other.
+    void ApplyImpulse(PhysicsBodyId id, const Vec3d& impulse);
+    void ApplyImpulseAt(PhysicsBodyId id, const Vec3d& impulse, const Vec3d& worldPoint);
+    void ApplyAngularImpulse(PhysicsBodyId id, const Vec3d& angularImpulse);
+
+    // In world space, at the body's current pose.
+    [[nodiscard]] BodyMassProperties GetMassProperties(PhysicsBodyId id) const;
+
+    // Swept acts on dynamic bodies only; a static body keeps no motion quality.
+    void SetMotionQuality(PhysicsBodyId id, BodyMotionQuality quality);
+    [[nodiscard]] BodyMotionQuality GetMotionQuality(PhysicsBodyId id) const;
+    void SetFriction(PhysicsBodyId id, float friction);
+    [[nodiscard]] float GetFriction(PhysicsBodyId id) const;
+    void SetRestitution(PhysicsBodyId id, float restitution);
+    [[nodiscard]] float GetRestitution(PhysicsBodyId id) const;
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 
