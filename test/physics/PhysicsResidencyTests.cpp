@@ -167,6 +167,35 @@ TEST(PhysicsResidency, DormantGeometryStopsColliding)
     EXPECT_LT(ecs.TryGet<LocalTransform>(ball)->Value.Position.Y, restY - 1.0f);
 }
 
+TEST(PhysicsResidency, EvictionEndsTheJointsAndExclusionsOfWhatLeaves)
+{
+    PhysicsWorld physics;
+    World ecs;
+    SetUpPhysics(ecs);
+    RigidBodyBinding binding(physics);
+    const EntityId hook = SpawnAt(ecs, Vec3d(0.0f, 9.0f, 0.0f), kFloorPartition);
+    ecs.AddComponent<Collider>(hook, Collider{ CollisionShape::MakeSphere(0.5f) });
+    const EntityId ball = SpawnDynamicBall(ecs, Vec3d(0.0f, 5.0f, 0.0f), kBallPartition);
+    StoragePartitionSet bothZones;
+    bothZones.Add(kFloorPartition);
+    bothZones.Add(kBallPartition);
+    Tick(binding, ecs, physics, 1, bothZones);
+    const auto bodyOf = [&](EntityId entity) { return ecs.TryGet<PhysicsBodyLink>(entity)->Body; };
+    const PhysicsConstraintId joint = physics.AddFixedConstraint(
+        bodyOf(hook), bodyOf(ball), BodyTransform{ Vec3d(0.0f, -4.0f, 0.0f), Quatf::Identity() });
+    physics.ExcludePair(bodyOf(hook), bodyOf(ball));
+    Tick(binding, ecs, physics, 120, bothZones);
+    ASSERT_FALSE(physics.IsBodyActive(bodyOf(ball)));
+    ASSERT_NEAR(ecs.TryGet<LocalTransform>(ball)->Value.Position.Y, 5.0f, 0.05f);
+
+    binding.EvictPartition(ecs, kFloorPartition);
+    EXPECT_FALSE(physics.IsConstraintValid(joint));
+    EXPECT_EQ(physics.ConstraintCount(), 0u);
+    Tick(binding, ecs, physics, 10, bothZones);
+    EXPECT_FALSE(physics.IsPairExcluded(bodyOf(hook), bodyOf(ball)));
+    EXPECT_LT(physics.GetLinearVelocity(bodyOf(ball)).Y, -1.0f) << "it falls, and the returning zone does not catch it";
+}
+
 TEST(PhysicsResidency, MoverPoolEvictReleasesMoversAndReconcileRestores)
 {
     PhysicsWorld physics;
