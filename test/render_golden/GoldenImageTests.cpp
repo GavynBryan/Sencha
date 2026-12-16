@@ -822,6 +822,18 @@ TEST(GoldenImage, AMoverHalfwayThroughATurnedLinkIsDrawnAsTwoHalves)
                  .ExtraArgs = "+set render_host.link straddle_oblique" });
 }
 
+TEST(GoldenImage, AFirstPersonBodyHalfwayThroughALinkShowsNeitherHalf)
+{
+    CheckScene({ .Name = "linked_own_body_head_on", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link own_body_head_on" });
+}
+
+TEST(GoldenImage, AFirstPersonBodysFarHalfComesOutOfAnExitInSight)
+{
+    CheckScene({ .Name = "linked_own_body_exit_in_sight", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link own_body_exit_in_sight" });
+}
+
 // Without clip distances the halves discard behind their planes. The hardware's clipped
 // triangles interpolate a few edge pixels one level apart, so it keeps its own reference.
 TEST(GoldenImage, AMoverHalfwayThroughALinkIsDrawnByDiscarding)

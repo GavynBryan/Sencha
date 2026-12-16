@@ -647,6 +647,17 @@ if the figure's claim were broken.
   stone either side. A bias that grows with the rectangle's depth behind the eye draws
   the whole rectangle over the stone.
 
+- `linked_own_body_head_on`: linked_straddle_head_on with the cube excluded from the
+  camera, as a first-person camera excludes its own body: head_on with no cube on either
+  side of the opening, only its shadow on the beam's front. A blue cube filling the
+  opening means its far half was drawn in the image its eye stands in.
+- `linked_own_body_exit_in_sight`: The same cube and opening, the far end standing free in
+  room A at (3.4, 2, 5.5) facing the camera. No cube in the opening, which shows room A's
+  floor behind the camera and clear colour; the far end, at the right, shows the same
+  with a whole cube half way out of it. Its left face changes from dark to lit at the
+  end's plane: behind the plane it is the cube where it stands, facing away from room A's
+  light. No cube there means every image of the body was hidden; half a cube means one was.
+
 The `linked_oblique`, `linked_grazing` and `linked_through_link` references moved
 when the recess box behind the aperture was removed. The first two lose the strip
 where the box's side faces drew the far side over the opening's reveal;
