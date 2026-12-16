@@ -194,6 +194,18 @@ TEST(LinkedQueryOpening, ASweepAlongAWallMeetsEachOpeningInItAndTheLevelBetween)
     EXPECT_EQ(swept.Hit.Entity, kHallStep);
     EXPECT_NEAR(swept.Hit.Fraction * 10.0f, 8.0f - kBall, 2e-3f);
     EXPECT_FALSE(swept.Through.has_value());
+
+    // With its front inside an opening it is free until it meets that opening's edge.
+    const float into = 0.005f;
+    const float atTheEdge = std::sqrt(kBall * kBall - (kBall - into) * (kBall - into));
+    for (const float door : { 0.0f, 3.0f })
+    {
+        const LinkedSweepHit inside = doors.Sweep(Vec3d(door, 0.0f, into - kBall), along, 2.0f);
+        ASSERT_TRUE(inside.Hit.Hit) << door;
+        EXPECT_EQ(inside.Hit.Entity, kRoomWall) << door;
+        EXPECT_NEAR(inside.Hit.Fraction * 2.0f, 1.0f - atTheEdge, 2e-3f) << door;
+        EXPECT_FALSE(inside.Through.has_value()) << door;
+    }
 }
 
 // A post standing on the wall beside the opening, struck as the sweep changes from the level's

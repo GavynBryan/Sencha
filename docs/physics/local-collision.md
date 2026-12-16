@@ -78,6 +78,8 @@ moving bodies, characters and triggers are met as before.
   everywhere else (`docs/zone/links.md`, "Queries through a link"). That stretch is
   `SegmentWithinApertureReach`, the segment form of `BoxWithinApertureReach`, with
   the shape's bounding radius and `CollisionCut` as its margin.
+  A query heading into an end that lets nothing in meets the level's there; a
+  character's choice does not ask which way the link runs.
 - **Bodies.** None yet (plan Stage 7). A body that overlaps an aperture's prism
   will name a set the same way, through a per-body choice in the facade.
 
