@@ -2849,3 +2849,11 @@ Bodies report what they touch, and a contact can be turned down before it is sol
 and `ContactPredicate`. `PhysicsWorld` gains `SetReportsContacts`, `ReportsContacts`,
 `ContactEvents` and `SetContactPredicate`. `BodyDesc` gains `ReportsContacts`, so its
 layout moves. No component changes. Save, scene, cooked and wire formats are unchanged.
+
+## v120
+
+Two bodies can be made to pass through each other, and two can be joined. `PhysicsWorld`
+gains `ExcludePair`, `IncludePair`, `IsPairExcluded` and `AddFixedConstraint`.
+`UnpackEntity` (`physics/RigidBodyBinding.h`) reads a value with generation 0, which no
+entity has and a body without `BodyDesc::UserData` carries, as no entity. No component or
+struct layout changes. Save, scene, cooked and wire formats are unchanged.
