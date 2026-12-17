@@ -16,12 +16,16 @@ view's light set. It is not an entity and no system can query it.
 opening, or a wall between the light and the near aperture, lets its light through.
 What the cook bakes through an authored link is blocked on both sides. Until images
 take shadows, keep a live light from standing behind a wall that faces an aperture
-within its range, or give it `Direct` contribution and an authored link.
+within its range, or give it `Direct` contribution and an authored link. That removes
+the leak only for receivers with a lightmap, which take the baked light and skip the
+image; movers and receivers the cook did not chart still get the unshadowed image
+([Baked lights](#baked-lights)).
 
 ## Where it lives
 
 | Piece | File | Owns |
 |---|---|---|
+| `LightWalk` | `render/extract/LightWalk.h` | the one walk of a partition set's usable lights, where each stands; `LightExtractionSystem` and `LightImageExtraction` both call it |
 | `LightImageExtraction` | `render/extract/LightImageExtraction.h` | the frame's one gather of lights whose light passes a link |
 | `CarryLightThroughLink`, `LightImageSelection` | `render/LightImageSelection.h` | one light carried one way; which images each view draws |
 | `GpuLightImage`, `MakeGpuLightImage`, `LightImageReaches` | `render/LightGpuTypes.h` | the record the shader reads, and the CPU twin of its test |
@@ -39,7 +43,8 @@ Once a frame, `LightImageExtraction::Gather`:
    `Directions` let a traveller go (`LetsTravellerIn`, the rule the cook follows),
    where both zones are in the frame's visible set;
 2. walks the lights of each zone some way leaves by, once however many ways leave it,
-   and the persistent partition's once for every way;
+   and the persistent partition's once for every way (a light stored there stands in
+   no zone, so it is tested against every way by its position alone);
 3. keeps each light whose range reaches the near aperture from its front and whose cone
    meets it (`SphereReachesApertureFromFront`, `ConeReachesSphere`, shared with the
    cook), carried through the mapping.
@@ -99,11 +104,14 @@ the depth nor the distance of a view changes how its images are drawn.
 |---|---|---|---|
 | Light images per view | 8, `kMaxLightImages` | `render.light_images.max`, live, 0 to 8 | the lowest ranked are not drawn; counted in `light_images_dropped_count`, logged once when a run of frames with drops starts and once when it ends |
 
+At 0 the gather and the selection do not run, and nothing is counted or logged.
+
 Images never take one of a view's 64 ordinary lights, nor the reverse
 (`LightImageCap.ImagesNeverTakeAnOrdinaryLightsSlot`). `kMaxLightImages` is what the
 view block holds: the images take 896 of its 6608 bytes, and
 `graphics.scratchViewFloorBytes` is sized so that the main view and three linked views
-keep theirs guaranteed ([linked-views.md](linked-views.md#limits)).
+keep theirs guaranteed, with 2 KiB to spare that holds no further block
+([constraints.md](constraints.md), "Main view-uniform floor").
 
 ## Counters
 
@@ -124,8 +132,11 @@ of each, and the persistent partition's lights times every way. Selection costs 
 view the frame's candidates. Shading costs each fragment a range test per image, and the
 aperture test and the light only within range.
 
-A game's material shader that loops over the view's lights itself
-([material-shaders.md](material-shaders.md)) shows images only once it loops over
-`frame.LightImages` as `mesh_forward.frag.glsl` does.
+A game's material shader ([material-shaders.md](material-shaders.md)) draws no images on
+its own: its surface is shaded by the shader and not by the engine's light loops. The
+SDK installs `mesh_view.glsli`, so the shader can read `frame.LightImageCount`,
+`frame.LightImages` and `MAX_LIGHT_IMAGES`. It does not install `lighting.glsli`, which
+holds `LightImageReaches` and the shading, so a shader that wants images writes its own
+test of the rule above and its own shading, as it must for ordinary lights.
 
 Kyusu's viewports draw no images, as they draw no linked views (`docs/deferred.md`).

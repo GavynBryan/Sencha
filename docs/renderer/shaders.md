@@ -158,8 +158,8 @@ There is no reflection step. Three mechanisms hold the contract:
    `MeshViewUniforms`, `GpuSpotShadow`, `GpuPointShadow`, and `GpuLight`, plus
    the total size of each. Adding a field in the wrong place fails the build.
 2. **Hand-mirrored caps.** `engine/shaders/mesh_view.glsli` opens with
-   `MAX_LIGHTS`, `MAX_SPOT_SHADOWS`, `MAX_POINT_SHADOWS`, `MAX_PROBE_VOLUMES`,
-   and `PROBE_VOLUME_CHANNELS`, with a comment pointing at the C++ header. These
+   `MAX_LIGHTS`, `MAX_LIGHT_IMAGES`, `MAX_SPOT_SHADOWS`, `MAX_POINT_SHADOWS`,
+   `MAX_PROBE_VOLUMES`, and `PROBE_VOLUME_CHANNELS`, with a comment pointing at the C++ header. These
    are not generated; changing one side without the other produces a silently
    wrong UBO.
 3. **`std140` discipline.** The frame block is a plain uniform block, so it obeys
