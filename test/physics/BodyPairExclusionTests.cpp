@@ -14,17 +14,6 @@ using namespace ContactScene;
 
 constexpr EntityId kUpper{ 3, 1 };
 
-void StepTimes(PhysicsWorld& world, int ticks)
-{
-    for (int tick = 0; tick < ticks; ++tick)
-        world.Step(kDt);
-}
-
-float Height(const PhysicsWorld& world, PhysicsBodyId body)
-{
-    return world.GetBodyTransform(body).Position.Y;
-}
-
 // One crate resting on another on the ground.
 struct Stack
 {
