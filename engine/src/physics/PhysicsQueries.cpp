@@ -87,9 +87,7 @@ public:
             return false;
         if (!Filter.IncludeCharacters && body.GetObjectLayer() == PhysicsObjectLayers::CharacterBody)
             return false;
-        const EntityId entity = UnpackEntity(body.GetUserData());
-        return std::find(Filter.IgnoreEntities.begin(), Filter.IgnoreEntities.end(), entity)
-            == Filter.IgnoreEntities.end();
+        return !IsIgnored(Filter.IgnoreEntities, UnpackEntity(body.GetUserData()));
     }
 
 private:
@@ -274,7 +272,7 @@ void CollideShape(const PhysicsWorld& world,
     for (const JPH::CollideShapeResult& result : collector.mHits)
     {
         const EntityId entity = SourceOf(impl, result.mBodyID2, result.mSubShapeID2).Entity;
-        if (std::ranges::find(ignored, entity) == ignored.end())
+        if (!IsIgnored(ignored, entity))
             out.push_back(entity);
     }
 

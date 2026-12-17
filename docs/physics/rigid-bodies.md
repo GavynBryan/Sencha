@@ -272,6 +272,7 @@ yes or no:
 | Still, accepted | no: it stays solid even if the answer would now be no |
 | Still, rejected | no: it stays passable even if the answer would now be yes |
 | Asleep | no; again when either wakes |
+| Excluded (`ExcludePair`) | never |
 
 So a predicate whose answer changes with time acts when the bodies next move or wake,
 and setting or clearing the predicate does not disturb what is at rest.
@@ -280,6 +281,76 @@ and setting or clearing the predicate does not disturb what is at rest.
 with; the surfaces may still be up to 2 cm apart, or overlap. For a body that is swept
 this step it is where the sweep meets the other body, taken as standing still. It says
 nothing of where the bodies were before or will be after. Sensors are not asked about.
+
+## Pairs that pass through each other
+
+`PhysicsWorld::ExcludePair(a, b)` makes two bodies pass through each other until
+`IncludePair` undoes it; `IsPairExcluded` asks. The order the two are named in does not
+matter. It is a property of the pair: both still meet everything else.
+
+- **At once.** The change acts in the next step, whether the pair is moving, at rest
+  or asleep, because it wakes both. A crate resting on another falls through it; an
+  overlapping pair that is included again is pushed apart. Asking for what already
+  holds wakes nothing.
+- **Contacts.** An excluded pair has no contact events and the contact predicate is not
+  asked about it. If it was being reported as touching, its contact ends.
+- **Life.** Removing either body ends the pair, by destruction or because its zone left
+  physics, and a body built again when its zone returns is excluded from nothing. Code
+  that excluded the pair does it again. A body given twice, or one no longer in the
+  world, is ignored.
+- **Sensors, queries and characters.** Exclusion governs only what the step solves. A
+  sensor still observes a body it is excluded from, a ray or sweep still strikes both,
+  and a character mover meets a body whatever that body is excluded from.
+
+**Where it is decided.** Each body in an excluded pair carries a Jolt `GroupFilter`
+holding the ids it is excluded from (`BodyPairFilter`). The backend asks it of every
+candidate pair each step, and of every body a swept one may strike, before it reads the
+contacts kept from the last step and before any contact is worked out. So an answer is
+never stale, unlike the predicate's. A body in no excluded pair carries no filter and
+costs nothing beyond the null check the backend already made; one that has partners
+costs a search of them per candidate pair. There is no limit on pairs but memory.
+`BodyContactBench`, whose 600 crates are excluded from nothing, steps in the same time as
+before exclusions existed: 0.754 ms then and 0.753 ms now still, 1.358 and 1.357 ms
+sliding (medians of six alternating runs, measured as in "Cost" above).
+
+## Joints
+
+`PhysicsWorld::AddFixedConstraint(a, b, bInA)` holds `b` at the pose `bInA` in `a`'s body
+space, so `b`'s position is `a.Position + a.Rotation * bInA.Position` and its rotation
+`a.Rotation * bInA.Rotation`. These are the poses `GetBodyTransform` gives, not of the
+centres of mass. It returns a `PhysicsConstraintId`, which `RemoveConstraint` and
+`IsConstraintValid` take as they do a driven pose's; a driven pose target given to it is
+ignored.
+
+- **Which bodies.** Two different bodies in the world, of which one is dynamic; the other
+  may be dynamic, kinematic or static, in either place. Anything else is refused: a debug
+  build asserts, a release build returns an invalid id.
+- **Bodies that start elsewhere** are moved to the pose over the next steps, the lighter
+  one further, closing about a third of the gap each step and gaining no speed from it. The
+  backend corrects their poses without sweeping them, so a wide gap can take them through
+  a wall: put bodies in place before joining them. The same goes for teleporting one of a
+  joined pair.
+- **Waking.** Adding a joint wakes both bodies, and so does removing it: what hung from it
+  falls. Joined bodies sleep and wake together.
+- **Collision.** Joined bodies still collide. Two that overlap or touch at the pose need
+  `ExcludePair` too, or the contact holds them off the pose while the joint pulls them in.
+- **Removing a body** ends its joints, by destruction or because its zone left physics, and
+  wakes the body at the other end. A returning zone does not make them again.
+- **Order.** Joints are solved in the order they were made, so removing one does not change
+  how the others are solved.
+
+## Bodies without an entity
+
+A body made through `PhysicsWorld::AddBody` with no `UserData` belongs to no entity:
+`UnpackEntity` reads the default, as it does anything with generation 0, as no entity.
+Queries strike such a body and report `Hit` with an invalid entity; an overlap lists one
+invalid entity for all of them; a character stands on it with no `Surface`; its contact
+events name it by body id; and sensors pass it over, since an occurrence needs two
+entities. `PhysicsQueryFilter::IgnoreEntities` never ignores it, even when a caller lists
+an invalid entity.
+
+Any number of bodies may be made from one `CollisionShapeHandle`. Each holds the shape
+until it is removed, whatever happens to the others or to the handle.
 
 ## Saves
 

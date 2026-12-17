@@ -223,13 +223,19 @@ the listener in this stage.
 
 ### 1e. Per-pair exclusion, shape-sharing bodies, fixed constraint
 
-- `ExcludePair(bodyA, bodyB)` and `IncludePair`. Store the excluded pairs in
-  `PhysicsWorldImpl` in a sorted container and consult it from the contact listener's
-  validate step. Removing either body removes its pairs.
+**Done** on `claude/physics-pair-exclusion`: exclusions and the fixed constraint are in
+the facade, and a body left without an entity reads as having none. Exclusion is a Jolt
+`GroupFilter` and not the validate step first planned, whose kept answer would leave a pair
+at rest as it was (`docs/physics/rigid-bodies.md`, "Pairs that pass through each other").
+
+- `ExcludePair(bodyA, bodyB)` and `IncludePair`. Each body in an excluded pair carries a
+  group filter listing its partners (`BodyPairFilter`), which Jolt asks of every candidate
+  pair before it reads kept contacts. Removing either body removes its pairs. The group's
+  two ids stay free for Stage 2's channels, whose rule belongs in the same filter class.
 - `AddBody` already takes a `CollisionShapeHandle`. Confirm that two bodies can share
   one cached shape and that a body can be created with no entity in its user data;
   add tests. Fix `HitSource` if it assumes every body has an entity.
-- `AddFixedConstraint(bodyA, bodyB, relativeTransform)` returning a
+- `AddFixedConstraint(bodyA, bodyB, bInA)` returning a
   `PhysicsConstraintId`, on Jolt's `FixedConstraint`. It shares
   `RemoveConstraint` and `IsConstraintValid` with the driven-pose lock. Leave the
   driven-pose lock as it is.
@@ -303,8 +309,9 @@ the first half passes, but the clip does not meet Shot, so the pair is rejected.
   LocalCollision, CharacterBody, and the Character query layer. Their pair table
   stays as the coarse first test.
 - Each body carries a Jolt `CollisionGroup` whose `GroupID` holds `Is` and whose
-  `SubGroupID` holds `Meets` (both are `uint32`, `CollisionGroup.h:24-25`), with one
-  shared `GroupFilter` subclass that implements the rule above.
+  `SubGroupID` holds `Meets` (both are `uint32`, `CollisionGroup.h:24-25`). The rule
+  above goes in `BodyPairFilter` (Stage 1e): a body excluded from others keeps its own,
+  and every other body shares one that excludes nothing.
 - Confirm in the Jolt source where the simulation consults the collision group for a
   body pair, and that it does so before the narrow test. If it does not, stop and
   report.
