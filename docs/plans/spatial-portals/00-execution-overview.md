@@ -315,10 +315,10 @@ depends on unmerged work waits for it or is folded into it.
 | 9 | Physics facade prerequisites. | `04` |
 | 10 | Coupling investigation, two candidates, one deleted: how moving things on the far side feel a straddling body. Static geometry is already settled by Stage 6C. | `04` |
 | 11 | Coupled bodies. | `04` |
-| 12 | Baked direct and probe transport. | `05` |
-| 13 | Dynamic light and shadow transport. | `05` |
+| 12 | Baked direct and probe transport. Done. | `05` |
+| 13 | Dynamic light and shadow transport: unshadowed images first, then shadowed. | `05` |
 | 14 | Hardening: teardown, caps, sanitizers, sweeps, documentation. | `07` |
-| 15 | Links made during play: making and removing a link at run time, placement validation, replication, streaming demand. | `01` section 9 |
+| 15 | Links made during play, in three slices: groundwork; making, removing and placement; replication and saves. | `01` section 9 |
 | | **v1.0 complete** | |
 
 Stages 1 and 2 have merged (PR #230, PR #229). Stage 2 resolved the `docs/deferred.md`
@@ -330,9 +330,8 @@ avoid particle code, so they proceed now. Stage 6P is everything that touches it
 starts once the particle runtime is on `main`. Stage 4 leaves the particle draw bound
 to the main view only, and says so in its handoff.
 
-Stages 12 and 13 do not depend on 9 to 11 and may be reordered. Stage 15 depends only
-on Stage 6C and may be scheduled any time after it; it is listed last because it was
-added last.
+Stages 13 and 15 do not depend on 7 or 9 to 11. They run at the same time, each on its
+own branch, once Stage 15's groundwork slice is on `main`.
 
 ## 8. Merge gates
 

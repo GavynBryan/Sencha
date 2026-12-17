@@ -113,6 +113,9 @@ public:
     // then, and are released just before its new ones are made. Owner thread, after the
     // static bodies are synced and before anything sweeps.
     std::span<const BuildOutcome> BuildPending();
+    // Builds one held link's sets now if they are requested or stale, for a caller that knows
+    // the static bodies around both apertures are standing. Owner thread.
+    void BuildIfPending(LinkId link);
 
     // Whether the link was requested and not removed, built or not.
     [[nodiscard]] bool Holds(LinkId link) const;

@@ -358,13 +358,20 @@ Each authored link has one `LinkResolution`, recomputed in one function:
 | `Active` | both apertures are resident and valid. The link appears in `Active()`. |
 | `Invalid` | malformed, with a `LinkFault`, logged once when the link enters the state |
 
-The faults are checked in this order: `OneEndpoint`, `SameAperture`,
+The faults of a link with endpoints are checked in this order: `NoId`, `SharedId`
+(two links under one id: both are invalid, since everything downstream is keyed by
+id), `OneEndpoint`, `SameAperture`,
 `ClaimedTwice` (decided from authored data alone, so it does not depend on
 residency), then per side `NotAnAperture` (the zone is resident but the
 reference names no aperture there), `ZoneMismatch` and `InvalidFrame`, then
 `ExtentsDiffer` and `Moved`. Endpoints are static. An aperture whose frame
 changes after its link resolved invalidates the link with `Moved` until the
 aperture is rebuilt, for example by its zone reloading.
+
+A link made during play takes its id from `MintRuntimeLinkId`
+(`zone/RuntimeLinkId.h`), which draws on the world's one mint of runtime
+identities, so a saved game carries it on and no id is given twice. An id is never
+used again: to put one end elsewhere, remove the link and make another.
 
 A side resolves through `ResolvePersistableRef`. A stale cached `EntityId` is
 dead, because entity ids are generational, so a reload resolves to the new
@@ -618,8 +625,12 @@ geometry in front of the far plane, carried through the mapping.
 `PreSimulate`, gives `LocalCollisionSets::Reconcile` the active links: it holds
 the sets of those whose zones are both in Physics and removes every other
 link's, by difference each frame while any link resolves or any set is held, so
-a link that stopped being active is removed whether or not a transition said so;
-the physics phase builds what was requested before anything sweeps.
+a link that stopped being active is removed whether or not a transition said so.
+A link whose two zones already have their static bodies
+(`RigidBodyBinding::HoldsBodiesOf`) is built there and then, so one made during
+play is open in its first tick, to what moves in fixed logic as well. Any other,
+such as one whose zone has just arrived, is built by the physics phase before
+anything sweeps.
 
 The mover pool chooses, before each sweep, which static geometry a character
 meets (`CharacterMoverPool`, `CharacterMoveRequest::StaticCollision`): while it
@@ -689,10 +700,14 @@ nothing to block it. Once the exit clears, the same push crosses.
   that failed to load, or invalid. A level's forced teardown invalidates every
   lease before it detaches the zones (`LoadedLevel::Unload`).
 - **Forced teardown.** At the head of every fixed tick, before any character
-  steps, a straddler whose aperture no longer resolves and whose `LinkCrossing`
-  still names that link is put `PlaneSide` in front of the plane it was last
-  judged at, and its crossing ended. A straddler whose crossing already ended or
-  moved on is only released. No mapping to a destination that no longer resolves
+  steps, a straddler whose aperture no longer resolves, or resolves to another
+  frame, and whose `LinkCrossing` still names that link has its crossing ended.
+  The wall the opening cut is whole again, so a straddler behind the plane it was
+  last judged at, or without room for its capsule among the bodies around it, is moved to
+  the nearest pose in front that has room, by the search the rescue below uses;
+  with none, it is put `PlaneSide` in front of the plane. One that already has
+  room is not moved. A straddler whose crossing already ended or moved on is only
+  released. No mapping to a destination that no longer resolves
   is applied. A host without the system, and prediction replay, meet a vanished
   link in `AdvanceLinkCrossing` instead: the crossing ends as `Abandoned` where
   the character stands, with no placement.

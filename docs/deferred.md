@@ -2980,3 +2980,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the seam reported on a character walking through a link seen from the
   side. Then draw clipped near halves after the surface with no bias against it, so
   the near half owns everything in front of its plane.
+
+## Links made during play into a zone that is not loaded
+
+- **What:** a link made during play joins two zones already resident. Nothing
+  streams a zone in because such a link names it.
+- **Where:** `ZoneDemand` reads demand edges from the cooked manifest;
+  `ResolvedLinks` already reports such a link as awaiting its zone.
+- **Trigger:** the first game that places a link end in a zone that may unload
+  while the link stands. Give `ZoneDemand` the links of the world as edges.
+
+## Navigation through links made during play
+
+- **What:** a navigating agent does not route through a link made during play:
+  navigation link pairs are emitted at cook from authored links.
+- **Where:** `engine/src/assets/cook/WorldLinkNavigation.cpp`.
+- **Trigger:** the first agent meant to follow someone through a placed link.
