@@ -166,4 +166,31 @@ check "zone_rules/ decides a game or host policy" \
       '#include[[:space:]]*["<](app|net|camera|controller|input|participant|participant_spawn|core/config)/' \
       "$ENGINE/include/zone_rules" "$ENGINE/src/zone_rules"
 
+# J. Physics simulates and answers queries; replication and prediction are
+# built on it, never the other way round. physics/ therefore names neither, and
+# net/ names nothing of prediction's. net/ reads physics only to know which
+# entities are characters when it streams a zone; a second include is a sign
+# that replication has started to depend on how bodies are simulated.
+check "physics/ reaches up into replication or prediction" \
+      '#include[[:space:]]*["<](prediction|net)/' \
+      "$ENGINE/include/physics" "$ENGINE/src/physics"
+check "net/ reaches up into prediction" \
+      '#include[[:space:]]*["<]prediction/' \
+      "$ENGINE/include/net" "$ENGINE/src/net"
+check_except "net/ depends on how bodies are simulated" \
+      '#include[[:space:]]*["<]physics/' \
+      'net/NetZoneStreaming\.cpp:[0-9]+:#include[[:space:]]*["<]physics/components/CharacterController\.h[">]' \
+      "$ENGINE/include/net" "$ENGINE/src/net"
+
+# K. The runtime has one simulation world, owned by PhysicsStepSystem, so a
+# second PhysicsWorld would be a second set of bodies nothing steps or
+# replicates. The editor's animation and particle previews each own a small
+# world of their own and never meet a runtime one. Tests and benches are not
+# scanned. The pattern matches the type used by value; references, pointers
+# and its own declarations do not count.
+check_except "a PhysicsWorld is constructed outside PhysicsStepSystem" \
+      '(^|[^:~A-Za-z_])PhysicsWorld([[:space:]]+[A-Za-z_]|[[:space:]]*[({]|>)' \
+      'physics/PhysicsStepSystem\.h:[0-9]+:|physics/PhysicsWorld\.(h|cpp):[0-9]+:|authoring/AnimationPreviewSession\.(h|cpp):[0-9]+:|authoring/ParticlePreviewSession\.(h|cpp):[0-9]+:' \
+      "$ENGINE" "$ROOT/app" "$ROOT/editor" "$ROOT/example" "$ROOT/templates"
+
 exit $status
