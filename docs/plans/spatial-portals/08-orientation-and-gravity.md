@@ -1,7 +1,8 @@
 # Orientation and Gravity
 
-Status: proposed execution specification, revision 1 (2026-12-16). Read at `9d3d9eed5`.
-Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini; section 10 records what changed.
+Status: execution specification, revision 2 (2026-12-16), approved by the owner. Read at `9d3d9eed5`.
+Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini, before
+section 2.3 took its present form; section 10 records what changed.
 
 Delivers:
 
@@ -83,22 +84,36 @@ hold their own 9.81, as do the defaults of `CharacterMoveRequest` and
 because the same number was typed each time. Up is a separate constant, so up and gravity
 could disagree.
 
-- **Owner.** A World resource, `WorldGravity { float Strength }`, in the `world/` layer.
-  Not `PhysicsWorld`: characters move in hosts without physics, and particles do not
-  depend on it. It is a level setting, the same on every machine, with one default.
-  Changing it during play is deferred until something needs it, since it would then have
-  to be replicated.
-- **One question.** `GravityOf(world, entity)` answers with the entity's gravity and up:
-  strength from the resource, direction from its `GravityFrame`, or straight down without
-  one. Up and gravity come from one value and cannot disagree. At zero strength an entity
-  still has an up.
-- **No passing it around.** The constructor arguments, members and getters on the systems
-  go, and so do the gravity and up arguments of the character tick and of replay. The
-  mover's request keeps its fields with no default, so leaving them out does not compile.
-- **Physics is told.** `PhysicsStepSystem` pushes the value into Jolt before a step. This
-  is the one copy, it goes one way, and `PhysicsWorld::GetGravity` goes.
+- **Owner.** A World resource, `WorldGravity { float Strength }`, in the `world/` layer
+  (`world/WorldGravity.h`). Not `PhysicsWorld`: characters move in hosts without physics,
+  and particles do not depend on it. Its member initializer is the only place the number
+  is written.
+- **No resource is the default.** A World without one answers with `WorldGravity{}`. Some
+  twenty tests, tools and previews build a World with no shared setup; an install step
+  they could each forget would be the same fault again.
+- **One question.** `GravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
+  with `Acceleration()` derived, so up and gravity cannot disagree and a world at zero
+  strength still has an up. 16B adds the form that takes an entity and reads its
+  `GravityFrame`; callers that have an entity change then.
+- **No passing it around.** Constructor arguments, members and getters on
+  `FreeLocomotionSystem` and `CharacterControllerSystem` go, and so do the gravity and up
+  arguments of `StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive`
+  and `Step`, and the fields of `PawnReplayRequest`. `DilatedCharacterStepSystem` stops
+  holding the locomotion system for it. What stays is the pure kernel that takes values,
+  `StepFreeLocomotion`, and `CharacterMoveRequest`, whose fields lose their defaults so a
+  caller that leaves them out does not compile. Loops read it once, before the loop.
+- **Physics is told.** `PhysicsStepSystem` gives the value to `PhysicsWorld` before a step,
+  which sets it in Jolt only when it differs and then wakes what sleeps. This is the one
+  copy, it goes one way, and `PhysicsWorld::GetGravity` goes: projectiles ask the World.
+  `PhysicsWorldConfig::Gravity` stays as the construction value for a physics world used
+  with no World, and takes its default from `WorldGravity`.
+- **Strength is not authored yet.** No level-settings document exists and nothing needs
+  another strength. Recorded in `docs/deferred.md`. Trigger: the first level with its own.
+  Changing it during play would also have to be replicated.
 - **Content** keeps its scales (`gravity_scale` on a profile, body, projectile or emitter):
-  a multiple of the world's gravity, never an acceleration. Particles stop baking it.
+  a multiple of the world's gravity, never an acceleration. An emitter keeps its scale
+  apart from its authored acceleration, and the step and the bounds form the sum that the
+  loader forms today, from the same operands, so results are equal bit for bit.
 - **Kept that way** by a source test, as `physics_isolation` is: the constant appears in
   one engine header and nowhere else in engine, editor or template code.
 
@@ -286,6 +301,14 @@ mass.
 
 Removing a local collision set must then wake what rests on
 it; today's code says nothing can.
+
+Two findings from physics Stage 1f that 16F must handle:
+
+- Removing a set, each rebuild in `BuildPending` included, leaves the bodies that named it
+  meeting no static geometry. Their source is chosen again after `BuildPending` and before
+  the step.
+- `LocalCollisionTriangles`' two cuts leave a 2 cm gap between the near and far floors. A
+  0.4 m box sliding at 3 m/s caught on it and tumbled; a ball crossed and a crate rested.
 
 A body held through a link is the third step, not the first. Held by the player on the
 same side: 16F. Held from the other side: the hold target goes through the mapping each

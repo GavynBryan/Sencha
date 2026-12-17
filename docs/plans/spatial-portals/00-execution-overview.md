@@ -293,7 +293,7 @@ depends on unmerged work waits for it or is folded into it.
 | `05-light-transport.md` | Baked direct, probes, dynamic lights and shadows through a link. |
 | `06-replication-and-presentation.md` | Prediction, replication, cameras, particles, traces, navigation, perception, saves. |
 | `07-validation-stress-and-profiling.md` | Fixtures, adversarial matrices, counters, benchmarks, evidence. |
-| `08-orientation-and-gravity.md` | Proposed. Characters through links at any orientation, gravity per entity, view righting (stages 16A to 16F). Replaces D4's upright rule for characters when 16E lands. |
+| `08-orientation-and-gravity.md` | Characters through links at any orientation, gravity per entity, view righting (stages 16A to 16F). Replaces D4's upright rule for characters when 16E lands. |
 
 ## 7. Stage order
 
@@ -319,6 +319,7 @@ depends on unmerged work waits for it or is folded into it.
 | 13 | Dynamic light and shadow transport: unshadowed images first, then shadowed. | `05` |
 | 14 | Hardening: teardown, caps, sanitizers, sweeps, documentation. | `07` |
 | 15 | Links made during play, in three slices: groundwork; making, removing and placement; replication and saves. | `01` section 9 |
+| 16 | One owner for gravity (16.0); links at any orientation; gravity per entity; view righting (16A to 16F). Before Stage 15's making and placement slice (owner), so a link can be placed on a floor. | `08` |
 | | **v1.0 complete** | |
 
 Stages 1 and 2 have merged (PR #230, PR #229). Stage 2 resolved the `docs/deferred.md`
@@ -330,8 +331,9 @@ avoid particle code, so they proceed now. Stage 6P is everything that touches it
 starts once the particle runtime is on `main`. Stage 4 leaves the particle draw bound
 to the main view only, and says so in its handoff.
 
-Stages 13 and 15 do not depend on 7 or 9 to 11. They run at the same time, each on its
-own branch, once Stage 15's groundwork slice is on `main`.
+Stages 13, 15 and 16 do not depend on 7 or 9 to 11, save 16F. Stage 15's groundwork is on
+`main`. Stages 13 and 16 run at the same time, each on its own branch. Stage 15's remaining
+slices follow 16D, so that a link placed during play works on a floor from the start.
 
 ## 8. Merge gates
 

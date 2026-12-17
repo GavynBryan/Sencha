@@ -130,6 +130,9 @@ During light extraction for a view, a transmitted image is made when:
 - the destination aperture's zone is in that view's partition set;
 - the image survives the cap.
 
+Lights are gathered once a frame and tested against the source apertures of active links.
+A link never starts a scan of the lights of its own.
+
 An image is render-domain data. It is not a light entity.
 
 A light with `Direct` contribution already baked its transmitted light through a link
@@ -155,6 +158,10 @@ array fits; a large one does not. The cap is therefore small and stated:
 
 Images never consume ordinary forward-light slots. Record both limits in
 `docs/renderer/constraints.md`, with the view block's new asserted size.
+
+`GraphicsConfig::ScratchViewFloorBytes` (24 KiB) holds four blocks of today's size at
+device alignment. Growing the block would silently cost a guaranteed view, so the floor
+rises with it, with a test that says how many views it holds.
 
 Rank: destination aperture on screen; projected affected area; estimated contribution;
 held a slot last frame; `LinkId` then the light's key.
