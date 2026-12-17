@@ -36,7 +36,7 @@ namespace
                                  aperture.HalfExtents.Magnitude()));
 }
 
-[[nodiscard]] GpuLight Carried(const GpuLight& light, const LightImageWay& way)
+[[nodiscard]] GpuLight MapLightThroughWay(const GpuLight& light, const LightImageWay& way)
 {
     GpuLight carried = light;
     const Vec3d position = way.Mapping.TransformPoint(PositionOf(light));
@@ -48,7 +48,7 @@ namespace
     return carried;
 }
 
-[[nodiscard]] Aabb3d Overlap(const Aabb3d& a, const Sphere& sphere)
+[[nodiscard]] Aabb3d ClipToSphereBounds(const Aabb3d& a, const Sphere& sphere)
 {
     const Vec3d reach(sphere.Radius, sphere.Radius, sphere.Radius);
     const Vec3d low = sphere.Center - reach;
@@ -72,11 +72,11 @@ namespace
         box.ExpandToInclude(corner);
         box.ExpandToInclude(light + (corner - light) * spread);
     }
-    box = Overlap(box, Sphere(light, range));
+    box = ClipToSphereBounds(box, Sphere(light, range));
     if (IsSpot(image.Light))
-        box = Overlap(box, MakeSpotBoundingSphere(
-                               light, DirectionOf(image.Light), range,
-                               ToDegrees(std::acos(std::clamp(image.Light.DirectionCone.W, -1.0f, 1.0f)))));
+        box = ClipToSphereBounds(
+            box, MakeSpotBoundingSphere(light, DirectionOf(image.Light), range,
+                                        ToDegrees(std::acos(std::clamp(image.Light.DirectionCone.W, -1.0f, 1.0f)))));
     return box;
 }
 } // namespace
@@ -97,7 +97,7 @@ std::optional<LightImageCandidate> CarryLightThroughLink(RenderEntityKey key, co
 {
     if (!LightReachesAperture(light, way.Near))
         return std::nullopt;
-    const std::optional<GpuLightImage> image = MakeGpuLightImage(Carried(light, way), way.Far);
+    const std::optional<GpuLightImage> image = MakeGpuLightImage(MapLightThroughWay(light, way), way.Far);
     if (!image)
         return std::nullopt;
     const Aabb3d reach = ReachOf(*image, way.Far);
