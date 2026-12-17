@@ -341,7 +341,10 @@ to say, as exclusions are. The backend asks both every step before it reads kept
 an answer is never stale. A body that meets the level is told apart from sets by its layer
 alone.
 
-@@COST@@
+`BodyContactBench` steps 600 crates that meet the level, the level with a set they do not
+name lying in it, and that set. The fastest of six runs' medians, on a machine busy with
+other work: 0.815, 0.827 and 0.876 ms still, and 1.555, 1.551 and 1.551 ms sliding. Runs
+differed by more than any of these do, so they show no large cost and no more than that.
 
 ## Joints
 
