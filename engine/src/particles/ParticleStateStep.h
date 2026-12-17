@@ -28,6 +28,7 @@ struct ParticleStepMotion
     Vec3d Velocity = Vec3d::Zero();
     // Rotates world-space acceleration into a local-space instance's stored space.
     std::optional<Quatf> ToStored;
+    ::Gravity Gravity{};
     Vec3d Wind = Vec3d::Zero();
     // Set when the path passes a link: From to its Entry on the near side, its
     // Exit to To on the far. Axis and Velocity are the far side's.
@@ -66,11 +67,12 @@ struct ParticleRecord
 // link in play (`kLinking` false) has none.
 template <bool kLinking>
 [[nodiscard]] inline ParticleStepMotion ParticleStepMotionOf(const ParticleEffectInstance& instance, double elapsed,
-                                                             const Vec3d& wind,
+                                                             const ParticleEnvironment& environment,
                                                              [[maybe_unused]] const ParticlePathPassage* passage = nullptr)
 {
     ParticleStepMotion motion;
-    motion.Wind = wind;
+    motion.Gravity = environment.Gravity;
+    motion.Wind = environment.Wind;
     if (instance.Space != ParticleSimulationSpace::World)
     {
         motion.ToStored = instance.Frame.Rotation.Conjugate();

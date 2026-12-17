@@ -17,6 +17,7 @@
 #include <movement/components/MotionChannels.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
+#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
@@ -315,11 +316,9 @@ CharacterSweep CharacterMoverPool::Sweep(
     LocalTransform& transform)
 {
     CharacterMover& mover = *S->Slots[slot].Mover;
-    CharacterMoveRequest move;
+    CharacterMoveRequest move(gravity, request.UpAxis);
     move.Velocity = request.Velocity;
-    move.UpAxis = request.UpAxis;
     move.GravityScale = request.GravityScale;
-    move.Gravity = gravity;
     move.DeltaSeconds = dt;
     move.StaticCollision = ChooseStaticCollision(world, entity, slot, request, dt);
 
@@ -347,8 +346,7 @@ CharacterSweep CharacterMoverPool::Sweep(
 void CharacterMoverPool::Drive(
     World& world,
     const StoragePartitionSet& partitions,
-    float dt,
-    const Vec3d& gravity)
+    float dt)
 {
     if (!ReadyToDrive(world) || !S)
         return;
@@ -356,6 +354,7 @@ void CharacterMoverPool::Drive(
     State& state = *S;
     if (!state.DriveQuery)
         state.DriveQuery.emplace(world);
+    const Vec3d gravity = GravityOf(world).Acceleration();
 
     state.DriveQuery->ForEachChunkIn(partitions, [&](auto& view)
     {
@@ -381,7 +380,7 @@ void CharacterMoverPool::Drive(
 
 bool CharacterMoverPool::Step(World& world, EntityId entity,
                               const MotionRequest& request, float dt,
-                              const Vec3d& gravity, CharacterSweep* swept)
+                              CharacterSweep* swept)
 {
     if (!Ready(world) || !S)
         return false;
@@ -400,7 +399,8 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
         return false;
 
     CharacterSweep result =
-        Sweep(world, entity, link->MoverSlot, request, dt, gravity, *kinematics, *support, *transform);
+        Sweep(world, entity, link->MoverSlot, request, dt, GravityOf(world).Acceleration(), *kinematics, *support,
+              *transform);
     if (swept != nullptr)
     {
         result.Entity = entity;

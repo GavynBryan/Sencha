@@ -231,7 +231,7 @@ private:
     std::optional<std::uint32_t> Resolve(AssetId prefab, EntityId root);
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
-    void Fly(EntityId projectile, const FixedSimTime& now);
+    void Fly(EntityId projectile, const FixedSimTime& now, const Vec3d& worldGravity);
     // The nearest thing the sphere meets along `direction` within `distance`, through one of `links`, or
     // on from the exit of the link it `crossed` this tick.
     Swept Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,

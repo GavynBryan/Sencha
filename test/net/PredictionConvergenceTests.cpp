@@ -61,8 +61,6 @@ namespace
 {
     constexpr double kTickSeconds = 1.0 / 60.0;
     constexpr float kDt = 1.0f / 60.0f;
-    const Vec3d kGravity{ 0.0f, -9.81f, 0.0f };
-    const Vec3d kUpAxis{ 0.0f, 1.0f, 0.0f };
 
     // Far from any tick a client counts to on its own, so a stamp built on the
     // shared clock and one built on the local counter can never coincide.
@@ -190,7 +188,7 @@ namespace
         CharacterMoverPool Movers{ Physics };
         MovementTuningResolutionSystem Tuning{ DataAssets };
 
-        FreeLocomotionSystem Locomotion{ kGravity, kUpAxis };
+        FreeLocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         MotionCompositionSystem Composition;
 
@@ -250,7 +248,7 @@ namespace
             Jump.Step(Entities, kDt);
             Composition.Step(Entities);
             Movers.Reconcile(Entities, ActivePartitions());
-            Movers.Drive(Entities, ActivePartitions(), kDt, kGravity);
+            Movers.Drive(Entities, ActivePartitions(), kDt);
         }
 
         [[nodiscard]] Vec3d PositionOf(EntityId pawn) const
@@ -430,8 +428,6 @@ namespace
                     replay.Movers = &Mirror.Movers;
                     replay.AckTick = applied.CommandAck;
                     replay.FixedDeltaSeconds = kDt;
-                    replay.Gravity = kGravity;
-                    replay.UpAxis = kUpAxis;
                     replay.Replay = ReplayEnabled;
                     (void)ReplayPawnState(replay);
                 }

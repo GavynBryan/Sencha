@@ -16,6 +16,7 @@
 #include <movement/MovementIntent.h>
 #include <physics/CharacterMoverPool.h>
 #include <world/ComponentSet.h>
+#include <world/WorldGravity.h>
 #include <time/ActorTime.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -66,7 +67,7 @@ namespace
     // what the ground carries the character by, so a dilated character on a
     // platform rides it at the platform's speed.
     void StepOnce(World& world, CharacterMoverPool* movers, EntityId entity, const MovementIntent& intent,
-                  const RootMotionSample* rootMotion, float dt, float carry, Vec3d gravity, Vec3d upAxis,
+                  const RootMotionSample* rootMotion, float dt, float carry, const Gravity& gravity,
                   const CharacterTickContributions* contributions, SweepSpan span)
     {
         KinematicState* motion = world.TryGet<KinematicState>(entity);
@@ -78,7 +79,7 @@ namespace
         carried.SurfaceVelocity = carried.SurfaceVelocity * carry;
 
         const LocomotionOutput locomotion =
-            StepFreeLocomotion(*motion, carried, intent, *tuning, gravity, upAxis, dt);
+            StepFreeLocomotion(*motion, carried, intent, *tuning, gravity.Acceleration(), gravity.Up, dt);
 
         // The mailboxes are rebuilt per step rather than read off the entity: the
         // live tick clears them during composition, so a step that inherited them
@@ -110,7 +111,7 @@ namespace
         CharacterSweep swept;
         if (movers != nullptr)
         {
-            if (movers->Step(world, entity, motionRequest, dt, gravity, &swept))
+            if (movers->Step(world, entity, motionRequest, dt, &swept))
                 AdvanceLinkCrossing(world, movers, entity, swept.From, swept.To, span);
             return;
         }
@@ -139,8 +140,6 @@ void StepScaledCharacterTick(World& world,
                              std::uint64_t tick,
                              float fixedDeltaSeconds,
                              std::int64_t scaleQ16,
-                             Vec3d gravity,
-                             Vec3d upAxis,
                              const CharacterTickContributions* contributions)
 {
     if (!CharacterTickModeSupported(world, entity) || scaleQ16 <= 0)
@@ -149,13 +148,14 @@ void StepScaledCharacterTick(World& world,
     const int substeps = scale > 1.0 ? static_cast<int>(std::ceil(scale)) : 1;
     const float step = static_cast<float>(fixedDeltaSeconds * scale / substeps);
     const float carry = static_cast<float>(1.0 / scale);
+    const Gravity gravity = GravityOf(world);
     // Asked again rather than remembered, so a replayed tick is carried by what the
     // source says now -- after a correction, not before it. Each substep turns its share.
     RootMotionSample rootMotion;
     const bool carried = SampleRootMotion(world, entity, tick, fixedDeltaSeconds, rootMotion);
     rootMotion.TurnRadians /= static_cast<float>(substeps);
     for (int i = 0; i < substeps; ++i)
-        StepOnce(world, movers, entity, intent, carried ? &rootMotion : nullptr, step, carry, gravity, upAxis,
+        StepOnce(world, movers, entity, intent, carried ? &rootMotion : nullptr, step, carry, gravity,
                  i == 0 ? contributions : nullptr,
                  SweepSpan{ .Begin = static_cast<float>(i) / substeps, .End = static_cast<float>(i + 1) / substeps });
 }
@@ -165,9 +165,7 @@ void StepCharacterTick(World& world,
                        EntityId entity,
                        const MovementIntent& intent,
                        std::uint64_t tick,
-                       float fixedDeltaSeconds,
-                       Vec3d gravity,
-                       Vec3d upAxis)
+                       float fixedDeltaSeconds)
 {
-    StepScaledCharacterTick(world, movers, entity, intent, tick, fixedDeltaSeconds, kActorTimeOne, gravity, upAxis);
+    StepScaledCharacterTick(world, movers, entity, intent, tick, fixedDeltaSeconds, kActorTimeOne);
 }

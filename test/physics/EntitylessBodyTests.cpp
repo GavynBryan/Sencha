@@ -135,7 +135,7 @@ TEST(EntitylessBody, ACharacterStandsOnItAndOnNoEntity)
     (void)world.AddBody(WithoutEntity(Ground()));
     CharacterMoverConfig config;
     CharacterMover mover(world, config, Vec3d(0.0f, config.Height * 0.5f + 0.05f, 0.0f));
-    CharacterMoveRequest request;
+    CharacterMoveRequest request(Gravity{}.Acceleration(), Vec3d::Up());
     request.Velocity = Vec3d(0.0f, -1.0f, 0.0f);
     request.DeltaSeconds = kDt;
     CharacterMoveResult moved;

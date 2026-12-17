@@ -390,9 +390,8 @@ TEST(BodyContactEvents, ACharacterStandingOnAReportingBodyIsNotReported)
 
     for (int tick = 0; tick < 60; ++tick)
     {
-        CharacterMoveRequest request;
+        CharacterMoveRequest request(Vec3d(0.0f, -9.81f, 0.0f), Vec3d::Up());
         request.Velocity = Vec3d(0.0f, -1.0f, 0.0f);
-        request.Gravity = Vec3d(0.0f, -9.81f, 0.0f);
         request.DeltaSeconds = kDt;
         (void)mover.Move(request);
         world.Step(kDt);

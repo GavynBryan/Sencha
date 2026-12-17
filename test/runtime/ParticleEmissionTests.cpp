@@ -247,6 +247,6 @@ TEST(ParticleEmission, LocalSpaceGravityFollowsTheWorldWhateverTheEmittersTurn)
     content.Follow(effect, Vec3d::Zero(), 1.0, 0, upsideDown);
     const std::vector<Spawned> stored = Particles(content);
     ASSERT_EQ(stored.size(), 1u);
-    EXPECT_NEAR(stored[0].Position.Y, 0.5f * kParticleStandardGravity, 1e-3f)
+    EXPECT_NEAR(stored[0].Position.Y, 0.5f * WorldGravity{}.Strength, 1e-3f)
         << "upside down, falling is up in the emitter's own space";
 }

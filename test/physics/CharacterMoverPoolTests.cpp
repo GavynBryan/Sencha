@@ -14,6 +14,7 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
 #include <time/ActorTime.h>
+#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 
 namespace
@@ -118,7 +119,7 @@ TEST(CharacterMoverPool, CreatesLinkAndDrivesMoverOntoFloor)
     {
         pool.Reconcile(ecs, ActivePartitions());
         StepLocomotion(ecs, player);
-        pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+        pool.Drive(ecs, ActivePartitions(), kFixedDt);
     }
 
     const LocalTransform* rest = ecs.TryGet<LocalTransform>(player);
@@ -142,7 +143,7 @@ TEST(CharacterMoverPool, UpwardRequestLaunchesMoverUpward)
     {
         pool.Reconcile(ecs, ActivePartitions());
         StepLocomotion(ecs, player);
-        pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+        pool.Drive(ecs, ActivePartitions(), kFixedDt);
     }
     const float restY =
         ecs.TryGet<LocalTransform>(player)->Value.Position.Y;
@@ -157,7 +158,7 @@ TEST(CharacterMoverPool, UpwardRequestLaunchesMoverUpward)
     float peakY = restY;
     for (int index = 0; index < 30; ++index)
     {
-        pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+        pool.Drive(ecs, ActivePartitions(), kFixedDt);
         peakY = std::max(
             peakY,
             ecs.TryGet<LocalTransform>(player)->Value.Position.Y);
@@ -182,7 +183,7 @@ TEST(CharacterMoverPool, ReconcileGateHoldsWhenNothingStructuralChanged)
     for (int index = 0; index < 10; ++index)
     {
         pool.Reconcile(ecs, ActivePartitions());
-        pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+        pool.Drive(ecs, ActivePartitions(), kFixedDt);
     }
     EXPECT_EQ(pool.ReconcilePasses(), 1u);
 }
@@ -235,7 +236,8 @@ TEST(CharacterMoverPool, SetPositionUpdatesMoverAndTransformTogether)
     ASSERT_TRUE(pool.SetPosition(ecs, player, thresholdClamp));
     EXPECT_EQ(ecs.TryGet<LocalTransform>(player)->Value.Position, thresholdClamp);
 
-    pool.Drive(ecs, ActivePartitions(), 0.0f, Vec3d::Zero());
+    ecs.SetResource(WorldGravity{ .Strength = 0.0f });
+    pool.Drive(ecs, ActivePartitions(), 0.0f);
     EXPECT_EQ(ecs.TryGet<LocalTransform>(player)->Value.Position, thresholdClamp);
 }
 
@@ -329,11 +331,11 @@ TEST(CharacterMoverPoolStep, MovesOneCharacterExactlyAsDriveDoes)
             if (useStep)
             {
                 const MotionRequest request = *ecs.TryGet<MotionRequest>(player);
-                EXPECT_TRUE(pool.Step(ecs, player, request, kFixedDt, kGravity));
+                EXPECT_TRUE(pool.Step(ecs, player, request, kFixedDt));
             }
             else
             {
-                pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+                pool.Drive(ecs, ActivePartitions(), kFixedDt);
             }
         }
 
@@ -364,7 +366,7 @@ TEST(CharacterMoverPoolStep, RefusesAnEntityWithNoMover)
     CharacterMoverPool pool(physics);
 
     const EntityId bare = ecs.CreateEntity();
-    EXPECT_FALSE(pool.Step(ecs, bare, MotionRequest{}, kFixedDt, kGravity));
+    EXPECT_FALSE(pool.Step(ecs, bare, MotionRequest{}, kFixedDt));
     EXPECT_FALSE(pool.RestorePosition(ecs, bare, Vec3d(1.0f, 1.0f, 1.0f)));
 }
 
@@ -387,7 +389,7 @@ TEST(CharacterMoverPoolStep, RestoreIsWhereTheNextSweepStartsFrom)
     {
         pool.Reconcile(ecs, ActivePartitions());
         StepLocomotion(ecs, player);
-        pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+        pool.Drive(ecs, ActivePartitions(), kFixedDt);
     }
 
     const Vec3d moved(4.0f, ecs.TryGet<LocalTransform>(player)->Value.Position.Y,
@@ -396,13 +398,13 @@ TEST(CharacterMoverPoolStep, RestoreIsWhereTheNextSweepStartsFrom)
 
     // A standing sweep must leave it where the restore put it.
     ecs.TryGet<MotionRequest>(player)->Velocity = Vec3d(0.0f, 0.0f, 0.0f);
-    pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+    pool.Drive(ecs, ActivePartitions(), kFixedDt);
     EXPECT_NEAR(ecs.TryGet<LocalTransform>(player)->Value.Position.X, 4.0f, 1e-3f);
 
     // The negative control for the same claim: writing only the transform is
     // reverted by the sweep, because the mover was never told.
     ecs.TryGet<LocalTransform>(player)->Value.Position.X = -7.0f;
-    pool.Drive(ecs, ActivePartitions(), kFixedDt, kGravity);
+    pool.Drive(ecs, ActivePartitions(), kFixedDt);
     EXPECT_NEAR(ecs.TryGet<LocalTransform>(player)->Value.Position.X, 4.0f, 1e-3f)
         << "the transform-only write survived a sweep, so this test can no "
            "longer tell a real correction from a lost one";
@@ -436,7 +438,8 @@ TEST(CharacterMoverPool, ACharacterPlacedUnderAnotherEntityBecomesARootWhereItSt
     EXPECT_NEAR(std::abs(rooted->Value.Rotation.Y), 1.0f, 1e-4f);
 
     ecs.TryGet<MotionRequest>(character)->Velocity = Vec3d(6.0f, 0.0f, 0.0f);
-    pool.Drive(ecs, ActivePartitions(), kFixedDt, Vec3d::Zero());
+    ecs.SetResource(WorldGravity{ .Strength = 0.0f });
+    pool.Drive(ecs, ActivePartitions(), kFixedDt);
     EXPECT_GT(ecs.TryGet<LocalTransform>(character)->Value.Position.X, 9.0f);
 }
 

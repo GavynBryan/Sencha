@@ -27,8 +27,6 @@
 namespace
 {
 constexpr float kDt = 1.0f / 60.0f;
-const Vec3d kGravity(0.0f, -9.81f, 0.0f);
-const Vec3d kUp(0.0f, 1.0f, 0.0f);
 
 struct Walkers
 {
@@ -54,7 +52,7 @@ struct Walkers
     {
         MovementIntent intent;
         intent.WishDir = Vec3d(1.0f, 0.0f, 0.0f);
-        StepScaledCharacterTick(Entities, nullptr, walker, intent, 0, dt, scaleQ16, kGravity, kUp);
+        StepScaledCharacterTick(Entities, nullptr, walker, intent, 0, dt, scaleQ16);
     }
 
     Vec3d Position(EntityId walker) { return Entities.TryGet<LocalTransform>(walker)->Value.Position; }
@@ -113,7 +111,7 @@ TEST(ActorTimeMovement, ADilatedActorRidesAPlatformAtThePlatformsSpeed)
         for (int tick = 0; tick < ticks; ++tick)
         {
             world.Entities.TryGet<SupportState>(rider)->Kind = SupportKind::Stable;
-            StepScaledCharacterTick(world.Entities, nullptr, rider, still, 0, kDt, kActorTimeOne / 2, kGravity, kUp);
+            StepScaledCharacterTick(world.Entities, nullptr, rider, still, 0, kDt, kActorTimeOne / 2);
         }
     };
     ride(600);
@@ -168,8 +166,7 @@ TEST(ActorTimeMovement, TheScheduleStepsADilatedCharacterExactlyOnceATick)
             continue;
         MovementIntent intent;
         intent.WishDir = Vec3d(1.0f, 0.0f, 0.0f);
-        StepScaledCharacterTick(reference.Entities, nullptr, expected, intent, tick, kDt, kActorTimeOne / 2, kGravity,
-                                kUp);
+        StepScaledCharacterTick(reference.Entities, nullptr, expected, intent, tick, kDt, kActorTimeOne / 2);
     }
     EXPECT_NEAR(world.TryGet<LocalTransform>(slowed)->Value.Position.X, reference.Position(expected).X, 1.0e-5f);
 
