@@ -57,6 +57,14 @@ LightImageWay Way(const ApertureFrame& near, const ApertureFrame& far, bool auth
                           .Authored = authored };
 }
 
+ResolvedLink LitLink(std::uint64_t id, const ApertureFrame& a, const ApertureFrame& b, StoragePartitionId partitionA,
+                     StoragePartitionId partitionB, std::uint32_t directions = DockDirectionBoth)
+{
+    ResolvedLink link = Link(id, a, b, partitionA, partitionB, directions);
+    link.CarriesLiveLight = true;
+    return link;
+}
+
 PointLightComponent PointOf(float range = 10.0f, float intensity = 1.0f)
 {
     PointLightComponent light{};
@@ -99,7 +107,7 @@ struct LitRooms
     MaterialCache Materials;
     MaterialSetCache MaterialSets;
     World Entities;
-    std::vector<ResolvedLink> Links{ Link(1, kRoomEnd, kHallEnd, kRoom, kHall) };
+    std::vector<ResolvedLink> Links{ LitLink(1, kRoomEnd, kHallEnd, kRoom, kHall) };
     std::vector<WaitingLinkEnd> Waiting;
     StoragePartitionSet Visible;
     RenderViewRecords Views;
@@ -319,13 +327,47 @@ TEST(LightImageExtraction, ALightOnOneSideIsCarriedIntoTheOther)
     EXPECT_EQ(rooms.Counts().Packed, 1u);
 }
 
+// docs/renderer/linked-lights.md, "Which links carry light".
+TEST(LightImageExtraction, ALinkThatDoesNotCarryLiveLightGivesNoViewAnImage)
+{
+    LitRooms rooms;
+    rooms.Light(kRoom, kInFrontOfRoomEnd);
+    rooms.Links[0].CarriesLiveLight = false;
+    rooms.LookFrom(Vec3d{ 0.0f, 1.5f, 6.0f }, 0.0f);
+    EXPECT_FALSE(AnyLinkCarriesLiveLight(rooms.Links));
+    (void)rooms.Extract(LinkedViewSettings{ .MaxViews = 1 });
+    ASSERT_EQ(rooms.Views.Count(), 2u) << "the link is still seen through";
+    EXPECT_EQ(rooms.Views[1].Lights.LightImageCount, 0u);
+    EXPECT_EQ(rooms.Views.Main().Lights.LightImageCount, 0u);
+    EXPECT_EQ(rooms.Counts().Candidates, 0u);
+
+    rooms.Links[0].CarriesLiveLight = true;
+    (void)rooms.Extract(LinkedViewSettings{ .MaxViews = 1 });
+    EXPECT_EQ(rooms.Views[1].Lights.LightImageCount, 1u);
+}
+
+TEST(LightImageExtraction, OfTwoLinksOnlyTheOneThatCarriesLiveLightCarriesIt)
+{
+    // Each light reaches only the room end before it; the dark link's hall end is at x 40, the lit one's at 44.
+    LitRooms rooms;
+    rooms.Links[0].CarriesLiveLight = false;
+    rooms.Links.push_back(LitLink(2, Aperture(Vec3d{ 10.0f, 1.5f, 0.0f }, 180.0f),
+                                  Aperture(Vec3d{ 44.0f, 1.5f, 0.0f }, 0.0f), kRoom, kHall));
+    rooms.Light(kRoom, kInFrontOfRoomEnd, PointOf(4.0f));
+    rooms.Light(kRoom, Vec3d{ 10.0f, 1.5f, 3.0f }, PointOf(4.0f));
+    const RenderLightSet& lights = rooms.Extract();
+    ASSERT_EQ(lights.LightImageCount, 1u);
+    ExpectAt(PositionOf(lights.LightImages[0].Light), Vec3d{ 44.0f, 1.5f, 3.0f });
+    EXPECT_EQ(rooms.Counts().Candidates, 1u);
+}
+
 TEST(LightImageExtraction, LightCrossesOnlyTheWaysTheLinkAllows)
 {
     LitRooms rooms;
     rooms.Light(kRoom, kInFrontOfRoomEnd);
-    rooms.Links = { Link(1, kRoomEnd, kHallEnd, kRoom, kHall, DockDirectionAToB) };
+    rooms.Links = { LitLink(1, kRoomEnd, kHallEnd, kRoom, kHall, DockDirectionAToB) };
     EXPECT_EQ(rooms.Extract().LightImageCount, 1u);
-    rooms.Links = { Link(1, kRoomEnd, kHallEnd, kRoom, kHall, DockDirectionBToA) };
+    rooms.Links = { LitLink(1, kRoomEnd, kHallEnd, kRoom, kHall, DockDirectionBToA) };
     EXPECT_EQ(rooms.Extract().LightImageCount, 0u);
     EXPECT_EQ(rooms.Counts().Candidates, 0u);
 }
@@ -335,7 +377,7 @@ TEST(LightImageExtraction, ALinkInsideOneZoneCarriesTheSameImageAsOneBetweenTwo)
     LitRooms between;
     between.Light(kRoom, kInFrontOfRoomEnd);
     LitRooms inside;
-    inside.Links = { Link(1, kRoomEnd, kHallEnd, kRoom, kRoom) };
+    inside.Links = { LitLink(1, kRoomEnd, kHallEnd, kRoom, kRoom) };
     inside.Light(kRoom, kInFrontOfRoomEnd);
     ASSERT_EQ(between.Extract().LightImageCount, 1u);
     EXPECT_TRUE(SameImages(between.Extract(), inside.Extract()));
@@ -425,7 +467,7 @@ TEST(LightImageExtraction, ALightIsTakenWhereItStandsNotWhereItIsStored)
 TEST(LightImageExtraction, APersistentLightIsCarriedOnceByEachLinkItStandsBefore)
 {
     LitRooms rooms;
-    rooms.Links.push_back(Link(2, Aperture(Vec3d{ 100.0f, 1.5f, 0.0f }, 180.0f), kHallEnd, kRoom, kHall));
+    rooms.Links.push_back(LitLink(2, Aperture(Vec3d{ 100.0f, 1.5f, 0.0f }, 180.0f), kHallEnd, kRoom, kHall));
     rooms.Light(PersistentStoragePartition, kInFrontOfRoomEnd);
     EXPECT_EQ(rooms.Extract().LightImageCount, 1u);
 }
@@ -435,8 +477,8 @@ TEST(LightImageExtraction, AnImageSeenThroughALinkIsDrawnThereAndCarriedNoFurthe
     // Facing ends 4 m apart with a light between, off the axis: one image out of each, whatever
     // the depth of view, never an image of an image.
     LitRooms corridor;
-    corridor.Links = { Link(1, Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f), Aperture(Vec3d{ 0.0f, 1.5f, 4.0f }, 0.0f),
-                            kRoom, kRoom) };
+    corridor.Links = { LitLink(1, Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f), Aperture(Vec3d{ 0.0f, 1.5f, 4.0f }, 0.0f),
+                               kRoom, kRoom) };
     corridor.Light(kRoom, Vec3d{ 0.5f, 1.5f, 1.0f }, PointOf(50.0f));
     corridor.LookFrom(Vec3d{ 0.0f, 1.5f, 3.0f }, 0.0f);
     (void)corridor.Extract(LinkedViewSettings{ .MaxViews = 4, .MaxDepth = 4 });

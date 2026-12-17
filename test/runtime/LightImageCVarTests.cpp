@@ -34,11 +34,19 @@ struct LitDoorFrame
     RenderInstrumentation Instrumentation{ .Stats = &Stats };
     DefaultRenderPipeline Pipeline{ &Logging, &Console };
 
-    LitDoorFrame(std::uint32_t lights)
+    LitDoorFrame(std::uint32_t lights, bool doorCarriesLiveLight = true)
     {
         EngineConsoleBuiltins::RegisterRuntimeCVars(Console, Loop, Runtime);
         Pipeline.SetAssetStores(Meshes, Materials, MaterialSets);
         Pipeline.SetInstrumentation(&Instrumentation);
+        if (doorCarriesLiveLight)
+        {
+            WorldLink door = LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
+            door.CarriesLiveLight = true;
+            Doors.DestroyLinks();
+            Doors.AuthorLink(door);
+            Doors.Resolve();
+        }
         World& world = Doors.Runtime.Entities();
         const ResolvedLink& door = *world.GetResource<ResolvedLinks>().Find(kDoor);
         for (std::uint32_t light = 0; light < lights; ++light)
@@ -86,6 +94,16 @@ TEST(LightImageCVar, ZeroCarriesNoLightAndCountsNoDrop)
 {
     LitDoorFrame frame(2);
     frame.SetMaxLightImages(0.0);
+    frame.Extract();
+    EXPECT_EQ(frame.Stats.LightImageCandidates, 0u);
+    EXPECT_EQ(frame.Stats.LightImagesPacked, 0u);
+    EXPECT_EQ(frame.Stats.LightImagesDropped, 0u);
+}
+
+TEST(LightImageCVar, ADoorAuthoredWithoutLiveLightCarriesNone)
+{
+    LitDoorFrame frame(2, false);
+    ASSERT_FALSE(frame.Doors.Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor)->CarriesLiveLight);
     frame.Extract();
     EXPECT_EQ(frame.Stats.LightImageCandidates, 0u);
     EXPECT_EQ(frame.Stats.LightImagesPacked, 0u);

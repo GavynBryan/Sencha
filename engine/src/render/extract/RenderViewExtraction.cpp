@@ -86,7 +86,8 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
 
     LightImagesOpen = true;
-    const bool carriesImages = inputs.Visible != nullptr && inputs.MaxLightImages > 0;
+    const bool carriesImages =
+        inputs.Visible != nullptr && inputs.MaxLightImages > 0 && AnyLinkCarriesLiveLight(inputs.Active);
     const std::span<const LightImageCandidate> images = carriesImages
         ? LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active)
         : std::span<const LightImageCandidate>{};

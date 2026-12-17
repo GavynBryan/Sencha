@@ -35,6 +35,7 @@ struct ResolvedLink
     Transform3f BToA{};
     std::uint32_t Directions = DockDirectionBoth;
     bool Upright = false;
+    bool CarriesLiveLight = false;
     StoragePartitionId PartitionA{};
     StoragePartitionId PartitionB{};
     // Each zone's participation as of the last update: the frame's.

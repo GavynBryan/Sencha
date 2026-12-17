@@ -1,6 +1,7 @@
 // LinkAperture and WorldLink's endpoints in a scene: they round trip, a
-// default aperture is the documented size, and a world link written before
-// links had endpoints reads as a demand-only link.
+// default aperture is the documented size, a world link written before
+// links had endpoints reads as a demand-only link, and one written before
+// links carried live light carries none.
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -56,6 +57,7 @@ TEST(LinkApertureSerialization, ApertureAndEndpointsRoundTrip)
     link.Directions = DockDirectionBToA;
     link.EndpointA.Target = PersistentEntityId{ 0x10 };
     link.EndpointB.Target = PersistentEntityId{ 0x20 };
+    link.CarriesLiveLight = true;
     source.Components.AddComponent(linkEntity, link);
 
     const auto parsed = JsonParse(JsonStringify(SaveSceneJson(source, serializers), true));
@@ -72,6 +74,7 @@ TEST(LinkApertureSerialization, ApertureAndEndpointsRoundTrip)
     EXPECT_EQ(readLink->Directions, DockDirectionBToA);
     EXPECT_EQ(readLink->EndpointA.Target, PersistentEntityId{ 0x10 });
     EXPECT_EQ(readLink->EndpointB.Target, PersistentEntityId{ 0x20 });
+    EXPECT_TRUE(readLink->CarriesLiveLight);
     EXPECT_FALSE(readLink->EndpointA.Entity.IsValid()) << "a scene holds the persistent id, never a live entity";
 }
 
@@ -126,4 +129,37 @@ TEST(LinkApertureSerialization, AWorldLinkWithoutEndpointFieldsLoadsAsDemandOnly
     EXPECT_EQ(link->ZoneB, ZoneId{ 0xa2 });
     EXPECT_FALSE(link->EndpointA.Target.IsValid());
     EXPECT_FALSE(link->EndpointB.Target.IsValid());
+}
+
+TEST(LinkApertureSerialization, AWorldLinkWrittenBeforeLiveLightThroughLinksCarriesNone)
+{
+    EXPECT_FALSE(WorldLink{}.CarriesLiveLight);
+    const ComponentSerializerRegistry serializers = EngineSerializers();
+    const auto parsed = JsonParse(R"({
+        "version": 1,
+        "entities": [
+            {
+                "components": {
+                    "World Link": {
+                        "id": "00000000000000e1",
+                        "zone_a": "00000000000000a1",
+                        "zone_b": "00000000000000a2",
+                        "kind": "teleport",
+                        "directions": 3,
+                        "endpoint_a": "0000000000000010",
+                        "endpoint_b": "0000000000000020"
+                    }
+                }
+            }
+        ],
+        "hierarchy": []
+    })");
+    ASSERT_TRUE(parsed.has_value());
+    Registry loaded = EngineRegistry();
+    SceneLoadError error;
+    ASSERT_TRUE(LoadSceneJson(*parsed, loaded, serializers, &error)) << error.Message;
+    const WorldLink* link = Only<WorldLink>(loaded);
+    ASSERT_NE(link, nullptr);
+    EXPECT_EQ(link->EndpointB.Target, PersistentEntityId{ 0x20 });
+    EXPECT_FALSE(link->CarriesLiveLight);
 }

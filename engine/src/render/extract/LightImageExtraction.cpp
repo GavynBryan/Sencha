@@ -14,6 +14,9 @@ void LightImageExtraction::FindWays(const World& world, const StoragePartitionSe
 {
     Ways.clear();
     for (const ResolvedLink& link : active)
+    {
+        if (!link.CarriesLiveLight)
+            continue;
         for (const DockSide source : { DockSide::A, DockSide::B })
         {
             const DockSide far = OtherSide(source);
@@ -32,6 +35,7 @@ void LightImageExtraction::FindWays(const World& world, const StoragePartitionSe
                 .Authored = HasAuthoredPersistentId(world, link.Link),
             });
         }
+    }
     std::ranges::stable_sort(Ways, {}, [](const LightImageWay& way) { return way.SourcePartition.Value; });
 }
 
@@ -82,4 +86,9 @@ std::span<const LightImageCandidate> LightImageExtraction::Gather(const World& w
     if (visible.Contains(PersistentStoragePartition))
         GatherFrom(world, PersistentStoragePartition, ways);
     return Candidates;
+}
+
+bool AnyLinkCarriesLiveLight(std::span<const ResolvedLink> active)
+{
+    return std::ranges::any_of(active, &ResolvedLink::CarriesLiveLight);
 }

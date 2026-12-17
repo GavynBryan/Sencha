@@ -10,8 +10,9 @@
 class World;
 struct ResolvedLink;
 
-// Gathers, once a frame, every light whose light passes an active link: one walk of the
-// lights of each visible zone light leaves by. docs/renderer/linked-lights.md, "Gathering".
+// Gathers, once a frame, every light whose light passes an active link that carries live
+// light: one walk of the lights of each visible zone light leaves by.
+// docs/renderer/linked-lights.md, "Gathering".
 class LightImageExtraction
 {
 public:
@@ -29,3 +30,5 @@ private:
     LightWalk Walk;
     StoragePartitionSet Source;
 };
+
+[[nodiscard]] bool AnyLinkCarriesLiveLight(std::span<const ResolvedLink> active);
