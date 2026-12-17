@@ -703,7 +703,7 @@ nothing to block it. Once the exit clears, the same push crosses.
   steps, a straddler whose aperture no longer resolves, or resolves to another
   frame, and whose `LinkCrossing` still names that link has its crossing ended.
   The wall the opening cut is whole again, so a straddler behind the plane it was
-  last judged at, or without room for its capsule against the level, is moved to
+  last judged at, or without room for its capsule among the bodies around it, is moved to
   the nearest pose in front that has room, by the search the rescue below uses;
   with none, it is put `PlaneSide` in front of the plane. One that already has
   room is not moved. A straddler whose crossing already ended or moved on is only

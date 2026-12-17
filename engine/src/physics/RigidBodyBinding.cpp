@@ -404,6 +404,8 @@ bool RigidBodyBinding::HoldsBodiesOf(StoragePartitionId partition) const
 
 void RigidBodyBinding::EvictAll(World& world)
 {
+    if (State)
+        State->ActivePartitions.Clear();
     if (!Ready(world) || Owned.empty())
         return;
 
