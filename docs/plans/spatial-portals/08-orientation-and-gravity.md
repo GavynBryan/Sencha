@@ -1,0 +1,407 @@
+# Orientation and Gravity
+
+Status: execution specification, revision 2 (2026-12-16), approved by the owner. Read at `9d3d9eed5`.
+Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini, before
+section 2.3 took its present form; section 10 records what changed.
+
+Delivers:
+
+1. Link apertures that a character can cross at any orientation, flat floors and
+   ceilings included.
+2. Two behaviours per link, as authored data:
+   - **Preserved** (default): pose, velocity and view go through the mapping; the
+     traveller's gravity does not change; the view rights itself smoothly.
+   - **Carried**: the traveller's gravity goes through the mapping too. Nothing
+     changes from its own point of view.
+
+Rotation alone never changes gravity.
+
+Consumers: Loss Function (carried doorways as level architecture), and a
+first-person dungeon with a gravity gun (props thrown through links, a crate
+falling along a wall with the player following; both behaviours in one level).
+
+## 1. What exists
+
+| Area | Today | Where |
+|---|---|---|
+| Tilted links | A character is refused wherever the mapping tilts world up (`CrossingRefusal::NotUpright`). Views, projectiles, particles and light already cross. | `zone/CrossingAdmission.cpp` |
+| Floor to ceiling | Keeps world up, so it is admitted, but does not work: see below | |
+| Floor openings | A default character standing on a floor aperture reaches 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72); `kApertureMoverReach` is 2.5 m. `Choose` answers `BeyondReach` and the uncut floor stays solid. Found by arithmetic; 16A starts with the failing test. | `CharacterMoverPool::ChooseStaticCollision`, `LocalCollisionSets::Choose` |
+| Up axis | Locomotion, composition and the mover's request already carry an up axis, from one constant on `FreeLocomotionSystem` | `movement/components/MotionChannels.h` |
+| Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
+| Gravity | No owner. Four live copies: `PhysicsWorldConfig`, `FreeLocomotionSystem`, `CharacterControllerSystem`, and `kParticleStandardGravity`, which is baked into an emitter's acceleration at load | |
+| Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
+| Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
+| Prediction | `RelocationTurns` keeps each relocation's yaw so commands and replay carry facing | `docs/plans/networking.md` 7.5 |
+| Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
+| Editor | `LinkFaceOf` refuses a face more than about 10 degrees from upright | `document/LinkAuthoring.cpp` |
+
+What the physics overhaul supplies so far: impulses and mass, contact events and a
+contact predicate, pair exclusion, a fixed joint, cross-platform determinism. None of it
+is a gravity direction.
+
+## 2. The mechanism
+
+### 2.1 One component
+
+`GravityFrame { Quatf Rotation }`: the rotation from the world's frame to the entity's.
+
+- Gravity is `Rotation` applied to the world's gravity; up is `Rotation` applied to +Y.
+- `LookOrientation` yaw and pitch, and `MovementIntent::WishDir`, are measured in it.
+- On every character through `CharacterMovement`'s derived set, because prediction replay
+  may not change archetypes. Optional on a rigid body or a projectile. Absent means the
+  world's gravity and costs nothing.
+- Replicated at full precision, predicted, saved, and authorable, so a prop or an agent
+  can be placed already standing on a wall.
+
+A direction alone is not enough: yaw needs a zero, and a frame derived from a direction
+has a singularity. With world-up as the reference it falls exactly on the ceiling, where
+this feature puts people.
+
+### 2.2 One writer
+
+`SetGravityFrame(world, entity, rotation, cause)` is the only writer. A link is one
+caller; a volume or a moving platform would be another. It:
+
+- snaps tilt only: when up is within a named tolerance of a world axis it turns the frame
+  by the shortest arc onto that axis, algebraically, keeping the turn about it, so a loop
+  of doorways does not drift;
+- normalizes and fixes the sign of the quaternion by its first non-zero component, so
+  equal frames are equal bytes, half turns included;
+- records the cause for inspection: kind, source (link id or entity), tick, previous up.
+
+"Falls as the world does" is asked of up, never of the whole rotation: a walker may come
+back to the floor with a frame turned about +Y.
+
+Two sources contending for one entity are not arbitrated; the last writer wins. Deferred
+until a second source exists.
+
+### 2.3 One gravity
+
+Today nothing owns gravity. Physics, locomotion, the character phase and particles each
+hold their own 9.81, as do the defaults of `CharacterMoveRequest` and
+`PawnReplayRequest` and two editor previews. No code sets any of them. They agree only
+because the same number was typed each time. Up is a separate constant, so up and gravity
+could disagree.
+
+- **Owner.** A World resource, `WorldGravity { float Strength }`, in the `world/` layer
+  (`world/WorldGravity.h`). Not `PhysicsWorld`: characters move in hosts without physics,
+  and particles do not depend on it. Its member initializer is the only place the number
+  is written.
+- **No resource is the default.** A World without one answers with `WorldGravity{}`. Some
+  twenty tests, tools and previews build a World with no shared setup; an install step
+  they could each forget would be the same fault again.
+- **One question.** `GravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
+  with `Acceleration()` derived, so up and gravity cannot disagree and a world at zero
+  strength still has an up. 16B adds the form that takes an entity and reads its
+  `GravityFrame`; callers that have an entity change then.
+- **No passing it around.** Constructor arguments, members and getters on
+  `FreeLocomotionSystem` and `CharacterControllerSystem` go, and so do the gravity and up
+  arguments of `StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive`
+  and `Step`, and the fields of `PawnReplayRequest`. `DilatedCharacterStepSystem` stops
+  holding the locomotion system for it. What stays is the pure kernel that takes values,
+  `StepFreeLocomotion`, and `CharacterMoveRequest`, whose fields lose their defaults so a
+  caller that leaves them out does not compile. Loops read it once, before the loop.
+- **Physics is told.** `PhysicsStepSystem` gives the value to `PhysicsWorld` before a step,
+  which sets it in Jolt only when it differs and then wakes what sleeps. This is the one
+  copy, it goes one way, and `PhysicsWorld::GetGravity` goes: projectiles ask the World.
+  `PhysicsWorldConfig::Gravity` stays as the construction value for a physics world used
+  with no World, and takes its default from `WorldGravity`.
+- **Strength is not authored yet.** No level-settings document exists and nothing needs
+  another strength. Recorded in `docs/deferred.md`. Trigger: the first level with its own.
+  Changing it during play would also have to be replicated.
+- **Content** keeps its scales (`gravity_scale` on a profile, body, projectile or emitter):
+  a multiple of the world's gravity, never an acceleration. An emitter keeps its scale
+  apart from its authored acceleration, and the step and the bounds form the sum that the
+  loader forms today, from the same operands, so results are equal bit for bit.
+- **Kept that way** by a source test, as `physics_isolation` is: the constant appears in
+  one engine header and nowhere else in engine, editor or template code.
+
+## 3. Crossing
+
+`R` is the link's mapping rotation, `F` the traveller's frame.
+
+| | Frame | Look and wish direction |
+|---|---|---|
+| Carried | `R * F` | unchanged |
+| Preserved | unchanged | re-expressed, so the world aim direction is kept |
+
+Either the frame takes the turn or the look does. For an upright link and a traveller
+under world gravity, Preserved is exactly today's yaw turn.
+
+Preserved, when `R` tilts the traveller: every world direction is some yaw and pitch, so
+the aim still points at the same thing, except within 10 degrees of the pole where pitch
+is clamped. Level walking out of a floor lands there, so the view eases that last part
+too. Yaw comes from the carried up vector near the pole. What yaw and pitch cannot
+say, the roll, is presentation (section 5).
+
+"Upright" becomes a question about the traveller: whether `R` keeps this traveller's up.
+Someone walking on a wall may meet an ordinary doorway. `ZoneCrossingRow::Upright` and
+`NotUpright` stay for movers that declare they only stand upright, such as navigating
+agents. `RelocateEntity` judges it against world up today and would turn a wall-walker's
+yaw wrongly at an ordinary doorway. The cooked navigation links keep the world-up test.
+
+### 3.1 The capsule
+
+It stands along the frame's up. `LinkTraversal`'s capsule, its room check, the pool's
+probe box, and the mover's rotation on creation, relocation and restore all take the
+frame. They are world-vertical today.
+
+- **Carried.** The room check uses the new frame. Seen from the traveller, nothing turned.
+- **Preserved and tilted.** Relative to the carried pose the capsule turns about its
+  centre at commit. The exit's local collision set has the opening cut and the near side
+  carried behind it, so legs or a shoulder may stay in the opening. Only a rim closer
+  than the capsule's extent, or furniture standing close in front of the entry, forces a
+  push: swept, first along the exit normal, then along the traveller's up inside the
+  opening (falling into the low half of a floor opening would otherwise put the feet under
+  the floor in front of a wall exit). At most one half height. No room there is
+  `ExitBlocked`. The drawn view eases over the push.
+
+The capsule does not right itself gradually. Jolt has no swept rotation for a character,
+a turning capsule wedges in doorways, and replay would need a second frame.
+
+### 3.2 Straddling
+
+One gravity for the whole body, switched at commit. In a carried crossing the entry frame
+before and the exit frame after are the same frame seen from either side, so no half of
+the body is under another gravity.
+
+### 3.3 Floor openings
+
+- **Reach.** The probe box grows each way by what the mover reads that way (step height
+  up, floor snap down) instead of by the sum in all six directions. The reach constant is
+  then derived from the largest supported capsule and the speed limit, with a boundary
+  test and its triangle cost measured.
+- **Support.** The opening holds nothing up; the rim does, until the centre is over the
+  opening. While a character overlaps an aperture facing its up, ground snap and stair
+  stepping are off, or the far lip or the rim would catch it.
+- **The rim band.** A falling centre that passes behind a floor plane outside the fitted
+  rectangle leaves the opening before the 30-tick rescue counts down. For an aperture
+  facing the traveller's up it is put back at once.
+- **Refused mouths.** An end that refuses this traveller for a reason every machine works
+  out alike (one way, bound to its zone) keeps its floor closed: the uncut level is
+  chosen. A reason only the authority knows (the far zone runs no logic) must not choose
+  it, or the client falls in where the authority walks over. The admission is asked
+  through a predicate given to the pool, which is in `physics/` and knows no zones.
+- **Blocked mouths.** `ExitBlocked` would leave a character waist deep with nothing under
+  it. It is put back at the nearest roomy pose on the rim by the rescue search, since a
+  character without a jump could not climb 0.9 m.
+
+### 3.4 Speed
+
+- `max_speed` in the movement profile and on `RigidBody`: a limit on total speed, applied
+  after composition and through Jolt's own limit. Data, with a default above anything
+  current content reaches, stated with the local collision reach it implies.
+- `minimum_exit_rise` per link, in metres, for a Preserved exit facing the traveller's up.
+  Never on a Carried one. It is a floor, not an addition: a traveller already fast enough
+  to rise that far keeps its velocity exactly, so momentum is preserved. A slower one
+  leaves at the speed that reaches it under its own gravity scale. A height, since one
+  speed lifts a character at `gravity_scale` 2.07 half as far. Default: enough to step
+  onto the rim (half height less step height, 0.55 m for the default character), tuned on
+  the map. Without it a slow walker sinks back in, and a gentle fall between two floors
+  crosses every four ticks for ever.
+- `ExitSeparation` lifts an upward crossing by 2 cm. That energy is taken back out of a
+  faster exit speed. With the minimum at 0 and less speed than that, the centre is placed
+  `PlaneSide` in front and held until it moves, so it cannot loop.
+
+## 4. Prediction and replication
+
+- `GravityFrame` joins the components a character tick resumes. A substep reads it fresh,
+  since a crossing in one substep changes the next.
+- `WishDir` becomes frame-relative. In world space a carried crossing that client and
+  authority made on different ticks replays a direction pointing into the floor. Frame
+  relative, it needs no correction. Content under world gravity is unaffected.
+- `RelocationTurns` stores the look's turn as a rotation. It is identity for a carried
+  crossing, and a yaw for an upright one, framed on the wire as today.
+- A preserved crossing that tilts cannot be undone from yaw and pitch. Its commands carry
+  the aim as sampled and the serial they were sampled under. The authority at that serial
+  uses it as is; ahead of it, turns it forward; behind it, holds its last aim and steers
+  from the raw stick, counted, and replay does the same.
+  - An unconfirmed serial can mean a different crossing on each machine, so such a command
+    also carries a 16-bit tag of the crossings behind it. A mismatch holds the last aim.
+  - With several crossings in one round trip, a command is framed back to the newest
+    serial past which every crossing can be undone.
+- `ReplicationInterpolation` buffers the frame with the pose and the serial. Applied on
+  arrival, a remote body would turn before it is seen to cross.
+- The commit of a preserved tilted crossing writes the upright facing in the same tick,
+  and the history does not blend that turn into the part of the tick before the plane.
+
+This bumps the protocol version and the module ABI.
+
+## 5. View righting
+
+Carried: none. The camera hangs from the body, the body from the frame.
+
+Preserved and tilted: presentation only, from commit. The drawn view keeps its carried
+roll and eye position and eases to the upright pose over an authored time (default 0.3 s;
+a live cvar until tuned).
+
+- The eye may still be behind the exit plane. The camera is then drawn from the entry
+  side through the existing one-hop continuation (`EndTheEyeIsThrough`). Out of a one-way
+  end it is allowed only for a traveller who came out there (`RecentLinkExits`), or a
+  camera could peek through a one-way wall. The eye's path is one smooth curve that meets
+  the plane inside the opening.
+- Shots use `AimOf`, which already has the final direction, so the crosshair is right but
+  for the clamped few degrees. They leave from the settled eye, up to 1.4 m from the drawn
+  one until it arrives.
+- Look input is not turned by the roll. At 0.3 s this should not be felt; judge it on the
+  floor-to-wall map.
+- The residual is keyed by relocation serial. A rolled-back crossing drops it; one the
+  authority made and the client missed starts it.
+- A body others see gets the same easing on its drawn pose.
+
+## 6. Everything that assumes world up
+
+| Reader | Change | Stage |
+|---|---|---|
+| `AimOf`, `AimFacing`, `LookOrientation` users | compose with the frame | 16B |
+| Template steering; Loss Function steering | frame-relative wish; facing composes with the frame | 16B |
+| `MovementAnimFacts` (speed, forward, right, vertical) | measure in the frame | 16B |
+| `ContactLineSystem` hand offsets and fallback normal | frame's up | 16B |
+| `MovementVerbs`, `HeldMotionStep` | read the frame, not last tick's output | 16B |
+| The repeated `SafeUpAxis` helpers | one, beside the frame | 16B |
+| Orbit camera, tank steering | frame's up; pivot and yaw in the frame | 16C |
+| Projectiles | gravity by frame; launched with the launcher's; changed by carried links | 16C |
+| Particles | gravity kept apart from authored acceleration, turned by the anchor's frame; `upright` and `flat` quads take the anchor's up, which is most of the open deferred entry | 16C |
+| Things an entity drops or spawns | inherit its frame | 16C |
+| Loss Function: `VectorAbilities`, `CompassHud`, `Sway`, `AimWriter`, squad spacing | its own change after 16B | 16D |
+| Spawn, respawn, placement | a new body takes its spawn point's frame; `PlaceEntity` keeps the entity's | 16B |
+| Sensors, sight, hearing, dock crossing, root motion, stride, jump | already follow the transform or the up axis | tests only |
+| Audio | no spatial audio exists | |
+| Navigation and candidate spatial queries | world-up; deferred | 16B records it |
+
+Deferred, recorded in `docs/deferred.md` by the stage that creates it:
+
+- **Navigation on tilted ground.** Detour is Y-up. An agent whose up is not the world's
+  is refused a route by name. Trigger: the first agent meant to walk a wall, or to follow
+  a player through a carried link. Consumer: Loss Function's hunters.
+- **Arbitration between gravity sources.** Trigger: the first volume or platform that
+  sets a frame.
+
+## 7. Rigid bodies
+
+Gravity per body (16C) needs no links. `SetBodyGravity(body, optional acceleration)` sets
+the Jolt factor to zero and adds the force before the step.
+
+- Only for bodies that need it: a sorted list, empty in a game without them.
+- Only awake bodies, without resetting the sleep timer; a change wakes the body.
+- `RigidBodyBinding` pushes `GravityScale` every tick and would restore world gravity on
+  top; both go through one path.
+- Jolt's bounce correction does not see the force, so a hit on such a body bounces up to
+  `restitution * g * dt` (at most 0.16 m/s) too fast. Recorded as a limit.
+- The contact impulse estimate subtracts the body's own gravity.
+
+Bodies through links (16F) is portal Stage 7 with this column added: gravity by centre of
+mass.
+
+- Carried: a distance band on the crossing and the switch, so a crate resting across the
+  plane settles. The band adds no energy, because the force is continuous through it.
+- Preserved and tilted: no band. It would add energy on every pass between two floors.
+  The switch stays at the plane, and the exit speed keeps a body from resting on it.
+
+Removing a local collision set must then wake what rests on
+it; today's code says nothing can.
+
+Two findings from physics Stage 1f that 16F must handle:
+
+- Removing a set, each rebuild in `BuildPending` included, leaves the bodies that named it
+  meeting no static geometry. Their source is chosen again after `BuildPending` and before
+  the step.
+- `LocalCollisionTriangles`' two cuts leave a 2 cm gap between the near and far floors. A
+  0.4 m box sliding at 3 m/s caught on it and tumbled; a ball crossed and a crate rested.
+
+A body held through a link is the third step, not the first. Held by the player on the
+same side: 16F. Held from the other side: the hold target goes through the mapping each
+tick, which needs only 16F and the hold itself. A held body pushing on things on both
+sides at once: portal Stages 10 and 11.
+
+## 8. Authoring and inspection
+
+### Kyusu
+
+- `WorldLink` gains `gravity` (`Preserved`, `Carried`) and `minimum_exit_rise`. Additive:
+  a saved link without them is Preserved with the default rise. They travel through the cooked endpoint to
+  `ResolvedLink`.
+- The link sheet labels it "Gravity on arrival: World stays down / Turns with the
+  doorway", with a sentence under it for the link as placed, such as "Arrivals stand on
+  the east wall".
+- Each aperture of the selected link draws where an arrival ends up: a standing figure and
+  an arrow along its down. The figure updates while the aperture or the setting changes.
+- **Link to Marked Face** takes a face at any angle. On a floor or ceiling the aperture's
+  up follows the marked edge or the view, and a turn handle changes it.
+- "Not upright" stops being a warning. Validation warns only where the content cannot
+  work: an opening too small for the arriving capsule, or a Preserved exit facing up with
+  an exit rise of 0.
+- `link.place_at` takes both fields.
+
+### Seeing an entity's gravity
+
+- `entity.gravity [entity]` prints up, the frame, the cause, the source, the tick and the
+  previous up. `entity.gravity.set` turns it, for testing.
+- The debug entity panel shows the same; `gravity.debug.draw` draws each non-world up
+  axis.
+
+## 9. Stages
+
+Each is one branch and one pull request, buildable on its own.
+
+| Stage | Delivers | Needs |
+|---|---|---|
+| 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. | |
+| 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. | 16.0 |
+| 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
+| 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
+| 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
+| 16E | Preserved tilted links: re-expression, commands, righting, exit speed. | 16D |
+| 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
+
+16C and 16D can run side by side.
+
+### Tests
+
+- **Replay through a crossing**, in the style of `PawnStateReplayTests`, for both
+  behaviours: client early, client late, authority refuses; final pose, frame and facing
+  equal; with and without time dilation.
+- **Determinism**: the trace hash gains a body under its own gravity, and a character
+  crossing both kinds. Serial and worker runs agree.
+- Frame: closed loops of doorways return to the same bytes; half turns; yaw kept by the
+  tilt snap.
+- Floor mouth: feet first in; standing and walking on the rim; small mouth; refused,
+  blocked and late zones; at the speed limit.
+- Remote body sampled at every render time around a crossing: never turned early.
+- Aim direction before and after a preserved crossing, over the whole sphere.
+- Editor: undo for both fields, linking faces at any angle, the preview's computed down,
+  an old file loading unchanged.
+
+### Test maps
+
+In `templates/fps`, cooked by a fixture, each with a headless walk through it: wall to
+wall; doorway to wall at 90 degrees, carried; floor to floor; floor to wall, preserved,
+both ways; floor to ceiling.
+
+### Cost
+
+A character gains about 48 bytes and a world-gravity character one comparison. Bodies
+under world gravity gain nothing. Measured: the idle-link instruction count, the
+character bench, and local collision build time after the reach changes.
+
+## 10. Review record
+
+Two rounds with Gemini against the code. Taken from it: the reach failure, the fourth
+gravity copy, `SyncToPhysics` undoing a custom gravity, frame-relative `WishDir`, snapping
+tilt and not yaw, interpolating the frame, splitting the character and body work, the tag
+on unconfirmed serials, the second push direction, the authority-only refusal, and the
+energy a band would add between two preserved floors.
+
+Not taken: that a preserved crossing fires shots up to 100 degrees off the crosshair (a
+world direction always has a yaw and pitch; only roll is lost), and that coming up out of
+a floor always lifts the player 0.88 m (the opening is cut, so the legs stay in it unless
+something stands close to the entry). Gemini withdrew the first and narrowed the second.
+
+## 11. Stop and ask when
+
+1. A carried crossing shows any pose, velocity or view step in the traveller's frame.
+2. Replay needs a second frame or an archetype change.
+3. The reach needed for the speed limit makes a local collision build exceed 2 ms on the
+   test maps.
+4. Per-body gravity changes the committed trace hash for bodies that do not use it.
