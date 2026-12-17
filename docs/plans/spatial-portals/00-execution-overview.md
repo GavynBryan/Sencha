@@ -293,6 +293,7 @@ depends on unmerged work waits for it or is folded into it.
 | `05-light-transport.md` | Baked direct, probes, dynamic lights and shadows through a link. |
 | `06-replication-and-presentation.md` | Prediction, replication, cameras, particles, traces, navigation, perception, saves. |
 | `07-validation-stress-and-profiling.md` | Fixtures, adversarial matrices, counters, benchmarks, evidence. |
+| `08-orientation-and-gravity.md` | Proposed. Characters through links at any orientation, gravity per entity, view righting (stages 16A to 16F). Replaces D4's upright rule for characters when 16E lands. |
 
 ## 7. Stage order
 
