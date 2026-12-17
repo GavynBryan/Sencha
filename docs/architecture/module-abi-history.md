@@ -2866,3 +2866,9 @@ Groundwork for links made during play. `zone/RuntimeLinkId.h` is new:
 `LocalCollisionSets` gains `BuildIfPending` and `RigidBodyBinding` gains
 `HoldsBodiesOf`. No component changes. Save, scene, cooked and wire formats are
 unchanged.
+
+## v124
+
+A moving body can meet a local collision set in place of the level's static geometry.
+`PhysicsWorld` gains `SetBodyStaticCollision` and `GetBodyStaticCollision`. No component or
+struct layout changes. Save, scene, cooked and wire formats are unchanged.

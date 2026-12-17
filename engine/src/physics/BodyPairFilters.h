@@ -1,7 +1,8 @@
 #pragma once
 
-// Internal Jolt-side header. The pairs of bodies told to pass through each other
-// (docs/physics/rigid-bodies.md, "Pairs that pass through each other").
+// Internal Jolt-side header. Which pairs of bodies the step looks for contacts between,
+// past their layers: pairs told to pass through each other, and bodies that meet a local
+// collision set in place of the level (docs/physics/rigid-bodies.md).
 
 #include <Jolt/Jolt.h>
 
@@ -18,8 +19,8 @@ namespace JPH
 class PhysicsSystem;
 }
 
-// Every group filter in the world is one of these. A body has its own only while it
-// is excluded from another, so an excluded pair always has two.
+// Every group filter in the world is one of these. A body has its own only while it has
+// something to say, so most have none; both of an excluded pair do, and every local set.
 class BodyPairFilter final : public JPH::GroupFilter
 {
 public:
@@ -33,30 +34,44 @@ public:
     void Exclude(PhysicsBodyId other);
     void Include(PhysicsBodyId other);
 
+    [[nodiscard]] bool SaysNothing() const;
+
+    StaticCollisionSource StaticCollision{};
+    bool IsLocalSet = false;
+
 private:
     PhysicsBodyId Owner;
     std::vector<PhysicsBodyId> Others; // sorted by id
 };
 
-class BodyPairExclusions
+class BodyPairFilters
 {
 public:
-    explicit BodyPairExclusions(const JPH::PhysicsSystem& system);
+    explicit BodyPairFilters(JPH::PhysicsSystem& system);
 
     // True when the pair was not already as asked. False too for one body given twice
     // and for a body that is not in the world.
     bool Exclude(PhysicsBodyId a, PhysicsBodyId b);
     bool Include(PhysicsBodyId a, PhysicsBodyId b);
     [[nodiscard]] bool Excludes(PhysicsBodyId a, PhysicsBodyId b) const;
-    // Before the body is destroyed, so that no later body with its id inherits a pair.
-    void Forget(PhysicsBodyId body);
+
+    // True when the source changed. False too for a body that does not move or is not in the world.
+    bool SetStaticCollision(PhysicsBodyId body, StaticCollisionSource source);
+    [[nodiscard]] StaticCollisionSource StaticCollisionOf(PhysicsBodyId body) const;
+    // `body` is a local collision set, met by the bodies that name it and no other.
+    void AddLocalSet(PhysicsBodyId body);
+
+    // Before the body is destroyed, so that no later body with its id inherits a rule.
+    // Returns the bodies that named it as their set, which from now on meet no static geometry.
+    std::vector<PhysicsBodyId> Forget(PhysicsBodyId body);
 
 private:
     [[nodiscard]] BodyPairFilter* FilterOf(PhysicsBodyId body) const;
     BodyPairFilter& FilterFor(PhysicsBodyId body);
     void RemoveFrom(PhysicsBodyId body, PhysicsBodyId other);
+    void DropIfSilent(PhysicsBodyId body);
     void Install(PhysicsBodyId body, const BodyPairFilter* filter);
 
-    const JPH::PhysicsSystem& System;
+    JPH::PhysicsSystem& System;
     std::vector<JPH::Ref<BodyPairFilter>> Filters; // by body index
 };

@@ -313,6 +313,36 @@ costs a search of them per candidate pair. There is no limit on pairs but memory
 before exclusions existed: 0.754 ms then and 0.753 ms now still, 1.358 and 1.357 ms
 sliding (medians of six alternating runs, measured as in "Cost" above).
 
+## Static collision
+
+`PhysicsWorld::SetBodyStaticCollision(body, source)` chooses the static geometry a moving
+body meets: the level's static bodies, which is the default, or one local collision set in
+their place (`docs/physics/local-collision.md`). `GetBodyStaticCollision` reads it back. It is
+the same `StaticCollisionSource` a character's move and a query name.
+
+- **At a set** a body meets that set, and neither the level's static bodies nor any other
+  set. A source that names no set, or a body that is not one, meets no static geometry at
+  all. Moving bodies, characters, queries and sensors meet the body as before.
+- **At once.** A change acts in the next step, whether the body is moving, at rest or
+  asleep, because it wakes the body. Asking for what already holds wakes nothing. The
+  contact with what it stood on ends and one with what it now stands on begins.
+- **A set's removal**, which every rebuild of a link's sets includes, wakes the bodies that
+  named it and leaves them meeting no static geometry, rather than the level's, which may
+  be solid where they stand. Whoever chose the set chooses again before the next step.
+- **Which bodies.** Those of the Moving layer. Static bodies, triggers and bodies no longer
+  in the world are ignored. Removing a body ends its choice, and a returning zone does not
+  make it again.
+- **Surface.** A set is one body with the default friction and restitution, whatever the
+  level's surfaces it was cut from carry.
+
+**Where it is decided.** A body at a set has an object layer of its own, which pairs with
+sets and not with the level's static bodies. Which set it meets is its `BodyPairFilter`'s
+to say, as exclusions are. The backend asks both every step before it reads kept contacts, so
+an answer is never stale. A body that meets the level is told apart from sets by its layer
+alone.
+
+@@COST@@
+
 ## Joints
 
 `PhysicsWorld::AddFixedConstraint(a, b, bInA)` holds `b` at the pose `bInA` in `a`'s body
