@@ -177,11 +177,14 @@ the body is under another gravity.
 - `max_speed` in the movement profile and on `RigidBody`: a limit on total speed, applied
   after composition and through Jolt's own limit. Data, with a default above anything
   current content reaches, stated with the local collision reach it implies.
-- `minimum_exit_speed` per link, along the exit normal when the exit faces the traveller's
-  up after the crossing. Default 4 m/s, a hop of about 0.8 m. Without it, a walker coming
-  up out of a floor sinks back in, and a gentle fall between two preserved floors crosses
-  every four ticks for ever. A carried floor-to-floor exit faces the new down, so it does
-  not apply there.
+- `minimum_exit_rise` per link, in metres, for a Preserved exit facing the traveller's up.
+  Never on a Carried one. It is a floor, not an addition: a traveller already fast enough
+  to rise that far keeps its velocity exactly, so momentum is preserved. A slower one
+  leaves at the speed that reaches it under its own gravity scale. A height, since one
+  speed lifts a character at `gravity_scale` 2.07 half as far. Default: enough to step
+  onto the rim (half height less step height, 0.55 m for the default character), tuned on
+  the map. Without it a slow walker sinks back in, and a gentle fall between two floors
+  crosses every four ticks for ever.
 - `ExitSeparation` lifts an upward crossing by 2 cm. That energy is taken back out of a
   faster exit speed. With the minimum at 0 and less speed than that, the centre is placed
   `PlaneSide` in front and held until it moves, so it cannot loop.
@@ -293,8 +296,8 @@ sides at once: portal Stages 10 and 11.
 
 ### Kyusu
 
-- `WorldLink` gains `gravity` (`Preserved`, `Carried`) and `minimum_exit_speed`. Additive:
-  a saved link without them is Preserved with the default speed. They travel through the cooked endpoint to
+- `WorldLink` gains `gravity` (`Preserved`, `Carried`) and `minimum_exit_rise`. Additive:
+  a saved link without them is Preserved with the default rise. They travel through the cooked endpoint to
   `ResolvedLink`.
 - The link sheet labels it "Gravity on arrival: World stays down / Turns with the
   doorway", with a sentence under it for the link as placed, such as "Arrivals stand on
@@ -305,7 +308,7 @@ sides at once: portal Stages 10 and 11.
   up follows the marked edge or the view, and a turn handle changes it.
 - "Not upright" stops being a warning. Validation warns only where the content cannot
   work: an opening too small for the arriving capsule, or a Preserved exit facing up with
-  an exit speed of 0.
+  an exit rise of 0.
 - `link.place_at` takes both fields.
 
 ### Seeing an entity's gravity
