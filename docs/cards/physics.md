@@ -30,7 +30,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `RigidBodyBinding::Reconcile` (`engine/src/physics/RigidBodyBinding.cpp:160`): creates and removes bodies when components or residency change.
 - `SensorOverlaps::Commit` (`engine/src/physics/SensorOverlaps.cpp:40`): turns this tick's overlap sample into enter, stay and exit occurrences.
 - `BodyContactListener::EndStep` (`engine/src/physics/BodyContactListener.cpp:251`): turns the contacts a step found into one began, persisted or ended event per pair.
-- `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairExclusions.cpp:14`): tells the step which pairs of bodies pass through each other, before it looks for contacts.
+- `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairFilters.cpp:15`): tells the step which pairs of bodies pass through each other and which local collision set a body meets, before it looks for contacts.
 
 ## 5. Invariants
 
@@ -43,6 +43,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Contact events do not depend on the order bodies were made in: `BodyContactEvents.TheirOrderDoesNotDependOnTheOrderBodiesWereMadeIn` (`test/physics/BodyContactEventTests.cpp`).
 - An excluded pair parts at once, asleep or not: `ExclusionAtRest.ExcludingAPairLetsItFallThroughInTheNextStep` (`test/physics/BodyPairExclusionTests.cpp`).
 - A body that reuses a removed one's id inherits no exclusion: `BodyPairExclusion.ALaterBodyWithTheSameIdInheritsNoPair` (`test/physics/BodyPairExclusionTests.cpp`).
+- A change of the static geometry a body meets acts in the next step, asleep or not: `StaticCollisionAtRest.AChangeActsInTheNextStep` (`test/physics/BodyStaticCollisionTests.cpp`).
 - Removing one joint does not change how the rest are solved: `FixedConstraint.AnotherJointsRemovalDoesNotChangeHowTheRestAreSolved` (`test/physics/FixedConstraintTests.cpp`).
 - The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`).
 

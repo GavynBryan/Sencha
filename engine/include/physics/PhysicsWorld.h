@@ -178,6 +178,12 @@ public:
     void IncludePair(PhysicsBodyId a, PhysicsBodyId b);
     [[nodiscard]] bool IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const;
 
+    // The static geometry a body of the Moving layer meets from the next step on; no other
+    // body has a choice. A change wakes it. When its set is removed it meets no static
+    // geometry until given another (docs/physics/rigid-bodies.md, "Static collision").
+    void SetBodyStaticCollision(PhysicsBodyId id, StaticCollisionSource source);
+    [[nodiscard]] StaticCollisionSource GetBodyStaticCollision(PhysicsBodyId id) const;
+
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 
     // The triangles of every solid static body's shape that may meet `box`, in

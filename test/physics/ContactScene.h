@@ -41,6 +41,17 @@ inline BodyDesc Crate(const Vec3d& position, EntityId entity = kMover)
     return desc;
 }
 
+inline void StepTimes(PhysicsWorld& world, int ticks)
+{
+    for (int tick = 0; tick < ticks; ++tick)
+        world.Step(kDt);
+}
+
+inline float Height(const PhysicsWorld& world, PhysicsBodyId body)
+{
+    return world.GetBodyTransform(body).Position.Y;
+}
+
 // The events of `ticks` steps, one after another.
 inline std::vector<ContactEvent> StepEvents(PhysicsWorld& world, int ticks)
 {

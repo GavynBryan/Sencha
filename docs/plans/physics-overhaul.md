@@ -242,20 +242,22 @@ at rest as it was (`docs/physics/rigid-bodies.md`, "Pairs that pass through each
 
 ### 1f. Per-body static collision source
 
-Today only character movers and queries can name a local collision set
-(`StaticCollisionSource`, `PhysicsTypes.h:79-85`). Rigid bodies need the same.
+**Done** on `claude/physics-static-sources`, and not in the validate step first planned: Jolt
+keeps that answer while two bodies rest, so a change would not reach a body at rest, and
+every body near an aperture would pay for a narrow test against its set. A body at a set has
+its own object layer, and `BodyPairFilter` says which set it meets
+(`docs/physics/rigid-bodies.md`, "Static collision").
+
+Before it, only character movers and queries could name a local collision set
+(`StaticCollisionSource`, `PhysicsTypes.h`).
 
 - Add `SetBodyStaticCollision(body, StaticCollisionSource)`; default is the level's
   static geometry.
-- Proposed mechanism: allow the Moving and LocalCollision object layers to pair, and
-  decide each pair in the contact listener's validate step from a per-body source
-  stored in `PhysicsWorldImpl`. A body with the default source rejects every local
-  set; a body naming an aperture's sets rejects ordinary static bodies and every
-  other aperture's sets.
-- Measure the validate cost with 600 bodies near an active aperture. If it is
-  material, stop and report; do not invent a second mechanism.
-- `MeetsStaticCollision` in `StaticCollisionFilter.h` is the existing rule. Extend it;
-  do not write a parallel one.
+- A body with the default source meets no local set; a body naming a set meets neither
+  ordinary static bodies nor any other set. Removing the set leaves its bodies meeting
+  nothing static until they are given another.
+- Bodies, movers and queries share one rule for which set is met, `MeetsLocalSet` in
+  `StaticCollisionFilter.h`.
 
 Stage 1 is done when every row of portal document `04` section 4 has a function and a
 test, save the solved impulse readout Jolt does not offer (1d), the trace hash is
@@ -305,8 +307,9 @@ the first half passes, but the clip does not meet Shot, so the pair is rejected.
 
 ### Backend
 
-- Object layers shrink to what the broadphase needs: Static, Moving, Trigger,
-  LocalCollision, CharacterBody, and the Character query layer. Their pair table
+- Object layers shrink to what the broadphase needs: Static, Moving,
+  MovingAtLocalCollision, Trigger, LocalCollision, CharacterBody, and the Character query
+  layer. Their pair table
   stays as the coarse first test.
 - Each body carries a Jolt `CollisionGroup` whose `GroupID` holds `Is` and whose
   `SubGroupID` holds `Meets` (both are `uint32`, `CollisionGroup.h:24-25`). The rule
@@ -387,7 +390,7 @@ triangles come from bodies with different filters.
 - Build one local set body per distinct filter at an aperture, and let a
   `StaticCollisionSource` name the aperture's group of sets, not one body.
 - Extend `MeetsStaticCollision` to accept any set in the named group; do not write a
-  second rule. The Stage 1f validate step must accept every set in the named group
+  second rule. A body's pair filter (Stage 1f) must accept every set in the named group
   and still reject the sets of every other aperture.
 - The limits in `docs/physics/local-collision.md` (Limits) are per aperture today and
   stay per aperture: they cap the total across all of an aperture's sets. An aperture
@@ -517,10 +520,8 @@ Goal: an imported model collides as its shape, without hand-fitting a box.
 2. The trace hash differs between two platforms and the cause is not found in a day.
 3. The cross-platform switch costs more than 15% on the 600-body benchmark.
 4. Jolt does not consult collision groups before the narrow test (Stage 2).
-5. The per-body static source cannot be done in the validate step at acceptable cost
-   (Stage 1f).
-6. A stage would change how existing content behaves beyond what its section lists.
-7. A change here would force a change in the portal plan's merged code.
+5. A stage would change how existing content behaves beyond what its section lists.
+6. A change here would force a change in the portal plan's merged code.
 
 ## 12. Sources
 
