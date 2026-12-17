@@ -92,6 +92,9 @@ PacksFirst` is runtime-only and never authored: a light gameplay depends on the
 player seeing, such as `presentation.light` with `packs_first`, outranks scene
 lights however dim or distant it is.
 
+Lights that shine in through a world link are a separate, smaller list beside these 64
+([linked-lights.md](linked-lights.md)).
+
 ## The options, in designer terms
 
 The inspector shows these labels (schema display metadata; the persisted

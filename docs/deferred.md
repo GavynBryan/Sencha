@@ -2597,7 +2597,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Linked views in Kyusu viewports
 
 - **What:** a Kyusu viewport draws an aperture as its outline and an arrow, not
-  the view through it. Linked views are drawn by `DefaultRenderPipeline`'s
+  the view through it, and no light a link carries. Linked views and light images
+  (`docs/renderer/linked-lights.md`) are extracted and drawn by `DefaultRenderPipeline`'s
   features; `EditorRenderFeature` composes its viewports itself.
 - **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`;
   `docs/renderer/linked-views.md`.

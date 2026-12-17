@@ -3,7 +3,9 @@
 Status: execution specification, revision 3 (2026-12-16). Owns Stages 12 and 13.
 Independent of the rigid-body stages. Stage 12 is on `main`
 (`docs/renderer/baked-lighting.md`, "Light through links"); section 3 is kept as its
-specification. Stage 13 has not started.
+specification. Stage 13's first slice, unshadowed light images (4.1 to 4.3), is built
+(`docs/renderer/linked-lights.md`). Shadowed images (4.4) and their tests are next.
+Until then an image passes through blockers on both sides of its link.
 
 Light from one side of a static link reaches the other side through the aperture and
 nowhere else. This extends the existing bake kernels, light extraction and shadow
@@ -148,8 +150,9 @@ Images carry more than a light record: the virtual light plus the destination ap
 frame for the per-fragment test. They do not go into the 64-light array, and ordinary
 lights do not grow to carry aperture data they never use.
 
-The view block has about 2.4 KiB of headroom under its budget. A small fixed image
-array fits; a large one does not. The cap is therefore small and stated:
+The view block had about 2.4 KiB of headroom under its budget before the images, and has
+1.5 KiB with them. A small fixed image array fits; a large one does not. The cap is
+therefore small and stated:
 
 | Limit | Default | Past it |
 |---|---|---|
@@ -159,9 +162,9 @@ array fits; a large one does not. The cap is therefore small and stated:
 Images never consume ordinary forward-light slots. Record both limits in
 `docs/renderer/constraints.md`, with the view block's new asserted size.
 
-`GraphicsConfig::ScratchViewFloorBytes` (24 KiB) holds four blocks of today's size at
-device alignment. Growing the block would silently cost a guaranteed view, so the floor
-rises with it, with a test that says how many views it holds.
+`GraphicsConfig::ScratchViewFloorBytes` holds four blocks at device alignment. Growing
+the block would silently cost a guaranteed view, so the floor rises with it, with a test
+that says how many views it holds.
 
 Rank: destination aperture on screen; projected affected area; estimated contribution;
 held a slot last frame; `LinkId` then the light's key.

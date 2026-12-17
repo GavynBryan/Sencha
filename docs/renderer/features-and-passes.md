@@ -371,11 +371,11 @@ passes white; the editor uses it to dim context zones.
 
 ### Frame uniform block
 
-`MeshViewUniforms`, 5712 bytes, uploaded once per **view** into scratch and
+`MeshViewUniforms`, 6608 bytes, uploaded once per **view** into scratch and
 addressed through set 0's dynamic offset. Once per view, not once per frame:
 the upload happens at the top of every `Draw`, and the editor issues several
 per frame -- one per viewport, plus one per context zone. A four-viewport
-editor frame spends around 68 KiB of its slice here. Layout is asserted field by field in
+editor frame spends around 80 KiB of its slice here. Layout is asserted field by field in
 `MeshForwardPass.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
 
 | Offset | Field | Notes |
@@ -388,7 +388,8 @@ editor frame spends around 68 KiB of its slice here. Layout is asserted field by
 | 116 | `MinAmbient` |  |
 | 120 | `ShadowDarkness` |  |
 | 124 | `BakedDirectEnabled` |  |
-| 128 | `LightCount` | and three pads |
+| 128 | `LightCount` |  |
+| 132 | `LightImageCount` | and two pads |
 | 144 | `Lights[64]` | `GpuLight`, 64 bytes each |
 | 4240 | `SpotShadowCount` |  |
 | 4244 | `BakedAoEnabled` |  |
@@ -398,6 +399,7 @@ editor frame spends around 68 KiB of its slice here. Layout is asserted field by
 | 5168 | `ProbeVolumeCount` |  |
 | 5184 | `ProbeVolumes[8]` | `GpuProbeVolume`, 64 bytes each |
 | 5696 | `DebugView` | always present in the struct, written only in profiling builds |
+| 5712 | `LightImages[8]` | `GpuLightImage`, 112 bytes each; last, and only the view's own are uploaded ([linked-lights.md](linked-lights.md)) |
 
 ## `ShadowDepthPass`
 

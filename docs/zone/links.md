@@ -917,6 +917,11 @@ view in turn, to `render.linked_views.max_depth` levels (4). At most
 the apertures covering most of the screen; the rest show the flat surface and
 are counted. Particle detail treats an instance any such view may see as seen.
 
+Live point and spot lights shine through an active link the ways it lets a traveller
+go, whether or not the aperture itself is in sight
+([`docs/renderer/linked-lights.md`](../renderer/linked-lights.md)). They are not yet
+blocked by what stands in their path.
+
 ## Reachability
 
 `world.reachable` and `world.bypasses` (Kyusu level operations) walk a spatial

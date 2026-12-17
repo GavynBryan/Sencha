@@ -1,0 +1,131 @@
+# Lights through links
+
+A point or spot light in front of one end of an active link lights what stands in
+front of the other end, through the opening and nowhere else. It does so in the main
+view and in linked views, and follows the light, the link and the zones as they move,
+appear and go. This is the live counterpart of the light the cook carries through
+authored links ([baked-lighting.md](baked-lighting.md#light-through-links)).
+
+The light is drawn as a *light image*: the same light carried through the link's
+mapping (`docs/zone/links.md`, "Frame convention"), which puts it behind the far
+aperture at the distance its light has travelled. The mapping is rigid and unit scale,
+so range, cone and falloff cover the whole path. An image is render-domain data in a
+view's light set. It is not an entity and no system can query it.
+
+**An image casts no shadow.** Nothing on either side blocks it: a body in front of the
+opening, or a wall between the light and the near aperture, lets its light through.
+What the cook bakes through an authored link is blocked on both sides. Until images
+take shadows, keep a live light from standing behind a wall that faces an aperture
+within its range, or give it `Direct` contribution and an authored link.
+
+## Where it lives
+
+| Piece | File | Owns |
+|---|---|---|
+| `LightImageExtraction` | `render/extract/LightImageExtraction.h` | the frame's one gather of lights whose light passes a link |
+| `CarryLightThroughLink`, `LightImageSelection` | `render/LightImageSelection.h` | one light carried one way; which images each view draws |
+| `GpuLightImage`, `MakeGpuLightImage`, `LightImageReaches` | `render/LightGpuTypes.h` | the record the shader reads, and the CPU twin of its test |
+| `RenderLightSet::LightImages` | `render/RenderLight.h` | a view's images, beside its ordinary lights |
+| `LightImageReaches`, the second light loop | `lighting.glsli`, `mesh_forward.frag.glsl`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
+
+`RenderViewExtraction` drives it inside `Extract/LinkedViews`, after the main view's
+lights and as each linked view is extracted.
+
+## Gathering
+
+Once a frame, `LightImageExtraction::Gather`:
+
+1. lists the ways light may pass: each active link and each direction its
+   `Directions` let a traveller go (`LetsTravellerIn`, the rule the cook follows),
+   where both zones are in the frame's visible set;
+2. walks the lights of each zone some way leaves by, once however many ways leave it,
+   and the persistent partition's once for every way;
+3. keeps each light whose range reaches the near aperture from its front and whose cone
+   meets it (`SphereReachesApertureFromFront`, `ConeReachesSphere`, shared with the
+   cook), carried through the mapping.
+
+A light is taken where it stands, not where it is stored (`CollectDisplacedInto`), so a
+glowing bolt fired through a link shines back through it from the far side. The gather
+works on the ECS during extraction, on the owner thread; the backend only reads the
+packed records. An awaiting or invalid link is not active and has no ways.
+
+A link is one hop. Images are made from lights, never from images, so light does not
+cross two links, whatever the depth of the view that looks at it.
+
+## The record
+
+`GpuLightImage` is 112 bytes: an ordinary `GpuLight` and three vectors holding the far
+aperture's axes, its half extents and its place, measured from the carried light rather
+than in world space, so a link far from the origin loses no precision. The rectangle is
+drawn in by `ApertureTolerance::TransmissionInset`, the bake's rim.
+
+A surface is lit when the segment from it to the carried light crosses the far
+aperture's plane from its front, inside the rectangle (`LightImageReaches`). A path
+parallel to the plane, or one that would meet it past either end, is refused by the same
+comparison. The ordinary shading model does the rest. The CPU twin is tested against
+`CrossApertureFromFront`, the rule the bake follows
+(`LightImage.TheFragmentRuleIsTheCrossingRuleTheBakeUses`).
+
+`GpuLight` is unchanged, so an ordinary light carries nothing for images. The images sit
+last in the view block, after everything a view without one reads.
+
+### Baked lights
+
+A light with `Direct` contribution already lights the far side's charted surfaces
+through a link that existed at cook. Its image keeps `kGpuLightBakedBit` there, so
+charted receivers skip it and movable and uncharted ones are lit. A link made during
+play was never cooked, so its images are never flagged and light every receiver. Which a
+link is follows from its entity's persistent id (`HasAuthoredPersistentId`); the
+`LinkId` does not say. Removing an authored link leaves its baked light behind.
+
+## Choosing
+
+A candidate is an image whose far zone the view draws and whose lit space meets the
+view's frustum. `LightImageSelection::Select` ranks a view's candidates by:
+
+1. far aperture on screen;
+2. screen area of the space the image can light;
+3. `LightImportanceScore` of the carried light, the ordinary lights' measure;
+4. drawn in this view last frame;
+5. `LinkId`, then the side and the light's key.
+
+The last step tells any two candidates apart, so the choice does not depend on the order they
+were found in. A view is told apart from frame to frame by its `LinkedViewPath`. Neither
+the depth nor the distance of a view changes how its images are drawn.
+
+## Limits
+
+| Limit | Default | Set by | Past it |
+|---|---|---|---|
+| Light images per view | 8, `kMaxLightImages` | `render.light_images.max`, live, 0 to 8 | the lowest ranked are not drawn; counted in `light_images_dropped_count`, logged once when a run of frames with drops starts and once when it ends |
+
+Images never take one of a view's 64 ordinary lights, nor the reverse
+(`LightImageCap.ImagesNeverTakeAnOrdinaryLightsSlot`). `kMaxLightImages` is what the
+view block holds: the images take 896 of its 6608 bytes, and
+`graphics.scratchViewFloorBytes` is sized so that the main view and three linked views
+keep theirs guaranteed ([linked-views.md](linked-views.md#limits)).
+
+## Counters
+
+`light_image_candidates_count`, `light_images_packed_count` and
+`light_images_dropped_count`, summed over the frame's views, so a light two views see
+through a link counts twice. CPU time is in `Extract/LinkedViews`. The `light_complexity`
+debug view counts images with lights.
+
+## Cost
+
+With no active link the gather, the selection and the cvar read do not run and nothing is
+allocated; a frame pays a test of one flag. The shader compares one count with zero and
+reads no image. Each view's uniform block is larger by the images' 896 bytes, of which
+only the images a view has are written.
+
+With links, the gather costs the lights of the zones light leaves by, times the ways out
+of each, and the persistent partition's lights times every way. Selection costs each
+view the frame's candidates. Shading costs each fragment a range test per image, and the
+aperture test and the light only within range.
+
+A game's material shader that loops over the view's lights itself
+([material-shaders.md](material-shaders.md)) shows images only once it loops over
+`frame.LightImages` as `mesh_forward.frag.glsl` does.
+
+Kyusu's viewports draw no images, as they draw no linked views (`docs/deferred.md`).

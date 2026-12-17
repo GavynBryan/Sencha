@@ -203,7 +203,10 @@ For each chosen request, into the next record:
    (`NarrowFrustumToBounds` over `ScissorScreenBounds`), so what lies beside the
    aperture on screen is not extracted. No outlines: they are a main-view effect.
 4. **Lights.** The main view's light set copied whole for its tunables, then
-   `LightExtractionSystem::Extract` and the far zone's probe volumes into it.
+   `LightExtractionSystem::Extract` and the far zone's probe volumes into it, then
+   the light images the view draws: lights carried into the far zone through any of
+   its links ([linked-lights.md](linked-lights.md)). The main view takes its own
+   before the first linked view is extracted.
 5. **Particles.** Extracted and sorted for the carried camera, with what the
    main view and the views before it left of the drawn-particle budget
    (`ParticleBudgetLeft`). The oblique near plane clips particles behind the
@@ -441,7 +444,7 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1; each side to 16..4096 |
 | Target bytes | extent x (8 + depth texel) per view drawn | derived | a view whose target cannot be made draws flat; counted |
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat; counted in `linked_views_below_area_count` |
-| Main view-uniform floor | 24 KiB | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
+| Main view-uniform floor | 28 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
 `render.linked_views.max_depth 1` chooses exactly the views the one-hop selection
 chose at the same `render.linked_views.max`; it does not restore the old cost by
@@ -501,7 +504,7 @@ is proportional to total resident content.
 
 ## Counters
 
-`RenderStats`, capture schema 15: `linked_views_requested_count`, `_drawn_count`,
+`RenderStats`, capture schema 16: `linked_views_requested_count`, `_drawn_count`,
 `_dropped_count`, `_depth_limited_count`, `_below_area_count`,
 `linked_view_target_pixels_count`, `_drawn_pixels_count` (the scissor pixels the
 drawn views cover, the work they cost), `_target_bytes`,
@@ -667,6 +670,12 @@ The `linked_oblique`, `linked_grazing` and `linked_through_link` references move
 when the recess box behind the aperture was removed. The first two lose the strip
 where the box's side faces drew the far side over the opening's reveal;
 `linked_through_link` moves one column at the flat surface's edge.
+
+The references were drawn before lights shone through links
+([linked-lights.md](linked-lights.md)). Each room's light stands in front of its end of
+the link in most `linked_*` figures, so those images gain light: a patch on the far
+room's surfaces, in front of the opening only, sharp at the opening's outline and
+unshadowed. Nothing beside or behind an opening may change.
 
 ## Demo
 
