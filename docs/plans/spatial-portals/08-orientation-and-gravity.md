@@ -1,7 +1,7 @@
 # Orientation and Gravity
 
 Status: proposed execution specification, revision 1 (2026-12-16). Read at `9d3d9eed5`.
-Owns stages 16A to 16F. Reviewed twice with Gemini; section 10 records what changed.
+Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini; section 10 records what changed.
 
 Delivers:
 
@@ -28,7 +28,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Floor openings | A default character standing on a floor aperture reaches 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72); `kApertureMoverReach` is 2.5 m. `Choose` answers `BeyondReach` and the uncut floor stays solid. Found by arithmetic; 16A starts with the failing test. | `CharacterMoverPool::ChooseStaticCollision`, `LocalCollisionSets::Choose` |
 | Up axis | Locomotion, composition and the mover's request already carry an up axis, from one constant on `FreeLocomotionSystem` | `movement/components/MotionChannels.h` |
 | Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
-| Gravity | Four copies: `PhysicsWorldConfig`, `FreeLocomotionSystem`, `CharacterControllerSystem`, and `kParticleStandardGravity`, which is baked into an emitter's acceleration at load | |
+| Gravity | No owner. Four live copies: `PhysicsWorldConfig`, `FreeLocomotionSystem`, `CharacterControllerSystem`, and `kParticleStandardGravity`, which is baked into an emitter's acceleration at load | |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's yaw so commands and replay carry facing | `docs/plans/networking.md` 7.5 |
@@ -77,8 +77,30 @@ until a second source exists.
 
 ### 2.3 One gravity
 
-`PhysicsWorld::GetGravity` is the world's gravity. Locomotion, the character phase,
-replay, dilated steps and particles read it; the other copies go.
+Today nothing owns gravity. Physics, locomotion, the character phase and particles each
+hold their own 9.81, as do the defaults of `CharacterMoveRequest` and
+`PawnReplayRequest` and two editor previews. No code sets any of them. They agree only
+because the same number was typed each time. Up is a separate constant, so up and gravity
+could disagree.
+
+- **Owner.** A World resource, `WorldGravity { float Strength }`, in the `world/` layer.
+  Not `PhysicsWorld`: characters move in hosts without physics, and particles do not
+  depend on it. It is a level setting, the same on every machine, with one default.
+  Changing it during play is deferred until something needs it, since it would then have
+  to be replicated.
+- **One question.** `GravityOf(world, entity)` answers with the entity's gravity and up:
+  strength from the resource, direction from its `GravityFrame`, or straight down without
+  one. Up and gravity come from one value and cannot disagree. At zero strength an entity
+  still has an up.
+- **No passing it around.** The constructor arguments, members and getters on the systems
+  go, and so do the gravity and up arguments of the character tick and of replay. The
+  mover's request keeps its fields with no default, so leaving them out does not compile.
+- **Physics is told.** `PhysicsStepSystem` pushes the value into Jolt before a step. This
+  is the one copy, it goes one way, and `PhysicsWorld::GetGravity` goes.
+- **Content** keeps its scales (`gravity_scale` on a profile, body, projectile or emitter):
+  a multiple of the world's gravity, never an acceleration. Particles stop baking it.
+- **Kept that way** by a source test, as `physics_isolation` is: the constant appears in
+  one engine header and nowhere else in engine, editor or template code.
 
 ## 3. Crossing
 
@@ -299,7 +321,8 @@ Each is one branch and one pull request, buildable on its own.
 
 | Stage | Delivers | Needs |
 |---|---|---|
-| 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. One gravity. Floor to ceiling playable. | |
+| 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. | |
+| 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
