@@ -51,7 +51,7 @@ struct MeshViewUniforms
     float ShadowDarkness = 1.0f;
     std::uint32_t BakedDirectEnabled = 1;
     std::uint32_t LightCount = 0;
-    std::uint32_t LightPad0 = 0;
+    std::uint32_t LightImageCount = 0;
     std::uint32_t LightPad1 = 0;
     std::uint32_t LightPad2 = 0;
     GpuLight Lights[kMaxForwardLights];
@@ -74,6 +74,8 @@ struct MeshViewUniforms
     std::uint32_t OutlineStyleSlot = 0;
     std::uint32_t DebugViewPad1 = 0;
     std::uint32_t DebugViewPad2 = 0;
+    // Last, so a view with none uploads nothing for them.
+    GpuLightImage LightImages[kMaxLightImages];
 };
 
 // The transparent family varies over the opaque family's low two axes -- bit 0

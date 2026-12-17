@@ -173,7 +173,7 @@ static_assert(offsetof(MeshViewUniforms, DiffuseWrap)
               == offsetof(MeshViewUniforms, AmbientGround) + sizeof(Vec4));
 static_assert(offsetof(MeshViewUniforms, LightCount)
               == offsetof(MeshViewUniforms, DiffuseWrap) + 4 * sizeof(float));
-// LightCount and three pads fill one 16-byte slot, so the light array lands
+// LightCount, LightImageCount and two pads fill one 16-byte slot, so the light array lands
 // aligned with no hidden pad.
 static_assert(offsetof(MeshViewUniforms, Lights)
               == offsetof(MeshViewUniforms, LightCount) + 4 * sizeof(std::uint32_t));
@@ -196,6 +196,16 @@ static_assert(offsetof(MeshViewUniforms, ProbeVolumes)
 static_assert(offsetof(MeshViewUniforms, DebugView)
               == offsetof(MeshViewUniforms, ProbeVolumes)
                      + sizeof(GpuProbeVolume) * kMaxActiveProbeVolumes);
+static_assert(offsetof(MeshViewUniforms, LightImageCount)
+              == offsetof(MeshViewUniforms, LightCount) + sizeof(std::uint32_t));
+static_assert(offsetof(MeshViewUniforms, LightImages)
+              == offsetof(MeshViewUniforms, DebugView) + 4 * sizeof(std::uint32_t));
+static_assert(sizeof(MeshViewUniforms)
+              == offsetof(MeshViewUniforms, LightImages) + sizeof(GpuLightImage) * kMaxLightImages);
+static_assert(offsetof(GpuLightImage, Light) == 0);
+static_assert(offsetof(GpuLightImage, NormalDepth) == 64);
+static_assert(offsetof(GpuLightImage, Across) == 80);
+static_assert(offsetof(GpuLightImage, Up) == 96);
 static_assert(sizeof(GpuSpotShadow) == 96);
 static_assert(offsetof(GpuSpotShadow, ViewProjection) == 0);
 static_assert(offsetof(GpuSpotShadow, AtlasScaleBias) == 64);
@@ -203,7 +213,7 @@ static_assert(offsetof(GpuSpotShadow, SamplingParams) == 80);
 static_assert(sizeof(GpuPointShadow) == 32);
 static_assert(offsetof(GpuPointShadow, PositionFar) == 0);
 static_assert(offsetof(GpuPointShadow, Params) == 16);
-static_assert(sizeof(MeshViewUniforms) == 5712);
+static_assert(sizeof(MeshViewUniforms) == 6608);
 static_assert(offsetof(GpuLight, PositionRange) == 0);
 static_assert(offsetof(GpuLight, DirectionCone) == 16);
 static_assert(offsetof(GpuLight, ColorIntensity) == 32);
@@ -569,6 +579,10 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
     std::memcpy(uniforms.ProbeVolumes, lights.ProbeVolumes,
                 sizeof(GpuProbeVolume) * probeVolumeCount);
 
+    const std::uint32_t imageCount = std::min(lights.LightImageCount, kMaxLightImages);
+    uniforms.LightImageCount = imageCount;
+    std::memcpy(uniforms.LightImages, lights.LightImages, sizeof(GpuLightImage) * imageCount);
+
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     uniforms.DebugView = static_cast<std::uint32_t>(ActiveDebugView);
 #endif
@@ -579,7 +593,8 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
                                                                       : ScratchTag::ForwardViewUniforms);
     if (!allocation.IsValid())
         return std::nullopt;
-    std::memcpy(allocation.Mapped, &uniforms, sizeof(uniforms));
+    std::memcpy(allocation.Mapped, &uniforms,
+                offsetof(MeshViewUniforms, LightImages) + sizeof(GpuLightImage) * imageCount);
     return allocation.Offset;
 }
 

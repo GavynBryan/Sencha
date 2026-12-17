@@ -178,6 +178,10 @@ namespace EngineConsoleBuiltins
                              "Share of the screen an aperture seen through a link must cover, clipped to the view "
                              "it is seen in, to ask for a view; below it, the flat surface.",
                              0.0, 1.0);
+        registerRenderDouble("render.light_images.max", static_cast<double>(kMaxLightImages),
+                             "Lights carried through links drawn per view. Past it the ones lighting least of the "
+                             "screen are dropped and counted.",
+                             0.0, static_cast<double>(kMaxLightImages));
         registerRenderDouble("render.linked_views.fallback_r", static_cast<double>(linkedSurfaces.FallbackColor.X),
                              "Flat surface red, linear: an aperture with no view to show.", 0.0, 1.0);
         registerRenderDouble("render.linked_views.fallback_g", static_cast<double>(linkedSurfaces.FallbackColor.Y),

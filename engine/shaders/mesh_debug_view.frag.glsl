@@ -129,11 +129,7 @@ void main()
     for (uint i = 0u; i < count; ++i)
     {
         GpuLight light = frame.Lights[i];
-        // Match the lit pass: charted receivers skip baked lights.
-        if ((light.Type & LIGHT_BAKED_BIT) != 0u && chartedReceiver)
-            continue;
-        light.Type &= LIGHT_TYPE_MASK;
-        if (light.Type > 1u)
+        if (!ResolveLightInRange(light, inWorldPos, chartedReceiver))
             continue;
 
         float filtered = ResolveFilteredShadowVisibility(
@@ -161,6 +157,22 @@ void main()
             rawShadow = min(rawShadow, mix(
                 1.0, raw, clamp(frame.ShadowDarkness, 0.0, 1.0)));
         }
+    }
+
+    uint imageCount = min(frame.LightImageCount, MAX_LIGHT_IMAGES);
+    for (uint i = 0u; i < imageCount; ++i)
+    {
+        GpuLightImage image = frame.LightImages[i];
+        if (!ResolveLightInRange(image.Light, inWorldPos, chartedReceiver)
+            || !LightImageReaches(image, inWorldPos))
+            continue;
+        DirectLightTerms terms = EvaluateDirectLight(
+            image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
+            specularExponent, 1.0);
+        if (terms.Attenuation > 1e-5)
+            ++affectingLights;
+        diffuseOnly += baseColor.rgb * terms.Diffuse * terms.Radiance;
+        specularOnly += specularTint * terms.Specular * terms.Radiance;
     }
 
     if (frame.DebugView == DEBUG_DIFFUSE)

@@ -6,6 +6,33 @@ struct DirectLightTerms
     float Specular;
 };
 
+// Whether a light can light this receiver at all, its type left plain. A charted
+// receiver's copy of a baked light is already in its lightmap; skipping the live one is
+// what keeps the term single-counted. Past its range a light contributes exactly zero,
+// so it never pays for the shadow filter's taps.
+bool ResolveLightInRange(inout GpuLight light, vec3 worldPosition, bool chartedReceiver)
+{
+    bool inLightmap = (light.Type & LIGHT_BAKED_BIT) != 0u && chartedReceiver;
+    light.Type &= LIGHT_TYPE_MASK;
+    vec3 toLight = light.PositionRange.xyz - worldPosition;
+    float range = max(light.PositionRange.w, 1e-4);
+    return !inLightmap && light.Type <= 1u && dot(toLight, toLight) < range * range;
+}
+
+// Whether the straight path from a surface to the light passes the far aperture from its
+// front. The CPU twin is LightImageReaches in render/LightGpuTypes.h.
+bool LightImageReaches(GpuLightImage image, vec3 worldPosition)
+{
+    vec3 fromLight = worldPosition - image.Light.PositionRange.xyz;
+    float forward = dot(image.NormalDepth.xyz, fromLight);
+    if (forward < image.NormalDepth.w)
+        return false;
+    vec2 at = vec2(dot(image.Across.xyz, fromLight), dot(image.Up.xyz, fromLight))
+            * (image.NormalDepth.w / forward)
+            + vec2(image.Across.w, image.Up.w);
+    return all(lessThanEqual(abs(at), vec2(1.0)));
+}
+
 float ResolveFilteredShadowVisibility(
     GpuLight light, vec3 worldPosition, vec3 geometricNormal)
 {

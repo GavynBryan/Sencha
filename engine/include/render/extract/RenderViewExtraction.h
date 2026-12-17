@@ -8,6 +8,7 @@
 #include <render/RenderViewFrame.h>
 #include <render/RenderViewRecords.h>
 #include <render/extract/LightExtractionSystem.h>
+#include <render/extract/LightImageExtraction.h>
 #include <render/extract/ParticleExtraction.h>
 #include <render/extract/RenderExtractionSystem.h>
 #include <zone/ResolvedLinks.h>
@@ -40,6 +41,9 @@ struct LinkedViewExtractInputs
     JobSystem* Jobs = nullptr;
     ProbeVolumeSet* Probes = nullptr;
     const StraddlingMeshTable* Straddling = nullptr;
+    // The frame's visible partitions, whose lights links carry; without them none is carried.
+    const StoragePartitionSet* Visible = nullptr;
+    std::uint32_t MaxLightImages = kMaxLightImages;
 };
 
 // Fills a frame's view records from the World, one record per camera: the main
@@ -60,20 +64,32 @@ public:
                           const TextureCache* textures, const ParticleMeshSource& meshes, JobSystem* jobs);
 
     // Chooses the frame's linked views against the main record, extracts each into
-    // the next record of `views`, and fills `state`.
+    // the next record of `views`, and fills `state`. Gives every view, the main one
+    // included, the lights carried through links into it.
     void ExtractLinkedViews(const LinkedViewExtractInputs& inputs, RenderViewRecords& views, LinkedViewFrame& state,
                             SkinnedPoseFrameData* poses);
 
     // The frame of a world that resolves no links: only the main view, no inputs read.
-    static void EndWithoutLinkedViews(RenderViewRecords& views, LinkedViewFrame& state);
+    void EndWithoutLinkedViews(RenderViewRecords& views, LinkedViewFrame& state);
+
+    // The light images of the last ExtractLinkedViews, over every view.
+    [[nodiscard]] const LightImageCounts& LightImagesExtracted() const { return ImageCounts; }
 
     // The partitions the last call extracted linked view `slot` from.
     [[nodiscard]] const StoragePartitionSet& PartitionsOf(std::size_t slot) const { return Partitions[slot]; }
 
 private:
+    void FinishLightImages();
+
+    Logger* Log = nullptr;
     RenderExtractionSystem Meshes;
     LightExtractionSystem Lights;
     ParticleExtractor Particles;
     LinkedViewSelection Selection;
+    LightImageExtraction LinkedLights;
+    LightImageSelection LightImages;
+    LightImageCounts ImageCounts;
+    // Set by a frame with links, so the first without any closes what it left open.
+    bool LightImagesOpen = false;
     std::array<StoragePartitionSet, kMaxLinkedViews> Partitions;
 };

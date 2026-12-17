@@ -50,23 +50,7 @@ void main()
     for (uint i = 0u; i < count; ++i)
     {
         GpuLight light = frame.Lights[i];
-        // A charted receiver's copy of a baked light is already in its
-        // lightmap; skipping the live light here is what keeps the term
-        // single-counted. Everything else receives baked lights live.
-        if ((light.Type & LIGHT_BAKED_BIT) != 0u && chartedReceiver)
-            continue;
-        light.Type &= LIGHT_TYPE_MASK;
-        if (light.Type > 1u)
-            continue;
-
-        // Past its range a light contributes exactly zero: the r^4 window
-        // clamps to 0, which zeroes Radiance and so both the diffuse and the
-        // specular term. Cull here so an unreachable light never pays for the
-        // shadow filter's texture taps. The epsilon matches the window's own
-        // denominator so a sub-epsilon range is not culled early.
-        vec3 toLight = light.PositionRange.xyz - inWorldPos;
-        float lightRange = max(light.PositionRange.w, 1e-4);
-        if (dot(toLight, toLight) >= lightRange * lightRange)
+        if (!ResolveLightInRange(light, inWorldPos, chartedReceiver))
             continue;
 
         float shadowVisibility = ResolveFilteredShadowVisibility(
@@ -74,6 +58,21 @@ void main()
         DirectLightTerms terms = EvaluateDirectLight(
             light, inWorldPos, normal, viewDirection, diffuseWrap,
             specularExponent, shadowVisibility);
+
+        lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
+        lit += specularTint * terms.Specular * terms.Radiance;
+    }
+
+    uint imageCount = min(frame.LightImageCount, MAX_LIGHT_IMAGES);
+    for (uint i = 0u; i < imageCount; ++i)
+    {
+        GpuLightImage image = frame.LightImages[i];
+        if (!ResolveLightInRange(image.Light, inWorldPos, chartedReceiver)
+            || !LightImageReaches(image, inWorldPos))
+            continue;
+        DirectLightTerms terms = EvaluateDirectLight(
+            image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
+            specularExponent, 1.0);
 
         lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
         lit += specularTint * terms.Specular * terms.Radiance;

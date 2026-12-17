@@ -16,7 +16,7 @@ namespace
 {
     // The forward pass's real shapes: a frame uniform block, then one
     // 80-byte instance per visible object.
-    constexpr std::uint64_t kUniformBytes = 5712;
+    constexpr std::uint64_t kUniformBytes = 6608;
     constexpr std::uint64_t kInstanceStride = 80;
     constexpr std::uint64_t kMiB = 1024 * 1024;
 }
@@ -122,11 +122,10 @@ TEST(FrameScratchRing, AStreamTooLargeForTheSliceIsServedInPartAndAccountedFor)
 
 TEST(FrameScratchRing, TheOneInstanceOverBoundaryStillRendersWhatFits)
 {
-    // The measured cliff: at the default 1 MiB slice, 13,035 instances fit
-    // beside the frame uniforms and 13,036 do not. All-or-nothing made the
-    // second case render nothing at all.
+    // In a 1 MiB slice, 13,024 instances fit beside the frame uniforms and 13,025 do
+    // not. All-or-nothing would make the second case render nothing at all.
     const std::uint64_t exactFit = (kMiB - kUniformBytes) / kInstanceStride;
-    ASSERT_EQ(exactFit, 13035u);
+    ASSERT_EQ(exactFit, 13024u);
 
     for (std::uint64_t requested : { exactFit, exactFit + 1 })
     {
