@@ -323,24 +323,69 @@ participation is what a linked view and a traversal need, and what happens when
 
 ## 9. Links made during play (Stage 15)
 
-Decision D5, owner ruling of 2026-12-08. Written as scope; the stage begins by
-rereading what merged and turning this into an execution specification.
+Decision D5, owner ruling of 2026-12-08. Execution specification, written on
+2026-12-16 after rereading `main` at `e58c5749d`.
 
-- **Making and removing a link at run time.** One operation that spawns two apertures
-  and a link, or joins two that exist, and one that removes it. `ResolvedLinks`
-  already rebuilds from the world and publishes transitions, so views, traversal and
-  local collision (`04`, section 7) need no second path. Verify that at stage start.
-- **Placement.** Whether an aperture fits on a surface is a query a game calls before
-  placing: flat enough, large enough, not across another aperture. The engine answers
-  the question; which surfaces accept a portal is the game's data.
-- **Replication.** A link made on the authority reaches every machine before anything
-  crosses it.
-- **Streaming.** An authored link is a demand edge known at cook. One made during play
-  between resident zones needs none; one into a zone that is not resident needs the
-  edge added at run time. Decide the second case in the stage's specification.
-- **Light.** Baked transport does not apply. Dynamic light transport (Stage 13) does.
-- **Identity and save.** Whether a placed link is saved, and under what identity, is
-  the game's choice through the existing persistent identity.
+### 9.1 What already works, and what does not
 
-Not in Stage 15: an aperture that moves while linked. Moving one is removing a link
-and making another.
+Views, straddling meshes, recent exits, particles and projectiles read the active
+links each frame and need nothing new. These do:
+
+| Consumer | On `main` | Settled in |
+|---|---|---|
+| Link identity | `LinkId` is minted in the editor only; two links sharing an id both become active | 15.0 |
+| Local collision | built in the physics phase, after fixed logic, so a projectile in a link's first tick meets the wall | 15.0 |
+| A character in a link that goes | put 0.1 mm in front of the plane, its body in the wall that returns | 15.0 |
+| Replication | `WorldLink` and `LinkAperture` have no codec, and a snapshot does not carry a runtime persistent id | 15b |
+| Prediction replay | runs before links resolve, against the last frame's links | 15b |
+| Saves | a world scene's capture reads what it imported, so a link made in the persistent partition is not saved | 15b |
+| Zone demand | reads cooked links only | deferred, 9.5 |
+| Navigation | a zone's link edges are cooked; none can be added | deferred, 9.5 |
+
+### 9.2 Rules
+
+- **An id is never used again.** A link made during play takes a fresh id
+  (`MintRuntimeLinkId`). Putting one end somewhere else is removing the link and making
+  another, so nothing keyed by link id ever holds another link's state.
+- **A link changes between frames.** One made or removed during a tick resolves at the
+  next frame's `PreSimulate`, where `ResolvedLinks` updates. Every tick and the
+  extraction of a frame see the same links.
+- **Resident zones only, at first.** Both ends stand in zones that are resident when
+  the link is made.
+- **No baked light.** A link made during play has none, so Stage 13 carries every light
+  through it live, those with `Direct` contribution included (`05`, section 4.1).
+
+### 9.3 Slices
+
+Each slice is one branch off `main`.
+
+- **15.0, groundwork.** `MintRuntimeLinkId`; a link with no id, or sharing one, is
+  invalid by name; local collision sets are built before the frame's first tick; a
+  character whose link goes is placed where its capsule has room. Stage 13 starts from
+  this too.
+- **15a, making and removing.** One operation that spawns two apertures and their link,
+  or joins two that exist, and one that removes a link. A placement query a game calls
+  first: the surface is flat across the rectangle, the rectangle fits on it, and it
+  covers no other aperture. The caller supplies which surfaces accept an aperture, so
+  the query names no collision layer (physics Stage 2 replaces those). A demo in the FPS
+  template.
+- **15b, other machines and saves.** Codecs for the two components and the ids they
+  name; a link reaches a machine before anything crosses it there; links resolve before
+  replay; a link in the persistent partition is saved when the game says so.
+
+### 9.4 Cost
+
+Local collision for a link is built on the owner thread when the link resolves: 0.33 ms
+at 350 triangles and 4.7 ms at the 4096-triangle cap (`docs/physics/local-collision.md`,
+"Cost"). It stays synchronous until a level measures past a frame's budget. 15a
+measures it in the demo.
+
+### 9.5 Deferred
+
+- **A link into a zone that is not resident.** It needs a demand edge added at run time,
+  for the local focus and for a peer's. Trigger: a game that places an aperture into a
+  zone not yet loaded.
+- **Agents routing through a placed link.** Trigger: the first agent that has to follow
+  a player through one.
+
+Not in Stage 15: an aperture that moves while linked.

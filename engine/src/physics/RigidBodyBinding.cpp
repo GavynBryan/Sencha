@@ -363,6 +363,8 @@ void RigidBodyBinding::EvictPartition(
     World& world,
     StoragePartitionId partition)
 {
+    if (State)
+        State->ActivePartitions.Remove(partition);
     if (!Ready(world) || Owned.empty())
         return;
 
@@ -392,8 +394,12 @@ void RigidBodyBinding::EvictPartition(
         Owned.pop_back();
     }
     state.Commands.Flush();
-    state.ActivePartitions.Remove(partition);
     LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);
+}
+
+bool RigidBodyBinding::HoldsBodiesOf(StoragePartitionId partition) const
+{
+    return State != nullptr && State->ActivePartitions.Contains(partition);
 }
 
 void RigidBodyBinding::EvictAll(World& world)

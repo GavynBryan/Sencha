@@ -87,6 +87,7 @@ namespace LinkCrossingTest
             , Physics(physicsConfig)
             , Sets(Physics, Shapes)
             , Movers(Physics, &Sets)
+            , Bodies(Physics)
             , Lines(Logging.AddSink<LogLines>())
             , LinkResolution(Runtime, &Console, nullptr)
             , Traversal(Runtime, Services())
@@ -105,6 +106,7 @@ namespace LinkCrossingTest
             LinkTraversalSystem::Services services;
             services.Movers = &Movers;
             services.Physics = &Physics;
+            services.Bodies = &Bodies;
             services.Console = &Console;
             services.Log = &Logging.GetLogger<LinkTraversalSystem>();
             return services;
@@ -179,6 +181,16 @@ namespace LinkCrossingTest
             return !channels.Lines(channels.Channel(channel)).Empty();
         }
 
+        void AuthorLink(const WorldLink& link)
+        {
+            EntityBuildPackage links;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(Runtime.Entities(), Schema, links, PersistentStoragePartition,
+                                                   ZoneStateScope{}, &error))
+                << error.Message;
+        }
+
         void DestroyLinks()
         {
             World& world = Runtime.Entities();
@@ -223,6 +235,7 @@ namespace LinkCrossingTest
         {
             World& world = Runtime.Entities();
             Movers.Reconcile(world, Partitions);
+            Bodies.SyncToPhysics(world, Partitions, kDt);
             (void)Sets.BuildPending();
             for (const EntityId character : characters)
                 if (MotionRequest* request = world.TryGet<MotionRequest>(character))
@@ -247,6 +260,7 @@ namespace LinkCrossingTest
         PhysicsWorld Physics;
         LocalCollisionSets Sets;
         CharacterMoverPool Movers;
+        RigidBodyBinding Bodies;
         LoggingProvider Logging;
         LogLines& Lines;
         ConsoleRegistry Console;

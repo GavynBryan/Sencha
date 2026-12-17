@@ -2849,3 +2849,12 @@ Bodies report what they touch, and a contact can be turned down before it is sol
 and `ContactPredicate`. `PhysicsWorld` gains `SetReportsContacts`, `ReportsContacts`,
 `ContactEvents` and `SetContactPredicate`. `BodyDesc` gains `ReportsContacts`, so its
 layout moves. No component changes. Save, scene, cooked and wire formats are unchanged.
+
+## v120
+
+Groundwork for links made during play. `zone/RuntimeLinkId.h` is new:
+`MintRuntimeLinkId`. `LinkFault` gains `NoId` and `SharedId`, appended.
+`LinkTraversalSystem::Services` gains `Bodies`, so its layout moves.
+`LocalCollisionSets` gains `BuildIfPending` and `RigidBodyBinding` gains
+`HoldsBodiesOf`. No component changes. Save, scene, cooked and wire formats are
+unchanged.
