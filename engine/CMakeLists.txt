@@ -589,171 +589,6 @@ if(SENCHA_ENABLE_VULKAN)
     endif()
 endif()
 
-# --- Game-module ABI fingerprint (docs/plans/sencha-level-editor/09-module-abi-hardening.md) ---
-# A hash of the module-facing ABI headers, embedded in both the engine and every
-# game module (both include the generated header below). A module built against
-# different ABI headers carries a different fingerprint, so the loader refuses it
-# with a clear message instead of crashing on a skewed vtable.
-#
-# We hash the SEMANTIC content, not the raw bytes: comments are stripped and
-# whitespace runs are collapsed to a single space before hashing, so editing a
-# comment or reflowing a header in these dirs does NOT bump the fingerprint (and
-# does not force every game module to rebuild). Any token change — a new member,
-# a renamed type, a changed signature — still does. Whitespace is collapsed, not
-# removed, so two distinct token streams can never normalize to the same string;
-# and no ABI header here embeds a comment-introducer (// or /*) inside a string
-# literal -- a component label or tooltip included -- so comment stripping never
-# deletes a real token. Keep both true: it is what makes this safe (a false
-# negative is the segfault we are eliminating).
-#
-# A directory belongs here when its headers can change the layout of something a
-# game module compiles against. That is not only the types a module names: it
-# includes anything Engine holds by value, because a module reaching a service
-# through an inline accessor has the member offset baked into its own code. net/
-# is here for exactly that reason -- Engine holds the replication, cvar-sync,
-# command, traffic, and clock runtimes by value.
-#
-# The annotated component headers are hashed as well. A module reads engine
-# components at member offsets, and it compiles the generated companion that
-# fixes each component's identity, schema and wire fields. The companion is
-# produced at build time, after this hash, but it is a pure function of the
-# header, the generator and the format version, so hashing those inputs is
-# hashing it. The format version lives in core/metadata/, already covered.
-file(GLOB SENCHA_ABI_FINGERPRINT_HEADERS CONFIGURE_DEPENDS
-    "${SENCHA_ENGINE_INCLUDE_DIR}/app/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/graphics/*.h"
-    # A module reaches the renderer and the windows through Engine::Graphics()
-    # and Platform(), so the members it touches there are layout it compiled.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/graphics/vulkan/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/platform/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/input/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/net/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/world/serialization/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/metadata/*.h"
-    # An asset reference crosses into a module inside authored values and data
-    # schemas, so its layout and its id's are layout the module compiled.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/assets/AssetRef.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/assets/AssetId.h"
-    # A module holds leases by value, alone or inside DataAssetLease.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/assets/AssetLease.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/assets/data/DataAssetLease.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/hash/SplitMix64.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/identity/StrongId.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/console/*.h"
-    # EngineConfig reaches a game module through GameConfigureContext, so its
-    # sections are layout the module compiled against.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/core/config/*.h"
-    # Engine holds the render stats by value, so their fields move members a
-    # module's inline accessors read.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/profiling/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/ecs/*.h"
-    # The authored UI surface: a game holds UiScreenHandle, UiValue and the ids
-    # by value and reaches the service through an inline Engine accessor, so
-    # these decide layout a module compiles against.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/ui/*.h"
-    # UiService::Frames() and TakeTextureChanges() hand these to a module, and
-    # a host drawing its own surfaces reads their members.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/ui/*.h"
-    # The authored vocabulary: a game declares verbs through VerbRegistry and
-    # binds implementations through VerbDispatcher, holding tokens and
-    # invocation values by value.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/authored/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/*.h"
-    # A module holds bound selection tables and candidate evaluations by value,
-    # with the curves and tag queries inside them.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/selection/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/ResponseCurve.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/ConsiderationRule.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/gameplay_tags/GameplayTagQuery.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/gameplay_tags/GameplayTagQueryNames.h"
-    # Navigation queries: a game holds locations, regions, requests, and route
-    # buffers by value and reaches the system through Schedule().Get<>().
-    "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/*.h"
-    # Engine holds the participant lifecycle by value behind the inline
-    # Participants(); body results and spawn requests cross by value.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/participant/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/participant_spawn/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/runtime/spawn/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/world/scene/SceneInstanceGroup.h"
-    # A spawn's root transform is built by the module and read by the engine.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/geometry/3d/Transform3d.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/Mat.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/Quat.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/Vec.h"
-    # Spatial queries: a game holds candidate contexts, results, scratch and
-    # traces by value and reaches the evaluator through an Engine accessor.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/candidates/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/sight/*.h"
-    # Perception: a game registers it, reads the World's PerceptionFrame, and
-    # draws through the debug-line channels.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/perception/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/debug/DebugLines.h"
-    # The presented frame: PresentationUpdateContext hands a module the snapshot
-    # by reference, and it reads the view, the matrices and projection results
-    # by value. Every frame context carries a PresentationTime.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/camera/PresentedFrame.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/camera/PresentedView.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/CameraProjection.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/time/FrameClock.h"
-    # The main view's camera: Engine holds the render pipeline, whose inline
-    # GetCameraData() reads CameraRenderData out of the main view's RenderViewFrame.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/RenderViewFrame.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/RenderViewRecords.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/extract/Camera.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/extract/EntityImage.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/zone/WorldPartitionIds.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/geometry/3d/Frustum.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/math/geometry/3d/Plane.h"
-    # The presentation layer: Engine holds the post effect catalog by value, a
-    # module builds effect, outline and owner values, and it compiles the post
-    # effect push block from post_effect.glsli into its own SPIR-V.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/post/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/outline/*.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/presentation/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_effect.glsli"
-    # Material shaders: Engine holds their catalog by value, and a module compiles
-    # the mesh push and view blocks into its own SPIR-V.
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/ShaderCatalog.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/render/MaterialShaderCatalog.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_view.glsli"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli"
-)
-list(APPEND SENCHA_ABI_FINGERPRINT_HEADERS ${SENCHA_ENGINE_COMPONENT_HEADERS})
-list(REMOVE_DUPLICATES SENCHA_ABI_FINGERPRINT_HEADERS)
-list(SORT SENCHA_ABI_FINGERPRINT_HEADERS)
-set(_sencha_abi_accum "")
-foreach(_abi_hdr ${SENCHA_ABI_FINGERPRINT_HEADERS})
-    file(READ "${_abi_hdr}" _abi_hdr_text)
-    string(REGEX REPLACE "/\\*([^*]|\\*+[^*/])*\\*+/" " " _abi_hdr_text "${_abi_hdr_text}") # block comments
-    string(REGEX REPLACE "//[^\n]*" "" _abi_hdr_text "${_abi_hdr_text}")                    # line comments
-    string(REGEX REPLACE "[ \t\r\n]+" " " _abi_hdr_text "${_abi_hdr_text}")                 # collapse whitespace
-    string(STRIP "${_abi_hdr_text}" _abi_hdr_text)
-    string(SHA256 _abi_hdr_hash "${_abi_hdr_text}")
-    string(APPEND _sencha_abi_accum "${_abi_hdr_hash}")
-endforeach()
-# The companion a module compiles is a function of the header and the
-# generator, and the generator writes comment introducers inside string
-# literals, so its source is hashed as written rather than normalized.
-set(_sencha_component_generator "${CMAKE_SOURCE_DIR}/tools/component-codegen/ComponentCodegen.cpp")
-file(SHA256 "${_sencha_component_generator}" _sencha_generator_hash)
-string(APPEND _sencha_abi_accum "${_sencha_generator_hash}")
-string(SHA256 _sencha_abi_full "${_sencha_abi_accum}")
-string(SUBSTRING "${_sencha_abi_full}" 0 16 _sencha_abi_fp)
-set(SENCHA_GAME_ABI_FINGERPRINT "0x${_sencha_abi_fp}ULL")
-file(CONFIGURE
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated-public/app/GameModuleAbiFingerprint.h"
-    CONTENT "#pragma once
-// Generated by engine/CMakeLists.txt — do not edit. Hash of the module-facing
-// ABI headers; see 09-module-abi-hardening.md.
-#define SENCHA_GAME_ABI_FINGERPRINT @SENCHA_GAME_ABI_FINGERPRINT@
-"
-    @ONLY)
-# Reconfigure (and so re-hash) when any ABI header's content changes, not just
-# when files are added/removed.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    ${SENCHA_ABI_FINGERPRINT_HEADERS} "${_sencha_component_generator}")
-
 # --- Engine SDK version (engine-roadmap.md: SDK boundary, shipped) ---
 # The semantic version of the published product, sourced from the root project()
 # VERSION. A game module includes this to record which engine SDK it targets;
@@ -1285,12 +1120,56 @@ install(FILES "${_engine_component_index}"
     RENAME SenchaComponents.index)
 
 # Vendored headers re-exposed by public engine headers (Vulkan builds only).
+set(_engine_vendored_headers)
 if(SENCHA_ENABLE_VULKAN)
-    install(FILES "${vulkanmemoryallocator_SOURCE_DIR}/include/vk_mem_alloc.h"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-    install(FILES "${IMGUI_DIR}/imgui.h" "${IMGUI_DIR}/imconfig.h"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    set(_engine_vendored_headers
+        "${vulkanmemoryallocator_SOURCE_DIR}/include/vk_mem_alloc.h"
+        "${IMGUI_DIR}/imgui.h"
+        "${IMGUI_DIR}/imconfig.h")
+    install(FILES ${_engine_vendored_headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 endif()
+
+# The shader includes a module compiles into its own SPIR-V.
+set(_engine_module_shaders
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_effect.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_view.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli")
+
+# --- Game-module ABI fingerprint ---
+# Compiled into the engine and into every module, so the loader refuses a module built
+# against a different engine instead of crashing in it. It covers whatever a module can
+# compile against, by rule rather than by a kept list: every header the SDK installs, the
+# shader includes, the generator of the component companions, and the public compile
+# definitions, which add and remove members. cmake/HashModuleAbi.cmake does the hashing.
+set(_abi_files ${_engine_vendored_headers} ${_engine_module_shaders})
+set(_abi_inputs "")
+# Not SENCHA_ENGINE_HEADERS, which leaves out what this configuration does not build.
+file(GLOB_RECURSE _abi_headers CONFIGURE_DEPENDS "${SENCHA_ENGINE_INCLUDE_DIR}/*.h")
+foreach(_header IN LISTS _abi_headers)
+    file(RELATIVE_PATH _label "${SENCHA_ENGINE_INCLUDE_DIR}" "${_header}")
+    string(APPEND _abi_inputs "header ${_label} ${_header}\n")
+endforeach()
+foreach(_file IN LISTS _abi_files)
+    get_filename_component(_label "${_file}" NAME)
+    string(APPEND _abi_inputs "header ${_label} ${_file}\n")
+endforeach()
+# Its string literals hold comment introducers.
+set(_component_generator "${CMAKE_SOURCE_DIR}/tools/component-codegen/ComponentCodegen.cpp")
+string(APPEND _abi_inputs "source ComponentCodegen.cpp ${_component_generator}\n")
+
+set(_abi_input_file "${CMAKE_CURRENT_BINARY_DIR}/module-abi-inputs-$<CONFIG>.txt")
+set(_abi_header "${CMAKE_CURRENT_BINARY_DIR}/generated-public/app/GameModuleAbiFingerprint.h")
+file(GENERATE OUTPUT "${_abi_input_file}" CONTENT
+    "define $<JOIN:$<TARGET_PROPERTY:sencha_engine,INTERFACE_COMPILE_DEFINITIONS>,|>\n${_abi_inputs}")
+add_custom_command(
+    OUTPUT "${_abi_header}"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUTS=${_abi_input_file}" "-DOUTPUT=${_abi_header}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/HashModuleAbi.cmake"
+    DEPENDS "${_abi_input_file}" "${CMAKE_SOURCE_DIR}/cmake/HashModuleAbi.cmake"
+            ${_abi_headers} ${_abi_files} "${_component_generator}"
+    COMMENT "Hashing the game-module ABI"
+    VERBATIM)
+target_sources(sencha_engine PRIVATE "${_abi_header}")
 
 # Test support a game's own tests link beside sencha::engine and GoogleTest,
 # which the game finds itself (docs/ui/architecture.md §12). Header-only, and
@@ -1335,9 +1214,7 @@ install(FILES
     "${CMAKE_SOURCE_DIR}/cmake/SenchaShaders.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/EmbedSpirv.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Sencha")
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_effect.glsli"
-              "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_view.glsli"
-              "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli"
+install(FILES ${_engine_module_shaders}
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/sencha/shaders")
 
 # The starter templates ship with the SDK as source, one directory each, so a

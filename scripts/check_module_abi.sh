@@ -15,7 +15,8 @@ ROOT="${1:-.}"
 INCLUDE="$ROOT/engine/include"
 status=0
 
-# The module-facing ABI header dirs — the same surface the fingerprint hashes.
+# What every module compiles, whatever it makes use of. The fingerprint covers more:
+# every installed header.
 ABI_DIRS=(
     "$INCLUDE/app"
     "$INCLUDE/input"

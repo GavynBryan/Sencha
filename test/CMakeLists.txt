@@ -677,6 +677,13 @@ if(NOT WIN32)
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_meshedit_deps.sh ${CMAKE_SOURCE_DIR}
     )
     add_test(
+        NAME module_abi_hash
+        COMMAND "${CMAKE_COMMAND}"
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/cmake/HashModuleAbi.cmake
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/module_abi_hash
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckModuleAbiHash.cmake"
+    )
+    add_test(
         NAME module_abi_surface
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_module_abi.sh ${CMAKE_SOURCE_DIR}
     )
