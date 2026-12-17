@@ -108,33 +108,35 @@ protected:
     }
 
     // The room door of the crossing tests' door world, and the hall door 40 m on, turned to face -X.
-    void AddDoor()
+    void AddDoor(bool carriesLiveLight = false)
     {
         const PersistentEntityId room = AddAperture({ 0, 1, 0 }, 0.0f);
         const PersistentEntityId hall = AddAperture({ 40, 1, 0 }, 90.0f);
-        AddLink(LinkCrossingTest::LinkBetween(kDoor, kSceneLevelZone, room, kSceneLevelZone, hall));
+        WorldLink door = LinkCrossingTest::LinkBetween(kDoor, kSceneLevelZone, room, kSceneLevelZone, hall);
+        door.CarriesLiveLight = carriesLiveLight;
+        AddLink(door);
     }
 
     // The door cooked, read back as the runtime reads a cooked level, and imported into kSceneLevelZone.
-    void ImportCookedDoor(LinkCrossingTest::LinkCrossingHost& host)
+    void ImportCookedDoor(LinkCrossingTest::LinkCrossingHost& host, bool carriesLiveLight = false)
     {
-    AddDoor();
-    const DocumentCookResult cooked = CookDocument(Save(), Root, 16.0);
-    ASSERT_TRUE(cooked.Success) << cooked.Error;
+        AddDoor(carriesLiveLight);
+        const DocumentCookResult cooked = CookDocument(Save(), Root, 16.0);
+        ASSERT_TRUE(cooked.Success) << cooked.Error;
 
-    ComponentSerializerRegistry serializers;
-    ComponentRegistrar registrar(nullptr, &serializers, nullptr);
-    RegisterEngineComponents(registrar);
-    SmapContents contents;
-    SmapError error;
-    ASSERT_TRUE(ReadSmapFile(cooked.CookedScenePath, serializers, contents, &error)) << error.Message;
-    // The cell meshes the cook generated need an asset system to decode; the links do not.
-    std::erase_if(contents.Entities, [](const SmapEntityRecord& record) { return !record.Persistent.IsValid(); });
-    for (const SmapEntityRecord& record : contents.Entities)
-        ASSERT_EQ(record.Parent, UINT32_MAX);
-    EntityBuildPackage package;
-    ASSERT_TRUE(BuildEntityPackageFromSmap(contents, serializers, package, &error)) << error.Message;
-    host.Import(kSceneLevelZone, package, serializers);
+        ComponentSerializerRegistry serializers;
+        ComponentRegistrar registrar(nullptr, &serializers, nullptr);
+        RegisterEngineComponents(registrar);
+        SmapContents contents;
+        SmapError error;
+        ASSERT_TRUE(ReadSmapFile(cooked.CookedScenePath, serializers, contents, &error)) << error.Message;
+        // The cell meshes the cook generated need an asset system to decode; the links do not.
+        std::erase_if(contents.Entities, [](const SmapEntityRecord& record) { return !record.Persistent.IsValid(); });
+        for (const SmapEntityRecord& record : contents.Entities)
+            ASSERT_EQ(record.Parent, UINT32_MAX);
+        EntityBuildPackage package;
+        ASSERT_TRUE(BuildEntityPackageFromSmap(contents, serializers, package, &error)) << error.Message;
+        host.Import(kSceneLevelZone, package, serializers);
     }
 
     fs::path Save()
@@ -286,6 +288,7 @@ TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkIsActiveAndCrossed)
     ASSERT_NE(door, nullptr);
     EXPECT_EQ(door->ZoneA, kSceneLevelZone);
     EXPECT_EQ(door->ZoneB, kSceneLevelZone);
+    EXPECT_FALSE(door->CarriesLiveLight) << "authored without it";
     const Quatf turn = door->AToB.Rotation;
 
     const StoragePartitionId levelPartition = host.PartitionOf(kSceneLevelZone);
@@ -304,17 +307,19 @@ TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkIsActiveAndCrossed)
     EXPECT_EQ(stats.Refusals[static_cast<std::size_t>(CrossingRefusal::BoundToZone)], 0u);
 }
 
-// The link entity of a cooked level carries the id the level was authored with, which is what keeps the cook's
-// baked light flagged baked on the images it makes (docs/renderer/linked-lights.md, "Baked lights").
-TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkIsAuthoredAndKeepsALightBaked)
+// The link entity of a cooked level carries whether it was authored to carry live light, and the id the level was
+// authored with, which is what keeps the cook's baked light flagged baked on the images it makes
+// (docs/renderer/linked-lights.md, "Baked lights").
+TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkCarriesLiveLightAsAuthoredAndKeepsALightBaked)
 {
     LinkCrossingTest::LinkCrossingHost host;
-    ImportCookedDoor(host);
+    ImportCookedDoor(host, true);
     ASSERT_FALSE(HasFatalFailure());
     host.Resolve();
     World& world = host.Runtime.Entities();
     const ResolvedLink* door = world.GetResource<ResolvedLinks>().Find(kDoor);
     ASSERT_NE(door, nullptr);
+    EXPECT_TRUE(door->CarriesLiveLight) << "the cook carried the authored choice";
     ASSERT_TRUE(world.IsRegistered<PersistentIdComponent>());
     ASSERT_NE(world.TryGet<PersistentIdComponent>(door->Link), nullptr) << "the cook gave the link an id";
     EXPECT_TRUE(HasAuthoredPersistentId(world, door->Link));
