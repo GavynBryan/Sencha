@@ -1,14 +1,9 @@
 #pragma once
 
-#include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <render/LightImageSelection.h>
-#include <render/PointLightComponent.h>
-#include <render/SpotLightComponent.h>
-#include <world/transform/TransformComponents.h>
-#include <zone/DisplacedEntities.h>
+#include <render/extract/LightWalk.h>
 
-#include <optional>
 #include <span>
 #include <vector>
 
@@ -25,14 +20,12 @@ public:
 
 private:
     void FindWays(const World& world, const StoragePartitionSet& visible, std::span<const ResolvedLink> active);
+    void Carry(EntityId entity, const GpuLight& light, std::span<const LightImageWay> ways);
     void GatherFrom(const World& world, StoragePartitionId source, std::span<const LightImageWay> ways);
 
     // In source partition order.
     std::vector<LightImageWay> Ways;
     std::vector<LightImageCandidate> Candidates;
-    const World* LastWorld = nullptr;
-    std::optional<Query<Read<WorldTransform>, Read<PointLightComponent>>> PointQuery;
-    std::optional<Query<Read<WorldTransform>, Read<SpotLightComponent>>> SpotQuery;
+    LightWalk Walk;
     StoragePartitionSet Source;
-    DisplacedInView Displaced;
 };

@@ -1,18 +1,13 @@
 #pragma once
 
-#include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <render/extract/Camera.h>
-#include <render/PointLightComponent.h>
+#include <render/extract/LightWalk.h>
 #include <render/RenderLight.h>
 #include <render/ShadowResidency.h>
-#include <render/SpotLightComponent.h>
-#include <world/transform/TransformComponents.h>
-#include <zone/DisplacedEntities.h>
 
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 // Aggregates the extraction already tracks, exposed for the frame counters.
@@ -56,8 +51,5 @@ public:
         LightExtractionCounts* counts = nullptr);
 
 private:
-    const World* LastWorld = nullptr;
-    std::optional<Query<Read<WorldTransform>, Read<PointLightComponent>>> PointQuery;
-    std::optional<Query<Read<WorldTransform>, Read<SpotLightComponent>>> SpotQuery;
-    DisplacedInView Displaced;
+    LightWalk Walk;
 };
