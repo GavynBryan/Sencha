@@ -8,7 +8,7 @@ body that moves:
 |---|---|
 | `motion` | `static`, `kinematic` (moved by setting its transform, at the velocity that covers the move; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
 | `mass` | kilograms; zero or less takes the mass from the shape |
-| `gravity_scale` | how much of the world's gravity a dynamic body falls with |
+| `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity") |
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
@@ -37,6 +37,36 @@ moves none.
 
 A lip is still a lip: brushes about 0.15 mm or more out of line bump what rolls
 over them, and so does the seam between two zones, which are two bodies.
+
+## The world's gravity
+
+A World has one gravity, and everything that falls asks it: rigid bodies,
+characters, replayed ticks, projectiles and particles. The World resource
+`WorldGravity` (`world/WorldGravity.h`) holds its strength in metres per second
+squared, and a World without the resource has the default, so a test, a tool or a
+preview that installs nothing falls as a game does.
+
+`GravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
+acceleration made from the two. Up is a field of its own because a world at zero
+strength still has one, which a character floating in it steers by. A loop asks
+once, before it starts. Content never states an acceleration: `gravity_scale` on a
+body, a movement profile or a projectile, and `gravity` on an emitter, are
+multiples of what the World answers.
+
+The default strength is written in that header and nowhere else in engine, editor,
+template or host code (`gravity_single_owner`, `cmake/CheckGravityOwner.cmake`).
+
+**The physics world is told.** `PhysicsStepSystem` gives the answer to
+`PhysicsWorld::SetGravity` before each step. The backend keeps the one copy there
+is, and nothing reads it back. An acceleration that differs wakes every sleeping
+body, since a crate at rest under one gravity may not be under another; the same
+one does nothing. The step sets it before it creates bodies, so a level whose world
+has its own strength still starts with what it authored asleep asleep.
+`PhysicsWorldConfig::Gravity` is what a physics world falls with until it is told,
+for one used with no World.
+
+No level authors a strength yet (`docs/deferred.md`, "A level's own gravity
+strength").
 
 ## The component is the round-trip state
 

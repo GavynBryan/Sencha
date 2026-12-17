@@ -2996,3 +2996,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   navigation link pairs are emitted at cook from authored links.
 - **Where:** `engine/src/assets/cook/WorldLinkNavigation.cpp`.
 - **Trigger:** the first agent meant to follow someone through a placed link.
+
+## A level's own gravity strength
+
+- **What:** a World's gravity can be given another strength in code, but no level
+  authors one. No level-settings document exists to hold it. A strength changed during
+  play is not replicated, saved or rewound: a client predicts and replays its pawn
+  under its own World's, and the physics step wakes only the bodies resident when it
+  changes, not those a returning zone makes asleep.
+- **Where:** `WorldGravity` (`engine/include/world/WorldGravity.h`), which nothing sets;
+  `docs/physics/rigid-bodies.md`, "The world's gravity".
+- **Trigger:** the first level with its own strength. Author it where level settings
+  come to live and set the resource when the level loads. Changing it during play also
+  needs the three above.
+- **Consumer:** that level; none is planned yet.

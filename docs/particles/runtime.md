@@ -15,7 +15,7 @@ Code: `engine/include/particles/`, `engine/src/particles/`.
 | `ParticleEffect` (`particle.effect` data subtype) | one effect's compiled emitters: checked values, baked lifetime tables, render settings |
 | `ParticleRuntime` (World resource) | every living particle, every effect instance, the frame's spawn requests, the leases on effects being played |
 | `ParticleSystem` (scheduled, `PresentationUpdate`) | the elapsed-time measurement, the `particles.*` live settings, the frame's `ParticleEnvironment`, refusal logging |
-| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the wind, and the `ParticleViewer`s (each camera the frame may draw particles for: the presented one first, then the one carried through each aperture the renderer's selection asks a view for, at every depth) |
+| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the world's gravity and the wind, and the `ParticleViewer`s (each camera the frame may draw particles for: the presented one first, then the one carried through each aperture the renderer's selection asks a view for, at every depth) |
 | `ParticleBounds.h` | what an emitter draws covers (`ParticleDrawnBounds`, shared by extraction, the level of detail and Hoshi's marks; a ribbon's head included) and how far its particles can travel (`ParticleTravelBound`) |
 | `ParticleAnchoring` (owned by the system) | keeping anchored instances in step with the World each frame: starting placed emitters, placing, hiding and ending |
 | `ParticleOperations` (`vfx.emit`, `vfx.attach`) | turning a cosmetic verb or lease into a spawn request or a release; nothing else |
@@ -169,8 +169,8 @@ moves; that is its author's trade, and it resumes as across a jump (below).
 **The seen test** (`ParticleRuntime::MayBeSeen`) is conservative per emitter.
 Every particle stays within its emitter's *travel bound*
 (`ParticleTravelBound`) of where it spawned and of where it is now: the spawn
-offset, the fastest start speed slowed by drag, the acceleration with the wind's
-pull, and twice the turbulence on each axis, integrated over the longest
+offset, the fastest start speed slowed by drag, the acceleration with gravity's
+and the wind's pull, and twice the turbulence on each axis, integrated over the longest
 lifetime by the same exact solution the step uses. A bounce never speeds a
 particle up, so collision cannot carry it farther. An instance may be seen when,
 for any emitter,
@@ -299,8 +299,12 @@ Inherited velocity uses the real elapsed time, so a hitch does not inflate it.
 
 ### Motion
 
-A particle moves under constant acceleration a (gravity times the emitter's
-`gravity` plus its `acceleration`) and linear drag k: dv/dt = a - kv. The step
+A particle moves under constant acceleration a (the world's gravity times the
+emitter's `gravity` plus its `acceleration`) and linear drag k: dv/dt = a - kv.
+The emitter keeps the two apart, since the world's gravity is the World's to say
+(`ParticleEnvironment::Gravity`, which `ParticleSystem` takes from `GravityOf`;
+`docs/physics/rigid-bodies.md`, "The world's gravity"), and
+`ParticleAccelerationUnder` forms a for the step and for the bounds alike. The step
 uses the exact solution (`ParticleMotionOver`): v' = v e + a f and
 x' = x + v f + a g, with e = exp(-kt), f = (1 - e)/k and g = (t - f)/k (their
 series below kt = 0.001). Because the solution is exact, ten steps of 0.01 s
@@ -1299,8 +1303,8 @@ none of those.
   it; a console `verb vfx.emit` line names an effect nothing may have loaded.
 - Effects reach only the machine that presents the cue; authority-originated
   cosmetic events do not reach remote clients (`docs/deferred.md`).
-- Gravity is a runtime constant (9.81 m/s^2 down) scaled per emitter; the
-  engine has no single owner of gravity.
+- An update has one gravity for every particle: the World's. The particle
+  workspace's preview has no World, and falls by the default.
 - A billboard whose centre has not crossed an aperture is cut by the aperture
   surface's depth, and drawn whole on the far side once it has: for one step
   half a sprite is missing at the plane.
