@@ -39,10 +39,9 @@ struct CookList
     std::filesystem::path World = {};     // a .sworld, or none
 };
 
-// Owns the editor's one active cook: a run of units, each a document or a
-// world. A unit's input is collected on the owner thread once the one before
-// it has published; the immutable backend input runs through AsyncTaskQueue and
-// publishes its result at the engine completion phase. A failed unit ends the run.
+// Owns the editor's one active cook: a run of units (documents or a world), each
+// collected on the owner thread once the one before it has published, cooked
+// through AsyncTaskQueue and published at the completion phase.
 class CookSession
 {
 public:

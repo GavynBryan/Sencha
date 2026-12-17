@@ -39,10 +39,8 @@ bool PieDriver::CanLaunch(std::string& error)
         error = "a play session is already running";
         return false;
     }
-    // Preflight the two paths fork/exec cannot report before it is too late: a
-    // missing host binary and a missing game module both otherwise leave the
-    // child dead at exit 127. The module resolves as the child will, relative
-    // to the project directory it changes into.
+    // fork/exec cannot report a missing host binary or game module, only a child
+    // dead at exit 127. The module resolves as the child will, from the project.
     std::error_code ec;
     if (const std::string app = ResolveHostAppPath(); !std::filesystem::exists(app, ec))
     {

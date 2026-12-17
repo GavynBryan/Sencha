@@ -27,9 +27,8 @@ struct PlayHost
     std::function<bool(const PlayTarget& target, PlayTopology topology, std::string& error)> Launch;
 };
 
-// Decides what Play saves, cooks and launches, and in what order: a save, a cook
-// of everything the level can load, then a session. The work of each belongs to
-// the documents, CookSession and PieDriver. The rules are in
+// Decides what Play saves, cooks and launches, in that order; the work of each
+// belongs to the documents, CookSession and PieDriver. The rules are in
 // docs/editor/level-design.md, "Play".
 class PlayLoop
 {
