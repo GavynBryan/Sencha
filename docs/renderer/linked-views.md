@@ -205,8 +205,8 @@ For each chosen request, into the next record:
 4. **Lights.** The main view's light set copied whole for its tunables, then
    `LightExtractionSystem::Extract` and the far zone's probe volumes into it, then
    the light images the view draws: lights carried into the far zone through any of
-   its links ([linked-lights.md](linked-lights.md)). The main view takes its own
-   before the first linked view is extracted.
+   its links that carry live light ([linked-lights.md](linked-lights.md)). The main
+   view takes its own before the first linked view is extracted.
 5. **Particles.** Extracted and sorted for the carried camera, with what the
    main view and the views before it left of the drawn-particle budget
    (`ParticleBudgetLeft`). The oblique near plane clips particles behind the
@@ -618,6 +618,14 @@ if the figure's claim were broken.
   floor, the pillar and its shadow from room B's light. Only the linked view asks for
   that light's shadow; if its grant did not reach the view's lights the shadow is
   missing, and with another light's slot it falls the wrong way.
+- `linked_light_through`: head_on with the link set to carry live light
+  ([linked-lights.md](linked-lights.md)). Room A's light at (0, 4.5, 7.5) stands 3.3 m
+  in front of the opening, so its image stands 3.3 m behind the far end and lights, through
+  that end's rectangle only, a widening patch of room B's floor from z 5.3 back to about
+  z -2, the green block, the beam's top and the foot of the pillar. Room A is head_on's.
+  An opening identical to linked_head_on means the link's choice never reached the
+  extraction or the shader; light on room B's back wall or outside the patch's straight
+  edges means the aperture test is not applied.
 - `linked_cap_zero`: No view to spare: the opening shows the flat surface, a uniform
   dark colour. Room B in the opening means the cap is not applied.
 - `linked_half_scale`: head_on drawn into a half-size target: the same room B, softer. A
@@ -672,10 +680,11 @@ where the box's side faces drew the far side over the opening's reveal;
 `linked_through_link` moves one column at the flat surface's edge.
 
 The references were drawn before lights shone through links
-([linked-lights.md](linked-lights.md)). Each room's light stands in front of its end of
-the link in most `linked_*` figures, so those images gain light: a patch on the far
-room's surfaces, in front of the opening only, sharp at the opening's outline and
-unshadowed. Nothing beside or behind an opening may change.
+([linked-lights.md](linked-lights.md)). A link carries live light only when set to, and
+only `light_through` sets it, so every other figure draws no light image and is
+unchanged. Each room's light stands in front of its end of the link in most figures: set
+on any of them, the far room would gain a patch of light in front of the opening only,
+sharp at the opening's outline and unshadowed.
 
 ## Demo
 

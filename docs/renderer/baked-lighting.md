@@ -189,9 +189,10 @@ front of one aperture to the front of the other, through the rectangle and
 nowhere else. Light travels in the link's authored `Directions` only: a link
 that lets a traveller go from A to B carries light from A's side into B's.
 Live light crosses by the same mapping, rectangle and directions while the game
-runs ([linked-lights.md](linked-lights.md)); a `Direct` light is drawn live
-through an authored link for uncharted and movable receivers only, and for every
-receiver through a link made during play, which no cook saw. Live light is not
+runs, through a link set to carry it ([linked-lights.md](linked-lights.md)); there
+a `Direct` light is drawn live through an authored link for uncharted and movable
+receivers only, and for every receiver through a link made during play, which no
+cook saw. Live light is not
 yet blocked by anything in its path, where baked light is.
 
 ### The optical model

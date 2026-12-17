@@ -132,8 +132,13 @@ During light extraction for a view, a transmitted image is made when:
 - the destination aperture's zone is in that view's partition set;
 - the image survives the cap.
 
-Lights are gathered once a frame and tested against the source apertures of active links.
-A link never starts a scan of the lights of its own.
+Lights are gathered once a frame and tested against the source apertures of active links
+that carry live light. A link never starts a scan of the lights of its own.
+
+A link carries live light only when authored to (`WorldLink::CarriesLiveLight`, off by
+default, including for links made during play); a frame where no active link does runs
+no gather and no selection, and every view draws no image. Baked transport (section 3)
+does not read the field.
 
 An image is render-domain data. It is not a light entity.
 
@@ -206,6 +211,8 @@ Transmitted requests must not starve them: ordinary requests rank first under pr
 - same-zone and cross-zone links give the same result;
 - cap pressure drops deterministically and counts;
 - an invalid or awaiting link emits no image;
+- a link that does not carry live light emits no image, and with none the gather and the
+  selection do not run;
 - a zone outside the Visible set adds no extraction work;
 - an image seen in a linked view does not request a further image;
 - golden images for a moving shadowed light on the far side.
@@ -221,7 +228,8 @@ transmitted shadow requests, granted, denied; transmitted caster draws.
 - Direct bake: destination samples times relevant lights after coarse culling. Not
   zones times links times lights.
 - Probe bake: unchanged, plus work for rays that reach an aperture.
-- Extraction: active visible links times source lights that reach their aperture.
+- Extraction: active visible links that carry live light times source lights that reach
+  their aperture; nothing beyond a flag test per active link when none carries it.
 - Shading: ordinary lights plus packed images.
 - Shadows: inside existing budgets.
 
@@ -229,5 +237,5 @@ transmitted shadow requests, granted, denied; transmitted caster draws.
 
 Stop when coarse culling of source lights would need a scan of all lights per link per
 frame; when a transmitted shadow would need a recursive view; when a transmitted
-request would have to bypass shadow fairness; or when the zero-link lighting path gains
-measurable work.
+request would have to bypass shadow fairness; or when the lighting path of a frame
+with no link carrying live light gains measurable work.

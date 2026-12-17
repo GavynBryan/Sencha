@@ -2869,7 +2869,7 @@ unchanged.
 
 ## v123
 
-Live lights shine through links. `render/LightGpuTypes.h` gains `GpuLightImage`,
+Live lights shine through the links set to carry them. `render/LightGpuTypes.h` gains `GpuLightImage`,
 `kMaxLightImages`, `MakeGpuLightImage` and `LightImageReaches`; `GpuLight` is unchanged.
 `RenderLightSet` gains `LightImageCount` and `LightImages`, so it and `RenderViewFrame`
 grow. The view uniform block (`MeshViewUniforms`, `mesh_view.glsli`) names its second
@@ -2880,5 +2880,12 @@ gains `Visible` and `MaxLightImages`, and `DefaultRenderPipeline::ExtractLinkedV
 the visible partitions. `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 28 KiB.
 `RenderStats` gains three counters (capture schema 16). New headers:
 `math/geometry/3d/ConeReach.h`, `render/LightImageSelection.h` and
-`render/extract/LightImageExtraction.h`. No component changes. Save, scene, cooked and wire
-formats are unchanged. Version 122 is another change's.
+`render/extract/LightImageExtraction.h`, which also declares `AnyLinkCarriesLiveLight`.
+
+`WorldLink` (`zone/WorldConnectionComponents.h`) gains `bool CarriesLiveLight`, schema field
+`carries_live_light`, default false, after `EndpointB`: the component grows and its layout
+changes. `ResolvedLink` gains `CarriesLiveLight` after `Upright`, which moves every later
+member. A scene or saved game written without the field loads with it off. The `World Link`
+schema fingerprint changes, so a level cooked before this version is refused at load with
+"recook the level" until it is cooked again. The wire format is unchanged: `WorldLink` is
+not replicated. Version 122 is another change's.

@@ -61,7 +61,7 @@ Read in this order on a first pass.
 | [open-work.md](open-work.md) | Known gaps carried forward from the executed renderer plans, with what each is blocked on |
 | [particles.md](particles.md) | Particle extraction, the billboard pass, ordering, the instance budget and the transparency limitation |
 | [linked-views.md](linked-views.md) | Views through world links: choosing them, the carried camera and oblique near plane, targets, the aperture surface, limits |
-| [linked-lights.md](linked-lights.md) | Live lights shining through world links: gathering, the aperture test, the per-view cap, no shadows yet |
+| [linked-lights.md](linked-lights.md) | Live lights shining through the world links set to carry them: gathering, the aperture test, the per-view cap, cost, no shadows yet |
 | [straddling-meshes.md](straddling-meshes.md) | Meshes reaching through a link drawn as two clipped halves: the table, admission, clip plane and clip method, limits |
 
 ## Fast orientation by file

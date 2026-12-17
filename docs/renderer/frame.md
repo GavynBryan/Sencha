@@ -48,7 +48,7 @@ that stops early publishes empty views rather than last frame's.
    extract each into the next record: queue, lights, particles with what the
    budget has left ([linked-views.md](linked-views.md)), and give every view the
    lights links carry into it ([linked-lights.md](linked-lights.md)). One resource lookup when
-   there are no links.
+   there are no links, and one flag test per active link when none carries live light.
 6. **`CpuScope::ShadowGather`.** Ask the arbiter whether any live slot uses the
    `OnChange` policy. Extract the caster set, building the per-entity record
    table only if the answer was yes, then run `ShadowCasterDiff::Apply` to

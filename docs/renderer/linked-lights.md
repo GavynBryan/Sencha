@@ -1,10 +1,24 @@
 # Lights through links
 
-A point or spot light in front of one end of an active link lights what stands in
-front of the other end, through the opening and nowhere else. It does so in the main
-view and in linked views, and follows the light, the link and the zones as they move,
-appear and go. This is the live counterpart of the light the cook carries through
-authored links ([baked-lighting.md](baked-lighting.md#light-through-links)).
+A point or spot light in front of one end of an active link that carries live light
+lights what stands in front of the other end, through the opening and nowhere else. It
+does so in the main view and in linked views, and follows the light, the link and the
+zones as they move, appear and go. This is the live counterpart of the light the cook
+carries through authored links ([baked-lighting.md](baked-lighting.md#light-through-links)).
+
+## Which links carry light
+
+A link carries live light only when its `WorldLink::CarriesLiveLight` is set: **Carries
+Live Light** on the link's sheet in Kyusu, off by default. A link authored before the
+field existed, a link made during play and a link placed in the editor all start without
+it. The choice is the link's, both ways it lets a traveller go; the baked light the cook
+carries through an authored link does not read it.
+
+`ResolvedLinks` copies the field into each active link's record when it rebuilds, which
+an edit to a `WorldLink` triggers. The gather reads the record and skips a link without
+it. When no active link carries live light, `ExtractLinkedViews` runs neither the gather
+nor the selection (`AnyLinkCarriesLiveLight`), so every view draws no image
+([Cost](#cost)).
 
 The light is drawn as a *light image*: the same light carried through the link's
 mapping (`docs/zone/links.md`, "Frame convention"), which puts it behind the far
@@ -25,6 +39,8 @@ image; movers and receivers the cook did not chart still get the unshadowed imag
 
 | Piece | File | Owns |
 |---|---|---|
+| `CarriesLiveLight` | `zone/WorldConnectionComponents.h`, `zone/ResolvedLinks.h` | the link's choice, authored, and the copy each active link's record holds |
+| `AnyLinkCarriesLiveLight` | `render/extract/LightImageExtraction.h` | whether the frame gathers and selects images at all |
 | `LightWalk` | `render/extract/LightWalk.h` | the one walk of a partition set's usable lights, where each stands; `LightExtractionSystem` and `LightImageExtraction` both call it |
 | `LightImageExtraction` | `render/extract/LightImageExtraction.h` | the frame's one gather of lights whose light passes a link |
 | `CarryLightThroughLink`, `LightImageSelection` | `render/LightImageSelection.h` | one light carried one way; which images each view draws |
@@ -39,9 +55,9 @@ lights and as each linked view is extracted.
 
 Once a frame, `LightImageExtraction::Gather`:
 
-1. lists the ways light may pass: each active link and each direction its
-   `Directions` let a traveller go (`LetsTravellerIn`, the rule the cook follows),
-   where both zones are in the frame's visible set;
+1. lists the ways light may pass: each active link that carries live light and each
+   direction its `Directions` let a traveller go (`LetsTravellerIn`, the rule the cook
+   follows), where both zones are in the frame's visible set;
 2. walks the lights of each zone some way leaves by, once however many ways leave it,
    and the persistent partition's once for every way (a light stored there stands in
    no zone, so it is tested against every way by its position alone);
@@ -104,7 +120,8 @@ the depth nor the distance of a view changes how its images are drawn.
 |---|---|---|---|
 | Light images per view | 8, `kMaxLightImages` | `render.light_images.max`, live, 0 to 8 | the lowest ranked are not drawn; counted in `light_images_dropped_count`, logged once when a run of frames with drops starts and once when it ends |
 
-At 0 the gather and the selection do not run, and nothing is counted or logged.
+At 0, as when no active link carries live light, the gather and the selection do not run,
+and nothing is counted or logged.
 
 Images never take one of a view's 64 ordinary lights, nor the reverse
 (`LightImageCap.ImagesNeverTakeAnOrdinaryLightsSlot`). `kMaxLightImages` is what the
@@ -122,15 +139,37 @@ debug view counts images with lights.
 
 ## Cost
 
-With no active link the gather, the selection and the cvar read do not run and nothing is
-allocated; a frame pays a test of one flag. The shader compares one count with zero and
-reads no image. Each view's uniform block is larger by the images' 896 bytes, of which
-only the images a view has are written.
+No measurements exist yet. What follows is the work done, not its time.
 
-With links, the gather costs the lights of the zones light leaves by, times the ways out
-of each, and the persistent partition's lights times every way. Selection costs each
-view the frame's candidates. Shading costs each fragment a range test per image, and the
-aperture test and the light only within range.
+**A frame with no link that carries live light** pays a test of one flag per active link
+(`AnyLinkCarriesLiveLight`) and nothing more for images: no light walk, gather, selection
+or allocation, and every view's image count is zero. A frame with no active link does not
+test even that. `render.light_images.max` is read with the other linked-view cvars on any
+frame with an active link. The shader compares the view's image count with zero and reads
+no image. Each view's uniform block is 896 bytes larger whether or not it has images; only
+the images a view has are written.
+
+**Each link that carries live light** costs, per light and per direction it lets light
+pass:
+
+- *Gather, once a frame.* The lights of each zone a way leaves by are walked once, and each
+  is tested against every way leaving its zone: the sphere against the near aperture, the
+  cone for a spot, and the carry through the mapping for one that reaches. The persistent
+  partition's lights are tested against every way. The work is the source zones' lights
+  times the ways out of each, plus the persistent partition's lights times all ways.
+- *Selection, once per view.* Every candidate is tested against the view's partitions and
+  frustum; each that survives has two screen rectangles projected and is ranked, and the
+  view keeps at most `render.light_images.max`. A light whose image two views can see is
+  ranked, and drawn, in both.
+- *Shading, per pixel.* Every fragment a view shades loops over that view's images, at most
+  8: a range test for each, and for an image in range the aperture test and the light's
+  ordinary shading. A fragment pays the range test for every image of its view, including
+  images whose lit space it is nowhere near, because an image is not yet culled per object
+  ([deferred.md](../deferred.md), "Cheaper light images").
+- *Upload.* 112 bytes per drawn image in the view's block.
+
+The selection keeps a view's work bounded by the cap however many links carry light. The
+gather is not bounded: it grows with the lights near the opted-in links.
 
 A game's material shader ([material-shaders.md](material-shaders.md)) draws no images on
 its own: its surface is shaded by the shader and not by the engine's light loops. The
