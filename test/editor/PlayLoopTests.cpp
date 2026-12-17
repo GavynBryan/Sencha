@@ -253,6 +253,21 @@ TEST_F(PlayLoopTest, ANamedMapIsBroughtUpToDateAndLaunched)
     EXPECT_NE(StoppedMessage().find("no level 'levels/nowhere'"), std::string::npos) << StoppedMessage();
 }
 
+TEST_F(PlayLoopTest, ANamedPrefabIsRefused)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("prefabs/bolt.sscene", 7.0f);
+    Open("levels/range.sscene");
+
+    EXPECT_FALSE(Play("prefabs/bolt"));
+    Pump();
+    EXPECT_TRUE(Launched.empty());
+    EXPECT_FALSE(Cook.IsActive());
+    ASSERT_TRUE(Loop.Stopped().has_value());
+    EXPECT_EQ(Loop.Stopped()->Severity, ProblemSeverity::Error);
+    EXPECT_NE(StoppedMessage().find("'prefabs/bolt' is a prefab"), std::string::npos) << StoppedMessage();
+}
+
 TEST_F(PlayLoopTest, ASaveThatFailsOrConflictsLaunchesNothing)
 {
     AuthorScene("levels/range.sscene", 5.0f);

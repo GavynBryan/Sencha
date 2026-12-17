@@ -118,10 +118,10 @@ std::optional<PlayTarget> PlayLoop::Choose(std::string_view map, std::string& wh
     if (!map.empty())
     {
         PlayTarget named{ .Level = { .Kind = LevelKind::Scene, .Name = std::string(map) } };
-        std::error_code ec;
-        if (std::filesystem::is_regular_file(ProjectAssets(*Project_) / (named.Level.Name + ".sscene"), ec))
+        if (IsPlayable(named))
             return named;
-        why = "the project has no level '" + named.Level.Name + "'";
+        why = Scenes.IsPrefab(ScenePathOf(named)) ? "'" + named.Level.Name + "' is a prefab; name a level to play"
+                                                  : "the project has no level '" + named.Level.Name + "'";
         return std::nullopt;
     }
     if (Open && IsPlayable(*Open))
