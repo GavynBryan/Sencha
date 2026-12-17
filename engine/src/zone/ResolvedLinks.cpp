@@ -171,6 +171,8 @@ const char* LinkFaultName(LinkFault fault)
     case LinkFault::InvalidFrame: return "names an aperture with an invalid frame";
     case LinkFault::ExtentsDiffer: return "joins apertures of different sizes";
     case LinkFault::Moved: return "an aperture moved after it resolved";
+    case LinkFault::NoId: return "has no id";
+    case LinkFault::SharedId: return "has another link's id";
     }
     return "unknown";
 }
@@ -306,6 +308,11 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
     States_.reserve(authored.size());
     cache.Tracks.reserve(authored.size());
 
+    const auto sharesItsId = [&authored](const Authored& link) {
+        return std::ranges::equal_range(authored, link.Id.Value, {}, [](const Authored& other) { return other.Id.Value; })
+                   .size()
+            > 1;
+    };
     for (const Authored& link : authored)
     {
         const WorldLink& value = link.Value;
@@ -321,6 +328,10 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
         };
         if (!hasA && !hasB)
             state.Resolution = LinkResolution::DemandOnly;
+        else if (!link.Id.IsValid())
+            fail(LinkFault::NoId);
+        else if (sharesItsId(link))
+            fail(LinkFault::SharedId);
         else if (hasA != hasB)
             fail(LinkFault::OneEndpoint);
         else if (value.EndpointA.Target == value.EndpointB.Target)

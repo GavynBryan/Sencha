@@ -1661,6 +1661,7 @@ int Engine::Run(Game& game)
             LinkTraversalSystem::Services{
                 .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
                 .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
+                .Bodies = physics != nullptr ? &physics->GetRigidBodies() : nullptr,
                 .Responses = EngineSystems.Get<ResponsesSystem>(),
                 .Streaming = [this] { return WorldStreaming(); },
                 .Console = &console.Registry(),

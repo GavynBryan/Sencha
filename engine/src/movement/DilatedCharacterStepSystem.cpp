@@ -3,16 +3,13 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <movement/CharacterTickStep.h>
-#include <movement/FreeLocomotionSystem.h>
 #include <physics/PhysicsStepSystem.h>
 #include <world/SimulationTimeline.h>
 
 #include <utility>
 
-DilatedCharacterStepSystem::DilatedCharacterStepSystem(const FreeLocomotionSystem& locomotion,
-                                                       PhysicsStepSystem* physics)
-    : Locomotion(&locomotion)
-    , Physics(physics)
+DilatedCharacterStepSystem::DilatedCharacterStepSystem(PhysicsStepSystem* physics)
+    : Physics(physics)
 {
 }
 
@@ -47,7 +44,6 @@ void DilatedCharacterStepSystem::FixedLogic(FixedLogicContext& ctx)
         if (MotionImpulse* impulse = world.TryGet<MotionImpulse>(entity))
             contributions.Impulse = std::exchange(*impulse, MotionImpulse{});
         StepScaledCharacterTick(world, movers, entity, intent, SimulationTickOf(world, entity, ctx.Time.TickIndex),
-                                static_cast<float>(ctx.Time.DeltaSeconds), time->ScaleQ16, Locomotion->GetGravity(),
-                                Locomotion->GetUpAxis(), &contributions);
+                                static_cast<float>(ctx.Time.DeltaSeconds), time->ScaleQ16, &contributions);
     }
 }

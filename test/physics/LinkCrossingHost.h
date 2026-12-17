@@ -53,7 +53,6 @@
 namespace LinkCrossingTest
 {
     inline constexpr float kDt = 1.0f / 60.0f;
-    inline const Vec3d kGravity(0.0f, -9.81f, 0.0f);
     inline constexpr ZoneParticipation kPlayed{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
 
     inline WorldComponentSchema EngineSchema()
@@ -74,6 +73,7 @@ namespace LinkCrossingTest
             , Physics(physicsConfig)
             , Sets(Physics, Shapes)
             , Movers(Physics, &Sets)
+            , Bodies(Physics)
             , Lines(Logging.AddSink<CapturedLog>())
             , LinkResolution(Runtime, &Console, nullptr)
             , Traversal(Runtime, Services())
@@ -92,6 +92,7 @@ namespace LinkCrossingTest
             LinkTraversalSystem::Services services;
             services.Movers = &Movers;
             services.Physics = &Physics;
+            services.Bodies = &Bodies;
             services.Console = &Console;
             services.Log = &Logging.GetLogger<LinkTraversalSystem>();
             return services;
@@ -166,6 +167,16 @@ namespace LinkCrossingTest
             return !channels.Lines(channels.Channel(channel)).Empty();
         }
 
+        void AuthorLink(const WorldLink& link)
+        {
+            EntityBuildPackage links;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(Runtime.Entities(), Schema, links, PersistentStoragePartition,
+                                                   ZoneStateScope{}, &error))
+                << error.Message;
+        }
+
         void DestroyLinks()
         {
             World& world = Runtime.Entities();
@@ -210,6 +221,7 @@ namespace LinkCrossingTest
         {
             World& world = Runtime.Entities();
             Movers.Reconcile(world, Partitions);
+            Bodies.SyncToPhysics(world, Partitions, kDt);
             (void)Sets.BuildPending();
             for (const EntityId character : characters)
                 if (MotionRequest* request = world.TryGet<MotionRequest>(character))
@@ -217,7 +229,7 @@ namespace LinkCrossingTest
                     request->Velocity = velocityOf(character);
                     request->UpAxis = Vec3d::Up();
                 }
-            Movers.Drive(world, Partitions, kDt, kGravity);
+            Movers.Drive(world, Partitions, kDt);
             Traversal.CrossRecordedSweeps();
             Traversal.Drain();
             Traversal.RescueStranded();
@@ -234,6 +246,7 @@ namespace LinkCrossingTest
         PhysicsWorld Physics;
         LocalCollisionSets Sets;
         CharacterMoverPool Movers;
+        RigidBodyBinding Bodies;
         LoggingProvider Logging;
         CapturedLog& Lines;
         ConsoleRegistry Console;

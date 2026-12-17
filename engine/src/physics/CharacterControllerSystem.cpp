@@ -21,6 +21,5 @@ void CharacterControllerSystem::Physics(PhysicsContext& ctx)
     movers.Drive(
         ctx.Entities,
         ctx.Logic != nullptr ? *ctx.Logic : ctx.Partitions,
-        static_cast<float>(ctx.Time.DeltaSeconds),
-        Gravity);
+        static_cast<float>(ctx.Time.DeltaSeconds));
 }

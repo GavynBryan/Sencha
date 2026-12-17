@@ -33,7 +33,7 @@ TEST(LinkTraversalBulkPass, SweepsAreRecordedOnlyWhenAsked)
     EXPECT_TRUE(fx.Movers.RecordedSweeps().empty());
     fx.Movers.RecordSweeps(true);
     fx.Movers.Reconcile(fx.Runtime.Entities(), fx.Partitions);
-    fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt, kGravity);
+    fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt);
     ASSERT_EQ(fx.Movers.RecordedSweeps().size(), 1u);
     EXPECT_EQ(fx.Movers.RecordedSweeps()[0].Entity, walker);
 }
@@ -74,13 +74,7 @@ TEST(LinkTraversalBulkPass, ALinkMadeInAWorldThatHadNoneIsCrossed)
     fx.PreSimulate();
     ASSERT_FALSE(fx.Movers.RecordsSweeps());
 
-    EntityBuildPackage links;
-    EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(),
-                                              LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture)));
-    ZoneImportError error;
-    ASSERT_TRUE(ImportPackageIntoPartition(fx.Runtime.Entities(), fx.Schema, links, PersistentStoragePartition,
-                                           ZoneStateScope{}, &error))
-        << error.Message;
+    fx.AuthorLink(LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture));
     fx.PreSimulate();
     EXPECT_TRUE(fx.Movers.RecordsSweeps());
     EXPECT_TRUE(fx.Sets.Holds(kDoor));
@@ -88,6 +82,124 @@ TEST(LinkTraversalBulkPass, ALinkMadeInAWorldThatHadNoneIsCrossed)
     const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
     fx.WalkForward(walker, 120);
     EXPECT_EQ(RelocationSerialOf(fx.Runtime.Entities(), walker), 1u);
+}
+
+// Fixed logic, where projectiles fly, runs before the physics phase that also builds sets.
+TEST(LinkTraversalBulkPass, ALinkMadeDuringPlayIsOpenBeforeItsFirstTick)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    fx.Bodies.SyncToPhysics(fx.Runtime.Entities(), fx.Partitions, kDt);
+    ASSERT_FALSE(fx.Sets.HoldsAny());
+
+    fx.AuthorLink(LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture));
+    fx.PreSimulate();
+    EXPECT_TRUE(fx.Sets.Find({ kDoor, DockSide::A }));
+    EXPECT_TRUE(fx.Sets.Find({ kDoor, DockSide::B }));
+    (void)fx.Sets.BuildPending();
+    EXPECT_EQ(fx.Sets.Stats().LinksBuilt, 1u) << "the physics phase does not build it again";
+}
+
+// Its walls have no bodies until the physics phase syncs them, so an opening built now would be all opening.
+TEST(LinkTraversalBulkPass, ALinkToAZoneThatHasJustArrivedWaitsForThatZonesBodies)
+{
+    DoorWorld fx(Around::FlushWalls);
+    World& world = fx.Runtime.Entities();
+    StoragePartitionSet withoutTheHall = fx.Partitions;
+    withoutTheHall.Remove(fx.PartitionOf(kHall));
+    fx.Bodies.SyncToPhysics(world, withoutTheHall, kDt);
+    fx.PreSimulate();
+    EXPECT_FALSE(fx.Sets.Find({ kDoor, DockSide::A }));
+
+    fx.Bodies.SyncToPhysics(world, fx.Partitions, kDt);
+    fx.Bodies.EvictPartition(world, fx.PartitionOf(kHall));
+    fx.PreSimulate();
+    EXPECT_FALSE(fx.Sets.Find({ kDoor, DockSide::A })) << "a partition evicted is not one whose bodies stand";
+}
+
+namespace
+{
+    bool HasRoomAgainstTheLevel(DoorWorld& fx, EntityId character)
+    {
+        const CharacterController shape = *std::as_const(fx.Runtime.Entities()).TryGet<CharacterController>(character);
+        return CharacterHasRoomAt(fx.Physics, character, shape, fx.Centre(character), StaticCollisionSource{});
+    }
+
+    // Walks at the door until its centre is within `ahead` metres of the plane it is at.
+    void WalkUntilWithin(DoorWorld& fx, EntityId walker, float ahead)
+    {
+        const auto distance = [&] {
+            const LinkTraversalSystem::Straddler& at = fx.Traversal.Straddlers().front();
+            return ApertureSignedDistance(at.Frame, fx.Centre(walker));
+        };
+        for (int tick = 0; tick < 120 && (fx.Traversal.Straddlers().empty() || distance() > ahead); ++tick)
+            fx.Tick(walker, Vec3d(0.0f, -2.0f, 3.0f));
+        ASSERT_FALSE(fx.Traversal.Straddlers().empty());
+        ASSERT_LE(distance(), ahead);
+    }
+}
+
+TEST(LinkTraversalBulkPass, ALinkRemovedUnderAStraddlerLeavesItWithRoomBesideTheWallThatReturns)
+{
+    for (const float lateral : { 0.0f, 0.6f })
+    {
+        DoorWorld fx(Around::FlushWalls);
+        fx.PreSimulate();
+        const EntityId walker = fx.Character(Vec3d{ lateral, 1.0f, -2 }, PersistentStoragePartition);
+        WalkUntilWithin(fx, walker, 0.1f);
+        ASSERT_FALSE(HasRoomAgainstTheLevel(fx, walker)) << "it stands in the opening, where the wall will be";
+        const float floor = fx.Centre(walker).Y;
+
+        fx.DestroyLinks();
+        fx.PreSimulate();
+        fx.Traversal.ResolveVanishedLinks();
+        EXPECT_TRUE(HasRoomAgainstTheLevel(fx, walker)) << "lateral " << lateral;
+        EXPECT_LT(fx.Centre(walker).Z, 0.0f) << "on the side it stood";
+        EXPECT_NEAR(fx.Centre(walker).X, lateral, 0.02f) << "straight out of the wall";
+        EXPECT_NEAR(fx.Centre(walker).Y, floor, 0.02f);
+        EXPECT_TRUE(fx.Traversal.Straddlers().empty());
+    }
+}
+
+TEST(LinkTraversalBulkPass, ALinkRemovedUnderAStraddlerThatAlreadyHasRoomDoesNotMoveIt)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.PreSimulate();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    WalkUntilWithin(fx, walker, 0.1f);
+    const Vec3d stood = fx.Centre(walker);
+
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    fx.Traversal.ResolveVanishedLinks();
+    EXPECT_EQ(fx.Centre(walker), stood);
+    EXPECT_TRUE(fx.Traversal.Straddlers().empty());
+}
+
+// One aperture made again elsewhere between two frames, its link under the id it had.
+TEST(LinkTraversalBulkPass, AStraddlerIsLetGoWhenItsLinkComesBackWithThatEndElsewhere)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.PreSimulate();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
+    WalkUntilWithin(fx, walker, 0.1f);
+
+    constexpr PersistentEntityId kPlacedAgain{ 0x50 };
+    fx.DestroyLinks();
+    ZoneImportError error;
+    ASSERT_TRUE(ImportPackageIntoPartition(fx.Runtime.Entities(), fx.Schema,
+                                           ApertureAt(kPlacedAgain, Vec3d{ 2.5f, 1, 0 }, 0.0f), fx.PartitionOf(kRoom),
+                                           ZoneStateScope{}, &error))
+        << error.Message;
+    fx.AuthorLink(LinkBetween(kDoor, kRoom, kPlacedAgain, kHall, kHallAperture));
+    fx.PreSimulate();
+    ASSERT_NE(fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor), nullptr);
+    fx.Traversal.ResolveVanishedLinks();
+
+    EXPECT_TRUE(fx.Traversal.Straddlers().empty());
+    EXPECT_EQ(fx.Runtime.Entities().TryGet<LinkCrossing>(walker)->Phase, CrossingPhase::Clear);
+    EXPECT_TRUE(HasRoomAgainstTheLevel(fx, walker));
 }
 
 TEST(LinkTraversalBulkPass, AStraddlerWhoseLinkGoesKeepsTraversalAwakeUntilItIsResolved)
@@ -492,8 +604,7 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
         stepped.Movers.Reconcile(one, stepped.Partitions);
         bulk.Movers.Reconcile(two, bulk.Partitions);
         const std::uint32_t serialBefore = RelocationSerialOf(one, replayed);
-        StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt, kGravity,
-                          Vec3d::Up());
+        StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt);
         // The request the sweep ran with: a crossing turned the stored one through the link afterwards.
         MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
         if (RelocationSerialOf(one, replayed) != serialBefore)
@@ -503,7 +614,7 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
             request.UpAxis = back.RotateVector(request.UpAxis);
         }
         *two.TryGet<MotionRequest>(live) = request;
-        bulk.Movers.Drive(two, bulk.Partitions, kDt, kGravity);
+        bulk.Movers.Drive(two, bulk.Partitions, kDt);
         bulk.Traversal.CrossRecordedSweeps();
         bulk.Traversal.Drain();
         if (steppedTick < 0 && RelocationSerialOf(one, replayed) == 1u)

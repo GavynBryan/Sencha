@@ -56,6 +56,8 @@ public:
     void EvictAll(World& world);
 
     [[nodiscard]] size_t BodyCount() const { return Owned.size(); }
+    // Whether the last sync gave the partition's colliders their bodies and it has not been evicted since.
+    [[nodiscard]] bool HoldsBodiesOf(StoragePartitionId partition) const;
     [[nodiscard]] uint64_t ReconcilePasses() const
     {
         return ReconcileCount;

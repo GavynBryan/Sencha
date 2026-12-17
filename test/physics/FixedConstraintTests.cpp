@@ -19,12 +19,6 @@ const BodyTransform kBeside{ Vec3d(1.5f, 0.0f, 0.0f), Quatf::Identity() };
 const BodyTransform kSkewed{ Vec3d(1.2f, 0.4f, -0.7f),
                              Quatf::FromAxisAngle(Vec3d(1.0f, 2.0f, 0.5f).Normalized(), 1.5f) };
 
-void StepTimes(PhysicsWorld& world, int ticks)
-{
-    for (int tick = 0; tick < ticks; ++tick)
-        world.Step(kDt);
-}
-
 BodyTransform Compose(const BodyTransform& parent, const BodyTransform& child)
 {
     return { parent.Position + parent.Rotation.RotateVector(child.Position), parent.Rotation * child.Rotation };

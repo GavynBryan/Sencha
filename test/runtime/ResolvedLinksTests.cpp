@@ -10,7 +10,9 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformPropagation.h>
+#include <world/identity/PersistentIdMint.h>
 #include <zone/ResolvedLinks.h>
+#include <zone/RuntimeLinkId.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZonePackageImporter.h>
 
@@ -384,6 +386,39 @@ TEST(ResolvedLinks, MalformedLinksAreInvalidAndDiagnosedOncePerTransition)
         EXPECT_TRUE(world.Links().Transitions().empty()) << c.Name << ": once per transition";
         EXPECT_EQ(world.Links().Stats().Rebuilds, 0u) << c.Name << ": a quiet frame does not rebuild";
     }
+}
+
+TEST(ResolvedLinks, ALinkWithNoIdOrAnothersIsInvalidByName)
+{
+    LinkWorld world;
+    world.Author({ Link(LinkId{}, kRoom, kRoomAperture, kHall, kHallAperture) });
+    world.RoomAndHall();
+    world.Update();
+    EXPECT_TRUE(world.Links().Active().empty());
+    EXPECT_EQ(world.State(LinkId{}).Fault, LinkFault::NoId);
+
+    LinkWorld twice;
+    twice.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) }, { kRoomSecond, At(Vec3d{ 5, 1, 0 }) } }));
+    twice.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }) }, { kHallSecond, At(Vec3d{ 45, 1, 0 }) } }));
+    twice.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture),
+                   Link(kDoor, kRoom, kRoomSecond, kHall, kHallSecond) });
+    twice.Update();
+    EXPECT_TRUE(twice.Links().Active().empty());
+    ASSERT_EQ(twice.Links().States().size(), 2u);
+    for (const LinkState& state : twice.Links().States())
+        EXPECT_EQ(state.Fault, LinkFault::SharedId);
+}
+
+TEST(RuntimeLinkId, EachIsNewAndNoneIsAlsoAnEntitys)
+{
+    LinkWorld world;
+    const LinkId first = MintRuntimeLinkId(world.Entities());
+    const PersistentEntityId entity = MintRuntimePersistentId(world.Entities());
+    const LinkId second = MintRuntimeLinkId(world.Entities());
+    EXPECT_TRUE(first.IsValid());
+    EXPECT_NE(first, second);
+    EXPECT_NE(first.Value, entity.Value);
+    EXPECT_NE(second.Value, entity.Value);
 }
 
 TEST(ResolvedLinks, AnApertureMovedAfterResolvingInvalidatesItsLink)

@@ -80,8 +80,10 @@ moving bodies, characters and triggers are met as before.
   the shape's bounding radius and `CollisionCut` as its margin.
   A query heading into an end that lets nothing in meets the level's there; a
   character's choice does not ask which way the link runs.
-- **Bodies.** None yet (plan Stage 7). A body that overlaps an aperture's prism
-  will name a set the same way, through a per-body choice in the facade.
+- **Bodies.** `PhysicsWorld::SetBodyStaticCollision`, kept until changed
+  (`docs/physics/rigid-bodies.md`, "Static collision"). Nothing chooses a set for a body
+  yet (plan Stage 7). What does must choose again after `BuildPending`, since a
+  rebuild removes the old set.
 
 ## Hits on a set
 
@@ -104,9 +106,12 @@ floor's entity; its contact point stays where the character touches the copy.
 
 `LinkTraversalSystem` requests both sets when a link is active with both zones
 in Physics and removes them when it is not; a link already held whose frames
-moved is built again. `PhysicsStepSystem` builds what is pending at the head of
-its physics phase, after its static bodies are synced and before anything
-sweeps. Building reads the static bodies standing then.
+moved is built again. Building reads the static bodies standing then, so it
+happens in one of two places. Before the frame's first tick, `LinkTraversalSystem`
+builds a link between two partitions whose static bodies already stand
+(`RigidBodyBinding::HoldsBodiesOf`). Everything else that is pending
+`PhysicsStepSystem` builds at the head of its physics phase, after its static
+bodies are synced and before anything sweeps.
 
 - `LocalCollisionSets` takes `PhysicsWorld::TakeStaticChanges` at each build: the
   world box of every solid static body made or removed since the last one, whether
@@ -160,6 +165,11 @@ finds a surface across the aperture's centre between `CollisionCut` and
 link is built as it is, `LocalCollisionStats::EmbeddedApertures` counts it, and a
 warning names the link and side once. The cook's link validation
 (`ValidateAuthoredLinks`) holds no static geometry, so it cannot judge this.
+
+The two cuts leave a gap of twice `CollisionCut`, 2 cm, between the near floor and the
+far floor carried in behind it. Characters cross it, a ball rolls over it and a crate
+rests across it, but a box sliding over it can catch on the far floor's edge and tumble
+(`docs/deferred.md`, "The seam in a set").
 
 `LocalCollisionStats` is printed by the `world.links.traversal` console command,
 with the link traversal counters.

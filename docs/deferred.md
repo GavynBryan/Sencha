@@ -2917,6 +2917,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** Stage 7 (uncoupled body transfer). A body joins by carrying
   transform history; nothing in the table changes.
 
+## The seam in a set
+
+- **What:** a local collision set leaves 2 cm between the near floor and the far one. A
+  0.4 m box sliding at 3 m/s over it in a test caught the edge, lost more than half its
+  speed and tumbled. With no gap the same box slides through.
+- **Where:** the two cuts of `LocalCollisionTriangles`
+  (`engine/src/physics/LocalCollisionSets.cpp`), each `ApertureTolerance::CollisionCut`
+  in front of its plane so that a wall an aperture is set on is cut out.
+- **Trigger:** portal Stage 7, the first thing that gives a body a set. Keep the cut for
+  faces along the plane and run floors that cross it up to the plane, then slide a box.
+
 ## A character stranded beside an aperture
 
 - **What:** a root is tested only while its origin is in front of the plane. A
@@ -2980,3 +2991,34 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the seam reported on a character walking through a link seen from the
   side. Then draw clipped near halves after the surface with no bias against it, so
   the near half owns everything in front of its plane.
+
+## Links made during play into a zone that is not loaded
+
+- **What:** a link made during play joins two zones already resident. Nothing
+  streams a zone in because such a link names it.
+- **Where:** `ZoneDemand` reads demand edges from the cooked manifest;
+  `ResolvedLinks` already reports such a link as awaiting its zone.
+- **Trigger:** the first game that places a link end in a zone that may unload
+  while the link stands. Give `ZoneDemand` the links of the world as edges.
+
+## Navigation through links made during play
+
+- **What:** a navigating agent does not route through a link made during play:
+  navigation link pairs are emitted at cook from authored links.
+- **Where:** `engine/src/assets/cook/WorldLinkNavigation.cpp`.
+- **Trigger:** the first agent meant to follow someone through a placed link.
+
+## A level's own gravity strength
+
+- **What:** a World's gravity can be given another strength in code, but no level
+  authors one. No level-settings document exists to hold it. A strength changed during
+  play is not replicated, saved or rewound: a client predicts and replays its pawn
+  under its own World's, and the physics step wakes only the bodies resident when it
+  changes, not those a returning zone makes asleep.
+- **Where:** `WorldGravity` (`engine/include/world/WorldGravity.h`), which nothing sets;
+  `docs/physics/rigid-bodies.md`, "The world's gravity".
+- **Trigger:** the first level with its own strength. Author it where level settings
+  come to live, refuse one that is not finite there (`GravityOf` only asserts it), and
+  set the resource when the level loads. Changing it during play also needs the three
+  above.
+- **Consumer:** that level; none is planned yet.

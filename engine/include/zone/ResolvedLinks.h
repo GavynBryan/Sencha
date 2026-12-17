@@ -76,6 +76,8 @@ enum class LinkFault : std::uint8_t
     InvalidFrame,
     ExtentsDiffer,
     Moved,
+    NoId,
+    SharedId,
 };
 
 [[nodiscard]] const char* LinkResolutionName(LinkResolution resolution);

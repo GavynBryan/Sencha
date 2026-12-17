@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <world/RuntimeWorld.h>
+#include <world/WorldGravity.h>
 #include <world/transform/TransformPropagation.h>
 
 PhysicsStepSystem::PhysicsStepSystem()
@@ -40,6 +41,8 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     if (ctx.Entities.IsRegistered<WorldTransform>())
         PropagateTransforms(ctx.Entities, ctx.Partitions, TransformPropagationDomain::Simulation,
                             ctx.Config.Runtime.TransformForceFullPropagation);
+    // Before the sync, which makes bodies a level authored asleep: a change wakes only those already here.
+    Simulation.SetGravity(GravityOf(ctx.Entities).Acceleration());
     Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions, dt);
     ReportBeyondReach();
     (void)CollisionSets.BuildPending();

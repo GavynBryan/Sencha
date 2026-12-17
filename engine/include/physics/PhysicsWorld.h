@@ -15,6 +15,7 @@
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsContacts.h>
 #include <physics/PhysicsTypes.h>
+#include <world/WorldGravity.h>
 
 //=============================================================================
 // PhysicsWorld
@@ -26,7 +27,8 @@ class SensorOverlaps;
 
 struct PhysicsWorldConfig
 {
-    Vec3d Gravity = Vec3d(0.0f, -9.81f, 0.0f);
+    // What bodies fall with until the first SetGravity.
+    Vec3d Gravity = ::Gravity{}.Acceleration();
 
     uint32_t MaxBodies = 10240;
     uint32_t MaxBodyPairs = 16384;
@@ -117,7 +119,8 @@ public:
     [[nodiscard]] const PhysicsCapacityFailures& GetCapacityFailures() const;
 
     // The acceleration every dynamic body falls with, before its gravity scale.
-    [[nodiscard]] Vec3d GetGravity() const;
+    // A different one wakes every sleeping body; the same one does nothing.
+    void SetGravity(const Vec3d& acceleration);
 
     // --- Body interface ------------------------------------------------------
     [[nodiscard]] PhysicsBodyId AddBody(const BodyDesc& desc);
@@ -177,6 +180,12 @@ public:
     void ExcludePair(PhysicsBodyId a, PhysicsBodyId b);
     void IncludePair(PhysicsBodyId a, PhysicsBodyId b);
     [[nodiscard]] bool IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const;
+
+    // The static geometry a body of the Moving layer meets from the next step on; no other
+    // body has a choice. A change wakes it. When its set is removed it meets no static
+    // geometry until given another (docs/physics/rigid-bodies.md, "Static collision").
+    void SetBodyStaticCollision(PhysicsBodyId id, StaticCollisionSource source);
+    [[nodiscard]] StaticCollisionSource GetBodyStaticCollision(PhysicsBodyId id) const;
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 

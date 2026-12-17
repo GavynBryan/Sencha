@@ -127,6 +127,21 @@ TEST(LocalCollisionSets, SetsAppearAndGoWithTheLinksTransitions)
     EXPECT_EQ(fx.Sets.Stats().LinksRemoved, 2u);
 }
 
+TEST(LocalCollisionSets, BuildIfPendingBuildsWhatIsWantedAndNothingElse)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.Sets.BuildIfPending(LinkId{ kDoor.Value + 1 });
+    EXPECT_EQ(fx.Sets.Stats().Alive, 0u) << "a link with no sets wanted";
+    fx.Sets.BuildIfPending(kDoor);
+    ASSERT_TRUE(fx.Sets.Find({ kDoor, DockSide::A }));
+    const PhysicsBodyId built = fx.Sets.Find({ kDoor, DockSide::A })->LocalSet;
+    fx.Sets.BuildIfPending(kDoor);
+    EXPECT_EQ(fx.Sets.Find({ kDoor, DockSide::A })->LocalSet, built) << "already built";
+    fx.Sets.MarkStale(Everywhere());
+    fx.Sets.BuildIfPending(kDoor);
+    EXPECT_NE(fx.Sets.Find({ kDoor, DockSide::A })->LocalSet, built) << "stale";
+}
+
 TEST(LocalCollisionSets, StaticChangesAreRecordedOnlyWhileASetIsHeld)
 {
     DoorWorld fx(Around::OpenFloors);
@@ -167,7 +182,7 @@ TEST(LocalCollisionSets, ALinkWithoutSetsRefusesTheCrossingByName)
         fx.Movers.Reconcile(fx.Runtime.Entities(), fx.Partitions);
         if (MotionRequest* request = fx.Runtime.Entities().TryGet<MotionRequest>(walker))
             request->Velocity = Vec3d(0.0f, -2.0f, 3.0f);
-        fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt, kGravity);
+        fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt);
         fx.Traversal.CrossRecordedSweeps();
         fx.Traversal.Drain();
     }

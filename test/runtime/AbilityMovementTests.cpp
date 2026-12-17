@@ -55,8 +55,6 @@
 namespace
 {
 constexpr float kDt = 1.0f / 60.0f;
-const Vec3d kGravity(0.0f, -9.81f, 0.0f);
-const Vec3d kUp(0.0f, 1.0f, 0.0f);
 constexpr std::uint8_t kFire = 0;
 
 const StoragePartitionSet& Partitions()
@@ -152,7 +150,7 @@ protected:
         Sessions.Step(Entities, kDt);
         Composition.Step(Entities);
         Movers.Reconcile(Entities, Partitions());
-        Movers.Drive(Entities, Partitions(), kDt, kGravity);
+        Movers.Drive(Entities, Partitions(), kDt);
         ++Now;
     }
 
@@ -199,7 +197,7 @@ protected:
     CharacterMoverPool Movers{ Physics };
     ModeRequestCollectionSystem Modes;
     LocomotionModeTransitionSystem Transitions;
-    FreeLocomotionSystem Locomotion{ kGravity, kUp };
+    FreeLocomotionSystem Locomotion;
     JumpExecutionSystem Jump;
     HeldMotionSystem Sessions;
     MotionCompositionSystem Composition;
@@ -307,7 +305,7 @@ TEST_F(AbilityMovement, ReplayStepsABurstAsTheLiveTickDid)
 
     const auto settle = [&](std::uint64_t ticks) {
         for (std::uint64_t i = 0; i < ticks; ++i)
-            StepCharacterTick(kernel, &movers, replayed, MovementIntent{}, i, kDt, kGravity, kUp);
+            StepCharacterTick(kernel, &movers, replayed, MovementIntent{}, i, kDt);
     };
     Steps(20);
     settle(20);
@@ -322,7 +320,7 @@ TEST_F(AbilityMovement, ReplayStepsABurstAsTheLiveTickDid)
     for (std::uint64_t tick = 20; tick < 40; ++tick)
     {
         Step();
-        StepCharacterTick(kernel, &movers, replayed, MovementIntent{}, tick, kDt, kGravity, kUp);
+        StepCharacterTick(kernel, &movers, replayed, MovementIntent{}, tick, kDt);
     }
     const Vec3d live = Position(Character) - liveStart;
     const Vec3d replay = kernel.TryGet<LocalTransform>(replayed)->Value.Position - kernelStart;

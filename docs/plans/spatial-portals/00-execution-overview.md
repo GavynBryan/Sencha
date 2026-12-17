@@ -293,6 +293,7 @@ depends on unmerged work waits for it or is folded into it.
 | `05-light-transport.md` | Baked direct, probes, dynamic lights and shadows through a link. |
 | `06-replication-and-presentation.md` | Prediction, replication, cameras, particles, traces, navigation, perception, saves. |
 | `07-validation-stress-and-profiling.md` | Fixtures, adversarial matrices, counters, benchmarks, evidence. |
+| `08-orientation-and-gravity.md` | Characters through links at any orientation, gravity per entity, view righting (stages 16A to 16F). Replaces D4's upright rule for characters when 16E lands. |
 
 ## 7. Stage order
 
@@ -314,10 +315,11 @@ depends on unmerged work waits for it or is folded into it.
 | 9 | Physics facade prerequisites. | `04` |
 | 10 | Coupling investigation, two candidates, one deleted: how moving things on the far side feel a straddling body. Static geometry is already settled by Stage 6C. | `04` |
 | 11 | Coupled bodies. | `04` |
-| 12 | Baked direct and probe transport. | `05` |
-| 13 | Dynamic light and shadow transport. | `05` |
+| 12 | Baked direct and probe transport. Done. | `05` |
+| 13 | Dynamic light and shadow transport: unshadowed images first, then shadowed. | `05` |
 | 14 | Hardening: teardown, caps, sanitizers, sweeps, documentation. | `07` |
-| 15 | Links made during play: making and removing a link at run time, placement validation, replication, streaming demand. | `01` section 9 |
+| 15 | Links made during play, in three slices: groundwork; making, removing and placement; replication and saves. | `01` section 9 |
+| 16 | One owner for gravity (16.0); links at any orientation; gravity per entity; view righting (16A to 16F). Before Stage 15's making and placement slice (owner), so a link can be placed on a floor. | `08` |
 | | **v1.0 complete** | |
 
 Stages 1 and 2 have merged (PR #230, PR #229). Stage 2 resolved the `docs/deferred.md`
@@ -329,9 +331,9 @@ avoid particle code, so they proceed now. Stage 6P is everything that touches it
 starts once the particle runtime is on `main`. Stage 4 leaves the particle draw bound
 to the main view only, and says so in its handoff.
 
-Stages 12 and 13 do not depend on 9 to 11 and may be reordered. Stage 15 depends only
-on Stage 6C and may be scheduled any time after it; it is listed last because it was
-added last.
+Stages 13, 15 and 16 do not depend on 7 or 9 to 11, save 16F. Stage 15's groundwork is on
+`main`. Stages 13 and 16 run at the same time, each on its own branch. Stage 15's remaining
+slices follow 16D, so that a link placed during play works on a floor from the start.
 
 ## 8. Merge gates
 

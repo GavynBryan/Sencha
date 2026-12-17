@@ -35,6 +35,7 @@
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
+#include <world/WorldGravity.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/relocation/Relocation.h>
@@ -116,6 +117,7 @@ namespace
             World& world = Entities();
             InstallMovementVocabulary(world);
             RegisterEngineZoneRules(world);
+            world.SetResource(WorldGravity{ .Strength = 0.0f });
             world.AddResource<ResolvedLinks>();
             Import(kRoom, ApertureZone(kRoomAperture, Vec3d{ 0, 1, 0 }, 0.0f), kPlayed);
             Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, 1, 0 }, 90.0f), hall);
@@ -173,7 +175,7 @@ namespace
             MovementIntent& intent = *world.TryGet<MovementIntent>(Pawn);
             intent.WishDir = WishFromYaw(Yaw());
             const MovementIntent sampled = intent;
-            StepCharacterTick(world, nullptr, Pawn, sampled, tick, kDt, Vec3d::Zero(), Vec3d::Up());
+            StepCharacterTick(world, nullptr, Pawn, sampled, tick, kDt);
             ClearFrameRelocations(world);
         }
 
@@ -239,7 +241,6 @@ namespace
             request.Prediction = &Prediction;
             request.AckTick = ack;
             request.FixedDeltaSeconds = kDt;
-            request.Gravity = Vec3d::Zero();
             const PawnReplayResult result = ReplayPawnState(request);
             ClearFrameRelocations(Entities());
             return result;

@@ -33,7 +33,6 @@
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
 #include <core/logging/RepeatedFailureLog.h>
-#include <movement/FreeLocomotionSystem.h>
 #include <net/NetCVarSync.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterMoverLink.h>
@@ -579,16 +578,6 @@ void Engine::RegisterNetFramePhases()
                         engine.Schedule().Get<PhysicsStepSystem>())
                 {
                     replay.Movers = &physics->GetCharacterMovers();
-                }
-                // The values the scheduled tick integrates under, off the
-                // system that owns them: a replayed tick under different
-                // gravity than the tick it re-runs is a disagreement this
-                // machine would inject into the pawn every correction.
-                if (const FreeLocomotionSystem* locomotion =
-                        engine.Schedule().Get<FreeLocomotionSystem>())
-                {
-                    replay.Gravity = locomotion->GetGravity();
-                    replay.UpAxis = locomotion->GetUpAxis();
                 }
                 replay.AckTick = applied.CommandAck;
                 replay.FixedDeltaSeconds =

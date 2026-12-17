@@ -75,7 +75,8 @@ TEST(ParticleEffect, ReadsEveryFieldAndBakesItsCurves)
     EXPECT_NEAR(sparks.Rotation.Max, std::numbers::pi_v<float> / 2.0f, 1e-6f) << "angles are radians at runtime";
     EXPECT_NEAR(sparks.Spin.Min, -std::numbers::pi_v<float>, 1e-6f);
     EXPECT_FLOAT_EQ(sparks.Acceleration.X, 1.0f);
-    EXPECT_FLOAT_EQ(sparks.Acceleration.Y, -kParticleStandardGravity) << "gravity is baked into the acceleration";
+    EXPECT_FLOAT_EQ(sparks.GravityScale, 1.0f);
+    EXPECT_FLOAT_EQ(sparks.Acceleration.Y, 0.0f) << "gravity is the world's, not baked into the acceleration";
     EXPECT_FLOAT_EQ(sparks.SizeOverLife.Evaluate(0.0f), 2.0f);
     EXPECT_FLOAT_EQ(sparks.SizeOverLife.Evaluate(1.0f), 0.0f);
     EXPECT_FLOAT_EQ(sparks.OpacityOverLife.Evaluate(0.25f), 1.0f) << "flat before the first key";

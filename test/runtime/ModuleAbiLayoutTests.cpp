@@ -10,6 +10,7 @@
 #include <movement/components/MotionChannels.h>  // MotionRequest
 #include <navigation/NavigationTypes.h>  // NavLocation, NavRegion
 #include <render/extract/Camera.h>  // CameraRenderData
+#include <world/WorldGravity.h>  // WorldGravity, Gravity
 
 #include <gtest/gtest.h>
 
@@ -49,6 +50,11 @@ static_assert(offsetof(MotionRequest, GravityScale) == 24, "MotionRequest layout
 static_assert(offsetof(MotionRequest, TurnRadians) == 28, "MotionRequest layout changed");
 static_assert(offsetof(MotionRequest, PlanarOverridden) == 32, "MotionRequest layout changed");
 static_assert(sizeof(MotionRequest) == 36, "MotionRequest size changed");
+
+static_assert(sizeof(WorldGravity) == 4, "WorldGravity size changed");
+static_assert(offsetof(Gravity, Up) == 0, "Gravity layout changed");
+static_assert(offsetof(Gravity, Strength) == 12, "Gravity layout changed");
+static_assert(sizeof(Gravity) == 16, "Gravity size changed");
 
 // A module reads the main view's camera through the inline
 // DefaultRenderPipeline::GetCameraData().

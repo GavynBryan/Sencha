@@ -2860,6 +2860,37 @@ struct layout changes. Save, scene, cooked and wire formats are unchanged.
 
 ## v121
 
+Groundwork for links made during play. `zone/RuntimeLinkId.h` is new:
+`MintRuntimeLinkId`. `LinkFault` gains `NoId` and `SharedId`, appended.
+`LinkTraversalSystem::Services` gains `Bodies`, so its layout moves.
+`LocalCollisionSets` gains `BuildIfPending` and `RigidBodyBinding` gains
+`HoldsBodiesOf`. No component changes. Save, scene, cooked and wire formats are
+unchanged.
+
+## v124
+
+A moving body can meet a local collision set in place of the level's static geometry.
+`PhysicsWorld` gains `SetBodyStaticCollision` and `GetBodyStaticCollision`. No component or
+struct layout changes. Save, scene, cooked and wire formats are unchanged.
+
+## v125
+
+Gravity has one owner. `world/WorldGravity.h` is new and fingerprinted: the World
+resource `WorldGravity`, `Gravity` and `GravityOf`. What carried gravity no longer does:
+`FreeLocomotionSystem` loses its constructor arguments, `GetGravity` and `GetUpAxis`;
+`DilatedCharacterStepSystem`'s constructor takes only the physics step;
+`StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive` and
+`CharacterMoverPool::Step` lose their gravity and up arguments; `PawnReplayRequest` loses
+`Gravity` and `UpAxis`. `CharacterMoveRequest` is constructed from a gravity and an up
+axis. `PhysicsWorld` gains `SetGravity` and loses `GetGravity`: ask
+`GravityOf(world).Acceleration()`. `ParticleEmitterDefinition` gains `GravityScale`, and
+its `Acceleration` no longer includes gravity; `ParticleEnvironment` gains `Gravity`;
+`ParticlePullTurned`, `ParticleTravelBound` and `ParticleStepReach` take it;
+`kParticleStandardGravity` is gone. No component changes. Save, scene, cooked and wire
+formats are unchanged.
+
+## v126
+
 Logging has one owner. `LoggingProvider` holds the lock, the level and the sinks, is neither
 copied nor moved, and its `Clear` is `RemoveSinks`. `Logger` is a handle to it and no longer
 constructible from a list of sinks. `ILogSink::Write` takes a `LogRecord`, and `ILogSink` has

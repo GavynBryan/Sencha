@@ -1,7 +1,5 @@
 #pragma once
 
-#include <math/Vec.h>
-
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -55,11 +53,11 @@ class WorldComponentSchema;
 // codebases, exactly the divergence replaying exists to remove.
 //
 // The shape here is a character's, deliberately and all the way through: the
-// request carries gravity, an up axis, and a mover pool, and the loop steps a
-// character. A second thing worth replaying -- a vehicle, a projectile the
-// firer simulates ahead -- is a second request type and a second loop beside
-// this one, not a widening of these. Their only common part is "restore, then
-// re-run the unanswered ticks", which is four lines and shares no state.
+// request carries a mover pool, and the loop steps a character. A second thing
+// worth replaying -- a vehicle, a projectile the firer simulates ahead -- is a
+// second request type and a second loop beside this one, not a widening of
+// these. Their only common part is "restore, then re-run the unanswered ticks",
+// which is four lines and shares no state.
 //=============================================================================
 
 struct PawnReplayRequest
@@ -76,14 +74,6 @@ struct PawnReplayRequest
     std::uint64_t AckTick = 0;
 
     float FixedDeltaSeconds = 1.0f / 60.0f;
-
-    // The values the scheduled tick integrates under, which a caller reads off
-    // the movement system that owns them rather than restating here. The
-    // defaults exist so a test rig on engine defaults is not obliged to say so;
-    // a caller that leaves them while the simulation runs on something else is
-    // replaying under different physics than it is correcting.
-    Vec3d Gravity{ 0.0f, -9.81f, 0.0f };
-    Vec3d UpAxis{ 0.0f, 1.0f, 0.0f };
 
     // False leaves the pawn where the authority put it without re-running
     // anything -- the input-delay behaviour, which costs a round trip on every

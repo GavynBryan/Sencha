@@ -67,7 +67,7 @@ enum class CollisionLayer : uint8_t
     Moving = 1,
     Character = 2,
     Trigger = 3,
-    // Pairs with nothing: met only by a mover or query naming the body.
+    // Met only by a body, mover or query naming the body.
     LocalCollision = 4,
 };
 
@@ -93,7 +93,7 @@ struct std::hash<PhysicsBodyId>
     }
 };
 
-// The static geometry a character's sweep or a query meets: the level's static
+// The static geometry a body, a character's sweep or a query meets: the level's static
 // bodies, or in their place one local collision set, which has no body when it
 // holds nothing (docs/physics/local-collision.md).
 struct StaticCollisionSource

@@ -22,6 +22,7 @@
 #include <time/ActorTime.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
+#include <world/WorldGravity.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
@@ -77,8 +78,6 @@ SENCHA_DECLARE_COMPONENT_TYPE(AbilityCooldown, "test.ability_cooldown");
 namespace
 {
     constexpr float kDt = 1.0f / 60.0f;
-    const Vec3d kGravity{ 0.0f, -9.81f, 0.0f };
-    const Vec3d kUpAxis{ 0.0f, 1.0f, 0.0f };
 
     const StoragePartitionSet& ActivePartitions()
     {
@@ -121,7 +120,7 @@ namespace
         World Entities;
         CharacterMoverPool Movers{ Physics };
 
-        FreeLocomotionSystem Locomotion{ kGravity, kUpAxis };
+        FreeLocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         MotionCompositionSystem Composition;
         EntityId Pawn;
@@ -163,7 +162,7 @@ namespace
             Jump.Step(Entities, kDt);
             Composition.Step(Entities);
             Movers.Reconcile(Entities, ActivePartitions());
-            Movers.Drive(Entities, ActivePartitions(), kDt, kGravity);
+            Movers.Drive(Entities, ActivePartitions(), kDt);
         }
 
         [[nodiscard]] Vec3d Position() const
@@ -238,8 +237,6 @@ namespace
         request.Movers = &machine.Movers;
         request.AckTick = ack;
         request.FixedDeltaSeconds = kDt;
-        request.Gravity = kGravity;
-        request.UpAxis = kUpAxis;
         return request;
     }
 }
@@ -277,6 +274,35 @@ TEST(PawnStateReplay, ReachesExactlyWhereTheLiveTicksReached)
     EXPECT_EQ(after.X, lived.X) << "replay and the live tick disagree along X";
     EXPECT_EQ(after.Y, lived.Y) << "replay and the live tick disagree along Y";
     EXPECT_EQ(after.Z, lived.Z) << "replay and the live tick disagree along Z";
+}
+
+// Nothing tells the replay how hard the world pulls: it asks the World the live
+// tick asked.
+TEST(PawnStateReplay, ReachesWhereTheLiveTicksReachedInAWorldWithItsOwnGravity)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    // Airborne throughout: the pawn starts a metre up and the run ends before it lands.
+    constexpr std::size_t kTicks = 12;
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, kTicks);
+    const auto liveAndReplayed = [&](float strength) {
+        Machine live;
+        live.Entities.SetResource(WorldGravity{ .Strength = strength });
+        for (const PawnCommandTick& record : script)
+            live.Tick(record.Intent);
+
+        Machine replayed;
+        replayed.Entities.SetResource(WorldGravity{ .Strength = strength });
+        ClientPrediction prediction = PredictingPawn(replayed);
+        ShadowPawn(prediction, replayed, replayed.Pawn);
+        for (const PawnCommandTick& record : script)
+            prediction.Commands().Push(record);
+        EXPECT_EQ(ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
+        EXPECT_EQ(replayed.Position(), live.Position()) << "under " << strength;
+        return std::as_const(replayed.Entities).TryGet<KinematicState>(replayed.Pawn)->Velocity.Y;
+    };
+    EXPECT_NEAR(liveAndReplayed(3.0f), -3.0f * static_cast<float>(kTicks) * kDt, 1.0e-4f);
+    EXPECT_NEAR(liveAndReplayed(WorldGravity{}.Strength), -WorldGravity{}.Strength * static_cast<float>(kTicks) * kDt,
+                1.0e-4f);
 }
 
 // The control for the test above: if the two paths were agreeing for some
@@ -590,7 +616,7 @@ namespace
         }
         *machine.Entities.TryGet<MovementIntent>(machine.Pawn) = intent;
         StepScaledCharacterTick(machine.Entities, &machine.Movers, machine.Pawn, intent, tick, kDt,
-                                machine.Entities.TryGet<ActorTime>(machine.Pawn)->ScaleQ16, kGravity, kUpAxis);
+                                machine.Entities.TryGet<ActorTime>(machine.Pawn)->ScaleQ16);
     }
 
     void ReplayAgainstLiveDilation(std::uint64_t releaseOffset)

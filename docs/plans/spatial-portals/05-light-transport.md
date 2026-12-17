@@ -1,7 +1,9 @@
 # Light Transport
 
-Status: proposed execution specification, revision 2 (2026-11-27). Owns Stages 12 and
-13. Independent of the rigid-body stages.
+Status: execution specification, revision 3 (2026-12-16). Owns Stages 12 and 13.
+Independent of the rigid-body stages. Stage 12 is on `main`
+(`docs/renderer/baked-lighting.md`, "Light through links"); section 3 is kept as its
+specification. Stage 13 has not started.
 
 Light from one side of a static link reaches the other side through the aperture and
 nowhere else. This extends the existing bake kernels, light extraction and shadow
@@ -128,11 +130,17 @@ During light extraction for a view, a transmitted image is made when:
 - the destination aperture's zone is in that view's partition set;
 - the image survives the cap.
 
+Lights are gathered once a frame and tested against the source apertures of active links.
+A link never starts a scan of the lights of its own.
+
 An image is render-domain data. It is not a light entity.
 
-A light with `Direct` contribution already baked its transmitted light in Stage 12, so
-it makes an image only for uncharted and movable receivers, flagged baked like its
-ordinary record.
+A light with `Direct` contribution already baked its transmitted light through a link
+that existed at cook, so there it makes an image only for uncharted and movable
+receivers, flagged baked like its ordinary record. A link made during play has no baked
+light (`01`, section 9.2): its images are never flagged baked. Which a link is follows
+from whether its entity's persistent id was authored (`HasAuthoredPersistentId`).
+Removing an authored link leaves its baked light in the atlas and probes.
 
 ### 4.2 Where images live
 
@@ -150,6 +158,10 @@ array fits; a large one does not. The cap is therefore small and stated:
 
 Images never consume ordinary forward-light slots. Record both limits in
 `docs/renderer/constraints.md`, with the view block's new asserted size.
+
+`GraphicsConfig::ScratchViewFloorBytes` (24 KiB) holds four blocks of today's size at
+device alignment. Growing the block would silently cost a guaranteed view, so the floor
+rises with it, with a test that says how many views it holds.
 
 Rank: destination aperture on screen; projected affected area; estimated contribution;
 held a slot last frame; `LinkId` then the light's key.
