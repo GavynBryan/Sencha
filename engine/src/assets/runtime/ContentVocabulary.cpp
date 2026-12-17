@@ -25,6 +25,8 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <map>
+#include <span>
 #include <string_view>
 
 namespace
@@ -42,20 +44,34 @@ struct ContentDefinitionLeases
     std::vector<std::vector<Entry>> Held;
 };
 
-std::vector<std::string> ConcretePathsOfSubtype(RuntimeAssets& assets, std::string_view subtype)
+// Every concrete data asset by the subtype it declares, each sorted. One read of
+// every data asset serves every kind a declaration asks for.
+class ConcreteDataPaths
 {
-    std::vector<std::string> paths;
-    for (const auto& [path, record] : assets.Registry.Records())
+public:
+    explicit ConcreteDataPaths(RuntimeAssets& assets)
     {
-        if (record.Type != AssetType::Data)
-            continue;
-        const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(assets.Assets.DefaultSource(), record);
-        if (peek.Subtype == subtype && !peek.Abstract)
-            paths.push_back(path);
+        for (const auto& [path, record] : assets.Registry.Records())
+        {
+            if (record.Type != AssetType::Data)
+                continue;
+            const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(assets.Assets.DefaultSource(), record);
+            if (!peek.Abstract && !peek.Subtype.empty())
+                BySubtype[peek.Subtype].push_back(path);
+        }
+        for (auto& [subtype, paths] : BySubtype)
+            std::ranges::sort(paths);
     }
-    std::ranges::sort(paths);
-    return paths;
-}
+
+    [[nodiscard]] std::span<const std::string> Of(std::string_view subtype) const
+    {
+        const auto found = BySubtype.find(subtype);
+        return found != BySubtype.end() ? std::span<const std::string>(found->second) : std::span<const std::string>{};
+    }
+
+private:
+    std::map<std::string, std::vector<std::string>, std::less<>> BySubtype;
+};
 
 DataAssetHandle HandleOf(const AssetLease& lease)
 {
@@ -244,10 +260,10 @@ constexpr DefinitionKind kDefinitionKinds[] = {
     { kEquipmentLayoutType, &DeclareEquipmentLayout, &Holds<EquipmentLayoutRegistry>, "equipment" },
 };
 
-void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload reload, std::string_view subtype,
+void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload reload, std::span<const std::string> paths,
                 std::vector<ContentDefinitionLeases::Entry>* held, DeclareFn declare, std::vector<std::string>& errors)
 {
-    for (const std::string& path : ConcretePathsOfSubtype(assets, subtype))
+    for (const std::string& path : paths)
     {
         if (reload == ContentVocabularyReload::Once)
         {
@@ -263,10 +279,11 @@ void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload rel
 }
 
 // Every content tag declaration, merged.
-GameplayTagDeclarations ContentTagDeclarations(RuntimeAssets& assets, std::vector<std::string>& errors)
+GameplayTagDeclarations ContentTagDeclarations(RuntimeAssets& assets, const ConcreteDataPaths& data,
+                                               std::vector<std::string>& errors)
 {
     GameplayTagDeclarations all;
-    for (const std::string& path : ConcretePathsOfSubtype(assets, kGameplayTagDeclarationsType))
+    for (const std::string& path : data.Of(kGameplayTagDeclarationsType))
     {
         // Held only while its names are read: a registered name outlives it.
         const AssetLease lease = assets.Assets.LoadLease(path, AssetType::Data);
@@ -287,25 +304,26 @@ GameplayTagDeclarations ContentTagDeclarations(RuntimeAssets& assets, std::vecto
 
 void CollectContentTags(RuntimeAssets& assets, std::vector<std::string>& names, std::vector<std::string>& errors)
 {
-    const GameplayTagDeclarations all = ContentTagDeclarations(assets, errors);
+    const GameplayTagDeclarations all = ContentTagDeclarations(assets, ConcreteDataPaths(assets), errors);
     names.insert(names.end(), all.Tags.begin(), all.Tags.end());
     names.insert(names.end(), all.ReplicatedToAll.begin(), all.ReplicatedToAll.end());
 }
 
 void DeclareContentTags(RuntimeAssets& assets, GameplayTagRegistry& tags, std::vector<std::string>& errors)
 {
-    DeclareGameplayTags(ContentTagDeclarations(assets, errors), tags, errors);
+    DeclareGameplayTags(ContentTagDeclarations(assets, ConcreteDataPaths(assets), errors), tags, errors);
 }
 
 void DeclareContentVocabulary(RuntimeAssets& assets, World& world, ContentVocabularyReload reload,
                               std::vector<std::string>& errors)
 {
+    const ConcreteDataPaths data(assets);
     if (GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>())
-        DeclareContentTags(assets, *tags, errors);
+        DeclareGameplayTags(ContentTagDeclarations(assets, data, errors), *tags, errors);
 
     if (AttributeRegistry* attributes = world.TryGetResource<AttributeRegistry>())
     {
-        for (const std::string& path : ConcretePathsOfSubtype(assets, kAttributeDeclarationsType))
+        for (const std::string& path : data.Of(kAttributeDeclarationsType))
         {
             const AssetLease lease = assets.Assets.LoadLease(path, AssetType::Data);
             const AttributeDeclarations* declarations =
@@ -331,7 +349,7 @@ void DeclareContentVocabulary(RuntimeAssets& assets, World& world, ContentVocabu
     }
     for (std::size_t kind = 0; kind < std::size(kDefinitionKinds); ++kind)
         if (kDefinitionKinds[kind].Wanted(world))
-            DeclareAll(assets, world, reload, kDefinitionKinds[kind].Subtype,
+            DeclareAll(assets, world, reload, data.Of(kDefinitionKinds[kind].Subtype),
                        leases != nullptr ? &leases->Held[kind] : nullptr, kDefinitionKinds[kind].Declare, errors);
     DeclareWornGrantEntries(world, errors);
 }
@@ -339,9 +357,10 @@ void DeclareContentVocabulary(RuntimeAssets& assets, World& world, ContentVocabu
 std::vector<std::string> UninstalledKitContent(RuntimeAssets& assets, const World& world)
 {
     std::vector<std::string> reports;
+    const ConcreteDataPaths data(assets);
     for (const DefinitionKind& kind : kDefinitionKinds)
         if (!kind.Wanted(world))
-            if (const std::size_t count = ConcretePathsOfSubtype(assets, kind.Subtype).size(); count != 0)
+            if (const std::size_t count = data.Of(kind.Subtype).size(); count != 0)
                 reports.push_back(std::format("{} {} asset{}, and this game installs no {}", count, kind.Subtype,
                                               count == 1 ? "" : "s", kind.Kit));
     return reports;
