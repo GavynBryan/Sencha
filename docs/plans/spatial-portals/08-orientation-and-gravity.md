@@ -27,9 +27,9 @@ falling along a wall with the player following; both behaviours in one level).
 | Tilted links | A character is refused wherever the mapping tilts world up (`CrossingRefusal::NotUpright`). Views, projectiles, particles and light already cross. | `zone/CrossingAdmission.cpp` |
 | Floor to ceiling | Keeps world up, so it is admitted, but does not work: see below | |
 | Floor openings | A default character standing on a floor aperture reaches 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72); `kApertureMoverReach` is 2.5 m. `Choose` answers `BeyondReach` and the uncut floor stays solid. Found by arithmetic; 16A starts with the failing test. | `CharacterMoverPool::ChooseStaticCollision`, `LocalCollisionSets::Choose` |
-| Up axis | Locomotion, composition and the mover's request already carry an up axis, from one constant on `FreeLocomotionSystem` | `movement/components/MotionChannels.h` |
+| Up axis | Locomotion, composition and the mover's request already carry an up axis, the World's (16.0) | `movement/components/MotionChannels.h` |
 | Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
-| Gravity | No owner. Four live copies: `PhysicsWorldConfig`, `FreeLocomotionSystem`, `CharacterControllerSystem`, and `kParticleStandardGravity`, which is baked into an emitter's acceleration at load | |
+| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3); none per entity | `world/WorldGravity.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's yaw so commands and replay carry facing | `docs/plans/networking.md` 7.5 |
@@ -78,10 +78,10 @@ until a second source exists.
 
 ### 2.3 One gravity
 
-Today nothing owns gravity. Physics, locomotion, the character phase and particles each
-hold their own 9.81, as do the defaults of `CharacterMoveRequest` and
-`PawnReplayRequest` and two editor previews. No code sets any of them. They agree only
-because the same number was typed each time. Up is a separate constant, so up and gravity
+Built by 16.0. Before it nothing owned gravity. Physics, locomotion, the character phase
+and particles each held their own 9.81, as did the defaults of `CharacterMoveRequest` and
+`PawnReplayRequest` and two editor previews. No code set any of them. They agreed only
+because the same number was typed each time. Up was a separate constant, so up and gravity
 could disagree.
 
 - **Owner.** A World resource, `WorldGravity { float Strength }`, in the `world/` layer
@@ -347,7 +347,7 @@ Each is one branch and one pull request, buildable on its own.
 
 | Stage | Delivers | Needs |
 |---|---|---|
-| 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. | |
+| 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. Done. | |
 | 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |

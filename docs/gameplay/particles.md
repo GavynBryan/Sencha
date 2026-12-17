@@ -159,7 +159,7 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `speed` | `[0, 0]` | metres a second it starts at |
 | `size` | `[0.1, 0.1]` | metres wide: a quad's width, a ribbon's width, the ball a mesh fits in |
 | `rotation`, `spin` | `[0, 0]` | starting turn in degrees, and degrees a second; a particle that comes to rest stops turning; not for a ribbon |
-| `gravity` | 0 | multiplies standard gravity; negative rises |
+| `gravity` | 0 | multiplies the world's gravity; negative rises |
 | `acceleration` | none | metres a second squared, world space, added to gravity |
 | `drag` | 0 | how quickly it slows, per second |
 | `size_over_life`, `opacity_over_life` | 1 | keys `{ "at", "value" }` over life from 0 to 1, straight lines between them |

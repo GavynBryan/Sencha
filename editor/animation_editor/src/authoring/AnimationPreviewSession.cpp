@@ -153,7 +153,7 @@ struct AnimationPreviewSession::WorldSystems
     EngineConfig Config;
     RuntimeFrameLoop Runtime;
     EngineSchedule Animation;
-    FreeLocomotionSystem Locomotion{ Vec3d(0.0f, -9.81f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f) };
+    FreeLocomotionSystem Locomotion;
     JumpExecutionSystem Jump;
     RootMotionSystem Root;
     MotionCompositionSystem Composition;
@@ -482,7 +482,7 @@ AnimationPreviewMovementRecord AnimationPreviewSession::StepMovement(AnimTick ti
     Systems->Root.Step(world, tick, TickSeconds());
     Systems->Composition.Step(world);
     Movers->Reconcile(world, AllPartitions);
-    Movers->Drive(world, AllPartitions, dt, Vec3d(0.0f, -9.81f, 0.0f));
+    Movers->Drive(world, AllPartitions, dt);
 
     const Transform3f& after = world.TryGet<LocalTransform>(SubjectEntity)->Value;
     record.Position = after.Position;

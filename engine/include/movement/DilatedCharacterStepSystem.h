@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-class FreeLocomotionSystem;
 class PhysicsStepSystem;
 
 // Steps every character whose time is dilated, one at a time, through the same
@@ -20,12 +19,11 @@ class PhysicsStepSystem;
 class DilatedCharacterStepSystem
 {
 public:
-    DilatedCharacterStepSystem(const FreeLocomotionSystem& locomotion, PhysicsStepSystem* physics);
+    explicit DilatedCharacterStepSystem(PhysicsStepSystem* physics);
 
     void FixedLogic(FixedLogicContext& ctx);
 
 private:
-    const FreeLocomotionSystem* Locomotion;
     PhysicsStepSystem* Physics;
     std::optional<Query<Read<ActorTime>, Read<MovementIntent>, Read<CharacterMovement>, With<ActorTimeDilated>>> Dilated;
     std::vector<std::pair<EntityId, MovementIntent>> Pending;

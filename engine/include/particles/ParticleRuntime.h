@@ -14,6 +14,7 @@
 #include <particles/ParticleAnchorPolicy.h>
 #include <particles/ParticleBlockPool.h>
 #include <particles/ParticleEffect.h>
+#include <world/WorldGravity.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldPartitionIds.h>
 
@@ -78,6 +79,7 @@ struct ParticleEnvironment
 {
     // What colliding emitters strike; with none, nothing collides.
     const PhysicsQueries* Collision = nullptr;
+    ::Gravity Gravity{};
     // The air's velocity in world space, m/s.
     Vec3d Wind = Vec3d::Zero();
     // Every camera the frame draws particles for, the main one first. With none,
@@ -516,7 +518,7 @@ private:
     // Decides whether each instance steps this update, and at what emission scale.
     void Attend(const ParticleEnvironment& environment);
     [[nodiscard]] bool MayBeSeen(const ParticleEffectInstance& instance, const ParticleViewer& viewer,
-                                 const Vec3d& wind, bool linkedLive) const;
+                                 const ParticleEnvironment& environment, bool linkedLive) const;
     void ResolveContactEffects(DataAssetCache& effects, EffectSlot& slot) const;
     void PlanCollisionRays(const ParticleEnvironment& environment);
     [[nodiscard]] std::uint32_t ContactEffectRoom() const;

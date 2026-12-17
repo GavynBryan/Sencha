@@ -40,7 +40,6 @@ namespace
     constexpr float kDt = 1.0f / 60.0f;
     const std::vector<std::string> kJumpTagNames = { "movement.jump.requested" };
     const std::vector<std::string> kNoTagNames = {};
-    const Vec3d kGravity{ 0.0f, -9.81f, 0.0f };
     const Vec3d kUpAxis{ 0.0f, 1.0f, 0.0f };
 
     constexpr std::string_view kProfileJson = R"({
@@ -76,7 +75,7 @@ namespace
         LocomotionModeId Free;
         EntityId Entity;
 
-        FreeLocomotionSystem Locomotion{ kGravity, kUpAxis };
+        FreeLocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         MotionCompositionSystem Composition;
 
@@ -202,8 +201,6 @@ TEST(MovementResponseSim, JumpArcMatchesTheRuntimeSystemsTickForTick)
     MovementSimParams params;
     params.Dt = kDt;
     params.MoveSpeed = 4.5f;
-    params.Gravity = kGravity;
-    params.UpAxis = kUpAxis;
 
     const MovementJumpArc arc = SimulateJumpArc(*bound.Profile, makeContext, params);
     ASSERT_TRUE(arc.Landed);
@@ -311,8 +308,6 @@ TEST(MovementResponseSim, SpeedResponseSettlesAtTheAuthoredTopSpeed)
     MovementSimParams params;
     params.Dt = kDt;
     params.MoveSpeed = 4.5f;
-    params.Gravity = kGravity;
-    params.UpAxis = kUpAxis;
 
     const MovementSpeedResponse response =
         SimulateSpeedResponse(*bound.Profile, makeContext, params);

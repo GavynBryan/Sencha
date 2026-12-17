@@ -13,15 +13,21 @@ namespace
 // Turbulence keeps each axis within twice its strength of the particle's path.
 constexpr float kWanderPerStrength = 2.0f * std::numbers::sqrt3_v<float>;
 
-Vec3d PullOf(const ParticleEmitterDefinition& definition, const Vec3d& wind)
+Vec3d PullOf(const ParticleEmitterDefinition& definition, const Gravity& gravity, const Vec3d& wind)
 {
-    return ParticlePullOf(definition.Acceleration, wind, definition.Drag * definition.WindResponse);
+    return ParticlePullOf(ParticleAccelerationUnder(definition, gravity), wind, definition.Drag * definition.WindResponse);
 }
 } // namespace
 
-Vec3d ParticlePullTurned(const ParticleEmitterDefinition& definition, const Vec3d& wind, const Quatf& toStored)
+Vec3d ParticleAccelerationUnder(const ParticleEmitterDefinition& definition, const Gravity& gravity)
 {
-    return toStored.RotateVector(PullOf(definition, wind));
+    return definition.Acceleration + gravity.Acceleration() * definition.GravityScale;
+}
+
+Vec3d ParticlePullTurned(const ParticleEmitterDefinition& definition, const Gravity& gravity, const Vec3d& wind,
+                         const Quatf& toStored)
+{
+    return toStored.RotateVector(PullOf(definition, gravity, wind));
 }
 
 Aabb3d ParticleDrawnBounds(const ParticleEmitterDefinition& definition, const ParticleEmitterState& state,
@@ -48,20 +54,21 @@ Aabb3d ParticleDrawnBounds(const ParticleEmitterView& view)
     return drawn;
 }
 
-float ParticleTravelBound(const ParticleEmitterDefinition& definition, const Vec3d& wind)
+float ParticleTravelBound(const ParticleEmitterDefinition& definition, const Gravity& gravity, const Vec3d& wind)
 {
-    const Vec3d pull = PullOf(definition, wind);
+    const Vec3d pull = PullOf(definition, gravity, wind);
     const ParticleMotionStep life = ParticleMotionOver(definition.Drag, definition.Lifetime.Max);
     const float offset = definition.Shape == ParticleSpawnShape::Sphere ? definition.Radius : 0.0f;
     return offset + definition.Speed.Max * life.VelocityGain + pull.Magnitude() * life.AccelerationGain
          + definition.Turbulence * kWanderPerStrength;
 }
 
-float ParticleStepReach(const ParticleEmitterDefinition& definition, float fastest, const Vec3d& wind, float seconds)
+float ParticleStepReach(const ParticleEmitterDefinition& definition, float fastest, const Gravity& gravity,
+                        const Vec3d& wind, float seconds)
 {
     // Under drag nothing outruns the faster of its start and its terminal speed;
     // without it, a particle gains its pull over at most its life.
-    const float pull = PullOf(definition, wind).Magnitude();
+    const float pull = PullOf(definition, gravity, wind).Magnitude();
     const float speed = definition.Drag > 0.0f ? std::max(fastest, pull / definition.Drag)
                                                : fastest + pull * definition.Lifetime.Max;
     // A wander's change is at most twice the wander itself.

@@ -155,9 +155,10 @@ public:
         , Emitter(step.Emitter)
         , Motion(step.Motion)
         , Contacts(step.Contacts)
-        , Acceleration(step.Motion.ToStored ? ParticlePullTurned(step.Definition, step.Motion.Wind, *step.Motion.ToStored)
-                                            : ParticlePullOf(step.Definition.Acceleration, step.Motion.Wind,
-                                                             step.Definition.Drag * step.Definition.WindResponse))
+        , Acceleration(step.Motion.ToStored
+                           ? ParticlePullTurned(step.Definition, step.Motion.Gravity, step.Motion.Wind, *step.Motion.ToStored)
+                           : ParticlePullOf(ParticleAccelerationUnder(step.Definition, step.Motion.Gravity), step.Motion.Wind,
+                                            step.Definition.Drag * step.Definition.WindResponse))
         , Columns(step.Pool.Columns())
         , BlockSize(step.Pool.BlockSize())
     {
@@ -937,8 +938,8 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
     const ParticleEffect& effect = *slot.Effect;
     const double step = instance.Fresh ? 0.0 : seconds;
     const bool linking = kMayLink && !environment.Links.empty() && instance.Space == ParticleSimulationSpace::World;
-    const ParticleStepMotion motion = linking ? ParticleStepMotionOf<true>(instance, elapsed, environment.Wind, PassageOf(instance))
-                                              : ParticleStepMotionOf<false>(instance, elapsed, environment.Wind);
+    const ParticleStepMotion motion = linking ? ParticleStepMotionOf<true>(instance, elapsed, environment, PassageOf(instance))
+                                              : ParticleStepMotionOf<false>(instance, elapsed, environment);
     const bool emitting = instance.Emission == ParticleEmission::Playing && IsPresented(instance);
     const bool transient = instance.Kind == ParticleInstanceKind::Transient;
     // `holding` is what the state held before any state stepped; `links` is set for a linking step.

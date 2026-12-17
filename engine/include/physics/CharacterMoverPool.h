@@ -49,8 +49,7 @@ public:
     void Drive(
         World& world,
         const StoragePartitionSet& partitions,
-        float dt,
-        const Vec3d& gravity);
+        float dt);
 
     void EvictPartition(
         World& world,
@@ -68,7 +67,7 @@ public:
     // broadphase presence, so a sweep sees static geometry and nothing else.
     [[nodiscard]] bool Step(World& world, EntityId entity,
                             const MotionRequest& request, float dt,
-                            const Vec3d& gravity, CharacterSweep* swept = nullptr);
+                            CharacterSweep* swept = nullptr);
 
     // While on, Drive records every sweep it makes until the caller clears them;
     // what reads them acts after Drive, outside its query. Off costs nothing.

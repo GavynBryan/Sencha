@@ -4,6 +4,8 @@
 #include "ContactScene.h"
 #include "LinkCrossingHost.h"
 
+#include <world/WorldGravity.h>
+
 #include <gtest/gtest.h>
 
 #include <physics/CharacterMover.h>
@@ -251,8 +253,10 @@ TEST(BodyStaticCollision, CharactersQueriesAndSensorsStillFindABodyAtASet)
     EXPECT_EQ(PhysicsQueries(floors.World).Raycast(Vec3d(0.0f, 5.0f, 0.0f), down, 10.0f, solid).Entity, kMover);
 
     CharacterMover mover(floors.World, CharacterMoverConfig{}, Vec3d(0.0f, 2.1f, 0.0f));
-    const CharacterMoveResult landed =
-        mover.Move(CharacterMoveRequest{ .Velocity = Vec3d(0.0f, -20.0f, 0.0f), .DeltaSeconds = kDt });
+    CharacterMoveRequest fall(Gravity{}.Acceleration(), Vec3d::Up());
+    fall.Velocity = Vec3d(0.0f, -20.0f, 0.0f);
+    fall.DeltaSeconds = kDt;
+    const CharacterMoveResult landed = mover.Move(fall);
     EXPECT_EQ(landed.Support.Surface, kMover);
 }
 

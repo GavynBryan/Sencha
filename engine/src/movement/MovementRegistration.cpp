@@ -114,8 +114,7 @@ void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAsset
     schedule.Register<RootMotionSystem>();
     schedule.Register<HeldMotionSystem>();
     schedule.Register<MotionCompositionSystem>();
-    schedule.Register<DilatedCharacterStepSystem>(*schedule.Get<FreeLocomotionSystem>(),
-                                                 schedule.Get<PhysicsStepSystem>());
+    schedule.Register<DilatedCharacterStepSystem>(schedule.Get<PhysicsStepSystem>());
     // After the motor, so a stride counts the ground the tick actually covered.
     schedule.Register<StrideCycleSystem>();
 

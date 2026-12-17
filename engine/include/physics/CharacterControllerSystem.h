@@ -1,7 +1,5 @@
 #pragma once
 
-#include <math/Vec.h>
-
 struct PhysicsContext;
 class PhysicsStepSystem;
 
@@ -18,5 +16,4 @@ public:
 
 private:
     PhysicsStepSystem* Step;
-    Vec3d Gravity = Vec3d(0.0f, -9.81f, 0.0f);
 };

@@ -40,8 +40,6 @@
 
 namespace
 {
-    const Vec3d kGravity{ 0.0f, -9.81f, 0.0f };
-    const Vec3d kUp{ 0.0f, 1.0f, 0.0f };
     constexpr const char* kSkeleton = "asset://anim/runner.sskel";
 
     const StoragePartitionSet& Partitions()
@@ -61,7 +59,7 @@ namespace
     {
         PhysicsWorld Physics;
         CharacterMoverPool Movers{ Physics };
-        FreeLocomotionSystem Locomotion{ kGravity, kUp };
+        FreeLocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         RootMotionSystem Root;
         MotionCompositionSystem Composition;
@@ -159,7 +157,7 @@ namespace
             Root.Step(Entities, tick, kTick);
             Composition.Step(Entities);
             Movers.Reconcile(Entities, Partitions());
-            Movers.Drive(Entities, Partitions(), static_cast<float>(kTick), kGravity);
+            Movers.Drive(Entities, Partitions(), static_cast<float>(kTick));
             if (Poser != nullptr)
                 Poser->Pose(Entities, tick, kTick);
         }
@@ -211,7 +209,7 @@ namespace
             const AnimTick tick = Now;
             Tick();
             StepScaledCharacterTick(Entities, &Movers, Character, MovementIntent{}, tick, static_cast<float>(kTick),
-                                    ActorScaleOnTick(Entities, Character, tick), kGravity, kUp);
+                                    ActorScaleOnTick(Entities, Character, tick));
         }
 
         void StepDilatedTo(AnimTick tick)
@@ -234,8 +232,7 @@ namespace
         void Replay(AnimTick first, AnimTick last)
         {
             for (AnimTick tick = first; tick <= last; ++tick)
-                StepCharacterTick(Entities, &Movers, Character, MovementIntent{}, tick, static_cast<float>(kTick),
-                                  kGravity, kUp);
+                StepCharacterTick(Entities, &Movers, Character, MovementIntent{}, tick, static_cast<float>(kTick));
         }
     };
 }
