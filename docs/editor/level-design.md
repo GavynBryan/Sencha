@@ -125,6 +125,15 @@ as with Cook.
 **The Cook button** cooks the focused document or world, as before; cooking a
 prefab does not change what Play launches.
 
+**A prefab that can never spawn.** The game spawns a prefab carrying
+`Projectile` or `ContactLine` whole, as one entity and its children
+(`SpawnedPrefabComponents` in `app/SpawnedPrefabComponents.h`). A prefab
+carrying one with anything else at its top is reported in the problem list
+when it is saved or cooked, naming the prefab and each entity standing beside
+the root, with the fix: parent it under the root. A brush whose faces cook
+counts as standing at the top, since its cells do. Scenes under `levels/` are
+never held to this.
+
 ## Selection and context
 
 Every entity without a shape to click stands in the views as a marker at its

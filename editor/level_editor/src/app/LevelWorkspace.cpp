@@ -17,6 +17,7 @@
 #include "workspace/HeldResources.h"
 #include "workspace/LevelBreadcrumb.h"
 #include "workspace/BrushCutProblems.h"
+#include "workspace/SpawnedPrefabChecks.h"
 #include "workspace/BrushManipulationSink.h"
 #include "tools/ToolRegistry.h"
 #include "input/ViewportToolDispatcher.h"
@@ -179,6 +180,7 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("components");
     Problems.Clear("brush cuts");
     Problems.Clear("play");
+    Problems.Clear("prefab spawns");
 
     // An edit still open ends while what it edits is alive; then everything
     // bound to the workspace goes before the workspace does.
@@ -267,6 +269,7 @@ void LevelWorkspace::BuildPlayLoop()
                                                       Assets ? &*Assets : nullptr);
     CookRuntime->RegisterConsoleCommands(engine.Console().Registry(), kCommandOwner);
     CookRuntime->SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
+    CookRuntime->GetSession().SetSceneObserver([this](const EditorDocument& scene) { SpawnChecks.Check(scene); });
 }
 
 void LevelWorkspace::BuildFileActions()
@@ -548,6 +551,7 @@ void LevelWorkspace::BuildUi()
         MaterialsExplorer = std::make_unique<MaterialExplorer>(*Workspace);
         ExplorerRows.Offer(Catalog, ActionHandlers, MaterialsExplorer->Row());
         Workspace->World.OnSourcesSaved = [this](std::span<const std::string> saved) {
+            SpawnChecks.Check(Workspace->World.FocusDocument());
             if (CookRuntime != nullptr)
                 CookRuntime->GetSession().RecookDependents(saved);
             if (RenderFeature == nullptr)
@@ -834,6 +838,7 @@ void LevelWorkspace::PublishProblems()
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
     Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
+    Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {
         const std::optional<Problem>& stopped = CookRuntime->GetPlayLoop().Stopped();

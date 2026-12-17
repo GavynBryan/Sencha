@@ -5,15 +5,18 @@
 #include "FakeDocumentSource.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
+#include "document/EntityNameComponent.h"
 #include "document/WorldDocument.h"
 #include "project/CookSession.h"
 #include "project/PlayLoop.h"
 #include "project/Project.h"
+#include "workspace/SpawnedPrefabChecks.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
+#include <projectile/Projectile.h>
 #include <zone/WorldPartitionIds.h>
 #include <render/PointLightComponent.h>
 
@@ -319,4 +322,52 @@ TEST_F(PlayLoopTest, AWorldIsCookedWithWhatItCanLoadAndLaunchedFromItsZone)
     EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.sworld.json"));
     EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/prefabs/lamp.smap"));
     EXPECT_EQ(PlayArguments(Launched[0]), (std::vector<std::string>{ "+world", "range", ZoneIdToString(zone) }));
+}
+
+TEST_F(PlayLoopTest, AProjectileWithTwoTopEntitiesIsReportedWhenPlayCooksIt)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    {
+        EditorDocument bolt(Logging);
+        bolt.SetContentRoots({ AssetsDir() });
+        EditorScene& scene = bolt.GetScene();
+        const EntityId body = scene.CreateEntity(Vec3d{ 0, 0, 0 });
+        scene.SetComponent(body, EntityNameComponent{ InlineString<64>("Bolt") });
+        scene.GetRegistry().Components.AddComponent(body, Projectile{});
+        const EntityId glow = scene.CreateEntity(Vec3d{ 0, 0, 0 });
+        scene.SetComponent(glow, EntityNameComponent{ InlineString<64>("Glow") });
+        fs::create_directories(AssetsDir() / "prefabs");
+        ASSERT_TRUE(bolt.SaveAs((AssetsDir() / "prefabs/bolt.sscene").generic_string()));
+
+        const std::vector<Problem> problems = SpawnedPrefabProblems(bolt);
+        ASSERT_EQ(problems.size(), 1u);
+        EXPECT_NE(problems[0].Message.find("Prefab 'bolt'"), std::string::npos) << problems[0].Message;
+        EXPECT_NE(problems[0].Message.find("'Glow' stands beside 'Bolt'"), std::string::npos) << problems[0].Message;
+        EXPECT_NE(problems[0].Message.find("Projectile"), std::string::npos) << problems[0].Message;
+
+        ASSERT_TRUE(scene.SetParent(glow, body));
+        EXPECT_TRUE(SpawnedPrefabProblems(bolt).empty()) << "one root with the glow under it spawns";
+    }
+
+    SpawnedPrefabChecks checks;
+    Cook.SetSceneObserver([&checks](const EditorDocument& scene) { checks.Check(scene); });
+    Open("levels/range.sscene");
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    const std::vector<Problem> reported = checks.Problems(World.FocusDocument(), {});
+    ASSERT_EQ(reported.size(), 1u);
+    EXPECT_NE(reported[0].Message.find("'Glow'"), std::string::npos) << reported[0].Message;
+    EXPECT_FALSE(reported[0].Document.has_value()) << "the prefab is not the document open";
+}
+
+TEST_F(PlayLoopTest, ALevelIsNeverHeldToTheSpawnedPrefabRule)
+{
+    EditorDocument level(Logging);
+    level.SetContentRoots({ AssetsDir() });
+    const EntityId shot = level.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    level.GetScene().GetRegistry().Components.AddComponent(shot, Projectile{});
+    (void)level.GetScene().CreateEntity(Vec3d{ 1, 0, 0 });
+    fs::create_directories(AssetsDir() / "levels");
+    ASSERT_TRUE(level.SaveAs((AssetsDir() / "levels/range.sscene").generic_string()));
+    EXPECT_TRUE(SpawnedPrefabProblems(level).empty());
 }

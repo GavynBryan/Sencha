@@ -364,6 +364,31 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
 }
 } // namespace
 
+std::vector<EntityId> CookedTopEntities(const EditorDocument& document)
+{
+    const EditorScene& scene = document.GetScene();
+    const World& world = document.GetRegistry().Components;
+    std::vector<EntityId> top;
+    std::vector<EntityId> faces;
+    for (const EntityId entity : world.GetAliveEntities())
+    {
+        if (PassesThrough(document, entity))
+        {
+            const EntityId parent = scene.GetParent(entity);
+            if (!parent.IsValid() || !PassesThrough(document, parent))
+                top.push_back(entity);
+            continue;
+        }
+        const BrushCookSettings* asked = world.TryGetIfRegistered<BrushCookSettings>(entity);
+        const BrushCookSettings settings = asked != nullptr ? *asked : BrushCookSettings{};
+        if (scene.IsEntityEffectivelyVisible(entity) && scene.RoleOf(entity) == BrushRole::Solid
+            && (settings.VisibleInGame || settings.Collision != BrushCollision::None))
+            faces.push_back(entity);
+    }
+    top.insert(top.end(), faces.begin(), faces.end());
+    return top;
+}
+
 DocumentCookInput::DocumentCookInput(std::unique_ptr<Data> data)
     : Input(std::move(data))
 {

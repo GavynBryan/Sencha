@@ -23,6 +23,7 @@
 #include "editmodes/TransformModeMenuModel.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/LevelDocumentSource.h"
+#include "workspace/SpawnedPrefabChecks.h"
 #include "prompts/DocumentPrompts.h"
 #include "project/MaterialLibrary.h"
 #include "viewport/ViewArrangementSettings.h"
@@ -248,8 +249,9 @@ private:
     AssetPictures::Registration ScenePictures;
 
     // Declared last so they are torn down before the state they reference.
-    // Cooking and the play it feeds.
+    // Cooking and the play it feeds, and what their cooks found wrong in prefabs.
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
+    SpawnedPrefabChecks SpawnChecks;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;
     std::unique_ptr<DocumentFileActions> Files;

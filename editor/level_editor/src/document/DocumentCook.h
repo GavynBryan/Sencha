@@ -8,6 +8,7 @@
 #include <assets/cook/ProbeBake.h>
 #include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
+#include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <project/CookProfile.h>
 
@@ -181,6 +182,11 @@ private:
                                         RuntimeAssets* assets = nullptr,
                                         const LightingCookParams& lightmapParams = {},
                                         const DocumentCookOptions& options = {});
+
+// The entities a cook of `document` sets at the top of its scene: each one it
+// passes through without its parent, then each brush whose faces it cooks,
+// since the cells they cook into stand apart from every entity.
+[[nodiscard]] std::vector<EntityId> CookedTopEntities(const EditorDocument& document);
 
 // Loads a saved scene the way every cook reads one: the scenes it places
 // resolve under assetsRoot, and asset-handle components through `assets` when
