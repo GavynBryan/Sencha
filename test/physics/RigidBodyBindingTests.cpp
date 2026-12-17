@@ -567,3 +567,22 @@ TEST(RigidBodyBinding, RuntimeGravityScaleEditActsNextTick)
         ecs.TryGet<RigidBody>(ball)->LinearVelocity.Y,
         fallingSpeed * 1.001f);
 }
+
+TEST(RigidBodyBinding, AnEvictedPartitionIsNoLongerHeldEvenWhenItHadNoBodies)
+{
+    World world;
+    SetUpPhysics(world);
+    PhysicsWorld physics;
+    RigidBodyBinding binding(physics);
+    const StoragePartitionId zone = StoragePartitionId::Default();
+
+    binding.SyncToPhysics(world, ActivePartitions(), kFixedDt);
+    ASSERT_TRUE(binding.HoldsBodiesOf(zone));
+    binding.EvictPartition(world, zone);
+    EXPECT_FALSE(binding.HoldsBodiesOf(zone));
+
+    binding.SyncToPhysics(world, ActivePartitions(), kFixedDt);
+    ASSERT_TRUE(binding.HoldsBodiesOf(zone));
+    binding.EvictAll(world);
+    EXPECT_FALSE(binding.HoldsBodiesOf(zone));
+}

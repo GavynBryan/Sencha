@@ -2857,3 +2857,12 @@ gains `ExcludePair`, `IncludePair`, `IsPairExcluded` and `AddFixedConstraint`.
 `UnpackEntity` (`physics/RigidBodyBinding.h`) reads a value with generation 0, which no
 entity has and a body without `BodyDesc::UserData` carries, as no entity. No component or
 struct layout changes. Save, scene, cooked and wire formats are unchanged.
+
+## v121
+
+Groundwork for links made during play. `zone/RuntimeLinkId.h` is new:
+`MintRuntimeLinkId`. `LinkFault` gains `NoId` and `SharedId`, appended.
+`LinkTraversalSystem::Services` gains `Bodies`, so its layout moves.
+`LocalCollisionSets` gains `BuildIfPending` and `RigidBodyBinding` gains
+`HoldsBodiesOf`. No component changes. Save, scene, cooked and wire formats are
+unchanged.

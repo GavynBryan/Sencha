@@ -104,9 +104,12 @@ floor's entity; its contact point stays where the character touches the copy.
 
 `LinkTraversalSystem` requests both sets when a link is active with both zones
 in Physics and removes them when it is not; a link already held whose frames
-moved is built again. `PhysicsStepSystem` builds what is pending at the head of
-its physics phase, after its static bodies are synced and before anything
-sweeps. Building reads the static bodies standing then.
+moved is built again. Building reads the static bodies standing then, so it
+happens in one of two places. Before the frame's first tick, `LinkTraversalSystem`
+builds a link between two partitions whose static bodies already stand
+(`RigidBodyBinding::HoldsBodiesOf`). Everything else that is pending
+`PhysicsStepSystem` builds at the head of its physics phase, after its static
+bodies are synced and before anything sweeps.
 
 - `LocalCollisionSets` takes `PhysicsWorld::TakeStaticChanges` at each build: the
   world box of every solid static body made or removed since the last one, whether

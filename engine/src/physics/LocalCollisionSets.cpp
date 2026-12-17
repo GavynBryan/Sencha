@@ -317,6 +317,15 @@ void LocalCollisionSets::ReportEmbedded(LinkId link, DockSide side)
               LinkIdToString(link), side == DockSide::A ? "A" : "B", ApertureTolerance::CollisionCut);
 }
 
+void LocalCollisionSets::BuildIfPending(LinkId link)
+{
+    Entry* entry = FindEntry(link);
+    if (entry == nullptr || (entry->Status != State::Pending && !entry->Stale))
+        return;
+    Outcomes.clear();
+    Build(*entry);
+}
+
 std::span<const LocalCollisionSets::BuildOutcome> LocalCollisionSets::BuildPending()
 {
     for (const Aabb3d& changed : Physics.TakeStaticChanges())
