@@ -340,7 +340,6 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
     if (!source.ContentRoot.empty() && world.IsRegistered<StaticMeshComponent>()
         && world.IsRegistered<WorldTransform>())
     {
-        MeshLoader loader(Logging);
         std::unordered_map<std::uint64_t, std::size_t> edgesOf;
         world.ForEachComponent<StaticMeshComponent>(
             [&](EntityId entity, const StaticMeshComponent& renderer)
@@ -354,10 +353,14 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
                 {
                     PreviewEdges.emplace_back();
                     const std::string_view path = Assets.GetPathForLease(AssetType::StaticMesh, token);
+                    if (path.empty())
+                        return;
                     MeshGeometry geometry;
-                    if (!path.empty()
-                        && loader.LoadFromFile(CookAssetFilePath(source.ContentRoot, path).generic_string(), geometry))
+                    std::string error;
+                    if (LoadMeshFromFile(CookAssetFilePath(source.ContentRoot, path), geometry, &error))
                         PreviewEdges.back().Lines = TriangleEdgeLines(geometry);
+                    else
+                        Log.Error("compiled view: could not read mesh '{}': {}", path, error);
                 }
                 PreviewEdges[at->second].Rows.push_back(transform->Value.ToMat4());
             });

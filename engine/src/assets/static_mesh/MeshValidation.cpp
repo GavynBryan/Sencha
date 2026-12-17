@@ -39,6 +39,17 @@ namespace
     }
 }
 
+std::string FormatMeshValidationErrors(const MeshValidationResult& result)
+{
+    constexpr size_t kShown = 8;
+    std::string text;
+    for (size_t i = 0; i < std::min(result.Errors.size(), kShown); ++i)
+        text += (i == 0 ? "" : "; ") + result.Errors[i].Message;
+    if (result.Errors.size() > kShown)
+        text += "; and " + std::to_string(result.Errors.size() - kShown) + " more";
+    return text;
+}
+
 MeshValidationResult ValidateMeshGeometry(const MeshGeometry& mesh)
 {
     MeshValidationResult result;

@@ -2,6 +2,8 @@
 // leases and every way an activation ends, driven through real input records and
 // the real dispatchers.
 
+#include "CapturedLog.h"
+
 #include <abilities/AbilityCueLog.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityDefinitionResolve.h>
@@ -39,7 +41,6 @@
 #include <AllocationCounter.h>
 #include <CounterCostProvider.h>
 
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 
 #include <gtest/gtest.h>
@@ -472,22 +473,13 @@ constexpr std::string_view kAutomatic = R"({
 
 TEST_F(AbilityRuntime, AGrantBoundToAnUnknownActionIsReported)
 {
-    std::vector<std::string> lines;
-    struct Captured : ILogSink
-    {
-        std::vector<std::string>* Lines = nullptr;
-        void Write(LogLevel, std::string_view, std::string_view message) override { Lines->emplace_back(message); }
-    };
     LoggingProvider logging;
-    logging.AddSink<Captured>().Lines = &lines;
+    const CapturedLog& log = logging.AddSink<CapturedLog>();
     Host.Logging = &logging;
     const AbilityId primary = Define("asset://abilities/primary.sdata", kInstant);
     Grant(Actor(), primary, AbilityBindingDecl{ .Action = "Input.PrimaryFrie" });
     Steps(3);
-    ASSERT_EQ(std::ranges::count_if(lines, [](const std::string& line) {
-                  return line.find("Input.PrimaryFrie") != std::string::npos;
-              }),
-              1)
+    ASSERT_EQ(log.Count("Input.PrimaryFrie"), 1u)
         << "named once, when the bindings were resolved, not every tick";
 }
 
@@ -1613,7 +1605,6 @@ TEST_F(AbilityRuntime, AWarmPassAllocatesNothing)
     EXPECT_EQ(Marks.Values.size(), 5u) << "pulses on ticks 12 and 16 were measured";
 }
 
-
 TEST_F(AbilityRuntime, AStartThatGrantsAnotherAbilityLeavesThePressesOtherBindingsIntact)
 {
     (void)Define("asset://abilities/primary.sdata", kInstant);
@@ -1956,14 +1947,8 @@ TEST_F(AbilityRuntime, EntriesThatDifferOnlyInAParameterAreTwoEntries)
 
 TEST_F(AbilityRuntime, AGrantParameterItsAbilityDoesNotDeclareIsReported)
 {
-    std::vector<std::string> lines;
-    struct Captured : ILogSink
-    {
-        std::vector<std::string>* Lines = nullptr;
-        void Write(LogLevel, std::string_view, std::string_view message) override { Lines->emplace_back(message); }
-    };
     LoggingProvider logging;
-    logging.AddSink<Captured>().Lines = &lines;
+    const CapturedLog& log = logging.AddSink<CapturedLog>();
     Host.Logging = &logging;
     const AbilityId powered = Define("asset://abilities/powered.sdata", kPowered);
     const EntityId actor = Actor();
@@ -1972,7 +1957,7 @@ TEST_F(AbilityRuntime, AGrantParameterItsAbilityDoesNotDeclareIsReported)
                            { .Key = "g", .Ability = powered, .Override = {}, .Parameters = { { "pwer", 14.0 } } }));
     Step({ Press(kFire), Release(kFire) });
     EXPECT_EQ(Marks.Values, (std::vector<double>{ 5.0 })) << "the default stands";
-    EXPECT_EQ(std::ranges::count_if(lines, [](const std::string& line) { return line.find("pwer") != std::string::npos; }), 1);
+    EXPECT_EQ(log.Count("pwer"), 1u);
 }
 
 TEST_F(AbilityRuntime, AnEffectsGrantHasTheEffectsOwnerAsItsSource)

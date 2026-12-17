@@ -1,3 +1,5 @@
+#include "CapturedLog.h"
+
 #include "GeneratedVerbCall.h"
 #include <gtest/gtest.h>
 
@@ -20,7 +22,6 @@
 #include <core/config/EngineConfig.h>
 #include <core/console/ConsoleService.h>
 #include <core/json/JsonParser.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/WorldComponentSchema.h>
 #include <input/InputActionRegistry.h>
@@ -92,12 +93,6 @@ struct ReadyQuery
     }
 };
 
-struct CapturedLog : ILogSink
-{
-    std::vector<std::string>* Lines = nullptr;
-    void Write(LogLevel, std::string_view, std::string_view message) override { Lines->emplace_back(message); }
-};
-
 InputActionEdge Press() { return { 0, InputEdgeKind::Press }; }
 InputActionEdge Release() { return { 0, InputEdgeKind::Release }; }
 
@@ -154,11 +149,10 @@ struct UseHarness
     AuthoredQueryBindingToken ReadyToken;
     EntityId Pawn;
     bool Held = false;
-    std::vector<std::string> Logged;
+    const CapturedLog& Logged = Logging.AddSink<CapturedLog>();
 
     explicit UseHarness(const UseSetup& setup = {})
     {
-        Logging.AddSink<CapturedLog>().Lines = &Logged;
         World& world = Runtime.Entities();
         RegisterAbilityKit(world);
         InstallAuthoredVocabulary(world);
@@ -665,7 +659,6 @@ TEST(InteractUse, AResponseThatUsesSomethingElseRunsToItsEndAndTheOtherAnswersNe
 TEST(InteractUse, ASequenceFirstCompiledByALookupStillReportsItsDiagnostics)
 {
     UseHarness harness;
-    const std::vector<std::string>& lines = harness.Logged;
     (void)harness.Usable(harness.Ahead(0.0f, 2.0f),
                          R"({"use": {"on": "interact.use", "sequence": {"commands": [{"verb": "test.undeclared"}]}}})");
     (void)harness.Usable(harness.Ahead(TerminalAndSwitch::kSwitchYaw, 2.0f), UseBinding(2));
@@ -676,11 +669,10 @@ TEST(InteractUse, ASequenceFirstCompiledByALookupStillReportsItsDiagnostics)
     harness.Use(); // the pass runs the other one
     EXPECT_EQ(harness.Values(), (std::vector<double>{ 2 }));
     std::string logged;
-    for (const std::string& line : lines)
-        logged += "\n  " + line;
-    EXPECT_TRUE(std::ranges::any_of(lines, [](const std::string& line) {
-        return line.find("test.undeclared") != std::string::npos;
-    })) << "the broken sequence's diagnostics were never reported; logged:" << logged;
+    for (const CapturedLog::Line& line : harness.Logged.Lines)
+        logged += "\n  " + line.Message;
+    EXPECT_GE(harness.Logged.Count("test.undeclared"), 1u)
+        << "the broken sequence's diagnostics were never reported; logged:" << logged;
 }
 
 TEST(InteractUse, TheVerbAndTheOccurrenceShareANameInSeparateCatalogs)

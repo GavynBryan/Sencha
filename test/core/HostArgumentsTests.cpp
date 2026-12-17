@@ -105,3 +105,17 @@ TEST(HostArguments, ContentRootsKeepTheirOrderAndAValuelessFlagIsLeftAlone)
     EXPECT_FALSE(args.Settings.has_value());
     EXPECT_EQ(argv.Remaining(), (std::vector<std::string>{ "--settings" }));
 }
+
+TEST(HostArguments, EveryPostureKeepsLogsUnlessToldNotTo)
+{
+    Argv headless{ "--headless" };
+    EXPECT_EQ(ResolveLogRoot(ParseHostArguments(headless.Count, headless.Pointers.data()), kPlatformRoot),
+              kPlatformRoot);
+
+    Argv none{ "--logs", "none" };
+    EXPECT_TRUE(ResolveLogRoot(ParseHostArguments(none.Count, none.Pointers.data()), kPlatformRoot).empty());
+
+    Argv named{ "--headless", "--logs", "/tmp/x" };
+    EXPECT_EQ(ResolveLogRoot(ParseHostArguments(named.Count, named.Pointers.data()), kPlatformRoot), "/tmp/x");
+    EXPECT_TRUE(named.Remaining().empty());
+}

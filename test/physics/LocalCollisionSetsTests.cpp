@@ -217,7 +217,7 @@ TEST(LocalCollisionSets, TheTriangleCapAtItsBoundary)
         EXPECT_EQ(BuiltTriangles(fx), LocalCollisionSets::MaxTriangles);
         EXPECT_TRUE(fx.Sets.Find({ kDoor, DockSide::A }));
         EXPECT_EQ(fx.Sets.Stats().OverTriangleCap, 0u);
-        EXPECT_TRUE(fx.Lines.Errors.empty());
+        EXPECT_TRUE(fx.Lines.Errors().empty());
     }
     {
         DoorWorld fx(Around::OpenFloors);
@@ -229,8 +229,8 @@ TEST(LocalCollisionSets, TheTriangleCapAtItsBoundary)
         EXPECT_EQ(fx.Sets.Stats().Alive, 0u);
         (void)BuiltTriangles(fx);
         EXPECT_EQ(fx.Sets.Stats().OverTriangleCap, 2u) << "counted at every build";
-        ASSERT_EQ(fx.Lines.Errors.size(), 1u) << "logged once";
-        EXPECT_NE(fx.Lines.Errors[0].find("solid wall"), std::string::npos) << fx.Lines.Errors[0];
+        ASSERT_EQ(fx.Lines.Errors().size(), 1u) << "logged once";
+        EXPECT_NE(fx.Lines.Errors()[0].find("solid wall"), std::string::npos) << fx.Lines.Errors()[0];
 
         fx.Movers.RecordSweeps(true);
         const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
@@ -371,9 +371,9 @@ TEST(LocalCollisionSets, ARefusedBodyRefusesTheLinkByNameAndCountsIt)
     EXPECT_FALSE(fx.Sets.Find({ kDoor, DockSide::B }));
     EXPECT_EQ(fx.Physics.BodyCount(), 2u) << "and gives its body back";
     EXPECT_EQ(fx.Physics.GetCapacityFailures().BodiesRefused, 1u) << "the pool reports it too";
-    ASSERT_EQ(fx.Lines.Errors.size(), 1u);
-    EXPECT_NE(fx.Lines.Errors[0].find("MaxBodies"), std::string::npos) << fx.Lines.Errors[0];
-    EXPECT_NE(fx.Lines.Errors[0].find(LinkIdToString(kDoor)), std::string::npos) << "named: " << fx.Lines.Errors[0];
+    ASSERT_EQ(fx.Lines.Errors().size(), 1u);
+    EXPECT_NE(fx.Lines.Errors()[0].find("MaxBodies"), std::string::npos) << fx.Lines.Errors()[0];
+    EXPECT_NE(fx.Lines.Errors()[0].find(LinkIdToString(kDoor)), std::string::npos) << "named: " << fx.Lines.Errors()[0];
 
     fx.Movers.RecordSweeps(true);
     const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
@@ -543,7 +543,7 @@ TEST(LocalCollisionSets, ASideWithNothingSolidIsBuiltAsAnEmptyOne)
     EXPECT_TRUE(slivers.front().Built);
     EXPECT_EQ(grazed.Sets.Stats().BuildFailures, 0u);
     EXPECT_TRUE(grazed.Sets.Find({ kDoor, DockSide::A }));
-    EXPECT_TRUE(grazed.Lines.Errors.empty());
+    EXPECT_TRUE(grazed.Lines.Errors().empty());
 }
 
 // The two sets of a link agree in front of each plane and through the opening,

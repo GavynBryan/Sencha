@@ -2,6 +2,8 @@
 // they validate, give its navigation and bake what crosses them, and the
 // cooked level loads into kSceneLevelZone with every link Active.
 
+#include "../support/CapturedLog.h"
+
 #include "../physics/LinkCrossingHost.h"
 
 #include "document/DocumentCook.h"
@@ -13,7 +15,6 @@
 #include "document/WorldDocument.h"
 
 #include <core/assets/AssetRef.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <math/Angle.h>
 #include <movement/LinkTraversal.h>
@@ -45,24 +46,6 @@ namespace
 namespace fs = std::filesystem;
 
 constexpr LinkId kDoor{ 0xe1 };
-
-class ErrorAndWarningLog final : public ILogSink
-{
-public:
-    void Write(LogLevel level, std::string_view, std::string_view message) override
-    {
-        if (level == LogLevel::Warning || level == LogLevel::Error)
-            Messages.emplace_back(message);
-    }
-
-    [[nodiscard]] std::size_t Count(std::string_view rule) const
-    {
-        return static_cast<std::size_t>(std::ranges::count_if(
-            Messages, [&](const std::string& message) { return message.find(rule) != std::string::npos; }));
-    }
-
-    std::vector<std::string> Messages;
-};
 
 class StandaloneLevelLinkCookTest : public ::testing::Test
 {
@@ -186,7 +169,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelHoldingOnlyAperturesCooksWithoutJudgin
 {
     AddAperture({ 0, 1, 0 }, 0.0f);
     AddAperture({ 40, 1, 0 }, 90.0f);
-    ErrorAndWarningLog& log = Logging.AddSink<ErrorAndWarningLog>();
+    CapturedLog& log = Logging.AddSink<CapturedLog>();
     const DocumentCookResult result = CookDocument(Save(), Root, 16.0, &Logging);
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(log.Count(LinkRule::ApertureUnlinked), 0u);
@@ -196,7 +179,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelWithALinkStillWarnsOfAnUnlinkedApertur
 {
     AddDoor();
     AddAperture({ 20, 1, 0 }, 0.0f);
-    ErrorAndWarningLog& log = Logging.AddSink<ErrorAndWarningLog>();
+    CapturedLog& log = Logging.AddSink<CapturedLog>();
     const DocumentCookResult result = CookDocument(Save(), Root, 16.0, &Logging);
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(log.Count(LinkRule::ApertureUnlinked), 1u);

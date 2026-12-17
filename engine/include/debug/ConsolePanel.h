@@ -4,27 +4,18 @@
 #include <debug/IDebugPanel.h>
 
 class ConsoleService;
-class DebugLogSink;
+class LogHistory;
 
-//=============================================================================
-// ConsolePanel
-//
-// Debug-overlay console: the captured log feed (per-level colors, level and
-// category filters) plus a command input with history recall and autosuggest.
-// The body is shared with the editor via DrawConsoleView; this adapter supplies
-// the runtime style and the IDebugPanel seam.
-//
-// Registered with ImGuiDebugOverlay::AddPanel() during app setup.
-//=============================================================================
+// The debug overlay's console window.
 class ConsolePanel : public IDebugPanel
 {
 public:
-	ConsolePanel(DebugLogSink& sink, ConsoleService& console);
+	ConsolePanel(const LogHistory& history, ConsoleService& console);
 
 	void Draw() override;
 
 private:
-	DebugLogSink& Sink;
+	const LogHistory& History;
 	ConsoleService& Console;
 	ConsoleViewState State;
 };

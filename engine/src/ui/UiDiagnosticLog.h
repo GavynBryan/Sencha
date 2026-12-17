@@ -1,11 +1,11 @@
 #pragma once
 
+#include <core/containers/BoundedRing.h>
 #include <core/logging/Logger.h>
 #include <ui/UiDiagnostic.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <vector>
 
 //=============================================================================
@@ -64,8 +64,7 @@ public:
 
 private:
     Logger& Sink;
-    std::size_t Capacity;
-    std::deque<UiDiagnostic> Ring;
+    BoundedRing<UiDiagnostic> Ring;
     std::uint64_t NextSequence = 1;
     Attribution Active;
 };

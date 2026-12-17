@@ -2,6 +2,8 @@
 // reach them, they are built before anything sweeps, a rebuild never leaves a
 // sweep without one, and teardown frees them (docs/physics/local-collision.md).
 
+#include "../support/CapturedLog.h"
+
 #include "LinkCrossingHost.h"
 
 #include <app/EngineSchedule.h>
@@ -48,7 +50,7 @@ namespace
     struct StepSetsTest : ::testing::Test
     {
         StepSetsTest()
-            : Lines(Logging.AddSink<LogLines>())
+            : Lines(Logging.AddSink<CapturedLog>())
         {
             Entities.RegisterComponent<LocalTransform>();
             RegisterPhysicsComponents(Entities);
@@ -132,7 +134,7 @@ namespace
         EngineSchedule Schedule;
         StoragePartitionSet Partitions;
         LoggingProvider Logging;
-        LogLines& Lines;
+        CapturedLog& Lines;
         PhysicsStepSystem* Step = nullptr;
         std::uint64_t TickIndex = 0;
     };
@@ -270,18 +272,18 @@ TEST_F(StepSetsTest, ReachExceededIsLoggedOnceAtTheStartAndOnceAtTheEnd)
     for (int tick = 0; tick < 6; ++tick)
         Tick();
     EXPECT_GT(Sets().Stats().BeyondReach, 3u) << "counted every choice";
-    ASSERT_EQ(Lines.Warnings.size(), 1u) << "logged once however long it lasts";
-    EXPECT_NE(Lines.Warnings[0].find("larger than a local collision set's reach"), std::string::npos)
-        << Lines.Warnings[0];
+    ASSERT_EQ(Lines.Warnings().size(), 1u) << "logged once however long it lasts";
+    EXPECT_NE(Lines.Warnings()[0].find("larger than a local collision set's reach"), std::string::npos)
+        << Lines.Warnings()[0];
 
     Entities.DestroyEntity(colossus);
     Tick();
     Tick();
     Tick();
-    ASSERT_EQ(Lines.Warnings.size(), 2u) << "and once when it ends";
-    EXPECT_NE(Lines.Warnings[1].find("Nothing is beyond"), std::string::npos) << Lines.Warnings[1];
+    ASSERT_EQ(Lines.Warnings().size(), 2u) << "and once when it ends";
+    EXPECT_NE(Lines.Warnings()[1].find("Nothing is beyond"), std::string::npos) << Lines.Warnings()[1];
     const std::uint64_t counted = Sets().Stats().BeyondReach;
     Tick();
     EXPECT_EQ(Sets().Stats().BeyondReach, counted);
-    EXPECT_EQ(Lines.Warnings.size(), 2u);
+    EXPECT_EQ(Lines.Warnings().size(), 2u);
 }

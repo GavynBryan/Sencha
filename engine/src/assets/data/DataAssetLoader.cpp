@@ -159,7 +159,7 @@ std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetS
     // synchronous path would otherwise recurse until the stack ran out.
     if (std::find(Committing.begin(), Committing.end(), staged.Record.Path) != Committing.end())
     {
-        Log.Error("DataAssetLoader: dependency cycle through '{}'", staged.Record.Path);
+        Log.Error("dependency cycle through '{}'", staged.Record.Path);
         return staged.Record.Path;
     }
     Committing.push_back(staged.Record.Path);
@@ -178,14 +178,14 @@ std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetS
         const AssetRef dependency = assets.Current(declared);
         if (std::find(Committing.begin(), Committing.end(), dependency.Path) != Committing.end())
         {
-            Log.Error("DataAssetLoader: dependency cycle between '{}' and '{}'",
+            Log.Error("dependency cycle between '{}' and '{}'",
                       staged.Record.Path, dependency.Path);
             return dependency.Path;
         }
         AssetLease lease = assets.LoadLease(dependency.Path, dependency.Type);
         if (!lease)
         {
-            Log.Error("DataAssetLoader: '{}' depends on '{}', which did not load",
+            Log.Error("'{}' depends on '{}', which did not load",
                       staged.Record.Path, dependency.Path);
             return dependency.Path;
         }
@@ -220,14 +220,14 @@ DataAssetHandle DataAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (std::any_cast<PendingComposition>(&staged.Payload) != nullptr)
     {
-        Log.Error("DataAssetLoader: '{}' extends or includes another definition and must commit through the "
+        Log.Error("'{}' extends or includes another definition and must commit through the "
                   "asset system",
                   staged.Record.Path);
         return {};
     }
     if (!staged.Dependencies.empty())
     {
-        Log.Error("DataAssetLoader: '{}' declares dependencies and must commit through the "
+        Log.Error("'{}' declares dependencies and must commit through the "
                   "asset system",
                   staged.Record.Path);
         return {};
@@ -241,7 +241,7 @@ bool DataAssetLoader::CommitReload(AssetStaging&& staged)
         return false;
     if (!staged.Dependencies.empty())
     {
-        Log.Error("DataAssetLoader: '{}' declares dependencies and must reload through the "
+        Log.Error("'{}' declares dependencies and must reload through the "
                   "asset system",
                   staged.Record.Path);
         return false;
@@ -253,20 +253,20 @@ DataAssetHandle DataAssetLoader::Commit(AssetStaging&& staged, std::vector<Asset
 {
     if (!staged.IsValid())
     {
-        Log.Error("DataAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
     if (Cache == nullptr)
     {
-        Log.Error("DataAssetLoader: missing DataAssetCache for '{}'", staged.Record.Path);
+        Log.Error("missing DataAssetCache for '{}'", staged.Record.Path);
         return {};
     }
 
     CompiledDataAsset* compiled = std::any_cast<CompiledDataAsset>(&staged.Payload);
     if (compiled == nullptr || compiled->Value == nullptr)
     {
-        Log.Error("DataAssetLoader: invalid compiled payload for '{}'", staged.Record.Path);
+        Log.Error("invalid compiled payload for '{}'", staged.Record.Path);
         return {};
     }
 
@@ -276,7 +276,7 @@ DataAssetHandle DataAssetLoader::Commit(AssetStaging&& staged, std::vector<Asset
                                              std::move(dependencies),
                                              std::move(compiled->Sources));
     if (!handle.IsValid())
-        Log.Error("DataAssetLoader: failed to register '{}'", staged.Record.Path);
+        Log.Error("failed to register '{}'", staged.Record.Path);
     return handle;
 }
 

@@ -68,6 +68,8 @@ public:
     // Told of every action as it is first defined, so a host can give each a
     // console command of the same id.
     void SetDefinedObserver(std::function<void(const ActionDefinition&)> observer);
+    // Told why each refused definition was refused, so a host can log it.
+    void SetRefusedObserver(std::function<void(const std::string&)> observer);
 
 private:
     struct Entry
@@ -81,4 +83,5 @@ private:
     std::vector<std::unique_ptr<Entry>> Entries;
     std::unordered_map<std::string, KeyChord> Keymap;
     std::function<void(const ActionDefinition&)> DefinedObserver;
+    std::function<void(const std::string&)> RefusedObserver;
 };

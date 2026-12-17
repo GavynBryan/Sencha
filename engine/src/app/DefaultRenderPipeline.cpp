@@ -507,16 +507,11 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     {
         // Filling the cap exactly drops nothing; only candidates beyond it do.
         const std::uint32_t dropped = main.LightCounts.DroppedAtCap();
-        if (dropped > 0 && !LightCapWarned)
-        {
+        if (dropped > 0 && LightCapLog.Record(dropped))
             Log->Warn("Light cap ({}) reached; {} light(s) dropped this frame",
                       kMaxForwardLights, dropped);
-            LightCapWarned = true;
-        }
-        else if (dropped == 0)
-        {
-            LightCapWarned = false;
-        }
+        if (const auto ended = LightCapLog.EndPeriod())
+            Log->Warn("Lights are within the cap again after {} frames over it", ended->Periods);
     }
 
 }

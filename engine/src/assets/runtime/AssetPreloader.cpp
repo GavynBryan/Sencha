@@ -116,7 +116,7 @@ std::shared_ptr<AssetPreload> AssetPreloader::Begin(std::span<const std::string>
         const AssetRecord* record = Registry.FindByPath(path);
         if (record == nullptr)
         {
-            Log.Warn("AssetPreloader: '{}' has no registry record; sync fallback will report it",
+            Log.Warn("'{}' has no registry record; sync fallback will report it",
                      path);
             ++preload->Failures;
             continue;
@@ -137,7 +137,7 @@ std::shared_ptr<AssetPreload> AssetPreloader::Begin(std::span<const std::string>
 
         if (!CanStage(*record))
         {
-            Log.Warn("AssetPreloader: '{}' ({}, {}) cannot be staged; "
+            Log.Warn("'{}' ({}, {}) cannot be staged; "
                      "sync fallback will report it",
                      path, AssetTypeToString(record->Type),
                      AssetSourceKindToString(record->SourceKind));

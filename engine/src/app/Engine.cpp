@@ -76,7 +76,8 @@
 #include <audio/CaptionSystem.h>
 #include <core/console/ConsoleService.h>
 #include <core/logging/ConsoleLogSink.h>
-#include <debug/DebugLogSink.h>
+#include <core/logging/FileLogSink.h>
+#include <core/logging/LogHistory.h>
 #include <debug/DebugService.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
@@ -126,7 +127,6 @@
 #include <SDL3/SDL.h>
 
 #include <cassert>
-#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -173,6 +173,43 @@ namespace
     }
 }
 
+namespace
+{
+    // <root>/<application>/logs/<application>[-server]-<stamp>.log
+    void AddLogFile(LoggingProvider& logging, const EngineConfig& config)
+    {
+        const std::string slug = SlugOf(config.App.Name);
+        const std::string application = slug.empty() ? "sencha-application" : slug;
+        const Logger& log = logging.GetLogger<Engine>();
+        std::string error;
+        std::unique_ptr<FileLogSink> file = FileLogSink::Open(
+            {
+                .Directory = std::filesystem::path(config.Debug.LogRoot) / application / "logs",
+                .Name = config.Runtime.HasLocalPlayer ? application : application + "-server",
+            },
+            error);
+        if (file == nullptr)
+        {
+            log.Warn("no log file this run: {}", error);
+            return;
+        }
+        const std::string path = file->File().string();
+        logging.AddSink(std::move(file));
+        log.Info("logging to '{}'", path);
+    }
+
+    const LogHistory& AddLogSinks(LoggingProvider& logging, const EngineConfig& config)
+    {
+        logging.SetMinLevel(config.Debug.MinLogLevel);
+        if (config.Debug.ConsoleLogging)
+            logging.AddSink<ConsoleLogSink>();
+        const LogHistory& history = logging.AddSink<LogHistory>();
+        if (!config.Debug.LogRoot.empty())
+            AddLogFile(logging, config);
+        return history;
+    }
+}
+
 Engine::Engine(EngineConfig engineConfig)
     : Configuration(std::move(engineConfig))
 {
@@ -189,11 +226,8 @@ bool Engine::Initialize()
         return true;
 
     LoggingProvider& logging = LoggingState;
-    if (Configuration.Debug.ConsoleLogging)
-        logging.AddSink<ConsoleLogSink>();
-
-    DebugLogSink& debugLog = logging.AddSink<DebugLogSink>();
-    DebugState = std::make_unique<DebugService>(logging, debugLog);
+    const LogHistory& history = AddLogSinks(logging, Configuration);
+    DebugState = std::make_unique<DebugService>(logging, history);
     ConsoleState = std::make_unique<ConsoleService>();
     RegisterEngineConsoleBuiltins(*ConsoleState, *DebugState);
     RegisterNetConsoleCommands(ConsoleState->Registry(), *this);
@@ -242,7 +276,7 @@ bool Engine::Initialize()
         AudioState.reset();
         ConsoleState.reset();
         DebugState.reset();
-        LoggingState.Clear();
+        LoggingState.RemoveSinks();
         FramePhasesRegistered = false;
         Running = false;
         return false;
@@ -304,17 +338,17 @@ bool Engine::Initialize()
     SdlWindow* window = PlatformState->CreatePrimaryWindow(Configuration.Window);
     if (window == nullptr || !window->IsValid())
     {
-        std::fprintf(stderr, "Failed to create Vulkan window.\n");
+        LoggingState.GetLogger<Engine>().Error("Failed to create Vulkan window.");
         return failInitialize();
     }
 
 #ifndef SENCHA_ENABLE_VULKAN
-    std::fprintf(stderr, "Vulkan graphics requested but Sencha was built without Vulkan.\n");
+    LoggingState.GetLogger<Engine>().Error("Vulkan graphics requested but Sencha was built without Vulkan.");
     return failInitialize();
 #else
     if (Configuration.Window.GraphicsApi != WindowGraphicsApi::Vulkan)
     {
-        std::fprintf(stderr, "Unsupported graphics API in EngineConfig.\n");
+        LoggingState.GetLogger<Engine>().Error("Unsupported graphics API in EngineConfig.");
         return failInitialize();
     }
 
@@ -322,7 +356,7 @@ bool Engine::Initialize()
     GraphicsState = std::make_unique<GraphicsServices>(logging, Configuration, *window, windows);
     if (!GraphicsState->IsValid())
     {
-        std::fprintf(stderr, "Failed to initialize Vulkan engine services.\n");
+        LoggingState.GetLogger<Engine>().Error("Failed to initialize Vulkan engine services.");
         return failInitialize();
     }
     // Before any feature is added, so every feature Setup sees the bundle.
@@ -474,7 +508,7 @@ void Engine::Shutdown()
     AudioState.reset();
     ConsoleState.reset();
     DebugState.reset();
-    LoggingState.Clear();
+    LoggingState.RemoveSinks();
     FramePhasesRegistered = false;
     Initialized = false;
     Running = false;
@@ -1126,10 +1160,8 @@ int Engine::Run(Game& game)
             serializers,
             &missingRuntimeComponent))
     {
-        std::fprintf(
-            stderr,
-            "Runtime component schema is missing storage for serialized component '%s'.\n",
-            missingRuntimeComponent.c_str());
+        LoggingState.GetLogger<Engine>().Error(
+            "Runtime component schema is missing storage for serialized component '{}'.", missingRuntimeComponent);
         RetractGameComponents();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
@@ -1140,13 +1172,10 @@ int Engine::Run(Game& game)
     // later as a misread snapshot.
     if (ReplicationLayoutState.Error() != ReplicationLayoutError::None)
     {
-        std::fprintf(
-            stderr,
-            "Replicated component table is invalid (%.*s): %s.\n",
-            static_cast<int>(
-                ReplicationLayoutErrorToString(ReplicationLayoutState.Error()).size()),
-            ReplicationLayoutErrorToString(ReplicationLayoutState.Error()).data(),
-            ReplicationLayoutState.ErrorDetail().c_str());
+        LoggingState.GetLogger<Engine>().Error(
+            "Replicated component table is invalid ({}): {}.",
+            ReplicationLayoutErrorToString(ReplicationLayoutState.Error()),
+            ReplicationLayoutState.ErrorDetail());
         RetractGameComponents();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
@@ -1158,10 +1187,8 @@ int Engine::Run(Game& game)
             ReplicationLayoutState,
             &missingReplicatedComponent))
     {
-        std::fprintf(
-            stderr,
-            "Runtime component schema is missing storage for replicated component '%s'.\n",
-            missingReplicatedComponent.c_str());
+        LoggingState.GetLogger<Engine>().Error(
+            "Runtime component schema is missing storage for replicated component '{}'.", missingReplicatedComponent);
         RetractGameComponents();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
@@ -1252,7 +1279,7 @@ int Engine::Run(Game& game)
             !errors.empty())
         {
             for (const std::string& error : errors)
-                std::fprintf(stderr, "Vocabulary installation failed: %s\n", error.c_str());
+                LoggingState.GetLogger<Engine>().Error("Vocabulary installation failed: {}", error);
             NetPrefabState.reset();
             GainedSpawnState.reset();
             SpawnServiceState.reset();
@@ -1567,7 +1594,7 @@ int Engine::Run(Game& game)
     game.OnRegisterSystems(registerSystems);
     const std::vector<std::string> kitErrors = KitInstallationErrors(RuntimeWorldState->Entities(), EngineSystems);
     for (const std::string& error : kitErrors)
-        std::fprintf(stderr, "Kit installation failed: %s\n", error.c_str());
+        LoggingState.GetLogger<Engine>().Error("Kit installation failed: {}", error);
     if (EngineSystems.Has<InventorySystem>())
         VocabularyBindings->BindInventory(*VerbDispatcherState, *QueryDispatcherState);
     if (EngineSystems.Has<EquipmentSystem>())
@@ -1727,8 +1754,7 @@ int Engine::Run(Game& game)
         if (FrameTraceStore != nullptr
             && !FrameTraceStore->WriteTo(FrameTraceOutputPath))
         {
-            std::fprintf(stderr, "Failed to write frame trace to '%s'.\n",
-                         FrameTraceOutputPath.c_str());
+            LoggingState.GetLogger<Engine>().Error("Failed to write frame trace to '{}'.", FrameTraceOutputPath);
         }
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
         // Re-stamped here because the map is not known at graphics init.
@@ -1738,8 +1764,7 @@ int Engine::Run(Game& game)
                    RenderCaptureStore, Console().Registry(), RenderCaptureOutputPath,
                    nullptr))
         {
-            std::fprintf(stderr, "Failed to write render capture to '%s'.\n",
-                         RenderCaptureOutputPath.c_str());
+            LoggingState.GetLogger<Engine>().Error("Failed to write render capture to '{}'.", RenderCaptureOutputPath);
         }
 #endif
     }
@@ -1799,16 +1824,16 @@ int Engine::Run(Game& game)
     // draws from do not.
     if (uiFeature != nullptr && !GraphicsState->MainRenderer.RemoveFeature(uiFeature))
     {
-        std::fputs("[engine] the authored UI render feature could not be removed; a feature "
-                   "depending on it outlived the game's OnShutdown\n", stderr);
+        LoggingState.GetLogger<Engine>().Critical("the authored UI render feature could not be removed; "
+                                                 "a feature depending on it outlived the game's OnShutdown");
         std::abort();
     }
     // Its teardown withdraws what it published from the material cache's table,
     // which goes with the content stack below.
     if (uiTextureFeature != nullptr && !GraphicsState->MainRenderer.RemoveFeature(uiTextureFeature))
     {
-        std::fputs("[engine] the UI target texture render feature could not be removed; a feature "
-                   "depending on it outlived the game's OnShutdown\n", stderr);
+        LoggingState.GetLogger<Engine>().Critical("the UI target texture render feature could not be removed; "
+                                                 "a feature depending on it outlived the game's OnShutdown");
         std::abort();
     }
 #endif
@@ -1959,7 +1984,7 @@ void Engine::CreateDebugOverlay()
 
     auto overlay = std::make_unique<ImGuiDebugOverlay>(
         *DebugState, *window, GraphicsState->Instance, GraphicsState->Frames);
-    overlay->AddPanel<ConsolePanel>(DebugState->GetLogSink(), *ConsoleState);
+    overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState);
     overlay->AddPanel<TimingPanel>(TimingData);
     // Registered once for the process; the session it reads comes and goes.
     overlay->AddPanel<NetStatsPanel>(NetState, NetStatsState, NetClockState,
@@ -2002,6 +2027,7 @@ void Engine::AddDebugPanel(std::unique_ptr<IDebugPanel> panel)
 void Engine::RegisterEngineConsoleBuiltins(ConsoleService& console, DebugService& debug)
 {
     ConsoleRegistry& registry = console.Registry();
+    EngineConsoleBuiltins::RegisterLoggingCVars(registry, LoggingState);
     EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug, Configuration.Console);
     EngineConsoleBuiltins::RegisterRuntimeCVars(registry, RuntimeLoop, Configuration.Runtime);
     EngineConsoleBuiltins::RegisterFramePacingCVars(

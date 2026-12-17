@@ -101,7 +101,7 @@ std::optional<ParticipantBodySpawnRequest> ChoosePawnSpawn(
     // game with no pawn content is a game that is not set up yet.
     if (settings == nullptr || settings->PlayerPawnScenePath.empty())
     {
-        log.Error("PlatformerGame: no player pawn prefab configured "
+        log.Error("no player pawn prefab configured "
                   "(game.settings player_pawn); nobody gets a body");
         return std::nullopt;
     }
@@ -115,7 +115,7 @@ std::optional<ParticipantBodySpawnRequest> ChoosePawnSpawn(
     // anything else near where a player begins.
     if (!authored.has_value())
     {
-        log.Warn("PlatformerGame: no player_start in the loaded content; "
+        log.Warn("no player_start in the loaded content; "
                  "spawning at the default position");
     }
 
@@ -146,9 +146,9 @@ void PreparePawn(World& world, EntityId participant, EntityId, Logger& log)
     const NetParticipantIdentity* who = world.TryGet<NetParticipantIdentity>(participant);
     const std::uint32_t peer = who == nullptr ? 0u : who->Peer;
     if (peer == kNetAuthorityPeer)
-        log.Info("PlatformerGame: spawned a pawn for the player at this machine (pawn prefab)");
+        log.Info("spawned a pawn for the player at this machine (pawn prefab)");
     else
-        log.Info("PlatformerGame: spawned a pawn for peer {} (pawn prefab)", peer);
+        log.Info("spawned a pawn for peer {} (pawn prefab)", peer);
 }
 
 void SessionPlayerSystem::FrameUpdate(FrameUpdateContext& ctx)
@@ -183,7 +183,7 @@ void SessionPlayerSystem::FollowLocalControl(World& world)
     // predicting it from the same input produce the same pawn. The camera
     // that looks through it is PawnCameraSystem's.
     if (Owner->Prediction().Predicts(subject))
-        Log->Info("PlatformerGame: predicting this player's own pawn");
+        Log->Info("predicting this player's own pawn");
 }
 
 void SpawnSettlementSystem::ZoneResidency(ZoneResidencyContext& ctx)

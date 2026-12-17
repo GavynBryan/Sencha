@@ -44,7 +44,7 @@ VulkanShaderCache::VulkanShaderCache(LoggingProvider& logging,
 {
     if (!device.IsValid())
     {
-        Log.Error("VulkanShaderCache: VulkanDeviceService is not valid");
+        Log.Error("VulkanDeviceService is not valid");
         return;
     }
 

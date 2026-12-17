@@ -4,8 +4,8 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <core/json/JsonParser.h>
+#include <core/logging/LogHistory.h>
 #include <core/logging/LoggingProvider.h>
-#include <debug/DebugLogSink.h>
 #include <debug/DebugService.h>
 #include <profiling/RenderCapture.h>
 #include <runtime/FrameDriver.h>
@@ -23,8 +23,8 @@ namespace
     struct DebugFixture
     {
         LoggingProvider Logging;
-        DebugLogSink Sink;
-        DebugService Debug{ Logging, Sink };
+        LogHistory History;
+        DebugService Debug{ Logging, History };
     };
 }
 
@@ -55,6 +55,24 @@ TEST(EngineConsoleBuiltins, RegistersExpectedEngineCVars)
     EXPECT_NE(registry.FindCVar("render.shadow.max_point"), nullptr);
     EXPECT_NE(registry.FindCVar("render.shadow.max_views_per_frame"), nullptr);
     EXPECT_NE(registry.FindCVar("render.shadow.min_invalidated_views_per_frame"), nullptr);
+}
+
+TEST(EngineConsoleBuiltins, TheLogLevelCVarSetsWhatIsLoggedAndRefusesAnUnknownName)
+{
+    ConsoleService console;
+    LoggingProvider logging;
+    logging.SetMinLevel(LogLevel::Info);
+    ConsoleRegistry& registry = console.Registry();
+    EngineConsoleBuiltins::RegisterLoggingCVars(registry, logging);
+    const auto set = [&](const char* level) {
+        return registry.SetCVarFromString("log.level", level, { "console" }, ConsolePhase::EngineReady).Succeeded();
+    };
+
+    EXPECT_EQ(std::get<std::string>(registry.FindCVar("log.level")->CurrentValue), "info");
+    EXPECT_TRUE(set("error"));
+    EXPECT_EQ(logging.GetMinLevel(), LogLevel::Error);
+    EXPECT_FALSE(set("loud"));
+    EXPECT_EQ(logging.GetMinLevel(), LogLevel::Error);
 }
 
 TEST(EngineConsoleBuiltins, ShadowBudgetsReadCVarsAndDefaultWithoutARegistry)

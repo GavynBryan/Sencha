@@ -170,11 +170,11 @@ void Engine::RegisterHostCommandPhase()
     if (CommandFeed == nullptr)
         return;
 
-    FrameDriverInstance->Register(FramePhase::PumpPlatform, [this](PhaseContext&) {
+    Logger& log = Logging().GetLogger<Engine>();
+    FrameDriverInstance->Register(FramePhase::PumpPlatform, [this, &log](PhaseContext&) {
         if (!CommandFeed->IsOpen())
             return;
 
-        Logger& log = Logging().GetLogger<Engine>();
         for (const std::string& line : CommandFeed->Poll())
         {
             if (line.empty())
@@ -195,13 +195,14 @@ void Engine::RegisterNetFramePhases()
 {
     Engine& engine = *this;
     FrameDriver& driver = *FrameDriverInstance;
+    Logger& log = engine.Logging().GetLogger<Engine>();
 
     // The two flags track the client's outcome across frames so admission and
     // loss are logged once each, at the transition. The console cannot do it:
     // admission lands several round trips after `connect` returns, and a
     // headless client has no console view anyone watches.
     driver.Register(FramePhase::PumpNet,
-                    [&engine, wasClient = false, wasAdmitted = false, zoneDeferred = RepeatedFailureLog{}](
+                    [&engine, &log, wasClient = false, wasAdmitted = false, zoneDeferred = RepeatedFailureLog{}](
                         PhaseContext& ctx) mutable {
         NetSession* session = engine.TryNet();
         engine.PublishSimulationAuthority();
@@ -255,7 +256,6 @@ void Engine::RegisterNetFramePhases()
         // Logged rather than left to the console: a headless host has nobody
         // watching a console view, and who joined and who left is the first
         // thing anyone asks a server.
-        Logger& log = engine.Logging().GetLogger<Engine>();
         for (const NetPeerEvent& event : session->PeerEvents())
         {
             if (event.Kind == NetPeerEventKind::Joined)
@@ -662,7 +662,7 @@ void Engine::RegisterNetFramePhases()
 
     // What zone accounts have left out is logged when it grows, which is once
     // per zone change that did not fit, not once a frame.
-    driver.Register(FramePhase::FlushNet, [&engine, accountsLogged = ReplicationRuntime::ZoneAccountTotals{}](
+    driver.Register(FramePhase::FlushNet, [&engine, &log, accountsLogged = ReplicationRuntime::ZoneAccountTotals{}](
                                               PhaseContext& ctx) mutable {
         NetSession* session = engine.TryNet();
         if (session == nullptr)
@@ -682,7 +682,7 @@ void Engine::RegisterNetFramePhases()
             if (const ReplicationRuntime::ZoneAccountTotals& totals = engine.Replication().AccountTotals();
                 totals.AbsentLeftOut != accountsLogged.AbsentLeftOut || totals.MovedRefused != accountsLogged.MovedRefused)
             {
-                engine.Logging().GetLogger<Engine>().Warn(
+                log.Warn(
                     "net: zone accounts have left out {} absent id(s) and refused {} member(s) a reliable message "
                     "cannot carry this session; those peers' imports disagree with the authority (net_zones)",
                     totals.AbsentLeftOut, totals.MovedRefused);
@@ -788,7 +788,10 @@ void Engine::RegisterSimulationFramePhases()
         engine.World().FlushLifecycleRequests();
     });
 
-    driver.Register(FramePhase::ZoneResidency, [&engine, &config](PhaseContext& ctx) {
+    driver.Register(FramePhase::ZoneResidency,
+                    [&engine, &config, &travelLog = engine.Logging().GetLogger<ZoneHuntTravel>(),
+                     &displacedLog = engine.Logging().GetLogger<DisplacedEntities>(),
+                     &exitsLog = engine.Logging().GetLogger<RecentLinkExits>()](PhaseContext& ctx) {
         RuntimeWorld& runtimeWorld = engine.World();
         engine.Saves().Commit();
         engine.LevelChanges().Commit();
@@ -819,14 +822,14 @@ void Engine::RegisterSimulationFramePhases()
             hunted = nullptr;
         if (hunted != nullptr)
             EnsureZoneHuntTravel(runtimeWorld.Entities())
-                .Start(runtimeWorld, *hunted, residency.Changes, &engine.Logging().GetLogger<ZoneHuntTravel>());
+                .Start(runtimeWorld, *hunted, residency.Changes, &travelLog);
         engine.Schedule().RunZoneResidency(residency);
         runtimeWorld.FinalizeResidencyProcessing();
         auto& entities = runtimeWorld.Entities();
         if (DisplacedEntities* displaced = entities.TryGetResource<DisplacedEntities>())
-            displaced->ReportRefusals(engine.Logging().GetLogger<DisplacedEntities>());
+            displaced->ReportRefusals(displacedLog);
         if (RecentLinkExits* exits = entities.TryGetResource<RecentLinkExits>())
-            exits->ReportRefusals(engine.Logging().GetLogger<RecentLinkExits>());
+            exits->ReportRefusals(exitsLog);
         FocusPartitions& focus = entities.HasResource<FocusPartitions>() ? entities.GetResource<FocusPartitions>()
                                                                           : entities.AddResource<FocusPartitions>();
         if (hunted != nullptr)
@@ -838,7 +841,7 @@ void Engine::RegisterSimulationFramePhases()
             const FixedSimulationLoop& clock = ctx.Runtime->GetSimulationClock();
             EnsureZoneHuntTravel(runtimeWorld.Entities())
                 .Advance(runtimeWorld, *hunted, clock.GetTickIndex(), clock.GetFixedDt(),
-                         &engine.Logging().GetLogger<ZoneHuntTravel>());
+                         &travelLog);
         }
         engine.LevelChanges().Advance();
         engine.Saves().Advance();
@@ -861,7 +864,9 @@ void Engine::RegisterSimulationFramePhases()
         engine.Schedule().RunPreSimulate(preSimulate);
     });
 
-    driver.Register(FramePhase::Simulate, [&engine, &config](PhaseContext& ctx) {
+    driver.Register(FramePhase::Simulate,
+                    [&engine, &config,
+                     &traversalLog = engine.Logging().GetLogger<ZoneTraversalTable>()](PhaseContext& ctx) {
         const FrameZoneView& zones = *ctx.Zones;
         ::World& entities = *zones.Entities;
 
@@ -918,7 +923,7 @@ void Engine::RegisterSimulationFramePhases()
         {
             EnsureZoneTraversalTable(entities).Advance(
                 engine.World(), partition->Index(), zones,
-                &engine.Logging().GetLogger<ZoneTraversalTable>());
+                &traversalLog);
         }
         else if (ZoneTraversalTable* table = entities.TryGetResource<ZoneTraversalTable>())
         {

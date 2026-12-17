@@ -1,6 +1,7 @@
+#include "CapturedLog.h"
+
 #include <abilities/AbilityKit.h>
 #include <core/json/JsonParser.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/WorldComponentSchema.h>
 #include <inventory/Inventory.h>
@@ -43,23 +44,6 @@ namespace
     const LevelReference kLevel{ .Kind = LevelKind::World, .Name = "cellar" };
     constexpr PersistentEntityId kShelf{ 0x10 };
 
-    struct Lines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            (level == LogLevel::Error ? Errors : Warnings).emplace_back(message);
-        }
-
-        [[nodiscard]] std::size_t Mentioning(const std::vector<std::string>& lines, std::string_view text) const
-        {
-            return static_cast<std::size_t>(std::ranges::count_if(
-                lines, [&](const std::string& line) { return line.find(text) != std::string::npos; }));
-        }
-
-        std::vector<std::string> Errors;
-        std::vector<std::string> Warnings;
-    };
-
     WorldComponentSchema SchemaWith(ComponentSerializerRegistry& serializers)
     {
         WorldComponentSchema schema;
@@ -82,7 +66,7 @@ namespace
     struct GainedWorld
     {
         GainedWorld()
-            : Log(Logging.AddSink<Lines>())
+            : Log(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Schema(SchemaWith(Serializers))
             , Runtime(Schema)
@@ -174,7 +158,7 @@ namespace
         }
 
         LoggingProvider Logging;
-        Lines& Log;
+        CapturedLog& Log;
         SceneSerializationContext Context;
         ComponentSerializerRegistry Serializers;
         WorldComponentSchema Schema;
@@ -317,7 +301,7 @@ TEST_F(ZoneGained, AMemberOfAFormThisBuildDoesNotMakeRoundTripsUntouchedBesideAK
     Store().Install(std::vector{ DurableLevelState{
         kLevel, { DurableZoneState{ kRoom, EncodeZoneLists(std::span(&list, 1)), nullptr } } } });
     Import();
-    EXPECT_EQ(Log.Mentioning(Log.Warnings, "future_form"), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Warning, "future_form"), 1u);
     const PersistentEntityId id = IdOf(Drop(4, kSpot));
     Detach();
 
@@ -329,7 +313,7 @@ TEST_F(ZoneGained, AMemberOfAFormThisBuildDoesNotMakeRoundTripsUntouchedBesideAK
 
     Import();
     EXPECT_TRUE(LiesAt(id, kRoom, kSpot, 4));
-    EXPECT_EQ(Log.Mentioning(Log.Warnings, "future_form"), 2u);
+    EXPECT_EQ(Log.Count(LogLevel::Warning, "future_form"), 2u);
     Detach();
     EXPECT_EQ(Members().front(), future);
 }
@@ -355,9 +339,9 @@ TEST_F(ZoneGained, AMemberThatDoesNotReadWholeIsDroppedWithWhatItHeldAndReported
     EXPECT_FALSE(Resolve(id).IsValid());
     EXPECT_FALSE(Resolve(entry).IsValid()) << "what it held went with it";
     EXPECT_TRUE(Entities().GetResource<HeldRecordIndex>().AwaitingRecords().empty()) << "and does not wait for it";
-    EXPECT_EQ(Log.Mentioning(Log.Errors, PersistentEntityIdToString(id)), 2u);
-    EXPECT_EQ(Log.Mentioning(Log.Errors, "did not arrive"), 1u);
-    EXPECT_EQ(Log.Mentioning(Log.Errors, "future_lock"), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Error, PersistentEntityIdToString(id)), 2u);
+    EXPECT_EQ(Log.Count(LogLevel::Error, "did not arrive"), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Error, "future_lock"), 1u);
     EXPECT_TRUE(Store().GainedOf(Scope()).empty());
 }
 
@@ -374,8 +358,8 @@ TEST_F(ZoneGained, AMemberNamingAnAuthoredIdIsRefused)
     const std::size_t before = Entities().GetAliveEntities().size();
     Import();
     EXPECT_EQ(Entities().GetAliveEntities().size(), before + 1) << "only what the level authored";
-    EXPECT_EQ(Log.Mentioning(Log.Errors, PersistentEntityIdToString(kShelf)), 1u);
-    EXPECT_EQ(Log.Mentioning(Log.Errors, PersistentEntityIdToString(elsewhere)), 1u)
+    EXPECT_EQ(Log.Count(LogLevel::Error, PersistentEntityIdToString(kShelf)), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Error, PersistentEntityIdToString(elsewhere)), 1u)
         << "an authored id another zone authored is refused too";
     EXPECT_FALSE(Resolve(elsewhere).IsValid());
 }

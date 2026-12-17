@@ -56,28 +56,28 @@ SceneHandle SceneAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (!staged.IsValid())
     {
-        Log.Error("SceneAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
 
     if (Cache == nullptr)
     {
-        Log.Error("SceneAssetLoader: missing SceneCache for '{}'", staged.Record.Path);
+        Log.Error("missing SceneCache for '{}'", staged.Record.Path);
         return {};
     }
 
     SmapContents* contents = std::any_cast<SmapContents>(&staged.Payload);
     if (contents == nullptr)
     {
-        Log.Error("SceneAssetLoader: staging payload for '{}' is not SmapContents",
+        Log.Error("staging payload for '{}' is not SmapContents",
                   staged.Record.Path);
         return {};
     }
 
     SceneHandle handle = Cache->Register(staged.Record.Path, std::move(*contents));
     if (!handle.IsValid())
-        Log.Error("SceneAssetLoader: failed to register scene '{}'", staged.Record.Path);
+        Log.Error("failed to register scene '{}'", staged.Record.Path);
 
     return handle;
 }

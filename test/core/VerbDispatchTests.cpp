@@ -2,6 +2,8 @@
 // what it checks before calling, what it refuses, and what happens to a binding
 // or a token that has outlived what it referred to.
 
+#include "CapturedLog.h"
+
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
 #include <core/identity/Id.h>
@@ -809,13 +811,8 @@ TEST_F(VerbDispatchTest, AResultOfTheWrongKindOrNoneAtAllIsWithheldAndReportedOn
     CompiledVerbBinding binding;
     ASSERT_TRUE(Compile(Binding("give", "test.give"), binding));
 
-    struct Lines : ILogSink
-    {
-        std::vector<std::string> Written;
-        void Write(LogLevel, std::string_view, std::string_view message) override { Written.emplace_back(message); }
-    };
     LoggingProvider logging;
-    Lines& lines = logging.AddSink<Lines>();
+    CapturedLog& lines = logging.AddSink<CapturedLog>();
     VerbDispatcher dispatcher(Verbs);
     dispatcher.SetLog(&logging.GetLogger<VerbDispatcher>());
     ResultOperation operation;
@@ -828,7 +825,7 @@ TEST_F(VerbDispatchTest, AResultOfTheWrongKindOrNoneAtAllIsWithheldAndReportedOn
     operation.Answer = AuthoredValue{};
     EXPECT_TRUE(dispatcher.Invoke(binding, {}, {}, &result).Accepted());
     EXPECT_TRUE(result.IsNone());
-    EXPECT_EQ(lines.Written.size(), 1u);
+    EXPECT_EQ(lines.Lines.size(), 1u);
 }
 
 TEST_F(VerbDispatchTest, AProducerThatWantsNoResultCostsNoEncode)

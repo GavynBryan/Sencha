@@ -6,15 +6,10 @@
 
 #include <algorithm>
 
-namespace
-{
-    struct AssetSourceWatcherTag {};
-}
-
 AssetSourceWatcher::AssetSourceWatcher(LoggingProvider& logging,
                                        std::string assetsRoot,
                                        std::vector<std::string> extensions)
-    : Log(logging.GetLogger<AssetSourceWatcherTag>())
+    : Log(logging.GetLogger<AssetSourceWatcher>())
     , Root(std::move(assetsRoot))
     , Extensions(std::move(extensions))
 {
@@ -32,7 +27,7 @@ void AssetSourceWatcher::Initialize()
     std::error_code ec;
     if (!std::filesystem::is_directory(Root, ec))
     {
-        Log.Warn("AssetSourceWatcher: assets root '{}' is not a directory", Root.generic_string());
+        Log.Warn("assets root '{}' is not a directory", Root.generic_string());
         return;
     }
 
@@ -56,7 +51,7 @@ void AssetSourceWatcher::Initialize()
         Watched.emplace(rel, entry);
     }
 
-    Log.Debug("AssetSourceWatcher: watching {} source file(s) under '{}'",
+    Log.Debug("watching {} source file(s) under '{}'",
               Watched.size(), Root.generic_string());
 }
 

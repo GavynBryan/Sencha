@@ -11,11 +11,11 @@
 #include <SDL3/SDL.h>
 
 #include <app/Engine.h>
+#include <core/logging/LoggingProvider.h>
 #include <platform/SdlWindow.h>
 #include <ui/UiService.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <utility>
@@ -43,7 +43,7 @@ ProjectWorkspace::ProjectWorkspace(Engine& engine, SdlWindow& window, ActionCata
 {
     std::string error;
     if (!Catalog.Load(ProjectCatalog::DefaultCatalogPath(), &error))
-        std::fprintf(stderr, "[projects] %s (starting with an empty list)\n", error.c_str());
+        engine.Logging().GetLogger<ProjectWorkspace>().Warn("{} (starting with an empty list)", error);
     if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
         Rack = std::make_unique<ProjectRack>(*ui);
     DefineActions(catalog);
@@ -157,7 +157,7 @@ void ProjectWorkspace::OpenProject(const std::string& projectPath)
     std::string error;
     if (!SpawnProcess(command.Binary, command.Args, std::string{}, child, &error))
     {
-        std::fprintf(stderr, "[projects] failed to open %s: %s\n", projectPath.c_str(), error.c_str());
+        EngineRef.Logging().GetLogger<ProjectWorkspace>().Error("failed to open {}: {}", projectPath, error);
         return;
     }
     TouchCatalog(projectPath);
@@ -292,5 +292,5 @@ void ProjectWorkspace::SaveCatalog()
 {
     std::string error;
     if (!Catalog.Save(ProjectCatalog::DefaultCatalogPath(), &error))
-        std::fprintf(stderr, "[projects] %s\n", error.c_str());
+        EngineRef.Logging().GetLogger<ProjectWorkspace>().Error("{}", error);
 }

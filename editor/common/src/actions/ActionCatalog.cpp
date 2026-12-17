@@ -8,8 +8,11 @@ bool ActionCatalog::Define(ActionDefinition definition, std::string* error)
     {
         if (existing->Definition == definition)
             return true;
+        std::string reason = "action '" + definition.Id + "' is already defined differently";
+        if (RefusedObserver)
+            RefusedObserver(reason);
         if (error != nullptr)
-            *error = "action '" + definition.Id + "' is already defined differently";
+            *error = std::move(reason);
         return false;
     }
 
@@ -112,6 +115,11 @@ std::vector<ActionChordConflict> ActionCatalog::Conflicts() const
         }
     }
     return conflicts;
+}
+
+void ActionCatalog::SetRefusedObserver(std::function<void(const std::string&)> observer)
+{
+    RefusedObserver = std::move(observer);
 }
 
 void ActionCatalog::SetDefinedObserver(std::function<void(const ActionDefinition&)> observer)

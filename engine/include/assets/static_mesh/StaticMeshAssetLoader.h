@@ -1,6 +1,5 @@
 #pragma once
 
-#include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetStager.h>
 #include <render/static_mesh/StaticMeshHandle.h>
 
@@ -38,5 +37,4 @@ public:
 private:
     Logger& Log;
     StaticMeshCache* Cache = nullptr;
-    MeshLoader FileLoader;
 };

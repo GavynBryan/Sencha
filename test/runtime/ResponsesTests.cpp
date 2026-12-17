@@ -1,3 +1,5 @@
+#include "CapturedLog.h"
+
 #include "GeneratedVerbCall.h"
 #include <gtest/gtest.h>
 
@@ -12,7 +14,6 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/JsonArchive.h>
 #include <ecs/StoragePartitionSet.h>
@@ -123,15 +124,6 @@ struct AuthoredApiDefinition<TestMisstruck>
 
 namespace
 {
-struct LogLines : ILogSink
-{
-    std::vector<std::string> Written;
-    void Write(LogLevel, std::string_view, std::string_view message) override
-    {
-        if (message.starts_with("responses: "))
-            Written.emplace_back(message);
-    }
-};
 
 struct RecordedCall
 {
@@ -326,7 +318,7 @@ class ResponsesFixture : public ::testing::Test
 protected:
     void SetUp() override
     {
-        Lines = &Logging.AddSink<LogLines>();
+        Lines = &Logging.AddSink<CapturedLog>();
         ComponentRegistrar registrar(WorldState);
         registrar.Add<Responses>();
         registrar.Add<GameplayTagContainer>();
@@ -513,7 +505,9 @@ protected:
     }
 
     LoggingProvider Logging;
-    LogLines* Lines = nullptr;
+    const CapturedLog* Lines = nullptr;
+
+    [[nodiscard]] std::vector<std::string> Written() const { return Lines->From("ResponsesSystem"); }
     EngineConfig Config;
     RuntimeFrameLoop Runtime;
     ConsoleRegistry Console;
@@ -1567,7 +1561,6 @@ struct EnumSchema<TestFullRefusal>
 
 TEST_F(ResponsesFixture, ARefusedCommandIsLoggedOnceByItsReasonAndAnAcceptedOneNotAtAll)
 {
-    LogLines& lines = *Lines;
     System->SetLogRefusals(true);
     {
         VerbRegistrationScope scope(*Verbs, "test.reasons");
@@ -1594,15 +1587,14 @@ TEST_F(ResponsesFixture, ARefusedCommandIsLoggedOnceByItsReasonAndAnAcceptedOneN
         Tick();
     }
 
-    ASSERT_EQ(lines.Written.size(), 1u);
-    EXPECT_NE(lines.Written[0].find(".take command 2 (test.full) refused: container_full"), std::string::npos)
-        << lines.Written[0];
+    ASSERT_EQ(Written().size(), 1u);
+    EXPECT_NE(Written()[0].find(".take command 2 (test.full) refused: container_full"), std::string::npos)
+        << Written()[0];
     EXPECT_EQ(System->Stats().Failed, 3u);
 }
 
 TEST_F(ResponsesFixture, TheRefusalLogHoldsABoundedSetAndSaysOnceThatItStopped)
 {
-    LogLines& lines = *Lines;
     System->SetLogRefusals(true);
     const EntityId user = WorldState.CreateEntity();
     std::vector<EntityId> refusing;
@@ -1616,29 +1608,26 @@ TEST_F(ResponsesFixture, TheRefusalLogHoldsABoundedSetAndSaysOnceThatItStopped)
             Tick();
     }
 
-    ASSERT_EQ(lines.Written.size(), 257u);
-    EXPECT_EQ(std::ranges::count_if(lines.Written,
-                                    [](const std::string& line) { return line.find("not logged") != std::string::npos; }),
-              1);
-    EXPECT_NE(lines.Written[256].find("not logged"), std::string::npos) << lines.Written[256];
+    ASSERT_EQ(Written().size(), 257u);
+    EXPECT_EQ(Lines->Count("not logged"), 1u);
+    EXPECT_NE(Written()[256].find("not logged"), std::string::npos) << Written()[256];
     EXPECT_EQ(System->Stats().Failed, 267u);
 }
 
 TEST_F(ResponsesFixture, TheRefusalLogIsForgottenWhenAZoneDetachesAndCanBeTurnedOff)
 {
-    LogLines& lines = *Lines;
     System->SetLogRefusals(true);
     const EntityId refusing = Place(Bindings({ Binding("b", "test.used", kRefuseSelf) }));
     const EntityId user = WorldState.CreateEntity();
 
     ASSERT_EQ(System->Deliver(refusing, TestUsed{ user }), 1u);
     Tick();
-    ASSERT_EQ(lines.Written.size(), 1u);
+    ASSERT_EQ(Written().size(), 1u);
 
     Residency(ZoneResidencyChangeKind::Detaching, StoragePartitionId{ 7 });
     ASSERT_EQ(System->Deliver(refusing, TestUsed{ user }), 1u);
     Tick();
-    EXPECT_EQ(lines.Written.size(), 2u) << "a refusal from before the zone left kept the next one quiet";
+    EXPECT_EQ(Written().size(), 2u) << "a refusal from before the zone left kept the next one quiet";
 
     ASSERT_TRUE(
         Console.SetCVarFromString("logic.responses.log_refusals", "false", { "console" }, ConsolePhase::EngineReady)
@@ -1646,7 +1635,7 @@ TEST_F(ResponsesFixture, TheRefusalLogIsForgottenWhenAZoneDetachesAndCanBeTurned
     Residency(ZoneResidencyChangeKind::Detaching, StoragePartitionId{ 7 });
     ASSERT_EQ(System->Deliver(refusing, TestUsed{ user }), 1u);
     Tick();
-    EXPECT_EQ(lines.Written.size(), 2u);
+    EXPECT_EQ(Written().size(), 2u);
     EXPECT_EQ(System->Stats().Failed, 3u);
 }
 
@@ -1755,17 +1744,8 @@ TEST_F(ResponsesResultFixture, AnEquipWithNoResultToReadFailsNamingTheArgument)
 
     EXPECT_EQ(Equipping.Worn.size(), 1u) << "the equip ran without a result to read";
     EXPECT_EQ(System->Stats().Failed, 3u) << "an equip after a refused take did not fail";
-    EXPECT_NE(std::ranges::find_if(Lines->Written,
-                                   [](const std::string& line) {
-                                       return line.find("command 2 (test.equip) invalid argument 'entry'")
-                                           != std::string::npos;
-                                   }),
-              Lines->Written.end());
-    EXPECT_NE(std::ranges::find_if(Lines->Written,
-                                   [](const std::string& line) {
-                                       return line.find("command 1 (test.take) refused") != std::string::npos;
-                                   }),
-              Lines->Written.end());
+    EXPECT_GE(Lines->Count("command 2 (test.equip) invalid argument 'entry'"), 1u);
+    EXPECT_GE(Lines->Count("command 1 (test.take) refused"), 1u);
 }
 
 TEST_F(ResponsesResultFixture, AResultIsRefusedWhenItCannotBeRead)

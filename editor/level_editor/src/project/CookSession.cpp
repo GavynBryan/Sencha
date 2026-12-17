@@ -191,13 +191,12 @@ bool CookSession::Start(const CookProfile& profile,
         // assets it would mount; its result then goes nowhere.
         const std::weak_ptr<SharedState> session = State;
         Task = Engine_.Tasks().Submit<WorldCookResult>(
-            [inputBox, assetsRoot]() mutable
+            [inputBox, assetsRoot, &logging = Engine_.Logging()]() mutable
             {
-                LoggingProvider workerLogging;
                 WorldCookInput value = std::move(inputBox->value());
                 inputBox->reset();
                 return ExecuteWorldCook(
-                    std::move(value), assetsRoot, workerLogging);
+                    std::move(value), assetsRoot, logging);
             },
             [session, worldName, zoneName, assetsRoot, assets = Assets_](WorldCookResult result)
             {
@@ -259,13 +258,12 @@ bool CookSession::Start(const CookProfile& profile,
         std::move(*input));
     const std::weak_ptr<SharedState> session = State; // as above
     Task = Engine_.Tasks().Submit<DocumentCookResult>(
-        [inputBox, levelName, sourceRel, assetsRoot]() mutable
+        [inputBox, levelName, sourceRel, assetsRoot, &logging = Engine_.Logging()]() mutable
         {
-            LoggingProvider workerLogging;
             DocumentCookInput value = std::move(inputBox->value());
             inputBox->reset();
             return ExecuteDocumentCook(std::move(value), levelName, sourceRel,
-                                       assetsRoot, workerLogging);
+                                       assetsRoot, logging);
         },
         [session, levelName, sourceRel, assetsRoot, assets = Assets_](DocumentCookResult result)
         {

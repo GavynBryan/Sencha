@@ -246,7 +246,8 @@ Its terminal is its console. Anything typed there runs as a console command
 (`net.max_peers 8`, `quit`), and the startup script's output is logged, so which
 map loaded and which port an ephemeral bind actually took are visible without a
 window. A host started with its input closed simply has no console; it is not an
-error.
+error. Everything it logs is also kept in a file, whose path is one of the first lines
+it prints; `--logs <dir|none>` moves or stops it (`docs/architecture/logging.md`).
 
 The pacing default is twice the fixed tick rate, derived from
 `time.fixed_tick_rate` rather than written down separately: a frame that presents

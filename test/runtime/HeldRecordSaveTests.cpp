@@ -1,5 +1,6 @@
+#include "CapturedLog.h"
+
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/ComponentPersistence.h>
 #include <core/serialization/FourCC.h>
@@ -76,16 +77,6 @@ struct TypeSchema<RecordTally>
 
 namespace
 {
-    struct ErrorSink final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Error)
-                Errors.emplace_back(message);
-        }
-
-        std::vector<std::string> Errors;
-    };
 
     class UnwritableWeightSerializer final : public IComponentSerializer
     {
@@ -233,7 +224,7 @@ TEST(HeldRecordSaves, AFreshWorldTakesTheSavedRecordsAndTheBodysWaitForIt)
 TEST(HeldRecordSaves, ARecordStillWithoutAnIdIsLoggedAndLeftOutWithoutBeingGivenOne)
 {
     SavingWorld world;
-    ErrorSink& errors = world.Logging.AddSink<ErrorSink>();
+    CapturedLog& errors = world.Logging.AddSink<CapturedLog>();
     const EntityId record = world.Entities.CreateEntity();
     world.Entities.AddComponent<Held>(record, Held{});
 
@@ -241,8 +232,8 @@ TEST(HeldRecordSaves, ARecordStillWithoutAnIdIsLoggedAndLeftOutWithoutBeingGiven
 
     EXPECT_TRUE(saved.Find("records")->AsArray().empty());
     EXPECT_EQ(world.Entities.TryGet<PersistentIdComponent>(record), nullptr);
-    ASSERT_EQ(errors.Errors.size(), 1u);
-    EXPECT_NE(errors.Errors[0].find("no persistent id"), std::string::npos) << errors.Errors[0];
+    ASSERT_EQ(errors.Errors().size(), 1u);
+    EXPECT_NE(errors.Errors()[0].find("no persistent id"), std::string::npos) << errors.Errors()[0];
 }
 
 TEST(HeldRecordSaves, ARecordMadeAtRunTimeIsSavedUnderTheIdSettlingGaveIt)
@@ -299,7 +290,7 @@ TEST(HeldRecordSaves, WhatALevelEntityHoldsIsSavedUnderItsZoneAndWhatWaitsForABo
 TEST(HeldRecordSaves, ARecordsSavedFormLeavesOutWhatItIsKnownBy)
 {
     SavingWorld world;
-    ErrorSink& errors = world.Logging.AddSink<ErrorSink>();
+    CapturedLog& errors = world.Logging.AddSink<CapturedLog>();
     const EntityId record = world.HeldBy(EntityId{});
     world.Entities.AddComponent<RecordLabel>(record, RecordLabel{ .Value = 3 });
 
@@ -312,13 +303,13 @@ TEST(HeldRecordSaves, ARecordsSavedFormLeavesOutWhatItIsKnownBy)
         keys.push_back(key);
     EXPECT_EQ(keys, std::vector<std::string>{ "Held" }) << "identity travels beside the record, not in it";
     EXPECT_EQ(entry.Find("id")->AsString(), PersistentEntityIdToString(world.IdOf(record)));
-    EXPECT_TRUE(errors.Errors.empty());
+    EXPECT_TRUE(errors.Errors().empty());
 }
 
 TEST(HeldRecordSaves, AComponentThatCannotBeWrittenIsLoggedAndLeftOutOfTheRecord)
 {
     SavingWorld world;
-    ErrorSink& errors = world.Logging.AddSink<ErrorSink>();
+    CapturedLog& errors = world.Logging.AddSink<CapturedLog>();
     const EntityId record = world.HeldBy(EntityId{});
     world.Entities.AddComponent<RecordWeight>(record, RecordWeight{ .Value = 4 });
 
@@ -327,8 +318,8 @@ TEST(HeldRecordSaves, AComponentThatCannotBeWrittenIsLoggedAndLeftOutOfTheRecord
     const JsonValue& entry = saved.Find("records")->AsArray().front();
     EXPECT_EQ(entry.Find("components")->Find("record_weight"), nullptr);
     EXPECT_NE(entry.Find("components")->Find("Held"), nullptr);
-    ASSERT_EQ(errors.Errors.size(), 1u);
-    EXPECT_NE(errors.Errors[0].find("record_weight"), std::string::npos) << errors.Errors[0];
+    ASSERT_EQ(errors.Errors().size(), 1u);
+    EXPECT_NE(errors.Errors()[0].find("record_weight"), std::string::npos) << errors.Errors()[0];
 }
 
 TEST(HeldRecordSaves, ADescriptionSaysARecordIsKeptWholeWithWhatItIsKnownByBeside)

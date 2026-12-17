@@ -152,7 +152,7 @@ std::vector<LightmapPlacement> CollectLightmapPlacements(
         || !world.IsRegistered<LocalTransform>())
         return placements;
 
-    MeshLoader loader(logging);
+    Logger& log = logging.GetLogger<EditorDocument>();
     world.ForEachComponent<StaticMeshComponent>(
         [&](EntityId entity, const StaticMeshComponent& renderer)
         {
@@ -166,8 +166,12 @@ std::vector<LightmapPlacement> CollectLightmapPlacements(
             const std::filesystem::path physical = CookAssetFilePath(assetsRoot, assetPath);
 
             LightmapPlacement placement;
-            if (!loader.LoadFromFile(physical.generic_string(), placement.Geometry))
+            std::string error;
+            if (!LoadMeshFromFile(physical, placement.Geometry, &error))
+            {
+                log.Error("lightmap: could not read mesh '{}': {}", assetPath, error);
                 return;
+            }
 
             bool hasSheet = false;
             for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
