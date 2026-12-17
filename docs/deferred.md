@@ -3007,6 +3007,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `WorldGravity` (`engine/include/world/WorldGravity.h`), which nothing sets;
   `docs/physics/rigid-bodies.md`, "The world's gravity".
 - **Trigger:** the first level with its own strength. Author it where level settings
-  come to live and set the resource when the level loads. Changing it during play also
-  needs the three above.
+  come to live, refuse one that is not finite there (`GravityOf` only asserts it), and
+  set the resource when the level loads. Changing it during play also needs the three
+  above.
 - **Consumer:** that level; none is planned yet.

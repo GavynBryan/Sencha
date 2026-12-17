@@ -59,8 +59,9 @@ template or host code (`gravity_single_owner`, `cmake/CheckGravityOwner.cmake`).
 **The physics world is told.** `PhysicsStepSystem` gives the answer to
 `PhysicsWorld::SetGravity` before each step. The backend keeps the one copy there
 is, and nothing reads it back. An acceleration that differs wakes every sleeping
-body, since a crate at rest under one gravity may not be under another; the same
-one does nothing. The step sets it before it creates bodies, so a level whose world
+body, one a level authored asleep included, since a crate at rest under one gravity
+may not be under another. That costs one pass over the bodies; the same acceleration
+does nothing. The step sets it before it creates bodies, so a level whose world
 has its own strength still starts with what it authored asleep asleep.
 `PhysicsWorldConfig::Gravity` is what a physics world falls with until it is told,
 for one used with no World.

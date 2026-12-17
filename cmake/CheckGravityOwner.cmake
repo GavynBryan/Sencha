@@ -21,7 +21,7 @@ foreach(tree engine editor templates example app tools)
         list(APPEND SOURCES ${found})
     endforeach()
 endforeach()
-list(FILTER SOURCES EXCLUDE REGEX "/build/")
+list(FILTER SOURCES EXCLUDE REGEX "^(templates|example)/[^/]+/build/")
 
 set(VIOLATIONS "")
 foreach(source ${SOURCES})
