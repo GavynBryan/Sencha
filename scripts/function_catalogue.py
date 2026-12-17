@@ -91,9 +91,8 @@ def split_top_level(text, separator=","):
 
 
 def norm_type(text):
-    text = TYPE_NOISE.sub(" ", text or "")
+    text = re.sub(r"\s+", "", TYPE_NOISE.sub(" ", text or ""))
     text = re.sub(r"\b\w+::", "", text)
-    text = re.sub(r"\s+", "", text)
     return INTEGER_ALIASES.get(text, text)
 
 
