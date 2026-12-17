@@ -15,9 +15,11 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Constraints/Constraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 #include <math/Mat.h>
@@ -27,6 +29,7 @@
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsTypes.h>
 #include "BodyContactListener.h"
+#include "BodyPairExclusions.h"
 #include "PhysicsLayers.h"
 
 // 16 MB of scratch for one Update. Ample for room-scale zones; the allocator
@@ -39,21 +42,31 @@ inline constexpr unsigned int kPhysicsTempAllocatorBytes = 16u * 1024u * 1024u;
 // response intact and the relationship one-way. The realization is private to
 // the impl and swappable (a solver-side constraint against a hidden anchor is
 // the recorded alternative if compliance tuning demands it).
-struct DrivenPoseSlot
+struct DrivenPose
 {
-    uint32_t Generation = 1; // bumped at release; stale handles never resolve
-    bool Alive = false;
-
     PhysicsBodyId Follower;
     BodyTransform FollowerLocalFrame;
     LinearPoseDriveSettings LinearDrive;
     AngularPoseDriveSettings AngularDrive;
     uint64_t UserData = 0;
 
-    DrivenPoseTarget Target;
+    DrivenPoseTarget Target{};
     bool Refreshed = false; // set by SetDrivenPoseTarget, cleared by Step
 
-    PhysicsConstraintTelemetry Telemetry;
+    PhysicsConstraintTelemetry Telemetry{};
+};
+
+struct FixedJoint
+{
+    PhysicsBodyId First;
+    PhysicsBodyId Second;
+    JPH::Ref<JPH::Constraint> Joint;
+};
+
+struct ConstraintSlot
+{
+    uint32_t Generation = 1; // bumped at release; stale handles never resolve
+    std::variant<std::monostate, DrivenPose, FixedJoint> Held; // nothing while the slot is free
 };
 
 struct PhysicsWorldImpl
@@ -76,9 +89,10 @@ struct PhysicsWorldImpl
     // Slot table + free list; iteration in slot order keeps driving
     // deterministic. Constraint counts are small (grabs, carries, machinery),
     // so RemoveBody's dependent-constraint sweep is a plain scan.
-    std::vector<DrivenPoseSlot> Constraints;
+    std::vector<ConstraintSlot> Constraints;
     std::vector<uint32_t> FreeConstraintSlots;
     uint32_t AliveConstraints = 0;
+    uint32_t JointsMade = 0;
     uint64_t StaleRefreshes = 0;
     PhysicsCapacityFailures CapacityFailures;
     bool TrackingStaticChanges = false;
@@ -86,6 +100,7 @@ struct PhysicsWorldImpl
     // BodyDesc::TriangleSources of each body given them, by body id, until it is removed.
     std::unordered_map<uint32_t, std::vector<TriangleSource>> TriangleSources;
     BodyContactListener Contacts;
+    BodyPairExclusions Exclusions;
 
     // From PhysicsWorldConfig (see its comment on tunneling).
     float MaxDriveClosingSpeed = 50.0f;
@@ -95,6 +110,7 @@ struct PhysicsWorldImpl
         : Temp(kPhysicsTempAllocatorBytes)
         , Jobs(JPH::cMaxPhysicsJobs)
         , Contacts(*this)
+        , Exclusions(System)
     {
     }
 };
@@ -132,6 +148,12 @@ inline JPH::EMotionQuality ToJph(BodyMotionQuality quality)
 inline BodyMotionQuality FromJph(JPH::EMotionQuality quality)
 {
     return quality == JPH::EMotionQuality::LinearCast ? BodyMotionQuality::Swept : BodyMotionQuality::Discrete;
+}
+
+// Zero for a body the solver does not move.
+inline float InverseMass(const JPH::Body& body)
+{
+    return body.IsDynamic() ? body.GetMotionProperties()->GetInverseMass() : 0.0f;
 }
 
 // The rotation and scale part; the translation is dropped.

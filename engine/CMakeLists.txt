@@ -969,6 +969,8 @@ set(OVERRIDE_CXX_FLAGS           OFF CACHE BOOL "" FORCE)
 set(ENABLE_ALL_WARNINGS          OFF CACHE BOOL "" FORCE)
 set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
 set(DOUBLE_PRECISION             OFF CACHE BOOL "" FORCE)
+# BodyPairFilter derives from JPH::GroupFilter, whose type information Jolt must then emit.
+set(CPP_RTTI_ENABLED             ON  CACHE BOOL "" FORCE)
 # The step is bit-identical on every platform (docs/physics/rigid-bodies.md, "Determinism").
 # Instruction sets are pinned to the AVX2 floor Jolt's defaults already required; AVX-512
 # stays off (most desktop CPUs lack it) and FMADD off (fused results differ from mul-add).

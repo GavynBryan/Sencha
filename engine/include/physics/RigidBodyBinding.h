@@ -18,12 +18,11 @@ inline uint64_t PackEntity(EntityId entity)
         | static_cast<uint64_t>(entity.Index);
 }
 
+// No entity has generation 0, so a body left at BodyDesc's default unpacks to none.
 inline EntityId UnpackEntity(uint64_t value)
 {
-    return EntityId{
-        static_cast<uint32_t>(value & 0xffffffffu),
-        static_cast<uint32_t>(value >> 32),
-    };
+    const auto generation = static_cast<uint32_t>(value >> 32);
+    return generation == 0 ? EntityId{} : EntityId{ static_cast<uint32_t>(value & 0xffffffffu), generation };
 }
 
 // Simulation-wide ECS-to-body bridge. One instance owns every backend rigid

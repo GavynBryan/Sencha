@@ -63,11 +63,6 @@ BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const JPH::Body& body
     return contact;
 }
 
-float InverseMass(const JPH::Body& body)
-{
-    return body.IsDynamic() ? body.GetMotionProperties()->GetInverseMass() : 0.0f;
-}
-
 // The backend's own test for casting a body along its step (PhysicsSettings::mLinearCastThreshold).
 bool IsSweptThisStep(const JPH::Body& body, float stepSeconds, const JPH::PhysicsSettings& settings)
 {

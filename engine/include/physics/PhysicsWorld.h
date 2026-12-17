@@ -171,6 +171,13 @@ public:
     // contact. Contacts already accepted stand until their bodies move or wake.
     void SetContactPredicate(ContactPredicate predicate);
 
+    // The two pass through each other from the next step on, with no contact event and
+    // nothing asked of the predicate, until included again or either is removed. A change
+    // wakes both. Sensors, queries and character movers still find them.
+    void ExcludePair(PhysicsBodyId a, PhysicsBodyId b);
+    void IncludePair(PhysicsBodyId a, PhysicsBodyId b);
+    [[nodiscard]] bool IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const;
+
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 
     // The triangles of every solid static body's shape that may meet `box`, in
@@ -188,13 +195,20 @@ public:
     [[nodiscard]] uint32_t SensorCount() const;
     void ObserveSensors(SensorOverlaps& observations);
 
-    // --- Driven pose constraints -------------------------------------------
-    // Targets are refreshed for every live constraint before each step. An
+    // --- Constraints ---------------------------------------------------------
+    // Removing a body removes the constraints it is in.
+    void RemoveConstraint(PhysicsConstraintId id);
+    [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
+
+    // Holds `b` at the pose `bInA`, given in `a`'s body space. One of the two must be dynamic.
+    // Wakes both, as removing it does. They still collide unless the pair is excluded
+    // (docs/physics/rigid-bodies.md, "Joints").
+    [[nodiscard]] PhysicsConstraintId AddFixedConstraint(PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA);
+
+    // Targets are refreshed for every live driven pose constraint before each step. An
     // unrefreshed constraint is an orchestration bug: debug builds assert;
     // release builds skip it and count the miss.
     [[nodiscard]] PhysicsConstraintId AddDrivenPoseConstraint(const DrivenPoseConstraintDesc& desc);
-    void RemoveConstraint(PhysicsConstraintId id);
-    [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
 
     void SetDrivenPoseTarget(PhysicsConstraintId id, const DrivenPoseTarget& target);
     [[nodiscard]] PhysicsConstraintTelemetry GetConstraintTelemetry(PhysicsConstraintId id) const;

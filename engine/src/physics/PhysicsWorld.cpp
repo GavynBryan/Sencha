@@ -7,10 +7,12 @@
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Body/BodyLockMulti.h>
 #include <Jolt/Physics/EActivation.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
+#include <Jolt/Physics/Constraints/FixedConstraint.h>
 
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/CollisionShapeCache.h>
@@ -133,10 +135,12 @@ void PhysicsWorld::DriveConstraints(float dt)
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
 
-    for (DrivenPoseSlot& slot : Impl->Constraints)
+    for (ConstraintSlot& held : Impl->Constraints)
     {
-        if (!slot.Alive)
+        DrivenPose* const driven = std::get_if<DrivenPose>(&held.Held);
+        if (driven == nullptr)
             continue;
+        DrivenPose& slot = *driven;
 
         if (!slot.Refreshed)
         {
@@ -218,6 +222,76 @@ void RecordStaticChange(PhysicsWorldImpl& impl, const JPH::AABox& bounds)
         impl.StaticChanges.back().ExpandToInclude(box);
 }
 
+// In id order, so what the step does next does not depend on which was named first.
+void WakePair(PhysicsWorldImpl& impl, PhysicsBodyId a, PhysicsBodyId b)
+{
+    JPH::BodyInterface& bodies = impl.System.GetBodyInterface();
+    bodies.ActivateBody(ToJph(PhysicsBodyId{ std::min(a.Value, b.Value) }));
+    bodies.ActivateBody(ToJph(PhysicsBodyId{ std::max(a.Value, b.Value) }));
+}
+
+template <typename Constraint>
+PhysicsConstraintId HoldConstraint(PhysicsWorldImpl& impl, Constraint&& constraint)
+{
+    uint32_t index = static_cast<uint32_t>(impl.Constraints.size());
+    if (impl.FreeConstraintSlots.empty())
+    {
+        impl.Constraints.emplace_back();
+    }
+    else
+    {
+        index = impl.FreeConstraintSlots.back();
+        impl.FreeConstraintSlots.pop_back();
+    }
+    ConstraintSlot& slot = impl.Constraints[index];
+    slot.Held = std::forward<Constraint>(constraint);
+    ++impl.AliveConstraints;
+    return PhysicsConstraintId{ index, slot.Generation };
+}
+
+void ReleaseConstraint(PhysicsWorldImpl& impl, uint32_t index)
+{
+    ConstraintSlot& slot = impl.Constraints[index];
+    if (const FixedJoint* joint = std::get_if<FixedJoint>(&slot.Held))
+    {
+        impl.System.RemoveConstraint(joint->Joint);
+        WakePair(impl, joint->First, joint->Second);
+    }
+    slot.Held = std::monostate{};
+    ++slot.Generation;
+    impl.FreeConstraintSlots.push_back(index);
+    --impl.AliveConstraints;
+}
+
+bool Constrains(const ConstraintSlot& slot, PhysicsBodyId body)
+{
+    if (const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held))
+        return driven->Follower == body;
+    const FixedJoint* joint = std::get_if<FixedJoint>(&slot.Held);
+    return joint != nullptr && (joint->First == body || joint->Second == body);
+}
+
+// Anchored where the two centres of mass balance, or on the one that moves, which is
+// where the solver corrects an error with the least turning.
+JPH::Ref<JPH::Constraint> MakeFixedJoint(JPH::Body& a, JPH::Body& b, const BodyTransform& bInA, uint32_t order)
+{
+    const JPH::Quat turn = ToJph(bInA.Rotation.Normalized());
+    const JPH::Vec3 centreA = a.GetShape()->GetCenterOfMass();
+    const JPH::Vec3 centreB = b.GetShape()->GetCenterOfMass();
+    const JPH::Vec3 offset = ToJph(bInA.Position);
+    const float shareA = InverseMass(a) / (InverseMass(a) + InverseMass(b));
+    const JPH::Vec3 anchorInA = shareA * centreA + (1.0f - shareA) * (offset + turn * centreB);
+
+    JPH::FixedConstraintSettings settings;
+    settings.mConstraintPriority = order;
+    settings.mSpace = JPH::EConstraintSpace::LocalToBodyCOM;
+    settings.mPoint1 = JPH::RVec3(anchorInA - centreA);
+    settings.mAxisX1 = turn.RotateAxisX();
+    settings.mAxisY1 = turn.RotateAxisY();
+    settings.mPoint2 = JPH::RVec3(turn.InverseRotate(anchorInA - offset) - centreB);
+    return settings.Create(a, b);
+}
+
 // A pair's friction is the square root of a product, which one negative value makes NaN.
 float AtLeastZero(float friction)
 {
@@ -293,16 +367,9 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     std::erase_if(Impl->SensorActivators, [id](const auto& activator) { return activator.Body == id; });
 
     for (uint32_t i = 0; i < Impl->Constraints.size(); ++i)
-    {
-        DrivenPoseSlot& slot = Impl->Constraints[i];
-        if (slot.Alive && slot.Follower == id)
-        {
-            slot.Alive = false;
-            ++slot.Generation;
-            Impl->FreeConstraintSlots.push_back(i);
-            --Impl->AliveConstraints;
-        }
-    }
+        if (Constrains(Impl->Constraints[i], id))
+            ReleaseConstraint(*Impl, i);
+    Impl->Exclusions.Forget(id);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);
@@ -512,6 +579,45 @@ void PhysicsWorld::SetContactPredicate(ContactPredicate predicate)
     Impl->Contacts.SetPredicate(std::move(predicate));
 }
 
+void PhysicsWorld::ExcludePair(PhysicsBodyId a, PhysicsBodyId b)
+{
+    if (Impl->Exclusions.Exclude(a, b))
+        WakePair(*Impl, a, b);
+}
+
+void PhysicsWorld::IncludePair(PhysicsBodyId a, PhysicsBodyId b)
+{
+    if (Impl->Exclusions.Include(a, b))
+        WakePair(*Impl, a, b);
+}
+
+bool PhysicsWorld::IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const
+{
+    return Impl->Exclusions.Excludes(a, b);
+}
+
+PhysicsConstraintId PhysicsWorld::AddFixedConstraint(PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA)
+{
+    JPH::Ref<JPH::Constraint> joint;
+    {
+        const JPH::BodyID ids[] = { ToJph(a), ToJph(b) };
+        const JPH::BodyLockMultiWrite lock(Impl->System.GetBodyLockInterface(), ids, 2);
+        JPH::Body* first = lock.GetBody(0);
+        JPH::Body* second = lock.GetBody(1);
+        // Solved in the order made: the backend's own order changes when a joint is removed.
+        if (first != nullptr && second != nullptr && first != second && (first->IsDynamic() || second->IsDynamic()))
+            joint = MakeFixedJoint(*first, *second, bInA, Impl->JointsMade++);
+    }
+    if (joint == nullptr)
+    {
+        assert(false && "AddFixedConstraint: needs two different live bodies, at least one of them dynamic");
+        return PhysicsConstraintId{};
+    }
+    Impl->System.AddConstraint(joint);
+    WakePair(*Impl, a, b);
+    return HoldConstraint(*Impl, FixedJoint{ .First = a, .Second = b, .Joint = joint });
+}
+
 PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstraintDesc& desc)
 {
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
@@ -533,49 +639,25 @@ PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstr
         return PhysicsConstraintId{};
     }
 
-    uint32_t index;
-    if (!Impl->FreeConstraintSlots.empty())
-    {
-        index = Impl->FreeConstraintSlots.back();
-        Impl->FreeConstraintSlots.pop_back();
-    }
-    else
-    {
-        index = static_cast<uint32_t>(Impl->Constraints.size());
-        Impl->Constraints.emplace_back();
-    }
-
-    DrivenPoseSlot& slot = Impl->Constraints[index];
-    slot.Alive = true;
-    slot.Follower = desc.Follower;
-    slot.FollowerLocalFrame = desc.FollowerLocalFrame;
-    slot.LinearDrive = desc.LinearDrive;
-    slot.AngularDrive = desc.AngularDrive;
-    slot.UserData = desc.UserData;
-    slot.Target = DrivenPoseTarget{};
-    slot.Refreshed = false;
-    slot.Telemetry = PhysicsConstraintTelemetry{};
-    ++Impl->AliveConstraints;
-
-    return PhysicsConstraintId{ index, slot.Generation };
+    return HoldConstraint(*Impl, DrivenPose{
+                                     .Follower = desc.Follower,
+                                     .FollowerLocalFrame = desc.FollowerLocalFrame,
+                                     .LinearDrive = desc.LinearDrive,
+                                     .AngularDrive = desc.AngularDrive,
+                                     .UserData = desc.UserData,
+                                 });
 }
 
 void PhysicsWorld::RemoveConstraint(PhysicsConstraintId id)
 {
-    if (!IsConstraintValid(id))
-        return;
-
-    DrivenPoseSlot& slot = Impl->Constraints[id.Index];
-    slot.Alive = false;
-    ++slot.Generation;
-    Impl->FreeConstraintSlots.push_back(id.Index);
-    --Impl->AliveConstraints;
+    if (IsConstraintValid(id))
+        ReleaseConstraint(*Impl, id.Index);
 }
 
 bool PhysicsWorld::IsConstraintValid(PhysicsConstraintId id) const
 {
     return id.IsValid() && id.Index < Impl->Constraints.size()
-        && Impl->Constraints[id.Index].Alive
+        && !std::holds_alternative<std::monostate>(Impl->Constraints[id.Index].Held)
         && Impl->Constraints[id.Index].Generation == id.Generation;
 }
 
@@ -583,16 +665,19 @@ void PhysicsWorld::SetDrivenPoseTarget(PhysicsConstraintId id, const DrivenPoseT
 {
     if (!IsConstraintValid(id))
         return;
-    DrivenPoseSlot& slot = Impl->Constraints[id.Index];
-    slot.Target = target;
-    slot.Refreshed = true;
+    if (DrivenPose* driven = std::get_if<DrivenPose>(&Impl->Constraints[id.Index].Held))
+    {
+        driven->Target = target;
+        driven->Refreshed = true;
+    }
 }
 
 PhysicsConstraintTelemetry PhysicsWorld::GetConstraintTelemetry(PhysicsConstraintId id) const
 {
     if (!IsConstraintValid(id))
         return PhysicsConstraintTelemetry{};
-    return Impl->Constraints[id.Index].Telemetry;
+    const DrivenPose* driven = std::get_if<DrivenPose>(&Impl->Constraints[id.Index].Held);
+    return driven != nullptr ? driven->Telemetry : PhysicsConstraintTelemetry{};
 }
 
 uint32_t PhysicsWorld::ConstraintCount() const
