@@ -792,6 +792,12 @@ TEST(GoldenImage, AShadowedLightOnTheFarSideOfALink)
                  .ExtraArgs = "+set render_host.link far_shadow" });
 }
 
+TEST(GoldenImage, ALinkThatCarriesLiveLightLightsItsFarSide)
+{
+    CheckScene({ .Name = "linked_light_through", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link light_through" });
+}
+
 TEST(GoldenImage, ALinkPastTheViewCapShowsTheFlatSurface)
 {
     CheckScene({ .Name = "linked_cap_zero", .Map = "levels/golden_linked_views",

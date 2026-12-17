@@ -474,6 +474,7 @@ struct LinkFigureLink
     LinkFigureEnd A;
     LinkFigureEnd B;
     Vec2d Half{ 1.5f, 1.2f };
+    bool CarriesLiveLight = false;
 };
 
 // Built for levels/golden_linked_views; its layout, and what each figure would
@@ -487,6 +488,13 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 {
     if (name == "head_on" || name == "lifecycle")
         return { { kInTheOpening, kIntoRoomB } };
+    // head_on carrying room A's light through to room B.
+    if (name == "light_through")
+    {
+        std::vector<LinkFigureLink> links = LinksOfFigure("head_on");
+        links.front().CarriesLiveLight = true;
+        return links;
+    }
     // Turned 40 degrees from head on, so the carried eye turns with it; seen from
     // the camera about 77 degrees off its normal.
     if (name == "oblique")
@@ -635,6 +643,7 @@ struct LinkFigureSystem
             record.ZoneB = kSceneLevelZone;
             record.EndpointA.Target = Place(world, zone->Partition, link.A, link.Half, nextAperture++);
             record.EndpointB.Target = Place(world, zone->Partition, link.B, link.Half, nextAperture++);
+            record.CarriesLiveLight = link.CarriesLiveLight;
             const EntityId entity = world.CreateEntity(PersistentStoragePartition);
             world.AddComponent<WorldLink>(entity, record);
             Figure.Entities.push_back(entity);
@@ -881,7 +890,8 @@ public:
             .Flags = CVarFlags::Transient,
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
-                    "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch). "
+                    "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
+                    "light_through). "
                     "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
