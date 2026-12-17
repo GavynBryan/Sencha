@@ -55,6 +55,11 @@ include(GNUInstallDirs)
 add_test(NAME physics_isolation
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckPhysicsIsolation.cmake")
 
+# One owner for gravity: its strength is written in world/WorldGravity.h and
+# nowhere else in engine, editor, template or host code.
+add_test(NAME gravity_single_owner
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckGravityOwner.cmake")
+
 # Transport firewall, on the same terms: platform sockets stay behind
 # engine/src/net/ so the protocol, channel, and session layers can be written
 # and tested without one.
