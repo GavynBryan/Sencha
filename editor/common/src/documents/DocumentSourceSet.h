@@ -50,6 +50,9 @@ public:
     void DiscardAll();
 
     const DocumentSaveReport& SaveAll();
+    // Saves every changed document; false, naming the first, when one conflicted
+    // with its file or could not be written. Writing with problems still counts.
+    [[nodiscard]] bool SaveChanged(std::string& error);
     DocumentSaveResult Save(const DocumentRef& document);
     bool Settle(const DocumentRef& document, ConflictChoice choice, std::string& error);
     [[nodiscard]] const DocumentSaveReport& LastSave() const { return Report; }
