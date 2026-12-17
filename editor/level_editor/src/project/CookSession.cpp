@@ -10,9 +10,9 @@
 #include "project/Project.h"
 
 #include <core/assets/AssetPath.h>
-#include <app/Engine.h>
 #include <assets/runtime/ContentMount.h>
-#include <core/console/ConsoleService.h>
+#include <core/console/CVarRead.h>
+#include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleTypes.h>
 #include <core/logging/Logger.h>
 #include <core/json/JsonParser.h>
@@ -23,20 +23,37 @@
 #include <algorithm>
 #include <optional>
 #include <span>
-#include <variant>
+#include <unordered_set>
+#include <utility>
 
 struct CookSession::SharedState
 {
     bool Active = false;
     bool Cancelling = false;
-    std::string ProfileName;
+    CookProfile Profile;
+    bool ForceRebuild = false;
+    std::vector<Unit> Units;
+    std::size_t Collected = 0;
+    Finished OnFinished;
     std::vector<std::string> OrderedSteps;
     std::string LastError;
     std::shared_ptr<CookControl> Control;
     Record Last;
-    std::string LastWorld;
-    std::string LastZone;
+    std::unordered_set<std::string> Published; // scenes and worlds cooked since the editor started
+    bool Unannounced = false; // published since the serial last moved
     std::uint64_t PublicationSerial = 0;
+
+    void Finish(CookOutcome outcome, std::string error = {})
+    {
+        Active = false;
+        Cancelling = false;
+        Units.clear();
+        if (std::exchange(Unannounced, false))
+            ++PublicationSerial;
+        LastError = std::move(error);
+        if (const Finished finished = std::exchange(OnFinished, {}))
+            finished(outcome);
+    }
 };
 
 namespace
@@ -58,48 +75,56 @@ namespace
                 MountCookedScene(root, assets, assetsRoot / zone.CookedSceneRef);
     }
 
-    double ReadDouble(Engine& engine, const char* name, double fallback)
-    {
-        const CVarMetadata* cvar = engine.Console().Registry().FindCVar(name);
-        if (cvar != nullptr && std::holds_alternative<double>(cvar->CurrentValue))
-            return std::get<double>(cvar->CurrentValue);
-        return fallback;
-    }
+    constexpr const char* kCancelled = "cook cancelled";
 
-    LightingCookParams ReadLightingParams(Engine& engine)
+    LightingCookParams ReadLightingParams(const ConsoleRegistry& console)
     {
+        const auto read = [&console](const char* name, double fallback) {
+            return ReadCVarDouble(&console, name, fallback);
+        };
         LightingCookParams params;
         params.Shading.DiffuseWrap = static_cast<float>(
-            ReadDouble(engine, "render.style.diffuse_wrap", params.Shading.DiffuseWrap));
+            read("render.style.diffuse_wrap", params.Shading.DiffuseWrap));
         params.LuxelSize = static_cast<float>(
-            ReadDouble(engine, "editor.cook.lightmap_luxel", params.LuxelSize));
+            read("editor.cook.lightmap_luxel", params.LuxelSize));
         params.MaxAtlasSize = static_cast<std::uint32_t>(
-            ReadDouble(engine, "editor.cook.lightmap_max_size", params.MaxAtlasSize));
+            read("editor.cook.lightmap_max_size", params.MaxAtlasSize));
         params.ConeDegrees = static_cast<float>(
-            ReadDouble(engine, "editor.cook.lightmap_cone", params.ConeDegrees));
+            read("editor.cook.lightmap_cone", params.ConeDegrees));
         params.Probe.BounceAlbedo = static_cast<float>(
-            ReadDouble(engine, "editor.cook.probe_albedo", params.Probe.BounceAlbedo));
+            read("editor.cook.probe_albedo", params.Probe.BounceAlbedo));
         params.Probe.SkyColor = Vec3d(
-            static_cast<float>(ReadDouble(engine, "render.ambient.sky_r", 0.10)),
-            static_cast<float>(ReadDouble(engine, "render.ambient.sky_g", 0.12)),
-            static_cast<float>(ReadDouble(engine, "render.ambient.sky_b", 0.15)));
+            static_cast<float>(read("render.ambient.sky_r", 0.10)),
+            static_cast<float>(read("render.ambient.sky_g", 0.12)),
+            static_cast<float>(read("render.ambient.sky_b", 0.15)));
         params.Probe.GroundColor = Vec3d(
-            static_cast<float>(ReadDouble(engine, "render.ambient.ground_r", 0.04)),
-            static_cast<float>(ReadDouble(engine, "render.ambient.ground_g", 0.03)),
-            static_cast<float>(ReadDouble(engine, "render.ambient.ground_b", 0.02)));
-        params.Ao.Enabled = ReadDouble(
-            engine, "editor.cook.ao_enabled", params.Ao.Enabled ? 1.0 : 0.0) != 0.0;
+            static_cast<float>(read("render.ambient.ground_r", 0.04)),
+            static_cast<float>(read("render.ambient.ground_g", 0.03)),
+            static_cast<float>(read("render.ambient.ground_b", 0.02)));
+        params.Ao.Enabled = read("editor.cook.ao_enabled", params.Ao.Enabled ? 1.0 : 0.0) != 0.0;
         params.Ao.MaxDistance = static_cast<float>(
-            ReadDouble(engine, "editor.cook.ao_radius", params.Ao.MaxDistance));
+            read("editor.cook.ao_radius", params.Ao.MaxDistance));
         params.Ao.RayCount = static_cast<std::uint32_t>(
-            ReadDouble(engine, "editor.cook.ao_rays", params.Ao.RayCount));
+            read("editor.cook.ao_rays", params.Ao.RayCount));
         return params;
+    }
+
+    bool WorldHoldsScene(const WorldDocument& world, const std::filesystem::path& scene)
+    {
+        const auto same = [&](std::string_view sceneRef) {
+            std::error_code ec;
+            return !sceneRef.empty() && std::filesystem::equivalent(world.ResolveScenePath(sceneRef), scene, ec);
+        };
+        return same(world.Manifest().WorldSceneRef)
+            || std::ranges::any_of(world.Manifest().Zones, [&](const ZoneHeader& zone) { return same(zone.SceneRef); });
     }
 }
 
-CookSession::CookSession(Engine& engine, WorldDocument& world,
-                         ProjectDescriptor* project, RuntimeAssets* assets)
-    : Engine_(engine)
+CookSession::CookSession(LoggingProvider& logging, ConsoleRegistry& console, AsyncTaskQueue& tasks,
+                         WorldDocument& world, ProjectDescriptor* project, RuntimeAssets* assets)
+    : Logging(logging)
+    , Console(console)
+    , Tasks(tasks)
     , World_(world)
     , Project_(project)
     , Assets_(assets)
@@ -109,219 +134,273 @@ CookSession::CookSession(Engine& engine, WorldDocument& world,
 
 CookSession::~CookSession()
 {
+    State->OnFinished = {};
     Cancel();
 }
 
-bool CookSession::Start(const CookProfile& profile,
-                        bool forceRebuild,
-                        std::string levelName)
+std::filesystem::path CookSession::AssetsRoot() const
 {
-    Logger& log = Engine_.Logging().GetLogger<CookSession>();
+    return std::filesystem::path(Project_->Directory) / "assets";
+}
+
+double CookSession::CellSize() const
+{
+    return ReadCVarDouble(&Console, "editor.cook.cell_size", 16.0);
+}
+
+bool CookSession::Refuse(std::string error)
+{
+    Logging.GetLogger<CookSession>().Error("cook: {}", error);
+    State->LastError = std::move(error);
+    return false;
+}
+
+bool CookSession::CanStart()
+{
     if (State->Active)
     {
-        log.Warn("cook: another cook is already active");
-        return false;
-    }
-    if (std::string gateError; SaveGate && !SaveGate(gateError))
-    {
-        State->LastError = std::move(gateError);
-        log.Error("cook: {}", State->LastError);
+        Logging.GetLogger<CookSession>().Warn("cook: another cook is already active");
         return false;
     }
     if (Project_ == nullptr || Assets_ == nullptr)
-    {
-        State->LastError = "no project or asset system is open";
-        log.Error("cook: {}", State->LastError);
-        return false;
-    }
+        return Refuse("no project or asset system is open");
+    return true;
+}
 
+CookSession::Work CookSession::CollectScene(const EditorDocument& document, std::string levelName,
+                                            std::string sourceRel, const DocumentCookOptions& options,
+                                            std::string& error)
+{
+    if (SceneObserver)
+        SceneObserver(document);
+    const std::filesystem::path assetsRoot = AssetsRoot();
+    std::optional<DocumentCookInput> input = CollectLevelCookInput(
+        document, assetsRoot, CellSize(), Logging, Assets_, ReadLightingParams(Console), options, &error);
+    if (!input.has_value())
+        return {};
+    auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(std::move(*input));
+    return [inputBox, levelName = std::move(levelName), sourceRel = std::move(sourceRel), assetsRoot,
+            assets = Assets_]() -> Publish {
+        LoggingProvider workerLogging;
+        DocumentCookInput value = std::move(inputBox->value());
+        inputBox->reset();
+        auto result = std::make_shared<DocumentCookResult>(
+            ExecuteDocumentCook(std::move(value), levelName, sourceRel, assetsRoot, workerLogging));
+        return [result, assetsRoot, assets](SharedState& state) {
+            if (!result->Success)
+                return result->Error;
+            // What the cook wrote resolves in this editor from now on: the
+            // compiled view reads the new cells, not the startup scan's.
+            MountCookedScene(ResolveContentRoot(assetsRoot), *assets, result->CookedScenePath);
+            state.Published.insert(result->CookedScenePath.generic_string());
+            state.Last = Record{
+                .CookedScenePath = result->CookedScenePath,
+                .ContentRoot = assetsRoot,
+                .ContentHash = result->ContentHash,
+                .Serial = state.Last.Serial + 1,
+                .ProbeVolumeCount = static_cast<std::uint32_t>(result->ProbeVolumeCount),
+                .ProbeCount = static_cast<std::uint32_t>(result->ProbeCount),
+                .ProfileId = result->ProfileId,
+                .ReusedSteps = result->ReusedSteps,
+                .CacheHit = result->CacheHit,
+            };
+            return std::string{};
+        };
+    };
+}
+
+CookSession::Work CookSession::CollectWorld(WorldDocument& world, const DocumentCookOptions& options,
+                                            std::string& error)
+{
+    const std::filesystem::path assetsRoot = AssetsRoot();
+    std::optional<WorldCookInput> input = CollectWorldCookInput(
+        world, assetsRoot, CellSize(), Logging, Assets_, ReadLightingParams(Console), options, &error);
+    if (!input.has_value())
+        return {};
+    auto inputBox = std::make_shared<std::optional<WorldCookInput>>(std::move(*input));
+    const std::string stem = std::filesystem::path(std::string(world.WorldPath())).stem().string();
+    return [inputBox, stem, assetsRoot, assets = Assets_]() -> Publish {
+        LoggingProvider workerLogging;
+        WorldCookInput value = std::move(inputBox->value());
+        inputBox->reset();
+        auto result = std::make_shared<WorldCookResult>(ExecuteWorldCook(std::move(value), assetsRoot, workerLogging));
+        return [result, stem, assetsRoot, assets](SharedState& state) {
+            if (!result->Success)
+                return result->Error;
+            MountWorldCook(assetsRoot, *assets, result->CookedManifestPath);
+            state.Published.insert(stem);
+            return std::string{};
+        };
+    };
+}
+
+CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAbstract)
+{
+    const std::string relative(ContentRelativePath(assetPath));
+    return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
+                const std::filesystem::path assetsRoot = AssetsRoot();
+                EditorDocument document(Logging);
+                if (!LoadDocumentForCook(document, assetsRoot / relative, assetsRoot, Assets_))
+                {
+                    error = "it could not be read";
+                    return {};
+                }
+                if (skipAbstract && document.IsAbstract())
+                    return {};
+                return CollectScene(document, std::filesystem::path(relative).stem().string(), relative, options, error);
+            } };
+}
+
+bool CookSession::Run(const CookProfile& profile, bool forceRebuild, std::vector<Unit> units, Finished finished)
+{
     const ResolvedCookGraph graph = ResolveDocumentCookGraph(profile);
     if (!graph.Valid)
+        return Refuse("invalid profile '" + profile.Name + "': " + graph.Error);
+
+    State->Active = true;
+    State->Cancelling = false;
+    State->Profile = profile;
+    State->ForceRebuild = forceRebuild;
+    State->OrderedSteps = graph.OrderedSteps;
+    State->LastError.clear();
+    State->Units = std::move(units);
+    State->Collected = 0;
+    if (!CollectNext())
+        return false;
+    if (State->Active)
+        State->OnFinished = std::move(finished);
+    else if (finished)
+        finished(CookOutcome::Cooked);
+    return true;
+}
+
+bool CookSession::CollectNext()
+{
+    std::string name;
+    std::string error;
+    Work work;
+    while (!work && error.empty() && State->Collected < State->Units.size())
     {
-        State->LastError = graph.Error;
-        log.Error("cook: invalid profile '{}': {}", profile.Name, graph.Error);
+        const Unit& unit = State->Units[State->Collected++];
+        State->Control = std::make_shared<CookControl>();
+        work = unit.Collect(
+            { .Profile = &State->Profile, .ForceRebuild = State->ForceRebuild, .Control = State->Control }, error);
+        name = State->Units.size() > 1 ? unit.Name + ": " : std::string{};
+    }
+    if (!error.empty())
+    {
+        Logging.GetLogger<CookSession>().Error("cook: {}{}", name, error);
+        State->Finish(CookOutcome::Failed, name + error);
         return false;
     }
+    if (!work)
+    {
+        State->Finish(CookOutcome::Cooked);
+        return true;
+    }
 
-    const double cellSize = ReadDouble(Engine_, "editor.cook.cell_size", 16.0);
-    const LightingCookParams lighting = ReadLightingParams(Engine_);
-    const std::filesystem::path assetsRoot =
-        std::filesystem::path(Project_->Directory) / "assets";
-    const DocumentCookOptions options{
-        .Profile = &profile,
-        .ForceRebuild = forceRebuild,
-        .Control = std::make_shared<CookControl>(),
-    };
+    // A cook can outlive the session that started it, and the project whose
+    // assets it would mount; its result then goes nowhere.
+    const std::weak_ptr<SharedState> session = State;
+    Task = Tasks.Submit<Publish>(std::move(work), [this, session, name](Publish publish) {
+        const std::shared_ptr<SharedState> state = session.lock();
+        if (state == nullptr)
+            return;
+        const std::string failure = publish(*state);
+        state->Unannounced |= failure.empty();
+        if (state->Cancelling)
+            return state->Finish(CookOutcome::Cancelled, kCancelled);
+        if (!failure.empty())
+        {
+            Logging.GetLogger<CookSession>().Error("cook: {}{}", name, failure);
+            return state->Finish(CookOutcome::Failed, name + failure);
+        }
+        (void)CollectNext();
+    });
+    return true;
+}
 
+bool CookSession::Start(const CookProfile& profile, bool forceRebuild, std::string levelName)
+{
+    if (!CanStart())
+        return false;
+    if (std::string gateError; SaveGate && !SaveGate(gateError))
+        return Refuse(std::move(gateError));
+
+    std::vector<Unit> units;
     if (World_.IsWorld())
     {
-        if (World_.IsDirty())
-        {
-            if (!World_.HasSaveTarget() || !World_.SaveWorld())
-            {
-                State->LastError = "save the world before cooking";
-                log.Error("cook: {}", State->LastError);
-                return false;
-            }
-        }
-
-        std::string inputError;
-        std::optional<WorldCookInput> input = CollectWorldCookInput(
-            World_, assetsRoot, cellSize, Engine_.Logging(), Assets_, lighting,
-            options, &inputError);
-        if (!input.has_value())
-        {
-            State->LastError = inputError;
-            log.Error("cook: {}", inputError);
-            return false;
-        }
-
-        State->Active = true;
-        State->Cancelling = false;
-        State->ProfileName = profile.Name;
-        State->OrderedSteps = graph.OrderedSteps;
-        State->LastError.clear();
-        State->Control = options.Control;
-        const std::string worldName = std::filesystem::path(
-            std::string(World_.WorldPath())).stem().string();
-        const std::string zoneName = ZoneIdToString(World_.FocusZone());
-        auto inputBox = std::make_shared<std::optional<WorldCookInput>>(
-            std::move(*input));
-        // A cook can outlive the session that started it, and the project whose
-        // assets it would mount; its result then goes nowhere.
-        const std::weak_ptr<SharedState> session = State;
-        Task = Engine_.Tasks().Submit<WorldCookResult>(
-            [inputBox, assetsRoot]() mutable
-            {
-                LoggingProvider workerLogging;
-                WorldCookInput value = std::move(inputBox->value());
-                inputBox->reset();
-                return ExecuteWorldCook(
-                    std::move(value), assetsRoot, workerLogging);
-            },
-            [session, worldName, zoneName, assetsRoot, assets = Assets_](WorldCookResult result)
-            {
-                const std::shared_ptr<SharedState> state = session.lock();
-                if (state == nullptr)
-                    return;
-                state->Active = false;
-                state->Cancelling = false;
-                if (!result.Success)
-                {
-                    state->LastError = result.Error;
-                    return;
-                }
-                MountWorldCook(assetsRoot, *assets, result.CookedManifestPath);
-                state->LastError.clear();
-                state->LastWorld = worldName;
-                state->LastZone = zoneName;
-                ++state->PublicationSerial;
-            });
-        return true;
+        if (World_.IsDirty() && (!World_.HasSaveTarget() || !World_.SaveWorld()))
+            return Refuse("save the world before cooking");
+        units.push_back({ World_.Manifest().Name, [this](const DocumentCookOptions& options, std::string& error) {
+                             return CollectWorld(World_, options, error);
+                         } });
+        return Run(profile, forceRebuild, std::move(units), {});
     }
 
     // Same rule as world mode above: the cook must be a function of what is on
     // disk, so unsaved authoring edits reach the file before they reach a
     // cooked artifact.
-    if (EditorDocument& focus = World_.FocusDocument(); focus.IsDirty())
-    {
-        if (!focus.HasFilePath() || !focus.Save())
-        {
-            State->LastError = "save the level before cooking";
-            log.Error("cook: {}", State->LastError);
-            return false;
-        }
-    }
-
+    EditorDocument& focus = World_.FocusDocument();
+    if (focus.IsDirty() && (!focus.HasFilePath() || !focus.Save()))
+        return Refuse("save the level before cooking");
     if (levelName.empty())
-        levelName = StandaloneCookName(World_.FocusDocument());
+        levelName = StandaloneCookName(focus);
+    units.push_back({ levelName, [this, levelName](const DocumentCookOptions& options, std::string& error) {
+                         const EditorDocument& document = World_.FocusDocument();
+                         return CollectScene(document, levelName, StandaloneCookSource(document, levelName), options,
+                                             error);
+                     } });
+    return Run(profile, forceRebuild, std::move(units), {});
+}
 
-    std::string inputError;
-    std::optional<DocumentCookInput> input = CollectLevelCookInput(
-        World_.FocusDocument(), assetsRoot, cellSize, Engine_.Logging(), Assets_,
-        lighting, options, &inputError);
-    if (!input.has_value())
-    {
-        State->LastError = inputError;
-        log.Error("cook: {}", inputError);
+bool CookSession::StartList(const CookList& list, std::string_view profileId, Finished finished)
+{
+    if (!CanStart())
         return false;
+    const std::optional<CookProfile> profile = FindProfile(profileId);
+    if (!profile)
+        return Refuse("unknown cook profile '" + std::string(profileId) + "'");
+
+    std::shared_ptr<WorldDocument> world;
+    if (!list.World.empty())
+    {
+        world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
+        world->SetContentRoots({ AssetsRoot() });
+        world->SetAssetEnvironment(*Assets_);
+        if (!world->LoadWorld(list.World.string()))
+            return Refuse("could not read the world '" + list.World.generic_string() + "'");
     }
-
-    State->Active = true;
-    State->Cancelling = false;
-    State->ProfileName = profile.Name;
-    State->OrderedSteps = graph.OrderedSteps;
-    State->LastError.clear();
-    State->Control = options.Control;
-
-    const std::string sourceRel = StandaloneCookSource(World_.FocusDocument(), levelName);
-    auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(
-        std::move(*input));
-    const std::weak_ptr<SharedState> session = State; // as above
-    Task = Engine_.Tasks().Submit<DocumentCookResult>(
-        [inputBox, levelName, sourceRel, assetsRoot]() mutable
-        {
-            LoggingProvider workerLogging;
-            DocumentCookInput value = std::move(inputBox->value());
-            inputBox->reset();
-            return ExecuteDocumentCook(std::move(value), levelName, sourceRel,
-                                       assetsRoot, workerLogging);
-        },
-        [session, levelName, sourceRel, assetsRoot, assets = Assets_](DocumentCookResult result)
-        {
-            const std::shared_ptr<SharedState> state = session.lock();
-            if (state == nullptr)
-                return;
-            state->Active = false;
-            state->Cancelling = false;
-            if (!result.Success)
-            {
-                state->LastError = result.Error;
-                return;
-            }
-            // What the cook wrote resolves in this editor from now on: the
-            // compiled view reads the new cells, not the startup scan's.
-            MountCookedScene(ResolveContentRoot(assetsRoot), *assets, result.CookedScenePath);
-            state->LastError.clear();
-            state->LastWorld.clear();
-            state->LastZone.clear();
-            state->Last = Record{
-                .CookedScenePath = result.CookedScenePath,
-                .ContentRoot = assetsRoot,
-                .ContentHash = result.ContentHash,
-                .Serial = state->Last.Serial + 1,
-                .ProbeVolumeCount = static_cast<std::uint32_t>(result.ProbeVolumeCount),
-                .ProbeCount = static_cast<std::uint32_t>(result.ProbeCount),
-                .Map = sourceRel.ends_with(".sscene")
-                    ? sourceRel.substr(0, sourceRel.size() - sizeof(".sscene") + 1)
-                    : "levels/" + levelName,
-                .ProfileId = result.ProfileId,
-                .ReusedSteps = std::move(result.ReusedSteps),
-                .CacheHit = result.CacheHit,
-            };
-            ++state->PublicationSerial;
-        });
-    return true;
+    std::vector<Unit> units;
+    for (const std::string& scene : list.Scenes)
+        if (world == nullptr || !WorldHoldsScene(*world, AssetsRoot() / ContentRelativePath(scene)))
+            units.push_back(SceneUnit(scene, /*skipAbstract*/ true));
+    if (!list.Level.empty())
+        units.push_back(SceneUnit(list.Level, /*skipAbstract*/ false));
+    if (world != nullptr)
+        units.push_back({ world->Manifest().Name, [this, world](const DocumentCookOptions& options, std::string& error) {
+                             return CollectWorld(*world, options, error);
+                         } });
+    return Run(*profile, /*forceRebuild*/ false, std::move(units), std::move(finished));
 }
 
 bool CookSession::StartById(std::string_view profileId,
                             bool forceRebuild,
                             std::string levelName)
 {
-    std::vector<CookProfile> profiles = AvailableProfiles();
-    const auto found = std::find_if(
-        profiles.begin(), profiles.end(),
-        [profileId](const CookProfile& profile)
-        {
-            return profile.Id == profileId || profile.Name == profileId;
-        });
-    if (found == profiles.end())
-    {
-        State->LastError = "unknown cook profile '" + std::string(profileId) + "'";
-        Engine_.Logging().GetLogger<CookSession>().Error("cook: {}", State->LastError);
-        return false;
-    }
-    return Start(*found, forceRebuild, std::move(levelName));
+    const std::optional<CookProfile> profile = FindProfile(profileId);
+    if (!profile)
+        return Refuse("unknown cook profile '" + std::string(profileId) + "'");
+    return Start(*profile, forceRebuild, std::move(levelName));
+}
+
+std::optional<CookProfile> CookSession::FindProfile(std::string_view profileId) const
+{
+    const std::vector<CookProfile> profiles = AvailableProfiles();
+    const auto found = std::ranges::find_if(profiles, [profileId](const CookProfile& profile) {
+        return profile.Id == profileId || profile.Name == profileId;
+    });
+    return found != profiles.end() ? std::optional(*found) : std::nullopt;
 }
 
 std::vector<CookProfile> CookSession::AvailableProfiles() const
@@ -337,12 +416,12 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
         return;
     if (IsActive())
     {
-        Engine_.Logging().GetLogger<CookSession>().Warn(
+        Logging.GetLogger<CookSession>().Warn(
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, std::filesystem::path(Project_->Directory) / "assets",
-                                   ReadDouble(Engine_, "editor.cook.cell_size", 16.0), Engine_.Logging(), Assets_);
+    (void)RecookComposedDependents(savedSources, AssetsRoot(), CellSize(), Logging, Assets_,
+                                   ReadLightingParams(Console));
 }
 
 void CookSession::Cancel()
@@ -352,12 +431,8 @@ void CookSession::Cancel()
     State->Cancelling = true;
     if (State->Control != nullptr)
         State->Control->RequestCancel();
-    if (Task.IsValid() && Engine_.Tasks().Cancel(Task))
-    {
-        State->Active = false;
-        State->Cancelling = false;
-        State->LastError = "cook cancelled";
-    }
+    if (Task.IsValid() && Tasks.Cancel(Task))
+        State->Finish(CookOutcome::Cancelled, kCancelled);
 }
 
 bool CookSession::IsActive() const
@@ -370,8 +445,14 @@ CookSession::Status CookSession::GetStatus() const
     Status status;
     status.Active = State->Active;
     status.Cancelling = State->Cancelling;
-    status.ProfileName = State->ProfileName;
+    status.ProfileName = State->Profile.Name;
     status.LastError = State->LastError;
+    if (State->Active && State->Units.size() > 1 && State->Collected > 0)
+    {
+        status.UnitName = State->Units[State->Collected - 1].Name;
+        status.UnitNumber = static_cast<std::uint32_t>(State->Collected);
+        status.UnitCount = static_cast<std::uint32_t>(State->Units.size());
+    }
     if (State->Control != nullptr)
     {
         status.CompletedSteps = State->Control->CompletedSteps.load();
@@ -388,16 +469,6 @@ const CookSession::Record* CookSession::LastRecord() const
     return State->Last.Serial != 0 ? &State->Last : nullptr;
 }
 
-const std::string& CookSession::LastCookedWorld() const
-{
-    return State->LastWorld;
-}
-
-const std::string& CookSession::LastCookedZone() const
-{
-    return State->LastZone;
-}
-
 const std::optional<CookSession::Publication>& CookSession::FocusPublication()
 {
     const EditorDocument& focus = World_.FocusDocument();
@@ -406,7 +477,7 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
         key += std::string(World_.WorldPath()) + '|'
             + (World_.IsWorldSceneFocused() ? std::string("world scene") : ZoneIdToString(World_.FocusZone()));
     else if (Project_ != nullptr)
-        key += StandaloneCookScenePath(std::filesystem::path(Project_->Directory) / "assets", focus).generic_string();
+        key += StandaloneCookScenePath(AssetsRoot(), focus).generic_string();
     if (key == FocusPublishedKey)
         return FocusPublished;
     FocusPublishedKey = std::move(key);
@@ -414,7 +485,7 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
     if (Project_ == nullptr)
         return FocusPublished;
 
-    const std::filesystem::path assetsRoot = std::filesystem::path(Project_->Directory) / "assets";
+    const std::filesystem::path assetsRoot = AssetsRoot();
     Publication found;
     found.ContentRoot = assetsRoot;
     if (World_.IsWorld())
@@ -423,12 +494,12 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
         found.Scene = WorldCookScenePath(assetsRoot, worldStem,
                                          World_.IsWorldSceneFocused() ? std::nullopt
                                                                       : std::optional<ZoneId>(World_.FocusZone()));
-        found.ThisSession = State->LastWorld == worldStem;
+        found.ThisSession = State->Published.contains(worldStem);
     }
     else
     {
         found.Scene = StandaloneCookScenePath(assetsRoot, focus);
-        found.ThisSession = State->Last.Serial != 0 && State->Last.CookedScenePath == found.Scene;
+        found.ThisSession = State->Published.contains(found.Scene.generic_string());
     }
     std::error_code ec;
     if (!found.Scene.empty() && std::filesystem::is_regular_file(found.Scene, ec))

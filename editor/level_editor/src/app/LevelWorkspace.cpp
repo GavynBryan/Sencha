@@ -178,6 +178,7 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("lighting");
     Problems.Clear("components");
     Problems.Clear("brush cuts");
+    Problems.Clear("play");
 
     // An edit still open ends while what it edits is alive; then everything
     // bound to the workspace goes before the workspace does.
@@ -265,7 +266,7 @@ void LevelWorkspace::BuildPlayLoop()
                                                       Project ? &*Project : nullptr,
                                                       Assets ? &*Assets : nullptr);
     CookRuntime->RegisterConsoleCommands(engine.Console().Registry(), kCommandOwner);
-    CookRuntime->SetSaveGate([this](std::string& error) { return SaveBeforeLaunch(error); });
+    CookRuntime->SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
 }
 
 void LevelWorkspace::BuildFileActions()
@@ -612,25 +613,6 @@ void LevelWorkspace::AfterSettlingChanges(std::function<void()> proceed)
                     });
 }
 
-bool LevelWorkspace::SaveBeforeLaunch(std::string& error)
-{
-    const std::vector<DocumentRef> changed = Documents.ChangedDocuments();
-    (void)Documents.SaveAll();
-    // Only what this save wrote decides: an older failure for a document saved
-    // since by other means is not a reason to stop.
-    for (const DocumentRef& document : changed)
-    {
-        const DocumentSaveResult* result = Documents.LastSave().Find(document);
-        if (result != nullptr && (result->Status == DocumentSaveStatus::Conflict
-                                  || result->Status == DocumentSaveStatus::Failed))
-        {
-            error = "a document could not be saved";
-            return false;
-        }
-    }
-    return true;
-}
-
 void LevelWorkspace::Tick(FrameUpdateContext& ctx)
 {
     // The layout follows the window it is placed in, whether or not it is
@@ -852,6 +834,11 @@ void LevelWorkspace::PublishProblems()
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
     Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
+    if (CookRuntime != nullptr)
+    {
+        const std::optional<Problem>& stopped = CookRuntime->GetPlayLoop().Stopped();
+        Problems.Publish("play", stopped ? std::vector{ *stopped } : std::vector<Problem>{});
+    }
 }
 
 bool LevelWorkspace::OpenAsset(const ProjectFile& file)

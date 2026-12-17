@@ -280,7 +280,8 @@ built from the same source: a mismatch is refused at the handshake.
 ### From the editor
 
 `playserver [map]` in Kyusu launches the same pair: a headless authority and a
-windowed client joined to it. `editor.pie.host_port` picks the port. This is the
+windowed client joined to it, after saving and cooking as Play does
+(`docs/editor/level-design.md`, "Play"). `editor.pie.host_port` picks the port. This is the
 topology a shipped session runs, and unlike a listen server it does not make the
 host's rendering compete with the client's.
 

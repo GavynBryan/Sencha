@@ -2,19 +2,36 @@
 
 #include "render/SceneRenderQueueBuilder.h"
 
+#include <app/Engine.h>
 #include <core/console/ConsoleRegistry.h>
+#include <core/console/ConsoleService.h>
+
+#include <utility>
 
 EditorCookRuntime::EditorCookRuntime(Engine& engine, WorldDocument& world, ProjectDescriptor* project,
                                      RuntimeAssets* assets)
-    : Session(engine, world, project, assets)
-    , Driver(engine, world, project, assets)
+    : Session(engine.Logging(), engine.Console().Registry(), engine.Tasks(), world, project, assets)
+    , Driver(engine, project)
+    , Loop(engine.Logging(), Session, world, project,
+           { .Save = [this](std::string& error) { return !Save || Save(error); },
+             .CanLaunch = [this](std::string& error) { return Driver.CanLaunch(error); },
+             .Launch = [this](const PlayTarget& target, PlayTopology topology, std::string& error) {
+                 return Driver.Launch(target, topology, error);
+             } })
 {
+}
+
+void EditorCookRuntime::SetSaveGate(std::function<bool(std::string& error)> gate)
+{
+    Save = gate;
+    Session.SetSaveGate(std::move(gate));
 }
 
 void EditorCookRuntime::RegisterConsoleCommands(ConsoleRegistry& registry, std::string_view commandOwner)
 {
     Session.RegisterCommands(registry, commandOwner);
     Driver.RegisterCommands(registry, commandOwner);
+    Loop.RegisterCommands(registry, commandOwner, [this] { return SelectedProfile; });
 }
 
 void EditorCookRuntime::Start(bool rebuild)
@@ -42,14 +59,7 @@ void EditorCookRuntime::RefreshPreviewNow(SceneRenderQueueBuilder& previewBuilde
 
 void EditorCookRuntime::Update(SceneRenderQueueBuilder* previewBuilder)
 {
-    if (Session.PublicationSerial() != AppliedSerial)
-    {
-        AppliedSerial = Session.PublicationSerial();
-        if (!Session.LastCookedWorld().empty())
-            Driver.UseCookedWorld(Session.LastCookedWorld(), Session.LastCookedZone());
-        else if (const CookSession::Record* record = Session.LastRecord())
-            Driver.UseCookedLevel(record->Map);
-    }
+    Loop.Update();
 
     // A newer cook, or a focus on another level, refreshes an enabled
     // compiled view in place.

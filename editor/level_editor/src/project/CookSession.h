@@ -15,15 +15,34 @@
 #include <string_view>
 #include <vector>
 
-class Engine;
-class WorldDocument;
 class ConsoleRegistry;
+class EditorDocument;
+class LoggingProvider;
+class WorldDocument;
 struct ProjectDescriptor;
 struct RuntimeAssets;
 
-// Owns the editor's one active cook transaction. Input collection happens on
-// the owner thread; the immutable backend input runs through AsyncTaskQueue and
-// publishes its result at the engine completion phase.
+enum class CookOutcome : std::uint8_t
+{
+    Cooked,
+    Failed,
+    Cancelled,
+};
+
+// Saved sources one cook brings up to date: the scenes, then the level or the
+// world. A scene the world holds is left to the world's own cook, and one that is
+// only ever extended or included has nothing to cook.
+struct CookList
+{
+    std::vector<std::string> Scenes = {}; // asset paths
+    std::string Level = {};               // an asset path, or none
+    std::filesystem::path World = {};     // a .sworld, or none
+};
+
+// Owns the editor's one active cook: a run of units, each a document or a
+// world. A unit's input is collected on the owner thread once the one before
+// it has published; the immutable backend input runs through AsyncTaskQueue and
+// publishes its result at the engine completion phase. A failed unit ends the run.
 class CookSession
 {
 public:
@@ -35,7 +54,6 @@ public:
         std::uint64_t Serial = 0;
         std::uint32_t ProbeVolumeCount = 0;
         std::uint32_t ProbeCount = 0;
-        std::string Map;
         std::string ProfileId;
         std::vector<std::string> ReusedSteps;
         bool CacheHit = false;
@@ -46,22 +64,34 @@ public:
         bool Active = false;
         bool Cancelling = false;
         std::string ProfileName;
+        std::string UnitName; // what is being cooked, in a run of several
+        std::uint32_t UnitNumber = 0;
+        std::uint32_t UnitCount = 0;
         std::string StepName;
         std::uint32_t CompletedSteps = 0;
         std::uint32_t TotalSteps = 0;
         std::string LastError;
     };
 
-    CookSession(Engine& engine, WorldDocument& world,
-                ProjectDescriptor* project, RuntimeAssets* assets);
+    // Told once how a run ended, on the owner thread; GetStatus().LastError says
+    // why one failed. Not told when the session goes first.
+    using Finished = std::function<void(CookOutcome)>;
+
+    CookSession(LoggingProvider& logging, ConsoleRegistry& console, AsyncTaskQueue& tasks,
+                WorldDocument& world, ProjectDescriptor* project, RuntimeAssets* assets);
     ~CookSession();
 
+    // The document or world being edited, saved first.
     [[nodiscard]] bool Start(const CookProfile& profile,
                              bool forceRebuild = false,
                              std::string levelName = {});
     [[nodiscard]] bool StartById(std::string_view profileId,
                                  bool forceRebuild = false,
                                  std::string levelName = {});
+    // `list`, as it is on disk; whatever is up to date is found so by its
+    // fingerprint. `finished` may be told before this returns; false, with
+    // LastError set and `finished` never told, when the run could not start.
+    [[nodiscard]] bool StartList(const CookList& list, std::string_view profileId, Finished finished);
     void Cancel();
     void RecookDependents(std::span<const std::string> savedSources);
 
@@ -71,8 +101,6 @@ public:
     [[nodiscard]] bool IsActive() const;
     [[nodiscard]] Status GetStatus() const;
     [[nodiscard]] const Record* LastRecord() const;
-    [[nodiscard]] const std::string& LastCookedWorld() const;
-    [[nodiscard]] const std::string& LastCookedZone() const;
     [[nodiscard]] std::uint64_t PublicationSerial() const;
 
     // The cook the compiled view shows for the focus document: the scene its
@@ -95,11 +123,40 @@ public:
     // Runs before a cook reads the disk; false stops the cook with `error`.
     void SetSaveGate(std::function<bool(std::string& error)> gate) { SaveGate = std::move(gate); }
 
-private:
-    std::function<bool(std::string& error)> SaveGate;
-    struct SharedState;
+    // Shown every scene a cook is about to collect, on the owner thread.
+    void SetSceneObserver(std::function<void(const EditorDocument&)> observer) { SceneObserver = std::move(observer); }
 
-    Engine& Engine_;
+private:
+    struct SharedState;
+    // What a worker hands back: run on the owner thread, it publishes the result
+    // and returns why it could not, or nothing.
+    using Publish = std::function<std::string(SharedState&)>;
+    using Work = std::function<Publish()>;
+    struct Unit
+    {
+        std::string Name;
+        // Empty with no `error` when there is nothing here to cook on its own.
+        std::function<Work(const DocumentCookOptions& options, std::string& error)> Collect;
+    };
+
+    [[nodiscard]] bool Run(const CookProfile& profile, bool forceRebuild, std::vector<Unit> units, Finished finished);
+    [[nodiscard]] bool CanStart();
+    [[nodiscard]] bool Refuse(std::string error);
+    [[nodiscard]] std::optional<CookProfile> FindProfile(std::string_view profileId) const;
+    [[nodiscard]] bool CollectNext();
+    [[nodiscard]] Work CollectScene(const EditorDocument& document, std::string levelName, std::string sourceRel,
+                                    const DocumentCookOptions& options, std::string& error);
+    [[nodiscard]] Work CollectWorld(WorldDocument& world, const DocumentCookOptions& options, std::string& error);
+    [[nodiscard]] Unit SceneUnit(std::string_view assetPath, bool skipAbstract);
+    [[nodiscard]] std::filesystem::path AssetsRoot() const;
+    [[nodiscard]] double CellSize() const;
+
+    std::function<bool(std::string& error)> SaveGate;
+    std::function<void(const EditorDocument&)> SceneObserver;
+
+    LoggingProvider& Logging;
+    ConsoleRegistry& Console;
+    AsyncTaskQueue& Tasks;
     WorldDocument& World_;
     ProjectDescriptor* Project_ = nullptr;
     RuntimeAssets* Assets_ = nullptr;
