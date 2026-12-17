@@ -2,7 +2,6 @@
 
 #include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
-#include <jobs/JobSystem.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <render/LightImageSelection.h>
@@ -145,7 +144,7 @@ struct LitRooms
     }
 
     const RenderLightSet& Extract(LinkedViewSettings settings = { .MaxViews = 0 },
-                                  std::uint32_t maxImages = kMaxLightImages, JobSystem* jobs = nullptr)
+                                  std::uint32_t maxImages = kMaxLightImages)
     {
         Extraction.ExtractLights(Entities, Visible, Views.Main(), nullptr);
         Extraction.ExtractLinkedViews(
@@ -156,7 +155,6 @@ struct LitRooms
                 .Caches = RenderExtractCaches{ Meshes, Materials, MaterialSets },
                 .Extent = RenderExtent{ 1280, 720 },
                 .Settings = settings,
-                .Jobs = jobs,
                 .Visible = &Visible,
                 .MaxLightImages = maxImages,
             },
@@ -468,18 +466,6 @@ TEST(LightImageExtraction, ALinkedViewTakesTheImagesOfItsOwnZone)
     EXPECT_EQ(rooms.Views.Main().Lights.LightImageCount, 0u) << "the hall is out of the main eye's sight";
 }
 
-TEST(LightImageExtraction, WorkersChangeNothing)
-{
-    LitRooms serial;
-    LitRooms parallel;
-    for (LitRooms* rooms : { &serial, &parallel })
-        for (int light = 0; light < 12; ++light)
-            rooms->Light(kRoom, kInFrontOfRoomEnd + Vec3d{ 0.1f * static_cast<float>(light), 0.0f, 0.0f });
-    JobSystem jobs(3);
-    EXPECT_TRUE(SameImages(serial.Extract({ .MaxViews = 2 }), parallel.Extract({ .MaxViews = 2 }, kMaxLightImages, &jobs)));
-    EXPECT_EQ(serial.Counts().Candidates, parallel.Counts().Candidates);
-}
-
 TEST(LightImageCap, ImagesPastTheCapAreDroppedCountedAndLoggedOnceAtEachEnd)
 {
     LitRooms rooms;
@@ -515,7 +501,8 @@ TEST(LightImageCap, ARunOfDropsEndsWhenTheLastLinkGoes)
 {
     LitRooms rooms;
     rooms.Light(kRoom, kInFrontOfRoomEnd);
-    (void)rooms.Extract({ .MaxViews = 0 }, 0);
+    rooms.Light(kRoom, kInFrontOfRoomEnd);
+    (void)rooms.Extract({ .MaxViews = 0 }, 1);
     EXPECT_EQ(rooms.Counts().Dropped(), 1u);
     EXPECT_EQ(rooms.Sink.Dropped, 1);
     rooms.Links.clear();
@@ -523,6 +510,35 @@ TEST(LightImageCap, ARunOfDropsEndsWhenTheLastLinkGoes)
         (void)rooms.Extract();
     EXPECT_EQ(rooms.Sink.Recovered, 1);
     EXPECT_EQ(rooms.Counts().Candidates, 0u);
+}
+
+TEST(LightImageCap, AZeroBudgetCarriesNothingAndLogsNoDrop)
+{
+    LitRooms rooms;
+    rooms.Light(kRoom, kInFrontOfRoomEnd);
+    rooms.LookFrom(Vec3d{ 0.0f, 1.5f, 6.0f }, 0.0f);
+    for (int frame = 0; frame < 3; ++frame)
+        (void)rooms.Extract(LinkedViewSettings{ .MaxViews = 1 }, 0);
+    ASSERT_EQ(rooms.Views.Count(), 2u);
+    EXPECT_EQ(rooms.Views[1].Lights.LightImageCount, 0u);
+    EXPECT_EQ(rooms.Views.Main().Lights.LightImageCount, 0u);
+    EXPECT_EQ(rooms.Counts().Candidates, 0u);
+    EXPECT_EQ(rooms.Counts().Dropped(), 0u);
+    EXPECT_EQ(rooms.Sink.Dropped, 0);
+}
+
+TEST(LightImageCap, ARunOfDropsEndsWhenTheBudgetFallsToZero)
+{
+    LitRooms rooms;
+    rooms.Light(kRoom, kInFrontOfRoomEnd);
+    (void)rooms.Extract({ .MaxViews = 0 }, 0);
+    EXPECT_EQ(rooms.Sink.Dropped, 0);
+    rooms.Light(kRoom, kInFrontOfRoomEnd);
+    (void)rooms.Extract({ .MaxViews = 0 }, 1);
+    EXPECT_EQ(rooms.Sink.Dropped, 1);
+    for (int frame = 0; frame < 3; ++frame)
+        (void)rooms.Extract({ .MaxViews = 0 }, 0);
+    EXPECT_EQ(rooms.Sink.Recovered, 1);
 }
 
 TEST(LightImageCap, ImagesNeverTakeAnOrdinaryLightsSlot)

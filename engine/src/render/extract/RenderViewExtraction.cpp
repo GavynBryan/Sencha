@@ -86,10 +86,11 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
 
     LightImagesOpen = true;
-    const std::span<const LightImageCandidate> images = inputs.Visible != nullptr
+    const bool carriesImages = inputs.Visible != nullptr && inputs.MaxLightImages > 0;
+    const std::span<const LightImageCandidate> images = carriesImages
         ? LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active)
         : std::span<const LightImageCandidate>{};
-    if (inputs.Visible != nullptr)
+    if (carriesImages)
         LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights);
 
     ParticleBudgets particlesLeft = ParticleBudgetsLeft(inputs.ParticleBudget, main);
@@ -127,7 +128,8 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         view.Lights = main.Lights;
         view.Lights.Reset();
         ExtractLights(inputs.Entities, partitions, view, inputs.Probes);
-        LightImages.Select(images, partitions, view.Camera, request.Path, inputs.MaxLightImages, view.Lights);
+        if (carriesImages)
+            LightImages.Select(images, partitions, view.Camera, request.Path, inputs.MaxLightImages, view.Lights);
         if (inputs.Particles != nullptr && inputs.ParticleMeshes != nullptr)
         {
             ParticleMeshSource meshes = *inputs.ParticleMeshes;
