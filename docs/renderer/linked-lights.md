@@ -47,6 +47,7 @@ image; movers and receivers the cook did not chart still get the unshadowed imag
 | `GpuLightImage`, `MakeGpuLightImage`, `LightImageReaches` | `render/LightGpuTypes.h` | the record the shader reads, and the CPU twin of its test |
 | `RenderLightSet::LightImages` | `render/RenderLight.h` | a view's images, beside its ordinary lights |
 | `LightImageReaches`, the second light loop | `lighting.glsli`, `mesh_forward.frag.glsl`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
+| `LightImageVariantOf`, the light image families | `render/pass/MeshForwardPass.h` | which shader variant a view draws with ([Cost](#cost)) |
 
 `RenderViewExtraction` drives it inside `Extract/LinkedViews`, after the main view's
 lights and as each linked view is extracted.
@@ -145,9 +146,34 @@ No measurements exist yet. What follows is the work done, not its time.
 (`AnyLinkCarriesLiveLight`) and nothing more for images: no light walk, gather, selection
 or allocation, and every view's image count is zero. A frame with no active link does not
 test even that. `render.light_images.max` is read with the other linked-view cvars on any
-frame with an active link. The shader compares the view's image count with zero and reads
-no image. Each view's uniform block is 896 bytes larger whether or not it has images; only
-the images a view has are written.
+frame with an active link. Each view's uniform block is 896 bytes larger whether or not it
+has images; only the images a view has are written.
+
+**A view without images runs the exact shader it ran before images existed.** The image
+loop is compiled only into a separate variant of `mesh_forward.frag.glsl` and
+`mesh_debug_view.frag.glsl` (`MESH_LIGHT_IMAGES`), and `MeshForwardPass` draws a view
+with it only when the view's light set has an image (`LightImageVariantOf`). Even a loop
+that never runs changed how the driver compiled the ordinary loop, and with it the
+rounding of the ordinary lighting: golden images moved by one level in a pixel or two. The
+two loops share their light tests through the macros `CONTINUE_UNLESS_LIGHT_LIVE` and
+`CONTINUE_UNLESS_LIGHT_IN_RANGE` in `lighting.glsli`. A function would do the same work,
+but inlining its early returns gives the ordinary loop different SPIR-V; the macros leave
+it byte for byte what it was, apart from the block's declaration of the trailing
+`LightImages`, which no instruction reads.
+
+The variant costs, once the first view with images is drawn:
+
+- *Pipelines.* The eight opaque and four transparent pipelines again, for each clip variant
+  the pass has built: 12, or 24 with the clipped family that an active link warms. Under
+  `SENCHA_ENABLE_RENDER_PROFILING` a debug view with images builds four more per clip
+  variant. Each is tens of milliseconds of driver compilation on that frame, paid once;
+  a game in which no link carries live light builds none.
+- *Modules.* Two fragment modules, four under profiling.
+- *Switches.* None added. Every item of one view draws with one variant, and the pass
+  already binds a pipeline at the start of each view.
+
+If the variant fails to build, views draw without images from then on and the pass logs
+once.
 
 **Each link that carries live light** costs, per light and per direction it lets light
 pass:

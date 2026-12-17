@@ -129,8 +129,7 @@ void main()
     for (uint i = 0u; i < count; ++i)
     {
         GpuLight light = frame.Lights[i];
-        if (!ResolveLightInRange(light, inWorldPos, chartedReceiver))
-            continue;
+        CONTINUE_UNLESS_LIGHT_LIVE(light, chartedReceiver);
 
         float filtered = ResolveFilteredShadowVisibility(
             light, inWorldPos, geometricNormal);
@@ -159,13 +158,16 @@ void main()
         }
     }
 
+#ifdef MESH_LIGHT_IMAGES
     uint imageCount = min(frame.LightImageCount, MAX_LIGHT_IMAGES);
     for (uint i = 0u; i < imageCount; ++i)
     {
         GpuLightImage image = frame.LightImages[i];
-        if (!ResolveLightInRange(image.Light, inWorldPos, chartedReceiver)
-            || !LightImageReaches(image, inWorldPos))
+        CONTINUE_UNLESS_LIGHT_LIVE(image.Light, chartedReceiver);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(image.Light, inWorldPos)
+        if (!LightImageReaches(image, inWorldPos))
             continue;
+
         DirectLightTerms terms = EvaluateDirectLight(
             image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
             specularExponent, 1.0);
@@ -174,6 +176,7 @@ void main()
         diffuseOnly += baseColor.rgb * terms.Diffuse * terms.Radiance;
         specularOnly += specularTint * terms.Specular * terms.Radiance;
     }
+#endif
 
     if (frame.DebugView == DEBUG_DIFFUSE)
         outColor = vec4(diffuseOnly, 1.0);

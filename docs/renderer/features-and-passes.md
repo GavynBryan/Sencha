@@ -286,6 +286,15 @@ lit/unlit -- the channel is a view-uniform value, not a variant -- so
 fold deliberately: a debug view that kept the fragments the lit pass discards
 would describe geometry that is not on screen.
 
+The opaque, transparent and debug families also come in a light image variant,
+built from the same sources under `MESH_LIGHT_IMAGES`, which adds the loop over
+the view's light images ([linked-lights.md](linked-lights.md#cost)). A view whose
+light set has no images draws with the families above, whose fragment code is
+what it was before light images existed; a view with images draws every item with
+the variant. The variant is built on the first view that has images, not at
+prewarm, and a build that fails is final: the views draw without images and the
+pass logs once. Overdraw and the outline mask shade no light and have no variant.
+
 Pipelines are built at the end of `Setup` (prewarm) rather than on the first
 draw. Both formats are already known there, and driver compilation of the
 variants costs tens of milliseconds: paid at load it is invisible, paid on the

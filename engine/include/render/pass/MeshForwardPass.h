@@ -89,6 +89,15 @@ inline constexpr std::size_t kTransparentPipelineCount = 4;
                                     & (kOpaquePipelineDoubleSidedBit | kOpaquePipelineUnlitBit));
 }
 
+// The lit and debug families come without and with the light image loop, by whether the view
+// draws images, so a view without them runs the shader it ran before images existed.
+inline constexpr std::size_t kLightImageVariantCount = 2;
+
+[[nodiscard]] constexpr std::size_t LightImageVariantOf(const RenderLightSet& lights)
+{
+    return lights.LightImageCount > 0 ? 1u : 0u;
+}
+
 // The debug and overdraw families vary over two of the opaque family's three
 // axes: cull mode and alpha masking. Bit 0 double-sided, bit 1 masked.
 inline constexpr std::size_t kDebugPipelineCount = 4;
@@ -187,17 +196,21 @@ private:
     void DrawTransparent(const FrameContext& frame, const DrawContext& ctx,
                          const DrawToken& token);
     // `clip` is a clip variant, ClipVariantOf.
-    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t clip);
-    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t clip);
+    // `images` is a light image variant, LightImageVariantOf.
+    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
+    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
     [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t clip);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame,
-                                            bool overdraw, std::size_t clip);
+    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t clip,
+                                            std::size_t images);
 #endif
     // Created when a link is first active or a clipped item first drawn, so a game with
     // neither pays nothing for them. All modules or none.
     [[nodiscard]] bool EnsureClippedShaders();
+    // Created when a view first draws light images. All modules or none.
+    [[nodiscard]] bool EnsureLightImageShaders();
     void DestroyShaders(std::size_t clip);
+    void DestroyLightImageShaders();
     // The families the view's items draw with, for each clip variant they use.
     [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent);
     [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
@@ -265,26 +278,50 @@ private:
     };
     std::array<ForwardShaders, kClipVariantCount> ShaderSets;
     MeshClipMethod ClipMethod = MeshClipMethod::Discard;
-    ClippedFamilyState ClippedFamily = ClippedFamilyState::NotBuilt;
+    OnDemandFamilyState ClippedFamily = OnDemandFamilyState::NotBuilt;
+    // The fragment modules with the light image loop, one per clip variant.
+    struct LightImageShaders
+    {
+        ShaderHandle Fragment;
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+        ShaderHandle DebugFragment;
+#endif
+
+        [[nodiscard]] bool Complete() const
+        {
+            return Fragment.IsValid()
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+                && DebugFragment.IsValid()
+#endif
+                ;
+        }
+    };
+    std::array<LightImageShaders, kClipVariantCount> LightImageShaderSets;
+    OnDemandFamilyState LightImageFamily = OnDemandFamilyState::NotBuilt;
+    // The view's light image variant, for the family selection; zero when the family failed.
+    std::size_t ActiveLightImages = 0;
     // The DrawContext's slot, for the frame uniform and the family selection.
     std::uint8_t ActiveOutlineSlot = 0;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
+    template <std::size_t Count>
+    using ByClip = std::array<PipelineVariantSet<Count, AttachmentFormatKey>, kClipVariantCount>;
+    template <std::size_t Count>
+    using ByLightImagesAndClip = std::array<ByClip<Count>, kLightImageVariantCount>;
     // One variant per OpaquePipelineId: lit and unlit, back-face culled and
     // double-sided, opaque and alpha-masked.
-    // Each family is indexed by clip variant first.
-    std::array<PipelineVariantSet<kOpaquePipelineCount, AttachmentFormatKey>, kClipVariantCount> OpaquePipelines;
+    // The shaded families are indexed by light image variant, then clip variant.
+    ByLightImagesAndClip<kOpaquePipelineCount> OpaquePipelines;
     // Blended geometry: depth test on, depth write off, premultiplied over.
-    std::array<PipelineVariantSet<kTransparentPipelineCount, AttachmentFormatKey>, kClipVariantCount>
-        TransparentPipelines;
+    ByLightImagesAndClip<kTransparentPipelineCount> TransparentPipelines;
     // Cull and mask axes, the same two the debug families vary over.
-    std::array<PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey>, kClipVariantCount> OutlineMaskPipelines;
+    ByClip<kDebugPipelineCount> OutlineMaskPipelines;
     // Discarding needs the fragment code, so without clip distances a clipped
     // item of a material shader draws with the built-in shading.
     struct MaterialShaderFamily
     {
         ShaderHandle Fragment;
-        std::array<PipelineVariantSet<kOpaquePipelineCount, AttachmentFormatKey>, kClipVariantCount> Opaque;
-        std::array<PipelineVariantSet<kTransparentPipelineCount, AttachmentFormatKey>, kClipVariantCount> Transparent;
+        ByClip<kOpaquePipelineCount> Opaque;
+        ByClip<kTransparentPipelineCount> Transparent;
         bool Failed = false;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
@@ -299,8 +336,9 @@ private:
     // pipeline variant. A queue item's pipeline id is folded down to those two
     // bits by DebugPipelineIndex before indexing them. Masking has to survive
     // into the debug views or they describe geometry the lit pass cut away.
-    std::array<PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey>, kClipVariantCount> DebugPipelines;
-    std::array<PipelineVariantSet<kDebugPipelineCount, AttachmentFormatKey>, kClipVariantCount> OverdrawPipelines;
+    // Overdraw counts fragments and shades none, so it has no light image variant.
+    ByLightImagesAndClip<kDebugPipelineCount> DebugPipelines;
+    ByClip<kDebugPipelineCount> OverdrawPipelines;
     RenderDebugView ActiveDebugView = RenderDebugView::None;
 #endif
     MeshDrawSubmitter Submitter;

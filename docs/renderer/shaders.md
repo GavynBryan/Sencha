@@ -97,7 +97,10 @@ shaders is in `engine/CMakeLists.txt` under `if(SENCHA_ENABLE_VULKAN)`.
 again under extra defines; the mesh forward, outline mask and shadow depth shaders
 are compiled that way into the clip variants of
 [straddling-meshes.md](straddling-meshes.md#clip-method), embedded as
-`k<Name>ClipDistanceSpv` (vertex shaders) and `k<Name>ClipDiscardSpv`.
+`k<Name>ClipDistanceSpv` (vertex shaders) and `k<Name>ClipDiscardSpv`. The mesh forward
+and debug-view fragment shaders are also compiled under `MESH_LIGHT_IMAGES` into
+`k<Name>LightImagesSpv` and `k<Name>LightImagesClipDiscardSpv`, the variants a view with
+light images draws with ([linked-lights.md](linked-lights.md#cost)).
 
 glslc is invoked with `-MD -MF` and CMake consumes the depfile, so touching a
 `.glsli` rebuilds only the shaders that include it, not the engine.

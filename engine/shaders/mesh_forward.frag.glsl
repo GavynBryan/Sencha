@@ -50,8 +50,8 @@ void main()
     for (uint i = 0u; i < count; ++i)
     {
         GpuLight light = frame.Lights[i];
-        if (!ResolveLightInRange(light, inWorldPos, chartedReceiver))
-            continue;
+        CONTINUE_UNLESS_LIGHT_LIVE(light, chartedReceiver);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(light, inWorldPos)
 
         float shadowVisibility = ResolveFilteredShadowVisibility(
             light, inWorldPos, geometricNormal);
@@ -63,20 +63,23 @@ void main()
         lit += specularTint * terms.Specular * terms.Radiance;
     }
 
+#ifdef MESH_LIGHT_IMAGES
     uint imageCount = min(frame.LightImageCount, MAX_LIGHT_IMAGES);
     for (uint i = 0u; i < imageCount; ++i)
     {
         GpuLightImage image = frame.LightImages[i];
-        if (!ResolveLightInRange(image.Light, inWorldPos, chartedReceiver)
-            || !LightImageReaches(image, inWorldPos))
+        CONTINUE_UNLESS_LIGHT_LIVE(image.Light, chartedReceiver);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(image.Light, inWorldPos)
+        if (!LightImageReaches(image, inWorldPos))
             continue;
+
         DirectLightTerms terms = EvaluateDirectLight(
             image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
             specularExponent, 1.0);
-
         lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
         lit += specularTint * terms.Specular * terms.Radiance;
     }
+#endif
 
     // Baked static direct diffuse (diffuse only, no specular). The lights
     // that fed this term are skipped by the loop above on charted receivers,

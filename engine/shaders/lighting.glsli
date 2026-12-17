@@ -6,18 +6,23 @@ struct DirectLightTerms
     float Specular;
 };
 
-// Whether a light can light this receiver at all, its type left plain. A charted
-// receiver's copy of a baked light is already in its lightmap; skipping the live one is
-// what keeps the term single-counted. Past its range a light contributes exactly zero,
-// so it never pays for the shadow filter's taps.
-bool ResolveLightInRange(inout GpuLight light, vec3 worldPosition, bool chartedReceiver)
-{
-    bool inLightmap = (light.Type & LIGHT_BAKED_BIT) != 0u && chartedReceiver;
-    light.Type &= LIGHT_TYPE_MASK;
-    vec3 toLight = light.PositionRange.xyz - worldPosition;
-    float range = max(light.PositionRange.w, 1e-4);
-    return !inLightmap && light.Type <= 1u && dot(toLight, toLight) < range * range;
-}
+// The light tests both light loops share, as macros so each loop compiles as if written out:
+// docs/renderer/linked-lights.md, "Cost". A charted receiver takes a baked light from its lightmap.
+#define CONTINUE_UNLESS_LIGHT_LIVE(light, chartedReceiver) \
+    if (((light).Type & LIGHT_BAKED_BIT) != 0u && (chartedReceiver)) \
+        continue; \
+    (light).Type &= LIGHT_TYPE_MASK; \
+    if ((light).Type > 1u) \
+        continue
+
+// Past its range a light contributes exactly zero, so it never pays for the shadow filter's taps.
+#define CONTINUE_UNLESS_LIGHT_IN_RANGE(light, worldPosition) \
+    { \
+        vec3 toLight = (light).PositionRange.xyz - (worldPosition); \
+        float lightRange = max((light).PositionRange.w, 1e-4); \
+        if (dot(toLight, toLight) >= lightRange * lightRange) \
+            continue; \
+    }
 
 // Whether the straight path from a surface to the light passes the far aperture from its
 // front. The CPU twin is LightImageReaches in render/LightGpuTypes.h.
