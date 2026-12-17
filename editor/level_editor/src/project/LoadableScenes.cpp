@@ -15,7 +15,8 @@ bool LiesAmongLevels(std::string_view assetPath)
 void LoadableScenes::Refresh(const std::filesystem::path& assetsRoot,
                              std::span<const std::filesystem::path> contentRoots)
 {
-    const std::vector<ProjectFile> files = ScanProjectFiles(contentRoots);
+    (void)Files.Refresh(contentRoots);
+    const std::span<const ProjectFile> files = Files.Files();
     References.Refresh(files, {}, ReadProjectFileText);
 
     Scenes.clear();

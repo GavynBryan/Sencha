@@ -23,6 +23,7 @@ public:
     [[nodiscard]] bool IsPrefab(std::string_view assetPath) const;
 
 private:
+    ProjectFileIndex Files;
     ReferenceIndex References;
     std::vector<std::string> Scenes;
 };

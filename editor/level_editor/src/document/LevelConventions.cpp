@@ -112,10 +112,7 @@ LevelConventionsLookup FindLevelConventions(std::span<const std::filesystem::pat
     LevelConventionsLookup lookup;
     lookup.Values = Defaults();
 
-    std::vector<ProjectFile> found;
-    for (ProjectFile& file : ScanProjectFiles(roots))
-        if (file.Subtype == kLevelConventionsSubtype)
-            found.push_back(std::move(file));
+    const std::vector<ProjectFile> found = ScanProjectFilesOfSubtype(roots, kLevelConventionsSubtype);
     if (found.empty())
         return lookup;
     if (found.size() > 1)
