@@ -277,9 +277,9 @@ TEST_F(ColliderAuthoringTest, ACharacterOffersEveryLoadedProfile)
     const EntityId body = Crate();
     Entities().AddComponent<CharacterController>(body, CharacterController{});
     const std::vector<PropertyNode> rows = Inspector->Nodes();
-    const PropertyNode* profile = Find(rows, "CharacterController:profile");
+    const PropertyNode* profile = Find(rows, "CharacterController/profile");
     ASSERT_NE(profile, nullptr);
     EXPECT_EQ(profile->Descriptor.Choices, (std::vector<std::string>{ "None", "World", "Prop", "Character" }));
-    ASSERT_EQ(Inspector->CommitEdit("CharacterController:profile", "Prop"), PropertyEditResult::Applied);
+    ASSERT_EQ(Inspector->CommitEdit("CharacterController/profile", "Prop"), PropertyEditResult::Applied);
     EXPECT_EQ(Entities().TryGet<CharacterController>(body)->Profile, CollisionProfilesOf(Entities()).Find("Prop"));
 }
