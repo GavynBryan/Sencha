@@ -143,7 +143,7 @@ ProjectFileIndex::Stamp ProjectFileIndex::StampOf(const std::filesystem::path& f
     stamp.Modified = std::filesystem::last_write_time(file, ec);
     if (const std::filesystem::path statement = IdStatementOf(file); statement != file)
     {
-        // A missing sidecar reads as size 0 and no time, which a new one changes.
+        // A missing sidecar reads as the error size and no time, which a new one changes.
         stamp.StatementSize = std::filesystem::file_size(statement, ec);
         stamp.StatementModified = std::filesystem::last_write_time(statement, ec);
     }
@@ -155,15 +155,18 @@ bool ProjectFileIndex::Refresh(std::span<const std::filesystem::path> roots)
     std::unordered_map<std::string, Entry> next;
     bool changed = false;
     ForEachContentFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
+        const std::string key = file.generic_string();
+        if (next.contains(key)) // under two roots: counted at the first
+            return;
         const Stamp stamp = StampOf(file);
-        const auto known = ByFile.find(file.generic_string());
+        const auto known = ByFile.find(key);
         if (known != ByFile.end() && known->second.FileStamp == stamp)
         {
             next.insert(ByFile.extract(known));
             return;
         }
         changed = true;
-        next.emplace(file.generic_string(), Entry{ .File = Describe(root, file), .FileStamp = stamp });
+        next.emplace(key, Entry{ .File = Describe(root, file), .FileStamp = stamp });
     });
     // Whatever is left was not found again: removed, or under a root no longer given.
     changed = changed || !ByFile.empty();

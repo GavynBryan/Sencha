@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <span>
 
 // A project's content as the editor finds it: every content file under its
 // roots, named by asset path, a data asset knowing its subtype, and none of
@@ -183,4 +184,19 @@ TEST(ProjectFileIndex, AFileIsReadAgainWhenTheSidecarStatingItsIdChanges)
     content.Write("textures/Checker.PNG.meta", ("{ \"id\": \"" + AssetIdToString(id) + "\" }").c_str());
     EXPECT_TRUE(index.Refresh(roots));
     EXPECT_EQ(index.Files()[2].StatedId, id);
+}
+
+// A file under two roots is one file: the second sighting is not a change.
+TEST(ProjectFileIndex, AFileUnderTwoRootsDoesNotReadAsChangedEveryTime)
+{
+    ContentRoot content;
+    const std::filesystem::path twice[] = { content.Root, content.Root };
+    const std::filesystem::path nested[] = { content.Root, content.Root / "data" };
+    for (const std::span<const std::filesystem::path> roots : { std::span(twice), std::span(nested) })
+    {
+        ProjectFileIndex index;
+        ASSERT_TRUE(index.Refresh(roots));
+        EXPECT_FALSE(index.Refresh(roots));
+        EXPECT_FALSE(index.Refresh(roots));
+    }
 }
