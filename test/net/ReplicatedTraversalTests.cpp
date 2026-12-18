@@ -1111,8 +1111,12 @@ TEST(MirroredRelocation, ThePresentedSerialAndPoseChangeTogetherAndTheHistorySna
         const float x = world.TryGet<LocalTransform>(entity)->Value.Position.X;
         const std::uint32_t serial = RelocationSerialOf(world, entity);
         EXPECT_TRUE((serial == 0 && x < 1.0f) || (serial == 1 && x > 39.0f)) << local;
-        const bool snapped = world.TryGet<WorldTransformHistory>(entity)->State == HistoryState::Snapping;
+        const bool snapped = SnapsAtNextCapture(*world.TryGet<WorldTransformHistory>(entity));
         EXPECT_EQ(snapped, serial == 1 && !changed) << local;
+        if (snapped)
+        {
+            EXPECT_EQ(PresentationSampleOf(world, entity, 1.0).Serial, 0u) << "drawn from before until the capture";
+        }
         changed = changed || serial == 1;
     }
     EXPECT_TRUE(changed) << "the presented tick never reached the relocated sample";

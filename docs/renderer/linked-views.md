@@ -85,8 +85,9 @@ the rig to it says which side it is on. `PresentCameraView` decides that side, o
 when the step from where the camera's rig root is drawn (`PresentationRootOf`,
 the entity a relocation moves, so the one whose side the simulation decides) to
 the presented eye passes through an aperture's rectangle
-from the front, and that end shows its far side (`ShowsWayThrough`: a traveller may
-enter there and the far zone is drawn), the view, and the offset carried to what the
+from the front, and that end shows its far side to the rig (`ShowsWayThroughTo`: a
+traveller may enter there and the far zone is drawn, or the rig itself just came out
+there, [`docs/zone/links.md`](../zone/links.md#recent-exits)), the view, and the offset carried to what the
 camera holds, go through that link's mapping. The main view is then drawn from the
 camera a view through that aperture would have used, and selection runs from there
 like any other frame. An eye past the plane beside the rectangle, or behind an end

@@ -2,6 +2,7 @@
 
 #include <camera/CameraBobState.h>
 #include <camera/CameraFovScale.h>
+#include <camera/CameraRightingState.h>
 #include <camera/CameraShake.h>
 #include <camera/CameraTiltState.h>
 #include <ecs/World.h>
@@ -19,4 +20,6 @@ void PresentCameraEffects(World& world, EntityId camera, const FixedSimulationLo
         bob->Update(world, camera, now);
     if (CameraTiltState* tilt = world.TryGetResource<CameraTiltState>())
         tilt->Update(world, camera, now);
+    if (CameraRightingState* righting = world.TryGetResource<CameraRightingState>())
+        righting->Update(world, camera, now);
 }

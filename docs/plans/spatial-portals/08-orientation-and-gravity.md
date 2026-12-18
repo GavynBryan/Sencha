@@ -247,7 +247,8 @@ The first half moved the protocol version to 15 and the module ABI to 133.
 
 Carried: none. The camera hangs from the body, the body from the frame.
 
-Preserved and tilted: presentation only, from commit. The drawn view keeps its carried
+Preserved and tilted: built for a first-person camera (`docs/gameplay/camera.md`,
+"Righting"). Presentation only, from commit. The drawn view keeps its carried
 roll and eye position and eases to the upright pose over an authored time (default 0.3 s;
 a live cvar until tuned).
 
@@ -263,7 +264,12 @@ a live cvar until tuned).
   floor-to-wall map.
 - The residual is keyed by relocation serial. A rolled-back crossing drops it; one the
   authority made and the client missed starts it.
-- A body others see gets the same easing on its drawn pose.
+- A body others see gets the same easing on its drawn pose. Not built
+  (`docs/deferred.md`, "Righting a drawn body"), nor is an orbit camera's
+  ("Righting an orbit camera at a tilt").
+- Built as: the eye goes in a straight line about the body's centre, not along an arc, so
+  that a floor to floor crossing does not swing it half a metre to the side. It passes the
+  plane inside the opening for anything that fell in; camera.md gives the bound.
 
 ## 6. Everything that assumes world up
 
@@ -367,7 +373,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
-| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Left: linking a face at any angle in Kyusu, the minimum exit rise, the view righting itself, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
+| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Left: linking a face at any angle in Kyusu, the minimum exit rise, the righting of an orbit camera and of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
 
 16C and 16D can run side by side.

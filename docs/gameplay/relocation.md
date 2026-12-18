@@ -303,10 +303,12 @@ blend until the capture that closes its tick. `PresentationSampleOf`
 (`world/transform/TransformHistory.h`) returns the drawn pose with the serial of
 the entity whose pose decides it (its own history, or the nearest one up its
 parent chain), one behind while that history is drawn from before its latest
-jump that advanced the serial. A consumer comparing that with the one it last saw sees the jump in the
-frame it is drawn, at any frame rate (`docs/core-systems-map.md`, "Pose
-discontinuities"); particle anchoring is the first such consumer
-(`docs/particles/runtime.md`, "Jumps").
+jump that advanced the serial. A snap that a mirror or a reconcile made after
+setting the serial itself says so with `RequestTransformHistorySnapForSerial`,
+and is drawn from before in the same way. A consumer comparing the serial
+with the one it last saw sees the jump in the frame it is drawn, at any frame
+rate (`docs/core-systems-map.md`, "Pose discontinuities"); particle anchoring is
+the first such consumer (`docs/particles/runtime.md`, "Jumps").
 
 ## `RelocationTurns`
 
@@ -316,7 +318,7 @@ keyed by the serial each one advanced to. Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
 before it is never mistaken for one that turned nothing. A serial with an entry
-turned by that entry's rotation. A serial with no entry turned nothing, as a
+turned by that entry's rotation (`TurnAt`). A serial with no entry turned nothing, as a
 placement does. `TurnBetween` composes the rotations from one serial to a later
 one, and its conjugate takes a direction back, at any tilt. It answers nothing
 for a serial older than the floor, which an eviction raises, or for one the
@@ -330,13 +332,21 @@ to the owner on each relocation.
 
 ## `FrameRelocations`
 
-A World resource listing the frame's relocations in order: entity, serial
-after, mapping, the world pose before, tick fraction. A consumer that wants to carry its own history
-across reads the mapping; one that only needs to reset compares serials and
-never reads it. The mapping and the pose before say where a view carried whole
-through the link would be, which is what a presentation that rights itself from
-there needs. Particle anchoring reads it: a world-space effect on an entity
-carried through a link lays its trail up to the entry and on from the exit
+A World resource listing the frame's relocations in order: entity, serial after, mapping,
+the pose's own mapping, the world pose before, tick fraction and tick. A consumer that wants
+to carry its own history across reads the mapping; one that only needs to reset compares
+serials and never reads it. The two mappings and the pose before say where a view carried
+whole through the link would be and where it settles, which is what the camera's righting
+reads (`docs/gameplay/camera.md`, "Righting").
+
+The tick is the number of ticks the clock has run once the capture that takes the
+relocated pose is made, so a relocation is at `(tick + tick fraction)` times the tick
+length on the presentation clock (`CameraEffectClock`), whether it was made in a tick or
+between two. The host sets it with `SetFrameRelocationsTicksRun` after each tick, to the
+ticks run so far; the engine does that at the end of each fixed tick. A host that never
+calls it times every record at tick one, so a consumer that reads the time sees a
+crossing long past. Particle anchoring reads the record too: a world-space effect on an
+entity carried through a link lays its trail up to the entry and on from the exit
 (`docs/particles/runtime.md`, "Jumps").
 
 The engine's `EndFrame` phase empties it with `ClearFrameRelocations` after the
@@ -391,9 +401,10 @@ relocation whichever was asked for first: carrying a snapping history does
 nothing. A second relocation before the capture composes with the first and
 crosses at the later of the two fractions; one blend cannot show two crossings.
 
-`ResolvePresentationPose` is the one place that decides which side of a
-relocation an entity is drawn on. `PresentationPoseOf`, mesh and shadow-caster
-extraction and presentation-domain transform propagation all go through it, so
+`ResolvePresentationPose` decides which side of a relocation an entity is drawn on.
+`PresentationSampleOf`, `ShiftNotYetDrawn` and `IsDrawnBeforeTiltingCrossing` answer from the
+same side in `TransformHistory.cpp`. `PresentationPoseOf`, mesh and shadow-caster
+extraction and presentation-domain transform propagation all go through them, so
 cameras, attachments, children and extraction agree. A child is drawn through
 its parent's resolved pose.
 

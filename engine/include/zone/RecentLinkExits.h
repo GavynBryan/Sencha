@@ -58,3 +58,8 @@ private:
 // After `root` crossed `entered`: records the end it came out of when the link
 // lets no traveller in there, else forgets any exit recorded before.
 void RecordLinkExit(World& world, EntityId root, const CrossingEnd& entered);
+
+// Whether an eye or a body part of `root` reaches through the end `near` of `link`:
+// it shows the way through to everyone, or `root` came out of it.
+[[nodiscard]] bool ShowsWayThroughTo(const ResolvedLink& link, DockSide near, EntityId root,
+                                     const RecentLinkExits* exits);

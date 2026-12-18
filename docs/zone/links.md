@@ -588,7 +588,9 @@ one-way link), `RecordLinkExit` records `{ root, link, end }` in the World's
 `RecentLinkExits` resource, made on the first such crossing; any other crossing
 forgets what the root had recorded. The record is what lets the renderer draw the
 traveller's back half through an end nobody may enter
-([`docs/renderer/straddling-meshes.md`](../renderer/straddling-meshes.md#admission)).
+([`docs/renderer/straddling-meshes.md`](../renderer/straddling-meshes.md#admission)), and
+the traveller's own eye look back through it while it is still behind the plane; no other
+eye does (`ShowsWayThroughTo`).
 
 `ResolvedLinksSystem::PreSimulate` prunes the records each frame: a root that died,
 a link no longer active, and a root standing farther than `kStraddlingRootReach`
@@ -728,9 +730,11 @@ through the code for every tilt:
   The commit puts the character at the place.
 - **Drawn**, the centre is continuous: it goes into the plane where it comes out,
   and the move beside the exit is drawn after the plane
-  (`docs/gameplay/relocation.md`, "Presenting"). The view turns at once to the
-  clamped aim; the roll is not eased out yet (`docs/deferred.md`, "A view carried
-  through a tilted link").
+  (`docs/gameplay/relocation.md`, "Presenting"). A first-person view goes on as the
+  link carried it, eye and roll, and rights itself over 0.3 s
+  (`docs/gameplay/camera.md`, "Righting"). The crosshair is on the aim throughout but
+  for what the pitch limit took; shots leave from the settled eye, up to 1.4 m from the
+  drawn one until it arrives.
 
 In the air afterwards the usual air control applies. With no key held nothing
 slows the flight. A key held against it brakes it as it brakes any jump: a
@@ -1044,8 +1048,11 @@ collision, so a wall the aperture is set flat on does not stop it. The boom
 continuation presumes linked views (plan Stage 4): until a view is drawn through an
 aperture, a camera continued through one shows the near side's recess wall,
 and the body is out of sight until it is a boom's length past the exit. Camera tilt treats a change
-of its subject's drawn `RelocationSerial` as a jump. A first-person camera is
-parented to its body and needs nothing.
+of its subject's drawn `RelocationSerial` as a jump. At a tilted link the boom turns to
+the new aim at the plane and the picture rolls with it at once
+(`docs/deferred.md`, "Righting an orbit camera at a tilt"). A first-person camera is
+parented to its body; its view rights itself after a tilt
+(`docs/gameplay/camera.md`, "Righting").
 
 ## Navigation
 
