@@ -64,7 +64,8 @@ tree (`python3 -m venv ~/.venvs/lizard && ~/.venvs/lizard/bin/pip install lizard
 and configure with `-DSENCHA_LIZARD_EXECUTABLE=$HOME/.venvs/lizard/bin/lizard`, or put
 it on `PATH`. Without it,
 ctest reports `complexity_ratchet` as skipped, never as passed. CI installs the same
-pinned version; another version may count differently, so bump the pin and
+pinned version and also runs `check` directly in its own step, so a lizard that fails
+to reach CMake cannot turn the ctest skip into a pass; another version may count differently, so bump the pin and
 regenerate together.
 
 On `a6010346f`: 597 functions over 15, 347 in `engine/` (7 in `physics/`, 2 in

@@ -65,6 +65,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/lizard"
           "$RUNNER_TEMP/lizard/bin/pip" install --quiet lizard==1.26.1
 
+      # Run directly as well as through ctest: if the executable never reaches
+      # CMake, complexity_ratchet is skipped and the job would still pass.
+      - name: Complexity ratchet
+        run: python3 scripts/check_complexity.py check --lizard "$RUNNER_TEMP/lizard/bin/lizard"
+
       - name: Configure
         run: >-
           cmake --preset ci
