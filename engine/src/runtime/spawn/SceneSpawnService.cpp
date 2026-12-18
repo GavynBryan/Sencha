@@ -143,7 +143,7 @@ SceneSpawnId SceneSpawnService::RequestSpawn(std::string_view sceneAssetPath,
     {
         record->State = Request::Phase::Failed;
         record->Error = "no asset system is connected";
-        log.Error("SceneSpawnService: spawn of '{}' refused: {}",
+        log.Error("spawn of '{}' refused: {}",
                   record->ScenePath, record->Error);
         return record->Id;
     }
@@ -154,7 +154,7 @@ SceneSpawnId SceneSpawnService::RequestSpawn(std::string_view sceneAssetPath,
         record->State = Request::Phase::Failed;
         record->Error = "'" + record->ScenePath
             + "' did not resolve to a cooked scene asset";
-        log.Error("SceneSpawnService: spawn refused: {}", record->Error);
+        log.Error("spawn refused: {}", record->Error);
         return record->Id;
     }
     record->Source = asset->Id;
@@ -190,7 +190,7 @@ SceneSpawnId SceneSpawnService::RequestSpawn(std::string_view sceneAssetPath,
                 return;
             for (const std::string& retuned : outcome.Retuned)
                 Logging.GetLogger<SceneSpawnService>().Warn(
-                    "SceneSpawnService: '{}' keeps its scene's value over the saved one: {}", pending->ScenePath,
+                    "'{}' keeps its scene's value over the saved one: {}", pending->ScenePath,
                     retuned);
             const std::string& refused = outcome.Refused;
             if (!build->Settle())
@@ -198,7 +198,7 @@ SceneSpawnId SceneSpawnService::RequestSpawn(std::string_view sceneAssetPath,
                 pending->State = Request::Phase::Failed;
                 pending->Error = build->Error();
                 Logging.GetLogger<SceneSpawnService>().Error(
-                    "SceneSpawnService: spawn of '{}' failed: {}",
+                    "spawn of '{}' failed: {}",
                     pending->ScenePath, pending->Error);
                 return;
             }
@@ -208,7 +208,7 @@ SceneSpawnId SceneSpawnService::RequestSpawn(std::string_view sceneAssetPath,
                 pending->State = Request::Phase::Failed;
                 pending->Error = "'" + pending->ScenePath + "': " + refused;
                 Logging.GetLogger<SceneSpawnService>().Error(
-                    "SceneSpawnService: spawn refused: {}", pending->Error);
+                    "spawn refused: {}", pending->Error);
                 return;
             }
             if (pending->Lifetime == SceneSpawnLifetime::OwnedByRoot)
@@ -223,7 +223,7 @@ SceneSpawnId SceneSpawnService::RequestSpawn(std::string_view sceneAssetPath,
                     pending->Error = "a root-owned spawn needs one root entity; '"
                         + pending->ScenePath + "' has " + std::to_string(roots);
                     Logging.GetLogger<SceneSpawnService>().Error(
-                        "SceneSpawnService: spawn refused: {}", pending->Error);
+                        "spawn refused: {}", pending->Error);
                     return;
                 }
             }
@@ -341,7 +341,7 @@ void SceneSpawnService::Instantiate(Request& request)
         request.Error = importError.Message.empty()
             ? "no serialization context (asset system disconnected)"
             : std::move(importError.Message);
-        log.Error("SceneSpawnService: spawn of '{}' failed to import: {}",
+        log.Error("spawn of '{}' failed to import: {}",
                   request.ScenePath, request.Error);
     }
     else
@@ -382,7 +382,7 @@ void SceneSpawnService::Instantiate(Request& request)
                 DestroySceneInstance(world, request.Instance);
                 request.State = Request::Phase::Failed;
                 request.Error = "a root-owned spawn imported without a single root";
-                log.Error("SceneSpawnService: spawn of '{}' failed: {}",
+                log.Error("spawn of '{}' failed: {}",
                           request.ScenePath, request.Error);
             }
         }

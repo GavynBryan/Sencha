@@ -42,7 +42,7 @@ SkeletonHandle SkeletonAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (!staged.IsValid())
     {
-        Log.Error("SkeletonAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
@@ -50,20 +50,20 @@ SkeletonHandle SkeletonAssetLoader::CommitTyped(AssetStaging&& staged)
     SkeletonData* data = std::any_cast<SkeletonData>(&staged.Payload);
     if (data == nullptr)
     {
-        Log.Error("SkeletonAssetLoader: staging payload for '{}' is not SkeletonData",
+        Log.Error("staging payload for '{}' is not SkeletonData",
                   staged.Record.Path);
         return {};
     }
 
     if (!Cache)
     {
-        Log.Error("SkeletonAssetLoader: missing SkeletonCache for '{}'", staged.Record.Path);
+        Log.Error("missing SkeletonCache for '{}'", staged.Record.Path);
         return {};
     }
 
     SkeletonHandle handle = Cache->Register(staged.Record.Path, std::move(*data));
     if (!handle.IsValid())
-        Log.Error("SkeletonAssetLoader: failed to register skeleton '{}'", staged.Record.Path);
+        Log.Error("failed to register skeleton '{}'", staged.Record.Path);
 
     return handle;
 }

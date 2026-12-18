@@ -60,11 +60,11 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
             }
             SetCameraSubject(world, Camera, Body);
             if (Log != nullptr)
-                Log->Info("FpsGame: local player attached to its pawn");
+                Log->Info("local player attached to its pawn");
         }
         else if (subject.IsValid() && Log != nullptr)
         {
-            Log->Warn("FpsGame: the driven body carries no camera child; "
+            Log->Warn("the driven body carries no camera child; "
                       "nothing is looking through it");
         }
     }

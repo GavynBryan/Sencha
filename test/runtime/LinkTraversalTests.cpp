@@ -2,6 +2,8 @@
 // hold, straddle, back out, refusals, zone ownership, and the system's answer to
 // a link that goes away. docs/zone/links.md, "Character traversal".
 
+#include "CapturedLog.h"
+
 #include <app/LinkTraversalSystem.h>
 #include <attach/Attachment.h>
 #include <participant/LocalControl.h>
@@ -12,7 +14,6 @@
 #include <inventory/InventoryComponents.h>
 #include <inventory/InventoryKit.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/ComponentPersistence.h>
 #include <ecs/WorldComponentSchema.h>
@@ -1085,16 +1086,6 @@ TEST(LinkTraversalSystemTest, AStraddlerIsForgottenWhenItBacksOutOrIsMovedElsewh
 
 namespace
 {
-    struct WarningLines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Lines.emplace_back(message);
-        }
-
-        std::vector<std::string> Lines;
-    };
 }
 
 TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedOncePerAperture)
@@ -1102,7 +1093,7 @@ TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedO
     TraversalWorld fx;
     fx.RoomAndHall();
     LoggingProvider logging;
-    WarningLines& warnings = logging.AddSink<WarningLines>();
+    CapturedLog& warnings = logging.AddSink<CapturedLog>();
     LinkTraversalSystem::Services services;
     services.Log = &logging.GetLogger<LinkTraversalSystem>();
     LinkTraversalSystem system(fx.Runtime, services);
@@ -1119,10 +1110,10 @@ TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedO
         system.Drain();
     }
     EXPECT_EQ(fx.Refusals(CrossingRefusal::ReverseBeforeClear), 3u);
-    ASSERT_EQ(warnings.Lines.size(), 1u);
-    EXPECT_NE(warnings.Lines[0].find("aperture B"), std::string::npos) << warnings.Lines[0];
-    EXPECT_NE(warnings.Lines[0].find("went back behind it outside the rectangle it fits"), std::string::npos)
-        << warnings.Lines[0];
+    ASSERT_EQ(warnings.Warnings().size(), 1u);
+    EXPECT_NE(warnings.Warnings()[0].find("aperture B"), std::string::npos) << warnings.Warnings()[0];
+    EXPECT_NE(warnings.Warnings()[0].find("went back behind it outside the rectangle it fits"), std::string::npos)
+        << warnings.Warnings()[0];
 }
 
 namespace

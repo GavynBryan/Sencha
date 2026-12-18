@@ -125,7 +125,7 @@ DataAssetCacheHandle ArenaSessionPolicy::AcquireDataAsset(std::string_view path)
     AssetLease lease = Assets().Assets.LoadLease(path, AssetType::Data);
     if (!lease.IsValid())
     {
-        Log.Warn("ArenaGame: '{}' did not load; running without it", path);
+        Log.Warn("'{}' did not load; running without it", path);
         return {};
     }
 
@@ -152,7 +152,7 @@ const CompiledArenaSettings* ArenaSessionPolicy::GameSettings()
         Assets().DataAssets.TryGet<CompiledArenaSettings>(
             GameSettingsAsset.GetToken(), "game.settings");
     if (settings == nullptr)
-        Log.Warn("ArenaGame: '{}' is not a game.settings", kGameSettingsPath);
+        Log.Warn("'{}' is not a game.settings", kGameSettingsPath);
     return settings;
 }
 
@@ -164,7 +164,7 @@ void ArenaSessionPolicy::SetupInputMapping()
     Input = BindInputProfile(world, Assets(), kInputProfilePath, "gameplay", Log);
     if (!Input.Ready())
     {
-        Log.Error("ArenaGame: no controls; the game cannot be played");
+        Log.Error("no controls; the game cannot be played");
         return;
     }
 

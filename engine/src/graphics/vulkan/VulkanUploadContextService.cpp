@@ -15,7 +15,7 @@ VulkanUploadContextService::VulkanUploadContextService(
 {
     if (!device.IsValid() || UploadQueue == VK_NULL_HANDLE)
     {
-        Log.Error("VulkanUploadContextService: upstream Vulkan services not valid");
+        Log.Error("upstream Vulkan services not valid");
         return;
     }
 

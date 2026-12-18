@@ -24,7 +24,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 - `AssetPreloader::CommitReady` (`engine/include/assets/runtime/AssetPreloader.h:167`): decides which staged assets commit, dependencies first.
 - `ImportAssetsOnDemand` (`engine/include/assets/cook/ImportOnDemand.h:40`): decides which sources are stale and re-imports only those.
-- `MeshLoader::LoadFromReader` (`engine/src/assets/static_mesh/MeshLoader.cpp:211`): accepts or refuses a cooked mesh.
+- `LoadFromReader` (`engine/src/assets/static_mesh/MeshLoader.cpp`): accepts or refuses a cooked mesh.
 - `LoadSanimFromBytes` (`engine/src/assets/animation/AnimationClipSerializer.cpp:200`): accepts or refuses a cooked animation clip.
 
 ## 5. Invariants
@@ -42,7 +42,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 ## 6. Size
 
 - 19,331 lines in 174 files.
-- CCN 67 `ImportGltfScene` (`engine/src/assets/cook/MeshCook.cpp:1233`); CCN 61 `LoadSanimFromBytes` (`engine/src/assets/animation/AnimationClipSerializer.cpp:200`); CCN 47 `MeshLoader::LoadFromReader` (`engine/src/assets/static_mesh/MeshLoader.cpp:211`).
+- CCN 67 `ImportGltfScene` (`engine/src/assets/cook/MeshCook.cpp:1233`); CCN 61 `LoadSanimFromBytes` (`engine/src/assets/animation/AnimationClipSerializer.cpp:200`); CCN 47 `LoadFromReader` (`engine/src/assets/static_mesh/MeshLoader.cpp`).
 
 ## 7. Docs that contradict the code
 

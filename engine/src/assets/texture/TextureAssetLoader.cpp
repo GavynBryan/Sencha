@@ -73,14 +73,14 @@ TextureHandle TextureAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (!staged.IsValid())
     {
-        Log.Error("TextureAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
 
     if (!Cache)
     {
-        Log.Error("TextureAssetLoader: missing TextureCache for '{}'", staged.Record.Path);
+        Log.Error("missing TextureCache for '{}'", staged.Record.Path);
         return {};
     }
 
@@ -96,13 +96,13 @@ TextureHandle TextureAssetLoader::CommitTyped(AssetStaging&& staged)
     }
     else
     {
-        Log.Error("TextureAssetLoader: staging payload for '{}' is neither TextureData nor Image",
+        Log.Error("staging payload for '{}' is neither TextureData nor Image",
                   staged.Record.Path);
         return {};
     }
 
     if (!handle.IsValid())
-        Log.Error("TextureAssetLoader: failed to upload texture '{}'", staged.Record.Path);
+        Log.Error("failed to upload texture '{}'", staged.Record.Path);
 
     return handle;
 }
@@ -111,13 +111,13 @@ bool TextureAssetLoader::CommitReload(AssetStaging&& staged)
 {
     if (!staged.IsValid())
     {
-        Log.Error("TextureAssetLoader: reload of failed staging for '{}': {}",
+        Log.Error("reload of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return false;
     }
     if (!Cache)
     {
-        Log.Error("TextureAssetLoader: missing TextureCache for reload of '{}'", staged.Record.Path);
+        Log.Error("missing TextureCache for reload of '{}'", staged.Record.Path);
         return false;
     }
 
@@ -126,7 +126,7 @@ bool TextureAssetLoader::CommitReload(AssetStaging&& staged)
     if (Image* image = std::any_cast<Image>(&staged.Payload))
         return Cache->ReloadInPlace(staged.Record.Path, *image);
 
-    Log.Error("TextureAssetLoader: reload payload for '{}' is neither TextureData nor Image",
+    Log.Error("reload payload for '{}' is neither TextureData nor Image",
               staged.Record.Path);
     return false;
 }

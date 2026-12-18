@@ -535,10 +535,8 @@ TEST(SkeletalCook, ImporterEmitsThreeArtifactKindsThatRoundTrip)
 
     // The skinned mesh round-trips through the skinned path and references
     // the skeleton artifact by path.
-    LoggingProvider logging;
-    MeshLoader meshLoader(logging);
     SkinnedMeshData loadedMesh;
-    ASSERT_TRUE(meshLoader.LoadSkinnedFromBytes(output.Files.at(skinnedMesh->FileRelPath), loadedMesh));
+    ASSERT_TRUE(LoadSkinnedMeshFromBytes(output.Files.at(skinnedMesh->FileRelPath), loadedMesh));
     EXPECT_EQ(loadedMesh.Skinning.SkeletonPath, skeleton->Path);
 
     // The animation round-trips and references the skeleton artifact by path.

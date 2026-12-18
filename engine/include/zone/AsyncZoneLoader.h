@@ -163,7 +163,7 @@ private:
     const ComponentSerializerRegistry& Serializers;
     SceneSerializationContext& SceneContext;
     RuntimeFrameLoop& Runtime;
-    Logger Log;
+    Logger& Log;
     std::vector<InFlightLoad> InFlight;
     std::vector<ZoneLoadFailure> Failures_;
 };

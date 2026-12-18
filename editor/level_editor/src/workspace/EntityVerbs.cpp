@@ -11,6 +11,7 @@
 #include "document/commands/EntityFlagCommand.h"
 #include "workspace/EditorWorkspace.h"
 
+#include <core/logging/LoggingProvider.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/transform/DerivedTransform.h>
 
@@ -110,7 +111,8 @@ void EntityVerbs::Offer(ActionCatalog& catalog, ActionContext& context)
           { .Invoke = [this, &w, document] {
                 const std::string source = document().SceneInstanceSourceOf(Primary(w));
                 if (OpenSource && !OpenSource(source))
-                    std::fprintf(stderr, "[editor] source '%s' not found under any content root\n", source.c_str());
+                    w.World.Logging().GetLogger<EntityVerbs>().Warn(
+                        "source '{}' not found under any content root", source);
             },
             .Enabled = primaryIsInstance });
     offer({ .Id = "scene.break", .Label = "Break Scene Instance" },

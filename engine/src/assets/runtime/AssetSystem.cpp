@@ -64,7 +64,7 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
 {
     if (path.empty())
     {
-        Log.Error("AssetSystem: empty asset path");
+        Log.Error("empty asset path");
         return {};
     }
 
@@ -93,7 +93,7 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
     {
         std::string reason = std::format("no runtime resource registered for procedural {} '{}'",
                                          AssetTypeToString(type), recordPath);
-        Log.Error("AssetSystem: {}", reason);
+        Log.Error("{}", reason);
         RecordFailure(recordPath, type, std::move(reason));
         return {};
     }
@@ -126,7 +126,7 @@ std::string AssetSystem::CommitFailureReason(std::string_view path, const AssetC
 
 AssetLease AssetSystem::FailLoad(std::string_view path, AssetType type, std::string reason)
 {
-    Log.Error("AssetSystem: {}", reason);
+    Log.Error("{}", reason);
     RecordFailure(path, type, std::move(reason));
 
     const AssetKindRegistration* kind = KindRegistry.Find(type);
@@ -172,7 +172,7 @@ void AssetSystem::StageReload(const AssetRecord& record, AsyncTaskQueue& tasks)
             const std::string path = staged.Record.Path;
             const AssetType type = staged.Record.Type;
             if (Reload(std::move(staged)))
-                Log.Info("AssetSystem: reloaded {} '{}'", AssetTypeToString(type), path);
+                Log.Info("reloaded {} '{}'", AssetTypeToString(type), path);
         });
 }
 
@@ -219,7 +219,7 @@ AssetLease AssetSystem::InternList(AssetType type, std::span<const std::uint64_t
     IAssetListStore* store = ListStoreFor(type);
     if (store == nullptr)
     {
-        Log.Error("AssetSystem: no list store registered for {}", AssetTypeToString(type));
+        Log.Error("no list store registered for {}", AssetTypeToString(type));
         return {};
     }
     return store->InternList(members);
@@ -238,7 +238,7 @@ AssetCommitOutcome AssetSystem::Commit(AssetStaging&& staged)
     const AssetKindRegistration* kind = KindRegistry.Find(staged.Record.Type);
     if (kind == nullptr || !kind->Commit)
     {
-        Log.Error("AssetSystem: no commit registered for {} '{}'",
+        Log.Error("no commit registered for {} '{}'",
                   AssetTypeToString(staged.Record.Type), staged.Record.Path);
         return {};
     }
@@ -257,7 +257,7 @@ bool AssetSystem::Reload(AssetStaging&& staged)
     const AssetType type = staged.Record.Type;
     if (!staged.IsValid())
     {
-        Log.Error("AssetSystem: reload of '{}' failed: {}", path, staged.Error);
+        Log.Error("reload of '{}' failed: {}", path, staged.Error);
         RecordFailure(path, type, std::move(staged.Error));
         return false;
     }
@@ -265,7 +265,7 @@ bool AssetSystem::Reload(AssetStaging&& staged)
     const AssetKindRegistration* kind = KindRegistry.Find(type);
     if (kind == nullptr || !kind->Reload)
     {
-        Log.Error("AssetSystem: no reload registered for {} '{}'", AssetTypeToString(type), path);
+        Log.Error("no reload registered for {} '{}'", AssetTypeToString(type), path);
         return false;
     }
 
@@ -275,7 +275,7 @@ bool AssetSystem::Reload(AssetStaging&& staged)
         if (!reloaded.Error.empty())
         {
             std::string reason = std::format("'{}': {}", path, reloaded.Error);
-            Log.Error("AssetSystem: reload failed: {}", reason);
+            Log.Error("reload failed: {}", reason);
             RecordFailure(path, type, std::move(reason));
         }
         return false;
@@ -312,7 +312,7 @@ std::string_view AssetSystem::ResolveRefPath(AssetId id,
 
     if (record->Type != expectedType)
     {
-        Log.Error("AssetSystem: id {} is a {} asset, expected {}; falling back to path '{}'",
+        Log.Error("id {} is a {} asset, expected {}; falling back to path '{}'",
                   AssetIdToString(id),
                   AssetTypeToString(record->Type),
                   AssetTypeToString(expectedType),

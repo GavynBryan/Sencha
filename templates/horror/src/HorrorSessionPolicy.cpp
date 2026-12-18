@@ -123,7 +123,7 @@ DataAssetCacheHandle HorrorSessionPolicy::AcquireDataAsset(std::string_view path
     AssetLease lease = Assets().Assets.LoadLease(path, AssetType::Data);
     if (!lease.IsValid())
     {
-        Log.Warn("HorrorGame: '{}' did not load; running without it", path);
+        Log.Warn("'{}' did not load; running without it", path);
         return {};
     }
 
@@ -150,7 +150,7 @@ const CompiledHorrorSettings* HorrorSessionPolicy::GameSettings()
         Assets().DataAssets.TryGet<CompiledHorrorSettings>(
             GameSettingsAsset.GetToken(), "game.settings");
     if (settings == nullptr)
-        Log.Warn("HorrorGame: '{}' is not a game.settings", kGameSettingsPath);
+        Log.Warn("'{}' is not a game.settings", kGameSettingsPath);
     return settings;
 }
 
@@ -162,7 +162,7 @@ void HorrorSessionPolicy::SetupInputMapping()
     Input = BindInputProfile(world, Assets(), kInputProfilePath, "gameplay", Log);
     if (!Input.Ready())
     {
-        Log.Error("HorrorGame: no controls; the game cannot be played");
+        Log.Error("no controls; the game cannot be played");
         return;
     }
 

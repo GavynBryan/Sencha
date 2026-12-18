@@ -13,6 +13,7 @@
 #include "project/Project.h"
 #include "workspace/EditorWorkspace.h"
 
+#include <core/logging/ConsoleLogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldPartitionManifest.h>
@@ -133,6 +134,9 @@ int main(int argc, char** argv)
 
     RegisterDocumentSerializers();
     LoggingProvider logging;
+    // Standard output carries the answers.
+    logging.AddSink<ConsoleLogSink>(std::cerr, std::cerr);
+    logging.SetMinLevel(LogLevel::Warning);
     // Answers must not depend on, or disturb, anyone's view of a world.
     WorldDocument world(logging, WorldDocument::UserState::Ignored);
 

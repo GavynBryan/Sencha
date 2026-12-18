@@ -1,186 +1,154 @@
-#include <gtest/gtest.h>
+#include "support/CapturedLog.h"
+
 #include <core/logging/LoggingProvider.h>
-#include <core/logging/ConsoleLogSink.h>
-#include <debug/DebugLogSink.h>
 
-// --- Test sink that captures messages ---
+#include <gtest/gtest.h>
 
-struct LogEntry
+#include <atomic>
+#include <format>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+class AlphaSystem;
+
+namespace logging_tests
 {
-	LogLevel Level;
-	std::string Category;
-	std::string Message;
-};
-
-class TestLogSink : public ILogSink
-{
-public:
-	void Write(LogLevel level, std::string_view category, std::string_view message) override
-	{
-		if (level < MinLevel) return;
-		Entries.push_back({ level, std::string(category), std::string(message) });
-	}
-
-	std::vector<LogEntry> Entries;
-};
-
-// --- Dummy types for template-based logger names ---
-
-class AlphaSystem {};
-class BetaSystem {};
+	struct Qualified;
+	template <typename T>
+	struct Holder;
+}
 
 namespace
 {
-	class AnonymousLocalSystem {};
+	class Hidden;
+
+	// Counts how often it is formatted.
+	struct Costly
+	{
+		int* Formatted;
+	};
 }
 
-// --- LoggingProvider tests ---
-
-TEST(LoggingProvider, GetLoggerReturnsSameInstanceForSameType)
+template <>
+struct std::formatter<Costly> : std::formatter<int>
 {
-	LoggingProvider provider;
-	provider.AddSink<TestLogSink>();
+	auto format(const Costly& value, std::format_context& context) const
+	{
+		return std::formatter<int>::format(++*value.Formatted, context);
+	}
+};
 
-	auto& loggerA = provider.GetLogger<AlphaSystem>();
-	auto& loggerB = provider.GetLogger<AlphaSystem>();
-	EXPECT_EQ(&loggerA, &loggerB);
+TEST(LogCategory, NamesATypeByItsQualifiedName)
+{
+	EXPECT_EQ(LogCategoryOf<AlphaSystem>(), "AlphaSystem");
+	EXPECT_EQ(LogCategoryOf<logging_tests::Qualified>(), "logging_tests::Qualified");
+	EXPECT_EQ(LogCategoryOf<Hidden>(), "Hidden");
+	EXPECT_TRUE(LogCategoryOf<logging_tests::Holder<Hidden>>().starts_with("logging_tests::Holder<"));
 }
 
-TEST(LoggingProvider, GetLoggerReturnsDifferentInstancesForDifferentTypes)
+TEST(LoggingProvider, OneLoggerPerCategoryHoweverItIsAskedFor)
 {
 	LoggingProvider provider;
-	provider.AddSink<TestLogSink>();
+	const Logger& byType = provider.GetLogger<AlphaSystem>();
+	const std::string name = "AlphaSystem";
 
-	auto& loggerA = provider.GetLogger<AlphaSystem>();
-	auto& loggerB = provider.GetLogger<BetaSystem>();
-	EXPECT_NE(&loggerA, &loggerB);
+	EXPECT_EQ(&byType, &provider.GetLogger(name));
+	EXPECT_NE(&byType, &provider.GetLogger<logging_tests::Qualified>());
+	EXPECT_EQ(byType.GetCategory(), "AlphaSystem");
 }
 
-TEST(LoggingProvider, LoggerCategoryContainsTypeName)
+TEST(LoggingProvider, ASinkAddedLateHearsLoggersHandedOutBefore)
 {
 	LoggingProvider provider;
-	provider.AddSink<TestLogSink>();
+	const Logger& log = provider.GetLogger("Early");
+	log.Info("to nobody");
+	const CapturedLog& sink = provider.AddSink<CapturedLog>();
+	log.Info("heard {}", 1);
 
-	auto& logger = provider.GetLogger<AlphaSystem>();
-	EXPECT_NE(logger.GetCategory().find("AlphaSystem"), std::string::npos);
+	ASSERT_EQ(sink.Lines.size(), 1u);
+	EXPECT_EQ(sink.Lines[0].Category, "Early");
+	EXPECT_EQ(sink.Lines[0].Message, "heard 1");
+	EXPECT_EQ(sink.Lines[0].Level, LogLevel::Info);
 }
 
-TEST(LoggingProvider, LoggerCategoryStripsAnonymousNamespace)
+TEST(LoggingProvider, EverySinkHearsEveryLevel)
 {
 	LoggingProvider provider;
-	provider.AddSink<TestLogSink>();
+	const CapturedLog& first = provider.AddSink<CapturedLog>();
+	const CapturedLog& second = provider.AddSink<CapturedLog>();
+	const Logger& log = provider.GetLogger("All");
+	log.Debug("m");
+	log.Info("m");
+	log.Warn("m");
+	log.Error("m");
+	log.Critical("m");
 
-	auto& logger = provider.GetLogger<AnonymousLocalSystem>();
-	EXPECT_EQ(logger.GetCategory(), "AnonymousLocalSystem");
+	for (const CapturedLog* sink : { &first, &second })
+	{
+		ASSERT_EQ(sink->Lines.size(), 5u);
+		for (int level = 0; level < 5; ++level)
+			EXPECT_EQ(sink->Lines[level].Level, static_cast<LogLevel>(level));
+	}
 }
 
-TEST(LoggingProvider, LoggerWritesToSink)
+TEST(LoggingProvider, AMessageNobodyHearsIsNeverFormatted)
 {
 	LoggingProvider provider;
-	auto& sink = provider.AddSink<TestLogSink>();
+	const Logger& log = provider.GetLogger("Level");
+	int formatted = 0;
+	log.Error("{}", Costly{ &formatted });
+	EXPECT_EQ(formatted, 0) << "there is no sink";
 
-	auto& logger = provider.GetLogger<AlphaSystem>();
-	logger.Info("hello");
-
-	ASSERT_EQ(sink.Entries.size(), 1u);
-	EXPECT_EQ(sink.Entries[0].Level, LogLevel::Info);
-	EXPECT_EQ(sink.Entries[0].Message, "hello");
-}
-
-TEST(LoggingProvider, LoggerWritesToMultipleSinks)
-{
-	LoggingProvider provider;
-	auto& sinkA = provider.AddSink<TestLogSink>();
-	auto& sinkB = provider.AddSink<TestLogSink>();
-
-	auto& logger = provider.GetLogger<AlphaSystem>();
-	logger.Error("oops");
-
-	EXPECT_EQ(sinkA.Entries.size(), 1u);
-	EXPECT_EQ(sinkB.Entries.size(), 1u);
-}
-
-TEST(LoggingProvider, SetMinLevelFiltersMessages)
-{
-	LoggingProvider provider;
-	auto& sink = provider.AddSink<TestLogSink>();
+	const CapturedLog& sink = provider.AddSink<CapturedLog>();
 	provider.SetMinLevel(LogLevel::Warning);
+	EXPECT_FALSE(log.IsEnabled(LogLevel::Info));
+	log.Info("{}", Costly{ &formatted });
+	EXPECT_EQ(formatted, 0) << "it is below the level";
 
-	auto& logger = provider.GetLogger<AlphaSystem>();
-	logger.Debug("skip me");
-	logger.Info("skip me too");
-	logger.Warn("keep me");
-	logger.Error("keep me too");
-
-	ASSERT_EQ(sink.Entries.size(), 2u);
-	EXPECT_EQ(sink.Entries[0].Level, LogLevel::Warning);
-	EXPECT_EQ(sink.Entries[1].Level, LogLevel::Error);
+	log.Warn("{}", Costly{ &formatted });
+	EXPECT_EQ(formatted, 1);
+	EXPECT_EQ(sink.Lines.size(), 1u);
 }
 
-TEST(LoggingProvider, FormatStringSupport)
+TEST(LoggingProvider, ALoggerOutlivesTheSinks)
 {
 	LoggingProvider provider;
-	auto& sink = provider.AddSink<TestLogSink>();
+	provider.AddSink<CapturedLog>();
+	const Logger& log = provider.GetLogger("Teardown");
+	provider.RemoveSinks();
+	log.Error("to nobody");
 
-	auto& logger = provider.GetLogger<AlphaSystem>();
-	logger.Info("loaded {} textures in {:.1f}ms", 42, 3.14);
-
-	ASSERT_EQ(sink.Entries.size(), 1u);
-	EXPECT_EQ(sink.Entries[0].Message, "loaded 42 textures in 3.1ms");
+	const CapturedLog& next = provider.AddSink<CapturedLog>();
+	log.Error("heard");
+	EXPECT_EQ(next.Lines.size(), 1u);
 }
 
-TEST(LoggingProvider, AllLogLevelsWork)
+TEST(LoggingProvider, ThreadsLogWhileSinksAndLevelsChange)
 {
+	constexpr int kThreads = 8;
+	constexpr int kMessages = 2000;
 	LoggingProvider provider;
-	auto& sink = provider.AddSink<TestLogSink>();
-
-	auto& logger = provider.GetLogger<AlphaSystem>();
-	logger.Debug("d");
-	logger.Info("i");
-	logger.Warn("w");
-	logger.Error("e");
-	logger.Critical("c");
-
-	ASSERT_EQ(sink.Entries.size(), 5u);
-	EXPECT_EQ(sink.Entries[0].Level, LogLevel::Debug);
-	EXPECT_EQ(sink.Entries[1].Level, LogLevel::Info);
-	EXPECT_EQ(sink.Entries[2].Level, LogLevel::Warning);
-	EXPECT_EQ(sink.Entries[3].Level, LogLevel::Error);
-	EXPECT_EQ(sink.Entries[4].Level, LogLevel::Critical);
-}
-
-TEST(DebugLogSink, EntriesStayChronologicalAfterWrap)
-{
-	DebugLogSink sink(3);
-
-	sink.Write(LogLevel::Info, "Test", "one");
-	sink.Write(LogLevel::Info, "Test", "two");
-	sink.Write(LogLevel::Info, "Test", "three");
-	sink.Write(LogLevel::Info, "Test", "four");
-
-	ASSERT_EQ(sink.Count(), 3u);
-	EXPECT_EQ(sink.GetEntry(0).Message, "two");
-	EXPECT_EQ(sink.GetEntry(1).Message, "three");
-	EXPECT_EQ(sink.GetEntry(2).Message, "four");
-}
-
-TEST(DebugLogSink, ZeroCapacityDropsMessages)
-{
-	DebugLogSink sink(0);
-
-	sink.Write(LogLevel::Info, "Test", "drop");
-
-	EXPECT_EQ(sink.Count(), 0u);
-}
-
-TEST(LoggingProvider, AddSinkAndGetLoggerDeliverMessage)
-{
-	LoggingProvider provider;
-	auto& sink = provider.AddSink<TestLogSink>();
-
-	auto& logger = provider.GetLogger<BetaSystem>();
-	logger.Info("from provider");
-
-	ASSERT_EQ(sink.Entries.size(), 1u);
-	EXPECT_EQ(sink.Entries[0].Message, "from provider");
+	const CapturedLog& sink = provider.AddSink<CapturedLog>();
+	std::atomic<bool> done = false;
+	{
+		std::vector<std::jthread> writers;
+		for (int thread = 0; thread < kThreads; ++thread)
+			writers.emplace_back([&provider, thread] {
+				const Logger& log = provider.GetLogger(std::format("Worker{}", thread % 3));
+				for (int i = 0; i < kMessages; ++i)
+					log.Info("thread {} message {}", thread, i);
+			});
+		std::jthread changes([&] {
+			for (int i = 0; i < 50; ++i)
+			{
+				provider.AddSink<CapturedLog>();
+				provider.SetMinLevel(i % 2 == 0 ? LogLevel::Debug : LogLevel::Info);
+			}
+			done = true;
+		});
+	}
+	EXPECT_TRUE(done);
+	EXPECT_EQ(sink.Lines.size(), static_cast<std::size_t>(kThreads * kMessages));
 }

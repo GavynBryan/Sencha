@@ -2,10 +2,10 @@
 
 `SENCHA_GAME_ABI_VERSION` (engine/include/app/ModuleExport.h) is bumped on a
 deliberate break of the game-module contract or registration surface. Most skew
-is caught automatically by the ABI fingerprint, a hash of the module-facing
-headers and the component code generator, plus the build-identity record in
-GameModuleAbi.h; the integer remains the human-meaningful "intended break"
-marker. This is what each version changed.
+is caught automatically by the ABI fingerprint, a hash of every header the SDK
+installs, the engine's public compile definitions and the component code generator
+(cmake/HashModuleAbi.cmake), plus the build-identity record in GameModuleAbi.h; the
+integer remains the human-meaningful "intended break" marker. This is what each version changed.
 
 ## v3
 
@@ -2911,3 +2911,25 @@ member. A scene or saved game written without the field loads with it off. The `
 schema fingerprint changes, so a level cooked before this version is refused at load with
 "recook the level" until it is cooked again. The wire format is unchanged: `WorldLink` is
 not replicated.
+
+## v127
+
+Logging has one owner. `LoggingProvider` holds the lock, the level and the sinks, is neither
+copied nor moved, and its `Clear` is `RemoveSinks`. `Logger` is a handle to it and no longer
+constructible from a list of sinks. `ILogSink::Write` takes a `LogRecord`, and `ILogSink` has
+no level of its own. `GetLogger` also takes a name. `FileLogSink` is made by
+`FileLogSink::Open`. `DebugLogSink` is replaced by `LogHistory`, and
+`DebugService::GetLogSink` by `GetLogHistory`. `EngineDebugConfig` gains `MinLogLevel` and
+`LogRoot`. `Logger::Record` writes whatever the level, for the console's exchange, which
+`LogConsoleExchange` logs; `ConsoleFeed` shows only the history, and `DrawConsoleView` and
+`ConsolePanel` take the `Console` logger. `MeshLoader` is replaced by `LoadMeshFromBytes`, `LoadMeshFromFile` and
+`LoadSkinnedMeshFromBytes`, which return their error.
+
+**Fingerprint.** It covers every installed header instead of a kept list, which had missed
+the logging headers and 176 others of the 389 that `Engine.h`, `Game.h` and `GameContexts.h`
+reach. It also covers the public compile definitions (`SENCHA_ENABLE_VULKAN` and the rest),
+which change class layouts, and text after a `//` inside a string literal, which the old
+hash dropped. It is computed as part of the build. A token changed in any installed header
+now means rebuilding modules; a comment still does not.
+
+Save, scene, cooked and wire formats are unchanged.

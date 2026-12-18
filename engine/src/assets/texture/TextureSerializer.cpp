@@ -81,14 +81,14 @@ bool TextureSerializer::WriteToFile(std::string_view path, const TextureData& te
     std::ofstream stream(std::string(path), std::ios::binary);
     if (!stream.is_open())
     {
-        Log.Error("TextureSerializer: failed to open '{}' for write", path);
+        Log.Error("failed to open '{}' for write", path);
         return false;
     }
 
     BinaryWriter writer(stream);
     if (!WriteToWriter(writer, texture) || !stream.good())
     {
-        Log.Error("TextureSerializer: failed to write '{}'", path);
+        Log.Error("failed to write '{}'", path);
         return false;
     }
 

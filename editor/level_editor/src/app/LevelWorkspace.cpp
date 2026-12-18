@@ -83,7 +83,6 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -330,7 +329,7 @@ void LevelWorkspace::BuildSelectionSources()
 {
     Verbs = std::make_unique<ElementVerbs>(*Workspace, [this] {
         if (Window != nullptr)
-            ExportSelectionGlb(*Window, *Workspace);
+            ExportSelectionGlb(*Window, *Workspace, EnginePtr->Logging().GetLogger<LevelWorkspace>());
     });
     Verbs->Offer(Catalog, ActionHandlers);
     Uv = std::make_unique<FaceUvSource>(*Workspace, Materials);
@@ -510,8 +509,8 @@ void LevelWorkspace::BuildViewportRendering()
     // set up leaves nothing holding its caches.
     RenderFeature = AttachRenderFeature(engine, std::move(renderFeature), kEditorRenderFeatureId);
     if (RenderFeature == nullptr)
-        std::fprintf(stderr, "[editor] viewport render feature failed to set up; "
-                             "viewports will not draw\n");
+        engine.Logging().GetLogger<LevelWorkspace>().Error(
+            "viewport render feature failed to set up; viewports will not draw");
 }
 
 void LevelWorkspace::BuildUi()
@@ -534,7 +533,7 @@ void LevelWorkspace::BuildUi()
     }
     else
     {
-        std::fprintf(stderr, "[editor] no viewport render feature; the views are unavailable\n");
+        engine.Logging().GetLogger<LevelWorkspace>().Warn("no viewport render feature; the views are unavailable");
     }
     {
         std::vector<std::filesystem::path> sceneRoots;

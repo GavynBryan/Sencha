@@ -1,3 +1,5 @@
+#include "CapturedLog.h"
+
 #include <abilities/AbilityGrantsSerializer.h>
 #include <abilities/AbilityKit.h>
 #include <attributes/AttributeRegistry.h>
@@ -7,7 +9,6 @@
 #include <core/json/JsonEquals.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/ComponentPersistence.h>
 #include <core/metadata/TypeSchema.h>
@@ -183,27 +184,6 @@ struct ComponentPersistenceOf<OverlayName>
 
 namespace
 {
-    struct ErrorSink final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Error)
-                Errors.emplace_back(message);
-        }
-
-        std::vector<std::string> Errors;
-    };
-
-    struct WarningSink final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Warnings.emplace_back(message);
-        }
-
-        std::vector<std::string> Warnings;
-    };
 
     class UnwritableVitalsSerializer final : public IComponentSerializer
     {
@@ -619,7 +599,7 @@ TEST_F(SceneSpawnOverlayModeTest, ABodySavedInAModeALeaseHoldsComesBackInTheDefa
 
 TEST_F(SceneSpawnOverlayTest, ASavedComponentThatCannotBeWrittenIsLoggedAndFollowsThePrefab)
 {
-    ErrorSink& errors = Logging.AddSink<ErrorSink>();
+    CapturedLog& errors = Logging.AddSink<CapturedLog>();
     ComponentSerializerRegistry serializers;
     (void)serializers.Register(std::make_unique<UnwritableVitalsSerializer>());
     const EntityId body = Entities.CreateEntity();
@@ -628,8 +608,8 @@ TEST_F(SceneSpawnOverlayTest, ASavedComponentThatCannotBeWrittenIsLoggedAndFollo
     const SceneSpawnOverlay overlay = CaptureSpawnOverlay(Entities, body, Prefab(), serializers, Context);
 
     EXPECT_TRUE(overlay.Empty()) << JsonStringify(overlay.RootPatch);
-    ASSERT_EQ(errors.Errors.size(), 1u);
-    EXPECT_NE(errors.Errors[0].find("overlay_vitals"), std::string::npos) << errors.Errors[0];
+    ASSERT_EQ(errors.Errors().size(), 1u);
+    EXPECT_NE(errors.Errors()[0].find("overlay_vitals"), std::string::npos) << errors.Errors()[0];
 }
 
 TEST_F(SceneSpawnOverlayTest, ABodysPatchIsInKeyOrderWithItsRemovalAndAGainStatesOnlyWhatDiffersFromItsDefault)
@@ -772,7 +752,7 @@ TEST(SceneSpawnOverlayRestore, ABodyPatchNamingATagContentNoLongerDeclaresRestor
     ComponentSerializerRegistry serializers;
     (void)serializers.Register(std::make_unique<ComponentSerializer<Counter>>());
     LoggingProvider logging;
-    WarningSink& warnings = logging.AddSink<WarningSink>();
+    CapturedLog& warnings = logging.AddSink<CapturedLog>();
     SceneSerializationContext context(logging);
 
     EntityBuildPackage prefab;
@@ -797,7 +777,5 @@ TEST(SceneSpawnOverlayRestore, ABodyPatchNamingATagContentNoLongerDeclaresRestor
     ASSERT_NE(counter, nullptr);
     EXPECT_EQ(counter->Name, kept);
     EXPECT_EQ(counter->Value, 0);
-    EXPECT_TRUE(std::ranges::any_of(warnings.Warnings, [](const std::string& warning) {
-        return warning.find("does not decode") != std::string::npos;
-    })) << "the fallback is reported";
+    EXPECT_GE(warnings.Count(LogLevel::Warning, "does not decode"), 1u) << "the fallback is reported";
 }

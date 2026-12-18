@@ -61,28 +61,28 @@ AudioClipHandle AudioClipAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (!staged.IsValid())
     {
-        Log.Error("AudioClipAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
 
     if (!Cache)
     {
-        Log.Error("AudioClipAssetLoader: missing AudioClipCache for '{}'", staged.Record.Path);
+        Log.Error("missing AudioClipCache for '{}'", staged.Record.Path);
         return {};
     }
 
     AudioClip* clip = std::any_cast<AudioClip>(&staged.Payload);
     if (!clip)
     {
-        Log.Error("AudioClipAssetLoader: staging payload for '{}' is not an AudioClip",
+        Log.Error("staging payload for '{}' is not an AudioClip",
                   staged.Record.Path);
         return {};
     }
 
     AudioClipHandle handle = Cache->Register(staged.Record.Path, std::move(*clip));
     if (!handle.IsValid())
-        Log.Error("AudioClipAssetLoader: failed to register audio clip '{}'", staged.Record.Path);
+        Log.Error("failed to register audio clip '{}'", staged.Record.Path);
 
     return handle;
 }

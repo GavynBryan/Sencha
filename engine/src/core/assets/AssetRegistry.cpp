@@ -41,25 +41,25 @@ bool AssetRegistry::Register(const AssetRecord& record)
 {
     if (record.Path.empty())
     {
-        Log.Warn("AssetRegistry: rejected asset record with empty path");
+        Log.Warn("rejected asset record with empty path");
         return false;
     }
 
     if (!IsValidAssetPath(record.Path))
     {
-        Log.Warn("AssetRegistry: rejected invalid asset path '{}'", record.Path);
+        Log.Warn("rejected invalid asset path '{}'", record.Path);
         return false;
     }
 
     if (record.Type == AssetType::Unknown)
     {
-        Log.Warn("AssetRegistry: rejected '{}' with unknown asset type", record.Path);
+        Log.Warn("rejected '{}' with unknown asset type", record.Path);
         return false;
     }
 
     if (record.SourceKind == AssetSourceKind::Unknown)
     {
-        Log.Warn("AssetRegistry: rejected '{}' with unknown asset source kind", record.Path);
+        Log.Warn("rejected '{}' with unknown asset source kind", record.Path);
         return false;
     }
 
@@ -69,15 +69,15 @@ bool AssetRegistry::Register(const AssetRecord& record)
     if (!inserted)
     {
         if (AreEquivalentRecords(it->second, record))
-            Log.Warn("AssetRegistry: duplicate asset path '{}' rejected", path);
+            Log.Warn("duplicate asset path '{}' rejected", path);
         else
-            Log.Warn("AssetRegistry: conflicting asset path '{}' rejected", path);
+            Log.Warn("conflicting asset path '{}' rejected", path);
 
         return false;
     }
 
     BindId(it->second);
-    Log.Debug("AssetRegistry: registered {} '{}'", type, path);
+    Log.Debug("registered {} '{}'", type, path);
     return inserted;
 }
 
@@ -85,25 +85,25 @@ bool AssetRegistry::RegisterOrVerify(const AssetRecord& record)
 {
     if (record.Path.empty())
     {
-        Log.Warn("AssetRegistry: rejected asset record with empty path");
+        Log.Warn("rejected asset record with empty path");
         return false;
     }
 
     if (!IsValidAssetPath(record.Path))
     {
-        Log.Warn("AssetRegistry: rejected invalid asset path '{}'", record.Path);
+        Log.Warn("rejected invalid asset path '{}'", record.Path);
         return false;
     }
 
     if (record.Type == AssetType::Unknown)
     {
-        Log.Warn("AssetRegistry: rejected '{}' with unknown asset type", record.Path);
+        Log.Warn("rejected '{}' with unknown asset type", record.Path);
         return false;
     }
 
     if (record.SourceKind == AssetSourceKind::Unknown)
     {
-        Log.Warn("AssetRegistry: rejected '{}' with unknown asset source kind", record.Path);
+        Log.Warn("rejected '{}' with unknown asset source kind", record.Path);
         return false;
     }
 
@@ -111,14 +111,14 @@ bool AssetRegistry::RegisterOrVerify(const AssetRecord& record)
     if (it == RecordsByPath.end())
     {
         BindId(RecordsByPath.emplace(record.Path, record).first->second);
-        Log.Debug("AssetRegistry: registered {} '{}'",
+        Log.Debug("registered {} '{}'",
             std::string(AssetTypeToString(record.Type)), record.Path);
         return true;
     }
 
     if (!AreEquivalentRecords(it->second, record))
     {
-        Log.Warn("AssetRegistry: conflicting asset path '{}' rejected", record.Path);
+        Log.Warn("conflicting asset path '{}' rejected", record.Path);
         return false;
     }
 
@@ -145,14 +145,14 @@ bool AssetRegistry::AssignId(std::string_view path, AssetId id)
 {
     if (!id.IsValid())
     {
-        Log.Warn("AssetRegistry: rejected invalid id for '{}'", path);
+        Log.Warn("rejected invalid id for '{}'", path);
         return false;
     }
 
     auto it = RecordsByPath.find(std::string(path));
     if (it == RecordsByPath.end())
     {
-        Log.Warn("AssetRegistry: cannot assign id to unregistered path '{}'", path);
+        Log.Warn("cannot assign id to unregistered path '{}'", path);
         return false;
     }
 
@@ -161,7 +161,7 @@ bool AssetRegistry::AssignId(std::string_view path, AssetId id)
 
     if (auto bound = RecordsById.find(id); bound != RecordsById.end())
     {
-        Log.Warn("AssetRegistry: id {} is already bound to '{}'; rejected for '{}'",
+        Log.Warn("id {} is already bound to '{}'; rejected for '{}'",
             AssetIdToString(id), bound->second->Path, path);
         return false;
     }
@@ -182,7 +182,7 @@ void AssetRegistry::BindId(AssetRecord& record)
     for (uint64_t salt = 1; RecordsById.contains(record.Id); ++salt)
         record.Id = AssetIdOfPath(record.Path, salt);
     if (stated.IsValid() && record.Id != stated)
-        Log.Warn("AssetRegistry: '{}' states id {}, which '{}' already holds; it goes by {}", record.Path,
+        Log.Warn("'{}' states id {}, which '{}' already holds; it goes by {}", record.Path,
             AssetIdToString(stated), RecordsById.at(stated)->Path, AssetIdToString(record.Id));
     RecordsById.emplace(record.Id, &record);
 }
@@ -290,7 +290,7 @@ bool ScanAssetsDirectory(std::string_view rootDirectory,
 {
     if (rootDirectory.empty())
     {
-        registry.Log.Warn("AssetRegistry: cannot scan empty asset root");
+        registry.Log.Warn("cannot scan empty asset root");
         return false;
     }
 
@@ -298,7 +298,7 @@ bool ScanAssetsDirectory(std::string_view rootDirectory,
     std::error_code ec;
     if (!std::filesystem::is_directory(root, ec))
     {
-        registry.Log.Warn("AssetRegistry: asset root '{}' is not a directory", root.generic_string());
+        registry.Log.Warn("asset root '{}' is not a directory", root.generic_string());
         return false;
     }
 
@@ -308,7 +308,7 @@ bool ScanAssetsDirectory(std::string_view rootDirectory,
     {
         if (ec)
         {
-            registry.Log.Warn("AssetRegistry: asset scan skipped entry under '{}': {}",
+            registry.Log.Warn("asset scan skipped entry under '{}': {}",
                 root.generic_string(), ec.message());
             ok = false;
             ec.clear();
@@ -334,7 +334,7 @@ bool ScanAssetsDirectory(std::string_view rootDirectory,
             continue;
         if (record->ContentHash == 0)
         {
-            registry.Log.Warn("AssetRegistry: could not hash '{}'; registered with no content hash",
+            registry.Log.Warn("could not hash '{}'; registered with no content hash",
                 record->FilePath);
             ok = false;
         }
@@ -344,7 +344,7 @@ bool ScanAssetsDirectory(std::string_view rootDirectory,
         ok = inserted && ok;
     }
 
-    registry.Log.Info("AssetRegistry: scanned '{}' ({} asset records{})",
+    registry.Log.Info("scanned '{}' ({} asset records{})",
         root.generic_string(),
         registered,
         ok ? "" : ", with errors");

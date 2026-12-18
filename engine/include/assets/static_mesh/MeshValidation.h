@@ -22,6 +22,9 @@ struct MeshValidationResult
     }
 };
 
+// The first few errors on one line and how many more there are: a broken mesh can have one per vertex.
+[[nodiscard]] std::string FormatMeshValidationErrors(const MeshValidationResult& result);
+
 // Geometry invariants every producer must meet (the runtime never fixes
 // data): non-empty vertex/index/section streams, finite attributes, tangent
 // w of ±1, in-range indices, sections within their buffers.

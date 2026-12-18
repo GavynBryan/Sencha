@@ -382,9 +382,8 @@ TEST(SkinnedMesh, RoundTripsThroughSkmesh)
     std::vector<std::byte> bytes;
     ASSERT_TRUE(serializer.WriteSkinnedToBytes(SkinnedTriangle(), bytes));
 
-    MeshLoader loader(logging);
     SkinnedMeshData loaded;
-    ASSERT_TRUE(loader.LoadSkinnedFromBytes(bytes, loaded));
+    ASSERT_TRUE(LoadSkinnedMeshFromBytes(bytes, loaded));
     EXPECT_EQ(loaded.Skinning.SkeletonPath, "asset://chars/hero.glb#skel:rig");
     EXPECT_EQ(loaded.Skinning.JointCount, 2u);
     ASSERT_EQ(loaded.Skinning.Influences.size(), 3u);
@@ -418,23 +417,22 @@ TEST(SkinnedMesh, StaticAndSkinnedPathsRejectEachOther)
 {
     LoggingProvider logging;
     MeshSerializer serializer(logging);
-    MeshLoader loader(logging);
 
     // A skinned container cannot be read through the static path...
     std::vector<std::byte> skinnedBytes;
     ASSERT_TRUE(serializer.WriteSkinnedToBytes(SkinnedTriangle(), skinnedBytes));
     MeshGeometry asStatic;
-    EXPECT_FALSE(loader.LoadFromBytes(skinnedBytes, asStatic));
+    EXPECT_FALSE(LoadMeshFromBytes(skinnedBytes, asStatic));
 
     // ...and a static container cannot be read through the skinned path.
     std::vector<std::byte> staticBytes;
     ASSERT_TRUE(serializer.WriteToBytes(SkinnedTriangle().Geometry, staticBytes));
     SkinnedMeshData asSkinned;
-    EXPECT_FALSE(loader.LoadSkinnedFromBytes(staticBytes, asSkinned));
+    EXPECT_FALSE(LoadSkinnedMeshFromBytes(staticBytes, asSkinned));
 
     // The static geometry still round-trips through its own path.
     MeshGeometry loaded;
-    EXPECT_TRUE(loader.LoadFromBytes(staticBytes, loaded));
+    EXPECT_TRUE(LoadMeshFromBytes(staticBytes, loaded));
     EXPECT_EQ(loaded.Vertices.size(), 3u);
 }
 

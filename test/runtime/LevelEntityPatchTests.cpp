@@ -1,3 +1,5 @@
+#include "CapturedLog.h"
+
 #include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityKit.h>
@@ -6,7 +8,6 @@
 #include <attributes/AttributeSet.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/TypeSchema.h>
 #include <ecs/WorldComponentSchema.h>
@@ -69,23 +70,6 @@ namespace
     constexpr PersistentEntityId kGuard{ 0x20 };
     constexpr PersistentEntityId kCrate{ 0x30 };
 
-    struct Lines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            (level == LogLevel::Error ? Errors : Warnings).emplace_back(message);
-        }
-
-        [[nodiscard]] std::size_t Mentioning(const std::vector<std::string>& lines, std::string_view text) const
-        {
-            return static_cast<std::size_t>(std::ranges::count_if(
-                lines, [&](const std::string& line) { return line.find(text) != std::string::npos; }));
-        }
-
-        std::vector<std::string> Errors;
-        std::vector<std::string> Warnings;
-    };
-
     WorldComponentSchema SchemaWith(ComponentSerializerRegistry& serializers)
     {
         WorldComponentSchema schema;
@@ -101,7 +85,7 @@ namespace
     {
     protected:
         LevelEntityPatch()
-            : Log(Logging.AddSink<Lines>())
+            : Log(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Schema(SchemaWith(Serializers))
             , Runtime(Schema)
@@ -230,7 +214,7 @@ namespace
         }
 
         LoggingProvider Logging;
-        Lines& Log;
+        CapturedLog& Log;
         SceneSerializationContext Context;
         ComponentSerializerRegistry Serializers;
         WorldComponentSchema Schema;
@@ -326,8 +310,8 @@ TEST_F(LevelEntityPatch, AMisfitMemberFollowsContentIsLoggedAndLeavesTheStore)
     EXPECT_FLOAT_EQ(std::as_const(Entities()).TryGet<AttributeSet>(guard)->GetBase(Health), 40.0f)
         << "the member that fits applies";
     EXPECT_EQ(AbilityGrantsOf(Entities(), guard).size(), 1u) << "the misfit member follows content";
-    EXPECT_EQ(Log.Mentioning(Log.Errors, PersistentEntityIdToString(kGuard)), 1u);
-    EXPECT_EQ(Log.Mentioning(Log.Errors, "AbilityGrants"), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Error, PersistentEntityIdToString(kGuard)), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Error, "AbilityGrants"), 1u);
     EXPECT_EQ(PatchText(kGuard), R"({"Attributes":{"attributes":{"Health":{"base":40}}}})");
 }
 
@@ -349,7 +333,7 @@ TEST_F(LevelEntityPatch, AComponentCookedAsBytesIsNotDiffedAndIsLoggedOncePerZon
     Identify(package, second, PersistentEntityId{ 0x31 });
     ASSERT_TRUE(package.AddComponent<LevelPatchCharge>(second, { 2 }));
     Import(package);
-    EXPECT_EQ(Log.Mentioning(Log.Warnings, "level_patch_charge"), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Warning, "level_patch_charge"), 1u);
     Entities().TryGet<LevelPatchCharge>(Resolve(kCrate))->Level = 7;
     Detach();
     EXPECT_EQ(PatchText(kCrate), "");
@@ -392,7 +376,7 @@ TEST_F(LevelEntityPatch, AGainedMemberOfAFormThisBuildDoesNotMakeIsKeptLoggedAnd
     const std::size_t before = Entities().GetAliveEntities().size();
     Import(Vault());
     EXPECT_EQ(Entities().GetAliveEntities().size(), before + 3) << "only what the level authored";
-    EXPECT_EQ(Log.Mentioning(Log.Warnings, "from_source"), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Warning, "from_source"), 1u);
     (void)GrantBaselineTag(Entities(), Resolve(kDoor), Unsealed);
     Detach();
 

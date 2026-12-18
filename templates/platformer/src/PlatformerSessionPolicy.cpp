@@ -123,7 +123,7 @@ DataAssetCacheHandle PlatformerSessionPolicy::AcquireDataAsset(std::string_view 
     AssetLease lease = Assets().Assets.LoadLease(path, AssetType::Data);
     if (!lease.IsValid())
     {
-        Log.Warn("PlatformerGame: '{}' did not load; running without it", path);
+        Log.Warn("'{}' did not load; running without it", path);
         return {};
     }
 
@@ -150,7 +150,7 @@ const CompiledPlatformerSettings* PlatformerSessionPolicy::GameSettings()
         Assets().DataAssets.TryGet<CompiledPlatformerSettings>(
             GameSettingsAsset.GetToken(), "game.settings");
     if (settings == nullptr)
-        Log.Warn("PlatformerGame: '{}' is not a game.settings", kGameSettingsPath);
+        Log.Warn("'{}' is not a game.settings", kGameSettingsPath);
     return settings;
 }
 
@@ -162,7 +162,7 @@ void PlatformerSessionPolicy::SetupInputMapping()
     Input = BindInputProfile(world, Assets(), kInputProfilePath, "gameplay", Log);
     if (!Input.Ready())
     {
-        Log.Error("PlatformerGame: no controls; the game cannot be played");
+        Log.Error("no controls; the game cannot be played");
         return;
     }
 

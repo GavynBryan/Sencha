@@ -1,6 +1,7 @@
+#include "CapturedLog.h"
+
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/Field.h>
 #include <core/serialization/BinaryArchive.h>
@@ -51,23 +52,12 @@ struct TypeSchema<NamedFieldsProbe>
 
 namespace
 {
-    struct MessageSink final : ILogSink
-    {
-        void Write(LogLevel, std::string_view, std::string_view message) override { Messages.emplace_back(message); }
-
-        bool Said(std::string_view text) const
-        {
-            return std::ranges::any_of(Messages, [&](const std::string& line) { return line.find(text) != std::string::npos; });
-        }
-
-        std::vector<std::string> Messages;
-    };
 
     struct ProbeWorld
     {
         explicit ProbeWorld(std::initializer_list<std::string_view> tagsInOrder)
             : Context(Logging)
-            , Sink(Logging.AddSink<MessageSink>())
+            , Sink(Logging.AddSink<CapturedLog>())
         {
             Entities.RegisterComponent<NamedFieldsProbe>();
             GameplayTagRegistry& tags = Entities.AddResource<GameplayTagRegistry>();
@@ -83,7 +73,7 @@ namespace
 
         LoggingProvider Logging;
         SceneSerializationContext Context;
-        MessageSink& Sink;
+        CapturedLog& Sink;
         World Entities;
         ComponentSerializer<NamedFieldsProbe> Serializer;
     };
@@ -182,7 +172,7 @@ TEST(NamedIdField, ATagThisContentDoesNotDeclareRefusesTheSceneAndSaysSo)
 
     EXPECT_FALSE(LoadedJson(world, entity, R"({"required":"state.missing"})"));
     EXPECT_EQ(world.Probe(entity), nullptr);
-    EXPECT_TRUE(world.Sink.Said("'required' names gameplay tag 'state.missing', which this content does not declare"));
+    EXPECT_GE(world.Sink.Count("'required' names gameplay tag 'state.missing', which this content does not declare"), 1u);
 }
 
 TEST(NamedIdField, AnItemNamedBeforeItIsDefinedIsReservedByItsName)
@@ -228,7 +218,7 @@ TEST(NamedIdField, ABodyPatchNamingATagContentNoLongerDeclaresRestoresContentsVa
     ComponentSerializerRegistry serializers;
     (void)serializers.Register(std::make_unique<ComponentSerializer<NamedFieldsProbe>>());
     LoggingProvider logging;
-    MessageSink& sink = logging.AddSink<MessageSink>();
+    CapturedLog& sink = logging.AddSink<CapturedLog>();
     SceneSerializationContext context(logging);
 
     EntityBuildPackage prefab;
@@ -250,5 +240,5 @@ TEST(NamedIdField, ABodyPatchNamingATagContentNoLongerDeclaresRestoresContentsVa
     const NamedFieldsProbe* probe = world.TryGet<NamedFieldsProbe>(created.front());
     ASSERT_NE(probe, nullptr);
     EXPECT_EQ(probe->Required, kept);
-    EXPECT_TRUE(sink.Said("does not decode"));
+    EXPECT_GE(sink.Count("does not decode"), 1u);
 }

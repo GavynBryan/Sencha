@@ -1,5 +1,6 @@
+#include "CapturedLog.h"
+
 #include <abilities/AbilityKit.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/Serialize.h>
 #include <math/MathSchemas.h>
@@ -44,23 +45,6 @@ namespace
     constexpr PersistentEntityId kBench{ 0xB0 };
     const Vec3d kAuthoredSpot{ 1.0, 0.0, 1.0 };
     const Vec3d kInTheHall{ 9.0, 0.0, 2.0 };
-
-    struct Lines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            (level == LogLevel::Error ? Errors : Warnings).emplace_back(message);
-        }
-
-        [[nodiscard]] std::size_t Mentioning(const std::vector<std::string>& lines, std::string_view text) const
-        {
-            return static_cast<std::size_t>(std::ranges::count_if(
-                lines, [&](const std::string& line) { return line.find(text) != std::string::npos; }));
-        }
-
-        std::vector<std::string> Errors;
-        std::vector<std::string> Warnings;
-    };
 
     WorldComponentSchema SchemaWith(ComponentSerializerRegistry& serializers)
     {
@@ -108,7 +92,7 @@ namespace
     {
         explicit ManorWorld(std::optional<ZoneStateForgetting> crateLifetime = ZoneStateForgetting::Never,
                             bool keepsLevelState = true)
-            : Log(Logging.AddSink<Lines>())
+            : Log(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Schema(SchemaWith(Serializers))
             , Runtime(Schema)
@@ -212,7 +196,7 @@ namespace
         }
 
         LoggingProvider Logging;
-        Lines& Log;
+        CapturedLog& Log;
         SceneSerializationContext Context;
         ComponentSerializerRegistry Serializers;
         WorldComponentSchema Schema;
@@ -267,7 +251,7 @@ TEST_F(ZoneMovedEntity, ACrateMovedIntoTheHallIsMadeThereOnceWithItsLidAfterBoth
     ASSERT_NE(parent, nullptr) << "the lid came back off its crate";
     EXPECT_EQ(parent->Entity, Resolve(kCrate));
     EXPECT_TRUE(Near(WhereIs(kLid), Vec3d(0.0, 0.5, 0.0))) << "the lid keeps its place on the crate";
-    EXPECT_TRUE(Log.Errors.empty());
+    EXPECT_TRUE(Log.Errors().empty());
 }
 
 TEST_F(ZoneMovedEntity, ACrateMovedIntoTheHallIsMadeThereOnceWhenTheHallReturnsBeforeItsRoom)
@@ -599,7 +583,7 @@ TEST_F(ZoneMovedEntity, AMovedMemberItsRoomDoesNotPointAtIsDroppedAndReported)
         kLevel, { DurableZoneState{ kHall, EncodeZoneLists(std::span(&list, 1)), nullptr } } } });
     Import(kHall);
     EXPECT_EQ(Live(kCrate), 0u);
-    EXPECT_EQ(Log.Mentioning(Log.Errors, PersistentEntityIdToString(kCrate)), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Error, PersistentEntityIdToString(kCrate)), 1u);
     EXPECT_TRUE(Store().GainedOf(Scope(kHall)).empty());
     Import(kRoom);
     EXPECT_TRUE(In(kCrate, kRoom));
@@ -802,7 +786,7 @@ TEST_F(ZoneMovedEntity, AnEntityHeldAtHomeIsWrittenAsItsZonesMemberAndMadeFromIt
     EXPECT_EQ(Live(kHallBench), 1u);
     EXPECT_TRUE(In(kHallBench, kHall));
     EXPECT_TRUE(Near(WhereIs(kHallBench), kInTheHall));
-    EXPECT_TRUE(Log.Errors.empty());
+    EXPECT_TRUE(Log.Errors().empty());
 }
 
 TEST_F(ZoneMovedEntity, AMemberMovedBetweenTwoAbsentZonesIsMadeOnlyByTheZoneItReachedAtThePlaceItReached)
@@ -824,7 +808,7 @@ TEST_F(ZoneMovedEntity, AMemberMovedBetweenTwoAbsentZonesIsMadeOnlyByTheZoneItRe
     EXPECT_EQ(Live(kHallBench), 1u);
     EXPECT_TRUE(In(kHallBench, kGate));
     EXPECT_TRUE(Near(WhereIs(kHallBench), atTheGate));
-    EXPECT_TRUE(Log.Errors.empty());
+    EXPECT_TRUE(Log.Errors().empty());
 }
 
 TEST_F(ZoneMovedEntity, ANeverForgottenHuntIsSavedWithItsHolderAndAnAtRestoreOneIsNot)
@@ -871,5 +855,5 @@ TEST_F(ZoneMovedEntity, ACrateAndItsLidHeldAtHomeMoveTogetherAndTheZoneTheyReach
     const Parent* parent = Entities().TryGet<Parent>(Resolve(kLid));
     ASSERT_NE(parent, nullptr) << "the lid arrived off its crate";
     EXPECT_EQ(parent->Entity, Resolve(kCrate));
-    EXPECT_TRUE(Log.Errors.empty());
+    EXPECT_TRUE(Log.Errors().empty());
 }

@@ -139,7 +139,9 @@ int main(int argc, char** argv)
         // --settings overrides either. The file inside is the game's to name.
         config.Console.SettingsRoot =
             ResolveSettingsRoot(arguments, (UserConfigDirectory() / "sencha").string());
-        config.Runtime.SavesRoot = ResolveSavesRoot(arguments, (UserDataDirectory() / "sencha").string());
+        const std::string dataRoot = (UserDataDirectory() / "sencha").string();
+        config.Runtime.SavesRoot = ResolveSavesRoot(arguments, dataRoot);
+        config.Debug.LogRoot = ResolveLogRoot(arguments, dataRoot);
         if (!contentRoots.empty())
             config.Runtime.ContentRoots = contentRoots;
         config.Window.Title = "Sencha";

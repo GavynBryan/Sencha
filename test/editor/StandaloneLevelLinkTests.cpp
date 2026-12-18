@@ -2,6 +2,8 @@
 // kSceneLevelZone and holds its own links, which author, validate and reveal as
 // a world's do.
 
+#include "CapturedLog.h"
+
 #include "WorkspaceFixture.h"
 
 #include "authoring/EditorComponentAdapter.h"
@@ -27,7 +29,6 @@
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldLinkValidation.h>
@@ -53,24 +54,6 @@ bool HasRule(std::span<const ContentRiskRecord> records, std::string_view rule)
 {
     return std::ranges::any_of(records, [&](const ContentRiskRecord& record) { return record.RuleId == rule; });
 }
-
-class ErrorLog final : public ILogSink
-{
-public:
-    void Write(LogLevel level, std::string_view, std::string_view message) override
-    {
-        if (level == LogLevel::Error)
-            Messages.emplace_back(message);
-    }
-
-    [[nodiscard]] std::size_t Count(std::string_view rule) const
-    {
-        return static_cast<std::size_t>(std::ranges::count_if(
-            Messages, [&](const std::string& message) { return message.starts_with(rule); }));
-    }
-
-    std::vector<std::string> Messages;
-};
 
 class StandaloneLevelLinkTest : public ::testing::Test
 {
@@ -191,7 +174,7 @@ protected:
     }
 
     LoggingProvider Logging;
-    ErrorLog& Errors = Logging.AddSink<ErrorLog>();
+    CapturedLog& Errors = Logging.AddSink<CapturedLog>();
     WorldDocument World{ Logging, WorldDocument::UserState::Ignored };
     SelectionContext Context;
     SelectionService Selection{ Context };
@@ -363,21 +346,21 @@ TEST_F(StandaloneLevelLinkTest, AStandingLinkErrorLogsWhenItAppearsNotOnEveryEdi
 {
     const EntityId first = AddBareLink();
     World.Revalidate();
-    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 1u);
+    EXPECT_EQ(Errors.Count(LogLevel::Error, LinkRule::NoApertures), 1u);
 
     AddWall({ 0, 0, 0 }, 2.0f, 3.0f);
     World.Revalidate();
     World.Revalidate();
-    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 1u) << "the same error standing is not said again";
+    EXPECT_EQ(Errors.Count(LogLevel::Error, LinkRule::NoApertures), 1u) << "the same error standing is not said again";
     EXPECT_TRUE(HasRule(World.ValidationRecords(), LinkRule::NoApertures)) << "though it still stands";
 
     AddBareLink();
     World.Revalidate();
-    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 2u) << "only the new one";
+    EXPECT_EQ(Errors.Count(LogLevel::Error, LinkRule::NoApertures), 2u) << "only the new one";
 
     Scene().DestroyEntity(first);
     World.Revalidate();
-    EXPECT_EQ(Errors.Count(LinkRule::NoApertures), 2u);
+    EXPECT_EQ(Errors.Count(LogLevel::Error, LinkRule::NoApertures), 2u);
 }
 
 TEST_F(StandaloneLevelLinkTest, ALinkAddedValidatesAndTheLastOneRemovedLeavesNoRecordOrClaim)

@@ -17,7 +17,7 @@ UiPackageHandle UiPackageCache::Register(std::string_view path, UiPackage packag
 {
     if (!package.IsValid())
     {
-        Log.Error("UiPackageCache: refusing to register invalid package '{}'", path);
+        Log.Error("refusing to register invalid package '{}'", path);
         return {};
     }
 
@@ -46,7 +46,7 @@ bool UiPackageCache::ReloadInPlace(std::string_view path, UiPackage package)
 {
     if (!package.IsValid())
     {
-        Log.Error("UiPackageCache: refusing to reload '{}' with an invalid package", path);
+        Log.Error("refusing to reload '{}' with an invalid package", path);
         return false;
     }
 

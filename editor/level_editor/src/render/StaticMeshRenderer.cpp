@@ -2,6 +2,7 @@
 
 #include "document/EditorScene.h"
 
+#include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetRegistry.h>
 #include <assets/runtime/AssetSystem.h>
 #include <core/logging/LoggingProvider.h>
@@ -18,7 +19,6 @@ StaticMeshRenderer::StaticMeshRenderer(EditorSolidPipeline& solid,
                                        AssetSystem* assets,
                                        const AssetRegistry* catalog)
     : Solid(solid)
-    , Loader(logging)
     , Log(&logging.GetLogger<StaticMeshRenderer>())
     , Assets(assets)
     , Catalog(catalog)
@@ -35,7 +35,9 @@ const MeshGeometry* StaticMeshRenderer::GeometryFor(const std::string& assetPath
         if (const AssetRecord* record = Catalog->FindByPath(assetPath);
             record != nullptr && !record->FilePath.empty())
         {
-            (void)Loader.LoadFromFile(record->FilePath, geometry);
+            std::string error;
+            if (!LoadMeshFromFile(record->FilePath, geometry, &error))
+                Log->Error("could not read mesh '{}': {}", assetPath, error);
             PruneInvalidIndices(assetPath, geometry);
         }
 
@@ -63,7 +65,7 @@ void StaticMeshRenderer::PruneInvalidIndices(const std::string& assetPath, MeshG
 
     if (dropped > 0 && Log != nullptr)
     {
-        Log->Warn("StaticMeshRenderer: dropped {} invalid indices from '{}' ({} vertices)",
+        Log->Warn("dropped {} invalid indices from '{}' ({} vertices)",
                   dropped, assetPath, geometry.Vertices.size());
     }
 }

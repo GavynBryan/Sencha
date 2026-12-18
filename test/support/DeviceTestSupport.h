@@ -43,12 +43,12 @@ class ValidationErrorCount : public ILogSink
 public:
     explicit ValidationErrorCount(std::atomic<int>& count) : Count(count) {}
 
-    void Write(LogLevel level, std::string_view, std::string_view message) override
+    void Write(const LogRecord& record) override
     {
-        if (level >= LogLevel::Error && message.starts_with("[Vulkan]"))
+        if (record.Level >= LogLevel::Error && record.Message.starts_with("[Vulkan]"))
         {
             ++Count;
-            ADD_FAILURE() << message;
+            ADD_FAILURE() << record.Message;
         }
     }
 
