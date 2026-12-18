@@ -115,3 +115,25 @@ TEST(CharacterMover, UpwardVelocityLeavesGroundAndFallsBack)
     EXPECT_EQ(result.Support.Kind, CharacterSupportKind::Stable);
     EXPECT_NEAR(result.Position.Y, restY, 0.05f);
 }
+
+// A contact on the capsule's side, however it is turned, holds nothing up: only the
+// rounded bottom stands on things.
+TEST(CharacterMover, AFallingCapsulePressedIntoAFloorsEdgeFallsPastIt)
+{
+    for (const float pressing : { 0.5f, 2.0f, 4.5f })
+        for (const float edgeAboveCentre : { -0.5f, -0.3f, -0.1f, 0.0f, 0.1f, 0.2f, 0.29f, 0.5f })
+        {
+            PhysicsWorld world;
+            AddStaticBox(world, Vec3d(0.0f, -0.5f, 0.0f), Vec3d(50.0f, 0.5f, 50.0f)); // top at y = 0
+            AddStaticBox(world, Vec3d(5.0f, 5.75f, 0.0f), Vec3d(4.0f, 0.25f, 5.0f)); // top at y = 6, edge at x = 1
+
+            CharacterMover mover(world, MakeConfig(), Vec3d(0.69f, 6.0f - edgeAboveCentre, 0.0f));
+            Vec3d velocity = Vec3d::Zero();
+            CharacterMoveResult result;
+            for (int tick = 0; tick < 180; ++tick)
+                result = Advance(mover, velocity, Vec3d(pressing, 0.0f, 0.0f), result.Support.Kind);
+
+            EXPECT_NEAR(result.Position.Y, 0.9f, 0.05f)
+                << "pressing at " << pressing << " m/s, the edge " << edgeAboveCentre << " m above the centre";
+        }
+}
