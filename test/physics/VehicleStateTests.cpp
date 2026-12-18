@@ -211,6 +211,8 @@ TEST(VehicleState, OneItCouldNotBeInIsRefusedAndChangesNothing)
         [](auto& state) { state.RestSecondsLeft = kNaN; },
         [](auto& state) { state.ImpulseSeconds = kNaN; },
         [](auto& state) { state.LeanAxis.Y = kNaN; },
+        [](auto& state) { state.LeanAxis = Vec3d::Zero(); },
+        [](auto& state) { state.LeanAxis = Vec3d(0.0f, 2.0f, 0.0f); },
         [](auto& state) { state.LeanImpulse = kNaN; },
         [](auto& state) { state.Wheels[3].AcrossImpulse = kNaN; },
         [](auto& state) { state.TrackSpins[1] = kNaN; },

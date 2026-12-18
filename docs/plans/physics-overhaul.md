@@ -807,6 +807,8 @@ and this plan differ:
 - A wheel's contact does not wait for the contact predicate and reports no event.
 - The backend takes upright from the world's gravity and not from a body's scale. A chassis with a
   scale below zero lends it its own gravity while the step works that out.
+- A standing vehicle sleeps, and section 12 wants sleep off while one is driven: two worlds agree to the
+  last bit only while it is awake in both. Nothing can ask for that yet, so Stage 8 has to add it.
 - The eight-wheel limit that section 12 asks for is `kMaxVehicleWheels`, and the state is 244 bytes.
 
 ### 7b. Components

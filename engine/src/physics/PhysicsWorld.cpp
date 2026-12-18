@@ -1,6 +1,7 @@
 #include <physics/PhysicsWorld.h>
 
 #include "CollisionShapeCacheImpl.h"
+#include "DescriptionFaults.h"
 #include "JoltStartup.h"
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
@@ -26,8 +27,11 @@
 #include <cmath>
 #include <utility>
 
-PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(HeldConstraint constraint)
+PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(JPH::Constraint& backend, uint32_t priority,
+                                                     HeldConstraint constraint)
 {
+    backend.SetConstraintPriority(priority);
+    System.AddConstraint(&backend);
     uint32_t index = static_cast<uint32_t>(Constraints.size());
     if (FreeConstraintSlots.empty())
     {
@@ -159,6 +163,7 @@ namespace
 // with those a vehicle was restored with. It takes that length only as a state of its own.
 void TakeUpImpulsesFromTheStart(JPH::PhysicsSystem& system, float stepSeconds)
 {
+    static_assert(kStreamsAreKnown, "read PhysicsSystem::RestoreState again");
     JPH::StateRecorderImpl state;
     state.Write(JPH::EStateRecorderState::Global);
     state.Write(stepSeconds);
@@ -643,7 +648,7 @@ bool IsUsable(const Drive& drive, float most)
 {
     const bool springs = drive.Response == PoseDriveResponse::Spring;
     return most >= 0.0f
-        && (!springs || (std::isfinite(drive.FrequencyHz) && drive.FrequencyHz > 0.0f && drive.DampingRatio >= 0.0f));
+        && (!springs || IsUsableSpring(drive.FrequencyHz, drive.DampingRatio));
 }
 } // namespace
 
@@ -676,11 +681,9 @@ PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstr
         PoseDriver::Realize(driven, desc, lock.GetBody(), bodies);
     }
     const JPH::Ref<JPH::SixDOFConstraint> backend = driven.Backend;
-    backend->SetConstraintPriority(kFirstPosePriority + Impl->PosesMade++);
-    Impl->System.AddConstraint(backend);
     Impl->Breaker.Measure(*backend);
     WakeBody(desc.Follower);
-    return Impl->HoldConstraint(std::move(driven));
+    return Impl->HoldConstraint(*backend, kFirstPosePriority + Impl->PosesMade++, std::move(driven));
 }
 
 void PhysicsWorld::RemoveConstraint(PhysicsConstraintId id)

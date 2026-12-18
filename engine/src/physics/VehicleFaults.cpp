@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <span>
 
@@ -29,8 +30,8 @@ VehicleFault FaultUnless(bool usable, VehicleFault fault)
 
 VehicleFault FaultOf(const VehicleSuspension& suspension)
 {
-    return FaultUnless(AreZeroOrMore({ suspension.MinLength, suspension.DampingRatio })
-                           && AreAboveZero(std::array{ suspension.FrequencyHz, suspension.MaxLength })
+    return FaultUnless(IsUsableSpring(suspension.FrequencyHz, suspension.DampingRatio)
+                           && AreZeroOrMore({ suspension.MinLength, suspension.MaxLength })
                            && suspension.MinLength < suspension.MaxLength,
                        VehicleFault::Suspension);
 }
@@ -163,7 +164,7 @@ VehicleFault FaultOf(const TrackedVehicleDesc& desc)
 
 std::string_view DescribeVehicleFault(VehicleFault fault)
 {
-    static constexpr std::array<std::string_view, 14> kText = {
+    static constexpr std::string_view kText[] = {
         "Nothing is wrong with it.",
         "It needs at least one wheel and has room for eight.",
         "A wheel's place is not a usable one, or the wheel has no size.",
@@ -179,5 +180,6 @@ std::string_view DescribeVehicleFault(VehicleFault fault)
         "It needs a collider and a dynamic rigid body that carries no other vehicle.",
         "It names no vehicle definition that loaded.",
     };
+    static_assert(std::size(kText) == static_cast<std::size_t>(VehicleFault::Definition) + 1, "a sentence for every fault");
     return kText[static_cast<std::size_t>(fault)];
 }

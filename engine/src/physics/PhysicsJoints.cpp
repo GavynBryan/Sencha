@@ -260,14 +260,12 @@ PhysicsConstraintId AddJoint(PhysicsWorldImpl& impl, const Desc& desc)
                         "dynamic, and a usable description (docs/physics/rigid-bodies.md, \"Joints\")");
         return PhysicsConstraintId{};
     }
-    joint->SetConstraintPriority(kFirstJointPriority + impl.JointsMade++);
-    impl.System.AddConstraint(joint);
     impl.WakePair(desc.A.Body, desc.B.Body);
 
     Joint held{ .A = desc.A.Body, .B = desc.B.Body, .Backend = joint, .Motor = {} };
     if constexpr (requires { desc.Motor; })
         held.Motor = desc.Motor;
-    const PhysicsConstraintId id = impl.HoldConstraint(std::move(held));
+    const PhysicsConstraintId id = impl.HoldConstraint(*joint, kFirstJointPriority + impl.JointsMade++, std::move(held));
     impl.Breaker.Watch(id, *joint, desc.Break, desc.UserData);
     return id;
 }

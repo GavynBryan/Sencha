@@ -216,6 +216,28 @@ TEST(AuthoredVehicle, GoesWithItsComponentAndLeavesTheBody)
     EXPECT_TRUE(scene.BodyOf(car).IsValid());
 }
 
+// Wheels meet what the chassis meets, and a joint's ends pass through each other unless it says otherwise.
+TEST(AuthoredVehicle, OnesWheelsStandOnWhatItIsJointedToOnlyWhereTheEndsCollide)
+{
+    for (const bool endsCollide : { false, true })
+    {
+        Scene scene;
+        const EntityId bed = scene.Solid(Scene::At(Vec3d(0.0f, 2.0f, 0.0f)), Vec3d(1.5f, 0.1f, 3.0f),
+                                         BodyMotion::Kinematic);
+        const EntityId car = scene.Drivable(Scene::kCar, Vec3d(0.0f, 2.1f + Scene::kRide, 0.0f));
+        const PhysicsJoint strap{ .Kind = JointKind::Fixed,
+                                  .A = scene.Named(car),
+                                  .B = scene.Named(bed),
+                                  .EndsCollide = endsCollide };
+        (void)scene.Join(strap, Scene::At(Vec3d(0.0f, 2.1f, 0.0f)));
+        scene.Tick(60);
+        EXPECT_NEAR(scene.PoseOf(car).Position.Y, 2.1f + Scene::kRide, 0.02f) << "held either way";
+        const VehicleReading reading = *scene.Vehicles().Read(car);
+        for (std::size_t wheel = 0; wheel < reading.WheelCount; ++wheel)
+            EXPECT_EQ(reading.Wheels[wheel].GroundEntity, endsCollide ? bed : EntityId{});
+    }
+}
+
 TEST(AuthoredVehicle, AParkedOneSleepsAndIsNotWrittenAndItsControlsWakeIt)
 {
     Scene scene;

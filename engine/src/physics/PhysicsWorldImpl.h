@@ -42,6 +42,10 @@
 // asserts rather than grows, which would surface here as a clear failure.
 inline constexpr unsigned int kPhysicsTempAllocatorBytes = 16u * 1024u * 1024u;
 
+// The version whose state streams are written and read by hand here.
+inline constexpr bool kStreamsAreKnown =
+    JPH_VERSION_MAJOR == 5 && JPH_VERSION_MINOR == 5 && JPH_VERSION_PATCH == 0;
+
 // An end that is the world has no body here.
 struct Joint
 {
@@ -115,7 +119,8 @@ struct PhysicsWorldImpl
     {
     }
 
-    PhysicsConstraintId HoldConstraint(HeldConstraint constraint);
+    // Solved from the next step on, lowest priority first.
+    PhysicsConstraintId HoldConstraint(JPH::Constraint& backend, uint32_t priority, HeldConstraint constraint);
     void ReleaseConstraint(uint32_t index);
     void WakePair(PhysicsBodyId a, PhysicsBodyId b);
 };

@@ -2,8 +2,8 @@
 
 #include "DescriptionFaults.h"
 
-#include <array>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 
 namespace
@@ -107,7 +107,7 @@ JointFault FaultOf(const PulleyConstraintDesc& desc)
 
 std::string_view DescribeJointFault(JointFault fault)
 {
-    static constexpr std::array<std::string_view, 12> kText = {
+    static constexpr std::string_view kText[] = {
         "Nothing is wrong with it.",
         "It needs two different ends, and one of them has to be a dynamic body.",
         "Where it holds its ends is not a usable place or direction.",
@@ -121,5 +121,6 @@ std::string_view DescribeJointFault(JointFault fault)
         "The motor's target or strength is not a usable number.",
         "A break limit is below zero.",
     };
+    static_assert(std::size(kText) == static_cast<std::size_t>(JointFault::BreakLimit) + 1, "a sentence for every fault");
     return kText[static_cast<std::size_t>(fault)];
 }

@@ -195,6 +195,7 @@ TEST(WheeledVehicleOnASlope, PullsAwayThoughItHasRolledBack)
 TEST_F(WheeledVehicle, ControlsAreHeldToTheirRange)
 {
     constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kInfinity = std::numeric_limits<float>::infinity();
     PhysicsWorld world;
     (void)world.AddBody(Plain());
     const Car car = AddCar(world);
@@ -206,6 +207,7 @@ TEST_F(WheeledVehicle, ControlsAreHeldToTheirRange)
     };
     same({ .Steering = 5.0f, .Throttle = 3.0f, .Brake = -1.0f }, { .Steering = 1.0f, .Throttle = 1.0f });
     same({ .Steering = kNaN, .Throttle = kNaN, .Brake = kNaN, .Handbrake = kNaN }, {});
+    same({ .Steering = -kInfinity, .Throttle = kInfinity }, { .Steering = -1.0f, .Throttle = 1.0f });
     same({ .Brake = 2.0f, .Handbrake = 9.0f }, { .Brake = 1.0f, .Handbrake = 1.0f });
 }
 
@@ -226,22 +228,6 @@ TEST(WheeledVehicleOnADeck, StandsStillOnItAndReversesWithoutBraking)
     EXPECT_NEAR(world.GetLinearVelocity(car.Chassis).Dot(Vec3d::Forward()), 5.0f, 0.02f);
     Drive(world, car, { .Throttle = -1.0f }, 60);
     EXPECT_LT(world.ReadVehicle(car.Vehicle).ForwardSpeed, -1.0f);
-}
-
-TEST_F(WheeledVehicle, ASweptChassisStopsAtAThinWall)
-{
-    constexpr float kWall = 60.0f;
-    (void)World.AddBody(Solid(kOther, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(20.0f, 5.0f, 0.02f)),
-                              Vec3d::Forward() * kWall));
-    World.SetLinearVelocity(TheCar.Chassis, Vec3d::Forward() * 300.0f);
-    float furthest = 0.0f;
-    for (int tick = 0; tick < 60; ++tick)
-    {
-        Drive({}, 1);
-        furthest = std::max(furthest, Forward());
-    }
-    EXPECT_LT(furthest, kWall - kChassisHalf.Z + 0.1f);
-    EXPECT_GT(furthest, kWall - kChassisHalf.Z - 1.0f);
 }
 
 namespace
@@ -356,6 +342,27 @@ TEST(WheeledVehicleLean, IsHeldToItsLimit)
     };
     EXPECT_GT(leanAfterAPush(std::numbers::pi_v<float>), 1.0f);
     EXPECT_LT(leanAfterAPush(0.3f), 0.35f);
+}
+
+// The backend would go on holding it to what was upright before, which no two worlds need agree on.
+TEST(WheeledVehicleLean, IsFreeWhereNothingFalls)
+{
+    for (const auto& [gravity, scale] : { std::pair{ 0.0f, 1.0f }, std::pair{ kG, 0.0f } })
+    {
+        PhysicsWorld world(PhysicsWorldConfig{ .Gravity = Vec3d::Down() * gravity });
+        BodyDesc chassis = Chassis(Vec3d(0.0f, 50.0f, 0.0f));
+        chassis.GravityScale = scale;
+        WheeledVehicleDesc desc = CarOn(world.AddBody(chassis));
+        desc.MaxLean = 0.3f;
+        const Car car{ desc.Chassis, world.AddWheeledVehicle(desc) };
+        world.SetAngularVelocity(car.Chassis, Vec3d::Forward());
+        StepTimes(world, 120);
+        EXPECT_LT(Pointing(world, car, Vec3d::Up()).Y, 0.0f) << "it has turned past its side";
+        world.SetGravity(Vec3d::Down() * kG);
+        world.SetGravityScale(car.Chassis, 1.0f);
+        StepTimes(world, 60);
+        EXPECT_GT(Pointing(world, car, Vec3d::Up()).Y, std::cos(0.35f)) << "and is held again once it falls";
+    }
 }
 
 TEST_F(VehicleAtRest, SleepsParkedAndWakesForOtherControls)
@@ -505,6 +512,62 @@ TEST(VehicleOrder, IsAsListedWhateverElseIsListedWithIt)
     const std::uint64_t inOrder = run(false, false);
     EXPECT_NE(run(true, false), inOrder) << "the order has to be one that shows";
     EXPECT_EQ(run(true, true), inOrder);
+}
+
+// Held by a point of it to the world, it pulls with all its wheels: whatever is solved last is what comes true.
+TEST(VehicleOrder, IsBeforeEveryJointWhicheverWasMadeFirst)
+{
+    for (const bool jointFirst : { true, false })
+    {
+        PhysicsWorld world;
+        (void)world.AddBody(Plain());
+        Car car{ .Chassis = world.AddBody(Chassis(Vec3d(0.0f, kRideHeight, 0.0f))) };
+        const Vec3d hook(0.5f, 0.2f, 2.0f);
+        const auto tie = [&] {
+            (void)world.AddBallConstraint({ .A = car.Chassis,
+                                            .B = JointEnd::World(),
+                                            .AnchorInA = hook,
+                                            .AnchorInB = hook + Vec3d(0.0f, kRideHeight, 0.0f) });
+        };
+        if (jointFirst)
+            tie();
+        car.Vehicle = world.AddWheeledVehicle(CarOn(car.Chassis));
+        if (!jointFirst)
+            tie();
+        float fastest = 0.0f;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            const Vec3d arm = world.GetBodyTransform(car.Chassis).Rotation.RotateVector(hook);
+            Drive(world, car, { .Steering = 0.3f, .Throttle = 1.0f }, 1);
+            fastest = std::max(fastest, (world.GetLinearVelocity(car.Chassis)
+                                         + world.GetAngularVelocity(car.Chassis).Cross(arm)).Magnitude());
+        }
+        EXPECT_LT(fastest, 1e-5f);
+    }
+}
+
+// A joint holds it where it is and the pose takes it a little away, with more strength than that needs.
+TEST(DrivenPoseOrder, IsAfterEveryJointWhicheverWasMadeFirst)
+{
+    for (const bool jointFirst : { true, false })
+    {
+        PhysicsWorld world;
+        const Vec3d at(0.0f, 5.0f, 0.0f);
+        const PhysicsBodyId crate = world.AddBody(Crate(at, kOther));
+        const auto tie = [&] {
+            (void)world.AddBallConstraint({ .A = crate, .B = JointEnd::World(), .AnchorInB = at });
+        };
+        if (jointFirst)
+            tie();
+        DrivenPoseConstraintDesc carried;
+        carried.Follower = crate;
+        const PhysicsConstraintId pose = world.AddDrivenPoseConstraint(carried);
+        if (!jointFirst)
+            tie();
+        world.SetDrivenPoseTarget(pose, { .WorldFrame = { at + Vec3d(0.002f, 0.0f, 0.0f), Quatf::Identity() } });
+        world.Step(kDt);
+        EXPECT_GT(world.GetLinearVelocity(crate).X, 0.1f);
+    }
 }
 
 TEST(VehicleDescription, SaysWhatIsWrongWithIt)

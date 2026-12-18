@@ -3113,3 +3113,5 @@ save and wire formats are otherwise unchanged.
 
 A `std::array` member of a component's schema is archived as a list (`core/serialization/Archive.h`).
 A world's first step takes up the impulses of a vehicle restored before it.
+
+A spring of a driven pose is refused for a damping ratio that is not finite.

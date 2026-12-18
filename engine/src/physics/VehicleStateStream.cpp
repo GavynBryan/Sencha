@@ -2,6 +2,7 @@
 
 #include "DescriptionFaults.h"
 #include "DrivenVehicle.h"
+#include "PhysicsWorldImpl.h"
 
 #include <Jolt/Physics/StateRecorder.h>
 
@@ -15,6 +16,7 @@
 namespace
 {
 static_assert(sizeof(Vec3d) == 3 * sizeof(float), "the backend streams a vector as three floats");
+static_assert(kStreamsAreKnown, "read VehicleConstraint::SaveState and its controllers' and wheels' again");
 
 // Held in place, and read and written from one point that moves on.
 class StateBuffer final : public JPH::StateRecorder
@@ -120,6 +122,9 @@ bool IsWithin(float value, float least, float most)
     return value >= least && value <= most;
 }
 
+// What the backend asserts of an axis, squared.
+constexpr float kAxisTolerance = 1.0e-4f;
+
 bool IsUsable(const SavedVehicleWheel& wheel)
 {
     return std::isfinite(wheel.Spin + wheel.Angle + wheel.SuspensionImpulse + wheel.StopImpulse + wheel.AlongImpulse
@@ -131,7 +136,7 @@ SavedVehicleState ReadState(const DrivenVehicle& vehicle)
 {
     StateBuffer stream;
     static_cast<const JPH::Constraint&>(vehicle).SaveState(stream);
-    const std::size_t end = stream.Place();
+    [[maybe_unused]] const std::size_t end = stream.Place();
     stream.Rewind();
     SavedVehicleState state;
     ForEachPart(stream, vehicle, state, [&stream](auto& part) { stream.Read(part); });
@@ -159,8 +164,9 @@ bool CouldBeOf(const DrivenVehicle& vehicle, const SavedVehicleState& state)
     const bool shifts = IsWithin(state.Clutch, 0.0f, 1.0f) && IsWithin(state.ShiftSecondsLeft, 0.0f, gears.mSwitchTime)
         && IsWithin(state.ClutchSecondsLeft, 0.0f, gears.mClutchReleaseTime)
         && IsWithin(state.RestSecondsLeft, 0.0f, gears.mSwitchLatency);
+    const bool leans = ToJph(state.LeanAxis).IsNormalized(kAxisTolerance) && std::isfinite(state.LeanImpulse);
     const bool pushes = std::isfinite(state.ImpulseSeconds) && state.ImpulseSeconds >= 0.0f
-        && std::isfinite(state.LeanImpulse + state.TrackSpins[0] + state.TrackSpins[1]) && IsUsable(state.LeanAxis);
-    return drives && shifts && pushes
+        && std::isfinite(state.TrackSpins[0] + state.TrackSpins[1]);
+    return drives && shifts && leans && pushes
         && std::ranges::all_of(state.Wheels, [](const SavedVehicleWheel& wheel) { return IsUsable(wheel); });
 }

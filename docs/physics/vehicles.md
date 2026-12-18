@@ -118,7 +118,8 @@ until others are given. The server, a game of one player and a predicting client
 
 A vehicle sleeps once it stands, its engine idles and no throttle is given. Different controls wake it and
 the same ones again do not, so one parked on its handbrake sleeps. It also wakes when what it stands on
-moves or goes, or something else comes under a wheel.
+moves, is set elsewhere or goes, or something that moves comes under a wheel. There is no way yet to keep
+one awake, which predicting the one a client drives will need (`docs/plans/physics-overhaul.md`, section 12).
 
 `ReadVehicle` gives each wheel's pose in the chassis's space and what it stands on, the engine's speed,
 the gear and the forward speed, all as the last step left them.
@@ -129,19 +130,24 @@ What the chassis meets: the wheel casts ask the chassis's object layer and the s
 `BodyPairFilter::CanCollide` the step asks, so channels, excluded pairs and static collision sources
 (`docs/physics/rigid-bodies.md`) have one rule each. A change counts from the next step on.
 
+So the wheels pass through what a joint ties the chassis to, as a joint's ends pass through each other.
+That suits a hitch, whose bar and trailer must not lift the car. A car strapped to a trailer it stands on
+wants the joint's `EndsCollide`, or its wheels hang through the bed.
+
 A wheel's touch is not a contact: it makes no `ContactEvent` and the contact predicate is not asked.
 The wheels push on what they stand on.
 
 ## Gravity
 
 A vehicle falls with the world's gravity times its chassis's gravity scale, and upright, for `MaxLean`, is
-against that. In no gravity upright stays as it last was.
+against that. Where nothing falls, in a world without gravity or with a scale of 0, nothing is upright and
+`MaxLean` holds nothing.
 
 ## Saving one
 
 `SaveVehicleState` and `RestoreVehicleState` carry all that the next step takes from the last, besides the
 chassis's pose and velocities and the controls: 244 bytes. Two worlds given the same of each, on open ground,
-stay together to the last bit. `VehicleStateOn.TwoWorldsDrivenAlikeFromItStayTogether` starts from nine
+stay together to the last bit while the vehicle is awake in both. Restoring one wakes it. `VehicleStateOn.TwoWorldsDrivenAlikeFromItStayTogether` starts from nine
 moments of a drive, such as a landing and a gear change, in a world with other bodies in it, and finds
 them 0 m apart after ten seconds. `VehicleState` holds it, so a save and a zone that leaves and returns
 drive on the same way (`AuthoredVehicleOf.ASaveMidDriveDrivesOnToTheLastBit`). One asleep keeps what it
@@ -151,13 +157,15 @@ fell asleep with.
 - What the chassis itself was touching is not in it.
 - A chassis with its centre of mass off its shape's is saved by its origin, and the two round apart in the
   last bit. Such a car was within 2 mm of the one saved two seconds later.
-- A state with a gear the vehicle has not, or a number that is none, is refused and changes nothing.
+- A state with a gear the vehicle has not, a number that is none or a lean axis that is no direction is
+  refused and changes nothing.
 
 ## Cost
 
 `VehicleBench` steps cars and tanks on an uneven mesh floor of 80,000 triangles, circling at 5 m/s or parked
-and asleep (profile preset, GCC 15, Core i7-13620H, one pinned CPU). Milliseconds a step, the fastest
-of six runs' medians:
+and asleep (the `profile` preset, which the JSON calls `release-codegen` as it does every optimized build;
+GCC 15, Core i7-13620H, one pinned CPU). Milliseconds a step, with one `ReadVehicle` for each driving car to
+steer it by, the fastest of six runs' medians:
 
 | | none | 1 | 20 |
 |---|---|---|---|
@@ -177,7 +185,9 @@ how a parked car notices what comes under it. Saving a car's state takes 0.2 mic
 above, and `VehicleDrive` the one part that differs between wheels and tracks. The casts run in every
 collision step, awake or asleep: the backend would otherwise stagger them by body id, which differs
 between two worlds. `VehicleStateStream.cpp` reads and writes the backend's own state stream, since the
-impulses and timers have no other way in or out; a debug build asserts if its length no longer fits.
+impulses and timers have no other way in or out. It does not compile against another version of the backend
+until someone has read that stream again, and a debug build asserts if its length no longer fits.
 
-Vehicles are solved before joints and joints before driven poses, each kind in the order made or as
-`OrderConstraints` gives.
+Vehicles are solved before joints and joints before driven poses, whichever was made first, and each kind in
+the order made or as `OrderConstraints` gives. What is solved last is what comes true: a hitch holds whatever
+the wheels pull.

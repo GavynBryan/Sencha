@@ -54,7 +54,7 @@ public:
 
 float Held(float value, float least, float most)
 {
-    return std::isfinite(value) ? std::clamp(value, least, most) : 0.0f;
+    return std::isnan(value) ? 0.0f : std::clamp(value, least, most);
 }
 
 VehicleControls InRange(const VehicleControls& controls)
@@ -125,6 +125,7 @@ void Work(const TrackDrive& drive, const VehicleControls& controls, const Pedals
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings)
     : JPH::VehicleConstraint(chassis, settings)
     , Drives(WheelDrive{ static_cast<JPH::WheeledVehicleController*>(GetController()) })
+    , MaxLean(settings.mMaxPitchRollAngle)
 {
     PrepareStep();
 }
@@ -133,6 +134,7 @@ DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSet
                              const TrackSteering& steering)
     : JPH::VehicleConstraint(chassis, settings)
     , Drives(TrackDrive{ static_cast<JPH::TrackedVehicleController*>(GetController()), steering })
+    , MaxLean(settings.mMaxPitchRollAngle)
 {
     PrepareStep();
 }
@@ -144,6 +146,7 @@ void DrivenVehicle::PrepareStep()
     SetNumStepsBetweenCollisionTestActive(1);
     SetNumStepsBetweenCollisionTestInactive(1);
     SetPreStepCallback([this](JPH::VehicleConstraint&, const JPH::PhysicsStepListenerContext& context) {
+        LimitLean(*context.mPhysicsSystem);
         LendGravity(*context.mPhysicsSystem);
     });
     SetPostCollideCallback([this](JPH::VehicleConstraint&, const JPH::PhysicsStepListenerContext&) {
@@ -184,6 +187,12 @@ void DrivenVehicle::WorkPedals()
                        .Turning = -chassis.GetAngularVelocity().Dot(chassis.GetRotation() * GetLocalUp()) };
     const Pedals pedals = PedalsFor(Controls, Gears().GetCurrentGear(), going.Forward);
     std::visit([&](const auto& drive) { Work(drive, Controls, pedals, going); }, Drives);
+}
+
+void DrivenVehicle::LimitLean(const JPH::PhysicsSystem& system)
+{
+    const JPH::Vec3 falling = GetVehicleBody()->GetMotionProperties()->GetGravityFactor() * system.GetGravity();
+    SetMaxPitchRollAngle(falling == JPH::Vec3::sZero() ? JPH::JPH_PI : MaxLean);
 }
 
 void DrivenVehicle::LendGravity(const JPH::PhysicsSystem& system)

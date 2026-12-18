@@ -1,6 +1,6 @@
 #pragma once
 
-// Internal: what the checks of joint and vehicle descriptions share.
+// Internal: what the checks of joint, driven pose and vehicle descriptions share.
 
 #include <math/Vec.h>
 
@@ -12,6 +12,11 @@
 [[nodiscard]] inline bool IsUsable(const Vec3d& point)
 {
     return std::isfinite(point.SqrMagnitude());
+}
+
+[[nodiscard]] inline bool IsUsableSpring(float frequencyHz, float dampingRatio)
+{
+    return std::isfinite(frequencyHz) && frequencyHz > 0.0f && std::isfinite(dampingRatio) && dampingRatio >= 0.0f;
 }
 
 // The first that is one. Every kind of fault calls none of them None.

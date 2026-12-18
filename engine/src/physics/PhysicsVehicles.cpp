@@ -179,11 +179,9 @@ PhysicsConstraintId AddVehicle(PhysicsWorld& world, const Desc& desc)
                         "(docs/physics/vehicles.md)");
         return PhysicsConstraintId{};
     }
-    vehicle->SetConstraintPriority(kFirstVehiclePriority + impl.VehiclesMade++);
-    impl.System.AddConstraint(vehicle);
     impl.System.AddStepListener(vehicle);
     world.WakeBody(desc.Chassis);
-    return impl.HoldConstraint(std::move(vehicle));
+    return impl.HoldConstraint(*vehicle, kFirstVehiclePriority + impl.VehiclesMade++, vehicle);
 }
 } // namespace
 

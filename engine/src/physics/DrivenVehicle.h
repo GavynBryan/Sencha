@@ -62,6 +62,8 @@ public:
 private:
     void PrepareStep();
 
+    // The backend's upright stays as it last was where nothing falls, which no save holds.
+    void LimitLean(const JPH::PhysicsSystem& system);
     // The backend finds which way is up from the world's gravity alone, or from one it is given and applies
     // itself. A chassis with a gravity scale below zero gives it its own, and takes over again once up is known.
     void LendGravity(const JPH::PhysicsSystem& system);
@@ -70,5 +72,6 @@ private:
 
     VehicleDrive Drives;
     VehicleControls Controls{};
+    float MaxLean;
     float LentGravityScale = 0.0f;
 };
