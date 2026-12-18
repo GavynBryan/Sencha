@@ -134,6 +134,16 @@ namespace LinkCrossingTest
             Resolve();
         }
 
+        void ImportLinks(const EntityBuildPackage& links, const ComponentSerializerRegistry& serializers)
+        {
+            SceneSerializationContext sceneContext(Logging);
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(Runtime.Entities(), Schema, links, PersistentStoragePartition,
+                                                   ZoneStateScope{}, serializers, sceneContext, &error))
+                << error.Message;
+            Resolve();
+        }
+
         // What a frame does before its ticks: links resolve, then their sets follow.
         void Resolve()
         {
