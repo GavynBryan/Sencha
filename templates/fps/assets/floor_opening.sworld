@@ -1,0 +1,34 @@
+{
+  "id": "70d7a1f0d0000003",
+  "format_version": 4,
+  "name": "FloorOpening",
+  "start_zone": "70d7a1f000000001",
+  "world_scene": "levels/floor_opening_world.sscene",
+  "graphs": [
+    {
+      "id": "70d7a1f0d0000004",
+      "name": "Graph 1"
+    }
+  ],
+  "zones": [
+    {
+      "id": "70d7a1f000000001",
+      "name": "Upper room and hall",
+      "graph": "70d7a1f0d0000004",
+      "scene": "levels/floor_opening.sscene",
+      "bounds": {
+        "min": [
+          -8,
+          -1,
+          -8
+        ],
+        "max": [
+          213,
+          7,
+          8
+        ]
+      },
+      "bounds_overridden": true
+    }
+  ]
+}
