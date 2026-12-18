@@ -133,7 +133,8 @@ namespace
         // Forward held from `away` metres until it stands in the room, has gone back, or time is up.
         void WalkIn(EntityId walker, const Walk& walk)
         {
-            for (int tick = 0; tick < 400 && Crossings(walker) < 2 && !(Crossings(walker) == 1 && Stands(walker)); ++tick)
+            const auto arrived = [&] { return Crossings(walker) == 2 || (Crossings(walker) == 1 && Stands(walker)); };
+            for (int tick = 0; tick < 400 && !arrived(); ++tick)
                 Step(walker, walk);
         }
     };
@@ -269,7 +270,8 @@ TEST(MinimumExitRise, TheBulkPassAndTheSharedStepRaiseItOnTheSameTickAlike)
             const MovementIntent intent = stepped.HoldForward(replayed, walk);
             StepBothWays(stepped, replayed, bulk, live, intent, tick);
             ASSERT_EQ(stepped.Crossings(replayed), bulk.Crossings(live)) << Described(walk, 1.0f) << ", tick " << tick;
-            ASSERT_EQ(stepped.VelocityOf(replayed), bulk.VelocityOf(live)) << Described(walk, 1.0f) << ", tick " << tick;
+            ASSERT_EQ(stepped.VelocityOf(replayed), bulk.VelocityOf(live))
+                << Described(walk, 1.0f) << ", tick " << tick;
             ASSERT_LT((stepped.Centre(replayed) - bulk.Centre(live)).Magnitude(), 1e-4f)
                 << Described(walk, 1.0f) << ", tick " << tick;
         }
