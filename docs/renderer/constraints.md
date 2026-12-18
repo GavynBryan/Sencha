@@ -21,7 +21,9 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Spot filter reach | 7 texels | `kSpotShadowFilterReachTexels`, asserted `< guard` | |
 | Point face extent | 512 | `kPointShadowFaceExtent` | |
 | Shadow softness clamp | 0.5 to 4.0 texels | `kSpotShadowSoftnessMin/MaxTexels` | clamped again in GLSL |
-| View UBO size | 5712 bytes | `sizeof(MeshViewUniforms)`, asserted | |
+| Light images per view | 8 | `kMaxLightImages` | `mesh_view.glsli` `MAX_LIGHT_IMAGES` |
+| Light image record | 112 bytes | `sizeof(GpuLightImage)`, asserted | `mesh_view.glsli` `GpuLightImage` |
+| View UBO size | 6608 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 112 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
 | Particle instance record | 32 bytes | `sizeof(ParticleRenderInstance)`, asserted | `particle_billboard.vert.glsl` inputs |
@@ -38,7 +40,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Emitters per effect, bursts, curve keys | 8, 16, 16 | `kMaxParticleEmitters`, `kMaxParticleBursts`, `kMaxParticleCurveKeys` | compiler |
 | Particles per emitter | 16384 | `kMaxParticlesPerEmitter` | compiler |
 | Flipbook grid | 16 x 16 | `kMaxParticleFlipbookCells` | packed in 4 bits a side (less one), the frame in 8 |
-| Linked views per frame, every depth together | 8 | `kMaxLinkedViews` | view records `kMaxRenderViews` = 9 (the main view's built in, the other 8 allocated together, 50 KiB, by the first view drawn), target slots and dependency points 8; `render.linked_views.max` is clamped to it |
+| Linked views per frame, every depth together | 8 | `kMaxLinkedViews` | view records `kMaxRenderViews` = 9 (the main view's built in, the other 8 allocated together, 57 KiB, by the first view drawn), target slots and dependency points 8; `render.linked_views.max` is clamped to it |
 | Linked view depth | 8 | `kMaxLinkedViewDepth`, asserted no more than `kMaxLinkedViews` | `render.linked_views.max_depth` is clamped to it |
 | Linked-view surface record | 64 bytes | `sizeof(LinkedViewSurfaceInstance)`, asserted | `linked_view_surface.vert.glsl` inputs |
 | Linked-view surface push constants | 80 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
@@ -72,7 +74,8 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | Displaced entities | 256 group members (each member of a crossing group counts, not each projectile) stored in one zone and standing in another; every view's collection (mesh, light and caster extraction) is at most that many checks, and its stray set at most that many entities | `kMaxDisplacedEntities` (`zone/DisplacedEntities.h`), fixed | a crossing group past it is not recorded and is drawn only by views of the zone storing it; logged once at each end of a run of frames with refusals | `DisplacedEntities::Refused` | `DisplacedEntities.AtTheLimitAGroupIsRefusedWholeCountedAndLoggedOnceAtEachEnd` |
 | Straddling reach | 2.5 m: a root whose presented origin stands within it of an aperture's plane and rectangle is tested for straddling; its meshes may reach any distance | `kApertureMoverReach` (`math/geometry/3d/ApertureFrame.h`), fixed, shared with the local collision reach | a root standing farther is drawn whole even if its mesh reaches through | not counted (`docs/deferred.md`, "Meshes reaching past the mover reach") | `StraddlingMeshes.ARootFartherThanTheMoverReachIsNotConsideredEvenIfItsMeshReachesThrough` |
 | Recent link exits | 256 roots that came out of a one-way end and stand within the reach of it | `kMaxRecentLinkExits` (`zone/RecentLinkExits.h`), fixed | a root past it is not recorded and is drawn whole while it steps out of that end; logged once at each end of a run of frames with refusals | `RecentLinkExits::Refused` | `RecentLinkExits.PastTheLimitARootIsRefusedAndCountedAndARecordedOneIsStillReplaced` |
-| Main view-uniform floor | 24 KiB, four 5888-byte blocks | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that would leave any of the main view's known scratch unservable sheds its particles and flat surfaces, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
+| Light images per view (lights carried through links, unshadowed) | 8: 896 bytes of the view block, which has 1.5 KiB left under its budget | `render.light_images.max`, live, 0 to `kMaxLightImages` | the lowest ranked are not drawn (`docs/renderer/linked-lights.md`, "Choosing"); ordinary lights keep their 64 slots either way | `light_images_dropped_count`, of `light_image_candidates_count`; logged once at each end of a run of frames with drops | `LightImageCap.ImagesPastTheCapAreDroppedCountedAndLoggedOnceAtEachEnd`, `.ImagesNeverTakeAnOrdinaryLightsSlot` |
+| Main view-uniform floor | 28 KiB, four 6656-byte blocks with their worst padding; the 2 KiB left over holds no fifth block, and is room for padding the four did not need | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that would leave any of the main view's known scratch unservable sheds its particles and flat surfaces, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
 view take what the main view left of `render.particles.max_instances`; the rest
@@ -265,7 +268,7 @@ under 12 ms. These are the numbers the counters are read against.
 | Probe sampling added fragment cost | <= 0.3 ms full screen (measured 0.04 to 0.06 on a 4060) |
 | Shadow memory | 20 MiB fixed |
 | Probe memory per zone, default density | <= 2 MiB (typical room around 50 KiB) |
-| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 5712 bytes, one block per view drawn |
+| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 6608 bytes, one block per view drawn |
 | Frame scratch slice | 3 MiB by default, with per-consumer floors (`vulkan-backend.md`, Frame scratch) |
 | CPU extraction (meshes + lights + casters) at 5k queue items | <= 1.2 ms |
 | Caster table diff, 3k casters, on-change slots resident | <= 0.10 ms |

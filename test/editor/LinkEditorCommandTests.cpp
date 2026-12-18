@@ -670,6 +670,30 @@ TEST_F(LinkEditorCommandTest, TheSheetsShowBothEndsAndLeadFromApertureToLink)
     EXPECT_NE(FindProperty(apertureRows, "half_extents"), nullptr);
 }
 
+TEST_F(LinkEditorCommandTest, CarryingLiveLightIsOneUndoableStepFromTheLinksSheet)
+{
+    const PlacedLink placed = PlacePair();
+    EXPECT_FALSE(LinkKnownBy(placed.Link)->CarriesLiveLight) << "a new pair carries none";
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeWorldLinkEditorAdapter();
+    EditorComponentInspectorContext context = InspectLink(placed.Link);
+    const std::vector<PropertyNode> rows = adapter->InspectorNodes(context);
+    const PropertyNode* row = FindProperty(rows, "carries_live_light");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->Descriptor.Kind, PropertyKind::Toggle);
+    EXPECT_EQ(row->Descriptor.Label, "Carries Live Light");
+    EXPECT_NE(row->Descriptor.Tooltip.find("frame time"), std::string::npos);
+    EXPECT_EQ(row->Value, "false");
+
+    ASSERT_EQ(adapter->SetInspectorValue(context, "carries_live_light", "true"), PropertyEditResult::Applied);
+    EXPECT_TRUE(LinkKnownBy(placed.Link)->CarriesLiveLight);
+    EXPECT_EQ(FindProperty(adapter->InspectorNodes(context), "carries_live_light")->Value, "true");
+    EXPECT_EQ(adapter->SetInspectorValue(context, "carries_live_light", "maybe"), PropertyEditResult::Refused);
+    Stack.Undo();
+    EXPECT_FALSE(LinkKnownBy(placed.Link)->CarriesLiveLight);
+    Stack.Redo();
+    EXPECT_TRUE(LinkKnownBy(placed.Link)->CarriesLiveLight);
+}
+
 TEST_F(LinkEditorCommandTest, TheLinkDrawsBothEndsAndEitherPicksIt)
 {
     const PlacedLink placed = PlacePair();

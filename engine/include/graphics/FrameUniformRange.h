@@ -13,7 +13,7 @@
 // That distinction was a live trap. Both mesh passes wrote the range in their
 // Setup and the last writer won, so correctness rested on feature registration
 // order -- the shadow pass asking for 64 bytes had to register before the
-// forward pass asking for 5712, in both the game and the editor, each holding
+// forward pass asking for 6608, in both the game and the editor, each holding
 // the rule in a comment. Reversing either one would have left a 64-byte range
 // under a shader declaring the larger block. Declaring a minimum instead of
 // assigning a value makes the order stop mattering.

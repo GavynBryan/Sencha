@@ -37,6 +37,9 @@ struct RenderLightSet
     PointShadowView PointShadows[kMaxPointShadows];
     std::uint32_t ProbeVolumeCount = 0;
     GpuProbeVolume ProbeVolumes[kMaxActiveProbeVolumes];
+    // Lights carried through links; they take no slot in Lights.
+    std::uint32_t LightImageCount = 0;
+    GpuLightImage LightImages[kMaxLightImages];
 
     void Reset()
     {
@@ -44,6 +47,7 @@ struct RenderLightSet
         SpotShadowCount = 0;
         PointShadowCount = 0;
         ProbeVolumeCount = 0;
+        LightImageCount = 0;
     }
 
     bool AddProbeVolume(const GpuProbeVolume& volume)

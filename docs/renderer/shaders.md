@@ -97,7 +97,10 @@ shaders is in `engine/CMakeLists.txt` under `if(SENCHA_ENABLE_VULKAN)`.
 again under extra defines; the mesh forward, outline mask and shadow depth shaders
 are compiled that way into the clip variants of
 [straddling-meshes.md](straddling-meshes.md#clip-method), embedded as
-`k<Name>ClipDistanceSpv` (vertex shaders) and `k<Name>ClipDiscardSpv`.
+`k<Name>ClipDistanceSpv` (vertex shaders) and `k<Name>ClipDiscardSpv`. The mesh forward
+and debug-view fragment shaders are also compiled under `MESH_LIGHT_IMAGES` into
+`k<Name>LightImagesSpv` and `k<Name>LightImagesClipDiscardSpv`, the variants a view with
+light images draws with ([linked-lights.md](linked-lights.md#cost)).
 
 glslc is invoked with `-MD -MF` and CMake consumes the depfile, so touching a
 `.glsli` rebuilds only the shaders that include it, not the engine.
@@ -158,8 +161,8 @@ There is no reflection step. Three mechanisms hold the contract:
    `MeshViewUniforms`, `GpuSpotShadow`, `GpuPointShadow`, and `GpuLight`, plus
    the total size of each. Adding a field in the wrong place fails the build.
 2. **Hand-mirrored caps.** `engine/shaders/mesh_view.glsli` opens with
-   `MAX_LIGHTS`, `MAX_SPOT_SHADOWS`, `MAX_POINT_SHADOWS`, `MAX_PROBE_VOLUMES`,
-   and `PROBE_VOLUME_CHANNELS`, with a comment pointing at the C++ header. These
+   `MAX_LIGHTS`, `MAX_LIGHT_IMAGES`, `MAX_SPOT_SHADOWS`, `MAX_POINT_SHADOWS`,
+   `MAX_PROBE_VOLUMES`, and `PROBE_VOLUME_CHANNELS`, with a comment pointing at the C++ header. These
    are not generated; changing one side without the other produces a silently
    wrong UBO.
 3. **`std140` discipline.** The frame block is a plain uniform block, so it obeys
