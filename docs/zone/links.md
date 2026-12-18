@@ -707,10 +707,12 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   `ApertureClosedTo`. Only an aperture in a floor is asked about, so nothing
   changes at a wall. A character still clearing the end it came out of is not
   refused it: it stands in that opening.
-- **Refusals only the authority knows**, a far zone that runs no logic or is not
-  in Physics on this machine, do not close the floor. If they did, the authority
-  would stand where a client falls in. The character falls in on both and is put
-  on the rim.
+- **Refusals only the authority knows**, such as a far zone that runs no logic,
+  do not close the floor. If they did, the authority would stand where a client
+  falls in. The character falls in on both machines and is put on the rim. A far
+  zone that is not in Physics on a machine leaves that machine with no sets for
+  the link, so its floor there is solid, and a machine that has the zone in
+  Physics falls in.
 - **The rim.** A character kept from crossing at an aperture in a floor (refused,
   its exit blocked, or with its centre behind the plane outside the rectangle it
   fits) has nothing under it, so it is not held at the plane: it is put on the
@@ -719,11 +721,15 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   side is taken when the capsule can get there in a straight line from over the
   opening and has floor under it, so it is never put through a railing or over a
   second drop. When no side will do, it is held in front of the plane as at a
-  wall. `LinkTraversalStats::PutOnRim` counts it. This is part of
-  `AdvanceLinkCrossing`, so a client predicts it and a replay repeats it.
+  wall, waist deep with nothing under it (`docs/deferred.md`, "A floor opening
+  that fills a shaft with no rim to stand on"). `LinkTraversalStats::PutOnRim`
+  counts it. This is part of `AdvanceLinkCrossing`, so a client predicts it and a
+  replay repeats it.
 - **Speed.** A character's `speed_limit` (`docs/gameplay/movement.md`) is what
   the sets' reach is derived from, so a fall at the limit still finds the opening
-  (`docs/physics/local-collision.md`, "Limits").
+  (`docs/physics/local-collision.md`, "Limits"). A character whose reach would pass
+  `LocalCollisionSets::MaxAskedReach`, 8 m, keeps the default reach and meets the
+  floor uncut at that opening.
 
 Coming up out of a floor, a character rises as far as its speed takes it and
 falls back in; out of a floor that lets nothing in, it is put on the rim. Nothing
