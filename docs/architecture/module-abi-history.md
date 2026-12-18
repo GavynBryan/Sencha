@@ -3054,3 +3054,12 @@ what that body is excluded from; nothing excluded one before.
 saved and not replicated. `carry.take`, `carry.drop`, `carry.carrying`, `carry.body` and
 `carry.ended` join the engine's vocabulary (`carry/CarryVerbs.h`, `carry/CarryEndedEvent.h`).
 `math/geometry/3d/ClampedToLength.h` and `math/geometry/3d/AabbDistance.h` are new.
+
+A carry that cannot stand is ended as `gone`, so `CarryRefusal` gains `InChain` (`in_chain`),
+before `StoodOn`, for a carrier that is carried or a body that carries. `BodyCarrySystem::Services::Movers`
+is a `CharacterMoverPool*` and no longer const, as the system makes a mover that is due before
+it passes it through. `physics/PhysicsQueries.h` gains `ShapeRayHit` and `RaycastShapeSurface`, which is
+`RaycastShape` and also says which way the surface faces. `PhysicsWorld::OrderConstraints` orders joints among
+joints and driven poses among driven poses, so a mixed list swaps no places between the two. A spring driven
+pose is told no more error than it closes on at `MaxDriveClosingSpeed` and `MaxDriveClosingAngularSpeed`, as
+their comment always said.

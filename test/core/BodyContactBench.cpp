@@ -30,8 +30,9 @@ constexpr std::uint32_t kStacks = 200;
 constexpr std::uint32_t kLevels = 3;
 
 // 600 awake crates in stacks of three on one floor. Sliding ones are collided afresh
-// every step; still ones reuse the last step's contacts.
-std::vector<double> StepTimes(bool sliding, Asked asked, Footing footing, int reps)
+// every step; still ones reuse the last step's contacts. The first `carries` are each held where
+// they began by a driven pose, as a carry holds a body, and given their target outside the timing.
+std::vector<double> StepTimes(bool sliding, Asked asked, Footing footing, int reps, std::uint32_t carries = 0)
 {
     PhysicsWorld world;
     BodyDesc ground;
@@ -42,6 +43,7 @@ std::vector<double> StepTimes(bool sliding, Asked asked, Footing footing, int re
     ground.Layer = CollisionLayer::LocalCollision;
     const PhysicsBodyId set = footing == Footing::Level ? PhysicsBodyId{} : world.AddBody(ground);
     std::vector<PhysicsBodyId> crates;
+    std::vector<std::pair<PhysicsConstraintId, DrivenPoseTarget>> held;
     for (std::uint32_t i = 0; i < kStacks * kLevels; ++i)
     {
         const std::uint32_t stack = i / kLevels;
@@ -55,6 +57,15 @@ std::vector<double> StepTimes(bool sliding, Asked asked, Footing footing, int re
         crates.push_back(world.AddBody(crate));
         if (footing == Footing::Set)
             world.SetBodyStaticCollision(crates.back(), StaticCollisionSource{ .UsesLocalSet = true, .LocalSet = set });
+        if (i < carries)
+        {
+            DrivenPoseConstraintDesc desc;
+            desc.Follower = crates.back();
+            desc.LinearDrive = { .Response = PoseDriveResponse::Spring, .FrequencyHz = 5.0f, .MaxForce = 1500.0f };
+            desc.AngularDrive = { .Response = PoseDriveResponse::Spring, .FrequencyHz = 5.0f, .MaxTorque = 200.0f };
+            held.emplace_back(world.AddDrivenPoseConstraint(desc),
+                              DrivenPoseTarget{ .WorldFrame = { crate.Position, Quatf::Identity() } });
+        }
     }
     if (asked == Asked::Predicate)
         world.SetContactPredicate([](const BodyContact& contact) { return contact.FirstEntity.Index != 100000; });
@@ -68,6 +79,8 @@ std::vector<double> StepTimes(bool sliding, Asked asked, Footing footing, int re
                 world.SetLinearVelocity(crate, Vec3d((tick / 30) % 2 == 0 ? 1.0f : -1.0f, 0.0f, 0.0f));
             world.WakeBody(crate);
         }
+        for (const auto& [constraint, target] : held)
+            world.SetDrivenPoseTarget(constraint, target);
         const auto start = Bench::Clock::now();
         world.Step(1.0f / 60.0f);
         if (tick >= 120)
@@ -105,6 +118,16 @@ TEST(BodyContactBench, Generate)
         {
             std::vector<double> times = StepTimes(sliding, Asked::Nothing, footing, reps);
             recorder.Record(std::format("footing.{}.{}.step_median", motion, name), "ms", Bench::Median(times));
+        }
+    }
+    for (const bool sliding : { false, true })
+    {
+        for (const std::uint32_t carries : { 0u, 16u })
+        {
+            std::vector<double> times = StepTimes(sliding, Asked::Nothing, Footing::Level, reps, carries);
+            const char* motion = sliding ? "sliding" : "still";
+            recorder.Record(std::format("carries.{}.{}.step_median", carries, motion), "ms", Bench::Median(times));
+            recorder.Record(std::format("carries.{}.{}.step_p95", carries, motion), "ms", Bench::Percentile(times, 0.95));
         }
     }
     EXPECT_TRUE(recorder.WriteJson(path));
