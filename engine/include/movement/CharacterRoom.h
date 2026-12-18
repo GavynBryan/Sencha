@@ -27,6 +27,13 @@ struct CharacterController;
                                                       const Vec3d& up, const Vec3d& centre,
                                                       StaticCollisionSource around);
 
+// Where a capsule standing along `up` has room once its centre came out of the aperture at
+// `centre`: there, or beside it by at most half its height (docs/zone/links.md, "Crossing upright").
+[[nodiscard]] std::optional<Vec3d> NearestRoomToStandUp(const PhysicsWorld& physics, EntityId entity,
+                                                        const CharacterController& shape,
+                                                        const ApertureFrame& frame, const Vec3d& up,
+                                                        const Vec3d& centre, StaticCollisionSource around);
+
 // The nearest pose standing beside an aperture in a floor that the capsule reaches from over
 // the opening without meeting anything: clear of the opening, or with no room there, at its edge.
 [[nodiscard]] std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId entity,

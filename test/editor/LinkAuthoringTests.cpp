@@ -197,15 +197,15 @@ TEST(LinkAuthoring, StatesReadFromTheValidationRecords)
     link.EndpointA.Target = PersistentEntityId{ 10 };
     link.EndpointB.Target = PersistentEntityId{ 20 };
     EXPECT_EQ(StateOfLink(link, {}), LinkState::Linked);
-    const std::vector<ContentRiskRecord> tipped{ Record(link.Id, ContentRiskSeverity::Warning, "partition.link.not_upright") };
-    EXPECT_EQ(StateOfLink(link, tipped), LinkState::NotUpright);
+    const std::vector<ContentRiskRecord> warned{ Record(link.Id, ContentRiskSeverity::Warning, "other") };
+    EXPECT_EQ(StateOfLink(link, warned), LinkState::Linked);
     const std::vector<ContentRiskRecord> broken{ Record(link.Id, ContentRiskSeverity::Error, "partition.link.extents_differ"),
                                                  Record(LinkId{ 8 }, ContentRiskSeverity::Warning, "other") };
     EXPECT_EQ(StateOfLink(link, broken), LinkState::Invalid);
 
     EXPECT_EQ(StateOfAperture({}, {}), ApertureState::Unlinked);
     const std::vector<ApertureClaim> one{ { .Link = PersistentEntityId{ 1 }, .Value = link, .IsEndB = false } };
-    EXPECT_EQ(StateOfAperture(one, tipped), ApertureState::NotUpright);
+    EXPECT_EQ(StateOfAperture(one, warned), ApertureState::Linked);
     const std::vector<ApertureClaim> two{ one.front(), one.front() };
     EXPECT_EQ(StateOfAperture(two, {}), ApertureState::Invalid) << "two links naming one aperture";
 }

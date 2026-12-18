@@ -2083,14 +2083,39 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Characters through non-upright links
+## A view carried through a tilted link
 
-- **What:** a link whose mapping tilts world up is solid to characters
-  (`CrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
-  world up and the character capsule never tilts.
-- **Where:** `CrossingRefusalEverywhere` in `engine/src/zone/CrossingAdmission.cpp`.
-- **Trigger:** a general up-axis facing model for `LookOrientation` and the
-  character capsule.
+- **What:** a character that crosses a link that tilts world up keeps its aim, but
+  the drawn view turns to the upright pose at the plane instead of rolling upright
+  from where it was carried, and the eye, half a metre over the centre, can be
+  drawn past the exit's plane for a frame or two. What the easing needs is already
+  recorded: `FrameRelocation`'s rotation, the pose before and the serial.
+- **Where:** `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 5;
+  `engine/src/camera/`.
+- **Trigger:** the next branch of stage 16E, which owns the view righting itself.
+
+## A slow arrival out of a floor
+
+- **What:** a character that walks into a wall whose other end lies in a floor rises
+  only as far as its walking speed lifts it, falls back through and comes out of the
+  wall again. Nothing lifts it onto the rim.
+- **Where:** `ArrivalThrough` (`engine/src/movement/LinkTraversal.cpp`); plan
+  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 3.4,
+  `minimum_exit_rise`.
+- **Trigger:** the branch of stage 16E that adds the minimum exit rise to a link.
+
+## A capsule in the air stands on a lip at chest height
+
+- **What:** a character falling past the edge of a floor while pressing into it hangs
+  there, standing, with the edge up to a capsule's radius above its centre.
+  `CharacterMover` gives Jolt a supporting volume (`mSupportingVolume`) that ends a radius
+  above the shape's centre, as if the centre were at the feet, so a contact with the
+  edge's upward face counts as ground. Older than tilted links; the momentum map's
+  hatch is wide enough to fall past it.
+- **Where:** `CharacterMover::CharacterMover` (`engine/src/physics/CharacterMover.cpp`).
+- **Trigger:** the next change to character support, or the first level whose shaft or
+  ledge a player hangs on. It moves every character's support, so its own tests and the
+  committed movement traces go with it.
 
 ## Curved-path crossing within one step
 

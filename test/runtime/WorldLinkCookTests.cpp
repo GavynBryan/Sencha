@@ -211,10 +211,10 @@ TEST(WorldLinkCook, EveryValidationRuleFiresOnItsCase)
           { Link(0xe1, kRoom, kRoomAperture, kCellar, kHallAperture) },
           { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kCellar, At(Vec3d{ 20, 0, 0 })) },
           { "partition.link.zones_overlap" } },
-        { "a link that tips a walker over",
+        { "a link that tilts world up",
           { Link(0xe1, kRoom, kRoomAperture, kHall, kHallAperture) },
           { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
-          { "partition.link.not_upright" } },
+          {} },
         { "an aperture no link names",
           { Link(0xe1, kRoom, kRoomAperture, kHall, kHallAperture) },
           { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 })),
@@ -253,17 +253,16 @@ TEST(WorldLinkCook, RecordsAreSortedByLinkThenRule)
         Link(0xe1, kRoom, kRoomSecond, kHall, kHallAperture),
     };
     const std::vector<AuthoredApertureCookInput> apertures = {
-        Aperture(kRoomSecond, kRoom, At(Vec3d{}), Vec2d{ 1.0f, 1.0f }),
-        Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(90.0f)))),
+        Aperture(kRoomSecond, kCellar, At(Vec3d{ 20, 0, 0 }), Vec2d{ 1.0f, 1.0f }),
+        Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 })),
     };
     const std::vector<ContentRiskRecord> records = ValidateAuthoredLinks(Manifest(), {}, links, apertures, kAllZones);
     ASSERT_EQ(records.size(), 3u);
     EXPECT_EQ(records[0].SourceId, 0xe1u);
     EXPECT_EQ(records[0].RuleId, "partition.link.extents_differ");
     EXPECT_EQ(records[1].SourceId, 0xe1u);
-    EXPECT_EQ(records[1].RuleId, "partition.link.not_upright");
+    EXPECT_EQ(records[1].RuleId, "partition.link.zone_mismatch");
     EXPECT_EQ(records[2].SourceId, 0xe2u);
     EXPECT_EQ(records[2].RuleId, "partition.link.endpoint_one");
     EXPECT_EQ(records[0].Severity, ContentRiskSeverity::Error);
-    EXPECT_EQ(records[1].Severity, ContentRiskSeverity::Warning);
 }

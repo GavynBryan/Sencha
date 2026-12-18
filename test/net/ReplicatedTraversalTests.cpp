@@ -565,6 +565,110 @@ TEST(ReplicatedTraversal, ReplayAcrossACrossingAndStraightBackReproducesTheLiveT
 
 namespace
 {
+    struct TiltedExit
+    {
+        const char* Name;
+        Quatf Facing;
+    };
+
+    std::array<TiltedExit, 3> TiltedExits()
+    {
+        const auto pitched = [](float degrees) { return Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(degrees)); };
+        return { TiltedExit{ "a floor", pitched(90.0f) }, TiltedExit{ "a ceiling", pitched(-90.0f) },
+                 TiltedExit{ "a wall that leans", kHallFacing * pitched(35.0f) } };
+    }
+
+    Quatf ThroughTheDoor(Machine& machine)
+    {
+        return machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor)->AToB.Rotation;
+    }
+
+    // `aim` turned and held within a look's own limits.
+    AimAngles LookedThrough(const AimAngles& aim, const Quatf& rotation)
+    {
+        const LookOrientation look;
+        return TurnAim(aim, rotation, { look.MinPitch, look.MaxPitch }).Aim;
+    }
+
+    void ExpectSameAim(const AimAngles& aim, const AimAngles& expected, const std::string& what)
+    {
+        EXPECT_NEAR(std::remainder(aim.Yaw - expected.Yaw, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-3f) << what;
+        EXPECT_NEAR(aim.Pitch, expected.Pitch, 1e-3f) << what;
+    }
+}
+
+TEST(ReplicatedTraversal, ATiltedCrossingIsAgreedOnWhicheverMachineCrossesFirst)
+{
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
+    for (const TiltedExit& exit : TiltedExits())
+        for (const float ahead : { 0.0f, 1.0f, -1.0f })
+        {
+            const std::string what = std::format("{}, the authority {} ticks ahead", exit.Name, ahead);
+            Session session(kPlayed, exit.Facing);
+            session.Run(160, 4, walk.NudgeTick, ahead * walk.Nudge);
+
+            ASSERT_GE(session.HostCrossed, 0) << what;
+            EXPECT_EQ(session.OwnerCrossed - session.HostCrossed, static_cast<int>(ahead)) << what;
+            EXPECT_LT(session.WorstCorrection, ahead == 0.0f ? 1e-3f : 1.5f * walk.Nudge) << what;
+            EXPECT_EQ(session.Client.Serial(), 1u) << what;
+            EXPECT_EQ(session.Host.Commands.CommandsRunAsSampled(), 0u) << what;
+            EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << what;
+
+            const AimAngles turned = LookedThrough({}, ThroughTheDoor(session.Host));
+            ExpectSameAim(session.Client.Aim(), turned, what + ": the owner");
+            // Seen by others, the pawn turns on the tick it crosses and no sooner.
+            for (int tick = 0; tick < static_cast<int>(session.HostAims.size()); ++tick)
+                ExpectSameAim(session.HostAims[static_cast<std::size_t>(tick)],
+                              tick < session.HostCrossed ? AimAngles{} : turned,
+                              std::format("{}: the authority, tick {}", what, tick));
+        }
+}
+
+TEST(ReplicatedTraversal, ARefusedTiltedCrossingIsTurnedBack)
+{
+    for (const TiltedExit& exit : TiltedExits())
+    {
+        Session session(kSeenOnly, exit.Facing);
+        session.Run(200, 3);
+        EXPECT_GE(session.OwnerCrossed, 0) << exit.Name << ": the owner was meant to predict the crossing";
+        EXPECT_EQ(session.Client.Serial(), 0u) << exit.Name;
+        EXPECT_LE(session.SideChanges, 1) << exit.Name;
+        EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << exit.Name;
+        // All but the pitch the predicted crossing's limit took.
+        const Quatf through = ThroughTheDoor(session.Client);
+        ExpectSameAim(session.Client.Aim(), LookedThrough(LookedThrough({}, through), through.Conjugate()), exit.Name);
+    }
+}
+
+TEST(ReplicatedTraversal, AReplayAcrossATiltedCrossingReproducesTheLiveTicks)
+{
+    for (const TiltedExit& exit : TiltedExits())
+    {
+        Owner owner(kPlayed, exit.Facing);
+        owner.SeedShadowFrom(owner);
+        std::uint64_t first = 0;
+        for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+        {
+            const PawnCommandTick sampled = owner.Tick(tick);
+            first = first == 0 ? sampled.Tick : first;
+        }
+        ASSERT_EQ(owner.Serial(), 1u) << exit.Name;
+        const Vec3d lived = owner.Centre();
+        const AimAngles aimed = owner.Aim();
+
+        const PawnReplayResult result = owner.Replay(first - 1);
+
+        ASSERT_FALSE(result.Snapped) << exit.Name;
+        EXPECT_EQ(owner.Serial(), 1u) << exit.Name;
+        EXPECT_EQ(owner.Centre(), lived) << exit.Name;
+        EXPECT_EQ(owner.Aim().Yaw, aimed.Yaw) << exit.Name << ": turned a second time";
+        EXPECT_EQ(owner.Aim().Pitch, aimed.Pitch) << exit.Name;
+    }
+}
+
+namespace
+{
     // `overlapping` stretches the room's bounds over the hall's.
     WorldPartitionManifest RoomAndHallManifest(bool overlapping = false)
     {

@@ -28,6 +28,7 @@
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/LinkCrossing.h>
+#include <navigation/NavAgent.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <time/ActorTime.h>
@@ -62,6 +63,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <initializer_list>
 #include <optional>
@@ -408,7 +410,112 @@ TEST(LinkTraversal, FacingAndVelocityTurnWithAQuarterAndAHalfTurn)
     }
 }
 
-TEST(LinkTraversal, ALinkThatTiltsUpHoldsACharacterAtThePlane)
+// Each exit leans or turns over a different way; the way through is the same for all of them.
+TEST(LinkTraversal, AtEveryTiltTheVelocityAndAimGoThroughWholeAndTheBodyStaysUpright)
+{
+    for (const float pitch : { -90.0f, -45.0f, 30.0f, 90.0f })
+        for (const float yaw : { 0.0f, 70.0f, 180.0f })
+            for (const float roll : { 0.0f, 90.0f })
+            {
+                TraversalWorld fx;
+                const Quatf turned = At(Vec3d::Zero(), yaw).Rotation * Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(pitch))
+                    * At(Vec3d::Zero(), 0.0f, roll).Rotation;
+                fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+                fx.Import(kHall, Zone({ { kHallAperture, Transform3f{ Vec3d{ 40, 1, 0 }, turned, Vec3d::One() } } }));
+                fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture) });
+                fx.Update();
+                const ResolvedLink& door = *fx.Links().Find(kDoor);
+                ASSERT_FALSE(door.Upright);
+
+                const EntityId walker = fx.Character(Vec3d{ 0.2f, 1, -1 });
+                const Quatf facing = Quatf::FromAxisAngle(Vec3d::Up(), 2.6f);
+                fx.Entities().TryGet<LocalTransform>(walker)->Value.Rotation = facing;
+                fx.Entities().TryGet<WorldTransform>(walker)->Value.Rotation = facing;
+                *fx.Entities().TryGet<LookOrientation>(walker) = LookOrientation{ .Yaw = 2.6f, .Pitch = -0.4f };
+                const Vec3d velocity{ 1, 2, 25 };
+                fx.Entities().TryGet<KinematicState>(walker)->Velocity = velocity;
+                const AimAngles expected = TurnedLook(LookOrientation{ .Yaw = 2.6f, .Pitch = -0.4f }, door.AToB.Rotation).Aim;
+
+                const Vec3d behind{ 0.3f, 1.2f, 0.3f };
+                fx.Walk(walker, { behind });
+
+                const std::string what = std::format("pitch {} yaw {} roll {}", pitch, yaw, roll);
+                ASSERT_EQ(fx.Serial(walker), 1u) << what;
+                EXPECT_TRUE(Near(fx.Centre(walker), door.AToB.TransformPoint(behind))) << what;
+                const Vec3d after = fx.Reader().TryGet<KinematicState>(walker)->Velocity;
+                EXPECT_TRUE(Near(after, door.AToB.Rotation.RotateVector(velocity))) << what;
+                EXPECT_NEAR(after.Magnitude(), velocity.Magnitude(), 1e-5f * velocity.Magnitude()) << what;
+                const LookOrientation& look = *fx.Reader().TryGet<LookOrientation>(walker);
+                EXPECT_EQ(look.Yaw, expected.Yaw) << what;
+                EXPECT_EQ(look.Pitch, expected.Pitch) << what;
+                const Quatf body = fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation;
+                EXPECT_TRUE(Near(body.RotateVector(Vec3d::Up()), Vec3d::Up())) << what;
+                EXPECT_TRUE(Near(body.RotateVector(Vec3d::Forward()),
+                                 Quatf::FromAxisAngle(Vec3d::Up(), look.Yaw).RotateVector(Vec3d::Forward())))
+                    << what << ": the body turned as its look did";
+            }
+}
+
+// What an upright link did before tilted ones were crossed, operation for operation.
+TEST(LinkTraversal, ThroughAnUprightLinkEveryValueIsTheMappingsOwnToTheLastBit)
+{
+    for (const float yaw : { 0.0f, 37.0f, 90.0f, 180.0f, -123.0f })
+    {
+        TraversalWorld fx;
+        fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+        fx.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 3, 7 }, yaw) } }));
+        fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture) });
+        fx.Update();
+        const Transform3f mapping = fx.Links().Find(kDoor)->AToB;
+
+        World& world = fx.Entities();
+        const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+        const Quatf facing = Quatf::FromAxisAngle(Vec3d::Up(), 0.7f);
+        const Vec3d velocity{ 0.3f, -2.0f, 11.0f };
+        const Vec3d behind{ 0.1f, 1, 0.25f };
+        world.TryGet<LocalTransform>(walker)->Value.Rotation = facing;
+        *world.TryGet<LookOrientation>(walker) = LookOrientation{ .Yaw = 0.7f, .Pitch = -0.9f };
+        world.TryGet<KinematicState>(walker)->Velocity = velocity;
+        world.TryGet<WorldTransformHistory>(walker)->State = HistoryState::Steady;
+        fx.Walk(walker, { behind });
+
+        ASSERT_EQ(fx.Serial(walker), 1u);
+        const Transform3f pose = mapping * Transform3f{ behind, facing, Vec3d::One() };
+        EXPECT_EQ(fx.Reader().TryGet<LocalTransform>(walker)->Value, pose) << yaw;
+        EXPECT_EQ(fx.Reader().TryGet<KinematicState>(walker)->Velocity, mapping.Rotation.RotateVector(velocity)) << yaw;
+        EXPECT_EQ(fx.Reader().TryGet<LookOrientation>(walker)->Yaw, 0.7f + YawAboutWorldUp(mapping.Rotation)) << yaw;
+        EXPECT_EQ(fx.Reader().TryGet<LookOrientation>(walker)->Pitch, -0.9f) << yaw;
+        const WorldTransformHistory& history = *fx.Reader().TryGet<WorldTransformHistory>(walker);
+        EXPECT_EQ(history.CrossingRotation, mapping.Rotation) << yaw;
+        EXPECT_EQ(history.CrossingTranslation, mapping.Position) << yaw;
+        EXPECT_EQ(history.CrossingTurn, mapping.Rotation) << yaw;
+        EXPECT_EQ(history.CrossingShift, Vec3d::Zero()) << yaw;
+    }
+}
+
+TEST(LinkTraversal, ABodyWithNoLookTurnsByTheChangeInItsOwnYaw)
+{
+    TraversalWorld fx;
+    fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+    fx.Import(kHall, Zone({ { kHallAperture, Transform3f{ Vec3d{ 40, 1, 0 }, Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(60.0f)),
+                                                          Vec3d::One() } } }));
+    fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture) });
+    fx.Update();
+    World& world = fx.Entities();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    world.RemoveComponent<LookOrientation>(walker);
+    const Quatf facing = Quatf::FromAxisAngle(Vec3d::Up(), 2.0f);
+    world.TryGet<LocalTransform>(walker)->Value.Rotation = facing;
+    fx.Walk(walker, { Vec3d{ 0, 1, 0.2f } });
+    ASSERT_EQ(fx.Serial(walker), 1u);
+
+    const Quatf turned = fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation;
+    const Vec3d forward = fx.Links().Find(kDoor)->AToB.Rotation.RotateVector(facing.RotateVector(Vec3d::Forward()));
+    EXPECT_TRUE(Near(turned.RotateVector(Vec3d::Forward()), Vec3d{ forward.X, 0, forward.Z }.Normalized()));
+    EXPECT_TRUE(Near(turned.RotateVector(Vec3d::Up()), Vec3d::Up()));
+}
+
+TEST(LinkTraversal, ANavigatingAgentIsHeldAtALinkThatTiltsUp)
 {
     TraversalWorld fx;
     fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
@@ -417,20 +524,21 @@ TEST(LinkTraversal, ALinkThatTiltsUpHoldsACharacterAtThePlane)
     fx.Update();
     ASSERT_FALSE(fx.Links().Find(kDoor)->Upright);
 
-    const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
-    fx.Entities().TryGet<KinematicState>(walker)->Velocity = Vec3d{ 1, 0, 3 };
-    fx.Walk(walker, { Vec3d{ 0.2f, 1, 0.3f } });
-    EXPECT_EQ(fx.Serial(walker), 0u);
-    EXPECT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Overlapping);
-    EXPECT_NEAR(fx.Centre(walker).Z, -ApertureTolerance::PlaneSide, 1e-6f) << "held in front, sliding along it";
-    EXPECT_NEAR(fx.Centre(walker).X, 0.2f, 1e-6f);
-    const Vec3d velocity = fx.Reader().TryGet<KinematicState>(walker)->Velocity;
+    const EntityId agent = fx.Character(Vec3d{ 0, 1, -1 });
+    fx.Entities().AddComponent<NavAgent>(agent, NavAgent{});
+    fx.Entities().TryGet<KinematicState>(agent)->Velocity = Vec3d{ 1, 0, 3 };
+    fx.Walk(agent, { Vec3d{ 0.2f, 1, 0.3f } });
+    EXPECT_EQ(fx.Serial(agent), 0u);
+    EXPECT_EQ(fx.Crossing(agent).Phase, CrossingPhase::Overlapping);
+    EXPECT_NEAR(fx.Centre(agent).Z, -ApertureTolerance::PlaneSide, 1e-6f) << "held in front, sliding along it";
+    EXPECT_NEAR(fx.Centre(agent).X, 0.2f, 1e-6f);
+    const Vec3d velocity = fx.Reader().TryGet<KinematicState>(agent)->Velocity;
     EXPECT_NEAR(velocity.Z, 0.0f, 1e-6f) << "nothing left pushing into the plane";
     EXPECT_NEAR(velocity.X, 1.0f, 1e-6f);
     EXPECT_EQ(fx.Refusals(CrossingRefusal::NotUpright), 1u);
 
-    fx.Walk(walker, { Vec3d{ 0.2f, 1, 0.3f } });
-    EXPECT_EQ(fx.Serial(walker), 0u) << "held again from the plane";
+    fx.Walk(agent, { Vec3d{ 0.2f, 1, 0.3f } });
+    EXPECT_EQ(fx.Serial(agent), 0u) << "held again from the plane";
     EXPECT_EQ(fx.Refusals(CrossingRefusal::NotUpright), 2u);
 }
 

@@ -15,7 +15,9 @@
 #include <ecs/WorldComponentSchema.h>
 #include <input/InputFrame.h>
 #include <math/Angle.h>
+#include <movement/CharacterTickStep.h>
 #include <movement/LocomotionMode.h>
+#include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/LinkCrossing.h>
@@ -266,16 +268,23 @@ namespace LinkCrossingTest
     inline constexpr PersistentEntityId kAlcoveAperture{ 0x30 };
     inline constexpr PersistentEntityId kAnnexAperture{ 0x40 };
 
-    inline EntityBuildPackage ApertureAt(PersistentEntityId id, const Vec3d& position, float yawDegrees)
+    inline EntityBuildPackage ApertureFacing(PersistentEntityId id, const Vec3d& position, const Quatf& facing,
+                                             const Vec2d& mouth)
     {
         EntityBuildPackage package;
         const PackageEntityId entity = package.CreateEntity();
         EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
         EXPECT_TRUE(package.SetPersistentId(entity, id));
-        const Transform3f pose{ position, Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yawDegrees)), Vec3d::One() };
-        EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
-        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ Vec2d{ 1.0f, 2.0f } }));
+        EXPECT_TRUE(package.AddComponent<LocalTransform>(
+            entity, LocalTransform{ Transform3f{ position, facing, Vec3d::One() } }));
+        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ mouth }));
         return package;
+    }
+
+    inline EntityBuildPackage ApertureAt(PersistentEntityId id, const Vec3d& position, float yawDegrees)
+    {
+        return ApertureFacing(id, position, Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yawDegrees)),
+                              Vec2d{ 1.0f, 2.0f });
     }
 
     inline PhysicsBodyId AddStaticBox(PhysicsWorld& physics, const Vec3d& halfExtents, const Vec3d& centre,
@@ -288,6 +297,16 @@ namespace LinkCrossingTest
         box.Layer = CollisionLayer::Static;
         if (owner.IsValid())
             box.UserData = PackEntity(owner);
+        return physics.AddBody(box);
+    }
+
+    inline PhysicsBodyId AddMovingBox(PhysicsWorld& physics, const Vec3d& halfExtents, const Vec3d& centre)
+    {
+        BodyDesc box;
+        box.Shape = CollisionShape::MakeBox(halfExtents);
+        box.Position = centre;
+        box.Motion = BodyMotion::Kinematic;
+        box.Layer = CollisionLayer::Moving;
         return physics.AddBody(box);
     }
 
@@ -376,4 +395,30 @@ namespace LinkCrossingTest
 
         std::vector<std::string> Warnings() const { return Lines.Warnings(); }
     };
+
+    // One tick of the step a replay runs on `stepped`, and the bulk pass given the same request on `bulk`.
+    inline void StepBothWays(LinkCrossingHost& stepped, EntityId replayed, LinkCrossingHost& bulk, EntityId live,
+                             const MovementIntent& intent, std::uint64_t tick)
+    {
+        World& one = stepped.Runtime.Entities();
+        World& two = bulk.Runtime.Entities();
+        stepped.Movers.Reconcile(one, stepped.Partitions);
+        bulk.Movers.Reconcile(two, bulk.Partitions);
+        (void)stepped.Sets.BuildPending();
+        (void)bulk.Sets.BuildPending();
+        const std::uint32_t serialBefore = RelocationSerialOf(one, replayed);
+        StepCharacterTick(one, &stepped.Movers, replayed, intent, tick, kDt);
+        // The request the sweep ran with: a crossing turned the stored one through the link afterwards.
+        MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
+        if (RelocationSerialOf(one, replayed) != serialBefore)
+        {
+            request.Velocity =
+                one.GetResource<ResolvedLinks>().Find(kDoor)->BToA.Rotation.RotateVector(request.Velocity);
+            request.UpAxis = Vec3d::Up();
+        }
+        *two.TryGet<MotionRequest>(live) = request;
+        bulk.Movers.Drive(two, bulk.Partitions, kDt);
+        bulk.Traversal.CrossRecordedSweeps();
+        bulk.Traversal.Drain();
+    }
 }
