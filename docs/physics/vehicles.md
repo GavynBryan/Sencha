@@ -81,6 +81,24 @@ them 0 m apart after ten seconds.
 - What the chassis itself was touching is not in it.
 - A state with a gear the vehicle has not, or a number that is none, is refused and changes nothing.
 
+## Cost
+
+`VehicleBench` steps cars and tanks on an uneven mesh floor of 80,000 triangles, circling at 5 m/s or parked
+and asleep (profile preset, GCC 15, Core i7-13620H, one pinned CPU). Milliseconds a step, the fastest
+of six runs' medians:
+
+| | none | 1 | 20 |
+|---|---|---|---|
+| cars, driving | 0.001 | 0.012 | 0.196 |
+| cars, parked | 0.001 | 0.007 | 0.104 |
+| tanks of eight wheels, driving | 0.001 | 0.019 | 0.367 |
+| tanks, parked | 0.001 | 0.011 | 0.184 |
+
+That is some 10 microseconds a car and 18 a tank. What is left of it asleep is the wheel casts, which are
+how a parked car notices what comes under it. Saving a car's state takes 0.2 microseconds and restoring it
+0.4. One of the runs is `docs/physics/benchmarks/vehicles.json`; `SENCHA_VEHICLE_BENCH_OUT` names the file
+`physics_tests --gtest_filter=VehicleBench.Generate` writes.
+
 ## Inside
 
 `DrivenVehicle` (`engine/src/physics/DrivenVehicle.h`) is the backend's vehicle constraint with the rules

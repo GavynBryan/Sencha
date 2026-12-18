@@ -797,6 +797,18 @@ both.
 - `SaveVehicleState` and `RestoreVehicleState`, on a backend-free type that holds what
   section 12 lists. Saves are the first consumer; prediction is the second.
 
+**Done** on `claude/physics-vehicles`; how it works is in `docs/physics/vehicles.md`. Where the code
+and this plan differ:
+
+- The saved state holds one number section 12 did not list: how long the last step's impulses took.
+  The wheeled controller scales an impulse by it, so it is the unit those impulses are in.
+- Two worlds agree to the last bit only if the one restored into has taken a step before. The
+  prediction world has to take an empty one when it is made.
+- A wheel's contact does not wait for the contact predicate and reports no event.
+- The backend takes upright from the world's gravity and not from a body's scale. A chassis with a
+  scale below zero lends it its own gravity while the step works that out.
+- The eight-wheel limit that section 12 asks for is `kMaxVehicleWheels`, and the state is 244 bytes.
+
 ### 7b. Components
 
 | Component | Holds | Why nothing existing does |
@@ -1007,7 +1019,7 @@ So the body takes the predicted velocity, and the correction moves it without ad
 | Engine speed | `VehicleEngine` |
 | Gear, clutch and shift timers | `VehicleTransmission` |
 | Each wheel's spin and angle, or each track's speed | `Wheel`, `VehicleTrack` |
-| Last step's solver impulses for each wheel, and the pitch and roll part with its axis | `VehicleConstraint::SaveState` |
+| Last step's solver impulses for each wheel, how long they took, and the pitch and roll part with its axis | `VehicleConstraint::SaveState` |
 
 Steering angle is recomputed from the controls. Sleep is off while driven. The memory of
 what the chassis was touching cannot be sent, because it is keyed by body id; that is the

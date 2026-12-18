@@ -3198,3 +3198,13 @@ described in `docs/navigation/runtime.md`, "Agents".
   thrown one does not either.
 - **Trigger:** bodies that straddle an aperture (portal Stages 10 and 11). The hold then has to be
   worked out through the link, from the side the body is on.
+
+## A vehicle's centre of mass
+
+- **What:** a chassis balances where its shape does. A real car's weight is lower, so one made of a box
+  rolls over on a full lock at speed. Neither a body nor a vehicle can be given another centre, and there
+  are no anti-roll bars.
+- **Where:** `BodyDesc` (`engine/include/physics/PhysicsWorld.h`); `docs/physics/vehicles.md`.
+- **Impact:** handling has to be tuned with grip and `MaxLean`, which holds a car up by force.
+- **Trigger:** the first car whose handling is tuned, which is in the physics plan's Stage 7c. An offset on
+  `BodyDesc` serves every body. Add anti-roll bars only if the offset is not enough.
