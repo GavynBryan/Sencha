@@ -1,3 +1,5 @@
+#include "CapturedLog.h"
+
 #include <abilities/AbilityActivations.h>
 #include <abilities/AbilityCostProviders.h>
 #include <abilities/AbilityDefinitionData.h>
@@ -21,7 +23,6 @@
 #include <authored/WorldVocabulary.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
-#include <core/logging/ILogSink.h>
 #include <core/serialization/Archive.h>
 #include <core/serialization/JsonArchive.h>
 #include <effects/EffectRegistry.h>
@@ -118,15 +119,6 @@ TEST(InventoryScene, AnEntryIsSavedByItsDefinitionsPathAndItsCount)
 
 TEST(InventoryScene, AnEntryLoadsWithItsCountClampedIntoWhatItsStackHolds)
 {
-    struct Warnings final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Lines.emplace_back(message);
-        }
-        std::vector<std::string> Lines;
-    };
     const auto words = [](const std::string& line) {
         std::vector<std::string> found;
         std::string word;
@@ -161,7 +153,7 @@ TEST(InventoryScene, AnEntryLoadsWithItsCountClampedIntoWhatItsStackHolds)
     const JsonValue save = before.Save(*serializer, saved);
 
     SceneWorld scene;
-    Warnings& warned = scene.Logging.AddSink<Warnings>();
+    CapturedLog& warned = scene.Logging.AddSink<CapturedLog>();
     World& world = scene.Scene.Components;
     (void)world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
                                                    ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
@@ -182,17 +174,17 @@ TEST(InventoryScene, AnEntryLoadsWithItsCountClampedIntoWhatItsStackHolds)
 
     const EntityId full = load(authored(20));
     EXPECT_EQ(countOf(full), 20u);
-    EXPECT_TRUE(warned.Lines.empty()) << "a count its stack holds loads as it is";
+    EXPECT_TRUE(warned.Warnings().empty()) << "a count its stack holds loads as it is";
 
     const EntityId lowered = load(save);
     EXPECT_EQ(countOf(lowered), 20u) << "a save made before content lowered the stack keeps a full entry";
-    ASSERT_EQ(warned.Lines.size(), 1u);
-    EXPECT_TRUE(names(warned.Lines[0], lowered, 37, 20)) << warned.Lines[0];
+    ASSERT_EQ(warned.Warnings().size(), 1u);
+    EXPECT_TRUE(names(warned.Warnings()[0], lowered, 37, 20)) << warned.Warnings()[0];
 
     const EntityId empty = load(authored(0));
     EXPECT_EQ(countOf(empty), 1u) << "an authored entry holds at least one unit";
-    ASSERT_EQ(warned.Lines.size(), 2u);
-    EXPECT_TRUE(names(warned.Lines[1], empty, 0, 1)) << warned.Lines[1];
+    ASSERT_EQ(warned.Warnings().size(), 2u);
+    EXPECT_TRUE(names(warned.Warnings()[1], empty, 0, 1)) << warned.Warnings()[1];
 }
 
 TEST(InventoryScene, AHeldRecordsHolderIsAReferenceAPlacementRenames)

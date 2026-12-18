@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <core/logging/LoggingProvider.h>
+#include <core/logging/RepeatedFailureLog.h>
 #include <profiling/RenderInstrumentation.h>
 #include <render/extract/Camera.h>
 #include <render/extract/DebugLineExtraction.h>
@@ -149,7 +150,7 @@ private:
     const ConsoleRegistry* Console = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
     JobSystem* Jobs = nullptr;
-    bool LightCapWarned = false;
+    RepeatedFailureLog LightCapLog;
     VulkanSwapchainService* Swapchain = nullptr;
 
     // Built before any view extracts; every view's meshes and the casters read it.

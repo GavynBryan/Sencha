@@ -1,13 +1,14 @@
 // A decision agent chooses from its table on its own clock, requests the
 // option's ability, and lets a game's input change its mind, with no game.
 
+#include "CapturedLog.h"
+
 #include <abilities/AbilityRegistry.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/config/EngineConfig.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <core/serialization/JsonArchive.h>
@@ -554,21 +555,12 @@ TEST(DecisionAgents, AWaiterLeavesTheLineWhenTheGameLetsItGoOrItsOptionIsRuledOu
 
 namespace
 {
-    struct Warnings final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Lines.emplace_back(message);
-        }
-        std::vector<std::string> Lines;
-    };
 }
 
 TEST(DecisionAgents, AProfileHostileToWhatItsSightDoesNotLookForWarnsOnceAtItsAgentsFirstDecisions)
 {
     AgentWorld world;
-    Warnings& warnings = world.Logging.AddSink<Warnings>();
+    CapturedLog& warnings = world.Logging.AddSink<CapturedLog>();
     world.Entities.RegisterComponent<SightSensor>();
     GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
     const GameplayTagId decoys = *tags.RegisterTag("test.decoy");
@@ -579,11 +571,12 @@ TEST(DecisionAgents, AProfileHostileToWhatItsSightDoesNotLookForWarnsOnceAtItsAg
     for (int i = 0; i < 3; ++i)
         world.Entities.AddComponent<SightSensor>(world.Agent(), SightSensor{ .LooksFor = decoys });
     world.Step(5);
-    ASSERT_EQ(warnings.Lines.size(), 1u) << "a monster that can never see its target said nothing, or said it per agent";
-    EXPECT_NE(warnings.Lines.front().find("test.decoy"), std::string::npos);
+    ASSERT_EQ(warnings.Warnings().size(), 1u)
+        << "a monster that can never see its target said nothing, or said it per agent";
+    EXPECT_NE(warnings.Warnings().front().find("test.decoy"), std::string::npos);
 
     AgentWorld seeing;
-    Warnings& quiet = seeing.Logging.AddSink<Warnings>();
+    CapturedLog& quiet = seeing.Logging.AddSink<CapturedLog>();
     seeing.Entities.RegisterComponent<SightSensor>();
     const GameplayTagId hostile = seeing.Entities.GetResource<GameplayTagRegistry>().FindTag("test.hostile");
     seeing.Profile.Hostile = "test.hostile";
@@ -592,5 +585,5 @@ TEST(DecisionAgents, AProfileHostileToWhatItsSightDoesNotLookForWarnsOnceAtItsAg
     seeing.Agents->RegisterInput("eager", [&seeing](const DecisionMoment&) { return seeing.Eager; });
     seeing.Entities.AddComponent<SightSensor>(seeing.Agent(), SightSensor{ .LooksFor = hostile });
     seeing.Step(5);
-    EXPECT_TRUE(quiet.Lines.empty());
+    EXPECT_TRUE(quiet.Warnings().empty());
 }

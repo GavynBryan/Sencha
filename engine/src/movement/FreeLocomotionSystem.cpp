@@ -41,6 +41,7 @@ LocomotionOutput StepFreeLocomotion(const KinematicState& kinematic,
     LocomotionOutput output;
     output.UpAxis = SafeUpAxis(upAxis);
     output.GravityScale = std::isfinite(tuning.GravityScale) ? tuning.GravityScale : 1.0f;
+    output.SpeedLimit = tuning.SpeedLimit;
 
     if (!(dt > 0.0f) || !std::isfinite(dt))
     {

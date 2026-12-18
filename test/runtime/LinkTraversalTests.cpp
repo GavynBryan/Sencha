@@ -2,6 +2,8 @@
 // hold, straddle, back out, refusals, zone ownership, and the system's answer to
 // a link that goes away. docs/zone/links.md, "Character traversal".
 
+#include "CapturedLog.h"
+
 #include <app/LinkTraversalSystem.h>
 #include <attach/Attachment.h>
 #include <participant/LocalControl.h>
@@ -12,7 +14,6 @@
 #include <inventory/InventoryComponents.h>
 #include <inventory/InventoryKit.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/ComponentPersistence.h>
 #include <ecs/WorldComponentSchema.h>
@@ -923,6 +924,35 @@ TEST(LinkTraversal, ACrossingOnAClientJudgesNeitherTheDestinationsLogicNorTheSto
     EXPECT_EQ(fx.Refusals(CrossingRefusal::BoundToZone), 1u);
 }
 
+// The answer that keeps a floor closed (ApertureClosedTo) must be one the client reaches too.
+TEST(LinkTraversal, WhatRefusesOnEveryMachineIsTheSameOnAClientAsOnTheAuthority)
+{
+    for (const bool authoritative : { true, false })
+        for (const ZoneParticipation hall : { kPlayed, kNeighbour, kSeenOnly })
+            for (const std::uint32_t directions : { std::uint32_t{ DockDirectionBoth }, std::uint32_t{ DockDirectionBToA } })
+            {
+                TraversalWorld fx;
+                fx.Entities().AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = authoritative });
+                fx.RoomAndHall(directions, hall);
+                const EntityId visitor = fx.Character(Vec3d{ 0, 1, -1 }, fx.PartitionOf(kRoom));
+                fx.Entities().AddComponent<CrossesZones>(visitor);
+                const EntityId bound = fx.Character(Vec3d{ 0.2f, 1, -1 }, fx.PartitionOf(kRoom));
+                const CrossingEnd entered = CrossingEndOf(EndOf(*fx.Links().Find(kDoor), DockSide::A));
+                const bool oneWay = directions == DockDirectionBToA;
+
+                EXPECT_EQ(CrossingRefusalEverywhere(fx.Reader(), visitor, entered),
+                          oneWay ? CrossingRefusal::Direction : CrossingRefusal::None);
+                EXPECT_EQ(CrossingRefusalEverywhere(fx.Reader(), bound, entered),
+                          oneWay ? CrossingRefusal::Direction : CrossingRefusal::BoundToZone);
+                if (oneWay)
+                    continue;
+                const CrossingRefusal nowhereToRun =
+                    authoritative && !hall.Logic ? CrossingRefusal::DestinationNoLogic : CrossingRefusal::None;
+                EXPECT_EQ(AdmitCrossing(fx.Reader(), visitor, entered).Refusal,
+                          hall.Physics ? nowhereToRun : CrossingRefusal::DestinationNoPhysics);
+            }
+}
+
 #ifndef NDEBUG
 TEST(LinkTraversal, ACrossingAskedWithNoZoneRulesInstalledFailsLoudly)
 {
@@ -1085,16 +1115,6 @@ TEST(LinkTraversalSystemTest, AStraddlerIsForgottenWhenItBacksOutOrIsMovedElsewh
 
 namespace
 {
-    struct WarningLines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Lines.emplace_back(message);
-        }
-
-        std::vector<std::string> Lines;
-    };
 }
 
 TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedOncePerAperture)
@@ -1102,7 +1122,7 @@ TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedO
     TraversalWorld fx;
     fx.RoomAndHall();
     LoggingProvider logging;
-    WarningLines& warnings = logging.AddSink<WarningLines>();
+    CapturedLog& warnings = logging.AddSink<CapturedLog>();
     LinkTraversalSystem::Services services;
     services.Log = &logging.GetLogger<LinkTraversalSystem>();
     LinkTraversalSystem system(fx.Runtime, services);
@@ -1119,10 +1139,10 @@ TEST(LinkTraversalSystemTest, GoingBackBehindTheExitOutsideItsRectangleIsLoggedO
         system.Drain();
     }
     EXPECT_EQ(fx.Refusals(CrossingRefusal::ReverseBeforeClear), 3u);
-    ASSERT_EQ(warnings.Lines.size(), 1u);
-    EXPECT_NE(warnings.Lines[0].find("aperture B"), std::string::npos) << warnings.Lines[0];
-    EXPECT_NE(warnings.Lines[0].find("went back behind it outside the rectangle it fits"), std::string::npos)
-        << warnings.Lines[0];
+    ASSERT_EQ(warnings.Warnings().size(), 1u);
+    EXPECT_NE(warnings.Warnings()[0].find("aperture B"), std::string::npos) << warnings.Warnings()[0];
+    EXPECT_NE(warnings.Warnings()[0].find("went back behind it outside the rectangle it fits"), std::string::npos)
+        << warnings.Warnings()[0];
 }
 
 namespace

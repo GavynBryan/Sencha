@@ -13,6 +13,8 @@
 class CharacterMover;
 class LocalCollisionSets;
 class PhysicsWorld;
+struct LocalCollisionChoice;
+struct LocalCollisionKey;
 class SensorOverlaps;
 class StoragePartitionSet;
 class World;
@@ -28,6 +30,10 @@ struct CharacterSweep
     Vec3d From = Vec3d::Zero();
     Vec3d To = Vec3d::Zero();
 };
+
+// Whether the aperture refuses the character for a reason every machine works out alike,
+// so the level's floor there stays closed to it (docs/zone/links.md, "Openings in a floor").
+using ApertureClosedToFn = bool (*)(const World& world, EntityId character, LocalCollisionKey aperture);
 
 // Simulation-wide pool for CharacterMover backend objects. One pool serves the
 // unified runtime World; storage partitions only control which movers are
@@ -76,6 +82,9 @@ public:
     [[nodiscard]] std::span<const CharacterSweep> RecordedSweeps() const { return Sweeps; }
     void ClearRecordedSweeps() { Sweeps.clear(); }
 
+    // Who may fall through a floor is not the pool's to know; none set, every floor opens.
+    void SetApertureClosedTo(ApertureClosedToFn closed) { ClosedTo = closed; }
+
     // Move a character and its authored transform without the presentation
     // snap. Reconciliation returns the pawn to a position it is already near and
     // blends across the residual; a relocation carries the history across itself.
@@ -108,11 +117,12 @@ private:
     CharacterSweep Sweep(const World& world, EntityId entity, uint32_t slot, const MotionRequest& request,
                          float dt, const Vec3d& gravity, KinematicState& kinematics, SupportState& support,
                          LocalTransform& transform);
-    [[nodiscard]] StaticCollisionSource ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
-                                                              const MotionRequest& request, float dt);
+    [[nodiscard]] LocalCollisionChoice ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
+                                                             const MotionRequest& request, float dt);
 
     PhysicsWorld* Simulation;
     LocalCollisionSets* Sets = nullptr;
+    ApertureClosedToFn ClosedTo = nullptr;
     bool RecordingSweeps = false;
     std::vector<CharacterSweep> Sweeps;
     std::unique_ptr<State> S;

@@ -43,7 +43,7 @@ namespace
         field.Summary = std::move(summary);
         field.Kind = DataFieldKind::Record;
         field.Required = false;
-        // Nine optional coefficients per operation, three operations per layer:
+        // Ten optional coefficients per operation, three operations per layer:
         // a button for every absent one would bury the few that are set.
         field.Editor.Widget = "compact";
         field.Children = {
@@ -57,6 +57,10 @@ namespace
             FloatField("jump_speed", "Jump speed", "Up-axis speed supplied by jump execution.", "m/s", 0.0),
             FloatField("stride_length", "Stride length",
                        "Ground one stride covers, a step with each foot. Zero counts no strides.", "m", 0.0),
+            FloatField("speed_limit", "Speed limit",
+                       "Fastest the character goes by any means, falling and being thrown included. "
+                       "50 when no layer sets it; at least 1, since zero would hold it in the air.",
+                       "m/s", 0.0),
         };
         // Multiplying starts at the identity, replacing and offsetting at zero,
         // so adding a coefficient never changes movement on its own.
@@ -260,6 +264,7 @@ namespace
         patch.GravityScale = OptionalFloat(*value, "gravity_scale");
         patch.JumpSpeed = OptionalFloat(*value, "jump_speed");
         patch.StrideLength = OptionalFloat(*value, "stride_length");
+        patch.SpeedLimit = OptionalFloat(*value, "speed_limit");
         return patch;
     }
 

@@ -24,10 +24,6 @@
 namespace
 {
 
-struct LinkCookTag
-{
-};
-
 // Cost follows the entities holding `Component`, not the document's entity count.
 // Sorted, so the order does not follow archetype layout.
 template <typename Component>
@@ -190,7 +186,7 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
     {
         if (record.Severity == ContentRiskSeverity::Error)
             return fail(record.RuleId + ": " + record.Message);
-        logging.GetLogger<LinkCookTag>().Warn("link cook: {}: {}", record.RuleId, record.Message);
+        logging.GetLogger("LinkCook").Warn("{}: {}", record.RuleId, record.Message);
     }
     std::string topologyError;
     if (!CookWorldTopology(manifest, docks, links, apertures, &topologyError))

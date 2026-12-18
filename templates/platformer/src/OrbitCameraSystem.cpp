@@ -118,7 +118,7 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
         // The boom presents the body's view, though it sits outside it.
         SetCameraSubject(world, Camera, Body);
         if (Body.IsValid() && Log != nullptr)
-            Log->Info("PlatformerGame: orbit camera following the player's body");
+            Log->Info("orbit camera following the player's body");
     }
 
     if (!Body.IsValid() || !world.IsAlive(Body) || !Camera.IsValid() || !world.IsAlive(Camera))

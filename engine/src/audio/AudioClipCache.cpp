@@ -17,7 +17,7 @@ AudioClipHandle AudioClipCache::Register(std::string_view path, AudioClip clip)
 {
     if (!clip.IsValid())
     {
-        Log.Error("AudioClipCache: refusing to register invalid clip '{}'", path);
+        Log.Error("refusing to register invalid clip '{}'", path);
         return {};
     }
 

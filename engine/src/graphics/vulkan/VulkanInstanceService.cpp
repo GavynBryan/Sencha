@@ -269,15 +269,17 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanInstanceService::DebugCallback(
     void* userData)
 {
     auto* self = static_cast<VulkanInstanceService*>(userData);
+    const char* message = callbackData != nullptr && callbackData->pMessage != nullptr ? callbackData->pMessage
+                                                                                       : "(no message)";
 
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
-        self->Log.Error("[Vulkan] {}", callbackData->pMessage);
+        self->Log.Error("[Vulkan] {}", message);
     else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
-        self->Log.Warn("[Vulkan] {}", callbackData->pMessage);
+        self->Log.Warn("[Vulkan] {}", message);
     else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT)
-        self->Log.Info("[Vulkan] {}", callbackData->pMessage);
+        self->Log.Info("[Vulkan] {}", message);
     else
-        self->Log.Debug("[Vulkan] {}", callbackData->pMessage);
+        self->Log.Debug("[Vulkan] {}", message);
 
     return VK_FALSE;
 }

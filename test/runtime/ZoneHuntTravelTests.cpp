@@ -1,4 +1,5 @@
-#include <core/logging/ILogSink.h>
+#include "CapturedLog.h"
+
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/Serialize.h>
@@ -53,20 +54,6 @@ namespace
     constexpr FocusSourceId kFirstPeer{ 0x8000'0005u };
     constexpr FocusSourceId kSecondPeer{ 0x8000'0009u };
     constexpr float kSpeed = 8.0f;
-
-    struct Lines final : ILogSink
-    {
-        void Write(LogLevel, std::string_view, std::string_view message) override { All.emplace_back(message); }
-
-        [[nodiscard]] std::size_t Mentioning(std::string_view a, std::string_view b) const
-        {
-            return static_cast<std::size_t>(std::ranges::count_if(All, [&](const std::string& line) {
-                return line.find(a) != std::string::npos && line.find(b) != std::string::npos;
-            }));
-        }
-
-        std::vector<std::string> All;
-    };
 
     WorldComponentSchema SchemaWith(ComponentSerializerRegistry& serializers)
     {
@@ -140,7 +127,7 @@ namespace
     {
     protected:
         ZoneHuntTravelTest()
-            : Log(Logging.AddSink<Lines>())
+            : Log(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Schema(SchemaWith(Serializers))
             , Runtime(Schema)
@@ -224,7 +211,7 @@ namespace
         bool In(EntityId entity, ZoneId zone) { return entity.IsValid() && Runtime.ZoneOf(entity) == zone; }
 
         LoggingProvider Logging;
-        Lines& Log;
+        CapturedLog& Log;
         ComponentSerializerRegistry Serializers;
         SceneSerializationContext Context;
         WorldComponentSchema Schema;
@@ -336,7 +323,11 @@ TEST_F(ZoneHuntTravelTest, AHuntWhoseQuarryIsGoneEndsAndSaysSo)
     Partition.RemoveFocusSource(kFirstPeer);
     Frames(2);
     EXPECT_TRUE(Store().HuntsOf(Scope(kRoom).Level).empty()) << "a hunt went on after a quarry no one follows";
-    EXPECT_EQ(Log.Mentioning(PersistentEntityIdToString(kPlayer), "is gone"), 1u);
+    EXPECT_EQ(std::ranges::count_if(Log.Lines, [](const CapturedLog::Line& line) {
+                  return line.Message.find(PersistentEntityIdToString(kPlayer)) != std::string::npos
+                      && line.Message.find("is gone") != std::string::npos;
+              }),
+              1);
     EXPECT_EQ(Store().MovedHolderOf(Scope(kRoom), kHunter), kRoom) << "the hunter's record left with the hunt";
 }
 

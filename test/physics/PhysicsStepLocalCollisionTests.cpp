@@ -2,6 +2,8 @@
 // reach them, they are built before anything sweeps, a rebuild never leaves a
 // sweep without one, and teardown frees them (docs/physics/local-collision.md).
 
+#include "../support/CapturedLog.h"
+
 #include "LinkCrossingHost.h"
 
 #include <app/EngineSchedule.h>
@@ -15,8 +17,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace LinkCrossingTest;
@@ -48,7 +52,7 @@ namespace
     struct StepSetsTest : ::testing::Test
     {
         StepSetsTest()
-            : Lines(Logging.AddSink<LogLines>())
+            : Lines(Logging.AddSink<CapturedLog>())
         {
             Entities.RegisterComponent<LocalTransform>();
             RegisterPhysicsComponents(Entities);
@@ -132,7 +136,7 @@ namespace
         EngineSchedule Schedule;
         StoragePartitionSet Partitions;
         LoggingProvider Logging;
-        LogLines& Lines;
+        CapturedLog& Lines;
         PhysicsStepSystem* Step = nullptr;
         std::uint64_t TickIndex = 0;
     };
@@ -258,9 +262,34 @@ TEST(PhysicsStepSystemTeardown, DestroyingTheSystemWithSetsAliveIsClean)
     ASSERT_EQ(step.GetCharacterMovers().LocalCollision()->Stats().Alive, 2u);
 }
 
+// A capsule beyond the default reach with a speed limit that asks for far more than a set may reach.
+TEST_F(StepSetsTest, AnAskPastTheMaximumReachIsRefusedOnceAndNeverGathered)
+{
+    (void)Prop(StoragePartitionId::Default(), Vec3d(8.0f, 0.5f, 8.0f), Vec3d(0.0f, -0.5f, 0.0f));
+    HoldTheDoor();
+    CharacterController giant;
+    giant.Radius = 2.8f;
+    giant.Height = 6.0f;
+    const EntityId colossus = Character(Vec3d(0.0f, 3.05f, -2.7f), giant);
+    Entities.TryGet<MotionRequest>(colossus)->SpeedLimit = 1000.0f;
+
+    for (int tick = 0; tick < 30; ++tick)
+        Tick();
+    EXPECT_GT(Sets().Stats().BeyondReach, 20u) << "counted every choice";
+    EXPECT_EQ(Sets().Stats().ReachRefused, 1u);
+    EXPECT_EQ(Sets().Stats().AskedGathers, 0u) << "nothing was gathered for it";
+    EXPECT_EQ(Sets().Stats().Builds, 1u);
+    EXPECT_EQ(Lines.Count("more than the 8.0 m"), 1u);
+}
+
+// More triangles stand where only the giant's reach comes than a set may hold, so it stays too large for the door.
 TEST_F(StepSetsTest, ReachExceededIsLoggedOnceAtTheStartAndOnceAtTheEnd)
 {
     (void)Prop(StoragePartitionId::Default(), Vec3d(8.0f, 0.5f, 8.0f), Vec3d(0.0f, -0.5f, 0.0f));
+    constexpr std::size_t boxTriangles = 12;
+    for (std::size_t box = 0; box <= LocalCollisionSets::MaxTriangles / boxTriangles; ++box)
+        (void)Prop(StoragePartitionId::Default(), Vec3d(0.01f, 0.01f, 0.01f),
+                   Vec3d(0.03f * static_cast<float>(box % 20), 1.0f + 0.03f * static_cast<float>(box / 20), -6.5f));
     HoldTheDoor();
     CharacterController giant;
     giant.Radius = 2.8f;
@@ -270,18 +299,17 @@ TEST_F(StepSetsTest, ReachExceededIsLoggedOnceAtTheStartAndOnceAtTheEnd)
     for (int tick = 0; tick < 6; ++tick)
         Tick();
     EXPECT_GT(Sets().Stats().BeyondReach, 3u) << "counted every choice";
-    ASSERT_EQ(Lines.Warnings.size(), 1u) << "logged once however long it lasts";
-    EXPECT_NE(Lines.Warnings[0].find("larger than a local collision set's reach"), std::string::npos)
-        << Lines.Warnings[0];
+    EXPECT_EQ(Sets().Stats().ReachRefused, 1u) << "asked for more and did not get it";
+    EXPECT_EQ(Lines.Count("larger than a local collision set's reach"), 1u) << "logged once however long it lasts";
+    EXPECT_EQ(Lines.Count("Nothing is beyond"), 0u);
 
     Entities.DestroyEntity(colossus);
     Tick();
     Tick();
     Tick();
-    ASSERT_EQ(Lines.Warnings.size(), 2u) << "and once when it ends";
-    EXPECT_NE(Lines.Warnings[1].find("Nothing is beyond"), std::string::npos) << Lines.Warnings[1];
+    EXPECT_EQ(Lines.Count("Nothing is beyond"), 1u) << "and once when it ends";
     const std::uint64_t counted = Sets().Stats().BeyondReach;
     Tick();
     EXPECT_EQ(Sets().Stats().BeyondReach, counted);
-    EXPECT_EQ(Lines.Warnings.size(), 2u);
+    EXPECT_EQ(Lines.Count("larger than a local collision set's reach") + Lines.Count("Nothing is beyond"), 2u);
 }

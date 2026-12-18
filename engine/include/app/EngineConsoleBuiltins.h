@@ -15,6 +15,7 @@ class ConsoleRegistry;
 class ConsoleService;
 class DebugService;
 class DefaultRenderPipeline;
+class LoggingProvider;
 class AudioService;
 class FrameDriver;
 class RuntimeFrameLoop;
@@ -23,6 +24,8 @@ class World;
 
 namespace EngineConsoleBuiltins
 {
+    void RegisterLoggingCVars(ConsoleRegistry& registry, LoggingProvider& logging);
+
     void RegisterConsoleCVars(ConsoleRegistry& registry,
                               DebugService& debug,
                               const EngineConsoleConfig& config);

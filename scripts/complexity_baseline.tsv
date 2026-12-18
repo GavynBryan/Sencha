@@ -347,7 +347,7 @@
 22	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipEvent
 21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 22	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
-27	engine/src/app/Engine.cpp	Engine::Initialize
+26	engine/src/app/Engine.cpp	Engine::Initialize
 87	engine/src/app/Engine.cpp	Engine::Run
 18	engine/src/app/EngineConsoleBuiltins.cpp	EngineConsoleBuiltins::RegisterPlayerSettingCVars
 67	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
@@ -387,8 +387,8 @@
 25	engine/src/assets/material/MaterialWriter.cpp	WriteMaterialJson
 22	engine/src/assets/probes/ProbeVolumeFormat.cpp	ReadProbeVolumeFile
 21	engine/src/assets/skeleton/SkeletonSerializer.cpp	LoadSskelFromBytes
-47	engine/src/assets/static_mesh/MeshLoader.cpp	MeshLoader::LoadFromReader
-20	engine/src/assets/static_mesh/MeshSerializer.cpp	MeshSerializer::WriteToWriter
+46	engine/src/assets/static_mesh/MeshLoader.cpp	LoadFromReader
+19	engine/src/assets/static_mesh/MeshSerializer.cpp	WriteToWriter
 31	engine/src/assets/static_mesh/MeshValidation.cpp	ValidateMeshGeometry
 23	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link
@@ -423,7 +423,7 @@
 19	engine/src/core/json/JsonParser.cpp	Parser::ParseStringRaw
 22	engine/src/core/json/JsonStringify.cpp	StringifyValue
 68	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
-35	engine/src/debug/ConsoleView.cpp	DrawConsoleView
+16	engine/src/debug/ConsoleView.cpp	DrawConsoleView
 24	engine/src/debug/NavAgentPanel.cpp	NavAgentPanel::Draw
 26	engine/src/debug/NetStatsPanel.cpp	NetStatsPanel::Draw
 24	engine/src/debug/RenderStatsPanel.cpp	RenderStatsPanel::Draw
@@ -474,7 +474,7 @@
 17	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Condition
 24	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Value
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
-60	engine/src/movement/LinkTraversal.cpp	AdvanceLinkCrossing
+49	engine/src/movement/LinkTraversal.cpp	AdvanceLinkCrossing
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
 17	engine/src/movement/MovementProfileBindingCache.cpp	MovementProfileBindingCache::Get
@@ -568,7 +568,6 @@
 18	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::RebuildTopology
 17	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::ResolveAddresses
 20	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::SweepOrder
-18	engine/src/zone/CrossingAdmission.cpp	AdmitCrossing
 20	engine/src/zone/DockCrossing.cpp	FirstCrossing
 17	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::NeedsRebuild
 38	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::Rebuild

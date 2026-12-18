@@ -74,7 +74,7 @@ MaterialHandle MaterialAssetLoader::CommitTyped(AssetStaging&& staged, AssetSyst
 {
     if (!staged.IsValid())
     {
-        Log.Error("MaterialAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
@@ -82,14 +82,14 @@ MaterialHandle MaterialAssetLoader::CommitTyped(AssetStaging&& staged, AssetSyst
     const MaterialDescription* desc = std::any_cast<MaterialDescription>(&staged.Payload);
     if (desc == nullptr)
     {
-        Log.Error("MaterialAssetLoader: staging payload for '{}' is not a MaterialDescription",
+        Log.Error("staging payload for '{}' is not a MaterialDescription",
                   staged.Record.Path);
         return {};
     }
 
     if (!Materials)
     {
-        Log.Error("MaterialAssetLoader: missing MaterialCache for '{}'", staged.Record.Path);
+        Log.Error("missing MaterialCache for '{}'", staged.Record.Path);
         return {};
     }
 
@@ -99,7 +99,7 @@ MaterialHandle MaterialAssetLoader::CommitTyped(AssetStaging&& staged, AssetSyst
     MaterialHandle handle =
         Materials->Register(staged.Record.Path, material, std::move(ownedTextures));
     if (!handle.IsValid())
-        Log.Error("MaterialAssetLoader: failed to create material runtime resource: {}",
+        Log.Error("failed to create material runtime resource: {}",
                   staged.Record.Path);
 
     return handle;
@@ -109,7 +109,7 @@ bool MaterialAssetLoader::CommitReload(AssetStaging&& staged, AssetSystem& asset
 {
     if (!staged.IsValid())
     {
-        Log.Error("MaterialAssetLoader: reload of failed staging for '{}': {}",
+        Log.Error("reload of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return false;
     }
@@ -117,14 +117,14 @@ bool MaterialAssetLoader::CommitReload(AssetStaging&& staged, AssetSystem& asset
     const MaterialDescription* desc = std::any_cast<MaterialDescription>(&staged.Payload);
     if (desc == nullptr)
     {
-        Log.Error("MaterialAssetLoader: reload payload for '{}' is not a MaterialDescription",
+        Log.Error("reload payload for '{}' is not a MaterialDescription",
                   staged.Record.Path);
         return false;
     }
 
     if (!Materials)
     {
-        Log.Error("MaterialAssetLoader: missing MaterialCache for reload of '{}'",
+        Log.Error("missing MaterialCache for reload of '{}'",
                   staged.Record.Path);
         return false;
     }
@@ -159,7 +159,7 @@ Material MaterialAssetLoader::ResolveDescription(std::string_view path,
     {
         material.Shader = Materials->Shaders().Find(desc.Shader);
         if (!material.Shader.IsValid() && Materials->ResolvesShaders())
-            Log.Warn("MaterialAssetLoader: '{}' names shader '{}', which nothing registered; "
+            Log.Warn("'{}' names shader '{}', which nothing registered; "
                      "it draws with the built-in shading", path, desc.Shader);
     }
 
@@ -205,7 +205,7 @@ void MaterialAssetLoader::ResolveTextureSlot(const AssetRef& ref,
     const BindlessImageIndex bindless = Textures->GetBindlessIndex(handle);
     if (!bindless.IsValid())
     {
-        Log.Error("MaterialAssetLoader: texture '{}' has no bindless slot; using neutral default",
+        Log.Error("texture '{}' has no bindless slot; using neutral default",
                   ref.Path);
         Textures->Release(handle);
         return;

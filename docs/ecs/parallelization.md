@@ -191,7 +191,7 @@ Contract (the draft left all of these unspecified; each is a real bug when omitt
   join point has no sane recovery.
 - **Jobs must not touch ambient mutable state** (asset caches, event bus, registries
   outside the data handed to them). The logging provider is the one ambient service
-  jobs may call, and making it thread-safe is a Stage A deliverable.
+  jobs may call (`docs/architecture/logging.md`).
 
 Implementation: fixed pool sized `hardware_concurrency() - 2` by default (the main
 thread and the render path are already occupied), parked on a condition variable,
@@ -513,7 +513,7 @@ the budget can meter them.
 ### Stage A measured results (2026-06-11, WSL2, g++-14 -O3, 14 HW threads)
 
 Substrate landed: `jobs/JobSystem.{h,cpp}`,
-thread-safe log sinks, 16 tests in `test/jobs/JobSystemTests.cpp` (clean under
+16 tests in `test/jobs/JobSystemTests.cpp` (clean under
 `SENCHA_ENABLE_TSAN=ON`), overhead benchmark in `example/JobSystemBenchmark`.
 
 From the benchmark (12 workers vs. `JobSystem(0)`, medians of 51 runs):

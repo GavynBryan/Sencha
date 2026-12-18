@@ -30,6 +30,8 @@ struct HostArguments
     std::optional<std::string> Settings;
     // --saves <dir|none>.
     std::optional<std::string> Saves;
+    // --logs <dir|none>.
+    std::optional<std::string> Logs;
 };
 
 // Strips the host's flags out of argv (compacting it in place, argv[0] kept)
@@ -46,3 +48,7 @@ struct HostArguments
 [[nodiscard]] std::string ResolveSettingsRoot(const HostArguments& arguments,
                                               std::string_view platformRoot);
 [[nodiscard]] std::string ResolveSavesRoot(const HostArguments& arguments, std::string_view platformRoot);
+
+// The directory log files live under, or empty for none. Unlike the two above a
+// headless host has one by default: nobody is watching it when it goes wrong.
+[[nodiscard]] std::string ResolveLogRoot(const HostArguments& arguments, std::string_view platformRoot);

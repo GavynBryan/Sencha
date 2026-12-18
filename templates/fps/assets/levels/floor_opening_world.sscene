@@ -1,0 +1,157 @@
+{
+  "id": "70d7a1f0d0000002",
+  "format_version": 3,
+  "settings": {
+    "default_material": "asset://materials/dev/gray.smat"
+  },
+  "entities": [
+    {
+      "id": "70d7a1f0f0000001",
+      "components": {
+        "name": {
+          "value": "the drop into the hall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "70d7a1f0e0000001",
+          "zone_a": "70d7a1f000000001",
+          "zone_b": "70d7a1f000000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "70d7a1f0a0000001",
+          "endpoint_b": "70d7a1f0a0000002"
+        }
+      }
+    },
+    {
+      "id": "70d7a1f0f0000002",
+      "components": {
+        "name": {
+          "value": "the way back up"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "70d7a1f0e0000002",
+          "zone_a": "70d7a1f000000001",
+          "zone_b": "70d7a1f000000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "70d7a1f0a0000003",
+          "endpoint_b": "70d7a1f0a0000004"
+        }
+      }
+    },
+    {
+      "id": "70d7a1f0f0000003",
+      "components": {
+        "name": {
+          "value": "the endless drop"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "70d7a1f0e0000003",
+          "zone_a": "70d7a1f000000001",
+          "zone_b": "70d7a1f000000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "70d7a1f0a0000005",
+          "endpoint_b": "70d7a1f0a0000006"
+        }
+      }
+    },
+    {
+      "id": "70d7a1f0f0000004",
+      "components": {
+        "name": {
+          "value": "the one-way opening"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "70d7a1f0e0000004",
+          "zone_a": "70d7a1f000000001",
+          "zone_b": "70d7a1f000000001",
+          "kind": "teleport",
+          "directions": 2,
+          "endpoint_a": "70d7a1f0a0000007",
+          "endpoint_b": "70d7a1f0a0000008"
+        }
+      }
+    }
+  ]
+}

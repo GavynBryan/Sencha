@@ -47,6 +47,7 @@ High-value files to read first:
 | Render extraction | `engine/src/app/DefaultRenderPipeline.cpp`, `engine/src/render/RenderExtractionSystem.cpp` |
 | Vulkan backend | `engine/src/graphics/vulkan/GraphicsServices.cpp`, `engine/src/graphics/vulkan/Renderer.cpp` |
 | Audio runtime | `engine/include/audio/AudioSourceComponent.h`, `engine/src/audio/AudioSystem.cpp` |
+| Logging | `engine/include/core/logging/LoggingProvider.h`, `docs/architecture/logging.md` |
 | Concurrency contracts | `engine/include/jobs/JobSystem.h`, `engine/include/jobs/AsyncTaskQueue.h`, `docs/ecs/parallelization.md` |
 
 ## Top-Level Ownership

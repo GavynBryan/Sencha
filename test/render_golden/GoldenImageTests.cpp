@@ -108,12 +108,19 @@ struct GoldenScene
                                    / "assets" / ".cooked" / "ui" / "golden.rml.sui");
 }
 
+// Kyusu's log files go under the user data folder, so its runs here get one of their own.
+[[nodiscard]] std::string EditorCommand()
+{
+    return "XDG_DATA_HOME=" + (std::filesystem::temp_directory_path() / "sencha-golden").string()
+        + " SENCHA_PRESENT_MODE=IMMEDIATE " + SENCHA_GOLDEN_EDITOR;
+}
+
 [[nodiscard]] bool CookScene(const GoldenScene& scene)
 {
     const std::string authored = std::string(SENCHA_GOLDEN_CONTENT_ROOT) + "/assets/"
         + scene.Map + ".sscene";
     const std::string command = scene.EditorCook
-        ? std::string("SENCHA_PRESENT_MODE=IMMEDIATE ") + SENCHA_GOLDEN_EDITOR
+        ? EditorCommand()
             + " --project " + SENCHA_GOLDEN_CONTENT_ROOT + "/project.senchaproj"
             + " +editor.open " + authored
             + " +cook full +set app.exit_after_frames 3000 >/dev/null 2>&1"
@@ -141,7 +148,7 @@ struct GoldenScene
         + " && SENCHA_PRESENT_MODE=IMMEDIATE " + scene.Environment + " " + SENCHA_GOLDEN_APP
         // A reference image is of the scene, not of whatever window mode or
         // frame cap the developer running the suite last saved.
-        + " --settings none"
+        + " --settings none --logs none"
         + " +map " + scene.Map
         + " +render.screenshot " + output.string() + " " + std::to_string(kCaptureFrame)
         + " +set app.exit_after_frames " + std::to_string(kRunFrames)
@@ -394,7 +401,7 @@ void CheckEditorCapture(const std::string& level, const std::string& commands, c
     std::error_code ignored;
     std::filesystem::remove(actual, ignored);
     const std::string root = SENCHA_GOLDEN_CONTENT_ROOT;
-    const std::string command = std::string("SENCHA_PRESENT_MODE=IMMEDIATE ") + SENCHA_GOLDEN_EDITOR
+    const std::string command = EditorCommand()
         + " --settings none --project " + root + "/project.senchaproj"
         // The window is real, so without this a pointer or wheel at the desk reaches it.
         + " +input.exclusive"

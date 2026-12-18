@@ -221,9 +221,9 @@ void ArenaGame::InstallScore(Engine& engine)
     if (AuthoredQueryDispatcher* queries = engine.TryAuthoredQueries())
         ScoreboardQueries = BindAuthoredApi<ArenaScoreboard>(*queries, engine.World().Entities());
     for (const std::string& name : ScoreBindings.Unbound())
-        log.Error("ArenaGame: '{}' was declared but could not be bound", name);
+        log.Error("'{}' was declared but could not be bound", name);
     for (const std::string& name : ScoreboardQueries.Unbound())
-        log.Error("ArenaGame: '{}' was declared but could not be bound", name);
+        log.Error("'{}' was declared but could not be bound", name);
 
     // The game's bindings beside the engine's, in the set the shell's entries
     // address. Resolved now, against the runtime catalog: every argument here
@@ -238,11 +238,11 @@ void ArenaGame::InstallScore(Engine& engine)
                                           ShellBindingsAsset.GetToken(),
                                           engine.ShellBindingEnvironment(), errors);
         for (const std::string& error : errors)
-            log.Error("ArenaGame: {}", error);
+            log.Error("{}", error);
     }
     else
     {
-        log.Warn("ArenaGame: '{}' did not load; the menu offers no award", kArenaBindingsPath);
+        log.Warn("'{}' did not load; the menu offers no award", kArenaBindingsPath);
     }
 
     if (PauseMenu* menu = engine.TryPauseMenu();

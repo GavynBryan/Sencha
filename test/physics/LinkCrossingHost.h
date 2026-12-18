@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../support/CapturedLog.h"
+
 // A runtime world with physics, local collision sets, a mover pool and the
 // traversal system, stepped by hand in the order the engine's frame steps them.
 
@@ -8,7 +10,6 @@
 #include <core/config/EngineConfig.h>
 #include <core/console/ConsoleRegistry.h>
 #include <debug/DebugLines.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
@@ -64,20 +65,6 @@ namespace LinkCrossingTest
         return schema;
     }
 
-    struct LogLines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Warnings.emplace_back(message);
-            if (level == LogLevel::Error)
-                Errors.emplace_back(message);
-        }
-
-        std::vector<std::string> Warnings;
-        std::vector<std::string> Errors;
-    };
-
     struct LinkCrossingHost
     {
         explicit LinkCrossingHost(const PhysicsWorldConfig& physicsConfig = {})
@@ -87,7 +74,7 @@ namespace LinkCrossingTest
             , Sets(Physics, Shapes)
             , Movers(Physics, &Sets)
             , Bodies(Physics)
-            , Lines(Logging.AddSink<LogLines>())
+            , Lines(Logging.AddSink<CapturedLog>())
             , LinkResolution(Runtime, &Console, nullptr)
             , Traversal(Runtime, Services())
         {
@@ -261,7 +248,7 @@ namespace LinkCrossingTest
         CharacterMoverPool Movers;
         RigidBodyBinding Bodies;
         LoggingProvider Logging;
-        LogLines& Lines;
+        CapturedLog& Lines;
         ConsoleRegistry Console;
         ResolvedLinksSystem LinkResolution;
         LinkTraversalSystem Traversal;
@@ -387,6 +374,6 @@ namespace LinkCrossingTest
                 Tick(character, Carried(character, Vec3d(0.0f, -2.0f, 3.0f)));
         }
 
-        std::vector<std::string>& Warnings() { return Lines.Warnings; }
+        std::vector<std::string> Warnings() const { return Lines.Warnings(); }
     };
 }

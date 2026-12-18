@@ -131,7 +131,7 @@ shadow caster gather (`StraddlingMeshTable`,
 Amended 2026-12-13, as built. This section first had the table filled from crossing
 records each kind of entity published (the character crossing, the projectile
 system, later the body binding). It is built instead by one geometric pass: roots
-carrying transform history within `kApertureMoverReach` of an end, grouped with
+carrying transform history within `kStraddlingRootReach` of an end, grouped with
 their children through the propagation order, each mesh's placed bounds tested
 against the aperture. The reasons:
 

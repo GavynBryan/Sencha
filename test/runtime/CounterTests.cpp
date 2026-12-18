@@ -1,7 +1,8 @@
+#include "CapturedLog.h"
+
 #include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/WorldVocabulary.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
@@ -33,16 +34,6 @@
 
 namespace
 {
-    struct WarningSink final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Warnings.emplace_back(message);
-        }
-
-        std::vector<std::string> Warnings;
-    };
 
     struct Heard
     {
@@ -70,7 +61,7 @@ namespace
     struct CounterWorld
     {
         CounterWorld()
-            : Sink(Logging.AddSink<WarningSink>())
+            : Sink(Logging.AddSink<CapturedLog>())
             , Context(Logging)
         {
             ComponentRegistrar registrar(&Schema, &Serializers, nullptr);
@@ -169,7 +160,7 @@ namespace
         void Restore(const JsonValue& saved) { RestoreHeldRecords(Entities, saved, Serializers, Context); }
 
         LoggingProvider Logging;
-        WarningSink& Sink;
+        CapturedLog& Sink;
         SceneSerializationContext Context;
         WorldComponentSchema Schema;
         ComponentSerializerRegistry Serializers;
@@ -270,7 +261,7 @@ TEST(Counters, ValuesAreHeldAtTheirBoundsCountedAndLoggedOnceAtEachEnd)
     const CounterSaturation& saturation = world.Entities.GetResource<CounterSaturation>();
     EXPECT_EQ(saturation.AtMaximum, 2u);
     EXPECT_EQ(saturation.AtMinimum, 2u);
-    EXPECT_EQ(world.Sink.Warnings.size(), 2u) << "once at each bound";
+    EXPECT_EQ(world.Sink.Warnings().size(), 2u) << "once at each bound";
 }
 
 TEST(Counters, OnlyTheAuthorityChangesACounterAndAGoneHolderIsRefused)
@@ -357,7 +348,7 @@ TEST(Counters, ACounterNamingAnUndeclaredTagIsNotRestored)
 
     EXPECT_EQ(after.Index->Count(), 1u);
     EXPECT_EQ(after.Value(after.Quest), 2);
-    EXPECT_FALSE(after.Sink.Warnings.empty());
+    EXPECT_FALSE(after.Sink.Warnings().empty());
 }
 
 TEST(Counters, ACounterIsFoundUnderTheHolderItIsListedUnderAndNeverUnderTheWorldWhileItWaits)

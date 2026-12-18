@@ -12,8 +12,7 @@ bool UploadMeshGeometryToGpu(GpuBuffers buffers,
     const MeshValidationResult validation = ValidateMeshGeometry(geometry);
     if (!validation.IsValid())
     {
-        for (const MeshValidationError& error : validation.Errors)
-            log.Error("UploadMeshGeometryToGpu rejected mesh: {}", error.Message);
+        log.Error("UploadMeshGeometryToGpu rejected mesh: {}", FormatMeshValidationErrors(validation));
         return false;
     }
 

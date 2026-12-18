@@ -2930,9 +2930,49 @@ described in `docs/navigation/runtime.md`, "Agents".
   profile of a shipping level shows the pre-pass above 2% of the frame's CPU time.
   Then answer the roots near each end from the index.
 
+## Navigation around openings in a floor
+
+- **What:** a navmesh is baked from the level's uncut geometry, so an opening in a floor is
+  walkable ground to an agent. It paths straight over one and falls through. The cook also
+  offers no route through a link from a floor to a ceiling: the ceiling end's anchor stands
+  off the mesh, so the link is left out with a warning.
+- **Where:** `engine/src/assets/cook/WorldLinkNavigation.cpp` gives the links; the agent's
+  area would be marked from the same apertures where the navmesh is built.
+- **Trigger:** the first agent meant to walk in a room with an opening in its floor. Then mark
+  each such aperture's rectangle, grown by the agent's radius, as an area of its own that the
+  default query filter excludes, and give a one-way link down to what stands below the far end.
+
+## A floor opening that fills a shaft with no rim to stand on
+
+- **What:** a character kept from crossing an opening in a floor is put on the rim
+  (`NearestRoomOnRim`). When no side of the rim has room for the capsule, as with an opening that
+  fills the whole floor of a shaft and a blocked far side, `KeepOut` holds it at the plane
+  instead: the centre stays `PlaneSide` in front of it, the lower half of the capsule in the
+  opening, with nothing under it. It does not cross, sink or jitter, and a jump or a push
+  against the wall ends the same way
+  (`FloorOpening.WithNoSideOfTheRimToStandOnTheCharacterIsHeldAtThePlane`), but it stands on
+  nothing, so its support reads none, until the far side clears.
+- **Where:** `KeepOut` (`engine/src/movement/LinkTraversal.cpp`).
+- **Trigger:** the first level with an opening that fills a shaft's floor, or a ceiling-to-floor
+  link whose far side can stay blocked. Then name a pose to give it (the far side's own rim, or
+  the last position in front of the opening) and put the character there as the rim is.
+
+## A set's asked reach is per-machine state
+
+- **What:** the reach an opening's sets hold for a character larger than the default is asked by
+  the character's own sweep and grows at the next physics step, on each machine separately. A
+  client that replays several ticks can therefore use an opening its original tick met as floor,
+  or the other way. Only a character whose reach exceeds `LocalCollisionSets::ReachMargin`
+  (3.203 m) is affected.
+- **Where:** `LocalCollisionSets::AskReach`, asked from `CharacterMoverPool::ChooseStaticCollision`
+  (`engine/src/physics/CharacterMoverPool.cpp`).
+- **Trigger:** the first character profile larger than the default used in networked play. Then
+  derive the reach from the controller and speed limit when the character is bound, so every
+  machine and every replayed tick holds the sets at the reach it needs before it moves.
+
 ## Meshes reaching past the mover reach
 
-- **What:** only roots whose presented origin stands within `kApertureMoverReach`
+- **What:** only roots whose presented origin stands within `kStraddlingRootReach`
   (2.5 m) of an end are tested. A mesh reaching through from a root standing
   farther, such as a long pole carried by its end or a vehicle, is drawn whole and
   pokes through the wall behind the far end. It is not counted.

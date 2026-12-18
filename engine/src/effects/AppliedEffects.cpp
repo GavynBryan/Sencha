@@ -209,7 +209,7 @@ public:
             if (!entry.Effect.IsValid())
             {
                 context.Logging->GetLogger<AppliedEffects>().Warn(
-                    "AppliedEffects: no effect named '{}' is defined; the entity is not put back under it", name);
+                    "no effect named '{}' is defined; the entity is not put back under it", name);
                 continue;
             }
             if (row.Count < kAppliedEffectCapacity)
@@ -248,7 +248,7 @@ std::size_t SettleAppliedEffects(World& world)
                 std::string name;
                 AppendEntityText(name, target);
                 logging->GetLogger<AppliedEffects>().Error(
-                    "AppliedEffects: {} is under {} kept effects and a save keeps {}; those with the least time left "
+                    "{} is under {} kept effects and a save keeps {}; those with the least time left "
                     "are left out",
                     name, rows.size(), kAppliedEffectCapacity);
             }

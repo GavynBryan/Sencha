@@ -262,7 +262,7 @@ bool UiDrawPass::Setup(const RendererServices& services, TextureCache* textures)
     if (!VertexShader.IsValid() || !FragmentShader.IsValid())
     {
         if (log != nullptr)
-            log->Error("UiDrawPass: shader modules failed; authored UI will not draw");
+            log->Error("shader modules failed; authored UI will not draw");
         return false;
     }
 
@@ -289,7 +289,7 @@ bool UiDrawPass::Setup(const RendererServices& services, TextureCache* textures)
     {
         PipelineLayout = VK_NULL_HANDLE;
         if (log != nullptr)
-            log->Error("UiDrawPass: pipeline layout creation failed; the pass is inert");
+            log->Error("pipeline layout creation failed; the pass is inert");
         return false;
     }
 
@@ -457,7 +457,7 @@ void UiDrawPass::Draw(const FrameContext& frame, const UiDrawFrame& ui)
         if (Services->Logging != nullptr)
         {
             Services->Logging->GetLogger<UiDrawPass>().Warn(
-                "UiDrawPass: no stencil aspect on the depth attachment, so clipping "
+                "no stencil aspect on the depth attachment, so clipping "
                 "to a rounded boundary falls back to a rectangle");
         }
     }

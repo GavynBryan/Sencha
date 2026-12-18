@@ -50,7 +50,7 @@ void NetPrefabSpawner::RefuseOnce(AssetId scene, std::string_view reason)
     if (!Refused.insert(scene).second)
         return;
     Logging.GetLogger<NetPrefabSpawner>().Error(
-        "NetPrefabSpawner: prefab {} will not spawn: {}. Entities the authority "
+        "prefab {} will not spawn: {}. Entities the authority "
         "builds from it arrive with their state and no body.",
         AssetIdToString(scene), reason);
 }
@@ -153,7 +153,7 @@ EntityId NetPrefabSpawner::Instantiate(AssetId scene,
         // The import destroyed whatever it made, so there is nothing here but
         // the report.
         Logging.GetLogger<NetPrefabSpawner>().Error(
-            "NetPrefabSpawner: prefab '{}' failed to import: {}",
+            "prefab '{}' failed to import: {}",
             found->second.Path, importError.Message);
         return EntityId{};
     }
@@ -166,7 +166,7 @@ EntityId NetPrefabSpawner::Instantiate(AssetId scene,
     // Validated at Prepare, so reaching here means the package disagreed with
     // the contents it was built from.
     Logging.GetLogger<NetPrefabSpawner>().Error(
-        "NetPrefabSpawner: prefab '{}' imported with no root entity",
+        "prefab '{}' imported with no root entity",
         found->second.Path);
     for (const EntityId entity : created)
         if (world.IsAlive(entity))

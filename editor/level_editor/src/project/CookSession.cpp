@@ -185,12 +185,11 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
         return {};
     auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(std::move(*input));
     return [inputBox, levelName = std::move(levelName), sourceRel = std::move(sourceRel), assetsRoot,
-            assets = Assets_]() -> Publish {
-        LoggingProvider workerLogging;
+            assets = Assets_, &logging = Logging]() -> Publish {
         DocumentCookInput value = std::move(inputBox->value());
         inputBox->reset();
         auto result = std::make_shared<DocumentCookResult>(
-            ExecuteDocumentCook(std::move(value), levelName, sourceRel, assetsRoot, workerLogging));
+            ExecuteDocumentCook(std::move(value), levelName, sourceRel, assetsRoot, logging));
         return [result, assetsRoot, assets](SharedState& state) {
             if (!result->Success)
                 return result->Error;
@@ -224,11 +223,10 @@ CookSession::Work CookSession::CollectWorld(WorldDocument& world, const Document
         return {};
     auto inputBox = std::make_shared<std::optional<WorldCookInput>>(std::move(*input));
     const std::string stem = std::filesystem::path(std::string(world.WorldPath())).stem().string();
-    return [inputBox, stem, assetsRoot, assets = Assets_]() -> Publish {
-        LoggingProvider workerLogging;
+    return [inputBox, stem, assetsRoot, assets = Assets_, &logging = Logging]() -> Publish {
         WorldCookInput value = std::move(inputBox->value());
         inputBox->reset();
-        auto result = std::make_shared<WorldCookResult>(ExecuteWorldCook(std::move(value), assetsRoot, workerLogging));
+        auto result = std::make_shared<WorldCookResult>(ExecuteWorldCook(std::move(value), assetsRoot, logging));
         return [result, stem, assetsRoot, assets](SharedState& state) {
             if (!result->Success)
                 return result->Error;

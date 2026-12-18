@@ -1,0 +1,234 @@
+#pragma once
+
+// The fps pawn walked headless from given starts through the template's real
+// module and input path, and where each walk ended.
+
+#include "FpsWorldRun.h"
+
+#include <controller/LookOrientation.h>
+#include <ecs/World.h>
+#include <input/InputControl.h>
+#include <input/InputFrame.h>
+#include <movement/LinkTraversal.h>
+#include <movement/components/CharacterFacts.h>
+#include <movement/components/LinkCrossing.h>
+#include <participant/LocalControl.h>
+#include <physics/CharacterMoverPool.h>
+#include <physics/PhysicsStepSystem.h>
+#include <world/transform/TransformComponents.h>
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#if defined(TEST_FPS_MODULE_PATH)
+namespace FpsApproachWalk
+{
+    inline constexpr double kFramesPerSecond = 240.0;
+    inline constexpr int kSettleFrames = 30;
+    // Two metres at a walk takes well under a second; a pawn still short after this is stuck.
+    inline constexpr int kWalkFrames = 480;
+    // Then on out of the exit for half a second, which takes even a jumping pawn clear of it.
+    inline constexpr int kLeaveFrames = 120;
+
+    // Keys W/S/A/D and the left stick, as a player holds them.
+    struct Hands
+    {
+        bool Forward = false;
+        bool Back = false;
+        bool Left = false;
+        bool Right = false;
+        float StickX = 0.0f;
+        float StickY = 0.0f;
+        bool Jump = false;
+    };
+
+    struct Approach
+    {
+        std::string Name;
+        Vec3d Start = Vec3d::Zero();
+        Hands Input{};
+        // The walk frames during which jump is held, if any.
+        int JumpFrom = -1;
+        int JumpTo = -1;
+        // Frames the input stays held after crossing, then the frames it rests
+        // before walking back with Return, when there is one.
+        int LeaveFrames = kLeaveFrames;
+        int RestFrames = 0;
+        std::optional<Hands> Return{};
+    };
+
+    struct Outcome
+    {
+        std::string Name;
+        bool Crossed = false;
+        Vec3d Arrival = Vec3d::Zero();
+        Vec3d End = Vec3d::Zero();
+        CrossingPhase Phase = CrossingPhase::Clear;
+        bool CameBack = false;
+        std::uint64_t Crossings = 0;
+        Vec3d Velocity = Vec3d::Zero();
+    };
+
+    inline void Press(InputFrame& input, const Hands& hands)
+    {
+        static const InputControl w = *ParseInputControl("key.w");
+        static const InputControl s = *ParseInputControl("key.s");
+        static const InputControl a = *ParseInputControl("key.a");
+        static const InputControl d = *ParseInputControl("key.d");
+        static const InputControl space = *ParseInputControl("key.space");
+        input.SetButton(w, hands.Forward);
+        input.SetButton(s, hands.Back);
+        input.SetButton(a, hands.Left);
+        input.SetButton(d, hands.Right);
+        input.SetButton(space, hands.Jump);
+        input.GamepadConnected = true;
+        // Stick up reads negative; the profile inverts it into forward.
+        input.GamepadAxes[static_cast<std::size_t>(GamepadAxis::LeftX)] = hands.StickX;
+        input.GamepadAxes[static_cast<std::size_t>(GamepadAxis::LeftY)] = -hands.StickY;
+    }
+
+    // Places the pawn facing north at each approach's start, lets it settle, then
+    // holds the approach's input until it crosses and on out of the exit.
+    struct ApproachProbe
+    {
+        enum class Stage : std::uint8_t
+        {
+            Booting,
+            Placing,
+            Settling,
+            Walking,
+            Leaving,
+            Resting,
+            Returning,
+            Finished,
+        };
+
+        Engine* Host = nullptr;
+        std::vector<Approach> Approaches;
+        std::vector<Outcome> Outcomes;
+        Stage At = Stage::Booting;
+        std::size_t Current = 0;
+        int InStage = 0;
+        int Frames = 0;
+        EntityId Pawn;
+        std::uint64_t CommitsBefore = 0;
+        Vec3d Arrival = Vec3d::Zero();
+
+        void Enter(Stage stage)
+        {
+            At = stage;
+            InStage = 0;
+        }
+
+        void FixedLogic(FixedLogicContext& ctx)
+        {
+            if (At != Stage::Placing)
+                return;
+            CharacterMoverPool& movers = Host->Schedule().Get<PhysicsStepSystem>()->GetCharacterMovers();
+            PlaceCharacterCentre(ctx.Entities, &movers, Pawn, Approaches[Current].Start, CharacterPlacement::Snapped);
+            if (LookOrientation* look = ctx.Entities.TryGet<LookOrientation>(Pawn))
+                look->Yaw = look->Pitch = 0.0f;
+            if (KinematicState* motion = ctx.Entities.TryGet<KinematicState>(Pawn))
+                motion->Velocity = Vec3d::Zero();
+            Enter(Stage::Settling);
+        }
+
+        void FrameUpdate(FrameUpdateContext& ctx)
+        {
+            World& world = ctx.Entities;
+            Press(ctx.Input, Hands{});
+            if (++Frames > 60000 || At == Stage::Finished)
+            {
+                if (At != Stage::Finished)
+                    Enter(Stage::Finished);
+                Host->RequestExit();
+                return;
+            }
+            const EntityId pawn = LocalControlSubjectOf(world);
+            if (!pawn.IsValid() || !world.IsAlive(pawn) || !world.HasComponent<KinematicState>(pawn))
+                return;
+            Pawn = pawn;
+            ++InStage;
+            const LinkCrossings* log = world.TryGetResource<LinkCrossings>();
+            const std::uint64_t commits = log != nullptr ? log->Stats.Commits : 0;
+            switch (At)
+            {
+            case Stage::Booting:
+                if (InStage >= 120)
+                    Enter(Stage::Placing);
+                return;
+            case Stage::Placing: return;
+            case Stage::Settling:
+                if (InStage >= kSettleFrames)
+                {
+                    CommitsBefore = commits;
+                    Enter(Stage::Walking);
+                }
+                return;
+            case Stage::Walking:
+            case Stage::Leaving:
+            case Stage::Resting:
+            case Stage::Returning: break;
+            case Stage::Finished: return;
+            }
+            const Vec3d centre = world.TryGet<LocalTransform>(pawn)->Value.Position;
+            const bool crossed = commits > CommitsBefore;
+            if (At == Stage::Walking && crossed)
+            {
+                Arrival = centre;
+                Enter(Stage::Leaving);
+            }
+            const Approach& approach = Approaches[Current];
+            if (At == Stage::Leaving && InStage >= approach.LeaveFrames && approach.Return)
+                Enter(Stage::Resting);
+            if (At == Stage::Resting && InStage >= approach.RestFrames)
+                Enter(Stage::Returning);
+            const bool cameBack = commits > CommitsBefore + 1;
+            if (At == Stage::Resting)
+                return;
+            if (At == Stage::Returning && !cameBack && InStage < kWalkFrames)
+            {
+                Press(ctx.Input, *approach.Return);
+                return;
+            }
+            if ((At == Stage::Walking && InStage < kWalkFrames)
+                || (At == Stage::Leaving && InStage < approach.LeaveFrames))
+            {
+                Hands hands = approach.Input;
+                hands.Jump = At == Stage::Walking && InStage >= approach.JumpFrom && InStage < approach.JumpTo;
+                Press(ctx.Input, hands);
+                return;
+            }
+            const LinkCrossing* crossing = world.TryGet<LinkCrossing>(pawn);
+            Outcomes.push_back(Outcome{ .Name = Approaches[Current].Name,
+                                        .Crossed = crossed,
+                                        .Arrival = Arrival,
+                                        .End = centre,
+                                        .Phase = crossing != nullptr ? crossing->Phase : CrossingPhase::Clear,
+                                        .CameBack = cameBack,
+                                        .Crossings = commits - CommitsBefore,
+                                        .Velocity = world.TryGet<KinematicState>(pawn)->Velocity });
+            Enter(++Current < Approaches.size() ? Stage::Placing : Stage::Finished);
+        }
+    };
+
+    // Walks each approach in turn in one run of the fps template on `world`.
+    inline std::vector<Outcome> WalkApproaches(std::string world, std::vector<Approach> approaches)
+    {
+        const std::size_t count = approaches.size();
+        std::vector<Outcome> outcomes;
+        RunFpsWorld<ApproachProbe>(
+            std::move(world), kFramesPerSecond,
+            [&](ApproachProbe& probe) { probe.Approaches = std::move(approaches); },
+            [&](const ApproachProbe& probe) { outcomes = probe.Outcomes; });
+        EXPECT_EQ(outcomes.size(), count) << "the run ended before every approach was walked";
+        return outcomes;
+    }
+}
+#endif

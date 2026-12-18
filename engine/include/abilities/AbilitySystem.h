@@ -5,6 +5,7 @@
 #include <cstdint>
 
 class AuthoredQueryDispatcher;
+class Logger;
 class LoggingProvider;
 class ConsoleRegistry;
 class StoragePartitionSet;
@@ -49,6 +50,7 @@ public:
 
 private:
     AbilityHost Host;
+    Logger* TagOverflowLog = nullptr;
     AbilitySettings Values;
 };
 
