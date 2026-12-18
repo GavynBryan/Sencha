@@ -111,8 +111,8 @@ universal-ctags output and the source text, with no build, in about five seconds
 For each it records:
 
 - the normalised signature: parameter types sorted, with names, references, `const`
-  and namespace qualifiers dropped, and fixed-width integer aliases folded
-  (`size_t` and `std::uint64_t` are both `u64`). A non-static member function counts
+  and namespace qualifiers dropped, default arguments cut, an array parameter read as the pointer it is, and fixed-width
+  integer aliases folded (`size_t` and `std::uint64_t` are both `u64`). A non-static member function counts
   its class as a parameter, so `Aabb3d::Intersects(const Aabb3d&)` and a free
   `Overlap(const Aabb3d&, const Aabb3d&)` match. A functor's call operator does not;
 - the return type, normalised the same way;

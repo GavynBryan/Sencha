@@ -73,16 +73,42 @@ def strip_comments_and_literals(text):
     return COMMENTS_AND_LITERALS.sub(blank, text)
 
 
+def closes_angle(text, start):
+    nested = 0
+    for c in text[start:]:
+        if c in "([{":
+            nested += 1
+        elif c in ")]}":
+            if nested == 0:
+                return False
+            nested -= 1
+        elif c == ">" and nested == 0:
+            return True
+    return False
+
+
 def split_top_level(text, separator=","):
-    parts, depth, current = [], 0, ""
-    for c in text:
-        if c in "<([{":
+    # After a parameter's own '=', '<' opens a template only when it hugs the name
+    # and a '>' follows in the same brackets (`Foo<int, 2>`), so a comparison in a
+    # default argument (`a < c`, `(a<c)`) cannot swallow the parameters after it.
+    parts, depth, angles, current, in_default = [], 0, 0, "", False
+    for i, c in enumerate(text):
+        before, after = text[i - 1] if i else " ", text[i + 1] if i + 1 < len(text) else " "
+        if in_default and c == "<":
+            if (before.isalnum() or before == "_") and closes_angle(text, i + 1):
+                depth, angles = depth + 1, angles + 1
+        elif in_default and c == ">":
+            if angles:
+                depth, angles = depth - 1, angles - 1
+        elif c in "<([{":
             depth += 1
         elif c in ">)]}":
             depth -= 1
+        elif c == "=" and depth == 0 and separator == "," and before not in "=<>!" and after != "=":
+            in_default = True
         if c == separator and depth == 0:
             parts.append(current)
-            current = ""
+            current, in_default, angles = "", False, 0
         else:
             current += c
     if current.strip():
@@ -98,11 +124,13 @@ def norm_type(text):
 
 def norm_param(param):
     param = split_top_level(param, "=")[0] if "=" in param else param
+    # An array parameter is a pointer, whatever its extent or name.
+    param, arrays = re.subn(r"(\s*\[[^\]]*\])+\s*$", "", param)
     tokens = TOKEN.findall(TYPE_NOISE.sub(" ", param))
     if len(tokens) > 1 and re.fullmatch(r"[A-Za-z_]\w*", tokens[-1]) \
             and tokens[-1] not in BUILTIN_TYPES and tokens[-2] != "::":
         tokens = tokens[:-1]
-    return norm_type(" ".join(tokens))
+    return norm_type(" ".join(tokens)) + "*" * bool(arrays)
 
 
 def norm_params(signature):
