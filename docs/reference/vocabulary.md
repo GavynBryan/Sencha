@@ -109,6 +109,9 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |
 | `physics.overlap` | `position: vector3`<br>`radius: float [0.001 ..]`<br>`ignore?: entity` | `array of entity` | Every entity whose body overlaps a sphere. |
 | `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity` | `{hit: bool, entity: entity, point: vector3, normal: vector3, link: entity}` | The first body a ray strikes, through a world link for one hop. |
+| `vehicle.engine_speed` | `vehicle: entity` | `float` | Turns a minute. |
+| `vehicle.gear` | `vehicle: entity` | `int` | The gear it is in: 0 in neutral, below zero in reverse. |
+| `vehicle.speed` | `vehicle: entity` | `float` | Metres a second forward over what its wheels stand on, below zero backward. |
 
 ## Events
 

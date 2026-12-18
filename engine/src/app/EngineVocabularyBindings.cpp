@@ -23,6 +23,7 @@
 #include <perception/PerceptionVocabulary.h>
 #include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
+#include <physics/VehicleAuthoredQueries.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
 #include <save/SavedGameVocabulary.h>
@@ -142,6 +143,12 @@ void EngineVocabularyBindings::BindJoints(const JointBinding& joints, VerbDispat
 {
     Joints = std::make_unique<JointOperations>(Entities, joints);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Joints));
+}
+
+void EngineVocabularyBindings::BindVehicles(const VehicleBinding& vehicles, AuthoredQueryDispatcher& queries)
+{
+    Vehicles = std::make_unique<VehicleQueryOperations>(Entities, vehicles);
+    Generated.push_back(BindAuthoredApi(nullptr, &queries, *Vehicles));
 }
 
 void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs,

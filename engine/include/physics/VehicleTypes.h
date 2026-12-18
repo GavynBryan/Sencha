@@ -10,6 +10,7 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <physics/PhysicsTypes.h>
+#include <physics/components/VehicleControls.h>
 
 // Backend-free. Places are in the chassis's space, as GetBodyTransform gives it: it goes toward its
 // Vec3d::Forward() and stands along its Vec3d::Up(). Angles are in radians, engine speeds in turns a
@@ -136,17 +137,6 @@ struct TrackedVehicleDesc
     float InnerTrackSpeed = 0.6f; // at full steering, as a share of the outer one's
     float PivotSpeed = 1.0f;      // radians a second on the spot, at full steering
     float MaxLean = std::numbers::pi_v<float>; // as WheeledVehicleDesc::MaxLean
-};
-
-// What drives a vehicle for one tick. Held to its range, and zero where it is no number.
-struct VehicleControls
-{
-    float Steering = 0.0f; // from -1, full left, to 1, full right
-    float Throttle = 0.0f; // from -1, backward, to 1, forward
-    float Brake = 0.0f;    // from 0 to 1
-    float Handbrake = 0.0f;
-
-    friend bool operator==(const VehicleControls&, const VehicleControls&) = default;
 };
 
 // The impulses are the last collision step's, in newton seconds.

@@ -802,8 +802,8 @@ and this plan differ:
 
 - The saved state holds one number section 12 did not list: how long the last step's impulses took.
   The wheeled controller scales an impulse by it, so it is the unit those impulses are in.
-- Two worlds agree to the last bit only if the one restored into has taken a step before. The
-  prediction world has to take an empty one when it is made.
+- The backend starts a world's first step from no impulses at all, so a restored vehicle lost its own.
+  The facade now gives it the first step's length beforehand, and a new world does as well as any.
 - A wheel's contact does not wait for the contact predicate and reports no event.
 - The backend takes upright from the world's gravity and not from a body's scale. A chassis with a
   scale below zero lends it its own gravity while the step works that out.
@@ -818,6 +818,17 @@ and this plan differ:
 | `VehicleState` | The state the backend would otherwise hide | Networking plan section 3.2: simulation state lives in components |
 
 All are opt-in and on vehicles only.
+
+**Done** on `claude/physics-vehicles` (`docs/physics/vehicles.md`, "Authoring one"). Where the code and this
+plan differ:
+
+- `Vehicle` names a data asset, `physics.vehicle`, and holds no wheels itself. Handling is tuned once and
+  shared by many cars, and a list of wheels has no fixed size.
+- A fourth component, `VehicleWheelVisual`, on a child entity says which wheel it draws. Nothing else could
+  say it: an attachment follows a bone, and the wheels have no bodies to follow.
+- `BodyDesc` and `RigidBody` gained a centre-of-mass offset, for every body.
+- For Stage 8: `VehicleState` nests arrays, which the replication layout does not flatten. It is sent as a
+  stream of its own, or the layout learns to.
 
 ### 7c. Getting in and driving
 

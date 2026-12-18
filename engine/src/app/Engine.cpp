@@ -1618,6 +1618,7 @@ int Engine::Run(Game& game)
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
+            VocabularyBindings->BindVehicles(physics->GetVehicles(), *QueryDispatcherState);
             VocabularyBindings->BindCarrying(physics->GetSimulation(), *VerbDispatcherState, *QueryDispatcherState);
             EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
@@ -1718,7 +1719,10 @@ int Engine::Run(Game& game)
     // exist when these are added.
     ContentState->RegisterSystems(EngineSystems);
     if (PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>())
+    {
         physics->SetLog(&LoggingState.GetLogger<PhysicsStepSystem>());
+        physics->SetDataAssets(&ContentState->Assets().DataAssets);
+    }
     EngineSystems.Init();
     console.AdvancePhase(ConsolePhase::SystemsRegistered);
 

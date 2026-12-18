@@ -11,6 +11,7 @@
 #include <physics/components/Collider.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
+#include <physics/components/VehicleState.h>
 #include <time/ActorTime.h>
 #include <world/WorldComponentRegistration.h>
 #include <world/relocation/Relocation.h>
@@ -99,6 +100,20 @@ TEST(PhysicsRelocation, ALiveBodyIsTeleportedWithItsVelocitiesTurnedAndKeepsItsB
     EXPECT_EQ(fx.Entities.TryGet<PhysicsBodyLink>(crate)->Body, id) << "a move between active zones keeps the body";
     EXPECT_TRUE(Near(fx.Entities.TryGet<LocalTransform>(crate)->Value.Position, arrived + turned * 0.25f, 1e-2f))
         << "the next step carries on from the far side";
+}
+
+TEST(PhysicsRelocation, AKeptVehiclesLeanAxisTurns)
+{
+    PhysicsRelocationWorld fx;
+    const EntityId car = fx.Spawn(Vec3d(0.0f, 5.0f, 0.0f));
+    VehicleState state{ .Known = true };
+    state.Last.LeanAxis = Vec3d(1.0f, 0.0f, 0.0f);
+    fx.Entities.AddComponent<VehicleState>(car, state);
+
+    ASSERT_EQ(fx.Relocate(car).Outcome, RelocationOutcome::Relocated);
+
+    EXPECT_TRUE(Near(fx.Entities.TryGet<VehicleState>(car)->Last.LeanAxis,
+                     kQuarterTurn.RotateVector(Vec3d(1.0f, 0.0f, 0.0f))));
 }
 
 TEST(PhysicsRelocation, ACharacterMoverFollowsItsTransformAndKeepsItsMover)

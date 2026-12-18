@@ -94,6 +94,10 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.physics.body_link",             0x8B840E7CC819CCC9ull },
     { "sencha.physics.mover_link",            0xAC0202E5DE0803D2ull },
     { "sencha.physics.joint",                 0x996E6E8007672A78ull },
+    { "sencha.physics.vehicle",               0xF6243C79E187B964ull },
+    { "sencha.physics.vehicle_controls",      0xCECBD4C1E3457C7Bull },
+    { "sencha.physics.vehicle_state",         0x72F72F12F4FB89B2ull },
+    { "sencha.physics.vehicle_wheel_visual",  0x318F23F452E47C81ull },
     { "sencha.body_carry",                    0xBCB563517DCE41F5ull },
     { "sencha.gameplay_tag_container",        0x8AD70174123D7D06ull },
     { "sencha.attribute_set",                 0xCBAB285D411E9BC8ull },
@@ -160,6 +164,10 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x92A3AB095926FFB1ull },
     { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x020F54FC4D6291C6ull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x4AA48FB24FD32794ull },
+    { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x84FEE43A6D6BFD9Cull },
+    { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0x24AF7D77AE89122Dull },
+    { "VehicleState",        0x72F72F12F4FB89B2ull, MakeFourCC('V','S','T','A'), 0x1C41C21D1B202840ull },
+    { "VehicleWheelVisual",  0x318F23F452E47C81ull, MakeFourCC('V','W','H','L'), 0xE57357A53C74DFFAull },
     { "World Dock",          0xBC443581184484CEull, MakeFourCC('W','D','C','K'), 0xB1FD184554231B63ull },
     { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xB5D31AE2A5B526EFull },
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0xE904F5176FE758FBull },
@@ -193,6 +201,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
         "sencha.mesh_overrides",
         "sencha.attachment_set",
         "sencha.attachment",
+        "sencha.physics.vehicle",
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving

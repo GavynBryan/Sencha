@@ -163,7 +163,7 @@ VehicleFault FaultOf(const TrackedVehicleDesc& desc)
 
 std::string_view DescribeVehicleFault(VehicleFault fault)
 {
-    static constexpr std::array<std::string_view, 12> kText = {
+    static constexpr std::array<std::string_view, 14> kText = {
         "Nothing is wrong with it.",
         "It needs at least one wheel and has room for eight.",
         "A wheel's place is not a usable one, or the wheel has no size.",
@@ -176,6 +176,8 @@ std::string_view DescribeVehicleFault(VehicleFault fault)
         "The engine has to drive at least one wheel, each through one differential, with usable ratios and shares.",
         "A track needs wheels, one of them driven, with a usable ratio, inertia, brakes, grip and turning speeds.",
         "It has to be let lean by more than nothing and at most half a turn.",
+        "It needs a collider and a dynamic rigid body that carries no other vehicle.",
+        "It names no vehicle definition that loaded.",
     };
     return kText[static_cast<std::size_t>(fault)];
 }

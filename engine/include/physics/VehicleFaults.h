@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string_view>
 
-// Why PhysicsWorld would refuse to make a vehicle.
+// Why there is no vehicle.
 enum class VehicleFault : uint8_t
 {
     None,
@@ -20,9 +20,12 @@ enum class VehicleFault : uint8_t
     Differentials,
     Track,
     Lean,
+    Chassis,    // its body is not here, not dynamic, or already carries one
+    Definition, // none that loaded
 };
 
-// What is wrong with a description apart from its chassis, which PhysicsWorld::CanCarryVehicle answers for.
+// Why PhysicsWorld would refuse a description, apart from its chassis, which PhysicsWorld::CanCarryVehicle
+// answers for.
 [[nodiscard]] VehicleFault FaultOf(const WheeledVehicleDesc& desc);
 [[nodiscard]] VehicleFault FaultOf(const TrackedVehicleDesc& desc);
 

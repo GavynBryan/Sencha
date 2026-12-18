@@ -13,7 +13,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 - Bodies, `RigidBody` (`engine/include/physics/components/RigidBody.h:8`, `docs/physics/rigid-bodies.md`), and collision shapes, `CollisionShape` (`engine/include/physics/CollisionShape.h:30`).
 - Joints, `PhysicsJoint` (`engine/include/physics/components/PhysicsJoint.h`, `docs/physics/rigid-bodies.md`, "Authored joints").
-- Vehicles, made of a body by the facade alone so far, `WheeledVehicleDesc`, `TrackedVehicleDesc` and `VehicleControls` (`engine/include/physics/VehicleTypes.h`, `docs/physics/vehicles.md`).
+- Vehicles, `Vehicle` and the `VehicleControls` that drive it (`engine/include/physics/components/Vehicle.h`, `docs/physics/vehicles.md`), and the definition it names, `VehicleDefinition` (`engine/include/physics/VehicleDefinition.h`).
 - Character moves, driven through `CharacterMoverPool` (`engine/include/physics/CharacterMoverPool.h:23`) by movement's character step (`engine/src/movement/CharacterTickStep.cpp`).
 - Zone collision geometry, `LoadZoneCollision` (`engine/include/physics/ZoneCollisionLoader.h:16`).
 - Module dependencies: app, authored, core, ecs, math, movement, time, world.
@@ -40,6 +40,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `ApplyVehicleControls` (`engine/src/physics/PhysicsVehicles.cpp`): the one way a vehicle is driven; `PedalsFor` (`engine/src/physics/DrivenVehicle.cpp`) decides whether throttle drives or brakes.
 - `WheelCast::Collide` (`engine/src/physics/DrivenVehicle.cpp`): has a wheel meet what its chassis meets, by the step's own rules.
 - `JointBinding::SyncToPhysics` (`engine/src/physics/JointBinding.cpp`): makes a backend joint of each component whose ends are here, after the bodies.
+- `VehicleBinding::SyncToPhysics` (`engine/src/physics/VehicleBinding.cpp`): makes a backend vehicle of each component whose body is here, before the joints.
 - `PoseDriver::Aim` (`engine/src/physics/PoseDriver.cpp`): what a driven pose's motors are told each collision step (`docs/physics/rigid-bodies.md`, "Driven poses").
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
 
@@ -65,6 +66,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - The default profiles meet wherever the object layers pair, which lets two bodies without a pair filter skip the channel rule: `static_assert` on `DefaultsMeetWhereLayersPair` (`engine/src/physics/PhysicsLayers.h`) and `CollisionChannelTable.DefaultProfilesMeetWhereverTheOldLayerTablePairs` (`test/physics/CollisionChannelTableTests.cpp`).
 - Wheels pass through what the chassis is excluded from: `VehicleWheels.PassThroughABodyTheChassisIsExcludedFrom` (`test/physics/VehicleWheelTests.cpp`).
 - Two worlds given a vehicle's state, body and controls stay bit for bit together: `VehicleStateOn.TwoWorldsDrivenAlikeFromItStayTogether` (`test/physics/VehicleStateTests.cpp`).
+- A vehicle loaded from a save mid-drive goes on bit for bit as the one saved: `AuthoredVehicleOf.ASaveMidDriveDrivesOnToTheLastBit` (`test/physics/AuthoredVehicleTests.cpp`).
 - The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`), with joints `JointTrace.HashIsStable` (`test/physics/JointTests.cpp`), and with vehicles `VehicleTrace.HashIsStable` (`test/physics/VehicleTests.cpp`) and `TrackedVehicleTrace.HashIsStable` (`test/physics/TrackedVehicleTests.cpp`).
 
 ### Unchecked

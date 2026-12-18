@@ -38,6 +38,7 @@
 #include <carry/CarryVerbs.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/JointVerbs.h>
+#include <physics/VehicleAuthoredQueries.h>
 #include <physics/PhysicsAuthoredQueries.h>
 #include <time/ActorTimeVerbs.h>
 
@@ -154,7 +155,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[59].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
     EXPECT_EQ(verbs[60].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
-    ASSERT_EQ(queries.size(), 36u);
+    ASSERT_EQ(queries.size(), 39u);
     EXPECT_EQ(queries[5].Name, AuthoredApiDefinition<JointOperations>::Name_Position);
     EXPECT_EQ(queries[6].Name, AuthoredApiDefinition<CarryOperations>::Name_Carrying);
     EXPECT_EQ(queries[7].Name, AuthoredApiDefinition<CarryOperations>::Name_Body);
@@ -171,6 +172,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(queries[22].Name, AuthoredApiDefinition<InventoryOperations>::Name_Total);
     EXPECT_EQ(queries[23].Name, AuthoredApiDefinition<EquipmentOperations>::Name_InSlot);
     EXPECT_EQ(queries[24].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Sources);
+    EXPECT_EQ(queries[25].Name, AuthoredApiDefinition<VehicleQueryOperations>::Name_Speed);
 }
 
 TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
@@ -179,7 +181,7 @@ TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     // After the physics, navigation, counter, inventory and equipment queries, which the engine's own scope declares first.
-    ASSERT_EQ(queries.size(), 36u);
+    ASSERT_EQ(queries.size(), 39u);
     const std::size_t sees = static_cast<std::size_t>(std::ranges::find(queries, std::string(AuthoredApiDefinition<PerceptionOperations>::Name_Sees), &VocabularyCatalog::QueryRow::Name) - queries.begin());
     ASSERT_LT(sees, queries.size());
     EXPECT_EQ(queries[sees + 0].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Sees);

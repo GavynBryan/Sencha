@@ -31,6 +31,11 @@ namespace
         });
     }
 
+    void TurnLeanAxis(VehicleState& state, const RelocationFrame& frame)
+    {
+        state.Last.LeanAxis = frame.MapVector(state.Last.LeanAxis);
+    }
+
     void MapPlaced(PhysicsJoint& joint, const RelocationFrame& frame)
     {
         if (!joint.Placed.Known)
@@ -92,6 +97,7 @@ void RegisterPhysicsRelocation(World& world)
 {
     SetRelocationRule<RigidBody>(world, RelocationRuleKind::Maps, &RelocateValue<RigidBody, &TurnVelocities>);
     EnsureRelocationRules(world).AddGroupRule(RelocationRules::GroupRule{ .Relocate = &ForgetSensorPairs });
+    SetRelocationRule<VehicleState>(world, RelocationRuleKind::Maps, &RelocateValue<VehicleState, &TurnLeanAxis>);
     SetRelocationRule<PhysicsJoint>(world, RelocationRuleKind::Maps, &RelocateValue<PhysicsJoint, &MapPlaced>);
     EnsureRelocationRules(world).AddGroupRule(RelocationRules::GroupRule{ .Relocate = &BreakPartedJoints });
 }

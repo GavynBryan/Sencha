@@ -2,8 +2,8 @@
 
 `PhysicsWorld::AddWheeledVehicle` and `AddTrackedVehicle` turn a dynamic body, the chassis, into a vehicle.
 The wheels are not bodies: each is a cylinder cast down its suspension in every collision step, and the
-spring pushes against what it meets and the tyre grips it. There is no component for one yet; this is
-the physics facade alone (`physics/VehicleTypes.h`).
+spring pushes against what it meets and the tyre grips it. `physics/VehicleTypes.h` has the facade's types.
+A level makes one with a component ("Authoring one").
 
 A chassis goes toward its `Vec3d::Forward()` and stands along its `Vec3d::Up()`. A vehicle is named
 by a `PhysicsConstraintId`, goes with its chassis, and is taken off it by `RemoveConstraint`.
@@ -33,6 +33,75 @@ four wheels a side.
 There are no anti-roll bars: nothing has needed one. A chassis balances at its shape's centre, which for a box
 is higher than a real car's, and the test car on full lock at 70 km/h rolls over. Given a centre of mass 0.4 m
 lower (`docs/physics/rigid-bodies.md`, "Centre of mass") it stays on its wheels.
+
+## Authoring one
+
+A `Vehicle` component (`physics/components/Vehicle.h`) on an entity with a `Collider` and a dynamic
+`RigidBody` makes that body a chassis. It names a definition, a data asset of type `physics.vehicle`
+(`physics/VehicleDefinition.h`), which many vehicles can share:
+
+```json
+{
+  "type": "physics.vehicle",
+  "version": 1,
+  "data": {
+    "wheeled": {
+      "engine": { "max_torque": 500 },
+      "axles": [
+        { "forward": 1.4, "height": -0.2, "spacing": 1.6, "steer": 30 },
+        { "forward": -1.4, "height": -0.2, "spacing": 1.6, "handbrake": 4000, "drive": {} }
+      ]
+    }
+  }
+}
+```
+
+```json
+"Collider": { "shape": { "type": "box", "half_extents": [0.9, 0.3, 2.0] } },
+"RigidBody": { "motion": "dynamic", "mass": 1500, "center_of_mass_offset": [0, -0.4, 0] },
+"Vehicle": { "definition": "asset://vehicles/car.sdata" }
+```
+
+Every number left out has the default of the facade's description, and angles are in degrees. An axle of
+no spacing is one wheel in the middle, and the engine turns the axles that have a `drive`. A tank has
+`tracked` in place of `wheeled`:
+
+```json
+"tracked": { "tracks": { "height": -0.2, "spacing": 1.6, "wheels": [1.5, 0.5, -0.5, -1.5] } }
+```
+
+The wheels are numbered in the order written, the left one of an axle before its right one, and for
+tracks all of the left one's first.
+
+Definitions are in metres whatever the entity's scale. One that could be no vehicle does not load.
+A `Vehicle` brings two components with it:
+
+| Component | Holds |
+|---|---|
+| `VehicleControls` | what drives it. Whatever drives it writes it each tick, and a level can author it: a car to be parked wants `"handbrake": 1` |
+| `VehicleState` | the facade's `SavedVehicleState` after the last step ("Saving one") |
+
+`VehicleBinding` (`physics/VehicleBinding.h`), which `PhysicsStepSystem` owns, makes the vehicle once its
+body is here, gives it its controls before each step and reads it after. It makes it again, going on as
+it was, when the body is made again or names another definition, and when the definition is edited.
+A body made again, and so the vehicle, starts awake.
+
+The physics log says once of a vehicle that it is not made, and why, and that one `starts afresh` when its
+definition no longer fits the state it was left in: a gear that is gone, for example.
+
+`vehicle.speed`, `vehicle.gear` and `vehicle.engine_speed` (`physics/VehicleAuthoredQueries.h`) answer
+authored data, such as a dashboard.
+
+### Drawing the wheels
+
+A direct child of the vehicle with a `VehicleWheelVisual` is put where the wheel it numbers is after each
+step, and drawn between ticks as its chassis is. Its own position and rotation are overwritten, so a mesh
+whose axle is not along X goes on a child of its own. A wheel that turns more than half a turn a tick, over
+about 56 m/s for one of 0.3 m, is drawn as turning the shorter way round.
+
+```json
+"VehicleWheelVisual": { "wheel": 0 }
+```
 
 ## Driving one
 
@@ -74,10 +143,14 @@ against that. In no gravity upright stays as it last was.
 chassis's pose and velocities and the controls: 244 bytes. Two worlds given the same of each, on open ground,
 stay together to the last bit. `VehicleStateOn.TwoWorldsDrivenAlikeFromItStayTogether` starts from nine
 moments of a drive, such as a landing and a gear change, in a world with other bodies in it, and finds
-them 0 m apart after ten seconds.
+them 0 m apart after ten seconds. `VehicleState` holds it, so a save and a zone that leaves and returns
+drive on the same way (`AuthoredVehicleOf.ASaveMidDriveDrivesOnToTheLastBit`). One asleep keeps what it
+fell asleep with.
 
 - A world that has never stepped does as well as any to restore into.
 - What the chassis itself was touching is not in it.
+- A chassis with its centre of mass off its shape's is saved by its origin, and the two round apart in the
+  last bit. Such a car was within 2 mm of the one saved two seconds later.
 - A state with a gear the vehicle has not, or a number that is none, is refused and changes nothing.
 
 ## Cost

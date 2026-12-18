@@ -3092,10 +3092,24 @@ under an entity that snaps snaps with it.
 level that says nothing of it gets the new default; one that says `discrete` keeps it. The scene format
 is unchanged.
 
-`PhysicsWorld` gains vehicles: `AddWheeledVehicle`, `AddTrackedVehicle`, `CanCarryVehicle`, `ApplyVehicleControls`,
-`SaveVehicleState`, `RestoreVehicleState` and `ReadVehicle`, with their types in
+## v135
+
+Vehicles. `PhysicsWorld` gains `AddWheeledVehicle`, `AddTrackedVehicle`, `CanCarryVehicle`,
+`ApplyVehicleControls`, `SaveVehicleState`, `RestoreVehicleState` and `ReadVehicle`, with their types in
 `physics/VehicleTypes.h` and `physics/VehicleFaults.h`. `OrderConstraints` orders vehicles among
 vehicles, which are solved before every joint. Existing bodies and joints behave as before.
 
 A dynamic body may balance elsewhere than at its shape's centre: `BodyDesc::CenterOfMassOffset` and
 `RigidBody::CenterOfMassOffset`, both zero by default. Bodies without one behave as before.
+
+`Vehicle` (`physics/components/Vehicle.h`) makes a vehicle of an entity's body, from a data asset of type
+`physics.vehicle` (`physics/VehicleDefinition.h`), and brings `VehicleControls` and `VehicleState`, which are
+saved. `VehicleWheelVisual` has a child entity drawn as one of the wheels. None of the four is replicated.
+`VehicleBinding` makes and drives them, and `PhysicsStepSystem` owns it (`GetVehicles`) and takes the cache
+its definitions are in (`SetDataAssets`). `VehicleFault` ends with `Chassis` and `Definition`.
+`vehicle.speed`, `vehicle.gear` and `vehicle.engine_speed` join the engine's vocabulary
+(`physics/VehicleAuthoredQueries.h`). Saves gain the patches of the two saved components, and the scene,
+save and wire formats are otherwise unchanged.
+
+A `std::array` member of a component's schema is archived as a list (`core/serialization/Archive.h`).
+A world's first step takes up the impulses of a vehicle restored before it.
