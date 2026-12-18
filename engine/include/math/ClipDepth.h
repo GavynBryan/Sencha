@@ -1,7 +1,7 @@
 #pragma once
 
-// The depth of a view's near and far planes in clip space. Near is the larger because a
-// float's steps shrink toward 0, as the depth a metre covers does: docs/renderer/depth.md.
+// The depth of a view's near and far planes in clip space. A float's steps are finest near 0, and
+// perspective spends depth near the eye, so putting far at 0 evens them out: docs/renderer/depth.md.
 inline constexpr float kNearPlaneDepth = 1.0f;
 inline constexpr float kFarPlaneDepth = 0.0f;
 

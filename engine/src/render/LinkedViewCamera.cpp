@@ -31,12 +31,14 @@ namespace
 
 Mat4 MakeObliqueProjection(const Mat4& projection, const Vec4& viewPlane)
 {
+    // Oblique near-plane clipping (Lengyel): the depth row gives the near plane's depth on viewPlane
+    // and the far plane's at the old frustum's far corner.
     const Mat4 inverse = projection.Inverse();
     const Vec4 clipPlane = inverse.Transposed() * viewPlane;
     const Vec4 farCorner = inverse * Vec4(SignOf(clipPlane.X), SignOf(clipPlane.Y), kFarPlaneDepth, 1.0f);
-    const float scale = Dot4(RowOf(projection, 3), farCorner) / Dot4(viewPlane, farCorner);
+    const float scale = (kNearPlaneDepth - kFarPlaneDepth) * Dot4(RowOf(projection, 3), farCorner)
+                      / Dot4(viewPlane, farCorner);
 
-    // Depth is kNearPlaneDepth on the plane and falls with the distance past it.
     const Vec4 depthRow = RowOf(projection, 3) * kNearPlaneDepth - viewPlane * scale;
     Mat4 oblique = projection;
     for (int col = 0; col < 4; ++col)
@@ -75,8 +77,6 @@ CameraRenderData CarryCameraThroughLink(const CameraRenderData& eye, const Mat4&
         : projection;
     carried.ViewProjection = carried.Projection * carried.View;
     carried.ViewFrustum = Frustum::FromViewProjection(carried.ViewProjection);
-    if (clipAtExit)
-        carried.ViewFrustum.Planes[Frustum::Near] = exit;
     return carried;
 }
 

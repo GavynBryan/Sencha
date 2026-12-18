@@ -41,6 +41,9 @@ static_assert(sizeof(UiPushConstants) <= kGuaranteedPushConstantBytes,
 static_assert(offsetof(UiPushConstants, GradientOrigin) % 8 == 0,
               "a vec2 in a GLSL push constant block starts on an 8-byte boundary");
 
+// A stencil clear reads only .stencil: no clip mask is set.
+constexpr VkClearDepthStencilValue kClearStencilToZero{ 0.0f, 0 };
+
 constexpr std::uint32_t kFlagHasTexture = 1u;
 constexpr std::uint32_t kFlagStraightAlphaTexture = 2u;
 constexpr std::uint32_t kFlagGradient = 4u;
@@ -235,7 +238,7 @@ RenderScopeDesc UiTargetScope(const RenderTargetView& target, VkFormat colorForm
         scope.Stencil.View = target.DepthView;
         scope.Stencil.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         scope.Stencil.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        scope.Stencil.Clear.depthStencil = kClearToFarPlane;
+        scope.Stencil.Clear.depthStencil = kClearStencilToZero;
         scope.StencilFormat = services.StencilFormat;
     }
     scope.Phase = RenderPhase::Offscreen;

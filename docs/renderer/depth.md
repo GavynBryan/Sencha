@@ -13,7 +13,8 @@ the larger depth. This is usually called reversed Z.
 
 A pass, a shader or a test takes what it needs from these by name and never writes the comparison
 or the numbers itself. Depth biases keep the sign a reader expects: `GraphicsPipelineDesc` takes
-positive as away from the eye, and `VulkanPipelineCache` turns that into Vulkan's sign.
+positive as away from the eye (`DepthBiasConstantAwayFromEye`, `DepthBiasSlopeAwayFromEye`), and
+`RasterDepthBiasOf` turns that into Vulkan's sign.
 
 ## Why
 
@@ -61,7 +62,14 @@ a margin toward the eye. A float's step shrinks with distance while the rounding
 shader does not, so a margin in steps is not enough at a distance:
 
 - [The linked-view surface](linked-views.md#the-surface) takes a fraction of the terms its clip
-  depth is summed from (`ClipDepthTermsSize`), which is what its rounding is a fraction of.
+  depth is summed from (`ClipDepthTermsSize`), which is what its rounding is a fraction of, and
+  a lift in metres for the rounding of the stored positions.
 - Editor lines and fills (`OverlayDepthBias`) take the rasterizer's bias: four steps of the depth
   and the depth's change across one pixel.
 - [Shadow casters](shadows.md) take the rasterizer's bias away from the light.
+
+## What the tests cover
+
+The projections, the frustum planes, the Vulkan state, the sign of a bias and the resolution
+figures above are covered by headless tests. The signs in the shaders, the comparison sampler of
+the shadow maps and the outline mask's depth reduction are covered by the golden images only.

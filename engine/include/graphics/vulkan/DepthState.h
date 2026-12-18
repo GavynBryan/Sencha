@@ -13,6 +13,7 @@ static_assert(IsNearerDepth(kNearPlaneDepth, kFarPlaneDepth));
 inline constexpr VkCompareOp kNearestWins = VK_COMPARE_OP_GREATER_OR_EQUAL;
 
 inline constexpr VkClearDepthStencilValue kClearToFarPlane{ kFarPlaneDepth, 0 };
+// Outside a shadow map reads as lit.
 inline constexpr VkBorderColor kFarPlaneBorder = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
 
 // What a depth bias is multiplied by to push a fragment away from the eye.

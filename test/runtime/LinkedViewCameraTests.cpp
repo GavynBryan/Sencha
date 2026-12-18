@@ -182,6 +182,24 @@ TEST(CarriedCamera, NothingBetweenTheEyeAndTheExitPlaneSurvives)
     EXPECT_TRUE(carried.ViewFrustum.IntersectsAabb(Aabb3d::FromCenterHalfExtent(past, Vec3d(0.2f, 0.2f, 0.2f))));
 }
 
+TEST(CarriedCamera, TheFrustumsNearPlaneIsTheExitPlaneAKilometreFromTheOrigin)
+{
+    for (const float offset : { 0.0f, 1000.0f })
+    {
+        const Vec3d shift{ offset, 0.0f, offset };
+        const ApertureFrame nearEnd = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f } + shift, 180.0f);
+        const ApertureFrame farEnd = Aperture(Vec3d{ 40.0f, 1.5f, 0.0f } + shift, -90.0f);
+        const CameraRenderData eye = Eye(Vec3d{ 0.3f, 1.6f, 3.0f } + shift, 20.0f, -5.0f);
+        const CameraRenderData carried = CarryCameraThroughLink(eye, eye.Projection, ApertureMapping(nearEnd, farEnd), farEnd);
+        ASSERT_NE(carried.Projection, eye.Projection) << "the oblique near plane is in use";
+
+        const Plane exit = Plane::FromNormalAndPoint(farEnd.Normal, farEnd.Origin);
+        const Plane& near = carried.ViewFrustum.Planes[Frustum::Near];
+        EXPECT_NEAR(near.Normal.Dot(exit.Normal), 1.0f, 1.0e-5f) << offset << " m";
+        EXPECT_NEAR(near.D, exit.D, 1.0e-3f) << offset << " m";
+    }
+}
+
 TEST(CarriedCamera, StandingInTheApertureTheFarFloorAtTheExitIsDrawn)
 {
     const Transform3f mapping = ApertureMapping(kNearEnd, kFarEnd);
