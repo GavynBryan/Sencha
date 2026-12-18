@@ -369,7 +369,7 @@ void SelectionActions::LinkToMarkedFace()
     if (!a || !b)
         return;
     PlacedLink placed =
-        MakeLinkBetweenFaces(World, { MarkedLinkFace->Zone, *a }, { here->Zone, *b }, DockDirectionBoth, &Selection);
+        MakeLinkBetweenFaces(World, { MarkedLinkFace->Zone, *a }, { here->Zone, *b }, WorldLink{}, &Selection);
     if (placed.Command == nullptr)
         return;
     MarkedLinkFace.reset();

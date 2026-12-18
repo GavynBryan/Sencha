@@ -17,12 +17,14 @@
 
 #include <core/metadata/RuntimeSchema.h>
 #include <core/text/ValueText.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +36,7 @@ constexpr std::string_view kDeletePair = "delete_pair";
 constexpr std::string_view kEndA = "endpoint_a";
 constexpr std::string_view kEndB = "endpoint_b";
 constexpr std::string_view kCarriesLiveLight = "carries_live_light";
+constexpr std::string_view kMinimumExitRise = "minimum_exit_rise";
 constexpr float kSmallestHalfExtent = 0.025f;
 // Metres the front arrow reaches out of an aperture.
 constexpr float kFrontArrow = 1.0f;
@@ -384,6 +387,7 @@ public:
         group.Children.push_back(std::move(id));
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(CarriesLiveLightRow(link->CarriesLiveLight));
+        group.Children.push_back(MinimumExitRiseRow(context.World, *link));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
         if (!HoldsOneZone(manifest))
@@ -419,35 +423,25 @@ public:
         if (link == nullptr)
             return PropertyEditResult::Gone;
         WorldLink after = *link;
+        bool taken = false;
         if (key == kEndA || key == kEndB)
         {
             const bool isA = key == kEndA;
-            if (!PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB))
-                return PropertyEditResult::Refused;
+            taken = PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB);
         }
         else if (key == "directions")
-        {
-            const std::optional<std::uint32_t> directions = ParseDirections(value);
-            if (!directions.has_value())
-                return PropertyEditResult::Refused;
-            after.Directions = *directions;
-        }
+            taken = SetIfParsed(after.Directions, ParseDirections(value));
         else if (key == kCarriesLiveLight)
-        {
-            const std::optional<bool> on = ParseToggle(value);
-            if (!on.has_value())
-                return PropertyEditResult::Refused;
-            after.CarriesLiveLight = *on;
-        }
+            taken = SetIfParsed(after.CarriesLiveLight, ParseToggle(value));
+        else if (key == kMinimumExitRise)
+            taken = SetIfParsed(after.MinimumExitRise, ParseRise(value));
         else if (key == "zone_a" || key == "zone_b")
-        {
-            const std::optional<ZoneId> zone = ZoneDisplayedAs(context.World.Manifest(), value);
-            if (!zone.has_value())
-                return PropertyEditResult::Refused;
-            (key == "zone_a" ? after.ZoneA : after.ZoneB) = *zone;
-        }
+            taken = SetIfParsed(key == "zone_a" ? after.ZoneA : after.ZoneB,
+                                ZoneDisplayedAs(context.World.Manifest(), value));
         else
             return PropertyEditResult::Gone;
+        if (!taken)
+            return PropertyEditResult::Refused;
         return Commit(context, *link, after);
     }
 
@@ -512,14 +506,62 @@ private:
         return true;
     }
 
-    // Labelled and explained as the schema field is.
-    static PropertyNode CarriesLiveLightRow(bool on)
+    template <typename T>
+    static bool SetIfParsed(T& field, const std::optional<T>& parsed)
+    {
+        if (parsed.has_value())
+            field = *parsed;
+        return parsed.has_value();
+    }
+
+    static std::optional<float> ParseRise(std::string_view value)
+    {
+        const std::optional<double> metres = ParseNumber(value);
+        if (!metres.has_value() || !std::isfinite(*metres) || *metres < 0.0)
+            return std::nullopt;
+        return static_cast<float>(*metres);
+    }
+
+    // Whose label and tooltip a row for the field called `name` shows.
+    static const RuntimeField& LinkField(std::string_view name)
     {
         const std::vector<RuntimeField>& fields = RuntimeFieldsOf<WorldLink>();
-        const auto field = std::ranges::find(fields, kCarriesLiveLight, &RuntimeField::Name);
+        const auto field = std::ranges::find(fields, name, &RuntimeField::Name);
         assert(field != fields.end());
-        return ToggleProperty(std::string(kCarriesLiveLight), RuntimeFieldLabel(*field), on,
-                              std::string(field->Tooltip));
+        return *field;
+    }
+
+    static PropertyNode CarriesLiveLightRow(bool on)
+    {
+        const RuntimeField& field = LinkField(kCarriesLiveLight);
+        return ToggleProperty(std::string(kCarriesLiveLight), RuntimeFieldLabel(field), on,
+                              std::string(field.Tooltip));
+    }
+
+    // Whether a character may come out of `link` at `side` from a floor. An end in a closed zone may lie in one.
+    static bool MayComeUpOutOfAFloor(WorldDocument& world, const WorldLink& link, DockSide side)
+    {
+        const bool isA = side == DockSide::A;
+        const PersistentEntityId target = isA ? link.EndpointA.Target : link.EndpointB.Target;
+        if (!target.IsValid() || !LetsTravellerOut(side, link.Directions))
+            return false;
+        const auto aperture = ApertureAt(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
+        return !aperture.has_value()
+            || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
+    }
+
+    static PropertyNode MinimumExitRiseRow(WorldDocument& world, const WorldLink& link)
+    {
+        const RuntimeField& field = LinkField(kMinimumExitRise);
+        PropertyNode row = NumberProperty(std::string(kMinimumExitRise), RuntimeFieldLabel(field), link.MinimumExitRise,
+                                          0.0, -1.0, 0.05, std::string(field.Tooltip));
+        if (!MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B))
+        {
+            row.Descriptor.ReadOnly = true;
+            row.Descriptor.Tooltip = "Nothing comes up out of a floor through this link, so this has no effect. "
+                + row.Descriptor.Tooltip;
+        }
+        return row;
     }
 
     static PropertyNode EndRow(const EditorComponentInspectorContext& context, std::string_view key,

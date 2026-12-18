@@ -54,6 +54,10 @@ namespace
             DataField::Enum("directions", {}, "which way a traveller may pass; both when absent",
                             { { "both", "Both", {} }, { "a_to_b", "A to B", {} }, { "b_to_a", "B to A", {} } },
                             false),
+            DataField::OptionalNumber("minimum_exit_rise", {},
+                                      "how high, in metres, a character always rises out of an end that lies in a "
+                                      "floor; 0 for no help",
+                                      WorldLink{}.MinimumExitRise, 0.0),
         });
         entry.Definition.Result = MutationResultSchema({
             EntityNameSchema("link", "the link, in the world scene or the level"),
@@ -78,13 +82,16 @@ namespace
             if (a->Document == b->Document && a->Entity == b->Entity && a->Face == b->Face)
                 return EditorOperationOutcome::Refused("link.same_face", "a link joins two different faces");
 
-            const JsonValue* directions = arguments.Find("directions");
+            WorldLink settings;
+            if (const JsonValue* directions = arguments.Find("directions"); directions != nullptr)
+                settings.Directions = DirectionsNamed(directions->AsString());
+            if (const JsonValue* rise = arguments.Find("minimum_exit_rise"); rise != nullptr)
+                settings.MinimumExitRise = static_cast<float>(rise->AsNumber());
             PersistentEntityId link, apertureA, apertureB;
             EditorDocument& host = world.LinkHostDocument();
             EditorOperationOutcome outcome = level.RunAcrossDocuments([&] {
-                PlacedLink placed = MakeLinkBetweenFaces(
-                    world, { a->Zone, a->Shape }, { b->Zone, b->Shape },
-                    DirectionsNamed(directions != nullptr ? directions->AsString() : std::string()), nullptr);
+                PlacedLink placed = MakeLinkBetweenFaces(world, { a->Zone, a->Shape }, { b->Zone, b->Shape }, settings,
+                                                         nullptr);
                 link = placed.Link;
                 apertureA = placed.ApertureA;
                 apertureB = placed.ApertureB;

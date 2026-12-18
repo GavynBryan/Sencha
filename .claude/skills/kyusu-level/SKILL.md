@@ -190,7 +190,8 @@ walks up to it from:
   it.
 
 What goes in at the front of one aperture comes out at the front of the
-other. `dock.place_at brush=@Gate face=east` fits a dock to a face the same
+other. `minimum_exit_rise` is how high a character always rises out of an end
+that lies in a floor, so that it can step off onto the edge. `dock.place_at brush=@Gate face=east` fits a dock to a face the same
 way, facing out of the air the face borders.
 
 In Kyusu the designer does it by hand: select a face, **Mark Face for Link**,
