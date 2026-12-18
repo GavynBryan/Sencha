@@ -759,4 +759,16 @@ if(NOT WIN32)
         NAME render_portability
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_render_portability.sh ${CMAKE_SOURCE_DIR}
     )
+    # lizard is a pip package, not a build dependency. Without it the ratchet
+    # reports SKIPPED, never passed; CI installs a pinned copy.
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    find_program(SENCHA_LIZARD_EXECUTABLE lizard)
+    if(Python3_Interpreter_FOUND)
+        add_test(
+            NAME complexity_ratchet
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_complexity.py check
+                    --root ${CMAKE_SOURCE_DIR} --lizard ${SENCHA_LIZARD_EXECUTABLE}
+        )
+        set_tests_properties(complexity_ratchet PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
 endif()

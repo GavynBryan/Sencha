@@ -1156,7 +1156,9 @@ the validator (directive 3).
 
 Scope: the local player's pawn and its directly-driven state (movement stack,
 character controller, ability cooldown and cost bookkeeping needed for responsive
-activation). Not rigid bodies, not other entities, not zone content. Mechanism:
+activation). Not rigid bodies, not other entities, not zone content. One exception is
+planned, not built: the vehicle a client drives (`docs/plans/physics-overhaul.md`,
+Stage 8). Mechanism:
 
 *What shipped is narrower than this line, deliberately: the replay steps character
 movement, and the ability bookkeeping named here is the deferred item at the end of
