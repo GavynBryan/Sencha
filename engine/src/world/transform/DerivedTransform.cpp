@@ -37,7 +37,7 @@ Transform3f ComposeWorldTransform(const World& world, EntityId entity)
     {
         if (const LocalTransform* local = world.TryGet<LocalTransform>(entity))
             composed = local->Value * composed;
-        const Parent* parent = world.TryGet<Parent>(entity);
+        const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
         entity = parent != nullptr && world.IsAlive(parent->Entity) ? parent->Entity : EntityId{};
     }
     return composed;

@@ -21,26 +21,12 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
 #include <world/WorldGravity.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
 namespace
 {
-// The entity's pose in world space, from its own local transform and its
-// parents', so a character bound under a placed instance keeps where it stands.
-Transform3f ComposedPose(const World& world, EntityId entity)
-{
-    const LocalTransform* local = world.TryGet<LocalTransform>(entity);
-    Transform3f pose = local != nullptr ? local->Value : Transform3f::Identity();
-    for (const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
-         parent != nullptr && world.IsAlive(parent->Entity); parent = world.TryGet<Parent>(parent->Entity))
-    {
-        if (const LocalTransform* above = world.TryGet<LocalTransform>(parent->Entity))
-            pose = above->Value * pose;
-    }
-    return pose;
-}
-
 // The motor's support classification and the movement component's are the same
 // three cases named in each layer's own vocabulary; neither depends on the
 // other's header.
@@ -250,7 +236,7 @@ void CharacterMoverPool::Reconcile(
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
             const EntityId entity = view.Entity(index);
-            const Transform3f pose = ComposedPose(readOnly, entity);
+            const Transform3f pose = ComposeWorldTransform(readOnly, entity);
             // The motor moves a character in world space and writes its local
             // transform as such, so a character is a root: one placed under
             // another entity leaves it here, where it stands.
