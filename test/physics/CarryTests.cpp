@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <numbers>
 
 namespace
@@ -540,4 +541,237 @@ TEST(Carry, TwoCarriersTraceTheSameWhoeverTookFirst)
             ASSERT_EQ(once[i].Position, other[i].Position) << i;
             ASSERT_EQ(once[i].Rotation, other[i].Rotation) << i;
         }
+}
+
+namespace
+{
+// The data of a carry, as a level or a save may state it, whether or not anything took the body.
+BodyCarry Asking(CarryScene& scene, EntityId body)
+{
+    BodyCarry carry{ .Distance = 1.0f,
+                     .Frequency = 5.0f,
+                     .Damping = 1.0f,
+                     .MaxForce = 1500.0f,
+                     .MaxTorque = 200.0f,
+                     .BreakDistance = 1.0f };
+    carry.Body = scene.Ref(body);
+    return carry;
+}
+
+void SetCarry(CarryScene& scene, EntityId carrier, const BodyCarry& carry)
+{
+    if (BodyCarry* held = scene.Entities().TryGet<BodyCarry>(carrier))
+        *held = carry;
+    else
+        scene.Entities().AddComponent<BodyCarry>(carrier, carry);
+}
+
+bool Asks(CarryScene& scene, EntityId carrier)
+{
+    const BodyCarry* carry = scene.Reader().TryGet<BodyCarry>(carrier);
+    return carry != nullptr && carry->Body != PersistableRef{};
+}
+} // namespace
+
+TEST(Carry, ACarryNeverMakesAChainOrARing)
+{
+    CarryScene scene;
+    const EntityId carrier = scene.Character(Vec3d::Zero());
+    const EntityId first = scene.Box(Vec3d(0.0f, 0.26f, -1.5f), 5.0f);
+    const EntityId second = scene.Box(Vec3d(1.0f, 0.26f, -1.5f), 5.0f);
+    const EntityId third = scene.Box(Vec3d(-1.0f, 0.26f, -1.5f), 5.0f);
+    const EntityId fourth = scene.Box(Vec3d(-2.0f, 0.26f, -1.5f), 5.0f);
+    scene.Tick(2);
+
+    ASSERT_TRUE(scene.Take(first, second).Accepted()) << "a body may carry too";
+    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, first), CarryRefusal::InChain))
+        << "a body that carries something is not carried";
+    EXPECT_TRUE(CarryScene::Refused(scene.Take(second, first), CarryRefusal::InChain)) << "nor in a ring";
+
+    ASSERT_TRUE(scene.Take(carrier, third).Accepted());
+    EXPECT_TRUE(CarryScene::Refused(scene.Take(third, fourth), CarryRefusal::InChain))
+        << "what is carried carries nothing";
+    EXPECT_EQ(scene.Verbs.Body(carrier), third);
+    EXPECT_FALSE(scene.Verbs.Carrying(third));
+    scene.Tick(2);
+    EXPECT_EQ(scene.Carry.HeldCount(), 2u);
+}
+
+TEST(Carry, DataThatMakesAChainOrARingKeepsTheEarlierCarrierAndEndsTheLater)
+{
+    CarryScene scene;
+    const EntityId carrier = scene.Character(Vec3d::Zero());
+    const EntityId first = scene.Box(Vec3d(0.0f, 0.26f, -1.5f), 5.0f);
+    const EntityId second = scene.Box(Vec3d(1.0f, 0.26f, -1.5f), 5.0f);
+    ASSERT_LT(carrier, first);
+    ASSERT_LT(first, second);
+
+    // The character carries the first, which carries the second, which carries the first.
+    SetCarry(scene, carrier, Asking(scene, first));
+    SetCarry(scene, first, Asking(scene, second));
+    SetCarry(scene, second, Asking(scene, first));
+    scene.Tick(3);
+    EXPECT_TRUE(Asks(scene, carrier)) << "the earliest keeps what it named";
+    EXPECT_FALSE(Asks(scene, first)) << "a carried body does not carry";
+    EXPECT_FALSE(Asks(scene, second));
+    EXPECT_EQ(scene.Carry.HeldCount(), 1u);
+    EXPECT_TRUE(scene.IsHeld(carrier));
+    EXPECT_EQ(scene.Verbs.Body(carrier), first);
+    scene.Tick(3);
+    EXPECT_EQ(scene.Carry.HeldCount(), 1u) << "and they stay ended";
+}
+
+TEST(Carry, ARingOfTwoBodiesKeepsTheEarlierAndEndsTheLater)
+{
+    CarryScene scene;
+    const EntityId first = scene.Box(Vec3d(0.0f, 0.26f, -1.5f), 5.0f);
+    const EntityId second = scene.Box(Vec3d(1.0f, 0.26f, -1.5f), 5.0f);
+    ASSERT_LT(first, second);
+    SetCarry(scene, first, Asking(scene, second));
+    SetCarry(scene, second, Asking(scene, first));
+    scene.Tick(3);
+    EXPECT_TRUE(Asks(scene, first));
+    EXPECT_FALSE(Asks(scene, second));
+    EXPECT_EQ(scene.Carry.HeldCount(), 1u);
+}
+
+TEST(Carry, TwoCarriersNamingOneBodyThroughDataLeaveItToTheEarlier)
+{
+    CarryScene scene;
+    const EntityId first = scene.Character(Vec3d(-0.6f, 0.0f, 0.0f));
+    const EntityId second = scene.Character(Vec3d(0.6f, 0.0f, 0.0f));
+    const EntityId body = scene.Box(Vec3d(0.0f, 0.26f, -1.5f), 5.0f);
+    ASSERT_LT(first, second);
+    // Named in the order opposite to the one they are settled in.
+    SetCarry(scene, second, Asking(scene, body));
+    SetCarry(scene, first, Asking(scene, body));
+    scene.Tick(3);
+    EXPECT_TRUE(Asks(scene, first));
+    EXPECT_FALSE(Asks(scene, second));
+    EXPECT_EQ(scene.Carry.HeldCount(), 1u);
+    EXPECT_TRUE(scene.IsHeld(first));
+    EXPECT_FALSE(scene.IsHeld(second));
+}
+
+TEST(Carry, ACarryThatCanNeverBeginEndsOnceAndIsCleared)
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const std::pair<const char*, std::function<void(CarryScene&, EntityId, BodyCarry&)>> never[] = {
+        { "NotDynamic", [](CarryScene& scene, EntityId body, BodyCarry&) {
+              scene.Entities().TryGet<RigidBody>(body)->Motion = BodyMotion::Kinematic; } },
+        { "NoFrequency", [](CarryScene&, EntityId, BodyCarry& carry) { carry.Frequency = 0.0f; } },
+        { "FrequencyNotANumber", [nan](CarryScene&, EntityId, BodyCarry& carry) { carry.Frequency = nan; } },
+        { "DistanceNotANumber", [nan](CarryScene&, EntityId, BodyCarry& carry) { carry.Distance = nan; } },
+        { "NegativeLimit", [](CarryScene&, EntityId, BodyCarry& carry) { carry.MaxForce = -1.0f; } },
+    };
+    for (const auto& [name, spoil] : never)
+    {
+        CarryScene scene;
+        const EntityId carrier = scene.Character(Vec3d::Zero());
+        const EntityId body = scene.Box(Vec3d(0.0f, 0.26f, -1.5f), 5.0f);
+        BodyCarry carry = Asking(scene, body);
+        spoil(scene, body, carry);
+        SetCarry(scene, carrier, carry);
+        scene.Tick(5);
+        EXPECT_FALSE(Asks(scene, carrier)) << name;
+        EXPECT_FALSE(scene.Verbs.Carrying(carrier)) << name;
+        EXPECT_EQ(scene.Carry.HeldCount(), 0u) << name;
+    }
+}
+
+TEST(Carry, ABodyNotHereYetIsWaitedFor)
+{
+    CarryScene scene;
+    const EntityId carrier = scene.Character(Vec3d::Zero());
+    const EntityId body = scene.Box(Vec3d(0.0f, 0.26f, -1.5f), 5.0f, 0.25f, CarryScene::kNextRoom);
+    scene.Tick(2);
+    scene.Sleep(CarryScene::kNextRoom);
+    SetCarry(scene, carrier, Asking(scene, body));
+    scene.Tick(10);
+    EXPECT_TRUE(Asks(scene, carrier)) << "a body in a zone that is away is not a body that cannot be carried";
+    EXPECT_EQ(scene.Carry.HeldCount(), 0u);
+
+    scene.Wake(CarryScene::kNextRoom);
+    scene.Tick(2);
+    EXPECT_TRUE(scene.IsHeld(carrier));
+}
+
+TEST(Carry, AMoverMadeAgainIsNeverMetByWhatItsCarrierCarries)
+{
+    CarryScene scene;
+    scene.Carried(10.0f);
+    const CharacterMoverPool& movers = scene.Step.GetCharacterMovers();
+    const PhysicsBodyId before = movers.BodyOf(scene.Reader(), scene.Carrier);
+    ASSERT_TRUE(before.IsValid());
+    ASSERT_TRUE(scene.Simulation().IsPairExcluded(before, scene.BodyOf(scene.Body)));
+
+    scene.Step.GetCharacterMovers().EvictAll(scene.Entities());
+    scene.Tick();
+    const PhysicsBodyId now = movers.BodyOf(scene.Reader(), scene.Carrier);
+    ASSERT_TRUE(now.IsValid());
+    EXPECT_TRUE(scene.Simulation().IsPairExcluded(now, scene.BodyOf(scene.Body)))
+        << "the movement of that very tick passed through it";
+    EXPECT_TRUE(scene.IsHeld(scene.Carrier));
+}
+
+TEST(Carry, AMoverMadeAgainWhileLettingGoIsStillPartedFromWhatWasCarried)
+{
+    CarryScene scene;
+    scene.Carried(10.0f);
+    const CharacterMoverPool& movers = scene.Step.GetCharacterMovers();
+    // Let go with the two overlapping, and the mover made again in the same tick.
+    scene.Entities().TryGet<BodyCarry>(scene.Carrier)->Body = {};
+    scene.Step.GetCharacterMovers().EvictAll(scene.Entities());
+    scene.Tick();
+    const PhysicsBodyId now = movers.BodyOf(scene.Reader(), scene.Carrier);
+    ASSERT_TRUE(now.IsValid());
+    EXPECT_TRUE(scene.Simulation().IsPairExcluded(now, scene.BodyOf(scene.Body)))
+        << "the new body, not the old, is what passes through until they are apart";
+    scene.Tick(120);
+    EXPECT_FALSE(scene.Simulation().IsPairExcluded(movers.BodyOf(scene.Reader(), scene.Carrier),
+                                                   scene.BodyOf(scene.Body)));
+}
+
+TEST(Carry, TheWorldMayGoWhileItCarries)
+{
+    {
+        CarryScene scene;
+        scene.Carried(10.0f);
+        scene.Tick(5);
+    }
+    {
+        CarryScene scene;
+        scene.Carried(10.0f);
+        scene.Entities().DestroyEntity(scene.Carrier);
+    }
+    SUCCEED() << "nothing was freed twice or after the world went, which a sanitizer would say";
+}
+
+TEST(Carry, ATickOfZeroSecondsTakesNothingAndHoldsEverything)
+{
+    CarryScene scene;
+    scene.Carried(10.0f);
+    const BodyTransform before = scene.PoseOf(scene.Body);
+    scene.TickSeconds = 0.0f;
+    scene.Tick(3);
+    EXPECT_TRUE(scene.IsHeld(scene.Carrier));
+    EXPECT_EQ(scene.PoseOf(scene.Body).Position, before.Position);
+    scene.TickSeconds = CarryScene::kDt;
+    scene.Look(scene.Carrier, 0.3f);
+    scene.Tick(90);
+    EXPECT_TRUE(scene.IsHeld(scene.Carrier));
+    EXPECT_LT(scene.Off(), 0.03f) << "and it carries on as before";
+    EXPECT_TRUE(std::isfinite(scene.PoseOf(scene.Body).Position.X));
+}
+
+TEST(Carry, ABodyHeldStillDoesNotFlickerAsleep)
+{
+    CarryScene scene;
+    scene.Carried(10.0f);
+    for (int tick = 0; tick < 240; ++tick)
+    {
+        scene.Tick();
+        ASSERT_FALSE(scene.Reader().TryGet<RigidBody>(scene.Body)->Asleep) << tick;
+        ASSERT_TRUE(scene.Simulation().IsBodyActive(scene.BodyOf(scene.Body))) << tick;
+    }
 }

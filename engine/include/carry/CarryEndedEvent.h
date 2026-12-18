@@ -25,7 +25,7 @@ struct EnumSchema<CarryEnd>
     static constexpr std::array Values = {
         EnumValue{ CarryEnd::TooFar, "too_far", "Too far", "Something kept the body from where it is held." },
         EnumValue{ CarryEnd::Parted, "parted", "Parted", "A portal, a teleport or a zone leaving took one from the other." },
-        EnumValue{ CarryEnd::Gone, "gone", "Gone", "The carrier or the body was removed, or the body can be carried no more." },
+        EnumValue{ CarryEnd::Gone, "gone", "Gone", "The carrier or the body was removed, or the carry cannot stand: it cannot be made, or the body is held twice or in a chain." },
     };
 };
 

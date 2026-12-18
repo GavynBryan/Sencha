@@ -9,6 +9,7 @@
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <physics/components/CharacterController.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
 #include <time/ActorTime.h>
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <utility>
 
 namespace
@@ -43,6 +45,36 @@ Vec3d TravelThisTick(const World& world, EntityId carrier, float dt)
 Vec3d MiddleOf(const BodyTransform& at, const Aabb3d& bounds)
 {
     return at.Position + at.Rotation.RotateVector(bounds.Center());
+}
+
+bool IsFinite(const Quatf& turn)
+{
+    return std::isfinite(turn.X) && std::isfinite(turn.Y) && std::isfinite(turn.Z) && std::isfinite(turn.W)
+        && turn.Length() > 0.0f;
+}
+
+// Whether no waiting will let this carry begin: the body can never be carried, or the spring can never be made.
+// A body not here yet, or one with no collider yet, is not that.
+bool CanNeverBegin(const World& world, EntityId body, const BodyCarry& carry)
+{
+    const RigidBody* rigid = world.TryGetIfRegistered<RigidBody>(body);
+    if (rigid != nullptr && rigid->Motion != BodyMotion::Dynamic)
+        return true;
+    const bool springs = std::isfinite(carry.Frequency) && carry.Frequency > 0.0f && std::isfinite(carry.Damping)
+        && carry.Damping >= 0.0f;
+    const bool limits = carry.MaxForce >= 0.0f && carry.MaxTorque >= 0.0f;
+    const bool places = std::isfinite(carry.Distance) && std::isfinite(carry.BreakDistance) && IsFinite(carry.Turn);
+    return !(springs && limits && places);
+}
+
+// Whether `claim` cannot stand beside the claims kept before it: one body held twice, a carrier that
+// is carried, or a body that carries.
+template <typename Claim>
+bool Conflicts(std::span<const Claim> kept, const Claim& claim)
+{
+    return claim.Carrier == claim.Body || std::ranges::any_of(kept, [&](const Claim& other) {
+               return other.Body == claim.Body || other.Body == claim.Carrier || other.Carrier == claim.Body;
+           });
 }
 } // namespace
 
@@ -81,11 +113,65 @@ void BodyCarrySystem::Physics(PhysicsContext& ctx)
     if (!world.IsRegistered<BodyCarry>())
         return;
     const float dt = static_cast<float>(ctx.Time.DeltaSeconds);
-    MeetAgainWhenApart();
+    // Nothing moves in no time, and a target's speed is its travel over the step.
+    if (!(dt > 0.0f))
+        return;
+    FollowMovers(ctx);
+    MeetAgainWhenApart(world);
+    SettleClaims(world);
     EndHolds(world, dt);
     BeginHolds(world);
     for (Hold& hold : Holds)
         Drive(world, hold, dt);
+}
+
+// A mover made since the last tick is excluded before anything sweeps it, which the movement after
+// this tick's step would otherwise do first.
+void BodyCarrySystem::FollowMovers(PhysicsContext& ctx)
+{
+    if (Holds.empty() && Overlapping.empty())
+        return;
+    if (Movers != nullptr && ctx.Entities.IsRegistered<CharacterController>())
+        Movers->Reconcile(ctx.Entities, ctx.Partitions);
+    for (Hold& hold : Holds)
+        PassThrough(ctx.Entities, hold);
+}
+
+// What every component names, with the ones that cannot stand ended: carries that can never begin, a
+// body named twice, a carrier that is carried and a body that carries. Of two in the way of each other the
+// later carrier, in id order, is the one that ends.
+void BodyCarrySystem::SettleClaims(World& world)
+{
+    Claims.clear();
+    const World& readable = world;
+    readable.ForEachComponent<BodyCarry>([&](EntityId carrier, const BodyCarry& carry) {
+        const EntityId body = ResolvePersistableRef(readable, carry.Body);
+        if (!body.IsValid())
+            return;
+        const bool holding = std::ranges::find(Holds, carrier, &Hold::Carrier) != Holds.end();
+        Claims.push_back({ carrier, body, !holding && CanNeverBegin(readable, body, carry) });
+    });
+    if (Claims.empty())
+        return;
+    std::ranges::sort(Claims, {}, &Claim::Carrier);
+    Kept.clear();
+    Refused.clear();
+    for (const Claim& claim : Claims)
+        (claim.Impossible || Conflicts<Claim>(Kept, claim) ? Refused : Kept).push_back(claim);
+    for (const Claim& claim : Refused)
+        Refuse(world, claim);
+}
+
+void BodyCarrySystem::Refuse(World& world, const Claim& claim)
+{
+    const auto held = std::ranges::find(Holds, claim.Carrier, &Hold::Carrier);
+    if (held == Holds.end())
+    {
+        Tell(world, claim.Carrier, claim.Body, CarryEnd::Gone);
+        return;
+    }
+    End(world, *held, CarryEnd::Gone);
+    Holds.erase(held);
 }
 
 void BodyCarrySystem::EndHolds(World& world, float dt)
@@ -134,7 +220,7 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
 void BodyCarrySystem::BeginHolds(const World& world)
 {
     const std::size_t before = Holds.size();
-    // Which begins first changes nothing in the step: no two hold one body.
+    // Which begins first changes nothing in the step: SettleClaims left no two with one body.
     world.ForEachComponent<BodyCarry>([&](EntityId carrier, const BodyCarry& carry) {
         const EntityId body = ResolvePersistableRef(world, carry.Body);
         if (body.IsValid() && !ConstraintOf(carrier).IsValid())
@@ -195,13 +281,18 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
 void BodyCarrySystem::End(World& world, const Hold& hold, CarryEnd reason)
 {
     Release(world, hold);
-    if (world.IsAlive(hold.Carrier))
-        if (BodyCarry* carry = world.TryGet<BodyCarry>(hold.Carrier))
+    Tell(world, hold.Carrier, hold.Body, reason);
+}
+
+void BodyCarrySystem::Tell(World& world, EntityId carrier, EntityId body, CarryEnd reason)
+{
+    if (world.IsAlive(carrier))
+        if (BodyCarry* carry = world.TryGet<BodyCarry>(carrier))
             carry->Body = {};
     if (Responses == nullptr)
         return;
-    const CarryEnded ended{ .Carrier = world.IsAlive(hold.Carrier) ? hold.Carrier : EntityId{},
-                            .Body = world.IsAlive(hold.Body) ? hold.Body : EntityId{},
+    const CarryEnded ended{ .Carrier = world.IsAlive(carrier) ? carrier : EntityId{},
+                            .Body = world.IsAlive(body) ? body : EntityId{},
                             .Reason = reason };
     for (const EntityId told : { ended.Carrier, ended.Body })
         if (told.IsValid())
@@ -213,7 +304,7 @@ void BodyCarrySystem::Release(const World& world, const Hold& hold)
     Simulation->RemoveConstraint(hold.Constraint);
     const RigidBody* body = world.TryGetIfRegistered<RigidBody>(hold.Body);
     Simulation->SetMotionQuality(hold.BodyPhysics, body != nullptr ? body->MotionQuality : BodyMotionQuality::Discrete);
-    Overlapping.push_back({ hold.CarrierPhysics, hold.BodyPhysics });
+    Overlapping.push_back({ hold.Carrier, hold.CarrierPhysics, hold.BodyPhysics });
 }
 
 // The carrier's own body is made again when its shape changes, and the new one meets everything.
@@ -223,19 +314,25 @@ void BodyCarrySystem::PassThrough(const World& world, Hold& hold)
     if (carrier == hold.CarrierPhysics)
         return;
     hold.CarrierPhysics = carrier;
-    Simulation->ExcludePair(carrier, hold.BodyPhysics, PairExclusion::Carried);
+    if (carrier.IsValid())
+        Simulation->ExcludePair(carrier, hold.BodyPhysics, PairExclusion::Carried);
 }
 
-void BodyCarrySystem::MeetAgainWhenApart()
+void BodyCarrySystem::MeetAgainWhenApart(const World& world)
 {
-    std::erase_if(Overlapping, [this](const Passing& pair) {
+    std::erase_if(Overlapping, [&](Passing& pair) {
         if (std::ranges::any_of(Holds, [&](const Hold& hold) {
-                return hold.CarrierPhysics == pair.Carrier && hold.BodyPhysics == pair.Body;
+                return hold.Carrier == pair.Carrier && hold.BodyPhysics == pair.Body;
             }))
             return true; // Taken up again.
-        if (Simulation->AreWithin(pair.Carrier, pair.Body, kApart))
+        if (const PhysicsBodyId now = PhysicsOf(world, pair.Carrier); now.IsValid() && now != pair.CarrierPhysics)
+        {
+            pair.CarrierPhysics = now;
+            Simulation->ExcludePair(now, pair.Body, PairExclusion::Carried);
+        }
+        if (Simulation->AreWithin(pair.CarrierPhysics, pair.Body, kApart))
             return false;
-        Simulation->IncludePair(pair.Carrier, pair.Body, PairExclusion::Carried);
+        Simulation->IncludePair(pair.CarrierPhysics, pair.Body, PairExclusion::Carried);
         return true;
     });
 }

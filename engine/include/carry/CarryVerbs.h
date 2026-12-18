@@ -20,6 +20,7 @@ enum class CarryRefusal : std::uint8_t
     OutOfReach,
     AlreadyCarried,
     AlreadyCarrying,
+    InChain,
     StoodOn,
     TooHeavy,
     NotCarrying,
@@ -34,6 +35,8 @@ struct EnumSchema<CarryRefusal>
         EnumValue{ CarryRefusal::OutOfReach, "out_of_reach", "Out of reach" },
         EnumValue{ CarryRefusal::AlreadyCarried, "already_carried", "Already carried", "Someone else has it." },
         EnumValue{ CarryRefusal::AlreadyCarrying, "already_carrying", "Already carrying", "The carrier has something." },
+        EnumValue{ CarryRefusal::InChain, "in_chain", "In a chain",
+                  "The carrier is carried, or the body carries something. Carries do not chain." },
         EnumValue{ CarryRefusal::StoodOn, "stood_on", "Stood on", "The carrier stands on it." },
         EnumValue{ CarryRefusal::TooHeavy, "too_heavy", "Too heavy" },
         EnumValue{ CarryRefusal::NotCarrying, "not_carrying", "Not carrying" },
@@ -52,7 +55,7 @@ public:
     SENCHA_VERB("carry.take")
     SENCHA_LABEL("Carry")
     SENCHA_CATEGORY("Physics")
-    SENCHA_REFUSES("not_dynamic,out_of_reach,already_carried,already_carrying,stood_on,too_heavy")
+    SENCHA_REFUSES("not_dynamic,out_of_reach,already_carried,already_carrying,in_chain,stood_on,too_heavy")
     SENCHA_DESCRIPTION("Takes up a dynamic body and carries it in front of the carrier's aim, on a spring. It still "
                        "collides with everything but the carrier.")
     VerbRefusal<CarryRefusal> Take(

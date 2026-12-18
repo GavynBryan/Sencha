@@ -93,6 +93,27 @@ TEST(CarryUse, AnEndingIsToldOnceToBothWithTheReason)
     EXPECT_NE(harness.Marks[0].Value, harness.Marks[1].Value);
 }
 
+TEST(CarryUse, ACarryThatCanNeverBeginIsToldOnceAsGone)
+{
+    CarryHarness harness;
+    harness.Entities().AddComponent<Responses>(harness.Pawn, Responses{});
+    const std::optional<JsonValue> parsed = JsonParse(R"({"ended": {"on": "carry.ended", "sequence": {"conditions": [],
+        "commands": [{"verb": "test.mark", "arguments": {"value": {"const": 9}, "who": {"port": "body"}, "why": {"port": "reason"}}}]}}})");
+    ASSERT_TRUE(parsed && SetResponseBindings(harness.Entities(), harness.Pawn, *parsed));
+    // As a save or a level may say it: a spring with no frequency never holds anything.
+    BodyCarry carry{ .Distance = 1.0f, .Frequency = 0.0f, .Damping = 1.0f, .MaxForce = 1500.0f, .MaxTorque = 200.0f,
+                     .BreakDistance = 1.0f };
+    carry.Body = MakePersistableRef(harness.Entities(), harness.Prop);
+    harness.Entities().AddComponent<BodyCarry>(harness.Pawn, carry);
+
+    harness.Steps(60);
+    EXPECT_FALSE(harness.Carries());
+    EXPECT_EQ(std::as_const(harness.Entities()).TryGet<BodyCarry>(harness.Pawn)->Body, PersistableRef{});
+    ASSERT_EQ(harness.Marks.size(), 2u) << "told to both, and only once";
+    for (const Mark& mark : harness.Marks)
+        EXPECT_EQ(mark.Why, "gone");
+}
+
 TEST(CarryUse, ABodyPulledAwaySaysSo)
 {
     CarryHarness harness;

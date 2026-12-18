@@ -23,6 +23,8 @@ CarryRefusal CarryOperations::WhyNot(EntityId carrier, EntityId body, float heav
         return CarryRefusal::AlreadyCarrying;
     if (CarrierOf(world, body).IsValid())
         return CarryRefusal::AlreadyCarried;
+    if (CarrierOf(world, carrier).IsValid() || CarriedBy(world, body).IsValid())
+        return CarryRefusal::InChain;
     const SupportState* support = world.TryGetIfRegistered<SupportState>(carrier);
     if (support != nullptr && support->Kind != SupportKind::None && support->Surface == body)
         return CarryRefusal::StoodOn;

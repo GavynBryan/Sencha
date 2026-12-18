@@ -26,7 +26,7 @@ public:
     struct Services
     {
         PhysicsWorld* Physics = nullptr;
-        const CharacterMoverPool* Movers = nullptr;
+        CharacterMoverPool* Movers = nullptr;
         // Null where nothing hears that a carry ended.
         ResponsesSystem* Responses = nullptr;
     };
@@ -66,10 +66,21 @@ private:
     };
     struct Passing
     {
-        PhysicsBodyId Carrier;
-        PhysicsBodyId Body;
+        EntityId Carrier{};
+        PhysicsBodyId CarrierPhysics{};
+        PhysicsBodyId Body{};
+    };
+    // What a BodyCarry names, and whether that can never begin.
+    struct Claim
+    {
+        EntityId Carrier{};
+        EntityId Body{};
+        bool Impossible = false;
     };
 
+    void FollowMovers(PhysicsContext& ctx);
+    void SettleClaims(World& world);
+    void Refuse(World& world, const Claim& claim);
     void EndHolds(World& world, float dt);
     void BeginHolds(const World& world);
     void Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body);
@@ -78,15 +89,21 @@ private:
     [[nodiscard]] static bool StillAsked(const World& world, const Hold& hold);
     [[nodiscard]] std::optional<CarryEnd> WhyEnded(const World& world, Hold& hold, float dt) const;
     void End(World& world, const Hold& hold, CarryEnd reason);
+    // Empties the carrier's component and tells whoever is still here.
+    void Tell(World& world, EntityId carrier, EntityId body, CarryEnd reason);
     void Release(const World& world, const Hold& hold);
     void PassThrough(const World& world, Hold& hold);
-    void MeetAgainWhenApart();
+    void MeetAgainWhenApart(const World& world);
     [[nodiscard]] PhysicsBodyId PhysicsOf(const World& world, EntityId carrier) const;
 
     PhysicsWorld* Simulation;
-    const CharacterMoverPool* Movers;
+    CharacterMoverPool* Movers;
     ResponsesSystem* Responses;
     std::vector<Hold> Holds; // sorted by carrier, which is the order endings are told in
     // Let go while they overlapped.
     std::vector<Passing> Overlapping;
+    // Kept between ticks to spare an allocation each.
+    std::vector<Claim> Claims;
+    std::vector<Claim> Kept;
+    std::vector<Claim> Refused;
 };

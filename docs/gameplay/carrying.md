@@ -40,6 +40,8 @@ nobody carrying, it finds no component and does nothing.
 - `not_dynamic`: the body has no `RigidBody`, or not a dynamic one.
 - `already_carrying`: the carrier has something.
 - `already_carried`: someone else has the body.
+- `in_chain`: the carrier is itself carried, or the body carries something. Carries make no chain
+  and no ring.
 - `stood_on`: the carrier stands on it.
 - `too_heavy`: it weighs more than `heaviest_mass`.
 - `out_of_reach`: its nearest side is further than `reach` from the carrier's aim, in a straight
@@ -116,6 +118,10 @@ Everything but its carrier. The two pass through each other, so the body never p
 and the carrier cannot stand on it. After a drop they still do until they are 2 cm apart, so letting
 go launches neither. Other characters meet it.
 
+A carrier's character body is made again when its controller comes back or its zone does. The system
+makes the new one before that tick's step, and passes it through the carried body from its first
+move, and a drop made in the same tick is kept apart at the new body, not the old.
+
 It can still lift its carrier through something else: a carrier that stands on a plank resting on
 the carried body rises with it.
 
@@ -135,6 +141,7 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
 | either one's zone leaves the physics or is unloaded | `parted`; only what stays is told, and the zone's kept state holds no carry |
 | either is removed | `gone`, told to the one that is left |
 | the body is no longer dynamic, loses its collider or is made again | `gone` |
+| data asks for what cannot stand (see "Data that cannot be carried") | `gone` |
 
 - **A carrier that dies** and stays in the world still carries, because what death is belongs to the
   game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
@@ -143,6 +150,20 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
   is pulled back, and is let go by distance if it cannot come.
 - **`reason`** can be passed to a command, and no response condition can test it yet
   (`docs/deferred.md`, "Testing a choice in a response's condition").
+
+## Data that cannot be carried
+
+A `BodyCarry` can come from a level or a save, not only from `carry.take`, and then nothing has
+judged it. Each tick, before anything is held, `BodyCarrySystem` ends what cannot stand: it
+empties the component, and tells both as `gone`, once.
+
+- The body is not dynamic, or the spring cannot be made: a frequency that is not above zero or not
+  a number, a negative limit, or a distance, damping or turn that is not a number.
+- Two carriers name one body, a carrier is itself named as a body, or a body names a carrier. Of
+  two in the way of each other, the one whose carrier id is later ends, so the earlier keeps its
+  body however the components were stored.
+
+A body that is not here yet, because its zone is away or its collider is not made, is waited for.
 
 ## Saves
 
