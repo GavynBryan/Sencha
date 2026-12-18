@@ -95,17 +95,13 @@ namespace
         return Lookup(kTable, s, "polygon_mode");
     }
 
-    VkCompareOp ParseCompareOp(const std::string& s)
+    VkCompareOp ParseDepthCompare(const std::string& s)
     {
         static const std::unordered_map<std::string, VkCompareOp> kTable = {
-            { "never",         VK_COMPARE_OP_NEVER            },
-            { "less",          VK_COMPARE_OP_LESS             },
-            { "equal",         VK_COMPARE_OP_EQUAL            },
-            { "less_equal",    VK_COMPARE_OP_LESS_OR_EQUAL    },
-            { "greater",       VK_COMPARE_OP_GREATER          },
-            { "not_equal",     VK_COMPARE_OP_NOT_EQUAL        },
-            { "greater_equal", VK_COMPARE_OP_GREATER_OR_EQUAL },
-            { "always",        VK_COMPARE_OP_ALWAYS           },
+            { "nearest", kNearestWins         },
+            { "equal",   VK_COMPARE_OP_EQUAL  },
+            { "never",   VK_COMPARE_OP_NEVER  },
+            { "always",  VK_COMPARE_OP_ALWAYS },
         };
         return Lookup(kTable, s, "depth_compare");
     }
@@ -230,7 +226,7 @@ bool ParseShaderMetadataToDesc(std::string_view json,
         // -- Depth ---------------------------------------------------------
         out.DepthTest    = GetBool(*root, "depth_test",  false);
         out.DepthWrite   = GetBool(*root, "depth_write", false);
-        out.DepthCompare = ParseCompareOp(GetStr(*root, "depth_compare", "less_equal"));
+        out.DepthCompare = ParseDepthCompare(GetStr(*root, "depth_compare", "nearest"));
 
         // -- Blend ---------------------------------------------------------
         if (const JsonValue* blend = root->Find("blend"))

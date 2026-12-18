@@ -2,6 +2,7 @@
 
 #include "viewport/EditorViewport.h"
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
@@ -99,7 +100,7 @@ void GpuGridRenderer::DrawViewport(VkCommandBuffer cmd,
         desc.FrontFace      = VK_FRONT_FACE_COUNTER_CLOCKWISE;
         desc.DepthTest      = true;
         desc.DepthWrite     = false;
-        desc.DepthCompare   = VK_COMPARE_OP_LESS_OR_EQUAL;
+        desc.DepthCompare   = kNearestWins;
         desc.ColorBlend     = { blend };
         desc.ColorFormats   = { colorFormat };
         desc.DepthFormat    = depthFormat;
@@ -130,13 +131,7 @@ void GpuGridRenderer::DrawViewport(VkCommandBuffer cmd,
     if (scissor.extent.width == 0 || scissor.extent.height == 0)
         return;
 
-    VkViewport vkViewport{};
-    vkViewport.x        = static_cast<float>(offX);
-    vkViewport.y        = static_cast<float>(offY);
-    vkViewport.width    = vpWidth;
-    vkViewport.height   = vpHeight;
-    vkViewport.minDepth = 0.0f;
-    vkViewport.maxDepth = 1.0f;
+    const VkViewport vkViewport = ViewportOver(static_cast<float>(offX), static_cast<float>(offY), vpWidth, vpHeight);
 
     // --- camera + grid push constants ----------------------------------------
 

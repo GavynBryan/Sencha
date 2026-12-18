@@ -1,0 +1,27 @@
+// The depth convention, mirroring math/ClipDepth.h: docs/renderer/depth.md.
+const float NEAR_PLANE_DEPTH = 1.0;
+const float FAR_PLANE_DEPTH = 0.0;
+
+// What a distance in depth is multiplied by to move toward the eye.
+const float TOWARD_EYE = NEAR_PLANE_DEPTH - FAR_PLANE_DEPTH;
+
+float NearestDepth(float depth, float other)
+{
+    return max(depth, other);
+}
+
+bool IsAtLeastAsNear(float depth, float other)
+{
+    return depth >= other;
+}
+
+bool IsBetweenDepthPlanes(float depth)
+{
+    return depth >= FAR_PLANE_DEPTH && depth <= NEAR_PLANE_DEPTH;
+}
+
+// The depth MakeVulkanPerspective gives a point `distance` along the view axis.
+float PerspectiveDepth(float distance, float nearPlane, float farPlane)
+{
+    return nearPlane * (farPlane - distance) / ((farPlane - nearPlane) * distance);
+}

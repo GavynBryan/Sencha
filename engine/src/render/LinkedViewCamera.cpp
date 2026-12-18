@@ -1,5 +1,6 @@
 #include <render/LinkedViewCamera.h>
 
+#include <math/ClipDepth.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Plane.h>
 
@@ -32,20 +33,22 @@ Mat4 MakeObliqueProjection(const Mat4& projection, const Vec4& viewPlane)
 {
     const Mat4 inverse = projection.Inverse();
     const Vec4 clipPlane = inverse.Transposed() * viewPlane;
-    const Vec4 farCorner = inverse * Vec4(SignOf(clipPlane.X), SignOf(clipPlane.Y), 1.0f, 1.0f);
+    const Vec4 farCorner = inverse * Vec4(SignOf(clipPlane.X), SignOf(clipPlane.Y), kFarPlaneDepth, 1.0f);
     const float scale = Dot4(RowOf(projection, 3), farCorner) / Dot4(viewPlane, farCorner);
 
+    // Depth is kNearPlaneDepth on the plane and falls with the distance past it.
+    const Vec4 depthRow = RowOf(projection, 3) * kNearPlaneDepth - viewPlane * scale;
     Mat4 oblique = projection;
-    oblique[2][0] = scale * viewPlane.X;
-    oblique[2][1] = scale * viewPlane.Y;
-    oblique[2][2] = scale * viewPlane.Z;
-    oblique[2][3] = scale * viewPlane.W;
+    for (int col = 0; col < 4; ++col)
+        oblique[2][col] = depthRow[col];
     return oblique;
 }
 
 float NearPlaneDistance(const Mat4& projection)
 {
-    const float near = projection[2][2] != 0.0f ? projection[2][3] / projection[2][2] : 0.0f;
+    // Along the view axis, where clip z - kNearPlaneDepth * clip w is zero.
+    const Vec4 fromNearPlane = RowOf(projection, 2) - RowOf(projection, 3) * kNearPlaneDepth;
+    const float near = fromNearPlane.W / fromNearPlane.Z;
     return std::isfinite(near) && near > 0.0f ? near : kLinkedViewMinPlaneDistance;
 }
 
@@ -81,16 +84,12 @@ Frustum NarrowFrustumToBounds(const Frustum& frustum, const Mat4& viewProjection
 {
     if (bounds.WholeView || bounds.IsEmpty())
         return frustum;
-    // A clip coordinate c keeps c / w on the bound's side: c - bound * w on one, bound * w - c on the other.
-    const auto side = [&](int row, float bound, float sign) {
-        const Vec4 plane = (RowOf(viewProjection, row) - RowOf(viewProjection, 3) * bound) * sign;
-        return Plane(Vec3d(plane.X, plane.Y, plane.Z), plane.W).Normalized();
-    };
+    const auto onScreen = [](float bound) { return std::clamp(bound, -1.0f, 1.0f); };
     Frustum narrowed = frustum;
-    narrowed.Planes[Frustum::Left] = side(0, std::clamp(bounds.Min[0], -1.0f, 1.0f), 1.0f);
-    narrowed.Planes[Frustum::Right] = side(0, std::clamp(bounds.Max[0], -1.0f, 1.0f), -1.0f);
-    narrowed.Planes[Frustum::Bottom] = side(1, std::clamp(bounds.Min[1], -1.0f, 1.0f), 1.0f);
-    narrowed.Planes[Frustum::Top] = side(1, std::clamp(bounds.Max[1], -1.0f, 1.0f), -1.0f);
+    narrowed.Planes[Frustum::Left] = Frustum::KeepingAtLeast(viewProjection, 0, onScreen(bounds.Min[0]));
+    narrowed.Planes[Frustum::Right] = Frustum::KeepingAtMost(viewProjection, 0, onScreen(bounds.Max[0]));
+    narrowed.Planes[Frustum::Bottom] = Frustum::KeepingAtLeast(viewProjection, 1, onScreen(bounds.Min[1]));
+    narrowed.Planes[Frustum::Top] = Frustum::KeepingAtMost(viewProjection, 1, onScreen(bounds.Max[1]));
     return narrowed;
 }
 
@@ -128,7 +127,7 @@ bool NearVolumeTouches(const CameraRenderData& camera, const ApertureFrame& fram
     float reach = 0.0f;
     for (int corner = 0; corner < 4; ++corner)
     {
-        const Vec4 clip((corner & 1) != 0 ? 1.0f : -1.0f, (corner & 2) != 0 ? 1.0f : -1.0f, 0.0f, 1.0f);
+        const Vec4 clip((corner & 1) != 0 ? 1.0f : -1.0f, (corner & 2) != 0 ? 1.0f : -1.0f, kNearPlaneDepth, 1.0f);
         const Vec4 fromEye = inverse * clip;
         if (std::abs(fromEye.W) <= 1.0e-12f)
             return false;

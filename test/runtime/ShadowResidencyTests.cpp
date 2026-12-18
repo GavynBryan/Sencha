@@ -1185,7 +1185,7 @@ namespace
 
 TEST(ShadowResidency, ATrajectoryDigestPinsTheArbiterEndToEnd)
 {
-    EXPECT_EQ(RunTrajectoryDigest(false), 0xd2723a6da0468cffULL)
+    EXPECT_EQ(RunTrajectoryDigest(false), 0xbca19554d15c429bULL)
         << "trajectory digest moved. A refactor stage must reproduce it "
            "exactly; only a deliberate behavior change re-records it, in the "
            "same commit, with the delta named.";
@@ -1197,7 +1197,7 @@ TEST(ShadowResidency, ClearingTheFrameScheduleDisturbsNoPolicy)
     // empties this frame's grants and scheduled work only: slot ownership,
     // atlas placement, cached-content validity, and the frame counter all
     // survive, so the arbiter takes the identical path.
-    EXPECT_EQ(RunTrajectoryDigest(true), 0xd2723a6da0468cffULL);
+    EXPECT_EQ(RunTrajectoryDigest(true), 0xbca19554d15c429bULL);
 }
 
 TEST(ShadowResidency, ClearFrameScheduleEmptiesGrantsAndScheduledWork)

@@ -13,7 +13,7 @@ struct AnimationJointMarker
     // Pixels from the viewport's top-left corner.
     float X = 0.0f;
     float Y = 0.0f;
-    // Normalized depth; nearer is smaller.
+    // Metres in front of the eye.
     float Depth = 0.0f;
 };
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/logging/LoggingProvider.h>
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <vulkan/vulkan.h>
 
@@ -95,9 +96,10 @@ struct GraphicsPipelineDesc
 
     bool DepthTest = false;
     bool DepthWrite = false;
-    VkCompareOp DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+    VkCompareOp DepthCompare = kNearestWins;
 
     bool DepthBiasEnable = false;
+    // Positive pushes a fragment away from the eye, negative pulls it nearer.
     float DepthBiasConstant = 0.0f;
     float DepthBiasSlope = 0.0f;
 

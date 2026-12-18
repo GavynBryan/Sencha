@@ -1,5 +1,6 @@
 #include <graphics/vulkan/UiDrawPass.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/UiTextureResidency.h>
 
 #include <assets/texture/TextureCache.h>
@@ -225,7 +226,7 @@ RenderScopeDesc UiTargetScope(const RenderTargetView& target, VkFormat colorForm
     scope.Depth.View = target.DepthView;
     scope.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     scope.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    scope.Depth.Clear.depthStencil = { 1.0f, 0 };
+    scope.Depth.Clear.depthStencil = kClearToFarPlane;
     scope.DepthFormat = services.DepthFormat;
     if (services.StencilFormat != VK_FORMAT_UNDEFINED)
     {
@@ -234,7 +235,7 @@ RenderScopeDesc UiTargetScope(const RenderTargetView& target, VkFormat colorForm
         scope.Stencil.View = target.DepthView;
         scope.Stencil.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         scope.Stencil.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        scope.Stencil.Clear.depthStencil = { 1.0f, 0 };
+        scope.Stencil.Clear.depthStencil = kClearToFarPlane;
         scope.StencilFormat = services.StencilFormat;
     }
     scope.Phase = RenderPhase::Offscreen;
@@ -473,13 +474,7 @@ void UiDrawPass::Draw(const FrameContext& frame, const UiDrawFrame& ui)
     vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout,
                             1, 1, &bindlessSet, 0, nullptr);
 
-    VkViewport viewport{};
-    viewport.x = 0.0f;
-    viewport.y = 0.0f;
-    viewport.width = static_cast<float>(frame.TargetExtent.width);
-    viewport.height = static_cast<float>(frame.TargetExtent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    const VkViewport viewport = ViewportOver(frame.TargetExtent);
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
 
     // Which stencil value the mask currently means. Set and SetInverse reset it

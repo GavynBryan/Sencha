@@ -1,11 +1,13 @@
 #include "LinkedViewTestScene.h"
 
+#include <math/ClipDepth.h>
 #include <render/LinkedViewCamera.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 using namespace LinkedViewTestScene;
@@ -41,7 +43,7 @@ TEST(ObliqueProjection, ThePlaneAtTheNearDistanceGivesBackTheProjection)
                 << row << "," << col;
 }
 
-TEST(ObliqueProjection, ThePlaneIsDepthZeroAndBehindItIsClipped)
+TEST(ObliqueProjection, ThePlaneIsTheNearPlaneAndBehindItIsClipped)
 {
     const Mat4 projection = MakeVulkanPerspective(ToRadians(60.0f), 1.5f, kNear, kFar);
     // A plane tilted across the view, two metres ahead on the axis, keeping what is past it.
@@ -54,12 +56,12 @@ TEST(ObliqueProjection, ThePlaneIsDepthZeroAndBehindItIsClipped)
         const Vec4 clip = oblique * Vec4(point.X, point.Y, point.Z, 1.0f);
         return clip.Z / clip.W;
     };
-    EXPECT_NEAR(depth(onPlane), 0.0f, 1.0e-4f);
-    EXPECT_NEAR(depth(onPlane + Vec3d(0.0f, 0.5f, 0.0f)), 0.0f, 1.0e-4f);
-    EXPECT_LT(depth(Vec3d(0.0f, 0.0f, -1.0f)), 0.0f);
+    EXPECT_NEAR(depth(onPlane), kNearPlaneDepth, 1.0e-4f);
+    EXPECT_NEAR(depth(onPlane + Vec3d(0.0f, 0.5f, 0.0f)), kNearPlaneDepth, 1.0e-4f);
+    EXPECT_TRUE(IsNearerDepth(depth(Vec3d(0.0f, 0.0f, -1.0f)), kNearPlaneDepth));
     const float past = depth(Vec3d(0.0f, 0.0f, -20.0f));
-    EXPECT_GT(past, 0.0f);
-    EXPECT_LT(past, 1.0f);
+    EXPECT_TRUE(IsNearerDepth(kNearPlaneDepth, past));
+    EXPECT_TRUE(IsNearerDepth(past, kFarPlaneDepth));
 }
 
 TEST(CarriedCamera, TheFarSideLinesUpWithTheNearApertureOnScreen)
@@ -114,7 +116,7 @@ TEST(CarriedCamera, CarriedAgainItIsTheEyeCarriedThroughBothMappings)
     EXPECT_NEAR(seenFar.X / seenFar.W, seenNear.X / seenNear.W, 1.0e-3f);
     EXPECT_NEAR(seenFar.Y / seenFar.W, seenNear.Y / seenNear.W, 1.0e-3f);
     const Vec4 onPlane = Clip(twice.ViewProjection, secondFar.Origin);
-    EXPECT_NEAR(onPlane.Z / onPlane.W, 0.0f, 1.0e-3f);
+    EXPECT_NEAR(onPlane.Z / onPlane.W, kNearPlaneDepth, 1.0e-3f);
 
     // Built on the first view's oblique projection instead, the far plane tilts again.
     const CameraRenderData stacked = CarryCameraThroughLink(once, once.Projection, second, secondFar);
@@ -171,9 +173,9 @@ TEST(CarriedCamera, NothingBetweenTheEyeAndTheExitPlaneSurvives)
     const Vec3d past{ 45.0f, 1.5f, 0.0f };
     const Vec4 behindClip = Clip(carried.ViewProjection, behind);
     const Vec4 pastClip = Clip(carried.ViewProjection, past);
-    EXPECT_LT(behindClip.Z / behindClip.W, 0.0f);
-    EXPECT_GT(pastClip.Z / pastClip.W, 0.0f);
-    EXPECT_LT(pastClip.Z / pastClip.W, 1.0f);
+    EXPECT_TRUE(IsNearerDepth(behindClip.Z / behindClip.W, kNearPlaneDepth));
+    EXPECT_TRUE(IsNearerDepth(kNearPlaneDepth, pastClip.Z / pastClip.W));
+    EXPECT_TRUE(IsNearerDepth(pastClip.Z / pastClip.W, kFarPlaneDepth));
 
     // Culling agrees: the frustum's near plane is the exit plane.
     EXPECT_FALSE(carried.ViewFrustum.IntersectsAabb(Aabb3d::FromCenterHalfExtent(behind, Vec3d(0.2f, 0.2f, 0.2f))));
@@ -194,13 +196,14 @@ TEST(CarriedCamera, StandingInTheApertureTheFarFloorAtTheExitIsDrawn)
         ASSERT_GT(seenNear.W, 0.0f);
         ASSERT_LT(std::abs(seenNear.X), seenNear.W) << "the main view's screen holds the point";
         ASSERT_LT(std::abs(seenNear.Y), seenNear.W);
-        ASSERT_GT(seenNear.Z, 0.0f);
+        ASSERT_TRUE(IsBetweenDepthPlanes(seenNear.Z / seenNear.W));
 
         const CameraRenderData carried = CarryCameraThroughLink(eye, eye.Projection, mapping, kFarEnd);
         const Vec4 seenFar = Clip(carried.ViewProjection, far);
         ASSERT_GT(seenFar.W, 0.0f);
-        EXPECT_GT(seenFar.Z / seenFar.W, 0.0f) << inFront << " m in front: the far floor at the exit is clipped";
-        EXPECT_LT(seenFar.Z / seenFar.W, 1.0f);
+        EXPECT_TRUE(IsNearerDepth(kNearPlaneDepth, seenFar.Z / seenFar.W))
+            << inFront << " m in front: the far floor at the exit is clipped";
+        EXPECT_TRUE(IsNearerDepth(seenFar.Z / seenFar.W, kFarPlaneDepth));
         EXPECT_NEAR(seenFar.X / seenFar.W, seenNear.X / seenNear.W, 1.0e-3f);
         EXPECT_NEAR(seenFar.Y / seenFar.W, seenNear.Y / seenNear.W, 1.0e-3f);
         EXPECT_TRUE(carried.ViewFrustum.IntersectsAabb(Aabb3d::FromCenterHalfExtent(far, Vec3d(0.01f, 0.01f, 0.01f))));
@@ -298,7 +301,10 @@ TEST(NearPlaneDistance, ReadsTheNearDistanceOfAPerspectiveProjection)
 
 TEST(NearPlaneDistance, ReadsTheNearDistanceOfAnOrthographicProjection)
 {
-    EXPECT_NEAR(NearPlaneDistance(MakeVulkanOrthographic(-4.0f, 4.0f, -3.0f, 3.0f, 0.25f, kFar)), 0.25f, 1.0e-6f);
+    // The matrix holds far / (far - near), which rounds near by a float's step at 1 times far.
+    constexpr float kMatrixRounding = kFar * std::numeric_limits<float>::epsilon();
+    EXPECT_NEAR(NearPlaneDistance(MakeVulkanOrthographic(-4.0f, 4.0f, -3.0f, 3.0f, 0.25f, kFar)), 0.25f,
+                kMatrixRounding);
 }
 
 TEST(NearPlaneDistance, ANamelessProjectionGivesTheMinimumDistance)

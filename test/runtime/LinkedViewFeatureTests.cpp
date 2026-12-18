@@ -3,6 +3,8 @@
 #include <app/DefaultRenderPipeline.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
+#include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/VulkanFormat.h>
 #include <math/Angle.h>
 #include <render/CameraProjection.h>
 #include <render/FrameComposition.h>
@@ -112,15 +114,15 @@ TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)
     {
         EXPECT_TRUE(desc.DepthTest);
         EXPECT_TRUE(desc.DepthWrite);
-        EXPECT_EQ(desc.DepthCompare, VK_COMPARE_OP_LESS_OR_EQUAL);
+        EXPECT_EQ(desc.DepthCompare, kNearestWins);
         EXPECT_TRUE(desc.DepthBiasEnable);
-        // The vertex shader adds LinkedViewSurfaceDepthBias::Constant; the rasterizer's would grow without bound.
+        // The vertex shader adds the constant part, as a fraction of what rounds.
         EXPECT_EQ(desc.DepthBiasConstant, 0.0f);
         EXPECT_EQ(desc.DepthBiasSlope, LinkedViewSurfaceDepthBias::Slope);
         EXPECT_EQ(desc.CullMode, static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT));
         EXPECT_EQ(desc.FrontFace, VK_FRONT_FACE_COUNTER_CLOCKWISE);
     }
-    EXPECT_LT(LinkedViewSurfaceDepthBias::Constant, 0.0f);
+    EXPECT_GT(LinkedViewSurfaceDepthBias::Rounding, 0.0f);
     EXPECT_LT(LinkedViewSurfaceDepthBias::Slope, 0.0f);
 }
 
@@ -129,30 +131,32 @@ TEST(LinkedViewSurfacePipeline, AnOrdinaryPipelineIsClipped)
     EXPECT_FALSE(GraphicsPipelineDesc{}.DepthClamp);
 }
 
-// The margin the bias buys: how far in front of a coplanar surface a point's depth
-// still equals the surface's biased depth. docs/renderer/linked-views.md, "The surface".
-TEST(LinkedViewSurfaceDepthBias, TheConstantMarginFollowsTheDepthFunction)
+// How far in front of the surface's plane a point still has the surface's depth: what the
+// surface hides. docs/renderer/linked-views.md, "The surface".
+TEST(LinkedViewSurfaceDepthBias, HidesWhatStandsThisNearInFrontOfTheSurface)
 {
-    constexpr double near = 0.1;
-    constexpr double far = 1000.0;
-    const Mat4 projection = MakeVulkanPerspective(ToRadians(70.0f), 16.0f / 9.0f, static_cast<float>(near),
-                                                  static_cast<float>(far));
-    const auto depthAt = [&](double distance) {
-        const double clipZ = projection[2][2] * -distance + projection[2][3];
-        const double clipW = projection[3][2] * -distance;
-        return clipZ / clipW;
+    const Mat4 projection = MakeVulkanPerspective(ToRadians(70.0f), 16.0f / 9.0f, 0.1f, 1000.0f);
+    const auto clipZ = [&](double distance) { return projection[2][3] - projection[2][2] * distance; };
+    // ClipDepthTermsSize, for a point on the view axis.
+    const auto termsSize = [&](double distance) {
+        return std::abs(projection[2][3]) + std::abs(projection[2][2] * distance);
     };
-    const double bias = -static_cast<double>(LinkedViewSurfaceDepthBias::Constant) * std::ldexp(1.0, -24);
 
     struct Case
     {
+        VkFormat Format;
         double Distance;
-        double MarginMillimetres;
+        double Millimetres;
     };
-    for (const Case& c : { Case{ 3.0, 0.043 }, Case{ 10.0, 0.48 }, Case{ 30.0, 4.3 }, Case{ 100.0, 48.0 } })
+    for (const Case& c : { Case{ VK_FORMAT_D32_SFLOAT, 3.0, 0.0115 }, Case{ VK_FORMAT_D32_SFLOAT, 10.0, 0.0385 },
+                           Case{ VK_FORMAT_D32_SFLOAT, 30.0, 0.118 }, Case{ VK_FORMAT_D32_SFLOAT, 100.0, 0.42 },
+                           Case{ VK_FORMAT_D24_UNORM_S8_UINT, 3.0, 0.0544 },
+                           Case{ VK_FORMAT_D24_UNORM_S8_UINT, 100.0, 48.1 } })
     {
-        const double margin = bias * c.Distance * c.Distance * (far - near) / (far * near);
-        EXPECT_NEAR(margin * 1000.0, c.MarginMillimetres, 0.03 * c.MarginMillimetres) << c.Distance;
-        EXPECT_NEAR(depthAt(c.Distance) - depthAt(c.Distance - margin), bias, 0.03 * bias) << c.Distance;
+        const double margin = LinkedViewSurfaceDepthBias::Rounding * termsSize(c.Distance)
+                            + LinkedViewSurfaceDepthBias::FormatSteps * FixedPointDepthStep(c.Format) * c.Distance;
+        const double surfaceDepth = (clipZ(c.Distance) + margin) / c.Distance;
+        const double hiddenTo = projection[2][3] / (surfaceDepth + projection[2][2]);
+        EXPECT_NEAR((c.Distance - hiddenTo) * 1000.0, c.Millimetres, 0.03 * c.Millimetres) << c.Distance << " m";
     }
 }

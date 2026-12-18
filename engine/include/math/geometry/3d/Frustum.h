@@ -20,6 +20,11 @@ struct Frustum
 
 	static Frustum FromViewProjection(const Mat4& vp);
 
+	// The world plane whose positive side holds the points a clip coordinate (0 x, 1 y, 2 depth,
+	// over w) is at least, or at most, `bound` for.
+	static Plane KeepingAtLeast(const Mat4& viewProjection, int axis, float bound);
+	static Plane KeepingAtMost(const Mat4& viewProjection, int axis, float bound);
+
 	bool ContainsPoint(const Vec3d& point) const;
 	bool IntersectsSphere(const Sphere& sphere) const;
 	bool IntersectsAabb(const Aabb3d& box) const;

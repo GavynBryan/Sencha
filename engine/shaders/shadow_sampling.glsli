@@ -1,3 +1,5 @@
+#include "clip_depth.glsli"
+
 layout(set = 2, binding = 0) uniform sampler2DShadow SpotShadowAtlas;
 layout(set = 2, binding = 1) uniform samplerCubeArrayShadow PointShadowCubes;
 
@@ -21,7 +23,7 @@ float SampleSpotShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNorma
 
     vec3 projected = clipPosition.xyz / clipPosition.w;
     vec2 logicalUv = projected.xy * 0.5 + 0.5;
-    if (projected.z < 0.0 || projected.z > 1.0
+    if (!IsBetweenDepthPlanes(projected.z)
         || any(lessThan(logicalUv, vec2(0.0)))
         || any(greaterThan(logicalUv, vec2(1.0))))
     {
@@ -48,13 +50,6 @@ float SampleSpotShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNorma
     return visibility * (1.0 / 16.0);
 }
 
-float PointShadowDepthReference(float majorAxisDistance, float nearPlane, float farPlane)
-{
-    float distance = max(majorAxisDistance, nearPlane);
-    return farPlane * (distance - nearPlane)
-         / max((farPlane - nearPlane) * distance, 1e-6);
-}
-
 float SamplePointShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
 {
     if (shadowIndex >= frame.PointShadowCount)
@@ -73,8 +68,7 @@ float SamplePointShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNorm
     if (majorAxisDistance <= nearPlane || majorAxisDistance >= farPlane)
         return 1.0;
 
-    float reference = PointShadowDepthReference(
-        majorAxisDistance, nearPlane, farPlane);
+    float reference = PerspectiveDepth(majorAxisDistance, nearPlane, farPlane);
     vec3 direction = normalize(fromLight);
     vec3 basisAxis = abs(direction.y) < 0.99
         ? vec3(0.0, 1.0, 0.0)
@@ -120,7 +114,7 @@ float SampleSpotShadowRaw(uint shadowIndex, vec3 worldPosition, vec3 geometricNo
 
     vec3 projected = clipPosition.xyz / clipPosition.w;
     vec2 logicalUv = projected.xy * 0.5 + 0.5;
-    if (projected.z < 0.0 || projected.z > 1.0
+    if (!IsBetweenDepthPlanes(projected.z)
         || any(lessThan(logicalUv, vec2(0.0)))
         || any(greaterThan(logicalUv, vec2(1.0))))
     {
@@ -136,7 +130,7 @@ float SampleSpotShadowRaw(uint shadowIndex, vec3 worldPosition, vec3 geometricNo
         * vec2(atlasSize)) - ivec2(1);
     ivec2 texel = clamp(ivec2(atlasUv * vec2(atlasSize)), tileMin, tileMax);
     float storedDepth = texelFetch(SpotShadowAtlasRaw, texel, 0).r;
-    return projected.z <= storedDepth ? 1.0 : 0.0;
+    return IsAtLeastAsNear(projected.z, storedDepth) ? 1.0 : 0.0;
 }
 
 float SamplePointShadowRaw(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
@@ -157,11 +151,10 @@ float SamplePointShadowRaw(uint shadowIndex, vec3 worldPosition, vec3 geometricN
     if (majorAxisDistance <= nearPlane || majorAxisDistance >= farPlane)
         return 1.0;
 
-    float reference = PointShadowDepthReference(
-        majorAxisDistance, nearPlane, farPlane);
+    float reference = PerspectiveDepth(majorAxisDistance, nearPlane, farPlane);
     float storedDepth = textureLod(
         PointShadowCubesRaw,
         vec4(normalize(fromLight), float(shadowIndex)), 0.0).r;
-    return reference <= storedDepth ? 1.0 : 0.0;
+    return IsAtLeastAsNear(reference, storedDepth) ? 1.0 : 0.0;
 }
 #endif

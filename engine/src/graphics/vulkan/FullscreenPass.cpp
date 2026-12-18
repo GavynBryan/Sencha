@@ -1,5 +1,6 @@
 #include <graphics/vulkan/FullscreenPass.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <shaders/kFullscreenVertSpv.h>
@@ -70,7 +71,7 @@ VkPipeline FullscreenPass::BuildPipeline(ShaderHandle fragmentShader, const Atta
     desc.CullMode = VK_CULL_MODE_NONE;
     desc.DepthTest = testDepth;
     desc.DepthWrite = false;
-    desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+    desc.DepthCompare = kNearestWins;
     desc.ColorBlend = { blend };
     desc.ColorFormats = { formats.Color };
     desc.DepthFormat = formats.Depth;
@@ -89,8 +90,7 @@ void FullscreenPass::Draw(VkCommandBuffer cmd, VkExtent2D extent, VkRect2D sciss
     const VkDescriptorSet bindless = Descriptors->GetBindlessSet();
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Layout, 0, 1, &bindless, 0, nullptr);
 
-    const VkViewport viewport{ 0.0f, 0.0f, static_cast<float>(extent.width), static_cast<float>(extent.height),
-                               0.0f, 1.0f };
+    const VkViewport viewport = ViewportOver(extent);
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);

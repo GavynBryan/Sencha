@@ -25,8 +25,11 @@ void Store(float (&out)[3], const Vec3d& value)
 [[nodiscard]] float SurfaceLift(const ApertureFrame& frame, const Vec3d& eye)
 {
     constexpr float kRoundingsApart = 6.0f;
-    const float farthest = std::max({ std::abs(frame.Origin.X), std::abs(frame.Origin.Y), std::abs(frame.Origin.Z) })
-                         + std::max(frame.HalfExtents.X, frame.HalfExtents.Y);
+    // The wall's corners round too, at their distance from the eye, and it may be this long.
+    constexpr float kLongestWall = 200.0f;
+    const float fromOrigin = std::max({ std::abs(frame.Origin.X), std::abs(frame.Origin.Y), std::abs(frame.Origin.Z) })
+                           + std::max(frame.HalfExtents.X, frame.HalfExtents.Y);
+    const float farthest = std::max(fromOrigin, kLongestWall);
     const float floatSpacing = std::nextafter(farthest, std::numeric_limits<float>::infinity()) - farthest;
     const float eyeInFront = std::max(ApertureSignedDistance(frame, eye), 0.0f);
     return std::min(kRoundingsApart * floatSpacing, 0.5f * eyeInFront);

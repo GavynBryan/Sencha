@@ -24,6 +24,7 @@ foreach(_entry IN LISTS MATERIAL_EDITOR_SHADERS)
     sencha_compile_shader(
         SOURCE     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_file}"
         STAGE      "${_stage}"
+        INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/engine/shaders"
         OUTPUT_SPV _spv
     )
     sencha_embed_spirv(

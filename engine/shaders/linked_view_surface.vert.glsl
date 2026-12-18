@@ -11,8 +11,8 @@ layout(push_constant) uniform SurfacePush
     mat4 EyeRelativeViewProjection;
     vec4 Eye;
     vec2 InverseExtent;
-    float DepthBias;
-    float Unused;
+    float RoundingMargin;
+    float FormatMargin;
 } Push;
 
 layout(location = 0) in vec3 InOrigin;
@@ -44,9 +44,12 @@ void main()
     OutScreenLine = InScreenLine;
     if (InShape == kShapeScreenBehindPlane)
     {
-        gl_Position = vec4(x, y, 0.0, 1.0);
+        gl_Position = vec4(x, y, NEAR_PLANE_DEPTH, 1.0);
         return;
     }
-    gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, InOrigin + InRight * x + InUp * y);
-    gl_Position.z += Push.DepthBias * gl_Position.w;
+    const vec3 world = InOrigin + InRight * x + InUp * y;
+    gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, world);
+    const float rounding = Push.RoundingMargin
+                         * ClipDepthTermsSize(Push.EyeRelativeViewProjection, world - Push.Eye.xyz);
+    gl_Position.z += TOWARD_EYE * (rounding + Push.FormatMargin * gl_Position.w);
 }

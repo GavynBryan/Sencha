@@ -1,10 +1,12 @@
 #include <graphics/vulkan/LinkedViewSurfacePass.h>
 
 #include <graphics/GpuFrameScratch.h>
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
+#include <graphics/vulkan/VulkanFormat.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/EyeRelativeViewProjection.h>
 #include <render/extract/Camera.h>
@@ -16,7 +18,8 @@
 
 static_assert(offsetof(LinkedViewSurfacePushConstants, Eye) == 64);
 static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 80);
-static_assert(offsetof(LinkedViewSurfacePushConstants, DepthBias) == 88);
+static_assert(offsetof(LinkedViewSurfacePushConstants, RoundingMargin) == 88);
+static_assert(offsetof(LinkedViewSurfacePushConstants, FormatMargin) == 92);
 static_assert(sizeof(LinkedViewSurfacePushConstants) == 96);
 static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
 static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
@@ -28,7 +31,6 @@ static_assert(offsetof(LinkedViewSurfaceInstance, ScreenLine) == 48);
 namespace
 {
 constexpr std::uint32_t kRectangleVertices = 6;
-constexpr float kDepthBiasStep = 0x1p-24f;
 constexpr std::size_t kClampVariant = 0;
 constexpr std::size_t kClipVariant = 1;
 } // namespace
@@ -42,7 +44,7 @@ GraphicsPipelineDesc LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane n
     desc.DepthClamp = nearPlane == LinkedViewSurfaceNearPlane::Clamp;
     desc.DepthTest = true;
     desc.DepthWrite = true;
-    desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+    desc.DepthCompare = kNearestWins;
     desc.DepthBiasEnable = true;
     // A float depth format scales this term by the primitive's largest depth, unbounded behind the eye.
     desc.DepthBiasConstant = 0.0f;
@@ -143,11 +145,7 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
         return result;
     std::memcpy(grant.Mapped, surfaces.data(), bytes);
 
-    VkViewport viewport{};
-    viewport.width = static_cast<float>(frame.TargetExtent.width);
-    viewport.height = static_cast<float>(frame.TargetExtent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    const VkViewport viewport = ViewportOver(frame.TargetExtent);
     const VkRect2D scissor = ScissorOf(frame);
 
     LinkedViewSurfacePushConstants push{};
@@ -156,7 +154,8 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
     push.Eye = eyeView.Eye;
     push.InverseExtent = Vec2d(1.0f / static_cast<float>(frame.TargetExtent.width),
                                1.0f / static_cast<float>(frame.TargetExtent.height));
-    push.DepthBias = LinkedViewSurfaceDepthBias::Constant * kDepthBiasStep;
+    push.RoundingMargin = LinkedViewSurfaceDepthBias::Rounding;
+    push.FormatMargin = LinkedViewSurfaceDepthBias::FormatSteps * FixedPointDepthStep(frame.DepthFormat);
 
     const VkBuffer buffer = Buffers->GetBuffer(grant.Buffer);
     const VkDeviceSize offset = grant.Offset;

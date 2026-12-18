@@ -7,6 +7,7 @@
 // style; a style counts only within its own width, and the highest priority takes a
 // pixel two styles compete for. Mirrored by OutlineCompositePush in OutlineCompositePass.cpp.
 
+#include "clip_depth.glsli"
 #include "display_encode.glsli"
 
 layout(location = 0) out vec4 outColor;
@@ -40,7 +41,7 @@ float NearerDepth(float depth, float meters)
     float d = pc.depthTerms.w;
     float viewZ = (b - depth * d) / (depth * c - a);
     float nearer = viewZ - sign(viewZ) * max(meters, abs(viewZ) * kHideBeyondFraction);
-    return clamp((a * nearer + b) / (c * nearer + d), 0.0, 1.0);
+    return clamp((a * nearer + b) / (c * nearer + d), FAR_PLANE_DEPTH, NEAR_PLANE_DEPTH);
 }
 
 const int kTileSize = 8;
@@ -59,7 +60,7 @@ void main()
                                        vec2(-1, 0), vec2(-0.7071, -0.7071), vec2(0, -1), vec2(0.7071, -0.7071));
     int winner = 0;
     float winnerPriority = 0.0;
-    float winnerDepth = 1.0;
+    float winnerDepth = FAR_PLANE_DEPTH;
     for (int ring = 1; ring <= 3; ++ring)
     {
         float radius = pc.outlineMaxWidth * float(ring) / 3.0;
@@ -83,7 +84,7 @@ void main()
             }
             else if (slot == winner)
             {
-                winnerDepth = min(winnerDepth, depth);
+                winnerDepth = NearestDepth(winnerDepth, depth);
             }
         }
     }

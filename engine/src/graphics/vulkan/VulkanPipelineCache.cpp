@@ -1,5 +1,6 @@
 #include <graphics/vulkan/VulkanPipelineCache.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 
 namespace
@@ -272,8 +273,8 @@ VkPipeline VulkanPipelineCache::CreateGraphicsPipeline(const GraphicsPipelineDes
     raster.frontFace = desc.FrontFace;
     raster.lineWidth = 1.0f;
     raster.depthBiasEnable = desc.DepthBiasEnable ? VK_TRUE : VK_FALSE;
-    raster.depthBiasConstantFactor = desc.DepthBiasConstant;
-    raster.depthBiasSlopeFactor = desc.DepthBiasSlope;
+    raster.depthBiasConstantFactor = kAwayFromEye * desc.DepthBiasConstant;
+    raster.depthBiasSlopeFactor = kAwayFromEye * desc.DepthBiasSlope;
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;

@@ -1,5 +1,6 @@
 #include <graphics/vulkan/SkyGradientPass.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
@@ -101,11 +102,7 @@ void SkyGradientPass::Draw(const FrameContext& frame,
     if (!EnsurePipeline(frame))
         return;
 
-    VkViewport viewport{};
-    viewport.width = static_cast<float>(frame.TargetExtent.width);
-    viewport.height = static_cast<float>(frame.TargetExtent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    const VkViewport viewport = ViewportOver(frame.TargetExtent);
 
     const VkRect2D scissor = ScissorOf(frame);
 

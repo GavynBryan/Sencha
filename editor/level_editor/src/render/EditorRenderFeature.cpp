@@ -20,6 +20,7 @@
 #include "SceneSourceStage.h"
 #include "render/SceneThenDisplay.h"
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/OutlineMaskTargets.h>
 #include <render/StaticMeshComponent.h>
 #include <render/outline/OutlineFrame.h>
@@ -937,7 +938,7 @@ void EditorRenderFeature::RecordViewportBloom(const FrameContext& frame, EditorV
         glowScope.Depth.View = display.DepthView;
         glowScope.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         glowScope.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        glowScope.Depth.Clear.depthStencil = { 1.0f, 0 };
+        glowScope.Depth.Clear.depthStencil = kClearToFarPlane;
         glowScope.DepthFormat = display.DepthFormat;
         glowScope.Phase = RenderPhase::Offscreen;
 

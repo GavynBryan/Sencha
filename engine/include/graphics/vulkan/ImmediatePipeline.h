@@ -1,5 +1,6 @@
 #pragma once
 
+#include <graphics/vulkan/DepthState.h>
 #include <math/geometry/2d/Rect2d.h>
 #include <render/EyeRelativeViewProjection.h>
 #include <render/extract/Camera.h>
@@ -148,13 +149,7 @@ public:
 
         std::memcpy(allocation.Mapped, vertices.data(), static_cast<size_t>(byteCount));
 
-        VkViewport vkViewport{};
-        vkViewport.x = region.Min().X;
-        vkViewport.y = region.Min().Y;
-        vkViewport.width = vpWidth;
-        vkViewport.height = vpHeight;
-        vkViewport.minDepth = 0.0f;
-        vkViewport.maxDepth = 1.0f;
+        const VkViewport vkViewport = ViewportOver(region.Min().X, region.Min().Y, vpWidth, vpHeight);
 
         VkRect2D scissor{};
         scissor.offset = {
@@ -233,13 +228,7 @@ public:
         std::memcpy(vertexAllocation.Mapped, vertices.data(), static_cast<size_t>(vertexBytes));
         std::memcpy(instanceAllocation.Mapped, instances.data(), static_cast<size_t>(instanceBytes));
 
-        VkViewport vkViewport{};
-        vkViewport.x = region.Min().X;
-        vkViewport.y = region.Min().Y;
-        vkViewport.width = vpWidth;
-        vkViewport.height = vpHeight;
-        vkViewport.minDepth = 0.0f;
-        vkViewport.maxDepth = 1.0f;
+        const VkViewport vkViewport = ViewportOver(region.Min().X, region.Min().Y, vpWidth, vpHeight);
         VkRect2D scissor{};
         scissor.offset = { static_cast<int32_t>(region.Min().X),
                            static_cast<int32_t>(region.Min().Y) };
@@ -337,7 +326,7 @@ private:
         desc.CullMode = Config.CullMode;
         desc.DepthTest = !onTop; // on-top overlays ignore depth so they're never occluded
         desc.DepthWrite = Config.DepthWrite;
-        desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+        desc.DepthCompare = kNearestWins;
         desc.DepthBiasEnable = !onTop && (Config.DepthBiasConstant != 0.0f || Config.DepthBiasSlope != 0.0f);
         desc.DepthBiasConstant = Config.DepthBiasConstant;
         desc.DepthBiasSlope = Config.DepthBiasSlope;
