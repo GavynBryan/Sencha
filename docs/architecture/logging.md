@@ -52,8 +52,11 @@ line of its own.
 | `FileLogSink` | a file per run | starts the next part at 16 MiB; keeps the newest 10 files of the series |
 | `LogHistory` | the newest 512 messages in memory, for the console | drops its oldest; the gap in `Sequence` shows how many |
 
-The console itself shows a `ConsoleFeed`: log lines and command output in the order they
-happened, the newest 1024.
+The console itself shows a `ConsoleFeed` of the history, the newest 1024 lines. What is typed
+at a console and what it answers is logged under `Console` by `LogConsoleExchange`
+(`core/console/ConsoleTranscript.h`), from the overlay, a headless host's standard input and the
+startup script alike, so the file keeps what an operator did. `Logger::Record` writes it whatever
+the level, and the overlay's filters never hide it.
 
 ## Files
 
@@ -73,6 +76,6 @@ opens `<root>/<application>/logs/<application>-<date>-<time>-<process>-<part>.lo
 
 ## Levels
 
-`log.level` takes `debug`, `info`, `warning`, `error` or `critical`, and applies to every
-sink at once. It starts from `debug.logLevel` in the engine config and is not saved between
+`set log.level <level>` takes `debug`, `info`, `warning`, `error` or `critical`, and applies to
+every sink at once; `get log.level` reads it. It starts from `debug.logLevel` in the engine config and is not saved between
 runs.

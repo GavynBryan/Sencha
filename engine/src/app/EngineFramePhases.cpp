@@ -32,6 +32,7 @@
 #include <zone/ZoneMembership.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
+#include <core/console/ConsoleTranscript.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <net/NetCVarSync.h>
 #include <physics/CharacterMoverPool.h>
@@ -102,29 +103,11 @@ bool Engine::HasPresentation() const
 #endif
 }
 
-// Console output reported where a host can see it.
-//
-// A windowed process shows this in its overlay. A dedicated host has no
-// overlay, and a command whose result went nowhere is a command an operator has
-// no way to know failed -- including the ones its own startup script ran.
 void Engine::SetWorldStreaming(WorldPartitionRuntime* partition,
                                AsyncZoneLoader* loader)
 {
     StreamedWorld = partition;
     StreamedWorldLoader = loader;
-}
-
-void Engine::LogConsoleResult(Logger& log, const ConsoleResult& result)
-{
-    for (const ConsoleOutputEntry& entry : result.Output)
-    {
-        switch (entry.Severity)
-        {
-        case ConsoleOutputSeverity::Error:   log.Error("{}", entry.Text); break;
-        case ConsoleOutputSeverity::Warning: log.Warn("{}", entry.Text); break;
-        case ConsoleOutputSeverity::Info:    log.Info("{}", entry.Text); break;
-        }
-    }
 }
 
 void Engine::RegisterFramePhases(Game& game)
@@ -169,7 +152,7 @@ void Engine::RegisterHostCommandPhase()
     if (CommandFeed == nullptr)
         return;
 
-    Logger& log = Logging().GetLogger<Engine>();
+    const Logger& log = Logging().GetLogger(kConsoleLogCategory);
     FrameDriverInstance->Register(FramePhase::PumpPlatform, [this, &log](PhaseContext&) {
         if (!CommandFeed->IsOpen())
             return;
@@ -181,7 +164,7 @@ void Engine::RegisterHostCommandPhase()
 
             const ConsoleResult result =
                 Console().ExecuteLine(line, ConsoleValueSource{ "stdin" });
-            LogConsoleResult(log, result);
+            LogConsoleExchange(log, line, result);
         }
     });
 }

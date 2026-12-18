@@ -61,6 +61,7 @@
 #include <input/InputActionResolveSystem.h>
 #include <input/InputRegistration.h>
 #include <core/console/CVarArchive.h>
+#include <core/console/ConsoleTranscript.h>
 #include <net/NetConsoleCommands.h>
 #include <app/Game.h>
 #include <app/GameDataAssets.h>
@@ -1491,8 +1492,8 @@ int Engine::Run(Game& game)
     // this process is -- which map it loaded, which port it is hosting on, who
     // it is connecting to -- and a host with no overlay has no other way to
     // learn that one of them failed, or which port an ephemeral bind chose.
-    LogConsoleResult(LoggingState.GetLogger<Engine>(),
-                     console.ExecuteStartupScript(StartupScript));
+    LogConsoleExchange(LoggingState.GetLogger(kConsoleLogCategory), {},
+                       console.ExecuteStartupScript(StartupScript));
 
     SystemRegisterContext registerSystems{
         .Config = Configuration,
@@ -1985,7 +1986,8 @@ void Engine::CreateDebugOverlay()
 
     auto overlay = std::make_unique<ImGuiDebugOverlay>(
         *DebugState, *window, GraphicsState->Instance, GraphicsState->Frames);
-    overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState);
+    overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState,
+                                    LoggingState.GetLogger(kConsoleLogCategory));
     overlay->AddPanel<TimingPanel>(TimingData);
     // Registered once for the process; the session it reads comes and goes.
     overlay->AddPanel<NetStatsPanel>(NetState, NetStatsState, NetClockState,

@@ -558,7 +558,6 @@ private:
     // Reconciles the capture request with focus and overlay state.
     void ApplyPointerCapture();
     void RegisterHostCommandPhase();
-    static void LogConsoleResult(Logger& log, const ConsoleResult& result);
     void RegisterSimulationFramePhases();
     void RegisterNetFramePhases();
     void RegisterPresentationFramePhases(Game& game);

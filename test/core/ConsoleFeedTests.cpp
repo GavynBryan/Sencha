@@ -1,9 +1,11 @@
+#include <core/console/ConsoleTranscript.h>
 #include <core/logging/LogHistory.h>
+#include <core/logging/LoggingProvider.h>
 #include <debug/ConsoleFeed.h>
 
 #include <gtest/gtest.h>
 
-#include <array>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <vector>
@@ -37,19 +39,21 @@ TEST(LogHistory, AFullHistoryDropsItsOldestAndTheGapShows)
 	EXPECT_TRUE(history.Since(5).empty());
 }
 
-TEST(ConsoleFeed, LogLinesAndCommandOutputStayInTheOrderTheyHappened)
+TEST(ConsoleFeed, TheConsolesExchangeStaysInOrderWithTheLogAroundIt)
 {
-	LogHistory history;
+	LoggingProvider logging;
+	LogHistory& history = logging.AddSink<LogHistory>();
 	ConsoleFeed feed;
-	Say(history, 1, "before");
-	feed.Pull(history);
-	feed.AppendInput("help");
-	feed.Append(std::array{ ConsoleOutputEntry{ .Severity = ConsoleOutputSeverity::Info, .Text = "output" } });
-	Say(history, 2, "after");
+	logging.GetLogger("Test").Info("before");
+	ConsoleResult result;
+	result.Info("output");
+	LogConsoleExchange(logging.GetLogger(kConsoleLogCategory), "help", result);
+	logging.GetLogger("Test").Info("after");
 	feed.Pull(history);
 	feed.Pull(history);
 
-	EXPECT_EQ(Texts(feed), (std::vector<std::string>{ "[Test] before", "> help", "output", "[Test] after" }));
+	EXPECT_EQ(Texts(feed),
+		(std::vector<std::string>{ "[Test] before", "[Console] > help", "[Console] output", "[Test] after" }));
 }
 
 TEST(ConsoleFeed, ClearingForgetsWhatWasShownAndDoesNotBringItBack)
@@ -65,10 +69,12 @@ TEST(ConsoleFeed, ClearingForgetsWhatWasShownAndDoesNotBringItBack)
 
 TEST(ConsoleFeed, KeepsTheNewestLinesWhenFull)
 {
+	LogHistory history(ConsoleFeed::kCapacity + 1);
 	ConsoleFeed feed;
-	for (std::size_t i = 0; i <= ConsoleFeed::kCapacity; ++i)
-		feed.AppendInput(std::to_string(i));
+	for (std::uint64_t sequence = 1; sequence <= ConsoleFeed::kCapacity + 1; ++sequence)
+		Say(history, sequence, std::to_string(sequence));
+	feed.Pull(history);
 	const std::vector<std::string> texts = Texts(feed);
 	ASSERT_EQ(texts.size(), ConsoleFeed::kCapacity);
-	EXPECT_EQ(texts.front(), "> 1");
+	EXPECT_EQ(texts.front(), "[Test] 2");
 }

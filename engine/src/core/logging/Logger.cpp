@@ -21,6 +21,11 @@ void Logger::Log(LogLevel level, std::string_view message) const
 		Provider.Dispatch(level, Category, message);
 }
 
+void Logger::Record(LogLevel level, std::string_view message) const
+{
+	Provider.Dispatch(level, Category, message);
+}
+
 void Logger::LogFormatted(LogLevel level, std::string_view format, std::format_args args) const
 {
 	if (IsEnabled(level))

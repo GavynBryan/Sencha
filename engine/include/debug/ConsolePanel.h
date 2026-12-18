@@ -5,17 +5,19 @@
 
 class ConsoleService;
 class LogHistory;
+class Logger;
 
 // The debug overlay's console window.
 class ConsolePanel : public IDebugPanel
 {
 public:
-	ConsolePanel(const LogHistory& history, ConsoleService& console);
+	ConsolePanel(const LogHistory& history, ConsoleService& console, const Logger& transcript);
 
 	void Draw() override;
 
 private:
 	const LogHistory& History;
 	ConsoleService& Console;
+	const Logger& Transcript;
 	ConsoleViewState State;
 };

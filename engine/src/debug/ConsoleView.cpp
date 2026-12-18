@@ -2,6 +2,7 @@
 
 #include <core/console/ConsoleCompletion.h>
 #include <core/console/ConsoleService.h>
+#include <core/console/ConsoleTranscript.h>
 #include <core/logging/LogHistory.h>
 
 #include <imgui.h>
@@ -26,33 +27,14 @@ namespace
         ImVec4{ 1.00f, 0.20f, 0.80f, 1.0f },
     };
 
-    ImVec4 ColorOf(ConsoleOutputSeverity severity)
-    {
-        switch (severity)
-        {
-        case ConsoleOutputSeverity::Warning: return { 1.00f, 0.85f, 0.20f, 1.0f };
-        case ConsoleOutputSeverity::Error:   return { 1.00f, 0.35f, 0.35f, 1.0f };
-        case ConsoleOutputSeverity::Info:    break;
-        }
-        return { 0.80f, 0.80f, 0.80f, 1.0f };
-    }
-
-    // The filters are the log's; a command's output always shows.
+    // The filters are the log's; the console's own exchange always shows.
     void DrawLine(const ConsoleFeed::Line& line, const ConsoleViewState& state)
     {
-        ImVec4 color;
-        if (const auto* logged = std::get_if<ConsoleFeed::LogLine>(&line.Source))
-        {
-            const auto level = static_cast<std::size_t>(logged->Level);
-            if (!state.LevelFilter[level] || logged->Category.find(state.CategoryFilter) == std::string::npos)
-                return;
-            color = kLevelColors[level];
-        }
-        else
-        {
-            color = ColorOf(std::get<ConsoleOutputSeverity>(line.Source));
-        }
-        ImGui::PushStyleColor(ImGuiCol_Text, color);
+        const auto level = static_cast<std::size_t>(line.Level);
+        if (line.Category != kConsoleLogCategory
+            && (!state.LevelFilter[level] || line.Category.find(state.CategoryFilter) == std::string::npos))
+            return;
+        ImGui::PushStyleColor(ImGuiCol_Text, kLevelColors[level]);
         ImGui::TextUnformatted(line.Text.data(), line.Text.data() + line.Text.size());
         ImGui::PopStyleColor();
     }
@@ -171,7 +153,8 @@ namespace
     }
 }
 
-void DrawConsoleView(const LogHistory& history, ConsoleService& console, ConsoleViewState& state)
+void DrawConsoleView(const LogHistory& history, ConsoleService& console, const Logger& transcript,
+                     ConsoleViewState& state)
 {
     ConsoleRegistry& registry = console.Registry();
     state.Feed.Pull(history);
@@ -240,11 +223,10 @@ void DrawConsoleView(const LogHistory& history, ConsoleService& console, Console
 
     if (submitted && state.Input[0] != '\0')
     {
-        state.Feed.AppendInput(state.Input);
         const ConsoleResult result =
             console.ExecuteLine(state.Input, { .Description = "console ui" }, false);
+        LogConsoleExchange(transcript, state.Input, result);
         state.Feed.Pull(history);
-        state.Feed.Append(result.Output);
         state.History.Push(state.Input);
         state.Input[0] = '\0';
         state.Suggestions.clear();

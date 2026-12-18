@@ -21,6 +21,8 @@ public:
 	[[nodiscard]] const std::string& GetCategory() const { return Category; }
 
 	void Log(LogLevel level, std::string_view message) const;
+	// Written whatever the level, for what an operator typed and was told.
+	void Record(LogLevel level, std::string_view message) const;
 
 	void Debug(std::string_view message)    const { Log(LogLevel::Debug, message); }
 	void Info(std::string_view message)     const { Log(LogLevel::Info, message); }

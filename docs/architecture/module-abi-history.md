@@ -2897,7 +2897,9 @@ constructible from a list of sinks. `ILogSink::Write` takes a `LogRecord`, and `
 no level of its own. `GetLogger` also takes a name. `FileLogSink` is made by
 `FileLogSink::Open`. `DebugLogSink` is replaced by `LogHistory`, and
 `DebugService::GetLogSink` by `GetLogHistory`. `EngineDebugConfig` gains `MinLogLevel` and
-`LogRoot`. `MeshLoader` is replaced by `LoadMeshFromBytes`, `LoadMeshFromFile` and
+`LogRoot`. `Logger::Record` writes whatever the level, for the console's exchange, which
+`LogConsoleExchange` logs; `ConsoleFeed` shows only the history, and `DrawConsoleView` and
+`ConsolePanel` take the `Console` logger. `MeshLoader` is replaced by `LoadMeshFromBytes`, `LoadMeshFromFile` and
 `LoadSkinnedMeshFromBytes`, which return their error.
 
 **Fingerprint.** It covers every installed header instead of a kept list, which had missed
