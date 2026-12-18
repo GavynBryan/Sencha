@@ -270,9 +270,8 @@ namespace
         EXPECT_EQ(Outcome(Ok("world.reachable", kUp)), "reached");
     }
 
-    TEST_F(WorldReachabilityTest, ALinkThatTipsAWalkerOverOrHasNoAperturesIsUnconsidered)
+    TEST_F(WorldReachabilityTest, ALinkWithNoAperturesIsUnconsidered)
     {
-        const LinkId tipped = Link(DockDirectionBoth, 90.0f);
         WorldLink demand;
         demand.Id = World.MintLinkId();
         demand.ZoneA = Upper;
@@ -282,13 +281,17 @@ namespace
 
         const JsonValue down = Ok("world.reachable", std::string(kDown) + "}");
         EXPECT_EQ(Outcome(down), "unreached");
-        std::vector<std::string> unconsidered;
-        for (const JsonValue& name : down.Find("unconsidered")->AsArray())
-            unconsidered.push_back(name.AsString());
-        std::ranges::sort(unconsidered);
-        std::vector<std::string> expected{ LinkIdToString(tipped), LinkIdToString(demand.Id) };
-        std::ranges::sort(expected);
-        EXPECT_EQ(unconsidered, expected);
+        ASSERT_EQ(down.Find("unconsidered")->AsArray().size(), 1u);
+        EXPECT_EQ(down.Find("unconsidered")->AsArray()[0].AsString(), LinkIdToString(demand.Id));
+    }
+
+    TEST_F(WorldReachabilityTest, ALinkThatTiltsWorldUpIsWalkedLikeAnyOther)
+    {
+        const LinkId tilted = Link(DockDirectionAToB, 90.0f);
+        const JsonValue down = Ok("world.reachable", std::string(kDown) + "}");
+        EXPECT_EQ(Outcome(down), "reached") << JsonStringify(down);
+        ASSERT_EQ(down.Find("links")->AsArray().size(), 1u);
+        EXPECT_EQ(down.Find("links")->AsArray()[0].AsString(), LinkIdToString(tilted));
     }
 
     constexpr std::string_view kOntoPlatform = R"({"from": [-5, -8, -5], "to": [5, -4, 5]})";

@@ -522,7 +522,6 @@
 18	engine/src/physics/SensorOverlaps.cpp	SensorOverlaps::Commit
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
-17	engine/src/prediction/PawnStateReplay.cpp	FacingCorrection
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
 16	engine/src/profiling/RenderInstrumentation.cpp	ToString
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
@@ -567,7 +566,7 @@
 20	engine/src/zone/DockCrossing.cpp	FirstCrossing
 17	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::NeedsRebuild
 38	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::Rebuild
-29	engine/src/zone/WorldLinkValidation.cpp	ValidateAuthoredLinks
+28	engine/src/zone/WorldLinkValidation.cpp	ValidateAuthoredLinks
 90	engine/src/zone/WorldPartitionManifest.cpp	ReadWorldPartitionManifest
 25	engine/src/zone/WorldPartitionManifest.cpp	WriteWorldPartitionManifest
 89	engine/src/zone/WorldPartitionRuntime.cpp	WorldPartitionRuntime::Update

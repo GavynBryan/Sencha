@@ -101,8 +101,9 @@ crossing rules in `ZoneRules` ("Rules other modules give", below), then
 | Root | Row |
 |---|---|
 | Dynamic `RigidBody` | crosses |
-| Character (`CharacterMovement`) with `CrossesZones` | crosses; upright; carries its logic |
-| Character without `CrossesZones` | home-bound; upright; carries its logic |
+| Character (`CharacterMovement`) with `CrossesZones` | crosses; carries its logic |
+| Character without `CrossesZones` | home-bound; carries its logic |
+| Navigating agent (`NavAgent`) | as its other rows say; upright |
 | Anything else with `CrossesZones` | crosses |
 | A projectile, a kinematic or static `RigidBody`, anything else | stays stored where it is |
 

@@ -52,9 +52,11 @@ struct SENCHA_COMPONENT("sencha.world_transform_history") WorldTransformHistory
     Transform3f Previous;
     Transform3f Current;
     HistoryState State = HistoryState::Snapping;
-    // The crossing's rigid mapping, old space to new.
+    // The crossing's PoseCarry: Mapping as the first two, then Turn and Shift.
     Quatf CrossingRotation = Quatf::Identity();
     Vec3d CrossingTranslation = Vec3d::Zero();
+    Quatf CrossingTurn = Quatf::Identity();
+    Vec3d CrossingShift = Vec3d::Zero();
     float CrossedAt = 0.0f;
 };
 
@@ -92,9 +94,18 @@ void RequestTransformHistorySnap(World& world, EntityId entity);
 // The same for `entity`, which what it is parented under carries along when that snaps.
 [[nodiscard]] bool SnapsAtNextCapture(const World& world, EntityId entity);
 
-// A relocation through a rigid `mapping` at `tickFraction` of the tick the next
-// capture closes. A second one before that capture composes with the first.
-void CarryWorldTransformHistory(WorldTransformHistory& history, const Transform3f& mapping, float tickFraction);
+// How a relocation carries a drawn pose, old space to new: its position through the
+// rigid `Mapping`, its rotation by `Turn`, and then `Shift`, made after the crossing.
+struct PoseCarry
+{
+    Transform3f Mapping = Transform3f::Identity();
+    Quatf Turn = Quatf::Identity();
+    Vec3d Shift = Vec3d::Zero();
+};
+
+// A relocation at `tickFraction` of the tick the next capture closes. A second one
+// before that capture composes with the first.
+void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry& carry, float tickFraction);
 
 // Moves a parentless root just spawned to `position`, and `rotation` when given,
 // and gives it a history snapped there, so it is drawn between ticks from here

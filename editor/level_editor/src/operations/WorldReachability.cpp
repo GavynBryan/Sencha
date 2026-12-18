@@ -106,8 +106,8 @@ namespace
         std::vector<ZoneWalk> Zones;
         std::vector<Connection> Connections;
         std::vector<std::string> Unknown;
-        // World links travel cannot use: demand edges with no apertures, links
-        // validation rejects, and links that tip a walker over.
+        // World links travel cannot use: demand edges with no apertures, and links
+        // validation rejects.
         std::vector<std::string> Unconsidered;
         std::string Profile;
 
@@ -131,17 +131,12 @@ namespace
         return rejected;
     }
 
-    // A spatial link a walker can pass: well formed, and it keeps up pointing up.
     std::optional<Connection> LinkCrossing(const WorldLink& link, std::span<const AuthoredApertureCookInput> apertures,
                                            const std::set<std::uint64_t>& rejected)
     {
         const AuthoredApertureCookInput* a = FindAuthoredAperture(apertures, link.EndpointA.Target);
         const AuthoredApertureCookInput* b = FindAuthoredAperture(apertures, link.EndpointB.Target);
         if (a == nullptr || b == nullptr || rejected.contains(link.Id.Value))
-            return std::nullopt;
-        const Transform3f aToB = ApertureMapping(MakeApertureFrame(a->Transform, a->Aperture.HalfExtents),
-                                                 MakeApertureFrame(b->Transform, b->Aperture.HalfExtents));
-        if (!IsUprightMapping(aToB))
             return std::nullopt;
         return Connection{ .Link = link.Id, .Name = LinkIdToString(link.Id), .A = link.ZoneA, .B = link.ZoneB,
                            .FrameA = a->Transform, .FrameB = b->Transform, .Half = a->Aperture.HalfExtents,
@@ -466,8 +461,8 @@ namespace
             "is left through a dock: by walking to its mouth, crossing it the ways it allows, and landing "
             "where it puts you, so a dock in a floor is a drop. A gated dock counts as shut in the sure walk unless "
             "assumed open. A world link with two apertures is walked the same way, in at the front of one and out "
-            "at the front of the other, within a zone or between two; a link with no apertures, one the world's "
-            "validation rejects, or one that tips a walker over, is listed as unconsidered. Opens every zone.";
+            "at the front of the other, within a zone or between two; a link with no apertures, or one the world's "
+            "validation rejects, is listed as unconsidered. Opens every zone.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, Parameters({
             DataField::Vector("from", {}, "world position"), DataField::Vector("to", {}, "world position") }));
         entry.Definition.Result = DataField::Record({}, {}, {}, {

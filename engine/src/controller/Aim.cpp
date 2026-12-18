@@ -4,6 +4,7 @@
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <math/Quat.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/transform/TransformComponents.h>
 
 Aim AimOf(const World& world, EntityId entity)
@@ -24,4 +25,12 @@ Aim AimOf(const World& world, EntityId entity)
     aim.Origin = transform->Position + (origin != nullptr ? facing.RotateVector(origin->Offset) : Vec3d::Zero());
     aim.Direction = looking.RotateVector(Vec3d::Forward());
     return aim;
+}
+
+LookOrientation LookOf(const World& world, EntityId entity)
+{
+    if (const LookOrientation* look = world.TryGetIfRegistered<LookOrientation>(entity))
+        return *look;
+    const LocalTransform* body = world.TryGetIfRegistered<LocalTransform>(entity);
+    return LookOrientation{ .Yaw = body != nullptr ? YawAboutWorldUp(body->Value.Rotation) : 0.0f };
 }

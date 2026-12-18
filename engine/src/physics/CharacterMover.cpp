@@ -87,8 +87,8 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mUp = JPH::Vec3::sAxisY();
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
     settings->mPredictiveContactDistance = ContactScanDistance;
-    // Keep the character out of geometry by its own margin, like a body skin.
-    settings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -radius);
+    // Only what touches the rounded bottom holds it up, never what its side brushes.
+    settings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), cylinderHalfHeight);
 
     Impl->Character = new JPH::CharacterVirtual(settings, ToJphR(position), JPH::Quat::sIdentity(),
                                                 PackEntity(config.Owner), &Impl->Scene->System);

@@ -590,8 +590,6 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
     // The step a replay runs and the live bulk pass, given the same request every tick.
     DoorWorld stepped(Around::OpenFloors);
     DoorWorld bulk(Around::OpenFloors);
-    (void)stepped.Sets.BuildPending();
-    (void)bulk.Sets.BuildPending();
     bulk.Movers.RecordSweeps(true);
     const EntityId replayed = stepped.Character(Vec3d{ 0.1f, 1.0f, -2 }, PersistentStoragePartition);
     const EntityId live = bulk.Character(Vec3d{ 0.1f, 1.0f, -2 }, PersistentStoragePartition);
@@ -601,27 +599,10 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
     int bulkTick = -1;
     for (int tick = 0; tick < 240; ++tick)
     {
-        World& one = stepped.Runtime.Entities();
-        World& two = bulk.Runtime.Entities();
-        stepped.Movers.Reconcile(one, stepped.Partitions);
-        bulk.Movers.Reconcile(two, bulk.Partitions);
-        const std::uint32_t serialBefore = RelocationSerialOf(one, replayed);
-        StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt);
-        // The request the sweep ran with: a crossing turned the stored one through the link afterwards.
-        MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
-        if (RelocationSerialOf(one, replayed) != serialBefore)
-        {
-            const Quatf back = one.GetResource<ResolvedLinks>().Find(kDoor)->BToA.Rotation;
-            request.Velocity = back.RotateVector(request.Velocity);
-            request.UpAxis = back.RotateVector(request.UpAxis);
-        }
-        *two.TryGet<MotionRequest>(live) = request;
-        bulk.Movers.Drive(two, bulk.Partitions, kDt);
-        bulk.Traversal.CrossRecordedSweeps();
-        bulk.Traversal.Drain();
-        if (steppedTick < 0 && RelocationSerialOf(one, replayed) == 1u)
+        StepBothWays(stepped, replayed, bulk, live, intent, static_cast<std::uint64_t>(tick));
+        if (steppedTick < 0 && RelocationSerialOf(stepped.Runtime.Entities(), replayed) == 1u)
             steppedTick = tick;
-        if (bulkTick < 0 && RelocationSerialOf(two, live) == 1u)
+        if (bulkTick < 0 && RelocationSerialOf(bulk.Runtime.Entities(), live) == 1u)
             bulkTick = tick;
         ASSERT_LT((stepped.Centre(replayed) - bulk.Centre(live)).Magnitude(), 1e-4f) << "tick " << tick;
     }

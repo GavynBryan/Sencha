@@ -46,7 +46,7 @@ namespace linked_zones
         link.AToB = ApertureMapping(link.FrameA, link.FrameB);
         link.BToA = InverseRigidMapping(link.AToB);
         link.Directions = directions;
-        link.Upright = IsUprightMapping(link.AToB);
+        link.Upright = KeepsWorldUp(link.AToB.Rotation);
         link.ParticipationA = kPlayed;
         link.ParticipationB = kPlayed;
         return link;

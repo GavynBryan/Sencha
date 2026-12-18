@@ -248,8 +248,8 @@ TEST(ApertureFrame, MappingCarriesEntryOntoExitInEveryOrientation)
         EXPECT_TRUE((bToA.Rotation * turn).NearlyEquals(Quatf::Identity(), kClose)
                     || (bToA.Rotation * turn).NearlyEquals(-Quatf::Identity(), kClose))
             << c.Name;
-        EXPECT_EQ(IsUprightMapping(aToB), c.Upright) << c.Name;
-        EXPECT_EQ(IsUprightMapping(bToA), c.Upright) << c.Name;
+        EXPECT_EQ(KeepsWorldUp(aToB.Rotation), c.Upright) << c.Name;
+        EXPECT_EQ(KeepsWorldUp(bToA.Rotation), c.Upright) << c.Name;
     }
 }
 
@@ -281,9 +281,9 @@ TEST(ApertureFrame, UprightToleranceIsJudgedOnTheImageOfUp)
     const ApertureFrame a = Frame(Vec3d::Zero());
     const auto rolled = [&](float radians) { return ApertureMapping(a, Frame(Vec3d{ 5, 0, 0 }, Roll(radians))); };
     const float limit = std::acos(1.0f - tolerance);
-    EXPECT_TRUE(IsUprightMapping(rolled(0.0f)));
-    EXPECT_TRUE(IsUprightMapping(rolled(0.9f * limit)));
-    EXPECT_FALSE(IsUprightMapping(rolled(1.1f * limit)));
+    EXPECT_TRUE(KeepsWorldUp(rolled(0.0f).Rotation));
+    EXPECT_TRUE(KeepsWorldUp(rolled(0.9f * limit).Rotation));
+    EXPECT_FALSE(KeepsWorldUp(rolled(1.1f * limit).Rotation));
     const Transform3f atTolerance = rolled(limit);
     const float shortfall = 1.0f - atTolerance.Rotation.RotateVector(Vec3d::Up()).Dot(Vec3d::Up());
     EXPECT_NEAR(shortfall, tolerance, 1.0e-6f) << "the tilt is measured as the cosine the test sets";

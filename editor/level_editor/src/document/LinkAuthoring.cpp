@@ -91,18 +91,11 @@ void ShiftLinkedApertures(Transform3f& edited, Transform3f& partner, Vec2d offse
 
 LinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> records)
 {
-    bool tipsOver = false;
     for (const ContentRiskRecord& record : records)
-    {
-        if (record.Kind != ContentRiskSourceKind::Link || record.SourceId != link.Id.Value)
-            continue;
-        if (record.Severity == ContentRiskSeverity::Error)
+        if (record.Kind == ContentRiskSourceKind::Link && record.SourceId == link.Id.Value
+            && record.Severity == ContentRiskSeverity::Error)
             return LinkState::Invalid;
-        tipsOver = tipsOver || record.RuleId == LinkRule::NotUpright;
-    }
-    if (!NamesApertures(link))
-        return LinkState::DemandOnly;
-    return tipsOver ? LinkState::NotUpright : LinkState::Linked;
+    return NamesApertures(link) ? LinkState::Linked : LinkState::DemandOnly;
 }
 
 ApertureState StateOfAperture(std::span<const ApertureClaim> claims, std::span<const ContentRiskRecord> records)
@@ -114,7 +107,6 @@ ApertureState StateOfAperture(std::span<const ApertureClaim> claims, std::span<c
     switch (StateOfLink(claims.front().Value, records))
     {
     case LinkState::Linked: return ApertureState::Linked;
-    case LinkState::NotUpright: return ApertureState::NotUpright;
     case LinkState::DemandOnly:
     case LinkState::Invalid: return ApertureState::Invalid;
     }

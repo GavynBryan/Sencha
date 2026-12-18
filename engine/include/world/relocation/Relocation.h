@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -17,6 +18,8 @@ struct RigidRelocation
 {
     // Old space to new space; unit scale.
     Transform3f Mapping = Transform3f::Identity();
+    // Velocity and aim go through Mapping, the body through PoseMapping, which keeps it standing.
+    std::optional<Transform3f> PoseMapping{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;
 };
@@ -36,8 +39,6 @@ struct RelocationResult
     // The refusing component's stable name.
     std::string_view Component{};
     std::uint32_t Serial = 0;
-    // The mapping tilts world up, so state held about world up was kept.
-    bool KeptUprightState = false;
     // The root first, then its descendants: everything relocated.
     std::vector<EntityId> Group{};
 };
@@ -68,6 +69,8 @@ struct FrameRelocation
     EntityId Entity{};
     std::uint32_t Serial = 0;
     Transform3f Mapping = Transform3f::Identity();
+    // Its world pose before the relocation.
+    Transform3f Before = Transform3f::Identity();
     float TickFraction = 0.0f;
 };
 

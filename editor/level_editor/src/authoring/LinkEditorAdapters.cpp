@@ -44,7 +44,6 @@ ApertureState ShownAs(LinkState state)
     switch (state)
     {
     case LinkState::Linked: return ApertureState::Linked;
-    case LinkState::NotUpright: return ApertureState::NotUpright;
     case LinkState::DemandOnly: return ApertureState::Unlinked;
     case LinkState::Invalid: return ApertureState::Invalid;
     }
@@ -60,7 +59,6 @@ Vec4 StrokeColour(ApertureState state, bool selected)
     switch (state)
     {
     case ApertureState::Linked: return EditorTheme::ZoneGraphLink;
-    case ApertureState::NotUpright: return EditorTheme::ProblemWarning;
     case ApertureState::Unlinked:
     case ApertureState::Invalid: break;
     }
@@ -72,7 +70,6 @@ std::string_view StateText(ApertureState state)
     switch (state)
     {
     case ApertureState::Linked: return "Linked";
-    case ApertureState::NotUpright: return "Not upright";
     case ApertureState::Unlinked: return "Unlinked";
     case ApertureState::Invalid: break;
     }
@@ -84,7 +81,6 @@ std::string StateSentence(ApertureState state)
     switch (state)
     {
     case ApertureState::Linked: return "Linked: what enters the front comes out of the other end";
-    case ApertureState::NotUpright: return "Linked, but not upright: characters cannot pass";
     case ApertureState::Unlinked: return "Unlinked: no link names this aperture";
     case ApertureState::Invalid: break;
     }

@@ -25,14 +25,25 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return Transform3f{ back.RotateVector(-mapping.Position), back, Vec3d::One() };
 }
 
-[[nodiscard]] inline bool IsUprightMapping(const Transform3f& mapping, float tolerance = kUprightCosineTolerance)
+[[nodiscard]] inline bool KeepsWorldUp(const Quatf& rotation)
 {
-    return 1.0f - mapping.Rotation.RotateVector(Vec3d::Up()).Dot(Vec3d::Up()) <= tolerance;
+    return 1.0f - rotation.RotateVector(Vec3d::Up()).Dot(Vec3d::Up()) <= kUprightCosineTolerance;
 }
 
 // Radians about +Y: 0 facing -Z, positive turning towards -X, as FromAxisAngle(Up, yaw) turns.
+[[nodiscard]] inline float YawOfDirection(const Vec3d& direction) { return std::atan2(-direction.X, -direction.Z); }
+
 [[nodiscard]] inline float YawAboutWorldUp(const Quatf& rotation)
 {
-    const Vec3d forward = rotation.RotateVector(Vec3d::Forward());
-    return std::atan2(-forward.X, -forward.Z);
+    return YawOfDirection(rotation.RotateVector(Vec3d::Forward()));
+}
+
+// Takes `centre` where `mapping` takes it and turns only about world up, by `yaw`, so
+// what stood upright still does. A mapping that keeps world up is returned as it is.
+[[nodiscard]] inline Transform3f PoseMappingAbout(const Transform3f& mapping, const Vec3d& centre, float yaw)
+{
+    if (KeepsWorldUp(mapping.Rotation))
+        return mapping;
+    const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+    return Transform3f{ mapping.TransformPoint(centre) - turn.RotateVector(centre), turn, Vec3d::One() };
 }

@@ -129,11 +129,6 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
                 report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ExtentsDiffer),
                        std::format("link {} joins apertures of {}x{} and {}x{} half extents", name, halfA.X, halfA.Y,
                                    halfB.X, halfB.Y));
-            const ApertureFrame frameA = MakeApertureFrame(found[0]->Transform, halfA);
-            const ApertureFrame frameB = MakeApertureFrame(found[1]->Transform, halfB);
-            if (!IsUprightMapping(ApertureMapping(frameA, frameB)))
-                report(ContentRiskSeverity::Warning, link->Id, std::string(LinkRule::NotUpright),
-                       std::format("link {} does not keep up pointing up, so characters cannot pass it", name));
         }
 
         const ZoneHeader* zoneA = FindZoneHeader(manifest, link->ZoneA);

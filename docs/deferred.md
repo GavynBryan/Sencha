@@ -2083,14 +2083,37 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Characters through non-upright links
+## A view carried through a tilted link
 
-- **What:** a link whose mapping tilts world up is solid to characters
-  (`CrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
-  world up and the character capsule never tilts.
-- **Where:** `CrossingRefusalEverywhere` in `engine/src/zone/CrossingAdmission.cpp`.
-- **Trigger:** a general up-axis facing model for `LookOrientation` and the
-  character capsule.
+- **What:** a character that crosses a link that tilts world up keeps its aim, but
+  the drawn view turns to the upright pose at the plane instead of rolling upright
+  from where it was carried, and the eye, half a metre over the centre, can be
+  drawn past the exit's plane for a frame or two. What the easing needs is already
+  recorded: `FrameRelocation`'s rotation, the pose before and the serial.
+- **Where:** `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 5;
+  `engine/src/camera/`.
+- **Trigger:** the next branch of stage 16E, which owns the view righting itself.
+
+## A slow arrival out of a floor
+
+- **What:** a character that walks into a wall whose other end lies in a floor rises
+  only as far as its walking speed lifts it, falls back through and comes out of the
+  wall again. Nothing lifts it onto the rim. `world.reachable` counts such an exit as
+  reached, since its walk lands one step in front of the aperture.
+- **Where:** `ArrivalThrough` (`engine/src/movement/LinkTraversal.cpp`); plan
+  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 3.4,
+  `minimum_exit_rise`.
+- **Trigger:** the branch of stage 16E that adds the minimum exit rise to a link.
+
+## A thin shelf just in front of a tilted exit
+
+- **What:** a character with no room where it comes out is moved out along the exit's
+  normal by a sweep of the ball about its centre, so a shelf at head height that is
+  thinner than the move can end up behind it. The whole capsule cannot be swept: it
+  has no room where the sweep starts.
+- **Where:** `NearestRoomToStandUp` (`engine/src/movement/CharacterRoom.cpp`).
+- **Trigger:** the first level with a shelf, pipe or rail within a capsule's half
+  height of a tilted exit, or the minimum exit rise, which moves the same arrival.
 
 ## Curved-path crossing within one step
 

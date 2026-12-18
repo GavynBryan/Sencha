@@ -188,3 +188,91 @@ TEST(TransformHistoryRelocation, TwoCrossingsInOneTickComposeAndCrossAtTheLater)
         << "there and back again composes to no move at all";
     EXPECT_FLOAT_EQ(world.Entities.TryGet<WorldTransformHistory>(world.Walker)->CrossedAt, 0.6f);
 }
+
+namespace
+{
+    // A tick of falling ten metres a second through a floor and out of a wall, standing up
+    // half a metre higher and a little out; the centre passes the plane at kCrossedAt.
+    struct FallThroughAFloor : WalkWorld
+    {
+        const Transform3f Mapping{ Vec3d(50.0f, 4.0f, 0.0f),
+                                   Quatf::FromAxisAngle(Vec3d::Right(), std::numbers::pi_v<float> * 0.5f), Vec3d::One() };
+        const Vec3d Start{ 0.3f, 0.25f, 0.2f };
+        const Vec3d Fall{ 0.0f, -1.0f, 0.0f };
+        const Vec3d StoodUp{ 0.0f, 0.5f, 0.1f };
+        const float Yaw = 2.0f;
+        EntityId Held;
+
+        FallThroughAFloor()
+        {
+            Step(Start);
+            Held = Spawn(Start + Vec3d(0.4f, 0.0f, 0.0f));
+            Entities.AddComponent<Parent>(Held, Parent{ Walker });
+            Entities.TryGet<LocalTransform>(Held)->Value.Position = Vec3d(0.4f, 0.0f, 0.0f);
+            Capture();
+            Step(Fall);
+            Entities.TryGet<WorldTransform>(Held)->Value.Position += Fall;
+            Transform3f upright = PoseMappingAbout(Mapping, Start + Fall, Yaw);
+            upright.Position += StoodUp;
+            EXPECT_EQ(RelocateEntity(Entities, Walker, RigidRelocation{ .Mapping = Mapping,
+                                                                        .PoseMapping = upright,
+                                                                        .TickFraction = kCrossedAt }).Outcome,
+                      RelocationOutcome::Relocated);
+            Capture();
+        }
+
+        Transform3f Drawn(EntityId entity, double alpha) const { return PresentationPoseOf(Entities, entity, alpha); }
+    };
+}
+
+TEST(TransformHistoryRelocation, StandingUpShowsNothingBeforeThePlane)
+{
+    const FallThroughAFloor world;
+    for (const double alpha : { 0.0, 0.1, 0.2, 0.2499 })
+    {
+        const Vec3d falling = world.Start + world.Fall * static_cast<float>(alpha);
+        EXPECT_TRUE(Near(world.Drawn(world.Walker, alpha).Position, falling)) << alpha;
+        EXPECT_TRUE(world.Drawn(world.Walker, alpha).Rotation.NearlyEquals(Quatf::Identity(), 1e-5f)) << alpha;
+        EXPECT_TRUE(Near(world.Drawn(world.Held, alpha).Position, falling + Vec3d(0.4f, 0.0f, 0.0f))) << alpha;
+    }
+}
+
+TEST(TransformHistoryRelocation, TheCentreComesOutOfThePlaneWhereItWentInAndMovesUpFromThere)
+{
+    const FallThroughAFloor world;
+    const auto through = [&](double alpha) {
+        return world.Mapping.TransformPoint(world.Start + world.Fall * static_cast<float>(alpha));
+    };
+    EXPECT_TRUE(Near(world.Drawn(world.Walker, kCrossedAt).Position, through(kCrossedAt)));
+    EXPECT_TRUE(Near(world.Drawn(world.Walker, 0.625).Position, through(0.625) + world.StoodUp * 0.5f));
+    EXPECT_TRUE(Near(world.Drawn(world.Walker, 1.0).Position, through(1.0) + world.StoodUp));
+
+    const Quatf upright = Quatf::FromAxisAngle(Vec3d::Up(), world.Yaw);
+    for (const double alpha : { 0.25, 0.6, 1.0 })
+        EXPECT_TRUE(world.Drawn(world.Walker, alpha).Rotation.NearlyEquals(upright, 1e-5f))
+            << "upright and turned at once, " << alpha;
+    EXPECT_TRUE(Near(world.Drawn(world.Held, 1.0).Position,
+                     through(1.0) + world.StoodUp + upright.RotateVector(Vec3d(0.4f, 0.0f, 0.0f))));
+}
+
+TEST(TransformHistoryRelocation, ATiltedCrossingAndAnUprightOneInOneTickCompose)
+{
+    WalkWorld world;
+    world.Capture();
+    const Vec3d step(1.0f, 0.0f, 0.0f);
+    world.Step(step);
+    const Transform3f tilted{ Vec3d(0.0f, 9.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Backward(), 1.0f), Vec3d::One() };
+    const Vec3d stoodUp(0.0f, 0.3f, 0.0f);
+    Transform3f upright = PoseMappingAbout(tilted, step, 0.5f);
+    upright.Position += stoodUp;
+    (void)RelocateEntity(world.Entities, world.Walker,
+                         RigidRelocation{ .Mapping = tilted, .PoseMapping = upright, .TickFraction = 0.2f });
+    (void)RelocateEntity(world.Entities, world.Walker,
+                         RigidRelocation{ .Mapping = kMapping, .PoseMapping = kMapping, .TickFraction = 0.6f });
+    world.Capture();
+
+    EXPECT_TRUE(Near(world.PresentedAt(0.5), step * 0.5f)) << "drawn from before both until the later";
+    EXPECT_TRUE(Near(world.PresentedAt(1.0), kMapping.TransformPoint(tilted.TransformPoint(step) + stoodUp)));
+    EXPECT_TRUE(PresentationPoseOf(world.Entities, world.Walker, 1.0)
+                    .Rotation.NearlyEquals(kMapping.Rotation * Quatf::FromAxisAngle(Vec3d::Up(), 0.5f), 1e-5f));
+}

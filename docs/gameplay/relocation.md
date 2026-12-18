@@ -4,8 +4,8 @@ Moving an entity discontinuously is one operation with one owner:
 `RelocateEntity` (`engine/include/world/relocation/Relocation.h`). It moves an
 entity and everything below it through a rigid mapping, from the space it is in
 to the space it arrives in, and relocates every piece of world-space state the
-group holds: positions are mapped, velocities and directions turned, facings
-turned about world up, and state that only makes sense where it was found is
+group holds: positions are mapped, velocities and directions turned, aims
+turned, and state that only makes sense where it was found is
 reset or ended. It advances each moved entity's `RelocationSerial`, records the
 mapping for the frame, and carries the transform history across so the move is
 drawn without a streak or a hitch.
@@ -20,8 +20,9 @@ too; none of them writes its own transfer. Its sibling without a mapping,
 ```cpp
 struct RigidRelocation
 {
-    Transform3f Mapping;      // old space to new space
-    float TickFraction = 0.0f; // where in the tick it crossed
+    Transform3f Mapping;                        // old space to new space
+    std::optional<Transform3f> PoseMapping{};    // what an upright traveller's body goes through
+    float TickFraction = 0.0f;                  // where in the tick it crossed
 };
 
 RelocationResult RelocateEntity(World&, EntityId root, const RigidRelocation&);
@@ -49,8 +50,8 @@ In order, it:
    rigid (unit scale within `kRigidScaleTolerance`), and a group in which any
    member carries a component whose rule refuses. Nothing has changed when it
    refuses, and a refusal names the component by its stable name;
-2. runs every `Maps` and `MapsWhenUpright` rule for every member, then every
-   group rule once, then every `Mirrors` rule;
+2. runs every `Maps` rule for every member, then every group rule once, then
+   every `Mirrors` rule;
 3. advances each member's `RelocationSerial`, records each member's
    relocation in `FrameRelocations`, and records its turn in the member's
    `RelocationTurns` when it carries one.
@@ -79,9 +80,10 @@ snap does.
 ### Policy stays with the caller
 
 The operation decides what a relocation does to state. Who may be relocated and
-where to is the caller's. Link traversal refuses what it cannot carry through
-a link: a tilted link, an authored zone-owned character, a destination not
-ready for it. None of that is in the operation.
+where to is the caller's, and so is whether the traveller stands upright
+("Upright travellers" below). Link traversal refuses what it cannot carry through
+a link: an authored zone-owned character, a destination not ready for it. None of
+that is in the operation.
 
 ## Rules
 
@@ -93,7 +95,6 @@ that owns it or from a game module; nothing edits the operation.
 | Kind | Runs | For |
 |---|---|---|
 | `Maps` | under every rigid mapping | state that maps, turns or resets |
-| `MapsWhenUpright` | only under a mapping that keeps world up | state held about world up |
 | `Mirrors` | after every `Maps` rule of the group | a backend's copy of relocated state |
 | `Refuses` | never: the entity is refused | world-space state nothing defines carrying |
 
@@ -122,11 +123,12 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `LocalTransform` | mapped, on an entity with no parent; a child's is in its parent's space |
 | `WorldTransform` | mapped |
 | `WorldTransformHistory` | carried ("Presenting" below) |
-| `KinematicState.Velocity`, `MovementIntent.WishDir`, `MotionBursts` velocities, `MotionImpulse`, `MotionAxisOverride.PlanarVelocity`, `LocomotionOutput` and `MotionRequest` velocity and up axis | turned |
+| `KinematicState.Velocity`, `MotionBursts` velocities, `MotionImpulse`, `MotionAxisOverride.PlanarVelocity`, `LocomotionOutput` and `MotionRequest` velocity | turned |
+| `MovementIntent.WishDir`, `LocomotionOutput` and `MotionRequest` up axis | turned with the pose |
 | `SupportState`, `Immersion` | reset; found again by the first sweep on the far side |
 | `TetherSession` | a point anchor mapped; an entity anchor left alone |
-| `ClingSession` | anchor and normal carried when the surface is in the group; otherwise a forced `RequestLocomotionMode` to the free mode, so the mode's own exit ends it |
-| `LookOrientation.Yaw` | the mapping's turn about world up added (`MapsWhenUpright`) |
+| `ClingSession` | anchor and normal carried with the pose when the surface is in the group; otherwise a forced `RequestLocomotionMode` to the free mode, so the mode's own exit ends it |
+| `LookOrientation` | the aim turned ("Aim" below), pitch held within the look's own limits |
 | `RigidBody` linear and angular velocity | turned |
 | `PhysicsJoint` | where it was placed (`Placed`), mapped when it is known; a joint breaks when a crossing carries one of its ends and not the other, and, when it has a place of its own (an end that is the world, or a pulley), when it or an end crosses (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
 | `ProjectileMotion.Velocity` | turned |
@@ -183,8 +185,8 @@ holds no world-space state at all:
   follower replaces it when it plans again;
 - `FlightSession`: it holds no world-space state;
 - `PendingLookInput`: a World resource of look displacement not yet consumed. A
-  displacement from the aim, not a heading, so it needs no turn once the aim's
-  yaw has turned.
+  displacement from the aim, not a heading, so it needs no turn once the aim
+  has turned.
 
 Pose state held outside components (the animation pose pool's model-space poses,
 the camera's presentation state, the particle runtime's anchored instances) is
@@ -192,20 +194,62 @@ not the operation's: the pose pool is local to the skeleton, the cameras answer
 a relocation in their own stage, and an anchored particle instance sees the
 serial change and jumps (`docs/particles/runtime.md`, "Jumps").
 
-## Facing and a tilted mapping
+## Upright travellers
 
-`LookOrientation` is yaw and pitch about world up, and the character capsule
-never tilts. A mapping keeps world up when the cosine between up and the mapped
-up is within `kUprightCosineTolerance` of one (`math/geometry/3d/RigidMapping.h`).
-Under such a mapping the yaw rule adds the mapping's turn about up
-(`YawAboutWorldUp`).
+A character's capsule stands along world up and its gravity is the world's,
+through a mapping of any tilt. So two things happen to it where one happens to a
+body that tumbles with the mapping:
 
-Under a mapping that tilts world up, a yaw has no meaning to carry. The
-operation keeps every `MapsWhenUpright` rule's state as it was, still relocates
-everything else, and says so in `RelocationResult::KeptUprightState`. It does not
-refuse: a tumbling body that happens to carry an aim crosses as a body. Link
-traversal does not offer a character a tilted mapping at all; that is the
-link's policy, not the operation's.
+- velocities, impulses and the aim go through `Mapping`. Speed is kept exactly,
+  and the aim points at the same thing seen through the link;
+- poses, the wished heading and up axes go through `PoseMapping`: the turn
+  about world up and the move that leave an upright traveller upright where
+  `Mapping` takes its centre.
+
+`PoseMappingAbout(mapping, centre, yaw)` (`math/geometry/3d/RigidMapping.h`)
+makes one. A mapping that keeps world up is returned as it is, so an upright link
+gives the same bits with the field as without it. The caller adds to its
+`Position` whatever more it moves the traveller by. Link traversal sets it for
+characters, with the yaw change of the look, or of the body for a character with
+no look. A projectile or a prop has none, and every one of its poses goes through
+`Mapping`.
+
+A rule reads `RelocationFrame`: `MapPoint` and `MapVector` go through `Mapping`,
+and `MapPose`, `MapPosePoint` and `MapPoseVector` through the pose's mapping,
+which is `Mapping` again for a traveller without the field.
+
+A mapping keeps world up when the cosine between up and the mapped up is within
+`kUprightCosineTolerance` of one (`KeepsWorldUp`).
+
+## Aim
+
+An aim is a yaw about world up and a pitch from level. `TurnAim`
+(`math/geometry/3d/AimAngles.h`) is the one place that works out where a rotation
+points it: crossings, commands on the authority, replays, and the platformer
+template's camera all ask it.
+
+- A rotation that keeps world up only adds its turn to the yaw, but still clamps an
+  aim already outside the look's limits to them.
+- Every direction is some yaw and pitch, so the direction is kept exactly. Only
+  the roll is lost, which yaw and pitch cannot say.
+- The yaw comes from the level part of the turned direction. Where its pitch is
+  past the limits, the pitch stops at the limit and the yaw comes from the turned
+  up vector, unless it is past by no more than rounding (a thousandth of a radian), so
+  an aim held at the limit keeps its yaw when it is framed back and turned again.
+  Looking straight up with the top of the head towards a wall is facing
+  away from that wall.
+- With limits narrower than the poles and an aim rolled far over, the up vector's
+  yaw can be well away from the direction's. The engine's default limits are ten
+  degrees from the poles.
+- `TurnedAim::YawChange` is how far the yaw turned, at most half a turn. The
+  wished heading turns by it.
+- `AimBeforeTurn` undoes a turn made with the default limits, the poles, at every
+  aim, whole turns of yaw included. Commands are framed with those, so framing
+  one never clamps. A turn that a look's own limits clamped cannot be undone
+  exactly: a predicted crossing that is refused gives the aim back less what the
+  limit took. Nor does an aim remember the roll a crossing lost, so where one command
+  is carried through several tilted crossings and ends past the limit, its yaw there is
+  its own machine's; the next command sampled after them agrees again.
 
 ## `RelocationSerial`
 
@@ -269,28 +313,32 @@ discontinuities"); particle anchoring is the first such consumer
 
 ## `RelocationTurns`
 
-A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the turn
-about world up of the entity's last `kRelocationTurnDepth` (8) relocations,
+A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the
+rotations of the entity's last `kRelocationTurnDepth` (8) relocations,
 keyed by the serial each one advanced to. Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
-before it is never mistaken for one that turned nothing. A serial with an entry turned by that entry's yaw. A serial with
-no entry turned nothing, as a placement does. `TurnBetween` sums the turns from
-one serial to a later one. It answers nothing for a serial older than the floor,
-which an eviction raises, or for one the entity never reached. `NetOwner` owes
-it (its `DerivedComponents`), and it is sent to the owner only. Commands sampled
-under one serial and run under another are carried through it, and so is the
-owner's facing after a mispredicted crossing (`docs/plans/networking.md`,
-section 7.5). The limit is the ring's depth. A command older than that runs as
-sampled, and the run is counted where it happens. The cost is 72 bytes per
-owned entity, and a few bits on the wire when it changes.
+before it is never mistaken for one that turned nothing. A serial with an entry
+turned by that entry's rotation. A serial with no entry turned nothing, as a
+placement does. `TurnBetween` composes the rotations from one serial to a later
+one, and its conjugate takes a direction back, at any tilt. It answers nothing
+for a serial older than the floor, which an eviction raises, or for one the
+entity never reached. `NetOwner` owes it (its `DerivedComponents`), and it is
+sent to the owner only. Commands sampled under one serial and run under another
+are carried through it, and so is the owner's aim after a mispredicted crossing
+(`docs/plans/networking.md`, section 7.5). The limit is the ring's depth. A
+command older than that runs as sampled, and the run is counted where it happens.
+The cost is 168 bytes per owned entity, and on the wire the rotations, 128 bytes,
+to the owner on each relocation.
 
 ## `FrameRelocations`
 
 A World resource listing the frame's relocations in order: entity, serial
-after, mapping, tick fraction. A consumer that wants to carry its own history
+after, mapping, the world pose before, tick fraction. A consumer that wants to carry its own history
 across reads the mapping; one that only needs to reset compares serials and
-never reads it. Particle anchoring reads it: a world-space effect on an entity
+never reads it. The mapping and the pose before say where a view carried whole
+through the link would be, which is what a presentation that rights itself from
+there needs. Particle anchoring reads it: a world-space effect on an entity
 carried through a link lays its trail up to the entry and on from the exit
 (`docs/particles/runtime.md`, "Jumps").
 
@@ -329,6 +377,11 @@ it cross. A relocation is carried instead:
 - for a presentation alpha before the crossing fraction, the blended pose is
   carried back through the inverse mapping: the entity is still drawn on the
   side it came from. At and after it, the blend is drawn as is;
+- an upright traveller's position is carried along the link's own mapping and its
+  rotation by its upright turn, so it is drawn going into the plane where it
+  comes out of it. What it is moved by beyond the mapping, to where it stands up
+  clear of the rim, is kept apart (`PoseCarry::Shift`) and drawn only after the
+  plane, over the rest of the tick;
 - the next capture clears it.
 
 A tick fraction means where in the tick that the next capture closes the entity

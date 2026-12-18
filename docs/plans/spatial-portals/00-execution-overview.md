@@ -176,13 +176,13 @@ id, a matrix or a zone.
 
 One aperture belongs to at most one link. Cook and runtime both check.
 
-### D4. Rectangular rigid apertures; characters need upright links
+### D4. Rectangular rigid apertures; characters stay upright
 
 Apertures are rectangles under translation and rotation at unit scale. A link is
 *upright* when its mapping keeps world up. Any valid link carries views, particles,
-traces, bodies and light. Only upright links carry characters, because
-`LookOrientation` is yaw and pitch about world up and the character capsule never
-tilts. A non-upright link is a solid boundary to a character and is reported at cook.
+traces, bodies, light and characters. A character crosses a link that is not upright
+standing up as it comes out, its velocity and aim carried
+(`08-orientation-and-gravity.md`). Only a navigating agent is held at one.
 
 ### D5. Endpoints are fixed while linked; links may be made during play (owner)
 
@@ -376,7 +376,6 @@ Each is added to `docs/deferred.md` by the stage that creates it.
 
 | Deferred | Created by | Trigger |
 |---|---|---|
-| Characters through non-upright links | Stage 3 | A general up-axis facing model for `LookOrientation` and the character capsule. |
 | Sight and hearing through a link | Stage 6 | The first authored encounter that needs an agent to perceive through one. |
 | Runtime open and close of a link | Stage 1 | The first content that gates a link. Generalise `DockGateBinding` to links, not a second gate. |
 | Cross-zone navigation through a link | Stage 6 | The cross-zone planner. Links have positions from Stage 1. |

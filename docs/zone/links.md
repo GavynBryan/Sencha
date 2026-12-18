@@ -42,9 +42,9 @@ reads as a demand-only link.
   normalizes, unit scale (`IsRigidMapping`, `math/geometry/3d/RigidMapping.h`),
   and finite positive half extents.
 - A link is *upright* when its mapping turns world up onto world up within
-  `ApertureTolerance::Upright`. Only upright links can carry characters (their
-  facing is yaw and pitch about world up). Any valid link can carry everything
-  else.
+  `ApertureTolerance::Upright`. Any valid link carries everything, characters
+  included ("Crossing upright" below). Only a navigating agent needs an upright
+  one, because its route is planned over floors as they lie.
 
 `ApertureMapping(entry, exit)` returns a unit-scale `Transform3f`. Apply it to a
 point with `TransformPoint`. Apply it to a direction, a linear velocity or an
@@ -67,7 +67,7 @@ They touch no ECS, renderer, physics or cvar.
 | `SphereSupportInterval`, `CapsuleSupportInterval` | the nearest and farthest signed distance a shape reaches |
 | `CrossAperture` | where a segment passes through the rectangle, and which way |
 | `CrossApertureFromFront` | the same, keeping only a crossing from front to back |
-| `ApertureMapping` | the rigid transform between two frames; `IsUprightMapping` (`math/geometry/3d/RigidMapping.h`) says whether it keeps up |
+| `ApertureMapping` | the rigid transform between two frames; `KeepsWorldUp(mapping.Rotation)` (`math/geometry/3d/RigidMapping.h`) says whether it keeps up |
 
 The plane belongs to the front for crossings. A segment that ends on the plane
 has not crossed, and one that starts on it and goes behind crosses at fraction
@@ -211,7 +211,7 @@ height typed on the sheet keeps both bottom edges where they stand.
 ### In the views
 
 With a zone focused, each aperture draws its rectangle and an arrow out of its
-front, coloured by state: linked, unlinked, invalid, or not upright. A linked
+front, coloured by state: linked, unlinked or invalid. A linked
 aperture draws a line to its other end and that end's outline when that end's
 zone is open. The link draws each aperture outside the focused document and the
 line between them, and clicking either selects the link: with the world scene
@@ -254,7 +254,6 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.extents_differ` | error | the two half extents differ by more than `MatchingExtents` |
 | `partition.link.zone_mismatch` | error | `ZoneA` or `ZoneB` is not the zone holding the aperture |
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
-| `partition.link.not_upright` | warning | the link does not keep up; characters cannot pass it |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
 | `partition.link.no_apertures` | error | a link names no aperture in a manifest of one zone, a level's or a world's: with one zone there is nothing to demand |
 | `partition.link.zone_unknown` | error | a link names a zone the manifest does not hold. A world scene opened or cooked as a plain level lands here: its links name the world's zones, so the message says to open the `.sworld`. The cook fails with it |
@@ -434,9 +433,10 @@ in with neighbour participation (visible and physics by default). With
 
 ## Character traversal
 
-A character walks through an upright link with its position, facing and
-velocity carried by the mapping. The crossing is judged after every sweep of
-the character's capsule, against the swept centre's segment, not a trigger.
+A character crosses a link at any tilt with its position, velocity and aim
+carried by the mapping, and stands upright on the far side ("Crossing upright"
+below). The crossing is judged after every sweep of the character's capsule,
+against the swept centre's segment, not a trigger.
 
 ### Where it runs
 
@@ -613,7 +613,7 @@ its crossing row, from `ZoneRules`:
 
 | | a character | a projectile |
 |---|---|---|
-| link not upright | refused, `NotUpright` | carried |
+| link not upright | carried; a navigating agent is refused, `NotUpright` | carried |
 | `Directions` refuse the side | refused, `Direction` | refused |
 | zone-owned, exit in another zone | moves with `CrossesZones`; refused `BoundToZone` without it | stays stored where it was launched |
 | exit zone not in Physics | refused | refused |
@@ -684,10 +684,77 @@ where it comes out (`ExitBlocked`): before relocating, the capsule shrunk by
 placed `ExitSeparation` in front of the exit (`CharacterHasRoomAt`, through
 `PhysicsQueries::OverlapShape`) against the exit aperture's local collision set
 and moving bodies, skipping triggers, characters and the character's own body. The shrink keeps the floor it would stand on and a rim it
-brushes from counting. It is asked only of a passed centre the link admits: one
-overlap a commit, and one a tick while a character pushes against a blocked
+brushes from counting. Where the link tilts up, the place asked about is the one
+the capsule stands up at ("Crossing upright" below), which costs one
+overlap more, and another with four sweeps when it must be moved. It is asked of a passed
+centre: once a commit, and once a tick while a character pushes against a blocked
 exit, and only where the crossing has a mover pool: a host with no physics has
 nothing to block it. Once the exit clears, the same push crosses.
+
+### Crossing upright
+
+Gravity stays the world's and the capsule stays along world up, whatever the
+link's tilt. Walking into a wall whose other end lies in a floor, a character
+comes up out of the floor at its walking speed; falling into a floor whose other
+end is in a wall, it flies out of the wall at the speed it fell. There is one way
+through the code for every tilt:
+
+- **Velocity and aim** go through the mapping's rotation
+  (`docs/gameplay/relocation.md`, "Upright travellers" and "Aim"). The speed is
+  the same before and after.
+- **The centre** goes where the mapping takes it. The body turns only about world
+  up, by the change in the yaw of its look.
+- **Standing up.** The capsule lay along the mapped up for an instant and stands
+  along the world's, so its feet or head may meet the rim, a floor just under the
+  opening or a ceiling just over it. With no room where its centre lands it is
+  moved, swept by the ball about its centre: out along the exit's normal until the
+  capsule is clear of the plane, then along up away from whichever of its feet and
+  head meets something, then back towards the plane as far as it goes
+  (`NearestRoomToStandUp`, `movement/CharacterRoom.h`). The limit is half its
+  height in all, since past that the far side has no room for a person. The pose
+  is never nearer the exit's plane than where the centre came out, so an exit in a
+  floor or a ceiling with a slab close in front of it does not leave the character
+  sunk in the opening. The move along up is at most half the capsule's segment and
+  the room, less than its height, so the capsule where it ends covers every point
+  that move passes. The move out is swept by the ball alone, so a thin shelf at head
+  height just in front of the exit can be missed (`docs/deferred.md`). With no
+  room within it the crossing is refused, `ExitBlocked`, and counted as any other
+  refusal; at an opening in a floor the character is then put on the rim. A link
+  that keeps world up stands nothing up and moves nothing.
+- **Once.** The link is asked first. For a centre it takes, the place, with what it
+  was moved by, is worked out in one place (`ArrivalThrough`,
+  `movement/LinkTraversal.cpp`), room included; with no room the crossing is
+  refused. A centre the link refuses costs no more than on an upright link.
+  The commit puts the character at the place.
+- **Drawn**, the centre is continuous: it goes into the plane where it comes out,
+  and the move beside the exit is drawn after the plane
+  (`docs/gameplay/relocation.md`, "Presenting"). The view turns at once to the
+  clamped aim; the roll is not eased out yet (`docs/deferred.md`, "A view carried
+  through a tilted link").
+
+In the air afterwards the usual air control applies. With no key held nothing
+slows the flight. A key held against it brakes it as it brakes any jump: a
+character that fell in facing away from the floor aperture's up edge comes out
+facing the wall, where forward pushes it back.
+
+A navigating agent asks for an upright link (`ZoneCrossingRow::Upright`, set from
+`NavAgent` by the engine's zone rules), so it is held at a tilted one, and a
+tilted opening in a floor is floor to it.
+
+A character that comes up out of a floor slowly rises as far as its speed lifts it
+and falls back through (`docs/deferred.md`, "A slow arrival out of a floor").
+
+`templates/fps/assets/momentum.sworld` is the map to try it on. From the start, on
+the deck of a tower, walk north into the hatch. The drop is 14 m, onto an opening
+in the floor of the low room, and comes out of a wall eight metres up a hall. With
+no key or with forward held it crosses the gap (red floor) and lands on the far
+ledge (green). Stepping into the same opening from the low room's floor falls
+short, and so does a running jump from the near ledge (blue). Doorways lead back:
+from the gap to the low room, from the low room's north wall and the far ledge to
+the deck. The low room's south wall opens in that room's floor. `MomentumWorld.*`
+(level cook tests) and `FpsMomentum.*` (template tests) check and walk it. Cook
+and play it as the portal demo (`docs/renderer/linked-views.md`, "Demo") with
+`momentum` for `portal_demo`.
 
 ### Openings in a floor
 
@@ -710,8 +777,8 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   a capsule's reach of such an opening is therefore not climbed until the
   character has left it.
 - **Refused openings.** An end that refuses the character for a reason every
-  machine works out alike (`CrossingRefusalEverywhere`: the link is not upright,
-  runs the other way, or the character is bound to its zone) is solid floor: the
+  machine works out alike (`CrossingRefusalEverywhere`: the link runs the other
+  way or tilts an agent, or the character is bound to its zone) is solid floor: the
   mover pool passes its set over and the level's uncut floor is met. The pool
   knows no zones, so it asks a predicate it is given
   (`CharacterMoverPool::SetApertureClosedTo`); `LinkTraversalSystem` gives it
@@ -1023,5 +1090,5 @@ link the way they walk a dock. A walker reaches the mouth of the aperture it
 enters, from in front of it only, then lands one step in front of the other
 aperture. The walk works
 within a zone and between two. The result lists links crossed under `links`.
-Demand-only links, links `ValidateAuthoredLinks` rejects, and links that are
-not upright are listed under `unconsidered`.
+Demand-only links and links `ValidateAuthoredLinks` rejects are listed under
+`unconsidered`.

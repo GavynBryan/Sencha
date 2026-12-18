@@ -4,6 +4,7 @@
 #include <math/Vec.h>
 
 class World;
+struct LookOrientation;
 
 struct Aim
 {
@@ -15,3 +16,6 @@ struct Aim
 // its yaw, along its LookOrientation. A body with no LookOrientation aims along its
 // rotation.
 [[nodiscard]] Aim AimOf(const World& world, EntityId entity);
+
+// `entity`'s LookOrientation, or for a body with none, level along its yaw.
+[[nodiscard]] LookOrientation LookOf(const World& world, EntityId entity);
