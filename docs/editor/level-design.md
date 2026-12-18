@@ -32,6 +32,7 @@ A tool with parameters raises a **tool card** from the station:
 | Clip | keep front / back / split, cap, Apply / Cancel |
 | Edge cut | single / loop |
 | Entity | yaw, turn step (align to surface planned) |
+| Chain | length, spacing, turn every other link, joint, lean (swing and twist only), tie |
 
 The world-pinned Apply/Cancel buttons, the carve dial and the rise/segment
 handles stay in the world; the card mirrors them for typed entry.
@@ -331,17 +332,60 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
 | A pendulum | a Dynamic weight; a Ball where it hangs from, End B the weight |
 | A pulley | two weights, one Dynamic; a Pulley at the first wheel, Second wheel where the other is |
 
+## Chains and ropes
+
+The Chain tool (H) makes a chain of the link prefab in hand. What it leaves are ordinary entities:
+one named Chain where it was anchored, and under it a placement of the prefab for each link, a
+joint before each link, and the tie. Select any of them and edit it. Select **Chain** to move, copy
+or delete all of it.
+
+**The link** is a prefab with one thing at its top: a mesh, a collider, and a Rigid Body whose
+motion is Dynamic. The collider's longest side runs along the chain. Change the prefab and every
+link follows. A chain that was **copied** is the exception: its links are plain entities, as the
+copy of any placed prefab is, and no longer follow it.
+
+**The gesture.** A click hangs the chain straight down from the pointer, as long as Length says. A
+drag runs it straight from where it was pressed to where it is let go.
+
+- An end on something with a collider is held by that thing. An end on a brush is held by the
+  world. A drag that ends on neither leaves the end loose.
+- A drag that ends on a Dynamic body hangs the body on the chain.
+- Where nothing at either end can move, the chain is made taut and has no tie. The hint says so.
+
+**The rows.**
+
+- **Length** is in metres.
+- **Spacing** is from one link to the next. Zero takes it from the link: round ends overlap until
+  they share a centre, and flat ends touch. Links are drawn together a little where the spacing does
+  not go into the length, never so far that links two apart touch.
+- **Turn every other link** gives the quarter turn of a real chain.
+- **Joint** is Ball, or Swing and twist, which leans only as far as **Lean** and never spins. The
+  lean counts from how the chain is placed, so place it hanging.
+- **Tie** is a distance joint from the anchor to the far end. Leave it on: without it a weight
+  stretches the chain (`docs/physics/rigid-bodies.md`, "Chains and ropes").
+
+The views show the line, a cross at each joint and the number of links. The ghost shows the first
+link. The hint warns past the length that was measured to hold still.
+
+**A rope** is a chain of capsules. Their round ends overlap, so it reads as one line that bends at
+each link. A smooth one is in `docs/deferred.md`.
+
+**A chain does not pass through a portal.** Validation warns at the joint a portal cuts, as it does
+for any joint.
+
 ## Workflows
 
 | Task | Pointer | Keys |
 | --- | --- | --- |
-| Switch tool | click station → wheel | Q (hold, release), V B C X K P |
+| Switch tool | click station → wheel | Q (hold, release), V B C X K P H |
 | Element mode | tool variant fan | 1–4, Shift+V |
 | Transform mode and space | readout popovers | Z (+ space fan), Shift+Q/W/E/R, Ctrl+G |
 | Grid | readout popover | `[` `]`, Shift+G, Alt+G |
 | Choose material | cartridge → tray | M, Shift+RMB sample |
 | Apply material | tray (Enter / double-click) | Shift+T |
 | Place prefab | cartridge → tray → click world, or drag a tile into the world | P |
+| Hang a weight on a chain | make the weight a Dynamic collider and place it; put a link prefab in hand, take the Chain tool, press on the ceiling, drag onto the weight, release | H |
+| Make a rope | save a prefab of one thin mesh with a Capsule collider as long as it and a Dynamic Rigid Body; put it in hand, take the Chain tool, click to hang it or drag it between two points | H |
 | Make a trigger volume | select a brush → Space → Make Trigger Volume; its responses in the Trigger group (`docs/gameplay/responses.md`) | palette: "Make Trigger Volume" |
 | Join rooms (doorway, passage, alcove) | draw the passage as an Inner brush flush against (or into) the rooms it joins → Space → More… → Modifiers → Add Modifier → Subtract. It opens every room (Inner brush) it touches, and its own faces outside them draw the passage in its own materials. Where a passage pushed into a room lies level with its floor, wall or ceiling, the room's face is the one drawn. Rooms drawn flush without one stay separate. A wall separated from a room (Separate) still opens where the passage meets it. Its row says how many brushes it opens | — |
 | Cut a hole in a solid (window, doorway) | make an outward brush the hole's shape, place it through the solid → Add Modifier → Subtract. It turns violet and cuts every closed outward solid brush it overlaps but its own children; it never touches rooms, or open brushes (a lone face, or a brush with a face separated). Move, resize or hide it and the cut follows. Its row says how many brushes it cuts and why any is left uncut | — |

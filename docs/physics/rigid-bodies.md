@@ -570,6 +570,55 @@ does not open on a client.
 
 Kyusu's side is in `docs/editor/level-design.md`, "Joints".
 
+## Chains and ropes
+
+A chain is bodies and joints and nothing else: each link a body, a ball joint between neighbours,
+and a distance joint, the **tie**, from what holds the chain to what hangs on it. The engine has no
+chain component. Kyusu's Chain tool places one (`docs/editor/level-design.md`, "Chains and ropes").
+
+**Use at most 20 links, with the tie.** That holds a weight of 10 to 500 times a link's mass, still
+or swinging. For a longer chain make the links longer, not more of them.
+
+A joint solver passes the weight along one joint at a time, so a long chain under a heavy weight
+does not finish in one step, and the joints stand open. The tie carries the weight in one joint.
+
+Measured at 60 Hz and one collision step, with links of 0.2 m and 1 kg. "Still" is two seconds
+after five to settle. "Swinging" is ten seconds after letting go at 60 degrees. Each figure is the
+worst seen.
+
+| Links | Tie | Weight to link | Still: stretch | Still: joint gap | Still: movement a tick | Swinging: stretch | Swinging: joint gap |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | yes | 100 | 0.00% | 0.01 mm | under 0.01 mm | 0.13% | 12 mm |
+| 20 | yes | 10 | 0.00% | 0.4 mm | 0.01 mm | 0.11% | 17 mm |
+| 20 | yes | 100 | 0.00% | 0.4 mm | 0.01 mm | 0.07% | 17 mm |
+| 20 | yes | 500 | 0.00% | 0.4 mm | 0.01 mm | 0.06% | 17 mm |
+| 30 | yes | 100 | 0.00% | 1.7 mm | 0.04 mm | 0.04% | 24 mm |
+| 40 | yes | 100 | 0.00% | 3.2 mm | 0.05 mm | 0.04% | 63 mm |
+| 60 | yes | 100 | 0.00% | 6.2 mm | 0.25 mm | 0.02% | 132 mm |
+| 10 | no | 10 | 1.2% | 3 mm | 0.04 mm | 11% | 26 mm |
+| 20 | no | 10 | 2.3% | 6 mm | 0.2 mm | 15% | 41 mm |
+| 20 | no | 100 | 21% | 48 mm | 18 mm | comes apart | comes apart |
+
+A fault counts as visible past these limits. At 2 m, in a 1080p view 90 degrees wide, a pixel is
+about 2 mm.
+
+- **Stretch:** 1% of the length.
+- **Movement once settled:** 0.5 mm a tick, a quarter of a pixel.
+- **Change of length while swinging:** about a pixel a tick. With the tie it is at most
+  2.2 mm for a weight of 10 links or more.
+- **Joint gap:** a tenth of a link, 20 mm here. Round ends 60 mm wide still overlap at that.
+
+The joint gap while swinging is what sets the limit. It is 18 to 19 mm at 25 links and over 20 at
+30, so 20 links leaves a little room.
+
+- **Without the tie** even five links under ten times their mass stretch 11% when they swing.
+- **A weight no heavier than a link** flicks about at the end, by up to 19 mm a tick at 20 links.
+  It is not held badly. It is light.
+- **The order the joints are solved in** makes no real difference.
+
+`ChainLength.*` in `physics_tests` pins the 20-link case. `SENCHA_CHAIN_SWEEP_OUT=<file>` with
+`--gtest_filter='ChainLengthSweep.*'` writes the whole sweep, in about two minutes.
+
 ## Bodies without an entity
 
 A body made through `PhysicsWorld::AddBody` with no `UserData` belongs to no entity:

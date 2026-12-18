@@ -3140,8 +3140,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   `editor/level_editor/src/authoring/JointEditorAdapter.cpp`.
 - **Impact:** the rope is drawn and follows the numbers, so a pulley can be placed by eye, but
   slowly.
-- **Trigger:** the chain tool (physics overhaul Stage 6c), or a level with more than a few
-  pulleys. Give the table a kind that drags a point.
+- **Trigger:** a level with more than a few pulleys. Give the table a kind that drags a point. The
+  chain tool sets its own tie's points, so it did not need this.
 
 ## A joint whose end was moved before it was seen
 
@@ -3153,3 +3153,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level that needs a joint in one zone holding a moving end in another that can be
   loaded first. The authored pose of the end then has to travel with the joint, which needs a cook
   that reads both zones.
+
+## A smooth, bending rope mesh
+
+- **What:** a rope is a chain of capsules, so it bends in steps at each link. Nothing draws one mesh
+  that follows the links as a curve.
+- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `engine/include/line` was looked at:
+  `ContactLineSpan` stretches one mesh along one straight line, so it does not fit.
+- **Impact:** a short, thick or tightly bent rope shows its links.
+- **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
+  serve as the bones of one skinned mesh, or as the points of a drawn curve.

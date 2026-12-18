@@ -1,22 +1,23 @@
 # Placement
 
-How the Level workspace puts something down: a prefab, an empty entity, or a
-new entity carrying one placeable component. The Entity tool (`PlaceTool`), a
-file carried in from the shelf, and a file dropped on the views all go through
-one pipeline, so what the views show before the placement is made is exactly
-what making it writes.
+How the Level workspace puts something down: a prefab, an empty entity, a
+new entity carrying one placeable component, or a chain of a prefab. The Entity
+tool (`PlaceTool`), the Chain tool (`ChainTool`), a file carried in from the
+shelf, and a file dropped on the views all go through one pipeline, so what the
+views show before the placement is made is exactly what making it writes.
 
 ## The pipeline
 
 | Stage | Owner | Where |
 | --- | --- | --- |
-| What is under the pointer | `PickingService` (surface hit, grid point) | `viewport/Picking.h` |
-| Where a placement belongs | `ResolvePlacementSite` | `document/placement/PlacementResolver.h` |
+| What is under the pointer | `PickingService` (brush surface, body, grid point) | `viewport/Picking.h` |
+| Where a placement belongs, and on what | `PlacementLandingAt`, `ResolvePlacementSite` | `document/placement/PlacementResolver.h` |
 | The frame it turns in | `PlacementSite`, `PlacementTransform` | `document/placement/PlacementSite.h` |
 | Facing the pointer | `PlacementTurn::FacingToward` | `document/placement/PlacementTurn.h` |
 | The one pending placement | `PlacementSession` | `document/placement/PlacementSession.h` |
 | Whether the document takes it | `PlacementRefusal` | `document/placement/PlacementCommand.h` |
 | Making it, as one step | `MakePlacementCommand`, `PlacePending` | `document/placement/PlacementCommand.h` |
+| A chain: its link, its layout, its entities | `ReadChainLink`, `PlanChain`, `BuildChain` | `document/placement/ChainPlan.h`, `ChainBuild.h` |
 | Its marks | `AppendPlacementMarks` | `overlay/PlacementMarks.h` |
 | Its ghost | `PlacementGhost`, `SceneSourceStage` | `render/` |
 
@@ -26,6 +27,10 @@ standing upright. On a surface it snaps across the surface at the surface's
 own height, on the same lattice as the working grid (`GridThrough`, which the
 brush tool's surface-rest creation uses too), so a placement on a raised
 floor lands on grid lines just as one on the ground does.
+
+An entity's collider nearer than the surface is landed on instead, by its real
+shape and exactly where the pointer meets it: a body moves, so it is on no
+lattice. A sensor, and anything hidden or locked, is passed through.
 
 ## One pending value
 
@@ -57,6 +62,21 @@ the command is built. `EditorDocument::CanPlaceSceneSource` is the owner of
 the scene rules -- it resolves, and it is not the document's own source -- so
 the Entity tool, a carry and a drop are refused alike. A refused placement is
 marked in the warning colour and the tool's hint says why.
+
+## A chain
+
+A chain is one pending placement too: its subject is the link prefab,
+`Placement` is the first link's, and `Chain` holds the `ChainPlan` the rest
+comes from. The tool judges and poses it, so it goes in through
+`Aim(PendingPlacement)`. The marks draw the plan, the ghost shows the first
+link, and the commit makes the plan that was shown. `ReadChainLink` places the
+prefab alone in a scratch document to read its collider, when the prefab comes
+into hand and when aiming starts.
+
+`BuildEntitiesCommand` makes both kinds, a single prefab and a chain: the first
+run builds and records a change set, and undo and redo apply it. The links are
+placed together (`PlaceSceneInstances`), so a chain of any length projects the
+level once.
 
 ## Gesture lifecycle
 

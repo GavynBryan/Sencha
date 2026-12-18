@@ -721,6 +721,16 @@ The facade has the fixed joint and the driven pose lock. Add, each with a test:
 - Find the longest chain that holds a heavy body without visible stretch or jitter at one
   collision step, and write the number in `docs/physics/rigid-bodies.md`.
 
+**Done** on `claude/physics-joints`. Where the code and this plan differ:
+
+- The tie runs to whatever hangs on the far end, when something does, not to the last link. It is
+  the weight that stretches a chain.
+- A rope is not drawn with the engine's line rendering. `ContactLineSpan` in `line/` stretches one
+  mesh along one straight line, so it cannot bend. A rope is a chain of capsules whose round ends
+  overlap. A smooth one is in `docs/deferred.md`.
+- The tool needed two fixes outside it. What is placed now lands on bodies as well as brushes, and
+  copying entities makes a copy that names another copied entity name that one's copy.
+
 ### 6d. Carrying
 
 A player picks up a body and carries it on the driven pose lock, which follows a target
