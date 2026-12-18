@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <ranges>
+#include <span>
 
 namespace
 {
@@ -83,42 +84,67 @@ EntityChangeSet EntityChangeRecorder::Finish() const
 
 namespace
 {
+    const std::optional<EntitySnapshot>& SideOf(const EntityChange& change, ChangeSetSide side)
+    {
+        return side == ChangeSetSide::After ? change.After : change.Before;
+    }
+
+    void RestoreOrOverwrite(EditorDocument& document, const EntityChange& change, const EntitySnapshot& wanted)
+    {
+        if (const EntityId entity = Resolve(document, change.Id); entity.IsValid())
+            document.OverwriteEntity(entity, wanted);
+        else
+            (void)document.RestoreEntity(wanted);
+    }
+
+    // A placement projects under the parent its record names, so a parent the same edit made is
+    // put back before the placements are.
+    void RestoreParentsOf(EditorDocument& document, std::span<const SceneInstanceRecord> placements,
+                          const EntityChangeSet& changes, ChangeSetSide side)
+    {
+        std::unordered_set<std::uint64_t> parents;
+        for (const SceneInstanceRecord& placement : placements)
+            parents.insert(placement.Parent.Value);
+        std::vector<const EntityChange*> first;
+        for (const EntityChange& change : std::views::reverse(changes.Changes))
+            if (const std::optional<EntitySnapshot>& wanted = SideOf(change, side);
+                wanted && parents.contains(change.Id.Value))
+            {
+                parents.insert(wanted->ParentId.Value);
+                first.push_back(&change);
+            }
+        for (const EntityChange* change : std::views::reverse(first))
+            RestoreOrOverwrite(document, *change, *SideOf(*change, side));
+    }
+
     void ApplyInstances(EditorDocument& document, const EntityChangeSet& changes, ChangeSetSide side)
     {
+        std::vector<SceneInstanceId> standing;
+        std::vector<SceneInstanceRecord> wanted;
         for (const InstanceChange& change : changes.Instances)
         {
-            const std::optional<SceneInstanceRecord>& wanted = side == ChangeSetSide::After ? change.After : change.Before;
-            if (document.FindSceneInstance(change.Id) != nullptr)
-                (void)document.RemoveSceneInstance(change.Id);
-            if (wanted)
-                (void)document.RestoreSceneInstance(*wanted);
+            standing.push_back(change.Id);
+            if (const std::optional<SceneInstanceRecord>& record = side == ChangeSetSide::After ? change.After : change.Before)
+                wanted.push_back(*record);
         }
+        document.RemoveSceneInstances(standing);
+        RestoreParentsOf(document, wanted, changes, side);
+        document.RestoreSceneInstances(wanted);
     }
 }
 
 void ApplyEntityChangeSet(EditorDocument& document, const EntityChangeSet& changes, ChangeSetSide side)
 {
-    const auto target = [side](const EntityChange& change) -> const std::optional<EntitySnapshot>& {
-        return side == ChangeSetSide::After ? change.After : change.Before;
-    };
-
     if (side == ChangeSetSide::After)
         ApplyInstances(document, changes, side);
     // Overwrites and creations in recorded order, so a parent exists before the
     // children that name it; deletions after, children first.
     for (const EntityChange& change : changes.Changes)
-    {
-        const std::optional<EntitySnapshot>& wanted = target(change);
-        if (!wanted)
-            continue;
-        if (const EntityId entity = Resolve(document, change.Id); entity.IsValid())
-            document.OverwriteEntity(entity, *wanted);
-        else
-            (void)document.RestoreEntity(*wanted);
-    }
+        if (const std::optional<EntitySnapshot>& wanted = SideOf(change, side))
+            RestoreOrOverwrite(document, change, *wanted);
     for (const EntityChange& change : std::views::reverse(changes.Changes))
     {
-        if (target(change))
+        if (SideOf(change, side))
             continue;
         if (const EntityId entity = Resolve(document, change.Id); entity.IsValid())
             document.GetScene().DestroyEntity(entity);

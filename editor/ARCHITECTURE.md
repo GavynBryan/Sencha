@@ -338,13 +338,13 @@ that opens a project in a new process).
   projection rebuild does, so the selection re-resolves. A change set also
   carries placed scenes as their instance records (`InstanceChange`): the
   entities a placement projects come and go with its record, put back before
-  the entity changes and taken away after them. And it carries reads
+  the entity changes (a parent made with them first) and taken away after them. And it carries reads
   (`EntityRead`): the entities an edit relied on without changing, by digest,
   which `ChangeSetConflicts` checks like the changes' befores.
 - `EntityBranches`: an entity in the hierarchy means its branch.
   `CollectBranches` (parents before children, each once), and `BranchCopy`
   captured and restored for duplication (fresh names and identities claimed at capture,
-  parent links rebound to the copies). The delete and duplicate commands and
+  parent links and entity references rebound to the copies). The delete and duplicate commands and
   the `entity.*` operations share them.
 - Cook: `DocumentCook` (`CookDocument` turns an `EditorDocument` into a runtime
   level file), `BrushCookInput`, `NavigationCookInput` (the authored links and
@@ -369,7 +369,9 @@ that opens a project in a new process).
   the documents holding them (make, resize both, duplicate and delete the pair,
   a moved end's zone), over the kernels in `document/LinkAuthoring`.
 - `document/tools/`: built-in tools (`SelectTool`, `BrushTool`, `EdgeCutTool`,
-  and `FaceCarveTool`).
+  `FaceCarveTool`, `PlaceTool`, `ClipTool` and `ChainTool`).
+- `document/placement/`: putting things down, one pending placement for every
+  tool and carry, a chain included (`docs/editor/placement.md`).
 - `document/interactions/`: tool-driven drag interactions (`IInteraction`).
 
 The authoring session that ties these to tools, mesh edit, viewport, and render
@@ -466,7 +468,8 @@ firewall above.
   The Level's materials are
   `workspace/MaterialExplorer`, which the shell shows as a tray and opens from
   its `explorer.materials` action or the cartridge; its prefabs are
-  `workspace/PrefabExplorer` (Shift+P), whose choice takes up the Entity tool,
+  `workspace/PrefabExplorer` (Shift+P), whose choice takes up the Entity tool
+  unless the one in hand takes a prefab too (the Chain tool),
   and its structure is one outline, `workspace/HierarchyOutline` (Tab): the
   world, its graphs and zones (`workspace/PartitionOutline`) with the edited
   zone's entities (`workspace/WorldExplorer`) under it, and a level that is

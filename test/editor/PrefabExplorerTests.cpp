@@ -67,6 +67,13 @@ TEST_F(PrefabExplorerTest, ChoosingOnePutsItInHandAndTakesUpPlace)
     EXPECT_EQ(Info().Current, door);
 }
 
+TEST_F(PrefabExplorerTest, ChoosingOneLeavesAToolThatTakesAPrefabInHand)
+{
+    ASSERT_TRUE(Workspace.Interaction.Tools->Activate("chain"));
+    Explorer.Choose("asset://props/link.sscene", ExplorerChoice::Pick);
+    EXPECT_EQ(Workspace.Interaction.Tools->GetActiveTool()->GetId(), "chain");
+}
+
 TEST_F(PrefabExplorerTest, PlaceConsumesAPrefabAndTurnsItByItsYaw)
 {
     PlaceTool place;

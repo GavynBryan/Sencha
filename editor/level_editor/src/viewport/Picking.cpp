@@ -13,6 +13,9 @@
 
 #include "brush/CarveSurround.h"
 
+#include <physics/PhysicsQueries.h>
+#include <physics/components/Collider.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -757,6 +760,42 @@ std::optional<SurfaceHit> PickingService::PickSurface(const EditorViewport& view
                                  static_cast<float>(kMaxPickDistance), true);
 }
 
+namespace
+{
+// Nothing when the ray misses, or starts inside: a view standing in a body does not point at it.
+std::optional<float> DistanceToShape(const Ray3d& ray, const CollisionShape& shape, const Transform3f& pose)
+{
+    const float radius = CollisionShapeBoundingRadius(ScaledCollisionShape(shape, pose.Scale));
+    const float along = DistanceAlong(ray, pose.Position);
+    if (along + radius <= 0.0f || (ray.PointAt(along) - pose.Position).Magnitude() > radius)
+        return std::nullopt;
+    // Cast from just before it: over the length of an orthographic ray a fraction loses centimetres.
+    const float start = std::max(0.0f, along - radius);
+    const std::optional<float> inward =
+        RaycastShape(shape, pose, ray.PointAt(start), ray.Direction, along + radius - start);
+    return inward && start + *inward > 0.0f ? std::optional(start + *inward) : std::nullopt;
+}
+}
+
+std::optional<BodyHit> PickingService::PickBody(const EditorViewport& viewport, Vec2d point,
+                                                const EditorScene& scene) const
+{
+    const World& world = scene.GetRegistry().Components;
+    if (!world.IsRegistered<Collider>())
+        return std::nullopt;
+    const Ray3d ray = BuildRay(viewport, point);
+    std::optional<BodyHit> hit;
+    world.ForEachComponent<Collider>([&](EntityId entity, const Collider& collider) {
+        const Transform3f* pose = scene.TryGetWorldTransform(entity);
+        if (collider.IsTrigger || pose == nullptr || scene.HasBrushBody(entity) || !IsPickable(scene, entity))
+            return;
+        const std::optional<float> distance = DistanceToShape(ray, collider.Shape, *pose);
+        if (distance && (!hit || *distance < hit->Distance))
+            hit = BodyHit{ .Point = ray.PointAt(*distance), .Entity = entity, .Distance = *distance };
+    });
+    return hit;
+}
+
 std::optional<SurfaceHit> CastRayAgainstBrushes(const EditorScene& scene, const Ray3d& ray,
                                                 float maxDistance, bool skipLocked)
 {
@@ -774,7 +813,8 @@ std::optional<SurfaceHit> CastRayAgainstBrushes(const EditorScene& scene, const 
             if (IntersectRayFacePolygon(ray, face.Corners, distance) && distance < best)
             {
                 best = distance;
-                hit = SurfaceHit{ .Point = ray.PointAt(distance), .Normal = face.Normal, .Entity = candidate.Entity };
+                hit = SurfaceHit{ .Point = ray.PointAt(distance), .Normal = face.Normal, .Entity = candidate.Entity,
+                                  .Distance = distance };
             }
         }
     }

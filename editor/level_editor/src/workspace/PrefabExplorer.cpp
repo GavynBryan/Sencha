@@ -6,6 +6,8 @@
 
 #include <SDL3/SDL_keycode.h>
 
+#include <algorithm>
+
 PrefabExplorer::PrefabExplorer(EditorWorkspace& workspace)
     : Workspace(workspace)
 {
@@ -34,6 +36,11 @@ void PrefabExplorer::Describe(WorkspaceExplorerInfo& info) const
 void PrefabExplorer::Choose(std::string_view key, ExplorerChoice)
 {
     Workspace.Resources.SetActive(AssetRef{ AssetType::Scene, std::string(key) });
-    if (ToolRegistry* tools = Workspace.Interaction.Tools.get())
+    ToolRegistry* tools = Workspace.Interaction.Tools.get();
+    if (tools == nullptr)
+        return;
+    // A tool that makes something of a prefab, as the Chain tool does, keeps its place.
+    const ITool* active = tools->GetActiveTool();
+    if (active == nullptr || std::ranges::find(active->Resources(), AssetType::Scene, &ResourceRole::Type) == active->Resources().end())
         (void)tools->Activate("place");
 }

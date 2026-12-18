@@ -16,6 +16,7 @@
 .icon-cancel { decorator: image(icons/cancel.svg contain); }
 .icon-camera { decorator: image(icons/camera.svg contain); }
 .icon-carve { decorator: image(icons/carve.svg contain); }
+.icon-chain { decorator: image(icons/chain.svg contain); }
 .icon-check { decorator: image(icons/check.svg contain); }
 .icon-chevron-down { decorator: image(icons/chevron-down.svg contain); }
 .icon-clip-back { decorator: image(icons/clip-back.svg contain); }

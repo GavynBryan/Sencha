@@ -29,6 +29,11 @@ struct JointEndLookup
     bool IsMissing = false;
 };
 
+// Whether a joint can name the entity: it has a collider, and is not a brush, which becomes part of the level.
+[[nodiscard]] bool CanHoldJoint(const EditorScene& scene, EntityId entity);
+// Whether the entity's body falls and is pushed.
+[[nodiscard]] bool IsDynamicBody(const EditorScene& scene, EntityId entity);
+
 [[nodiscard]] JointEndLookup LookUpJointEnd(WorldDocument& world, const PersistableRef& end);
 
 // A warning for each joint the open documents hold that the level would not make, that a portal

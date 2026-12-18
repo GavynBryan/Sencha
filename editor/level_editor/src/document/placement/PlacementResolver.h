@@ -4,6 +4,7 @@
 
 #include "viewport/Picking.h"
 
+#include <ecs/EntityId.h>
 #include <math/Vec.h>
 
 #include <optional>
@@ -12,6 +13,14 @@ class EditorScene;
 struct EditorViewport;
 struct GridSettings;
 
+// Where a pointer lands a placement, and on what: a brush or an entity's body,
+// or nothing on the grid.
+struct PlacementLanding
+{
+    PlacementSite Site;
+    EntityId On{};
+};
+
 // Where a placement belongs, given what is under the pointer: on the nearest
 // surface, snapped across it on `grid`'s lattice at the surface's height, else
 // at the (already snapped) grid point; upright. Nullopt when there is neither.
@@ -19,6 +28,8 @@ struct GridSettings;
                                                                 const std::optional<Vec3d>& gridPoint,
                                                                 const GridSettings& grid);
 
-[[nodiscard]] std::optional<PlacementSite> PlacementSiteAt(const PickingService& picking,
-                                                           const EditorViewport& viewport, Vec2d pixel,
-                                                           const EditorScene& scene, const GridSettings& grid);
+// A body in front of the surface is landed on exactly where the pointer meets
+// it: it moves, so it is on no lattice.
+[[nodiscard]] std::optional<PlacementLanding> PlacementLandingAt(const PickingService& picking,
+                                                                 const EditorViewport& viewport, Vec2d pixel,
+                                                                 const EditorScene& scene, const GridSettings& grid);

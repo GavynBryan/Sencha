@@ -14,10 +14,16 @@ std::optional<PlacementSite> ResolvePlacementSite(const std::optional<SurfaceHit
     return std::nullopt;
 }
 
-std::optional<PlacementSite> PlacementSiteAt(const PickingService& picking, const EditorViewport& viewport,
-                                             Vec2d pixel, const EditorScene& scene, const GridSettings& grid)
+std::optional<PlacementLanding> PlacementLandingAt(const PickingService& picking, const EditorViewport& viewport,
+                                                   Vec2d pixel, const EditorScene& scene, const GridSettings& grid)
 {
-    if (const std::optional<SurfaceHit> surface = picking.PickSurface(viewport, pixel, scene))
-        return ResolvePlacementSite(surface, std::nullopt, grid);
-    return ResolvePlacementSite(std::nullopt, picking.ProjectPointToGrid(viewport, pixel, grid), grid);
+    const std::optional<SurfaceHit> surface = picking.PickSurface(viewport, pixel, scene);
+    const std::optional<BodyHit> body = picking.PickBody(viewport, pixel, scene);
+    if (body && (!surface || body->Distance < surface->Distance))
+        return PlacementLanding{ .Site = UprightSite(body->Point), .On = body->Entity };
+    const std::optional<PlacementSite> site =
+        ResolvePlacementSite(surface, picking.ProjectPointToGrid(viewport, pixel, grid), grid);
+    if (!site)
+        return std::nullopt;
+    return PlacementLanding{ .Site = *site, .On = surface ? surface->Entity : EntityId{} };
 }

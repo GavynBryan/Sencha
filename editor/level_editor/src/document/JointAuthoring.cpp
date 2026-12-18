@@ -18,16 +18,9 @@
 
 namespace
 {
-template <typename Component>
-const Component* Holding(const PlacedJointEnd& end)
-{
-    return end.IsWorld() ? nullptr : end.Scene->GetRegistry().Components.TryGetIfRegistered<Component>(end.Entity);
-}
-
 bool IsDynamic(const PlacedJointEnd& end)
 {
-    const RigidBody* body = Holding<RigidBody>(end);
-    return body != nullptr && body->Motion == BodyMotion::Dynamic;
+    return !end.IsWorld() && IsDynamicBody(*end.Scene, end.Entity);
 }
 
 // As the binding describes it when nothing has moved yet.
@@ -51,7 +44,7 @@ std::string ProblemOf(const PhysicsJoint& joint, const Transform3f& pose, const 
         const std::string_view name = end == &a ? "End A" : "End B";
         if (!end->IsWorld() && end->Scene->TryGetBrush(end->Entity) != nullptr)
             return std::format("{} is a brush, which is part of the level. Use the world instead.", name);
-        if (!end->IsWorld() && Holding<Collider>(*end) == nullptr)
+        if (!end->IsWorld() && !CanHoldJoint(*end->Scene, end->Entity))
             return std::format("{} has no collider, so the joint holds nothing.", name);
     }
     if (!IsDynamic(a) && !IsDynamic(b))
@@ -110,6 +103,18 @@ void ReportJoint(const EditorDocument& document, EntityId entity, const PhysicsJ
                          "A portal stands between the joint and an end. A joint does not pass through one."));
 }
 } // namespace
+
+bool CanHoldJoint(const EditorScene& scene, EntityId entity)
+{
+    return scene.GetRegistry().Components.TryGetIfRegistered<Collider>(entity) != nullptr
+        && scene.TryGetBrush(entity) == nullptr;
+}
+
+bool IsDynamicBody(const EditorScene& scene, EntityId entity)
+{
+    const RigidBody* body = scene.GetRegistry().Components.TryGetIfRegistered<RigidBody>(entity);
+    return body != nullptr && body->Motion == BodyMotion::Dynamic;
+}
 
 JointEndLookup LookUpJointEnd(WorldDocument& world, const PersistableRef& end)
 {

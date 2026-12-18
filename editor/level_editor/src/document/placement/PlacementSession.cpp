@@ -2,6 +2,8 @@
 
 #include "PlacementCommand.h"
 
+#include <utility>
+
 const PendingPlacement* PlacementSession::Pending() const
 {
     return Current == PlacementPhase::Idle ? nullptr : &Placement;
@@ -12,11 +14,20 @@ void PlacementSession::Aim(const PlacementSubject& subject, const PlacementSite&
 {
     if (Current == PlacementPhase::Turning)
         return;
-    if (Current == PlacementPhase::Idle || subject != Placement.Subject)
+    if (Current == PlacementPhase::Idle || Placement.Chain || subject != Placement.Subject)
         Placement.Refusal = PlacementRefusal(subject, document);
+    Placement.Chain.reset();
     Placement.Subject = subject;
     Placement.Site = site;
     Pose(yaw);
+    Current = PlacementPhase::Aiming;
+}
+
+void PlacementSession::Aim(PendingPlacement judged)
+{
+    if (Current == PlacementPhase::Turning)
+        return;
+    Placement = std::move(judged);
     Current = PlacementPhase::Aiming;
 }
 

@@ -47,6 +47,15 @@ struct SurfaceHit
     Vec3d Point = {};
     Vec3d Normal = {};
     EntityId Entity = {};
+    float Distance = 0.0f; // along the ray
+};
+
+// Where a ray first meets an entity's collider.
+struct BodyHit
+{
+    Vec3d Point = {};
+    EntityId Entity = {};
+    float Distance = 0.0f; // along the ray
 };
 
 // Nearest ray/face intersection: intersects the face plane and tests the hit for
@@ -111,6 +120,11 @@ public:
     [[nodiscard]] std::optional<SurfaceHit> PickSurface(const EditorViewport& viewport,
                                                         Vec2d point,
                                                         const EditorScene& scene) const;
+    // Nearest authored collider under the cursor, by its real shape. A sensor
+    // is passed through, and a brush is met by its surface, in PickSurface.
+    [[nodiscard]] std::optional<BodyHit> PickBody(const EditorViewport& viewport,
+                                                  Vec2d point,
+                                                  const EditorScene& scene) const;
 
     // Rubber-band selection: every element of the given mode whose projection
     // falls in the screen rectangle. Entities by projected-bounds overlap;

@@ -11,7 +11,6 @@
 #include "properties/SettingProperties.h"
 
 #include <math/Angle.h>
-#include <physics/components/Collider.h>
 #include <physics/components/PhysicsJoint.h>
 
 #include <algorithm>
@@ -78,13 +77,11 @@ const PhysicsJoint* JointOn(const EditorScene& scene, EntityId entity)
     return scene.GetRegistry().Components.TryGetIfRegistered<PhysicsJoint>(entity);
 }
 
-// Brushes become part of the level, so only what keeps a body of its own can be held.
 EntityReferenceFilter BodiesOtherThan(EntityId joint, const EditorDocument& document)
 {
     return EntityReferenceFilter{ .Admits = [joint, &document](const EntityReferenceSubject& subject) {
         const bool itself = &subject.Document == &document && subject.Entity == joint;
-        return !itself && subject.Components.TryGetIfRegistered<Collider>(subject.Entity) != nullptr
-            && subject.Document.GetScene().TryGetBrush(subject.Entity) == nullptr;
+        return !itself && CanHoldJoint(subject.Document.GetScene(), subject.Entity);
     } };
 }
 
