@@ -716,7 +716,8 @@ through the code for every tilt:
   floor or a ceiling with a slab close in front of it does not leave the character
   sunk in the opening. The move along up is at most half the capsule's segment and
   the room, less than its height, so the capsule where it ends covers every point
-  the move passes: no slab is passed through. With no
+  that move passes. The move out is swept by the ball alone, so a thin shelf at head
+  height just in front of the exit can be missed (`docs/deferred.md`). With no
   room within it the crossing is refused, `ExitBlocked`, and counted as any other
   refusal; at an opening in a floor the character is then put on the rim. A link
   that keeps world up stands nothing up and moves nothing.

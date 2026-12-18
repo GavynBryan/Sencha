@@ -2105,6 +2105,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   `minimum_exit_rise`.
 - **Trigger:** the branch of stage 16E that adds the minimum exit rise to a link.
 
+## A thin shelf just in front of a tilted exit
+
+- **What:** a character with no room where it comes out is moved out along the exit's
+  normal by a sweep of the ball about its centre, so a shelf at head height that is
+  thinner than the move can end up behind it. The whole capsule cannot be swept: it
+  has no room where the sweep starts.
+- **Where:** `NearestRoomToStandUp` (`engine/src/movement/CharacterRoom.cpp`).
+- **Trigger:** the first level with a shelf, pipe or rail within a capsule's half
+  height of a tilted exit, or the minimum exit rise, which moves the same arrival.
+
 ## A capsule in the air stands on a lip at chest height
 
 - **What:** a character falling past the edge of a floor while pressing into it hangs
