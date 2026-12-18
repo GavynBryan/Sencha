@@ -4,6 +4,7 @@
 // content-hash cache behaves exactly as it does for a level -- including a
 // nested placed source defeating the hit.
 
+#include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentRecook.h"
@@ -427,6 +428,39 @@ TEST_F(CookedTopParityTest, ABrushCooksToOneCellAtTheTop)
     EditorDocument doc = NewDocument();
     (void)doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
     ExpectParity(doc, "prefabs/brush.sscene", 1);
+}
+
+TEST_F(CookedTopParityTest, ABrushNotVisibleInGameHasNoCellThoughItStillCollides)
+{
+    EditorDocument doc = NewDocument();
+    const EntityId clip = doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    BrushCookSettings settings;
+    settings.VisibleInGame = false;
+    settings.Collision = BrushCollision::AsDrawn;
+    doc.GetScene().GetRegistry().Components.AddComponent(clip, settings);
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ExpectParity(doc, "prefabs/clip.sscene", 1);
+}
+
+TEST_F(CookedTopParityTest, AHiddenBrushHasNoCell)
+{
+    EditorDocument doc = NewDocument();
+    doc.GetScene().SetEntityVisible(doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 }), false);
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ExpectParity(doc, "prefabs/hidden.sscene", 1);
+}
+
+TEST_F(CookedTopParityTest, ACutterBrushHasNoCell)
+{
+    EditorDocument doc = NewDocument();
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    (void)doc.GetScene().CreateBrushFromMesh(Transform3f::Identity(), BrushOps::MakeBox({ 1, 1, 1 }), { subtract });
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ExpectParity(doc, "prefabs/cutter.sscene", 1);
 }
 
 TEST_F(CookedTopParityTest, ASensorVolumeIsAnEntityAtTheTopAndItsFacesACell)

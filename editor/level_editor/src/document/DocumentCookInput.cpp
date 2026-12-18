@@ -375,8 +375,9 @@ CookedTop CookedTopEntities(const EditorDocument& document)
         if (PassesThrough(document, entity) && (!parent.IsValid() || !PassesThrough(document, parent)))
             top.Entities.push_back(entity);
         // A sensor volume passes through as an entity and cooks its faces as well.
+        // Only the Render stream makes cells, so a brush not visible in game has none.
         if (scene.TryGetBrush(entity) != nullptr && scene.IsEntityEffectivelyVisible(entity)
-            && scene.RoleOf(entity) == BrushRole::Solid && CooksToAnything(CookSettingsOf(world, entity)))
+            && scene.RoleOf(entity) == BrushRole::Solid && CookSettingsOf(world, entity).VisibleInGame)
             top.Cells.push_back(entity);
     }
     return top;

@@ -162,11 +162,10 @@ when it is saved or cooked, naming the prefab and each entity standing beside
 the root, with the fix: parent it under the root. A brush whose faces cook
 stands at the top whatever its parent, since its cells do, so its fix is to turn
 it into a mesh or move it out of the prefab; a sensor volume is an entity and
-cooks its faces as well, so its fix is to turn off Visible in game and set
-Collision to None. A save checks every open document it wrote, not only the one
-in focus, so fixing a prefab and saving it clears its problems; a prefab deleted
-or renamed is let go at the next save or cook. Scenes under `levels/` are never
-held to this.
+cooks its faces as well, so its fix is to turn off Visible in game. A save
+checks every open document it wrote, not only the one in focus, so fixing a
+prefab and saving it clears its problems; a prefab deleted or renamed is let go
+at the next save or cook. Scenes under `levels/` are never held to this.
 
 ## Selection and context
 

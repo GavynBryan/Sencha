@@ -98,9 +98,9 @@ TEST_F(SpawnedPrefabChecksTest, ASensorVolumeIsToStopCookingItsFaces)
     const std::vector<Problem> problems = SpawnedPrefabProblems(bolt);
     ASSERT_EQ(problems.size(), 1u);
     EXPECT_NE(problems[0].Message.find("Turn off Visible in game"), std::string::npos) << problems[0].Message;
+    EXPECT_EQ(problems[0].Message.find("Collision"), std::string::npos) << problems[0].Message;
 
     BrushCookSettings unseen;
-    unseen.Collision = BrushCollision::None;
     unseen.VisibleInGame = false;
     scene.GetRegistry().Components.AddComponent(sensor, unseen);
     EXPECT_TRUE(SpawnedPrefabProblems(bolt).empty()) << "the advice is enough";

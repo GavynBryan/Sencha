@@ -48,7 +48,7 @@ namespace
     std::string CellFix(const World& world, EntityId brush, std::string_view label)
     {
         if (world.IsRegistered<VolumeSensor>() && world.HasComponent<VolumeSensor>(brush))
-            return std::format("Turn off Visible in game and set Collision to None on '{}'.", label);
+            return std::format("Turn off Visible in game on '{}'.", label);
         return std::format("Turn '{}' into a mesh or move it out of the prefab.", label);
     }
 
