@@ -2,6 +2,8 @@
 
 #include <core/text/LocalTimeText.h>
 
+#include <algorithm>
+#include <array>
 #include <format>
 
 namespace
@@ -13,28 +15,41 @@ namespace
 		return static_cast<unsigned char>(text[index]);
 	}
 
+	// Unicode's table 3-7. The second byte's range is what rules out overlong forms,
+	// surrogates and values past U+10FFFF; any later byte is 80 to BF.
+	struct Utf8Form
+	{
+		unsigned char LeadLow, LeadHigh, SecondLow, SecondHigh;
+		std::size_t Length;
+	};
+	constexpr std::array kUtf8Forms{
+		Utf8Form{ 0xC2, 0xDF, 0x80, 0xBF, 2 }, Utf8Form{ 0xE0, 0xE0, 0xA0, 0xBF, 3 },
+		Utf8Form{ 0xE1, 0xEC, 0x80, 0xBF, 3 }, Utf8Form{ 0xED, 0xED, 0x80, 0x9F, 3 },
+		Utf8Form{ 0xEE, 0xEF, 0x80, 0xBF, 3 }, Utf8Form{ 0xF0, 0xF0, 0x90, 0xBF, 4 },
+		Utf8Form{ 0xF1, 0xF3, 0x80, 0xBF, 4 }, Utf8Form{ 0xF4, 0xF4, 0x80, 0x8F, 4 },
+	};
+
+	bool IsWithin(unsigned char byte, unsigned char low, unsigned char high)
+	{
+		return byte >= low && byte <= high;
+	}
+
 	// Bytes in the well-formed UTF-8 sequence `text` starts with, or 0.
 	std::size_t SequenceLength(std::string_view text)
 	{
 		const unsigned char lead = ByteAt(text, 0);
 		if (lead < 0x80)
 			return 1;
-		const std::size_t length = lead >= 0xC2 && lead <= 0xDF ? 2
-			: lead >= 0xE0 && lead <= 0xEF                      ? 3
-			: lead >= 0xF0 && lead <= 0xF4                      ? 4
-			                                                    : 0;
-		if (length == 0 || text.size() < length)
+		const auto form = std::ranges::find_if(kUtf8Forms, [lead](const Utf8Form& candidate) {
+			return IsWithin(lead, candidate.LeadLow, candidate.LeadHigh);
+		});
+		if (form == kUtf8Forms.end() || text.size() < form->Length
+		    || !IsWithin(ByteAt(text, 1), form->SecondLow, form->SecondHigh))
 			return 0;
-
-		// The second byte's range is what rules out overlong forms, surrogates and values past U+10FFFF.
-		const unsigned char low = lead == 0xE0 ? 0xA0 : lead == 0xF0 ? 0x90 : 0x80;
-		const unsigned char high = lead == 0xED ? 0x9F : lead == 0xF4 ? 0x8F : 0xBF;
-		if (ByteAt(text, 1) < low || ByteAt(text, 1) > high)
-			return 0;
-		for (std::size_t i = 2; i < length; ++i)
-			if ((ByteAt(text, i) & 0xC0) != 0x80)
+		for (std::size_t i = 2; i < form->Length; ++i)
+			if (!IsWithin(ByteAt(text, i), 0x80, 0xBF))
 				return 0;
-		return length;
+		return form->Length;
 	}
 
 	// U+0000 to U+001F, U+007F, and U+0080 to U+009F, which a terminal obeys as it does ESC.
