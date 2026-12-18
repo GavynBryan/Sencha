@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/ClampedToLength.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/CharacterTickStep.h>
 #include <movement/components/MotionChannels.h>
@@ -10,7 +11,6 @@
 #include <ecs/StoragePartitionSet.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace
 {
@@ -26,12 +26,6 @@ namespace
     Vec3d ProjectOntoPlane(const Vec3d& value, const Vec3d& unitNormal)
     {
         return value - unitNormal * value.Dot(unitNormal);
-    }
-
-    Vec3d HeldToSpeed(const Vec3d& velocity, float limit)
-    {
-        const float squared = velocity.SqrMagnitude();
-        return squared > limit * limit ? velocity * (limit / std::sqrt(squared)) : velocity;
     }
 }
 
@@ -129,7 +123,7 @@ MotionRequest ComposeMotion(const LocomotionOutput& locomotion,
         ? support->SurfaceVelocity
         : Vec3d::Zero();
 
-    request.Velocity = HeldToSpeed(relativePlanar
+    request.Velocity = ClampedToLength(relativePlanar
         + request.UpAxis * relativeUp
         + supportVelocity
         + impulses.DeltaVelocity, request.SpeedLimit);

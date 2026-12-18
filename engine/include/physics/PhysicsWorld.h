@@ -236,15 +236,19 @@ public:
     // A hinge's angle, within half a turn either way, or how far a slider has moved. Zero
     // for any other constraint.
     [[nodiscard]] float GetJointPosition(PhysicsConstraintId id) const;
-    // Solves the joints listed, among themselves, in the order listed. Each takes a place one of them held,
-    // so the joints not listed keep theirs. An id that is not a live joint is skipped. Wakes nothing.
-    void OrderConstraints(std::span<const PhysicsConstraintId> joints);
+    // Solves the constraints listed, among themselves, in the order listed. Each takes a place one of
+    // them held, so those not listed keep theirs. An id that is not a live constraint is skipped.
+    // Driven poses are solved after every joint, so list them apart. Wakes nothing.
+    void OrderConstraints(std::span<const PhysicsConstraintId> constraints);
     // The joints the last step broke, in the order they are solved. Valid until the next step.
     [[nodiscard]] std::span<const BrokenConstraint> BrokenConstraints() const;
 
+    // Refused, with an assert, for a follower that is not a live dynamic body, a spring without a
+    // frequency above zero, and a limit below zero. Adding one wakes the follower, and it stays
+    // awake until the constraint goes.
     // Targets are refreshed for every live driven pose constraint before each step. An
     // unrefreshed constraint is an orchestration bug: debug builds assert;
-    // release builds skip it and count the miss.
+    // release builds let go for that step and count the miss.
     [[nodiscard]] PhysicsConstraintId AddDrivenPoseConstraint(const DrivenPoseConstraintDesc& desc);
 
     void SetDrivenPoseTarget(PhysicsConstraintId id, const DrivenPoseTarget& target);

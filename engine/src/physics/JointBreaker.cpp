@@ -6,6 +6,7 @@
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 
@@ -14,15 +15,9 @@
 
 namespace
 {
-struct JointImpulse
-{
-    float Linear = 0.0f;
-    float Angular = 0.0f;
-};
-
-// What the joint applied over the last collision step it was solved in. A motor and the
+// The impulse the joint applied over the last collision step it was solved in. A motor and the
 // limit it drives into act along one axis, so only their difference is carried.
-JointImpulse ImpulseOf(const JPH::TwoBodyConstraint& joint)
+JointLoad ImpulseOf(const JPH::TwoBodyConstraint& joint)
 {
     switch (joint.GetSubType())
     {
@@ -56,6 +51,11 @@ JointImpulse ImpulseOf(const JPH::TwoBodyConstraint& joint)
                  JPH::Vec3(swing.GetTotalLambdaTwist(), swing.GetTotalLambdaSwingY(), swing.GetTotalLambdaSwingZ())
                      .Length() };
     }
+    case JPH::EConstraintSubType::SixDOF: // a driven pose: motors alone
+    {
+        const auto& driven = static_cast<const JPH::SixDOFConstraint&>(joint);
+        return { driven.GetTotalLambdaMotorTranslation().Length(), driven.GetTotalLambdaMotorRotation().Length() };
+    }
     case JPH::EConstraintSubType::User1:
         return { std::abs(static_cast<const PulleyJoint&>(joint).GetTotalLambda()) };
     default:
@@ -69,20 +69,37 @@ void JointBreaker::Watch(PhysicsConstraintId id, const JPH::TwoBodyConstraint& j
 {
     if (std::isinf(limits.Force) && std::isinf(limits.Torque))
         return;
-    Breakables.push_back({ .Report = { .Constraint = id, .UserData = userData }, .Joint = &joint, .Limits = limits });
+    Joints.push_back({ .Report = { .Constraint = id, .UserData = userData }, .Joint = &joint, .Limits = limits });
+}
+
+void JointBreaker::Measure(const JPH::TwoBodyConstraint& joint)
+{
+    Joints.push_back({ .Joint = &joint });
+}
+
+JointLoad JointBreaker::LoadOf(const JPH::TwoBodyConstraint& joint) const
+{
+    const auto watched = std::ranges::find(Joints, &joint, &Watched::Joint);
+    if (!Listening || watched == Joints.end() || !(StepSeconds > 0.0f))
+        return {};
+    return { watched->Impulse.Force / StepSeconds, watched->Impulse.Torque / StepSeconds };
 }
 
 void JointBreaker::Forget(const JPH::TwoBodyConstraint& joint)
 {
-    std::erase_if(Breakables, [&joint](const Breakable& breakable) { return breakable.Joint == &joint; });
+    std::erase_if(Joints, [&joint](const Watched& watched) { return watched.Joint == &joint; });
 }
 
 void JointBreaker::BeginStep(JPH::PhysicsSystem& system)
 {
     BrokenInStep.clear();
-    Listening = !Breakables.empty() && system.GetNumActiveBodies(JPH::EBodyType::RigidBody) > 0;
-    if (Listening)
-        system.AddStepListener(this);
+    Listening = !Joints.empty() && system.GetNumActiveBodies(JPH::EBodyType::RigidBody) > 0;
+    if (!Listening)
+        return;
+    StepSeconds = 0.0f;
+    for (Watched& watched : Joints)
+        watched.Impulse = {};
+    system.AddStepListener(this);
 }
 
 void JointBreaker::OnStep(const JPH::PhysicsStepListenerContext& context)
@@ -90,10 +107,11 @@ void JointBreaker::OnStep(const JPH::PhysicsStepListenerContext& context)
     if (!context.mIsFirstStep)
         ReadLoads();
     CollisionStepSeconds = context.mDeltaTime;
+    StepSeconds += context.mDeltaTime;
     // The joints the backend is about to solve. One whose bodies sleep, or wake during
     // the collision step, keeps the impulses of an earlier one.
-    for (Breakable& breakable : Breakables)
-        breakable.Solved = breakable.Joint->IsActive();
+    for (Watched& watched : Joints)
+        watched.Solved = watched.Joint->IsActive();
 }
 
 void JointBreaker::EndStep(JPH::PhysicsSystem& system)
@@ -102,24 +120,26 @@ void JointBreaker::EndStep(JPH::PhysicsSystem& system)
         return;
     system.RemoveStepListener(this);
     ReadLoads();
-    std::vector<const Breakable*> over;
-    for (const Breakable& breakable : Breakables)
-        if (breakable.Over)
-            over.push_back(&breakable);
-    std::ranges::sort(over, {}, [](const Breakable* breakable) { return breakable->Joint->GetConstraintPriority(); });
-    for (const Breakable* breakable : over)
-        BrokenInStep.push_back(breakable->Report);
+    std::vector<const Watched*> over;
+    for (const Watched& watched : Joints)
+        if (watched.Over)
+            over.push_back(&watched);
+    std::ranges::sort(over, {}, [](const Watched* watched) { return watched->Joint->GetConstraintPriority(); });
+    for (const Watched* watched : over)
+        BrokenInStep.push_back(watched->Report);
 }
 
 void JointBreaker::ReadLoads()
 {
-    for (Breakable& breakable : Breakables)
+    for (Watched& watched : Joints)
     {
-        if (!breakable.Solved)
+        if (!watched.Solved)
             continue;
-        const JointImpulse impulse = ImpulseOf(*breakable.Joint);
-        breakable.Over |= impulse.Linear > breakable.Limits.Force * CollisionStepSeconds
-            || impulse.Angular > breakable.Limits.Torque * CollisionStepSeconds;
-        breakable.Solved = false;
+        const JointLoad impulse = ImpulseOf(*watched.Joint);
+        watched.Impulse.Force += impulse.Force;
+        watched.Impulse.Torque += impulse.Torque;
+        watched.Over |= impulse.Force > watched.Limits.Force * CollisionStepSeconds
+            || impulse.Torque > watched.Limits.Torque * CollisionStepSeconds;
+        watched.Solved = false;
     }
 }

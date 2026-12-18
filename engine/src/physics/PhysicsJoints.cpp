@@ -240,6 +240,14 @@ struct LockedEnds
     JPH::Body* B;
 };
 
+// Of a slot that holds one.
+JPH::TwoBodyConstraint* BackendOf(ConstraintSlot& slot)
+{
+    if (const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held))
+        return driven->Backend;
+    return std::get<Joint>(slot.Held).Backend;
+}
+
 template <typename Desc>
 PhysicsConstraintId AddJoint(PhysicsWorldImpl& impl, const Desc& desc)
 {
@@ -310,17 +318,16 @@ bool PhysicsWorld::CanJoin(const JointEnd& a, const JointEnd& b) const
     return LockedEnds(*Impl, a, b).MayBeJoined();
 }
 
-void PhysicsWorld::OrderConstraints(std::span<const PhysicsConstraintId> joints)
+void PhysicsWorld::OrderConstraints(std::span<const PhysicsConstraintId> constraints)
 {
     std::vector<JPH::TwoBodyConstraint*> listed;
     std::vector<bool> taken(Impl->Constraints.size(), false);
-    for (const PhysicsConstraintId id : joints)
+    for (const PhysicsConstraintId id : constraints)
     {
-        Joint* const joint = IsConstraintValid(id) ? std::get_if<Joint>(&Impl->Constraints[id.Index].Held) : nullptr;
-        if (joint == nullptr || taken[id.Index])
+        if (!IsConstraintValid(id) || taken[id.Index])
             continue;
         taken[id.Index] = true;
-        listed.push_back(joint->Backend);
+        listed.push_back(BackendOf(Impl->Constraints[id.Index]));
     }
     std::vector<uint32_t> places;
     places.reserve(listed.size());

@@ -33,30 +33,11 @@
 #include "BodyPairFilters.h"
 #include "JointBreaker.h"
 #include "PhysicsLayers.h"
+#include "PoseDriver.h"
 
 // 16 MB of scratch for one Update. Ample for room-scale zones; the allocator
 // asserts rather than grows, which would surface here as a clear failure.
 inline constexpr unsigned int kPhysicsTempAllocatorBytes = 16u * 1024u * 1024u;
-
-// One driven pose constraint's backend-side record. The realization drives
-// the follower's velocities toward the desired frame before each step; the
-// solver then resolves contacts normally, which is what keeps collision
-// response intact and the relationship one-way. The realization is private to
-// the impl and swappable (a solver-side constraint against a hidden anchor is
-// the recorded alternative if compliance tuning demands it).
-struct DrivenPose
-{
-    PhysicsBodyId Follower;
-    BodyTransform FollowerLocalFrame;
-    LinearPoseDriveSettings LinearDrive;
-    AngularPoseDriveSettings AngularDrive;
-    uint64_t UserData = 0;
-
-    DrivenPoseTarget Target{};
-    bool Refreshed = false; // set by SetDrivenPoseTarget, cleared by Step
-
-    PhysicsConstraintTelemetry Telemetry{};
-};
 
 // An end that is the world has no body here.
 struct Joint
@@ -91,12 +72,13 @@ struct PhysicsWorldImpl
     JPH::PhysicsSystem System;
 
     // Slot table + free list; iteration in slot order keeps driving
-    // deterministic. Constraint counts are small (grabs, carries, machinery),
+    // deterministic. After the system, whose bodies a driven pose frees its anchor with. Constraint counts are small (grabs, carries, machinery),
     // so RemoveBody's dependent-constraint sweep is a plain scan.
     std::vector<ConstraintSlot> Constraints;
     std::vector<uint32_t> FreeConstraintSlots;
     uint32_t AliveConstraints = 0;
     uint32_t JointsMade = 0;
+    uint32_t PosesMade = 0;
     uint64_t StaleRefreshes = 0;
     PhysicsCapacityFailures CapacityFailures;
     bool TrackingStaticChanges = false;
@@ -106,10 +88,7 @@ struct PhysicsWorldImpl
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
     JointBreaker Breaker;
-
-    // From PhysicsWorldConfig (see its comment on tunneling).
-    float MaxDriveClosingSpeed = 50.0f;
-    float MaxDriveClosingAngularSpeed = 30.0f;
+    PoseDriver Poses;
 
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)

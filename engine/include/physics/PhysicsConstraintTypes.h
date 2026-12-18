@@ -30,24 +30,31 @@ struct PhysicsConstraintId
 
 enum class PoseDriveResponse : uint8_t
 {
+    // On the target by the end of the step, unless the limit or something solid is in the way, or
+    // it carries some thirty times its own weight.
     Locked,
+    // Pulled toward the target by a spring, and rests below it by what the follower's weight
+    // stretches it: gravity over the square of 2 pi times the frequency, whatever the mass.
     Spring,
 };
 
+// The spring's settings count for a spring response alone; a damping ratio of 1 settles without
+// overshoot. The limit counts for both, along each of the world's axes.
 struct LinearPoseDriveSettings
 {
     PoseDriveResponse Response = PoseDriveResponse::Locked;
     float FrequencyHz = 0.0f;
     float DampingRatio = 1.0f;
-    float MaxForce = std::numeric_limits<float>::infinity();
+    float MaxForce = std::numeric_limits<float>::infinity(); // newtons
 };
 
+// As above, and the limit is about each of the follower's own axes of inertia.
 struct AngularPoseDriveSettings
 {
     PoseDriveResponse Response = PoseDriveResponse::Locked;
     float FrequencyHz = 0.0f;
     float DampingRatio = 1.0f;
-    float MaxTorque = std::numeric_limits<float>::infinity();
+    float MaxTorque = std::numeric_limits<float>::infinity(); // newton metres
 };
 
 struct DrivenPoseConstraintDesc
@@ -66,8 +73,8 @@ struct DrivenPoseConstraintDesc
 
 // Per-step target input. WorldFrame is the target frame at the beginning of the
 // upcoming physics step. LinearVelocity and AngularVelocity describe how that
-// frame moves through the step, so locked response corrects the current error
-// and adds feed-forward motion exactly once.
+// frame moves through the step, so the follower is sent where the frame will be at
+// the end of it and does not trail a moving one.
 //
 // Velocities are evaluated at the frame origin (v + w x r for off-center
 // frames), not at the target object's origin; that composition is the caller's
@@ -83,17 +90,15 @@ struct DrivenPoseTarget
     bool Teleported = false;
 };
 
-// Read after a step, until the constraint is removed. The velocity-drive
-// prototype cannot report physical force or torque because it does not expose a
-// solver impulse. These diagnostics therefore name exactly what was commanded;
-// P3 replaces them with force/torque only when a real solver-side realization
-// can aggregate impulses over the outer fixed step.
+// Read after a step, until the constraint is removed. The errors are how far the follower was
+// from its target when the step began. The force and torque are what the constraint applied to
+// the follower over the step.
 struct PhysicsConstraintTelemetry
 {
-    float PositionError = 0.0f;
-    float AngularError = 0.0f;
-    float CommandedLinearSpeed = 0.0f;
-    float CommandedAngularSpeed = 0.0f;
+    float PositionError = 0.0f; // metres
+    float AngularError = 0.0f;  // radians
+    float Force = 0.0f;         // newtons
+    float Torque = 0.0f;        // newton metres
 };
 
 //=============================================================================

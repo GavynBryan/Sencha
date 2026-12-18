@@ -19,6 +19,7 @@
 #include <cassert>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(std::variant<std::monostate, DrivenPose, Joint> constraint)
 {
@@ -41,6 +42,12 @@ PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(std::variant<std::monostate
 void PhysicsWorldImpl::ReleaseConstraint(uint32_t index)
 {
     ConstraintSlot& slot = Constraints[index];
+    if (const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held))
+    {
+        Breaker.Forget(*driven->Backend);
+        System.RemoveConstraint(driven->Backend);
+        System.GetBodyInterface().ActivateBody(ToJph(driven->Follower));
+    }
     if (const Joint* joint = std::get_if<Joint>(&slot.Held))
     {
         Breaker.Forget(*joint->Backend);
@@ -76,8 +83,8 @@ PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config)
         Impl->ObjectVsObject);
     Impl->System.SetGravity(ToJph(config.Gravity));
     Impl->System.SetContactListener(&Impl->Contacts);
-    Impl->MaxDriveClosingSpeed = config.MaxDriveClosingSpeed;
-    Impl->MaxDriveClosingAngularSpeed = config.MaxDriveClosingAngularSpeed;
+    Impl->Poses.MaxClosingSpeed = config.MaxDriveClosingSpeed;
+    Impl->Poses.MaxClosingAngularSpeed = config.MaxDriveClosingAngularSpeed;
 }
 
 PhysicsWorld::~PhysicsWorld() = default;
@@ -130,27 +137,6 @@ void PhysicsWorld::ObserveSensors(SensorOverlaps& observations)
     }
 }
 
-namespace
-{
-float DeltaAxisAngle(const Quatf& from, const Quatf& to, Vec3d& axisOut)
-{
-    Quatf delta = (to * from.Inverse()).Normalized();
-    if (delta.W < 0.0f)
-        delta = Quatf(-delta.X, -delta.Y, -delta.Z, -delta.W);
-
-    const float w = delta.W > 1.0f ? 1.0f : delta.W;
-    const float angle = 2.0f * JPH::ACos(w);
-    const float s = std::sqrt(1.0f - w * w);
-    if (s < 1e-6f || angle < 1e-6f)
-    {
-        axisOut = Vec3d::Zero();
-        return 0.0f;
-    }
-    axisOut = Vec3d(delta.X / s, delta.Y / s, delta.Z / s);
-    return angle;
-}
-} // namespace
-
 const PhysicsCapacityFailures& PhysicsWorld::GetCapacityFailures() const
 {
     return Impl->CapacityFailures;
@@ -165,93 +151,53 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
         ++Impl->CapacityFailures.OverflowedSteps;
     Impl->Contacts.EndStep();
     Impl->Breaker.EndStep(Impl->System);
+    Impl->Poses.EndStep(Impl->System, Impl->Breaker);
     for (const BrokenConstraint& broken : Impl->Breaker.Broken())
         Impl->ReleaseConstraint(broken.Constraint.Index);
 }
 
-// Locked velocity-drive prototype. The target pose is the frame at the start of
-// this step; its supplied velocity predicts motion through the step. The drive
-// closes error at the follower attachment frame, then derives the body-center
-// velocity that realizes that frame twist.
+namespace
+{
+// The motors start the step with nothing of what they did at the place left behind.
+void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& driven)
+{
+    const BodyTransform& frame = driven.Target.WorldFrame;
+    const Quatf rotation = (frame.Rotation * driven.FollowerLocalFrame.Rotation.Inverse()).Normalized();
+    const Vec3d toFrame = rotation.RotateVector(driven.FollowerLocalFrame.Position);
+    world.TeleportBody(driven.Follower, frame.Position - toFrame, rotation);
+
+    const JPH::BodyID follower = ToJph(driven.Follower);
+    const Vec3d centreToFrame = frame.Position - FromJphR(bodies.GetCenterOfMassPosition(follower));
+    const Vec3d velocity = driven.Target.LinearVelocity - driven.Target.AngularVelocity.Cross(centreToFrame);
+    bodies.SetLinearAndAngularVelocity(follower, ToJph(velocity), ToJph(driven.Target.AngularVelocity));
+    driven.Backend->ResetWarmStart();
+}
+} // namespace
+
+// Gives the step's driver every driven pose with a target, and snaps the teleported ones.
 void PhysicsWorld::DriveConstraints(float dt)
 {
     if (dt <= 0.0f)
         return;
-
-    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
-
-    for (ConstraintSlot& held : Impl->Constraints)
+    for (ConstraintSlot& slot : Impl->Constraints)
     {
-        DrivenPose* const driven = std::get_if<DrivenPose>(&held.Held);
+        DrivenPose* const driven = std::get_if<DrivenPose>(&slot.Held);
         if (driven == nullptr)
             continue;
-        DrivenPose& slot = *driven;
-
-        if (!slot.Refreshed)
+        assert(driven->Refreshed && "Driven pose constraint not refreshed since the last step: "
+                                    "orchestration must SetDrivenPoseTarget every step.");
+        driven->Backend->SetEnabled(driven->Refreshed);
+        if (!std::exchange(driven->Refreshed, false))
         {
-            assert(false && "Driven pose constraint not refreshed since the last step: "
-                            "orchestration must SetDrivenPoseTarget every step.");
             ++Impl->StaleRefreshes;
+            driven->Telemetry = {};
             continue;
         }
-        slot.Refreshed = false;
-
-        const JPH::BodyID body = ToJph(slot.Follower);
-
-        const Quatf desiredRot =
-            (slot.Target.WorldFrame.Rotation * slot.FollowerLocalFrame.Rotation.Inverse())
-                .Normalized();
-        const Vec3d desiredOffset =
-            desiredRot.RotateVector(slot.FollowerLocalFrame.Position);
-        const Vec3d desiredPos = slot.Target.WorldFrame.Position - desiredOffset;
-
-        if (slot.Target.Teleported)
-        {
-            const Vec3d bodyCenterVelocity =
-                slot.Target.LinearVelocity
-                - slot.Target.AngularVelocity.Cross(desiredOffset);
-            TeleportBody(slot.Follower, desiredPos, desiredRot);
-            bodies.SetLinearVelocity(body, ToJph(bodyCenterVelocity));
-            bodies.SetAngularVelocity(body, ToJph(slot.Target.AngularVelocity));
-            slot.Telemetry = PhysicsConstraintTelemetry{};
-            continue;
-        }
-
-        const BodyTransform pose{ FromJphR(bodies.GetPosition(body)),
-                                  FromJph(bodies.GetRotation(body)) };
-        const Vec3d actualOffset =
-            pose.Rotation.RotateVector(slot.FollowerLocalFrame.Position);
-        const Vec3d actualFramePosition = pose.Position + actualOffset;
-        const Vec3d framePositionError =
-            slot.Target.WorldFrame.Position - actualFramePosition;
-
-        Vec3d axis;
-        const float angularError = DeltaAxisAngle(pose.Rotation, desiredRot, axis);
-
-        Vec3d closing = framePositionError * (1.0f / dt);
-        const float closingSpeed = closing.Magnitude();
-        if (closingSpeed > Impl->MaxDriveClosingSpeed)
-            closing = closing * (Impl->MaxDriveClosingSpeed / closingSpeed);
-
-        float closingAngular = angularError / dt;
-        if (closingAngular > Impl->MaxDriveClosingAngularSpeed)
-            closingAngular = Impl->MaxDriveClosingAngularSpeed;
-
-        const Vec3d angularVelocity =
-            axis * closingAngular + slot.Target.AngularVelocity;
-        const Vec3d desiredFrameVelocity =
-            closing + slot.Target.LinearVelocity;
-        const Vec3d bodyCenterVelocity =
-            desiredFrameVelocity - angularVelocity.Cross(actualOffset);
-
-        bodies.SetLinearVelocity(body, ToJph(bodyCenterVelocity));
-        bodies.SetAngularVelocity(body, ToJph(angularVelocity));
-
-        slot.Telemetry.PositionError = framePositionError.Magnitude();
-        slot.Telemetry.AngularError = angularError;
-        slot.Telemetry.CommandedLinearSpeed = bodyCenterVelocity.Magnitude();
-        slot.Telemetry.CommandedAngularSpeed = angularVelocity.Magnitude();
+        if (driven->Target.Teleported)
+            SnapToTarget(*this, Impl->System.GetBodyInterface(), *driven);
+        Impl->Poses.Drive(*driven);
     }
+    Impl->Poses.BeginStep(Impl->System, dt);
 }
 
 namespace
@@ -611,6 +557,20 @@ CollisionFilter PhysicsWorld::GetCollisionFilter(PhysicsBodyId id) const
     return lock.Succeeded() ? CollisionOf(lock.GetBody().GetCollisionGroup()) : CollisionFilter{};
 }
 
+namespace
+{
+// Past every joint, so that what is held has the last word over what it is joined to.
+constexpr uint32_t kFirstPosePriority = 1u << 31;
+
+template <typename Drive>
+bool IsUsable(const Drive& drive, float most)
+{
+    const bool springs = drive.Response == PoseDriveResponse::Spring;
+    return most >= 0.0f
+        && (!springs || (std::isfinite(drive.FrequencyHz) && drive.FrequencyHz > 0.0f && drive.DampingRatio >= 0.0f));
+}
+} // namespace
+
 PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstraintDesc& desc)
 {
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
@@ -621,24 +581,30 @@ PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstr
         return PhysicsConstraintId{};
     }
 
-    const bool supported =
-        desc.LinearDrive.Response == PoseDriveResponse::Locked
-        && desc.AngularDrive.Response == PoseDriveResponse::Locked
-        && std::isinf(desc.LinearDrive.MaxForce)
-        && std::isinf(desc.AngularDrive.MaxTorque);
-    if (!supported)
+    if (!IsUsable(desc.LinearDrive, desc.LinearDrive.MaxForce)
+        || !IsUsable(desc.AngularDrive, desc.AngularDrive.MaxTorque))
     {
-        assert(false && "AddDrivenPoseConstraint: spring and force/torque limits require P3");
+        assert(false && "AddDrivenPoseConstraint: a spring needs a frequency above zero, and a limit is zero or more");
         return PhysicsConstraintId{};
     }
 
-    return Impl->HoldConstraint(DrivenPose{
-                                     .Follower = desc.Follower,
-                                     .FollowerLocalFrame = desc.FollowerLocalFrame,
-                                     .LinearDrive = desc.LinearDrive,
-                                     .AngularDrive = desc.AngularDrive,
-                                     .UserData = desc.UserData,
-                                 });
+    DrivenPose driven{ .Follower = desc.Follower,
+                       .FollowerLocalFrame = desc.FollowerLocalFrame,
+                       .LinearResponse = desc.LinearDrive.Response,
+                       .AngularResponse = desc.AngularDrive.Response,
+                       .MaxForce = desc.LinearDrive.MaxForce,
+                       .MaxTorque = desc.AngularDrive.MaxTorque,
+                       .UserData = desc.UserData };
+    {
+        JPH::BodyLockWrite lock(Impl->System.GetBodyLockInterface(), ToJph(desc.Follower));
+        PoseDriver::Realize(driven, desc, lock.GetBody(), bodies);
+    }
+    const JPH::Ref<JPH::SixDOFConstraint> backend = driven.Backend;
+    backend->SetConstraintPriority(kFirstPosePriority + Impl->PosesMade++);
+    Impl->System.AddConstraint(backend);
+    Impl->Breaker.Measure(*backend);
+    WakeBody(desc.Follower);
+    return Impl->HoldConstraint(std::move(driven));
 }
 
 void PhysicsWorld::RemoveConstraint(PhysicsConstraintId id)
