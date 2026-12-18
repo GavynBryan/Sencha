@@ -8,7 +8,7 @@
 #include <assets/cook/WorldLinkNavigation.h>
 #include <math/Angle.h>
 #include <math/geometry/3d/ApertureFrame.h>
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <navigation/NavTraversal.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>

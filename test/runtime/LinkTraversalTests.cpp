@@ -20,6 +20,7 @@
 #include <math/Angle.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/LinkCrossingLog.h>
 #include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementIntent.h>

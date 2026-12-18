@@ -4,7 +4,7 @@
 #include "LinkCrossingHost.h"
 #include "../support/BenchRecorder.h"
 
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <physics/PhysicsQueries.h>
 #include <world/relocation/RelocationSerial.h>
 

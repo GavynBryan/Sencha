@@ -9,7 +9,7 @@
 #include <ecs/World.h>
 #include <input/InputControl.h>
 #include <input/InputFrame.h>
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/LinkCrossing.h>
 #include <participant/LocalControl.h>

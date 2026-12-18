@@ -6,6 +6,7 @@
 
 #include <math/Angle.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/LinkCrossingLog.h>
 #include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementIntent.h>

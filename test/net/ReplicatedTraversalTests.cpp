@@ -13,7 +13,7 @@
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsWorld.h>
 #include <movement/CharacterTickStep.h>
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>

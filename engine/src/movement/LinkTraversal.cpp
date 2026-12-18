@@ -2,6 +2,7 @@
 
 #include <ecs/World.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <movement/LinkCrossingLog.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/LocalCollisionSets.h>
@@ -164,29 +165,6 @@ namespace
     {
         if (LinkCrossing* state = world.TryGet<LinkCrossing>(entity))
             *state = value;
-    }
-
-    void Record(LinkCrossings& log, LinkCrossingEvent event)
-    {
-        event.Origin = log.Recording;
-        log.Events.push_back(event);
-        LinkTraversalStats& stats = log.Stats;
-        if (event.Origin == LinkCrossingOrigin::Replayed)
-        {
-            ++stats.ReplayedEvents;
-            return;
-        }
-        switch (event.Kind)
-        {
-        case LinkCrossingEventKind::OverlapBegan: ++stats.OverlapStarts; break;
-        case LinkCrossingEventKind::Committed: ++stats.Commits; break;
-        case LinkCrossingEventKind::BackedOut: ++stats.BackOuts; break;
-        case LinkCrossingEventKind::Cleared: ++stats.Cleared; break;
-        case LinkCrossingEventKind::Abandoned: ++stats.Abandoned; break;
-        case LinkCrossingEventKind::Held: ++stats.Refusals[static_cast<std::size_t>(event.Refusal)]; break;
-        case LinkCrossingEventKind::CentreBehind: ++stats.CentresBehind; break;
-        case LinkCrossingEventKind::Reconciled: break;
-        }
     }
 
     Vec3d ExitCentre(const ResolvedLink& link, DockSide entered, const Vec3d& centre)
@@ -481,24 +459,6 @@ void EndLinkCrossing(LinkCrossing& crossing)
     crossing = LinkCrossing{ .Phase = StepCrossingPhase(crossing.Phase, CrossingInput::LinkGone, false).Next };
 }
 
-LinkCrossings& EnsureLinkCrossings(World& world)
-{
-    return world.HasResource<LinkCrossings>() ? world.GetResource<LinkCrossings>()
-                                              : world.AddResource<LinkCrossings>();
-}
-
-LinkCrossingReplay::LinkCrossingReplay(World& world)
-    : Log(&EnsureLinkCrossings(world))
-    , Outer(Log->Recording)
-{
-    Log->Recording = LinkCrossingOrigin::Replayed;
-}
-
-LinkCrossingReplay::~LinkCrossingReplay()
-{
-    Log->Recording = Outer;
-}
-
 void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& from,
                          const Vec3d& to, SweepSpan span)
 {
@@ -518,7 +478,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     LinkCrossings& log = EnsureLinkCrossings(world);
     LinkCrossing before = *held;
     const auto record = [&](LinkCrossingEventKind kind, LinkId link, DockSide entered, CrossingRefusal refusal) {
-        Record(log, LinkCrossingEvent{ .Kind = kind, .Entity = entity, .Link = link, .Entered = entered,
+        RecordLinkCrossing(log, LinkCrossingEvent{ .Kind = kind, .Entity = entity, .Link = link, .Entered = entered,
                                        .Refusal = refusal });
     };
     const auto end = [&](LinkCrossingEventKind kind) {
@@ -599,7 +559,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     if (step.Next == CrossingPhase::Committed && before.Phase != CrossingPhase::Committed)
     {
         const ResolvedLink& link = *judged.End.Link;
-        Record(log, LinkCrossingEvent{ .Kind = LinkCrossingEventKind::Committed,
+        RecordLinkCrossing(log, LinkCrossingEvent{ .Kind = LinkCrossingEventKind::Committed,
                                        .Entity = entity,
                                        .Link = link.Id,
                                        .Entered = entered,

@@ -9,6 +9,7 @@
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
 #include <movement/LinkCrossedEvent.h>
+#include <movement/LinkTraversal.h>
 #include <movement/components/LinkCrossing.h>
 #include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
