@@ -2083,16 +2083,41 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## A view carried through a tilted link
+## Righting an orbit camera at a tilt
 
-- **What:** a character that crosses a link that tilts world up keeps its aim, but
-  the drawn view turns to the upright pose at the plane instead of rolling upright
-  from where it was carried, and the eye, half a metre over the centre, can be
-  drawn past the exit's plane for a frame or two. What the easing needs is already
-  recorded: `FrameRelocation`'s rotation, the pose before and the serial.
-- **Where:** `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 5;
-  `engine/src/camera/`.
-- **Trigger:** the next branch of stage 16E, which owns the view righting itself.
+- **What:** the platformer's orbit camera turns its boom to the new aim where its body
+  crosses a link that tilts world up, so the picture rolls at once there. The righting of
+  a first-person view does not cover it: that camera is no part of what crosses, its pivot
+  stands over the body, and the pose it is placed at may already be on the link's near
+  side, reached by the boom. It needs the lean applied to the boom before the boom is
+  continued through links, with the orbit's own pitch limits.
+- **Where:** `OrbitCameraSystem` (`templates/platformer/src/`), `LeanAfterCrossing` and
+  `EaseLean` (`engine/include/camera/CameraRightingState.h`).
+- **Trigger:** the first third-person game or level with a tilted link, plan
+  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, stage 16E.
+
+## Righting a drawn body
+
+- **What:** a character someone else watches cross a link that tilts world up stands
+  upright at the plane at once, as does the view of a spectator following it. `EaseLean`
+  gives the curve, but a drawn pose is read from `WorldTransformHistory` alone, which
+  holds one tick: the difference at the crossing would have to be kept per entity for the
+  time it takes, and read by meshes, shadows, attachments, skinned palettes and the
+  straddling halves alike. A mirror has no record of the crossing and only the owner is
+  sent its turn.
+- **Where:** `ResolvePresentationPose` (`engine/src/world/transform/TransformHistory.cpp`).
+- **Trigger:** networked play, or a character the player can watch, through a tilted link.
+
+## An eye righted through an opening at a crawl
+
+- **What:** an eye drawn behind its exit comes past the plane as its body moves on and as
+  it rights itself. A body that meets an opening in a floor slower than about 3 m/s, with
+  its centre a radius from the edge the eye rights towards, has the eye pass the plane
+  beside the opening, so a few frames are drawn from inside the wall around it. Nothing
+  falls in that slowly; something lowered in, or flying, could.
+- **Where:** `EaseLean` (`engine/src/camera/CameraRightingState.cpp`).
+- **Trigger:** a movement mode, a low gravity or a moving platform that takes a character
+  through an opening in a floor slower than that.
 
 ## A slow arrival out of a floor
 

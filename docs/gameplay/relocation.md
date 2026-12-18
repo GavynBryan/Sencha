@@ -331,11 +331,13 @@ to the owner on each relocation.
 ## `FrameRelocations`
 
 A World resource listing the frame's relocations in order: entity, serial
-after, mapping, the world pose before, tick fraction. A consumer that wants to carry its own history
+after, mapping, the pose's own mapping, the world pose before, tick fraction. A consumer that wants to carry its own history
 across reads the mapping; one that only needs to reset compares serials and
-never reads it. The mapping and the pose before say where a view carried whole
-through the link would be, which is what a presentation that rights itself from
-there needs. Particle anchoring reads it: a world-space effect on an entity
+never reads it. The two mappings and the pose before say where a view carried whole
+through the link would be and where it settles, which is what the camera's righting
+reads (`docs/gameplay/camera.md`, "Righting"). The host says when each tick of the frame
+is finished (`FinishFrameRelocationsTick`), so `TicksSince` tells how many ticks ago a record was made.
+Particle anchoring reads it: a world-space effect on an entity
 carried through a link lays its trail up to the entry and on from the exit
 (`docs/particles/runtime.md`, "Jumps").
 
