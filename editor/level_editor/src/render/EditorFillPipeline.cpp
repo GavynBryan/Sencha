@@ -1,11 +1,15 @@
 #include "EditorFillPipeline.h"
 
+#include "render/OverlayDepthBias.h"
+
 #include <utility>
 
 void EditorFillPipeline::Setup(const RendererServices& services)
 {
     ImmediatePipelineConfig config = ColoredVertexConfig(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
     config.CullMode = VK_CULL_MODE_NONE; // a selected face reads from either side
+    config.DepthBiasConstant = OverlayDepthBias::Constant;
+    config.DepthBiasSlope = OverlayDepthBias::Slope;
     config.Blend.BlendEnable = true;
     config.Blend.SrcColor = VK_BLEND_FACTOR_SRC_ALPHA;
     config.Blend.DstColor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
