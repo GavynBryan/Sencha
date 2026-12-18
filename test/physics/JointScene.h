@@ -18,6 +18,7 @@ struct End
     PhysicsBodyId Body{};
     BodyTransform Pose{ Vec3d::Zero(), Quatf::Identity() };
 
+    [[nodiscard]] JointEnd Joined() const { return Body.IsValid() ? JointEnd(Body) : JointEnd::World(); }
     [[nodiscard]] Vec3d Direction(const Vec3d& inWorld) const { return Pose.Rotation.Inverse().RotateVector(inWorld); }
     [[nodiscard]] Vec3d Point(const Vec3d& inWorld) const { return Direction(inWorld - Pose.Position); }
     [[nodiscard]] JointFrame Frame(const Vec3d& at, const Vec3d& axis, const Vec3d& normal) const
@@ -59,8 +60,8 @@ inline const std::array kJointKinds = {
                    const End& a = hang.A();
                    const End& b = hang.B();
                    return world.AddFixedConstraint({
-                       .A = a.Body,
-                       .B = b.Body,
+                       .A = a.Joined(),
+                       .B = b.Joined(),
                        .BInA = { a.Point(b.Pose.Position), a.Pose.Rotation.Inverse() * b.Pose.Rotation },
                        .Break = hang.Break,
                        .UserData = hang.UserData,
@@ -69,8 +70,8 @@ inline const std::array kJointKinds = {
     JointKind{ "Ball", false,
                [](PhysicsWorld& world, const Hang& hang) {
                    return world.AddBallConstraint({
-                       .A = hang.A().Body,
-                       .B = hang.B().Body,
+                       .A = hang.A().Joined(),
+                       .B = hang.B().Joined(),
                        .AnchorInA = hang.A().Point(hang.At),
                        .AnchorInB = hang.B().Point(hang.At),
                        .Break = hang.Break,
@@ -80,8 +81,8 @@ inline const std::array kJointKinds = {
     JointKind{ "Hinge", true,
                [](PhysicsWorld& world, const Hang& hang) {
                    return world.AddHingeConstraint({
-                       .A = hang.A().Body,
-                       .B = hang.B().Body,
+                       .A = hang.A().Joined(),
+                       .B = hang.B().Joined(),
                        .FrameInA = hang.A().Frame(hang.At, Vec3d(0.0f, 0.0f, 1.0f), Vec3d::Right()),
                        .FrameInB = hang.B().Frame(hang.At, Vec3d(0.0f, 0.0f, 1.0f), Vec3d::Right()),
                        .Break = hang.Break,
@@ -92,8 +93,8 @@ inline const std::array kJointKinds = {
                [](PhysicsWorld& world, const Hang& hang) {
                    const Vec3d above = hang.At + Vec3d::Up();
                    return world.AddDistanceConstraint({
-                       .A = hang.A().Body,
-                       .B = hang.B().Body,
+                       .A = hang.A().Joined(),
+                       .B = hang.B().Joined(),
                        .AnchorInA = hang.A().Point(hang.LoadIsA ? hang.At : above),
                        .AnchorInB = hang.B().Point(hang.LoadIsA ? above : hang.At),
                        .MinDistance = 1.0f,
@@ -106,8 +107,8 @@ inline const std::array kJointKinds = {
     JointKind{ "Slider", true,
                [](PhysicsWorld& world, const Hang& hang) {
                    return world.AddSliderConstraint({
-                       .A = hang.A().Body,
-                       .B = hang.B().Body,
+                       .A = hang.A().Joined(),
+                       .B = hang.B().Joined(),
                        .FrameInA = hang.A().Frame(hang.At, Vec3d::Right(), Vec3d::Up()),
                        .FrameInB = hang.B().Frame(hang.At, Vec3d::Right(), Vec3d::Up()),
                        .Break = hang.Break,
@@ -117,8 +118,8 @@ inline const std::array kJointKinds = {
     JointKind{ "SwingTwist", true,
                [](PhysicsWorld& world, const Hang& hang) {
                    return world.AddSwingTwistConstraint({
-                       .A = hang.A().Body,
-                       .B = hang.B().Body,
+                       .A = hang.A().Joined(),
+                       .B = hang.B().Joined(),
                        .FrameInA = hang.A().Frame(hang.At, Vec3d::Up(), Vec3d::Right()),
                        .FrameInB = hang.B().Frame(hang.At, Vec3d::Up(), Vec3d::Right()),
                        .MaxSwing = 0.5f,
@@ -132,8 +133,8 @@ inline const std::array kJointKinds = {
                    const Vec3d holder = hang.At + Vec3d(2.0f, 1.0f, 0.0f);
                    const Vec3d overHolder = holder + Vec3d::Up();
                    return world.AddPulleyConstraint({
-                       .A = hang.A().Body,
-                       .B = hang.B().Body,
+                       .A = hang.A().Joined(),
+                       .B = hang.B().Joined(),
                        .AnchorInA = hang.A().Point(hang.LoadIsA ? hang.At : holder),
                        .AnchorInB = hang.B().Point(hang.LoadIsA ? holder : hang.At),
                        .WorldPointA = hang.LoadIsA ? overLoad : overHolder,

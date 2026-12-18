@@ -18,6 +18,7 @@ namespace
 using namespace JointScene;
 
 constexpr EntityId kOther{ 3, 1 };
+constexpr JointEnd kWorld = JointEnd::World();
 constexpr float kInfinity = std::numeric_limits<float>::infinity();
 
 Vec3d WorldPoint(const PhysicsWorld& world, PhysicsBodyId body, const Vec3d& point)
@@ -55,7 +56,7 @@ const DrivenKind kDrivenKinds[] = {
     { "Hinge", 1.0f + 1.0f / 6.0f,
       [](PhysicsWorld& world, float min, float max, const JointMotor& motor, const JointBreakLimits& limits) {
           const PhysicsBodyId crate = world.AddBody(Crate({}));
-          return Driven{ crate, world.AddHingeConstraint({ .B = crate,
+          return Driven{ crate, world.AddHingeConstraint({ .A = kWorld, .B = crate,
                                                            .FrameInA = { .Anchor = kDoorEdge },
                                                            .FrameInB = { .Anchor = kDoorEdge },
                                                            .MinAngle = std::max(min, -std::numbers::pi_v<float>),
@@ -68,7 +69,7 @@ const DrivenKind kDrivenKinds[] = {
     { "Slider", 1.0f,
       [](PhysicsWorld& world, float min, float max, const JointMotor& motor, const JointBreakLimits& limits) {
           const PhysicsBodyId crate = world.AddBody(Crate({}));
-          return Driven{ crate, world.AddSliderConstraint({ .B = crate,
+          return Driven{ crate, world.AddSliderConstraint({ .A = kWorld, .B = crate,
                                                             .MinPosition = min,
                                                             .MaxPosition = max,
                                                             .Motor = motor,
@@ -149,7 +150,8 @@ TEST_P(DrivenJoint, StopsAtItsLimits)
 {
     for (const float speed : { 2.0f, -2.0f })
     {
-        const Driven driven = Make({ .Mode = JointMotorMode::Velocity, .Target = speed, .MaxForce = 20.0f }, -0.4f, 0.7f);
+        const Driven driven =
+            Make({ .Mode = JointMotorMode::Velocity, .Target = speed, .MaxForce = 20.0f }, -0.4f, 0.7f);
         StepTimes(Scene, 120);
         EXPECT_NEAR(GetParam().Measured(Scene, driven.Crate), speed > 0.0f ? 0.7f : -0.4f, 0.02f);
         Scene.RemoveBody(driven.Crate);
@@ -172,7 +174,7 @@ TEST_P(DrivenJoint, AMotorOnAnythingElseIsIgnored)
 {
     const PhysicsBodyId crate = Scene.AddBody(Crate(Vec3d(10.0f, 0.0f, 0.0f)));
     const PhysicsConstraintId ball =
-        Scene.AddBallConstraint({ .B = crate, .AnchorInA = Vec3d(10.0f, 0.0f, 0.0f) });
+        Scene.AddBallConstraint({ .A = kWorld, .B = crate, .AnchorInA = Vec3d(10.0f, 0.0f, 0.0f) });
     const Driven driven = Make({});
     Scene.RemoveConstraint(driven.Joint);
     StepTimes(Scene, 60);
@@ -193,7 +195,7 @@ TEST_P(DrivenJoint, RefusesAMotorThatMeansNothing)
     const Driven refused = Make({ .MaxForce = -1.0f });
     EXPECT_FALSE(refused.Joint.IsValid());
     Scene.RemoveBody(refused.Crate);
-    Scene.SetJointMotor(driven.Joint, { .Target = nan });
+    Scene.SetJointMotor(driven.Joint, { .Mode = JointMotorMode::Velocity, .Target = nan, .MaxForce = 1.0f });
     Scene.Step(kDt);
     EXPECT_EQ(Scene.GetJointPosition(driven.Joint), 0.0f);
 #else
@@ -209,7 +211,7 @@ TEST(BallConstraint, HoldsThePointAndLeavesEveryTurnFree)
         PhysicsWorld world(Weightless());
         const Vec3d corner(0.5f, 0.5f, 0.5f);
         const PhysicsBodyId crate = world.AddBody(Crate({}));
-        (void)world.AddBallConstraint({ .B = crate, .AnchorInA = corner, .AnchorInB = corner });
+        (void)world.AddBallConstraint({ .A = kWorld, .B = crate, .AnchorInA = corner, .AnchorInB = corner });
         world.ApplyAngularImpulse(crate, axis);
         for (int tick = 0; tick < 60; ++tick)
         {
@@ -226,7 +228,8 @@ TEST(HingeConstraint, TurnsAboutItsAxisAlone)
     const PhysicsBodyId door = world.AddBody(Crate({}));
     const Vec3d axis = Vec3d(1.0f, 2.0f, 0.0f).Normalized();
     const JointFrame edge{ .Anchor = kDoorEdge, .Axis = axis * 3.0f, .Normal = Vec3d(0.0f, 0.3f, 2.0f) };
-    const PhysicsConstraintId hinge = world.AddHingeConstraint({ .B = door, .FrameInA = edge, .FrameInB = edge });
+    const PhysicsConstraintId hinge =
+        world.AddHingeConstraint({ .A = kWorld, .B = door, .FrameInA = edge, .FrameInB = edge });
     world.ApplyAngularImpulse(door, Vec3d(1.0f, 0.5f, 1.0f));
     for (int tick = 0; tick < 60; ++tick)
     {
@@ -247,7 +250,11 @@ TEST(HingeConstraint, ReadsFromWhereItsFramesAgreeNotFromWhereItWasMade)
     const PhysicsBodyId door =
         world.AddBody(At(Crate({}), { kDoorEdge - open.RotateVector(kDoorEdge), open }));
     const PhysicsConstraintId hinge = world.AddHingeConstraint(
-        { .B = door, .FrameInA = { .Anchor = kDoorEdge }, .FrameInB = { .Anchor = kDoorEdge }, .MaxAngle = 0.9f });
+        { .A = kWorld,
+          .B = door,
+          .FrameInA = { .Anchor = kDoorEdge },
+          .FrameInB = { .Anchor = kDoorEdge },
+          .MaxAngle = 0.9f });
     EXPECT_NEAR(world.GetJointPosition(hinge), 0.6f, 1e-3f);
     StepTimes(world, 30);
     EXPECT_NEAR(world.GetJointPosition(hinge), 0.6f, 1e-3f);
@@ -259,7 +266,8 @@ TEST(SliderConstraint, MovesAlongItsAxisAlone)
     const PhysicsBodyId crate = world.AddBody(Crate({}));
     const Vec3d axis = Vec3d(1.0f, 2.0f, 0.0f).Normalized();
     const JointFrame track{ .Axis = axis, .Normal = Vec3d(0.0f, 0.0f, 1.0f) };
-    const PhysicsConstraintId slider = world.AddSliderConstraint({ .B = crate, .FrameInA = track, .FrameInB = track });
+    const PhysicsConstraintId slider =
+        world.AddSliderConstraint({ .A = kWorld, .B = crate, .FrameInA = track, .FrameInB = track });
     world.ApplyImpulseAt(crate, Vec3d(2.0f, 2.0f, 2.0f), Vec3d(0.5f, 0.0f, 0.0f));
     for (int tick = 0; tick < 60; ++tick)
     {
@@ -286,7 +294,7 @@ TEST(DistanceConstraint, IsFreeBetweenItsDistancesAndStopsAtEach)
     {
         PhysicsWorld world(Weightless());
         const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(2.0f, 0.0f, 0.0f)));
-        (void)world.AddDistanceConstraint({ .B = crate, .MinDistance = 1.0f, .MaxDistance = 3.0f });
+        (void)world.AddDistanceConstraint({ .A = kWorld, .B = crate, .MinDistance = 1.0f, .MaxDistance = 3.0f });
         world.SetLinearVelocity(crate, Vec3d(push, 0.0f, 0.0f));
         StepTimes(world, 30);
         EXPECT_NEAR(world.GetLinearVelocity(crate).X, push, 1e-3f) << "nothing holds it on the way";
@@ -300,7 +308,7 @@ TEST(SwingTwistConstraint, LeansWithinItsConeAndTurnsWithinItsTwist)
     const auto after = [](const Vec3d& spin) {
         PhysicsWorld world(Weightless());
         const PhysicsBodyId link = world.AddBody(Crate(Vec3d(0.0f, -1.0f, 0.0f)));
-        (void)world.AddSwingTwistConstraint({ .B = link,
+        (void)world.AddSwingTwistConstraint({ .A = kWorld, .B = link,
                                               .FrameInB = { .Anchor = Vec3d::Up() },
                                               .MaxSwing = 0.5f,
                                               .MinTwist = 0.0f,
@@ -385,12 +393,36 @@ TEST(PulleyConstraint, AKinematicEndWindsTheOtherUp)
     }
 }
 
+// Ten newtons hang from B's side of a rope of two to one, so A's side pulls five.
+TEST(PulleyConstraint, ItsLoadIsThePullOnAsSide)
+{
+    for (const float limit : { 4.0f, 6.0f })
+    {
+        PhysicsWorld world(PhysicsWorldConfig{ .Gravity = Vec3d(0.0f, -10.0f, 0.0f) });
+        const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(0.0f, 4.0f, 0.0f)));
+        const PhysicsConstraintId rope = world.AddPulleyConstraint({ .A = kWorld,
+                                                                     .B = crate,
+                                                                     .AnchorInA = Vec3d(3.0f, 4.0f, 0.0f),
+                                                                     .WorldPointA = Vec3d(3.0f, 6.0f, 0.0f),
+                                                                     .WorldPointB = Vec3d(0.0f, 6.0f, 0.0f),
+                                                                     .Ratio = 2.0f,
+                                                                     .Length = 6.0f,
+                                                                     .Break = { .Force = limit } });
+        StepTimes(world, 30);
+        EXPECT_EQ(world.IsConstraintValid(rope), limit > 5.0f);
+    }
+}
+
 TEST(PulleyConstraint, ItsRopePullsAndNeverPushes)
 {
     PhysicsWorld world(Weightless());
     const PhysicsBodyId crate = world.AddBody(Crate({}));
     (void)world.AddPulleyConstraint(
-        { .B = crate, .WorldPointA = Vec3d::Up(), .WorldPointB = Vec3d(0.0f, 4.0f, 0.0f), .Length = 5.0f });
+        { .A = kWorld,
+          .B = crate,
+          .WorldPointA = Vec3d::Up(),
+          .WorldPointB = Vec3d(0.0f, 4.0f, 0.0f),
+          .Length = 5.0f });
     world.SetLinearVelocity(crate, Vec3d::Up());
     StepTimes(world, 60);
     EXPECT_NEAR(Height(world, crate), 1.0f, 0.01f);
@@ -410,28 +442,46 @@ TEST(JointDescriptions, AreRefusedWhenTheyDescribeNoJoint)
     };
 
     const Vec3d up = Vec3d::Up();
-    refused([&] { return world.AddFixedConstraint({ .B = crate, .BInA = { {}, Quatf(0.0f, 0.0f, 0.0f, 0.0f) } }); });
-    refused([&] { return world.AddBallConstraint({ .B = crate, .AnchorInB = { 0.0f, kInfinity, 0.0f } }); });
+    refused([&] {
+        return world.AddFixedConstraint({ .A = kWorld, .B = crate, .BInA = { {}, Quatf(0.0f, 0.0f, 0.0f, 0.0f) } });
+    });
+    refused([&] {
+        return world.AddBallConstraint({ .A = kWorld, .B = crate, .AnchorInB = { 0.0f, kInfinity, 0.0f } });
+    });
 
-    refused([&] { return world.AddHingeConstraint({ .B = crate, .FrameInA = { .Axis = Vec3d::Zero() } }); });
-    refused([&] { return world.AddHingeConstraint({ .B = crate, .FrameInB = { .Axis = { nan, 0.0f, 0.0f } } }); });
-    refused([&] { return world.AddHingeConstraint({ .B = crate, .MinAngle = 0.2f, .MaxAngle = -0.2f }); });
-    refused([&] { return world.AddHingeConstraint({ .B = crate, .MinAngle = 0.1f, .MaxAngle = 0.5f }); });
-    refused([&] { return world.AddHingeConstraint({ .B = crate, .MinAngle = -4.0f, .MaxAngle = 0.0f }); });
-    refused([&] { return world.AddHingeConstraint({ .B = crate, .MinAngle = 0.0f, .MaxAngle = 0.0f }); });
+    refused([&] {
+        return world.AddHingeConstraint({ .A = kWorld, .B = crate, .FrameInA = { .Axis = Vec3d::Zero() } });
+    });
+    refused([&] {
+        return world.AddHingeConstraint({ .A = kWorld, .B = crate, .FrameInB = { .Axis = { nan, 0.0f, 0.0f } } });
+    });
+    refused([&] { return world.AddHingeConstraint({ .A = kWorld, .B = crate, .MinAngle = 0.2f, .MaxAngle = -0.2f }); });
+    refused([&] { return world.AddHingeConstraint({ .A = kWorld, .B = crate, .MinAngle = 0.1f, .MaxAngle = 0.5f }); });
+    refused([&] { return world.AddHingeConstraint({ .A = kWorld, .B = crate, .MinAngle = -4.0f, .MaxAngle = 0.0f }); });
+    refused([&] { return world.AddHingeConstraint({ .A = kWorld, .B = crate, .MinAngle = 0.0f, .MaxAngle = 0.0f }); });
 
-    refused([&] { return world.AddSliderConstraint({ .B = crate, .FrameInB = { .Normal = up * -2.0f } }); });
-    refused([&] { return world.AddSliderConstraint({ .B = crate, .MinPosition = nan }); });
+    refused([&] {
+        return world.AddSliderConstraint({ .A = kWorld, .B = crate, .FrameInB = { .Normal = up * -2.0f } });
+    });
+    refused([&] { return world.AddSliderConstraint({ .A = kWorld, .B = crate, .MinPosition = nan }); });
 
-    refused([&] { return world.AddSwingTwistConstraint({ .B = crate, .FrameInA = { .Axis = { 1.0f, 0.0f, 0.0f } } }); });
-    refused([&] { return world.AddSwingTwistConstraint({ .B = crate, .MaxSwing = -0.1f }); });
-    refused([&] { return world.AddSwingTwistConstraint({ .B = crate, .MinTwist = 0.2f, .MaxTwist = 0.1f }); });
+    refused([&] {
+        return world.AddSwingTwistConstraint({ .A = kWorld, .B = crate, .FrameInA = { .Axis = { 1.0f, 0.0f, 0.0f } } });
+    });
+    refused([&] { return world.AddSwingTwistConstraint({ .A = kWorld, .B = crate, .MaxSwing = -0.1f }); });
+    refused([&] {
+        return world.AddSwingTwistConstraint({ .A = kWorld, .B = crate, .MinTwist = 0.2f, .MaxTwist = 0.1f });
+    });
 
-    refused([&] { return world.AddDistanceConstraint({ .B = crate, .MinDistance = 2.0f, .MaxDistance = 1.0f }); });
-    refused([&] { return world.AddDistanceConstraint({ .B = crate, .MinDistance = -1.0f, .MaxDistance = 1.0f }); });
+    refused([&] {
+        return world.AddDistanceConstraint({ .A = kWorld, .B = crate, .MinDistance = 2.0f, .MaxDistance = 1.0f });
+    });
+    refused([&] {
+        return world.AddDistanceConstraint({ .A = kWorld, .B = crate, .MinDistance = -1.0f, .MaxDistance = 1.0f });
+    });
 
-    refused([&] { return world.AddPulleyConstraint({ .B = crate }); });
-    refused([&] { return world.AddPulleyConstraint({ .B = crate, .Ratio = 0.0f, .Length = 1.0f }); });
+    refused([&] { return world.AddPulleyConstraint({ .A = kWorld, .B = crate }); });
+    refused([&] { return world.AddPulleyConstraint({ .A = kWorld, .B = crate, .Ratio = 0.0f, .Length = 1.0f }); });
     EXPECT_EQ(world.ConstraintCount(), 0u);
 }
 
@@ -469,7 +519,7 @@ JointTrace RunJointScene()
         x += 2.0f;
     }
     (void)world.AddDistanceConstraint(
-        { .A = previous, .AnchorInB = Vec3d(x, kLoadHeight, 0.0f), .MaxDistance = 2.5f });
+        { .A = previous, .B = kWorld, .AnchorInB = Vec3d(x, kLoadHeight, 0.0f), .MaxDistance = 2.5f });
     const PhysicsBodyId struck = hang(kJointKinds[0], -10.0f, { .Torque = 100.0f });
     std::vector<Driven> driven;
     for (const DrivenKind& kind : kDrivenKinds)

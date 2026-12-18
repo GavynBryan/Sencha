@@ -2976,9 +2976,9 @@ saved or replicated: the save and wire formats are unchanged. `physics/LevelGeom
 
 Joints. `physics/PhysicsConstraintTypes.h` gains a description for each kind
 (`FixedConstraintDesc`, `BallConstraintDesc`, `HingeConstraintDesc`, `DistanceConstraintDesc`,
-`SliderConstraintDesc`, `SwingTwistConstraintDesc`, `PulleyConstraintDesc`), `JointFrame`,
+`SliderConstraintDesc`, `SwingTwistConstraintDesc`, `PulleyConstraintDesc`), `JointEnd`, `JointFrame`,
 `JointMotor`, `JointMotorMode`, `JointBreakLimits` and `BrokenConstraint`. `PhysicsWorld` gains
 an `Add...Constraint` for each, `SetJointMotor`, `GetJointPosition` and `BrokenConstraints`.
-`AddFixedConstraint` takes a `FixedConstraintDesc` where it took two bodies and a pose, and an
-end without a body, which it refused, is the world. Existing bodies and joints behave as
+`AddFixedConstraint` takes a `FixedConstraintDesc` where it took two bodies and a pose, and
+either end may be the world. Existing bodies and joints behave as
 before. Nothing new is saved or replicated: the scene, save and wire formats are unchanged.

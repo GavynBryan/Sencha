@@ -15,7 +15,6 @@ class PulleyJoint final : public JPH::TwoBodyConstraint
 public:
     JPH_OVERRIDE_NEW_DELETE
 
-    // Reads the points in the bodies' spaces, the ratio and the longest length.
     PulleyJoint(JPH::Body& a, JPH::Body& b, const JPH::PulleyConstraintSettings& settings);
 
     [[nodiscard]] float GetTotalLambda() const { return Rope.GetTotalLambda(); }

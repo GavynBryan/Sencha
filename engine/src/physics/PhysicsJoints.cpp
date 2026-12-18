@@ -159,6 +159,26 @@ void Drive(JPH::SliderConstraint& slider, const JointMotor& motor)
     slider.SetMotorState(StateOf(motor));
 }
 
+float PositionOf(const JPH::HingeConstraint& hinge)
+{
+    return hinge.GetCurrentAngle();
+}
+
+float PositionOf(const JPH::SliderConstraint& slider)
+{
+    return slider.GetCurrentPosition();
+}
+
+// `use` is given the joint as what it is, one of the two kinds with a motor.
+template <typename Use>
+auto WithMotorJoint(JPH::TwoBodyConstraint& joint, Use use)
+{
+    if (joint.GetSubType() == JPH::EConstraintSubType::Hinge)
+        return use(static_cast<JPH::HingeConstraint&>(joint));
+    assert(joint.GetSubType() == JPH::EConstraintSubType::Slider);
+    return use(static_cast<JPH::SliderConstraint&>(joint));
+}
+
 // Anchored where the two centres of mass balance, or on the one that moves, which is
 // where the solver corrects an error with the least turning.
 JPH::TwoBodyConstraint* MakeJoint(const FixedConstraintDesc& desc, JPH::Body& a, JPH::Body& b)
@@ -275,10 +295,10 @@ PhysicsConstraintId AddJoint(PhysicsWorldImpl& impl, const Desc& desc)
     JPH::Ref<JPH::TwoBodyConstraint> joint;
     if (IsUsable(desc) && IsUsable(desc.Break))
     {
-        const JPH::BodyID ids[] = { ToJph(desc.A), ToJph(desc.B) };
+        const JPH::BodyID ids[] = { ToJph(desc.A.Body), ToJph(desc.B.Body) };
         const JPH::BodyLockMultiWrite lock(impl.System.GetBodyLockInterface(), ids, 2);
-        JPH::Body* const a = desc.A.IsValid() ? lock.GetBody(0) : &JPH::Body::sFixedToWorld;
-        JPH::Body* const b = desc.B.IsValid() ? lock.GetBody(1) : &JPH::Body::sFixedToWorld;
+        JPH::Body* const a = desc.A.IsWorld ? &JPH::Body::sFixedToWorld : lock.GetBody(0);
+        JPH::Body* const b = desc.B.IsWorld ? &JPH::Body::sFixedToWorld : lock.GetBody(1);
         if (a != nullptr && b != nullptr && a != b && (a->IsDynamic() || b->IsDynamic()))
             joint = MakeJoint(desc, *a, *b);
     }
@@ -291,9 +311,9 @@ PhysicsConstraintId AddJoint(PhysicsWorldImpl& impl, const Desc& desc)
     // Solved in the order made: the backend's own order changes when a joint is removed.
     joint->SetConstraintPriority(impl.JointsMade++);
     impl.System.AddConstraint(joint);
-    impl.WakePair(desc.A, desc.B);
+    impl.WakePair(desc.A.Body, desc.B.Body);
 
-    Joint held{ .A = desc.A, .B = desc.B, .Backend = joint, .Motor = {} };
+    Joint held{ .A = desc.A.Body, .B = desc.B.Body, .Backend = joint, .Motor = {} };
     if constexpr (requires { desc.Motor; })
         held.Motor = desc.Motor;
     const PhysicsConstraintId id = impl.HoldConstraint(std::move(held));
@@ -350,10 +370,7 @@ void PhysicsWorld::SetJointMotor(PhysicsConstraintId id, const JointMotor& motor
         return;
     }
     joint->Motor = motor;
-    if (joint->Backend->GetSubType() == JPH::EConstraintSubType::Hinge)
-        Drive(static_cast<JPH::HingeConstraint&>(*joint->Backend), motor);
-    else
-        Drive(static_cast<JPH::SliderConstraint&>(*joint->Backend), motor);
+    WithMotorJoint(*joint->Backend, [&motor](auto& backend) { Drive(backend, motor); });
     Impl->WakePair(joint->A, joint->B);
 }
 
@@ -364,9 +381,7 @@ float PhysicsWorld::GetJointPosition(PhysicsConstraintId id) const
     const Joint* const joint = std::get_if<Joint>(&Impl->Constraints[id.Index].Held);
     if (joint == nullptr || !joint->Motor.has_value())
         return 0.0f;
-    return joint->Backend->GetSubType() == JPH::EConstraintSubType::Hinge
-        ? static_cast<const JPH::HingeConstraint&>(*joint->Backend).GetCurrentAngle()
-        : static_cast<const JPH::SliderConstraint&>(*joint->Backend).GetCurrentPosition();
+    return WithMotorJoint(*joint->Backend, [](const auto& backend) { return PositionOf(backend); });
 }
 
 std::span<const BrokenConstraint> PhysicsWorld::BrokenConstraints() const

@@ -295,6 +295,12 @@ TEST(JointEnds, AreRefusedWhenNoJointCanHoldThem)
         EXPECT_DEATH((void)kJointKinds[1].Join(world, hang), "A joint needs");
 #endif
     }
+    // What a failed AddBody returns, which must not tie the crate to the world.
+#ifdef NDEBUG
+    EXPECT_FALSE(world.AddBallConstraint({ .A = PhysicsBodyId{}, .B = crate.Body }).IsValid());
+#else
+    EXPECT_DEATH((void)world.AddBallConstraint({ .A = PhysicsBodyId{}, .B = crate.Body }), "A joint needs");
+#endif
     EXPECT_EQ(world.ConstraintCount(), 0u);
 }
 

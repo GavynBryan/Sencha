@@ -58,7 +58,7 @@ struct DrivenPose
     PhysicsConstraintTelemetry Telemetry{};
 };
 
-// Either end may be no body, which is the world.
+// An end that is the world has no body here.
 struct Joint
 {
     PhysicsBodyId A;

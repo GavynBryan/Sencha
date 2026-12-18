@@ -127,56 +127,6 @@ TEST(FixedConstraint, JoinedBodiesCollideUnlessExcluded)
     EXPECT_EQ(events(true), 0u);
 }
 
-TEST(FixedConstraint, JoiningSleepingBodiesWakesThem)
-{
-    PhysicsWorld world(Weightless());
-    BodyDesc sleeper = Crate(Vec3d::Zero());
-    sleeper.StartAsleep = true;
-    const PhysicsBodyId a = world.AddBody(sleeper);
-    sleeper.Position = Vec3d(3.0f, 0.0f, 0.0f);
-    const PhysicsBodyId b = world.AddBody(sleeper);
-    (void)world.AddFixedConstraint({ .A = a, .B = b, .BInA = kBeside });
-    StepTimes(world, 30);
-    EXPECT_LT(PositionError(world, a, b, kBeside), 0.01f);
-}
-
-TEST(FixedConstraint, RemovingTheJointDropsWhatSleptOnIt)
-{
-    PhysicsWorld world;
-    const PhysicsBodyId wall = world.AddBody(
-        Solid(kGround, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)), Vec3d(0.0f, 5.0f, 0.0f)));
-    const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(1.5f, 5.0f, 0.0f)));
-    const PhysicsConstraintId joint = world.AddFixedConstraint({ .A = wall, .B = crate, .BInA = kBeside });
-    StepTimes(world, 120);
-    ASSERT_FALSE(world.IsBodyActive(crate));
-
-    world.RemoveConstraint(joint);
-    EXPECT_FALSE(world.IsConstraintValid(joint));
-    EXPECT_EQ(world.ConstraintCount(), 0u);
-    StepTimes(world, 30);
-    EXPECT_LT(world.GetBodyTransform(crate).Position.Y, 4.5f);
-    world.RemoveConstraint(joint);
-    EXPECT_EQ(world.ConstraintCount(), 0u);
-}
-
-TEST(FixedConstraint, RemovingABodyEndsItsJointsAndDropsTheOther)
-{
-    PhysicsWorld world;
-    const BodyTransform farBelow{ Vec3d(0.0f, -4.0f, 0.0f), Quatf::Identity() };
-    const PhysicsBodyId hook = world.AddBody(
-        Solid(kGround, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)), Vec3d(0.0f, 9.0f, 0.0f)));
-    const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(0.0f, 5.0f, 0.0f)));
-    const PhysicsConstraintId joint = world.AddFixedConstraint({ .A = hook, .B = crate, .BInA = farBelow });
-    StepTimes(world, 120);
-    ASSERT_FALSE(world.IsBodyActive(crate));
-
-    world.RemoveBody(hook);
-    EXPECT_FALSE(world.IsConstraintValid(joint));
-    EXPECT_EQ(world.ConstraintCount(), 0u);
-    StepTimes(world, 30);
-    EXPECT_LT(world.GetBodyTransform(crate).Position.Y, 4.5f);
-}
-
 TEST(FixedConstraint, SharesSlotsWithTheDrivenPoseButNotItsTargets)
 {
     PhysicsWorld world(Weightless());
@@ -198,54 +148,4 @@ TEST(FixedConstraint, SharesSlotsWithTheDrivenPoseButNotItsTargets)
     EXPECT_TRUE(world.IsConstraintValid(driven));
     world.RemoveConstraint(joint);
     EXPECT_TRUE(world.IsConstraintValid(driven));
-}
-
-// The backend fills a removed joint's place with its last one.
-TEST(FixedConstraint, AnotherJointsRemovalDoesNotChangeHowTheRestAreSolved)
-{
-    const auto run = [](bool jointRemoved) {
-        PhysicsWorld world;
-        (void)world.AddBody(Ground());
-        std::vector<PhysicsBodyId> chain;
-        for (std::uint32_t link = 0; link < 5; ++link)
-            chain.push_back(world.AddBody(Crate(Vec3d(1.5f * static_cast<float>(link), 2.0f, 0.0f),
-                                                EntityId{ 10 + link, 1 })));
-        const PhysicsBodyId bystander = world.AddBody(Crate(Vec3d(0.0f, 2.0f, 20.0f), kMover));
-        const PhysicsBodyId post = world.AddBody(Solid(kOther, BodyMotion::Static,
-                                                       CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)),
-                                                       Vec3d(-1.5f, 2.0f, 20.0f)));
-        const PhysicsConstraintId unrelated =
-            jointRemoved ? world.AddFixedConstraint({ .A = post, .B = bystander, .BInA = kBeside }) : PhysicsConstraintId{};
-        for (std::size_t link = 1; link < chain.size(); ++link)
-            (void)world.AddFixedConstraint({ .A = chain[link - 1], .B = chain[link], .BInA = kBeside });
-        world.RemoveConstraint(unrelated);
-        world.ApplyImpulse(chain[0], Vec3d(0.0f, 3.0f, 2.0f));
-        StepTimes(world, 120);
-        std::vector<Vec3d> positions;
-        for (const PhysicsBodyId link : chain)
-            positions.push_back(world.GetBodyTransform(link).Position);
-        return positions;
-    };
-    EXPECT_EQ(run(false), run(true));
-}
-
-TEST(FixedConstraint, RefusesWhatItCannotJoin)
-{
-    PhysicsWorld world;
-    const PhysicsBodyId floor = world.AddBody(Ground());
-    const PhysicsBodyId lift = world.AddBody(Solid(kOther, BodyMotion::Kinematic, CollisionShape::MakeSphere(0.5f), {}));
-    const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(0.0f, 5.0f, 0.0f)));
-    const PhysicsBodyId gone = world.AddBody(Crate(Vec3d(0.0f, 9.0f, 0.0f)));
-    world.RemoveBody(gone);
-    const auto expectRefused = [&world](PhysicsBodyId a, PhysicsBodyId b) {
-#ifdef NDEBUG
-        EXPECT_FALSE(world.AddFixedConstraint({ .A = a, .B = b, .BInA = kBeside }).IsValid());
-#else
-        EXPECT_DEATH((void)world.AddFixedConstraint({ .A = a, .B = b, .BInA = kBeside }), "A joint needs");
-#endif
-    };
-    expectRefused(floor, lift);
-    expectRefused(crate, crate);
-    expectRefused(crate, gone);
-    EXPECT_EQ(world.ConstraintCount(), 0u);
 }

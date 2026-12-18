@@ -114,7 +114,24 @@ struct JointBreakLimits
     float Torque = std::numeric_limits<float>::infinity(); // newton metres
 };
 
-// One end of a joint with a direction to it. The joint reads zero where both ends'
+// What one end of a joint is tied to. The world has to be asked for: an end with no body is
+// refused, as no body is also what a failed AddBody returns.
+struct JointEnd
+{
+    PhysicsBodyId Body{};
+    bool IsWorld = false;
+
+    constexpr JointEnd() = default;
+    constexpr JointEnd(PhysicsBodyId body) : Body(body) {}
+    [[nodiscard]] static constexpr JointEnd World()
+    {
+        JointEnd end;
+        end.IsWorld = true;
+        return end;
+    }
+};
+
+// Where a joint holds one of its ends, with a direction to it. The joint reads zero where both ends'
 // axes and normals agree. Neither need be of unit length, nor the normal square to the
 // axis, but it may not lie along it.
 struct JointFrame
@@ -145,8 +162,8 @@ struct JointMotor
 // Holds `B` at the pose `BInA`.
 struct FixedConstraintDesc
 {
-    PhysicsBodyId A{};
-    PhysicsBodyId B{};
+    JointEnd A{};
+    JointEnd B{};
     BodyTransform BInA{ Vec3d::Zero(), Quatf::Identity() };
     JointBreakLimits Break{};
     uint64_t UserData = 0;
@@ -155,8 +172,8 @@ struct FixedConstraintDesc
 // Holds the anchors together and leaves every turn free.
 struct BallConstraintDesc
 {
-    PhysicsBodyId A{};
-    PhysicsBodyId B{};
+    JointEnd A{};
+    JointEnd B{};
     Vec3d AnchorInA = Vec3d::Zero();
     Vec3d AnchorInB = Vec3d::Zero();
     JointBreakLimits Break{};
@@ -167,8 +184,8 @@ struct BallConstraintDesc
 // `A`. The limits are within half a turn either way, with zero between them.
 struct HingeConstraintDesc
 {
-    PhysicsBodyId A{};
-    PhysicsBodyId B{};
+    JointEnd A{};
+    JointEnd B{};
     JointFrame FrameInA{};
     JointFrame FrameInB{};
     float MinAngle = -std::numbers::pi_v<float>;
@@ -181,8 +198,8 @@ struct HingeConstraintDesc
 // Holds the anchors between the two distances of each other.
 struct DistanceConstraintDesc
 {
-    PhysicsBodyId A{};
-    PhysicsBodyId B{};
+    JointEnd A{};
+    JointEnd B{};
     Vec3d AnchorInA = Vec3d::Zero();
     Vec3d AnchorInB = Vec3d::Zero();
     float MinDistance = 0.0f;
@@ -195,8 +212,8 @@ struct DistanceConstraintDesc
 // meet, and lies between the limits.
 struct SliderConstraintDesc
 {
-    PhysicsBodyId A{};
-    PhysicsBodyId B{};
+    JointEnd A{};
+    JointEnd B{};
     JointFrame FrameInA{};
     JointFrame FrameInB{};
     float MinPosition = -std::numeric_limits<float>::infinity();
@@ -210,8 +227,8 @@ struct SliderConstraintDesc
 // about itself between the twists, with zero between them. Zero for all holds every turn.
 struct SwingTwistConstraintDesc
 {
-    PhysicsBodyId A{};
-    PhysicsBodyId B{};
+    JointEnd A{};
+    JointEnd B{};
     JointFrame FrameInA{};
     JointFrame FrameInB{};
     float MaxSwing = 0.0f;
@@ -225,8 +242,8 @@ struct SwingTwistConstraintDesc
 // its point and `Ratio` times the distance from `B` to its own come to at most `Length`.
 struct PulleyConstraintDesc
 {
-    PhysicsBodyId A{};
-    PhysicsBodyId B{};
+    JointEnd A{};
+    JointEnd B{};
     Vec3d AnchorInA = Vec3d::Zero();
     Vec3d AnchorInB = Vec3d::Zero();
     Vec3d WorldPointA = Vec3d::Zero();

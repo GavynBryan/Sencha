@@ -428,12 +428,12 @@ target given to it is ignored.
 - **Which bodies.** Two different ends, of which one is a dynamic body; the other may be a
   dynamic, kinematic or static body, or the world, in either place. Anything else is refused,
   and so is a description of no joint: an axis that is zero or not finite or along its normal,
-  a minimum over its maximum, a negative distance or break limit. A debug build asserts, a
-  release build returns an invalid id.
-- **The world as an end.** An end left without a body (`PhysicsBodyId{}`) is the world, and
-  what is given in that end's space is in world space. The id of a body that has been removed
-  is not that: it is refused. An `AddBody` that failed also returns no body, so check it
-  before joining.
+  a minimum over its maximum, a hinge or slider with no room between its limits (use a fixed
+  joint), a negative distance or break limit. A debug build asserts, a release build returns
+  an invalid id.
+- **The world as an end.** `JointEnd::World()` is the world, and what is given in that end's
+  space is in world space. An end with no body, as a failed `AddBody` returns, or with a body
+  that has been removed is refused.
 - **Bodies that start elsewhere** are moved to the pose over the next steps, the lighter
   one further, closing about a third of the gap each step and gaining no speed from it. The
   backend corrects their poses without sweeping them, so a wide gap can take them through

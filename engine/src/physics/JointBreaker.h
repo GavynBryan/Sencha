@@ -34,7 +34,7 @@ private:
         BrokenConstraint Report;
         const JPH::TwoBodyConstraint* Joint = nullptr;
         JointBreakLimits Limits;
-        bool Solved = false; // in the collision step now running
+        bool Solved = false;
         bool Over = false;
     };
 
@@ -42,6 +42,6 @@ private:
 
     std::vector<Breakable> Breakables; // in the order made
     std::vector<BrokenConstraint> BrokenInStep;
-    float CollisionStepSeconds = 0.0f; // of the one now running
+    float CollisionStepSeconds = 0.0f;
     bool Listening = false;
 };
