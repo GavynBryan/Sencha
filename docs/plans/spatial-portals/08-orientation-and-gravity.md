@@ -349,7 +349,8 @@ sides at once: portal Stages 10 and 11.
 - Each aperture of the selected link draws where an arrival ends up: a standing figure and
   an arrow along its down. The figure updates while the aperture or the setting changes.
 - **Link to Marked Face** takes a face at any angle. On a floor or ceiling the aperture's
-  up follows the marked edge or the view, and a turn handle changes it.
+  up follows the view, and **Turn 90°** on its sheet changes it. Done
+  (`docs/zone/links.md`, "Making a link").
 - "Not upright" stops being a warning. Validation warns only where the content cannot
   work: an opening too small for the arriving capsule, or a Preserved exit facing up with
   an exit rise of 0.
@@ -373,7 +374,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
-| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Left: linking a face at any angle in Kyusu, the minimum exit rise, the righting of an orbit camera and of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
+| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu is done. Left: the minimum exit rise, the righting of an orbit camera and of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
 
 16C and 16D can run side by side.

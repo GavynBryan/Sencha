@@ -14,6 +14,8 @@
 #include "selection/SelectionService.h"
 #include "selection/commands/SelectCommand.h"
 
+#include <math/Angle.h>
+
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -255,6 +257,18 @@ std::unique_ptr<ICommand> MakeSetAperturesCommand(std::vector<ApertureEdit> edit
     if (edits.empty())
         return nullptr;
     return std::make_unique<SetAperturesCommand>(std::move(edits));
+}
+
+std::unique_ptr<ICommand> MakeQuarterTurnApertureCommand(EditorDocument& document, PersistentEntityId aperture)
+{
+    const EditorScene& scene = document.GetScene();
+    const std::optional<ApertureValue> before = ApertureValueOf(scene, scene.EntityWithPersistentId(aperture));
+    if (!before.has_value())
+        return nullptr;
+    ApertureValue after = *before;
+    after.Frame.Rotation = before->Frame.Rotation * Quatf::FromAxisAngle(-Vec3d::Forward(), ToRadians(90.0f));
+    return MakeSetAperturesCommand(
+        { ApertureEdit{ .Document = &document, .Aperture = aperture, .Before = *before, .After = after } });
 }
 
 std::unique_ptr<ICommand> MakeDuplicateLinkPairCommand(WorldDocument& world, PersistentEntityId link,

@@ -208,7 +208,10 @@ resizes the aperture at its other end in the same step, opening that zone if it
 is closed. An edge drag moves the dragged aperture's centre and moves the other
 end's by the mirror of that offset (`ShiftLinkedApertures`), so the mapping
 between the two does not change and what lies beyond stays where it was. A
-height typed on the sheet keeps both bottom edges where they stand.
+height typed on the sheet keeps both bottom edges where they stand. **Turn 90°**
+turns the aperture about its normal, clockwise seen from in front, as one step.
+The other end does not turn, so what crosses comes out a quarter turn round; an
+oblong opening may then reach past its face.
 
 ### Copying, deleting and moving
 

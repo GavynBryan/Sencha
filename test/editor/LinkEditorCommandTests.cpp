@@ -950,3 +950,32 @@ TEST_F(LinkEditorCommandTest, PlaceAtTakesTheWayTheTopOfAFloorOpeningPoints)
     EXPECT_NEAR(topOfFloorOpening(R"(, "up_a": "north")").Z, -1.0f, kNear);
     EXPECT_NEAR(std::abs(topOfFloorOpening("").Z), 1.0f, kNear) << "along the floor's longest edge";
 }
+
+TEST_F(LinkEditorCommandTest, AQuarterTurnTurnsOneApertureClockwiseAndLeavesItsPartner)
+{
+    const PlacedLink placed = PlacePair();
+    const Transform3f before = FrameIn(Room, placed.ApertureA);
+    const Transform3f partner = FrameIn(Hall, placed.ApertureB);
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeLinkApertureEditorAdapter();
+    EditorComponentInspectorContext context = Inspect(Zone(Room), EntityIn(Room, placed.ApertureA));
+    const auto turn = [&] { return adapter->ActInspector(context, "aperture", "quarter_turn", {}); };
+    ASSERT_EQ(turn(), PropertyEditResult::Applied);
+
+    const Transform3f after = FrameIn(Room, placed.ApertureA);
+    EXPECT_EQ(after.Position, before.Position);
+    EXPECT_NEAR(after.Forward().Dot(before.Forward()), 1.0f, kNear) << "about the normal";
+    const Vec3d rightOfAViewerInFront = (-before.Forward()).Cross(before.Up());
+    EXPECT_NEAR(after.Up().Dot(rightOfAViewerInFront), 1.0f, kNear);
+    EXPECT_EQ(FrameIn(Hall, placed.ApertureB), partner);
+    EXPECT_TRUE(LinkRules(LinkKnownBy(placed.Link)->Id).empty());
+
+    Stack.Undo();
+    EXPECT_EQ(FrameIn(Room, placed.ApertureA), before);
+    for (int quarter = 0; quarter < 4; ++quarter)
+        ASSERT_EQ(turn(), PropertyEditResult::Applied);
+    EXPECT_NEAR(FrameIn(Room, placed.ApertureA).Up().Dot(before.Up()), 1.0f, kNear) << "four make a whole turn";
+
+    EditorComponentInspectorContext loose = Inspect(Zone(Cellar), AddLooseAperture(Cellar, { 0, -20, 0 }));
+    EXPECT_EQ(adapter->ActInspector(loose, "aperture", "quarter_turn", {}), PropertyEditResult::Applied)
+        << "an aperture no link names turns too";
+}
