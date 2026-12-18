@@ -72,6 +72,10 @@ struct CharacterMoveRequest
     float GravityScale = 1.0f;
     float DeltaSeconds = 0.0f;
 
+    // How the ground it stood on moved when Velocity was composed, which Velocity has in it. Ground that
+    // has slowed since slows what stands on it, short of a throw (docs/gameplay/movement.md, "Moving ground").
+    Vec3d GroundVelocity = Vec3d::Zero();
+
     // Cleared by modes that must leave the ground on purpose (a jump's first
     // tick), which snapping would otherwise cancel.
     bool AllowGroundSnap = true;
@@ -135,6 +139,8 @@ public:
     // What queries strike for this character. It moves with the mover and pushes nothing.
     [[nodiscard]] PhysicsBodyId Body() const;
     void SetPosition(const Vec3d& position);
+    // About its centre, through whatever is there.
+    void SetCapsule(float radius, float halfSegment);
     [[nodiscard]] Vec3d GetVelocity() const;
     void ObserveSensors(EntityId entity, SensorOverlaps& observations);
 

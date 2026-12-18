@@ -3104,3 +3104,11 @@ under an entity that snaps snaps with it.
 `kDefaultBodyMotionQuality` is `Swept`, where `BodyDesc` and `RigidBody` defaulted to `Discrete`. A
 level that says nothing of it gets the new default; one that says `discrete` keeps it. The scene format
 is unchanged.
+
+`CharacterCrouch` (`movement/components/CharacterCrouch.h`) lets a character shorten its capsule, stepped by
+`CharacterCrouchSystem` and `StepCrouch` (`movement/CrouchStep.h`). It is saved, replicated and predicted,
+so the replication table hash moves; the net protocol stays 15. A character without one is as before.
+`MovementIntent` gains `Crouch`. `CharacterMover` gains `SetCapsule`, `CharacterMoverPool` gains
+`SetHeight`, and `world/SimulationTimeline.h` gains `IsSimulatedHere`. `CharacterMoveRequest` gains
+`GroundVelocity`; left at zero, a request moves as it did. A save that names an arrival leaves out
+`CharacterCrouch` as it does `KinematicState`.

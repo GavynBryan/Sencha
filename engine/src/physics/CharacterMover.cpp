@@ -39,6 +39,38 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
     }
     return CharacterSupportKind::None;
 }
+
+// Metres per second upward that a request may ask for and still be standing.
+constexpr float kStandingRise = 1.0e-3f;
+
+// How much of the request's upward speed it has only from ground that no longer rises as fast. Nothing
+// for a jump, nor where the ground stops so hard that what stood on it flies higher than a snap reaches.
+float RiseTheGroundLost(JPH::CharacterVirtual& character, const CharacterMoveRequest& request, const Vec3d& up,
+                        float snapDistance)
+{
+    const float groundRose = request.GroundVelocity.Dot(up);
+    if (!request.AllowGroundSnap || !character.IsSupported() || request.Velocity.Dot(up) - groundRose > kStandingRise)
+        return 0.0f;
+    character.UpdateGroundVelocity();
+    const float lost = groundRose - std::max(0.0f, FromJph(character.GetGroundVelocity()).Dot(up));
+    const float falling = (request.Gravity * request.GravityScale).Magnitude();
+    return lost > 0.0f && lost * lost <= 2.0f * falling * snapDistance ? lost : 0.0f;
+}
+
+// The backend fixes what of a character may hold it up when it is made.
+class CapsuleCharacter final : public JPH::CharacterVirtual
+{
+public:
+    using JPH::CharacterVirtual::CharacterVirtual;
+
+    void SetSupportingVolume(const JPH::Plane& volume) { mSupportingVolume = volume; }
+};
+
+// Only what touches the rounded bottom holds it up, never what its side brushes.
+JPH::Plane RoundedBottom(float halfSegment)
+{
+    return JPH::Plane(JPH::Vec3::sAxisY(), halfSegment);
+}
 } // namespace
 
 struct CharacterMoverImpl
@@ -59,7 +91,7 @@ struct CharacterMoverImpl
     }
 
     PhysicsWorldImpl* Scene = nullptr;
-    JPH::Ref<JPH::CharacterVirtual> Character;
+    JPH::Ref<CapsuleCharacter> Character;
     float StepHeight = 0.35f;
     float GroundSnapDistance = 0.25f;
     Vec3d SensorPosition{};
@@ -87,10 +119,9 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mUp = JPH::Vec3::sAxisY();
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
     settings->mPredictiveContactDistance = ContactScanDistance;
-    // Only what touches the rounded bottom holds it up, never what its side brushes.
-    settings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), cylinderHalfHeight);
+    settings->mSupportingVolume = RoundedBottom(cylinderHalfHeight);
 
-    Impl->Character = new JPH::CharacterVirtual(settings, ToJphR(position), JPH::Quat::sIdentity(),
+    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), JPH::Quat::sIdentity(),
                                                 PackEntity(config.Owner), &Impl->Scene->System);
     if (Impl->Character->GetInnerBodyID().IsInvalid())
         ++Impl->Scene->CapacityFailures.BodiesRefused;
@@ -115,8 +146,9 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     // composed velocity.
     const Vec3d gravity = request.Gravity * request.GravityScale;
 
-    character.SetLinearVelocity(ToJph(request.Velocity));
     character.SetUp(ToJph(up));
+    character.SetLinearVelocity(
+        ToJph(request.Velocity - up * RiseTheGroundLost(character, request, up, Impl->GroundSnapDistance)));
 
     JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mWalkStairsStepUp = request.AllowStairStep ? ToJph(up * Impl->StepHeight) : JPH::Vec3::sZero();
@@ -177,6 +209,16 @@ void CharacterMover::SetPosition(const Vec3d& position)
 {
     Impl->Character->SetPosition(ToJphR(position));
     Impl->SensorPosition = position;
+}
+
+void CharacterMover::SetCapsule(float radius, float halfSegment)
+{
+    CapsuleCharacter& character = *Impl->Character;
+    const JPH::RefConst<JPH::Shape> capsule = new JPH::CapsuleShape(halfSegment, radius);
+    // As deep as can be, which is without looking: the caller has.
+    (void)character.SetShape(capsule, FLT_MAX, {}, {}, {}, {}, Impl->Scene->Temp);
+    character.SetInnerBodyShape(capsule);
+    character.SetSupportingVolume(RoundedBottom(halfSegment));
 }
 
 Vec3d CharacterMover::GetVelocity() const

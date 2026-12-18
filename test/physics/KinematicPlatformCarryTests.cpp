@@ -24,6 +24,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -183,4 +184,45 @@ TEST(KinematicPlatformCarry, ACharacterIsCarriedRoundATurntable)
         << "two seconds round at the table's rate";
     EXPECT_NEAR(Vec3d(feet.X, 0.0f, feet.Z).Magnitude(), radiusBefore, 1e-3f)
         << "it stays as far from the axis as it started";
+}
+
+namespace
+{
+// The highest a rider gets above a lift that rises at `speed` for a second and then goes on at `after`.
+float HopAtTheTop(float speed, float after = 0.0f)
+{
+    PlatformRide ride;
+    const Vec3d start(0.0f, -0.25f, 0.0f);
+    const EntityId lift = ride.Platform(At(start));
+    const EntityId rider = ride.Character(Vec3d::Zero());
+    for (int tick = 0; tick < 30; ++tick)
+        ride.Tick(lift, At(start));
+    float highest = 0.0f;
+    for (int tick = 1; tick <= 150; ++tick)
+    {
+        const int later = std::clamp(tick - 60, 0, 30);
+        const Vec3d at =
+            start + Vec3d::Up() * ((speed * static_cast<float>(std::min(tick, 60)) + after * static_cast<float>(later))
+                                   * static_cast<float>(kDt));
+        ride.Tick(lift, At(at));
+        if (tick >= 30)
+            highest = std::max(highest, ride.Feet(rider).Y - at.Y - 0.25f);
+    }
+    EXPECT_EQ(ride.Support(rider).Surface, lift);
+    return highest;
+}
+} // namespace
+
+TEST(KinematicPlatformCarry, ALiftThatStopsLeavesItsRiderStanding)
+{
+    for (const float speed : { 0.5f, 1.2f, 2.0f })
+    {
+        EXPECT_LT(HopAtTheTop(speed), 0.03f) << speed;
+        EXPECT_LT(HopAtTheTop(speed, -speed), 0.03f) << speed << " and down again";
+    }
+}
+
+TEST(KinematicPlatformCarry, OneThatStopsFromGreatSpeedThrowsItsRider)
+{
+    EXPECT_GT(HopAtTheTop(6.0f), 1.0f);
 }

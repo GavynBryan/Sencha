@@ -92,6 +92,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.ability_presentation_state",
     "sencha.jump_state",
     "sencha.character_movement",
+    "sencha.character_crouch",
     "sencha.movement_tuning_source",
     "sencha.resolved_movement_tuning",
     "sencha.mode_transition_request",

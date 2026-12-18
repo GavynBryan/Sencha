@@ -50,6 +50,7 @@ All movement systems run in the `FixedLogic` phase; the motor runs in the
 | 4 | `LocomotionModeTransitionSystem` | Applies at most one mode transition per entity: exit old session, enter new, set the mode. |
 | 4a | `ModeTagProjectionSystem` | Sets the active mode's `movement.mode.*` tag to one stack and every other mode's to none. |
 | 5 | `AttributeResolveSystem`, then `MovementTuningResolutionSystem` | Resolves this tick's `ResolvedMovementTuning` from the profile layers against the current facts, mode, and tags. |
+| 5a | `CharacterCrouchSystem` | Makes each character that can crouch shorter or taller; see "Crouching". |
 | 6 | `FreeLocomotionSystem` (and any mode-owned locomotion system) | Writes `LocomotionOutput` for characters in its mode. |
 | 7 | `JumpExecutionSystem` (and any action producer) | Contributes to the override/impulse channels. |
 | 8 | `RootMotionSystem` | Asks the World's `RootMotionSource` how each character is carried this tick; force-writes the planar channel and the turn. |
@@ -71,7 +72,8 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 | `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, surface velocity. **`Steep` covers any touched-but-unsupported contact, including vertical walls** (Jolt `NotSupported` maps to it), so a wall graze surfaces the wall normal here. |
 | `Immersion` | volume systems | tuning resolution | Fraction of the capsule inside a volume. A fact, not a "swimming mode". |
 | `KinematicState` | `CharacterMoverPool::Drive` | locomotion | Full achieved world velocity, vertical channel included. A character that hit a wall does not keep the velocity it asked for. |
-| `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, plus `Jump` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by `OrderMovementAfterInput<T>`. |
+| `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, plus `Jump` and `Crouch` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by `OrderMovementAfterInput<T>`. |
+| `CharacterCrouch` | `StepCrouch` only | the motor's capsule, `AimOrigin`, cameras | How tall a character stands and crouches, and how far down it is. Opt-in; see "Crouching". |
 | `CharacterMovement` | transition system (Mode), spawn (Profile) | everything | The authored profile handle plus the current `LocomotionModeId`. |
 | `ResolvedMovementTuning` | `MovementTuningResolutionSystem` only | locomotion, action producers | This tick's coefficients. Nothing else writes it. |
 | `LocomotionOutput` | the active mode's locomotion system | composition | Velocity plus up axis plus gravity scale, a multiple of the world's gravity. Exactly one writer per entity per tick. |
@@ -386,6 +388,39 @@ where it stands (`CharacterMoverPool::Reconcile`).
 
 Config knobs (`CharacterMoverConfig`): capsule radius/height, slope limit,
 step height, ground-snap distance, skin width, push mass.
+
+### Moving ground
+
+A request is in world velocity, and the one made this tick was made from the
+ground as the last step found it. If the ground has slowed since, as a lift does
+at the top, the request still carries its old rise and the rider hops. So the
+request also names that ground's velocity (`CharacterMoveRequest::GroundVelocity`),
+and a character that is not asking to rise from it loses the rise it lost. A hop
+higher than the ground snap reaches is kept, so a platform that stops from great
+speed still throws what stands on it (over about 2.2 m/s with the defaults).
+
+### Crouching
+
+A character with a `CharacterCrouch` (`movement/components/CharacterCrouch.h`)
+gets shorter while `MovementIntent::Crouch` is held, from `standing_height` to
+`crouched_height` over `seconds`, with its feet where they are.
+
+- **The capsule is really shorter.** It goes under what it could not stand under,
+  shots pass over it, and portals, navigation and zone streaming see its true size.
+  `CharacterController::Height` is written from it, so a height authored there
+  counts for nothing on a character that can crouch.
+- **It stands only where there is room**, testing each step up, so under a low
+  ceiling it rises as far as it can and the rest of the way once it is out.
+- **`AimOrigin` goes down with the top of the body**, `eye_below_top` under it.
+  Whatever aims or is held from there follows: shots, and what is carried. A
+  `SightSensor` has its own eye and does not. A camera parented to the body asks
+  `DrawnEyeOffset` for the height between ticks.
+- **Who may crouch is the game's.** Whether a held key counts in the air or on a
+  ladder, and how slowly a crouched character walks, belong to the steering system
+  that writes the intent.
+- **Over a network** the intent is replayed with the rest, so a client's own
+  character crouches at once. Others are shown at the height the server sent.
+- **Saves** keep how far down it is. One that names an arrival does not.
 
 ## Held motion
 

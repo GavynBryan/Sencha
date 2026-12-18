@@ -58,6 +58,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/VerbRelay.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/JumpState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementIntent.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/CharacterCrouch.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/CharacterFacts.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/CharacterMovement.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/MotionChannels.h"

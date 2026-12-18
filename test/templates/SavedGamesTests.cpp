@@ -32,6 +32,7 @@
 #include <math/Quat.h>
 #include <movement/LocomotionMode.h>
 #include <movement/components/CharacterFacts.h>
+#include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/MotionChannels.h>
 #include <attributes/AttributeSet.h>
@@ -1617,6 +1618,9 @@ TEST(SavedGames, ASaveNamingAnArrivalKeepsNoMotionAndAQuicksaveKeepsBoth)
             const EntityId body = LocalControlSubjectOf(world);
             world.TryGet<CharacterMovement>(body)->Mode = Stance(world);
             world.TryGet<KinematicState>(body)->Velocity = Vec3d(3.0f, 0.0f, 0.0f);
+            if (!world.HasComponent<CharacterCrouch>(body))
+                world.AddComponent<CharacterCrouch>(body, CharacterCrouch{});
+            world.TryGet<CharacterCrouch>(body)->Lowered = 0.6f;
         }
         if (stage == 1)
         {
@@ -1641,6 +1645,8 @@ TEST(SavedGames, ASaveNamingAnArrivalKeepsNoMotionAndAQuicksaveKeepsBoth)
     ASSERT_TRUE(arrived.has_value() && quick.has_value());
     EXPECT_EQ(PatchMember(*arrived, "KinematicState"), nullptr) << "a save naming an arrival kept the body's velocity";
     EXPECT_EQ(PatchMember(*arrived, "CharacterMovement"), nullptr) << "a save naming an arrival kept the body's mode";
+    EXPECT_EQ(PatchMember(*arrived, "CharacterCrouch"), nullptr) << "a save naming an arrival kept the body crouched";
+    EXPECT_NE(PatchMember(*quick, "CharacterCrouch"), nullptr) << "a quicksave lost the body's crouch";
     const JsonValue* velocity = PatchMember(*quick, "KinematicState");
     const JsonValue* mode = PatchMember(*quick, "CharacterMovement");
     ASSERT_NE(velocity, nullptr) << "a quicksave lost the body's velocity";

@@ -97,6 +97,10 @@ public:
     [[nodiscard]] bool SetPosition(World& world, EntityId entity,
                                    const Vec3d& position);
 
+    // Makes the entity's capsule this tall about its centre, with no look at what is in the way
+    // (CharacterHasRoomAt). Its CharacterController is the caller's to keep in step.
+    void SetHeight(const World& world, EntityId entity, float height);
+
     [[nodiscard]] const PhysicsWorld& Physics() const { return *Simulation; }
     [[nodiscard]] LocalCollisionSets* LocalCollision() const { return Sets; }
     [[nodiscard]] size_t MoverCount() const;

@@ -3,6 +3,7 @@
 #include <controller/LookOrientation.h>
 #include <math/MathSchemas.h>
 #include <movement/JumpState.h>
+#include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/LinkCrossing.h>
 #include <movement/components/MovementTuning.h>
@@ -408,8 +409,8 @@ TEST(EngineReplicationLayout, LookOrientationSendsAimAndNotItsLimits)
 }
 
 // The set a client resumes simulating for its own character: where it is, how
-// fast, what it is standing on, which rules it moves under, and whether it may
-// jump. Resuming from a subset of these puts the character in the right place
+// fast, what it is standing on, which rules it moves under, how far down it is
+// crouched, and whether it may jump. Resuming from a subset of these puts the character in the right place
 // still carrying the wrong everything else, so the membership is pinned here --
 // this is the whole set, stated once, where dropping a flag is caught.
 TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
@@ -431,6 +432,7 @@ TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
         ResolveComponentTypeId<SupportState>(),
         ResolveComponentTypeId<CharacterMovement>(),
         ResolveComponentTypeId<JumpState>(),
+        ResolveComponentTypeId<CharacterCrouch>(),
         ResolveComponentTypeId<LinkCrossing>(),
         ResolveComponentTypeId<RelocationSerial>(),
         ResolveComponentTypeId<RelocationTurns>(),

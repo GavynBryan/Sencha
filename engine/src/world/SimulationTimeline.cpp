@@ -20,6 +20,11 @@ bool IsLocallyPredicted(const World& world, EntityId entity)
     return predicted != nullptr && entity.IsValid() && predicted->Entity == entity;
 }
 
+bool IsSimulatedHere(const World& world, EntityId entity)
+{
+    return IsSimulationAuthority(world) || IsLocallyPredicted(world, entity);
+}
+
 std::uint64_t SimulationTickOf(const World& world, EntityId entity, std::uint64_t localTick)
 {
     if (IsLocallyPredicted(world, entity))
