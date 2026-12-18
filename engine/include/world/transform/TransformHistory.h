@@ -84,6 +84,10 @@ void CaptureWorldTransformHistory(World& world,
 // records no relocation (docs/gameplay/relocation.md, "RelocationSerial").
 void RequestTransformHistorySnap(World& world, EntityId entity);
 
+// A snap for an entity whose RelocationSerial the caller has already set to the new value, as a
+// mirror of the authority does: the entity is drawn at the old serial until the next capture.
+void RequestTransformHistorySnapForSerial(World& world, EntityId entity);
+
 // Whether the next capture collapses the history: the pose it takes was not
 // reached by moving from the previous one.
 [[nodiscard]] bool SnapsAtNextCapture(const WorldTransformHistory& history);
@@ -106,8 +110,8 @@ void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry&
 // on without streaking from wherever its prefab was built.
 void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::optional<Quatf> rotation);
 
-// The pose to render, and the one place that decides which side of a
-// relocation an entity is drawn on.
+// The pose to render. This, `PresentationSampleOf`, `ShiftNotYetDrawn` and
+// `IsDrawnBeforeTiltingCrossing` answer from the same side of a crossing.
 [[nodiscard]] Transform3f ResolvePresentationPose(const WorldTransformHistory& history,
                                                   double alpha);
 
@@ -140,6 +144,6 @@ struct PresentationSample
 
 [[nodiscard]] PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha);
 
-// The rotation `entity` has been relocated by and is not drawn past yet, which what it
-// aims with has already taken; identity when there is none.
-[[nodiscard]] Quatf TurnNotYetDrawn(const World& world, EntityId entity, double alpha);
+// Whether `entity` is still drawn on the near side of a crossing that tilts it, though the look
+// it aims with has been turned by that crossing already.
+[[nodiscard]] bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha);

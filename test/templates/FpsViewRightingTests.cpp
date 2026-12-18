@@ -74,12 +74,12 @@ namespace
                                                                 ctx.Partitions);
             if (!frame.Valid || (At != Stage::Walking && At != Stage::Leaving && At != Stage::Returning))
                 return;
-            Seen.EndsLevel = righting->OffsetFor(frame.Camera).IsIdentity()
+            Seen.EndsLevel = righting->LeanFor(frame.Camera).IsSettled()
                 && std::abs(frame.View.Pose.Rotation.RotateVector(Vec3d::Right()).Y) < 0.05f;
             for (const ResolvedLink& link : ActiveLinksOf(world))
                 if (link.FrameA.Origin.Magnitude() < 0.1f)
                     Measure(world, CameraEffectClock::At(ctx.Runtime.GetSimulationClock(), ctx.Presentation.Alpha),
-                            link, frame.View, !righting->OffsetFor(frame.Camera).IsIdentity());
+                            link, frame.View, !righting->LeanFor(frame.Camera).IsSettled());
         }
 
         void Measure(const World& world, const CameraEffectClock& now, const ResolvedLink& drop,

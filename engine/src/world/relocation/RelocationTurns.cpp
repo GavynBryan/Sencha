@@ -41,3 +41,11 @@ std::optional<Quatf> TurnBetween(const RelocationTurns& turns, std::uint32_t fro
     }
     return turn;
 }
+
+std::optional<Quatf> TurnAt(const RelocationTurns& turns, std::uint32_t serial)
+{
+    for (std::uint32_t index = 0; index < std::min<std::uint32_t>(turns.Count, kRelocationTurnDepth); ++index)
+        if (turns.Serials.Values[index] == serial)
+            return turns.Rotations.Values[index];
+    return std::nullopt;
+}

@@ -47,6 +47,12 @@ namespace
                     rule.Relocate(rule.Context, world, member, frame);
     }
 
+    FrameRelocations& EnsureFrameRelocations(World& world)
+    {
+        FrameRelocations* record = world.TryGetResource<FrameRelocations>();
+        return record != nullptr ? *record : world.AddResource<FrameRelocations>();
+    }
+
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
                                            const Transform3f& mapping, const Transform3f& poseMapping,
                                            float tickFraction)
@@ -101,16 +107,14 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
             rule.Relocate(rule.Context, world, group, frame);
     RunComponentRules(world, rules, group, frame, RelocationRuleKind::Mirrors);
 
-    FrameRelocations* record = world.TryGetResource<FrameRelocations>();
-    if (record == nullptr)
-        record = &world.AddResource<FrameRelocations>();
+    FrameRelocations& record = EnsureFrameRelocations(world);
     for (FrameRelocation& moved : records)
     {
         moved.Serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, moved.Entity) : 0;
         if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
                                                                            : nullptr)
             RecordRelocationTurn(*turns, moved.Serial, moved.Mapping.Rotation);
-        record->Record(moved);
+        record.Record(moved);
     }
     return RelocationResult{ .Serial = records.front().Serial, .Group = std::move(group) };
 }
@@ -144,10 +148,9 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
     return PlacementOutcome::Placed;
 }
 
-void FinishFrameRelocationsTick(World& world)
+void SetFrameRelocationsTicksRun(World& world, std::uint64_t ticks)
 {
-    if (FrameRelocations* record = world.TryGetResource<FrameRelocations>())
-        record->FinishTick();
+    EnsureFrameRelocations(world).SetTicksRun(ticks);
 }
 
 void ClearFrameRelocations(World& world)

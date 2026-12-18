@@ -20,13 +20,12 @@ namespace
 // The end the eye has passed in through, away from its rig: the first whose
 // rectangle the step from `anchor` to `eye` crosses from the front and that shows
 // its far side to the rig. docs/renderer/linked-views.md, "Choosing views".
-std::optional<ResolvedLinkEnd> EndTheEyeIsThrough(const World& world, EntityId camera, const Vec3d& anchor,
+std::optional<ResolvedLinkEnd> EndTheEyeIsThrough(const World& world, EntityId rig, const Vec3d& anchor,
                                                   const Vec3d& eye)
 {
     const std::span<const ResolvedLink> links = ActiveLinksOf(world);
     if (links.empty() || anchor == eye)
         return std::nullopt;
-    const EntityId rig = PresentationRootOf(world, camera);
     const RecentLinkExits* exits = world.TryGetResource<RecentLinkExits>();
     const std::optional<LinkEndCrossing> crossing = FirstApertureCrossing(
         links, {}, anchor, eye, ApertureTolerance::RectangleEdge, [&](const ResolvedLinkEnd& end) {
@@ -43,12 +42,13 @@ PresentedView PresentCameraView(const World& world,
                                 EntityId camera,
                                 const CameraComponent& component,
                                 const Transform3f& placed,
+                                EntityId rig,
                                 const Vec3d& rigAnchor)
 {
     // Presented effects scale the camera's own field of view, never replace it,
     // and move the view rather than the camera.
     const CameraRightingState* righting = world.TryGetResource<CameraRightingState>();
-    const CameraViewOffset lean = righting != nullptr ? righting->OffsetFor(camera) : CameraViewOffset{};
+    const ViewLean lean = righting != nullptr ? righting->LeanFor(camera) : ViewLean{};
     CameraViewOffset offset;
     if (const CameraShakeState* shake = world.TryGetResource<CameraShakeState>())
         offset += shake->OffsetFor(camera);
@@ -58,20 +58,20 @@ PresentedView PresentCameraView(const World& world,
         offset += tilt->OffsetFor(camera);
     const CameraFovScaleState* fovScale = world.TryGetResource<CameraFovScaleState>();
     PresentedView view{
-        .Pose = ApplyCameraViewOffset(ApplyCameraViewOffset(placed, lean), offset),
-        .Offset = offset.IsIdentity() ? Transform3f::Identity() : CameraViewOffsetTransform(offset),
+        .Pose = ApplyCameraViewOffset(lean.IsSettled() ? placed : LeanedPose(placed, lean), offset),
         .FovYRadians = std::clamp(component.FovYRadians * (fovScale != nullptr ? fovScale->ScaleFor(camera) : 1.0f),
                                   ToRadians(1.0f), ToRadians(179.0f)),
     };
-    if (!lean.IsIdentity())
-        view.Offset = MeasuredFrom(placed, view.Pose);
-    if (const std::optional<ResolvedLinkEnd> entered =
-            EndTheEyeIsThrough(world, camera, rigAnchor, view.Pose.Position))
+    const std::optional<ResolvedLinkEnd> entered = EndTheEyeIsThrough(world, rig, rigAnchor, view.Pose.Position);
+    if (entered)
     {
         view.Pose = MappingFrom(*entered->Link, entered->Side) * view.Pose;
-        view.Offset = MeasuredFrom(placed, view.Pose);
         view.CarriedThrough = entered->Link->Id;
         view.CarriedOutOf = OtherSide(entered->Side);
     }
+    if (entered || !lean.IsSettled())
+        view.Offset = MeasuredFrom(placed, view.Pose);
+    else if (!offset.IsIdentity())
+        view.Offset = CameraViewOffsetTransform(offset);
     return view;
 }

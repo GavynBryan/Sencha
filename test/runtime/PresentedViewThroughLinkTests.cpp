@@ -15,6 +15,7 @@
 #include <render/LinkedViewSelection.h>
 #include <render/extract/Camera.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 
 #include <gtest/gtest.h>
 
@@ -79,7 +80,7 @@ struct BobbingEye
     PresentedView ViewFrom(const Transform3f& placed)
     {
         return PresentCameraView(Zones.Entities(), Camera, *Zones.Entities().TryGet<CameraComponent>(Camera), placed,
-                                 placed.Position);
+                                 PresentationRootOf(Zones.Entities(), Camera), placed.Position);
     }
 
     const ResolvedLink& Door() { return Zones.Links().Active()[0]; }

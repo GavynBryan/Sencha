@@ -134,6 +134,14 @@ void RequestTransformHistorySnap(World& world, EntityId entity)
     }
 }
 
+void RequestTransformHistorySnapForSerial(World& world, EntityId entity)
+{
+    if (!world.IsRegistered<WorldTransformHistory>())
+        return;
+    if (WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity))
+        history->State = HistoryState::SnappingCounted;
+}
+
 bool SnapsAtNextCapture(const WorldTransformHistory& history)
 {
     return IsSnapping(history.State);
@@ -232,11 +240,11 @@ PresentationSample PresentationSampleOf(const World& world, EntityId entity, dou
     return PresentationSampleAt(world, entity, alpha, 0);
 }
 
-Quatf TurnNotYetDrawn(const World& world, EntityId entity, double alpha)
+bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha)
 {
     const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
-    return history != nullptr && DrawnBeforeCrossing(*history, BlendFraction(alpha)) ? history->CrossingRotation
-                                                                                     : Quatf::Identity();
+    return history != nullptr && DrawnBeforeCrossing(*history, BlendFraction(alpha))
+        && !KeepsWorldUp(history->CrossingRotation);
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

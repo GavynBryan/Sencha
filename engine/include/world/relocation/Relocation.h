@@ -74,8 +74,8 @@ struct FrameRelocation
     // Its world pose before the relocation.
     Transform3f Before = Transform3f::Identity();
     float TickFraction = 0.0f;
-    // Written by Record: the frame's ticks finished before it.
-    std::uint32_t TicksBefore = 0;
+    // Written by Record: the ticks the clock has run once the capture that takes this pose is made.
+    std::uint64_t Tick = 0;
 };
 
 class FrameRelocations
@@ -84,20 +84,11 @@ public:
     void Record(const FrameRelocation& relocation)
     {
         Entries.push_back(relocation);
-        Entries.back().TicksBefore = FinishedTicks;
+        Entries.back().Tick = TicksRun + 1;
         MostInAFrame = std::max(MostInAFrame, Entries.size());
     }
-    void Clear()
-    {
-        Entries.clear();
-        FinishedTicks = 0;
-    }
-    void FinishTick() { ++FinishedTicks; }
-    // How many ticks finished after the one `relocation` was made in.
-    [[nodiscard]] std::uint32_t TicksSince(const FrameRelocation& relocation) const
-    {
-        return FinishedTicks > relocation.TicksBefore ? FinishedTicks - relocation.TicksBefore - 1 : 0;
-    }
+    void Clear() { Entries.clear(); }
+    void SetTicksRun(std::uint64_t ticks) { TicksRun = ticks; }
     // A prediction replay drops the relocations it re-derived.
     void DropAfter(std::size_t count)
     {
@@ -110,9 +101,10 @@ public:
 private:
     std::vector<FrameRelocation> Entries;
     std::size_t MostInAFrame = 0;
-    std::uint32_t FinishedTicks = 0;
+    std::uint64_t TicksRun = 0;
 };
 
-// The host calls the first after each of a frame's ticks and the second at its end.
-void FinishFrameRelocationsTick(World& world);
+// The host calls the first after each tick with the ticks the clock has run, and the second at
+// the end of the frame (docs/gameplay/relocation.md, "FrameRelocations").
+void SetFrameRelocationsTicksRun(World& world, std::uint64_t ticks);
 void ClearFrameRelocations(World& world);

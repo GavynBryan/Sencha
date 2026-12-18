@@ -131,7 +131,7 @@ struct Traveller
     std::uint32_t Serial() { return RelocationSerialOf(std::as_const(Entities()), Pawn); }
     const LookOrientation& Look() { return *std::as_const(Entities()).TryGet<LookOrientation>(Pawn); }
     CameraEffectClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
-    CameraViewOffset Lean() { return Righting().OffsetFor(Camera); }
+    ViewLean Lean() { return Righting().LeanFor(Camera); }
 
     // Moves the body along by a tick; `cross` judges and commits its crossing.
     template <typename Cross>
@@ -145,8 +145,7 @@ struct Traveller
         world.TryGet<WorldTransform>(Pawn)->Value = local.Value;
         cross(from, local.Value.Position);
         CaptureWorldTransformHistory(world, Partitions, false);
-        FinishFrameRelocationsTick(world);
-        ++Ticks;
+        SetFrameRelocationsTicksRun(world, ++Ticks);
     }
 
     void Tick()
@@ -159,23 +158,27 @@ struct Traveller
         });
     }
 
-    // A tick in which the body goes through `mapping` standing up, moved `shift` beyond it.
+    // The body goes through `mapping` standing up, `shift` further, `tickFraction` of the way through the tick.
+    void RelocateThrough(const Transform3f& mapping, float tickFraction, const Vec3d& shift = Vec3d::Zero())
+    {
+        const Vec3d at = std::as_const(Entities()).TryGet<LocalTransform>(Pawn)->Value.Position;
+        RigidRelocation relocation{ .Mapping = mapping, .TickFraction = tickFraction };
+        relocation.PoseMapping = PoseMappingAbout(mapping, at, TurnedLook(Look(), mapping.Rotation).YawChange);
+        relocation.PoseMapping->Position += shift;
+        ASSERT_EQ(RelocateEntity(Entities(), Pawn, relocation).Outcome, RelocationOutcome::Relocated);
+        Velocity = mapping.Rotation.RotateVector(Velocity);
+    }
+
     void TickThrough(const Transform3f& mapping, float tickFraction, const Vec3d& shift = Vec3d::Zero())
     {
-        Tick([&](const Vec3d&, const Vec3d& to) {
-            RigidRelocation relocation{ .Mapping = mapping, .TickFraction = tickFraction };
-            relocation.PoseMapping = PoseMappingAbout(mapping, to, TurnedLook(Look(), mapping.Rotation).YawChange);
-            relocation.PoseMapping->Position += shift;
-            ASSERT_EQ(RelocateEntity(Entities(), Pawn, relocation).Outcome, RelocationOutcome::Relocated);
-            Velocity = mapping.Rotation.RotateVector(Velocity);
-        });
+        Tick([&](const Vec3d&, const Vec3d&) { RelocateThrough(mapping, tickFraction, shift); });
     }
 
     // Draws a frame `alpha` into the last tick, as the engine does; the frame's record ends with it.
     PresentedView Draw(double alpha)
     {
         World& world = Entities();
-        if (KeepsWorldUp(TurnNotYetDrawn(world, Pawn, alpha)))
+        if (!IsDrawnBeforeTiltingCrossing(world, Pawn, alpha))
             world.TryGet<LocalTransform>(Camera)->Value.Rotation =
                 Quatf::FromAxisAngle(Vec3d::Right(), Look().Pitch);
         Righting().Update(world, Camera, Clock(alpha));
@@ -278,7 +281,7 @@ TEST(CameraRighting, NoFrameOfATiltedCrossingJumpsAndItEndsOnTheUprightView)
             const float mostTurned = std::numbers::pi_v<float> * frameShare + 1.0e-3f;
             for (std::size_t frame = 1; frame < drawn.size(); ++frame)
                 ExpectSameView(drawn[frame - 1], drawn[frame], mostMoved, mostTurned);
-            EXPECT_TRUE(traveller.Lean().IsIdentity()) << "nothing is left of it";
+            EXPECT_TRUE(traveller.Lean().IsSettled()) << "nothing is left of it";
         }
 }
 
@@ -300,7 +303,7 @@ TEST(CameraRighting, AnUprightLinkDrawsTheSameBitsWithOrWithoutIt)
                 {
                     const PresentedView a = righted.Draw(alpha);
                     const PresentedView b = plain.Draw(alpha);
-                    EXPECT_TRUE(righted.Lean().IsIdentity());
+                    EXPECT_TRUE(righted.Lean().IsSettled());
                     EXPECT_EQ(a.Pose, b.Pose);
                     EXPECT_EQ(a.Offset, b.Offset);
                 }
@@ -360,13 +363,13 @@ TEST(CameraRighting, TheCurveIsTheSameAtAnyFrameRate)
     };
     for (const std::uint64_t tick : { 12u, 18u, 24u })
     {
-        const CameraViewOffset each = leanAt(1, 0.4, tick);
-        ASSERT_FALSE(each.IsIdentity());
+        const ViewLean each = leanAt(1, 0.4, tick);
+        ASSERT_FALSE(each.IsSettled());
         for (const int ticksPerFrame : { 2, 3, 6 })
         {
-            const CameraViewOffset slow = leanAt(ticksPerFrame, 0.4, tick);
-            EXPECT_LT((slow.Rotation - each.Rotation).Magnitude(), 1e-2f) << ticksPerFrame << " ticks a frame";
-            EXPECT_LT((slow.Translation - each.Translation).Magnitude(), 1e-4f) << ticksPerFrame << " ticks a frame";
+            const ViewLean slow = leanAt(ticksPerFrame, 0.4, tick);
+            EXPECT_LT(AngleBetween(slow.Turn, each.Turn), 2e-4f) << ticksPerFrame << " ticks a frame";
+            EXPECT_LT((slow.Offset - each.Offset).Magnitude(), 1e-4f) << ticksPerFrame << " ticks a frame";
         }
     }
 }
@@ -389,10 +392,10 @@ TEST(CameraRighting, LookingAboutWhileItRightsMovesTheViewAsEver)
 
     traveller.Tick();
     (void)traveller.Draw(0.5);
-    const CameraViewOffset before = traveller.Lean();
+    const ViewLean before = traveller.Lean();
     lookUp(0.2f);
     (void)traveller.Draw(0.5);
-    EXPECT_LT((traveller.Lean().Rotation - before.Rotation).Magnitude(), 1e-2f) << "the lean is off the new aim";
+    EXPECT_LT(AngleBetween(traveller.Lean().Turn, before.Turn), 2e-4f) << "the lean is off the new aim";
 }
 
 TEST(CameraRighting, StoppedTimeHoldsIt)
@@ -401,12 +404,12 @@ TEST(CameraRighting, StoppedTimeHoldsIt)
     traveller.TickUntilCrossed();
     traveller.Tick();
     (void)traveller.Draw(0.5);
-    const CameraViewOffset held = traveller.Lean();
-    ASSERT_FALSE(held.IsIdentity());
+    const ViewLean held = traveller.Lean();
+    ASSERT_FALSE(held.IsSettled());
     for (int frame = 0; frame < 100; ++frame)
         (void)traveller.Draw(0.5);
-    EXPECT_EQ(traveller.Lean().Rotation, held.Rotation);
-    EXPECT_EQ(traveller.Lean().Translation, held.Translation);
+    EXPECT_EQ(traveller.Lean().Turn, held.Turn);
+    EXPECT_EQ(traveller.Lean().Offset, held.Offset);
 }
 
 TEST(CameraRighting, WithNoTimeToRightInTheViewTurnsAtThePlane)
@@ -417,7 +420,7 @@ TEST(CameraRighting, WithNoTimeToRightInTheViewTurnsAtThePlane)
     for (const double alpha : { 0.05, 0.3, 0.6, 0.99 })
     {
         (void)traveller.Draw(alpha);
-        EXPECT_TRUE(traveller.Lean().IsIdentity());
+        EXPECT_TRUE(traveller.Lean().IsSettled());
     }
 }
 
@@ -429,7 +432,7 @@ Traveller* MidRighting(Traveller& traveller)
     traveller.Tick();
     traveller.Tick();
     (void)traveller.Draw(0.5);
-    EXPECT_FALSE(traveller.Lean().IsIdentity());
+    EXPECT_FALSE(traveller.Lean().IsSettled());
     return &traveller;
 }
 } // namespace
@@ -441,7 +444,7 @@ TEST(CameraRighting, ACrossingTakenBackDropsIt)
     World& world = traveller.Entities();
     world.TryGet<RelocationSerial>(traveller.Pawn)->Value = 0;
     (void)traveller.Draw(0.6);
-    EXPECT_TRUE(traveller.Lean().IsIdentity());
+    EXPECT_TRUE(traveller.Lean().IsSettled());
 }
 
 TEST(CameraRighting, ATeleportDropsIt)
@@ -453,7 +456,7 @@ TEST(CameraRighting, ATeleportDropsIt)
     ASSERT_NE(traveller.Serial(), before);
     traveller.Tick();
     (void)traveller.Draw(0.1);
-    EXPECT_TRUE(traveller.Lean().IsIdentity());
+    EXPECT_TRUE(traveller.Lean().IsSettled());
 }
 
 TEST(CameraRighting, AnotherCameraTakingOverDropsIt)
@@ -465,25 +468,26 @@ TEST(CameraRighting, AnotherCameraTakingOverDropsIt)
     world.AddComponent(other, LocalTransform{});
     world.AddComponent(other, CameraComponent{});
     CameraRightingState& righting = traveller.Righting();
-    EXPECT_TRUE(righting.OffsetFor(other).IsIdentity());
+    EXPECT_TRUE(righting.LeanFor(other).IsSettled());
     righting.Update(world, other, traveller.Clock(0.6));
-    EXPECT_TRUE(righting.OffsetFor(other).IsIdentity());
-    EXPECT_TRUE(righting.OffsetFor(traveller.Camera).IsIdentity());
+    EXPECT_TRUE(righting.LeanFor(other).IsSettled());
+    EXPECT_TRUE(righting.LeanFor(traveller.Camera).IsSettled());
     righting.Update(world, traveller.Camera, traveller.Clock(0.7));
-    EXPECT_TRUE(righting.OffsetFor(traveller.Camera).IsIdentity()) << "and it does not come back";
+    EXPECT_TRUE(righting.LeanFor(traveller.Camera).IsSettled()) << "and it does not come back";
 }
 
-TEST(CameraRighting, ATiltedCrossingNotMadeHereStartsItFromTheTurnTheOwnerIsSent)
+namespace
 {
-    Traveller traveller(FloorToWall(), { 0.5f, -0.2f }, 5.0f);
+// What a snapshot and its reconcile leave of a crossing made elsewhere: the pose, the aim, the serial
+// and the turn, no record, and a history that takes the new pose at the next capture.
+void ReconcileThrough(Traveller& traveller, const Transform3f& mapping)
+{
     World& world = traveller.Entities();
-    world.AddComponent(traveller.Pawn, RelocationTurns{});
-    StartRelocationTurns(world, traveller.Pawn);
-    traveller.Tick();
-    const PresentedView before = traveller.Draw(1.0);
-
-    // What a snapshot and its reconcile leave: the pose, the aim, the serial and the turn, and no record.
-    const Transform3f mapping = traveller.Door().AToB;
+    if (!world.HasComponent<RelocationTurns>(traveller.Pawn))
+    {
+        world.AddComponent(traveller.Pawn, RelocationTurns{});
+        StartRelocationTurns(world, traveller.Pawn);
+    }
     LookOrientation& look = *world.TryGet<LookOrientation>(traveller.Pawn);
     const TurnedAim turned = TurnedLook(look, mapping.Rotation);
     LocalTransform& local = *world.TryGet<LocalTransform>(traveller.Pawn);
@@ -495,13 +499,110 @@ TEST(CameraRighting, ATiltedCrossingNotMadeHereStartsItFromTheTurnTheOwnerIsSent
         world.AddComponent(traveller.Pawn, RelocationSerial{});
     const std::uint32_t serial = ++world.TryGet<RelocationSerial>(traveller.Pawn)->Value;
     RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial, mapping.Rotation);
-    world.TryGet<WorldTransformHistory>(traveller.Pawn)->State = HistoryState::Snapping;
-    CaptureWorldTransformHistory(world, traveller.Partitions, false);
+    RequestTransformHistorySnapForSerial(world, traveller.Pawn);
+}
+} // namespace
+
+TEST(CameraRighting, ATiltedCrossingNotMadeHereStartsItFromTheTurnTheOwnerIsSent)
+{
+    Traveller traveller(FloorToWall(), { 0.5f, -0.2f }, 5.0f);
+    traveller.Tick();
+    const PresentedView before = traveller.Draw(1.0);
+    const Transform3f mapping = traveller.Door().AToB;
+    ReconcileThrough(traveller, mapping);
+    CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
 
     (void)traveller.Draw(1.0);
     const PresentedView after = traveller.Draw(1.0);
-    ASSERT_FALSE(traveller.Lean().IsIdentity());
+    ASSERT_FALSE(traveller.Lean().IsSettled());
     ExpectSameView(traveller.BeyondTheLink(1.0, after), mapping * before.Pose, 2e-3f, 2e-3f);
+}
+
+TEST(CameraRighting, FramesDrawnBetweenAReconcileAndTheNextCaptureAreNotLeaned)
+{
+    Traveller traveller(FloorToWall(), { 0.5f, -0.2f }, 5.0f);
+    traveller.Tick();
+    (void)traveller.Draw(1.0);
+    const Transform3f mapping = traveller.Door().AToB;
+    ReconcileThrough(traveller, mapping);
+
+    PresentedView waiting;
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        waiting = traveller.Draw(1.0);
+        EXPECT_TRUE(traveller.Lean().IsSettled()) << "frame " << frame;
+        EXPECT_EQ(waiting.Pose, PresentationPoseOf(traveller.Entities(), traveller.Camera, 1.0)) << "frame " << frame;
+    }
+    CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+    const PresentedView landed = traveller.Draw(1.0);
+    ASSERT_FALSE(traveller.Lean().IsSettled());
+    ExpectSameView(traveller.BeyondTheLink(1.0, landed), mapping * waiting.Pose, 2e-3f, 2e-3f);
+}
+
+TEST(CameraRighting, AnUprightCrossingNotMadeHereCarriesWhatIsLeftAcross)
+{
+    const Transform3f tilt{ Vec3d(3.0f, 0.0f, 1.0f), Quatf::FromAxisAngle(Vec3d::Right(), 1.5f), Vec3d::One() };
+    const Transform3f turn{ Vec3d(-2.0f, 4.0f, 1.0f), Quatf::FromAxisAngle(Vec3d::Up(), 1.0f), Vec3d::One() };
+    Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+    traveller.Tick();
+    (void)traveller.Draw(0.5);
+    traveller.TickThrough(tilt, 0.3f);
+    traveller.Tick();
+    traveller.Tick();
+    const PresentedView before = traveller.Draw(1.0);
+    ASSERT_FALSE(traveller.Lean().IsSettled());
+
+    ReconcileThrough(traveller, turn);
+    CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+    const PresentedView after = traveller.Draw(1.0);
+    ASSERT_FALSE(traveller.Lean().IsSettled());
+    ExpectSameView(after.Pose, turn * before.Pose, 2e-3f, 2e-3f);
+}
+
+// A relocation outside a tick is carried by the next capture, so it is timed as if made at the start of the next tick.
+TEST(CameraRighting, ARelocationMadeBetweenTicksIsTimedByTheTickThatCarriesIt)
+{
+    const Transform3f mapping{ Vec3d(3.0f, 0.0f, 1.0f), Quatf::FromAxisAngle(Vec3d::Right(), 1.5f), Vec3d::One() };
+    for (const int ticksInFrame : { 1, 3 })
+    {
+        SCOPED_TRACE(ticksInFrame);
+        Traveller before(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+        Traveller first(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+        Traveller after(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+        Traveller inside(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+        for (Traveller* traveller : { &before, &first, &after, &inside })
+        {
+            traveller->Tick();
+            (void)traveller->Draw(0.5);
+        }
+
+        before.RelocateThrough(mapping, 0.0f);
+        for (int tick = 0; tick < ticksInFrame; ++tick)
+            before.Tick();
+        (void)before.Draw(0.5);
+
+        first.TickThrough(mapping, 0.0f);
+        for (int tick = 1; tick < ticksInFrame; ++tick)
+            first.Tick();
+        (void)first.Draw(0.5);
+
+        for (int tick = 0; tick < ticksInFrame; ++tick)
+            after.Tick();
+        after.RelocateThrough(mapping, 0.0f);
+        (void)after.Draw(0.5);
+        after.Tick();
+        (void)after.Draw(0.5);
+
+        for (int tick = 0; tick < ticksInFrame; ++tick)
+            inside.Tick();
+        (void)inside.Draw(0.5);
+        inside.TickThrough(mapping, 0.0f);
+        (void)inside.Draw(0.5);
+
+        ASSERT_FALSE(first.Lean().IsSettled());
+        EXPECT_LT(AngleBetween(before.Lean().Turn, first.Lean().Turn), 1e-3f) << "before the frame's first tick";
+        EXPECT_LT(AngleBetween(after.Lean().Turn, inside.Lean().Turn), 1e-3f) << "after the frame's last";
+    }
 }
 
 TEST(CameraRighting, ASecondTiltedCrossingGoesOnFromWhatIsDrawn)
@@ -550,7 +651,7 @@ TEST(CameraRighting, BothCrossingsOfOneFrameAreCarried)
     }
     // The camera was never placed past the first, so the tick of righting between them goes by its old pitch.
     ExpectSameView(together.Draw(0.6).Pose, apart.Draw(0.6).Pose, 1e-3f, 0.02f);
-    EXPECT_FALSE(together.Lean().IsIdentity());
+    EXPECT_FALSE(together.Lean().IsSettled());
 }
 
 // The capsule is moved to where it has room within what is left of the tick; the eye takes its time.
@@ -589,7 +690,7 @@ TEST(CameraRighting, NeitherTheAimNorTheCameraTheSimulationReadsMoves)
             (void)traveller->Draw(0.2);
             (void)traveller->Draw(0.7);
         }
-        leaned += righted.Lean().IsIdentity() ? 0 : 1;
+        leaned += righted.Lean().IsSettled() ? 0 : 1;
         const Aim a = AimOf(righted.Entities(), righted.Pawn);
         const Aim b = AimOf(plain.Entities(), plain.Pawn);
         EXPECT_EQ(a.Origin, b.Origin);

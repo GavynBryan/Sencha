@@ -7,12 +7,14 @@
 class World;
 struct CameraComponent;
 
-// The view a camera is drawn with this frame: its pose leaned as a tilted crossing
-// left it, moved by its presented shake, bob and tilt and carried through a link those
-// moved its eye through, and its vertical field of view scaled by its presented pulses
-// and held within what the renderer projects. Render extraction draws from it; anything
-// laid over the frame -- a reticle, a marker -- reads the same view, so it agrees
-// with the picture rather than with the camera that aiming and traces read.
+// The view a camera is drawn with this frame. Its pose is leaned as a tilted crossing
+// left it, then moved by its presented shake, bob and tilt. If that moves the eye through
+// a link, the pose is carried through it. Its vertical field of view is scaled by its
+// presented pulses and held within what the renderer projects.
+//
+// Render extraction draws from it. Anything laid over the frame, a reticle or a marker,
+// reads the same view, so it agrees with the picture rather than with the camera that
+// aiming and traces read.
 //
 // Read it from PresentedFrame; the effects are summed when that is published.
 struct PresentedView
@@ -28,11 +30,12 @@ struct PresentedView
     DockSide CarriedOutOf = DockSide::A;
 };
 
-// `rigAnchor` is where the camera's rig root is drawn (PresentationRootOf): the
-// side the simulation put it on, which the eye is on unless the step from there
-// to the eye passes through a link.
+// `rig` is the camera's PresentationRootOf and `rigAnchor` where it is drawn: the side the
+// simulation put it on, which the eye is on unless the step from there to the eye passes
+// through a link.
 [[nodiscard]] PresentedView PresentCameraView(const World& world,
                                               EntityId camera,
                                               const CameraComponent& component,
                                               const Transform3f& placed,
+                                              EntityId rig,
                                               const Vec3d& rigAnchor);
