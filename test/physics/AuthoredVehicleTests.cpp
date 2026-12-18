@@ -167,6 +167,32 @@ TEST(AuthoredVehicle, IsMadeAgainWhenItsDefinitionChangesAndGoesOnAsItWas)
     EXPECT_EQ(scene.Lines.Count("starts afresh"), 0u);
 }
 
+// Two that push the same raft about, where it shows which of them is solved first.
+TEST(AuthoredVehicle, OneMadeAgainKeepsItsPlaceInTheOrder)
+{
+    const auto trace = [](bool again) {
+        Scene scene;
+        scene.Define("asset://vehicles/other.sdata", kCarData);
+        const EntityId raft = scene.Solid(Scene::At(Vec3d(0.0f, 0.1f, 0.0f)), Vec3d(2.0f, 0.1f, 6.0f),
+                                          BodyMotion::Dynamic);
+        const EntityId cars[] = { scene.Drivable("asset://vehicles/other.sdata", Vec3d(0.0f, 1.1f, -3.0f)),
+                                  scene.Drivable(Scene::kCar, Vec3d(0.0f, 1.1f, 3.0f)) };
+        scene.Steer(cars[0], { .Steering = 0.2f, .Throttle = 1.0f });
+        scene.Steer(cars[1], { .Steering = -0.1f, .Throttle = -0.5f });
+        std::uint64_t hash = kFnv1aOffsetBasis;
+        for (int tick = 0; tick < 180; ++tick)
+        {
+            if (again && tick == 30)
+                scene.Redefine("asset://vehicles/other.sdata", kCarData);
+            scene.Tick();
+            const PhysicsBodyId bodies[] = { scene.BodyOf(raft), scene.BodyOf(cars[0]), scene.BodyOf(cars[1]) };
+            HashBodies(hash, scene.Simulation(), bodies);
+        }
+        return hash;
+    };
+    EXPECT_EQ(trace(true), trace(false));
+}
+
 TEST(AuthoredVehicle, OneThatCannotGoOnAsItWasStartsAfreshAndSaysSoOnce)
 {
     Scene scene;
