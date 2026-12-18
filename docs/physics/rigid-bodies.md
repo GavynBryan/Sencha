@@ -30,11 +30,19 @@ A level's cooked collision is a triangle mesh per cook cell, of what collides
 rather than what is drawn: a brush may collide as its box, its hull, or not at
 all, or collide unseen (`docs/editor/level-design.md`, "Cleanup and
 collision"). Everything a zone loads is joined into one static body
-(`LoadZoneCollision`). Dynamic bodies
-are created with the backend's internal edge removal, which works within one
-body: a ball rolls over the flush seam of two brushes, and of two cells, as it
-does over one slab. The bake gives corners at the same position one vertex and
-moves none.
+(`LoadZoneCollision`). A ball rolls over the flush seam of two brushes, and of
+two cells, as it does over one slab. The bake gives corners at the same position
+one vertex and moves none.
+
+That takes a rule, because a body resting on one triangle also finds the hidden
+edge of the next. `CollideWithoutSeams` (`engine/src/physics/SeamlessContacts.h`)
+drops a contact on an edge of a face the body already touches when the contact
+pushes some other way than its own face does. An edge is a seam only where the
+other face is level with the touched one or falls away from it. Where it rises by
+more than 1 degree it is an inner corner, and the contact stands. The backend's own
+rule (`mEnhancedInternalEdgeRemoval`) does not ask that, and a body sliding along
+one wall went through the next at their corner. It is switched on only to choose
+which bodies get ours.
 
 A lip is still a lip: brushes about 0.15 mm or more out of line bump what rolls
 over them, and so does the seam between two zones, which are two bodies.

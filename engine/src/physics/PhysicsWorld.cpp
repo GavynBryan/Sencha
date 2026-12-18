@@ -3,6 +3,7 @@
 #include "CollisionShapeCacheImpl.h"
 #include "JoltStartup.h"
 #include "PhysicsWorldImpl.h"
+#include "SeamlessContacts.h"
 #include "SensorShapeQuery.h"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
@@ -86,6 +87,7 @@ PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config)
         Impl->ObjectVsObject);
     Impl->System.SetGravity(ToJph(config.Gravity));
     Impl->System.SetContactListener(&Impl->Contacts);
+    Impl->System.SetSimCollideBodyVsBody(&CollideWithoutSeams);
     Impl->Poses.MaxClosingSpeed = config.MaxDriveClosingSpeed;
     Impl->Poses.MaxClosingAngularSpeed = config.MaxDriveClosingAngularSpeed;
 }
