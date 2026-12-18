@@ -69,9 +69,13 @@ struct FrameRelocation
     EntityId Entity{};
     std::uint32_t Serial = 0;
     Transform3f Mapping = Transform3f::Identity();
+    // What its pose went through: Mapping, unless it was kept standing.
+    Transform3f PoseMapping = Transform3f::Identity();
     // Its world pose before the relocation.
     Transform3f Before = Transform3f::Identity();
     float TickFraction = 0.0f;
+    // Written by Record: the ticks the clock has run once the capture that takes this pose is made.
+    std::uint64_t Tick = 0;
 };
 
 class FrameRelocations
@@ -80,9 +84,11 @@ public:
     void Record(const FrameRelocation& relocation)
     {
         Entries.push_back(relocation);
+        Entries.back().Tick = TicksRun + 1;
         MostInAFrame = std::max(MostInAFrame, Entries.size());
     }
     void Clear() { Entries.clear(); }
+    void SetTicksRun(std::uint64_t ticks) { TicksRun = ticks; }
     // A prediction replay drops the relocations it re-derived.
     void DropAfter(std::size_t count)
     {
@@ -95,6 +101,10 @@ public:
 private:
     std::vector<FrameRelocation> Entries;
     std::size_t MostInAFrame = 0;
+    std::uint64_t TicksRun = 0;
 };
 
+// The host calls the first after each tick with the ticks the clock has run, and the second at
+// the end of the frame (docs/gameplay/relocation.md, "FrameRelocations").
+void SetFrameRelocationsTicksRun(World& world, std::uint64_t ticks);
 void ClearFrameRelocations(World& world);

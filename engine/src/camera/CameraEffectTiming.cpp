@@ -2,6 +2,7 @@
 
 #include <camera/CameraSubject.h>
 #include <ecs/World.h>
+#include <math/Smoothing.h>
 #include <time/SimClock.h>
 
 #include <algorithm>
@@ -9,12 +10,6 @@
 
 namespace
 {
-double Smooth(double x)
-{
-    x = std::clamp(x, 0.0, 1.0);
-    return x * x * (3.0 - 2.0 * x);
-}
-
 bool Duration(float seconds)
 {
     return std::isfinite(seconds) && seconds >= 0.0f;
@@ -72,12 +67,12 @@ void CameraEffectTiming::ReleaseAfter(std::uint64_t tick, double tickSeconds)
 
 float CameraEffectTiming::Level(double elapsed) const
 {
-    const auto rise = [&](double t) { return Envelope.Attack > 0.0f ? Smooth(t / Envelope.Attack) : 1.0; };
+    const auto rise = [&](double t) { return Envelope.Attack > 0.0f ? SmoothStep(t / Envelope.Attack) : 1.0; };
     if (elapsed < ReleaseAt)
         return static_cast<float>(rise(elapsed));
     if (Envelope.Release <= 0.0f)
         return 0.0f;
-    return static_cast<float>(rise(ReleaseAt) * (1.0 - Smooth((elapsed - ReleaseAt) / Envelope.Release)));
+    return static_cast<float>(rise(ReleaseAt) * (1.0 - SmoothStep((elapsed - ReleaseAt) / Envelope.Release)));
 }
 
 bool CameraEffectTiming::Expired(double elapsed) const

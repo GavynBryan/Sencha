@@ -3,6 +3,7 @@
 #include <attach/AttachedLight.h>
 #include <camera/CameraBobState.h>
 #include <camera/CameraFovScale.h>
+#include <camera/CameraRightingState.h>
 #include <camera/CameraShake.h>
 #include <camera/CameraTiltState.h>
 #include <components/ActiveCameraService.h>
@@ -84,6 +85,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     Entities_.AddResource<CameraFovScaleState>();
     Entities_.AddResource<CameraBobState>();
     Entities_.AddResource<CameraTiltState>();
+    Entities_.AddResource<CameraRightingState>();
     Entities_.AddResource<AttachedLightState>();
 
     // Every driven world can resolve persistent identities; the identity

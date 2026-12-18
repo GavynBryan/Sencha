@@ -204,11 +204,12 @@ differs. `PresentationSampleOf` returns the drawn pose with that serial: the
 serial of the entity whose pose decides it (the entity's own history or the
 nearest one up its parent chain, an attachment's coming from its body; else
 the root of the chain), one behind while that history is still drawn from
-before its latest jump, which is a snap that advanced the serial waiting for
-the capture that takes the new pose, or a crossing drawn at an alpha before its tick fraction. So the
-serial changes exactly in the frame the drawn pose jumps; several ticks in one
-frame, several requests before one capture, a frame with no tick and a
-consumer that skipped frames all read correctly. The serial replicates, so a
+before its latest jump. That is a snap that advanced the serial and waits for the
+capture that takes the new pose (on a mirror or after a reconcile, a snap whose caller
+set the serial itself: `RequestTransformHistorySnapForSerial`), or a crossing drawn at
+an alpha before its tick fraction. So the serial changes exactly in the frame the
+drawn pose jumps; several ticks in one frame, several requests before one capture,
+a frame with no tick and a consumer that skipped frames all read correctly. The serial replicates, so a
 teleport on the authority reaches every mirror, and a mirror's interpolation
 holds the pose taken under the old serial until the presented tick reaches the
 new one, then changes pose and serial together (`docs/plans/networking.md`,

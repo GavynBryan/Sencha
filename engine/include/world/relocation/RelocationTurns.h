@@ -78,6 +78,10 @@ void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Qu
 // stood at serial `from` to where it points at `to`. Nothing when `from` is after `to` or older than the turns kept.
 [[nodiscard]] std::optional<Quatf> TurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to);
 
+// The rotation of the relocation that advanced the entity to `serial`, identity for a link that only
+// moves. Nothing for a serial a placement made, or one older than the turns kept.
+[[nodiscard]] std::optional<Quatf> TurnAt(const RelocationTurns& turns, std::uint32_t serial);
+
 [[nodiscard]] constexpr bool SerialBefore(std::uint32_t a, std::uint32_t b)
 {
     return static_cast<std::int32_t>(a - b) < 0;

@@ -926,6 +926,7 @@ void Engine::RegisterSimulationFramePhases()
             zones.Simulated,
             HasRuntimeFrameEvent(ctx.Runtime->GetCurrentFrame().Events,
                                  RuntimeFrameEventFlags::TemporalDiscontinuity));
+        SetFrameRelocationsTicksRun(entities, ctx.CurrentTick.TickIndex + 1);
     });
 
     driver.Register(FramePhase::Update, [&engine, &config](PhaseContext& ctx) {
