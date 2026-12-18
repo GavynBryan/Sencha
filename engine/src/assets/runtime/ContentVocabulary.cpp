@@ -280,8 +280,7 @@ void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload rel
     }
 }
 
-// `visit(path, declarations)` for every asset of `subtype`, in path order. The asset is
-// held only while it is read: a declared name outlives it.
+// The asset is held only while it is read: a declared name outlives it.
 template <typename T, typename Visit>
 void ForEachDeclaration(RuntimeAssets& assets, const ConcreteDataPaths& data, std::string_view subtype,
                         std::vector<std::string>& errors, Visit visit)

@@ -54,7 +54,6 @@ const Collider* ColliderOf(const EditorScene& scene, EntityId entity)
     return world.IsRegistered<Collider>() ? world.TryGet<Collider>(entity) : nullptr;
 }
 
-// By id: no profile, then each the World holds.
 std::vector<std::string_view> ProfileChoices(const World& world)
 {
     std::vector<std::string_view> choices{ "None" };
@@ -146,7 +145,6 @@ CollisionShape WithRadius(CollisionShape shape, float radius)
     return shape;
 }
 
-// Applied when the row is one of the shape's and took the value.
 PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::string_view value)
 {
     if (key == "shape")

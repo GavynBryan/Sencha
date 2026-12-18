@@ -6,7 +6,6 @@
 
 class SensorOverlaps;
 
-// What enters a sensor. One whose channels it does not meet passes over it.
 struct SensorEntrant
 {
     EntityId Entity;

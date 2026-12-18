@@ -91,6 +91,20 @@ inline constexpr LayerDefault kLayerDefaults[] = {
     { PhysicsObjectLayers::MovingAtLocalCollision, kPropCollision },
 };
 
+consteval bool DefaultsCoverEveryLayer()
+{
+    for (JPH::ObjectLayer layer = 0; layer < PhysicsObjectLayers::Count; ++layer)
+    {
+        bool covered = false;
+        for (const LayerDefault& row : kLayerDefaults)
+            covered |= row.Layer == layer;
+        if (!covered)
+            return false;
+    }
+    return true;
+}
+static_assert(DefaultsCoverEveryLayer(), "a layer without a row here is not checked below");
+
 consteval bool DefaultsMeetWhereLayersPair()
 {
     for (const LayerDefault& a : kLayerDefaults)

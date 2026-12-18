@@ -34,11 +34,23 @@ do the work and delete the entry.
   body near an aperture that does not meet Character, such as a clip for props or shots
   (physics overhaul Stage 3). Pass the character's filter into the query then.
 
+## Authored physics queries on a channel
+
+- **What:** `physics.trace`, `physics.overlap` and `physics.clear_path` ask on every
+  channel. An ability cannot say that its trace is a shot.
+- **Where:** `Filter` in `engine/src/physics/PhysicsAuthoredQueries.cpp`.
+- **Impact:** none while every body meets Shot. An authored trace would strike a body that
+  native shots pass.
+- **Trigger:** the first body that does not meet Shot in a game whose abilities trace, such
+  as a clip for characters (physics overhaul Stage 3). Give the queries a collision
+  profile argument.
+
 ## Runtime collider configuration reconciliation
 
 - **What:** `RigidBodyBinding` captures `Collider.Shape`, `Mesh`, `IsTrigger`,
   `Profile`, derived collision layer, and most `RigidBody` configuration when creating a
-  body. Value edits do not recreate or update that body, even if a structural
+  body, and `CharacterMoverPool` captures `CharacterController.Profile` with the
+  mover. Value edits do not recreate or update either, even if a structural
   change causes another reconciliation pass. Only kinematic pose and dynamic
   gravity scale have live push contracts today. The entity's scale is read
   into the shape (`ScaledCollisionShape`) at the same moment, so a resident

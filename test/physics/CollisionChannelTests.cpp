@@ -179,10 +179,31 @@ TEST(CollisionChannels, ABodyKeepsItsChannelsAsItsOtherRulesComeAndGo)
     EXPECT_NEAR(Height(world, plain), 0.5f, 0.05f) << "a filter for another pair changed what it meets";
 }
 
+// The rows of kLayerDefaults (PhysicsLayers.h), as bodies are really made.
 TEST(CollisionChannels, ABodyMadeWithoutAFilterHasItsKindsDefault)
 {
     PhysicsWorld world;
-    EXPECT_EQ(world.GetCollisionFilter(world.AddBody(Ground())), kWorldCollision);
-    EXPECT_EQ(world.GetCollisionFilter(world.AddBody(Crate(Vec3d::Zero()))), kPropCollision);
+    const auto made = [&world](BodyMotion motion, CollisionLayer layer) {
+        BodyDesc desc = Crate(Vec3d::Zero());
+        desc.Motion = motion;
+        desc.Layer = layer;
+        desc.IsTrigger = layer == CollisionLayer::Trigger;
+        return world.AddBody(desc);
+    };
+    const auto filterOf = [&](BodyMotion motion, CollisionLayer layer) {
+        return world.GetCollisionFilter(made(motion, layer));
+    };
+    EXPECT_EQ(filterOf(BodyMotion::Static, CollisionLayer::Static), kWorldCollision);
+    EXPECT_EQ(filterOf(BodyMotion::Dynamic, CollisionLayer::Moving), kPropCollision);
+    EXPECT_EQ(filterOf(BodyMotion::Kinematic, CollisionLayer::Moving), kPropCollision);
+    EXPECT_EQ(filterOf(BodyMotion::Static, CollisionLayer::Trigger), kWorldCollision);
+    EXPECT_EQ(filterOf(BodyMotion::Kinematic, CollisionLayer::Trigger), kPropCollision);
+
+    const PhysicsBodyId set = made(BodyMotion::Static, CollisionLayer::LocalCollision);
+    EXPECT_EQ(world.GetCollisionFilter(set), kWorldCollision);
+    const PhysicsBodyId atSet = made(BodyMotion::Dynamic, CollisionLayer::Moving);
+    world.SetBodyStaticCollision(atSet, { .UsesLocalSet = true, .LocalSet = set });
+    EXPECT_EQ(world.GetCollisionFilter(atSet), kPropCollision);
+    EXPECT_EQ(CharacterMoverConfig{}.Collision, kCharacterCollision);
     EXPECT_EQ(world.GetCollisionFilter(PhysicsBodyId{}), CollisionFilter{});
 }

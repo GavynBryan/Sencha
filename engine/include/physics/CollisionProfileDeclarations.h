@@ -30,6 +30,5 @@ struct CollisionProfileDeclarations
 void RegisterCollisionProfileDeclarations(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);
 
 // Every channel, then every profile, so a profile may name a channel declared after it.
-// Appends one message per name `profiles` refuses.
 void DeclareCollisionProfiles(const CollisionProfileDeclarations& declarations, CollisionProfiles& profiles,
                               std::vector<std::string>& errors);

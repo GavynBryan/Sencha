@@ -2946,4 +2946,5 @@ gain a trailing `Collision`, so their layouts move, and `PhysicsWorld` gains
 `CharacterController` gain `Profile` and grow. Scene JSON reads a record without it as no
 profile, which derives what the body had before, so the scene version does not change; the
 schema fingerprints of both change, so cooked scenes holding them are recooked. Neither is
-saved or replicated: the save and wire formats are unchanged.
+saved or replicated: the save and wire formats are unchanged. `physics/LevelGeometry.h` gains
+`LevelBacksShot`, the rule the backstop measure and a game share.

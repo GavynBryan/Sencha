@@ -97,6 +97,14 @@ const CollisionProfiles& CollisionProfilesOf(const World& world)
     return own != nullptr ? *own : engine;
 }
 
+namespace
+{
+std::uint32_t FindProfile(const World& world, std::string_view name)
+{
+    return CollisionProfilesOf(world).Find(name).Value;
+}
+}
+
 const NamedIdVocabulary& NamedIdField<CollisionProfileId>::Vocabulary()
 {
     static const NamedIdVocabulary vocabulary{
@@ -107,12 +115,8 @@ const NamedIdVocabulary& NamedIdField<CollisionProfileId>::Vocabulary()
             const CollisionProfile* profile = CollisionProfilesOf(world).Find(CollisionProfileId{ id });
             return profile != nullptr ? std::string_view(profile->Name) : std::string_view{};
         },
-        .Find = [](const World& world, std::string_view name) -> std::uint32_t {
-            return CollisionProfilesOf(world).Find(name).Value;
-        },
-        .Resolve = [](World& world, std::string_view name) -> std::uint32_t {
-            return CollisionProfilesOf(world).Find(name).Value;
-        },
+        .Find = FindProfile,
+        .Resolve = [](World& world, std::string_view name) { return FindProfile(world, name); },
         .Names = [](const World& world, std::vector<std::string_view>& out) {
             for (const CollisionProfile& profile : CollisionProfilesOf(world).Profiles())
                 out.push_back(profile.Name);

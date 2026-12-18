@@ -35,17 +35,14 @@ class CollisionProfiles
 public:
     CollisionProfiles();
 
-    // A name already a channel is fine. False, with why, for an empty name or no bit left.
+    // Both are false, with why, when refused. Declaring the same again is not refused.
     bool AddChannel(std::string_view name, std::string& refusal);
-    // A profile already declared alike is fine. False, with why, for an empty or taken
-    // name, or a channel that is not declared.
     bool AddProfile(std::string_view name, std::span<const std::string> is, std::span<const std::string> meets,
                     std::string& refusal);
 
     [[nodiscard]] CollisionProfileId Find(std::string_view name) const;
     [[nodiscard]] const CollisionProfile* Find(CollisionProfileId id) const;
     [[nodiscard]] std::span<const CollisionProfile> Profiles() const { return Entries; }
-    // `derived` for no profile.
     [[nodiscard]] CollisionFilter FilterOr(CollisionProfileId id, CollisionFilter derived) const;
 
 private:

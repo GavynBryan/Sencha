@@ -40,7 +40,6 @@ DataSchema MakeSchema()
     return schema;
 }
 
-// Empty on success, else why, at `path`.
 std::string ReadNames(const JsonValue* list, std::string_view path, std::vector<std::string>& out)
 {
     if (list == nullptr)

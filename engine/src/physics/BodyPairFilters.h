@@ -71,7 +71,6 @@ public:
     // True when the source changed. False too for a body that does not move or is not in the world.
     bool SetStaticCollision(PhysicsBodyId body, StaticCollisionSource source);
     [[nodiscard]] StaticCollisionSource StaticCollisionOf(PhysicsBodyId body) const;
-    // Does nothing for channels that are the kind's default, or no body.
     void NoteChannels(PhysicsBodyId body, CollisionFilter channels, CollisionFilter kindDefault);
     // `body` is a local collision set, met by the bodies that name it and no other.
     void AddLocalSet(PhysicsBodyId body);

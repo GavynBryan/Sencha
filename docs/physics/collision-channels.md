@@ -18,7 +18,7 @@ There are 32, one bit each. Bits 0 to 7 are the engine's and 8 to 31, 24 of them
 | 0 | World | static bodies and local collision sets |
 | 1 | Prop | dynamic and kinematic bodies |
 | 2 | Character | a character's body and its movement |
-| 3 | Shot | queries for what a shot strikes: projectiles, and a game's weapon traces |
+| 3 | Shot | queries for what a shot strikes: projectiles and their splash, the backstop measure, and a game's weapon traces |
 | 4 | Sight | queries for what is seen: perception and the sight measures |
 | 5 to 7 | reserved | |
 
@@ -59,6 +59,9 @@ from another file. The World resource `CollisionProfiles` holds the result. Decl
 same again is fine; a name already taken by a different profile, the engine's included, an
 unknown channel, or a 25th channel is reported and left out, and the first stands.
 
+They are read once, when a game starts or Kyusu opens a document. Content hot reload does
+not read them again: after an edit, restart the game or reopen the document.
+
 `Collider` and `CharacterController` have a `profile` field, saved in the scene by name.
 Kyusu offers the loaded profiles and None, which derives one as above. A scene that names a
 profile the content does not declare is refused, by the cook, by Kyusu and by a running
@@ -77,7 +80,9 @@ declare`.
 - **Queries** default to `kAnyQuery`, on and meeting every channel: it strikes anything that
   meets anything. `kShotQuery` and `kSightQuery` are on one channel and meet all, so the body
   alone decides. `IncludeTriggers`, `IncludeCharacters` and the static source apply as well.
-  A query given no `PhysicsQueryFilter` strikes every body.
+  A query given no `PhysicsQueryFilter` strikes every body. The authored queries
+  (`physics.trace`, `physics.overlap`, `physics.clear_path`) take no channel yet
+  (`docs/deferred.md`, "Authored physics queries on a channel").
 - **A sensor** senses what it meets and what meets it.
 - **The static source** (`docs/physics/rigid-bodies.md`, "Static collision") is a separate
   choice: which static geometry, not which channels.
