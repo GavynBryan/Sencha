@@ -7,7 +7,6 @@
 
 #include <algorithm>
 
-#include <Jolt/Physics/Body/BodyLockInterface.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 
@@ -39,21 +38,6 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
         break;
     }
     return CharacterSupportKind::None;
-}
-
-// The ground body carries its owning entity in its user data, the same packing
-// the rigid-body binding writes; a local collision set names it per triangle.
-TriangleSource SourceOfGround(const PhysicsWorldImpl& scene, const JPH::CharacterVirtual& character)
-{
-    const JPH::BodyID body = character.GetGroundBodyID();
-    if (body.IsInvalid())
-        return {};
-
-    const JPH::BodyLockRead lock(scene.System.GetBodyLockInterface(), body);
-    if (!lock.Succeeded())
-        return {};
-
-    return SourceOfHit(scene, lock.GetBody(), character.GetGroundSubShapeID());
 }
 } // namespace
 
@@ -147,7 +131,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     result.Support.Kind = ClassifySupport(character);
     if (result.Support.Kind != CharacterSupportKind::None)
     {
-        const TriangleSource ground = SourceOfGround(*Impl->Scene, character);
+        const TriangleSource ground =
+            SourceOfHit(*Impl->Scene, character.GetGroundBodyID(), character.GetGroundSubShapeID());
         result.Support.Surface = ground.Entity;
         result.Support.OnCarriedGeometry = ground.Carried;
         result.Support.ContactPoint = FromJphR(character.GetGroundPosition());
