@@ -673,6 +673,18 @@ The facade has the fixed joint and the driven pose lock. Add, each with a test:
   limit and reports it once, in joint order. This is the way Jolt's own header suggests
   (`Constraint.h`, the note on disabling a constraint over a limit).
 
+**Done** on `claude/physics-joints`. Where the code and this plan differ:
+
+- An end with no body is the world, for every joint and the fixed one too, which 6b's empty
+  end needs.
+- `AddFixedConstraint` takes a description as the others do, and can break.
+- A swing limit is one angle, a round cone; the backend's two would serve no listed use.
+- The pulley is Sencha's own (`PulleyJoint`), on Jolt's solver part. Jolt 5.5.0's
+  `PulleyConstraint` is wrong unless both bodies are dynamic: it weighs a kinematic end as if
+  the solver moved it, and reads an unset lever arm for a static one or the world.
+- A pulley is also given its rope's length. Taking it from the poses would shorten a slack
+  rope each time the joint is made again.
+
 ### 6b. The joint component and its authoring
 
 - A new component is needed: nothing that exists records that two entities' bodies are

@@ -402,16 +402,38 @@ The fastest crate run of each build, and the first of those sensor pairs, are in
 
 ## Joints
 
-`PhysicsWorld::AddFixedConstraint(a, b, bInA)` holds `b` at the pose `bInA` in `a`'s body
-space, so `b`'s position is `a.Position + a.Rotation * bInA.Position` and its rotation
-`a.Rotation * bInA.Rotation`. These are the poses `GetBodyTransform` gives, not of the
-centres of mass. It returns a `PhysicsConstraintId`, which `RemoveConstraint` and
-`IsConstraintValid` take as they do a driven pose's; a driven pose target given to it is
-ignored.
+A joint ties two bodies, `A` and `B`, together. `PhysicsWorld` makes each kind from its own
+description (`physics/PhysicsConstraintTypes.h`) and returns a `PhysicsConstraintId`, which
+`RemoveConstraint` and `IsConstraintValid` take as they do a driven pose's; a driven pose
+target given to it is ignored.
 
-- **Which bodies.** Two different bodies in the world, of which one is dynamic; the other
-  may be dynamic, kinematic or static, in either place. Anything else is refused: a debug
-  build asserts, a release build returns an invalid id.
+| Call | What it does |
+|---|---|
+| `AddFixedConstraint` | holds `B` at the pose `BInA`, so `B`'s position is `A.Position + A.Rotation * BInA.Position` and its rotation `A.Rotation * BInA.Rotation` |
+| `AddBallConstraint` | holds two anchors together and leaves every turn free |
+| `AddHingeConstraint` | holds two anchors together and leaves the turn about one axis, within `MinAngle` and `MaxAngle`; has a motor |
+| `AddDistanceConstraint` | keeps two anchors between `MinDistance` and `MaxDistance` apart |
+| `AddSliderConstraint` | leaves the move along one axis, within `MinPosition` and `MaxPosition`, and holds every turn; has a motor |
+| `AddSwingTwistConstraint` | holds two anchors together; `B`'s axis leans at most `MaxSwing` from `A`'s and `B` turns about it between `MinTwist` and `MaxTwist` |
+| `AddPulleyConstraint` | a rope from `A` over two points fixed in the world to `B`: one length plus `Ratio` times the other is at most `Length`. It pulls and never pushes |
+
+- **Spaces.** Anchors, axes and poses are given per end, in that body's space as
+  `GetBodyTransform` gives it, not the centre of mass's. Angles are in radians. Limits are
+  hard.
+- **Where zero is.** A hinge, a slider and a twist read zero where both ends' frames agree: the
+  anchors meet and the axes and normals point the same way. It is not the pose the bodies
+  were in when joined, so a door made again standing open still knows where shut is. Zero lies
+  within the limits. A positive angle turns `B` right-handed about the axis, and a positive
+  position is along `A`'s axis.
+- **Which bodies.** Two different ends, of which one is a dynamic body; the other may be a
+  dynamic, kinematic or static body, or the world, in either place. Anything else is refused,
+  and so is a description of no joint: an axis that is zero or not finite or along its normal,
+  a minimum over its maximum, a negative distance or break limit. A debug build asserts, a
+  release build returns an invalid id.
+- **The world as an end.** An end left without a body (`PhysicsBodyId{}`) is the world, and
+  what is given in that end's space is in world space. The id of a body that has been removed
+  is not that: it is refused. An `AddBody` that failed also returns no body, so check it
+  before joining.
 - **Bodies that start elsewhere** are moved to the pose over the next steps, the lighter
   one further, closing about a third of the gap each step and gaining no speed from it. The
   backend corrects their poses without sweeping them, so a wide gap can take them through
@@ -425,6 +447,38 @@ ignored.
   wakes the body at the other end. A returning zone does not make them again.
 - **Order.** Joints are solved in the order they were made, so removing one does not change
   how the others are solved.
+
+### Motors
+
+A hinge and a slider carry a `JointMotor`: off, driven at a velocity or driven to a position,
+with the most torque or force it may use. `SetJointMotor` changes it on a live joint and wakes
+both bodies; setting the motor it already has does nothing, so a game may set it every tick.
+`GetJointPosition` reads a hinge's angle or a slider's position.
+
+- The limits hold against the motor, and a position past one is taken as the limit.
+- A position is closed on as a spring of 5 Hz that does not overshoot, so a free part is there
+  in about a third of a second and one holding a load against gravity rests a centimetre off.
+  The maximum slows it, and a motor held to a low one may overshoot.
+- A motor at zero velocity is a brake as strong as its maximum.
+
+### Breaking
+
+`Break` on any description gives a force limit and a torque limit, both without end unless
+set. After a step, a joint that carried more than either is removed, as `RemoveConstraint`
+removes it, and is in `BrokenConstraints()` until the next step. Each joint is there once, in
+the order they were made, with its id, which is valid no longer and never given again, and
+the description's `UserData`.
+
+- The load is what the joint passes from one body to the other. A motor pushing against its
+  own joint's limit passes nothing. A ball, a distance joint and a pulley carry no torque, and
+  a pulley's force is the pull on `A`'s side of the rope.
+- A fixed joint's torque is taken about the point where the two centres of mass balance, or
+  about the centre of the one that moves.
+- With several collision steps each one's load counts, over its own length. A blow is taken
+  within one, so the force it comes to is its impulse divided by that length: a limit meant
+  for blows depends on the step rate.
+- Joints the step does not solve keep their last load in the backend and are not read, so a
+  sleeping joint never breaks.
 
 ## Bodies without an entity
 
@@ -471,7 +525,7 @@ trace hash is the same with it as without.
 
 `PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
 every body's pose and velocities by their exact bits against one constant for every
-platform. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
+platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
 i7-13620H, one pinned CPU), the switch costs nothing measurable here: the summed
 `physics_and_sync_median` of all 26 cases went from 20.00 ms to 19.83 ms, and 2,048
 moving bodies from 0.669 ms to 0.668 ms a tick. GCC already built Jolt without
