@@ -48,10 +48,11 @@ namespace
     struct FloorWorld : LinkCrossingHost
     {
         explicit FloorWorld(const Vec2d& mouth = { 1.0f, 1.0f }, std::uint32_t directions = DockDirectionBoth,
-                            bool hallArrived = true)
+                            bool hallArrived = true, bool roomFloor = true)
             : Mouth(mouth)
         {
-            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, -0.25f, 0.0f));
+            if (roomFloor)
+                (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, -0.25f, 0.0f));
             (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(40.0f, -0.25f, 0.0f));
             (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(40.0f, kCeiling + 0.25f, 0.0f));
             Import(kRoom, ApertureLying(kRoomAperture, Vec3d::Zero(), 90.0f, mouth));
@@ -589,13 +590,13 @@ TEST(FloorOpening, WithNoSideOfTheRimToStandOnTheCharacterIsHeldAtThePlane)
     EXPECT_EQ(fx.Logged(), loggedAfterSettling);
 }
 
-// The far side's floor stands behind the plane, so a capsule at the edge of the opening resting on it has support.
+// With no rim, the far side's floor alone holds a capsule up at the edge of the opening,
+// and its contact there still counts as ground.
 TEST(FloorOpening, SupportOnTheFarSidesFloorCountsAtTheEdgeOfTheOpening)
 {
-    FloorWorld fx;
+    FloorWorld fx({ 1.0f, 1.0f }, DockDirectionBoth, true, false);
     (void)AddStaticBox(fx.Physics, Vec3d(1.0f, 0.1f, 1.0f), Vec3d(40.0f, kCeiling - 0.5f, 0.0f));
-    const EntityId walker = fx.Character(Vec3d{ 0.98f, 2.5f, 0.0f }, PersistentStoragePartition);
-    fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    const EntityId walker = fx.Character(Vec3d{ 0.99f, 2.5f, 0.0f }, PersistentStoragePartition);
     fx.Walk(walker, Vec3d::Zero(), 120);
     EXPECT_EQ(fx.Crossings(walker), 0u);
     EXPECT_NEAR(fx.Centre(walker).Y, 0.5f, 0.03f) << "on the ledge, 0.4 m under the plane";
