@@ -110,6 +110,12 @@ unit of one cook in the session, collected on the owner thread one at a time
 and cooked on a worker; the readout counts the units. Cancel stops between
 units, or inside the one running.
 
+A scene cooks after every scene it names, directly or through documents that
+are not scenes (an enemy prefab names an ability, which names a projectile's
+cooked scene), since its own cook can read what that one cooked; the level or
+world cooks last. Scenes that name nothing of each other cook in path order, and
+scenes that name each other in a ring cook after the rest, in path order.
+
 **What it costs.** Whether a scene is out of date is the cook's own fingerprint
 check: an up-to-date scene is found so and writes nothing. That check still
 loads and composes each scene on the owner thread and hashes it on a worker, so
