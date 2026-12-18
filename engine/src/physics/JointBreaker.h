@@ -45,10 +45,10 @@ public:
 private:
     struct Watched
     {
-        BrokenConstraint Report;
+        BrokenConstraint Report{};
         const JPH::TwoBodyConstraint* Joint = nullptr;
-        JointBreakLimits Limits;
-        JointLoad Impulse; // summed over the step
+        JointBreakLimits Limits{};
+        JointLoad Impulse{}; // summed over the step
         bool Solved = false;
         bool Over = false;
     };

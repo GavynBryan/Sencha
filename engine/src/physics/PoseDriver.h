@@ -37,8 +37,8 @@ struct DrivenPose
     float AngularReachPerSpeed = 0.0f;
     uint64_t UserData = 0;
 
-    std::unique_ptr<JPH::Body, AnchorFree> Anchor;
-    JPH::Ref<JPH::SixDOFConstraint> Backend;
+    std::unique_ptr<JPH::Body, AnchorFree> Anchor{};
+    JPH::Ref<JPH::SixDOFConstraint> Backend{};
 
     DrivenPoseTarget Target{};
     bool Refreshed = false; // set by SetDrivenPoseTarget, cleared by Step
