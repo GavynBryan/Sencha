@@ -1,9 +1,9 @@
 #include <physics/JointBinding.h>
 
+#include "AuthoredConstraints.h"
 #include "EntityPose.h"
 
 #include <core/logging/Logger.h>
-#include <ecs/EntityText.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
@@ -14,8 +14,6 @@
 #include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
-#include <string>
-#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -193,8 +191,16 @@ void JointBinding::SyncToPhysics(World& world, const StoragePartitionSet& partit
     else if (!Records.empty())
         ExamineChanged(world, partitions);
     if (std::exchange(MadeSome, false))
-        OrderBySaveIdentity(world);
+        OrderMade(world);
     State->LastFrame = world.CurrentFrame();
+}
+
+void JointBinding::OrderMade(const World& world)
+{
+    std::vector<EntityConstraint> made;
+    for (const Record& record : Records)
+        made.push_back({ record.Entity, record.Constraint });
+    OrderBySaveIdentity(world, *Simulation, made);
 }
 
 void JointBinding::RefreshPresent(const StoragePartitionSet& partitions)
@@ -206,21 +212,7 @@ void JointBinding::RefreshPresent(const StoragePartitionSet& partitions)
     });
     if (Present.empty() && Records.empty())
         return;
-    std::ranges::sort(Present);
-
-    std::erase_if(Records, [&](Record& record) {
-        if (std::ranges::binary_search(Present, record.Entity))
-            return false;
-        Release(record);
-        return true;
-    });
-    const std::size_t known = Records.size();
-    std::vector<Record> arrived;
-    for (const EntityId entity : Present)
-        if (!std::ranges::binary_search(Records, entity, {}, &Record::Entity))
-            arrived.push_back(Record{ .Entity = entity });
-    Records.insert(Records.end(), arrived.begin(), arrived.end());
-    std::ranges::inplace_merge(Records, Records.begin() + static_cast<std::ptrdiff_t>(known), {}, &Record::Entity);
+    KeepRecordsOf(Present, Records, [&](Record& gone) { Release(gone); });
 }
 
 void JointBinding::CollectChanged(const StoragePartitionSet& partitions)
@@ -335,14 +327,8 @@ void JointBinding::Refuse(const World& world, Record& record, JointFault fault)
     if (record.Fault == fault)
         return;
     record.Fault = fault;
-    if (Log == nullptr)
-        return;
-    std::string name;
-    if (const PersistentEntityId id = PersistableRefOf(world, record.Entity).Target; id.IsValid())
-        name = PersistentEntityIdToString(id);
-    else
-        AppendEntityText(name, record.Entity);
-    Log->Error("Joint {} is not made. {}", name, DescribeJointFault(fault));
+    if (Log != nullptr)
+        Log->Error("Joint {} is not made. {}", NameForLog(world, record.Entity), DescribeJointFault(fault));
 }
 
 void JointBinding::HoldApart(Record& record)
@@ -391,29 +377,6 @@ void JointBinding::SyncFromPhysics(World& world)
     }
 }
 
-// A joint is solved by where its entity is saved, not by when it was last made.
-void JointBinding::OrderBySaveIdentity(const World& world)
-{
-    struct Placing
-    {
-        PersistentEntityId Id;
-        EntityId Entity;
-        PhysicsConstraintId Constraint;
-    };
-    std::vector<Placing> live;
-    for (const Record& record : Records)
-        if (Simulation->IsConstraintValid(record.Constraint))
-            live.push_back({ PersistableRefOf(world, record.Entity).Target, record.Entity, record.Constraint });
-    std::ranges::sort(live, {}, [](const Placing& placing) {
-        return std::tuple(!placing.Id.IsValid(), placing.Id.Value, placing.Entity);
-    });
-    std::vector<PhysicsConstraintId> order;
-    order.reserve(live.size());
-    for (const Placing& placing : live)
-        order.push_back(placing.Constraint);
-    Simulation->OrderConstraints(order);
-}
-
 std::optional<float> JointBinding::PositionOf(EntityId joint) const
 {
     const std::size_t index = IndexOf(joint);
@@ -437,6 +400,5 @@ JointFault JointBinding::FaultOf(EntityId joint) const
 
 std::size_t JointBinding::IndexOf(EntityId joint) const
 {
-    const auto at = std::ranges::lower_bound(Records, joint, {}, &Record::Entity);
-    return at != Records.end() && at->Entity == joint ? static_cast<std::size_t>(at - Records.begin()) : Records.size();
+    return IndexOfRecord(Records, joint);
 }
