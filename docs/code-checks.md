@@ -95,7 +95,7 @@ one thing. `report_special_cases.py` lists, for a diff against a base ref:
 - an override with an empty body.
 
 ```sh
-python3 scripts/report_special_cases.py origin/main   # this branch's changes
+python3 scripts/report_special_cases.py origin/main   # this branch's changes since it left origin/main
 python3 scripts/report_special_cases.py --all         # everything in the tree
 ```
 
@@ -147,8 +147,11 @@ Use it three ways:
 
 1. **Before writing a function**, query its signature. This is "search before
    writing a helper" made quick.
-2. **On a change**, `change` lists only groups holding a function the diff (and any
-   untracked file) added or edited.
+2. **On a change**, `change BASE` lists only groups holding a function this branch added or edited since
+   it left `BASE` (the merge base with `HEAD`, so a `BASE` that has moved on does not
+   show other people's changes), counting uncommitted and untracked files. A diff
+   that git reports but whose paths cannot be read is an error, and the scripts fix the
+   diff prefixes so `diff.noprefix` and `diff.mnemonicPrefix` do not matter.
 3. **At review**, answer for each listed group: the same mechanism, or why not. A pair
    judged intentionally alike goes in `scripts/function_catalogue_accepted.tsv` with
    its reason, and is not listed again.

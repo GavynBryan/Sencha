@@ -13,8 +13,8 @@ shape and the set of functions it calls. Functions are then grouped three ways:
 Modes:
   list             every function, one JSON object per line
   query SIG        functions with signature SIG, e.g. 'bool (const Aabb3d&, const Aabb3d&)'
-  change BASE      only groups holding a function the diff against BASE added or
-                   edited, with both bodies
+  change BASE      only groups holding a function this branch added or edited since
+                   it left BASE (the merge base with HEAD), with both bodies
   groups           every group of every kind
 
 It never fails a build: each listing is for a reviewer to judge. A pair judged
@@ -343,6 +343,13 @@ def git_diff(root, *args):
                           cwd=root, check=True, capture_output=True, text=True).stdout
 
 
+def merge_base(root, base):
+    found = subprocess.run(["git", "merge-base", base, "HEAD"], cwd=root, capture_output=True, text=True)
+    if found.returncode != 0:
+        sys.exit(f"no merge base between {base} and HEAD: {found.stderr.strip()}")
+    return found.stdout.strip()
+
+
 def changed_lines(root, base, paths=TREES):
     diff = git_diff(root, "-U0", base, "--", *paths)
     touched, path, headers = collections.defaultdict(set), None, 0
@@ -473,7 +480,7 @@ def main():
     elif args.mode == "change":
         if not args.argument:
             sys.exit("change needs a base ref")
-        changed = changed_functions(functions, changed_lines(args.root, args.argument))
+        changed = changed_functions(functions, changed_lines(args.root, merge_base(args.root, args.argument)))
         report_change(grouper, sources, changed, args.body_lines, args.show)
     else:
         report_groups(grouper, args.show)

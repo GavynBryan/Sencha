@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lists, for a reviewer, places where generic code may have learned a specific case.
 
-In a diff against BASE, over engine/ and editor/:
+In what this branch changed since it left BASE (the merge base with HEAD), over engine/ and editor/:
 
   dynamic_cast     a new dynamic_cast
   bool parameter   a function that gained a bool parameter, or a new one with one;
@@ -24,7 +24,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from function_catalogue import TREES, changed_lines, norm_params, run_ctags, strip_comments_and_literals  # noqa: E402
+from function_catalogue import (TREES, changed_lines, merge_base, norm_params, run_ctags,  # noqa: E402
+                                strip_comments_and_literals)
 
 DYNAMIC_CAST = re.compile(r"\bdynamic_cast\s*<")
 SWITCH = re.compile(r"\bswitch\s*\(")
@@ -111,7 +112,8 @@ def main():
     for path in files:
         with open(os.path.join(args.root, path), errors="ignore") as f:
             texts[path] = strip_comments_and_literals(f.read())
-    touched = None if args.all else changed_lines(args.root, args.base)
+    base = None if args.all else merge_base(args.root, args.base)
+    touched = None if args.all else changed_lines(args.root, base)
 
     def is_new(path, first, last=None):
         if touched is None:
@@ -133,7 +135,7 @@ def main():
     scanned = files if touched is None else [p for p in files if p in touched]
     head = [t for t in run_ctags(args.root, scanned) if t.get("kind") in ("function", "prototype")] \
         if scanned else []
-    before = {} if touched is None else bool_counts(tags_at(args.root, args.base, scanned))[0]
+    before = {} if touched is None else bool_counts(tags_at(args.root, base, scanned))[0]
     counts, first_seen = bool_counts(head)
     for key, count in sorted(counts.items(), key=lambda kv: first_seen[kv[0]]):
         if count > before.get(key, 0) and not SETTER.match(key.split("::")[-1].split(": ")[-1]):
