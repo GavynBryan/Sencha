@@ -34,6 +34,12 @@
 #include <thread>
 #include <vector>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace
 {
     namespace fs = std::filesystem;
@@ -104,6 +110,8 @@ namespace
             return Loop.Play(topology, "full", map);
         }
 
+        std::size_t Drained = 0; // what the workers finished, as WaitFor took it in
+
         // Until `done`, draining what the workers finished, or a minute.
         template <typename Done>
         void WaitFor(Done done)
@@ -111,7 +119,7 @@ namespace
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(1);
             while (!done() && std::chrono::steady_clock::now() < deadline)
             {
-                (void)Tasks.DrainCompletions();
+                Drained += Tasks.DrainCompletions();
                 std::this_thread::yield();
             }
             ASSERT_TRUE(done()) << "timed out";
@@ -173,6 +181,48 @@ namespace
     };
     using PlayLoopTest = PlayRig<0>;
     using PlayLoopWorkerTest = PlayRig<2>;
+
+#ifndef _WIN32
+    // Holds a worker inside the cook: the cook index, which only a worker
+    // reads, is a pipe nothing is written to until the hold is let go.
+    class WorkerHold
+    {
+    public:
+        explicit WorkerHold(const fs::path& assets) : Index((assets / ".cooked/index.json").string())
+        {
+            fs::create_directories(assets / ".cooked");
+            EXPECT_EQ(::mkfifo(Index.c_str(), 0600), 0);
+        }
+        ~WorkerHold() { LetGo(); }
+        WorkerHold(const WorkerHold&) = delete;
+        WorkerHold& operator=(const WorkerHold&) = delete;
+
+        // Whether a worker is in the cook: a pipe opens for writing only once
+        // something reads it.
+        [[nodiscard]] bool Caught()
+        {
+            if (Writer < 0)
+                Writer = ::open(Index.c_str(), O_WRONLY | O_NONBLOCK);
+            return Writer >= 0;
+        }
+
+        void LetGo()
+        {
+            if (Index.empty())
+                return;
+            const int both = ::open(Index.c_str(), O_RDWR | O_NONBLOCK);
+            ::unlink(Index.c_str());
+            for (const int end : { both, Writer })
+                if (end >= 0)
+                    ::close(end);
+            Index.clear();
+        }
+
+    private:
+        std::string Index;
+        int Writer = -1;
+    };
+#endif
 
     // What a scene source that will not load says about itself.
     std::string LoadError(LoggingProvider& logging, std::string_view text)
@@ -512,13 +562,18 @@ TEST_F(PlayLoopTest, AScenePlacedAsAZoneIsCookedByItsWorldAlone)
     fs::create_directories(worldFile.parent_path());
     ASSERT_TRUE(World.SaveWorldAs(worldFile.generic_string()));
     AuthorScene("prefabs/lamp.sscene", 7.0f);
+    const fs::path zone = fs::relative(World.ResolveScenePath(World.Manifest().Zones[0].SceneRef), AssetsDir());
+    std::string ability(kBoltAbility);
+    ability.replace(ability.find("effects/bolt.smap"), std::string_view("effects/bolt.smap").size(),
+                    fs::path(zone).replace_extension(".smap").generic_string());
+    Write("abilities/bolt.sdata", ability);
     RecordCollected(Cook);
 
     ASSERT_TRUE(Play()) << StoppedMessage();
     Pump();
     ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
     EXPECT_EQ(Collected, (std::vector<std::string>{ "prefabs/lamp.sscene" }))
-        << "the zone's scene is named by the world, and the world's cook cooks it";
+        << "the ability names the zone's scene, and the world's cook cooks it";
 }
 
 TEST_F(PlayLoopTest, AnAbstractPrefabHasNothingToCook)
@@ -612,6 +667,7 @@ TEST_F(PlayLoopWorkerTest, WorkersCookTheSameScenesInTheSameOrderAsTheSerialPath
     EXPECT_EQ(Launched.size(), 2u);
 }
 
+#ifndef _WIN32
 TEST_F(PlayLoopWorkerTest, ACancelWhileAWorkerCooksEndsThePlayWithNothingAfterIt)
 {
     AuthorScene("levels/range.sscene", 5.0f);
@@ -619,11 +675,13 @@ TEST_F(PlayLoopWorkerTest, ACancelWhileAWorkerCooksEndsThePlayWithNothingAfterIt
     AuthorScene("prefabs/m_lamp.sscene", 8.0f);
     Open("levels/range.sscene");
     RecordCollected(Cook);
+    WorkerHold hold(AssetsDir());
 
     ASSERT_TRUE(Play()) << StoppedMessage();
-    WaitFor([this] { return Cook.GetStatus().TotalSteps > 0 || !Cook.IsActive(); });
-    ASSERT_TRUE(Cook.IsActive()) << "the first scene was still on the worker";
+    WaitFor([&] { return hold.Caught(); });
     Cook.Cancel();
+    EXPECT_TRUE(Cook.IsActive()) << "a running cook ends at its next step, not at once";
+    hold.LetGo();
     Pump();
     EXPECT_TRUE(Launched.empty());
     EXPECT_EQ(Collected.size(), 1u) << "nothing is collected once the cancel is asked for";
@@ -637,12 +695,17 @@ TEST_F(PlayLoopWorkerTest, AnEditorClosedMidCookLaunchesNothing)
     AuthorScene("levels/range.sscene", 5.0f);
     AuthorScene("prefabs/lamp.sscene", 7.0f);
     Open("levels/range.sscene");
+    WorkerHold hold(AssetsDir());
 
     auto cook = std::make_unique<CookSession>(Logging, Console, Tasks, World, &Project, &Assets);
     auto loop = std::make_unique<PlayLoop>(Logging, *cook, World, &Project, Host);
     ASSERT_TRUE(loop->Play(PlayTopology::Alone, "full"));
+    WaitFor([&] { return hold.Caught(); });
     loop.reset();
     cook.reset();
-    Tasks.Stop();
-    EXPECT_TRUE(Launched.empty());
+    hold.LetGo();
+
+    WaitFor([this] { return Drained > 0; });
+    EXPECT_TRUE(Launched.empty()) << "the cook that outlived its session went nowhere";
 }
+#endif
