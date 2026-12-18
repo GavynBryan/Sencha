@@ -1,3 +1,6 @@
+#ifndef SENCHA_CLIP_DEPTH_GLSLI
+#define SENCHA_CLIP_DEPTH_GLSLI
+
 // The depth convention, mirroring math/ClipDepth.h: docs/renderer/depth.md.
 const float NEAR_PLANE_DEPTH = 1.0;
 const float FAR_PLANE_DEPTH = 0.0;
@@ -25,3 +28,5 @@ float PerspectiveDepth(float distance, float nearPlane, float farPlane)
 {
     return nearPlane * (farPlane - distance) / ((farPlane - nearPlane) * distance);
 }
+
+#endif

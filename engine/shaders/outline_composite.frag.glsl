@@ -9,6 +9,7 @@
 
 #include "clip_depth.glsli"
 #include "display_encode.glsli"
+#include "outline_mask.glsli"
 
 layout(location = 0) out vec4 outColor;
 
@@ -25,10 +26,9 @@ layout(push_constant) uniform OutlineCompositePC {
     vec4 depthTerms;
 } pc;
 
-// The mask's depth fraction, and how near something must stand to hide the ring:
-// at least a few centimetres, so the floor beside a box's base does not hide its
-// bottom edge, and more with distance, as depth precision falls off.
-const float kOutlineDepthScale = 0.9375;
+// How near something must stand to hide the ring: at least a few centimetres, so the floor
+// beside a box's base does not hide its bottom edge, and more with distance, as depth
+// precision falls off.
 const float kHideBeyondMeters = 0.05;
 const float kHideBeyondFraction = 0.02;
 
