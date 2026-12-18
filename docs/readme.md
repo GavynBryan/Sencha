@@ -76,6 +76,7 @@ tree: `render/`, `graphics/vulkan/`, `profiling/`, and `engine/shaders/`.
   dependency graphs, and the frame from extraction to present.
 - `docs/renderer/vulkan-backend.md` covers the Vulkan setup: bootstrap policy,
   device floor, memory, descriptors, caches, scratch, and barriers.
+- `docs/renderer/depth.md` covers the depth convention and what it resolves.
 - `docs/renderer/lighting.md`, `shadows.md`, and `baked-lighting.md` cover the
   shading model, shadow residency, and the baked products.
 - `docs/renderer/constraints.md` is the limits, invariants, and traps list;

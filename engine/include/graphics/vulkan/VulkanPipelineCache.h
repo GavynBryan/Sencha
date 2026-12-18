@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/logging/LoggingProvider.h>
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <vulkan/vulkan.h>
 
@@ -95,11 +96,12 @@ struct GraphicsPipelineDesc
 
     bool DepthTest = false;
     bool DepthWrite = false;
-    VkCompareOp DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+    VkCompareOp DepthCompare = kNearestWins;
 
     bool DepthBiasEnable = false;
-    float DepthBiasConstant = 0.0f;
-    float DepthBiasSlope = 0.0f;
+    // Positive pushes a fragment away from the eye, negative pulls it nearer.
+    float DepthBiasConstantAwayFromEye = 0.0f;
+    float DepthBiasSlopeAwayFromEye = 0.0f;
 
     std::vector<ColorBlendAttachmentDesc> ColorBlend;
     std::vector<VkFormat> ColorFormats;
@@ -113,6 +115,15 @@ struct GraphicsPipelineDesc
 
     bool operator==(const GraphicsPipelineDesc&) const = default;
 };
+
+// What the rasterizer is given: its bias is added to the depth, so its sign is the engine's reversed.
+struct RasterDepthBias
+{
+    float Constant = 0.0f;
+    float Slope = 0.0f;
+};
+
+[[nodiscard]] RasterDepthBias RasterDepthBiasOf(const GraphicsPipelineDesc& desc);
 
 // A compute pipeline is its shader and its layout; there is no other state.
 struct ComputePipelineDesc

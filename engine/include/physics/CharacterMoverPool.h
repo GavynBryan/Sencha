@@ -113,8 +113,6 @@ private:
     bool Ready(const World& world) const;
     bool ReadyToDrive(const World& world) const;
     State& EnsureState(World& world);
-    // Null for an entity without a mover.
-    [[nodiscard]] CharacterMover* MoverOf(const World& world, EntityId entity) const;
     // The one place a character is swept and its results written back. Drive
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.

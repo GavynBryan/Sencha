@@ -2,6 +2,7 @@
 
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -103,7 +104,7 @@ bool ParticlePass::EnsurePipeline(const FrameContext& frame)
         };
         desc.DepthTest = true;
         desc.DepthWrite = false;
-        desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+        desc.DepthCompare = kNearestWins;
         ColorBlendAttachmentDesc blend{};
         blend.BlendEnable = true;
         blend.SrcColor = VK_BLEND_FACTOR_ONE;
@@ -149,11 +150,7 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRen
     std::memset(static_cast<std::byte*>(grant.Grant.Mapped) + bytes, 0, sizeof(ParticleRenderInstance));
     result.UploadBytes = bytes + sizeof(ParticleRenderInstance);
 
-    VkViewport viewport{};
-    viewport.width = static_cast<float>(frame.TargetExtent.width);
-    viewport.height = static_cast<float>(frame.TargetExtent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    const VkViewport viewport = ViewportOver(frame.TargetExtent);
     const VkRect2D scissor = ScissorOf(frame);
 
     ParticlePushConstants push{};

@@ -1,55 +1,37 @@
+#include "ProjectedDepth.h"
+
 #include <gtest/gtest.h>
 
 #include <graphics/vulkan/LinkedViewSurfacePass.h>
 #include <math/Angle.h>
+#include <math/ClipDepth.h>
 #include <render/CameraProjection.h>
-#include <render/EyeRelativeViewProjection.h>
+#include <render/LinkedViewCamera.h>
 #include <render/LinkedViewFrame.h>
-#include <render/extract/Camera.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <limits>
+
+using namespace ProjectedDepth;
 
 namespace
 {
 
-// What the vertex shaders compute (engine/shaders/eye_relative_position.glsli), and the
-// world-space product it replaced.
-Vec4 ClipFromEye(const CameraRenderData& camera, const Vec3d& world)
-{
-    const Vec3d fromEye = world - camera.Position;
-    return MakeEyeRelativeViewProjection(camera).Matrix.Transposed() * Vec4{ fromEye.X, fromEye.Y, fromEye.Z, 1.0f };
-}
-
+// The world-space product the vertex shaders no longer take.
 Vec4 ClipFromWorld(const CameraRenderData& camera, const Vec3d& world)
 {
     return camera.ViewProjection * Vec4{ world.X, world.Y, world.Z, 1.0f };
 }
 
-CameraRenderData LookingAt(const Mat4& projection, const Vec3d& eye, const Vec3d& target)
-{
-    CameraRenderData camera;
-    camera.Position = eye;
-    camera.View = Mat4::MakeLookAt(eye, target, Vec3d::Up());
-    camera.Projection = projection;
-    camera.ViewProjection = camera.Projection * camera.View;
-    return camera;
-}
-
 using ClipFunction = Vec4 (*)(const CameraRenderData&, const Vec3d&);
-using Triangle = std::array<Vec3d, 3>;
 
-// The depth a rasterizer interpolates across `clip` at `ndc`, from the clip positions as rounded.
-double InterpolatedDepth(const std::array<Vec4, 3>& clip, const Vec2d& ndc)
+// What engine/shaders/linked_view_surface.vert.glsl draws, for a float depth format.
+Vec4 ClipOfSurface(const CameraRenderData& camera, const Vec3d& world)
 {
-    using Row = Vec<3, double>;
-    const auto position = [&](int i) { return Row(clip[i].X, clip[i].Y, clip[i].W); };
-    const Row across = position(1).Cross(position(2)) * static_cast<double>(clip[0].Z)
-                     + position(2).Cross(position(0)) * static_cast<double>(clip[1].Z)
-                     + position(0).Cross(position(1)) * static_cast<double>(clip[2].Z);
-    return across.Dot(Row(ndc.X, ndc.Y, 1.0)) / position(0).Dot(position(1).Cross(position(2)));
+    Vec4 clip = ClipFromEye(camera, world);
+    clip.Z += LinkedViewSurfaceDepthBias::ArithmeticTermsFraction * ClipDepthTermsSize(camera, world);
+    return clip;
 }
 
 struct CoplanarView
@@ -68,7 +50,8 @@ constexpr std::array kCoplanarViews{
 };
 
 // The most the depths of a large and a small triangle on one wall differ over kCoplanarViews,
-// in steps of 2^-24, with the wall `distance` from the origin along X and Z.
+// as a fraction of the terms clip z is summed from in steps of 2^-24, with the wall `distance`
+// from the origin along X and Z.
 double WorstCoplanarDepthError(float distance, ClipFunction clip)
 {
     const Mat4 projection = MakeVulkanPerspective(ToRadians(70.0f), 16.0f / 9.0f, 0.1f, 1000.0f);
@@ -81,13 +64,9 @@ double WorstCoplanarDepthError(float distance, ClipFunction clip)
     for (const CoplanarView& view : kCoplanarViews)
     {
         const CameraRenderData camera = LookingAt(projection, target + view.FromTarget, target);
-        const auto depth = [&](const Triangle& triangle) {
-            std::array<Vec4, 3> clipped;
-            for (std::size_t i = 0; i < triangle.size(); ++i)
-                clipped[i] = clip(camera, triangle[i]);
-            return InterpolatedDepth(clipped, Vec2d{ view.NdcX, view.NdcY });
-        };
-        worst = std::max(worst, std::abs(depth(wall) - depth(opening)));
+        const Vec2d ndc{ view.NdcX, view.NdcY };
+        const double apart = std::abs(At(camera, wall, ndc, clip) - At(camera, opening, ndc, clip));
+        worst = std::max(worst, apart * ClipFromEye(camera, target).W / ClipDepthTermsSize(camera, target));
     }
     return std::ldexp(worst, 24);
 }
@@ -133,44 +112,43 @@ Triangle LowerRightHalf(const LinkedViewSurfaceInstance& surface)
     return LowerRightHalf(vector(surface.Origin), vector(surface.Right), vector(surface.Up));
 }
 
-// How far nearer than the wall `surface` draws at the middle of its lower right half, in steps of 2^-24.
-double StepsInFrontOfWall(const CameraRenderData& camera, const Triangle& surface, const Triangle& wall)
+// Whether `surface` is drawn over `wall` at the middle of its lower right half, by what the
+// vertex shader gives it alone: the rasterizer's slope term is left out.
+bool DrawsOver(const CameraRenderData& camera, const Triangle& surface, const Triangle& wall)
 {
-    const auto clipped = [&](const Triangle& triangle) {
-        return std::array<Vec4, 3>{ ClipFromEye(camera, triangle[0]), ClipFromEye(camera, triangle[1]),
-                                    ClipFromEye(camera, triangle[2]) };
-    };
     const Vec4 middle = ClipFromEye(camera, (surface[0] + surface[1] + surface[2]) * (1.0f / 3.0f));
     const Vec2d ndc{ middle.X / middle.W, middle.Y / middle.W };
-    return std::ldexp(InterpolatedDepth(clipped(wall), ndc) - InterpolatedDepth(clipped(surface), ndc), 24);
+    return IsNearerDepth(static_cast<float>(At(camera, surface, ndc, ClipOfSurface)),
+                         static_cast<float>(At(camera, wall, ndc, ClipFromEye)));
 }
 
-struct TiltedWallMargins
+struct ViewsLost
 {
-    double Lifted = std::numeric_limits<double>::infinity();
-    double Flat = std::numeric_limits<double>::infinity();
+    int Lifted = 0;
+    int Flat = 0;
 };
 
-TiltedWallMargins WorstTiltedWallMargins(float distance)
+// Over how many views a tilted wall `distance` from the origin draws over the surface on it, as
+// MakeLinkedViewSurface lifts it and flat in its plane.
+ViewsLost TiltedWallDrawsOver(float distance)
 {
     const Mat4 projection = MakeVulkanPerspective(ToRadians(70.0f), 16.0f / 9.0f, 0.1f, 1000.0f);
-    TiltedWallMargins worst;
+    ViewsLost lost;
     for (int turn = 0; turn < 24; ++turn)
         for (const float pitch : { -0.71f, -0.23f, 0.31f, 0.87f })
-            for (const float away : { 0.3f, 0.7f, 1.5f, 4.0f, 11.0f })
+            for (const float away : { 0.3f, 0.7f, 1.5f, 4.0f, 11.0f, 40.0f, 150.0f, 600.0f })
             {
                 const TiltedWall wall(distance, 0.07f + 0.2618f * static_cast<float>(turn), pitch);
                 const ApertureFrame& opening = wall.Opening;
                 const Vec3d eye = opening.Origin + opening.Normal * away + opening.Right * (0.4f * away);
                 const CameraRenderData camera = LookingAt(projection, eye, opening.Origin);
                 const Triangle face = wall.Face();
-                worst.Lifted = std::min(worst.Lifted, StepsInFrontOfWall(
-                    camera, LowerRightHalf(MakeLinkedViewSurface(opening, camera, {})), face));
-                worst.Flat = std::min(worst.Flat, StepsInFrontOfWall(
-                    camera, LowerRightHalf(opening.Origin, opening.Right * opening.HalfExtents.X,
-                                           opening.Up * opening.HalfExtents.Y), face));
+                const Triangle flat = LowerRightHalf(opening.Origin, opening.Right * opening.HalfExtents.X,
+                                                     opening.Up * opening.HalfExtents.Y);
+                lost.Lifted += DrawsOver(camera, LowerRightHalf(MakeLinkedViewSurface(opening, camera, {})), face) ? 0 : 1;
+                lost.Flat += DrawsOver(camera, flat, face) ? 0 : 1;
             }
-    return worst;
+    return lost;
 }
 
 } // namespace
@@ -201,19 +179,44 @@ TEST(EyeRelativeViewProjection, GivesTheClipPositionTheViewProjectionGives)
 TEST(EyeRelativeViewProjection, CoplanarTrianglesKeepOneDepthAtEveryDistanceFromTheOrigin)
 {
     constexpr double kEyeRelativeSteps = 2.0;
-    constexpr double kTieMargin = -LinkedViewSurfaceDepthBias::Constant;
+    const double tieMargin = std::ldexp(LinkedViewSurfaceDepthBias::ArithmeticTermsFraction, 24);
 
     for (const float distance : { 0.0f, 50.0f, 212.0f, 1000.0f })
         EXPECT_LT(WorstCoplanarDepthError(distance, ClipFromEye), kEyeRelativeSteps) << distance << " m";
     for (const float distance : { 212.0f, 1000.0f })
-        EXPECT_GT(WorstCoplanarDepthError(distance, ClipFromWorld), kTieMargin) << distance << " m";
+        EXPECT_GT(WorstCoplanarDepthError(distance, ClipFromWorld), tieMargin) << distance << " m";
 }
 
 TEST(LinkedViewSurface, DrawsOverATiltedWallItLiesFlatOnKilometresFromTheOrigin)
 {
-    constexpr double kBias = -LinkedViewSurfaceDepthBias::Constant;
     for (const float distance : { 0.0f, 212.0f, 1000.0f, 4000.0f })
-        EXPECT_GT(WorstTiltedWallMargins(distance).Lifted + kBias, 0.0) << distance << " m";
+        EXPECT_EQ(TiltedWallDrawsOver(distance).Lifted, 0) << distance << " m";
     for (const float distance : { 1000.0f, 4000.0f })
-        EXPECT_LT(WorstTiltedWallMargins(distance).Flat + kBias, 0.0) << distance << " m";
+        EXPECT_GT(TiltedWallDrawsOver(distance).Flat, 0) << distance << " m";
+}
+
+// The wall's far corners round at their own distance from the eye, not at the surface's, and a
+// linked view's tilted near plane rounds its depths more than the main view's.
+TEST(LinkedViewSurface, DrawsOverAWallThatReachesFarPastIt)
+{
+    const Mat4 mainView = MakeVulkanPerspective(ToRadians(70.0f), 16.0f / 9.0f, 0.1f, 1000.0f);
+    const Vec3d exitNormal = Vec3d{ 0.5f, 0.0f, -1.0f }.Normalized();
+    const Mat4 linkedView = MakeObliqueProjection(mainView, Vec4{ exitNormal.X, exitNormal.Y, exitNormal.Z, -0.3f });
+    const ApertureFrame opening = MakeApertureFrame(
+        Transform3f{ Vec3d{ 7.0f, 1.5f, 0.0f }, Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f)), Vec3d::One() },
+        Vec2d{ 1.0f, 1.5f });
+    const Triangle wall{ Vec3d{ -180.0f, -3.0f, 0.0f }, Vec3d{ 190.0f, -3.0f, 0.0f }, Vec3d{ 190.0f, 160.0f, 0.0f } };
+    for (const Mat4& projection : { mainView, linkedView })
+        for (const float away : { 0.6f, 1.0f, 1.7f, 3.0f, 9.0f, 45.0f, 300.0f, 900.0f })
+        {
+            int lost = 0;
+            for (int step = 0; step < 200; ++step)
+            {
+                const Vec3d aside = Vec3d{ 1.0f, 0.31f, 0.0f } * (away * (0.0071f * static_cast<float>(step) - 0.7f));
+                const Vec3d eye = opening.Origin + opening.Normal * away + aside;
+                const CameraRenderData camera = LookingAt(projection, eye, opening.Origin + aside * 0.4f);
+                lost += DrawsOver(camera, LowerRightHalf(MakeLinkedViewSurface(opening, camera, {})), wall) ? 0 : 1;
+            }
+            EXPECT_EQ(lost, 0) << away << " m away, " << (projection == mainView ? "main" : "linked") << " view";
+        }
 }

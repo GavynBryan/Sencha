@@ -17,7 +17,7 @@
 // Built by CameraRenderDataSystem::Build() before extraction and passed
 // read-only to render features and extraction systems.
 //
-// Matrices use Vulkan conventions: Y-flip and standard [0,1] depth.
+// Matrices use Vulkan conventions: Y-flip and the depth of math/ClipDepth.h.
 //=============================================================================
 struct CameraRenderData
 {

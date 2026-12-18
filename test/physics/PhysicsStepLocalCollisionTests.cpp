@@ -276,7 +276,7 @@ TEST_F(StepSetsTest, AnAskPastTheMaximumReachIsRefusedOnceAndNeverGathered)
     for (int tick = 0; tick < 30; ++tick)
         Tick();
     EXPECT_GT(Sets().Stats().BeyondReach, 20u) << "counted every choice";
-    EXPECT_EQ(Sets().Stats().ReachRefused, 1u);
+    EXPECT_EQ(Sets().Stats().ReachPastMaximum, 1u);
     EXPECT_EQ(Sets().Stats().AskedGathers, 0u) << "nothing was gathered for it";
     EXPECT_EQ(Sets().Stats().Builds, 1u);
     EXPECT_EQ(Lines.Count("more than the 8.0 m"), 1u);
@@ -299,7 +299,7 @@ TEST_F(StepSetsTest, ReachExceededIsLoggedOnceAtTheStartAndOnceAtTheEnd)
     for (int tick = 0; tick < 6; ++tick)
         Tick();
     EXPECT_GT(Sets().Stats().BeyondReach, 3u) << "counted every choice";
-    EXPECT_EQ(Sets().Stats().ReachRefused, 1u) << "asked for more and did not get it";
+    EXPECT_EQ(Sets().Stats().ReachGivenUp, 1u) << "asked for more and did not get it";
     EXPECT_EQ(Lines.Count("larger than a local collision set's reach"), 1u) << "logged once however long it lasts";
     EXPECT_EQ(Lines.Count("Nothing is beyond"), 0u);
 

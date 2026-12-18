@@ -27,7 +27,7 @@ do the work and delete the entry.
 - **What:** `CharacterHasRoomAt` asks whether a character fits at a link's exit with a query
   on every channel, not with the character's own filter. A character whose profile passes
   through a body is still refused an exit that body stands in.
-- **Where:** `SolidAround` in `engine/src/movement/LinkTraversal.cpp`, behind
+- **Where:** `SolidAround` in `engine/src/movement/CharacterRoom.cpp`, behind
   `CharacterHasRoomAt` and the searches for room in front of an exit and on its rim.
 - **Impact:** none for a character that names no profile, which meets every default body.
 - **Trigger:** the first character whose profile does not meet World or Prop, or the first
@@ -2088,7 +2088,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a link whose mapping tilts world up is solid to characters
   (`CrossingRefusal::NotUpright`): `LookOrientation` is yaw and pitch about
   world up and the character capsule never tilts.
-- **Where:** `Traversability` in `engine/src/movement/LinkTraversal.cpp`.
+- **Where:** `CrossingRefusalEverywhere` in `engine/src/zone/CrossingAdmission.cpp`.
 - **Trigger:** a general up-axis facing model for `LookOrientation` and the
   character capsule.
 
@@ -2108,7 +2108,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   left behind keeps a tether across the two spaces. Nothing decides whether it
   should end, follow the link, or refuse the crossing.
 - **Where:** `CarryTetherPoint` (`engine/src/movement/MovementRelocation.cpp`);
-  `Traversability` (`engine/src/movement/LinkTraversal.cpp`).
+  `AdmitCrossing` (`engine/src/zone/CrossingAdmission.cpp`).
 - **Trigger:** the first content that tethers a character to an entity near a
   link (a grapple through a portal).
 
@@ -2185,7 +2185,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   characters times resolved ends. In a Debug build it is about 0.13 to 0.2 µs
   per end per character (`docs/plans/evidence/spatial-portals/link-traversal-cost/`).
   A Release build was not measured.
-- **Where:** `ChooseCandidate` in `engine/src/movement/LinkTraversal.cpp`;
+- **Where:** `FirstApertureMet` in `engine/src/movement/LinkTraversal.cpp`;
   `ResolvedLinks` (`engine/src/zone/ResolvedLinks.cpp`), where plan 02 section
   3.3 places the index.
 - **Trigger:** the link traversal bench in a Release or profile build showing
@@ -2970,13 +2970,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a character kept from crossing an opening in a floor is put on the rim
   (`NearestRoomOnRim`). When no side of the rim has room for the capsule, as with an opening that
-  fills the whole floor of a shaft and a blocked far side, `KeepOut` holds it at the plane
+  fills the whole floor of a shaft and a blocked far side, it is held at the plane
   instead: the centre stays `PlaneSide` in front of it, the lower half of the capsule in the
   opening, with nothing under it. It does not cross, sink or jitter, and a jump or a push
   against the wall ends the same way
   (`FloorOpening.WithNoSideOfTheRimToStandOnTheCharacterIsHeldAtThePlane`), but it stands on
   nothing, so its support reads none, until the far side clears.
-- **Where:** `KeepOut` (`engine/src/movement/LinkTraversal.cpp`).
+- **Where:** `AdvanceLinkCrossing`, where `CrossingAction::PutOnRimElseHoldInFront` finds no rim
+  (`engine/src/movement/LinkTraversal.cpp`).
 - **Trigger:** the first level with an opening that fills a shaft's floor, or a ceiling-to-floor
   link whose far side can stay blocked. Then name a pose to give it (the far side's own rim, or
   the last position in front of the opening) and put the character there as the rim is.
@@ -3092,7 +3093,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   plane the surface wins over the near half. That band maps behind the exit plane in
   the linked view, where the far half is clipped, so the linked view's clear colour
   shows. The band is sub-pixel facing the eye and grows with the tangent of the
-  surface's tilt: `linked_straddle_oblique.png` shows four pixels along the top face.
+  surface's tilt: `linked_straddle_oblique.png` shows a handful of pixels along the top face.
 - **Where:** `LinkedViewSurfaceDepthBias` (`docs/renderer/linked-views.md`, "The
   surface"); the halves in `RenderExtractionSystem::EmitStraddlingMeshes`.
 - **Trigger:** the seam reported on a character walking through a link seen from the

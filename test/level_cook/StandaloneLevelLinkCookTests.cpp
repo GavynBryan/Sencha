@@ -17,7 +17,7 @@
 #include <core/assets/AssetRef.h>
 #include <core/logging/LoggingProvider.h>
 #include <math/Angle.h>
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <render/PointLightComponent.h>
 #include <render/extract/LightImageExtraction.h>
 #include <world/identity/PersistentIdComponent.h>

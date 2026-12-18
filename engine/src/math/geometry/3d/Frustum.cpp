@@ -1,35 +1,33 @@
 #include <math/geometry/3d/Frustum.h>
 
+#include <math/ClipDepth.h>
+
 #include <ostream>
+
+Plane Frustum::KeepingAtLeast(const Mat4& viewProjection, int axis, float bound)
+{
+	// clip[axis] / clip.w >= bound, as a half-space: clip[axis] - bound * clip.w >= 0.
+	const Mat4& vp = viewProjection;
+	const Vec3d normal(vp[axis][0] - bound * vp[3][0], vp[axis][1] - bound * vp[3][1],
+	                   vp[axis][2] - bound * vp[3][2]);
+	return Plane(normal, vp[axis][3] - bound * vp[3][3]).Normalized();
+}
+
+Plane Frustum::KeepingAtMost(const Mat4& viewProjection, int axis, float bound)
+{
+	const Plane atLeast = KeepingAtLeast(viewProjection, axis, bound);
+	return Plane(-atLeast.Normal, -atLeast.D);
+}
 
 Frustum Frustum::FromViewProjection(const Mat4& vp)
 {
 	Frustum f;
-
-	f.Planes[Left] = Plane(
-		Vec3d(vp[3][0] + vp[0][0], vp[3][1] + vp[0][1], vp[3][2] + vp[0][2]),
-		vp[3][3] + vp[0][3]).Normalized();
-
-	f.Planes[Right] = Plane(
-		Vec3d(vp[3][0] - vp[0][0], vp[3][1] - vp[0][1], vp[3][2] - vp[0][2]),
-		vp[3][3] - vp[0][3]).Normalized();
-
-	f.Planes[Bottom] = Plane(
-		Vec3d(vp[3][0] + vp[1][0], vp[3][1] + vp[1][1], vp[3][2] + vp[1][2]),
-		vp[3][3] + vp[1][3]).Normalized();
-
-	f.Planes[Top] = Plane(
-		Vec3d(vp[3][0] - vp[1][0], vp[3][1] - vp[1][1], vp[3][2] - vp[1][2]),
-		vp[3][3] - vp[1][3]).Normalized();
-
-	f.Planes[Near] = Plane(
-		Vec3d(vp[3][0] + vp[2][0], vp[3][1] + vp[2][1], vp[3][2] + vp[2][2]),
-		vp[3][3] + vp[2][3]).Normalized();
-
-	f.Planes[Far] = Plane(
-		Vec3d(vp[3][0] - vp[2][0], vp[3][1] - vp[2][1], vp[3][2] - vp[2][2]),
-		vp[3][3] - vp[2][3]).Normalized();
-
+	f.Planes[Left] = KeepingAtLeast(vp, 0, -1.0f);
+	f.Planes[Right] = KeepingAtMost(vp, 0, 1.0f);
+	f.Planes[Bottom] = KeepingAtLeast(vp, 1, -1.0f);
+	f.Planes[Top] = KeepingAtMost(vp, 1, 1.0f);
+	f.Planes[Near] = KeepingAtMost(vp, 2, kNearPlaneDepth);
+	f.Planes[Far] = KeepingAtLeast(vp, 2, kFarPlaneDepth);
 	return f;
 }
 

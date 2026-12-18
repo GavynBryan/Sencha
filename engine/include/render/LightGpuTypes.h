@@ -7,6 +7,7 @@
 #include <math/geometry/3d/Sphere.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <math/spatial/GridTransform3d.h>
+#include <render/CameraProjection.h>
 #include <render/PointLightComponent.h>
 #include <render/SpotLightComponent.h>
 
@@ -175,14 +176,7 @@ struct PointShadowView
     float outerAngleDegrees, float nearPlane, float farPlane)
 {
     const float fov = ToRadians(std::clamp(outerAngleDegrees * 2.0f, 0.02f, 179.8f));
-    const float tanHalfFov = std::tan(fov * 0.5f);
-    Mat4 result;
-    result[0][0] = 1.0f / tanHalfFov;
-    result[1][1] = -1.0f / tanHalfFov;
-    result[2][2] = farPlane / (nearPlane - farPlane);
-    result[2][3] = (farPlane * nearPlane) / (nearPlane - farPlane);
-    result[3][2] = -1.0f;
-    return result;
+    return MakeVulkanPerspective(fov, 1.0f, nearPlane, farPlane);
 }
 
 [[nodiscard]] inline SpotShadowView MakeSpotShadowView(
@@ -258,12 +252,9 @@ struct PointShadowView
                        + view[row][2] * position[2]);
     view[3][3] = 1.0f;
 
-    Mat4 projection;
+    Mat4 projection = MakePerspectiveDepthRows(nearPlane, farPlane);
     projection[0][0] = 1.0f;
     projection[1][1] = 1.0f;
-    projection[2][2] = farPlane / (nearPlane - farPlane);
-    projection[2][3] = (farPlane * nearPlane) / (nearPlane - farPlane);
-    projection[3][2] = -1.0f;
     return projection * view;
 }
 

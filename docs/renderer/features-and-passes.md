@@ -268,7 +268,7 @@ specialization constants, not branches and not second shaders. Masking is a
 variant rather than a branch for a reason worth keeping: a fragment shader that
 can `discard` gives up early depth testing, and an opaque scene should not pay
 that to serve the masked materials in it. Common state: front face
-counter-clockwise, depth test and write on, `LESS_OR_EQUAL`, no blend, one color
+counter-clockwise, depth test and write on, `kNearestWins`, no blend, one color
 attachment in the swapchain format, depth in the depth target's format.
 
 The masked variants discard when the sampled base-colour alpha falls below

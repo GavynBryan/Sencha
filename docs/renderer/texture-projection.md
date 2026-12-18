@@ -35,7 +35,7 @@ projective sampling. The shape that shipped:
    receiver re-draw share the one matrix, so a matrix error cannot put the
    projection on the wrong side.
 3. **Receivers.** `GatherProjectionReceivers` against the swept bounds, then
-   re-draw those items with depth `LESS_OR_EQUAL`, depth write off, and the
+   re-draw those items with depth `kNearestWins`, depth write off, and the
    projector's matrix in a per-draw uniform. Identical position math to the
    main pass, or the re-draw sparkles against its own depth.
 4. **Blend.** The choice is the effect: multiply (`ZERO`/`SRC_COLOR`) darkens

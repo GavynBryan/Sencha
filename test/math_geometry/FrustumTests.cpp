@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <math/Angle.h>
 #include <math/geometry/3d/Frustum.h>
+#include <render/CameraProjection.h>
 #include <cmath>
 
 // Helper: build a simple symmetric perspective VP matrix using Mat4 factories.
@@ -9,7 +10,7 @@ static Mat4 MakeTestVP()
 	// Looking down -Z from origin, standard perspective
 	Mat4 view = Mat4::MakeLookAt(Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 0.0f, -1.0f), Vec3d(0.0f, 1.0f, 0.0f));
 	float fov = ToRadians(90.0f);
-	Mat4 proj = Mat4::MakePerspective(fov, 1.0f, 0.1f, 100.0f);
+	Mat4 proj = MakeVulkanPerspective(fov, 1.0f, 0.1f, 100.0f);
 	return proj * view;
 }
 
@@ -169,7 +170,7 @@ TEST(Frustum, IntersectsAabbCrossingNearPlane)
 TEST(Frustum, OrthographicFrustumContainsExpectedPoints)
 {
 	Mat4 view = Mat4::MakeLookAt(Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 0.0f, -1.0f), Vec3d(0.0f, 1.0f, 0.0f));
-	Mat4 proj = Mat4::MakeOrthographic(-10.0f, 10.0f, -10.0f, 10.0f, 0.1f, 100.0f);
+	Mat4 proj = MakeVulkanOrthographic(-10.0f, 10.0f, -10.0f, 10.0f, 0.1f, 100.0f);
 	Mat4 vp = proj * view;
 	Frustumf frustum = Frustumf::FromViewProjection(vp);
 
@@ -177,4 +178,27 @@ TEST(Frustum, OrthographicFrustumContainsExpectedPoints)
 	EXPECT_TRUE(frustum.ContainsPoint(Vec3d(9.0f, 9.0f, -1.0f)));
 	EXPECT_FALSE(frustum.ContainsPoint(Vec3d(11.0f, 0.0f, -50.0f)));
 	EXPECT_FALSE(frustum.ContainsPoint(Vec3d(0.0f, 0.0f, -101.0f)));
+}
+
+// --- Where the near and far planes stand ---
+
+TEST(Frustum, KeepsFromTheNearPlaneToTheFarPlaneAsAuthored)
+{
+	constexpr float kNear = 2.0f;
+	constexpr float kFar = 50.0f;
+	constexpr float kJustOff = 0.001f;
+	const Mat4 view = Mat4::MakeLookAt(Vec3d(3.0f, 1.0f, 4.0f), Vec3d(3.0f, 1.0f, 3.0f), Vec3d::Up());
+	const auto ahead = [](float distance) { return Vec3d(3.0f, 1.0f, 4.0f - distance); };
+	for (const Mat4& projection : { MakeVulkanPerspective(ToRadians(70.0f), 1.5f, kNear, kFar),
+	                                MakeVulkanOrthographic(-8.0f, 8.0f, -6.0f, 6.0f, kNear, kFar) })
+	{
+		const Frustumf frustum = Frustumf::FromViewProjection(projection * view);
+		const char* which = projection[3][3] == 0.0f ? "perspective" : "orthographic";
+		EXPECT_FALSE(frustum.ContainsPoint(ahead(kNear - kJustOff))) << which;
+		EXPECT_TRUE(frustum.ContainsPoint(ahead(kNear + kJustOff))) << which;
+		EXPECT_TRUE(frustum.ContainsPoint(ahead(kFar - kJustOff))) << which;
+		EXPECT_FALSE(frustum.ContainsPoint(ahead(kFar + kJustOff))) << which;
+		EXPECT_NEAR(frustum.Planes[Frustumf::Near].Normal.Z, -1.0f, 1e-5f) << which;
+		EXPECT_NEAR(frustum.Planes[Frustumf::Far].Normal.Z, 1.0f, 1e-5f) << which;
+	}
 }

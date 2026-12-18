@@ -9,7 +9,7 @@ std::optional<AnimationViewportPoint> ProjectAnimationViewportPoint(const Vec3d&
     const float x = clip.X / clip.W;
     const float y = clip.Y / clip.W;
     // Vulkan's clip space: y runs down the screen.
-    return AnimationViewportPoint{ (x * 0.5f + 0.5f) * width, (y * 0.5f + 0.5f) * height, clip.Z / clip.W };
+    return AnimationViewportPoint{ (x * 0.5f + 0.5f) * width, (y * 0.5f + 0.5f) * height, clip.W };
 }
 
 std::vector<AnimationJointMarker> ProjectAnimationJoints(std::span<const Mat4> model, const Mat4& viewProjection,

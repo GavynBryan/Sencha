@@ -4,7 +4,7 @@
 #include "LinkCrossingHost.h"
 #include "../support/BenchRecorder.h"
 
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <physics/PhysicsQueries.h>
 #include <world/relocation/RelocationSerial.h>
 
@@ -368,12 +368,12 @@ TEST(LocalCollisionSets, AReachThatHoldsTooManyTrianglesIsGivenUpForTheDefault)
     ASSERT_EQ(built.size(), 1u);
     EXPECT_TRUE(built[0].Built) << "the opening still works for everything the default reaches";
     EXPECT_LT(built[0].Triangles, LocalCollisionSets::MaxTriangles);
-    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 1u);
+    EXPECT_EQ(fx.Sets.Stats().ReachGivenUp, 1u);
     EXPECT_EQ(fx.Sets.Stats().OverTriangleCap, 0u);
 
     fx.Sets.MarkStale(Everywhere());
     (void)fx.Sets.BuildPending();
-    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 2u);
+    EXPECT_EQ(fx.Sets.Stats().ReachGivenUp, 2u);
     ASSERT_EQ(fx.Warnings().size(), 1u) << "counted every build, logged once";
     EXPECT_NE(fx.Warnings()[0].find("8"), std::string::npos) << fx.Warnings()[0];
 }
@@ -395,7 +395,7 @@ TEST(LocalCollisionSets, TheAskedReachAtItsMaximum)
         fx.Sets.AskReach(kDoor, maximum);
         EXPECT_EQ(fx.Sets.BuildPending().size(), 1u);
         EXPECT_EQ(fx.Sets.Stats().AskedGathers, 1u);
-        EXPECT_EQ(fx.Sets.Stats().ReachRefused, 0u);
+        EXPECT_EQ(fx.Sets.Stats().ReachPastMaximum, 0u);
         EXPECT_FALSE(fx.Sets.Choose(std::nullopt, behind(maximum)).BeyondReach);
         EXPECT_TRUE(fx.Warnings().empty());
     }
@@ -406,7 +406,7 @@ TEST(LocalCollisionSets, TheAskedReachAtItsMaximum)
             fx.Sets.AskReach(kDoor, asked);
         EXPECT_TRUE(fx.Sets.BuildPending().empty()) << "nothing is built for an ask that was refused";
         EXPECT_EQ(fx.Sets.Stats().AskedGathers, 0u);
-        EXPECT_EQ(fx.Sets.Stats().ReachRefused, 1u) << "once for the link, however often it is asked";
+        EXPECT_EQ(fx.Sets.Stats().ReachPastMaximum, 1u) << "once for the link, however often it is asked";
         ASSERT_EQ(fx.Warnings().size(), 1u);
         EXPECT_NE(fx.Warnings()[0].find("more than the 8.0 m"), std::string::npos) << fx.Warnings()[0];
         EXPECT_TRUE(fx.Sets.Choose(std::nullopt, behind(LocalCollisionSets::ReachMargin + 0.01f)).BeyondReach);
@@ -429,7 +429,7 @@ TEST(LocalCollisionSets, AReachGivenUpIsNotGatheredAgainUntilItsGeometryChanges)
     fx.Sets.AskReach(kDoor, 6.0f);
     ASSERT_EQ(fx.Sets.BuildPending().size(), 1u);
     ASSERT_EQ(fx.Sets.Stats().AskedGathers, 1u);
-    ASSERT_EQ(fx.Sets.Stats().ReachRefused, 1u);
+    ASSERT_EQ(fx.Sets.Stats().ReachGivenUp, 1u);
 
     for (const float larger : { 6.5f, 7.0f, LocalCollisionSets::MaxAskedReach })
     {
@@ -443,12 +443,12 @@ TEST(LocalCollisionSets, AReachGivenUpIsNotGatheredAgainUntilItsGeometryChanges)
     fx.Sets.MarkStale(Aabb3d(Vec3d(0.0f, 0.0f, -5.0f), Vec3d(0.1f, 0.1f, -4.9f)));
     EXPECT_EQ(fx.Sets.BuildPending().size(), 1u) << "a change inside the asked reach, though past the kept one";
     EXPECT_EQ(fx.Sets.Stats().AskedGathers, 2u);
-    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 2u);
+    EXPECT_EQ(fx.Sets.Stats().ReachGivenUp, 2u);
 
     fx.Physics.RemoveBody(body);
     EXPECT_EQ(fx.Sets.BuildPending().size(), 1u);
     EXPECT_EQ(fx.Sets.Stats().AskedGathers, 3u);
-    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 2u) << "it holds now";
+    EXPECT_EQ(fx.Sets.Stats().ReachGivenUp, 2u) << "it holds now";
     EXPECT_EQ(fx.Warnings().size(), 1u) << "logged once for the link";
 }
 

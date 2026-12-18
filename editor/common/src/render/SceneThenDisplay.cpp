@@ -1,5 +1,6 @@
 #include "render/SceneThenDisplay.h"
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanFormat.h>
@@ -32,7 +33,7 @@ void RecordSceneThenDisplay(const FrameContext& frame, const SceneDisplayTargets
         desc.Depth.View = displayTarget.DepthView;
         desc.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         desc.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        desc.Depth.Clear.depthStencil = { 1.0f, 0 };
+        desc.Depth.Clear.depthStencil = kClearToFarPlane;
         {
             const RenderScope display(frame, desc);
             drawDisplay(display.Context());
@@ -55,7 +56,7 @@ void RecordSceneThenDisplay(const FrameContext& frame, const SceneDisplayTargets
         desc.Color.Clear.color = clear;
         desc.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         desc.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-        desc.Depth.Clear.depthStencil = { 1.0f, 0 };
+        desc.Depth.Clear.depthStencil = kClearToFarPlane;
         const RenderScope scene(frame, desc);
         drawScene(scene.Context());
     }

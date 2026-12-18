@@ -2989,6 +2989,43 @@ cooked or wire format changes.
 
 ## v131
 
+The near plane is at depth 1 and the far plane at depth 0, in every view and shadow map
+(`docs/renderer/depth.md`). `MakeVulkanPerspective`, `MakeVulkanOrthographic` and
+`MakeObliqueProjection` give points those depths; a module with a pipeline, a clear or a shader
+of its own that tests depth takes the state from `graphics/vulkan/DepthState.h` and
+`clip_depth.glsli`, both new, or draws nothing. `GraphicsPipelineDesc::DepthCompare` defaults to
+`kNearestWins`; its depth biases still read positive as away from the eye, and are named for it
+(`GraphicsPipelineDesc::DepthBiasConstantAwayFromEye` and `DepthBiasSlopeAwayFromEye`, as are
+`ImmediatePipelineConfig`'s), `RasterDepthBiasOf` giving the rasterizer's. New headers:
+`math/ClipDepth.h` and `graphics/vulkan/DepthState.h`. `Frustum::FromViewProjection` puts the near
+plane where the projection does, which orthographic views were not culled by before, and
+`Frustum` gains `KeepingAtLeast` and `KeepingAtMost`. `Mat4::MakePerspective` and
+`Mat4::MakeOrthographic`, which gave OpenGL's clip space and had no caller, are gone.
+`LinkedViewSurfaceDepthBias` loses `Constant` for `ArithmeticTermsFraction`,
+`FixedPointDepthSteps` and `PixelSlopeFraction` (all positive toward the eye), and
+`LinkedViewSurfacePushConstants` names its last two floats `ArithmeticMargin` and `FixedPointMargin`;
+no size or offset changes. No component, save, scene, cooked or wire format changes.
+
+## v132
+
+131 belongs to another change. The character's side of a link is split by what it does, with no
+change in behaviour. `movement/LinkCrossingLog.h` is new and holds what
+`movement/LinkTraversal.h` had of events, `LinkTraversalStats`, `LinkCrossings` and
+`LinkCrossingReplay`, with `RecordLinkCrossing` and `LinkCrossings::CountLive` beside them.
+`movement/CharacterRoom.h` is new and holds `CharacterHasRoomAt`, `NearestRoomInFront`, which now
+takes the character's up, and `NearestRoomOnRim`. `movement/LinkCrossingDecision.h` is new:
+`DecideLinkCrossing` with `ApertureContact`, `ApertureSight` (a link, a side and what the
+decision reads), `ArrivalPlace` and `CrossingDecision` replaces `StepCrossingPhase`,
+`CrossingInput` and `CrossingStep`, and `CrossingAction` (`None`, `GoThrough`, `HoldInFront`,
+`PutOnRimElseLeave`, `PutOnRimElseHoldInFront`) names what is done. `ClearingItsExit` says
+when the refusal is not read. `EndLinkCrossing` is gone: assign `LinkCrossing{}`.
+`LinkCrossing` compares by value and `CrossingIsAt` is new beside it. `ResolvedLinks` gains
+`FindEnd`, and `ApertureFrame.h` `CapsuleFitTolerance`. `LocalCollisionStats::ReachRefused`
+becomes `ReachPastMaximum` and `ReachGivenUp`, so its layout moves. No component, save, scene,
+cooked or wire format changes.
+
+## v133
+
 Joints. `physics/PhysicsConstraintTypes.h` gains a description for each kind
 (`FixedConstraintDesc`, `BallConstraintDesc`, `HingeConstraintDesc`, `DistanceConstraintDesc`,
 `SliderConstraintDesc`, `SwingTwistConstraintDesc`, `PulleyConstraintDesc`), `JointEnd`, `JointFrame`,

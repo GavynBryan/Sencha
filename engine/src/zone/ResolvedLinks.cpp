@@ -184,12 +184,19 @@ const WaitingLinkEnd* ResolvedLinks::FindWaiting(LinkId id) const
     return found != Waiting_.end() && found->Id == id ? &*found : nullptr;
 }
 
-const ApertureFrame* ResolvedLinks::FrameOf(LinkId id, DockSide side) const
+std::optional<ResolvedLinkEnd> ResolvedLinks::FindEnd(LinkId id, DockSide side) const
 {
     if (const ResolvedLink* link = Find(id))
-        return side == DockSide::A ? &link->FrameA : &link->FrameB;
-    const WaitingLinkEnd* waiting = FindWaiting(id);
-    return waiting != nullptr && waiting->Side == side ? &waiting->Frame : nullptr;
+        return EndOf(*link, side);
+    if (const WaitingLinkEnd* waiting = FindWaiting(id); waiting != nullptr && waiting->Side == side)
+        return EndOf(*waiting);
+    return std::nullopt;
+}
+
+const ApertureFrame* ResolvedLinks::FrameOf(LinkId id, DockSide side) const
+{
+    const std::optional<ResolvedLinkEnd> end = FindEnd(id, side);
+    return end ? end->Frame : nullptr;
 }
 
 const ResolvedLink* ResolvedLinks::Find(LinkId id) const
