@@ -151,7 +151,9 @@ The cooked navigation links keep the world-up test.
 
 It stands along the frame's up. `LinkTraversal`'s capsule, its room check, the pool's
 probe box, and the mover's rotation on creation, relocation and restore all take the
-frame. They are world-vertical today.
+frame. They are world-vertical today. So is the plane below which a contact holds
+the character up (`mSupportingVolume`, `physics/CharacterMover.cpp`): Jolt measures it in
+the mover's own frame, so without the rotation nobody could stand on a wall.
 
 - **Carried.** The room check uses the new frame. Seen from the traveller, nothing turned.
 - **Preserved and tilted.** Relative to the carried pose the capsule turns about its

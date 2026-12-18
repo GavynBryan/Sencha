@@ -2115,19 +2115,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level with a shelf, pipe or rail within a capsule's half
   height of a tilted exit, or the minimum exit rise, which moves the same arrival.
 
-## A capsule in the air stands on a lip at chest height
-
-- **What:** a character falling past the edge of a floor while pressing into it hangs
-  there, standing, with the edge up to a capsule's radius above its centre.
-  `CharacterMover` gives Jolt a supporting volume (`mSupportingVolume`) that ends a radius
-  above the shape's centre, as if the centre were at the feet, so a contact with the
-  edge's upward face counts as ground. Older than tilted links; the momentum map's
-  hatch is wide enough to fall past it.
-- **Where:** `CharacterMover::CharacterMover` (`engine/src/physics/CharacterMover.cpp`).
-- **Trigger:** the next change to character support, or the first level whose shaft or
-  ledge a player hangs on. It moves every character's support, so its own tests and the
-  committed movement traces go with it.
-
 ## Curved-path crossing within one step
 
 - **What:** a character's crossing is judged on the chord of one sweep, from
