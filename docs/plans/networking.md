@@ -1449,28 +1449,31 @@ authority refused is not predicted again on every replay. The authority
 judges afresh at every sweep, so a destination that becomes ready lets the same
 push through.
 
-**Commands across a relocation.** A command's yaw and wish direction are in
+**Commands across a relocation.** A command's aim and wish direction are in
 world space as the owner saw it. A command sampled before the pawn crossed and
 run after it, or the reverse, would steer the wrong way. Each
 `PawnCommandTick` records the serial it was sampled under (`Serial`). The pawn
 keeps `RelocationTurns`, a ring of its last `kRelocationTurnDepth` (8)
-relocations' turns about world up, keyed by serial. The ring is replicated to
+relocations' rotations, keyed by serial. The ring is replicated to
 the owner and derived from `NetOwner`.
 
 - **On the wire.** A record names the newest serial the authority had
   confirmed when it was sampled (`ConfirmedSerial`, read from the prediction
-  shadow). Its yaw is carried back into that frame through the owner's
-  predicted turns (`TurnSinceConfirmed`, `WireRecordOf`). The authority has
+  shadow). Its yaw and pitch are carried back into that frame through the owner's
+  predicted rotations (`TurnSinceConfirmed`, `WireRecordOf`), without a pitch limit,
+  so the authority's turn forward undoes it at any tilt. The authority has
   always reached a serial it confirmed, so on the authority a command is never
   ahead of the pawn. The plan's "carry back" for a command ahead happens on the
   owner instead, which is the only machine that knows a predicted mapping.
-- **On the authority.** `PeerCommandRuntime::Feed` adds the turn from the
-  record's serial to the pawn's before writing the aim. The game derives the
-  wish from that aim.
+- **On the authority.** `PeerCommandRuntime::Feed` turns the aim by the rotation from
+  the record's serial to the pawn's (`TurnAim`) and writes it within the look's limits. The game
+  derives the wish from that aim.
 - **In a replay.** A command whose `Serial` matches the pawn's runs exactly as
   sampled, so a replay that agrees with the live ticks reproduces them to the
-  bit. Any other command has its wish direction turned by the turns from its
-  confirmed serial to the pawn's, less `TurnSinceConfirmed`.
+  bit. Any other command has its wish direction turned by the change in its own aim's
+  yaw under the rotation from its serial to the pawn's: the one from its confirmed
+  serial, with `TurnSinceConfirmed` undone first. A replay that crossed differently
+  turns the owner's aim by the same function.
 - **The limit.** A serial older than the ring's floor cannot be carried. That
   command runs as sampled and is counted:
   `PeerCommandRuntime::CommandsRunAsSampled` on the authority, and
@@ -1485,7 +1488,8 @@ the owner and derived from `NetOwner`.
   ring, a serial advanced with no turn recorded, counts as no turn. That is
   right for a placement, which turns nothing.
 
-This is a wire change (protocol 13): each record carries a presence bit, and
+Protocol 15 moved the ring from yaws to rotations, so a tilted crossing needs nothing
+of its own. Protocol 13 added the serial: each record carries a presence bit, and
 32 bits of serial when the serial is nonzero.
 
 `RelocationTurns` is derived on every owned entity and travels as its bytes.

@@ -16,7 +16,7 @@ namespace
 
     void TurnWishDir(MovementIntent& intent, const RelocationFrame& frame)
     {
-        intent.WishDir = frame.MapVector(intent.WishDir);
+        intent.WishDir = frame.MapPoseVector(intent.WishDir);
     }
 
     void TurnBursts(MotionBursts& bursts, const RelocationFrame& frame)
@@ -38,13 +38,13 @@ namespace
     void TurnLocomotionOutput(LocomotionOutput& output, const RelocationFrame& frame)
     {
         output.Velocity = frame.MapVector(output.Velocity);
-        output.UpAxis = frame.MapVector(output.UpAxis);
+        output.UpAxis = frame.MapPoseVector(output.UpAxis);
     }
 
     void TurnMotionRequest(MotionRequest& request, const RelocationFrame& frame)
     {
         request.Velocity = frame.MapVector(request.Velocity);
-        request.UpAxis = frame.MapVector(request.UpAxis);
+        request.UpAxis = frame.MapPoseVector(request.UpAxis);
     }
 
     void ForgetSupport(SupportState& support, const RelocationFrame&) { support = SupportState{}; }
@@ -65,8 +65,8 @@ namespace
             return;
         if (std::ranges::find(frame.Group, cling->Surface) != frame.Group.end())
         {
-            cling->Anchor = frame.MapPoint(cling->Anchor);
-            cling->SurfaceNormal = frame.MapVector(cling->SurfaceNormal);
+            cling->Anchor = frame.MapPosePoint(cling->Anchor);
+            cling->SurfaceNormal = frame.MapPoseVector(cling->SurfaceNormal);
             return;
         }
         if (const LocomotionModeRegistry* modes = std::as_const(world).TryGetResource<LocomotionModeRegistry>())

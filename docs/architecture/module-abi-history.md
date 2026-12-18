@@ -3023,3 +3023,20 @@ when the refusal is not read. `EndLinkCrossing` is gone: assign `LinkCrossing{}`
 `FindEnd`, and `ApertureFrame.h` `CapsuleFitTolerance`. `LocalCollisionStats::ReachRefused`
 becomes `ReachPastMaximum` and `ReachGivenUp`, so its layout moves. No component, save, scene,
 cooked or wire format changes.
+
+## v133
+
+A character crosses a link at any tilt. `RigidRelocation` gains `PoseMapping`, and
+`FrameRelocation` gains `Before`, the world pose before the relocation.
+`RelocationRuleKind::MapsWhenUpright` and `RelocationResult::KeptUprightState` are gone: a rule
+for state held about world up is a `Maps` rule that reads `RelocationFrame::MapPose`,
+`MapPosePoint` or `MapPoseVector`, and `RelocationFrame` loses `Yaw` and `Upright` for
+`PoseMapping` and `RootBefore`. New: `math/geometry/3d/AimAngles.h` (`TurnAim`,
+`AimBeforeTurn`), `KeepsWorldUp`, `YawOfDirection` and `PoseMappingAbout` in `RigidMapping.h`, `TurnedLook`
+in `LookOrientation.h`, `LookOf` in `Aim.h` and `NearestRoomToStandUp` in `CharacterRoom.h`;
+`IsUprightMapping` is gone for `KeepsWorldUp(mapping.Rotation)`. `RelocationTurns` holds `Rotations` for
+`Yaws` (72 to 168 bytes), `RecordRelocationTurn` takes a rotation and `TurnBetween` answers
+one, as does `PawnCommandTick::TurnSinceConfirmed`. `WorldTransformHistory` gains
+`CrossingTurn` and `CrossingShift` (28 bytes), and `CarryWorldTransformHistory` takes a
+`PoseCarry`. `LinkRule::NotUpright` is gone. `kNetProtocolVersion` is 15 and the replication
+table hash moves. No save, scene or cooked format changes.

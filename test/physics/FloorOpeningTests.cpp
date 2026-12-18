@@ -35,14 +35,7 @@ namespace
     EntityBuildPackage ApertureLying(PersistentEntityId id, const Vec3d& position, float pitchDegrees,
                                      const Vec2d& mouth)
     {
-        EntityBuildPackage package;
-        const PackageEntityId entity = package.CreateEntity();
-        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
-        EXPECT_TRUE(package.SetPersistentId(entity, id));
-        const Transform3f pose{ position, Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(pitchDegrees)), Vec3d::One() };
-        EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
-        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ mouth }));
-        return package;
+        return ApertureFacing(id, position, Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(pitchDegrees)), mouth);
     }
 
     // The room's aperture lies in its floor at the origin, facing up; the hall's in its
@@ -113,16 +106,6 @@ namespace
 
         Vec2d Mouth;
     };
-
-    PhysicsBodyId AddMovingBox(PhysicsWorld& physics, const Vec3d& halfExtents, const Vec3d& centre)
-    {
-        BodyDesc box;
-        box.Shape = CollisionShape::MakeBox(halfExtents);
-        box.Position = centre;
-        box.Motion = BodyMotion::Kinematic;
-        box.Layer = CollisionLayer::Moving;
-        return physics.AddBody(box);
-    }
 }
 
 TEST(FloorOpening, ACharacterStandingOverTheOpeningDropsThroughAndComesOutOfTheCeiling)
@@ -470,8 +453,6 @@ TEST(FloorOpening, TheBulkPassAndTheSharedStepFallThroughOnTheSameTickAtTheSameP
         if (blocked)
             for (FloorWorld* fx : { &stepped, &bulk })
                 (void)AddMovingBox(fx->Physics, Vec3d(1.5f, 0.2f, 1.5f), Vec3d(40.0f, kCeiling - 0.4f, 0.0f));
-        (void)stepped.Sets.BuildPending();
-        (void)bulk.Sets.BuildPending();
         stepped.Movers.RecordSweeps(false);
         const EntityId replayed = stepped.Standing(-1.6f, 0.1f);
         const EntityId live = bulk.Standing(-1.6f, 0.1f);
@@ -479,21 +460,7 @@ TEST(FloorOpening, TheBulkPassAndTheSharedStepFallThroughOnTheSameTickAtTheSameP
         intent.WishDir = Vec3d{ 1, 0, 0 };
         for (int tick = 0; tick < 180; ++tick)
         {
-            World& one = stepped.Runtime.Entities();
-            World& two = bulk.Runtime.Entities();
-            stepped.Movers.Reconcile(one, stepped.Partitions);
-            bulk.Movers.Reconcile(two, bulk.Partitions);
-            const std::uint64_t serialBefore = stepped.Crossings(replayed);
-            StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt);
-            // The request the sweep ran with: a crossing turned the stored one through the link afterwards.
-            MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
-            if (stepped.Crossings(replayed) != serialBefore)
-                request.Velocity =
-                    one.GetResource<ResolvedLinks>().Find(kDoor)->BToA.Rotation.RotateVector(request.Velocity);
-            *two.TryGet<MotionRequest>(live) = request;
-            bulk.Movers.Drive(two, bulk.Partitions, kDt);
-            bulk.Traversal.CrossRecordedSweeps();
-            bulk.Traversal.Drain();
+            StepBothWays(stepped, replayed, bulk, live, intent, static_cast<std::uint64_t>(tick));
             ASSERT_LT((stepped.Centre(replayed) - bulk.Centre(live)).Magnitude(), 1e-4f)
                 << "tick " << tick << (blocked ? " blocked" : "");
             ASSERT_EQ(stepped.Crossings(replayed), bulk.Crossings(live)) << "tick " << tick;

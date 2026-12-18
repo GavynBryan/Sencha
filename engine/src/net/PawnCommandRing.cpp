@@ -1,5 +1,7 @@
 #include <net/PawnCommandRing.h>
 
+#include <math/geometry/3d/AimAngles.h>
+
 void PawnCommandRing::Push(const PawnCommandTick& record)
 {
     if (Count == kDepth)
@@ -46,8 +48,9 @@ NetCommandRecord WireRecordOf(const PawnCommandTick& tick)
     NetCommandRecord record;
     record.Tick = tick.Tick;
     record.Serial = tick.ConfirmedSerial;
-    record.Yaw = tick.Yaw - tick.TurnSinceConfirmed;
-    record.Pitch = tick.Pitch;
+    const AimAngles confirmed = AimBeforeTurn({ tick.Yaw, tick.Pitch }, tick.TurnSinceConfirmed);
+    record.Yaw = confirmed.Yaw;
+    record.Pitch = confirmed.Pitch;
     record.ActionCount = tick.ActionCount;
     for (std::uint8_t action = 0; action < record.ActionCount; ++action)
         record.Actions[action] = tick.Actions[action];

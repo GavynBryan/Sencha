@@ -126,7 +126,9 @@ TEST(TransformHistory, ThePositionAloneResolvesAsThePoseOnEitherSideOfACrossing)
     };
     for (const double alpha : { 0.0, 0.3, 1.0 })
         expectSame(alpha);
-    CarryWorldTransformHistory(history, mapping, 0.5f);
+    CarryWorldTransformHistory(history,
+                               PoseCarry{ .Mapping = mapping, .Turn = mapping.Rotation, .Shift = Vec3d(0.0f, 0.4f, 0.1f) },
+                               0.5f);
     ASSERT_EQ(history.State, HistoryState::Carrying);
     for (const double alpha : { 0.0, 0.3, 1.0 })
         expectSame(alpha);

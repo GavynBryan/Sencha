@@ -83,7 +83,7 @@ public:
     [[nodiscard]] const NetPeerCommandBuffer* Peer(PeerId peer) const;
 
 private:
-    [[nodiscard]] float TurnSinceCommand(const World& world, EntityId pawn, std::uint32_t commandSerial);
+    [[nodiscard]] Quatf TurnSinceCommand(const World& world, EntityId pawn, std::uint32_t commandSerial);
 
     std::unordered_map<PeerId, NetPeerCommandBuffer> Buffers;
     // What each peer's most recent fed tick consumed, so the aim that framed a

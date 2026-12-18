@@ -3649,7 +3649,7 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     const RelocationTurns turns = ShadowOf<RelocationTurns>(prediction);
     EXPECT_EQ(turns.Count, 2u);
     EXPECT_EQ(turns.Serials.Values[1], 2u);
-    EXPECT_FLOAT_EQ(turns.Yaws.Values[1], 0.25f);
+    EXPECT_EQ(turns.Rotations.Values[1], kQuarterTurn.Mapping.Rotation);
     const LinkCrossing crossing = ShadowOf<LinkCrossing>(prediction);
     EXPECT_EQ(crossing.Link, LinkId{ 0xe1 });
     EXPECT_EQ(crossing.Entered, DockSide::B);
@@ -3691,7 +3691,7 @@ TEST(ReplicatedRelocation, AnOwnershipMoveDoesNotSendOwnerOnlyRunsStillAtTheirDe
         ASSERT_NE(seen, nullptr);
         EXPECT_EQ(seen->Count, relocated ? 1u : 0u) << "the new owner holds the turns the authority holds";
     }
-    EXPECT_GE(moved[1], moved[0] + 2 * sizeof(RelocationTurnYaws))
+    EXPECT_GE(moved[1], moved[0] + sizeof(RelocationTurnRotations))
         << "the move carried the empty ring as though it had changed";
 }
 

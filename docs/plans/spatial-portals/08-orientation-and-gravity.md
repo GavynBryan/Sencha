@@ -4,6 +4,11 @@ Status: execution specification, revision 2 (2026-12-16), approved by the owner.
 Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini, before
 section 2.3 took its present form; section 10 records what changed.
 
+The character's half of stage 16E is built ahead of 16B: every traveller is under world
+gravity today, so a preserved crossing needs no `GravityFrame`. Sections 3 to 5 are marked
+where it settled otherwise. The contract is in `docs/zone/links.md`, "Crossing upright",
+and `docs/gameplay/relocation.md`, "Upright travellers" and "Aim".
+
 Delivers:
 
 1. Link apertures that a character can cross at any orientation, flat floors and
@@ -24,7 +29,7 @@ falling along a wall with the player following; both behaviours in one level).
 
 | Area | Today | Where |
 |---|---|---|
-| Tilted links | A character is refused wherever the mapping tilts world up (`CrossingRefusal::NotUpright`). Views, projectiles, particles and light already cross. | `zone/CrossingAdmission.cpp` |
+| Tilted links | Everything crosses, characters under world gravity included (16E's first half). A navigating agent is refused (`CrossingRefusal::NotUpright`) | `docs/zone/links.md`, "Crossing upright" |
 | Floor to ceiling | Keeps world up and works (16A) | `docs/zone/links.md`, "Openings in a floor" |
 | Floor openings | Before 16A a default character standing on a floor aperture reached 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72) and the reach was 2.5 m, so `Choose` answered `BeyondReach` and the uncut floor stayed solid. The reach is now derived from the capsule and the speed limit, 3.2 m | `CharacterApertureReach`, `LocalCollisionSets::ReachMargin` |
 | Up axis | Locomotion, composition and the mover's request already carry an up axis, the World's (16.0) | `movement/components/MotionChannels.h` |
@@ -32,7 +37,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3); none per entity | `world/WorldGravity.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
-| Prediction | `RelocationTurns` keeps each relocation's yaw so commands and replay carry facing | `docs/plans/networking.md` 7.5 |
+| Prediction | `RelocationTurns` keeps each relocation's rotation so commands and replay carry the aim | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
 | Editor | `LinkFaceOf` refuses a face more than about 10 degrees from upright | `document/LinkAuthoring.cpp` |
 
@@ -137,9 +142,10 @@ say, the roll, is presentation (section 5).
 
 "Upright" becomes a question about the traveller: whether `R` keeps this traveller's up.
 Someone walking on a wall may meet an ordinary doorway. `ZoneCrossingRow::Upright` and
-`NotUpright` stay for movers that declare they only stand upright, such as navigating
-agents. `RelocateEntity` judges it against world up today and would turn a wall-walker's
-yaw wrongly at an ordinary doorway. The cooked navigation links keep the world-up test.
+`NotUpright` stay for movers that declare they only stand upright: navigating
+agents, and today nothing else. `TurnAim` works about world up and would turn a wall-walker's
+aim wrongly at an ordinary doorway until it is asked in the traveller's frame (16B).
+The cooked navigation links keep the world-up test.
 
 ### 3.1 The capsule
 
@@ -155,7 +161,10 @@ frame. They are world-vertical today.
   push: swept, first along the exit normal, then along the traveller's up inside the
   opening (falling into the low half of a floor opening would otherwise put the feet under
   the floor in front of a wall exit). At most one half height. No room there is
-  `ExitBlocked`. The drawn view eases over the push.
+  `ExitBlocked`. Built: the ball about the centre is what is swept, since it passed the
+  opening whichever way the capsule stands, and the push then gives back what it can
+  towards the plane. The push is drawn after the plane, over the rest of the tick; the
+  view does not ease over it yet (section 5).
 
 The capsule does not right itself gradually. Jolt has no swept rotation for a character,
 a turning capsule wedges in doorways, and replay would need a second frame.
@@ -212,22 +221,25 @@ the body is under another gravity.
 - `WishDir` becomes frame-relative. In world space a carried crossing that client and
   authority made on different ticks replays a direction pointing into the floor. Frame
   relative, it needs no correction. Content under world gravity is unaffected.
-- `RelocationTurns` stores the look's turn as a rotation. It is identity for a carried
-  crossing, and a yaw for an upright one, framed on the wire as today.
-- A preserved crossing that tilts cannot be undone from yaw and pitch. Its commands carry
-  the aim as sampled and the serial they were sampled under. The authority at that serial
-  uses it as is; ahead of it, turns it forward; behind it, holds its last aim and steers
-  from the raw stick, counted, and replay does the same.
-  - An unconfirmed serial can mean a different crossing on each machine, so such a command
-    also carries a 16-bit tag of the crossings behind it. A mismatch holds the last aim.
-  - With several crossings in one round trip, a command is framed back to the newest
-    serial past which every crossing can be undone.
+- `RelocationTurns` stores each crossing's rotation. It is identity for a carried
+  crossing. Built.
+- A command's aim is framed in the newest serial the authority confirmed, as before, and
+  the authority turns it forward to the pawn's serial, at any tilt. Built. An earlier
+  revision held that a tilted crossing cannot be undone from yaw and pitch, and sent the
+  aim as sampled with a 16-bit tag of the crossings behind it, holding the last aim on a
+  mismatch. It can be undone: a world direction is always some yaw and pitch, the
+  rotation has an exact inverse, and only the roll is lost, which no command carries. It
+  needs the framing not to clamp pitch, so only writing the look does.
+  `TurnAim.TurnedBackItIsTheAimItWas` holds it over the whole sphere, and
+  `CommandsAcrossARelocation.AnAimFramedAcrossTiltedCrossingsPointsWhereThePlayerMeant`
+  over every split of four tilted crossings between the machines and the wire.
+- `WishDir` turns by the change in yaw of its own command's aim. Built.
 - `ReplicationInterpolation` buffers the frame with the pose and the serial. Applied on
   arrival, a remote body would turn before it is seen to cross.
 - The commit of a preserved tilted crossing writes the upright facing in the same tick,
   and the history does not blend that turn into the part of the tick before the plane.
 
-This bumps the protocol version and the module ABI.
+The first half moved the protocol version to 15 and the module ABI to 133.
 
 ## 5. View righting
 
@@ -353,7 +365,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
-| 16E | Preserved tilted links: re-expression, commands, righting, exit speed. | 16D |
+| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Left: linking a face at any angle in Kyusu, the minimum exit rise, the view righting itself, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
 
 16C and 16D can run side by side.
@@ -376,8 +388,8 @@ Each is one branch and one pull request, buildable on its own.
 
 ### Test maps
 
-In `templates/fps`, cooked by a fixture, each with a headless walk through it: wall to
-wall; doorway to wall at 90 degrees, carried; floor to floor; floor to wall, preserved,
+In `templates/fps`, cooked by a fixture, each with a headless walk through it (floor to wall is
+`momentum`, built): wall to wall; doorway to wall at 90 degrees, carried; floor to floor; floor to wall, preserved,
 both ways; floor to ceiling.
 
 ### Cost

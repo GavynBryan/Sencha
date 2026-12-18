@@ -30,7 +30,7 @@ std::vector<NavLinkRecord> WorldLinkNavLinks(const ZoneHeader& zone)
         const LinkEndpoint* b = EndOf(zone, a.Id, DockSide::B);
         if (b == nullptr || !b->Aperture || !IsValidApertureFrame(*a.Aperture) || !IsValidApertureFrame(*b->Aperture)
             || !ApertureExtentsMatch(a.Aperture->HalfExtents, b->Aperture->HalfExtents)
-            || !IsUprightMapping(ApertureMapping(*a.Aperture, *b->Aperture)))
+            || !KeepsWorldUp(ApertureMapping(*a.Aperture, *b->Aperture).Rotation))
             continue;
         for (const DockSide entered : { DockSide::A, DockSide::B })
         {

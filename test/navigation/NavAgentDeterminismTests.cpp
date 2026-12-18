@@ -5,13 +5,23 @@
 #include "NavAgentHarness.h"
 
 #include <controller/LookOrientation.h>
+#include <math/Angle.h>
+#include <movement/MovementIntent.h>
+#include <movement/components/CharacterFacts.h>
 #include <navigation/NavigationGeometry.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
+#include <world/build/EntityBuildPackage.h>
+#include <world/identity/PersistentIdComponent.h>
+#include <world/relocation/RelocationSerial.h>
+#include <zone/CrossesZones.h>
+#include <zone/WorldConnectionComponents.h>
+#include <zone/ZonePackageImporter.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <map>
@@ -140,6 +150,107 @@ namespace
             repaths += agent.back().Repaths;
         return repaths;
     }
+}
+
+namespace
+{
+    constexpr ZoneId kLinkedZone{ 0x5eef };
+
+    // An opening in the floor's corner that lets out of a wall's height over its middle.
+    void AddTiltedLink(NavAgentHarness& harness)
+    {
+        EntityBuildPackage apertures;
+        const auto aperture = [&](PersistentEntityId id, const Vec3d& position, const Quatf& facing) {
+            const PackageEntityId entity = apertures.CreateEntity();
+            EXPECT_TRUE(apertures.AddComponent<PersistentIdComponent>(entity, { id }));
+            EXPECT_TRUE(apertures.SetPersistentId(entity, id));
+            EXPECT_TRUE(apertures.AddComponent<LocalTransform>(
+                entity, LocalTransform{ Transform3f{ position, facing, Vec3d::One() } }));
+            EXPECT_TRUE(apertures.AddComponent<LinkAperture>(entity, LinkAperture{ Vec2d{ 0.9f, 0.9f } }));
+        };
+        WorldLink link;
+        link.Id = LinkId{ 0xe1 };
+        link.ZoneA = link.ZoneB = kLinkedZone;
+        link.EndpointA.Target = PersistentEntityId{ 0x10 };
+        link.EndpointB.Target = PersistentEntityId{ 0x20 };
+        aperture(link.EndpointA.Target, Vec3d(46.0f, 0.0f, 2.0f), Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(90.0f)));
+        aperture(link.EndpointB.Target, Vec3d(30.0f, 5.0f, 24.0f), Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(90.0f)));
+
+        ZoneImportError error;
+        EXPECT_TRUE(ImportZonePackage(
+            harness.Runtime, harness.Schema, kLinkedZone, apertures,
+            ZoneParticipation{ .Visible = true, .Physics = true, .Logic = true, .Audio = true }, &error))
+            << error.Message;
+        harness.Runtime.FlushLifecycleRequests();
+        harness.ProcessResidency();
+        EntityBuildPackage links;
+        EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
+        EXPECT_TRUE(ImportPackageIntoPartition(harness.Entities(), harness.Schema, links, PersistentStoragePartition,
+                                               ZoneStateScope{}, &error))
+            << error.Message;
+    }
+
+    struct FallerTrace
+    {
+        std::vector<std::array<std::uint32_t, 7>> Ticks;
+        std::vector<std::array<std::uint32_t, 3>> Agents;
+        std::uint32_t Crossings = 0;
+
+        friend bool operator==(const FallerTrace&, const FallerTrace&) = default;
+    };
+
+    std::array<std::uint32_t, 3> BitsOf(const Vec3d& v)
+    {
+        return { std::bit_cast<std::uint32_t>(v.X), std::bit_cast<std::uint32_t>(v.Y),
+                 std::bit_cast<std::uint32_t>(v.Z) };
+    }
+
+    // A character falls into the opening and flies out over agents walking the same floor.
+    FallerTrace RecordAFallThroughATiltedLink(std::uint32_t workers)
+    {
+        NavAgentHarness harness(PillarFloor(), {}, workers);
+        AddTiltedLink(harness);
+        World& world = harness.Entities();
+        std::vector<EntityId> agents;
+        for (int label = 0; label < 24; ++label)
+        {
+            const auto row = static_cast<float>(label / 8);
+            const auto column = static_cast<float>(label % 8);
+            agents.push_back(harness.SpawnAgent(Vec3d(16.0f + column, 0.0f, 22.0f + row)));
+            (void)harness.GoTo(agents.back(), Vec3d(40.0f - row, 0.0f, 20.0f + column));
+        }
+        const EntityId faller = harness.SpawnAgent(Vec3d(46.3f, 4.0f, 2.2f));
+        world.RemoveComponent<NavAgent>(faller);
+        world.AddComponent<CrossesZones>(faller);
+        world.AddComponent<LookOrientation>(faller, LookOrientation{ .Yaw = 0.6f, .Pitch = -0.3f });
+
+        FallerTrace trace;
+        for (int tick = 0; tick < 300; ++tick)
+        {
+            const World& reader = world;
+            if (RelocationSerialOf(reader, faller) > 0)
+                world.TryGet<MovementIntent>(faller)->WishDir =
+                    Quatf::FromAxisAngle(Vec3d::Up(), reader.TryGet<LookOrientation>(faller)->Yaw)
+                        .RotateVector(Vec3d::Forward());
+            harness.Step();
+            const auto [x, y, z] = BitsOf(reader.TryGet<LocalTransform>(faller)->Value.Position);
+            const auto [vx, vy, vz] = BitsOf(reader.TryGet<KinematicState>(faller)->Velocity);
+            trace.Ticks.push_back(
+                { x, y, z, vx, vy, vz, std::bit_cast<std::uint32_t>(reader.TryGet<LookOrientation>(faller)->Yaw) });
+            for (const EntityId agent : agents)
+                trace.Agents.push_back(BitsOf(harness.Position(agent)));
+        }
+        trace.Crossings = RelocationSerialOf(world, faller);
+        return trace;
+    }
+}
+
+TEST(NavAgentDeterminism, ATiltedCrossingIsTheSameWhateverTheWorkerCount)
+{
+    const FallerTrace reference = RecordAFallThroughATiltedLink(0);
+    EXPECT_EQ(reference.Crossings, 1u) << "the fall must go through the link";
+    for (const std::uint32_t workers : { 0u, 1u, 4u, JobSystem::DefaultWorkerCount() })
+        EXPECT_TRUE(RecordAFallThroughATiltedLink(workers) == reference) << workers << " workers";
 }
 
 TEST(NavAgentDeterminism, TheWorkerCountChangesNothingAndRunsRepeat)

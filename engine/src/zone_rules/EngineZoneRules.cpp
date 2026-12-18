@@ -42,9 +42,17 @@ namespace
         for (ZoneCrossingRow& row : rows)
         {
             row.Claim(ZoneCrossingRule::HomeBound);
-            row.Upright = true;
             row.CarriesLogic = true;
         }
+    }
+
+    // A route is planned over floors as they lie, so an agent takes only a link that leaves them level.
+    void ClassifyNavigatingAgents(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)
+    {
+        if (chunk.TryRead<NavAgent>().empty())
+            return;
+        for (ZoneCrossingRow& row : rows)
+            row.Upright = true;
     }
 
     std::optional<ZoneHunterTraits> CharacterTraits(const World& world, EntityId hunter)
@@ -100,6 +108,7 @@ void RegisterEngineZoneRules(World& world)
     ZoneRules& rules = EnsureZoneRules(world);
     rules.Crossing.Register(&ClassifyBodies, ZoneRuleOwner::Engine);
     rules.Crossing.Register(&ClassifyCharacters, ZoneRuleOwner::Engine);
+    rules.Crossing.Register(&ClassifyNavigatingAgents, ZoneRuleOwner::Engine);
     rules.HunterTraits.Register(&CharacterTraits, ZoneRuleOwner::Engine);
     rules.HuntQuarry.Register(&RememberedQuarry, ZoneRuleOwner::Engine);
     rules.HuntHandOff.Register(&TellWhomItHunts, ZoneRuleOwner::Engine);

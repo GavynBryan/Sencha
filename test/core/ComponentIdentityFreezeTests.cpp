@@ -192,9 +192,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move added
-// RelocationTurns at the end of the world vocabulary and replicated LinkCrossing.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xC8CCCC4246D6DC89ULL;
+// it is a deliberate act with a reason, never a side effect: the last move made
+// RelocationTurns keep each crossing's rotation rather than its yaw.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0xDE73F7FC72FCD47EULL;
 
 struct EngineVocabulary
 {

@@ -17,7 +17,6 @@ namespace LinkRule
     inline constexpr std::string_view ApertureInvalid = "partition.link.aperture_invalid";
     inline constexpr std::string_view ApertureClaimedTwice = "partition.link.aperture_claimed_twice";
     inline constexpr std::string_view ExtentsDiffer = "partition.link.extents_differ";
-    inline constexpr std::string_view NotUpright = "partition.link.not_upright";
     inline constexpr std::string_view ZonesOverlap = "partition.link.zones_overlap";
     inline constexpr std::string_view ApertureUnlinked = "partition.link.aperture_unlinked";
     // Judged over the documents that hold links, which only the editor and its cook read.

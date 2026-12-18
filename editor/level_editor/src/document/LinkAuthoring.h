@@ -83,7 +83,6 @@ enum class LinkState : std::uint8_t
 {
     DemandOnly,
     Linked,
-    NotUpright,
     Invalid,
 };
 
@@ -94,7 +93,6 @@ enum class ApertureState : std::uint8_t
 {
     Unlinked,
     Linked,
-    NotUpright,
     Invalid,
 };
 
