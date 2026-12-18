@@ -62,6 +62,12 @@ namespace ApertureTolerance
     inline constexpr float FacesUp = 0.70710678f;
 }
 
+// The edge tolerance within which a capsule's centre passes the rectangle with room for the rest of it.
+[[nodiscard]] constexpr float CapsuleFitTolerance(float radius)
+{
+    return -(radius + ApertureTolerance::CapsuleFit);
+}
+
 enum class ApertureFrameFault : std::uint8_t
 {
     None,

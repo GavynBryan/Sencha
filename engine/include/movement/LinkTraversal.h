@@ -10,38 +10,15 @@
 #include <optional>
 
 class CharacterMoverPool;
-class PhysicsWorld;
 class World;
-struct ApertureFrame;
 struct LocalCollisionKey;
-struct CharacterController;
 
 // Character traversal through world links: docs/zone/links.md, "Character traversal".
-
-// Whether the character's capsule, less ApertureTolerance::CapsuleRoom, meets no
-// solid body but its own standing at `centre`, with `staticCollision` for the
-// static geometry there.
-[[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                                      const Vec3d& centre, StaticCollisionSource staticCollision);
 
 // The static geometry at one aperture of a link: its local collision set, the
 // level's where the movers have no sets, and none while its sets are not built.
 [[nodiscard]] std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool* movers, LinkId link,
                                                                      DockSide side);
-
-// The nearest pose in front of the aperture's plane where the capsule has room against
-// `around`: straight out from `centre`, or pulled inside the rectangle it fits. Null physics
-// has room everywhere.
-[[nodiscard]] std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
-                                                      const CharacterController& shape, const ApertureFrame& frame,
-                                                      const Vec3d& centre, StaticCollisionSource around);
-
-// The nearest pose standing beside an aperture in a floor that the capsule reaches from over
-// the opening without meeting anything: clear of the opening, or with no room there, at its edge.
-[[nodiscard]] std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId entity,
-                                                    const CharacterController& shape, const ApertureFrame& frame,
-                                                    const Vec3d& up, const Vec3d& centre,
-                                                    StaticCollisionSource around);
 
 // Whether the aperture refuses the character on every machine alike, so its floor stays
 // closed: the answer CharacterMoverPool::SetApertureClosedTo takes.

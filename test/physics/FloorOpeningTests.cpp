@@ -4,6 +4,7 @@
 
 #include "LinkCrossingHost.h"
 
+#include <movement/CharacterRoom.h>
 #include <movement/CharacterTickStep.h>
 #include <movement/LinkCrossingLog.h>
 #include <movement/LinkTraversal.h>

@@ -27,7 +27,7 @@ do the work and delete the entry.
 - **What:** `CharacterHasRoomAt` asks whether a character fits at a link's exit with a query
   on every channel, not with the character's own filter. A character whose profile passes
   through a body is still refused an exit that body stands in.
-- **Where:** `SolidAround` in `engine/src/movement/LinkTraversal.cpp`, behind
+- **Where:** `SolidAround` in `engine/src/movement/CharacterRoom.cpp`, behind
   `CharacterHasRoomAt` and the searches for room in front of an exit and on its rim.
 - **Impact:** none for a character that names no profile, which meets every default body.
 - **Trigger:** the first character whose profile does not meet World or Prop, or the first

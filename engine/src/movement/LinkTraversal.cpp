@@ -2,12 +2,12 @@
 
 #include <ecs/World.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <movement/CharacterRoom.h>
 #include <movement/LinkCrossingLog.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/CollisionShape.h>
-#include <physics/PhysicsQueries.h>
 #include <physics/components/CharacterController.h>
 #include <world/SimulationAuthority.h>
 #include <world/WorldGravity.h>
@@ -16,9 +16,7 @@
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
-#include <array>
 #include <optional>
-#include <span>
 #include <utility>
 
 namespace
@@ -44,12 +42,10 @@ namespace
         return std::nullopt;
     }
 
-    float FitTolerance(float radius) { return -(radius + ApertureTolerance::CapsuleFit); }
-
     std::optional<ApertureCrossing> CentrePasses(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,
                                                  float radius)
     {
-        std::optional<ApertureCrossing> crossing = CrossAperture(frame, from, to, FitTolerance(radius));
+        std::optional<ApertureCrossing> crossing = CrossAperture(frame, from, to, CapsuleFitTolerance(radius));
         if (crossing && crossing->Direction != ApertureCrossingDirection::FrontToBack)
             return std::nullopt;
         return crossing;
@@ -85,7 +81,7 @@ namespace
         if (behind <= ApertureTolerance::PlaneSide)
             return Observation{ CrossingInput::Touching };
         const Vec2d coordinates = ApertureCoordinates(frame, capsule.Centre);
-        if (beganInFront && InsideApertureRectangle(frame, coordinates, FitTolerance(capsule.Radius)))
+        if (beganInFront && InsideApertureRectangle(frame, coordinates, CapsuleFitTolerance(capsule.Radius)))
             return Observation{ CrossingInput::CentrePassed,
                                 ApertureCrossing{ .Fraction = 0.0f,
                                                   .Point = capsule.Centre + frame.Normal * behind,
@@ -140,7 +136,7 @@ namespace
             return end.Participation.Physics && (excluded == nullptr || !SameEnd(end, excluded->Id, excluded->Side));
         };
         if (const std::optional<LinkEndCrossing> passed = FirstApertureCrossing(
-                links.Active(), links.Waiting(), from, capsule.Centre, FitTolerance(capsule.Radius), accepted))
+                links.Active(), links.Waiting(), from, capsule.Centre, CapsuleFitTolerance(capsule.Radius), accepted))
             return Candidate{ .End = passed->End, .Seen = Observation{ CrossingInput::CentrePassed, passed->Crossing } };
 
         Candidate best;
@@ -298,113 +294,6 @@ namespace
         else if (held)
             Hold(world, movers, entity, *end.Frame, centre);
     }
-
-    CollisionShape ShrunkCapsule(const CharacterController& shape)
-    {
-        return CollisionShape::MakeCapsule(std::max(0.0f, shape.Radius - ApertureTolerance::CapsuleRoom),
-                                           CapsuleHalfSegment(shape));
-    }
-
-    PhysicsQueryFilter SolidAround(const EntityId& entity, StaticCollisionSource staticCollision)
-    {
-        return PhysicsQueryFilter{ .IgnoreEntities = std::span(&entity, 1),
-                                   .IncludeCharacters = false,
-                                   .StaticCollision = staticCollision };
-    }
-
-    // Whether the capsule CharacterHasRoomAt tests meets nothing on the straight way from `from` to `to`.
-    bool CharacterReaches(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                          const Vec3d& from, const Vec3d& to, StaticCollisionSource staticCollision)
-    {
-        const Vec3d path = to - from;
-        const float length = path.Magnitude();
-        return !PhysicsQueries(physics)
-                    .SweepShape(ShrunkCapsule(shape), from, Quatf::Identity(), path * (1.0f / length), length,
-                                SolidAround(entity, staticCollision))
-                    .Hit;
-    }
-
-    Vec3d OnPlane(const ApertureFrame& frame, const Vec2d& at)
-    {
-        return frame.Origin + frame.Right * at.X + frame.Up * at.Y;
-    }
-
-    // The nearest point in the plane to `at` where the capsule's centre may pass.
-    Vec2d WithinFit(const ApertureFrame& frame, const Vec2d& at, float radius)
-    {
-        const float fitX = std::max(0.0f, frame.HalfExtents.X + FitTolerance(radius));
-        const float fitY = std::max(0.0f, frame.HalfExtents.Y + FitTolerance(radius));
-        return Vec2d{ std::clamp(at.X, -fitX, fitX), std::clamp(at.Y, -fitY, fitY) };
-    }
-
-    // How far the capsule's centre stands off a plane it touches, its axis along `up`.
-    float CapsuleStandOff(const CharacterController& shape, const Vec3d& normal, const Vec3d& up)
-    {
-        return shape.Radius + CapsuleHalfSegment(shape) * std::abs(normal.Dot(up));
-    }
-
-    void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre)
-    {
-        std::ranges::stable_sort(candidates, {},
-                                 [&](const Vec3d& candidate) { return (candidate - centre).SqrMagnitude(); });
-    }
-}
-
-bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                        const Vec3d& centre, StaticCollisionSource staticCollision)
-{
-    std::vector<EntityId> blocking;
-    PhysicsQueries(physics).OverlapShape(ShrunkCapsule(shape), centre, Quatf::Identity(), blocking,
-                                         SolidAround(entity, staticCollision));
-    return blocking.empty();
-}
-
-std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
-                                        const CharacterController& shape, const ApertureFrame& frame,
-                                        const Vec3d& centre, StaticCollisionSource around)
-{
-    const Vec2d lateral = ApertureCoordinates(frame, centre);
-    const float clear = CapsuleStandOff(shape, frame.Normal, Vec3d::Up());
-    std::array<Vec3d, 8> candidates{};
-    std::size_t count = 0;
-    for (const Vec2d& at : { lateral, WithinFit(frame, lateral, shape.Radius) })
-        for (const float out : { ApertureTolerance::ExitSeparation, clear * 0.5f, clear,
-                                 clear + ApertureTolerance::ClearHysteresis })
-            candidates[count++] = OnPlane(frame, at) + frame.Normal * out;
-    NearestFirst(candidates, centre);
-    const auto roomy = std::ranges::find_if(candidates, [&](const Vec3d& candidate) {
-        return physics == nullptr || CharacterHasRoomAt(*physics, entity, shape, candidate, around);
-    });
-    return roomy != candidates.end() ? std::optional(*roomy) : std::nullopt;
-}
-
-std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                                      const ApertureFrame& frame, const Vec3d& up, const Vec3d& centre,
-                                      StaticCollisionSource around)
-{
-    const Vec2d lateral = ApertureCoordinates(frame, centre);
-    const Vec3d lift = frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth));
-    const Vec3d over = OnPlane(frame, WithinFit(frame, lateral, shape.Radius)) + lift;
-    const auto stands = [&](const Vec3d& pose) {
-        return CharacterReaches(physics, entity, shape, over, pose, around)
-            && !CharacterHasRoomAt(physics, entity, shape,
-                                   pose - up * (shape.SkinWidth + 2.0f * ApertureTolerance::CapsuleRoom), around);
-    };
-    const Vec2d half = frame.HalfExtents;
-    const float alongX = std::clamp(lateral.X, -half.X, half.X);
-    const float alongY = std::clamp(lateral.Y, -half.Y, half.Y);
-    for (const float out : { shape.Radius + ApertureTolerance::ClearHysteresis + ApertureTolerance::CapsuleFit,
-                             ApertureTolerance::ExitSeparation })
-    {
-        std::array<Vec3d, 4> sides{ OnPlane(frame, { half.X + out, alongY }) + lift,
-                                    OnPlane(frame, { -half.X - out, alongY }) + lift,
-                                    OnPlane(frame, { alongX, half.Y + out }) + lift,
-                                    OnPlane(frame, { alongX, -half.Y - out }) + lift };
-        NearestFirst(sides, centre);
-        if (const auto found = std::ranges::find_if(sides, stands); found != sides.end())
-            return *found;
-    }
-    return std::nullopt;
 }
 
 bool ApertureClosedTo(const World& world, EntityId character, LocalCollisionKey aperture)
