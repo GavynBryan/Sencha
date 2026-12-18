@@ -162,7 +162,6 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     const RelocationResult result = fx.Relocate(mover);
 
     ASSERT_EQ(result.Outcome, RelocationOutcome::Relocated);
-    EXPECT_FALSE(result.KeptUprightState);
     EXPECT_TRUE(Near(fx.Read<LocalTransform>(mover).Value.Position, kMapping.TransformPoint(Vec3d(1.0f, 0.0f, 2.0f))));
     EXPECT_TRUE(fx.Read<LocalTransform>(mover).Value.Rotation.NearlyEquals(kQuarterTurn, 1e-5f));
     EXPECT_TRUE(Near(fx.Read<WorldTransform>(mover).Value.Position, kMapping.TransformPoint(Vec3d(1.0f, 0.0f, 2.0f))));
@@ -207,21 +206,67 @@ TEST(Relocation, TheTurnedYawFacesTheWayTheMappingTurnsTheBody)
     EXPECT_TRUE(Near(facing, expected));
 }
 
-TEST(Relocation, AMappingThatTiltsUpKeepsTheYawAndSaysSo)
+TEST(Relocation, AMappingThatTiltsUpTurnsTheAimAndTipsABodyThatTumbles)
 {
     RelocationWorld fx;
     const EntityId turret = fx.Spawn(Vec3d::Zero());
     fx.Entities().AddComponent<LookOrientation>(turret, LookOrientation{ .Yaw = 0.4f });
     fx.Entities().AddComponent<KinematicState>(turret, KinematicState{ .Velocity = Vec3d::Up() });
-    const Quatf tilt = Quatf::FromAxisAngle(Vec3d::Right(), kQuarter);
+    const Quatf tilt = Quatf::FromAxisAngle(Vec3d::Right(), 1.0f);
 
     const RelocationResult result = fx.Relocate(turret, Transform3f{ Vec3d::Zero(), tilt, Vec3d::One() });
 
     ASSERT_EQ(result.Outcome, RelocationOutcome::Relocated);
-    EXPECT_TRUE(result.KeptUprightState);
-    EXPECT_FLOAT_EQ(fx.Read<LookOrientation>(turret).Yaw, 0.4f) << "a yaw about world up has no tilted meaning";
-    EXPECT_TRUE(Near(fx.Read<KinematicState>(turret).Velocity, tilt.RotateVector(Vec3d::Up())))
-        << "what is not held about world up still turns";
+    const LookOrientation& look = fx.Read<LookOrientation>(turret);
+    const Vec3d before = Quatf::FromPitchYawRoll(0.0f, 0.4f, 0.0f).RotateVector(Vec3d::Forward());
+    EXPECT_TRUE(Near(Quatf::FromPitchYawRoll(look.Pitch, look.Yaw, 0.0f).RotateVector(Vec3d::Forward()),
+                     tilt.RotateVector(before)));
+    EXPECT_TRUE(Near(fx.Read<KinematicState>(turret).Velocity, tilt.RotateVector(Vec3d::Up())));
+    EXPECT_EQ(fx.Read<LocalTransform>(turret).Value.Rotation, tilt * Quatf::Identity()) << "it asked for no upright mapping";
+}
+
+// What a character asks for: its poses by the upright mapping, its motion by the link's.
+TEST(Relocation, AnUprightTravellersPosesGoThroughItsOwnMappingAndItsMotionThroughTheLinks)
+{
+    RelocationWorld fx;
+    World& world = fx.Entities();
+    const Vec3d centre(3.0f, 1.0f, 2.0f);
+    const EntityId walker = fx.Spawn(centre);
+    const EntityId held = fx.SpawnChild(walker, Vec3d(0.5f, 0.6f, -0.4f));
+    const Vec3d east(1.0f, 0.0f, 0.0f);
+    world.AddComponent<KinematicState>(walker, KinematicState{ .Velocity = Vec3d(0.0f, -20.0f, 1.0f) });
+    world.AddComponent<MotionImpulse>(walker, MotionImpulse{ .DeltaVelocity = east });
+    world.AddComponent<MovementIntent>(walker, MovementIntent{ .WishDir = east });
+    world.AddComponent<LocomotionOutput>(walker, LocomotionOutput{ .Velocity = east });
+    world.AddComponent<MotionRequest>(walker, MotionRequest{ .Velocity = east });
+
+    const Transform3f mapping{ Vec3d(50.0f, 4.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Right(), kQuarter), Vec3d::One() };
+    const float yaw = 0.8f;
+    const Vec3d stoodUp(0.0f, 0.5f, 0.1f);
+    Transform3f upright = UprightMappingAbout(mapping, centre, yaw);
+    upright.Position += stoodUp;
+    const RelocationResult result =
+        RelocateEntity(world, walker, RigidRelocation{ .Mapping = mapping, .UprightMapping = upright });
+    ASSERT_EQ(result.Outcome, RelocationOutcome::Relocated);
+
+    const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+    const Vec3d landed = mapping.TransformPoint(centre) + stoodUp;
+    EXPECT_TRUE(Near(fx.Read<LocalTransform>(walker).Value.Position, landed));
+    EXPECT_TRUE(fx.Read<LocalTransform>(walker).Value.Rotation.NearlyEquals(turn, 1e-5f));
+    EXPECT_TRUE(Near(fx.Read<WorldTransform>(held).Value.Position, landed + turn.RotateVector(Vec3d(0.5f, 0.6f, -0.4f))))
+        << "what it carries stands up with it";
+    EXPECT_TRUE(Near(fx.Read<KinematicState>(walker).Velocity, mapping.Rotation.RotateVector(Vec3d(0.0f, -20.0f, 1.0f))));
+    EXPECT_TRUE(Near(fx.Read<MotionImpulse>(walker).DeltaVelocity, mapping.Rotation.RotateVector(east)));
+    EXPECT_TRUE(Near(fx.Read<MovementIntent>(walker).WishDir, turn.RotateVector(east))) << "the way it faces, held level";
+    EXPECT_TRUE(Near(fx.Read<LocomotionOutput>(walker).UpAxis, Vec3d::Up()));
+    EXPECT_TRUE(Near(fx.Read<MotionRequest>(walker).UpAxis, Vec3d::Up()));
+
+    const std::span<const FrameRelocation> record = world.GetResource<FrameRelocations>().All();
+    ASSERT_EQ(record.size(), 2u);
+    EXPECT_EQ(record[0].Mapping, mapping) << "the whole turn, for a view that rolls upright after it";
+    EXPECT_TRUE(Near(record[0].Before.Position, centre));
+    EXPECT_TRUE(Near(record[1].Before.Position, centre + Vec3d(0.5f, 0.6f, -0.4f)));
+    EXPECT_EQ(record[0].Serial, 1u);
 }
 
 TEST(Relocation, ATetherToAnEntityKeepsNamingItWhetherOrNotItMovedToo)

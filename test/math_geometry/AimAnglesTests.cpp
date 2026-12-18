@@ -71,6 +71,24 @@ TEST(TurnAim, TurnedBackItIsTheAimItWas)
         });
 }
 
+// A player holding the look all the way down, framed back through a crossing in 16 bits of pitch.
+TEST(TurnAim, AnAimHeldAtTheLimitKeepsItsYawWhenRoundingCarriesItOver)
+{
+    constexpr float kWireStep = 5.0e-5f;
+    for (const Quatf& rotation : RotationsOverTheSphere())
+        for (const float pitch : { kNeck.Min, kNeck.Max })
+            for (const float error : { -kWireStep, kWireStep })
+                for (float yaw = -3.0f; yaw < 3.1f; yaw += 0.5f)
+                {
+                    const AimAngles aim{ yaw, pitch };
+                    AimAngles before = AimBeforeTurn(aim, rotation);
+                    before.Pitch += error;
+                    const AimAngles again = TurnAim(before, rotation, kNeck).Aim;
+                    ASSERT_NEAR(again.Yaw, yaw, 1e-2f) << Describe(aim, rotation);
+                    ASSERT_NEAR(again.Pitch, pitch, 1e-4f) << Describe(aim, rotation);
+                }
+}
+
 TEST(TurnAim, PastTheLimitThePitchStopsAndTheYawIsTheCarriedUpVectors)
 {
     int clamped = 0;

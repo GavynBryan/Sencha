@@ -19,6 +19,12 @@ Transform3f CrossingOf(const WorldTransformHistory& history)
     return Transform3f{ history.CrossingTranslation, history.CrossingRotation, Vec3d::One() };
 }
 
+Transform3f CarriedAcross(const WorldTransformHistory& history, const Transform3f& pose)
+{
+    return Transform3f{ CrossingOf(history).TransformPoint(pose.Position), history.CrossingTurn * pose.Rotation,
+                        pose.Scale };
+}
+
 float BlendFraction(double alpha)
 {
     return alpha <= 0.0 ? 0.0f : (alpha >= 1.0 ? 1.0f : static_cast<float>(alpha));
@@ -49,7 +55,7 @@ void Roll(WorldTransformHistory& history, const Transform3f& pose, bool snapAll)
         history.State = HistoryState::Steady;
         return;
     }
-    history.Previous = history.State == HistoryState::Carrying ? CrossingOf(history) * history.Current : history.Current;
+    history.Previous = history.State == HistoryState::Carrying ? CarriedAcross(history, history.Current) : history.Current;
     history.Current = pose;
     history.State = history.State == HistoryState::Carrying ? HistoryState::Crossing : HistoryState::Steady;
 }
@@ -73,7 +79,7 @@ void CaptureWorldTransformHistory(World& world,
     });
 }
 
-void CarryWorldTransformHistory(WorldTransformHistory& history, const Transform3f& mapping, float tickFraction)
+void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry& carry, float tickFraction)
 {
     const float fraction = std::clamp(tickFraction, 0.0f, 1.0f);
     switch (history.State)
@@ -83,16 +89,20 @@ void CarryWorldTransformHistory(WorldTransformHistory& history, const Transform3
         return;
     case HistoryState::Carrying:
     {
-        const Transform3f composed = mapping * CrossingOf(history);
+        const Transform3f composed = carry.Mapping * CrossingOf(history);
         history.CrossingRotation = composed.Rotation;
         history.CrossingTranslation = composed.Position;
+        history.CrossingTurn = carry.Turn * history.CrossingTurn;
+        history.CrossingShift = carry.Mapping.Rotation.RotateVector(history.CrossingShift) + carry.Shift;
         history.CrossedAt = std::max(history.CrossedAt, fraction);
         return;
     }
     case HistoryState::Steady:
     case HistoryState::Crossing:
-        history.CrossingRotation = mapping.Rotation;
-        history.CrossingTranslation = mapping.Position;
+        history.CrossingRotation = carry.Mapping.Rotation;
+        history.CrossingTranslation = carry.Mapping.Position;
+        history.CrossingTurn = carry.Turn;
+        history.CrossingShift = carry.Shift;
         history.CrossedAt = fraction;
         history.State = HistoryState::Carrying;
         return;
@@ -215,33 +225,33 @@ PresentationSample PresentationSampleOf(const World& world, EntityId entity, dou
     return PresentationSampleAt(world, entity, alpha, 0);
 }
 
-namespace
-{
-    // The mapping a blend at `t` is drawn through, when it is drawn on the other
-    // side of a relocation from where it was blended.
-    std::optional<Transform3f> PresentationCarryAt(const WorldTransformHistory& history, float t)
-    {
-        // Only a frame drawn between an out-of-tick relocation and the next capture sees Carrying.
-        if (history.State == HistoryState::Carrying)
-            return CrossingOf(history);
-        if (DrawnBeforeCrossing(history, t))
-            return InverseRigidMapping(CrossingOf(history));
-        return std::nullopt;
-    }
-} // namespace
-
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
 {
     const float t = BlendFraction(alpha);
-    const Transform3f blended = Transform3f::Interpolate(history.Previous, history.Current, t);
-    const std::optional<Transform3f> carry = PresentationCarryAt(history, t);
-    return carry.has_value() ? *carry * blended : blended;
+    Transform3f drawn = Transform3f::Interpolate(history.Previous, history.Current, t);
+    drawn.Position = ResolvePresentationPosition(history, alpha);
+    if (history.State == HistoryState::Carrying)
+        drawn.Rotation = history.CrossingTurn * drawn.Rotation;
+    else if (DrawnBeforeCrossing(history, t))
+        drawn.Rotation = history.CrossingTurn.Conjugate() * drawn.Rotation;
+    return drawn;
 }
 
 Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha)
 {
     const float t = BlendFraction(alpha);
-    const Vec3d blended = Vec3d::Lerp(history.Previous.Position, history.Current.Position, t);
-    const std::optional<Transform3f> carry = PresentationCarryAt(history, t);
-    return carry.has_value() ? carry->TransformPoint(blended) : blended;
+    // Only a frame drawn between an out-of-tick relocation and the next capture sees Carrying.
+    if (history.State == HistoryState::Carrying)
+        return CrossingOf(history).TransformPoint(
+                   Vec3d::Lerp(history.Previous.Position, history.Current.Position, t))
+            + history.CrossingShift;
+    if (history.State != HistoryState::Crossing)
+        return Vec3d::Lerp(history.Previous.Position, history.Current.Position, t);
+
+    const Vec3d along =
+        Vec3d::Lerp(history.Previous.Position, history.Current.Position - history.CrossingShift, t);
+    if (t < history.CrossedAt)
+        return InverseRigidMapping(CrossingOf(history)).TransformPoint(along);
+    const float left = 1.0f - history.CrossedAt;
+    return along + history.CrossingShift * (left > 0.0f ? (t - history.CrossedAt) / left : 1.0f);
 }

@@ -5,6 +5,7 @@
 #include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
 #include <world/transform/TransformHistory.h>
@@ -37,29 +38,27 @@ namespace
         return {};
     }
 
-    bool RunsInStage(RelocationRuleKind kind, RelocationRuleKind stage)
-    {
-        return kind == stage || (stage == RelocationRuleKind::Maps && kind == RelocationRuleKind::MapsWhenUpright);
-    }
-
-    // Returns whether a rule was kept back because the mapping tilts world up.
-    bool RunComponentRules(World& world, std::span<const ComponentRule> rules, std::span<const EntityId> group,
+    void RunComponentRules(World& world, std::span<const ComponentRule> rules, std::span<const EntityId> group,
                            const RelocationFrame& frame, RelocationRuleKind stage)
     {
-        bool kept = false;
         for (const EntityId member : group)
             for (const ComponentRule& rule : rules)
-            {
-                if (!RunsInStage(rule.Kind, stage) || !world.HasComponent(member, rule.Component))
-                    continue;
-                if (rule.Kind == RelocationRuleKind::MapsWhenUpright && !frame.Upright)
-                {
-                    kept = true;
-                    continue;
-                }
-                rule.Relocate(rule.Context, world, member, frame);
-            }
-        return kept;
+                if (rule.Kind == stage && world.HasComponent(member, rule.Component))
+                    rule.Relocate(rule.Context, world, member, frame);
+    }
+
+    // Before any rule moves anything; the serials follow once each has advanced.
+    std::vector<FrameRelocation> RecordsOf(const World& world, std::span<const EntityId> group,
+                                           const Transform3f& mapping, float tickFraction)
+    {
+        std::vector<FrameRelocation> records;
+        records.reserve(group.size());
+        for (const EntityId member : group)
+            records.push_back(FrameRelocation{ .Entity = member,
+                                               .Mapping = mapping,
+                                               .Before = ComposeWorldTransform(world, member),
+                                               .TickFraction = tickFraction });
+        return records;
     }
 
     std::uint32_t AdvanceSerial(World& world, EntityId entity)
@@ -85,36 +84,32 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     if (const std::string_view refusing = RefusingName(world, rules, group); !refusing.empty())
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
 
-    const bool upright = IsUprightMapping(relocation.Mapping);
+    const float tickFraction = std::clamp(relocation.TickFraction, 0.0f, 1.0f);
+    std::vector<FrameRelocation> records = RecordsOf(world, group, relocation.Mapping, tickFraction);
     const RelocationFrame frame{ .Mapping = relocation.Mapping,
-                                 .Yaw = upright ? YawAboutWorldUp(relocation.Mapping.Rotation) : 0.0f,
-                                 .Upright = upright,
-                                 .TickFraction = std::clamp(relocation.TickFraction, 0.0f, 1.0f),
+                                 .PoseMapping = relocation.UprightMapping.value_or(relocation.Mapping),
+                                 .RootBefore = records.front().Before,
+                                 .TickFraction = tickFraction,
                                  .Group = group };
 
-    RelocationResult result;
-    result.KeptUprightState = RunComponentRules(world, rules, group, frame, RelocationRuleKind::Maps);
+    RunComponentRules(world, rules, group, frame, RelocationRuleKind::Maps);
     if (const RelocationRules* registered = world.TryGetResource<RelocationRules>())
         for (const RelocationRules::GroupRule& rule : registered->GroupRules())
             rule.Relocate(rule.Context, world, group, frame);
-    (void)RunComponentRules(world, rules, group, frame, RelocationRuleKind::Mirrors);
+    RunComponentRules(world, rules, group, frame, RelocationRuleKind::Mirrors);
 
     FrameRelocations* record = world.TryGetResource<FrameRelocations>();
     if (record == nullptr)
         record = &world.AddResource<FrameRelocations>();
-    for (const EntityId member : group)
+    for (FrameRelocation& moved : records)
     {
-        const std::uint32_t serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, member) : 0;
-        if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(member)
+        moved.Serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, moved.Entity) : 0;
+        if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
                                                                            : nullptr)
-            RecordRelocationTurn(*turns, serial, frame.Yaw);
-        record->Record(FrameRelocation{
-            .Entity = member, .Serial = serial, .Mapping = frame.Mapping, .TickFraction = frame.TickFraction });
-        if (member == root)
-            result.Serial = serial;
+            RecordRelocationTurn(*turns, moved.Serial, moved.Mapping.Rotation);
+        record->Record(moved);
     }
-    result.Group = std::move(group);
-    return result;
+    return RelocationResult{ .Serial = records.front().Serial, .Group = std::move(group) };
 }
 
 PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
@@ -137,8 +132,9 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
             placed->Value.Position = member == root ? position : placed->Value.Position + offset;
         RequestTransformHistorySnap(world, member);
     }
-    const RelocationFrame frame{ .Mapping = Transform3f{ offset, Quatf::Identity(), Vec3d::One() }, .Group = group };
-    (void)RunComponentRules(world, RulesOf(world), group, frame, RelocationRuleKind::Mirrors);
+    const Transform3f moved{ offset, Quatf::Identity(), Vec3d::One() };
+    const RelocationFrame frame{ .Mapping = moved, .PoseMapping = moved, .Group = group };
+    RunComponentRules(world, RulesOf(world), group, frame, RelocationRuleKind::Mirrors);
     ReseedZoneTraversal(world, root, position);
     if (const ZonePlacement* zones = world.TryGetResource<ZonePlacement>(); zones != nullptr && zones->RelocateFocusFollowing)
         zones->RelocateFocusFollowing(root, position);

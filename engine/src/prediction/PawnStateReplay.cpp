@@ -1,5 +1,6 @@
 #include <prediction/PawnStateReplay.h>
 
+#include <controller/Aim.h>
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
@@ -54,8 +55,14 @@ namespace
     struct TurnEntry
     {
         std::uint32_t Serial = 0;
-        float Yaw = 0.0f;
+        Quatf Rotation = Quatf::Identity();
     };
+
+    bool SameTurn(const Quatf& a, const Quatf& b)
+    {
+        const Quatf between = a.Conjugate() * b;
+        return 2.0f * Vec3d(between.X, between.Y, between.Z).Magnitude() <= kSameTurnRadians;
+    }
 
     std::vector<TurnEntry> EntriesAfter(const RelocationTurns& turns, std::uint32_t floor, std::uint32_t through)
     {
@@ -64,17 +71,17 @@ namespace
         {
             const std::uint32_t serial = turns.Serials.Values[index];
             if (SerialBefore(floor, serial) && !SerialBefore(through, serial))
-                entries.push_back(TurnEntry{ serial, turns.Yaws.Values[index] });
+                entries.push_back(TurnEntry{ serial, turns.Rotations.Values[index] });
         }
         return entries;
     }
 
-    // From the live ticks' frame to the replay's: zero when both histories agree.
-    std::optional<float> FacingCorrection(const std::optional<RelocationTurns>& live, std::uint32_t liveSerial,
+    // From the live ticks' frame to the replay's: identity when both histories agree.
+    std::optional<Quatf> FacingCorrection(const std::optional<RelocationTurns>& live, std::uint32_t liveSerial,
                                           const RelocationTurns* replayed, std::uint32_t replayedSerial)
     {
         if (!live || replayed == nullptr)
-            return liveSerial == replayedSerial ? std::optional<float>(0.0f) : std::nullopt;
+            return liveSerial == replayedSerial ? std::optional(Quatf::Identity()) : std::nullopt;
         const std::uint32_t floor = SerialBefore(live->Floor, replayed->Floor) ? replayed->Floor : live->Floor;
         const std::uint32_t shared = SerialBefore(liveSerial, replayedSerial) ? liveSerial : replayedSerial;
         if (SerialBefore(shared, floor))
@@ -85,7 +92,7 @@ namespace
         for (std::size_t index = 0; index < std::max(a.size(), b.size()); ++index)
         {
             const bool same = index < a.size() && index < b.size() && a[index].Serial == b[index].Serial
-                && std::abs(a[index].Yaw - b[index].Yaw) <= kSameTurnRadians;
+                && SameTurn(a[index].Rotation, b[index].Rotation);
             if (same)
                 continue;
             const std::uint32_t first = index >= a.size() ? b[index].Serial
@@ -95,11 +102,11 @@ namespace
             agreedThrough = first - 1;
             break;
         }
-        const std::optional<float> toReplayed = TurnBetween(*replayed, agreedThrough, replayedSerial);
-        const std::optional<float> toLive = TurnBetween(*live, agreedThrough, liveSerial);
+        const std::optional<Quatf> toReplayed = TurnBetween(*replayed, agreedThrough, replayedSerial);
+        const std::optional<Quatf> toLive = TurnBetween(*live, agreedThrough, liveSerial);
         if (!toReplayed || !toLive)
             return std::nullopt;
-        return *toReplayed - *toLive;
+        return *toReplayed * toLive->Conjugate();
     }
 
     std::optional<MovementIntent> IntentAt(const World& world, EntityId pawn, const PawnCommandTick& command)
@@ -109,13 +116,16 @@ namespace
             return command.Intent;
         const RelocationTurns* turns =
             world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr;
-        const std::optional<float> since =
+        const std::optional<Quatf> since =
             turns != nullptr ? TurnBetween(*turns, command.ConfirmedSerial, serial) : std::nullopt;
         if (!since)
             return std::nullopt;
         MovementIntent carried = command.Intent;
-        carried.WishDir =
-            Quatf::FromAxisAngle(Vec3d::Up(), *since - command.TurnSinceConfirmed).RotateVector(carried.WishDir);
+        LookOrientation sampled = LookOf(world, pawn);
+        sampled.Yaw = command.Yaw;
+        sampled.Pitch = command.Pitch;
+        const float turn = TurnedLook(sampled, *since * command.TurnSinceConfirmed.Conjugate()).YawChange;
+        carried.WishDir = Quatf::FromAxisAngle(Vec3d::Up(), turn).RotateVector(carried.WishDir);
         return carried;
     }
 
@@ -129,13 +139,14 @@ namespace
         if (live.Look)
         {
             LookOrientation& look = *world.TryGet<LookOrientation>(pawn);
-            const std::optional<float> correction = FacingCorrection(
+            const std::optional<Quatf> correction = FacingCorrection(
                 live.Turns, live.Serial,
                 world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr, serial);
             if (!correction)
                 ++uncarried;
+            const AimAngles aim = TurnedLook(*live.Look, correction.value_or(Quatf::Identity())).Aim;
             look = *live.Look;
-            look.Yaw += correction.value_or(0.0f);
+            ApplyLook(look, aim.Yaw, aim.Pitch);
         }
 
         if (serial != live.Serial)

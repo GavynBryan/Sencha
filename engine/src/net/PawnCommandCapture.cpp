@@ -1,5 +1,6 @@
 #include <net/PawnCommandCapture.h>
 
+#include <controller/Aim.h>
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <input/InputActionState.h>
@@ -18,7 +19,7 @@ namespace
     {
         record.Serial = RelocationSerialOf(world, pawn);
         record.ConfirmedSerial = record.Serial;
-        record.TurnSinceConfirmed = 0.0f;
+        record.TurnSinceConfirmed = Quatf::Identity();
         const ComponentTypeId serialType = ResolveComponentTypeId<RelocationSerial>();
         const std::span<std::byte> confirmedBytes = prediction.AuthoritativeBytes(serialType);
         const RelocationTurns* turns =
@@ -28,7 +29,7 @@ namespace
             return;
         RelocationSerial confirmed;
         std::memcpy(&confirmed, confirmedBytes.data(), sizeof(confirmed));
-        if (const std::optional<float> turn = TurnBetween(*turns, confirmed.Value, record.Serial))
+        if (const std::optional<Quatf> turn = TurnBetween(*turns, confirmed.Value, record.Serial))
         {
             record.ConfirmedSerial = confirmed.Value;
             record.TurnSinceConfirmed = *turn;
@@ -63,11 +64,9 @@ void PawnCommandCaptureSystem::FixedLogic(FixedLogicContext& ctx)
     if (const MovementIntent* intent = ctx.Entities.TryGet<MovementIntent>(pawn))
         record.Intent = *intent;
 
-    if (const LookOrientation* look = ctx.Entities.TryGet<LookOrientation>(pawn))
-    {
-        record.Yaw = look->Yaw;
-        record.Pitch = look->Pitch;
-    }
+    const LookOrientation look = LookOf(ctx.Entities, pawn);
+    record.Yaw = look.Yaw;
+    record.Pitch = look.Pitch;
 
     FrameInConfirmedSerial(ctx.Entities, *Prediction, pawn, record);
 

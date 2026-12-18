@@ -2,6 +2,7 @@
 
 #include <ecs/ComponentAnnotations.h>
 #include <input/InputAction.h>
+#include <math/geometry/3d/AimAngles.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -90,6 +91,12 @@ inline void ApplyLook(LookOrientation& look, float yaw, float pitch)
 {
     look.Yaw = yaw;
     look.Pitch = std::clamp(pitch, look.MinPitch, look.MaxPitch);
+}
+
+// The aim after a space turned by `rotation`, within the limits of the thing aiming.
+[[nodiscard]] inline TurnedAim TurnedLook(const LookOrientation& look, const Quatf& rotation)
+{
+    return TurnAim({ look.Yaw, look.Pitch }, rotation, { look.MinPitch, look.MaxPitch });
 }
 
 //=============================================================================

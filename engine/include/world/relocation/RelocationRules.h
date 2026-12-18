@@ -11,23 +11,27 @@
 
 struct RelocationFrame
 {
+    // What points, velocities and aims go through.
     Transform3f Mapping = Transform3f::Identity();
-    // Radians about world up; meaningful only when Upright.
-    float Yaw = 0.0f;
-    bool Upright = true;
+    // What poses go through: Mapping, or an upright traveller's UprightMapping.
+    Transform3f PoseMapping = Transform3f::Identity();
+    // The root's world pose before the relocation.
+    Transform3f RootBefore = Transform3f::Identity();
     float TickFraction = 0.0f;
     // Root first.
     std::span<const EntityId> Group;
 
     [[nodiscard]] Vec3d MapPoint(const Vec3d& point) const { return Mapping.TransformPoint(point); }
     [[nodiscard]] Vec3d MapVector(const Vec3d& vector) const { return Mapping.Rotation.RotateVector(vector); }
-    [[nodiscard]] Transform3f MapPose(const Transform3f& pose) const { return Mapping * pose; }
+    [[nodiscard]] Transform3f MapPose(const Transform3f& pose) const { return PoseMapping * pose; }
+    [[nodiscard]] Vec3d MapPosePoint(const Vec3d& point) const { return PoseMapping.TransformPoint(point); }
+    // For what is held in the traveller's own stance, as its up axis and wished heading are.
+    [[nodiscard]] Vec3d MapPoseVector(const Vec3d& vector) const { return PoseMapping.Rotation.RotateVector(vector); }
 };
 
 enum class RelocationRuleKind : std::uint8_t
 {
     Maps,
-    MapsWhenUpright,
     // After every Maps rule: a backend's copy of state those rules relocated.
     Mirrors,
     Refuses,

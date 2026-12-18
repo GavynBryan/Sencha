@@ -19,11 +19,12 @@ namespace
                 return;
             state.Tip = frame.MapPoint(state.Tip);
             if (LocalTransform* local = world.TryGet<LocalTransform>(line); local != nullptr && !world.HasComponent<Parent>(line))
-                local->Value = frame.MapPose(local->Value);
+                local->Value = frame.Mapping * local->Value;
             if (WorldTransform* placed = world.TryGet<WorldTransform>(line))
-                placed->Value = frame.MapPose(placed->Value);
+                placed->Value = frame.Mapping * placed->Value;
             if (WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(line))
-                CarryWorldTransformHistory(*history, frame.Mapping, frame.TickFraction);
+                CarryWorldTransformHistory(
+                    *history, PoseCarry{ .Mapping = frame.Mapping, .Turn = frame.Mapping.Rotation }, frame.TickFraction);
         });
     }
 

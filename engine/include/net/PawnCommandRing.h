@@ -1,6 +1,7 @@
 #pragma once
 
 #include <input/InputAction.h>
+#include <math/Quat.h>
 #include <movement/MovementIntent.h>
 #include <net/NetPlayerCommand.h>
 
@@ -50,7 +51,7 @@ struct PawnCommandTick
     // from it to Serial (docs/plans/networking.md, section 7.5).
     std::uint32_t Serial = 0;
     std::uint32_t ConfirmedSerial = 0;
-    float TurnSinceConfirmed = 0.0f;
+    Quatf TurnSinceConfirmed = Quatf::Identity();
 
     // What the tick's input came to. This is what replay feeds the movement
     // step; the actions below are what the authority derives its own copy from.

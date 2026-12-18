@@ -3,6 +3,7 @@
 #include <core/metadata/ScalarGroup.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
+#include <math/Quat.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -19,11 +20,11 @@ struct RelocationTurnSerials
     friend bool operator==(const RelocationTurnSerials&, const RelocationTurnSerials&) = default;
 };
 
-struct RelocationTurnYaws
+struct RelocationTurnRotations
 {
-    float Values[kRelocationTurnDepth] = {};
+    Quatf Values[kRelocationTurnDepth] = {};
 
-    friend bool operator==(const RelocationTurnYaws&, const RelocationTurnYaws&) = default;
+    friend bool operator==(const RelocationTurnRotations&, const RelocationTurnRotations&) = default;
 };
 
 template <>
@@ -34,13 +35,13 @@ struct PackedScalarGroup<RelocationTurnSerials>
 };
 
 template <>
-struct PackedScalarGroup<RelocationTurnYaws>
+struct PackedScalarGroup<RelocationTurnRotations>
 {
-    static constexpr std::size_t Count = kRelocationTurnDepth;
+    static constexpr std::size_t Count = kRelocationTurnDepth * 4;
     using Component = float;
 };
 
-// Each recent relocation's turn about world up, in radians, by serial, oldest first.
+// Each recent relocation's rotation, old space to new, by serial, oldest first.
 struct SENCHA_COMPONENT("sencha.relocation_turns")
        SENCHA_SCHEMA("RelocationTurns")
        SENCHA_REPLICATED
@@ -51,9 +52,9 @@ RelocationTurns
     SENCHA_OWNER_ONLY
     RelocationTurnSerials Serials;
 
-    SENCHA_FIELD("yaws")
+    SENCHA_FIELD("rotations")
     SENCHA_OWNER_ONLY
-    RelocationTurnYaws Yaws;
+    RelocationTurnRotations Rotations;
 
     // Every serial after this one is accounted for: listed, or a move that turned nothing.
     SENCHA_FIELD("floor")
@@ -71,10 +72,11 @@ class World;
 
 void StartRelocationTurns(World& world, EntityId entity);
 
-void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, float yaw);
+void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Quatf& rotation);
 
-// Nothing when `from` is after `to` or older than the turns kept.
-[[nodiscard]] std::optional<float> TurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to);
+// Takes a direction as it stood at serial `from` to where it points at `to`. Nothing
+// when `from` is after `to` or older than the turns kept.
+[[nodiscard]] std::optional<Quatf> TurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to);
 
 [[nodiscard]] constexpr bool SerialBefore(std::uint32_t a, std::uint32_t b)
 {

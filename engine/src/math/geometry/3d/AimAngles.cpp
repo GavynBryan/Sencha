@@ -12,6 +12,9 @@ namespace
     // How far past half a turn a change of yaw still counts as that way round, so that
     // rounding never picks the side of an exact half turn.
     constexpr float kHalfTurnSlack = 1.0e-3f;
+    // How far past a limit a pitch still counts as at it, so that an aim held there
+    // keeps its own yaw when rounding carries it over.
+    constexpr float kAtLimitSlack = 1.0e-3f;
 
     float YawChangeTo(const Vec3d& heading, float yaw)
     {
@@ -31,7 +34,8 @@ TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits
     const Vec3d forward = pointed.RotateVector(Vec3d::Forward());
     const float level = std::hypot(forward.X, forward.Z);
     const float pitch = std::atan2(forward.Y, level);
-    const bool keepsDirection = pitch >= limits.Min && pitch <= limits.Max && level > kLevelLengthOfNoYaw;
+    const bool withinLimits = pitch >= limits.Min - kAtLimitSlack && pitch <= limits.Max + kAtLimitSlack;
+    const bool keepsDirection = withinLimits && level > kLevelLengthOfNoYaw;
     const Vec3d up = pointed.RotateVector(Vec3d::Up());
     const Vec3d heading = keepsDirection ? forward : up * (forward.Y > 0.0f ? -1.0f : 1.0f);
     const float change = YawChangeTo(heading, aim.Yaw);

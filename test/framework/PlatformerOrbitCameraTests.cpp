@@ -65,8 +65,8 @@ TEST(PlatformerOrbitCamera, ABoomWhollyInFrontOfAnApertureIsTheOrdinaryOrbit)
 {
     const std::vector<ResolvedLink> links = Door();
     const Vec3d pivot(0.0f, 1.0f, 10.0f);
-    const Transform3f linked = OrbitCameraPose(pivot, kHalf, 0.0f, 6.0f, links);
-    const Transform3f plain = OrbitCameraPose(pivot, kHalf, 0.0f, 6.0f, {});
+    const Transform3f linked = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, links);
+    const Transform3f plain = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, {});
     EXPECT_TRUE(Near(linked.Position, plain.Position));
     EXPECT_TRUE(Near(linked.Position, Vec3d(0.0f, 1.0f, 4.0f))) << "the camera behind the pivot, short of the plane";
     EXPECT_TRUE(linked.Rotation.NearlyEquals(plain.Rotation, 1e-5f));
@@ -77,10 +77,10 @@ TEST(PlatformerOrbitCamera, ABoomReachingBackThroughAnApertureStandsTheCameraOnI
     const std::vector<ResolvedLink> links = Door();
     // 2 m in front of the room's aperture, whose front is +Z.
     const Vec3d pivot(0.0f, 1.0f, 2.0f);
-    const Transform3f away = OrbitCameraPose(pivot, 0.0f, 0.0f, 6.0f, links);
+    const Transform3f away = OrbitCameraPose(pivot, { 0.0f, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(away.Position, Vec3d(0.0f, 1.0f, 8.0f))) << "a boom pointing away from the plane never crosses it";
     // Turned about, the boom runs back along -Z: into the room's aperture at 2 m, out of the hall's for 4.
-    const Transform3f facingIn = OrbitCameraPose(pivot, kHalf, 0.0f, 6.0f, links);
+    const Transform3f facingIn = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(facingIn.Position, Vec3d(36.0f, 1.0f, 0.0f)));
     const Vec3d looking = facingIn.Rotation.RotateVector(Vec3d::Forward());
     EXPECT_TRUE(Near(looking, Vec3d(1.0f, 0.0f, 0.0f))) << "looking back through the hall's aperture at the pivot";
@@ -90,7 +90,7 @@ TEST(PlatformerOrbitCamera, AOneWayLinkStillCarriesTheBoomBothWays)
 {
     std::vector<ResolvedLink> links = Door();
     links[0].Directions = DockDirectionBToA;
-    const Transform3f pose = OrbitCameraPose(Vec3d(0.0f, 1.0f, 2.0f), kHalf, 0.0f, 6.0f, links);
+    const Transform3f pose = OrbitCameraPose(Vec3d(0.0f, 1.0f, 2.0f), { kHalf, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(pose.Position, Vec3d(36.0f, 1.0f, 0.0f))) << "a camera is not a traveller";
 }
 
@@ -107,7 +107,7 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
     const Vec3d before = CameraRelativeWish(orbit.Yaw, Vec2d{ 0.0f, 1.0f });
     ASSERT_TRUE(Near(before, Vec3d(0.0f, 0.0f, -1.0f)));
     const Vec3d crossedAt(0.0f, 1.0f, -0.2f);
-    const Transform3f cameraBefore = OrbitCameraPose(Vec3d(0.0f, 1.0f, 0.3f), orbit.Yaw, 0.0f, 6.0f, links);
+    const Transform3f cameraBefore = OrbitCameraPose(Vec3d(0.0f, 1.0f, 0.3f), { orbit.Yaw, 0.0f }, 6.0f, links);
 
     body.Relocate(door.AToB);
     FollowRelocations(orbit, body.Entities, body.Entity);
@@ -117,7 +117,7 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
 
     // Drawn across: the boom reaches back through the hall's aperture to where the camera was.
     const Vec3d pivotAfter = door.AToB.TransformPoint(crossedAt);
-    const Transform3f cameraAfter = OrbitCameraPose(pivotAfter, orbit.Yaw, 0.0f, 6.0f, links);
+    const Transform3f cameraAfter = OrbitCameraPose(pivotAfter, { orbit.Yaw, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(cameraAfter.Position, cameraBefore.Position + Vec3d(0.0f, 0.0f, -0.5f)))
         << "it moved with the pawn and did not jump to the hall";
     EXPECT_TRUE(Near(cameraAfter.Rotation.RotateVector(Vec3d::Forward()),
@@ -125,8 +125,8 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
         << "looking the way it looked, through the room's aperture";
 
     // Still drawn on the room's side, the boom uses the yaw the drawn pose was in.
-    EXPECT_FLOAT_EQ(DrawnOrbitYaw(orbit, orbit.FollowedSerial - 1), 0.0f);
-    EXPECT_FLOAT_EQ(DrawnOrbitYaw(orbit, orbit.FollowedSerial), orbit.Yaw);
+    EXPECT_FLOAT_EQ(DrawnOrbitAim(orbit, orbit.FollowedSerial - 1).Yaw, 0.0f);
+    EXPECT_FLOAT_EQ(DrawnOrbitAim(orbit, orbit.FollowedSerial).Yaw, orbit.Yaw);
 }
 
 TEST(PlatformerOrbitCamera, TheOrbitTakesAQuarterTurnAndAHalfTurn)
@@ -167,11 +167,39 @@ TEST(PlatformerOrbitCamera, TheTurnIsReadFromTheBodysRingWhenItCarriesOne)
     OrbitCameraState orbit;
     FollowRelocations(orbit, body.Entities, body.Entity);
     RelocationTurns turns;
-    RecordRelocationTurn(turns, 1, kQuarter);
+    RecordRelocationTurn(turns, 1, Quatf::FromAxisAngle(Vec3d::Up(), kQuarter));
     body.Entities.AddComponent(body.Entity, turns);
     body.Entities.TryGet<RelocationSerial>(body.Entity)->Value = 1;
     FollowRelocations(orbit, body.Entities, body.Entity);
     EXPECT_NEAR(orbit.Yaw, kQuarter, 1e-5f) << "a reconcile's relocation is in the ring, not the frame's record";
+}
+
+// Out of a wall from a floor: what the orbit looked at through the opening it still looks at.
+TEST(PlatformerOrbitCamera, ATiltedCrossingTurnsTheOrbitsPitchAsWellAsItsYaw)
+{
+    Body body;
+    OrbitCameraState orbit;
+    orbit.Yaw = 0.3f;
+    orbit.Pitch = -1.0f;
+    FollowRelocations(orbit, body.Entities, body.Entity);
+    const auto looking = [](const AimAngles& aim) {
+        return Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f).RotateVector(Vec3d::Forward());
+    };
+    const Vec3d before = looking({ orbit.Yaw, orbit.Pitch });
+    const Quatf floorToWall = Quatf::FromAxisAngle(Vec3d::Right(), 1.0f);
+    body.Relocate(Transform3f{ Vec3d(5.0f, 0.0f, 0.0f), floorToWall, Vec3d::One() });
+    FollowRelocations(orbit, body.Entities, body.Entity);
+
+    const AimAngles across = DrawnOrbitAim(orbit, orbit.FollowedSerial);
+    EXPECT_LT((looking(across) - floorToWall.RotateVector(before)).Magnitude(), 1e-4f);
+    EXPECT_GT(across.Pitch, -0.5f);
+    EXPECT_LT((looking(DrawnOrbitAim(orbit, orbit.FollowedSerial - 1)) - before).Magnitude(), 1e-4f)
+        << "still drawn before the plane";
+
+    // A correction that takes the crossing back takes back both turns.
+    body.Entities.TryGet<RelocationSerial>(body.Entity)->Value = 0;
+    FollowRelocations(orbit, body.Entities, body.Entity);
+    EXPECT_LT((looking({ orbit.Yaw, orbit.Pitch }) - before).Magnitude(), 1e-4f);
 }
 
 TEST(PlatformerOrbitCamera, ANewBodyStartsFromItsOwnSerial)

@@ -9,6 +9,8 @@
 #include <input/InputActionState.h>
 #include <input/InputFrame.h>
 #include <math/Angle.h>
+#include <math/geometry/3d/AimAngles.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <participant/LocalControl.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsWorld.h>
@@ -55,7 +57,9 @@
 
 #include <array>
 #include <cmath>
+#include <algorithm>
 #include <cstring>
+#include <format>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -92,17 +96,19 @@ namespace
         ReplicationLayout Layout;
     };
 
-    EntityBuildPackage ApertureZone(PersistentEntityId id, const Vec3d& position, float yawDegrees)
+    EntityBuildPackage ApertureZone(PersistentEntityId id, const Vec3d& position, const Quatf& facing)
     {
         EntityBuildPackage package;
         const PackageEntityId entity = package.CreateEntity();
         EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
         EXPECT_TRUE(package.SetPersistentId(entity, id));
-        const Transform3f pose{ position, Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yawDegrees)), Vec3d::One() };
+        const Transform3f pose{ position, facing, Vec3d::One() };
         EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
         EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ Vec2d{ 1.0f, 2.0f } }));
         return package;
     }
+
+    const Quatf kHallFacing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(90.0f));
 
     // What a game's action consumer does: the wish is the aim's forward.
     Vec3d WishFromYaw(float yaw) { return Quatf::FromAxisAngle(Vec3d::Up(), yaw).RotateVector(Vec3d{ 0, 0, 1 }); }
@@ -111,7 +117,7 @@ namespace
     // the owner peer drives, standing in front of the room's door.
     struct Machine : Tables
     {
-        Machine(bool authority, ZoneParticipation hall = kPlayed, float startZ = -2.0f)
+        Machine(bool authority, ZoneParticipation hall, const Quatf& hallFacing)
             : Runtime(Schema)
         {
             World& world = Entities();
@@ -119,8 +125,8 @@ namespace
             RegisterEngineZoneRules(world);
             world.SetResource(WorldGravity{ .Strength = 0.0f });
             world.AddResource<ResolvedLinks>();
-            Import(kRoom, ApertureZone(kRoomAperture, Vec3d{ 0, 1, 0 }, 0.0f), kPlayed);
-            Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, 1, 0 }, 90.0f), hall);
+            Import(kRoom, ApertureZone(kRoomAperture, Vec3d{ 0, 1, 0 }, Quatf::Identity()), kPlayed);
+            Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, 1, 0 }, hallFacing), hall);
             EntityBuildPackage links;
             WorldLink door;
             door.Id = kDoor;
@@ -135,7 +141,7 @@ namespace
             world.GetResource<ResolvedLinks>().Update(Runtime);
             world.AdvanceFrame();
 
-            const Transform3f pose{ Vec3d{ 0.1f, 1, startZ }, Quatf::Identity(), Vec3d::One() };
+            const Transform3f pose{ Vec3d{ 0.1f, 1, -2.0f }, Quatf::Identity(), Vec3d::One() };
             Pawn = world.CreateEntity(PersistentStoragePartition);
             world.AddComponent<LocalTransform>(Pawn, LocalTransform{ pose });
             world.AddComponent<WorldTransform>(Pawn, WorldTransform{ pose });
@@ -165,7 +171,12 @@ namespace
         World& Entities() { return Runtime.Entities(); }
         const World& Reader() { return Runtime.Entities(); }
         Vec3d Centre() { return Reader().TryGet<LocalTransform>(Pawn)->Value.Position; }
-        float Yaw() { return Reader().TryGet<LookOrientation>(Pawn)->Yaw; }
+        AimAngles Aim()
+        {
+            const LookOrientation& look = *Reader().TryGet<LookOrientation>(Pawn);
+            return { look.Yaw, look.Pitch };
+        }
+        float Yaw() { return Aim().Yaw; }
         std::uint32_t Serial() { return RelocationSerialOf(Reader(), Pawn); }
 
         // The game's consumer, then the shared step: the live tick on either machine.
@@ -185,8 +196,8 @@ namespace
 
     struct Owner : Machine
     {
-        explicit Owner(ZoneParticipation hall = kPlayed)
-            : Machine(false, hall)
+        explicit Owner(ZoneParticipation hall = kPlayed, const Quatf& hallFacing = kHallFacing)
+            : Machine(false, hall, hallFacing)
         {
             Prediction.Bind(Layout);
             Prediction.SetPredicted(Pawn);
@@ -272,18 +283,23 @@ namespace
 
     struct Authority : Machine
     {
-        explicit Authority(ZoneParticipation hall = kPlayed)
-            : Machine(true, hall)
+        explicit Authority(ZoneParticipation hall = kPlayed, const Quatf& hallFacing = kHallFacing)
+            : Machine(true, hall, hallFacing)
         {
         }
 
         // A command arriving over the wire and feeding the tick that consumes it.
         void Tick(std::uint64_t tick, const PawnCommandTick& sampled)
         {
+            Feed(tick, sampled);
+            Step(tick);
+        }
+
+        void Feed(std::uint64_t tick, const PawnCommandTick& sampled)
+        {
             const Datagram datagram(WireRecordOf(sampled));
             ASSERT_TRUE(Commands.Receive(kOwner, std::span<const std::byte>(datagram.Bytes).subspan(0, datagram.Size)));
             Commands.Feed(Entities(), tick);
-            Step(tick);
         }
 
         PeerCommandRuntime Commands;
@@ -303,8 +319,9 @@ namespace
     // moves the authority's pawn along Z, which the owner cannot predict.
     struct Session
     {
-        explicit Session(ZoneParticipation authorityHall = kPlayed)
-            : Host(authorityHall)
+        explicit Session(ZoneParticipation authorityHall = kPlayed, const Quatf& hallFacing = kHallFacing)
+            : Client(kPlayed, hallFacing)
+            , Host(authorityHall, hallFacing)
         {
         }
 
@@ -323,7 +340,7 @@ namespace
                     HostSteps.push_back(Host.Centre() - CarryThroughDoor(Host, before, serialBefore, Host.Serial()));
                     if (HostCrossed < 0 && Host.Serial() == 1u)
                         HostCrossed = static_cast<int>(served);
-                    HostYaw.push_back(Host.Yaw());
+                    HostAims.push_back(Host.Aim());
 
                     if (tick < ticks)
                     {
@@ -345,7 +362,6 @@ namespace
                     Sampled.push_back(Client.Tick(tick, turnBack ? std::numbers::pi_v<float> : 0.0f));
                     if (OwnerCrossed < 0 && serialBefore == 0 && Client.Serial() == 1u)
                         OwnerCrossed = static_cast<int>(tick);
-                    OwnerYaw.push_back(Client.Yaw());
                 }
             }
         }
@@ -354,8 +370,7 @@ namespace
         Authority Host;
         std::vector<PawnCommandTick> Sampled;
         std::vector<Vec3d> HostSteps;
-        std::vector<float> HostYaw;
-        std::vector<float> OwnerYaw;
+        std::vector<AimAngles> HostAims;
         // The owner turns round the tick after it crosses.
         bool TurnBack = false;
         int HostCrossed = -1;
@@ -756,20 +771,21 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
 {
     RelocationTurns turns;
     for (std::uint32_t serial = 1; serial <= kRelocationTurnDepth + 1; ++serial)
-        RecordRelocationTurn(turns, serial, 0.1f * static_cast<float>(serial));
+        RecordRelocationTurn(turns, serial,
+                             Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)));
     const std::uint32_t newest = kRelocationTurnDepth + 1;
     EXPECT_EQ(turns.Floor, 1u);
 
     // The oldest serial still accounted for, and the one before it.
-    const std::optional<float> oldest = TurnBetween(turns, 1, newest);
+    const std::optional<Quatf> oldest = TurnBetween(turns, 1, newest);
     ASSERT_TRUE(oldest.has_value());
     float expected = 0.0f;
     for (std::uint32_t serial = 2; serial <= newest; ++serial)
         expected += 0.1f * static_cast<float>(serial);
-    EXPECT_FLOAT_EQ(*oldest, expected);
+    EXPECT_NEAR(std::remainder(YawAboutWorldUp(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
     EXPECT_FALSE(TurnBetween(turns, 0, newest).has_value());
 
-    EXPECT_FLOAT_EQ(*TurnBetween(turns, newest, newest), 0.0f);
+    EXPECT_EQ(*TurnBetween(turns, newest, newest), Quatf::Identity());
     EXPECT_FALSE(TurnBetween(turns, newest, newest - 1).has_value()) << "a serial the entity never reached";
 }
 
@@ -783,7 +799,7 @@ TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
     const RelocationTurns& turns = *host.Reader().TryGet<RelocationTurns>(host.Pawn);
     ASSERT_EQ(turns.Count, 1u);
     EXPECT_EQ(turns.Serials.Values[0], host.Serial());
-    EXPECT_NEAR(turns.Yaws.Values[0], 0.5f, 1e-6f);
+    EXPECT_EQ(turns.Rotations.Values[0], turn.Mapping.Rotation);
 }
 
 TEST(CommandsAcrossARelocation, TheAuthorityCarriesAnAimThroughTheRelocationsItMissed)
@@ -852,10 +868,62 @@ TEST(CommandsAcrossARelocation, TheWireNamesTheConfirmedFrame)
     sampled.Serial = 4;
     sampled.Yaw = 1.0f;
     sampled.ConfirmedSerial = 3;
-    sampled.TurnSinceConfirmed = 0.25f;
+    sampled.TurnSinceConfirmed = Quatf::FromAxisAngle(Vec3d::Up(), 0.25f);
     const NetCommandRecord record = WireRecordOf(sampled);
     EXPECT_EQ(record.Serial, 3u);
     EXPECT_FLOAT_EQ(record.Yaw, 0.75f);
+}
+
+// Sampled after the owner had made some of four tilted crossings and framed in any the
+// authority had confirmed, fed to an authority that has made any number of them.
+TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePlayerMeant)
+{
+    const std::array turns{ Quatf::FromPitchYawRoll(-1.5707964f, 0.4f, 0.0f),
+                            Quatf::FromPitchYawRoll(0.6f, -2.1f, 0.3f),
+                            Quatf::FromPitchYawRoll(1.5707964f, 1.0f, 0.0f),
+                            Quatf::FromPitchYawRoll(0.2f, 3.0f, -1.2f) };
+    const auto most = static_cast<std::uint32_t>(turns.size());
+    for (std::uint32_t hostAt = 0; hostAt <= most; ++hostAt)
+    {
+        Authority host;
+        RelocationTurns all;
+        for (std::uint32_t serial = 1; serial <= most; ++serial)
+        {
+            const Quatf& turn = turns[serial - 1];
+            RecordRelocationTurn(all, serial, turn);
+            if (serial <= hostAt)
+                (void)RelocateEntity(host.Entities(), host.Pawn,
+                                     RigidRelocation{ .Mapping = Transform3f{ Vec3d::Zero(), turn, Vec3d::One() } });
+        }
+        std::uint64_t tick = 10;
+        for (std::uint32_t ownerAt = 0; ownerAt <= most; ++ownerAt)
+            for (std::uint32_t confirmed = 0; confirmed <= std::min(ownerAt, hostAt); ++confirmed)
+                for (float yaw = -3.0f; yaw < 3.1f; yaw += 0.75f)
+                    for (float pitch = -1.4f; pitch < 1.45f; pitch += 0.35f)
+                    {
+                        PawnCommandTick sampled;
+                        sampled.Tick = ++tick;
+                        sampled.Yaw = yaw;
+                        sampled.Pitch = pitch;
+                        sampled.Serial = ownerAt;
+                        sampled.ConfirmedSerial = confirmed;
+                        sampled.TurnSinceConfirmed = *TurnBetween(all, confirmed, ownerAt);
+                        host.Feed(tick, sampled);
+
+                        const Quatf between = ownerAt <= hostAt ? *TurnBetween(all, ownerAt, hostAt)
+                                                                : TurnBetween(all, hostAt, ownerAt)->Conjugate();
+                        const AimAngles free = TurnAim({ yaw, pitch }, between).Aim;
+                        const LookOrientation limits;
+                        const AimAngles got = host.Aim();
+                        ASSERT_NEAR(got.Pitch, std::clamp(free.Pitch, limits.MinPitch, limits.MaxPitch), 1e-3f)
+                            << ownerAt << " framed in " << confirmed << " at " << hostAt;
+                        const bool clamped = std::abs(free.Pitch) > limits.MaxPitch;
+                        const float yawError =
+                            std::remainder(got.Yaw - free.Yaw, 2.0f * std::numbers::pi_v<float>);
+                        ASSERT_TRUE(clamped || std::abs(yawError) < 1e-3f)
+                            << ownerAt << " framed in " << confirmed << " at " << hostAt << ", off by " << yawError;
+                    }
+    }
 }
 
 //=============================================================================
@@ -864,9 +932,9 @@ TEST(CommandsAcrossARelocation, TheWireNamesTheConfirmedFrame)
 
 namespace
 {
-    LocalTransform PoseAt(const Vec3d& position)
+    LocalTransform PoseAt(const Vec3d& position, const Quatf& rotation = Quatf::Identity())
     {
-        return LocalTransform{ Transform3f{ position, Quatf::Identity(), Vec3d::One() } };
+        return LocalTransform{ Transform3f{ position, rotation, Vec3d::One() } };
     }
 }
 
@@ -875,13 +943,14 @@ TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
     const EntityId entity{ 7, 1 };
     const Vec3d room{ 0, 1, -0.1f };
     const Vec3d hall{ 39.9f, 1, 0 };
+    const Quatf turned = Quatf::FromAxisAngle(Vec3d::Up(), 2.0f);
     ReplicationInterpolation interpolation;
     interpolation.CommitSerial(entity, RelocationSerial{ 0 });
     interpolation.Commit(entity, 10, PoseAt(room - Vec3d{ 0, 0, 0.3f }));
     interpolation.Commit(entity, 13, PoseAt(room));
     interpolation.CommitSerial(entity, RelocationSerial{ 1 });
-    interpolation.Commit(entity, 16, PoseAt(hall));
-    interpolation.Commit(entity, 19, PoseAt(hall - Vec3d{ 0.3f, 0, 0 }));
+    interpolation.Commit(entity, 16, PoseAt(hall, turned));
+    interpolation.Commit(entity, 19, PoseAt(hall - Vec3d{ 0.3f, 0, 0 }, turned));
 
     for (std::uint64_t tick = 8; tick <= 21; ++tick)
     {
@@ -893,6 +962,8 @@ TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
         else
             EXPECT_GT(at.X, 39.0f) << "tick " << tick << " drew the hall's side before it";
         EXPECT_EQ(presented->Serial, tick < 16 ? 0u : 1u) << tick;
+        const float yaw = YawAboutWorldUp(presented->Pose.Value.Rotation);
+        EXPECT_NEAR(yaw, presented->Serial == 0 ? 0.0f : 2.0f, 1e-5f) << "turned before it crossed, tick " << tick;
     }
     EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u);
 }
