@@ -25,8 +25,8 @@ falling along a wall with the player following; both behaviours in one level).
 | Area | Today | Where |
 |---|---|---|
 | Tilted links | A character is refused wherever the mapping tilts world up (`CrossingRefusal::NotUpright`). Views, projectiles, particles and light already cross. | `zone/CrossingAdmission.cpp` |
-| Floor to ceiling | Keeps world up, so it is admitted, but does not work: see below | |
-| Floor openings | A default character standing on a floor aperture reaches 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72); `kApertureMoverReach` is 2.5 m. `Choose` answers `BeyondReach` and the uncut floor stays solid. Found by arithmetic; 16A starts with the failing test. | `CharacterMoverPool::ChooseStaticCollision`, `LocalCollisionSets::Choose` |
+| Floor to ceiling | Keeps world up and works (16A) | `docs/zone/links.md`, "Openings in a floor" |
+| Floor openings | Before 16A a default character standing on a floor aperture reached 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72) and the reach was 2.5 m, so `Choose` answered `BeyondReach` and the uncut floor stayed solid. The reach is now derived from the capsule and the speed limit, 3.2 m | `CharacterApertureReach`, `LocalCollisionSets::ReachMargin` |
 | Up axis | Locomotion, composition and the mover's request already carry an up axis, the World's (16.0) | `movement/components/MotionChannels.h` |
 | Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
 | Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3); none per entity | `world/WorldGravity.h` |
@@ -189,7 +189,8 @@ the body is under another gravity.
 
 ### 3.4 Speed
 
-- `max_speed` in the movement profile and on `RigidBody`: a limit on total speed, applied
+- `speed_limit` in the movement profile (its `max_speed` is the speed walking aims for) and
+  `max_speed` on `RigidBody`: a limit on total speed, applied
   after composition and through Jolt's own limit. Data, with a default above anything
   current content reaches, stated with the local collision reach it implies.
 - `minimum_exit_rise` per link, in metres, for a Preserved exit facing the traveller's up.
@@ -348,7 +349,7 @@ Each is one branch and one pull request, buildable on its own.
 | Stage | Delivers | Needs |
 |---|---|---|
 | 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. Done. | |
-| 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. | 16.0 |
+| 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. Done. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. | 16B |

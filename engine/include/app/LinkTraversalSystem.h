@@ -123,10 +123,6 @@ private:
     [[nodiscard]] bool Idle() const;
     Straddler& Track(EntityId entity, LinkId link, DockSide on);
     void Release(Straddler& straddler);
-    // The nearest pose in front of the plane the straddler is at where its capsule has room
-    // against `around`: straight out, or pulled inside the rectangle it fits.
-    [[nodiscard]] std::optional<Vec3d> NearestRoomInFront(const Straddler& straddler, const Vec3d& centre,
-                                                          const StaticCollisionSource& around) const;
     void Forget(EntityId entity);
     void PutInFrontOfTheWall(const Straddler& straddler);
     void FollowFocus(const LinkCrossingEvent& commit);

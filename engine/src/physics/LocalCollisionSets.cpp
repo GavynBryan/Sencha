@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace
@@ -20,6 +21,11 @@ namespace
         ApertureFrame cut = frame;
         cut.Origin = frame.Origin + frame.Normal * ApertureTolerance::CollisionCut;
         return cut;
+    }
+
+    std::size_t LargestOf(const std::array<SourcedTriangles, 2>& triangles)
+    {
+        return std::max(triangles[0].Sources.size(), triangles[1].Sources.size());
     }
 
     bool HoldsSets(const ResolvedLink& link)
@@ -74,9 +80,8 @@ bool ApertureEmbeddedInSurface(std::span<const Vec3d> triangles, const ApertureF
     return false;
 }
 
-Aabb3d LocalCollisionReach(const ApertureFrame& frame)
+Aabb3d LocalCollisionReach(const ApertureFrame& frame, float margin)
 {
-    constexpr float margin = LocalCollisionSets::ReachMargin;
     const Vec3d right = frame.Right * (frame.HalfExtents.X + margin);
     const Vec3d up = frame.Up * (frame.HalfExtents.Y + margin);
     const Vec3d depth = frame.Normal * margin;
@@ -90,16 +95,16 @@ Aabb3d LocalCollisionReach(const ApertureFrame& frame)
 
 SourcedTriangles LocalCollisionTriangles(const SourcedTriangles& nearTriangles, const ApertureFrame& near,
                                          const SourcedTriangles& farTriangles, const ApertureFrame& far,
-                                         const Transform3f& farToNear)
+                                         const Transform3f& farToNear, float margin)
 {
     SourcedTriangles set;
-    const Aabb3d nearReach = LocalCollisionReach(near);
+    const Aabb3d nearReach = LocalCollisionReach(near, margin);
     const ApertureFrame nearCut = CutFrame(near);
     AppendCutRuns(
         nearTriangles,
         [&](std::span<const Vec3d> run) { return CutTrianglesBehindAperture(ClipTriangles(run, nearReach), nearCut); },
         false, [](const Vec3d& corner) { return corner; }, set);
-    const Aabb3d farReach = LocalCollisionReach(far);
+    const Aabb3d farReach = LocalCollisionReach(far, margin);
     const ApertureFrame farCut = CutFrame(far);
     const Plane ahead = Plane::FromNormalAndPoint(farCut.Normal, farCut.Origin);
     AppendCutRuns(
@@ -144,9 +149,9 @@ void LocalCollisionSets::Request(const ResolvedLink& link)
     held->AToB = link.AToB;
     held->BToA = link.BToA;
     held->A.Frame = link.FrameA;
-    held->A.Reach = LocalCollisionReach(link.FrameA);
+    held->A.Reach = LocalCollisionReach(link.FrameA, held->Reach);
     held->B.Frame = link.FrameB;
-    held->B.Reach = LocalCollisionReach(link.FrameB);
+    held->B.Reach = LocalCollisionReach(link.FrameB, held->Reach);
 }
 
 void LocalCollisionSets::Reconcile(std::span<const ResolvedLink> active)
@@ -219,6 +224,55 @@ void LocalCollisionSets::MarkStale(const Aabb3d& changed)
             entry.Stale = true;
 }
 
+void LocalCollisionSets::AskReach(LinkId link, float metres)
+{
+    Entry* entry = FindEntry(link);
+    if (entry == nullptr || !std::isfinite(metres) || metres <= entry->AskedReach)
+        return;
+    entry->AskedReach = metres;
+    entry->Stale = true;
+}
+
+LocalCollisionSets::SideTriangles LocalCollisionSets::Gather(Entry& entry, float reach)
+{
+    entry.Reach = reach;
+    entry.A.Reach = LocalCollisionReach(entry.A.Frame, reach);
+    entry.B.Reach = LocalCollisionReach(entry.B.Frame, reach);
+    SourcedTriangles aroundA;
+    SourcedTriangles aroundB;
+    Physics.CollectStaticTriangles(entry.A.Reach, aroundA);
+    Physics.CollectStaticTriangles(entry.B.Reach, aroundB);
+    return { LocalCollisionTriangles(aroundA, entry.A.Frame, aroundB, entry.B.Frame, entry.BToA, reach),
+             LocalCollisionTriangles(aroundB, entry.B.Frame, aroundA, entry.A.Frame, entry.AToB, reach) };
+}
+
+LocalCollisionSets::SideTriangles LocalCollisionSets::GatherWithinCap(Entry& entry)
+{
+    SideTriangles asked = Gather(entry, entry.AskedReach);
+    const std::size_t largest = LargestOf(asked);
+    if (largest <= MaxTriangles || entry.AskedReach <= ReachMargin)
+        return asked;
+    ++Stats_.ReachRefused;
+    ReportReachRefused(entry, largest);
+    return Gather(entry, ReachMargin);
+}
+
+bool LocalCollisionSets::MakeSet(Side& side, const SourcedTriangles& triangles)
+{
+    const CollisionShapeCache::MeshBuild mesh = Shapes.BuildMesh(triangles.Corners);
+    if (mesh.Status == CollisionShapeCache::MeshBuildStatus::NoTriangles)
+        return true;
+    side.Shape = mesh.Shape;
+    BodyDesc desc;
+    desc.MeshShape = side.Shape;
+    desc.Motion = BodyMotion::Static;
+    desc.Layer = CollisionLayer::LocalCollision;
+    desc.UserData = PackEntity(EntityId{});
+    desc.TriangleSources = triangles.Sources;
+    side.Body = side.Shape.IsValid() ? Physics.AddBody(desc) : PhysicsBodyId{};
+    return side.Body.IsValid();
+}
+
 // Between the mark and this build the old sets stay in use. They are released
 // here, before the new ones are made, so a link never needs more of the world's bodies
 // than its two, and a rebuild at a full pool cannot be refused for its own old sets.
@@ -226,15 +280,8 @@ void LocalCollisionSets::Build(Entry& entry)
 {
     entry.Stale = false;
     ++Stats_.Builds;
-    SourcedTriangles aroundA;
-    SourcedTriangles aroundB;
-    Physics.CollectStaticTriangles(entry.A.Reach, aroundA);
-    Physics.CollectStaticTriangles(entry.B.Reach, aroundB);
-    const std::array<SourcedTriangles, 2> triangles{
-        LocalCollisionTriangles(aroundA, entry.A.Frame, aroundB, entry.B.Frame, entry.BToA),
-        LocalCollisionTriangles(aroundB, entry.B.Frame, aroundA, entry.A.Frame, entry.AToB),
-    };
-    const std::size_t largest = std::max(triangles[0].Sources.size(), triangles[1].Sources.size());
+    const SideTriangles triangles = GatherWithinCap(entry);
+    const std::size_t largest = LargestOf(triangles);
     Outcomes.push_back(BuildOutcome{ .Link = entry.Id, .Triangles = largest });
 
     bool failed = largest > MaxTriangles;
@@ -250,25 +297,11 @@ void LocalCollisionSets::Build(Entry& entry)
 
     Release(entry);
     for (std::size_t index = 0; index < triangles.size() && !failed; ++index)
-    {
-        Side& made = index == 0 ? entry.A : entry.B;
-        const CollisionShapeCache::MeshBuild mesh = Shapes.BuildMesh(triangles[index].Corners);
-        if (mesh.Status == CollisionShapeCache::MeshBuildStatus::NoTriangles)
-            continue;
-        made.Shape = mesh.Shape;
-        BodyDesc desc;
-        desc.MeshShape = made.Shape;
-        desc.Motion = BodyMotion::Static;
-        desc.Layer = CollisionLayer::LocalCollision;
-        desc.UserData = PackEntity(EntityId{});
-        desc.TriangleSources = triangles[index].Sources;
-        made.Body = made.Shape.IsValid() ? Physics.AddBody(desc) : PhysicsBodyId{};
-        if (!made.Body.IsValid())
+        if (!MakeSet(index == 0 ? entry.A : entry.B, triangles[index]))
         {
             ++Stats_.BuildFailures;
             failed = true;
         }
-    }
 
     if (failed)
     {
@@ -317,6 +350,15 @@ void LocalCollisionSets::ReportEmbedded(LinkId link, DockSide side)
               LinkIdToString(link), side == DockSide::A ? "A" : "B", ApertureTolerance::CollisionCut);
 }
 
+void LocalCollisionSets::ReportReachRefused(const Entry& entry, std::size_t triangles)
+{
+    if (!FirstReport(entry.Id, Report::ReachRefused))
+        return;
+    Log->Warn("link {}: a mover asked its local collision sets to reach {:.1f} m, which holds {} static triangles, more "
+              "than {}; they keep reaching {:.1f} m, so the aperture is solid to that mover",
+              LinkIdToString(entry.Id), entry.AskedReach, triangles, MaxTriangles, ReachMargin);
+}
+
 void LocalCollisionSets::BuildIfPending(LinkId link)
 {
     Entry* entry = FindEntry(link);
@@ -347,8 +389,7 @@ std::optional<StaticCollisionSource> LocalCollisionSets::Find(LocalCollisionKey 
     const Entry* entry = FindEntry(key.Link);
     if (entry == nullptr || entry->Status != State::Built)
         return std::nullopt;
-    const Side& side = key.Side == DockSide::A ? entry->A : entry->B;
-    return StaticCollisionSource{ .UsesLocalSet = true, .LocalSet = side.Body };
+    return StaticCollisionSource{ .UsesLocalSet = true, .LocalSet = SideOf(*entry, key.Side).Body };
 }
 
 std::size_t LocalCollisionSets::BuiltLinks() const
@@ -357,27 +398,39 @@ std::size_t LocalCollisionSets::BuiltLinks() const
 }
 
 LocalCollisionChoice LocalCollisionSets::Choose(std::optional<LocalCollisionKey> held,
-                                                const LocalCollisionMotion& motion) const
+                                                const LocalCollisionMotion& motion,
+                                                const ApertureClosed& closed) const
 {
-    const auto use = [&](const Entry& entry, DockSide side) {
-        const Side& at = side == DockSide::A ? entry.A : entry.B;
-        if (BoxWithinApertureReach(at.Frame, motion.Probed, ReachMargin))
-            return LocalCollisionChoice{ .Source = { .UsesLocalSet = true, .LocalSet = at.Body } };
-        return LocalCollisionChoice{ .BeyondReach = true };
+    const auto isClosed = [&](const ApertureFrame& frame, LocalCollisionKey at) {
+        return closed && ApertureFacesUp(frame, motion.Up) && closed(at);
+    };
+    const auto use = [&](const Entry& entry, const Side& side, LocalCollisionKey at) {
+        if (!BoxWithinApertureReach(side.Frame, motion.Probed, entry.Reach))
+            return LocalCollisionChoice{ .At = at, .BeyondReach = true };
+        return LocalCollisionChoice{ .Source = { .UsesLocalSet = true, .LocalSet = side.Body },
+                                     .At = at,
+                                     .FloorOpening = ApertureFacesUp(side.Frame, motion.Up) ? &side.Frame : nullptr };
     };
     if (held)
     {
         const Entry* entry = FindEntry(held->Link);
-        return entry != nullptr && entry->Status == State::Built ? use(*entry, held->Side) : LocalCollisionChoice{};
+        if (entry == nullptr || entry->Status != State::Built)
+            return {};
+        const Side& side = SideOf(*entry, held->Side);
+        if (!isClosed(side.Frame, *held))
+            return use(*entry, side, *held);
     }
     for (const Entry& entry : Entries)
     {
         if (entry.Status != State::Built)
             continue;
-        if (BoxReachesApertureFromFront(entry.A.Frame, motion.Centre, motion.Swept))
-            return use(entry, DockSide::A);
-        if (BoxReachesApertureFromFront(entry.B.Frame, motion.Centre, motion.Swept))
-            return use(entry, DockSide::B);
+        for (const DockSide which : { DockSide::A, DockSide::B })
+        {
+            const Side& side = SideOf(entry, which);
+            const LocalCollisionKey at{ entry.Id, which };
+            if (BoxReachesApertureFromFront(side.Frame, motion.Centre, motion.Swept) && !isClosed(side.Frame, at))
+                return use(entry, side, at);
+        }
     }
     return {};
 }

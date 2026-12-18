@@ -31,7 +31,7 @@ With no active link `Build` clears the table and returns: one resource lookup
    as standing in one of those partitions while stored in another
    ([`docs/zone/membership.md`](../zone/membership.md#standing-in-another-zone)),
    each tested once. A root qualifies for an end when its presented origin lies in
-   front of the aperture's plane, no farther than `kApertureMoverReach` from it, and
+   front of the aperture's plane, no farther than `kStraddlingRootReach` from it, and
    inside the rectangle grown by that reach (`PointInFrontWithinApertureReach`).
    Level geometry carries no history and is never walked.
 3. **Groups.** Each near root's descendants come from the transform propagation
@@ -191,7 +191,7 @@ shader.
 
 | What | Value | Past it | Reported |
 |---|---|---|---|
-| Reach of a root | `kApertureMoverReach`, 2.5 m from the plane and past the rectangle's edge | a root whose origin stands farther does not straddle, even if its mesh reaches through; it is drawn whole | not counted: `docs/deferred.md`, "Meshes reaching past the mover reach" |
+| Reach of a root | `kStraddlingRootReach`, 2.5 m from the plane and past the rectangle's edge | a root whose origin stands farther does not straddle, even if its mesh reaches through; it is drawn whole | not counted: `docs/deferred.md`, "Meshes reaching past the mover reach" |
 | Recent exits | `kMaxRecentLinkExits`, 256 roots | a root coming out of a one-way end is not recorded and is drawn whole there | `RecentLinkExits::Refused`, logged once at each end of a run |
 | Entries | no cap of their own: the meshes within reach of an opening that reach through it, two draws each in a view holding both zones | the halves are queue items like any other, under the frame scratch instance grant (`features-and-passes.md`, the short-grant rule) | `InstancesDropped` |
 

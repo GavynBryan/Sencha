@@ -9,11 +9,13 @@
 #include <physics/PhysicsQueries.h>
 #include <physics/components/CharacterController.h>
 #include <world/SimulationAuthority.h>
+#include <world/WorldGravity.h>
 #include <world/relocation/Relocation.h>
 #include <zone/CrossingAdmission.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <span>
 #include <utility>
@@ -262,20 +264,178 @@ namespace
         placed = centre;
         return true;
     }
+
+    // Whether a centre at the plane may pass it, given the crossing under way before the sweep.
+    CrossingAdmission JudgeAtPlane(const World& world, CharacterMoverPool* movers, EntityId entity,
+                                   const CharacterController& shape, const ResolvedLinks& links,
+                                   const Candidate& judged, const Vec3d& centre, const LinkCrossing& before)
+    {
+        const auto refused = [](CrossingRefusal why) { return CrossingAdmission{ .Refusal = why }; };
+        if (before.Phase == CrossingPhase::Committed)
+            return refused(CrossingRefusal::ReverseBeforeClear);
+        const bool sameAperture =
+            before.Phase == CrossingPhase::Overlapping && SameEnd(judged.End, before.Link, before.Entered);
+        if (sameAperture && before.Refusal != CrossingRefusal::None && !IsSimulationAuthority(world))
+            return refused(before.Refusal);
+        const CrossingAdmission admitted = AdmitCrossing(world, entity, CrossingEndOf(judged.End));
+        if (admitted.Refusal != CrossingRefusal::None)
+            return admitted;
+        const std::optional<StaticCollisionSource> exitCollision =
+            StaticCollisionAt(movers, judged.End.Id, OtherSide(judged.End.Side));
+        if (!exitCollision)
+            return refused(CrossingRefusal::NoLocalCollision);
+        if (judged.Seen.Input == CrossingInput::CentrePassed && movers != nullptr
+            && !CharacterHasRoomAt(movers->Physics(), entity, shape,
+                                   PlaceAtExit(links, judged.End, *judged.Seen.Crossing, centre).Centre,
+                                   *exitCollision))
+            return refused(CrossingRefusal::ExitBlocked);
+        return admitted;
+    }
+
+    // Out of an opening in a floor that will not carry the character, which has nothing under it there.
+    bool PutOnRim(World& world, CharacterMoverPool* movers, EntityId entity, const CharacterController& shape,
+                  const LinkEnd& end, const Vec3d& up, const Vec3d& centre)
+    {
+        if (movers == nullptr)
+            return false;
+        const std::optional<Vec3d> rim =
+            NearestRoomOnRim(movers->Physics(), entity, shape, *end.Frame, up, centre,
+                             StaticCollisionAt(movers, end.Id, end.Side).value_or(StaticCollisionSource{}));
+        if (!rim)
+            return false;
+        PlaceCharacterCentre(world, movers, entity, *rim, CharacterPlacement::Continuous);
+        if (KinematicState* motion = world.TryGet<KinematicState>(entity))
+            motion->Velocity = Vec3d::Zero();
+        return true;
+    }
+
+    // Keeps a centre a sweep took to or behind the plane out of the opening: on the rim of one
+    // in a floor, else held in front of the plane when `held`.
+    void KeepOut(World& world, CharacterMoverPool* movers, EntityId entity, const CharacterController& shape,
+                 const LinkEnd& end, const Vec3d& centre, bool held, LinkCrossings& log)
+    {
+        const Vec3d up = GravityOf(world).Up;
+        if (ApertureFacesUp(*end.Frame, up) && PutOnRim(world, movers, entity, shape, end, up, centre))
+            log.Stats.PutOnRim += log.Recording == LinkCrossingOrigin::Live ? 1u : 0u;
+        else if (held)
+            Hold(world, movers, entity, *end.Frame, centre);
+    }
+
+    CollisionShape ShrunkCapsule(const CharacterController& shape)
+    {
+        return CollisionShape::MakeCapsule(std::max(0.0f, shape.Radius - ApertureTolerance::CapsuleRoom),
+                                           CapsuleHalfSegment(shape));
+    }
+
+    PhysicsQueryFilter SolidAround(const EntityId& entity, StaticCollisionSource staticCollision)
+    {
+        return PhysicsQueryFilter{ .IgnoreEntities = std::span(&entity, 1),
+                                   .IncludeCharacters = false,
+                                   .StaticCollision = staticCollision };
+    }
+
+    // Whether the capsule CharacterHasRoomAt tests meets nothing on the straight way from `from` to `to`.
+    bool CharacterReaches(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
+                          const Vec3d& from, const Vec3d& to, StaticCollisionSource staticCollision)
+    {
+        const Vec3d path = to - from;
+        const float length = path.Magnitude();
+        return !PhysicsQueries(physics)
+                    .SweepShape(ShrunkCapsule(shape), from, Quatf::Identity(), path * (1.0f / length), length,
+                                SolidAround(entity, staticCollision))
+                    .Hit;
+    }
+
+    Vec3d OnPlane(const ApertureFrame& frame, const Vec2d& at)
+    {
+        return frame.Origin + frame.Right * at.X + frame.Up * at.Y;
+    }
+
+    // The nearest point in the plane to `at` where the capsule's centre may pass.
+    Vec2d WithinFit(const ApertureFrame& frame, const Vec2d& at, float radius)
+    {
+        const float fitX = std::max(0.0f, frame.HalfExtents.X + FitTolerance(radius));
+        const float fitY = std::max(0.0f, frame.HalfExtents.Y + FitTolerance(radius));
+        return Vec2d{ std::clamp(at.X, -fitX, fitX), std::clamp(at.Y, -fitY, fitY) };
+    }
+
+    // How far the capsule's centre stands off a plane it touches, its axis along `up`.
+    float CapsuleStandOff(const CharacterController& shape, const Vec3d& normal, const Vec3d& up)
+    {
+        return shape.Radius + CapsuleHalfSegment(shape) * std::abs(normal.Dot(up));
+    }
+
+    void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre)
+    {
+        std::ranges::stable_sort(candidates, {},
+                                 [&](const Vec3d& candidate) { return (candidate - centre).SqrMagnitude(); });
+    }
 }
 
 bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
                         const Vec3d& centre, StaticCollisionSource staticCollision)
 {
-    const float radius = std::max(0.0f, shape.Radius - ApertureTolerance::CapsuleRoom);
-    const float halfSegment = CapsuleHalfSegment(shape);
-    const PhysicsQueryFilter filter{ .IgnoreEntities = std::span(&entity, 1),
-                                     .IncludeCharacters = false,
-                                     .StaticCollision = staticCollision };
     std::vector<EntityId> blocking;
-    PhysicsQueries(physics).OverlapShape(CollisionShape::MakeCapsule(radius, halfSegment), centre, Quatf::Identity(),
-                                         blocking, filter);
+    PhysicsQueries(physics).OverlapShape(ShrunkCapsule(shape), centre, Quatf::Identity(), blocking,
+                                         SolidAround(entity, staticCollision));
     return blocking.empty();
+}
+
+std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
+                                        const CharacterController& shape, const ApertureFrame& frame,
+                                        const Vec3d& centre, StaticCollisionSource around)
+{
+    const Vec2d lateral = ApertureCoordinates(frame, centre);
+    const float clear = CapsuleStandOff(shape, frame.Normal, Vec3d::Up());
+    std::array<Vec3d, 8> candidates{};
+    std::size_t count = 0;
+    for (const Vec2d& at : { lateral, WithinFit(frame, lateral, shape.Radius) })
+        for (const float out : { ApertureTolerance::ExitSeparation, clear * 0.5f, clear,
+                                 clear + ApertureTolerance::ClearHysteresis })
+            candidates[count++] = OnPlane(frame, at) + frame.Normal * out;
+    NearestFirst(candidates, centre);
+    const auto roomy = std::ranges::find_if(candidates, [&](const Vec3d& candidate) {
+        return physics == nullptr || CharacterHasRoomAt(*physics, entity, shape, candidate, around);
+    });
+    return roomy != candidates.end() ? std::optional(*roomy) : std::nullopt;
+}
+
+std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
+                                      const ApertureFrame& frame, const Vec3d& up, const Vec3d& centre,
+                                      StaticCollisionSource around)
+{
+    const Vec2d lateral = ApertureCoordinates(frame, centre);
+    const Vec3d lift = frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth));
+    const Vec3d over = OnPlane(frame, WithinFit(frame, lateral, shape.Radius)) + lift;
+    const auto stands = [&](const Vec3d& pose) {
+        return CharacterReaches(physics, entity, shape, over, pose, around)
+            && !CharacterHasRoomAt(physics, entity, shape,
+                                   pose - up * (shape.SkinWidth + 2.0f * ApertureTolerance::CapsuleRoom), around);
+    };
+    const Vec2d half = frame.HalfExtents;
+    const float alongX = std::clamp(lateral.X, -half.X, half.X);
+    const float alongY = std::clamp(lateral.Y, -half.Y, half.Y);
+    for (const float out : { shape.Radius + ApertureTolerance::ClearHysteresis + ApertureTolerance::CapsuleFit,
+                             ApertureTolerance::ExitSeparation })
+    {
+        std::array<Vec3d, 4> sides{ OnPlane(frame, { half.X + out, alongY }) + lift,
+                                    OnPlane(frame, { -half.X - out, alongY }) + lift,
+                                    OnPlane(frame, { alongX, half.Y + out }) + lift,
+                                    OnPlane(frame, { alongX, -half.Y - out }) + lift };
+        NearestFirst(sides, centre);
+        if (const auto found = std::ranges::find_if(sides, stands); found != sides.end())
+            return *found;
+    }
+    return std::nullopt;
+}
+
+bool ApertureClosedTo(const World& world, EntityId character, LocalCollisionKey aperture)
+{
+    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
+    const ResolvedLink* link = links != nullptr ? links->Find(aperture.Link) : nullptr;
+    return link != nullptr
+        && CrossingRefusalEverywhere(world, character, CrossingEndOf(EndOf(*link, aperture.Side)))
+        != CrossingRefusal::None;
 }
 
 std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool* movers, LinkId link, DockSide side)
@@ -405,28 +565,10 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
         judged.Seen.Input == CrossingInput::CentrePassed || judged.Seen.Input == CrossingInput::CentreBehind;
     const bool sameAperture = before.Phase == CrossingPhase::Overlapping && before.Link == judged.End.Id
         && before.Entered == judged.End.Side;
-    CrossingRefusal refusal = CrossingRefusal::None;
-    CrossingAdmission admitted;
-    if (atPlane && !entering)
-        refusal = CrossingRefusal::ReverseBeforeClear;
-    else if (atPlane && sameAperture && before.Refusal != CrossingRefusal::None && !IsSimulationAuthority(world))
-        refusal = before.Refusal;
-    else if (atPlane)
-    {
-        admitted = AdmitCrossing(world, entity, CrossingEndOf(judged.End));
-        refusal = admitted.Refusal;
-        const std::optional<StaticCollisionSource> exitCollision =
-            refusal == CrossingRefusal::None ? StaticCollisionAt(movers, judged.End.Id, OtherSide(judged.End.Side))
-                                             : std::nullopt;
-        if (refusal == CrossingRefusal::None && !exitCollision)
-            refusal = CrossingRefusal::NoLocalCollision;
-        if (refusal == CrossingRefusal::None && judged.Seen.Input == CrossingInput::CentrePassed
-            && movers != nullptr
-            && !CharacterHasRoomAt(movers->Physics(), entity, *shape,
-                                   PlaceAtExit(*links, judged.End, *judged.Seen.Crossing, capsule.Centre).Centre,
-                                   *exitCollision))
-            refusal = CrossingRefusal::ExitBlocked;
-    }
+    const CrossingAdmission admitted =
+        atPlane ? JudgeAtPlane(world, movers, entity, *shape, *links, judged, capsule.Centre, before)
+                : CrossingAdmission{};
+    CrossingRefusal refusal = admitted.Refusal;
     if (judged.Seen.Input == CrossingInput::CentreBehind && entering)
         record(LinkCrossingEventKind::CentreBehind, judged.End.Id, judged.End.Side, refusal);
     CrossingStep step = StepCrossingPhase(before.Phase, judged.Seen.Input, refusal == CrossingRefusal::None);
@@ -465,11 +607,11 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
                                        .Centre = centre });
         return;
     }
-    if (step.Action == CrossingAction::Hold)
-    {
-        Hold(world, movers, entity, *judged.End.Frame, to);
+    const bool holds = step.Action == CrossingAction::Hold;
+    if (holds || judged.Seen.Input == CrossingInput::CentreBehind)
+        KeepOut(world, movers, entity, *shape, judged.End, to, holds, log);
+    if (holds)
         record(LinkCrossingEventKind::Held, judged.End.Id, entered, refusal);
-    }
     if (before.Phase == CrossingPhase::Clear && step.Next == CrossingPhase::Overlapping)
         record(LinkCrossingEventKind::OverlapBegan, judged.End.Id, entered, refusal);
     else if (before.Phase != CrossingPhase::Clear && step.Next == CrossingPhase::Clear)

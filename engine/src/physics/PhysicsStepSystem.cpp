@@ -73,8 +73,9 @@ void PhysicsStepSystem::ReportBeyondReach()
     const bool failed = now != ReportedBeyondReach;
     ReportedBeyondReach = now;
     if (failed && ReachLog.Record() && Log != nullptr)
-        Log->Warn("Something larger than a local collision set's reach ({} m past the aperture) is at an aperture; "
-                  "it meets the level's static geometry there, so the aperture is solid to it",
+        Log->Warn("Something larger than a local collision set's reach ({:.1f} m past the aperture unless more was "
+                  "asked) is at an aperture; it meets the level's static geometry there, so the aperture is solid to "
+                  "it until a set that reaches far enough is built",
                   LocalCollisionSets::ReachMargin);
     if (const auto ended = ReachLog.EndPeriod(); ended.has_value() && Log != nullptr)
         Log->Warn("Nothing is beyond a local collision set's reach any more, after {} ticks", ended->Periods);

@@ -58,6 +58,8 @@ namespace ApertureTolerance
     // Metres a capsule is shrunk by when asked whether it has room, so the floor
     // it stands on and a wall it brushes do not count against it.
     inline constexpr float CapsuleRoom = 0.05f;
+    // Cosine of the steepest an aperture may lie and still be an opening in a floor.
+    inline constexpr float FacesUp = 0.70710678f;
 }
 
 enum class ApertureFrameFault : std::uint8_t
@@ -122,6 +124,11 @@ struct ApertureInterval
 // A capsule is the points within `radius` of the segment from `a` to `b`.
 [[nodiscard]] ApertureInterval CapsuleSupportInterval(const ApertureFrame& frame, const Vec3d& a, const Vec3d& b,
                                                       float radius);
+// Whether the aperture lies in a floor for something whose up is the unit vector `up`.
+[[nodiscard]] inline bool ApertureFacesUp(const ApertureFrame& frame, const Vec3d& up)
+{
+    return frame.Normal.Dot(up) >= ApertureTolerance::FacesUp;
+}
 // The box around the aperture's rectangle.
 [[nodiscard]] Aabb3d ApertureBounds(const ApertureFrame& frame);
 // The nearest and farthest a box reaches from `origin` along a unit `axis`.
@@ -137,9 +144,9 @@ struct ApertureInterval
 // side, and `margin` either side of its plane.
 [[nodiscard]] bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin);
 
-// Metres past an aperture's rectangle, and either side of its plane, that the
-// largest mover meant to cross it reaches: its size and one tick of its travel.
-inline constexpr float kApertureMoverReach = 2.5f;
+// Metres past an aperture's rectangle, and in front of its plane, within which a
+// root may have a mesh reaching through it.
+inline constexpr float kStraddlingRootReach = 2.5f;
 
 // Whether `point` is not behind the plane, and lies within `reach` of the rectangle
 // and of the plane.

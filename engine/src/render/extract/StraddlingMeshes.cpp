@@ -123,7 +123,7 @@ void StraddlingMeshTable::ConsiderRoot(EntityId root, const WorldTransformHistor
     for (std::uint32_t end = 0; end < endCount; ++end)
     {
         const NearEnd& near = ends[end];
-        if (!PointInFrontWithinApertureReach(near.Frame, at, kApertureMoverReach))
+        if (!PointInFrontWithinApertureReach(near.Frame, at, kStraddlingRootReach))
             continue;
         if (AdmitsStraddleThrough(*near.Link, near.Side, root, exits))
             RootEnds.push_back(end);

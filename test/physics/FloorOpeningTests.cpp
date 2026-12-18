@@ -1,0 +1,500 @@
+// Apertures lying flat in a floor and a ceiling: a character stands on the rim,
+// drops through the opening and comes out of the ceiling (docs/zone/links.md,
+// "Openings in a floor").
+
+#include "LinkCrossingHost.h"
+
+#include <movement/CharacterTickStep.h>
+#include <movement/LinkTraversal.h>
+#include <movement/MovementIntent.h>
+#include <movement/components/CharacterFacts.h>
+#include <movement/components/MotionChannels.h>
+#include <physics/CharacterReach.h>
+#include <world/relocation/RelocationSerial.h>
+#include <zone/CrossesZones.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <string>
+#include <vector>
+
+using namespace LinkCrossingTest;
+
+namespace
+{
+    constexpr float kCeiling = 6.0f;
+    // A default character's centre standing on the floor at zero.
+    constexpr float kStanding = 0.9f;
+    constexpr float kGravity = 9.81f;
+
+    EntityBuildPackage ApertureLying(PersistentEntityId id, const Vec3d& position, float pitchDegrees,
+                                     const Vec2d& mouth)
+    {
+        EntityBuildPackage package;
+        const PackageEntityId entity = package.CreateEntity();
+        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
+        EXPECT_TRUE(package.SetPersistentId(entity, id));
+        const Transform3f pose{ position, Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(pitchDegrees)), Vec3d::One() };
+        EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{ pose }));
+        EXPECT_TRUE(package.AddComponent<LinkAperture>(entity, LinkAperture{ mouth }));
+        return package;
+    }
+
+    // The room's aperture lies in its floor at the origin, facing up; the hall's in its
+    // ceiling at x = 40, six metres over the hall's floor, facing down. Both slabs are whole.
+    struct FloorWorld : LinkCrossingHost
+    {
+        explicit FloorWorld(const Vec2d& mouth = { 1.0f, 1.0f }, std::uint32_t directions = DockDirectionBoth,
+                            bool hallArrived = true)
+            : Mouth(mouth)
+        {
+            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, -0.25f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(40.0f, -0.25f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(40.0f, kCeiling + 0.25f, 0.0f));
+            Import(kRoom, ApertureLying(kRoomAperture, Vec3d::Zero(), 90.0f, mouth));
+            if (hallArrived)
+                ImportHall();
+            WorldLink link = LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
+            link.Directions = directions;
+            EntityBuildPackage links;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
+            ImportLinks(links);
+            Movers.RecordSweeps(true);
+        }
+
+        void ImportHall()
+        {
+            Import(kHall, ApertureLying(kHallAperture, Vec3d{ 40.0f, kCeiling, 0.0f }, -90.0f, Mouth));
+        }
+
+        EntityId Standing(float x, float z = 0.0f)
+        {
+            return Character(Vec3d{ x, kStanding + 0.02f, z }, PersistentStoragePartition);
+        }
+
+        std::uint64_t Crossings(EntityId character) { return RelocationSerialOf(Runtime.Entities(), character); }
+
+        SupportKind Support(EntityId character)
+        {
+            return std::as_const(Runtime.Entities()).TryGet<SupportState>(character)->Kind;
+        }
+
+        // One tick of walking under gravity, as locomotion would ask for it.
+        void Walk(EntityId character, const Vec3d& across)
+        {
+            const World& world = Runtime.Entities();
+            const KinematicState* motion = world.TryGet<KinematicState>(character);
+            const bool supported = motion == nullptr || Support(character) == SupportKind::Stable;
+            const float down = supported ? -kGravity * kDt : motion->Velocity.Y - kGravity * kDt;
+            Tick(character, Vec3d(across.X, down, across.Z));
+        }
+
+        void Walk(EntityId character, const Vec3d& across, int ticks)
+        {
+            for (int tick = 0; tick < ticks; ++tick)
+                Walk(character, across);
+        }
+
+        // Standing on the room's floor, all of it in front of the opening's plane.
+        void ExpectStandingInTheRoom(EntityId character, const std::string& what)
+        {
+            EXPECT_EQ(Crossings(character), 0u) << what;
+            EXPECT_NEAR(Centre(character).Y, kStanding, 0.03f) << what;
+            EXPECT_EQ(Support(character), SupportKind::Stable) << what;
+        }
+
+        LinkTraversalStats& Stats() { return EnsureLinkCrossings(Runtime.Entities()).Stats; }
+
+        Vec2d Mouth;
+    };
+
+    PhysicsBodyId AddMovingBox(PhysicsWorld& physics, const Vec3d& halfExtents, const Vec3d& centre)
+    {
+        BodyDesc box;
+        box.Shape = CollisionShape::MakeBox(halfExtents);
+        box.Position = centre;
+        box.Motion = BodyMotion::Kinematic;
+        box.Layer = CollisionLayer::Moving;
+        return physics.AddBody(box);
+    }
+}
+
+TEST(FloorOpening, ACharacterStandingOverTheOpeningDropsThroughAndComesOutOfTheCeiling)
+{
+    FloorWorld fx;
+    const EntityId walker = fx.Standing(0.0f);
+    for (int tick = 0; tick < 60 && fx.Crossings(walker) == 0; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -4.0f, 0.0f));
+
+    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 0u) << "the uncut floor was met instead of the opening";
+    ASSERT_EQ(fx.Crossings(walker), 1u) << "stopped at height " << fx.Centre(walker).Y;
+    EXPECT_NEAR(fx.Centre(walker).X, 40.0f, 0.05f);
+    EXPECT_LT(fx.Centre(walker).Y, kCeiling);
+
+    fx.Walk(walker, Vec3d::Zero(), 120);
+    EXPECT_NEAR(fx.Centre(walker).Y, kStanding, 0.03f) << "on the hall's floor";
+    EXPECT_EQ(fx.Support(walker), SupportKind::Stable);
+}
+
+// Every height a tick at the default speed limit can begin at and still touch the opening.
+TEST(FloorOpening, AtTheSpeedLimitTheOpeningIsStillWithinReach)
+{
+    FloorWorld fx;
+    const EntityId walker = fx.Standing(0.0f);
+    const float tick = kDefaultCharacterSpeedLimit * kDt;
+    for (float height = kStanding; height < kStanding + tick + 0.1f; height += 0.04f)
+        for (const Vec3d& heading : { Vec3d(0.0f, -1.0f, 0.0f), Vec3d(1.0f, 0.0f, 0.0f), Vec3d(0.7071f, -0.7071f, 0.0f),
+                                      Vec3d(0.0f, -0.7071f, -0.7071f) })
+        {
+            (void)PlaceCharacterCentre(fx.Runtime.Entities(), &fx.Movers, walker, Vec3d{ 0.0f, height, 0.0f },
+                                       CharacterPlacement::Snapped);
+            EndLinkCrossing(*fx.Runtime.Entities().TryGet<LinkCrossing>(walker));
+            fx.Tick(walker, heading * kDefaultCharacterSpeedLimit);
+            ASSERT_EQ(fx.Sets.Stats().BeyondReach, 0u)
+                << "from " << height << " heading (" << heading.X << ", " << heading.Y << ", " << heading.Z << ")";
+        }
+}
+
+TEST(FloorOpening, PastTheSpeedLimitTheUncutFloorStopsItAndIsCounted)
+{
+    FloorWorld fx;
+    const EntityId walker = fx.Character(Vec3d{ 0.0f, kStanding + 1.0f, 0.0f }, PersistentStoragePartition);
+    fx.Tick(walker, Vec3d(0.0f, -(kDefaultCharacterSpeedLimit * 2.0f), 0.0f));
+    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 1u);
+    EXPECT_EQ(fx.Crossings(walker), 0u);
+    EXPECT_GT(fx.Centre(walker).Y, 0.85f);
+
+    fx.Walk(walker, Vec3d::Zero(), 60);
+    EXPECT_EQ(fx.Crossings(walker), 1u) << "and the next tick at an ordinary speed meets the opening";
+}
+
+TEST(FloorOpening, TheRimHoldsACharacterUpStandingAndWalkingAlongIt)
+{
+    FloorWorld fx;
+    // Centre over the floor, capsule reaching out over the opening.
+    const EntityId walker = fx.Standing(1.12f, -0.8f);
+    fx.Walk(walker, Vec3d::Zero(), 30);
+    fx.ExpectStandingInTheRoom(walker, "still");
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        fx.Walk(walker, Vec3d(0.0f, 0.0f, 1.6f));
+        fx.ExpectStandingInTheRoom(walker, std::format("walking, tick {}", tick));
+    }
+    EXPECT_NEAR(fx.Centre(walker).X, 1.12f, 0.02f);
+    EXPECT_GT(fx.Centre(walker).Z, 0.7f);
+}
+
+// From every side and across the width, at a walk: over the rim, in, and out of the ceiling.
+TEST(FloorOpening, WalkingInFromAnySideFallsThrough)
+{
+    for (const float speed : { 1.0f, 3.0f, 5.0f })
+        for (const float lateral : { 0.0f, 0.4f, -0.65f })
+            for (const bool alongX : { true, false })
+                for (const float from : { -2.0f, 2.0f })
+                {
+                    FloorWorld fx;
+                    const EntityId walker = alongX ? fx.Standing(from, lateral) : fx.Standing(lateral, from);
+                    const float ahead = from < 0.0f ? speed : -speed;
+                    const Vec3d across = alongX ? Vec3d(ahead, 0.0f, 0.0f) : Vec3d(0.0f, 0.0f, ahead);
+                    for (int tick = 0; tick < 240 && fx.Crossings(walker) == 0; ++tick)
+                        fx.Walk(walker, across);
+                    const std::string what = std::format("{} m/s, {} off centre, from {} along {}", speed, lateral, from,
+                                                         alongX ? "x" : "z");
+                    const Vec3d end = fx.Centre(walker);
+                    EXPECT_EQ(fx.Crossings(walker), 1u)
+                        << what << " ended at (" << end.X << ", " << end.Y << ", " << end.Z << ")";
+                    fx.Walk(walker, Vec3d::Zero(), 120);
+                    EXPECT_NEAR(fx.Centre(walker).Y, kStanding, 0.03f) << what << ", on the hall's floor";
+                }
+}
+
+// Pushed against one side of the opening the whole way, going in and coming out: no edge of either slab holds it.
+TEST(FloorOpening, PushingAgainstItsSideTheWholeWayThroughDoesNotHangThere)
+{
+    for (const float speed : { 1.0f, 3.0f, 5.0f })
+        for (const Vec3d& towards : { Vec3d(1, 0, 0), Vec3d(-1, 0, 0), Vec3d(0, 0, 1), Vec3d(0, 0, -1),
+                                      Vec3d(0.7071f, 0, 0.7071f) })
+            for (const bool turnsRound : { false, true })
+            {
+                FloorWorld fx;
+                const EntityId walker = fx.Standing(towards.X * -0.6f, towards.Z * -0.6f);
+                int ticks = 0;
+                while (ticks < 90 && fx.Centre(walker).X < 20.0f)
+                {
+                    fx.Walk(walker, towards * speed);
+                    ++ticks;
+                }
+                const std::string what = std::format("{} m/s towards ({}, {}){}", speed, towards.X, towards.Z,
+                                                     turnsRound ? ", then back" : "");
+                ASSERT_LT(ticks, 90) << what << ": held in the room's floor at height " << fx.Centre(walker).Y;
+                while (ticks < 240 && fx.Centre(walker).Y > 1.0f)
+                {
+                    fx.Walk(walker, towards * (turnsRound ? -speed : speed));
+                    ++ticks;
+                }
+                EXPECT_LT(ticks, 200) << what << ": held in the hall's ceiling at height " << fx.Centre(walker).Y;
+            }
+}
+
+// Falling onto the edge of the opening at every offset: through it, or standing on its rim, never in between.
+TEST(FloorOpening, FallingOntoTheEdgeEndsThroughItOrOnTheRim)
+{
+    for (float lateral = 0.5f; lateral < 1.4f; lateral += 0.03f)
+        for (const float speed : { 2.0f, 12.0f, 49.0f })
+        {
+            FloorWorld fx;
+            const EntityId walker = fx.Character(Vec3d{ lateral, 2.5f, 0.1f }, PersistentStoragePartition);
+            fx.Tick(walker, Vec3d(0.0f, -speed, 0.0f));
+            int behind = 0;
+            for (int tick = 0; tick < 120; ++tick)
+            {
+                fx.Walk(walker, Vec3d::Zero());
+                behind += fx.Crossings(walker) == 0 && fx.Centre(walker).Y < 0.0f ? 1 : 0;
+            }
+            const std::string what = std::format("{} off centre at {} m/s", lateral, speed);
+            EXPECT_EQ(behind, 0) << what << ": left behind the plane";
+            EXPECT_NEAR(fx.Centre(walker).Y, kStanding, 0.03f) << what;
+            EXPECT_EQ(fx.Support(walker), SupportKind::Stable) << what;
+        }
+}
+
+// An opening the capsule does not fit: walked over, and never sunk into.
+TEST(FloorOpening, AnOpeningTooSmallForTheCapsuleIsWalkedOver)
+{
+    for (const float half : { 0.1f, 0.2f, 0.3f, 0.315f })
+    {
+        FloorWorld fx(Vec2d{ half, half });
+        const EntityId walker = fx.Standing(-1.5f);
+        float lowest = kStanding;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            fx.Walk(walker, Vec3d(2.0f, 0.0f, 0.0f));
+            lowest = std::min(lowest, fx.Centre(walker).Y);
+        }
+        EXPECT_EQ(fx.Crossings(walker), 0u) << "half " << half;
+        EXPECT_GT(lowest, 0.55f) << "half " << half << " sank into it";
+        EXPECT_GT(fx.Centre(walker).X, half + 0.4f) << "half " << half << " was caught by it";
+
+        const EntityId standing = fx.Standing(0.0f);
+        for (int tick = 0; tick < 120; ++tick)
+            fx.Walk(standing, Vec3d::Zero());
+        EXPECT_GT(fx.Centre(standing).Y, 0.55f) << "half " << half;
+        EXPECT_EQ(fx.Crossings(standing), 0u) << "half " << half;
+    }
+}
+
+TEST(FloorOpening, AnEndThatLetsNobodyInIsSolidFloor)
+{
+    FloorWorld fx({ 1.0f, 1.0f }, DockDirectionBToA);
+    const EntityId still = fx.Standing(0.0f);
+    fx.Walk(still, Vec3d::Zero(), 60);
+    fx.ExpectStandingInTheRoom(still, "still");
+    EXPECT_NEAR(fx.Centre(still).X, 0.0f, 1e-3f) << "the floor holds it where it stands";
+
+    const EntityId walker = fx.Standing(-2.0f, 0.3f);
+    fx.Walk(walker, Vec3d::Zero(), 10);
+    for (int tick = 0; tick < 120; ++tick)
+    {
+        fx.Walk(walker, Vec3d(2.0f, 0.0f, 0.0f));
+        fx.ExpectStandingInTheRoom(walker, std::format("tick {}", tick));
+    }
+    EXPECT_GT(fx.Centre(walker).X, 1.5f);
+    EXPECT_EQ(fx.Stats().PutOnRim, 0u);
+}
+
+TEST(FloorOpening, ACharacterBoundToItsZoneStandsOnTheOpeningOthersFallThrough)
+{
+    FloorWorld fx;
+    const EntityId bound = fx.Character(Vec3d{ 0.0f, kStanding, 0.0f }, fx.PartitionOf(kRoom));
+    for (int tick = 0; tick < 60; ++tick)
+        fx.Walk(bound, Vec3d::Zero());
+    fx.ExpectStandingInTheRoom(bound, "bound to its zone");
+
+    const EntityId free = fx.Standing(0.0f, 0.1f);
+    for (int tick = 0; tick < 60; ++tick)
+        fx.Walk(free, Vec3d::Zero());
+    EXPECT_EQ(fx.Crossings(free), 1u);
+}
+
+TEST(FloorOpening, AnOpeningWhoseFarZoneHasNotArrivedIsFloorUntilItDoes)
+{
+    FloorWorld fx({ 1.0f, 1.0f }, DockDirectionBoth, false);
+    const EntityId walker = fx.Standing(0.2f);
+    fx.Walk(walker, Vec3d::Zero(), 60);
+    fx.ExpectStandingInTheRoom(walker, "the hall is not there yet");
+
+    fx.ImportHall();
+    fx.Resolve();
+    fx.Walk(walker, Vec3d::Zero(), 60);
+    EXPECT_EQ(fx.Crossings(walker), 1u);
+}
+
+// What only the authority knows does not close the floor, or a client would fall in
+// where the authority stands; the traveller ends on the rim instead.
+TEST(FloorOpening, ARefusalOnlyTheAuthorityKnowsPutsItOnTheRim)
+{
+    FloorWorld fx;
+    ZoneParticipation asleep = kPlayed;
+    asleep.Logic = false;
+    fx.SetParticipation(kHall, asleep);
+    const EntityId visitor = fx.Character(Vec3d{ 0.0f, kStanding, 0.0f }, fx.PartitionOf(kRoom));
+    fx.Runtime.Entities().AddComponent<CrossesZones>(visitor);
+    EXPECT_FALSE(ApertureClosedTo(fx.Runtime.Entities(), visitor, { kDoor, DockSide::A }));
+    for (int tick = 0; tick < 120; ++tick)
+        fx.Walk(visitor, Vec3d::Zero());
+    EXPECT_GT(fx.Stats().Refusals[static_cast<std::size_t>(CrossingRefusal::DestinationNoLogic)], 0u);
+    EXPECT_GE(fx.Stats().PutOnRim, 1u);
+    fx.ExpectStandingInTheRoom(visitor, "on the rim");
+    EXPECT_GT(std::max(std::abs(fx.Centre(visitor).X), std::abs(fx.Centre(visitor).Z)), 1.0f);
+}
+
+// A moving box hangs where the ceiling lets out. The character is put back on the rim, standing.
+TEST(FloorOpening, ABlockedFarSidePutsItBackOnTheRimStanding)
+{
+    for (const float lateral : { 0.0f, 0.3f, -0.5f })
+    {
+        FloorWorld fx;
+        const PhysicsBodyId box =
+            AddMovingBox(fx.Physics, Vec3d(1.5f, 0.2f, 1.5f), Vec3d(40.0f, kCeiling - 0.4f, 0.0f));
+        const EntityId walker = fx.Standing(lateral);
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            fx.Walk(walker, Vec3d::Zero());
+            ASSERT_GE(fx.Centre(walker).Y, 0.0f) << "tick " << tick;
+        }
+        fx.ExpectStandingInTheRoom(walker, std::format("lateral {}", lateral));
+        EXPECT_EQ(fx.Stats().PutOnRim, 1u) << "once, not bouncing";
+        EXPECT_GT(std::max(std::abs(fx.Centre(walker).X), std::abs(fx.Centre(walker).Z)), 1.0f);
+
+        fx.Physics.RemoveBody(box);
+        const Vec3d centre = fx.Centre(walker);
+        fx.Walk(walker, Vec3d(-centre.X, 0.0f, -centre.Z) * 2.0f, 60);
+        EXPECT_EQ(fx.Crossings(walker), 1u) << "and walking back in crosses once the way is clear";
+    }
+}
+
+// The nearest side is behind a railing the capsule cannot pass: it is not put through it.
+TEST(FloorOpening, TheRimBehindARailingIsNotChosen)
+{
+    FloorWorld fx;
+    (void)AddStaticBox(fx.Physics, Vec3d(0.05f, 0.5f, 4.0f), Vec3d(1.1f, 0.5f, 0.0f));
+    (void)AddMovingBox(fx.Physics, Vec3d(1.5f, 0.2f, 1.5f), Vec3d(40.0f, kCeiling - 0.4f, 0.0f));
+    const EntityId walker = fx.Standing(0.4f);
+    fx.Walk(walker, Vec3d::Zero(), 90);
+    fx.ExpectStandingInTheRoom(walker, "on an open side");
+    EXPECT_LT(fx.Centre(walker).X, 1.05f);
+}
+
+TEST(FloorOpening, RisingThroughTheCeilingComesOutOfTheFloorAndFallsBack)
+{
+    FloorWorld fx;
+    const EntityId jumper = fx.Character(Vec3d{ 40.0f, 4.5f, 0.0f }, PersistentStoragePartition);
+    fx.Tick(jumper, Vec3d(0.0f, 8.0f, 0.0f));
+    float highest = -1.0f;
+    for (int tick = 0; tick < 180; ++tick)
+    {
+        fx.Walk(jumper, Vec3d::Zero());
+        if (fx.Crossings(jumper) == 1u)
+            highest = std::max(highest, fx.Centre(jumper).Y);
+    }
+    EXPECT_EQ(fx.Crossings(jumper), 2u);
+    EXPECT_GT(highest, 0.5f) << "out of the floor";
+    EXPECT_NEAR(fx.Centre(jumper).X, 40.0f, 0.1f);
+    EXPECT_NEAR(fx.Centre(jumper).Y, kStanding, 0.03f) << "back on the hall's floor";
+}
+
+// Out of a floor that lets nothing back in: it lands beside the opening it came out of.
+TEST(FloorOpening, RisingOutOfAOneWayFloorLandsOnItsRim)
+{
+    FloorWorld fx({ 1.0f, 1.0f }, DockDirectionBToA);
+    const EntityId jumper = fx.Character(Vec3d{ 40.0f, 4.5f, 0.0f }, PersistentStoragePartition);
+    fx.Tick(jumper, Vec3d(0.0f, 8.0f, 0.0f));
+    for (int tick = 0; tick < 180; ++tick)
+        fx.Walk(jumper, Vec3d::Zero());
+    EXPECT_EQ(fx.Crossings(jumper), 1u);
+    EXPECT_LT(std::abs(fx.Centre(jumper).X), 2.0f) << "in the room";
+    EXPECT_NEAR(fx.Centre(jumper).Y, kStanding, 0.03f);
+    EXPECT_EQ(fx.Support(jumper), SupportKind::Stable);
+}
+
+TEST(FloorOpening, ALinkRemovedUnderACharacterWaistDeepLeavesItOnTheFloor)
+{
+    FloorWorld fx;
+    fx.PreSimulate();
+    const EntityId walker = fx.Standing(0.2f);
+    for (int tick = 0; tick < 60 && fx.Centre(walker).Y > 0.3f; ++tick)
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    ASSERT_LT(fx.Centre(walker).Y, 0.31f);
+    ASSERT_EQ(fx.Crossings(walker), 0u);
+
+    fx.DestroyLinks();
+    fx.PreSimulate();
+    fx.Traversal.ResolveVanishedLinks();
+    EXPECT_TRUE(CharacterHasRoomAt(fx.Physics, walker, CharacterController{}, fx.Centre(walker),
+                                   StaticCollisionSource{}));
+    fx.Walk(walker, Vec3d::Zero(), 30);
+    fx.ExpectStandingInTheRoom(walker, "the floor closed");
+}
+
+// A capsule larger than the default one asks its link for more reach, and only that link grows.
+TEST(FloorOpening, ACapsuleLargerThanTheDefaultAsksForTheReachItNeeds)
+{
+    FloorWorld fx({ 1.5f, 1.5f });
+    CharacterController tall;
+    tall.Height = 3.4f;
+    tall.Radius = 0.6f;
+    const EntityId giant = fx.Standing(0.0f);
+    World& world = fx.Runtime.Entities();
+    *world.TryGet<CharacterController>(giant) = tall;
+    (void)PlaceCharacterCentre(world, nullptr, giant, Vec3d{ 0.0f, 1.72f, 0.0f }, CharacterPlacement::Snapped);
+    fx.Tick(giant, Vec3d(0.0f, -1.0f, 0.0f));
+    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 1u) << "the default reach is too short for it";
+
+    fx.Walk(giant, Vec3d::Zero(), 120);
+    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 1u) << "once the sets are built again they reach it";
+    EXPECT_EQ(fx.Crossings(giant), 1u);
+}
+
+TEST(FloorOpening, TheBulkPassAndTheSharedStepFallThroughOnTheSameTickAtTheSamePlace)
+{
+    for (const bool blocked : { false, true })
+    {
+        FloorWorld stepped;
+        FloorWorld bulk;
+        if (blocked)
+            for (FloorWorld* fx : { &stepped, &bulk })
+                (void)AddMovingBox(fx->Physics, Vec3d(1.5f, 0.2f, 1.5f), Vec3d(40.0f, kCeiling - 0.4f, 0.0f));
+        (void)stepped.Sets.BuildPending();
+        (void)bulk.Sets.BuildPending();
+        stepped.Movers.RecordSweeps(false);
+        const EntityId replayed = stepped.Standing(-1.6f, 0.1f);
+        const EntityId live = bulk.Standing(-1.6f, 0.1f);
+        MovementIntent intent;
+        intent.WishDir = Vec3d{ 1, 0, 0 };
+        for (int tick = 0; tick < 180; ++tick)
+        {
+            World& one = stepped.Runtime.Entities();
+            World& two = bulk.Runtime.Entities();
+            stepped.Movers.Reconcile(one, stepped.Partitions);
+            bulk.Movers.Reconcile(two, bulk.Partitions);
+            const std::uint64_t serialBefore = stepped.Crossings(replayed);
+            StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt);
+            // The request the sweep ran with: a crossing turned the stored one through the link afterwards.
+            MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
+            if (stepped.Crossings(replayed) != serialBefore)
+                request.Velocity =
+                    one.GetResource<ResolvedLinks>().Find(kDoor)->BToA.Rotation.RotateVector(request.Velocity);
+            *two.TryGet<MotionRequest>(live) = request;
+            bulk.Movers.Drive(two, bulk.Partitions, kDt);
+            bulk.Traversal.CrossRecordedSweeps();
+            bulk.Traversal.Drain();
+            ASSERT_LT((stepped.Centre(replayed) - bulk.Centre(live)).Magnitude(), 1e-4f)
+                << "tick " << tick << (blocked ? " blocked" : "");
+            ASSERT_EQ(stepped.Crossings(replayed), bulk.Crossings(live)) << "tick " << tick;
+        }
+        EXPECT_EQ(stepped.Crossings(replayed), blocked ? 0u : 1u);
+    }
+}

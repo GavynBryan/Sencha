@@ -923,6 +923,35 @@ TEST(LinkTraversal, ACrossingOnAClientJudgesNeitherTheDestinationsLogicNorTheSto
     EXPECT_EQ(fx.Refusals(CrossingRefusal::BoundToZone), 1u);
 }
 
+// The answer that keeps a floor closed (ApertureClosedTo) must be one the client reaches too.
+TEST(LinkTraversal, WhatRefusesOnEveryMachineIsTheSameOnAClientAsOnTheAuthority)
+{
+    for (const bool authoritative : { true, false })
+        for (const ZoneParticipation hall : { kPlayed, kNeighbour, kSeenOnly })
+            for (const std::uint32_t directions : { std::uint32_t{ DockDirectionBoth }, std::uint32_t{ DockDirectionBToA } })
+            {
+                TraversalWorld fx;
+                fx.Entities().AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = authoritative });
+                fx.RoomAndHall(directions, hall);
+                const EntityId visitor = fx.Character(Vec3d{ 0, 1, -1 }, fx.PartitionOf(kRoom));
+                fx.Entities().AddComponent<CrossesZones>(visitor);
+                const EntityId bound = fx.Character(Vec3d{ 0.2f, 1, -1 }, fx.PartitionOf(kRoom));
+                const CrossingEnd entered = CrossingEndOf(EndOf(*fx.Links().Find(kDoor), DockSide::A));
+                const bool oneWay = directions == DockDirectionBToA;
+
+                EXPECT_EQ(CrossingRefusalEverywhere(fx.Reader(), visitor, entered),
+                          oneWay ? CrossingRefusal::Direction : CrossingRefusal::None);
+                EXPECT_EQ(CrossingRefusalEverywhere(fx.Reader(), bound, entered),
+                          oneWay ? CrossingRefusal::Direction : CrossingRefusal::BoundToZone);
+                if (oneWay)
+                    continue;
+                const CrossingRefusal nowhereToRun =
+                    authoritative && !hall.Logic ? CrossingRefusal::DestinationNoLogic : CrossingRefusal::None;
+                EXPECT_EQ(AdmitCrossing(fx.Reader(), visitor, entered).Refusal,
+                          hall.Physics ? nowhereToRun : CrossingRefusal::DestinationNoPhysics);
+            }
+}
+
 #ifndef NDEBUG
 TEST(LinkTraversal, ACrossingAskedWithNoZoneRulesInstalledFailsLoudly)
 {

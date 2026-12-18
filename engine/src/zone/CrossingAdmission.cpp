@@ -49,39 +49,68 @@ CrossingEnd CrossingEndOf(const ResolvedLinkEnd& entered)
     };
 }
 
+namespace
+{
+    bool LeavesItsZone(const World& world, EntityId entity, const CrossingEnd& entered)
+    {
+        const StoragePartitionId stored = world.GetEntityPartition(entity);
+        return entered.ExitPartition.has_value() && stored != PersistentStoragePartition
+            && *entered.ExitPartition != stored;
+    }
+
+    ZoneCrossingRow ClassifiedByWorld(const World& world, EntityId entity)
+    {
+        const ZoneRules* rules = world.TryGetResource<ZoneRules>();
+        assert(rules != nullptr
+               && "a crossing is admitted by the World's ZoneRules: RegisterEngineZoneRules installs them");
+        return rules != nullptr ? ClassifyZoneCrossing(world, *rules, entity) : ZoneCrossingRow{};
+    }
+}
+
+CrossingRefusal CrossingRefusalEverywhere(const World& world, EntityId entity, const ZoneCrossingRow& row,
+                                          const CrossingEnd& entered)
+{
+    if (row.Upright && !entered.Upright)
+        return CrossingRefusal::NotUpright;
+    if (!LetsTravellerIn(entered.Entered, entered.Directions))
+        return CrossingRefusal::Direction;
+    if (!LeavesItsZone(world, entity, entered))
+        return CrossingRefusal::None;
+    if (row.Rule == ZoneCrossingRule::HomeBound)
+        return CrossingRefusal::BoundToZone;
+    if (row.Rule == ZoneCrossingRule::Crosses && ZoneTransferRefusal(world, entity).has_value())
+        return CrossingRefusal::TransferRefused;
+    return CrossingRefusal::None;
+}
+
+CrossingRefusal CrossingRefusalEverywhere(const World& world, EntityId entity, const CrossingEnd& entered)
+{
+    return CrossingRefusalEverywhere(world, entity, ClassifiedByWorld(world, entity), entered);
+}
+
 CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const ZoneCrossingRow& row,
                                 const CrossingEnd& entered)
 {
     const auto refused = [](CrossingRefusal why) { return CrossingAdmission{ .Refusal = why }; };
     if (!entered.ExitPartition.has_value())
         return refused(CrossingRefusal::DestinationNotResident);
-    if (row.Upright && !entered.Upright)
-        return refused(CrossingRefusal::NotUpright);
-    if (!LetsTravellerIn(entered.Entered, entered.Directions))
-        return refused(CrossingRefusal::Direction);
-    const StoragePartitionId stored = world.GetEntityPartition(entity);
-    const bool leavesItsZone = stored != PersistentStoragePartition && *entered.ExitPartition != stored;
-    if (leavesItsZone && row.Rule == ZoneCrossingRule::HomeBound)
-        return refused(CrossingRefusal::BoundToZone);
+    if (const CrossingRefusal why = CrossingRefusalEverywhere(world, entity, row, entered);
+        why != CrossingRefusal::None)
+        return refused(why);
     if (!entered.ExitParticipation.Physics)
         return refused(CrossingRefusal::DestinationNoPhysics);
-    const bool moves = leavesItsZone && row.Rule == ZoneCrossingRule::Crosses;
+    const bool moves = row.Rule == ZoneCrossingRule::Crosses && LeavesItsZone(world, entity, entered);
     // Where the authority runs a zone's logic is not something a client's own participation says.
     const bool authority = IsSimulationAuthority(world);
     if (authority && moves && row.CarriesLogic && !entered.ExitParticipation.Logic)
         return refused(CrossingRefusal::DestinationNoLogic);
-    if (moves && ZoneTransferRefusal(world, entity).has_value())
-        return refused(CrossingRefusal::TransferRefused);
     return CrossingAdmission{ .Refusal = CrossingRefusal::None,
                               .Transfer = moves && authority ? std::optional(entered.ExitZone) : std::nullopt };
 }
 
 CrossingAdmission AdmitCrossing(const World& world, EntityId entity, const CrossingEnd& entered)
 {
-    const ZoneRules* rules = world.TryGetResource<ZoneRules>();
-    assert(rules != nullptr && "a crossing is admitted by the World's ZoneRules: RegisterEngineZoneRules installs them");
-    const ZoneCrossingRow row = rules != nullptr ? ClassifyZoneCrossing(world, *rules, entity) : ZoneCrossingRow{};
-    return AdmitCrossing(world, entity, row, entered);
+    return AdmitCrossing(world, entity, ClassifiedByWorld(world, entity), entered);
 }
 
 void RecordStandingZone(World& world, std::span<const EntityId> group, const CrossingEnd& entered,

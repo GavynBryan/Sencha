@@ -74,6 +74,9 @@ struct CharacterMoveRequest
     // tick), which snapping would otherwise cancel.
     bool AllowGroundSnap = true;
 
+    // Cleared where what stands ahead must not be stepped onto.
+    bool AllowStairStep = true;
+
     // The static geometry the capsule meets, for the sweep, the stair step and
     // the floor stick alike: the level's, or a local collision set in its place.
     StaticCollisionSource StaticCollision{};
@@ -91,6 +94,9 @@ struct CharacterSupportResult
     Vec3d Velocity = Vec3d::Zero();
 
     CharacterSupportKind Kind = CharacterSupportKind::None;
+
+    // The surface is the far side's, which a local collision set put behind its aperture.
+    bool OnCarriedGeometry = false;
 };
 
 // What actually happened, which is rarely what was asked for: collision and
@@ -107,6 +113,8 @@ class CharacterMover
 public:
     // Metres past its capsule the mover scans for contacts to slide along.
     static constexpr float ContactScanDistance = 0.1f;
+    // Metres ahead a stair step looks for a floor flat enough to stand on.
+    static constexpr float StairForwardTest = 0.15f;
 
     CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& config, const Vec3d& position);
     ~CharacterMover();

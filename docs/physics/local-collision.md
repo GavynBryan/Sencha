@@ -36,9 +36,10 @@ the one it left after, and the commit places it in front of the exit plane, so
 the relocation changes no contact it has with anything it can touch there
 (`TheCommitOfACapsuleOnTheRimKeepsItsSupportAndPosition`).
 
-The reach is the aperture's rectangle grown by `LocalCollisionSets::ReachMargin`
-on every side, and the same margin in front of the plane and behind it
-(`LocalCollisionReach`). Triangles are read from every static body inside it
+The reach is the aperture's rectangle grown by a margin on every side, and the
+same margin in front of the plane and behind it (`LocalCollisionReach`):
+`LocalCollisionSets::ReachMargin`, or more when something has asked that link for
+it ("Limits"). Triangles are read from every static body inside it
 (`PhysicsWorld::CollectStaticTriangles`, primitive shapes and level meshes
 alike, sensors skipped) and clipped to it.
 
@@ -68,8 +69,12 @@ moving bodies, characters and triggers are met as before.
   of the aperture a crossing holds the character at, or else of the first
   aperture, in link order, that its probe box, grown by one tick of travel,
   reaches from in front; otherwise the level's. The probe box is the capsule
-  grown by its step height, floor-snap distance, skin and the mover's contact
-  scan (`CharacterMover::ContactScanDistance`): everything the update reads.
+  grown each way by what the update reads that way (`CharacterProbeOf`,
+  `physics/CharacterReach.h`): its step height up, its floor-snap distance down,
+  the stair test sideways (`CharacterMover::StairForwardTest`), and everywhere its
+  skin and contact scan (`CharacterMover::ContactScanDistance`). An aperture in a
+  floor that is closed to the character is passed over, so it meets the level's
+  uncut floor there (`docs/zone/links.md`, "Openings in a floor").
 - **Queries.** `PhysicsQueryFilter::StaticCollision`, used by the exit room
   check (`CharacterHasRoomAt`) and the rescue's room checks.
 - **Linked queries.** `RaycastThroughLinks` and `SweepShapeThroughLinks`, given
@@ -145,14 +150,19 @@ bodies are synced and before anything sweeps.
 | Limit | Value | Why | Past it | Reported |
 |---|---|---|---|---|
 | Triangles in one set | `LocalCollisionSets::MaxTriangles`, 4096 | The portal demo's sets hold 350 and 362; a detailed level mesh within the reach is a few thousand. At the cap a link's build costs about 5 ms optimized ("Cost"), so a link never takes much more than a quarter of a frame | Neither of the link's sets is built: the link is a solid wall and refuses its crossings by name | `LocalCollisionStats::OverTriangleCap` at every build; logged as an error once per link |
-| Reach | `LocalCollisionSets::ReachMargin`, 2.5 m past the rectangle and either side of the plane | Every template's character is the default 0.3 m by 1.8 m capsule. Its probes reach 0.72 m past the capsule, so a capsule touching the rectangle's edge, with `ClearHysteresis`, probes 1.42 m past it, leaving 1.08 m of one tick's travel (65 m/s at 60 Hz); the fastest authored speed is a 6.9 m/s jump | Something whose probe box, grown by its travel, does not fit the reach meets the level's static geometry at that aperture, so the aperture is solid to it | `LocalCollisionStats::BeyondReach`, counted by `CharacterMoverPool` for each choice (`LocalCollisionSets::Choose` itself changes nothing); `PhysicsStepSystem` logs a warning when it starts and when it ends |
-| Shapes a linked query sweeps | `LocalCollisionSets::QueryShapeReach`, 1.245 m of bounding radius: half of `ReachMargin` less `CollisionCut` | A shape that could touch the opening has its centre within its radius and `CollisionCut` of it, so its far side is within twice its radius and `CollisionCut`: under the cap that is inside the reach, and the set holds all it can touch. A projectile's sphere is centimetres | It meets the level's static geometry on both legs, so a flush wall's aperture is solid to it, as to a character beyond the reach | `BeyondReach` on `LinkedSweepHit`, set when its swept bounds reach the plane of an aperture of a link with built sets, from in front (the test `Choose` makes). It is never set on `LinkedRaycastHit`: a ray has no size, so `physics.trace` cannot be beyond reach. `ProjectileSystem` counts it (`BeyondReach()`) and logs a warning once when a run of ticks with any starts and once when it ends |
+| Reach | `LocalCollisionSets::ReachMargin`, 3.20 m past the rectangle and either side of the plane, for each link | What the default character reads while it touches the opening, with one 60 Hz tick at the default speed limit (`CharacterApertureReach`): 1.8 m of capsule, 2 x 0.05 m of `ClearHysteresis`, 0.47 m of probe (0.35 m step, 0.02 m skin, 0.1 m contact scan) and 50 m/s / 60 = 0.83 m of travel. The whole capsule counts because in a floor opening it stands along the normal | Something whose probe box, grown by its travel, does not fit the reach meets the level's static geometry at that aperture, so the aperture is solid to it. When it is larger than the default, it asks its link for what it needs (next row) and passes from the next build on. When it is only faster than its own limit, as a tick at a low rate is, its next slower tick passes | `LocalCollisionStats::BeyondReach`, counted by `CharacterMoverPool` for each choice (`LocalCollisionSets::Choose` itself changes nothing); `PhysicsStepSystem` logs a warning when it starts and when it ends |
+| Reach asked for | `LocalCollisionSets::AskReach(link, metres)`: the most any mover has asked of that link, kept until the link's sets are removed. No other link pays for it | A mover larger than the default character states its reach as a value. `CharacterMoverPool` asks for a capsule that did not fit, from its own shape and speed limit | Over `MaxTriangles`, the request is given up and the link is built at `ReachMargin`, so it still opens for everything that fits the default; the large mover meets a solid aperture | `LocalCollisionStats::ReachRefused` at every such build; logged as a warning once per link |
+| Shapes a linked query sweeps | `LocalCollisionSets::QueryShapeReach`, 1.597 m of bounding radius: half of `ReachMargin` less `CollisionCut` | A shape that could touch the opening has its centre within its radius and `CollisionCut` of it, so its far side is within twice its radius and `CollisionCut`: under the cap that is inside the reach, and the set holds all it can touch. A projectile's sphere is centimetres | It meets the level's static geometry on both legs, so a flush wall's aperture is solid to it, as to a character beyond the reach | `BeyondReach` on `LinkedSweepHit`, set when its swept bounds reach the plane of an aperture of a link with built sets, from in front (the test `Choose` makes). It is never set on `LinkedRaycastHit`: a ray has no size, so `physics.trace` cannot be beyond reach. `ProjectileSystem` counts it (`BeyondReach()`) and logs a warning once when a run of ticks with any starts and once when it ends |
 | Sets alive | at most two bodies per active link with both zones in Physics (a side with nothing solid has none). No link cap exists (`docs/zone/links.md`); the bound is `PhysicsWorldConfig::MaxBodies`, 10240 by default, which gameplay bodies share. A link's rebuild gives back its old bodies before it makes its new, so it never holds more than its two | When the world has no body left, that link's build fails: both its sets are dropped, it is a solid wall and refuses crossings by name, and nothing else is built less. Gameplay bodies are refused at the same cap as any other body, and counted with it (`PhysicsCapacityFailures::BodiesRefused`); the sets take no reserve and are never evicted for them | `LocalCollisionStats::Alive`, `BuildFailures`; logged as an error once per link, naming `MaxBodies` |
 
 `TheTriangleCapAtItsBoundary`, `TheReachAtItsBoundary`,
+`AReachAskedForBelongsToItsLinkAndOnlyGrows`,
+`AReachThatHoldsTooManyTrianglesIsGivenUpForTheDefault`,
 `ARefusedBodyRefusesTheLinkByNameAndCountsIt` and
 `ARebuildAtAFullPoolIsNotRefusedForItsOwnOldSets`
-(`test/physics/LocalCollisionSetsTests.cpp`) and `TheQueryShapeReachAtItsBoundary`,
+(`test/physics/LocalCollisionSetsTests.cpp`), `AtTheSpeedLimitTheOpeningIsStillWithinReach` and
+`PastTheSpeedLimitTheUncutFloorStopsItAndIsCounted`
+(`test/physics/FloorOpeningTests.cpp`) and `TheQueryShapeReachAtItsBoundary`,
 `ASweepBeyondTheQueryShapeReachIsReportedOnlyAtAnAperture`
 (`test/physics/LinkedQueriesAtLocalCollisionTests.cpp`) and
 `ASphereBeyondTheQueryReachIsCountedAndLoggedOncePerRun`

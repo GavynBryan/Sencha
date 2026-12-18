@@ -2887,9 +2887,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   profile of a shipping level shows the pre-pass above 2% of the frame's CPU time.
   Then answer the roots near each end from the index.
 
+## Navigation around openings in a floor
+
+- **What:** a navmesh is baked from the level's uncut geometry, so an opening in a floor is
+  walkable ground to an agent. It paths straight over one and falls through. The cook also
+  offers no route through a link from a floor to a ceiling: the ceiling end's anchor stands
+  off the mesh, so the link is left out with a warning.
+- **Where:** `engine/src/assets/cook/WorldLinkNavigation.cpp` gives the links; the agent's
+  area would be marked from the same apertures where the navmesh is built.
+- **Trigger:** the first agent meant to walk in a room with an opening in its floor. Then mark
+  each such aperture's rectangle, grown by the agent's radius, as an area of its own that the
+  default query filter excludes, and give a one-way link down to what stands below the far end.
+
 ## Meshes reaching past the mover reach
 
-- **What:** only roots whose presented origin stands within `kApertureMoverReach`
+- **What:** only roots whose presented origin stands within `kStraddlingRootReach`
   (2.5 m) of an end are tested. A mesh reaching through from a root standing
   farther, such as a long pole carried by its end or a vehicle, is drawn whole and
   pokes through the wall behind the far end. It is not counted.

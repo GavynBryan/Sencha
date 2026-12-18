@@ -18,6 +18,8 @@
 class CharacterMoverPool;
 class PhysicsWorld;
 class World;
+struct ApertureFrame;
+struct LocalCollisionKey;
 struct CharacterController;
 
 // Character traversal through world links: docs/zone/links.md, "Character traversal".
@@ -32,6 +34,24 @@ struct CharacterController;
 // level's where the movers have no sets, and none while its sets are not built.
 [[nodiscard]] std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool* movers, LinkId link,
                                                                      DockSide side);
+
+// The nearest pose in front of the aperture's plane where the capsule has room against
+// `around`: straight out from `centre`, or pulled inside the rectangle it fits. Null physics
+// has room everywhere.
+[[nodiscard]] std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
+                                                      const CharacterController& shape, const ApertureFrame& frame,
+                                                      const Vec3d& centre, StaticCollisionSource around);
+
+// The nearest pose standing beside an aperture in a floor that the capsule reaches from over
+// the opening without meeting anything: clear of the opening, or with no room there, at its edge.
+[[nodiscard]] std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId entity,
+                                                    const CharacterController& shape, const ApertureFrame& frame,
+                                                    const Vec3d& up, const Vec3d& centre,
+                                                    StaticCollisionSource around);
+
+// Whether the aperture refuses the character on every machine alike, so its floor stays
+// closed: the answer CharacterMoverPool::SetApertureClosedTo takes.
+[[nodiscard]] bool ApertureClosedTo(const World& world, EntityId character, LocalCollisionKey aperture);
 
 // What one sweep, or what follows from it, shows of the aperture a crossing is judged at.
 enum class CrossingInput : std::uint8_t
@@ -121,6 +141,8 @@ struct LinkTraversalStats
     std::uint64_t LeasesLost = 0;
     // Characters moved out in front of an aperture after standing behind its plane in the rim band.
     std::uint64_t Rescues = 0;
+    // Characters a floor's opening would not carry, put back on its rim.
+    std::uint64_t PutOnRim = 0;
     std::uint64_t ReplayedEvents = 0;
     // A reconcile's focus left where it was: the pawn's position named more than one zone.
     std::uint64_t AmbiguousFocusAfterReplay = 0;

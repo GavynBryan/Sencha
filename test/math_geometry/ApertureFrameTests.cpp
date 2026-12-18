@@ -459,7 +459,7 @@ TEST(ApertureFrame, ASegmentIsWithinAnAperturesReachWhereItCrossesTheReachBox)
 TEST(ApertureFrame, APointIsInFrontWithinReachUpToTheReachAndNeverBehindThePlane)
 {
     const ApertureFrame frame = Frame(Vec3d::Zero());
-    constexpr float reach = kApertureMoverReach;
+    constexpr float reach = kStraddlingRootReach;
     const auto near = [&](const Vec3d& point) { return PointInFrontWithinApertureReach(frame, point, reach); };
     EXPECT_TRUE(near(frame.Normal * (reach - 0.01f)));
     EXPECT_FALSE(near(frame.Normal * (reach + 0.01f)));

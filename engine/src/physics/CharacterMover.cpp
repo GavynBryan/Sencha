@@ -43,7 +43,7 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
 
 // The ground body carries its owning entity in its user data, the same packing
 // the rigid-body binding writes; a local collision set names it per triangle.
-EntityId ResolveGroundEntity(const PhysicsWorldImpl& scene, const JPH::CharacterVirtual& character)
+TriangleSource SourceOfGround(const PhysicsWorldImpl& scene, const JPH::CharacterVirtual& character)
 {
     const JPH::BodyID body = character.GetGroundBodyID();
     if (body.IsInvalid())
@@ -53,7 +53,7 @@ EntityId ResolveGroundEntity(const PhysicsWorldImpl& scene, const JPH::Character
     if (!lock.Succeeded())
         return {};
 
-    return SourceOfHit(scene, lock.GetBody(), character.GetGroundSubShapeID()).Entity;
+    return SourceOfHit(scene, lock.GetBody(), character.GetGroundSubShapeID());
 }
 } // namespace
 
@@ -115,7 +115,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     character.SetUp(ToJph(up));
 
     JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
-    updateSettings.mWalkStairsStepUp = ToJph(up * Impl->StepHeight);
+    updateSettings.mWalkStairsStepUp = request.AllowStairStep ? ToJph(up * Impl->StepHeight) : JPH::Vec3::sZero();
+    updateSettings.mWalkStairsStepForwardTest = StairForwardTest;
     if (request.AllowGroundSnap)
     {
         updateSettings.mStickToFloorStepDown = ToJph(up * -Impl->GroundSnapDistance);
@@ -146,7 +147,9 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     result.Support.Kind = ClassifySupport(character);
     if (result.Support.Kind != CharacterSupportKind::None)
     {
-        result.Support.Surface = ResolveGroundEntity(*Impl->Scene, character);
+        const TriangleSource ground = SourceOfGround(*Impl->Scene, character);
+        result.Support.Surface = ground.Entity;
+        result.Support.OnCarriedGeometry = ground.Carried;
         result.Support.ContactPoint = FromJphR(character.GetGroundPosition());
         result.Support.Normal = FromJph(character.GetGroundNormal());
         result.Support.Velocity = FromJph(character.GetGroundVelocity());

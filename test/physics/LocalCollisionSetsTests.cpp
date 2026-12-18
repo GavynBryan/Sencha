@@ -294,10 +294,11 @@ TEST(LocalCollisionSets, TheReachAtItsBoundary)
 TEST(LocalCollisionSets, TheBoxTheChoiceAndTheSegmentReachAgreeAtTheBoundary)
 {
     DoorWorld fx(Around::OpenFloors);
+    // Every length is exact in binary, so the boundary itself is tested; 0.01 m past it is clearly out.
+    constexpr float margin = 4.0f;
+    fx.Sets.AskReach(kDoor, margin);
     (void)fx.Sets.BuildPending();
     const ApertureFrame& frame = fx.Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor)->FrameA;
-    const float margin = LocalCollisionSets::ReachMargin;
-    // Every length is exact in binary, so the boundary itself is tested; 0.01 m past it is clearly out.
     for (const float radius : { 0.25f, 0.5f })
     {
         const std::array<float, 2> half{ frame.HalfExtents.X, frame.HalfExtents.Y };
@@ -325,6 +326,56 @@ TEST(LocalCollisionSets, TheBoxTheChoiceAndTheSegmentReachAgreeAtTheBoundary)
                 }
         }
     }
+}
+
+TEST(LocalCollisionSets, AReachAskedForBelongsToItsLinkAndOnlyGrows)
+{
+    DoorWorld fx(Around::OpenFloors);
+    fx.AddWindowFacingTheHallDoor(3.0f);
+    ASSERT_EQ(fx.Sets.BuildPending().size(), 2u);
+    const auto behind = [](float depth) {
+        const Aabb3d swept(Vec3d(-0.3f, 0.0f, -0.4f), Vec3d(0.3f, 1.8f, 0.2f));
+        return LocalCollisionMotion{ .Centre = Vec3d(0.0f, 0.9f, -0.1f),
+                                     .Swept = swept,
+                                     .Probed = Aabb3d(swept.Min, Vec3d(0.3f, 1.8f, depth)) };
+    };
+    ASSERT_TRUE(fx.Sets.Choose(std::nullopt, behind(5.0f)).BeyondReach);
+
+    fx.Sets.AskReach(kDoor, 5.0f);
+    const std::span<const LocalCollisionSets::BuildOutcome> built = fx.Sets.BuildPending();
+    ASSERT_EQ(built.size(), 1u);
+    EXPECT_EQ(built[0].Link, kDoor);
+    EXPECT_FALSE(fx.Sets.Choose(std::nullopt, behind(5.0f)).BeyondReach);
+    EXPECT_TRUE(fx.Sets.Choose(std::nullopt, behind(5.01f)).BeyondReach);
+
+    fx.Sets.AskReach(kDoor, 4.0f);
+    fx.Sets.AskReach(kDoor, 5.0f);
+    EXPECT_TRUE(fx.Sets.BuildPending().empty()) << "what it already reaches builds nothing";
+    fx.Sets.MarkStale(Everywhere());
+    (void)fx.Sets.BuildPending();
+    EXPECT_FALSE(fx.Sets.Choose(std::nullopt, behind(5.0f)).BeyondReach) << "kept when the level around it changes";
+}
+
+TEST(LocalCollisionSets, AReachThatHoldsTooManyTrianglesIsGivenUpForTheDefault)
+{
+    DoorWorld fx(Around::OpenFloors);
+    std::vector<Vec3d> crowd = Scatter(LocalCollisionSets::MaxTriangles);
+    for (Vec3d& vertex : crowd)
+        vertex.Z -= LocalCollisionSets::ReachMargin;
+    (void)AddMesh(fx, crowd);
+    fx.Sets.AskReach(kDoor, 8.0f);
+    const std::span<const LocalCollisionSets::BuildOutcome> built = fx.Sets.BuildPending();
+    ASSERT_EQ(built.size(), 1u);
+    EXPECT_TRUE(built[0].Built) << "the opening still works for everything the default reaches";
+    EXPECT_LT(built[0].Triangles, LocalCollisionSets::MaxTriangles);
+    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 1u);
+    EXPECT_EQ(fx.Sets.Stats().OverTriangleCap, 0u);
+
+    fx.Sets.MarkStale(Everywhere());
+    (void)fx.Sets.BuildPending();
+    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 2u);
+    ASSERT_EQ(fx.Warnings().size(), 1u) << "counted every build, logged once";
+    EXPECT_NE(fx.Warnings()[0].find("8"), std::string::npos) << fx.Warnings()[0];
 }
 
 // The sets are rebuilt on every residency change; a body asleep beside the

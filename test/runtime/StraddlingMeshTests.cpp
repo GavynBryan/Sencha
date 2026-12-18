@@ -236,14 +236,14 @@ TEST(StraddlingMeshes, AMeshWhollyInFrontDoesNotStraddle)
 TEST(StraddlingMeshes, ARootFartherThanTheMoverReachIsNotConsideredEvenIfItsMeshReachesThrough)
 {
     StraddleScene scene;
-    const EntityId far = scene.Root(Vec3d{ 0.0f, 0.0f, -(kApertureMoverReach + 0.1f) });
-    const EntityId limb = scene.Child(far, Vec3d{ 0.0f, 0.0f, kApertureMoverReach + 0.1f });
+    const EntityId far = scene.Root(Vec3d{ 0.0f, 0.0f, -(kStraddlingRootReach + 0.1f) });
+    const EntityId limb = scene.Child(far, Vec3d{ 0.0f, 0.0f, kStraddlingRootReach + 0.1f });
     scene.WithCube(limb);
     EXPECT_TRUE(scene.Build().Empty());
 
     StraddleScene within;
-    const EntityId near = within.Root(Vec3d{ 0.0f, 0.0f, -(kApertureMoverReach - 0.1f) });
-    within.WithCube(within.Child(near, Vec3d{ 0.0f, 0.0f, kApertureMoverReach - 0.1f }));
+    const EntityId near = within.Root(Vec3d{ 0.0f, 0.0f, -(kStraddlingRootReach - 0.1f) });
+    within.WithCube(within.Child(near, Vec3d{ 0.0f, 0.0f, kStraddlingRootReach - 0.1f }));
     EXPECT_EQ(within.Build().Entries().size(), 1u);
 }
 

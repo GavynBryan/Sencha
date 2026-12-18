@@ -93,8 +93,8 @@ TEST(RecentLinkExits, ADockCrossingRecordsNothing)
 TEST(RecentLinkExits, PruningDropsWhatDiedWhatLeftReachAndWhatNamesALinkNoLongerActive)
 {
     ExitScene scene;
-    const EntityId stays = scene.At(kExitEnd + Vec3d{ 0.0f, 0.0f, kApertureMoverReach - 0.1f });
-    const EntityId leaves = scene.At(kExitEnd + Vec3d{ 0.0f, 0.0f, kApertureMoverReach + 0.1f });
+    const EntityId stays = scene.At(kExitEnd + Vec3d{ 0.0f, 0.0f, kStraddlingRootReach - 0.1f });
+    const EntityId leaves = scene.At(kExitEnd + Vec3d{ 0.0f, 0.0f, kStraddlingRootReach + 0.1f });
     const EntityId dies = scene.At(kExitEnd);
     for (const EntityId root : { stays, leaves, dies })
         RecordLinkExit(scene.Entities, root, EnteredAt(DockSide::A, DockDirectionAToB));
