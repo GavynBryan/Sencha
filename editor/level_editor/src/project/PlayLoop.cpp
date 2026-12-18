@@ -69,7 +69,6 @@ bool PlayLoop::Play(PlayTopology topology, std::string_view profileId, std::stri
     if (Pending)
         return false;
     Forget();
-    LaunchedPastFailures = false;
     if (Project_ == nullptr)
         return Stop(ProblemSeverity::Error, "no project is open");
     if (Cook.IsActive())
@@ -171,7 +170,7 @@ void PlayLoop::Launch()
         return;
     }
     History.Note(play.Target);
-    LaunchedPastFailures = !Failed.empty();
+    LaunchedPast = Cook.GetStatus().LastError;
 }
 
 std::optional<PlayTarget> PlayLoop::Choose(std::string_view map, std::string& why)
@@ -222,11 +221,8 @@ void PlayLoop::NoteOpen()
 void PlayLoop::Update()
 {
     NoteOpen();
-    if (!Pending && Cook.IsActive())
-    {
+    if (!Pending && StoppedBy && Cook.IsActive())
         StoppedBy.reset();
-        LaunchedPastFailures = false;
-    }
 }
 
 WorkspaceTransportFacet PlayLoop::TransportFacet(bool playing) const
@@ -239,10 +235,10 @@ WorkspaceTransportFacet PlayLoop::TransportFacet(bool playing) const
     if (StoppedBy)
         return { .State = StoppedBy->Severity == ProblemSeverity::Error ? TransportState::Failed : TransportState::Idle,
                  .Readout = StoppedBy->Message };
+    if (!status.LastError.empty() && status.LastError != LaunchedPast)
+        return { .State = TransportState::Failed, .Readout = status.LastError };
     if (!Failed.empty())
         return { .State = TransportState::Idle, .Readout = Failed.front().Message };
-    if (!status.LastError.empty() && !LaunchedPastFailures)
-        return { .State = TransportState::Failed, .Readout = status.LastError };
     return { .State = TransportState::Idle };
 }
 

@@ -446,6 +446,9 @@ TEST_F(PlayLoopTest, APlayThatLaunchedPastAFailingPrefabNeverShowsFailed)
     Loop.Update();
     EXPECT_TRUE(Loop.SceneFailures().empty()) << "the author moved on";
     EXPECT_EQ(Loop.TransportFacet(false).State, TransportState::Idle);
+
+    EXPECT_FALSE(Cook.StartById("no such profile"));
+    EXPECT_EQ(Loop.TransportFacet(false).State, TransportState::Failed) << "a later cook's failure is its own";
 }
 
 TEST_F(PlayLoopTest, ALevelThatFailsToCookStopsPlay)
