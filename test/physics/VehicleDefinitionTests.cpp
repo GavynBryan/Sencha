@@ -137,6 +137,8 @@ TEST(VehicleDefinition, OneOfNoVehicleIsRefusedAndSaysWhy)
           std::string(DescribeVehicleFault(VehicleFault::Engine)) },
         { R"({ "tracked": { "tracks": { "height": 0, "spacing": 1, "wheels": [0], "driven_wheel": 1 } } })",
           std::string(DescribeVehicleFault(VehicleFault::Track)) },
+        { R"({ "tracked": { "tracks": { "height": 0, "spacing": 1, "wheels": [0], "driven_wheel": 4294967296 } } })",
+          "driven_wheel" },
     };
     for (const auto& [data, reason] : refused)
         EXPECT_NE(ErrorOf(data).find(reason), std::string::npos) << data << "\n" << ErrorOf(data);

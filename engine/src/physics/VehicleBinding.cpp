@@ -14,6 +14,7 @@
 #include <physics/components/Vehicle.h>
 #include <physics/components/VehicleWheelVisual.h>
 
+#include <algorithm>
 #include <utility>
 #include <variant>
 
@@ -62,6 +63,12 @@ struct VehicleBinding::SceneState
     CommandBuffer Commands;
     Query<With<Vehicle>> Vehicles;
     Query<::Read<VehicleWheelVisual>, ::Read<Parent>, ::Read<LocalTransform>> Wheels;
+    StoragePartitionSet Partitions;
+    std::uint64_t StructuralVersion = 0;
+    bool IsCurrent = false;
+    // Wheels that no vehicle has, this step and the last, so that each is told once.
+    std::vector<EntityId> Stray;
+    std::vector<EntityId> StrayBefore;
 };
 
 VehicleBinding::VehicleBinding(PhysicsWorld& world)
@@ -83,7 +90,7 @@ void VehicleBinding::SyncToPhysics(World& world, const StoragePartitionSet& part
     if (State == nullptr)
         State = std::make_unique<SceneState>(world);
 
-    RefreshPresent(partitions);
+    RefreshPresent(world, partitions);
     const World& reader = world;
     for (Record& record : Records)
     {
@@ -91,16 +98,18 @@ void VehicleBinding::SyncToPhysics(World& world, const StoragePartitionSet& part
         if (const VehicleControls* controls = reader.TryGet<VehicleControls>(record.Entity))
             Simulation->ApplyVehicleControls(record.Constraint, *controls);
     }
-    if (!std::exchange(MadeSome, false))
-        return;
-    std::vector<EntityConstraint> made;
-    for (const Record& record : Records)
-        made.push_back({ record.Entity, record.Constraint });
-    OrderBySaveIdentity(reader, *Simulation, made);
+    if (std::exchange(MadeSome, false))
+        OrderRecordsBySaveIdentity(reader, *Simulation, Records);
 }
 
-void VehicleBinding::RefreshPresent(const StoragePartitionSet& partitions)
+void VehicleBinding::RefreshPresent(const World& world, const StoragePartitionSet& partitions)
 {
+    const std::uint64_t version = world.StructuralVersion(partitions);
+    if (State->IsCurrent && State->StructuralVersion == version && State->Partitions == partitions)
+        return;
+    State->IsCurrent = true;
+    State->StructuralVersion = version;
+    State->Partitions = partitions;
     Present.clear();
     State->Vehicles.ForEachChunkIn(partitions, [&](auto& view) {
         for (std::uint32_t row = 0; row < view.Count(); ++row)
@@ -163,7 +172,7 @@ void VehicleBinding::Restore(const World& world, const Record& record)
 
 void VehicleBinding::SyncFromPhysics(World& world, const StoragePartitionSet& partitions)
 {
-    if (State == nullptr || Records.empty())
+    if (State == nullptr)
         return;
     for (Record& record : Records)
         if (Simulation->IsConstraintValid(record.Constraint))
@@ -185,6 +194,8 @@ void VehicleBinding::Keep(World& world, Record& record)
 void VehicleBinding::PlaceWheels(World& world, const StoragePartitionSet& partitions)
 {
     const World& reader = world;
+    std::swap(State->Stray, State->StrayBefore);
+    State->Stray.clear();
     State->Wheels.ForEachChunkIn(partitions, [&](auto& view) {
         const auto visuals = view.template Read<VehicleWheelVisual>();
         const auto parents = view.template Read<Parent>();
@@ -192,6 +203,9 @@ void VehicleBinding::PlaceWheels(World& world, const StoragePartitionSet& partit
         for (std::uint32_t row = 0; row < view.Count(); ++row)
         {
             const Record* vehicle = MadeOf(parents[row].Entity);
+            if (vehicle == nullptr ? reader.TryGet<Vehicle>(parents[row].Entity) == nullptr
+                                   : visuals[row].Wheel >= vehicle->Reading.WheelCount)
+                TellStray(reader, view.Entity(row), visuals[row].Wheel);
             if (vehicle == nullptr || visuals[row].Wheel >= vehicle->Reading.WheelCount)
                 continue;
             const BodyTransform& wheel = vehicle->Reading.Wheels[visuals[row].Wheel].Pose;
@@ -207,6 +221,14 @@ void VehicleBinding::PlaceWheels(World& world, const StoragePartitionSet& partit
         }
     });
     State->Commands.Flush();
+}
+
+void VehicleBinding::TellStray(const World& world, EntityId entity, std::uint32_t wheel)
+{
+    State->Stray.push_back(entity);
+    if (Log != nullptr && std::ranges::find(State->StrayBefore, entity) == State->StrayBefore.end())
+        Log->Error("Wheel {} of {} is not drawn: its parent is no vehicle, or has no wheel of that number.", wheel,
+                   NameForLog(world, entity));
 }
 
 const VehicleBinding::Record* VehicleBinding::MadeOf(EntityId vehicle) const

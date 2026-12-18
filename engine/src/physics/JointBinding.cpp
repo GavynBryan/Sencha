@@ -191,16 +191,8 @@ void JointBinding::SyncToPhysics(World& world, const StoragePartitionSet& partit
     else if (!Records.empty())
         ExamineChanged(world, partitions);
     if (std::exchange(MadeSome, false))
-        OrderMade(world);
+        OrderRecordsBySaveIdentity(world, *Simulation, Records);
     State->LastFrame = world.CurrentFrame();
-}
-
-void JointBinding::OrderMade(const World& world)
-{
-    std::vector<EntityConstraint> made;
-    for (const Record& record : Records)
-        made.push_back({ record.Entity, record.Constraint });
-    OrderBySaveIdentity(world, *Simulation, made);
 }
 
 void JointBinding::RefreshPresent(const StoragePartitionSet& partitions)

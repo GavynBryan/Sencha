@@ -62,8 +62,9 @@ A `Vehicle` component (`physics/components/Vehicle.h`) on an entity with a `Coll
 "Vehicle": { "definition": "asset://vehicles/car.sdata" }
 ```
 
-Every number left out has the default of the facade's description, and angles are in degrees. An axle of
-no spacing is one wheel in the middle, and the engine turns the axles that have a `drive`. A tank has
+Where an axle or the tracks are (`forward`, `height`, `spacing`) has to be written. Every other number left
+out has the default of the facade's description, and angles are in degrees. An axle whose `spacing` is 0 is
+one wheel in the middle, and the engine turns the axles that have a `drive`. A tank has
 `tracked` in place of `wheeled`:
 
 ```json
@@ -102,6 +103,8 @@ about 56 m/s for one of 0.3 m, is drawn as turning the shorter way round.
 ```json
 "VehicleWheelVisual": { "wheel": 0 }
 ```
+
+The physics log says once of one whose parent is no vehicle, or has no wheel of its number.
 
 ## Driving one
 

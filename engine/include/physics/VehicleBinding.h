@@ -4,6 +4,7 @@
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/VehicleFaults.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -41,14 +42,14 @@ private:
     struct Record;
     struct SceneState;
 
-    void RefreshPresent(const StoragePartitionSet& partitions);
+    void RefreshPresent(const World& world, const StoragePartitionSet& partitions);
     void Examine(const World& world, Record& record);
     void Make(const World& world, Record& record);
     void Refuse(const World& world, Record& record, VehicleFault fault);
     void Restore(const World& world, const Record& record);
     void Keep(World& world, Record& record);
     void PlaceWheels(World& world, const StoragePartitionSet& partitions);
-    // Null unless it is made.
+    void TellStray(const World& world, EntityId entity, std::uint32_t wheel);
     [[nodiscard]] const Record* MadeOf(EntityId vehicle) const;
 
     PhysicsWorld* Simulation;

@@ -230,6 +230,22 @@ TEST(AuthoredVehicle, WhatCannotBeOneIsRefusedOnceWithTheReason)
     EXPECT_EQ(scene.Vehicles().FaultOf(bare), VehicleFault::None);
 }
 
+TEST(AuthoredVehicle, AWheelNoVehicleHasIsToldOnce)
+{
+    Scene scene;
+    const EntityId crate = scene.Solid(Scene::At(Vec3d(9.0f, 5.0f, 0.0f)), Vec3d::One(), BodyMotion::Dynamic);
+    (void)scene.WheelOf(crate, 0);
+    scene.Tick(5);
+    EXPECT_EQ(scene.Lines.Count("is not drawn"), 1u) << "though there is no vehicle at all";
+
+    const EntityId car = scene.Drivable();
+    (void)scene.WheelOf(car, 3);
+    (void)scene.WheelOf(car, 4);
+    scene.Tick(5);
+    EXPECT_EQ(scene.Lines.Count("is not drawn"), 2u);
+    EXPECT_EQ(scene.Lines.Count("Wheel 4 of"), 1u);
+}
+
 TEST(AuthoredVehicle, GoesWithItsComponentAndLeavesTheBody)
 {
     Scene scene;

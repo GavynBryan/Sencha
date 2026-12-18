@@ -53,5 +53,15 @@ struct EntityConstraint
 // Solves constraints by where their entities are saved, not by when each was last made.
 void OrderBySaveIdentity(const World& world, PhysicsWorld& simulation, std::span<const EntityConstraint> constraints);
 
+template <typename Record>
+void OrderRecordsBySaveIdentity(const World& world, PhysicsWorld& simulation, const std::vector<Record>& records)
+{
+    std::vector<EntityConstraint> made;
+    made.reserve(records.size());
+    for (const Record& record : records)
+        made.push_back({ record.Entity, record.Constraint });
+    OrderBySaveIdentity(world, simulation, made);
+}
+
 // What a log calls an entity: its persistent id where it has one.
 [[nodiscard]] std::string NameForLog(const World& world, EntityId entity);

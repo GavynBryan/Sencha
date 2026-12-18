@@ -296,6 +296,7 @@ DataFieldSchema TracksField()
                                               "Which of each track's wheels turns it, from 0.", false);
     driven.Default = std::int64_t{ track.DrivenWheel };
     driven.Numeric.Minimum = 0.0;
+    driven.Numeric.Maximum = kMaxVehicleWheels / 2 - 1;
     return Part("tracks", "Tracks", "Two alike, on the left and the right.",
                 Joined({ Needed(FieldsOf(kTrackPlace, AxlePlace{})), { std::move(wheels), std::move(driven) },
                          FieldsOf(kMount, VehicleWheelMount{}), { SuspensionField() }, FieldsOf(kTrack, track) }),
