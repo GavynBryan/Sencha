@@ -1,6 +1,15 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
+
+// 0 to 1 as `x` goes from 0 to 1, starting and ending with no speed; held outside that.
+template <typename T>
+[[nodiscard]] T SmoothStep(T x)
+{
+    x = std::clamp(x, T(0), T(1));
+    return x * x * (T(3) - T(2) * x);
+}
 
 // The share of what remains that an exponential approach with time constant
 // `timeConstant` covers in `seconds`: none when no time passes, all of it when

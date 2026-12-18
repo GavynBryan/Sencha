@@ -494,6 +494,16 @@ namespace EngineConsoleBuiltins
         });
     }
 
+    // Writes one setting of a presented effect's World resource, which the effect reads each frame.
+    template <typename State, typename Settings>
+    auto WritesSetting(World* world, float Settings::* setting)
+    {
+        return [world, setting](const CVarChangeContext& ctx) {
+            if (State* state = world->TryGetResource<State>())
+                state->Settings.*setting = static_cast<float>(std::get<double>(ctx.NewValue));
+        };
+    }
+
     void RegisterPlayerSettingCVars(ConsoleRegistry& registry,
                                     AudioService* audio,
                                     SdlWindow* window,
@@ -542,13 +552,6 @@ namespace EngineConsoleBuiltins
                 },
             });
 
-            // Each writes the World's settings, which every presented effect reads.
-            const auto shake = [world](auto write) {
-                return [world, write](const CVarChangeContext& ctx) {
-                    if (CameraShakeState* state = world->TryGetResource<CameraShakeState>())
-                        write(state->Settings, static_cast<float>(std::get<double>(ctx.NewValue)));
-                };
-            };
             registry.RegisterCVar({
                 .Name = "camera.shake.scale",
                 .Owner = "engine",
@@ -560,7 +563,7 @@ namespace EngineConsoleBuiltins
                 .Source = { "player settings" },
                 .Min = 0.0,
                 .Max = 1.0,
-                .OnChange = shake([](CameraShakeSettings& settings, float value) { settings.Scale = value; }),
+                .OnChange = WritesSetting<CameraShakeState>(world, &CameraShakeSettings::Scale),
             });
             registry.RegisterCVar({
                 .Name = "camera.shake.max_angle",
@@ -571,7 +574,7 @@ namespace EngineConsoleBuiltins
                 .Help = "The most every shake together may turn the view about any one axis, in degrees.",
                 .Min = 0.0,
                 .Max = 45.0,
-                .OnChange = shake([](CameraShakeSettings& settings, float value) { settings.MaxAngle = value; }),
+                .OnChange = WritesSetting<CameraShakeState>(world, &CameraShakeSettings::MaxAngle),
             });
             registry.RegisterCVar({
                 .Name = "camera.shake.max_offset",
@@ -582,7 +585,7 @@ namespace EngineConsoleBuiltins
                 .Help = "The most every shake together may move the view along any one axis, in metres.",
                 .Min = 0.0,
                 .Max = 2.0,
-                .OnChange = shake([](CameraShakeSettings& settings, float value) { settings.MaxOffset = value; }),
+                .OnChange = WritesSetting<CameraShakeState>(world, &CameraShakeSettings::MaxOffset),
             });
             registry.RegisterCVar({
                 .Name = "camera.fov_scale.intensity",
@@ -596,10 +599,7 @@ namespace EngineConsoleBuiltins
                 .Source = { "player settings" },
                 .Min = 0.0,
                 .Max = 1.0,
-                .OnChange = [world](const CVarChangeContext& ctx) {
-                    if (CameraFovScaleState* state = world->TryGetResource<CameraFovScaleState>())
-                        state->Settings.Intensity = static_cast<float>(std::get<double>(ctx.NewValue));
-                },
+                .OnChange = WritesSetting<CameraFovScaleState>(world, &CameraFovScaleSettings::Intensity),
             });
             registry.RegisterCVar({
                 .Name = "camera.bob.scale",
@@ -612,10 +612,7 @@ namespace EngineConsoleBuiltins
                 .Source = { "player settings" },
                 .Min = 0.0,
                 .Max = 1.0,
-                .OnChange = [world](const CVarChangeContext& ctx) {
-                    if (CameraBobState* state = world->TryGetResource<CameraBobState>())
-                        state->Settings.Scale = static_cast<float>(std::get<double>(ctx.NewValue));
-                },
+                .OnChange = WritesSetting<CameraBobState>(world, &CameraBobSettings::Scale),
             });
             registry.RegisterCVar({
                 .Name = "camera.tilt.scale",
@@ -629,10 +626,7 @@ namespace EngineConsoleBuiltins
                 .Source = { "player settings" },
                 .Min = 0.0,
                 .Max = 1.0,
-                .OnChange = [world](const CVarChangeContext& ctx) {
-                    if (CameraTiltState* state = world->TryGetResource<CameraTiltState>())
-                        state->Settings.Scale = static_cast<float>(std::get<double>(ctx.NewValue));
-                },
+                .OnChange = WritesSetting<CameraTiltState>(world, &CameraTiltSettings::Scale),
             });
             registry.RegisterCVar({
                 .Name = "render.reduced_flashing",

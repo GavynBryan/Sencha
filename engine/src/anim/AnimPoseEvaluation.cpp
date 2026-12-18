@@ -6,6 +6,7 @@
 #include <anim/AnimPoseComposition.h>
 #include <anim/AnimationClipCache.h>
 #include <anim/AnimationClipSampling.h>
+#include <math/Smoothing.h>
 
 #include <algorithm>
 #include <cmath>
@@ -58,12 +59,6 @@ namespace
             v0 = 0.0f;
         if (v0 < 0.0f)
             seconds = std::min(seconds, -5.0f * x0 / v0);
-    }
-
-    float SmoothStep(float x)
-    {
-        x = std::clamp(x, 0.0f, 1.0f);
-        return x * x * (3.0f - 2.0f * x);
     }
 
     // The crossfade's incoming share `elapsed` seconds in.
