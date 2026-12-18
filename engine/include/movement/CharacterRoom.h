@@ -14,7 +14,8 @@ struct CharacterController;
 
 // Whether the character's capsule, less ApertureTolerance::CapsuleRoom, meets no
 // solid body but its own standing at `centre`, with `staticCollision` for the
-// static geometry there.
+// static geometry there. Other characters do not count, and the capsule stands
+// along world up (a character's own up is later work).
 [[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
                                       const Vec3d& centre, StaticCollisionSource staticCollision);
 

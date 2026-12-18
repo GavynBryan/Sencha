@@ -476,9 +476,11 @@ replay resumes from.
 
 A sweep goes through three steps, and only the last changes anything:
 
-1. **Sense** (`SenseAperture`): the one aperture the sweep is judged at, the
-   capsule's contact with it (`ApertureContact`), whether it lies in a floor and,
-   for a centre that passed, where it comes out (`LinkArrival`).
+1. **Sense** (`SenseAperture`): the one aperture the sweep is judged at, and
+   what the decision reads of it (`ApertureSight`): the capsule's contact with it
+   (`ApertureContact`), whether it lies in a floor and, for a centre that passed,
+   the zone and centre it comes out at (`ArrivalPlace`). The full arrival, with
+   its mapping, stays in `LinkTraversal.cpp` for the apply step.
 2. **Decide** (`DecideLinkCrossing`, `movement/LinkCrossingDecision.h`): from the
    crossing under way, what was seen and why the link would not take the
    character, if it would not, the next crossing, one action (`CrossingAction`) and
@@ -732,8 +734,12 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   second drop. When no side will do, it is held in front of the plane as at a
   wall, waist deep with nothing under it (`docs/deferred.md`, "A floor opening
   that fills a shaft with no rim to stand on"). `LinkTraversalStats::PutOnRim`
-  counts it. This is part of `AdvanceLinkCrossing`, so a client predicts it and a
-  replay repeats it.
+  counts it. The decision chooses the action from the aperture lying in a floor
+  and the refusal: in a floor `PutOnRimElseHoldInFront` for a refused centre and
+  `PutOnRimElseLeave` for one only behind the plane (left where it is when no
+  side has room), and `HoldInFront` at any other aperture; the apply step carries
+  it out. This is part of `AdvanceLinkCrossing`, so a
+  client predicts it and a replay repeats it.
 - **Speed.** A character's `speed_limit` (`docs/gameplay/movement.md`) is what
   the sets' reach is derived from, so a fall at the limit still finds the opening
   (`docs/physics/local-collision.md`, "Limits"). A character whose reach would pass

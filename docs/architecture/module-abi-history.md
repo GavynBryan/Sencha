@@ -3014,9 +3014,11 @@ change in behaviour. `movement/LinkCrossingLog.h` is new and holds what
 `LinkCrossingReplay`, with `RecordLinkCrossing` and `LinkCrossings::CountLive` beside them.
 `movement/CharacterRoom.h` is new and holds `CharacterHasRoomAt`, `NearestRoomInFront`, which now
 takes the character's up, and `NearestRoomOnRim`. `movement/LinkCrossingDecision.h` is new:
-`DecideLinkCrossing` with `ApertureContact`, `ApertureSight`, `LinkArrival` and
-`CrossingDecision` replaces `StepCrossingPhase`, `CrossingInput` and `CrossingStep`, and
-`CrossingAction` names what is done. `EndLinkCrossing` is gone: assign `LinkCrossing{}`.
+`DecideLinkCrossing` with `ApertureContact`, `ApertureSight` (a link, a side and what the
+decision reads), `ArrivalPlace` and `CrossingDecision` replaces `StepCrossingPhase`,
+`CrossingInput` and `CrossingStep`, and `CrossingAction` (`None`, `GoThrough`, `HoldInFront`,
+`PutOnRimElseLeave`, `PutOnRimElseHoldInFront`) names what is done. `ClearingItsExit` says
+when the refusal is not read. `EndLinkCrossing` is gone: assign `LinkCrossing{}`.
 `LinkCrossing` compares by value and `CrossingIsAt` is new beside it. `ResolvedLinks` gains
 `FindEnd`, and `ApertureFrame.h` `CapsuleFitTolerance`. `LocalCollisionStats::ReachRefused`
 becomes `ReachPastMaximum` and `ReachGivenUp`, so its layout moves. No component, save, scene,

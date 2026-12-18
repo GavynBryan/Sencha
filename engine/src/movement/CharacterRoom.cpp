@@ -99,9 +99,11 @@ std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId enti
     const Vec2d lateral = ApertureCoordinates(frame, centre);
     const Vec3d lift = frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth));
     const Vec3d over = OnPlane(frame, WithinFit(frame, lateral, shape.Radius)) + lift;
-    const auto stands = [&](const Vec3d& pose) {
-        return CharacterReaches(physics, entity, shape, over, pose, around)
-            && !CharacterHasRoomAt(physics, entity, shape,
+    const auto reachableFromOver = [&](const Vec3d& pose) {
+        return CharacterReaches(physics, entity, shape, over, pose, around);
+    };
+    const auto hasFloorUnder = [&](const Vec3d& pose) {
+        return !CharacterHasRoomAt(physics, entity, shape,
                                    pose - up * (shape.SkinWidth + 2.0f * ApertureTolerance::CapsuleRoom), around);
     };
     const Vec2d half = frame.HalfExtents;
@@ -115,7 +117,9 @@ std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId enti
                                     OnPlane(frame, { alongX, half.Y + out }) + lift,
                                     OnPlane(frame, { alongX, -half.Y - out }) + lift };
         NearestFirst(sides, centre);
-        if (const auto found = std::ranges::find_if(sides, stands); found != sides.end())
+        const auto found = std::ranges::find_if(
+            sides, [&](const Vec3d& pose) { return reachableFromOver(pose) && hasFloorUnder(pose); });
+        if (found != sides.end())
             return *found;
     }
     return std::nullopt;

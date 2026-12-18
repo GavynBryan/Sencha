@@ -2976,7 +2976,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   against the wall ends the same way
   (`FloorOpening.WithNoSideOfTheRimToStandOnTheCharacterIsHeldAtThePlane`), but it stands on
   nothing, so its support reads none, until the far side clears.
-- **Where:** `AdvanceLinkCrossing`, where `CrossingAction::Hold` finds no rim
+- **Where:** `AdvanceLinkCrossing`, where `CrossingAction::PutOnRimElseHoldInFront` finds no rim
   (`engine/src/movement/LinkTraversal.cpp`).
 - **Trigger:** the first level with an opening that fills a shaft's floor, or a ceiling-to-floor
   link whose far side can stay blocked. Then name a pose to give it (the far side's own rim, or

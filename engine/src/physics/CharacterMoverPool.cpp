@@ -57,7 +57,8 @@ LocalCollisionMotion MotionOf(const CharacterController& shape, const Vec3d& cen
     return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = probed, .Up = up };
 }
 
-// Whether a character over an opening it fits through is held up by its rim, or the edges of the floor under it.
+// Whether the only thing holding a character up is the edge of a floor opening it fits through,
+// which is no support once its centre is over the opening.
 bool HeldUpByRim(const ApertureFrame& opening, const CharacterController& shape, const CharacterMoveResult& moved)
 {
     const float fit = shape.Radius + std::max(0.0f, shape.SkinWidth) + ApertureTolerance::CapsuleFit;
@@ -96,8 +97,7 @@ struct CharacterMoverPool::State
     // controller costs nothing to skip.
     Query<Read<CharacterController>, Without<CharacterMoverLink>> PendingQuery;
     // The motor consumes the composed request and publishes the facts the
-    // movement pipeline reads next tick; the authored controller shape is only
-    // needed when a mover is created.
+    // movement pipeline reads next tick.
     //
     // Built on the first drive, not with the pool: naming a component the
     // world never registered is an assert, and a physics-only world binds
