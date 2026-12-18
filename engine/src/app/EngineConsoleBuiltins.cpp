@@ -12,6 +12,7 @@
 #include <platform/SdlWindow.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
+#include <core/logging/LoggingProvider.h>
 #include <debug/DebugService.h>
 #include <runtime/FrameDriver.h>
 #include <runtime/RuntimeFrameLoop.h>
@@ -30,6 +31,30 @@
 
 namespace EngineConsoleBuiltins
 {
+    void RegisterLoggingCVars(ConsoleRegistry& registry, LoggingProvider& logging)
+    {
+        std::vector<std::string> levels;
+        for (const EnumValue<LogLevel>& level : EnumSchema<LogLevel>::Values)
+            levels.emplace_back(level.Name);
+        const std::string current(FindEnumValue(logging.GetMinLevel())->Name);
+
+        // Not archived: a level saved by one run would quietly hide the next one's messages.
+        registry.RegisterCVar({
+            .Name = "log.level",
+            .Owner = "engine",
+            .Type = CVarType::String,
+            .DefaultValue = current,
+            .CurrentValue = current,
+            .Help = "The least severe message that is logged.",
+            .Source = { "engine config" },
+            .EnumValues = std::move(levels),
+            .OnChange = [&logging](const CVarChangeContext& ctx) {
+                if (const std::optional<LogLevel> level = ParseLogLevel(std::get<std::string>(ctx.NewValue)))
+                    logging.SetMinLevel(*level);
+            },
+        });
+    }
+
     void RegisterConsoleCVars(ConsoleRegistry& registry,
                               DebugService& debug,
                               const EngineConsoleConfig& config)

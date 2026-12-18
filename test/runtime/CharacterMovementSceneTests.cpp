@@ -1,6 +1,7 @@
+#include "CapturedLog.h"
+
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/JsonArchive.h>
 #include <ecs/World.h>
@@ -20,16 +21,11 @@
 
 namespace
 {
-    struct Messages final : ILogSink
-    {
-        void Write(LogLevel, std::string_view, std::string_view message) override { Lines.emplace_back(message); }
-        std::vector<std::string> Lines;
-    };
 
     struct ModeWorld
     {
         ModeWorld()
-            : Sink(Logging.AddSink<Messages>())
+            : Sink(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Modes(Entities.AddResource<LocomotionModeRegistry>(Entities.AddResource<GameplayTagRegistry>()))
         {
@@ -47,7 +43,7 @@ namespace
         }
 
         LoggingProvider Logging;
-        Messages& Sink;
+        CapturedLog& Sink;
         SceneSerializationContext Context;
         World Entities;
         LocomotionModeRegistry& Modes;
@@ -63,11 +59,8 @@ TEST(CharacterMovementScene, AnUnregisteredModeLoadsAsTheFreeModeAndSaysSo)
     const EntityId entity = world.Entities.CreateEntity();
     ASSERT_TRUE(world.Load(entity, R"({"mode":"movement.mode.hoverboard"})"));
     EXPECT_EQ(world.Entities.TryGet<CharacterMovement>(entity)->Mode, world.Free);
-    EXPECT_TRUE(std::ranges::any_of(world.Sink.Lines, [](const std::string& line) {
-        return line.find("'mode' names locomotion mode 'movement.mode.hoverboard', which is not registered; it reads "
-                         "as 'movement.mode.free'")
-            != std::string::npos;
-    }));
+    EXPECT_GE(world.Sink.Count("'mode' names locomotion mode 'movement.mode.hoverboard', which is not registered; it reads "
+                         "as 'movement.mode.free'"), 1u);
 }
 
 TEST(CharacterMovementScene, TheModeIsANamedFieldWrittenByNameAndLeftOutWhileALeaseHoldsIt)

@@ -67,7 +67,7 @@ TextureHandle TextureCache::CreateFromImage(const Image& image,
 {
     if (!image.IsValid())
     {
-        Log.Error("TextureCache: CreateFromImage called with invalid Image");
+        Log.Error("CreateFromImage called with invalid Image");
         return {};
     }
 
@@ -90,7 +90,7 @@ TextureHandle TextureCache::CreateFromImage(std::string_view name,
 
     if (!image.IsValid())
     {
-        Log.Error("TextureCache: CreateFromImage called with invalid Image for '{}'", name);
+        Log.Error("CreateFromImage called with invalid Image for '{}'", name);
         return {};
     }
 
@@ -116,7 +116,7 @@ TextureHandle TextureCache::CreateFromTextureData(std::string_view name,
     BindlessImageIndex bindless = Descriptors->RegisterSampledImage(gpuImage, vkSampler);
     if (!bindless.IsValid())
     {
-        Log.Error("TextureCache: bindless descriptor slot exhausted for '{}'", name);
+        Log.Error("bindless descriptor slot exhausted for '{}'", name);
         Images->Destroy(gpuImage);
         return {};
     }
@@ -154,7 +154,7 @@ bool TextureCache::ReloadInPlace(std::string_view path, const Image& image)
 {
     if (!image.IsValid())
     {
-        Log.Error("TextureCache: ReloadInPlace called with invalid Image for '{}'", path);
+        Log.Error("ReloadInPlace called with invalid Image for '{}'", path);
         return false;
     }
     ImageHandle gpuImage = UploadGpuImage(image, std::string(path).c_str());
@@ -271,7 +271,7 @@ bool TextureCache::UploadImage(const Image& image,
     BindlessImageIndex bindless = Descriptors->RegisterSampledImage(gpuImage, vkSampler);
     if (!bindless.IsValid())
     {
-        Log.Error("TextureCache: bindless descriptor slot exhausted");
+        Log.Error("bindless descriptor slot exhausted");
         Images->Destroy(gpuImage);
         return false;
     }
@@ -294,14 +294,14 @@ ImageHandle TextureCache::UploadGpuImage(const Image& image, const char* debugNa
     ImageHandle gpuImage = Images->Create(info);
     if (!gpuImage.IsValid())
     {
-        Log.Error("TextureCache: VulkanImageService::Create failed");
+        Log.Error("VulkanImageService::Create failed");
         return {};
     }
 
     if (!Images->Upload(gpuImage, image.Pixels.data(),
                         static_cast<VkDeviceSize>(image.ByteSize())))
     {
-        Log.Error("TextureCache: VulkanImageService::Upload failed");
+        Log.Error("VulkanImageService::Upload failed");
         Images->Destroy(gpuImage);
         return {};
     }
@@ -313,14 +313,14 @@ ImageHandle TextureCache::UploadGpuImage(const TextureData& texture, std::string
 {
     if (!ValidateTextureData(texture))
     {
-        Log.Error("TextureCache: structurally invalid TextureData for '{}'", name);
+        Log.Error("structurally invalid TextureData for '{}'", name);
         return {};
     }
 
     const VkFormat format = ToVkFormat(texture.Format);
     if (format == VK_FORMAT_UNDEFINED)
     {
-        Log.Error("TextureCache: unsupported cooked format {} for '{}'",
+        Log.Error("unsupported cooked format {} for '{}'",
                   static_cast<uint32_t>(texture.Format), name);
         return {};
     }
@@ -337,7 +337,7 @@ ImageHandle TextureCache::UploadGpuImage(const TextureData& texture, std::string
     ImageHandle gpuImage = Images->Create(info);
     if (!gpuImage.IsValid())
     {
-        Log.Error("TextureCache: VulkanImageService::Create failed for '{}'", name);
+        Log.Error("VulkanImageService::Create failed for '{}'", name);
         return {};
     }
 
@@ -357,7 +357,7 @@ ImageHandle TextureCache::UploadGpuImage(const TextureData& texture, std::string
     if (!Images->UploadMips(gpuImage, texture.Blob.data(),
                             static_cast<VkDeviceSize>(texture.Blob.size()), regions))
     {
-        Log.Error("TextureCache: mip-chain upload failed for '{}'", name);
+        Log.Error("mip-chain upload failed for '{}'", name);
         Images->Destroy(gpuImage);
         return {};
     }

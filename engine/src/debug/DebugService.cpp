@@ -1,8 +1,8 @@
 #include <debug/DebugService.h>
 
-DebugService::DebugService(LoggingProvider& logging, DebugLogSink& sink)
+DebugService::DebugService(LoggingProvider& logging, const LogHistory& log)
 	: Log(logging.GetLogger<DebugService>())
-	, LogSink(sink)
+	, History(log)
 {
 	Log.Info("Debug service ready");
 }

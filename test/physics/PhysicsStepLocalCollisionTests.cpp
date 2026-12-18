@@ -2,6 +2,8 @@
 // reach them, they are built before anything sweeps, a rebuild never leaves a
 // sweep without one, and teardown frees them (docs/physics/local-collision.md).
 
+#include "../support/CapturedLog.h"
+
 #include "LinkCrossingHost.h"
 
 #include <app/EngineSchedule.h>
@@ -50,7 +52,7 @@ namespace
     struct StepSetsTest : ::testing::Test
     {
         StepSetsTest()
-            : Lines(Logging.AddSink<LogLines>())
+            : Lines(Logging.AddSink<CapturedLog>())
         {
             Entities.RegisterComponent<LocalTransform>();
             RegisterPhysicsComponents(Entities);
@@ -134,7 +136,7 @@ namespace
         EngineSchedule Schedule;
         StoragePartitionSet Partitions;
         LoggingProvider Logging;
-        LogLines& Lines;
+        CapturedLog& Lines;
         PhysicsStepSystem* Step = nullptr;
         std::uint64_t TickIndex = 0;
     };
@@ -277,9 +279,7 @@ TEST_F(StepSetsTest, AnAskPastTheMaximumReachIsRefusedOnceAndNeverGathered)
     EXPECT_EQ(Sets().Stats().ReachRefused, 1u);
     EXPECT_EQ(Sets().Stats().AskedGathers, 0u) << "nothing was gathered for it";
     EXPECT_EQ(Sets().Stats().Builds, 1u);
-    EXPECT_EQ(std::ranges::count_if(Lines.Warnings,
-                                    [](const std::string& line) { return line.find("more than the 8.0 m") != line.npos; }),
-              1);
+    EXPECT_EQ(Lines.Count("more than the 8.0 m"), 1u);
 }
 
 // More triangles stand where only the giant's reach comes than a set may hold, so it stays too large for the door.
@@ -290,10 +290,6 @@ TEST_F(StepSetsTest, ReachExceededIsLoggedOnceAtTheStartAndOnceAtTheEnd)
     for (std::size_t box = 0; box <= LocalCollisionSets::MaxTriangles / boxTriangles; ++box)
         (void)Prop(StoragePartitionId::Default(), Vec3d(0.01f, 0.01f, 0.01f),
                    Vec3d(0.03f * static_cast<float>(box % 20), 1.0f + 0.03f * static_cast<float>(box / 20), -6.5f));
-    const auto logged = [&](std::string_view text) {
-        return std::ranges::count_if(
-            Lines.Warnings, [&](const std::string& line) { return line.find(text) != std::string::npos; });
-    };
     HoldTheDoor();
     CharacterController giant;
     giant.Radius = 2.8f;
@@ -304,16 +300,16 @@ TEST_F(StepSetsTest, ReachExceededIsLoggedOnceAtTheStartAndOnceAtTheEnd)
         Tick();
     EXPECT_GT(Sets().Stats().BeyondReach, 3u) << "counted every choice";
     EXPECT_EQ(Sets().Stats().ReachRefused, 1u) << "asked for more and did not get it";
-    EXPECT_EQ(logged("larger than a local collision set's reach"), 1) << "logged once however long it lasts";
-    EXPECT_EQ(logged("Nothing is beyond"), 0);
+    EXPECT_EQ(Lines.Count("larger than a local collision set's reach"), 1u) << "logged once however long it lasts";
+    EXPECT_EQ(Lines.Count("Nothing is beyond"), 0u);
 
     Entities.DestroyEntity(colossus);
     Tick();
     Tick();
     Tick();
-    EXPECT_EQ(logged("Nothing is beyond"), 1) << "and once when it ends";
+    EXPECT_EQ(Lines.Count("Nothing is beyond"), 1u) << "and once when it ends";
     const std::uint64_t counted = Sets().Stats().BeyondReach;
     Tick();
     EXPECT_EQ(Sets().Stats().BeyondReach, counted);
-    EXPECT_EQ(logged("larger than a local collision set's reach") + logged("Nothing is beyond"), 2);
+    EXPECT_EQ(Lines.Count("larger than a local collision set's reach") + Lines.Count("Nothing is beyond"), 2u);
 }

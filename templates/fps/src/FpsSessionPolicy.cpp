@@ -131,7 +131,7 @@ DataAssetCacheHandle FpsSessionPolicy::AcquireDataAsset(std::string_view path)
     AssetLease lease = Assets().Assets.LoadLease(path, AssetType::Data);
     if (!lease.IsValid())
     {
-        Log.Warn("FpsGame: '{}' did not load; running without it", path);
+        Log.Warn("'{}' did not load; running without it", path);
         return {};
     }
 
@@ -158,7 +158,7 @@ const CompiledGameSettings* FpsSessionPolicy::GameSettings()
         Assets().DataAssets.TryGet<CompiledGameSettings>(
             GameSettingsAsset.GetToken(), "game.settings");
     if (settings == nullptr)
-        Log.Warn("FpsGame: '{}' is not a game.settings", kGameSettingsPath);
+        Log.Warn("'{}' is not a game.settings", kGameSettingsPath);
     return settings;
 }
 
@@ -170,7 +170,7 @@ void FpsSessionPolicy::SetupInputMapping()
     Input = BindInputProfile(world, Assets(), kInputProfilePath, "gameplay", Log);
     if (!Input.Ready())
     {
-        Log.Error("FpsGame: no controls; the game cannot be played");
+        Log.Error("no controls; the game cannot be played");
         return;
     }
 

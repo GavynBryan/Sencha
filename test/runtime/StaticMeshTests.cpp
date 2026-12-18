@@ -148,7 +148,6 @@ TEST(StaticMeshSerialization, RoundTripPreservesCountsAndBounds)
 {
     LoggingProvider logging;
     MeshSerializer serializer(logging);
-    MeshLoader loader(logging);
 
     const MeshGeometry source = MakeValidMesh();
 
@@ -156,7 +155,7 @@ TEST(StaticMeshSerialization, RoundTripPreservesCountsAndBounds)
     ASSERT_TRUE(serializer.WriteToBytes(source, bytes));
 
     MeshGeometry loaded;
-    ASSERT_TRUE(loader.LoadFromBytes(bytes, loaded));
+    ASSERT_TRUE(LoadMeshFromBytes(bytes, loaded));
 
     EXPECT_EQ(loaded.Vertices.size(), source.Vertices.size());
     EXPECT_EQ(loaded.Indices.size(), source.Indices.size());
@@ -168,14 +167,13 @@ TEST(StaticMeshSerialization, BadMagicFails)
 {
     LoggingProvider logging;
     MeshSerializer serializer(logging);
-    MeshLoader loader(logging);
 
     std::vector<std::byte> bytes;
     ASSERT_TRUE(serializer.WriteToBytes(MakeValidMesh(), bytes));
     bytes[0] = std::byte{'B'};
 
     MeshGeometry loaded;
-    EXPECT_FALSE(loader.LoadFromBytes(bytes, loaded));
+    EXPECT_FALSE(LoadMeshFromBytes(bytes, loaded));
 }
 
 TEST(StaticMeshSerialization, WritesVersion5AndStride52)
@@ -199,7 +197,6 @@ TEST(StaticMeshSerialization, PreservesLightmapUvChannel)
 {
     LoggingProvider logging;
     MeshSerializer serializer(logging);
-    MeshLoader loader(logging);
 
     MeshGeometry source = MakeValidMesh();
     for (std::size_t i = 0; i < source.Vertices.size(); ++i)
@@ -215,7 +212,7 @@ TEST(StaticMeshSerialization, PreservesLightmapUvChannel)
     EXPECT_NE(header.Flags & kSmeshFlagLightmapUv, 0u);
 
     MeshGeometry loaded;
-    ASSERT_TRUE(loader.LoadFromBytes(bytes, loaded));
+    ASSERT_TRUE(LoadMeshFromBytes(bytes, loaded));
     ASSERT_EQ(loaded.Vertices.size(), source.Vertices.size());
     for (std::size_t i = 0; i < source.Vertices.size(); ++i)
     {
@@ -231,7 +228,6 @@ TEST(StaticMeshSerialization, RejectsPriorVersion)
     // with reinterpreted channel bytes.
     LoggingProvider logging;
     MeshSerializer serializer(logging);
-    MeshLoader loader(logging);
 
     std::vector<std::byte> bytes;
     ASSERT_TRUE(serializer.WriteToBytes(MakeValidMesh(), bytes));
@@ -240,7 +236,7 @@ TEST(StaticMeshSerialization, RejectsPriorVersion)
                 &priorVersion, sizeof(priorVersion));
 
     MeshGeometry loaded;
-    EXPECT_FALSE(loader.LoadFromBytes(bytes, loaded));
+    EXPECT_FALSE(LoadMeshFromBytes(bytes, loaded));
 }
 
 // --- lightmap-UV presence: the baked-atlas participation gate ---

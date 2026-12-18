@@ -112,14 +112,14 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 {
 	if (!services.Device || !services.PhysicalDevice || !services.Queues || !services.Swapchain)
 	{
-		if (Log) Log->Error("ImGuiDebugOverlay: missing renderer services");
+		if (Log) Log->Error("missing renderer services");
 		return false;
 	}
 
 	const auto& queueFamilies = services.Queues->GetQueueFamilies();
 	if (!queueFamilies.Graphics)
 	{
-		if (Log) Log->Error("ImGuiDebugOverlay: graphics queue family unavailable");
+		if (Log) Log->Error("graphics queue family unavailable");
 		return false;
 	}
 
@@ -159,14 +159,14 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 
 	if (vkCreateDescriptorPool(DeviceHandle, &poolInfo, nullptr, &DescriptorPool) != VK_SUCCESS)
 	{
-		if (Log) Log->Error("ImGuiDebugOverlay: failed to create descriptor pool");
+		if (Log) Log->Error("failed to create descriptor pool");
 		ShutdownImGui();
 		return false;
 	}
 
 	if (!ImGui_ImplSDL3_InitForVulkan(Window.GetHandle()))
 	{
-		if (Log) Log->Error("ImGuiDebugOverlay: SDL backend init failed");
+		if (Log) Log->Error("SDL backend init failed");
 		ShutdownImGui();
 		return false;
 	}
@@ -196,7 +196,7 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 
 	if (!ImGui_ImplVulkan_Init(&vulkanInfo))
 	{
-		if (Log) Log->Error("ImGuiDebugOverlay: Vulkan backend init failed");
+		if (Log) Log->Error("Vulkan backend init failed");
 		ShutdownImGui();
 		return false;
 	}

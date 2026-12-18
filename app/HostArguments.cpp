@@ -35,6 +35,11 @@ HostArguments ParseHostArguments(int& argc, char** argv)
             out.Saves = argv[++read];
             continue;
         }
+        if (std::strcmp(arg, "--logs") == 0 && hasValue)
+        {
+            out.Logs = argv[++read];
+            continue;
+        }
         argv[write++] = argv[read];
     }
     argc = write;
@@ -43,22 +48,25 @@ HostArguments ParseHostArguments(int& argc, char** argv)
 
 namespace
 {
-    std::string ResolveUserRoot(const std::optional<std::string>& named, bool headless, std::string_view platformRoot)
+    std::string ResolveUserRoot(const std::optional<std::string>& named, std::string_view otherwise)
     {
         if (named.has_value())
             return *named == "none" ? std::string{} : *named;
-        if (headless)
-            return {};
-        return std::string(platformRoot);
+        return std::string(otherwise);
     }
 }
 
 std::string ResolveSettingsRoot(const HostArguments& arguments, std::string_view platformRoot)
 {
-    return ResolveUserRoot(arguments.Settings, arguments.Headless, platformRoot);
+    return ResolveUserRoot(arguments.Settings, arguments.Headless ? std::string_view{} : platformRoot);
 }
 
 std::string ResolveSavesRoot(const HostArguments& arguments, std::string_view platformRoot)
 {
-    return ResolveUserRoot(arguments.Saves, arguments.Headless, platformRoot);
+    return ResolveUserRoot(arguments.Saves, arguments.Headless ? std::string_view{} : platformRoot);
+}
+
+std::string ResolveLogRoot(const HostArguments& arguments, std::string_view platformRoot)
+{
+    return ResolveUserRoot(arguments.Logs, platformRoot);
 }

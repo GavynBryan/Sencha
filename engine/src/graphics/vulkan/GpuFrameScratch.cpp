@@ -39,7 +39,7 @@ GpuFrameScratch::GpuFrameScratch(LoggingProvider& logging,
         ResolveScratchSliceBytes(config.BytesPerFrame, UniformAlignment),
         config.Pools);
     if (Ring.FloorsWereScaled())
-        Log.Warn("GpuFrameScratch: the scratch pool floors exceed the {} byte slice and were scaled down",
+        Log.Warn("the scratch pool floors exceed the {} byte slice and were scaled down",
                  Ring.GetBytesPerFrame());
 
     BufferCreateInfo info{};
@@ -56,14 +56,14 @@ GpuFrameScratch::GpuFrameScratch(LoggingProvider& logging,
     RingBuffer = buffers.Create(info);
     if (!RingBuffer.IsValid())
     {
-        Log.Error("GpuFrameScratch: failed to create ring buffer");
+        Log.Error("failed to create ring buffer");
         return;
     }
 
     MappedBase = buffers.GetMappedPointer(RingBuffer);
     if (MappedBase == nullptr)
     {
-        Log.Error("GpuFrameScratch: ring buffer has no host mapping");
+        Log.Error("ring buffer has no host mapping");
         buffers.Destroy(RingBuffer);
         RingBuffer = {};
         return;
@@ -109,7 +109,7 @@ void GpuFrameScratch::BeginFrame()
     {
         if (const auto ended = TagFailureLogs[i].EndPeriod())
         {
-            Log.Warn("GpuFrameScratch: {} fits again after {} failed allocations over {} frames",
+            Log.Warn("{} fits again after {} failed allocations over {} frames",
                      ToString(static_cast<ScratchTag>(i)), ended->Failures, ended->Periods);
         }
     }
@@ -135,7 +135,7 @@ GpuFrameScratch::Allocation GpuFrameScratch::Allocate(VkDeviceSize size, VkDevic
         TagCounters.RecordFailure(tag);
         if (size != 0 && OpensFailureEpisode(tag))
         {
-            Log.Error("GpuFrameScratch: {} asked for {} bytes at cursor {}, past the "
+            Log.Error("{} asked for {} bytes at cursor {}, past the "
                       "frame slice capacity ({})",
                       ToString(tag),
                       static_cast<uint64_t>(size),
@@ -190,7 +190,7 @@ GpuFrameScratch::ElementAllocation GpuFrameScratch::AllocateVertexElements(
         TagCounters.RecordFailure(tag);
         if (maxElements != 0 && stride != 0 && OpensFailureEpisode(tag))
         {
-            Log.Error("GpuFrameScratch: {} had no room for a {}-byte element at cursor "
+            Log.Error("{} had no room for a {}-byte element at cursor "
                       "{} of frame slice capacity ({})",
                       ToString(tag),
                       static_cast<uint64_t>(stride),

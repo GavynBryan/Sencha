@@ -36,9 +36,9 @@ void FixedCameraSystem::ZoneResidency(ZoneResidencyContext& ctx)
         if (Log != nullptr)
         {
             if (camera.IsValid())
-                Log->Info("HorrorGame: looking through the room's authored camera");
+                Log->Info("looking through the room's authored camera");
             else
-                Log->Warn("HorrorGame: the level authored no camera; nothing is looking");
+                Log->Warn("the level authored no camera; nothing is looking");
         }
     }
 }

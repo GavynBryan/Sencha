@@ -297,13 +297,12 @@ protected:
             << textureError;
 
         MeshGeometry geometry;
-        MeshLoader loader(Logging);
         bool loadedMesh = false;
         for (const fs::directory_entry& entry : fs::directory_iterator(cookedRoot))
             if (entry.path().extension() == ".smesh")
             {
                 EXPECT_FALSE(loadedMesh) << "fixture should cook into one cell";
-                if (loader.LoadFromFile(entry.path().generic_string(), geometry))
+                if (LoadMeshFromFile(entry.path(), geometry))
                     loadedMesh = true;
             }
         EXPECT_TRUE(loadedMesh);
@@ -343,14 +342,13 @@ protected:
 
     bool AnyCellVertexHasLightmapUv()
     {
-        MeshLoader loader(Logging);
         for (const fs::directory_entry& entry :
              fs::recursive_directory_iterator(Root / ".cooked/levels/test"))
         {
             if (entry.path().extension() != ".smesh")
                 continue;
             MeshGeometry geometry;
-            EXPECT_TRUE(loader.LoadFromFile(entry.path().generic_string(), geometry));
+            EXPECT_TRUE(LoadMeshFromFile(entry.path(), geometry));
             for (const StaticMeshVertex& vertex : geometry.Vertices)
                 if (vertex.LightmapU != 0 || vertex.LightmapV != 0)
                     return true;

@@ -1,4 +1,5 @@
-#include <core/logging/ILogSink.h>
+#include "CapturedLog.h"
+
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/Serialize.h>
 #include <ecs/WorldComponentSchema.h>
@@ -69,16 +70,6 @@ namespace
     constexpr PersistentEntityId kLamp{ 0x1A };
     constexpr ZoneParticipation kEverything{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
 
-    struct Errors final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Error)
-                Lines.emplace_back(message);
-        }
-        std::vector<std::string> Lines;
-    };
-
     NetIdentity SyncIdentity()
     {
         return NetIdentity{ .ModuleFingerprint = 0x2c0e,
@@ -133,7 +124,7 @@ namespace
     struct Machine
     {
         explicit Machine(LoopbackNetwork& network, bool authority)
-            : Log(Logging.AddSink<Errors>())
+            : Log(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Schema(MakeSchema(Serializers, Layout))
             , Runtime(Schema)
@@ -212,7 +203,7 @@ namespace
         }
 
         LoggingProvider Logging;
-        Errors& Log;
+        CapturedLog& Log;
         ComponentSerializerRegistry Serializers;
         SceneSerializationContext Context;
         ReplicationLayout Layout;
@@ -499,7 +490,7 @@ TEST_F(ZoneClientSyncTest, AClientThatNeverHeldTheOriginIsGivenTheMovedCrate)
     EXPECT_EQ(Client.Live(kCrate), 1u) << "the room made the crate the hall holds";
     EXPECT_EQ(KnownToClient(), Authority.Replication.PublishedState().Size())
         << "the client is not up to date with everything it may hold";
-    EXPECT_TRUE(Client.Log.Lines.empty()) << Client.Log.Lines.front();
+    EXPECT_TRUE(Client.Log.Errors().empty()) << Client.Log.Errors().front();
 }
 
 // The crate is pushed into the hall from a room this client does not hold, so it has no copy to move; the
@@ -928,5 +919,5 @@ TEST_F(ZoneClientSyncTest, AHunterTravellingFromAnUnloadedZoneIsSeenArrivingByTh
     Settle(4);
     EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(Client.Resolve(kBarrel))->Value.Position.X, 11.0f, 1e-3f)
         << "the hunter's move after it arrived never reached the client";
-    EXPECT_TRUE(Authority.Log.Lines.empty());
+    EXPECT_TRUE(Authority.Log.Errors().empty());
 }

@@ -12,7 +12,6 @@
 #include <assets/skeleton/SkeletonSerializer.h>
 #include <assets/static_mesh/MeshSerializer.h>
 #include <core/hash/ContentHash.h>
-#include <core/logging/LoggingProvider.h>
 #include <math/Quat.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <assets/static_mesh/MeshValidation.h>
@@ -985,14 +984,8 @@ namespace
         const MeshValidationResult validation = ValidateMeshGeometry(geometry);
         if (validation.IsValid())
             return true;
-        std::string joined;
-        for (const MeshValidationError& validationError : validation.Errors)
-        {
-            if (!joined.empty())
-                joined += "; ";
-            joined += validationError.Message;
-        }
-        SetError(error, std::format("mesh '{}' is invalid: {}", nameForErrors, joined));
+        SetError(error, std::format("mesh '{}' is invalid: {}", nameForErrors,
+                                    FormatMeshValidationErrors(validation)));
         return false;
     }
 
@@ -1633,7 +1626,6 @@ ImportResult GltfMeshImporter::Import(const ImportInput& input, ICookOutputWrite
 
     ImportResult result;
     result.AdditionalSources = std::move(buffersRead);
-    LoggingProvider silentLogging; // importers report, never log.
 
     // -- Skeletons --
     for (size_t i = 0; i < scene.Skeletons.size(); ++i)
@@ -1678,7 +1670,6 @@ ImportResult GltfMeshImporter::Import(const ImportInput& input, ICookOutputWrite
         return true;
     };
 
-    MeshSerializer serializer(silentLogging);
     for (ImportedSkinnedModel& model : scene.SkinnedModels)
     {
         const std::optional<std::string> unique =
@@ -1689,9 +1680,9 @@ ImportResult GltfMeshImporter::Import(const ImportInput& input, ICookOutputWrite
         model.Skinning.SkeletonPath = skeletonPaths[model.SkinIndex];
         SkinnedMeshData skinnedData{ std::move(model.Geometry), std::move(model.Skinning) };
         std::vector<std::byte> bytes;
-        if (!serializer.WriteSkinnedToBytes(skinnedData, bytes))
+        if (!WriteSkinnedMeshToBytes(skinnedData, bytes, &error))
             return ImportResult{ .Error = std::format(
-                "gltf import: .skmesh serialization failed for {}", model.Origin) };
+                "gltf import: .skmesh serialization failed for {}: {}", model.Origin, error) };
         if (!emit(*unique, ".skmesh", AssetType::SkinnedMesh, bytes))
             return ImportResult{ .Error = error };
     }
@@ -1699,9 +1690,9 @@ ImportResult GltfMeshImporter::Import(const ImportInput& input, ICookOutputWrite
     for (const ImportedGltfMesh& mesh : scene.StaticMeshes)
     {
         std::vector<std::byte> bytes;
-        if (!serializer.WriteToBytes(mesh.Geometry, bytes))
+        if (!WriteMeshToBytes(mesh.Geometry, bytes, &error))
             return ImportResult{ .Error = std::format(
-                "gltf import: .smesh serialization failed for {}", mesh.Origin) };
+                "gltf import: .smesh serialization failed for {}: {}", mesh.Origin, error) };
 
         std::string fragment;
         if (!singleStaticMesh)

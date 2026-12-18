@@ -1,6 +1,8 @@
 // Content that cannot do what it says is diagnosed where it binds and reported
 // once, whatever tier the entity using it is.
 
+#include "CapturedLog.h"
+
 #include "AnimRigFixture.h"
 
 #include <anim/AnimRigCompositionSystem.h>
@@ -13,23 +15,6 @@
 
 namespace
 {
-    struct CapturedLog : ILogSink
-    {
-        std::vector<std::pair<LogLevel, std::string>>* Lines = nullptr;
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            Lines->emplace_back(level, std::string(message));
-        }
-    };
-
-    std::size_t Mentions(const std::vector<std::pair<LogLevel, std::string>>& lines, std::string_view text)
-    {
-        std::size_t count = 0;
-        for (const auto& [level, line] : lines)
-            count += line.find(text) != std::string::npos ? 1u : 0u;
-        return count;
-    }
-
     DataAssetHandle LoadRig(AnimRigFixture& fx, std::string_view facts, std::string_view selector,
                             std::string_view slots)
     {
@@ -107,16 +92,15 @@ TEST(AnimRigDiagnostics, APropRigsFailureIsLoggedOnce)
         "layers": [ { "name": "anim.layer.nowhere" } ] })");
     ASSERT_FALSE(fx.Bound(rig).Valid);
 
-    std::vector<std::pair<LogLevel, std::string>> lines;
     LoggingProvider logging;
-    logging.AddSink<CapturedLog>().Lines = &lines;
+    const CapturedLog& log = logging.AddSink<CapturedLog>();
     AnimRigCompositionSystem composition(true, &logging);
     for (int i = 0; i < 2; ++i)
         (void)fx.Character(rig);
     for (int tick = 0; tick < 5; ++tick)
         composition.Compose(fx.Entities);
 
-    EXPECT_EQ(Mentions(lines, "anim.layer.nowhere"), 1u);
+    EXPECT_EQ(log.Count("anim.layer.nowhere"), 1u);
 }
 
 // A rig handle that names another kind of asset binds as an invalid rig that

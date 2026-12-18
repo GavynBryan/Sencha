@@ -70,6 +70,6 @@ swallowed.
 ## Diagnosing a teardown crash
 
 The last log line before a teardown crash is not evidence of where it happened:
-`Shutdown` clears the log sinks before the engine's members are destroyed, and
+`Shutdown` removes the log sinks before the engine's members are destroyed, and
 writing the core dump takes time of its own. Use the core
 (`coredumpctl info <pid>`, `coredumpctl debug <pid>`) or an `asan` build.

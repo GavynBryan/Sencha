@@ -17,7 +17,6 @@
 #include <world/scene/SmapFormat.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/console/ConsoleService.h>
-#include <debug/DebugLogSink.h>
 #include <debug/DebugService.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
@@ -200,8 +199,6 @@ void CubeDemoGame::OnStart(GameStartupContext&)
 {
     Engine& engine = GetEngine();
     LoggingProvider& logging = engine.Logging();
-    DebugService& debug = engine.Debug();
-    DebugLogSink& debugLog = debug.GetLogSink();
     GraphicsServices& graphics = engine.Graphics();
 
     Assets.emplace(
@@ -372,7 +369,6 @@ void CubeDemoGame::OnStart(GameStartupContext&)
     // The engine creates the overlay itself (console + timing + render
     // stats); only the demo's own panel is added, queued until the overlay
     // exists.
-    (void)debugLog;
     if (pipeline != nullptr)
     {
         engine.AddDebugPanel(std::make_unique<CubeDemoPanel>(
@@ -383,8 +379,7 @@ void CubeDemoGame::OnStart(GameStartupContext&)
             Demo));
     }
 #else
-    (void)debugLog;
-    debug.Open();
+    engine.Debug().Open();
 #endif
 
     std::printf("Sencha Cube Demo\n");

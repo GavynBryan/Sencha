@@ -1,10 +1,10 @@
 #include "render/RenderFeatureDetach.h"
 
 #include <app/Engine.h>
+#include <core/logging/LoggingProvider.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
 
-#include <cstdio>
 #include <cstdlib>
 #include <utility>
 
@@ -20,8 +20,8 @@ void DetachRenderFeature(Engine& engine, IRenderFeature*& feature)
     GraphicsServices* graphics = engine.TryGraphics();
     if (graphics != nullptr && !graphics->MainRenderer.RemoveFeature(feature))
     {
-        std::fprintf(stderr, "[editor] a render feature could not be removed while the state it "
-                             "borrows is being destroyed\n");
+        engine.Logging().GetLogger<Renderer>().Critical(
+            "a render feature could not be removed while the state it borrows is being destroyed");
         std::abort();
     }
     feature = nullptr;

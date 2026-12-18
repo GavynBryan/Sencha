@@ -1,8 +1,9 @@
+#include "CapturedLog.h"
+
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <core/logging/ILogSink.h>
-#include <core/logging/Logger.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 
 #include <gtest/gtest.h>
@@ -175,11 +176,6 @@ TEST(GameplayTagContainer, AFullContainerHoldsOnlyWhatItAlreadyHas)
 
 namespace
 {
-    struct Lines : ILogSink
-    {
-        std::vector<std::string> Written;
-        void Write(LogLevel, std::string_view, std::string_view message) override { Written.emplace_back(message); }
-    };
 }
 
 TEST(GameplayTagOverflow, RefusalsAreReportedWhenTheyBeginAndEndAndCountedBetween)
@@ -188,11 +184,12 @@ TEST(GameplayTagOverflow, RefusalsAreReportedWhenTheyBeginAndEndAndCountedBetwee
     GameplayTagRegistry& reg = world.AddResource<GameplayTagRegistry>();
     const GameplayTagId extra = *reg.RegisterTag("State.Extra");
     const EntityId holder = world.CreateEntity();
-    Lines sink;
-    const Logger log("tags", { &sink });
+    LoggingProvider logging;
+    const CapturedLog& sink = logging.AddSink<CapturedLog>();
+    const Logger& log = logging.GetLogger("tags");
 
     ReportGameplayTagOverflow(world, log);
-    EXPECT_TRUE(sink.Written.empty()) << "nothing refused, nothing said";
+    EXPECT_TRUE(sink.Lines.empty()) << "nothing refused, nothing said";
 
     for (int tick = 0; tick < 3; ++tick)
     {
@@ -200,15 +197,15 @@ TEST(GameplayTagOverflow, RefusalsAreReportedWhenTheyBeginAndEndAndCountedBetwee
         NoteGameplayTagOverflow(world, holder, extra);
         ReportGameplayTagOverflow(world, log);
     }
-    ASSERT_EQ(sink.Written.size(), 1u) << "once as it began, not once a tick";
-    EXPECT_NE(sink.Written[0].find("State.Extra"), std::string::npos) << sink.Written[0];
+    ASSERT_EQ(sink.Lines.size(), 1u) << "once as it began, not once a tick";
+    EXPECT_NE(sink.Lines[0].Message.find("State.Extra"), std::string::npos) << sink.Lines[0].Message;
 
     for (std::uint32_t quiet = 1; quiet < kGameplayTagOverflowQuietReports; ++quiet)
         ReportGameplayTagOverflow(world, log);
-    EXPECT_EQ(sink.Written.size(), 1u) << "not over until it has been quiet a while";
+    EXPECT_EQ(sink.Lines.size(), 1u) << "not over until it has been quiet a while";
     ReportGameplayTagOverflow(world, log);
-    ASSERT_EQ(sink.Written.size(), 2u);
-    EXPECT_NE(sink.Written[1].find("6 refused"), std::string::npos) << sink.Written[1];
+    ASSERT_EQ(sink.Lines.size(), 2u);
+    EXPECT_NE(sink.Lines[1].Message.find("6 refused"), std::string::npos) << sink.Lines[1].Message;
     EXPECT_EQ(world.GetResource<GameplayTagOverflow>().Refused, 6u);
 }
 
@@ -277,8 +274,9 @@ TEST(GameplayTagOverflow, RefusalsAMomentApartAreOneEpisodeNotOneLinePairEach)
     GameplayTagRegistry& reg = world.AddResource<GameplayTagRegistry>();
     const GameplayTagId extra = *reg.RegisterTag("State.Extra");
     const EntityId holder = world.CreateEntity();
-    Lines sink;
-    const Logger log("tags", { &sink });
+    LoggingProvider logging;
+    const CapturedLog& sink = logging.AddSink<CapturedLog>();
+    const Logger& log = logging.GetLogger("tags");
 
     for (int tick = 0; tick < 100; ++tick)
     {
@@ -286,5 +284,5 @@ TEST(GameplayTagOverflow, RefusalsAMomentApartAreOneEpisodeNotOneLinePairEach)
             NoteGameplayTagOverflow(world, holder, extra);
         ReportGameplayTagOverflow(world, log);
     }
-    EXPECT_EQ(sink.Written.size(), 1u) << "a periodic refusal is reported as it begins, then counted";
+    EXPECT_EQ(sink.Lines.size(), 1u) << "a periodic refusal is reported as it begins, then counted";
 }

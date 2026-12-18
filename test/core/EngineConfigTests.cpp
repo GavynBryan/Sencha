@@ -68,7 +68,9 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
             "device_index": 1
         },
         "debug": {
-            "console_logging": false
+            "console_logging": false,
+            "log_level": "warning",
+            "log_root": "/var/log/sencha"
         },
         "console": {
             "ui_enabled": true,
@@ -107,6 +109,8 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
     EXPECT_FALSE(loaded->Graphics.EnableValidation);
     EXPECT_EQ(loaded->Graphics.DeviceIndex, 1);
     EXPECT_FALSE(loaded->Debug.ConsoleLogging);
+    EXPECT_EQ(loaded->Debug.MinLogLevel, LogLevel::Warning);
+    EXPECT_EQ(loaded->Debug.LogRoot, "/var/log/sencha");
     EXPECT_TRUE(loaded->Console.UiEnabled);
     EXPECT_TRUE(loaded->Console.OpenOnStart);
     EXPECT_EQ(loaded->Console.HistoryCapacity, 64);

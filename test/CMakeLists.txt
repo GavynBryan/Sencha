@@ -125,6 +125,20 @@ if(RUNTIME_TEST_SOURCES)
     target_compile_definitions(runtime_tests PRIVATE
         TEST_GAME_MODULE_PATH="$<TARGET_FILE:test_game_module>"
         TEST_ENGINE_LIB_PATH="$<TARGET_FILE:sencha_engine>")
+
+    # GCC marks template statics unique, which pins a module in memory after
+    # dlclose; without that this one really is unmapped.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        add_library(test_logging_module MODULE module/LoggingModule.cpp)
+        target_link_libraries(test_logging_module PRIVATE sencha_engine)
+        target_compile_options(test_logging_module PRIVATE -fno-gnu-unique)
+        sencha_warnings(test_logging_module)
+        set_target_properties(test_logging_module PROPERTIES
+            CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON PREFIX "")
+        add_dependencies(runtime_tests test_logging_module)
+        target_compile_definitions(runtime_tests PRIVATE
+            TEST_LOGGING_MODULE_PATH="$<TARGET_FILE:test_logging_module>")
+    endif()
 endif()
 
 # Two-process hosting coverage runs the shipping host binary against the arena
@@ -683,6 +697,13 @@ if(NOT WIN32)
     add_test(
         NAME meshedit_dependency_directions
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_meshedit_deps.sh ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME module_abi_hash
+        COMMAND "${CMAKE_COMMAND}"
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/cmake/HashModuleAbi.cmake
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/module_abi_hash
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckModuleAbiHash.cmake"
     )
     add_test(
         NAME module_abi_surface

@@ -1,42 +1,48 @@
 #pragma once
 
 #include <core/logging/ILogSink.h>
+#include <core/logging/RepeatedFailureLog.h>
+
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
+#include <memory>
 #include <string>
-#include <string_view>
 
-//=============================================================================
-// FileLogSink
-//
-// Log sink that writes messages to a file. On construction, existing log
-// files are rotated:
-//
-//   game.log      -> game-1.log
-//   game-1.log    -> game-2.log
-//   game-2.log    -> game-3.log
-//   game-3.log    -> deleted
-//
-// This keeps at most 3 old logs plus the current one (4 files total).
-// The file without a numeric suffix is always the most recent.
-//
-// Format:  [YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] Category: message
-//=============================================================================
-class FileLogSink : public ILogSink
+// The log files one kind of process keeps. Each run opens its own, named
+// <Name>-<date>-<time>-<process>-<part>.log, so runs side by side never share one.
+struct LogFileSeries
+{
+	std::filesystem::path Directory;
+	std::string Name;
+	std::size_t MaxFiles = 10;
+	std::uintmax_t MaxFileBytes = 16 * 1024 * 1024;
+};
+
+// Writes every line to disk as it is logged, so the last one before a crash is
+// there. A full file is followed by a new part, and the oldest files go.
+class FileLogSink final : public ILogSink
 {
 public:
-	static constexpr int MaxOldLogs = 3;
+	// Null, with the reason in `error`, when no file could be opened.
+	[[nodiscard]] static std::unique_ptr<FileLogSink> Open(LogFileSeries series, std::string& error);
 
-	explicit FileLogSink(const std::string& filename);
+	void Write(const LogRecord& record) override;
 
-	~FileLogSink() override;
-
-	// Thread-safe: lines from concurrent threads never interleave.
-	void Write(LogLevel level, std::string_view category, std::string_view message) override;
+	[[nodiscard]] const std::filesystem::path& File() const { return Path; }
 
 private:
-	static void RotateExistingLogs(const std::string& basePath);
+	explicit FileLogSink(LogFileSeries series);
+
+	[[nodiscard]] bool OpenNextPart(std::string& error);
+	[[nodiscard]] bool Append(const std::string& line, std::string& error);
+	void DeleteOldest() const;
+
+	LogFileSeries Series;
+	std::filesystem::path Path;
 	std::ofstream Stream;
-	std::mutex WriteMutex;
+	std::uintmax_t Bytes = 0;
+	unsigned Part = 0;
+	RepeatedFailureLog LostLines;
 };

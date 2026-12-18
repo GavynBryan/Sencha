@@ -1,3 +1,5 @@
+#include "CapturedLog.h"
+
 #include "SmapSceneFixture.h"
 
 #include <abilities/AbilityCueLog.h>
@@ -11,7 +13,6 @@
 #include <core/config/EngineConfig.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/Serialize.h>
 #include <ecs/StoragePartitionSet.h>
@@ -75,23 +76,6 @@ namespace
     constexpr AssetId kGrenade{ 0x6E7ADE0000000001ull };
     constexpr AssetId kBullet{ 0xB011E70000000001ull };
     constexpr double kDt = 0.1;
-
-    struct Lines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            (level == LogLevel::Error ? Errors : Warnings).emplace_back(message);
-        }
-
-        [[nodiscard]] std::size_t Mentioning(const std::vector<std::string>& lines, std::string_view text) const
-        {
-            return static_cast<std::size_t>(std::ranges::count_if(
-                lines, [&](const std::string& line) { return line.find(text) != std::string::npos; }));
-        }
-
-        std::vector<std::string> Errors;
-        std::vector<std::string> Warnings;
-    };
 
     WorldComponentSchema SchemaWith(ComponentSerializerRegistry& serializers)
     {
@@ -158,7 +142,7 @@ namespace
     struct SourceWorld
     {
         explicit SourceWorld(std::uint64_t firstTick = 0, float crateSpeed = 10.0f, bool cratePublished = true)
-            : Log(Logging.AddSink<Lines>())
+            : Log(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Schema(SchemaWith(Serializers))
             , Runtime(Schema)
@@ -352,7 +336,7 @@ namespace
         }
 
         LoggingProvider Logging;
-        Lines& Log;
+        CapturedLog& Log;
         SceneSerializationContext Context;
         ComponentSerializerRegistry Serializers;
         WorldComponentSchema Schema;
@@ -484,8 +468,8 @@ TEST(GainedFromSource, AMemberWhoseSourceStopsResolvingIsWrittenWholeWithAnError
     ASSERT_EQ(members.size(), 1u);
     EXPECT_EQ(members[0].Form, kWholeGainedForm);
     EXPECT_EQ(GainedMemberId(members[0].Payload), id);
-    EXPECT_EQ(world.Log.Mentioning(world.Log.Errors, PersistentEntityIdToString(id)), 1u);
-    EXPECT_EQ(world.Log.Mentioning(world.Log.Errors, "children"), 1u);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, PersistentEntityIdToString(id)), 1u);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "children"), 1u);
 }
 
 TEST(GainedFromSource, WhatAMemberFromItsSourceHoldsWaitsForItToLandEvenAcrossItsZonesDetach)
@@ -501,7 +485,7 @@ TEST(GainedFromSource, WhatAMemberFromItsSourceHoldsWaitsForItToLandEvenAcrossIt
     world.Detach();
 
     world.Import();
-    EXPECT_EQ(world.Log.Mentioning(world.Log.Errors, "did not arrive"), 0u);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "did not arrive"), 0u);
     EXPECT_EQ(world.Entities().GetResource<HeldRecordIndex>().AwaitingRecords().size(), 1u);
     world.Detach();
     EXPECT_EQ(world.Members().size(), 1u) << "a member not landed yet is still the zone's";
@@ -513,7 +497,7 @@ TEST(GainedFromSource, WhatAMemberFromItsSourceHoldsWaitsForItToLandEvenAcrossIt
     const std::vector<EntityId> held = ItemsIn(world.Entities(), back);
     ASSERT_EQ(held.size(), 1u) << "what it held did not wait for it";
     EXPECT_EQ(world.Entities().TryGet<ItemEntry>(held[0])->Count, 3u);
-    EXPECT_EQ(world.Log.Mentioning(world.Log.Errors, "did not arrive"), 0u);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "did not arrive"), 0u);
 }
 
 TEST(GainedFromSource, WhatAMemberHoldsIsDroppedAndReportedWhenItsSourceDoesNotSpawn)
@@ -533,8 +517,8 @@ TEST(GainedFromSource, WhatAMemberHoldsIsDroppedAndReportedWhenItsSourceDoesNotS
     unpublished.Drain();
     EXPECT_FALSE(unpublished.Resolve(id).IsValid());
     EXPECT_TRUE(unpublished.Entities().GetResource<HeldRecordIndex>().AwaitingRecords().empty());
-    EXPECT_EQ(unpublished.Log.Mentioning(unpublished.Log.Errors, "did not spawn"), 1u);
-    EXPECT_EQ(unpublished.Log.Mentioning(unpublished.Log.Errors, "did not arrive"), 1u);
+    EXPECT_EQ(unpublished.Log.Count(LogLevel::Error, "did not spawn"), 1u);
+    EXPECT_EQ(unpublished.Log.Count(LogLevel::Error, "did not arrive"), 1u);
     EXPECT_TRUE(unpublished.Store().GainedOf(unpublished.Scope()).empty());
 }
 

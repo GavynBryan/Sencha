@@ -81,12 +81,12 @@ CaptionRuntime::CaptionRuntime(LoggingProvider& logging, const EngineCaptionConf
     {
         if (cc.Name.empty())
         {
-            Log.Error("CaptionRuntime: skipping channel config with empty name");
+            Log.Error("skipping channel config with empty name");
             return;
         }
         if (FindChannel(cc.Name) != nullptr)
         {
-            Log.Error("CaptionRuntime: duplicate channel name '{}', skipping", cc.Name);
+            Log.Error("duplicate channel name '{}', skipping", cc.Name);
             return;
         }
         Channels.push_back(Channel{
@@ -112,7 +112,7 @@ CaptionRuntime::CaptionRuntime(LoggingProvider& logging, const EngineCaptionConf
     }
 
     VisibleLists.resize(Channels.size());
-    Log.Info("CaptionRuntime: initialized ({} channels)", Channels.size());
+    Log.Info("initialized ({} channels)", Channels.size());
 }
 
 void CaptionRuntime::SetSettings(const CaptionSettings& settings)
@@ -163,7 +163,7 @@ CaptionId CaptionRuntime::BeginInternal(VoiceId voice,
         if (!WarnedEmptyText)
         {
             WarnedEmptyText = true;
-            Log.Warn("CaptionRuntime: caption with kind '{}' has empty text, suppressing",
+            Log.Warn("caption with kind '{}' has empty text, suppressing",
                      CaptionKindToString(payload.Kind));
         }
         return {};
@@ -338,7 +338,7 @@ const CaptionRuntime::Channel* CaptionRuntime::FindChannel(std::string_view name
 void CaptionRuntime::WarnUnknownChannelOnce(std::string_view name) const
 {
     if (WarnedChannels.insert(std::string(name)).second)
-        Log.Warn("CaptionRuntime: unknown caption channel '{}', suppressing", name);
+        Log.Warn("unknown caption channel '{}', suppressing", name);
 }
 
 void CaptionRuntime::RebuildSnapshots() const

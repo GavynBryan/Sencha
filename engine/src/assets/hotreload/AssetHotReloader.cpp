@@ -14,18 +14,13 @@
 #include <utility>
 #include <vector>
 
-namespace
-{
-    struct AssetHotReloaderTag {};
-}
-
 AssetHotReloader::AssetHotReloader(LoggingProvider& logging,
                                    AssetSystem& assets,
                                    AssetRegistry& registry,
                                    const AssetImporterRegistry& importers,
                                    AsyncTaskQueue& tasks,
                                    std::string assetsRoot)
-    : Log(logging.GetLogger<AssetHotReloaderTag>())
+    : Log(logging.GetLogger<AssetHotReloader>())
     , Logging(logging)
     , Assets(assets)
     , Registry(registry)
@@ -69,7 +64,7 @@ bool AssetHotReloader::ReloadDependents(std::string_view sourceRelPath)
     std::sort(dependents.begin(), dependents.end());
     for (const std::string& dependent : dependents)
     {
-        Log.Info("AssetHotReloader: '{}' changed; recooking '{}' which reads it",
+        Log.Info("'{}' changed; recooking '{}' which reads it",
                  sourceRelPath, dependent);
         ReloadSource(dependent);
     }
@@ -97,7 +92,7 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
             if (ReloadDependents(sourceRelPath))
                 return;
 
-            Log.Debug("AssetHotReloader: edited source '{}' is not a registered asset",
+            Log.Debug("edited source '{}' is not a registered asset",
                       sourceRelPath);
             return;
         }
@@ -135,7 +130,7 @@ void AssetHotReloader::ReloadComposedFrom(std::string_view path)
             const AssetRecord* record = Registry.FindByPath(dependent);
             if (record == nullptr || (HostHeld && HostHeld(*record)))
                 continue;
-            Log.Info("AssetHotReloader: '{}' changed; reloading '{}' which is composed from it", path, dependent);
+            Log.Info("'{}' changed; reloading '{}' which is composed from it", path, dependent);
             StageReload(*record);
         }
     }
@@ -146,7 +141,7 @@ void AssetHotReloader::StageReload(const AssetRecord& record)
     const AssetKindRegistration* kind = Assets.Kinds().Find(record.Type);
     if (kind == nullptr || !kind->Reload)
     {
-        Log.Debug("AssetHotReloader: '{}' ({}) registers no reload operation",
+        Log.Debug("'{}' ({}) registers no reload operation",
                   record.Path, AssetTypeToString(record.Type));
         return;
     }

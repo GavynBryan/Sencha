@@ -40,7 +40,7 @@ SkinnedMeshHandle SkinnedMeshCache::CreateFromData(std::string_view name,
             "Skinned mesh influences", Log);
         if (!influences.IsValid())
         {
-            Log.Error("SkinnedMeshCache: influence upload failed for '{}'", name);
+            Log.Error("influence upload failed for '{}'", name);
             DestroyGpuMesh(Buffers, mesh);
             return {};
         }

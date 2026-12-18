@@ -56,12 +56,12 @@ FontFaceHandle FontFaceAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (Cache == nullptr)
     {
-        Log.Error("FontFaceAssetLoader: no cache to commit '{}' into", staged.Record.Path);
+        Log.Error("no cache to commit '{}' into", staged.Record.Path);
         return {};
     }
     if (!staged.IsValid())
     {
-        Log.Error("FontFaceAssetLoader: refusing to commit failed staging for '{}': {}",
+        Log.Error("refusing to commit failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
@@ -69,7 +69,7 @@ FontFaceHandle FontFaceAssetLoader::CommitTyped(AssetStaging&& staged)
     auto* face = std::any_cast<FontFace>(&staged.Payload);
     if (face == nullptr)
     {
-        Log.Error("FontFaceAssetLoader: staging for '{}' carries the wrong payload type",
+        Log.Error("staging for '{}' carries the wrong payload type",
                   staged.Record.Path);
         return {};
     }

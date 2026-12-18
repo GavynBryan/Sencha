@@ -1,3 +1,5 @@
+#include "../support/CapturedLog.h"
+
 #include "TemplateModuleRun.h"
 
 #include <abilities/AbilityDefinitionData.h>
@@ -38,7 +40,6 @@
 #include <navigation/NavAgentRequests.h>
 #include <physics/components/CharacterController.h>
 #include <participant/LocalControl.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <perception/HearingSensor.h>
 #include <perception/ObservationMemory.h>
@@ -5245,15 +5246,6 @@ namespace
         return {};
     }
 
-    struct WarningLines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Lines.emplace_back(message);
-        }
-        std::vector<std::string> Lines;
-    };
 }
 
 TEST(SavedGames, AStalkerLeftTwoZonesBehindHuntsThroughItsUnloadedZoneAndArrivesLiveInThePlayersNeighbourZoneThenWalksIn)
@@ -5532,7 +5524,7 @@ TEST(SavedGames, AStalkerWhoseZoneForgetsItAtUnloadWarnsThatItCannotHunt)
 {
     const std::filesystem::path root = RootFor("scenario_stalker_at_detach");
     PersistentEntityId hunterId;
-    WarningLines* warnings = nullptr;
+    CapturedLog* warnings = nullptr;
     std::vector<std::string> said;
     std::uint32_t started = 0;
     int stage = 0;
@@ -5541,7 +5533,7 @@ TEST(SavedGames, AStalkerWhoseZoneForgetsItAtUnloadWarnsThatItCannotHunt)
         [&](Engine& engine, World& world, int) {
             if (stage == 0 && HasBody(world))
             {
-                warnings = &engine.Logging().AddSink<WarningLines>();
+                warnings = &engine.Logging().AddSink<CapturedLog>();
                 Travel(engine, kWorld, LevelMemory::Authored);
                 stage = 1;
             }
@@ -5555,7 +5547,7 @@ TEST(SavedGames, AStalkerWhoseZoneForgetsItAtUnloadWarnsThatItCannotHunt)
             }
             else if (stage == 2 && WalkTowards(engine, world, 32.0f) && !Resident(engine, kStartZone))
             {
-                said = warnings->Lines;
+                said = warnings->Warnings();
                 started = EnsureZoneHuntTravel(world).Counts().Started;
                 stage = 3;
             }

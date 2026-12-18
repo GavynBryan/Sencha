@@ -16,6 +16,7 @@
 
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
+#include <core/logging/LoggingProvider.h>
 #include <app/RuntimeContent.h>
 #include <assets/texture/Image.h>
 #include <assets/texture/ImageLoader.h>
@@ -34,7 +35,6 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <functional>
 #include <cstdlib>
 #include <memory>
@@ -189,7 +189,7 @@ void KyusuApp::OnStart(GameStartupContext&)
             std::make_unique<UiRenderFeature>(*authored, engine.Content().Assets().Textures.get(), 0, kContentUiLayer),
             kContentUiFeatureId);
         if (MainContentUi == nullptr)
-            std::fprintf(stderr, "[kyusu] the content layer failed to set up; views will not show\n");
+            engine.Logging().GetLogger<KyusuApp>().Error("the content layer failed to set up; views will not show");
     }
 
     Workspaces->SetWindowOpener([this](const WorkspaceKind& kind) { return OpenDetachedWindow(kind); });
@@ -404,6 +404,8 @@ void KyusuApp::DefineApplicationActions()
     // it first opens -- is also a console command of the same id, performed by
     // whatever claims it in the window in use.
     ConsoleRegistry& registry = GetEngine().Console().Registry();
+    Logger& log = GetEngine().Logging().GetLogger<KyusuApp>();
+    Catalog.SetRefusedObserver([&log](const std::string& reason) { log.Warn("{}", reason); });
     Catalog.SetDefinedObserver([this, &registry](const ActionDefinition& action) {
         (void)registry.RegisterCommand({
             .Name = action.Id,
@@ -431,7 +433,7 @@ void KyusuApp::DefineApplicationActions()
     std::string error;
     const auto keymap = LoadKeymapOverrides("keybinds.json", &error);
     if (!error.empty())
-        std::fprintf(stderr, "[kyusu] %s\n", error.c_str());
+        log.Warn("{}", error);
     (void)Catalog.ApplyKeymap(keymap);
 
     DocumentSourceSet& documents = Session->Documents();
