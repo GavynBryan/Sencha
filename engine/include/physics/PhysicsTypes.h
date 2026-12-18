@@ -153,6 +153,7 @@ enum class PairExclusion : uint8_t
 {
     Asked = 1 << 0,  // by code, a pair at a time
     Joined = 1 << 1, // by authored joints, whose ends do not collide
+    Carried = 1 << 2, // by what carries a body, which it must not push or stand on
 };
 
 template <>

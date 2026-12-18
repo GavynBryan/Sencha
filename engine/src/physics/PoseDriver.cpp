@@ -120,6 +120,9 @@ void PoseDriver::Realize(DrivenPose& driven, const DrivenPoseConstraintDesc& des
 {
     JPH::BodyCreationSettings settings(new JPH::EmptyShape, follower.GetCenterOfMassPosition(), JPH::Quat::sIdentity(),
                                        JPH::EMotionType::Kinematic, PhysicsObjectLayers::Moving);
+    // A target may be anywhere by the next step. What that makes the follower do is for its limits to say.
+    settings.mMaxLinearVelocity = FLT_MAX;
+    settings.mMaxAngularVelocity = FLT_MAX;
     driven.Anchor = { bodies.CreateBodyWithoutID(settings), AnchorFree{ &bodies } };
 
     const JPH::Quat inertiaAxes = follower.GetMotionProperties()->GetInertiaRotation();

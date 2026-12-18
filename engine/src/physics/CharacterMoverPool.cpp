@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <ecs/CommandBuffer.h>
@@ -414,18 +415,28 @@ void CharacterMoverPool::Drive(
     });
 }
 
+CharacterMover* CharacterMoverPool::MoverOf(const World& world, EntityId entity) const
+{
+    if (!Ready(world) || !S)
+        return nullptr;
+    const CharacterMoverLink* link = world.TryGet<CharacterMoverLink>(entity);
+    if (link == nullptr || link->MoverSlot >= S->Slots.size())
+        return nullptr;
+    State::Slot& slot = S->Slots[link->MoverSlot];
+    return slot.Owner == entity && slot.Mover ? &*slot.Mover : nullptr;
+}
+
+PhysicsBodyId CharacterMoverPool::BodyOf(const World& world, EntityId entity) const
+{
+    const CharacterMover* mover = MoverOf(world, entity);
+    return mover != nullptr ? mover->Body() : PhysicsBodyId{};
+}
+
 bool CharacterMoverPool::Step(World& world, EntityId entity,
                               const MotionRequest& request, float dt,
                               CharacterSweep* swept)
 {
-    if (!Ready(world) || !S)
-        return false;
-
-    const CharacterMoverLink* link = world.TryGet<CharacterMoverLink>(entity);
-    if (link == nullptr || link->MoverSlot >= S->Slots.size())
-        return false;
-    State::Slot& slot = S->Slots[link->MoverSlot];
-    if (slot.Owner != entity || !slot.Mover)
+    if (MoverOf(world, entity) == nullptr)
         return false;
 
     KinematicState* kinematics = world.TryGet<KinematicState>(entity);
@@ -435,8 +446,8 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
         return false;
 
     CharacterSweep result =
-        Sweep(world, entity, link->MoverSlot, request, dt, GravityOf(world).Acceleration(), *kinematics, *support,
-              *transform);
+        Sweep(world, entity, std::as_const(world).TryGet<CharacterMoverLink>(entity)->MoverSlot, request, dt,
+              GravityOf(world).Acceleration(), *kinematics, *support, *transform);
     if (swept != nullptr)
     {
         result.Entity = entity;
@@ -448,19 +459,14 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
 bool CharacterMoverPool::RestorePosition(World& world, EntityId entity,
                                          const Vec3d& position)
 {
-    if (!Ready(world) || !S)
-        return false;
-    const CharacterMoverLink* link = world.TryGet<CharacterMoverLink>(entity);
-    LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-    if (link == nullptr || transform == nullptr || link->MoverSlot >= S->Slots.size())
-        return false;
-    State::Slot& slot = S->Slots[link->MoverSlot];
-    if (slot.Owner != entity || !slot.Mover)
+    CharacterMover* const mover = MoverOf(world, entity);
+    LocalTransform* transform = mover != nullptr ? world.TryGet<LocalTransform>(entity) : nullptr;
+    if (transform == nullptr)
         return false;
 
     // No history snap: the pawn is being returned to where the authority says
     // it already was, and the replay that follows moves it on from there.
-    slot.Mover->SetPosition(position);
+    mover->SetPosition(position);
     transform->Value.Position = position;
     return true;
 }

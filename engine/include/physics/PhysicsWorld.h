@@ -159,6 +159,11 @@ public:
 
     // In world space, at the body's current pose.
     [[nodiscard]] BodyMassProperties GetMassProperties(PhysicsBodyId id) const;
+    // Around its shape in the body's own space, unturned. Empty for a body not in the world.
+    [[nodiscard]] Aabb3d GetLocalBounds(PhysicsBodyId id) const;
+    // Whether the two shapes are `distance` apart or nearer, whatever lets them pass through
+    // each other. False when either is not in the world.
+    [[nodiscard]] bool AreWithin(PhysicsBodyId a, PhysicsBodyId b, float distance) const;
 
     // Swept acts on dynamic bodies only; a static body keeps no motion quality.
     void SetMotionQuality(PhysicsBodyId id, BodyMotionQuality quality);
@@ -180,8 +185,8 @@ public:
 
     // The two pass through each other from the next step on, with no contact event and
     // nothing asked of the predicate, until whoever excluded them includes them again or
-    // either is removed. A change wakes both. Sensors, queries and character movers still
-    // find them.
+    // either is removed. A change wakes both. Sensors and queries still find them; a character
+    // mover passes through what its own body (CharacterMover::Body) is excluded from.
     void ExcludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by = PairExclusion::Asked);
     void IncludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by = PairExclusion::Asked);
     [[nodiscard]] bool IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const;

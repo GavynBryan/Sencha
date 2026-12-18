@@ -298,3 +298,21 @@ TEST(PoseDrive, TwoFollowersLeaningOnEachOtherGiveOneTraceHoweverTheyWereMade)
     EXPECT_EQ(trace(false), trace(false));
     EXPECT_EQ(trace(false), trace(true));
 }
+
+TEST(PoseDrive, ATargetMayBeAnywhereByTheNextStep)
+{
+    for (const PoseDriveResponse response : { PoseDriveResponse::Locked, PoseDriveResponse::Spring })
+    {
+        PhysicsWorld world(Weightless());
+        const PhysicsBodyId crate = world.AddBody(CrateOf(20.0f));
+        const auto held = world.AddDrivenPoseConstraint(Held(crate, response, 4.0f));
+        // Faster than any body may go or turn.
+        Follow(world, held, { .WorldFrame = { kAt, Quatf::Identity() },
+                              .LinearVelocity = Vec3d(0.0f, 0.0f, -600.0f),
+                              .AngularVelocity = Vec3d::Up() * 190.0f });
+        const Vec3d there = kAt - Vec3d(0.0f, 0.0f, 600.0f * kDt);
+        Follow(world, held, Resting(there, Yaw(190.0f * kDt)), 120);
+        EXPECT_LT((world.GetBodyTransform(crate).Position - there).Magnitude(), 0.01f);
+        EXPECT_LT(world.GetAngularVelocity(crate).Magnitude(), 0.01f);
+    }
+}

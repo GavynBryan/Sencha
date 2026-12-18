@@ -7,8 +7,11 @@
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Body/BodyLockMulti.h>
 #include <Jolt/Physics/EActivation.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 
@@ -470,6 +473,37 @@ BodyMassProperties PhysicsWorld::GetMassProperties(PhysicsBodyId id) const
     properties.Mass = properties.InverseMass > 0.0f ? 1.0f / properties.InverseMass : 0.0f;
     properties.InverseInertia = FromJph3x3(body.GetInverseInertia());
     return properties;
+}
+
+Aabb3d PhysicsWorld::GetLocalBounds(PhysicsBodyId id) const
+{
+    const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
+    if (!lock.Succeeded())
+        return Aabb3d::Empty();
+    const JPH::Shape& shape = *lock.GetBody().GetShape();
+    JPH::AABox bounds = shape.GetLocalBounds();
+    bounds.Translate(shape.GetCenterOfMass());
+    return Aabb3d(FromJph(bounds.mMin), FromJph(bounds.mMax));
+}
+
+bool PhysicsWorld::AreWithin(PhysicsBodyId a, PhysicsBodyId b, float distance) const
+{
+    const JPH::BodyID ids[] = { ToJph(a), ToJph(b) };
+    const JPH::BodyLockMultiRead lock(Impl->System.GetBodyLockInterface(), ids, 2);
+    const JPH::Body* first = lock.GetBody(0);
+    const JPH::Body* second = lock.GetBody(1);
+    if (first == nullptr || second == nullptr)
+        return false;
+    JPH::CollideShapeSettings settings;
+    settings.mMaxSeparationDistance = std::max(distance, 0.0f);
+    const JPH::RMat44 from = first->GetCenterOfMassTransform();
+    const JPH::RMat44 to = second->GetCenterOfMassTransform();
+    const JPH::RVec3 base = from.GetTranslation();
+    JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> met;
+    JPH::CollisionDispatch::sCollideShapeVsShape(first->GetShape(), second->GetShape(), JPH::Vec3::sReplicate(1.0f),
+                                                 JPH::Vec3::sReplicate(1.0f), from.PostTranslated(-base).ToMat44(),
+                                                 to.PostTranslated(-base).ToMat44(), {}, {}, settings, met);
+    return met.HadHit();
 }
 
 void PhysicsWorld::SetMotionQuality(PhysicsBodyId id, BodyMotionQuality quality)

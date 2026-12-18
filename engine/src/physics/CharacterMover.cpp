@@ -43,6 +43,21 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
 
 struct CharacterMoverImpl
 {
+    CharacterMoverImpl() = default;
+    CharacterMoverImpl(const CharacterMoverImpl&) = delete;
+    CharacterMoverImpl& operator=(const CharacterMoverImpl&) = delete;
+    // The backend removes the character's body with it and tells nobody.
+    ~CharacterMoverImpl()
+    {
+        if (Scene != nullptr)
+            (void)Scene->PairFilters.Forget(Body());
+    }
+
+    [[nodiscard]] PhysicsBodyId Body() const
+    {
+        return Character != nullptr ? FromJph(Character->GetInnerBodyID()) : PhysicsBodyId{};
+    }
+
     PhysicsWorldImpl* Scene = nullptr;
     JPH::Ref<JPH::CharacterVirtual> Character;
     float StepHeight = 0.35f;
@@ -123,7 +138,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings,
         system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character),
         StaticCollisionLayerFilter(characterLayers, request.StaticCollision),
-        MetBodyFilter(request.StaticCollision, Impl->Collision),
+        MetByBodyFilter(request.StaticCollision, Impl->Collision, Impl->Scene->PairFilters, Impl->Body()),
         {},
         Impl->Scene->Temp);
 
@@ -151,6 +166,11 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
 Vec3d CharacterMover::GetPosition() const
 {
     return FromJphR(Impl->Character->GetPosition());
+}
+
+PhysicsBodyId CharacterMover::Body() const
+{
+    return Impl->Body();
 }
 
 void CharacterMover::SetPosition(const Vec3d& position)
