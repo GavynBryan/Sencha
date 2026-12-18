@@ -81,3 +81,8 @@ void RecordLinkExit(World& world, EntityId root, const CrossingEnd& entered)
         exits = &world.AddResource<RecentLinkExits>();
     (void)exits->Record(root, entered.Link, exit);
 }
+
+bool ShowsWayThroughTo(const ResolvedLink& link, DockSide near, EntityId root, const RecentLinkExits* exits)
+{
+    return ShowsWayThrough(link, near) || (exits != nullptr && exits->CameOutOf(root, link.Id, near));
+}

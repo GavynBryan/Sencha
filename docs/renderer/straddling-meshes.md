@@ -57,7 +57,7 @@ may enter there and the far zone is drawn), or when the root came out of the lin
 at that end (`RecentLinkExits`, [`docs/zone/links.md`](../zone/links.md#recent-exits)).
 The second is how a one-way link draws its traveller: at the exit, which lets no
 one in, the traveller's back half is still in the link as it steps out.
-`AdmitsStraddleThrough` is the one answer.
+`ShowsWayThroughTo` is the one answer.
 
 ### Bounds
 

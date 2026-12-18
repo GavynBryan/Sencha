@@ -42,11 +42,6 @@ namespace
     }
 } // namespace
 
-bool AdmitsStraddleThrough(const ResolvedLink& link, DockSide near, EntityId root, const RecentLinkExits* exits)
-{
-    return ShowsWayThrough(link, near) || (exits != nullptr && exits->CameOutOf(root, link.Id, near));
-}
-
 void StraddlingMeshTable::Build(const World& world, std::span<const ResolvedLink> active,
                                 const StoragePartitionSet& visible, const StaticMeshCache& meshes,
                                 const SkinnedMeshCache* skinnedMeshes, double interpolationAlpha)
@@ -125,7 +120,7 @@ void StraddlingMeshTable::ConsiderRoot(EntityId root, const WorldTransformHistor
         const NearEnd& near = ends[end];
         if (!PointInFrontWithinApertureReach(near.Frame, at, kStraddlingRootReach))
             continue;
-        if (AdmitsStraddleThrough(*near.Link, near.Side, root, exits))
+        if (ShowsWayThroughTo(*near.Link, near.Side, root, exits))
             RootEnds.push_back(end);
     }
     const auto admitted = static_cast<std::uint32_t>(RootEnds.size()) - firstEnd;

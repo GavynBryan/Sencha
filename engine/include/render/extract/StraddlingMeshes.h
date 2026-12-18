@@ -48,11 +48,6 @@ struct StraddlingMesh
 // most one link a frame, so the scope only tells its two halves apart.
 inline constexpr std::uint64_t kCarriedHalfCasterScope = 1;
 
-// Whether a root in front of the end `near` of `link` may be drawn through it:
-// the end shows the way through, or the root came out of it.
-[[nodiscard]] bool AdmitsStraddleThrough(const ResolvedLink& link, DockSide near, EntityId root,
-                                         const RecentLinkExits* exits);
-
 // The frame's straddling meshes, built once before any view extracts and read by
 // every view's mesh and shadow-caster extraction.
 class StraddlingMeshTable
