@@ -2,15 +2,18 @@
 
 #include "CarryScene.h"
 
+#include <physics/CollisionShapeCache.h>
 #include <world/relocation/Relocation.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <limits>
 #include <numbers>
+#include <utility>
 
 namespace
 {
@@ -135,23 +138,70 @@ TEST(Carry, ACarrierOnASlowerClockIsFollowedToo)
     EXPECT_NEAR(scene.Feet(scene.Carrier).Z, -5.0f * CarryScene::kSlowed * 2.0f, 0.1f);
 }
 
-TEST(Carry, AHalfTurnIsFollowedAndSettles)
+// Turned faster than its force limit can bend its path, a body would leave along the tangent.
+TEST(Carry, AHalfTurnBringsItRoundItsCarrierAndTheHeavierTheLater)
 {
-    for (const float mass : { 5.0f, 30.0f, 80.0f })
+    int before = 0;
+    for (const auto& [mass, half] : { std::pair{ 5.0f, 0.15f }, { 30.0f, 0.25f }, { 80.0f, 0.35f } })
     {
         SCOPED_TRACE(mass);
         CarryScene scene;
-        scene.Carried(mass);
-        for (int tick = 1; tick <= 18; ++tick)
+        scene.Carried(mass, half);
+        const auto fromCarrier = [&] {
+            return FlatDistance(scene.PoseOf(scene.Body).Position, scene.Feet(scene.Carrier));
+        };
+        const float arm = fromCarrier();
+        int settled = 0;
+        for (int tick = 1; tick <= 120; ++tick)
         {
-            scene.Look(scene.Carrier, kPi * tick / 18.0f);
+            scene.Look(scene.Carrier, kPi * std::min(1.0f, static_cast<float>(tick) / 18.0f));
             scene.Tick();
+            ASSERT_NEAR(fromCarrier(), arm, 0.1f) << tick;
+            if (scene.Off() > 0.05f)
+                settled = tick;
         }
-        scene.Tick(100);
         ASSERT_TRUE(scene.IsHeld(scene.Carrier));
-        EXPECT_LT(scene.Off(), 0.03f);
-        EXPECT_GT(scene.PoseOf(scene.Body).Position.Z, 1.0f);
+        EXPECT_GT(settled, before);
+        EXPECT_LT(settled, 90);
+        before = settled;
     }
+}
+
+TEST(Carry, ASwingKeepsUpWithWhatItCanAndNeverPassesWhereItGoes)
+{
+    for (const float force : { 1500.0f, std::numeric_limits<float>::infinity(), 0.0f })
+    {
+        SCOPED_TRACE(force);
+        const SwingLimits limits = SwingLimitsOf(force, 30.0f, 1.25f);
+        CarrySwing swing;
+        float reached = 0.0f;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            swing.Follow({ 3.0f, -0.5f }, limits, limits, CarryScene::kDt);
+            ASSERT_GE(swing.Heading.Yaw, reached);
+            ASSERT_LE(swing.Heading.Yaw, 3.0f + 1e-4f);
+            ASSERT_LE(std::abs(swing.Rate.Yaw), std::max(limits.Speed, 0.0f) + 1e-3f);
+            reached = swing.Heading.Yaw;
+        }
+        EXPECT_NEAR(swing.Heading.Yaw, force > 0.0f ? 3.0f : 0.0f, 1e-3f);
+        EXPECT_NEAR(swing.Heading.Pitch, force > 0.0f ? -0.5f : 0.0f, 1e-3f);
+    }
+}
+
+TEST(Carry, ASwingGoesTheShortWayRoundAndTurnsBack)
+{
+    const SwingLimits limits = SwingLimitsOf(1500.0f, 30.0f, 1.25f);
+    CarrySwing swing{ .Heading = { 3.0f, 0.0f } };
+    for (int tick = 0; tick < 10; ++tick)
+        swing.Follow({ -2.0f, 0.0f }, limits, limits, CarryScene::kDt);
+    EXPECT_GT(swing.Heading.Yaw, 3.0f);
+    const float turning = swing.Rate.Yaw;
+    swing.Follow({ 2.0f, 0.0f }, limits, limits, CarryScene::kDt);
+    EXPECT_GT(swing.Rate.Yaw, 0.0f) << "a heavy body does not turn back at once";
+    EXPECT_LT(swing.Rate.Yaw, turning);
+    for (int tick = 0; tick < 120; ++tick)
+        swing.Follow({ 2.0f, 0.0f }, limits, limits, CarryScene::kDt);
+    EXPECT_NEAR(std::remainder(swing.Heading.Yaw - 2.0f, 2.0f * kPi), 0.0f, 1e-3f);
 }
 
 TEST(Carry, AWallStopsIt)
@@ -213,9 +263,9 @@ TEST(Carry, ItIsLetGoWhenItStaysPastTheBreakDistance)
 {
     CarryScene scene;
     scene.Carried(10.0f);
-    // The body stays behind a wall that comes between the two of them.
+    // The carrier backs away from a wall that comes between the two of them.
     (void)scene.Solid(CarryScene::At(Vec3d(0.0f, 2.0f, -0.6f)), Vec3d(8.0f, 2.0f, 0.05f), std::nullopt);
-    scene.Look(scene.Carrier, kPi);
+    scene.Walk(scene.Carrier, Vec3d(0.0f, 0.0f, 4.0f));
     int past = 0;
     int ticks = 0;
     for (; ticks < 200 && scene.IsHeld(scene.Carrier); ++ticks)
@@ -226,6 +276,32 @@ TEST(Carry, ItIsLetGoWhenItStaysPastTheBreakDistance)
     EXPECT_TRUE(scene.IsOver(scene.Carrier));
     EXPECT_NEAR(past, kDelayTicks, 3);
     EXPECT_FALSE(scene.Simulation().IsConstraintValid(scene.Carry.ConstraintOf(scene.Carrier)));
+}
+
+TEST(Carry, AHeavyBodyStillOnItsWayIsNotLetGo)
+{
+    for (const float mass : { 80.0f, 100.0f })
+    {
+        SCOPED_TRACE(mass);
+        CarryScene scene;
+        scene.Carrier = scene.Character(Vec3d::Zero());
+        scene.Body = scene.Box(Vec3d(0.0f, 0.36f, -1.6f), mass, 0.35f);
+        scene.Tick(2);
+        ASSERT_TRUE(scene.Take(scene.Carrier, scene.Body).Accepted());
+        scene.Look(scene.Carrier, 0.0f, 1.2f);
+        ASSERT_GT(scene.Off(), 2.0f);
+        scene.Tick(180);
+        ASSERT_TRUE(scene.IsHeld(scene.Carrier));
+        EXPECT_LT(scene.Off(), 0.05f);
+        // Held there, it follows the look down and up again.
+        for (const float pitch : { -0.7f, 1.2f })
+        {
+            scene.Look(scene.Carrier, 0.0f, pitch);
+            scene.Tick(180);
+            ASSERT_TRUE(scene.IsHeld(scene.Carrier));
+            EXPECT_LT(scene.Off(), 0.05f);
+        }
+    }
 }
 
 TEST(Carry, AMomentPastTheBreakDistanceDoesNotLetGo)
@@ -390,14 +466,27 @@ TEST(Carry, AThrowAddsSpeedAlongTheAim)
     EXPECT_LT(scene.PoseOf(scene.Body).Position.Z, -3.0f);
 }
 
-TEST(Carry, ItIsSweptWhileCarriedAndAsAuthoredAfter)
+// The level is a shell of triangles, so what crosses its surface within a tick is through a wall of any thickness.
+TEST(Carry, WhatIsFlungStopsAtAWallItCouldCrossInATick)
 {
+    CollisionShapeCache shapes;
     CarryScene scene;
-    scene.Carried(10.0f);
-    EXPECT_EQ(scene.Simulation().GetMotionQuality(scene.BodyOf(scene.Body)), BodyMotionQuality::Swept);
-    ASSERT_TRUE(scene.Drop(scene.Carrier).Accepted());
-    scene.Tick();
-    EXPECT_EQ(scene.Simulation().GetMotionQuality(scene.BodyOf(scene.Body)), BodyMotionQuality::Discrete);
+    scene.Simulation().SetShapeCache(&shapes);
+    const std::array wall{ Vec3d(-40.0f, -1.0f, -9.0f), Vec3d(40.0f, -1.0f, -9.0f), Vec3d(40.0f, 40.0f, -9.0f),
+                           Vec3d(-40.0f, -1.0f, -9.0f), Vec3d(40.0f, 40.0f, -9.0f), Vec3d(-40.0f, 40.0f, -9.0f) };
+    BodyDesc shell;
+    shell.MeshShape = shapes.BuildMesh(wall).Shape;
+    shell.Motion = BodyMotion::Static;
+    shell.Layer = CollisionLayer::Static;
+    ASSERT_TRUE(scene.Simulation().AddBody(shell).IsValid());
+    scene.Carried(5.0f, 0.15f);
+    ASSERT_TRUE(scene.Drop(scene.Carrier, 40.0f).Accepted());
+    ASSERT_GT(scene.Simulation().GetLinearVelocity(scene.BodyOf(scene.Body)).Magnitude() * CarryScene::kDt, 0.3f);
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        scene.Tick();
+        ASSERT_GT(scene.PoseOf(scene.Body).Position.Z, -9.0f) << tick;
+    }
 }
 
 namespace

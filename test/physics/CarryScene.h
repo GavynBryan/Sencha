@@ -92,7 +92,8 @@ public:
     bool IsOver(EntityId carrier) { return !Verbs.Carrying(carrier) && Carry.HeldCount() == 0; }
     Vec3d HeldAt(EntityId carrier, EntityId body)
     {
-        return CarryTarget(*Reader().TryGet<BodyCarry>(carrier), AimOf(Reader(), carrier), CarrierYaw(Reader(), carrier),
+        const Aim aim = AimOf(Reader(), carrier);
+        return CarryTarget(*Reader().TryGet<BodyCarry>(carrier), aim.Origin, CarryHeadingOf(Reader(), carrier, aim),
                            Simulation().GetLocalBounds(BodyOf(body)))
             .Position;
     }

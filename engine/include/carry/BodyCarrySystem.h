@@ -2,6 +2,7 @@
 
 #include <carry/BodyCarry.h>
 #include <carry/CarryEndedEvent.h>
+#include <carry/CarryHold.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/PhysicsConstraintTypes.h>
@@ -31,7 +32,7 @@ public:
         ResponsesSystem* Responses = nullptr;
     };
 
-    // Seconds a body may stay past its break distance.
+    // Seconds a body may stay past its break distance without coming nearer.
     static constexpr float BreakDelay = 0.5f;
 
     explicit BodyCarrySystem(const Services& services);
@@ -61,8 +62,10 @@ private:
         Aabb3d Bounds{};
         // Where the last step was to leave it.
         BodyTransform Target{};
-        float Yaw = 0.0f;
-        float Strained = 0.0f;
+        CarrySwing Swing{};
+        float Mass = 0.0f;
+        float Off = 0.0f;      // metres from Target as the last step ended
+        float Strained = 0.0f; // seconds past the break distance, coming no nearer
     };
     struct Passing
     {
@@ -91,7 +94,7 @@ private:
     void End(World& world, const Hold& hold, CarryEnd reason);
     // Empties the carrier's component and tells whoever is still here.
     void Tell(World& world, EntityId carrier, EntityId body, CarryEnd reason);
-    void Release(const World& world, const Hold& hold);
+    void Release(const Hold& hold);
     void PassThrough(const World& world, Hold& hold);
     void MeetAgainWhenApart(const World& world);
     [[nodiscard]] PhysicsBodyId PhysicsOf(const World& world, EntityId carrier) const;

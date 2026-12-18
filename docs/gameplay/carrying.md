@@ -95,6 +95,10 @@ toward the carrier. A big crate is so held further out than a small one. Looking
 degrees and up to 70, so the body is not pulled through the carrier's feet or over its head. The
 body turns with the carrier's yaw and does not tilt with its pitch.
 
+The held point comes round with the aim no faster than `max_force` can bring that mass along the
+arc (`SwingLimitsOf`). Asked for more, a body would leave along the tangent and swing out. So a
+light load keeps up with the look and a heavy one comes round after it, at the same distance.
+
 Characters move after the physics step, so the target is where the carrier will be when the step
 ends, going by the velocity it last moved at. A carrier that starts or stops is one tick behind
 that. A carrier that is not a character is taken to stand where it was.
@@ -104,13 +108,13 @@ spring, whatever it weighs. Measured at 60 ticks a second with one collision ste
 
 | Crate | Taken from the floor, settled in | Starting to walk at 5 m/s at once | Turning 180 degrees in 0.3 s, standing | The same, walking at 5 m/s |
 |---|---|---|---|---|
-| 5 kg, 30 cm | 0.22 s | 8 cm behind, 0.07 s | 15 cm behind, 0.40 s | 20 cm behind, 0.38 s |
-| 30 kg, 50 cm | 0.32 s | 29 cm behind, 0.23 s | 1.21 m behind, 0.75 s | 1.95 m behind, 0.77 s |
-| 80 kg, 70 cm | 0.57 s | 71 cm behind, 0.77 s | 1.93 m behind, 1.77 s | let go after 0.57 s |
+| 5 kg, 30 cm | 0.22 s | 8 cm behind, 0.07 s | 25 degrees behind, 0.42 s | the same |
+| 30 kg, 50 cm | 0.32 s | 29 cm behind, 0.23 s | 130 degrees behind, 0.78 s | the same |
+| 80 kg, 70 cm | 0.57 s | 71 cm behind, 0.77 s | 162 degrees behind, 1.35 s | the same |
 
 Each time is until it stays within 5 cm of where it rests, counted from the start of the move.
-At a steady walk none of them trails. Past the end of the turn the 5 kg crate swings 11 cm, the
-30 kg one 1 cm and the 80 kg one 13 cm.
+At a steady walk none of them trails. Through the turn each stays within 10 cm of its distance from
+the carrier, and none goes more than 3 degrees past its end.
 
 ## What it meets
 
@@ -125,9 +129,9 @@ move, and a drop made in the same tick is kept apart at the new body, not the ol
 It can still lift its carrier through something else: a carrier that stands on a plank resting on
 the carried body rises with it.
 
-`max_force` is what keeps it from shoving heavy things or pressing through. While carried the body
-is swept (`docs/physics/rigid-bodies.md`, "Motion quality"), so turning quickly does not put it
-through a thin wall. It gets its authored motion quality back when it is let go.
+`max_force` is what keeps it from shoving heavy things or pressing through. A body is swept unless
+it is authored otherwise (`docs/physics/rigid-bodies.md`, "Motion quality"), so neither turning
+quickly nor letting go at speed puts it through a wall.
 
 ## How it ends
 
@@ -136,7 +140,7 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
 
 | What happens | `reason` |
 |---|---|
-| the body stays further than `break_distance` from where it is held for half a second (`BodyCarrySystem::BreakDelay`) | `too_far` |
+| the body is further than `break_distance` from where it is held for half a second without coming nearer (`BodyCarrySystem::BreakDelay`) | `too_far` |
 | either is moved by a portal, `RelocateEntity` or a history snap (its `RelocationSerial` advances) | `parted` |
 | either one's zone leaves the physics or is unloaded | `parted`; only what stays is told, and the zone's kept state holds no carry |
 | either is removed | `gone`, told to the one that is left |
@@ -146,8 +150,6 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
 - **A carrier that dies** and stays in the world still carries, because what death is belongs to the
   game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
 - **Portals.** A body does not go through with its carrier. It drops on the side it is on.
-- **A body without `WorldTransformHistory`** that `PlaceEntity` moves has no serial to advance. It
-  is pulled back, and is let go by distance if it cannot come.
 - **`reason`** can be passed to a command, and no response condition can test it yet
   (`docs/deferred.md`, "Testing a choice in a response's condition").
 
@@ -169,8 +171,10 @@ A body that is not here yet, because its zone is away or its collider is not mad
 
 `BodyCarry` is saved, as the carrier's look and velocity are. After a load the body is taken up
 again as soon as it is there, with the turn and tuning it had. Until then the carrier carries
-nothing that a query would name. What is not saved is that two are still passing through each other
-after a drop: a game saved in that moment loads with them overlapping, and they are pushed apart.
+nothing that a query would name. Two things are not
+saved. How far a swing had come: a body saved behind its carrier goes straight to where the carrier
+looks. And that two are still passing through each other after a drop: a game saved in that moment
+loads with them overlapping, and they are pushed apart.
 
 ## Multiplayer
 

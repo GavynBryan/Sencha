@@ -12,7 +12,7 @@ body that moves:
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
-| `motion_quality` | `discrete` (the default) or `swept`; see "Motion quality" |
+| `motion_quality` | `swept` (the default) or `discrete`; see "Motion quality" |
 | `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. Read when the body is made, as the damping is |
 
 Every field has a default, so a level authors only what it changes:
@@ -97,6 +97,15 @@ acts on the next tick.
 - Kinematic and static bodies are pushed from the entity's world transform and
   never pulled ("Kinematic bodies" below).
 
+## Drawn between ticks
+
+`RigidBodyBinding` gives each dynamic or kinematic body's entity a
+`WorldTransformHistory` as it makes the body, in the same structural change as its
+`PhysicsBodyLink`, so it is drawn blended between its last two ticks as the camera
+is. Without one it would step against the camera at the tick rate, most visibly up
+close. A static body gets none. Nothing needs authoring, and the component stays when
+the body goes.
+
 ## Kinematic bodies
 
 Game code moves a kinematic body by writing its entity's transform during fixed
@@ -122,7 +131,8 @@ velocity, so it neither sweeps the world between nor flings what it meets:
   and leaves a dynamic one its velocity.
 - **A snap.** An entity whose `WorldTransformHistory` is snapping this tick
   (`RequestTransformHistorySnap`, as a replicated snap or a spawn asks) is
-  teleported rather than moved.
+  teleported rather than moved. So is one parented under an entity that snaps,
+  since it is carried along.
 
 Any other transform write is motion, however far it goes. Move a kinematic body
 somewhere discontinuously through `PlaceEntity` or `RelocateEntity`, never by
@@ -150,12 +160,18 @@ that does not move; its centre of mass is still reported.
 
 ## Motion quality
 
-A `discrete` body is tested where each step leaves it: a body small and fast
-enough to cross a wall within one step passes through it. A `swept` body is
-cast along its step and stopped at the first thing in its path, for a
-projectile-sized prop or anything thrown hard. It costs a cast per step for
-each such body moving more than a fraction of its own size, so it is not the
-default. Only a dynamic body that is not a sensor is swept; the backend cannot
+A `swept` body, the default, is cast along its step and stopped at the first thing
+in its path. A `discrete` body is tested where each step leaves it, so one that
+covers more than its own size in a step can pass through a wall. The level is a
+shell of triangles, so the wall's thickness does not help: a 30 cm crate is
+through at 18 m/s.
+
+The cast is made only in a step that takes the body further than three quarters of
+its inner radius, so a swept body at ordinary speed costs what a discrete one does.
+Measured with 30 cm crates: 600 at 5 m/s step in 0.28 ms either way. With all 600 at
+25 m/s a step takes 0.38 ms against 0.27, and the worst one 4.4 ms against 1.7.
+Author `discrete` for small debris thrown in numbers, where one lost through a wall
+is not missed. Only a dynamic body that is not a sensor is swept; the backend cannot
 stop a kinematic one, and a static body has no motion quality to set.
 `BodyDesc::MotionQuality` sets it at creation and
 `PhysicsWorld::SetMotionQuality` at any time outside the step.

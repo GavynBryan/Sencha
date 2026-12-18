@@ -3063,3 +3063,14 @@ it passes it through. `physics/PhysicsQueries.h` gains `ShapeRayHit` and `Raycas
 joints and driven poses among driven poses, so a mixed list swaps no places between the two. A spring driven
 pose is told no more error than it closes on at `MaxDriveClosingSpeed` and `MaxDriveClosingAngularSpeed`, as
 their comment always said.
+
+A dynamic or kinematic body is drawn between ticks: `RigidBodyBinding` gives its entity a
+`WorldTransformHistory`, and so a `RelocationSerial`. An attachment that has such a body is refused as
+`NotCosmetic`. `FrameZoneView` gains `Simulated` and `ZoneParticipation` gains `Simulated()`;
+poses are propagated and captured there, where they were in `Logic` alone.
+`SettleWorldTransformHistory` and `SnapsAtNextCapture(World, EntityId)` are new, and what is parented
+under an entity that snaps snaps with it.
+
+`kDefaultBodyMotionQuality` is `Swept`, where `BodyDesc` and `RigidBody` defaulted to `Discrete`. A
+level that says nothing of it gets the new default; one that says `discrete` keeps it. The scene format
+is unchanged.

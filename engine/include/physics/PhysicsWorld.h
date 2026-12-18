@@ -77,7 +77,7 @@ struct BodyDesc
     float LinearDamping = 0.05f;
     float AngularDamping = 0.05f;
     bool StartAsleep = false;
-    BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
+    BodyMotionQuality MotionQuality = kDefaultBodyMotionQuality;
     float MaxSpeed = kDefaultBodyMaxSpeed;
     float Friction = kDefaultBodyFriction;
     float Restitution = kDefaultBodyRestitution;

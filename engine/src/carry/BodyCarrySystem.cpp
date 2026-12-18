@@ -14,12 +14,12 @@
 #include <physics/components/RigidBody.h>
 #include <time/ActorTime.h>
 #include <world/RuntimeWorld.h>
+#include <world/WorldGravity.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <span>
 #include <utility>
 
@@ -27,6 +27,8 @@ namespace
 {
 // Metres between a carrier and what it let go before they meet again.
 constexpr float kApart = 0.02f;
+// Metres per second toward where it is held at which a body that is far from it is still on its way.
+constexpr float kComing = 0.3f;
 
 // How far the carrier goes from its WorldTransform by the end of this tick. A character moves after the
 // step, by what it last moved at; one on its own clock has moved already, and only its WorldTransform lags.
@@ -179,7 +181,7 @@ void BodyCarrySystem::EndHolds(World& world, float dt)
     std::erase_if(Holds, [&](Hold& hold) {
         if (world.IsAlive(hold.Carrier) && !StillAsked(world, hold))
         {
-            Release(world, hold);
+            Release(hold);
             return true;
         }
         const std::optional<CarryEnd> reason = WhyEnded(world, hold, dt);
@@ -212,8 +214,13 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
         return CarryEnd::Gone;
 
     const Vec3d middle = MiddleOf(Simulation->GetBodyTransform(hold.BodyPhysics), hold.Bounds);
-    const bool far = (middle - hold.Target.Position).Magnitude() > hold.Seen.BreakDistance;
-    hold.Strained = far ? hold.Strained + dt : 0.0f;
+    const float off = (middle - hold.Target.Position).Magnitude();
+    const bool coming = off < hold.Off - kComing * dt;
+    hold.Off = off;
+    if (off <= hold.Seen.BreakDistance)
+        hold.Strained = 0.0f;
+    else if (!coming)
+        hold.Strained += dt;
     return hold.Strained >= BreakDelay ? std::optional(CarryEnd::TooFar) : std::nullopt;
 }
 
@@ -246,9 +253,11 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
         .CarrierSerial = RelocationSerialOf(world, carrier),
         .BodySerial = RelocationSerialOf(world, body),
         .Bounds = Simulation->GetLocalBounds(link->Body),
-        .Yaw = CarrierYaw(world, carrier),
+        .Mass = Simulation->GetMassProperties(link->Body).Mass,
     };
-    hold.Target = CarryTarget(carry, AimOf(world, carrier), hold.Yaw, hold.Bounds);
+    const Aim aim = AimOf(world, carrier);
+    hold.Swing.Heading = CarryHeadingOf(world, carrier, aim);
+    hold.Target = CarryTarget(carry, aim.Origin, hold.Swing.Heading, hold.Bounds);
     hold.Constraint = Simulation->AddDrivenPoseConstraint({
         .Follower = hold.BodyPhysics,
         .FollowerLocalFrame = { hold.Bounds.Center(), Quatf::Identity() },
@@ -258,7 +267,6 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
     });
     if (!hold.Constraint.IsValid())
         return;
-    Simulation->SetMotionQuality(hold.BodyPhysics, BodyMotionQuality::Swept);
     Holds.push_back(hold);
 }
 
@@ -266,21 +274,23 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
 {
     PassThrough(world, hold);
     Aim aim = AimOf(world, hold.Carrier);
+    const float arm = (hold.Target.Position - aim.Origin).Magnitude();
+    const float weight =
+        hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * GravityOf(world).Strength;
+    hold.Swing.Follow(CarryHeadingOf(world, hold.Carrier, aim), SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm),
+                      SwingLimitsOf(std::max(hold.Seen.MaxForce - weight, 0.0f), hold.Mass, arm), dt);
     aim.Origin += TravelThisTick(world, hold.Carrier, dt);
-    const float yaw = CarrierYaw(world, hold.Carrier);
-    const BodyTransform target = CarryTarget(hold.Seen, aim, yaw, hold.Bounds);
-    const float turned = std::remainder(yaw - hold.Yaw, 2.0f * std::numbers::pi_v<float>);
+    const BodyTransform target = CarryTarget(hold.Seen, aim.Origin, hold.Swing.Heading, hold.Bounds);
     Simulation->SetDrivenPoseTarget(hold.Constraint,
                                     { .WorldFrame = hold.Target,
                                       .LinearVelocity = (target.Position - hold.Target.Position) / dt,
-                                      .AngularVelocity = Vec3d::Up() * (turned / dt) });
+                                      .AngularVelocity = Vec3d::Up() * hold.Swing.Rate.Yaw });
     hold.Target = target;
-    hold.Yaw = yaw;
 }
 
 void BodyCarrySystem::End(World& world, const Hold& hold, CarryEnd reason)
 {
-    Release(world, hold);
+    Release(hold);
     Tell(world, hold.Carrier, hold.Body, reason);
 }
 
@@ -299,11 +309,9 @@ void BodyCarrySystem::Tell(World& world, EntityId carrier, EntityId body, CarryE
             (void)Responses->Deliver(told, ended);
 }
 
-void BodyCarrySystem::Release(const World& world, const Hold& hold)
+void BodyCarrySystem::Release(const Hold& hold)
 {
     Simulation->RemoveConstraint(hold.Constraint);
-    const RigidBody* body = world.TryGetIfRegistered<RigidBody>(hold.Body);
-    Simulation->SetMotionQuality(hold.BodyPhysics, body != nullptr ? body->MotionQuality : BodyMotionQuality::Discrete);
     Overlapping.push_back({ hold.Carrier, hold.CarrierPhysics, hold.BodyPhysics });
 }
 
