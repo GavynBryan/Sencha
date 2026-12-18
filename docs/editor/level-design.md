@@ -365,7 +365,7 @@ drag runs it straight from where it was pressed to where it is let go.
   stretches the chain (`docs/physics/rigid-bodies.md`, "Chains and ropes").
 
 The views show the line, a cross at each joint and the number of links. The ghost shows the first
-link. The hint warns past the length that was measured to hold still.
+link. The hint warns past 20 links, where joints start to open up under a heavy weight that swings.
 
 **A rope** is a chain of capsules. Their round ends overlap, so it reads as one line that bends at
 each link. A smooth one is in `docs/deferred.md`.

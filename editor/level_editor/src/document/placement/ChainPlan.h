@@ -18,7 +18,7 @@ struct PlacementLanding;
 
 // A chain is link prefabs held to each other by joints. docs/editor/level-design.md, "Chains and ropes".
 
-// A chain longer than this stretches or shakes with a heavy thing on it. docs/physics/rigid-bodies.md
+// Past this the joints open up when a heavy weight swings. docs/physics/rigid-bodies.md
 // has the measurement.
 inline constexpr int kMostSteadyLinks = 20;
 

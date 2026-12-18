@@ -34,7 +34,7 @@ std::string Summary(const ChainPlan& plan)
     if (plan.IsHeldStill())
         return text + ". Nothing at either end can move, so it is made taut, with no tie";
     if (plan.Links.size() > static_cast<std::size_t>(kMostSteadyLinks))
-        text += std::format(". Past {} links a chain stretches or shakes under a heavy weight", kMostSteadyLinks);
+        text += std::format(". Past {} links the joints open up when a heavy weight swings", kMostSteadyLinks);
     return text;
 }
 } // namespace
