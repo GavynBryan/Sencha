@@ -4,7 +4,6 @@ class JointBinding;
 class ResponsesSystem;
 struct PhysicsContext;
 
-// Tells a joint's responses that it broke (docs/physics/rigid-bodies.md, "Authored joints").
 class JointBreakSystem
 {
 public:

@@ -1,5 +1,7 @@
 #include <physics/PhysicsRegistration.h>
 
+#include "EntityPose.h"
+
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/SensorOverlaps.h>
@@ -63,11 +65,11 @@ namespace
         PhysicsWorld& simulation = *static_cast<PhysicsWorld*>(context);
         const World& reader = world;
         const PhysicsBodyLink* link = reader.TryGet<PhysicsBodyLink>(entity);
-        const WorldTransform* placed = world.IsRegistered<WorldTransform>() ? reader.TryGet<WorldTransform>(entity) : nullptr;
-        const LocalTransform* local = reader.TryGet<LocalTransform>(entity);
-        if (link == nullptr || !link->Body.IsValid() || (placed == nullptr && local == nullptr))
+        const bool isPlaced = reader.TryGetIfRegistered<WorldTransform>(entity) != nullptr
+            || reader.TryGet<LocalTransform>(entity) != nullptr;
+        if (link == nullptr || !link->Body.IsValid() || !isPlaced)
             return;
-        const Transform3f& pose = placed != nullptr ? placed->Value : local->Value;
+        const Transform3f pose = PlaceOf(reader, entity);
         simulation.TeleportBody(link->Body, pose.Position, pose.Rotation);
         const RigidBody* body = world.IsRegistered<RigidBody>() ? reader.TryGet<RigidBody>(entity) : nullptr;
         if (body != nullptr && body->Motion == BodyMotion::Dynamic && !body->Asleep)

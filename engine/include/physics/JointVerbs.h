@@ -31,7 +31,6 @@ struct EnumSchema<JointMotorRefusal>
     };
 };
 
-// What gameplay asks of the joints a level places.
 class JointOperations
 {
 public:
