@@ -78,7 +78,7 @@ The engine's `Identity` components are `PersistentIdComponent` and
 `EquipmentState`, `Responses`, `Counter`, `ItemEntry`, `ItemContainer`,
 `ItemPickup`, `Held`, `LookOrientation`, `RigidBody` (velocities and sleep
 included, `docs/physics/rigid-bodies.md`), `PhysicsJoint` (its motor, whether it is
-broken and where its ends were placed; same page, "Authored joints"), and the character and actor state
+broken and the break told, and where its ends were placed; same page, "Authored joints"), and the character and actor state
 of "Characters and actors": `KinematicState`, `CharacterMovement`,
 `DecisionAgent` and `NavAgentRequest`, `AppliedEffects` ("Lasting
 effects"), and a kept projectile's `ProjectileMotion` and `ProjectileFlight`

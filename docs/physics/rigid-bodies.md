@@ -450,7 +450,8 @@ target given to it is ignored.
   wakes the body at the other end. A returning zone does not make them again; an authored joint
   is made again.
 - **Order.** Joints are solved in the order they were made, so removing one does not change
-  how the others are solved.
+  how the others are solved. `OrderConstraints` sets the order of some among themselves: each
+  takes a place one of them held, and the joints not listed keep theirs. It wakes nothing.
 
 ### Motors
 
@@ -470,7 +471,7 @@ both bodies; setting the motor it already has does nothing, so a game may set it
 `Break` on any description gives a force limit and a torque limit, both without end unless
 set. After a step, a joint that carried more than either is removed, as `RemoveConstraint`
 removes it, and is in `BrokenConstraints()` until the next step. Each joint is there once, in
-the order they were made, with its id, which is valid no longer and never given again, and
+the order they are solved, with its id, which is valid no longer and never given again, and
 the description's `UserData`.
 
 - The load is what the joint passes from one body to the other. A motor pushing against its
@@ -489,7 +490,8 @@ the description's `UserData`.
 `PhysicsJoint` (`physics/components/PhysicsJoint.h`) is a joint a level places, on an entity
 of its own. The component is the state and the backend's joint is derived from it, by
 `JointBinding`, after the bodies are synced and before the step. An entity without one pays
-nothing, and a level without one allocates and scans nothing for them.
+nothing. A level without one holds a small query and looks for the component only when
+something structural changes or a body is made or removed. It examines nothing.
 
 **Where it stands.** The entity's place and turn are the joint's. Its **up** is the axis: what a
 hinge turns about, a slider moves along and a swing and twist joint leans from. Its **right** is
@@ -502,8 +504,10 @@ above a door opens anticlockwise.
 - One that names an entity is never the world. While that entity is not loaded, is dead or has
   no body, the joint waits, and nothing holds the other end.
 - Brushes become part of the level and are not entities in a game: use the world for them.
-- At run time, name an end with `PersistableRefOf` or `MakePersistableRef`. One given only an
-  `EntityId` that has no persistent id saves as empty, and so comes back as the world.
+- At run time, name an end with `PersistableRefOf` or `MakePersistableRef`. An end given only as
+  an `EntityId` that has no persistent id would save as empty, and so come back as the world, so
+  the binding gives that entity an id when it first examines the joint. Only the authority can
+  mint one. A dead entity, or one whose index has been reused, is not the end: the joint waits.
 
 **What is kept.** Limits mean nothing without where zero is, and after a door has opened its
 pose no longer says. So the joint keeps where it was placed (`Placed`) and where that is in each
@@ -521,23 +525,35 @@ made by code and one between two zones work the same way. What it gets wrong:
 
 **Distance and pulley** tie two points, not one: `OffsetA` and `OffsetB`, each in its end's own
 space, or in the joint's when the end is the world. A pulley's first wheel is where the joint
-stands and its second is `SecondWheel`, in the joint's space. `MinDistance`, `MaxDistance` and
-`RopeLength` at zero are as placed. That holds for the shortest distance too, so a distance joint
-left alone is a rod; a rope that may go slack needs a small shortest distance. Offsets and the
+stands and its second is `SecondWheel`, in the joint's space. `MaxDistance` and
+`RopeLength` at zero are as placed. `MinDistance` at zero is no shortest distance, so a distance
+joint left alone is a rope that goes slack. For a rod, set both to one length. Offsets and the
 second wheel follow their entity's scale. Limits and lengths are metres and do not.
 
 **When it is made.** While its own zone steps, both ends have bodies and it is not broken. It is
 made again when a zone returns, when an end's body is rebuilt, when a load brings it back and when
-the component is edited. A change of the motor alone drives the live joint. Joints are made in
-entity order, whatever order storage holds them in. One the facade would refuse is not made, and
-the log says why once.
+the component is edited. A change of the motor alone drives the live joint. One the facade would
+refuse is not made, and the log says why once.
+
+**What is looked at.** A structural change refreshes which joints are here. It examines only the
+joints that are new, that wait for an end or that were written, and all of them when a body was
+made or removed (`RigidBodyBinding::BodySetVersion`). Spawning something with no body examines no
+settled joint.
+
+**The order it is solved in** is that of the joints' persistent ids, and then of their entities for
+any with none, however often one was made again. A joint made again takes a place the joints hold
+among themselves, so a chain solves as it does on a fresh load. Each sync that made a joint
+orders them again. Joints a game made through the facade keep their own places.
 
 **Its ends pass through each other** unless `EndsCollide` is set. Two joints on one pair hold
 them apart until both are gone, and neither undoes a game's own `ExcludePair`.
 
 **Breaking.** `BreakForce` and `BreakTorque` at zero never break. One that breaks sets `Broken`,
 which is saved, delivers `joint.broken` to its own entity's responses, and is not made again until
-`Broken` is cleared. Its ends collide again.
+`Broken` is cleared. Its ends collide again. `BreakTold` is saved beside it and set once the event
+has gone out, and cleared with `Broken`. So a break made where its zone did not step, such as one
+a portal made, is told when the zone next steps, and a save restored onto a joint that told it
+tells it no second time.
 
 **From a level's logic.** `joint.set_motor` drives a hinge or a slider, in degrees or metres, and
 `joint.position` reads one (`docs/reference/vocabulary.md`). Game code writes the component.
@@ -576,7 +592,7 @@ defaults writes nothing. A dynamic body also holds its entity's placement, so
 the patch keeps where it went (`docs/gameplay/saves.md`, "Placement"); a
 kinematic body's transform is derived from whatever moves it and is not kept.
 
-`PhysicsJoint` is `Saved` too: its motor, whether it is broken and the poses of "Authored
+`PhysicsJoint` is `Saved` too: its motor, whether it is broken and told, and the poses of "Authored
 joints" above. The poses are always new to the level, so every joint that has been stepped
 writes a patch.
 

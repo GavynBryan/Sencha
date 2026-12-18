@@ -321,7 +321,8 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
 - **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero.
 - **Validation** warns when no joint would be made: both ends the same thing, neither able to
   move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
-  a portal stands between the joint and an end. An end in a zone that is not open is not judged.
+  a portal stands between the joint and an end of the same document, and when an end names something
+  that is gone from every zone. An end in a zone that is not open is not judged.
 
 | To make | Place |
 | --- | --- |
