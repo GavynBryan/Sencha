@@ -154,7 +154,7 @@
 25	editor/level_editor/src/brush/CarveSurround.cpp	SurroundPolygonsWithHoles
 21	editor/level_editor/src/brush/PlanarRegion.cpp	SimpleRegionPieces
 16	editor/level_editor/src/brush/SolidFaces.cpp	SolidFaceRegionOf
-25	editor/level_editor/src/document/BrushCookInput.cpp	CollectCookBrushes
+23	editor/level_editor/src/document/BrushCookInput.cpp	CollectCookBrushes
 31	editor/level_editor/src/document/BrushCookInput.cpp	CookStream
 23	editor/level_editor/src/document/BrushCuts.cpp	BrushCuts::CutInto
 30	editor/level_editor/src/document/BrushCuts.cpp	BrushCuts::RefreshCutters
@@ -206,7 +206,6 @@
 16	editor/level_editor/src/operations/WorldReachability.cpp	Walk
 43	editor/level_editor/src/overlay/ViewMarks.cpp	AppendViewMarks
 16	editor/level_editor/src/project/CookProfileEditor.cpp	CookProfileEditor::Set
-22	editor/level_editor/src/project/CookSession.cpp	CookSession::Start
 16	editor/level_editor/src/render/DraftPreview.cpp	Stage
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
 22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportScene
@@ -442,7 +441,6 @@
 17	engine/src/equipment/Equipment.cpp	RedefineEquipmentLayout
 24	engine/src/equipment/EquipmentLayoutData.cpp	Compile
 27	engine/src/graphics/SpirvInterface.cpp	ReadSpirvInterface
-17	engine/src/graphics/vulkan/FeatureRegistrationOrder.cpp	ResolveFeatureOrder
 19	engine/src/graphics/vulkan/PostEffectChain.cpp	PostEffectChain::Record
 16	engine/src/graphics/vulkan/Renderer.cpp	Renderer::DrawFrameScheduled
 16	engine/src/graphics/vulkan/Renderer.cpp	Renderer::Renderer
