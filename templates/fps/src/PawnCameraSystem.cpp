@@ -8,8 +8,10 @@
 #include <controller/LookOrientation.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <participant/LocalControl.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 
 #include <algorithm>
 
@@ -70,6 +72,11 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     }
 
     if (!Camera.IsValid() || !world.IsAlive(Camera) || !world.IsAlive(Body))
+        return;
+
+    // A crossing turns the look before the body is drawn past it: until then the
+    // camera keeps the pitch it went in with.
+    if (!KeepsWorldUp(TurnNotYetDrawn(world, Body, ctx.Presentation.Alpha)))
         return;
 
     // Yaw and position come through the hierarchy from the body. Pitch is the
