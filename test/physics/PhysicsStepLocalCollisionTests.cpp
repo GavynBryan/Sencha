@@ -260,6 +260,28 @@ TEST(PhysicsStepSystemTeardown, DestroyingTheSystemWithSetsAliveIsClean)
     ASSERT_EQ(step.GetCharacterMovers().LocalCollision()->Stats().Alive, 2u);
 }
 
+// A capsule beyond the default reach with a speed limit that asks for far more than a set may reach.
+TEST_F(StepSetsTest, AnAskPastTheMaximumReachIsRefusedOnceAndNeverGathered)
+{
+    (void)Prop(StoragePartitionId::Default(), Vec3d(8.0f, 0.5f, 8.0f), Vec3d(0.0f, -0.5f, 0.0f));
+    HoldTheDoor();
+    CharacterController giant;
+    giant.Radius = 2.8f;
+    giant.Height = 6.0f;
+    const EntityId colossus = Character(Vec3d(0.0f, 3.05f, -2.7f), giant);
+    Entities.TryGet<MotionRequest>(colossus)->SpeedLimit = 1000.0f;
+
+    for (int tick = 0; tick < 30; ++tick)
+        Tick();
+    EXPECT_GT(Sets().Stats().BeyondReach, 20u) << "counted every choice";
+    EXPECT_EQ(Sets().Stats().ReachRefused, 1u);
+    EXPECT_EQ(Sets().Stats().AskedGathers, 0u) << "nothing was gathered for it";
+    EXPECT_EQ(Sets().Stats().Builds, 1u);
+    EXPECT_EQ(std::ranges::count_if(Lines.Warnings,
+                                    [](const std::string& line) { return line.find("more than the 8.0 m") != line.npos; }),
+              1);
+}
+
 // More triangles stand where only the giant's reach comes than a set may hold, so it stays too large for the door.
 TEST_F(StepSetsTest, ReachExceededIsLoggedOnceAtTheStartAndOnceAtTheEnd)
 {

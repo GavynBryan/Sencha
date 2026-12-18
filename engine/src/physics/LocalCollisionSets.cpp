@@ -144,7 +144,10 @@ void LocalCollisionSets::Request(const ResolvedLink& link)
         TrackStaticChangesWhileHeld();
     }
     else if (held->A.Frame != link.FrameA || held->B.Frame != link.FrameB)
+    {
         held->Stale = true;
+        held->AskedReachGivenUp = false;
+    }
     held->Wanted = true;
     held->AToB = link.AToB;
     held->BToA = link.BToA;
@@ -220,14 +223,34 @@ void LocalCollisionSets::Clear()
 void LocalCollisionSets::MarkStale(const Aabb3d& changed)
 {
     for (Entry& entry : Entries)
-        if (entry.A.Reach.Intersects(changed) || entry.B.Reach.Intersects(changed))
+    {
+        if (entry.AskedReachGivenUp
+            && (LocalCollisionReach(entry.A.Frame, entry.AskedReach).Intersects(changed)
+                || LocalCollisionReach(entry.B.Frame, entry.AskedReach).Intersects(changed)))
+        {
+            entry.AskedReachGivenUp = false;
             entry.Stale = true;
+        }
+        else if (entry.A.Reach.Intersects(changed) || entry.B.Reach.Intersects(changed))
+            entry.Stale = true;
+    }
 }
 
 void LocalCollisionSets::AskReach(LinkId link, float metres)
 {
     Entry* entry = FindEntry(link);
     if (entry == nullptr || !std::isfinite(metres) || metres <= entry->AskedReach)
+        return;
+    if (metres > MaxAskedReach)
+    {
+        if (!std::exchange(entry->AskedPastMaximum, true))
+        {
+            ++Stats_.ReachRefused;
+            ReportReachPastMaximum(*entry, metres);
+        }
+        return;
+    }
+    if (entry->AskedReachGivenUp)
         return;
     entry->AskedReach = metres;
     entry->Stale = true;
@@ -248,10 +271,19 @@ LocalCollisionSets::SideTriangles LocalCollisionSets::Gather(Entry& entry, float
 
 LocalCollisionSets::SideTriangles LocalCollisionSets::GatherWithinCap(Entry& entry)
 {
+    if (entry.AskedReach <= ReachMargin)
+        return Gather(entry, ReachMargin);
+    if (entry.AskedReachGivenUp)
+    {
+        ++Stats_.ReachRefused;
+        return Gather(entry, ReachMargin);
+    }
+    ++Stats_.AskedGathers;
     SideTriangles asked = Gather(entry, entry.AskedReach);
     const std::size_t largest = LargestOf(asked);
-    if (largest <= MaxTriangles || entry.AskedReach <= ReachMargin)
+    if (largest <= MaxTriangles)
         return asked;
+    entry.AskedReachGivenUp = true;
     ++Stats_.ReachRefused;
     ReportReachRefused(entry, largest);
     return Gather(entry, ReachMargin);
@@ -357,6 +389,15 @@ void LocalCollisionSets::ReportReachRefused(const Entry& entry, std::size_t tria
     Log->Warn("link {}: a mover asked its local collision sets to reach {:.1f} m, which holds {} static triangles, more "
               "than {}; they keep reaching {:.1f} m, so the aperture is solid to that mover",
               LinkIdToString(entry.Id), entry.AskedReach, triangles, MaxTriangles, ReachMargin);
+}
+
+void LocalCollisionSets::ReportReachPastMaximum(const Entry& entry, float metres)
+{
+    if (!FirstReport(entry.Id, Report::ReachPastMaximum))
+        return;
+    Log->Warn("link {}: a mover asked its local collision sets to reach {:.1f} m, more than the {:.1f} m a mover may "
+              "ask for; they keep reaching {:.1f} m, so the aperture is solid to that mover",
+              LinkIdToString(entry.Id), metres, MaxAskedReach, entry.Reach);
 }
 
 void LocalCollisionSets::BuildIfPending(LinkId link)

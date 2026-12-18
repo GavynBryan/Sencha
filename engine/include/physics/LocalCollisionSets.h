@@ -76,8 +76,11 @@ struct LocalCollisionStats
     // Choices that found something larger than a set's reach at its aperture,
     // which met the level's static geometry instead.
     std::uint64_t BeyondReach = 0;
-    // Builds that gave up a reach asked for because it held more than MaxTriangles.
+    // Reaches asked for that were refused: past MaxAskedReach, once for each link, and
+    // builds that gave one up because it held more than MaxTriangles.
     std::uint64_t ReachRefused = 0;
+    // Gathers of a link's static triangles at a reach asked for, whether or not it was kept.
+    std::uint64_t AskedGathers = 0;
 };
 
 // Per aperture of each active link, one static body holding the static geometry
@@ -92,6 +95,8 @@ public:
     // behind it: what the default character reads, with one 60 Hz tick at its speed limit.
     static constexpr float ReachMargin =
         CharacterApertureReach(CharacterController{}, kDefaultCharacterSpeedLimit / 60.0f);
+    // The most a mover may ask a link to reach, in metres.
+    static constexpr float MaxAskedReach = 8.0f;
     // The bounding radius a shape a linked query sweeps must stay under to meet the
     // sets: inside the reach it fits, and short of it it cannot touch the opening.
     static constexpr float QueryShapeReach = (ReachMargin - ApertureTolerance::CollisionCut) * 0.5f;
@@ -125,7 +130,8 @@ public:
         std::size_t Triangles = 0;
     };
     // The link's sets reach at least `metres` from the next build on, while the link is held:
-    // for a mover ReachMargin is too short for. Falls back to ReachMargin past MaxTriangles.
+    // for a mover ReachMargin is too short for. Past MaxAskedReach the ask is refused; past
+    // MaxTriangles it is given up for ReachMargin until static collision changes in its reach.
     void AskReach(LinkId link, float metres);
     // Builds what was requested or marked stale; a stale link's old sets stay in use until
     // then, and are released just before its new ones are made. Owner thread, after the
@@ -182,6 +188,10 @@ private:
         // What the sets reach, and the most asked of them.
         float Reach = ReachMargin;
         float AskedReach = ReachMargin;
+        // AskedReach held more than MaxTriangles and nothing in its reach has changed since.
+        bool AskedReachGivenUp = false;
+        // An ask past MaxAskedReach was refused.
+        bool AskedPastMaximum = false;
         Side A{};
         Side B{};
     };
@@ -191,6 +201,7 @@ private:
         Refused,
         Embedded,
         ReachRefused,
+        ReachPastMaximum,
     };
 
     struct Reported
@@ -221,6 +232,7 @@ private:
     void ReportRefused(const BuildOutcome& outcome);
     void ReportEmbedded(LinkId link, DockSide side);
     void ReportReachRefused(const Entry& entry, std::size_t triangles);
+    void ReportReachPastMaximum(const Entry& entry, float metres);
 
     PhysicsWorld& Physics;
     CollisionShapeCache& Shapes;

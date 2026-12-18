@@ -378,6 +378,80 @@ TEST(LocalCollisionSets, AReachThatHoldsTooManyTrianglesIsGivenUpForTheDefault)
     EXPECT_NE(fx.Warnings()[0].find("8"), std::string::npos) << fx.Warnings()[0];
 }
 
+// The boundary: an ask of exactly MaxAskedReach is kept and gathered; a centimetre more is refused
+// without a gather, counted and logged once however often it is repeated, and the link keeps ReachMargin.
+TEST(LocalCollisionSets, TheAskedReachAtItsMaximum)
+{
+    constexpr float maximum = LocalCollisionSets::MaxAskedReach;
+    const auto behind = [](float depth) {
+        const Aabb3d swept(Vec3d(-0.3f, 0.0f, -0.4f), Vec3d(0.3f, 1.8f, 0.2f));
+        return LocalCollisionMotion{ .Centre = Vec3d(0.0f, 0.9f, -0.1f),
+                                     .Swept = swept,
+                                     .Probed = Aabb3d(swept.Min, Vec3d(0.3f, 1.8f, depth)) };
+    };
+    {
+        DoorWorld fx(Around::OpenFloors);
+        (void)fx.Sets.BuildPending();
+        fx.Sets.AskReach(kDoor, maximum);
+        EXPECT_EQ(fx.Sets.BuildPending().size(), 1u);
+        EXPECT_EQ(fx.Sets.Stats().AskedGathers, 1u);
+        EXPECT_EQ(fx.Sets.Stats().ReachRefused, 0u);
+        EXPECT_FALSE(fx.Sets.Choose(std::nullopt, behind(maximum)).BeyondReach);
+        EXPECT_TRUE(fx.Warnings().empty());
+    }
+    {
+        DoorWorld fx(Around::OpenFloors);
+        (void)fx.Sets.BuildPending();
+        for (const float asked : { maximum + 0.01f, 20.0f, 1.0e6f, maximum + 0.01f })
+            fx.Sets.AskReach(kDoor, asked);
+        EXPECT_TRUE(fx.Sets.BuildPending().empty()) << "nothing is built for an ask that was refused";
+        EXPECT_EQ(fx.Sets.Stats().AskedGathers, 0u);
+        EXPECT_EQ(fx.Sets.Stats().ReachRefused, 1u) << "once for the link, however often it is asked";
+        ASSERT_EQ(fx.Warnings().size(), 1u);
+        EXPECT_NE(fx.Warnings()[0].find("more than the 8.0 m"), std::string::npos) << fx.Warnings()[0];
+        EXPECT_TRUE(fx.Sets.Choose(std::nullopt, behind(LocalCollisionSets::ReachMargin + 0.01f)).BeyondReach);
+
+        fx.Sets.AskReach(kDoor, 4.0f);
+        EXPECT_EQ(fx.Sets.BuildPending().size(), 1u) << "an ask within the maximum is still kept";
+        EXPECT_FALSE(fx.Sets.Choose(std::nullopt, behind(4.0f)).BeyondReach);
+    }
+}
+
+// More triangles stand in the asked reach than a set holds: the ask is given up once, and what is
+// asked of the link afterwards, or changes outside the asked reach, does not gather there again.
+TEST(LocalCollisionSets, AReachGivenUpIsNotGatheredAgainUntilItsGeometryChanges)
+{
+    DoorWorld fx(Around::OpenFloors);
+    std::vector<Vec3d> crowd = Scatter(LocalCollisionSets::MaxTriangles);
+    for (Vec3d& vertex : crowd)
+        vertex.Z -= LocalCollisionSets::ReachMargin + 0.5f;
+    const PhysicsBodyId body = AddMesh(fx, crowd);
+    fx.Sets.AskReach(kDoor, 6.0f);
+    ASSERT_EQ(fx.Sets.BuildPending().size(), 1u);
+    ASSERT_EQ(fx.Sets.Stats().AskedGathers, 1u);
+    ASSERT_EQ(fx.Sets.Stats().ReachRefused, 1u);
+
+    for (const float larger : { 6.5f, 7.0f, LocalCollisionSets::MaxAskedReach })
+    {
+        fx.Sets.AskReach(kDoor, larger);
+        EXPECT_TRUE(fx.Sets.BuildPending().empty()) << "asked " << larger;
+    }
+    fx.Sets.MarkStale(Aabb3d(Vec3d(100.0f, 0.0f, 100.0f), Vec3d(101.0f, 1.0f, 101.0f)));
+    EXPECT_TRUE(fx.Sets.BuildPending().empty());
+    EXPECT_EQ(fx.Sets.Stats().AskedGathers, 1u) << "no large gather was repeated";
+
+    fx.Sets.MarkStale(Aabb3d(Vec3d(0.0f, 0.0f, -5.0f), Vec3d(0.1f, 0.1f, -4.9f)));
+    EXPECT_EQ(fx.Sets.BuildPending().size(), 1u) << "a change inside the asked reach, though past the kept one";
+    EXPECT_EQ(fx.Sets.Stats().AskedGathers, 2u);
+    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 2u);
+
+    fx.Physics.RemoveBody(body);
+    EXPECT_EQ(fx.Sets.BuildPending().size(), 1u);
+    EXPECT_EQ(fx.Sets.Stats().AskedGathers, 3u);
+    EXPECT_EQ(fx.Sets.Stats().ReachRefused, 2u) << "it holds now";
+    EXPECT_EQ(fx.Warnings().size(), 1u) << "logged once for the link";
+}
+
 // The sets are rebuilt on every residency change; a body asleep beside the
 // aperture must not be woken by the old sets going.
 TEST(LocalCollisionSets, ARebuildLeavesASleepingBodyBesideTheApertureAsleep)
