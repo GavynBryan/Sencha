@@ -82,9 +82,9 @@ A `Vehicle` brings two components with it:
 | `VehicleState` | the facade's `SavedVehicleState` after the last step ("Saving one") |
 
 `VehicleBinding` (`physics/VehicleBinding.h`), which `PhysicsStepSystem` owns, makes the vehicle once its
-body is here, gives it its controls before each step and reads it after. It makes it again, going on as
-it was, when the body is made again or names another definition, and when the definition is edited.
-A body made again, and so the vehicle, starts awake.
+body is here, gives it its controls before each step and reads it after. When the body is made again, the
+component names another definition or the definition is edited, it makes the vehicle again and it goes on as
+it was. One made again starts awake, a parked one out of a save too, and soon sleeps again.
 
 The physics log says once of a vehicle that it is not made, and why, and that one `starts afresh` when its
 definition no longer fits the state it was left in: a gear that is gone, for example.

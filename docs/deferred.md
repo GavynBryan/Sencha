@@ -3145,6 +3145,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
+## A vehicle in the viewport
+
+- **What:** Kyusu shows a `Vehicle` as rows alone. Its wheels are not drawn where its definition puts them,
+  nothing can be dragged, and one with no collider, no dynamic body or no definition is only refused in
+  the log once it plays.
+- **Where:** beside the joint's adapter and its warnings, `editor/level_editor/src/authoring/JointEditorAdapter.cpp`
+  and `editor/level_editor/src/document/JointAuthoring.cpp`.
+- **Trigger:** the first car somebody other than its author tunes, or the first hour lost to a wheel in the
+  wrong place.
+
 ## Handles for a joint's points
 
 - **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
