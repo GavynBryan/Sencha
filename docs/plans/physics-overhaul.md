@@ -76,7 +76,9 @@ likely to break them.
 
 Built first, as one pull request before Stage 2, so every later stage is held to them.
 They are scripts in `scripts/` run by ctest or by the reviewer, as the layering checks
-are. Numbers below were measured on `edb8b4c48`.
+are. Numbers below were measured on `edb8b4c48`. What was built, how to run each check
+and the proof results are in [`docs/code-checks.md`](../code-checks.md); where it
+differs from this section, it says so below.
 
 | Check | Catches | On a hit |
 |---|---|---|
@@ -95,6 +97,8 @@ script. Rules to add, each in the pull request that creates the thing it guards:
   includes nothing from `prediction/`, which holds, and nothing new from `physics/`: its
   one include today is `CharacterController.h`, in `NetZoneStreaming.cpp`.
 - `PhysicsWorld` is constructed only by `PhysicsStepSystem`, the predictor and tests.
+  Built: the editor's animation and particle previews each construct a standalone
+  world too, so the rule names them; the predictor joins the list when it exists.
 - The predictor is named only in `prediction/` and at its one call site in `app/`.
 - A configuration without the predictor builds and passes its tests.
 
@@ -106,12 +110,15 @@ appears once in `engine/`. It is generic code asking about one component. So:
   naming `Vehicle` fails.
 - List, for the reviewer: new `dynamic_cast`s, a new `bool` parameter that picks between
   two behaviours, the same enum switched on in more than one place, and an override that
-  does nothing.
+  does nothing. Built as `report_special_cases.py`; the named-type rule goes in
+  `check_engine_layering.sh` with the vehicle types.
 
 **Complexity.** Cyclomatic complexity from `lizard`, which `docs/cards/` and Codacy
 already use.
 
 - A new function stays at 15 or under. A function already over 15 may not rise.
+  Built over `editor/` as well, against a committed baseline keyed by file and name.
+  Without lizard installed the ctest reports skipped; CI installs a pinned copy.
 - There is no limit on the tree as a whole: 347 of 10,524 engine functions are over 15
   now. `physics/` has 7 and `prediction/` 2, one of them `ReplayPawnState` at 19, which 8b
   splits.
@@ -154,6 +161,15 @@ Prove it before trusting it: run it on the commit before each duplicate the owne
 many it lists. If it misses most, improve it or drop it. Parsing with Clang, which
 `tools/component-codegen` already links, is the next step only if plain text is what
 made it miss.
+
+Built and proved: the duplicates written that day were fixed before they were
+committed, so they were rebuilt from the session's own file writes, and the older
+copies the audit removed were run at the commits that added them. It lists five of
+the nine audit items and all seven older copies; the misses are inline code, a lambda
+and a mechanism written in a different form, which Clang would not change. Body shape
+also matches a near shape in change mode, which is what found `MintedIndex`. A
+non-static member counts its class as a parameter, which is what matches `Overlap` to
+`Aabb3d::Intersects`.
 
 It cannot see two mechanisms that share no signature, shape or calls. That stays a
 reviewer's question.

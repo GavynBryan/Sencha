@@ -49,6 +49,12 @@ test/       GoogleTest-based engine tests.
   editing, curves over life and the preview on the real runtime;
   `docs/editor/curve-editing.md` is the shared key-curve math and lanes.
 
+## Code Checks
+
+- `docs/code-checks.md` covers the layering, complexity, special-case and
+  function catalogue checks: what each catches, how to run it, and how the
+  catalogue was proved against duplicates found by hand.
+
 ## Core Architecture Map
 
 - `docs/core-systems-map.md` is the first broad map of the engine: core
