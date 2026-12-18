@@ -1,0 +1,46 @@
+#include <math/geometry/3d/AimAngles.h>
+
+#include <math/geometry/3d/RigidMapping.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+    // Below this level length a direction is straight up or down and has no yaw of its own.
+    constexpr float kLevelLengthOfNoYaw = 1.0e-6f;
+    // How far past half a turn a change of yaw still counts as that way round, so that
+    // rounding never picks the side of an exact half turn.
+    constexpr float kHalfTurnSlack = 1.0e-3f;
+
+    float YawChangeTo(const Vec3d& heading, float yaw)
+    {
+        const float turn = std::atan2(-heading.X, -heading.Z) - yaw;
+        return std::remainder(turn - kHalfTurnSlack, 2.0f * std::numbers::pi_v<float>) + kHalfTurnSlack;
+    }
+}
+
+TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits& limits)
+{
+    if (KeepsWorldUp(rotation))
+    {
+        const float yaw = YawAboutWorldUp(rotation);
+        return { { aim.Yaw + yaw, std::clamp(aim.Pitch, limits.Min, limits.Max) }, yaw };
+    }
+    const Quatf pointed = rotation * Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f);
+    const Vec3d forward = pointed.RotateVector(Vec3d::Forward());
+    const float level = std::hypot(forward.X, forward.Z);
+    const float pitch = std::atan2(forward.Y, level);
+    const bool keepsDirection = pitch >= limits.Min && pitch <= limits.Max && level > kLevelLengthOfNoYaw;
+    const Vec3d up = pointed.RotateVector(Vec3d::Up());
+    const Vec3d heading = keepsDirection ? forward : up * (forward.Y > 0.0f ? -1.0f : 1.0f);
+    const float change = YawChangeTo(heading, aim.Yaw);
+    return { { aim.Yaw + change, std::clamp(pitch, limits.Min, limits.Max) }, change };
+}
+
+AimAngles AimBeforeTurn(const AimAngles& turned, const Quatf& rotation)
+{
+    const TurnedAim back = TurnAim(turned, rotation.Conjugate());
+    // A yaw a whole turn off either way points the same; this one returns to `turned` itself.
+    return { turned.Yaw - TurnAim(back.Aim, rotation).YawChange, back.Aim.Pitch };
+}
