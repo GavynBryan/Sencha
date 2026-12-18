@@ -37,6 +37,9 @@ struct EditorCamera
     [[nodiscard]] Vec3d GetUpVector() const;
     [[nodiscard]] Vec3d GetOrthoRightVector() const;
     [[nodiscard]] Vec3d GetOrthoUpVector() const;
+    // Away from the viewer once laid on a floor or ceiling. Seen from straight
+    // above, where looking has no level part, that is the top of the screen.
+    [[nodiscard]] Vec3d GetAwayVector() const;
     void ApplyPerspectiveLook(float deltaX, float deltaY);
     void ApplyPerspectiveMove(Vec3d moveVector, float deltaSeconds);
     void ApplyPerspectiveDolly(float amount);

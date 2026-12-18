@@ -28,7 +28,7 @@ JsonValue ZoneJson(const WorldPartitionManifest& manifest, ZoneId zone)
 }
 
 std::optional<ZoneFace> FaceInOpenZones(WorldDocument& world, std::string_view subject, std::string_view facing,
-                                        EditorOperationOutcome& refusal)
+                                        const std::optional<Vec3d>& levelFaceTop, EditorOperationOutcome& refusal)
 {
     std::optional<ZoneFace> found;
     refusal = EditorOperationOutcome::Refused("subject.not_found", "no open zone holds that brush");
@@ -40,25 +40,13 @@ std::optional<ZoneFace> FaceInOpenZones(WorldDocument& world, std::string_view s
         const EntityId entity = resolved.Entities.front();
         const EditorScene& scene = document.GetScene();
         const std::optional<std::uint32_t> face = direction ? FaceToward(scene, entity, *direction) : std::nullopt;
-        if (!face)
+        const std::optional<LinkFace> shape = face ? LinkFaceOf(scene, entity, *face, levelFaceTop) : std::nullopt;
+        if (!shape)
         {
             refusal = EditorOperationOutcome::Refused("brush.no_face", "it has no brush face looking that way");
             return;
         }
-        const LinkFaceResult shape = LinkFaceOf(scene, entity, *face);
-        if (shape.Status == LinkFaceStatus::NotUpright)
-        {
-            refusal = EditorOperationOutcome::Refused("link.face_not_upright",
-                                                      "that face leans more than 10 degrees from upright; a link end "
-                                                      "stands on an upright face");
-            return;
-        }
-        if (!shape.Face)
-        {
-            refusal = EditorOperationOutcome::Refused("brush.no_face", "it has no brush face looking that way");
-            return;
-        }
-        found = ZoneFace{ zone, &document, entity, *face, *shape.Face };
+        found = ZoneFace{ zone, &document, entity, *face, *shape };
     });
     return found;
 }

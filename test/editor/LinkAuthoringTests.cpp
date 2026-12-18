@@ -15,10 +15,12 @@
 
 #include <core/logging/LoggingProvider.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <math/geometry/3d/Plane.h>
 
 #include <cmath>
 #include <numbers>
-
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace
@@ -62,7 +64,7 @@ TEST(LinkAuthoring, AnApertureStandsOnTheFaceWithItsFrontDownTheFramesZ)
 {
     Transform3f face = Facing({ 4, 1, 2 }, 0.5f);
     face.Scale = Vec3d(2.0f, 2.0f, 2.0f);
-    const ApertureFit fit = FitApertureToFace(face, { 0.5f, 1.1f });
+    const ApertureFit fit = FitApertureToFace({ .Frame = face, .Width = 1.0f, .Height = 3.0f }, { 0.5f, 1.1f });
     EXPECT_NEAR((fit.Frame.Position - (face.Position + face.Up() * 1.1f)).Magnitude(), 0.0f, kNear);
     EXPECT_NEAR(fit.Frame.Forward().Dot(face.Rotation.RotateVector(Vec3d{ 0, 0, -1 })), 1.0f, kNear)
         << "the face frame's +Z points away from the air, and the aperture's front is its own -Z";
@@ -78,26 +80,25 @@ TEST(LinkAuthoring, AFaceFrameStandsOnTheMiddleOfItsBottomEdge)
     const EntityId wall = scene.CreateBrush({ 4, 1.5f, 2 }, { 1, 1.5f, 0.5f });
     scene.RefreshDerivedTransforms();
 
-    const LinkFaceResult east = LinkFaceOf(scene, wall, FaceLooking(scene, wall, { 1, 0, 0 }));
-    ASSERT_EQ(east.Status, LinkFaceStatus::Ok);
-    ASSERT_TRUE(east.Face.has_value());
-    EXPECT_NEAR((east.Face->Frame.Position - Vec3d{ 5, 0, 2 }).Magnitude(), 0.0f, kNear);
-    EXPECT_NEAR(east.Face->Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }).X, -1.0f, kNear)
+    const std::optional<LinkFace> east = LinkFaceOf(scene, wall, FaceLooking(scene, wall, { 1, 0, 0 }), {});
+    ASSERT_TRUE(east.has_value());
+    EXPECT_NEAR((east->Frame.Position - Vec3d{ 5, 0, 2 }).Magnitude(), 0.0f, kNear);
+    EXPECT_NEAR(east->Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }).X, -1.0f, kNear)
         << "+Z points into a solid brush, away from the air its face is seen from";
-    EXPECT_NEAR(east.Face->Frame.Up().Y, 1.0f, kNear) << "+Y is world up";
-    EXPECT_NEAR(east.Face->Width, 1.0f, kNear);
-    EXPECT_NEAR(east.Face->Height, 3.0f, kNear);
+    EXPECT_NEAR(east->Frame.Up().Y, 1.0f, kNear) << "+Y is world up";
+    EXPECT_NEAR(east->Width, 1.0f, kNear);
+    EXPECT_NEAR(east->Height, 3.0f, kNear);
 
     Transform3f turned = *scene.TryGetWorldTransform(wall);
     turned.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.5f * std::numbers::pi_v<float>);
     scene.SetWorldTransform(wall, turned);
     scene.RefreshDerivedTransforms();
     const Vec3d south{ 0, 0, 1 };
-    const LinkFaceResult turnedFace = LinkFaceOf(scene, wall, FaceLooking(scene, wall, south));
-    ASSERT_TRUE(turnedFace.Face.has_value());
-    EXPECT_NEAR(turnedFace.Face->Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }).Dot(south), -1.0f, kNear)
+    const std::optional<LinkFace> turnedFace = LinkFaceOf(scene, wall, FaceLooking(scene, wall, south), {});
+    ASSERT_TRUE(turnedFace.has_value());
+    EXPECT_NEAR(turnedFace->Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }).Dot(south), -1.0f, kNear)
         << "the normal is taken in the world";
-    const ApertureFit fit = FitApertureToFace(turnedFace.Face->Frame, { 0.5f, 1.5f });
+    const ApertureFit fit = FitApertureToFace(*turnedFace, { 0.5f, 1.5f });
     EXPECT_EQ(CheckApertureFrame(fit.Frame, fit.HalfExtents), ApertureFrameFault::None);
 }
 
@@ -110,9 +111,9 @@ TEST(LinkAuthoring, AnApertureLooksIntoTheAirItsFaceBorders)
     EditorDocument document(logging);
     EditorScene& scene = document.GetScene();
     const auto front = [&](EntityId brush) {
-        const LinkFaceResult east = LinkFaceOf(scene, brush, FaceLooking(scene, brush, { 1, 0, 0 }));
-        EXPECT_TRUE(east.Face.has_value());
-        return east.Face ? FitApertureToFace(east.Face->Frame, { 0.5f, 1.0f }).Frame.Forward() : Vec3d{};
+        const std::optional<LinkFace> east = LinkFaceOf(scene, brush, FaceLooking(scene, brush, { 1, 0, 0 }), {});
+        EXPECT_TRUE(east.has_value());
+        return east ? FitApertureToFace(*east, { 0.5f, 1.0f }).Frame.Forward() : Vec3d{};
     };
 
     const EntityId wall = scene.CreateBrush({ 0, 1, 0 }, { 0.25f, 1, 1 });
@@ -128,25 +129,172 @@ TEST(LinkAuthoring, AnApertureLooksIntoTheAirItsFaceBorders)
     EXPECT_NEAR(front(room).X, 1.0f, kNear) << "an inner room's air is the room";
 }
 
-TEST(LinkAuthoring, OnlyAnUprightFaceCarriesALinkEnd)
+TEST(LinkAuthoring, AFaceThatIsNotThereCarriesNoLinkEnd)
 {
     LoggingProvider logging;
     EditorDocument document(logging);
     EditorScene& scene = document.GetScene();
     const EntityId box = scene.CreateBrush({ 0, 1, 0 }, { 1, 1, 1 });
     scene.RefreshDerivedTransforms();
-    EXPECT_EQ(LinkFaceOf(scene, box, FaceLooking(scene, box, { 0, 1, 0 })).Status, LinkFaceStatus::NotUpright);
-    EXPECT_EQ(LinkFaceOf(scene, box, 99).Status, LinkFaceStatus::NoFace);
-    EXPECT_EQ(LinkFaceOf(scene, EntityId{}, 0).Status, LinkFaceStatus::NoFace);
+    EXPECT_FALSE(LinkFaceOf(scene, box, 99, {}).has_value());
+    EXPECT_FALSE(LinkFaceOf(scene, EntityId{}, 0, {}).has_value());
+}
 
-    const float lean = std::asin(kLinkFaceLean) * 0.9f;
-    Transform3f tipped = *scene.TryGetWorldTransform(box);
-    tipped.Rotation = Quatf::FromAxisAngle(Vec3d{ 0, 0, 1 }, lean);
-    scene.SetWorldTransform(box, tipped);
+// What every upright and slightly leaning face's frame was when only walls carried a link end, bit for bit.
+TEST(LinkAuthoring, AWallsFrameIsWhatItWasBeforeOtherFacesHadOne)
+{
+    struct Wall
+    {
+        Vec3d At;
+        Vec3d HalfExtents;
+        Quatf Turn;
+        bool Volume;
+        std::uint32_t Face;
+        Vec3d Position;
+        Quatf Rotation;
+        float Width;
+        float Height;
+    };
+    constexpr Quatf kYawed{ 0.0f, 0.29552022f, 0.0f, 0.9553365f };
+    constexpr Quatf kYawedAndLeaning{ 0.012888f, 0.2952386f, 0.0416643f, 0.9544263f };
+    const Wall walls[] = {
+        { { 4, 1.5f, 2 }, { 1, 1.5f, 0.5f }, Quatf::Identity(), false, 1, { 0x1p+2f, 0.0f, 0x1.4p+1f },
+          { 0.0f, 1.0f, 0.0f, 0.0f }, 2.0f, 3.0f },
+        { { 4, 1.5f, 2 }, { 1, 1.5f, 0.5f }, Quatf::Identity(), false, 5, { 0x1.4p+2f, 0.0f, 0x1p+1f },
+          { 0.0f, -0x1.6a09e8p-1f, 0.0f, 0x1.6a09e8p-1f }, 1.0f, 3.0f },
+        { { -7.3f, 1.1f, 12.7f }, { 0.2f, 1.1f, 0.9f }, kYawed, false, 0,
+          { -0x1.f3b934p+2f, 0x1p-23f, 0x1.7ea16p+3f }, { 0.0f, 0x1.2e9c9cp-2f, 0.0f, 0x1.e921e8p-1f },
+          0x1.99998p-2f, 0x1.199998p+1f },
+        { { -7.3f, 1.1f, 12.7f }, { 0.2f, 1.1f, 0.9f }, kYawed, true, 4,
+          { -0x1.ddc3aap+2f, 0x1p-23f, 0x1.9a0384p+3f }, { 0.0f, -0x1.ddc20ap-2f, 0.0f, 0x1.c4dbc8p-1f },
+          0x1.cccccp+0f, 0x1.199998p+1f },
+        { { 3.7f, 2.2f, -5.1f }, { 0.3f, 1.6f, 0.8f }, kYawedAndLeaning, false, 0,
+          { 0x1.9fc7d8p+1f, 0x1.28ee6p-1f, -0x1.70a83ep+2f }, { 0.0f, 0x1.2e9cep-2f, 0.0f, 0x1.e921dcp-1f },
+          0x1.c0cdcp-1f, 0x1.9ebbfcp+1f },
+        { { 3.7f, 2.2f, -5.1f }, { 0.3f, 1.6f, 0.8f }, kYawedAndLeaning, false, 5,
+          { 0x1.f92c1cp+1f, 0x1.43b378p-1f, -0x1.513328p+2f }, { 0.0f, -0x1.ddc214p-2f, 0.0f, 0x1.c4dbc6p-1f },
+          0x1.9999b4p+0f, 0x1.980abep+1f },
+    };
+    RegisterDocumentSerializers();
+    LoggingProvider logging;
+    EditorDocument document(logging);
+    EditorScene& scene = document.GetScene();
+    for (const Wall& wall : walls)
+    {
+        SCOPED_TRACE("wall " + std::to_string(&wall - walls));
+        const EntityId brush = scene.CreateBrush(wall.At, wall.HalfExtents);
+        scene.SetWorldTransform(brush, Transform3f{ wall.At, wall.Turn, Vec3d::One() });
+        if (wall.Volume)
+            scene.GetRegistry().Components.AddComponent(brush, BrushVolume{});
+        scene.RefreshDerivedTransforms();
+        const std::optional<LinkFace> face = LinkFaceOf(scene, brush, wall.Face, Vec3d{ 1, 0, 0 });
+        ASSERT_TRUE(face.has_value());
+        EXPECT_EQ(face->Frame, (Transform3f{ wall.Position, wall.Rotation, Vec3d::One() }));
+        EXPECT_EQ(face->Width, wall.Width);
+        EXPECT_EQ(face->Height, wall.Height);
+        EXPECT_FALSE(face->Level);
+    }
+}
+
+// On a floor, a ceiling and a ramp, of a solid brush and of an inner room: the
+// aperture lies flat in the face and looks into the air the face borders.
+TEST(LinkAuthoring, AnApertureLiesInAFaceAtAnyTilt)
+{
+    const Vec3d ramp = Vec3d{ 1, 1, 0 }.Normalized();
+    struct Case
+    {
+        const char* Name;
+        Vec3d Looks;
+        bool Inner;
+        bool Level;
+    };
+    const Case cases[] = {
+        { "floor", { 0, 1, 0 }, false, true },     { "a room's floor", { 0, 1, 0 }, true, true },
+        { "ceiling", { 0, -1, 0 }, false, true },  { "a room's ceiling", { 0, -1, 0 }, true, true },
+        { "ramp", ramp, false, false },            { "a room's ramp", ramp, true, false },
+        { "overhang", -ramp, false, false },       { "a room's overhang", -ramp, true, false },
+    };
+    for (const Case& tilt : cases)
+    {
+        SCOPED_TRACE(tilt.Name);
+        LoggingProvider logging;
+        EditorDocument document(logging);
+        EditorScene& scene = document.GetScene();
+        const Vec3d centre{ 3, 5, -2 };
+        const Vec3d halfExtents{ 2, 2, 3 };
+        const EntityId brush = scene.CreateBrush(centre, halfExtents);
+        if (tilt.Inner)
+            scene.SetBrushMesh(brush, BrushOps::FlipAllFaces(*scene.TryGetBrushMesh(brush)));
+        const Quatf turn =
+            tilt.Level ? Quatf::Identity() : Quatf::FromAxisAngle({ 0, 0, 1 }, 0.25f * std::numbers::pi_v<float>);
+        scene.SetWorldTransform(brush, Transform3f{ centre, turn, Vec3d::One() });
+        scene.RefreshDerivedTransforms();
+
+        const std::optional<LinkFace> face = LinkFaceOf(scene, brush, FaceLooking(scene, brush, tilt.Looks), {});
+        ASSERT_TRUE(face.has_value());
+        EXPECT_EQ(face->Level, tilt.Level);
+        const ApertureFit fit = FitApertureToFace(*face, { 0.5f, 1.0f });
+        EXPECT_EQ(CheckApertureFrame(fit.Frame, fit.HalfExtents), ApertureFrameFault::None);
+        EXPECT_NEAR(fit.Frame.Forward().Dot(tilt.Looks), 1.0f, kNear) << "into the air a solid or inner face is seen from";
+        const Vec3d middle = centre + tilt.Looks * (tilt.Inner ? -2.0f : 2.0f);
+        EXPECT_NEAR((fit.Frame.Position - middle).Dot(tilt.Looks), 0.0f, kNear) << "flat in the face";
+
+        if (tilt.Level)
+        {
+            EXPECT_NEAR((fit.Frame.Position - middle).Magnitude(), 0.0f, kNear) << "a level face has no bottom edge";
+            EXPECT_NEAR(std::abs(fit.Frame.Up().Z), 1.0f, kNear) << "along the longest edge";
+            continue;
+        }
+        const Vec3d uphill = ProjectOntoPlane(Vec3d::Up(), tilt.Looks).Normalized();
+        EXPECT_NEAR(fit.Frame.Up().Dot(uphill), 1.0f, kNear);
+        EXPECT_NEAR((fit.Frame.Position - (middle - uphill * 1.0f)).Magnitude(), 0.0f, kNear)
+            << "one metre up from the bottom edge of a face four metres tall";
+    }
+}
+
+TEST(LinkAuthoring, TheTopOfALevelFacePointsAlongTheEdgeNearestToTheHint)
+{
+    LoggingProvider logging;
+    EditorDocument document(logging);
+    EditorScene& scene = document.GetScene();
+    const float yaw = 0.3f;
+    const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+    const EntityId slab = scene.CreateBrush({ 0, 0, 0 }, { 1, 0.5f, 3 });
+    scene.SetWorldTransform(slab, Transform3f{ Vec3d{ 0, 0, 0 }, turn, Vec3d::One() });
     scene.RefreshDerivedTransforms();
-    const LinkFaceResult leaning = LinkFaceOf(scene, box, FaceLooking(scene, box, { 1, 0, 0 }));
-    ASSERT_EQ(leaning.Status, LinkFaceStatus::Ok) << "a face leaning a little still carries one";
-    EXPECT_NEAR(leaning.Face->Frame.Up().Y, 1.0f, kNear) << "stood upright, so the link's mapping keeps up up";
+    for (const Vec3d looks : { Vec3d{ 0, 1, 0 }, Vec3d{ 0, -1, 0 } })
+    {
+        const std::uint32_t face = FaceLooking(scene, slab, looks);
+        const auto top = [&](const std::optional<Vec3d>& hint) { return LinkFaceOf(scene, slab, face, hint)->Frame.Up(); };
+        for (const Vec3d edge : { Vec3d{ 1, 0, 0 }, Vec3d{ -1, 0, 0 }, Vec3d{ 0, 0, 1 }, Vec3d{ 0, 0, -1 } })
+        {
+            const Vec3d along = turn.RotateVector(edge);
+            EXPECT_NEAR(top(edge).Dot(along), 1.0f, kNear) << "snapped to the edge beside it";
+            EXPECT_NEAR(top(edge + looks * -4.0f).Dot(along), 1.0f, kNear) << "a view looking steeply at the face";
+        }
+        const Vec3d longest = turn.RotateVector(Vec3d{ 0, 0, 1 });
+        EXPECT_NEAR(std::abs(top(std::nullopt).Dot(longest)), 1.0f, kNear);
+        EXPECT_NEAR(std::abs(top(looks).Dot(longest)), 1.0f, kNear) << "a hint straight through the face says nothing";
+    }
+}
+
+TEST(LinkAuthoring, AFaceLeaningALittleIsStoodUprightAndPastThatKeepsItsTilt)
+{
+    LoggingProvider logging;
+    EditorDocument document(logging);
+    EditorScene& scene = document.GetScene();
+    const EntityId wall = scene.CreateBrush({ 0, 1, 0 }, { 0.25f, 1, 1 });
+    const auto leanBy = [&](float radians) {
+        const Quatf turn = Quatf::FromAxisAngle(Vec3d{ 0, 0, 1 }, radians);
+        scene.SetWorldTransform(wall, Transform3f{ Vec3d{ 0, 1, 0 }, turn, Vec3d::One() });
+        scene.RefreshDerivedTransforms();
+        return *LinkFaceOf(scene, wall, FaceLooking(scene, wall, { 1, 0, 0 }), {});
+    };
+    const float boundary = std::asin(kLinkFaceLean);
+    EXPECT_EQ(leanBy(0.9f * boundary).Frame.Up(), Vec3d::Up()) << "so the link's mapping keeps up up";
+    const LinkFace leaning = leanBy(1.1f * boundary);
+    EXPECT_NEAR(leaning.Frame.Up().Y, std::cos(1.1f * boundary), kNear);
+    EXPECT_FALSE(leaning.Level);
 }
 
 TEST(LinkAuthoring, BothEndsTakeTheSmallerFace)

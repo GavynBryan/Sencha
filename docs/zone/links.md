@@ -146,28 +146,47 @@ joining two brush faces:
 
 - `link.place_at` (a level operation, World category) joins a face of each of
   two brushes, named by id or `@name` in any open zone and by the way the face
-  looks. In a world it is refused unless the world scene is focused; a level
-  without a world holds the link itself. Before anything is made it is also
+  looks, at any angle. `up_a` and `up_b` say where the top of an opening on a
+  level face points. In a world it is refused unless the world scene is
+  focused; a level without a world holds the link itself. Before anything is made it is also
   refused while a draft is written, since a draft copies one document. It
   answers as every mutation does.
 - **Mark Face for Link** on a selected face, then **Link to Marked Face** on
   a face selected in the same zone or another (the face verbs), makes the
-  link with the second face's zone still focused, selecting its aperture.
+  link with the second face's zone still focused, selecting its aperture. A
+  floor, a ceiling and a ramp are linked as a wall is.
 
 `LinkFaceOf` reads a face where its scene places it, through
-`MeshElements::TryGetFace`, as a frame: the origin at the middle of its bottom
-edge, +Y world up, and +Z made level and pointing away from the air the face
-borders, where a traveller stands. That is the face's outward normal on a
-volume or a cutter, whose air is inside it, and against the normal on a solid
-brush (an inner room or passage included), whose air is the side the face is
-seen from. A face leaning more than about 10 degrees from upright is refused
-(`link.face_not_upright`), and so is the same face at both ends
-(`link.same_face`). `FitLinkToFaces` stands an aperture on each with its bottom
-edge on the face's and its front (its own -Z, its forward) looking into that
-air, as wide and as tall as the smaller of the two faces, since both ends must
-match. The link keeps no tie to the faces: moving a brush afterwards leaves
-the apertures where they were. An aperture placed alone from the
-Entity tool is unlinked until a link names it.
+`MeshElements::TryGetFace`, as a frame, the same way at every tilt: the origin
+at the middle of its bottom edge, +Y up the face, and +Z square to it and
+pointing away from the air the face borders, where a traveller stands. That is
+the face's outward normal on a volume or a cutter, whose air is inside it, and
+against the normal on a solid brush (an inner room or passage included), whose
+air is the side the face is seen from. `FitLinkToFaces` lays an aperture on each
+with its front (its own -Z, its forward) looking into that air, as wide and as
+tall as the smaller of the two faces, since both ends must match.
+
+- **Up** is world up laid into the face: straight up on a wall, uphill on a ramp.
+  A level face, one within about a third of a degree of level, has no uphill. The
+  top of its opening points along the edge nearest to a hint. In Kyusu the hint is
+  the way the active view looked when that face was marked or linked, so the top is
+  away from the designer; in a view from straight above it is the top of the screen.
+  `link.place_at` takes it as `up_a` and `up_b`. With no hint it is the longest
+  edge, either way along it.
+- **Where it lies.** The opening stands on the middle of the face's bottom edge,
+  and a ramp has one as a wall has. A level face has none, so there the opening
+  lies in the middle.
+- **A wall that leans a little.** A face within about 10 degrees of upright
+  (`kLinkFaceLean`) gets an opening that stands exactly upright, through the middle
+  of the lean, so a link between two such walls keeps world up. Past that the
+  opening lies flat in the face at its true tilt. At the boundary itself the opening
+  therefore jumps by those 10 degrees.
+
+Both ends on the same face is refused (`link.same_face`), and so is a brush with no
+face that way (`brush.no_face`). A dock stands upright, so `dock.place_at` still asks
+for a face within the 10 degrees (`dock.face_not_upright`). The link keeps no tie to
+the faces: moving a brush afterwards leaves the apertures where they were. An aperture
+placed alone from the Entity tool is unlinked until a link names it.
 
 ### Editing
 

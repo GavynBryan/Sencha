@@ -127,7 +127,7 @@ namespace
         Ok("brush.subtract", R"({"subject": "@Gate"})");
 
         Ok("world.focus", R"({"target": "world"})");
-        EXPECT_EQ(Code(Call("dock.place_at", R"({"brush": "@Gate", "face": "up"})")), "link.face_not_upright");
+        EXPECT_EQ(Code(Call("dock.place_at", R"({"brush": "@Gate", "face": "up"})")), "dock.face_not_upright");
         const JsonValue placed = Ok("dock.place_at", R"({"brush": "@Gate", "face": "east"})");
         const SubjectResolution dock = ResolveEntitySubject(World.WorldSceneDocument(),
                                                             placed.Find("dock")->Find("id")->AsString());

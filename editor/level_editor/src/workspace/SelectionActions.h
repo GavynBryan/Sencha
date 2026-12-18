@@ -24,6 +24,7 @@ class EditorScene;
 class LoggingProvider;
 class MeshEditService;
 class SelectionService;
+class ViewportLayout;
 class WorldDocument;
 struct IMeshEditTarget;
 struct RuntimeAssets;
@@ -38,8 +39,8 @@ struct RuntimeAssets;
 class SelectionActions
 {
 public:
-    SelectionActions(WorldDocument& world, SelectionService& selection, CommandStack& commands,
-                     MeshEditService& meshEdit, PendingBridgeEdit& bridgeEdit,
+    SelectionActions(WorldDocument& world, SelectionService& selection, const ViewportLayout& views,
+                     CommandStack& commands, MeshEditService& meshEdit, PendingBridgeEdit& bridgeEdit,
                      std::function<IMeshEditTarget*()> editTarget,
                      std::function<void(std::vector<EntitySnapshot>&)> duplicateRemap);
 
@@ -80,7 +81,9 @@ public:
 
     // The selection holds one zone's faces and a link may join two zones, so a
     // link is made in two steps: mark the one selected face, then link it to
-    // the one selected after, as one undoable step. Refusals are logged.
+    // the one selected after, as one undoable step. An opening on a floor or
+    // ceiling has its top away from the viewer, as the active view stood when
+    // that face was marked or linked. Refusals are logged.
     void MarkLinkFace();
     void LinkToMarkedFace();
     [[nodiscard]] bool CanMarkLinkFace() const;
@@ -127,11 +130,13 @@ private:
         bool operator==(const ZoneFaceRef&) const = default;
     };
     [[nodiscard]] std::optional<ZoneFaceRef> SelectedLinkFace() const;
+    [[nodiscard]] std::optional<Vec3d> AwayFromViewer() const;
     // Whether copying `sources` is refused, saying why.
     [[nodiscard]] bool RefusesCopying(const EditorScene& scene, std::span<const EntityId> sources) const;
 
     WorldDocument& World;
     SelectionService& Selection;
+    const ViewportLayout& Views;
     CommandStack& Commands;
     MeshEditService& MeshEdit;
     PendingBridgeEdit& BridgeEdit;
@@ -146,7 +151,12 @@ private:
     // duplicate-with-offset from the gizmo's Shift-drag.
     std::function<void()> LastRepeatable;
 
-    std::optional<ZoneFaceRef> MarkedLinkFace;
+    struct MarkedFace
+    {
+        ZoneFaceRef Face;
+        std::optional<Vec3d> AwayFromViewer;
+    };
+    std::optional<MarkedFace> MarkedLinkFace;
 
     // The flattened mesh SelectedExportMesh hands out, owned here because the
     // evaluated result is not one stored mesh.

@@ -31,46 +31,35 @@ struct ApertureFit
     Vec2d HalfExtents;
 };
 
-// An aperture `halfExtents` large standing on a face whose frame is `face`
-// (origin mid bottom edge, +Z away from the air a traveller stands in): bottom
-// edge on the face's, front facing into that air.
-[[nodiscard]] ApertureFit FitApertureToFace(const Transform3f& face, Vec2d halfExtents);
-
-// A brush face as a link end stands on it.
+// A brush face as a link end lies on it, at any angle.
 struct LinkFace
 {
-    // Origin at the middle of the bottom edge, +Y world up, +Z made level and
-    // pointing away from the open air the face borders, where a traveller
-    // stands: the face's outward normal on a volume or a cutter, whose air is
-    // inside it, and against the normal on a solid brush (an inner room or
-    // passage included), whose air is the side the face is seen from.
+    // Origin at the middle of the bottom edge, +Y along the face and uphill.
+    // +Z points away from the open air the face borders, where a traveller
+    // stands: along the normal on a volume or a cutter, whose air is inside it,
+    // and against it on a solid brush, inner rooms and passages included.
     Transform3f Frame;
     float Width = 0.0f;
     float Height = 0.0f;
+    // A level face has no uphill, so no edge of it is the bottom one.
+    bool Level = false;
 };
 
-enum class LinkFaceStatus : std::uint8_t
-{
-    Ok,
-    NoFace,
-    NotUpright,
-};
-
-struct LinkFaceResult
-{
-    std::optional<LinkFace> Face;
-    LinkFaceStatus Status = LinkFaceStatus::Ok;
-};
-
-// How far a face's normal may lean up or down, as the sine of the angle to
-// level, and still carry a link end.
+// A wall may lean this far, as the sine of the angle, and its link end still
+// stands exactly upright; past it the end lies in the face as it tilts.
 inline constexpr float kLinkFaceLean = 0.17f;
 
-// Face `face` of `entity`'s brush where its scene places it, or why it cannot
-// carry a link end: no such face, or one leaning more than kLinkFaceLean.
-[[nodiscard]] LinkFaceResult LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face);
+// Face `face` of `entity`'s brush where its scene places it, or nothing when
+// there is no such face. On a level face +Y runs along the edge nearest to
+// `levelFaceTop`, or along the longest edge without one; no other face reads it.
+[[nodiscard]] std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face,
+                                                 const std::optional<Vec3d>& levelFaceTop);
 
-// The two ends of a link between faces: each stands on its face, as wide and
+// An aperture `halfExtents` large on `face`, its front looking into the air the
+// face borders: on the bottom edge, or in the middle of a level face.
+[[nodiscard]] ApertureFit FitApertureToFace(const LinkFace& face, Vec2d halfExtents);
+
+// The two ends of a link between faces, each fitted to its face, as wide and
 // as tall as the smaller of the two, since both ends match.
 [[nodiscard]] std::array<ApertureFit, 2> FitLinkToFaces(const LinkFace& a, const LinkFace& b);
 

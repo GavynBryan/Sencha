@@ -173,11 +173,14 @@ resumed, and `draft.rebase` replays the rest once the level allows it.
 A world link joins two places that do not touch (a portal), in one zone or
 two: `link.place_at brush_a=@HallEnd face_a=east brush_b=@Cellar face_b=west`,
 with the world scene focused (`world.focus target=world`; a level without a
-world holds the link itself and needs no focus). An aperture stands
-on each face: its bottom edge on the middle of the face's bottom edge, as wide
-and tall as the smaller of the two faces. Each face must be upright, within
-10 degrees (`link.face_not_upright`), and the two must differ
-(`link.same_face`). The link writes up to three documents, so no draft
+world holds the link itself and needs no focus). The faces may lie at any
+angle: `face_a=up` on a floor slab and `face_b=west` on a wall drops a
+traveller through the floor and out of the wall. An aperture lies on each face,
+as wide and tall as the smaller of the two: its bottom edge on the middle of
+the face's bottom edge, or in the middle of a floor or ceiling, which has no
+bottom. There `up_a=north` (or `up_b`) says where the top of the opening
+points; without it the top runs along the longest edge. The two faces must
+differ (`link.same_face`). The link writes up to three documents, so no draft
 holds it.
 
 Each aperture looks into the air its face borders, which is where a traveller
@@ -191,10 +194,13 @@ walks up to it from:
 
 What goes in at the front of one aperture comes out at the front of the
 other. `dock.place_at brush=@Gate face=east` fits a dock to a face the same
-way, facing out of the air the face borders.
+way, facing out of the air the face borders; that face must be upright, within
+10 degrees (`dock.face_not_upright`).
 
 In Kyusu the designer does it by hand: select a face, **Mark Face for Link**,
-select a face in another zone (or the same one), **Link to Marked Face**.
+select a face in another zone (or the same one), **Link to Marked Face**. On a
+floor or ceiling the top of the opening points away from where they are looking
+from; **Turn 90°** on the aperture's sheet turns it.
 
 ## The designer's side, in Kyusu
 

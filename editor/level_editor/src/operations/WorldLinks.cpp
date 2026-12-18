@@ -39,18 +39,27 @@ namespace
         entry.Definition.Kind = EditorOperationKind::Mutation;
         entry.Definition.Category = "World";
         entry.Definition.Description =
-            "Joins two brush faces with a world link, as one undoable step: an aperture stands on each, its "
-            "bottom edge on the middle of the face's, as wide and tall as the smaller face. Its front looks "
+            "Joins two brush faces at any angle with a world link, as one undoable step: an aperture lies on each, "
+            "as wide and tall as the smaller face, its bottom edge on the middle of the face's, or in the middle "
+            "of a level face, which has no bottom. Its front looks "
             "into the air the face borders: the side a solid brush's face is seen from (a room's wall from "
             "inside it), or the inside of a volume or cutter. What goes in at the front of one comes out at the "
-            "front of the other. Each face must be upright, within 10 degrees. The brushes may be in one zone or two, both "
+            "front of the other. The brushes may be in one zone or two, both "
             "open. In a world the world scene must be focused (world.focus target=world); a level without a world "
             "holds the link itself. The link writes up to three documents, so no draft can hold it.";
+        const auto levelFaceTop = [](std::string key, std::string summary) {
+            DataFieldSchema field = AxisDirectionField(std::move(key), std::move(summary));
+            field.Required = false;
+            return field;
+        };
         entry.Definition.Parameters = DataField::Record({}, {}, {}, {
             DataField::Field("brush_a", DataFieldKind::String, {}, "a brush's id or '@<name>', in any open zone"),
             AxisDirectionField("face_a", "the face of brush_a looking this way"),
+            levelFaceTop("up_a", "where the top of the opening points on a floor or ceiling, read on a level face only; "
+                                 "along its longest edge when absent"),
             DataField::Field("brush_b", DataFieldKind::String, {}, "the other brush, likewise"),
             AxisDirectionField("face_b", "the face of brush_b looking this way"),
+            levelFaceTop("up_b", "likewise for face_b"),
             DataField::Enum("directions", {}, "which way a traveller may pass; both when absent",
                             { { "both", "Both", {} }, { "a_to_b", "A to B", {} }, { "b_to_a", "B to A", {} } },
                             false),
@@ -67,12 +76,16 @@ namespace
                 return EditorOperationOutcome::Refused("link.needs_world_scene",
                                                        "links live in the world scene; world.focus target=world first");
             EditorOperationOutcome refusal;
-            const std::optional<ZoneFace> a = FaceInOpenZones(world, arguments.Find("brush_a")->AsString(),
-                                                              arguments.Find("face_a")->AsString(), refusal);
+            const auto faceAt = [&](std::string_view brush, std::string_view facing, std::string_view top) {
+                const JsonValue* levelTop = arguments.Find(top);
+                return FaceInOpenZones(world, arguments.Find(brush)->AsString(), arguments.Find(facing)->AsString(),
+                                       levelTop != nullptr ? AxisDirection(levelTop->AsString()) : std::nullopt,
+                                       refusal);
+            };
+            const std::optional<ZoneFace> a = faceAt("brush_a", "face_a", "up_a");
             if (!a)
                 return refusal;
-            const std::optional<ZoneFace> b = FaceInOpenZones(world, arguments.Find("brush_b")->AsString(),
-                                                              arguments.Find("face_b")->AsString(), refusal);
+            const std::optional<ZoneFace> b = faceAt("brush_b", "face_b", "up_b");
             if (!b)
                 return refusal;
             if (a->Document == b->Document && a->Entity == b->Entity && a->Face == b->Face)
