@@ -9,6 +9,7 @@
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -25,6 +26,12 @@ namespace
     Vec3d ProjectOntoPlane(const Vec3d& value, const Vec3d& unitNormal)
     {
         return value - unitNormal * value.Dot(unitNormal);
+    }
+
+    Vec3d HeldToSpeed(const Vec3d& velocity, float limit)
+    {
+        const float squared = velocity.SqrMagnitude();
+        return squared > limit * limit ? velocity * (limit / std::sqrt(squared)) : velocity;
     }
 }
 
@@ -101,6 +108,9 @@ MotionRequest ComposeMotion(const LocomotionOutput& locomotion,
     request.GravityScale = std::isfinite(locomotion.GravityScale)
         ? locomotion.GravityScale
         : 1.0f;
+    request.SpeedLimit = std::isfinite(locomotion.SpeedLimit)
+        ? std::max(kMinimumCharacterSpeedLimit, locomotion.SpeedLimit)
+        : kDefaultCharacterSpeedLimit;
 
     // Locomotion velocity is the controllable, support-relative world-space
     // velocity. Overrides replace its planar/up channels in that same relative
@@ -119,10 +129,10 @@ MotionRequest ComposeMotion(const LocomotionOutput& locomotion,
         ? support->SurfaceVelocity
         : Vec3d::Zero();
 
-    request.Velocity = relativePlanar
+    request.Velocity = HeldToSpeed(relativePlanar
         + request.UpAxis * relativeUp
         + supportVelocity
-        + impulses.DeltaVelocity;
+        + impulses.DeltaVelocity, request.SpeedLimit);
     request.TurnRadians = overrides.HasTurn && std::isfinite(overrides.TurnRadians) ? overrides.TurnRadians : 0.0f;
     return request;
 }

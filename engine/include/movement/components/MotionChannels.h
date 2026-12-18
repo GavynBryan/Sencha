@@ -2,6 +2,7 @@
 
 #include <ecs/ComponentAnnotations.h>
 #include <math/Vec.h>
+#include <physics/PhysicsTypes.h>
 
 #include <type_traits>
 
@@ -19,6 +20,8 @@ struct SENCHA_COMPONENT("sencha.locomotion_output") LocomotionOutput
     Vec3d Velocity = Vec3d::Zero();
     Vec3d UpAxis = Vec3d(0.0f, 1.0f, 0.0f);
     float GravityScale = 1.0f;
+    // Metres per second the composed velocity is held to, the ground's own included.
+    float SpeedLimit = kDefaultCharacterSpeedLimit;
 };
 
 // Per-channel writes from action producers this tick, in the support-relative
@@ -57,6 +60,8 @@ struct SENCHA_COMPONENT("sencha.motion_request") MotionRequest
     // planar velocity, so the character went where it was carried rather than
     // where its intent asked.
     bool PlanarOverridden = false;
+    // What Velocity was held to.
+    float SpeedLimit = kDefaultCharacterSpeedLimit;
 };
 
 static_assert(std::is_trivially_copyable_v<MotionRequest>);

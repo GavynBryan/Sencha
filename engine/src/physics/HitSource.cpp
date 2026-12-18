@@ -4,6 +4,8 @@
 
 #include <physics/RigidBodyBinding.h>
 
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Body/BodyLockInterface.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 
 #include <algorithm>
@@ -29,6 +31,12 @@ TriangleSource SourceOfHit(const PhysicsWorldImpl& world, const JPH::Body& body,
     if (const TriangleSource* source = TriangleSourceOf(world, body.GetID(), *body.GetShape(), part))
         return *source;
     return TriangleSource{ .Entity = UnpackEntity(body.GetUserData()) };
+}
+
+TriangleSource SourceOfHit(const PhysicsWorldImpl& world, JPH::BodyID body, const JPH::SubShapeID& part)
+{
+    const JPH::BodyLockRead lock(world.System.GetBodyLockInterface(), body);
+    return lock.Succeeded() ? SourceOfHit(world, lock.GetBody(), part) : TriangleSource{};
 }
 
 bool IsIgnored(std::span<const EntityId> ignored, EntityId entity)

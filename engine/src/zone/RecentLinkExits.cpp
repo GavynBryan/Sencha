@@ -50,7 +50,7 @@ void RecentLinkExits::Prune(const World& world, std::span<const ResolvedLink> ac
         if (link == active.end() || transform == nullptr)
             return true;
         const Vec3d at = transform->Value.Position;
-        return !BoxWithinApertureReach(*EndOf(*link, entry.Exit).Frame, Aabb3d(at, at), kApertureMoverReach);
+        return !BoxWithinApertureReach(*EndOf(*link, entry.Exit).Frame, Aabb3d(at, at), kStraddlingRootReach);
     });
 }
 

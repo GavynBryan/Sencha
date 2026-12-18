@@ -4,13 +4,16 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <physics/CharacterReach.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsTypes.h>
 #include <physics/PhysicsWorld.h>
 #include <zone/WorldPartitionIds.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -36,15 +39,24 @@ struct LocalCollisionMotion
     Aabb3d Swept = Aabb3d::Empty();
     // Swept, grown by everything the move reads past its shape.
     Aabb3d Probed = Aabb3d::Empty();
+    // Unit vector its floors face.
+    Vec3d Up = Vec3d::Up();
 };
 
-// What a choice of static collision settled on, and whether it had to give up the sets
-// because what it probes is past their reach.
+// What a choice of static collision settled on.
 struct LocalCollisionChoice
 {
     StaticCollisionSource Source{};
+    // The aperture it is at; none when it meets the level's away from any.
+    std::optional<LocalCollisionKey> At{};
+    // What it probes is past the reach of the sets at `At`, so it met the level's.
     bool BeyondReach = false;
+    // That aperture's frame when it lies in a floor, until the sets next change.
+    const ApertureFrame* FloorOpening = nullptr;
 };
+
+// Whether the aperture is closed to whoever is choosing. Asked only of one in a floor.
+using ApertureClosed = std::function<bool(LocalCollisionKey)>;
 
 struct LocalCollisionStats
 {
@@ -64,6 +76,11 @@ struct LocalCollisionStats
     // Choices that found something larger than a set's reach at its aperture,
     // which met the level's static geometry instead.
     std::uint64_t BeyondReach = 0;
+    // Reaches asked for that were refused: past MaxAskedReach, once for each link, and
+    // builds that gave one up because it held more than MaxTriangles.
+    std::uint64_t ReachRefused = 0;
+    // Gathers of a link's static triangles at a reach asked for, whether or not it was kept.
+    std::uint64_t AskedGathers = 0;
 };
 
 // Per aperture of each active link, one static body holding the static geometry
@@ -74,9 +91,12 @@ class LocalCollisionSets
 public:
     // Triangles one set may hold. Past it neither of the link's sets is built.
     static constexpr std::size_t MaxTriangles = 4096;
-    // Metres the reach extends past the aperture's rectangle, in front of its
-    // plane and behind it: the largest shape that may use a set, with one tick of travel.
-    static constexpr float ReachMargin = kApertureMoverReach;
+    // Metres every set reaches past its aperture's rectangle, in front of its plane and
+    // behind it: what the default character reads, with one 60 Hz tick at its speed limit.
+    static constexpr float ReachMargin =
+        CharacterApertureReach(CharacterController{}, kDefaultCharacterSpeedLimit / 60.0f);
+    // The most a mover may ask a link to reach, in metres.
+    static constexpr float MaxAskedReach = 8.0f;
     // The bounding radius a shape a linked query sweeps must stay under to meet the
     // sets: inside the reach it fits, and short of it it cannot touch the opening.
     static constexpr float QueryShapeReach = (ReachMargin - ApertureTolerance::CollisionCut) * 0.5f;
@@ -109,6 +129,10 @@ public:
         bool Built = false;
         std::size_t Triangles = 0;
     };
+    // The link's sets reach at least `metres` from the next build on, while the link is held:
+    // for a mover ReachMargin is too short for. Past MaxAskedReach the ask is refused; past
+    // MaxTriangles it is given up for ReachMargin until static collision changes in its reach.
+    void AskReach(LinkId link, float metres);
     // Builds what was requested or marked stale; a stale link's old sets stay in use until
     // then, and are released just before its new ones are made. Owner thread, after the
     // static bodies are synced and before anything sweeps.
@@ -124,11 +148,12 @@ public:
     [[nodiscard]] std::optional<StaticCollisionSource> Find(LocalCollisionKey key) const;
     [[nodiscard]] std::size_t BuiltLinks() const;
 
-    // The set of the aperture a crossing holds it at, else of the first aperture in link
-    // order whose prism its swept shape reaches from in front; the level's when none
-    // is reached or what it probes is past the reach (docs/physics/local-collision.md).
+    // The set at the aperture a crossing holds it at, else at the first in link order it reaches
+    // from in front, passing over one in a floor that `closed` names; else the level's
+    // (docs/physics/local-collision.md).
     [[nodiscard]] LocalCollisionChoice Choose(std::optional<LocalCollisionKey> held,
-                                              const LocalCollisionMotion& motion) const;
+                                              const LocalCollisionMotion& motion,
+                                              const ApertureClosed& closed = {}) const;
     // Counts a choice that was beyond reach; the caller's, so a choice stays read-only.
     void CountBeyondReach() { ++Stats_.BeyondReach; }
 
@@ -160,6 +185,13 @@ private:
         bool Stale = false;
         // Given since the last Reconcile finished.
         bool Wanted = false;
+        // What the sets reach, and the most asked of them.
+        float Reach = ReachMargin;
+        float AskedReach = ReachMargin;
+        // AskedReach held more than MaxTriangles and nothing in its reach has changed since.
+        bool AskedReachGivenUp = false;
+        // An ask past MaxAskedReach was refused.
+        bool AskedPastMaximum = false;
         Side A{};
         Side B{};
     };
@@ -168,6 +200,8 @@ private:
     {
         Refused,
         Embedded,
+        ReachRefused,
+        ReachPastMaximum,
     };
 
     struct Reported
@@ -179,9 +213,16 @@ private:
     };
 
     static std::uint64_t IdOf(const Entry& entry) { return entry.Id.Value; }
+    static const Side& SideOf(const Entry& entry, DockSide side) { return side == DockSide::A ? entry.A : entry.B; }
     Entry* FindEntry(LinkId link);
     [[nodiscard]] const Entry* FindEntry(LinkId link) const;
     void Build(Entry& entry);
+    using SideTriangles = std::array<SourcedTriangles, 2>;
+    // Both sets' triangles with the entry reaching `reach`.
+    [[nodiscard]] SideTriangles Gather(Entry& entry, float reach);
+    // At the reach asked for, else at ReachMargin when that holds too many.
+    [[nodiscard]] SideTriangles GatherWithinCap(Entry& entry);
+    [[nodiscard]] bool MakeSet(Side& side, const SourcedTriangles& triangles);
     void Release(Side& side);
     void Release(Entry& entry);
     void TrackStaticChangesWhileHeld();
@@ -190,6 +231,8 @@ private:
     bool FirstReport(LinkId link, Report what);
     void ReportRefused(const BuildOutcome& outcome);
     void ReportEmbedded(LinkId link, DockSide side);
+    void ReportReachRefused(const Entry& entry, std::size_t triangles);
+    void ReportReachPastMaximum(const Entry& entry, float metres);
 
     PhysicsWorld& Physics;
     CollisionShapeCache& Shapes;
@@ -202,14 +245,15 @@ private:
 };
 
 // The world box whose static triangles a set at `frame` reads.
-[[nodiscard]] Aabb3d LocalCollisionReach(const ApertureFrame& frame);
+[[nodiscard]] Aabb3d LocalCollisionReach(const ApertureFrame& frame, float margin = LocalCollisionSets::ReachMargin);
 
 // The triangles of the set at `near`: `nearTriangles` with the prism cut out,
 // joined to `farTriangles` in front of `far`, carried by `farToNear`. Each piece
 // keeps its triangle's source, marked carried when it came from `far`. Pure.
 [[nodiscard]] SourcedTriangles LocalCollisionTriangles(const SourcedTriangles& nearTriangles, const ApertureFrame& near,
                                                        const SourcedTriangles& farTriangles, const ApertureFrame& far,
-                                                       const Transform3f& farToNear);
+                                                       const Transform3f& farToNear,
+                                                       float margin = LocalCollisionSets::ReachMargin);
 
 // Whether `triangles` put a surface across the aperture's centre in front of its plane
 // by more than ApertureTolerance::CollisionCut and no more than EmbeddedDepth: the face

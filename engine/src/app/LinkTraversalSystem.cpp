@@ -82,11 +82,11 @@ namespace
                                 "crossings, {} forced-teardown resolutions",
                                 stats.OverlapStarts, stats.Commits, stats.BackOuts, stats.Cleared, stats.Abandoned,
                                 stats.DeferredSecondCrossings, stats.ForcedTeardownResolutions));
-        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} rescued from behind a plane; {} "
-                                "events re-derived by prediction replays, {} reconciled focuses left on an "
-                                "ambiguous position",
+        result.Info(std::format("leases: {} acquired, {} released, {} lost; {} rescued from behind a plane, {} put "
+                                "back on the rim of an opening in a floor; {} events re-derived by prediction "
+                                "replays, {} reconciled focuses left on an ambiguous position",
                                 stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost, stats.Rescues,
-                                stats.ReplayedEvents, stats.AmbiguousFocusAfterReplay));
+                                stats.PutOnRim, stats.ReplayedEvents, stats.AmbiguousFocusAfterReplay));
         for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
             if (stats.Refusals[reason] > 0)
                 result.Info(std::format("refused, {}: {}",
@@ -114,6 +114,8 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
     , Host(std::move(services))
 {
     (void)EnsureLinkCrossings(Entities);
+    if (Host.Movers != nullptr)
+        Host.Movers->SetApertureClosedTo(&ApertureClosedTo);
     if (Host.Console == nullptr)
         return;
     Host.Console->RegisterCVar({
@@ -348,7 +350,10 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
     if (ahead >= ApertureTolerance::PlaneSide && hasRoom)
         return;
     const Vec3d onSide = centre + straddler.Frame.Normal * std::max(0.0f, ApertureTolerance::PlaneSide - ahead);
-    const Vec3d clear = NearestRoomInFront(straddler, centre, StaticCollisionSource{}).value_or(onSide);
+    const std::optional<Vec3d> roomy = shape != nullptr
+        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, centre, StaticCollisionSource{})
+        : std::nullopt;
+    const Vec3d clear = roomy.value_or(onSide);
     PlaceCharacterCentre(Entities, Host.Movers, straddler.Entity, clear, CharacterPlacement::Continuous);
 }
 
@@ -422,34 +427,6 @@ void LinkTraversalSystem::Drain()
     }
 }
 
-std::optional<Vec3d> LinkTraversalSystem::NearestRoomInFront(const Straddler& straddler, const Vec3d& centre,
-                                                             const StaticCollisionSource& around) const
-{
-    const CharacterController* shape = std::as_const(Entities).TryGet<CharacterController>(straddler.Entity);
-    if (shape == nullptr)
-        return std::nullopt;
-    const ApertureFrame& frame = straddler.Frame;
-    const Vec3d onPlane = centre - frame.Normal * ApertureSignedDistance(frame, centre);
-    const Vec2d lateral = ApertureCoordinates(frame, onPlane);
-    const float fitX = std::max(0.0f, frame.HalfExtents.X - shape->Radius - ApertureTolerance::CapsuleFit);
-    const float fitY = std::max(0.0f, frame.HalfExtents.Y - shape->Radius - ApertureTolerance::CapsuleFit);
-    const Vec3d fitted = frame.Origin + frame.Right * std::clamp(lateral.X, -fitX, fitX)
-        + frame.Up * std::clamp(lateral.Y, -fitY, fitY);
-    std::array<Vec3d, 8> candidates{};
-    std::size_t count = 0;
-    for (const Vec3d& base : { onPlane, fitted })
-        for (const float out : { ApertureTolerance::ExitSeparation, shape->Radius * 0.5f, shape->Radius,
-                                 shape->Radius + ApertureTolerance::ClearHysteresis })
-            candidates[count++] = base + frame.Normal * out;
-    std::ranges::stable_sort(candidates, {},
-                             [&](const Vec3d& candidate) { return (candidate - centre).SqrMagnitude(); });
-    const auto roomy = std::ranges::find_if(candidates, [&](const Vec3d& candidate) {
-        return Host.Physics == nullptr
-            || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, candidate, around);
-    });
-    return roomy != candidates.end() ? std::optional(*roomy) : std::nullopt;
-}
-
 void LinkTraversalSystem::RescueStranded()
 {
     if (Straddlers_.empty() || !IsSimulationAuthority(Entities) || !Entities.IsRegistered<CharacterController>())
@@ -465,10 +442,11 @@ void LinkTraversalSystem::RescueStranded()
         if (straddler.TicksBehind < StrandedTicks)
             continue;
         straddler.TicksBehind = 0;
-        if (!std::as_const(Entities).HasComponent<CharacterController>(straddler.Entity))
+        const CharacterController* shape = std::as_const(Entities).TryGet<CharacterController>(straddler.Entity);
+        if (shape == nullptr)
             continue;
         const std::optional<Vec3d> roomy = NearestRoomInFront(
-            straddler, centre,
+            Host.Physics, straddler.Entity, *shape, straddler.Frame, centre,
             StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{}));
         if (roomy)
         {

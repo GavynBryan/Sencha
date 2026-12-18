@@ -79,10 +79,12 @@ edge it must pass, and how close to the plane geometry covers the opening),
 `UnitScale` and `Upright` (the general rigid-mapping
 tolerances `kRigidScaleTolerance` and `kUprightCosineTolerance` under aperture
 names), `MatchingExtents`, `Orthonormal`, and for character traversal
-`CapsuleFit`, `ExitSeparation`, `ClearHysteresis`, `CollisionCut` and
-`CapsuleRoom`.
+`CapsuleFit`, `ExitSeparation`, `ClearHysteresis`, `CollisionCut`,
+`CapsuleRoom` and `FacesUp`.
 `CapsuleOverlapsApertureRectangle` says whether a capsule's shadow along the
-normal meets the rectangle.
+normal meets the rectangle. `ApertureFacesUp` says whether an aperture lies in a
+floor for something whose up is given: its normal is within 45 degrees of that
+up.
 
 Dock focus (`AdvanceZoneFocus`, `zone/DockCrossing.cpp`) measures its side and
 rectangle with the same kernel functions and the same `PlaneSide` tolerance. Its
@@ -578,7 +580,7 @@ traveller's back half through an end nobody may enter
 ([`docs/renderer/straddling-meshes.md`](../renderer/straddling-meshes.md#admission)).
 
 `ResolvedLinksSystem::PreSimulate` prunes the records each frame: a root that died,
-a link no longer active, and a root standing farther than `kApertureMoverReach`
+a link no longer active, and a root standing farther than `kStraddlingRootReach`
 from the end it came out of. Nothing is saved; a load starts with none.
 
 At most `kMaxRecentLinkExits` (256) roots are recorded at once. Past it a crossing
@@ -639,8 +641,10 @@ is crossing, the set of the aperture its `LinkCrossing` is at (the entry
 aperture while `Overlapping`, the exit while `Committed`, until it clears by
 `ClearHysteresis`); otherwise the set of the first aperture, in link order,
 its capsule reaches from in front with one tick of travel; otherwise the
-level's. The choice reads only the character's own state and the sets, so the
-bulk pass, the shared step and a replay make the same one. So:
+level's. An opening in a floor that is closed to the character is passed over
+("Openings in a floor"). The choice reads the character's own state, the links
+and the sets, so the bulk pass, the shared step and a replay make the same one.
+So:
 
 - the wall beside the opening and the rim are solid, and a capsule over the
   rim slides along the edge of the opening;
@@ -673,6 +677,76 @@ brushes from counting. It is asked only of a passed centre the link admits: one
 overlap a commit, and one a tick while a character pushes against a blocked
 exit, and only where the crossing has a mover pool: a host with no physics has
 nothing to block it. Once the exit clears, the same push crosses.
+
+### Openings in a floor
+
+An aperture may lie in a floor or a ceiling. A link from a floor to a ceiling
+keeps world up, so characters cross it: one walks to the rim, stands on it, steps
+over the opening, falls through and comes out of the ceiling. Nothing about the
+aperture is marked; whether it lies in a floor is asked of its frame and the
+character's up (`ApertureFacesUp`). What a floor needs past a wall:
+
+- **Support.** The opening holds nothing up. The rim does, until the character's
+  centre is over the opening. Past that, what it touches of the floor the opening
+  is cut in is no support (`SlidesOffRim`, `physics/CharacterMoverPool.cpp`): a
+  contact on the edge reads as ground, and a character that went on standing on it
+  would sink in slowly, or hang waist deep for as long as it walked against the
+  far side. What stands behind the opening, the far side's floor, supports as
+  usual, and so does the rim of an opening too small for the capsule. While the
+  choice of static collision is the set of an aperture in a floor
+  (`LocalCollisionChoice::FloorOpening`), the mover neither snaps to the ground nor
+  climbs stairs, or the far lip would catch a character falling in. A step within
+  a capsule's reach of such an opening is therefore not climbed until the
+  character has left it.
+- **Refused openings.** An end that refuses the character for a reason every
+  machine works out alike (`CrossingRefusalEverywhere`: the link is not upright,
+  runs the other way, or the character is bound to its zone) is solid floor: the
+  mover pool passes its set over and the level's uncut floor is met. The pool
+  knows no zones, so it asks a predicate it is given
+  (`CharacterMoverPool::SetApertureClosedTo`); `LinkTraversalSystem` gives it
+  `ApertureClosedTo`. Only an aperture in a floor is asked about, so nothing
+  changes at a wall. A character still clearing the end it came out of is not
+  refused it: it stands in that opening.
+- **Refusals only the authority knows**, such as a far zone that runs no logic,
+  do not close the floor. If they did, the authority would stand where a client
+  falls in. The character falls in on both machines and is put on the rim. A far
+  zone that is not in Physics on a machine leaves that machine with no sets for
+  the link, so its floor there is solid, and a machine that has the zone in
+  Physics falls in.
+- **The rim.** A character kept from crossing at an aperture in a floor (refused,
+  its exit blocked, or with its centre behind the plane outside the rectangle it
+  fits) has nothing under it, so it is not held at the plane: it is put on the
+  rim at once (`NearestRoomOnRim`), standing, with no velocity. Each of the four
+  sides is tried, nearest first, clear of the opening and then at its edge; a
+  side is taken when the capsule can get there in a straight line from over the
+  opening and has floor under it, so it is never put through a railing or over a
+  second drop. When no side will do, it is held in front of the plane as at a
+  wall, waist deep with nothing under it (`docs/deferred.md`, "A floor opening
+  that fills a shaft with no rim to stand on"). `LinkTraversalStats::PutOnRim`
+  counts it. This is part of `AdvanceLinkCrossing`, so a client predicts it and a
+  replay repeats it.
+- **Speed.** A character's `speed_limit` (`docs/gameplay/movement.md`) is what
+  the sets' reach is derived from, so a fall at the limit still finds the opening
+  (`docs/physics/local-collision.md`, "Limits"). A character whose reach would pass
+  `LocalCollisionSets::MaxAskedReach`, 8 m, keeps the default reach and meets the
+  floor uncut at that opening.
+
+Coming up out of a floor, a character rises as far as its speed takes it and
+falls back in; out of a floor that lets nothing in, it is put on the rim. Nothing
+lifts a slow arrival clear of the opening.
+
+Agents do not path around an opening in a floor (`docs/deferred.md`, "Navigation
+around openings in a floor").
+
+`templates/fps/assets/floor_opening.sworld` is the map to try it on. From the
+start, walk north to a floor opening with a railing on its west side; it lets out
+of the ceiling of a hall. The doorway in the hall's east wall leads back to the
+upper room. In front of it, an opening in the hall's floor lets out of the
+ceiling over itself, an endless fall at the speed limit that a player steers out
+of. South-west of the start is an opening that only lets out, so it is floor.
+`FloorOpeningWorld.*` (level cook tests) and `FpsFloorOpening.*` (template tests)
+walk it. Cook and play it as the portal demo
+(`docs/renderer/linked-views.md`, "Demo") with `floor_opening` for `portal_demo`.
 
 ### What the world answers
 
@@ -755,7 +829,8 @@ own aperture, plus the other ends while it is clearing an exit. Measured in
 `docs/plans/evidence/spatial-portals/link-traversal-cost/`.
 Choosing a character's static collision costs nothing with no set built, one
 lookup while it is crossing, and otherwise box tests against each built link's
-two apertures: O(characters × built links) a tick. The sets themselves cost
+two apertures: O(characters × built links) a tick. The closed-opening question is
+asked only for an aperture in a floor the character has reached. The sets themselves cost
 their build, once per link activation (`docs/physics/local-collision.md`, "Cost").
 
 ### On a client
@@ -788,7 +863,7 @@ outranks a client whose own participation would have let it through.
 - `LinkCrossings::Stats` holds the counters for tools and tests: overlap starts,
   commits, back-outs, clears, abandons, refusals by reason, deferred second
   crossings, forced-teardown resolutions, lease acquisitions, releases and
-  losses and rescues. `LocalCollisionSets::Stats` holds the sets' counters
+  losses, rescues and characters put on a floor opening's rim. `LocalCollisionSets::Stats` holds the sets' counters
   (`docs/physics/local-collision.md`, "Limits").
 
 ## Queries through a link

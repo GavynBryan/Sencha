@@ -758,12 +758,15 @@ All are opt-in and on vehicles only.
 Owned by the portal plan; listed here because the playground needs it.
 
 - A vehicle needs portal Stage 7, which carries rigid bodies across.
-- The local collision set reaches 2.5 m past an aperture (`kApertureMoverReach`,
-  `ApertureFrame.h`). A larger body meets a solid wall. The reach has to grow to the
-  largest vehicle plus one tick of travel. Measure what that does to set size, against the
-  4,096-triangle limit, and to build time before choosing the number.
-- The same constant is used by straddling meshes and recent link exits. Decide whether
-  they grow with it or become separate numbers.
+- A local collision set reaches 3.2 m past an aperture, enough for the default character. A
+  larger body meets a solid wall unless it asks its link for more, which is a call with a
+  length in metres (`LocalCollisionSets::AskReach`): the largest of the vehicle's extents
+  plus one tick of travel. Only that link's sets grow. Ask when the vehicle comes near the
+  link, since the larger set is there from the next build on. Measure what it does to set
+  size, against the 4,096-triangle limit, and to build time.
+- Straddling meshes and recent link exits have a number of their own
+  (`kStraddlingRootReach`, 2.5 m, `docs/deferred.md`, "Meshes reaching past the mover
+  reach"), which a vehicle's mesh also outgrows.
 - A car partway through is missing far-side movers until portal Stage 11.
 
 ### Deferred

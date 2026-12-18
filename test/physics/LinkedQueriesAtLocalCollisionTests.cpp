@@ -287,9 +287,10 @@ TEST(LinkedQueriesAtLocalCollision, ASweepBeyondTheQueryShapeReachIsReportedOnly
     const float large = LocalCollisionSets::QueryShapeReach + 0.01f;
 
     EXPECT_TRUE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f)).BeyondReach) << "at the door";
-    EXPECT_TRUE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f), 3.8f).BeyondReach)
+    EXPECT_TRUE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f), 5.0f - large + 0.05f).BeyondReach)
         << "its front reaches the plane, short of the wall at the door that it could not have passed";
-    EXPECT_FALSE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f), 3.7f).BeyondReach) << "its front has not come to the plane";
+    EXPECT_FALSE(fx.Sweep(large, Vec3d(0.0f, 1.0f, -5.0f), 5.0f - large - 0.05f).BeyondReach)
+        << "its front has not come to the plane";
     EXPECT_FALSE(fx.Sweep(large, Vec3d(20.0f, 1.0f, -5.0f)).BeyondReach) << "well beside it";
     EXPECT_FALSE(fx.Sweep(large - 0.02f, Vec3d(0.0f, 1.0f, -5.0f)).BeyondReach) << "a shape the sets serve";
     EXPECT_FALSE(fx.Ray(Vec3d(0.0f, 1.0f, -5.0f)).BeyondReach) << "a ray has no size";

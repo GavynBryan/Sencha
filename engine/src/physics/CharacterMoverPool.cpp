@@ -1,6 +1,8 @@
 #include <physics/CharacterMoverPool.h>
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -61,11 +63,35 @@ SupportKind ToSupportKind(CharacterSupportKind kind)
     }
     return SupportKind::None;
 }
-// Metres past its capsule the mover's update reads: step-up, floor-stick, skin and contact scan.
-float ProbeReachOf(const CharacterController& shape)
+
+// What one sweep of `shape` from `centre` along `travel` touches and reads.
+LocalCollisionMotion MotionOf(const CharacterController& shape, const Vec3d& centre, const Vec3d& travel,
+                              const Vec3d& up)
 {
-    return std::max(0.0f, shape.StepHeight) + std::max(0.0f, shape.GroundSnapDistance)
-        + std::max(0.0f, shape.SkinWidth) + CharacterMover::ContactScanDistance;
+    const float radius = shape.Radius + ApertureTolerance::ClearHysteresis;
+    const Vec3d half(radius, radius + CapsuleHalfSegment(shape), radius);
+    const Aabb3d swept = Aabb3d::FromCenterHalfExtent(centre, half)
+                             .ExpandedToInclude(Aabb3d::FromCenterHalfExtent(centre + travel, half));
+    const CharacterProbe probe = CharacterProbeOf(shape);
+    const float beside = probe.Beside;
+    Aabb3d probed(swept.Min - Vec3d(beside, beside, beside), swept.Max + Vec3d(beside, beside, beside));
+    for (const Vec3d& reach : { up * probe.Above, up * -probe.Below })
+        probed = probed.ExpandedToInclude(Aabb3d(swept.Min + reach, swept.Max + reach));
+    return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = probed, .Up = up };
+}
+
+// Whether a character over an opening it fits through is held up by its rim, or the edges of the floor under it.
+bool SlidesOffRim(const ApertureFrame& opening, const CharacterController& shape, const CharacterMoveResult& moved)
+{
+    const float fit = shape.Radius + std::max(0.0f, shape.SkinWidth) + ApertureTolerance::CapsuleFit;
+    if (moved.Support.Kind == CharacterSupportKind::None || moved.Support.OnCarriedGeometry
+        || std::min(opening.HalfExtents.X, opening.HalfExtents.Y) <= fit
+        || !InsideApertureRectangle(opening, ApertureCoordinates(opening, moved.Position)))
+        return false;
+    constexpr float edge = 2.0f * ApertureTolerance::CollisionCut;
+    const Vec3d& contact = moved.Support.ContactPoint;
+    return ApertureSignedDistance(opening, contact) <= edge
+        && !InsideApertureRectangle(opening, ApertureCoordinates(opening, contact), -edge);
 }
 } // namespace
 
@@ -80,9 +106,8 @@ struct CharacterMoverPool::State
     struct Slot
     {
         EntityId Owner;
-        std::optional<CharacterMover> Mover;
-        Vec3d CapsuleHalfExtents = Vec3d::Zero();
-        float ProbeReach = 0.0f;
+        std::optional<CharacterMover> Mover{};
+        CharacterController Shape{};
     };
 
     std::vector<Slot> Slots;
@@ -127,7 +152,7 @@ struct CharacterMoverPool::State
             return slot;
         }
 
-        Slots.push_back(Slot{ owner, std::nullopt });
+        Slots.push_back(Slot{ .Owner = owner });
         return static_cast<uint32_t>(Slots.size() - 1);
     }
 
@@ -230,10 +255,7 @@ void CharacterMoverPool::Reconcile(
             config.GroundSnapDistance = controllers[index].GroundSnapDistance;
             config.SkinWidth = controllers[index].SkinWidth;
             config.Owner = entity;
-            const float radius = controllers[index].Radius;
-            state.Slots[slot].CapsuleHalfExtents =
-                Vec3d(radius, radius + CapsuleHalfSegment(controllers[index]), radius);
-            state.Slots[slot].ProbeReach = ProbeReachOf(controllers[index]);
+            state.Slots[slot].Shape = controllers[index];
             state.Slots[slot].Mover.emplace(
                 *Simulation,
                 config,
@@ -279,29 +301,34 @@ void CharacterMoverPool::Reconcile(
     LastStructuralVersion = world.StructuralVersion(partitions);
 }
 
-StaticCollisionSource CharacterMoverPool::ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
-                                                                const MotionRequest& request, float dt)
+LocalCollisionChoice CharacterMoverPool::ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
+                                                               const MotionRequest& request, float dt)
 {
     if (Sets == nullptr || Sets->BuiltLinks() == 0)
         return {};
     const State::Slot& held = S->Slots[slot];
     std::optional<LocalCollisionKey> crossing;
+    std::optional<LocalCollisionKey> leaving;
     if (const LinkCrossing* state = world.IsRegistered<LinkCrossing>() ? world.TryGet<LinkCrossing>(entity) : nullptr;
         state != nullptr && state->Phase != CrossingPhase::Clear)
+    {
         crossing = LocalCollisionKey{ state->Link, CrossingApertureSide(*state) };
-    const Vec3d centre = held.Mover->GetPosition();
-    const float hysteresis = ApertureTolerance::ClearHysteresis;
-    const Vec3d half = held.CapsuleHalfExtents + Vec3d(hysteresis, hysteresis, hysteresis);
-    const Aabb3d swept = Aabb3d::FromCenterHalfExtent(centre, half)
-                             .ExpandedToInclude(Aabb3d::FromCenterHalfExtent(centre + request.Velocity * dt, half));
-    const Vec3d probe(held.ProbeReach, held.ProbeReach, held.ProbeReach);
+        if (state->Phase == CrossingPhase::Committed)
+            leaving = crossing;
+    }
+    // What has just come out of an end that lets nothing in still stands in its opening.
+    const auto closed = [&](LocalCollisionKey at) {
+        return ClosedTo != nullptr && at != leaving && ClosedTo(world, entity, at);
+    };
     const LocalCollisionChoice choice =
-        Sets->Choose(crossing, LocalCollisionMotion{ .Centre = centre,
-                                                     .Swept = swept,
-                                                     .Probed = Aabb3d(swept.Min - probe, swept.Max + probe) });
+        Sets->Choose(crossing, MotionOf(held.Shape, held.Mover->GetPosition(), request.Velocity * dt, request.UpAxis),
+                     std::cref(closed));
     if (choice.BeyondReach)
+    {
         Sets->CountBeyondReach();
-    return choice.Source;
+        Sets->AskReach(choice.At->Link, CharacterApertureReach(held.Shape, request.SpeedLimit * dt));
+    }
+    return choice;
 }
 
 CharacterSweep CharacterMoverPool::Sweep(
@@ -320,10 +347,16 @@ CharacterSweep CharacterMoverPool::Sweep(
     move.Velocity = request.Velocity;
     move.GravityScale = request.GravityScale;
     move.DeltaSeconds = dt;
-    move.StaticCollision = ChooseStaticCollision(world, entity, slot, request, dt);
+    const LocalCollisionChoice met = ChooseStaticCollision(world, entity, slot, request, dt);
+    move.StaticCollision = met.Source;
+    // The far lip of an opening, or its rim, would catch what is falling into it.
+    move.AllowGroundSnap = met.FloorOpening == nullptr;
+    move.AllowStairStep = met.FloorOpening == nullptr;
 
     const Vec3d from = mover.GetPosition();
-    const CharacterMoveResult result = mover.Move(move);
+    CharacterMoveResult result = mover.Move(move);
+    if (met.FloorOpening != nullptr && SlidesOffRim(*met.FloorOpening, S->Slots[slot].Shape, result))
+        result.Support = {};
 
     // The achieved velocity is what locomotion reads next tick, so a character
     // that hit a wall does not keep the velocity it asked for.

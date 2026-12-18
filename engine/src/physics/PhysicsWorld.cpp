@@ -292,10 +292,10 @@ JPH::Ref<JPH::Constraint> MakeFixedJoint(JPH::Body& a, JPH::Body& b, const BodyT
     return settings.Create(a, b);
 }
 
-// A pair's friction is the square root of a product, which one negative value makes NaN.
-float AtLeastZero(float friction)
+// A negative friction or speed limit is meaningless to the backend.
+float AtLeastZero(float value)
 {
-    return std::max(friction, 0.0f);
+    return std::max(value, 0.0f);
 }
 } // namespace
 
@@ -321,6 +321,7 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mLinearDamping = desc.LinearDamping;
     settings.mAngularDamping = desc.AngularDamping;
     settings.mMotionQuality = ToJph(desc.MotionQuality);
+    settings.mMaxLinearVelocity = AtLeastZero(desc.MaxSpeed);
     settings.mFriction = AtLeastZero(desc.Friction);
     settings.mRestitution = desc.Restitution;
     // A moving body crosses the level's flat seams, between two cells of it
