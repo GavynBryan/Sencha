@@ -54,6 +54,17 @@ struct WaitingLinkEnd
     ZoneParticipation Participation{};
 };
 
+// One aperture of a link as a traveller meets it: an end of an active link, or
+// the resident end of a link still waiting on its other zone (Link is null).
+struct ResolvedLinkEnd
+{
+    LinkId Id{};
+    DockSide Side = DockSide::A;
+    const ApertureFrame* Frame = nullptr;
+    ZoneParticipation Participation{};
+    const ResolvedLink* Link = nullptr;
+};
+
 enum class LinkResolution : std::uint8_t
 {
     // Only in a transition: the link was not, or is no longer, authored.
@@ -134,7 +145,9 @@ public:
     [[nodiscard]] const ResolvedLinksStats& Stats() const { return Stats_; }
     [[nodiscard]] const ResolvedLink* Find(LinkId id) const;
     [[nodiscard]] const WaitingLinkEnd* FindWaiting(LinkId id) const;
-    // The frame of one end of a link that is active, or waiting with that end resident.
+    // One end of a link that is active, or waiting with that end resident.
+    [[nodiscard]] std::optional<ResolvedLinkEnd> FindEnd(LinkId id, DockSide side) const;
+    // The frame of the end FindEnd finds.
     [[nodiscard]] const ApertureFrame* FrameOf(LinkId id, DockSide side) const;
 
     // Rebuilds only when a link, an aperture, an aperture's transform, a
@@ -154,17 +167,6 @@ private:
     std::vector<LinkTransition> Transitions_;
     ResolvedLinksStats Stats_;
     std::unique_ptr<Cache> Cache_;
-};
-
-// One aperture of a link as a traveller meets it: an end of an active link, or
-// the resident end of a link still waiting on its other zone (Link is null).
-struct ResolvedLinkEnd
-{
-    LinkId Id{};
-    DockSide Side = DockSide::A;
-    const ApertureFrame* Frame = nullptr;
-    ZoneParticipation Participation{};
-    const ResolvedLink* Link = nullptr;
 };
 
 [[nodiscard]] ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side);

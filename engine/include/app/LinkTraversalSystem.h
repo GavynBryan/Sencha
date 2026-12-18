@@ -2,7 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/ApertureFrame.h>
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <physics/CharacterMoverPool.h>
 #include <zone/WorldPartitionRuntime.h>
 

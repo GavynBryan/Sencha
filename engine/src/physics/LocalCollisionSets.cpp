@@ -152,9 +152,8 @@ void LocalCollisionSets::Request(const ResolvedLink& link)
     held->AToB = link.AToB;
     held->BToA = link.BToA;
     held->A.Frame = link.FrameA;
-    held->A.Reach = LocalCollisionReach(link.FrameA, held->Reach);
     held->B.Frame = link.FrameB;
-    held->B.Reach = LocalCollisionReach(link.FrameB, held->Reach);
+    SetReach(*held, held->Reach);
 }
 
 void LocalCollisionSets::Reconcile(std::span<const ResolvedLink> active)
@@ -245,7 +244,7 @@ void LocalCollisionSets::AskReach(LinkId link, float metres)
     {
         if (!std::exchange(entry->AskedPastMaximum, true))
         {
-            ++Stats_.ReachRefused;
+            ++Stats_.ReachPastMaximum;
             ReportReachPastMaximum(*entry, metres);
         }
         return;
@@ -256,36 +255,41 @@ void LocalCollisionSets::AskReach(LinkId link, float metres)
     entry->Stale = true;
 }
 
-LocalCollisionSets::SideTriangles LocalCollisionSets::Gather(Entry& entry, float reach)
+void LocalCollisionSets::SetReach(Entry& entry, float reach)
 {
     entry.Reach = reach;
     entry.A.Reach = LocalCollisionReach(entry.A.Frame, reach);
     entry.B.Reach = LocalCollisionReach(entry.B.Frame, reach);
+}
+
+LocalCollisionSets::SideTriangles LocalCollisionSets::Gather(const Entry& entry, float reach) const
+{
     SourcedTriangles aroundA;
     SourcedTriangles aroundB;
-    Physics.CollectStaticTriangles(entry.A.Reach, aroundA);
-    Physics.CollectStaticTriangles(entry.B.Reach, aroundB);
+    Physics.CollectStaticTriangles(LocalCollisionReach(entry.A.Frame, reach), aroundA);
+    Physics.CollectStaticTriangles(LocalCollisionReach(entry.B.Frame, reach), aroundB);
     return { LocalCollisionTriangles(aroundA, entry.A.Frame, aroundB, entry.B.Frame, entry.BToA, reach),
              LocalCollisionTriangles(aroundB, entry.B.Frame, aroundA, entry.A.Frame, entry.AToB, reach) };
 }
 
-LocalCollisionSets::SideTriangles LocalCollisionSets::GatherWithinCap(Entry& entry)
+LocalCollisionSets::SideTriangles LocalCollisionSets::SettleReach(Entry& entry)
 {
-    if (entry.AskedReach <= ReachMargin)
-        return Gather(entry, ReachMargin);
-    if (entry.AskedReachGivenUp)
+    if (entry.AskedReach > ReachMargin && !entry.AskedReachGivenUp)
     {
-        ++Stats_.ReachRefused;
-        return Gather(entry, ReachMargin);
+        ++Stats_.AskedGathers;
+        SideTriangles asked = Gather(entry, entry.AskedReach);
+        const std::size_t largest = LargestOf(asked);
+        if (largest <= MaxTriangles)
+        {
+            SetReach(entry, entry.AskedReach);
+            return asked;
+        }
+        entry.AskedReachGivenUp = true;
+        ReportReachGivenUp(entry, largest);
     }
-    ++Stats_.AskedGathers;
-    SideTriangles asked = Gather(entry, entry.AskedReach);
-    const std::size_t largest = LargestOf(asked);
-    if (largest <= MaxTriangles)
-        return asked;
-    entry.AskedReachGivenUp = true;
-    ++Stats_.ReachRefused;
-    ReportReachRefused(entry, largest);
+    if (entry.AskedReachGivenUp)
+        ++Stats_.ReachGivenUp;
+    SetReach(entry, ReachMargin);
     return Gather(entry, ReachMargin);
 }
 
@@ -312,7 +316,7 @@ void LocalCollisionSets::Build(Entry& entry)
 {
     entry.Stale = false;
     ++Stats_.Builds;
-    const SideTriangles triangles = GatherWithinCap(entry);
+    const SideTriangles triangles = SettleReach(entry);
     const std::size_t largest = LargestOf(triangles);
     Outcomes.push_back(BuildOutcome{ .Link = entry.Id, .Triangles = largest });
 
@@ -382,9 +386,9 @@ void LocalCollisionSets::ReportEmbedded(LinkId link, DockSide side)
               LinkIdToString(link), side == DockSide::A ? "A" : "B", ApertureTolerance::CollisionCut);
 }
 
-void LocalCollisionSets::ReportReachRefused(const Entry& entry, std::size_t triangles)
+void LocalCollisionSets::ReportReachGivenUp(const Entry& entry, std::size_t triangles)
 {
-    if (!FirstReport(entry.Id, Report::ReachRefused))
+    if (!FirstReport(entry.Id, Report::ReachGivenUp))
         return;
     Log->Warn("link {}: a mover asked its local collision sets to reach {:.1f} m, which holds {} static triangles, more "
               "than {}; they keep reaching {:.1f} m, so the aperture is solid to that mover",

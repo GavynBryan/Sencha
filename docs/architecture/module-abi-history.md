@@ -3005,3 +3005,21 @@ plane where the projection does, which orthographic views were not culled by bef
 `FixedPointDepthSteps` and `PixelSlopeFraction` (all positive toward the eye), and
 `LinkedViewSurfacePushConstants` names its last two floats `ArithmeticMargin` and `FixedPointMargin`;
 no size or offset changes. No component, save, scene, cooked or wire format changes.
+
+## v132
+
+131 belongs to another change. The character's side of a link is split by what it does, with no
+change in behaviour. `movement/LinkCrossingLog.h` is new and holds what
+`movement/LinkTraversal.h` had of events, `LinkTraversalStats`, `LinkCrossings` and
+`LinkCrossingReplay`, with `RecordLinkCrossing` and `LinkCrossings::CountLive` beside them.
+`movement/CharacterRoom.h` is new and holds `CharacterHasRoomAt`, `NearestRoomInFront`, which now
+takes the character's up, and `NearestRoomOnRim`. `movement/LinkCrossingDecision.h` is new:
+`DecideLinkCrossing` with `ApertureContact`, `ApertureSight` (a link, a side and what the
+decision reads), `ArrivalPlace` and `CrossingDecision` replaces `StepCrossingPhase`,
+`CrossingInput` and `CrossingStep`, and `CrossingAction` (`None`, `GoThrough`, `HoldInFront`,
+`PutOnRimElseLeave`, `PutOnRimElseHoldInFront`) names what is done. `ClearingItsExit` says
+when the refusal is not read. `EndLinkCrossing` is gone: assign `LinkCrossing{}`.
+`LinkCrossing` compares by value and `CrossingIsAt` is new beside it. `ResolvedLinks` gains
+`FindEnd`, and `ApertureFrame.h` `CapsuleFitTolerance`. `LocalCollisionStats::ReachRefused`
+becomes `ReachPastMaximum` and `ReachGivenUp`, so its layout moves. No component, save, scene,
+cooked or wire format changes.

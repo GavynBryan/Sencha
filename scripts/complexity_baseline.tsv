@@ -473,7 +473,6 @@
 17	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Condition
 24	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Value
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
-49	engine/src/movement/LinkTraversal.cpp	AdvanceLinkCrossing
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
 17	engine/src/movement/MovementProfileBindingCache.cpp	MovementProfileBindingCache::Get
@@ -516,7 +515,6 @@
 35	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
 23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
 31	engine/src/perception/SightScan.cpp	SightScan::Run
-21	engine/src/physics/CharacterMoverPool.cpp	CharacterMoverPool::Reconcile
 17	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
 26	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
 17	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::Reconcile

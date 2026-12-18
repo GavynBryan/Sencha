@@ -4,7 +4,7 @@
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
 #include <movement/CharacterTickStep.h>
-#include <movement/LinkTraversal.h>
+#include <movement/LinkCrossingLog.h>
 #include <movement/MovementIntent.h>
 #include <time/ActorTimeSystem.h>
 #include <net/ClientPrediction.h>

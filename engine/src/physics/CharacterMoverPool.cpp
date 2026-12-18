@@ -21,36 +21,12 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
 #include <world/WorldGravity.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
 namespace
 {
-Vec3d ReadPosition(const World& world, EntityId entity)
-{
-    if (const LocalTransform* transform =
-            world.TryGet<LocalTransform>(entity))
-    {
-        return transform->Value.Position;
-    }
-    return Vec3d::Zero();
-}
-
-// The entity's pose in world space, from its own local transform and its
-// parents', so a character bound under a placed instance keeps where it stands.
-Transform3f ComposedPose(const World& world, EntityId entity)
-{
-    const LocalTransform* local = world.TryGet<LocalTransform>(entity);
-    Transform3f pose = local != nullptr ? local->Value : Transform3f::Identity();
-    for (const Parent* parent = world.TryGet<Parent>(entity); parent != nullptr && world.IsAlive(parent->Entity);
-         parent = world.TryGet<Parent>(parent->Entity))
-    {
-        if (const LocalTransform* above = world.TryGet<LocalTransform>(parent->Entity))
-            pose = above->Value * pose;
-    }
-    return pose;
-}
-
 // The motor's support classification and the movement component's are the same
 // three cases named in each layer's own vocabulary; neither depends on the
 // other's header.
@@ -81,18 +57,20 @@ LocalCollisionMotion MotionOf(const CharacterController& shape, const Vec3d& cen
     return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = probed, .Up = up };
 }
 
-// Whether a character over an opening it fits through is held up by its rim, or the edges of the floor under it.
-bool SlidesOffRim(const ApertureFrame& opening, const CharacterController& shape, const CharacterMoveResult& moved)
+// Whether the only thing holding a character up is the edge of a floor opening it fits through,
+// which is no support once its centre is over the opening.
+bool HeldUpByRim(const ApertureFrame& opening, const CharacterController& shape, const CharacterMoveResult& moved)
 {
     const float fit = shape.Radius + std::max(0.0f, shape.SkinWidth) + ApertureTolerance::CapsuleFit;
     if (moved.Support.Kind == CharacterSupportKind::None || moved.Support.OnCarriedGeometry
         || std::min(opening.HalfExtents.X, opening.HalfExtents.Y) <= fit
         || !InsideApertureRectangle(opening, ApertureCoordinates(opening, moved.Position)))
         return false;
-    constexpr float edge = 2.0f * ApertureTolerance::CollisionCut;
+    // How near the opening's edge a contact is still on it.
+    constexpr float edgeBand = 2.0f * ApertureTolerance::CollisionCut;
     const Vec3d& contact = moved.Support.ContactPoint;
-    return ApertureSignedDistance(opening, contact) <= edge
-        && !InsideApertureRectangle(opening, ApertureCoordinates(opening, contact), -edge);
+    return ApertureSignedDistance(opening, contact) <= edgeBand
+        && !InsideApertureRectangle(opening, ApertureCoordinates(opening, contact), -edgeBand);
 }
 } // namespace
 
@@ -119,8 +97,7 @@ struct CharacterMoverPool::State
     // controller costs nothing to skip.
     Query<Read<CharacterController>, Without<CharacterMoverLink>> PendingQuery;
     // The motor consumes the composed request and publishes the facts the
-    // movement pipeline reads next tick; the authored controller shape is only
-    // needed when a mover is created.
+    // movement pipeline reads next tick.
     //
     // Built on the first drive, not with the pool: naming a component the
     // world never registered is an assert, and a physics-only world binds
@@ -134,14 +111,6 @@ struct CharacterMoverPool::State
         Without<ActorTimeDilated>>;
     std::optional<CharacterDriveQuery> DriveQuery;
     StoragePartitionSet ActivePartitions;
-
-    // Characters bound this reconcile that had a parent, with where they stand.
-    struct Detach
-    {
-        EntityId Entity;
-        Transform3f Pose;
-    };
-    std::vector<Detach> Unparented;
 
     uint32_t Allocate(EntityId owner)
     {
@@ -157,11 +126,31 @@ struct CharacterMoverPool::State
         return static_cast<uint32_t>(Slots.size() - 1);
     }
 
-    void Release(uint32_t slot)
+    // Gives back the mover of every owner `leaves` names; a living one loses its link at the next flush.
+    template <typename Leaves>
+    void ReleaseWhere(const World& world, const Leaves& leaves)
     {
-        Slots[slot].Mover.reset();
-        Slots[slot].Owner = EntityId{};
-        Free.push_back(slot);
+        for (uint32_t slot = 0; slot < Slots.size(); ++slot)
+        {
+            const EntityId owner = Slots[slot].Owner;
+            if (!Slots[slot].Mover || !leaves(owner))
+                continue;
+            if (world.IsAlive(owner) && world.HasComponent<CharacterMoverLink>(owner))
+                Commands.RemoveComponent<CharacterMoverLink>(owner);
+            Slots[slot].Mover.reset();
+            Slots[slot].Owner = EntityId{};
+            Free.push_back(slot);
+        }
+    }
+
+    // The slot holding the entity's mover; none when it has no mover here.
+    [[nodiscard]] std::optional<uint32_t> SlotOf(const World& world, EntityId entity) const
+    {
+        const CharacterMoverLink* link = world.TryGet<CharacterMoverLink>(entity);
+        if (link == nullptr || link->MoverSlot >= Slots.size())
+            return std::nullopt;
+        const Slot& slot = Slots[link->MoverSlot];
+        return slot.Owner == entity && slot.Mover ? std::optional(link->MoverSlot) : std::nullopt;
     }
 };
 
@@ -233,21 +222,26 @@ void CharacterMoverPool::Reconcile(
     const World& readOnly = world;
     const CollisionProfiles& profiles = CollisionProfilesOf(readOnly);
 
+    // Characters bound now that had a parent, with where they stand.
+    struct Detached
+    {
+        EntityId Entity;
+        Transform3f Pose;
+    };
+    std::vector<Detached> detached;
+
     state.PendingQuery.ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto controllers = view.template Read<CharacterController>();
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
             const EntityId entity = view.Entity(index);
+            const Transform3f pose = ComposeWorldTransform(readOnly, entity);
             // The motor moves a character in world space and writes its local
             // transform as such, so a character is a root: one placed under
             // another entity leaves it here, where it stands.
-            if (world.IsRegistered<Parent>() && readOnly.TryGet<Parent>(entity) != nullptr)
-            {
-                Transform3f pose = ComposedPose(readOnly, entity);
-                pose.Scale = Vec3d::One();
-                state.Unparented.push_back({ entity, pose });
-            }
+            if (readOnly.TryGetIfRegistered<Parent>(entity) != nullptr)
+                detached.push_back({ entity, Transform3f{ pose.Position, pose.Rotation, Vec3d::One() } });
             const uint32_t slot = state.Allocate(entity);
             CharacterMoverConfig config;
             config.Radius = controllers[index].Radius;
@@ -259,47 +253,27 @@ void CharacterMoverPool::Reconcile(
             config.Owner = entity;
             config.Collision = profiles.FilterOr(controllers[index].Profile, kCharacterCollision);
             state.Slots[slot].Shape = controllers[index];
-            state.Slots[slot].Mover.emplace(
-                *Simulation,
-                config,
-                state.Unparented.empty() || state.Unparented.back().Entity != entity
-                    ? ReadPosition(readOnly, entity)
-                    : state.Unparented.back().Pose.Position);
+            state.Slots[slot].Mover.emplace(*Simulation, config, pose.Position);
             state.Commands.AddComponent<CharacterMoverLink>(
                 entity,
                 CharacterMoverLink{ slot });
         }
     });
 
-    for (uint32_t slot = 0; slot < state.Slots.size(); ++slot)
-    {
-        if (!state.Slots[slot].Mover)
-            continue;
+    state.ReleaseWhere(world, [&](EntityId owner) {
+        return !world.IsAlive(owner) || !world.HasComponent<CharacterController>(owner)
+            || !partitions.Contains(world.GetEntityPartition(owner));
+    });
 
-        const EntityId owner = state.Slots[slot].Owner;
-        const bool alive = world.IsAlive(owner);
-        const bool hasController = alive
-            && world.HasComponent<CharacterController>(owner);
-        const bool active = alive
-            && partitions.Contains(world.GetEntityPartition(owner));
-        if (alive && hasController && active)
-            continue;
-
-        if (alive && world.HasComponent<CharacterMoverLink>(owner))
-            state.Commands.RemoveComponent<CharacterMoverLink>(owner);
-        state.Release(slot);
-    }
-
-    for (const State::Detach& detach : state.Unparented)
-        state.Commands.RemoveComponent<Parent>(detach.Entity);
+    for (const Detached& character : detached)
+        state.Commands.RemoveComponent<Parent>(character.Entity);
     state.Commands.Flush();
-    for (const State::Detach& detach : state.Unparented)
+    for (const Detached& character : detached)
     {
-        if (LocalTransform* local = world.TryGet<LocalTransform>(detach.Entity))
-            local->Value = detach.Pose;
-        RequestTransformHistorySnap(world, detach.Entity);
+        if (LocalTransform* local = world.TryGet<LocalTransform>(character.Entity))
+            local->Value = character.Pose;
+        RequestTransformHistorySnap(world, character.Entity);
     }
-    state.Unparented.clear();
     state.ActivePartitions = partitions;
     LastStructuralVersion = world.StructuralVersion(partitions);
 }
@@ -312,7 +286,7 @@ LocalCollisionChoice CharacterMoverPool::ChooseStaticCollision(const World& worl
     const State::Slot& held = S->Slots[slot];
     std::optional<LocalCollisionKey> crossing;
     std::optional<LocalCollisionKey> leaving;
-    if (const LinkCrossing* state = world.IsRegistered<LinkCrossing>() ? world.TryGet<LinkCrossing>(entity) : nullptr;
+    if (const LinkCrossing* state = world.TryGetIfRegistered<LinkCrossing>(entity);
         state != nullptr && state->Phase != CrossingPhase::Clear)
     {
         crossing = LocalCollisionKey{ state->Link, CrossingApertureSide(*state) };
@@ -358,7 +332,7 @@ CharacterSweep CharacterMoverPool::Sweep(
 
     const Vec3d from = mover.GetPosition();
     CharacterMoveResult result = mover.Move(move);
-    if (met.FloorOpening != nullptr && SlidesOffRim(*met.FloorOpening, S->Slots[slot].Shape, result))
+    if (met.FloorOpening != nullptr && HeldUpByRim(*met.FloorOpening, S->Slots[slot].Shape, result))
         result.Support = {};
 
     // The achieved velocity is what locomotion reads next tick, so a character
@@ -421,11 +395,8 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
     if (!Ready(world) || !S)
         return false;
 
-    const CharacterMoverLink* link = world.TryGet<CharacterMoverLink>(entity);
-    if (link == nullptr || link->MoverSlot >= S->Slots.size())
-        return false;
-    State::Slot& slot = S->Slots[link->MoverSlot];
-    if (slot.Owner != entity || !slot.Mover)
+    const std::optional<uint32_t> slot = S->SlotOf(world, entity);
+    if (!slot)
         return false;
 
     KinematicState* kinematics = world.TryGet<KinematicState>(entity);
@@ -435,7 +406,7 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
         return false;
 
     CharacterSweep result =
-        Sweep(world, entity, link->MoverSlot, request, dt, GravityOf(world).Acceleration(), *kinematics, *support,
+        Sweep(world, entity, *slot, request, dt, GravityOf(world).Acceleration(), *kinematics, *support,
               *transform);
     if (swept != nullptr)
     {
@@ -450,17 +421,14 @@ bool CharacterMoverPool::RestorePosition(World& world, EntityId entity,
 {
     if (!Ready(world) || !S)
         return false;
-    const CharacterMoverLink* link = world.TryGet<CharacterMoverLink>(entity);
+    const std::optional<uint32_t> slot = S->SlotOf(world, entity);
     LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-    if (link == nullptr || transform == nullptr || link->MoverSlot >= S->Slots.size())
-        return false;
-    State::Slot& slot = S->Slots[link->MoverSlot];
-    if (slot.Owner != entity || !slot.Mover)
+    if (!slot || transform == nullptr)
         return false;
 
     // No history snap: the pawn is being returned to where the authority says
     // it already was, and the replay that follows moves it on from there.
-    slot.Mover->SetPosition(position);
+    S->Slots[*slot].Mover->SetPosition(position);
     transform->Value.Position = position;
     return true;
 }
@@ -473,22 +441,9 @@ void CharacterMoverPool::EvictPartition(
         return;
 
     State& state = *S;
-    for (uint32_t slot = 0; slot < state.Slots.size(); ++slot)
-    {
-        if (!state.Slots[slot].Mover)
-            continue;
-
-        const EntityId owner = state.Slots[slot].Owner;
-        if (!world.IsAlive(owner)
-            || world.GetEntityPartition(owner) != partition)
-        {
-            continue;
-        }
-
-        if (world.HasComponent<CharacterMoverLink>(owner))
-            state.Commands.RemoveComponent<CharacterMoverLink>(owner);
-        state.Release(slot);
-    }
+    state.ReleaseWhere(world, [&](EntityId owner) {
+        return world.IsAlive(owner) && world.GetEntityPartition(owner) == partition;
+    });
     state.Commands.Flush();
     state.ActivePartitions.Remove(partition);
     LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);
@@ -500,19 +455,7 @@ void CharacterMoverPool::EvictAll(World& world)
         return;
 
     State& state = *S;
-    for (uint32_t slot = 0; slot < state.Slots.size(); ++slot)
-    {
-        if (!state.Slots[slot].Mover)
-            continue;
-
-        const EntityId owner = state.Slots[slot].Owner;
-        if (world.IsAlive(owner)
-            && world.HasComponent<CharacterMoverLink>(owner))
-        {
-            state.Commands.RemoveComponent<CharacterMoverLink>(owner);
-        }
-        state.Release(slot);
-    }
+    state.ReleaseWhere(world, [](EntityId) { return true; });
     state.Commands.Flush();
     state.ActivePartitions.Clear();
     LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);
