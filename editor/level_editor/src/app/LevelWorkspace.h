@@ -23,6 +23,7 @@
 #include "editmodes/TransformModeMenuModel.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/LevelDocumentSource.h"
+#include "workspace/SpawnedPrefabChecks.h"
 #include "prompts/DocumentPrompts.h"
 #include "project/MaterialLibrary.h"
 #include "viewport/ViewArrangementSettings.h"
@@ -159,10 +160,6 @@ private:
     // Runs `proceed` once the open level's changes are saved or discarded, as
     // the author chooses; at once when it has none.
     void AfterSettlingChanges(std::function<void()> proceed);
-    // Saves every changed document before a cook or a play session reads the
-    // disk; false, and the save's follow-up says why, when one could not be saved.
-    [[nodiscard]] bool SaveBeforeLaunch(std::string& error);
-
 
     void BuildAuthoredWorkflows();
 
@@ -252,8 +249,9 @@ private:
     AssetPictures::Registration ScenePictures;
 
     // Declared last so they are torn down before the state they reference.
-    // Cooking, the player it feeds, and the serials that hand one to the other.
+    // Cooking and the play it feeds, and what their cooks found wrong in prefabs.
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
+    SpawnedPrefabChecks SpawnChecks;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;
     std::unique_ptr<DocumentFileActions> Files;

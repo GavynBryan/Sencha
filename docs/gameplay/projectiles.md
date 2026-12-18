@@ -18,7 +18,8 @@ first-person camera, or any particular game.
 ## Authoring one
 
 Make a prefab whose single root carries `Projectile` beside whatever it looks
-like. Its fields:
+like. One with anything else at its top can never be launched; Kyusu reports it
+when it is saved or cooked (`docs/editor/level-design.md`, "Play"). Its fields:
 
 | Field | Meaning |
 |---|---|

@@ -13,6 +13,7 @@
 #include <cctype>
 #include <fstream>
 #include <iterator>
+#include <unordered_map>
 
 namespace
 {
@@ -94,15 +95,91 @@ void ForEachFile(std::span<const std::filesystem::path> roots, Visit&& visit)
 }
 } // namespace
 
+namespace
+{
+// Every content file under `roots`: what ForEachFile finds, less bookkeeping.
+template <typename Visit>
+void ForEachContentFile(std::span<const std::filesystem::path> roots, Visit&& visit)
+{
+    ForEachFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
+        if (!IsBookkeeping(file))
+            visit(root, file);
+    });
+}
+
+void SortByAssetPath(std::vector<ProjectFile>& files)
+{
+    std::ranges::sort(files, {}, &ProjectFile::AssetPath);
+}
+} // namespace
+
 std::vector<ProjectFile> ScanProjectFiles(std::span<const std::filesystem::path> roots)
 {
     std::vector<ProjectFile> files;
-    ForEachFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
-        if (!IsBookkeeping(file))
+    ForEachContentFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
+        files.push_back(Describe(root, file));
+    });
+    SortByAssetPath(files);
+    return files;
+}
+
+std::vector<ProjectFile> ScanProjectFilesOfSubtype(std::span<const std::filesystem::path> roots,
+                                                   std::string_view subtype)
+{
+    std::vector<ProjectFile> files;
+    ForEachContentFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
+        if (ExtensionOf(file) == ".sdata" && SubtypeOf(file) == subtype)
             files.push_back(Describe(root, file));
     });
-    std::ranges::sort(files, {}, &ProjectFile::AssetPath);
+    SortByAssetPath(files);
     return files;
+}
+
+ProjectFileIndex::Stamp ProjectFileIndex::StampOf(const std::filesystem::path& file)
+{
+    std::error_code ec;
+    Stamp stamp;
+    stamp.Size = std::filesystem::file_size(file, ec);
+    stamp.Modified = std::filesystem::last_write_time(file, ec);
+    if (const std::filesystem::path statement = IdStatementOf(file); statement != file)
+    {
+        // A missing sidecar reads as the error size and no time, which a new one changes.
+        stamp.StatementSize = std::filesystem::file_size(statement, ec);
+        stamp.StatementModified = std::filesystem::last_write_time(statement, ec);
+    }
+    return stamp;
+}
+
+bool ProjectFileIndex::Refresh(std::span<const std::filesystem::path> roots)
+{
+    std::unordered_map<std::string, Entry> next;
+    bool changed = false;
+    ForEachContentFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
+        const std::string key = file.generic_string();
+        if (next.contains(key)) // under two roots: counted at the first
+            return;
+        const Stamp stamp = StampOf(file);
+        const auto known = ByFile.find(key);
+        if (known != ByFile.end() && known->second.FileStamp == stamp)
+        {
+            next.insert(ByFile.extract(known));
+            return;
+        }
+        changed = true;
+        next.emplace(key, Entry{ .File = Describe(root, file), .FileStamp = stamp });
+    });
+    // Whatever is left was not found again: removed, or under a root no longer given.
+    changed = changed || !ByFile.empty();
+    ByFile = std::move(next);
+    if (changed)
+    {
+        Sorted.clear();
+        Sorted.reserve(ByFile.size());
+        for (const auto& [path, entry] : ByFile)
+            Sorted.push_back(entry.File);
+        SortByAssetPath(Sorted);
+    }
+    return changed;
 }
 
 std::vector<std::filesystem::path> ScanOrphanedSidecars(std::span<const std::filesystem::path> roots)

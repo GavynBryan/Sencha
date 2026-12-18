@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 // A file of a project's content as the editor knows it: the asset path content
@@ -43,6 +44,47 @@ inline constexpr std::string_view kUserStateSuffix = ".user.json";
 // hidden folders and the project's own bookkeeping (per-user state, sidecars)
 // are not content and are left out.
 [[nodiscard]] std::vector<ProjectFile> ScanProjectFiles(std::span<const std::filesystem::path> roots);
+// The data assets of one subtype under `roots`, sorted by asset path. Reads
+// only the .sdata files, so finding a project's single settings asset costs
+// what its data does, not what its scenes and models do.
+[[nodiscard]] std::vector<ProjectFile> ScanProjectFilesOfSubtype(std::span<const std::filesystem::path> roots,
+                                                                 std::string_view subtype);
+
+//=============================================================================
+// ProjectFileIndex
+// The content files under some roots, kept between scans. A refresh walks the
+// folders, but reads again only a file that is new, or whose size or modified
+// time moved, or whose sidecar's did: an unchanged project costs one stat per
+// file. What a scan finds, in the order it sorts them.
+//=============================================================================
+class ProjectFileIndex
+{
+public:
+    // False when nothing was added, changed or removed since the last refresh.
+    bool Refresh(std::span<const std::filesystem::path> roots);
+    [[nodiscard]] std::span<const ProjectFile> Files() const { return Sorted; }
+
+private:
+    struct Stamp
+    {
+        std::uintmax_t Size = 0;
+        std::filesystem::file_time_type Modified{};
+        // The sidecar a file states its id in, when it does not state it itself.
+        std::uintmax_t StatementSize = 0;
+        std::filesystem::file_time_type StatementModified{};
+
+        friend bool operator==(const Stamp&, const Stamp&) = default;
+    };
+    struct Entry
+    {
+        ProjectFile File;
+        Stamp FileStamp;
+    };
+    [[nodiscard]] static Stamp StampOf(const std::filesystem::path& file);
+
+    std::unordered_map<std::string, Entry> ByFile; // by file path
+    std::vector<ProjectFile> Sorted;
+};
 
 // `ref` as the project's files know its asset now: at its hint when the file
 // there is the asset it names (by id, or by path when it names none), and

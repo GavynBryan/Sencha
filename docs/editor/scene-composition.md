@@ -217,6 +217,10 @@ inherited value came from with revert and restore, are not built yet
   scene it wrote into that stack (`MountCookedFile`): a new `.smap` is
   registered, and a resident one takes the new contents in place. So one cook
   run can cook a prefab and then a level whose data loads it.
+- Play cooks every scene the launched level or world can load, including those
+  only data names, through the same fingerprint check, so a prefab changed on
+  disk by any means is cooked before the game reads it
+  (`docs/editor/level-design.md`, "Play").
 
 The rules and their rationale are in
 `docs/plans/composition-stage2-prefab-extends.md`.

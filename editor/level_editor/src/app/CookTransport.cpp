@@ -4,6 +4,7 @@
 #include "actions/ActionOffer.h"
 #include "ui/CookProfilesModal.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,8 +27,8 @@ void CookTransport::Offer(ActionCatalog& catalog, ActionContext& context)
     offer({ .Id = "transport.cancel", .Label = "Cancel Cook" },
           { .Invoke = [this] { Cook.Cancel(); }, .Enabled = [this] { return Cook.IsActive(); } });
     offer({ .Id = "transport.play", .Label = "Play" },
-          { .Invoke = [this] { Cook.Player().Play(Cook.Player().LastCookedMap()); },
-            .Enabled = [playing] { return !playing(); } });
+          { .Invoke = [this] { Settle(); Cook.Play(); },
+            .Enabled = [idle, playing] { return idle() && !playing(); } });
     offer({ .Id = "transport.stop", .Label = "Stop" },
           { .Invoke = [this] { Cook.Player().Stop(); }, .Enabled = playing });
     offer({ .Id = "transport.profiles", .Label = "Cook Profiles..." },
@@ -64,19 +65,5 @@ void CookTransport::OfferProfiles(ActionCatalog& catalog, ActionContext& context
 
 WorkspaceTransportFacet CookTransport::Facet() const
 {
-    const CookSession::Status status = Cook.GetSession().GetStatus();
-    if (Cook.Player().IsPlaying())
-        return { .State = TransportState::Playing };
-    if (status.Active)
-    {
-        std::string text = status.ProfileName;
-        if (!status.StepName.empty())
-            text += ": " + status.StepName;
-        if (status.TotalSteps > 0)
-            text += " (" + std::to_string(status.CompletedSteps) + "/" + std::to_string(status.TotalSteps) + ")";
-        return { .State = TransportState::Cooking, .Readout = std::move(text) };
-    }
-    if (!status.LastError.empty())
-        return { .State = TransportState::Failed, .Readout = status.LastError };
-    return { .State = TransportState::Idle };
+    return Cook.GetPlayLoop().TransportFacet(Cook.Player().IsPlaying());
 }
