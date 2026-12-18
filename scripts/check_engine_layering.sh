@@ -186,8 +186,7 @@ check_except "net/ depends on how bodies are simulated" \
 # second PhysicsWorld would be a second set of bodies nothing steps or
 # replicates. The editor's animation and particle previews each own a small
 # world of their own and never meet a runtime one. Tests and benches are not
-# scanned. The pattern matches the type used by value; references, pointers
-# and its own declarations do not count.
+# scanned.
 check_except "a PhysicsWorld is constructed outside PhysicsStepSystem" \
       '(^|[^:~A-Za-z_])PhysicsWorld([[:space:]]+[A-Za-z_]|[[:space:]]*[({]|>)' \
       'physics/PhysicsStepSystem\.h:[0-9]+:|physics/PhysicsWorld\.(h|cpp):[0-9]+:|authoring/AnimationPreviewSession\.(h|cpp):[0-9]+:|authoring/ParticlePreviewSession\.(h|cpp):[0-9]+:' \
