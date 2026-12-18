@@ -1197,7 +1197,7 @@ void WorldDocument::RunValidation()
         for (ContentRiskRecord& record : ValidateAuthoredLinks(Manifest_, docks, links, apertures, openZones))
             ValidationRecords_.push_back(std::move(record));
     ValidateLinksInHost();
-    ReportJointProblems(OpenDocuments(), ValidationRecords_);
+    ReportJointProblems(*this, ValidationRecords_);
     if (WorldMode_)
         ValidateWorld(docks, links, apertures, collected);
 

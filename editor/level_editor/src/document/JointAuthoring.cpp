@@ -1,7 +1,9 @@
 #include "document/JointAuthoring.h"
 
+#include "authoring/EntityReferences.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/WorldDocument.h"
 
 #include <math/geometry/3d/ApertureFrame.h>
 #include <physics/AuthoredJoint.h>
@@ -58,70 +60,85 @@ std::string ProblemOf(const PhysicsJoint& joint, const Transform3f& pose, const 
     return fault == JointFault::None ? std::string{} : std::string(DescribeJointFault(fault));
 }
 
-// Whether an opening stands between the joint and what it holds.
-bool ReachesThroughPortal(std::span<const EditorDocument* const> documents, const Vec3d& from, const PlacedJointEnd& end)
+// Whether an opening of the document stands between the joint and an end in the same document. Positions
+// of another document are in another frame.
+bool ReachesThroughPortal(const EditorDocument& document, const Vec3d& from, const PlacedJointEnd& end)
 {
-    if (end.IsWorld())
+    const World& world = document.GetRegistry().Components;
+    if (end.IsWorld() || end.Scene != &document.GetScene() || !world.IsRegistered<LinkAperture>())
         return false;
-    for (const EditorDocument* document : documents)
+    bool crosses = false;
+    world.ForEachComponent<LinkAperture>([&](EntityId entity, const LinkAperture& aperture) {
+        const Transform3f* pose = document.GetScene().TryGetWorldTransform(entity);
+        crosses |= pose != nullptr && CheckApertureFrame(*pose, aperture.HalfExtents) == ApertureFrameFault::None
+            && CrossAperture(MakeApertureFrame(*pose, aperture.HalfExtents), from, end.Pose.Position).has_value();
+    });
+    return crosses;
+}
+
+ContentRiskRecord JointWarning(const EditorScene& scene, EntityId joint, std::string_view rule, std::string message)
+{
+    return { .Severity = ContentRiskSeverity::Warning,
+             .Kind = ContentRiskSourceKind::Entity,
+             .SourceId = scene.PersistentIdOf(joint).Value,
+             .RuleId = std::string(rule),
+             .Message = std::move(message) };
+}
+
+// Says what is wrong with one joint of `document`. The ends are as far as they were found.
+void ReportJoint(const EditorDocument& document, EntityId entity, const PhysicsJoint& joint,
+                 const JointEndLookup& a, const JointEndLookup& b, std::vector<ContentRiskRecord>& records)
+{
+    const EditorScene& scene = document.GetScene();
+    const Transform3f* pose = scene.TryGetWorldTransform(entity);
+    bool judgeable = pose != nullptr;
+    for (const auto& [end, name] : { std::pair(&a, "End A"), std::pair(&b, "End B") })
     {
-        const World& world = document->GetRegistry().Components;
-        if (!world.IsRegistered<LinkAperture>())
-            continue;
-        bool crosses = false;
-        world.ForEachComponent<LinkAperture>([&](EntityId entity, const LinkAperture& aperture) {
-            const Transform3f* pose = document->GetScene().TryGetWorldTransform(entity);
-            crosses |= pose != nullptr && CheckApertureFrame(*pose, aperture.HalfExtents) == ApertureFrameFault::None
-                && CrossAperture(MakeApertureFrame(*pose, aperture.HalfExtents), from, end.Pose.Position).has_value();
-        });
-        if (crosses)
-            return true;
+        if (end->IsMissing)
+            records.push_back(JointWarning(scene, entity, "physics.joint.end_missing",
+                                           std::format("{} names something that is not in the level.", name)));
+        judgeable &= end->End.has_value();
     }
-    return false;
+    if (!judgeable)
+        return;
+    if (std::string problem = ProblemOf(joint, *pose, *a.End, *b.End); !problem.empty())
+        records.push_back(JointWarning(scene, entity, "physics.joint.not_made", std::move(problem)));
+    if (ReachesThroughPortal(document, pose->Position, *a.End)
+        || ReachesThroughPortal(document, pose->Position, *b.End))
+        records.push_back(
+            JointWarning(scene, entity, "physics.joint.through_portal",
+                         "A portal stands between the joint and an end. A joint does not pass through one."));
 }
 } // namespace
 
-std::optional<PlacedJointEnd> FindJointEnd(std::span<const EditorDocument* const> documents, const PersistableRef& end)
+JointEndLookup LookUpJointEnd(WorldDocument& world, const PersistableRef& end)
 {
     if (IsWorldEnd(end))
-        return PlacedJointEnd{};
-    for (const EditorDocument* document : documents)
-    {
-        const EditorScene& scene = document->GetScene();
-        const EntityId entity = scene.EntityWithPersistentId(end.Target);
-        const Transform3f* pose = entity.IsValid() ? scene.TryGetWorldTransform(entity) : nullptr;
-        if (pose != nullptr)
-            return PlacedJointEnd{ .Scene = &scene, .Entity = entity, .Pose = *pose };
-    }
-    return std::nullopt;
+        return { .End = PlacedJointEnd{} };
+    if (!end.Target.IsValid())
+        return {};
+    const EntityReferenceReading reading = ReadEntityReference(world, PersistentEntityIdToString(end.Target));
+    if (reading.State == EntityReferenceState::Missing)
+        return { .End = std::nullopt, .IsMissing = true };
+    if (reading.State != EntityReferenceState::Loaded)
+        return {};
+    const EditorScene& scene = reading.Document->GetScene();
+    const Transform3f* pose = scene.TryGetWorldTransform(reading.Entity);
+    if (pose == nullptr)
+        return {};
+    return { .End = PlacedJointEnd{ .Scene = &scene, .Entity = reading.Entity, .Pose = *pose } };
 }
 
-void ReportJointProblems(std::span<const EditorDocument* const> documents, std::vector<ContentRiskRecord>& records)
+void ReportJointProblems(WorldDocument& world, std::vector<ContentRiskRecord>& records)
 {
-    for (const EditorDocument* document : documents)
+    for (const EditorDocument* document : world.OpenDocuments())
     {
-        const EditorScene& scene = document->GetScene();
-        const World& world = document->GetRegistry().Components;
-        if (!world.IsRegistered<PhysicsJoint>())
+        const World& components = document->GetRegistry().Components;
+        if (!components.IsRegistered<PhysicsJoint>())
             continue;
-        world.ForEachComponent<PhysicsJoint>([&](EntityId entity, const PhysicsJoint& joint) {
-            const Transform3f* pose = scene.TryGetWorldTransform(entity);
-            const std::optional<PlacedJointEnd> a = FindJointEnd(documents, joint.A);
-            const std::optional<PlacedJointEnd> b = FindJointEnd(documents, joint.B);
-            if (pose == nullptr || !a || !b)
-                return;
-            const auto report = [&](std::string_view rule, std::string message) {
-                records.push_back({ .Severity = ContentRiskSeverity::Warning,
-                                    .Kind = ContentRiskSourceKind::Entity,
-                                    .SourceId = scene.PersistentIdOf(entity).Value,
-                                    .RuleId = std::string(rule),
-                                    .Message = std::move(message) });
-            };
-            if (std::string problem = ProblemOf(joint, *pose, *a, *b); !problem.empty())
-                report("physics.joint.not_made", std::move(problem));
-            if (ReachesThroughPortal(documents, pose->Position, *a) || ReachesThroughPortal(documents, pose->Position, *b))
-                report("physics.joint.through_portal",
-                       "A portal stands between the joint and an end. A joint does not pass through one.");
+        components.ForEachComponent<PhysicsJoint>([&](EntityId entity, const PhysicsJoint& joint) {
+            ReportJoint(*document, entity, joint, LookUpJointEnd(world, joint.A), LookUpJointEnd(world, joint.B),
+                        records);
         });
     }
 }

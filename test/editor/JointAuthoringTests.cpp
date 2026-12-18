@@ -46,13 +46,26 @@ protected:
     PersistentEntityId IdOf(EntityId entity) { return Scene().PersistentIdOf(entity); }
     std::string TextOf(EntityId entity) { return PersistentEntityIdToString(IdOf(entity)); }
 
-    EntityId Solid(Vec3d position, std::optional<BodyMotion> motion)
+    EntityId Solid(Vec3d position, std::optional<BodyMotion> motion) { return SolidIn(Scene(), position, motion); }
+
+    EntityId SolidIn(EditorScene& scene, Vec3d position, std::optional<BodyMotion> motion)
     {
-        const EntityId entity = Scene().CreateEntity(position);
-        Entities().AddComponent(entity, Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 1.0f, 0.05f)) });
+        const EntityId entity = scene.CreateEntity(position);
+        ::World& entities = scene.GetRegistry().Components;
+        entities.AddComponent(entity, Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 1.0f, 0.05f)) });
         if (motion)
-            Entities().AddComponent(entity, RigidBody{ .Motion = *motion });
+            entities.AddComponent(entity, RigidBody{ .Motion = *motion });
         return entity;
+    }
+
+    // A portal on its edge, so that it faces along the line from a door to its hinge.
+    void StandPortalIn(EditorScene& scene, const Vec3d& position)
+    {
+        const EntityId aperture = scene.CreateEntity(position);
+        Transform3f pose = *scene.TryGetLocalTransform(aperture);
+        pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(90.0f));
+        scene.SetTransform(aperture, pose);
+        scene.GetRegistry().Components.AddComponent(aperture, LinkAperture{});
     }
 
     const PhysicsJoint& Made() { return *std::as_const(Entities()).TryGet<PhysicsJoint>(Joint); }
@@ -74,12 +87,14 @@ protected:
         return std::ranges::find(rows, row) != rows.end();
     }
 
-    std::vector<std::string> Problems()
+    std::vector<std::string> Problems() { return ProblemsWith(Scene(), Joint); }
+
+    std::vector<std::string> ProblemsWith(EditorScene& scene, EntityId joint)
     {
         Workspace.World.Revalidate();
         std::vector<std::string> said;
         for (const ContentRiskRecord& record : Workspace.World.ValidationRecords())
-            if (record.Kind == ContentRiskSourceKind::Entity && record.SourceId == IdOf(Joint).Value)
+            if (record.Kind == ContentRiskSourceKind::Entity && record.SourceId == scene.PersistentIdOf(joint).Value)
                 said.push_back(record.RuleId + ": " + record.Message);
         return said;
     }
@@ -114,7 +129,7 @@ TEST_F(JointAuthoringTest, OnlyTheRowsItsKindUsesAreShownInTheOrderTheyAreDeclar
     EXPECT_TRUE(Shows("second_wheel"));
     EXPECT_TRUE(Shows("rope_length"));
     EXPECT_TRUE(Shows("offset_a"));
-    for (const char* row : { "min_angle", "motor", "motor_target", "max_distance", "break_torque", "broken", "placed" })
+    for (const char* row : { "min_angle", "motor", "motor_target", "max_distance", "break_torque", "broken", "break_told", "placed" })
         EXPECT_FALSE(Shows(row)) << row;
     Commands.Undo();
     EXPECT_EQ(Made().Kind, JointKind::Hinge);
@@ -217,6 +232,33 @@ TEST_F(JointAuthoringTest, APortalBetweenTheJointAndAnEndIsSaid)
     EXPECT_TRUE(Problems().empty());
 }
 
+TEST_F(JointAuthoringTest, APortalOfAnotherDocumentIsInAnotherFrameAndIsNotCounted)
+{
+    const ZoneId second = AddSecondZone();
+    EditorScene& other = Workspace.World.ZoneDocument(second)->GetScene();
+    StandPortalIn(other, Vec3d(0.25f, 1.0f, 0.0f));
+    EXPECT_TRUE(Problems().empty()) << "it stands between them only if the two documents shared a frame";
+
+    const EntityId farDoor = SolidIn(other, Vec3d(0.5f, 1.0f, 0.0f), BodyMotion::Dynamic);
+    PhysicsJoint joint = Made();
+    joint.B = { {}, other.PersistentIdOf(farDoor) };
+    Edit(joint);
+    StandPortalIn(Scene(), Vec3d(0.25f, 1.0f, 0.0f));
+    EXPECT_TRUE(Problems().empty()) << "nor is an end of another document, with a portal of this one between";
+}
+
+TEST_F(JointAuthoringTest, APortalBetweenTheJointAndAnEndOfItsOwnOtherDocumentIsSaid)
+{
+    const ZoneId second = AddSecondZone();
+    EditorScene& other = Workspace.World.ZoneDocument(second)->GetScene();
+    const EntityId leaf = SolidIn(other, Vec3d(0.5f, 1.0f, 0.0f), BodyMotion::Dynamic);
+    const EntityId hinge = other.CreateEntity(Vec3d(0.0f, 1.0f, 0.0f));
+    other.GetRegistry().Components.AddComponent(hinge, PhysicsJoint{ .B = { {}, other.PersistentIdOf(leaf) } });
+    EXPECT_TRUE(ProblemsWith(other, hinge).empty());
+    StandPortalIn(other, Vec3d(0.25f, 1.0f, 0.0f));
+    EXPECT_TRUE(Says(ProblemsWith(other, hinge), "portal"));
+}
+
 TEST_F(JointAuthoringTest, AnEndInAnotherOpenZoneIsFoundAndOneInAClosedZoneIsNotJudged)
 {
     const ZoneId second = AddSecondZone();
@@ -226,9 +268,29 @@ TEST_F(JointAuthoringTest, AnEndInAnotherOpenZoneIsFoundAndOneInAClosedZoneIsNot
     joint.A = { {}, other.PersistentIdOf(wall) };
     Edit(joint);
     EXPECT_TRUE(Says(Problems(), "End A has no collider"));
-    joint.A = { {}, PersistentEntityId{ 0x1234 } };
+
+    ASSERT_TRUE(Workspace.World.UnloadZone(second));
+    EXPECT_TRUE(Problems().empty()) << "the zone that holds it is not open, so it is not known to be gone";
+}
+
+TEST_F(JointAuthoringTest, AnEndThatWasDeletedIsSaidAndOneInNoZoneAtAllIsToo)
+{
+    const EntityId leaf = Solid(Vec3d(3.0f, 1.0f, 0.0f), BodyMotion::Dynamic);
+    const PersistentEntityId id = IdOf(leaf);
+    PhysicsJoint joint = Made();
+    joint.B = { {}, id };
     Edit(joint);
     EXPECT_TRUE(Problems().empty());
+
+    Scene().DestroyEntity(leaf);
+    EXPECT_TRUE(Says(Problems(), "End B names something that is not in the level"));
+    joint.A = { {}, PersistentEntityId{ 0x1234 } };
+    Edit(joint);
+    std::vector<std::string> said = Problems();
+    ASSERT_EQ(said.size(), 2u);
+    EXPECT_NE(said[0].find("End A"), std::string::npos);
+    EXPECT_NE(said[0].find("physics.joint.end_missing"), std::string::npos);
+    EXPECT_NE(said[1].find("End B"), std::string::npos);
 }
 
 TEST_F(JointAuthoringTest, ItIsDrawnWithItsAxisItsLimitsAndALineToEachEnd)

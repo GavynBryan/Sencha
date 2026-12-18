@@ -523,10 +523,11 @@ void ComponentPropertySource::FitRows(PropertyNode& group, const IEditorComponen
     if (adapter.AuthorsInspectorRows() && holders.size() == 1)
     {
         std::vector<PropertyNode> authored = adapter.InspectorNodes(InspectorContext(holders.front()));
-        PrefixPropertyKeys(authored, group.Key + kAdapterSeparator);
+        const std::string adapterPrefix = group.Key + kAdapterSeparator;
+        PrefixPropertyKeys(authored, adapterPrefix);
         for (PropertyNode& row : authored)
         {
-            const std::string field = fieldPrefix + row.Key.substr(fieldPrefix.size());
+            const std::string field = fieldPrefix + row.Key.substr(adapterPrefix.size());
             group.Children.insert(std::ranges::find(group.Children, field, &PropertyNode::Key), std::move(row));
         }
     }

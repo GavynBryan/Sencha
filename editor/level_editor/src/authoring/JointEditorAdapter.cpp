@@ -135,7 +135,6 @@ void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const
     }
 }
 
-// Where a rope is tied: a point of the end's own, or of the joint's when the end is the world.
 Vec3d TiePoint(const Transform3f& joint, const PlacedJointEnd& end, const Vec3d& offset)
 {
     return (end.IsWorld() ? joint : end.Pose).TransformPoint(offset);
@@ -180,11 +179,10 @@ public:
         if (joint == nullptr)
             return;
         const Vec4 colour = context.Selected ? EditorTheme::Selection : EditorTheme::ColliderEdge;
-        const std::vector<const EditorDocument*> documents = context.World.OpenDocuments();
         DrawFrame(output, context.Transform, joint->Kind, colour);
         DrawLimits(output, context.Transform, *joint, colour);
-        DrawEnds(output, context.Transform, *joint, FindJointEnd(documents, joint->A),
-                 FindJointEnd(documents, joint->B), colour);
+        DrawEnds(output, context.Transform, *joint, LookUpJointEnd(context.World, joint->A).End,
+                 LookUpJointEnd(context.World, joint->B).End, colour);
     }
 
     bool AuthorsInspectorRows() const override { return true; }

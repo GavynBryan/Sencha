@@ -6,11 +6,10 @@
 #include <zone/ContentRiskRecord.h>
 
 #include <optional>
-#include <span>
 #include <vector>
 
-class EditorDocument;
 class EditorScene;
+class WorldDocument;
 
 // What one end of an authored joint names. docs/physics/rigid-bodies.md, "Authored joints".
 struct PlacedJointEnd
@@ -22,10 +21,16 @@ struct PlacedJointEnd
     [[nodiscard]] bool IsWorld() const { return Scene == nullptr; }
 };
 
-// Nothing when `end` names what none of `documents` hold: its zone may not be open.
-[[nodiscard]] std::optional<PlacedJointEnd> FindJointEnd(std::span<const EditorDocument* const> documents,
-                                                         const PersistableRef& end);
+struct JointEndLookup
+{
+    // Nothing when `end` names what no open document holds.
+    std::optional<PlacedJointEnd> End;
+    // Every zone is open and none holds it: the thing was deleted.
+    bool IsMissing = false;
+};
 
-// A warning for each joint `documents` hold that the level would not make, or that a portal
-// parts. A joint with an end in none of them is not judged.
-void ReportJointProblems(std::span<const EditorDocument* const> documents, std::vector<ContentRiskRecord>& records);
+[[nodiscard]] JointEndLookup LookUpJointEnd(WorldDocument& world, const PersistableRef& end);
+
+// A warning for each joint the open documents hold that the level would not make, that a portal
+// parts, or that has an end which is gone. A joint with an end in a zone that is not open is not judged.
+void ReportJointProblems(WorldDocument& world, std::vector<ContentRiskRecord>& records);
