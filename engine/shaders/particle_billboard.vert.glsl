@@ -1,10 +1,13 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "eye_relative_position.glsli"
 
 // Corners from gl_VertexIndex as a strip; the record is ParticleRenderInstance, and
 // binding 1 the same stream one record on (docs/renderer/particles.md, "The pass").
 
 layout(push_constant) uniform PushConstants {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection;
     vec4 CameraRight;
     vec4 CameraUp;
     vec4 CameraPosition;
@@ -70,14 +73,15 @@ void Ribbon(vec2 corner)
     const uint shape = next ? InNextEmissiveShape : InEmissiveShape;
     if ((InAppearance & kRibbonEnds) != 0u)
     {
-        gl_Position = Push.ViewProjection * vec4(InPositionHalfSize.xyz, 1.0);
+        gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.CameraPosition.xyz, InPositionHalfSize.xyz);
         OutUv = vec2(0.0);
         OutColor = vec4(0.0);
         OutTexture = InAppearance & 0xFFFu;
         return;
     }
     const vec3 side = RibbonSide(joint.xyz, next ? InNextAxis : InAxis);
-    gl_Position = Push.ViewProjection * vec4(joint.xyz + side * (corner.x * joint.w), 1.0);
+    gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.CameraPosition.xyz,
+                                    joint.xyz + side * (corner.x * joint.w));
     const vec4 color = next ? InNextColor : InColor;
     OutUv = vec2(corner.x * 0.5 + 0.5, float(shape >> 16) / 65535.0);
     OutColor = vec4(color.rgb * color.rgb * unpackHalf2x16(shape & 0xFFFFu).x, color.a);
@@ -128,7 +132,7 @@ void main()
         const vec2 turned = Turned(corner, high);
         offset = (Push.CameraRight.xyz * turned.x + Push.CameraUp.xyz * turned.y) * halfSize;
     }
-    gl_Position = Push.ViewProjection * vec4(centre + offset, 1.0);
+    gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.CameraPosition.xyz, centre + offset);
 
     const uint columns = ((InAppearance >> 12) & 0xFu) + 1u;
     const uint rows = ((InAppearance >> 16) & 0xFu) + 1u;

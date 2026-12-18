@@ -11,6 +11,7 @@
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
+#include <render/EyeRelativeViewProjection.h>
 #include <shaders/kMeshForwardFragClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesSpv.h>
@@ -166,9 +167,9 @@ static_assert(sizeof(MeshInstanceData) == 80);
 // array is the expected one) renumbers nothing below it; the absolute anchors
 // are the first field and the total size at the end, and only the size is a
 // conscious edit on insertion.
-static_assert(offsetof(MeshViewUniforms, ViewProjection) == 0);
+static_assert(offsetof(MeshViewUniforms, EyeRelativeViewProjection) == 0);
 static_assert(offsetof(MeshViewUniforms, ViewPositionTime)
-              == offsetof(MeshViewUniforms, ViewProjection) + sizeof(Mat4));
+              == offsetof(MeshViewUniforms, EyeRelativeViewProjection) + sizeof(Mat4));
 static_assert(offsetof(MeshViewUniforms, AmbientSky)
               == offsetof(MeshViewUniforms, ViewPositionTime) + sizeof(Vec4));
 static_assert(offsetof(MeshViewUniforms, AmbientGround)
@@ -592,7 +593,8 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
     const CameraRenderData& camera, const RenderLightSet& lights)
 {
     MeshViewUniforms uniforms{};
-    uniforms.ViewProjection = camera.ViewProjection.Transposed();
+    uniforms.EyeRelativeViewProjection =
+        MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed();
     uniforms.ViewPositionTime = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z,
                                      static_cast<float>(camera.TimeSeconds));
     uniforms.AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f);

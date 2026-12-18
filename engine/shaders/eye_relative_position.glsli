@@ -1,0 +1,16 @@
+// The projection of every pass that depth tests against the scene:
+// docs/renderer/shaders.md, "Projecting from the eye".
+
+invariant gl_Position;
+
+vec4 ClipPositionFromEye(mat4 eyeRelativeViewProjection, vec3 fromEye)
+{
+    return eyeRelativeViewProjection * vec4(fromEye, 1.0);
+}
+
+vec4 WorldClipPosition(mat4 eyeRelativeViewProjection, vec3 eye, vec3 world)
+{
+    // Without precise a compiler may distribute the matrix over the subtraction.
+    precise vec3 fromEye = world - eye;
+    return ClipPositionFromEye(eyeRelativeViewProjection, fromEye);
+}

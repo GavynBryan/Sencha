@@ -1,11 +1,15 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "eye_relative_position.glsli"
 
 // The aperture's rectangle, or the whole screen for an eye in the opening; one
 // instance per aperture. docs/renderer/linked-views.md, "The surface".
 
 layout(push_constant) uniform SurfacePush
 {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection;
+    vec4 Eye;
     vec2 InverseExtent;
     float DepthBias;
     float Unused;
@@ -43,6 +47,6 @@ void main()
         gl_Position = vec4(x, y, 0.0, 1.0);
         return;
     }
-    gl_Position = Push.ViewProjection * vec4(InOrigin + InRight * x + InUp * y, 1.0);
+    gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, InOrigin + InRight * x + InUp * y);
     gl_Position.z += Push.DepthBias * gl_Position.w;
 }

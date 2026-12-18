@@ -1,8 +1,8 @@
 #version 450
 
 layout(push_constant) uniform GridPC {
-    mat4 viewProj;
-    vec3 gridCenter;
+    mat4 eyeRelativeViewProj;
+    vec3 centerFromEye;
     float halfExtent;
     vec3 axisU;
     float spacing;       // base grid unit (the snap unit): the finest level drawn
@@ -10,12 +10,12 @@ layout(push_constant) uniform GridPC {
     float subdivSpacing; // unused by the adaptive grid; kept for push-constant layout
     vec3 gridForward;
     float fadeEnd;
-    vec3 gridOrigin;     // grid frame origin: lattice phase + axis-line anchor
+    vec3 originFromEye;  // grid frame origin: lattice phase + axis-line anchor
     float pad0;
     vec4 style;          // x = cell px (density), y = opacity, z = brightness, w = fade start fraction
 } pc;
 
-layout(location = 0) in  vec3 fragWorldPos;
+layout(location = 0) in  vec3 fragFromEye;
 layout(location = 0) out vec4 outColor;
 
 // Adaptive grid by LOD cross-fade (continuous across level steps, no hard seam). The
@@ -50,8 +50,8 @@ void main()
     // Coordinates relative to the grid frame origin: the lattice phase and the
     // colored axis lines follow the frame, so moving/rotating the working grid
     // is visible (the axis cross marks the origin).
-    float u = dot(fragWorldPos - pc.gridOrigin, pc.axisU);
-    float v = dot(fragWorldPos - pc.gridOrigin, pc.axisV);
+    float u = dot(fragFromEye - pc.originFromEye, pc.axisU);
+    float v = dot(fragFromEye - pc.originFromEye, pc.axisV);
     float fwu = max(fwidth(u), 1e-8);
     float fwv = max(fwidth(v), 1e-8);
     float fw  = max(fwu, fwv);
@@ -60,7 +60,7 @@ void main()
     // to begin near/before the camera for a gentle global falloff (the useful range at
     // grazing angles). Clamp the near edge below the far edge so the smoothstep can
     // never invert (which would blank the whole grid).
-    float metric   = dot(fragWorldPos - pc.gridCenter, pc.gridForward);
+    float metric   = dot(fragFromEye - pc.centerFromEye, pc.gridForward);
     float fadeNear = min(pc.fadeEnd * pc.style.w, pc.fadeEnd - 1.0);
     float fade     = 1.0 - smoothstep(fadeNear, pc.fadeEnd, metric);
     if (fade < 0.001)

@@ -8,6 +8,8 @@
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
+#include <render/EyeRelativeViewProjection.h>
+#include <render/extract/Camera.h>
 #include <shaders/kParticleMeshFragSpv.h>
 #include <shaders/kParticleMeshVertSpv.h>
 
@@ -15,9 +17,10 @@
 #include <cstddef>
 #include <cstring>
 
-static_assert(offsetof(ParticleMeshPushConstants, AmbientSky) == 64);
-static_assert(offsetof(ParticleMeshPushConstants, AmbientGround) == 80);
-static_assert(sizeof(ParticleMeshPushConstants) == 96);
+static_assert(offsetof(ParticleMeshPushConstants, Eye) == 64);
+static_assert(offsetof(ParticleMeshPushConstants, AmbientSky) == 80);
+static_assert(offsetof(ParticleMeshPushConstants, AmbientGround) == 96);
+static_assert(sizeof(ParticleMeshPushConstants) == 112);
 static_assert(offsetof(ParticleMeshInstance, Scale) == 12);
 static_assert(offsetof(ParticleMeshInstance, Rotation) == 16);
 static_assert(offsetof(ParticleMeshInstance, Color) == 24);
@@ -110,7 +113,8 @@ bool ParticleMeshPass::EnsurePipeline(const FrameContext& frame)
     });
 }
 
-ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const ParticleMeshPushConstants& push,
+ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const CameraRenderData& camera,
+                                              const ParticleMeshAmbient& ambient,
                                               const ParticleRenderFrame& particles)
 {
     ParticleMeshDrawResult result;
@@ -140,8 +144,12 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const P
     viewport.maxDepth = 1.0f;
     const VkRect2D scissor = ScissorOf(frame);
 
-    ParticleMeshPushConstants pushed = push;
-    pushed.ViewProjection = push.ViewProjection.Transposed();
+    const ParticleMeshPushConstants push{
+        .EyeRelativeViewProjection = MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed(),
+        .Eye = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z, 0.0f),
+        .AmbientSky = ambient.Sky,
+        .AmbientGround = ambient.Ground,
+    };
     const VkBuffer instances = Buffers->GetBuffer(grant.Grant.Buffer);
     const VkDeviceSize offset = grant.Grant.Offset;
     const VkDescriptorSet bindless = Descriptors->GetBindlessSet();
@@ -149,7 +157,7 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const P
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
     vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 1, 1, &bindless, 0, nullptr);
     vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                       sizeof(pushed), &pushed);
+                       sizeof(push), &push);
     // Binding 1 is the instance stream; the submitter binds each mesh at binding 0.
     vkCmdBindVertexBuffers(frame.Cmd, 1, 1, &instances, &offset);
     Submitter.Invalidate();
