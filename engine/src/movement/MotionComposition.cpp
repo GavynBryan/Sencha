@@ -109,7 +109,7 @@ MotionRequest ComposeMotion(const LocomotionOutput& locomotion,
         ? locomotion.GravityScale
         : 1.0f;
     request.SpeedLimit = std::isfinite(locomotion.SpeedLimit)
-        ? std::max(0.0f, locomotion.SpeedLimit)
+        ? std::max(kMinimumCharacterSpeedLimit, locomotion.SpeedLimit)
         : kDefaultCharacterSpeedLimit;
 
     // Locomotion velocity is the controllable, support-relative world-space

@@ -62,6 +62,8 @@ inline constexpr float kDefaultBodyMaxSpeed = 500.0f;
 // The same for a character. Local collision sets reach far enough for one tick at this
 // speed (docs/physics/local-collision.md, "Limits").
 inline constexpr float kDefaultCharacterSpeedLimit = 50.0f;
+// The lowest a character's speed limit composes to: a limit of zero would hold gravity too.
+inline constexpr float kMinimumCharacterSpeedLimit = 1.0f;
 
 // Coarse collision category. Drives broadphase pairing: Static never pairs with
 // Static, everything solid pairs with Static and Moving, Trigger reports overlap

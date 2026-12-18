@@ -59,7 +59,7 @@ namespace
                        "Ground one stride covers, a step with each foot. Zero counts no strides.", "m", 0.0),
             FloatField("speed_limit", "Speed limit",
                        "Fastest the character goes by any means, falling and being thrown included. "
-                       "50 when no layer sets it.",
+                       "50 when no layer sets it; at least 1, since zero would hold it in the air.",
                        "m/s", 0.0),
         };
         // Multiplying starts at the identity, replacing and offsetting at zero,

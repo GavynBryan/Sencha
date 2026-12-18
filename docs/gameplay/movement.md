@@ -268,12 +268,15 @@ never changes movement on its own.
 `speed_limit` is the fastest the character goes by any means: walking, falling,
 carried by a platform, thrown by an impulse or an override. It is held after
 composition (`ComposeMotion`), on the whole velocity, so direction is kept. It is
-not `max_speed`, the speed locomotion accelerates towards. The default is
+not `max_speed`, the speed locomotion accelerates towards. A limit below
+`kMinimumCharacterSpeedLimit`, 1 m/s, composes to it: a limit of zero would hold the
+character in the air, gravity included. The default is
 `kDefaultCharacterSpeedLimit`, 50 m/s: a fall of 128 m under one gravity reaches
 it, and nothing the templates author comes near. Local collision sets reach far
 enough for one 60 Hz tick at that speed, so a fall into an aperture at the limit
 still finds the opening (`docs/physics/local-collision.md`, "Limits"); a profile
-that raises it makes its character ask those links for more reach.
+that raises it makes its character ask those links for more reach, up to
+`LocalCollisionSets::MaxAskedReach`, 8 m.
 
 `stride_length` is the one coefficient movement itself does not use: it is the
 ground one stride covers, which `StrideCycleSystem` counts footfalls by. Stride

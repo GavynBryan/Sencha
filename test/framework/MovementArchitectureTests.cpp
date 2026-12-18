@@ -200,6 +200,23 @@ TEST(MotionCompositionTest, TheTotalIsHeldToTheSpeedLimitInItsOwnDirection)
         << "at the limit exactly, nothing is taken away";
 }
 
+// A limit of zero would hold a character in the air, gravity included.
+TEST(MotionCompositionTest, ALimitBelowTheMinimumComposesToTheMinimumAndStillMoves)
+{
+    for (const float asked : { 0.0f, -5.0f, kMinimumCharacterSpeedLimit * 0.5f })
+    {
+        const LocomotionOutput locomotion{ .Velocity = Vec3d(0.0f, -20.0f, 0.0f), .SpeedLimit = asked };
+        const MotionRequest held = ComposeMotion(locomotion, nullptr, MotionAxisOverride{}, MotionImpulse{});
+        EXPECT_FLOAT_EQ(held.SpeedLimit, kMinimumCharacterSpeedLimit) << asked;
+        EXPECT_NEAR(held.Velocity.Magnitude(), kMinimumCharacterSpeedLimit, 1e-4f) << asked;
+        EXPECT_LT(held.Velocity.Y, 0.0f) << asked << ": falls";
+    }
+    const LocomotionOutput atTheMinimum{ .Velocity = Vec3d(0.0f, -20.0f, 0.0f),
+                                         .SpeedLimit = kMinimumCharacterSpeedLimit };
+    EXPECT_FLOAT_EQ(ComposeMotion(atTheMinimum, nullptr, MotionAxisOverride{}, MotionImpulse{}).SpeedLimit,
+                    kMinimumCharacterSpeedLimit);
+}
+
 TEST(MotionCompositionTest, RecordsWhetherAnActionReplacedThePlanarChannel)
 {
     const LocomotionOutput locomotion{ .Velocity = Vec3d(3.0f, 0.0f, 0.0f) };
