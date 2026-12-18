@@ -21,9 +21,10 @@ bool CollisionProfiles::AddChannel(std::string_view name, std::string& refusal)
     }
     if (std::ranges::find(Channels, name) != Channels.end())
         return true;
-    if (Channels.size() == 32)
+    if (Channels.size() == kCollisionChannelCount)
     {
-        refusal = std::format("'{}' finds no channel left: a game has {}", name, 32 - kFirstGameCollisionChannel);
+        refusal = std::format("'{}' finds no channel left: a game has {}", name,
+                              kCollisionChannelCount - kFirstGameCollisionChannel);
         return false;
     }
     Channels.emplace_back(name);
