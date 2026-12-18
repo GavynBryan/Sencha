@@ -12,6 +12,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <physics/CharacterMover.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
 #include <movement/components/CharacterFacts.h>
@@ -230,6 +231,7 @@ void CharacterMoverPool::Reconcile(
 
     ++ReconcileCount;
     const World& readOnly = world;
+    const CollisionProfiles& profiles = CollisionProfilesOf(readOnly);
 
     state.PendingQuery.ForEachChunkIn(partitions, [&](auto& view)
     {
@@ -255,6 +257,7 @@ void CharacterMoverPool::Reconcile(
             config.GroundSnapDistance = controllers[index].GroundSnapDistance;
             config.SkinWidth = controllers[index].SkinWidth;
             config.Owner = entity;
+            config.Collision = profiles.FilterOr(controllers[index].Profile, kCharacterCollision);
             state.Slots[slot].Shape = controllers[index];
             state.Slots[slot].Mover.emplace(
                 *Simulation,

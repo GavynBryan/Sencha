@@ -386,6 +386,22 @@ committed, and existing suites pass unchanged.
 
 Goal: what collides with what is data, on bodies and on queries.
 
+**Done** on `claude/physics-channels`; how it works is in `docs/physics/collision-channels.md`.
+Where the code and this section differ:
+
+- The object layers already were the list under "Backend", so the pair table stays as it was
+  and nothing was deleted. `PhysicsLayers.h` holds it as a constant and asserts at compile time
+  that the defaults of any two layers it pairs meet; the table test pins the same rule against
+  a written copy of the table. The converse is not true and is not claimed: a character and
+  its own body are both on Character, and only the layers keep them apart.
+- `CollisionLayer` stays in `BodyDesc` as the kind of body, static, moving or sensor, which the
+  broadphase needs and a filter cannot say. Nothing outside physics switches on it.
+- A sensor applies the rule in a fourth place, its own overlap test, beside the three below.
+- The engine's defaults meet every game channel, so a channel a game adds is blocked by
+  ordinary bodies until a profile says otherwise.
+- The portal plan's exit-room test still asks as a default character, whatever its profile
+  (`docs/deferred.md`).
+
 ### Model
 
 ```cpp

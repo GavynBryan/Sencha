@@ -30,7 +30,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `RigidBodyBinding::Reconcile` (`engine/src/physics/RigidBodyBinding.cpp:160`): creates and removes bodies when components or residency change.
 - `SensorOverlaps::Commit` (`engine/src/physics/SensorOverlaps.cpp:40`): turns this tick's overlap sample into enter, stay and exit occurrences.
 - `BodyContactListener::EndStep` (`engine/src/physics/BodyContactListener.cpp:251`): turns the contacts a step found into one began, persisted or ended event per pair.
-- `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairFilters.cpp:15`): tells the step which pairs of bodies pass through each other and which local collision set a body meets, before it looks for contacts.
+- `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairFilters.cpp:15`): tells the step which pairs of bodies meet by channel (`docs/physics/collision-channels.md`), which pass through each other and which local collision set a body meets, before it looks for contacts.
 
 ## 5. Invariants
 
@@ -45,6 +45,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - A body that reuses a removed one's id inherits no exclusion: `BodyPairExclusion.ALaterBodyWithTheSameIdInheritsNoPair` (`test/physics/BodyPairExclusionTests.cpp`).
 - A change of the static geometry a body meets acts in the next step, asleep or not: `StaticCollisionAtRest.AChangeActsInTheNextStep` (`test/physics/BodyStaticCollisionTests.cpp`).
 - Removing one joint does not change how the rest are solved: `FixedConstraint.AnotherJointsRemovalDoesNotChangeHowTheRestAreSolved` (`test/physics/FixedConstraintTests.cpp`).
+- The default profiles meet wherever the object layers pair, which lets two bodies without a pair filter skip the channel rule: `static_assert` on `DefaultsMeetWhereLayersPair` (`engine/src/physics/PhysicsLayers.h`) and `CollisionChannelTable.DefaultProfilesMeetWhereverTheOldLayerTablePairs` (`test/physics/CollisionChannelTableTests.cpp`).
 - The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`).
 
 ### Unchecked

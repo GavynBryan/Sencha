@@ -2,6 +2,7 @@
 
 #include <core/metadata/ComponentHoldsPlacement.h>
 #include <ecs/ComponentAnnotations.h>
+#include <physics/CollisionProfiles.h>
 
 #include <algorithm>
 
@@ -47,6 +48,11 @@ CharacterController
     SENCHA_FIELD("skin_width")
     SENCHA_TOOLTIP("Gap kept between the capsule and what it touches.")
     float SkinWidth = 0.02f;
+
+    SENCHA_FIELD("profile")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("What the body is and what it meets. None is Character.")
+    CollisionProfileId Profile{};
 };
 
 // Half the capsule's straight part: the distance from its centre to either hemisphere's centre.

@@ -231,7 +231,8 @@ protected:
     }
 
     // A static box with an entity of its own, which can carry attributes and tags.
-    EntityId Box(const Vec3d& centre, const Vec3d& half, bool damageable = true)
+    EntityId Box(const Vec3d& centre, const Vec3d& half, bool damageable = true,
+                 CollisionFilter collision = kWorldCollision)
     {
         const EntityId entity = WorldState.CreateEntity();
         WorldState.AddComponent<LocalTransform>(entity, LocalTransform{ Transform3f{ centre, Quatf::Identity(),
@@ -249,6 +250,7 @@ protected:
         body.Motion = BodyMotion::Static;
         body.Layer = CollisionLayer::Static;
         body.UserData = PackEntity(entity);
+        body.Collision = collision;
         (void)Physics.AddBody(body);
         return entity;
     }
@@ -514,6 +516,23 @@ TEST_F(ProjectileFixture, ASplashReachesWhatItCanSeeButNeitherItsInstigatorNorWh
     EXPECT_FLOAT_EQ(HealthOf(near), 97.0f) << "within the splash and in sight";
     EXPECT_FLOAT_EQ(HealthOf(hidden), 100.0f) << "behind the wall";
     EXPECT_FLOAT_EQ(HealthOf(Shooter), 100.0f);
+}
+
+TEST_F(ProjectileFixture, ASplashIsAShotToWhatItReachesAndToWhatIsInItsWay)
+{
+    Bolt([](Projectile& p) {
+        p.SplashRadius = 3.0f;
+        p.SplashEffect = "asset://effects/burn.sdata";
+    });
+    constexpr CollisionFilter kNoShots{ .Is = CollisionChannels::World,
+                                        .Meets = CollisionChannels::All & ~CollisionChannels::Shot };
+    (void)Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.5f, 2.0f, 2.0f));
+    const EntityId passed = Box(Vec3d(2.0f, 0.0f, 0.9f), Vec3d(0.5f, 0.5f, 0.2f), true, kNoShots);
+    const EntityId beyond = Box(Vec3d(2.0f, 0.0f, 2.0f), Vec3d(0.3f, 0.3f, 0.3f));
+    (void)Launch();
+    Ticks(5);
+    EXPECT_FLOAT_EQ(HealthOf(passed), 100.0f) << "it does not meet shots";
+    EXPECT_FLOAT_EQ(HealthOf(beyond), 97.0f) << "what does not meet shots hid it";
 }
 
 TEST_F(ProjectileFixture, AFusedProjectileSplashesWhereItsTimeRunsOut)

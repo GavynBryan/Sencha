@@ -103,7 +103,7 @@ void SightScan::Run(const World& world, const StoragePartitionSet& partitions, c
             continue;
         }
         const EntityId ignore[] = { observer.Entity };
-        const PhysicsQueryFilter filter{ .IgnoreEntities = ignore };
+        const PhysicsQueryFilter filter{ .IgnoreEntities = ignore, .Collision = kSightQuery };
 
         const bool filtered = observer.LooksFor.IsValid();
         const std::span<const std::uint8_t> carrying =

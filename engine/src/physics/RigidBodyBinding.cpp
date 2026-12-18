@@ -7,6 +7,7 @@
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/Collider.h>
 #include <physics/components/PhysicsBodyLink.h>
@@ -172,6 +173,7 @@ void RigidBodyBinding::Reconcile(
 {
     ++ReconcileCount;
     const World& readOnly = world;
+    const CollisionProfiles& profiles = CollisionProfilesOf(readOnly);
 
     readOnly.ForEachComponent<Collider>(
         [&](EntityId entity, const Collider& collider)
@@ -196,6 +198,7 @@ void RigidBodyBinding::Reconcile(
         desc.Motion = motion;
         desc.Layer = DeriveLayer(motion, collider.IsTrigger);
         desc.IsTrigger = collider.IsTrigger;
+        desc.Collision = profiles.FilterOr(collider.Profile, DefaultCollisionFilter(motion));
         desc.Friction = collider.Friction;
         desc.Restitution = collider.Restitution;
         desc.Mass = body != nullptr ? body->Mass : 1.0f;

@@ -44,6 +44,8 @@ struct CharacterMoverConfig
 
     // The entity a query names when it strikes the character's body.
     EntityId Owner{};
+
+    CollisionFilter Collision = kCharacterCollision;
 };
 
 enum class CharacterSupportKind : uint8_t

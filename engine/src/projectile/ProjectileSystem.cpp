@@ -537,7 +537,8 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
         ignored[count++] = entity;
     const PhysicsQueryFilter filter{ .IncludeTriggers = false,
                                      .IgnoreEntities = { ignored.data(), count },
-                                     .IncludeCharacters = definition.Definition.HitsCharacters };
+                                     .IncludeCharacters = definition.Definition.HitsCharacters,
+                                     .Collision = kShotQuery };
 
     const PhysicsQueries queries(*Host.Physics);
     const ResolvedLinks* resolved = crossed != nullptr ? Entities->TryGetResource<ResolvedLinks>() : nullptr;
@@ -685,7 +686,8 @@ void ProjectileSystem::Splash(ProjectileMotion& motion, const ResolvedProjectile
     std::array<EntityId, 1> self{ instigator };
     const PhysicsQueryFilter filter{ .IncludeTriggers = false,
                                      .IgnoreEntities = { self.data(), instigator.IsValid() ? 1u : 0u },
-                                     .IncludeCharacters = definition.Definition.HitsCharacters };
+                                     .IncludeCharacters = definition.Definition.HitsCharacters,
+                                     .Collision = kShotQuery };
     const PhysicsQueries queries(*Host.Physics);
     Overlaps.clear();
     queries.OverlapShape(CollisionShape::MakeSphere(radius), point, Quatf::Identity(), Overlaps, filter);

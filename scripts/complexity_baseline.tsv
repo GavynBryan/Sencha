@@ -104,7 +104,6 @@
 17	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::ProcessFrame
 17	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	AppendCutNotes
 19	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	BrushModifierEditorAdapter::EditSharedInspector
-28	editor/level_editor/src/authoring/ColliderEditorAdapter.cpp	ColliderEditorAdapter::SetInspectorValue
 35	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::ActOnComponents
 75	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
 19	editor/level_editor/src/authoring/EquipmentStateEditorAdapter.cpp	EquipmentStateEditorAdapter::SetInspectorValue

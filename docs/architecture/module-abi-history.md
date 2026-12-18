@@ -2956,3 +2956,18 @@ existing bodies behave as before. Scene and save JSON read a record without `max
 its default, so the scene version and the save format do not change; `RigidBody`'s schema
 fingerprint changes, so cooked scenes holding one are recooked. Nothing new is replicated:
 the wire is unchanged.
+
+## v129
+
+What collides with what is data. `physics/PhysicsTypes.h` gains `CollisionFilter`,
+`FiltersMeet`, `CollisionChannels`, the engine's profiles and query filters, and
+`DefaultCollisionFilter`. `PhysicsQueryFilter`, `BodyDesc` and `CharacterMoverConfig` each
+gain a trailing `Collision`, so their layouts move, and `PhysicsWorld` gains
+`GetCollisionFilter`. `physics/CollisionProfiles.h` and
+`physics/CollisionProfileDeclarations.h` are new: `CollisionProfileId`, the World resource
+`CollisionProfiles` and the `physics.collision_profiles` data type. `Collider` and
+`CharacterController` gain `Profile` and grow. Scene JSON reads a record without it as no
+profile, which derives what the body had before, so the scene version does not change; the
+schema fingerprints of both change, so cooked scenes holding them are recooked. Neither is
+saved or replicated: the save and wire formats are unchanged. `physics/LevelGeometry.h` gains
+`LevelBacksShot`, the rule the backstop measure and a game share.

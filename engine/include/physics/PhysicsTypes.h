@@ -67,8 +67,7 @@ inline constexpr float kMinimumCharacterSpeedLimit = 1.0f;
 
 // Coarse collision category. Drives broadphase pairing: Static never pairs with
 // Static, everything solid pairs with Static and Moving, Trigger reports overlap
-// without resolving it. A fixed, mechanical set; gameplay collision rules layer
-// on top of contacts, not by inventing new layers here.
+// without resolving it. What collides with what past that is a CollisionFilter's.
 enum class CollisionLayer : uint8_t
 {
     Static = 0,
@@ -78,6 +77,63 @@ enum class CollisionLayer : uint8_t
     // Met only by a body, mover or query naming the body.
     LocalCollision = 4,
 };
+
+// What a body, a character or a query is, and what it responds to, as sets of channels
+// (docs/physics/collision-channels.md).
+struct CollisionFilter
+{
+    uint32_t Is = 0;
+    uint32_t Meets = 0;
+
+    friend bool operator==(const CollisionFilter&, const CollisionFilter&) = default;
+};
+
+[[nodiscard]] constexpr bool FiltersMeet(CollisionFilter a, CollisionFilter b)
+{
+    return (a.Is & b.Meets) != 0 && (b.Is & a.Meets) != 0;
+}
+
+inline constexpr uint32_t kCollisionChannelCount = 32;
+// The bits below it are the engine's, three of them reserved.
+inline constexpr uint32_t kFirstGameCollisionChannel = 8;
+
+namespace CollisionChannels
+{
+inline constexpr uint32_t World = 1u << 0;
+inline constexpr uint32_t Prop = 1u << 1;
+inline constexpr uint32_t Character = 1u << 2;
+inline constexpr uint32_t Shot = 1u << 3;
+inline constexpr uint32_t Sight = 1u << 4;
+inline constexpr uint32_t Game = ~0u << kFirstGameCollisionChannel;
+inline constexpr uint32_t All = ~0u;
+}
+
+// The engine's profiles meet every channel a game adds, so a game's own profiles say
+// alone what its channels meet.
+inline constexpr CollisionFilter kWorldCollision{
+    .Is = CollisionChannels::World,
+    .Meets = CollisionChannels::Prop | CollisionChannels::Character | CollisionChannels::Shot
+        | CollisionChannels::Sight | CollisionChannels::Game,
+};
+inline constexpr CollisionFilter kPropCollision{
+    .Is = CollisionChannels::Prop,
+    .Meets = kWorldCollision.Meets | CollisionChannels::World,
+};
+inline constexpr CollisionFilter kCharacterCollision{
+    .Is = CollisionChannels::Character,
+    .Meets = kPropCollision.Meets & ~CollisionChannels::Character,
+};
+
+// A query answers to the body's side alone: what meets the channel it is on.
+inline constexpr CollisionFilter kAnyQuery{ .Is = CollisionChannels::All, .Meets = CollisionChannels::All };
+inline constexpr CollisionFilter kShotQuery{ .Is = CollisionChannels::Shot, .Meets = CollisionChannels::All };
+inline constexpr CollisionFilter kSightQuery{ .Is = CollisionChannels::Sight, .Meets = CollisionChannels::All };
+
+// What a body that names no profile has.
+[[nodiscard]] constexpr CollisionFilter DefaultCollisionFilter(BodyMotion motion)
+{
+    return motion == BodyMotion::Static ? kWorldCollision : kPropCollision;
+}
 
 // Opaque handle to a body inside a PhysicsWorld. Mirrors the backend's body id
 // width without exposing the backend type. Its invalid sentinel matches the

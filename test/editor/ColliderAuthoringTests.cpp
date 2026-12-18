@@ -9,6 +9,8 @@
 #include "document/EditorDocument.h"
 
 #include <core/text/ValueText.h>
+#include <physics/CollisionProfiles.h>
+#include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
 
@@ -244,4 +246,40 @@ TEST_F(ColliderAuthoringTest, ABodysSectionOffersItsMotionQuality)
     EXPECT_EQ(quality->Value, "discrete");
     ASSERT_EQ(Inspector->CommitEdit("RigidBody/motion_quality", "swept"), PropertyEditResult::Applied);
     EXPECT_EQ(Entities().TryGet<RigidBody>(crate)->MotionQuality, BodyMotionQuality::Swept);
+}
+
+TEST_F(ColliderAuthoringTest, AColliderOffersEveryLoadedProfileAndEachEditIsAStep)
+{
+    std::string refusal;
+    const std::vector<std::string> world{ "World" };
+    const std::vector<std::string> character{ "Character" };
+    ASSERT_TRUE(Entities().AddResource<CollisionProfiles>().AddProfile("Player Clip", world, character, refusal));
+    const EntityId crate = Crate();
+    ASSERT_EQ(Inspector->Act("components", "add", "collider"), PropertyEditResult::Applied);
+
+    const std::vector<PropertyNode> rows = Inspector->Nodes();
+    const PropertyNode* profile = Find(rows, "collider:profile");
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->Value, "None");
+    EXPECT_EQ(profile->Descriptor.Choices,
+              (std::vector<std::string>{ "None", "World", "Prop", "Character", "Player Clip" }));
+
+    EXPECT_EQ(Inspector->CommitEdit("collider:profile", "Glass"), PropertyEditResult::Refused);
+    ASSERT_EQ(Inspector->CommitEdit("collider:profile", "Player Clip"), PropertyEditResult::Applied);
+    EXPECT_EQ(ColliderOn(crate).Profile, CollisionProfilesOf(Entities()).Find("Player Clip"));
+    EXPECT_EQ(Find(Inspector->Nodes(), "collider:profile")->Value, "Player Clip");
+    Workspace.Commands.Undo();
+    EXPECT_FALSE(ColliderOn(crate).Profile.IsValid());
+}
+
+TEST_F(ColliderAuthoringTest, ACharacterOffersEveryLoadedProfile)
+{
+    const EntityId body = Crate();
+    Entities().AddComponent<CharacterController>(body, CharacterController{});
+    const std::vector<PropertyNode> rows = Inspector->Nodes();
+    const PropertyNode* profile = Find(rows, "CharacterController/profile");
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->Descriptor.Choices, (std::vector<std::string>{ "None", "World", "Prop", "Character" }));
+    ASSERT_EQ(Inspector->CommitEdit("CharacterController/profile", "Prop"), PropertyEditResult::Applied);
+    EXPECT_EQ(Entities().TryGet<CharacterController>(body)->Profile, CollisionProfilesOf(Entities()).Find("Prop"));
 }
