@@ -63,3 +63,18 @@ TEST(JointVerbs, WhatHasNoMotorRefusesAndWhatIsNotMadeHasNoPosition)
     EXPECT_EQ(scene.Kept(door.Joint), before);
     EXPECT_FALSE(joints.Position(ball).has_value());
 }
+
+TEST(JointVerbs, ReadingAJointWhoseComponentWasTakenAwayBeforeTheSyncAnswersNothing)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(0.4f));
+    scene.Tick(60);
+    JointOperations joints(scene.Entities(), scene.Joints());
+    ASSERT_TRUE(joints.Position(door.Joint).has_value());
+
+    scene.Entities().RemoveComponent<PhysicsJoint>(door.Joint);
+    EXPECT_FALSE(joints.Position(door.Joint).has_value()) << "the binding still holds the joint until its sync";
+    EXPECT_FALSE(joints.SetMotor(door.Joint, JointMotorMode::Off, 0.0f).Answer().Accepted());
+    scene.Tick();
+    EXPECT_FALSE(joints.Position(door.Joint).has_value());
+}

@@ -167,6 +167,31 @@ TEST(PhysicsResidency, DormantGeometryStopsColliding)
     EXPECT_LT(ecs.TryGet<LocalTransform>(ball)->Value.Position.Y, restY - 1.0f);
 }
 
+TEST(PhysicsResidency, AColliderAddedBeforeAnEvictionIsStillBuiltAtTheNextSync)
+{
+    PhysicsWorld physics;
+    World ecs;
+    SetUpPhysics(ecs);
+    RigidBodyBinding binding(physics);
+    const EntityId hook = SpawnAt(ecs, Vec3d(0.0f, 9.0f, 0.0f), kFloorPartition);
+    ecs.AddComponent<Collider>(hook, Collider{ CollisionShape::MakeSphere(0.5f) });
+    StoragePartitionSet bothZones;
+    bothZones.Add(kFloorPartition);
+    bothZones.Add(kBallPartition);
+    Tick(binding, ecs, physics, 2, bothZones);
+    ASSERT_EQ(binding.BodyCount(), 1u);
+
+    const EntityId later = SpawnDynamicBall(ecs, Vec3d(0.0f, 5.0f, 0.0f), kBallPartition);
+    binding.EvictPartition(ecs, kFloorPartition);
+    EXPECT_EQ(binding.BodyCount(), 0u);
+
+    StoragePartitionSet ballOnly;
+    ballOnly.Add(kBallPartition);
+    Tick(binding, ecs, physics, 1, ballOnly);
+    EXPECT_TRUE(ecs.HasComponent<PhysicsBodyLink>(later)) << "nothing else changed since, and it was never built";
+    EXPECT_EQ(binding.BodyCount(), 1u);
+}
+
 TEST(PhysicsResidency, EvictionEndsTheJointsAndExclusionsOfWhatLeaves)
 {
     PhysicsWorld physics;

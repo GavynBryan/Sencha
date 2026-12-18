@@ -24,7 +24,8 @@ VerbRefusal<JointMotorRefusal> JointOperations::SetMotor(EntityId joint, JointMo
 
 std::optional<float> JointOperations::Position(EntityId joint) const
 {
-    const std::optional<float> position = Joints->PositionOf(joint);
-    const PhysicsJoint* made = static_cast<const World&>(*Entities).TryGet<PhysicsJoint>(joint);
+    const World& reader = *Entities;
+    const PhysicsJoint* made = reader.IsRegistered<PhysicsJoint>() ? reader.TryGet<PhysicsJoint>(joint) : nullptr;
+    const std::optional<float> position = made != nullptr ? Joints->PositionOf(joint) : std::nullopt;
     return position && made->Kind == JointKind::Hinge ? std::optional(ToDegrees(*position)) : position;
 }

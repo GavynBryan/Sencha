@@ -19,6 +19,9 @@
 
 namespace
 {
+// No version a world reaches: the next sync looks for what was added.
+constexpr uint64_t kReconcileDue = ~uint64_t{ 0 };
+
 CollisionLayer DeriveLayer(BodyMotion motion, bool isTrigger)
 {
     if (isTrigger)
@@ -180,6 +183,7 @@ void RigidBodyBinding::Reconcile(
             return;
 
         Owned.push_back(BodyRecord{ entity, id });
+        ++BodySetChanges;
         if (motion == BodyMotion::Dynamic && !body->Asleep)
         {
             Simulation->SetLinearVelocity(
@@ -217,6 +221,7 @@ void RigidBodyBinding::Reconcile(
             }
             Owned[index] = Owned.back();
             Owned.pop_back();
+            ++BodySetChanges;
             continue;
         }
         ++index;
@@ -329,6 +334,8 @@ void RigidBodyBinding::EvictPartition(
     World& world,
     StoragePartitionId partition)
 {
+    // The flush below changes the version too, so a change waiting for the next sync is told apart now.
+    const bool synced = State != nullptr && world.StructuralVersion(State->ActivePartitions) == LastStructuralVersion;
     if (State)
         State->ActivePartitions.Remove(partition);
     if (!Ready(world) || Owned.empty())
@@ -358,9 +365,10 @@ void RigidBodyBinding::EvictPartition(
         }
         Owned[index] = Owned.back();
         Owned.pop_back();
+        ++BodySetChanges;
     }
     state.Commands.Flush();
-    LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);
+    LastStructuralVersion = synced ? world.StructuralVersion(state.ActivePartitions) : kReconcileDue;
 }
 
 bool RigidBodyBinding::HoldsBodiesOf(StoragePartitionId partition) const
@@ -389,6 +397,7 @@ void RigidBodyBinding::EvictAll(World& world)
         }
     }
     Owned.clear();
+    ++BodySetChanges;
     state.Commands.Flush();
     state.ActivePartitions.Clear();
     LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);

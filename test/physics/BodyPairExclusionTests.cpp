@@ -222,3 +222,39 @@ TEST(BodyPairExclusion, SensorsAndQueriesStillFindAnExcludedBody)
                                                          PhysicsQueryFilter{ .IncludeTriggers = false });
     EXPECT_EQ(hit.Entity, kMover);
 }
+
+// A game and a joint may each hold one pair apart, and each lets go of only its own hold.
+TEST(BodyPairExclusion, AGameAndAJointEachUndoOnlyTheirOwn)
+{
+    Stack stack;
+    const auto fallsThrough = [&] {
+        StepTimes(stack.World, 120);
+        return Height(stack.World, stack.Upper) < 1.0f;
+    };
+
+    stack.World.ExcludePair(stack.Upper, stack.Lower);
+    stack.World.ExcludePair(stack.Lower, stack.Upper, PairExclusion::Joined);
+    stack.World.IncludePair(stack.Upper, stack.Lower, PairExclusion::Joined);
+    EXPECT_TRUE(stack.World.IsPairExcluded(stack.Upper, stack.Lower)) << "the game's own stays";
+    stack.World.IncludePair(stack.Upper, stack.Lower);
+    EXPECT_FALSE(stack.World.IsPairExcluded(stack.Upper, stack.Lower));
+
+    stack.World.ExcludePair(stack.Upper, stack.Lower, PairExclusion::Joined);
+    stack.World.IncludePair(stack.Upper, stack.Lower);
+    EXPECT_TRUE(stack.World.IsPairExcluded(stack.Lower, stack.Upper)) << "asking again does not undo a joint's";
+    EXPECT_TRUE(fallsThrough());
+    stack.World.IncludePair(stack.Lower, stack.Upper, PairExclusion::Joined);
+    EXPECT_FALSE(stack.World.IsPairExcluded(stack.Upper, stack.Lower));
+}
+
+TEST(BodyPairExclusion, AGameThatExcludedFirstKeepsThePairWhenAJointReleasesIt)
+{
+    Stack stack;
+    stack.Settle(false);
+    stack.World.ExcludePair(stack.Upper, stack.Lower);
+    stack.World.ExcludePair(stack.Upper, stack.Lower, PairExclusion::Joined);
+    stack.World.IncludePair(stack.Upper, stack.Lower, PairExclusion::Joined);
+    StepTimes(stack.World, 120);
+    EXPECT_TRUE(stack.World.IsPairExcluded(stack.Upper, stack.Lower));
+    EXPECT_NEAR(Height(stack.World, stack.Upper), 0.5f, 0.03f) << "it fell through, as the game asked";
+}

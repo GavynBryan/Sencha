@@ -156,7 +156,7 @@ PhysicsJoint
 
     SENCHA_FIELD("min_distance")
     SENCHA_LABEL("Shortest")
-    SENCHA_TOOLTIP("Metres the two points stay apart. Zero is as placed, which holds them like a rod. For a rope that may go slack, give a small number.")
+    SENCHA_TOOLTIP("Metres the two points stay at least apart. Zero is no shortest distance, so a rope may go slack. For a rod, set this and the longest to one number.")
     float MinDistance = 0.0f;
 
     SENCHA_FIELD("max_distance")
@@ -205,6 +205,10 @@ PhysicsJoint
     // Set when it breaks. Cleared, the joint is made again.
     SENCHA_FIELD("broken") SENCHA_RUNTIME
     bool Broken = false;
+    // Set once `joint.broken` has gone out for this break, so a break made while its zone did not step, or
+    // restored from a save, is told once. Cleared with `Broken`.
+    SENCHA_FIELD("break_told") SENCHA_RUNTIME
+    bool BreakTold = false;
 
     // Where the joint was placed, in the world, and in each end's space with no scale. Each
     // is taken once, so limits keep meaning what they did however the ends have moved.

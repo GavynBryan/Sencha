@@ -34,10 +34,12 @@
 #include <logic/ResponsesSystem.h>
 #include <physics/JointBinding.h>
 #include <physics/JointBrokenEvent.h>
+#include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/SensorOverlaps.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/PhysicsJoint.h>
+#include <world/relocation/Relocation.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
@@ -1167,7 +1169,7 @@ TEST_F(ResponsesFixture, AJointThatBreaksTellsItsOwnResponsesOnceAndNamesItsEnds
     JointBreakSystem breaks(joints, *System);
     const auto step = [&] {
         PhysicsContext context{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
-        joints.SyncToPhysics(WorldState, Logic);
+        joints.SyncToPhysics(WorldState, Logic, 0);
         breaks.Physics(context);
         WorldState.AdvanceFrame();
         Tick();
@@ -1175,6 +1177,82 @@ TEST_F(ResponsesFixture, AJointThatBreaksTellsItsOwnResponsesOnceAndNamesItsEnds
     step();
     EXPECT_TRUE(Calls.empty());
     WorldState.TryGet<PhysicsJoint>(joint)->Broken = true;
+    step();
+    step();
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, crate);
+    EXPECT_EQ(Calls[0].Producer, joint);
+}
+
+TEST_F(ResponsesFixture, AJointTheStepBreaksTellsItsResponsesOnce)
+{
+    const std::string bindings = Bindings({ Binding("snapped", "joint.broken", R"({"commands": [
+        {"verb": "test.record", "arguments": {"target": {"port": "b"}}}]})") });
+    PhysicsWorld simulation;
+    BodyDesc body;
+    body.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f));
+    body.Position = Vec3d(0.0f, 4.0f, 0.0f);
+    body.Motion = BodyMotion::Dynamic;
+    body.Layer = CollisionLayer::Moving;
+    const EntityId crate = WorldState.CreateEntity();
+    WorldState.AddComponent<PhysicsBodyLink>(crate, PhysicsBodyLink{ simulation.AddBody(body) });
+    const auto at = [](float x, float y) { return Transform3f(Vec3d(x, y, 0.0f), Quatf::Identity(), Vec3d::One()); };
+    WorldState.AddComponent<LocalTransform>(crate, LocalTransform{ at(0.0f, 4.0f) });
+    WorldState.AddComponent<WorldTransform>(crate, WorldTransform{ at(0.0f, 4.0f) });
+    const EntityId joint = Place(bindings);
+    WorldState.AddComponent<LocalTransform>(joint, LocalTransform{ at(0.0f, 5.0f) });
+    WorldState.AddComponent<WorldTransform>(joint, WorldTransform{ at(0.0f, 5.0f) });
+    WorldState.AddComponent<PhysicsJoint>(
+        joint, PhysicsJoint{ .Kind = JointKind::Fixed, .B = { crate, {} }, .BreakForce = 1.0f });
+
+    JointBinding joints(simulation);
+    JointBreakSystem breaks(joints, *System);
+    for (int tick = 0; tick < 10; ++tick)
+    {
+        PhysicsContext context{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
+        joints.SyncToPhysics(WorldState, Logic, 0);
+        simulation.Step(1.0f / 60.0f);
+        joints.SyncFromPhysics(WorldState);
+        breaks.Physics(context);
+        WorldState.AdvanceFrame();
+        Tick();
+    }
+    EXPECT_TRUE(WorldState.TryGet<PhysicsJoint>(joint)->Broken) << "the step broke it, not a hand";
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, crate);
+    EXPECT_EQ(Calls[0].Producer, joint);
+}
+
+TEST_F(ResponsesFixture, AJointAPortalPartsTellsItsResponsesOnce)
+{
+    const std::string bindings = Bindings({ Binding("snapped", "joint.broken", R"({"commands": [
+        {"verb": "test.record", "arguments": {"target": {"port": "b"}}}]})") });
+    RegisterPhysicsRelocation(WorldState);
+    const EntityId crate = WorldState.CreateEntity();
+    const EntityId joint = Place(bindings);
+    WorldState.AddComponent<LocalTransform>(joint, {});
+    WorldState.AddComponent<WorldTransform>(joint, {});
+    WorldState.AddComponent<LocalTransform>(crate, {});
+    WorldState.AddComponent<WorldTransform>(crate, {});
+    WorldState.AddComponent<PhysicsJoint>(joint, PhysicsJoint{ .B = { crate, {} } });
+
+    PhysicsWorld simulation;
+    JointBinding joints(simulation);
+    JointBreakSystem breaks(joints, *System);
+    const auto step = [&] {
+        PhysicsContext context{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
+        joints.SyncToPhysics(WorldState, Logic, 0);
+        breaks.Physics(context);
+        WorldState.AdvanceFrame();
+        Tick();
+    };
+    step();
+    ASSERT_TRUE(Calls.empty());
+
+    const RigidRelocation through{ .Mapping = Transform3f(Vec3d(20.0f, 0.0f, 0.0f), Quatf::Identity(), Vec3d::One()) };
+    ASSERT_EQ(RelocateEntity(WorldState, crate, through).Outcome, RelocationOutcome::Relocated);
+    ASSERT_TRUE(WorldState.TryGet<PhysicsJoint>(joint)->Broken);
+    step();
     step();
     step();
     ASSERT_EQ(Calls.size(), 1u);

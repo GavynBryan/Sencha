@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -104,9 +105,8 @@ namespace
 {
 // Works out what the component does not keep yet, from where it and its ends stand now.
 // An end it was given since it was last seen is measured afresh.
-template <typename Ends>
 PhysicsJoint WithKeptPoses(const World& world, EntityId entity, PhysicsJoint joint, const PhysicsJoint* before,
-                           const Ends& ends)
+                           const EndNow& endA, const EndNow& endB)
 {
     if (!joint.Placed.Known)
     {
@@ -121,8 +121,8 @@ PhysicsJoint WithKeptPoses(const World& world, EntityId entity, PhysicsJoint joi
         const BodyTransform at = ReadPose(world, end.Entity);
         within = PoseWithin(joint.Placed, at.Position, at.Rotation);
     };
-    keep(ends.A, before != nullptr && before->A != joint.A, joint.InA);
-    keep(ends.B, before != nullptr && before->B != joint.B, joint.InB);
+    keep(endA, before != nullptr && before->A != joint.A, joint.InA);
+    keep(endB, before != nullptr && before->B != joint.B, joint.InB);
     return joint;
 }
 } // namespace
@@ -151,6 +151,7 @@ struct JointBinding::SceneState
     Query<Changed<PhysicsJoint>> Changes;
     StoragePartitionSet Partitions;
     std::uint64_t StructuralVersion = 0;
+    std::uint64_t BodySet = 0;
     std::uint32_t LastFrame = 0;
     bool Reconciled = false;
 };
@@ -166,7 +167,7 @@ JointBinding::~JointBinding()
         Release(record);
 }
 
-void JointBinding::SyncToPhysics(World& world, const StoragePartitionSet& partitions)
+void JointBinding::SyncToPhysics(World& world, const StoragePartitionSet& partitions, std::uint64_t bodySet)
 {
     BrokenLast.clear();
     if (!world.IsRegistered<PhysicsJoint>() || !world.IsRegistered<PhysicsBodyLink>())
@@ -174,21 +175,29 @@ void JointBinding::SyncToPhysics(World& world, const StoragePartitionSet& partit
     if (State == nullptr)
         State = std::make_unique<SceneState>(world);
 
-    // An end comes, goes or is built again by a structural change of a partition that steps.
+    // A joint comes or goes with a structural change of a partition that steps, and an end's body is
+    // made or removed with the set of bodies. Neither says which joint it touches.
     const std::uint64_t version = world.StructuralVersion(partitions);
-    if (!State->Reconciled || State->StructuralVersion != version || !(State->Partitions == partitions))
+    const bool bodiesChanged = State->BodySet != bodySet;
+    const bool structural = !State->Reconciled || State->StructuralVersion != version
+        || !(State->Partitions == partitions);
+    if (structural || bodiesChanged)
     {
-        ReconcileAll(world, partitions);
+        ExamineStructural(world, partitions, bodySet);
         State->Partitions = partitions;
-        State->StructuralVersion = version;
+        State->BodySet = bodySet;
+        // Re-read, as naming an end adds a component.
+        State->StructuralVersion = world.StructuralVersion(partitions);
         State->Reconciled = true;
     }
     else if (!Records.empty())
         ExamineChanged(world, partitions);
+    if (std::exchange(MadeSome, false))
+        OrderBySaveIdentity(world);
     State->LastFrame = world.CurrentFrame();
 }
 
-void JointBinding::ReconcileAll(World& world, const StoragePartitionSet& partitions)
+void JointBinding::RefreshPresent(const StoragePartitionSet& partitions)
 {
     Present.clear();
     State->Joints.ForEachChunkIn(partitions, [&](auto& view) {
@@ -212,31 +221,62 @@ void JointBinding::ReconcileAll(World& world, const StoragePartitionSet& partiti
             arrived.push_back(Record{ .Entity = entity });
     Records.insert(Records.end(), arrived.begin(), arrived.end());
     std::ranges::inplace_merge(Records, Records.begin() + static_cast<std::ptrdiff_t>(known), {}, &Record::Entity);
-    for (Record& record : Records)
-        Examine(world, record);
 }
 
-void JointBinding::ExamineChanged(World& world, const StoragePartitionSet& partitions)
+void JointBinding::CollectChanged(const StoragePartitionSet& partitions)
 {
-    Present.clear();
+    Touched.clear();
     // What was written in the frame of the last sync may have been written after it.
     const std::uint32_t reference = State->LastFrame > 0 ? State->LastFrame - 1 : 0;
     State->Changes.ForEachChunkIn(
         partitions,
         [&](auto& view) {
             for (std::uint32_t row = 0; row < view.Count(); ++row)
-                Present.push_back(view.Entity(row));
+                Touched.push_back(view.Entity(row));
         },
         reference);
-    std::ranges::sort(Present);
-    for (const EntityId entity : Present)
+    std::ranges::sort(Touched);
+}
+
+void JointBinding::ExamineStructural(World& world, const StoragePartitionSet& partitions, std::uint64_t bodySet)
+{
+    const bool bodiesChanged = State->BodySet != bodySet;
+    RefreshPresent(partitions);
+    if (Records.empty())
+        return;
+    CollectChanged(partitions);
+    for (Record& record : Records)
+        if (bodiesChanged || record.IsNew || !record.SeenEnds.AreHere()
+            || std::ranges::binary_search(Touched, record.Entity))
+            Examine(world, record);
+}
+
+void JointBinding::ExamineChanged(World& world, const StoragePartitionSet& partitions)
+{
+    CollectChanged(partitions);
+    for (const EntityId entity : Touched)
         if (const std::size_t index = IndexOf(entity); index < Records.size())
             Examine(world, Records[index]);
+}
+
+// An end given only as an entity would be saved as the world. It is named while the entity is here.
+void JointBinding::NameEnds(World& world, EntityId joint)
+{
+    for (PersistableRef PhysicsJoint::* member : { &PhysicsJoint::A, &PhysicsJoint::B })
+    {
+        const PersistableRef end = std::as_const(world).TryGet<PhysicsJoint>(joint)->*member;
+        if (end.Target.IsValid() || !world.IsAlive(end.Entity))
+            continue;
+        const PersistableRef named = MakePersistableRef(world, end.Entity);
+        if (named.Target.IsValid())
+            (world.TryGet<PhysicsJoint>(joint)->*member).Target = named.Target;
+    }
 }
 
 void JointBinding::Examine(World& world, Record& record)
 {
     ++ExaminedCount;
+    NameEnds(world, record.Entity);
     const World& reader = world;
     const PhysicsJoint& joint = *reader.TryGet<PhysicsJoint>(record.Entity);
     const Ends ends{ FindEnd(reader, joint.A), FindEnd(reader, joint.B) };
@@ -251,10 +291,12 @@ void JointBinding::Examine(World& world, Record& record)
         return;
     }
 
-    const PhysicsJoint kept = WithKeptPoses(reader, record.Entity, joint, record.IsNew ? nullptr : &record.Seen, ends);
+    const PhysicsJoint* before = record.IsNew ? nullptr : &record.Seen;
+    PhysicsJoint kept = WithKeptPoses(reader, record.Entity, joint, before, ends.A, ends.B);
     Release(record);
-    if (kept.Broken && !record.IsNew && !record.Seen.Broken)
+    if (kept.Broken && !kept.BreakTold)
         BrokenLast.push_back(record.Entity);
+    kept.BreakTold = kept.Broken;
     record.IsNew = false;
     record.SeenEnds = ends;
     record.Seen = kept;
@@ -283,6 +325,7 @@ void JointBinding::Make(const World& world, Record& record)
             return Add(*Simulation, kind);
         },
         desc);
+    MadeSome = true;
     if (!record.Seen.EndsCollide)
         HoldApart(record);
 }
@@ -340,9 +383,35 @@ void JointBinding::SyncFromPhysics(World& world)
         Record& record = Records[index];
         Release(record);
         record.Seen.Broken = true;
-        world.TryGet<PhysicsJoint>(record.Entity)->Broken = true;
+        record.Seen.BreakTold = true;
+        PhysicsJoint& component = *world.TryGet<PhysicsJoint>(record.Entity);
+        component.Broken = true;
+        component.BreakTold = true;
         BrokenLast.push_back(record.Entity);
     }
+}
+
+// A joint is solved by where its entity is saved, not by when it was last made.
+void JointBinding::OrderBySaveIdentity(const World& world)
+{
+    struct Placing
+    {
+        PersistentEntityId Id;
+        EntityId Entity;
+        PhysicsConstraintId Constraint;
+    };
+    std::vector<Placing> live;
+    for (const Record& record : Records)
+        if (Simulation->IsConstraintValid(record.Constraint))
+            live.push_back({ PersistableRefOf(world, record.Entity).Target, record.Entity, record.Constraint });
+    std::ranges::sort(live, {}, [](const Placing& placing) {
+        return std::tuple(!placing.Id.IsValid(), placing.Id.Value, placing.Entity);
+    });
+    std::vector<PhysicsConstraintId> order;
+    order.reserve(live.size());
+    for (const Placing& placing : live)
+        order.push_back(placing.Constraint);
+    Simulation->OrderConstraints(order);
 }
 
 std::optional<float> JointBinding::PositionOf(EntityId joint) const

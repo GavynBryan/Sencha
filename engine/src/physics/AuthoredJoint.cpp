@@ -6,7 +6,6 @@
 
 namespace
 {
-// One end of the joint: where it was placed, and where the end is tied, in the end's space.
 struct HeldEnd
 {
     JointEnd Tied;
@@ -91,7 +90,7 @@ JointDesc DescribeJoint(const PhysicsJoint& joint, const JointEndNow& a, const J
                                        .B = endB.Tied,
                                        .AnchorInA = endA.Anchor,
                                        .AnchorInB = endB.Anchor,
-                                       .MinDistance = AsPlacedWhenZero(joint.MinDistance, apart),
+                                       .MinDistance = joint.MinDistance,
                                        .MaxDistance = AsPlacedWhenZero(joint.MaxDistance, apart),
                                        .Break = breaks };
     }

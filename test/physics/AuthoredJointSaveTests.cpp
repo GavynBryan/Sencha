@@ -70,6 +70,23 @@ TEST(AuthoredJointSave, ABrokenJointIsStillBrokenAfterALoad)
     EXPECT_TRUE(loaded.Joints().Broken().empty()) << "it broke before the save, not now";
 }
 
+TEST(AuthoredJointSave, ASaveMadeBeforeTheFirstStepHoldsTheJointOnceItIsLoadedAndStepped)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(0.6f));
+    const PersistentEntityId id = scene.Ref(door.Joint).Target;
+    ASSERT_FALSE(scene.Kept(door.Joint).Placed.Known) << "nothing has looked at it yet";
+    const std::vector<JsonValue> saved = scene.Save(Scene::kHere);
+
+    Scene loaded;
+    loaded.Load(saved, Scene::kHere);
+    const EntityId joint = loaded.Find(id);
+    loaded.Tick(180);
+    ASSERT_TRUE(loaded.IsMade(joint));
+    EXPECT_TRUE(loaded.Kept(joint).Placed.Known);
+    EXPECT_NEAR(loaded.PositionOf(joint), 0.6f, 0.02f);
+}
+
 TEST(AuthoredJointSave, OnlyASaveKnowsWhatTheJointKeeps)
 {
     Scene scene;
@@ -84,7 +101,7 @@ TEST(AuthoredJointSave, OnlyASaveKnowsWhatTheJointKeeps)
         ASSERT_NE(joint, nullptr);
         EXPECT_NE(joint->Find("motor"), nullptr);
         EXPECT_NE(joint->Find("min_angle"), nullptr);
-        for (const char* kept : { "broken", "placed", "in_a", "in_b" })
+        for (const char* kept : { "broken", "break_told", "placed", "in_a", "in_b" })
             EXPECT_EQ(joint->Find(kept) != nullptr, save) << kept;
     }
     EXPECT_EQ(JointSerializer(scene).Persistence(), ComponentPersistence::Saved);

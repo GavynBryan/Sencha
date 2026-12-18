@@ -16,6 +16,9 @@
 #include <cmath>
 #include <numbers>
 #include <ostream>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -26,6 +29,18 @@ const Quatf kUpToForward = Quatf::FromAxisAngle(Vec3d::Right(), std::numbers::pi
 float Apart(const Vec3d& a, const Vec3d& b)
 {
     return (a - b).Magnitude();
+}
+
+// A body no level named, so with no persistent id.
+EntityId UnnamedCrate(Scene& scene, const Vec3d& position)
+{
+    World& entities = scene.Entities();
+    const EntityId crate = entities.CreateEntity(Scene::kHere);
+    entities.AddComponent<LocalTransform>(crate, { Scene::At(position) });
+    entities.AddComponent<WorldTransform>(crate, { Scene::At(position) });
+    entities.AddComponent<Collider>(crate, Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)) });
+    entities.AddComponent<RigidBody>(crate, RigidBody{ .Motion = BodyMotion::Dynamic });
+    return crate;
 }
 
 // A crate four metres up, held at a point a metre above its centre by the world or by a
@@ -439,6 +454,221 @@ struct PortalScene : Scene
 };
 } // namespace
 
+TEST(AuthoredJoint, AJointMadeAgainIsSolvedWhereItWasBeforeAndSaysSoInThatOrder)
+{
+    const auto brokenOrder = [](bool madeAgain) {
+        Scene scene;
+        std::array<EntityId, 3> joints;
+        std::array<EntityId, 3> crates;
+        for (std::size_t index = 0; index < joints.size(); ++index)
+        {
+            const Vec3d at(3.0f * static_cast<float>(index), 4.0f, 0.0f);
+            crates[index] = scene.Crate(at);
+            const PhysicsJoint joint{ .Kind = JointKind::Fixed, .B = scene.Named(crates[index]), .BreakForce = 50.0f };
+            joints[index] = scene.Join(joint, Scene::At(at));
+        }
+        scene.Tick(2);
+        if (madeAgain)
+        {
+            scene.Edit(joints[0]).BreakForce = 60.0f;
+            scene.Tick();
+            EXPECT_TRUE(scene.IsMade(joints[0]));
+        }
+        for (const EntityId crate : crates)
+            scene.Simulation().ApplyImpulse(scene.BodyOf(crate), Vec3d(0.0f, -20.0f, 0.0f));
+        scene.Tick();
+        const std::span<const EntityId> broken = scene.Joints().Broken();
+        EXPECT_EQ(broken.size(), joints.size());
+        return std::vector<EntityId>(broken.begin(), broken.end());
+    };
+    const std::vector<EntityId> once = brokenOrder(false);
+    EXPECT_EQ(brokenOrder(true), once);
+}
+
+TEST(AuthoredJoint, AChainMovesTheSameWhetherOrNotOneOfItsJointsWasMadeAgain)
+{
+    const auto trace = [](bool madeAgain) {
+        Scene scene;
+        std::array<EntityId, 4> links;
+        std::array<EntityId, 4> joints;
+        for (std::size_t index = 0; index < links.size(); ++index)
+        {
+            links[index] = scene.Crate(Vec3d(1.2f * static_cast<float>(index + 1), 6.0f, 0.0f));
+            scene.Entities().TryGet<RigidBody>(links[index])->GravityScale = 0.0f;
+        }
+        for (std::size_t index = 0; index < links.size(); ++index)
+            joints[index] = scene.Join({ .Kind = JointKind::Ball,
+                                         .A = index == 0 ? PersistableRef{} : scene.Named(links[index - 1]),
+                                         .B = scene.Named(links[index]),
+                                         .BreakForce = 1.0e9f },
+                                       Scene::At(Vec3d(1.2f * static_cast<float>(index) + 0.6f, 6.0f, 0.0f)));
+        scene.Tick(3);
+        if (madeAgain)
+            scene.Edit(joints[1]).BreakForce = 2.0e9f;
+        scene.Tick();
+        EXPECT_TRUE(scene.IsMade(joints[1]));
+        scene.Simulation().ApplyImpulse(scene.BodyOf(links[3]), Vec3d(2.0f, -4.0f, 3.0f));
+        std::uint64_t hash = kFnv1aOffsetBasis;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            scene.Tick();
+            const std::array ids{ scene.BodyOf(links[0]), scene.BodyOf(links[1]), scene.BodyOf(links[2]),
+                                  scene.BodyOf(links[3]) };
+            HashBodies(hash, scene.Simulation(), ids);
+        }
+        return hash;
+    };
+    EXPECT_EQ(trace(true), trace(false));
+}
+
+TEST(AuthoredJoint, AnEndGivenOnlyAsAnEntityIsNamedSoASaveKeepsIt)
+{
+    Scene scene;
+    const EntityId crate = UnnamedCrate(scene, Vec3d(0.0f, 4.0f, 0.0f));
+    ASSERT_FALSE(scene.Ref(crate).Target.IsValid());
+    const EntityId joint =
+        scene.Join({ .Kind = JointKind::Fixed, .B = { crate, {} } }, Scene::At(Vec3d(0.0f, 4.0f, 0.0f)));
+    scene.Tick(2);
+    ASSERT_TRUE(scene.IsMade(joint));
+    const PersistentEntityId named = scene.Kept(joint).B.Target;
+    EXPECT_TRUE(named.IsValid());
+    EXPECT_EQ(scene.Ref(crate).Target, named);
+
+    Scene loaded;
+    loaded.Load(scene.Save(Scene::kHere), Scene::kHere);
+    const EntityId again = loaded.Find(named);
+    ASSERT_TRUE(again.IsValid());
+    loaded.Tick(120);
+    EXPECT_TRUE(loaded.IsMade(loaded.Find(scene.Ref(joint).Target)));
+    EXPECT_NEAR(loaded.PoseOf(again).Position.Y, 4.0f, 0.02f) << "held, as it was, and not tied to the world twice";
+}
+
+TEST(AuthoredJoint, AnEndThatIsGoneWaitsAndANewEntityOfItsIndexIsNotIt)
+{
+    Scene scene;
+    const EntityId gone = UnnamedCrate(scene, Vec3d(0.0f, 4.0f, 0.0f));
+    const EntityId joint =
+        scene.Join({ .Kind = JointKind::Fixed, .B = { gone, {} } }, Scene::At(Vec3d(0.0f, 4.0f, 0.0f)));
+    scene.Entities().DestroyEntity(gone);
+    const EntityId newcomer = UnnamedCrate(scene, Vec3d(0.0f, 4.0f, 0.0f));
+    ASSERT_EQ(newcomer.Index, gone.Index);
+    ASSERT_NE(newcomer.Generation, gone.Generation);
+    scene.Tick(30);
+    EXPECT_FALSE(scene.IsMade(joint));
+    EXPECT_LT(scene.PoseOf(newcomer).Position.Y, 3.5f) << "nothing holds it, and it is not the world";
+    EXPECT_FALSE(scene.Ref(newcomer).Target.IsValid()) << "nothing named it";
+    EXPECT_FALSE(scene.Kept(joint).B.Target.IsValid());
+    EXPECT_EQ(scene.Lines.Errors().size(), 0u);
+}
+
+TEST(AuthoredJoint, SomethingElseSpawningLooksAtNoJointThatIsSettled)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(0.4f));
+    const PersistableRef missing{ {}, PersistentEntityId{ 0x999 } };
+    const EntityId waiting =
+        scene.Join({ .Kind = JointKind::Fixed, .B = missing }, Scene::At(Vec3d(9.0f, 4.0f, 0.0f)));
+    scene.Tick(5);
+    ASSERT_TRUE(scene.IsMade(door.Joint));
+    ASSERT_FALSE(scene.IsMade(waiting));
+    const std::uint64_t before = scene.Joints().Examined();
+
+    (void)scene.Place(Scene::At(Vec3d(20.0f, 0.0f, 0.0f)));
+    scene.Tick();
+    EXPECT_EQ(scene.Joints().Examined(), before + 1) << "only the one that waits for an end";
+
+    const std::uint64_t waited = scene.Joints().Examined();
+    (void)scene.Crate(Vec3d(30.0f, 4.0f, 0.0f));
+    scene.Tick();
+    EXPECT_EQ(scene.Joints().Examined(), waited + 2) << "a body made may be an end of any joint";
+    EXPECT_TRUE(scene.IsMade(door.Joint));
+}
+
+TEST(AuthoredJoint, ABreakMadeWhereItsZoneDidNotStepIsToldWhenItDoes)
+{
+    PortalScene scene;
+    const EntityId crate = scene.Crate(Vec3d(0.0f, 4.0f, 0.0f));
+    const EntityId other = scene.Crate(Vec3d(2.0f, 4.0f, 0.0f));
+    const EntityId joint = scene.Join({ .Kind = JointKind::Ball, .A = scene.Named(crate), .B = scene.Named(other) },
+                                      Scene::At(Vec3d(1.0f, 6.0f, 0.0f)), Scene::kNextRoom);
+    scene.Tick(2);
+    ASSERT_TRUE(scene.IsMade(joint));
+    scene.Sleep(Scene::kNextRoom);
+    scene.Tick(2);
+    scene.Cross(crate);
+    ASSERT_TRUE(scene.Kept(joint).Broken);
+    ASSERT_FALSE(scene.Kept(joint).BreakTold);
+
+    scene.Wake(Scene::kNextRoom);
+    scene.Tick();
+    EXPECT_EQ(scene.Joints().Broken().size(), 1u);
+    EXPECT_TRUE(scene.Kept(joint).BreakTold);
+    scene.Tick(3);
+    EXPECT_TRUE(scene.Joints().Broken().empty()) << "told once";
+}
+
+TEST(AuthoredJoint, ASaveOfABreakRestoredOntoALiveJointDoesNotTellItAgain)
+{
+    Scene scene;
+    const EntityId crate = scene.Crate(Vec3d(0.0f, 9.0f, 0.0f));
+    const EntityId joint = scene.Join({ .Kind = JointKind::Fixed, .B = scene.Named(crate), .BreakForce = 5.0f },
+                                      Scene::At(Vec3d(0.0f, 9.0f, 0.0f)));
+    std::size_t told = 0;
+    for (int tick = 0; tick < 10; ++tick)
+    {
+        scene.Tick();
+        told += scene.Joints().Broken().size();
+    }
+    ASSERT_EQ(told, 1u);
+    const EntityScope everything{ .Declared = { .Authored = true, .Saved = true, .Identity = true } };
+    const JsonValue saved = WriteEntityRecord(scene.Reader(), joint, scene.Serializers, scene.Context, everything,
+                                              SceneRecordPurpose::Save);
+
+    PhysicsJoint& live = scene.Edit(joint);
+    live.Broken = false;
+    live.BreakForce = 0.0f;
+    scene.Tick(2);
+    ASSERT_TRUE(scene.IsMade(joint)) << "mended, and the world went on";
+
+    std::string failed;
+    ASSERT_TRUE(ReadEntityRecord(scene.Entities(), joint, saved, scene.Serializers, scene.Context, &failed)) << failed;
+    scene.Tick();
+    EXPECT_TRUE(scene.Kept(joint).Broken);
+    EXPECT_FALSE(scene.IsMade(joint));
+    EXPECT_TRUE(scene.Joints().Broken().empty()) << "its break went out before the save was made";
+}
+
+TEST(AuthoredJoint, ADistanceJointWithNoShortestIsARopeAndOneWithBothSetIsARod)
+{
+    const auto apartAfterAKick = [](float shortest, float longest) {
+        Scene scene;
+        const EntityId crate = scene.Crate(Vec3d(0.0f, 3.0f, 0.0f));
+        scene.Entities().TryGet<RigidBody>(crate)->GravityScale = 0.0f;
+        const PhysicsJoint rope{ .Kind = JointKind::Distance,
+                                 .B = scene.Named(crate),
+                                 .MinDistance = shortest,
+                                 .MaxDistance = longest };
+        (void)scene.Join(rope, Scene::At(Vec3d(0.0f, 6.0f, 0.0f)));
+        scene.Tick(2);
+        scene.Simulation().SetLinearVelocity(scene.BodyOf(crate), Vec3d(0.0f, 3.0f, 0.0f));
+        scene.Tick(30);
+        return Apart(scene.PoseOf(crate).Position, Vec3d(0.0f, 6.0f, 0.0f));
+    };
+    EXPECT_LT(apartAfterAKick(0.0f, 0.0f), 2.0f) << "as placed is the longest, and it may come closer";
+    EXPECT_NEAR(apartAfterAKick(3.0f, 3.0f), 3.0f, 0.05f) << "a rod holds the length";
+}
+
+TEST(AuthoredJoint, APositiveAngleTurnsTheDoorRightHandedAboutUp)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(std::numbers::pi_v<float> * 0.5f));
+    scene.Tick(180);
+    ASSERT_NEAR(scene.PositionOf(door.Joint), std::numbers::pi_v<float> * 0.5f, 0.02f);
+    // The leaf's centre began half a metre along right of the hinge. A quarter turn about up takes right to
+    // forward, which is minus Z.
+    EXPECT_LT(Apart(scene.PoseOf(door.Door).Position, Vec3d(0.0f, 1.0f, -0.5f)), 0.05f);
+}
+
 TEST(AuthoredJoint, AnEndThatGoesThroughAPortalAloneBreaksTheJoint)
 {
     for (const JointKind kind : { JointKind::Ball, JointKind::Distance, JointKind::Pulley })
@@ -475,4 +705,54 @@ TEST(AuthoredJoint, EndsThatGoThroughTogetherStayJoined)
     scene.Tick(10);
     EXPECT_TRUE(scene.IsMade(joint));
     EXPECT_LT(Apart(scene.PointOf(above, Vec3d(0.0f, -1.0f, 0.0f)), scene.PointOf(below, Vec3d::Up())), 0.03f);
+}
+
+TEST(AuthoredJoint, AJointWithNoPlaceOfItsOwnIsNotBrokenByItsOwnCrossingButIsKeptWhereItWas)
+{
+    PortalScene scene;
+    const HungDoor door(scene);
+    scene.Tick(2);
+    ASSERT_TRUE(scene.IsMade(door.Joint));
+    const Vec3d placed = scene.Kept(door.Joint).Placed.Position;
+    scene.Cross(door.Joint);
+    scene.Tick();
+    EXPECT_FALSE(scene.Kept(door.Joint).Broken);
+    EXPECT_TRUE(scene.Joints().Broken().empty());
+    EXPECT_LT(Apart(scene.Kept(door.Joint).Placed.Position, kThroughPortal.TransformPoint(placed)), 1e-4f)
+        << "where it was placed is mapped with it";
+}
+
+TEST(AuthoredJoint, AJointTiedToTheWorldBreaksWhenEitherItOrItsOtherEndCrosses)
+{
+    for (const bool jointCrosses : { true, false })
+    {
+        SCOPED_TRACE(jointCrosses ? "the joint crosses" : "the end crosses");
+        PortalScene scene;
+        const EntityId crate = scene.Crate(Vec3d(0.0f, 4.0f, 0.0f));
+        const EntityId joint =
+            scene.Join({ .Kind = JointKind::Ball, .B = scene.Named(crate) }, Scene::At(Vec3d(0.0f, 5.0f, 0.0f)));
+        scene.Tick(2);
+        ASSERT_TRUE(scene.IsMade(joint));
+        scene.Cross(jointCrosses ? joint : crate);
+        scene.Tick();
+        EXPECT_TRUE(scene.Kept(joint).Broken);
+        EXPECT_EQ(scene.Joints().Broken().size(), 1u);
+    }
+}
+
+TEST(AuthoredJoint, APulleyBreaksWhenBothEndsCrossTogetherForItsWheelsStayBehind)
+{
+    PortalScene scene;
+    const EntityId bucket = scene.Crate(Vec3d(0.0f, 2.0f, 0.0f));
+    const EntityId weight = scene.Crate(Vec3d(2.0f, 4.0f, 0.0f));
+    scene.Entities().AddComponent<Parent>(weight, Parent{ bucket });
+    scene.Entities().TryGet<LocalTransform>(weight)->Value.Position = Vec3d(2.0f, 2.0f, 0.0f);
+    const EntityId joint = scene.Join({ .Kind = JointKind::Pulley, .A = scene.Named(bucket), .B = scene.Named(weight) },
+                                      Scene::At(Vec3d(0.0f, 6.0f, 0.0f)));
+    scene.Tick(2);
+    ASSERT_TRUE(scene.IsMade(joint));
+    scene.Cross(bucket);
+    scene.Tick();
+    EXPECT_TRUE(scene.Kept(joint).Broken);
+    EXPECT_EQ(scene.Joints().Broken().size(), 1u);
 }
