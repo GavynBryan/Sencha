@@ -32,49 +32,49 @@ public:
         }
         CollectDisplacedInto(world, partitions, Displaced);
 
-        if (world.IsRegistered<WorldTransform>() && world.IsRegistered<PointLightComponent>())
-        {
-            if (!PointQuery.has_value())
-                PointQuery.emplace(world);
-            PointQuery->ForEachChunkIn(partitions, [&](auto& chunk) {
-                const auto transforms = chunk.template Read<WorldTransform>();
-                const auto lights = chunk.template Read<PointLightComponent>();
-                Displaced.ForEachRowDrawn(chunk, [&](std::uint32_t i) {
-                    if (IsUsable(lights[i]))
-                        onPoint(chunk.Entity(i), transforms[i].Value, lights[i]);
-                });
-            });
-        }
-
-        if (world.IsRegistered<WorldTransform>() && world.IsRegistered<SpotLightComponent>())
-        {
-            if (!SpotQuery.has_value())
-                SpotQuery.emplace(world);
-            SpotQuery->ForEachChunkIn(partitions, [&](auto& chunk) {
-                const auto transforms = chunk.template Read<WorldTransform>();
-                const auto lights = chunk.template Read<SpotLightComponent>();
-                Displaced.ForEachRowDrawn(chunk, [&](std::uint32_t i) {
-                    if (IsUsable(lights[i]))
-                        onSpot(chunk.Entity(i), transforms[i].Value, lights[i]);
-                });
-            });
-        }
+        ForEachStored<PointLightComponent>(world, partitions, PointQuery, onPoint);
+        ForEachStored<SpotLightComponent>(world, partitions, SpotQuery, onSpot);
 
         for (const EntityId entity : Displaced.Standing)
         {
             const WorldTransform* transform = world.TryGetIfRegistered<WorldTransform>(entity);
             if (transform == nullptr)
                 continue;
-            const PointLightComponent* point = world.TryGetIfRegistered<PointLightComponent>(entity);
-            if (point != nullptr && IsUsable(*point))
-                onPoint(entity, transform->Value, *point);
-            const SpotLightComponent* spot = world.TryGetIfRegistered<SpotLightComponent>(entity);
-            if (spot != nullptr && IsUsable(*spot))
-                onSpot(entity, transform->Value, *spot);
+            CallIfUsable<PointLightComponent>(world, entity, transform->Value, onPoint);
+            CallIfUsable<SpotLightComponent>(world, entity, transform->Value, onSpot);
         }
     }
 
 private:
+    template <typename Light>
+    using StoredLights = std::optional<Query<Read<WorldTransform>, Read<Light>>>;
+
+    template <typename Light, typename OnLight>
+    void ForEachStored(const World& world, const StoragePartitionSet& partitions, StoredLights<Light>& query,
+                       OnLight& onLight)
+    {
+        if (!world.IsRegistered<WorldTransform>() || !world.IsRegistered<Light>())
+            return;
+        if (!query.has_value())
+            query.emplace(world);
+        query->ForEachChunkIn(partitions, [&](auto& chunk) {
+            const auto transforms = chunk.template Read<WorldTransform>();
+            const auto lights = chunk.template Read<Light>();
+            Displaced.ForEachRowDrawn(chunk, [&](std::uint32_t i) {
+                if (IsUsable(lights[i]))
+                    onLight(chunk.Entity(i), transforms[i].Value, lights[i]);
+            });
+        });
+    }
+
+    template <typename Light, typename OnLight>
+    static void CallIfUsable(const World& world, EntityId entity, const Transform3f& transform, OnLight& onLight)
+    {
+        const Light* light = world.TryGetIfRegistered<Light>(entity);
+        if (light != nullptr && IsUsable(*light))
+            onLight(entity, transform, *light);
+    }
+
     template <typename Light>
     [[nodiscard]] static bool IsUsable(const Light& light)
     {
@@ -82,7 +82,7 @@ private:
     }
 
     const World* LastWorld = nullptr;
-    std::optional<Query<Read<WorldTransform>, Read<PointLightComponent>>> PointQuery;
-    std::optional<Query<Read<WorldTransform>, Read<SpotLightComponent>>> SpotQuery;
+    StoredLights<PointLightComponent> PointQuery;
+    StoredLights<SpotLightComponent> SpotQuery;
     DisplacedInView Displaced;
 };

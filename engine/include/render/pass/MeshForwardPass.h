@@ -22,6 +22,7 @@ struct RenderFrameHealth;
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 struct GpuSpotShadow
 {
@@ -211,6 +212,10 @@ private:
     [[nodiscard]] bool EnsureLightImageShaders();
     void DestroyShaders(std::size_t clip);
     void DestroyLightImageShaders();
+    // The families one variant draws with: the outline mask's, the debug view's, or the shaded ones.
+    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, std::size_t clip, std::size_t images,
+                                     bool transparent);
+    void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
     // The families the view's items draw with, for each clip variant they use.
     [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent);
     [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const

@@ -548,39 +548,42 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
 }
 #endif
 
+bool MeshForwardPass::EnsureVariant(const FrameContext& frame, std::size_t clip, std::size_t images, bool transparent)
+{
+    if (ActiveOutlineSlot != 0)
+        return EnsureOutlineMaskPipelines(frame, clip);
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    if (ActiveDebugView != RenderDebugView::None)
+        return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, clip, images);
+#endif
+    return EnsurePipelines(frame, clip, images) && (!transparent || EnsureTransparentPipelines(frame, clip, images));
+}
+
+void MeshForwardPass::RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const
+{
+    family = built ? OnDemandFamilyState::Ready : OnDemandFamilyState::Failed;
+    if (!built && Log != nullptr)
+        Log->Error("{}", failure);
+}
+
 bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent)
 {
-    const auto ensure = [&](std::size_t clip, std::size_t images, bool transparent) {
-        if (ActiveOutlineSlot != 0)
-            return EnsureOutlineMaskPipelines(frame, clip);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-        if (ActiveDebugView != RenderDebugView::None)
-            return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, clip, images);
-#endif
-        return EnsurePipelines(frame, clip, images)
-            && (!transparent || EnsureTransparentPipelines(frame, clip, images));
-    };
     ActiveLightImages = 0;
-    if (!ensure(0, 0, wantTransparent))
+    if (!EnsureVariant(frame, 0, 0, wantTransparent))
         return false;
 
     const bool clippedMayDraw = ctx.Queue.HasClippedItems() || ctx.Queue.LinksActive();
+    // A straddling half may be transparent, so the warm-up builds both families.
     if (clippedMayDraw && ClippedFamily != OnDemandFamilyState::Failed)
-    {
-        // A straddling half may be transparent, so the warm-up builds both families.
-        const bool built = EnsureClippedShaders() && ensure(1, 0, true);
-        ClippedFamily = built ? OnDemandFamilyState::Ready : OnDemandFamilyState::Failed;
-        if (!built && Log != nullptr)
-            Log->Error("The clipped mesh pipelines did not build; halves of meshes straddling links draw whole");
-    }
+        RecordOnDemandBuild(ClippedFamily, EnsureClippedShaders() && EnsureVariant(frame, 1, 0, true),
+                            "The clipped mesh pipelines did not build; halves of meshes straddling links draw whole");
 
     if (LightImageVariantOf(ctx.Lights) == 0 || LightImageFamily == OnDemandFamilyState::Failed)
         return true;
-    const bool built = EnsureLightImageShaders() && ensure(0, 1, true)
-                    && (ClippedFamily != OnDemandFamilyState::Ready || ensure(1, 1, true));
-    LightImageFamily = built ? OnDemandFamilyState::Ready : OnDemandFamilyState::Failed;
-    if (!built && Log != nullptr)
-        Log->Error("The light image pipelines did not build; light carried through links is not drawn");
+    const bool built = EnsureLightImageShaders() && EnsureVariant(frame, 0, 1, true)
+                    && (ClippedFamily != OnDemandFamilyState::Ready || EnsureVariant(frame, 1, 1, true));
+    RecordOnDemandBuild(LightImageFamily, built,
+                        "The light image pipelines did not build; light carried through links is not drawn");
     ActiveLightImages = built ? 1u : 0u;
     return true;
 }

@@ -79,6 +79,8 @@ public:
     [[nodiscard]] const StoragePartitionSet& PartitionsOf(std::size_t slot) const { return Partitions[slot]; }
 
 private:
+    // The lights the frame's links carry. Empty, and nothing walked, when no link is set to carry them.
+    [[nodiscard]] std::span<const LightImageCandidate> GatherLightImages(const LinkedViewExtractInputs& inputs);
     void FinishLightImages();
 
     Logger* Log = nullptr;

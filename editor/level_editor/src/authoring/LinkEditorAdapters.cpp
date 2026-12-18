@@ -425,21 +425,9 @@ public:
         WorldLink after = *link;
         if (key == kEndA || key == kEndB)
         {
-            PersistableRef& end = key == kEndA ? after.EndpointA : after.EndpointB;
-            const PersistentEntityId current = end.Target;
-            end = {};
-            if (!value.empty())
-            {
-                const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
-                const std::optional<EntityReferenceSubject> aperture =
-                    target.has_value() ? AdmittedEntityReference(context.World, Unclaimed(context.World, current), *target)
-                                       : std::nullopt;
-                const ZoneId zone = aperture.has_value() ? aperture->Document.GetRegistry().Zone : ZoneId{};
-                if (!zone.IsValid())
-                    return PropertyEditResult::Refused;
-                end.Target = *target;
-                (key == kEndA ? after.ZoneA : after.ZoneB) = zone;
-            }
+            const bool isA = key == kEndA;
+            if (!PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB))
+                return PropertyEditResult::Refused;
         }
         else if (key == "directions")
         {
@@ -505,6 +493,27 @@ private:
                 return id == current || world.ApertureClaims(id).empty();
             },
         };
+    }
+
+    // False when `value` names no aperture this end may hold. An empty value clears the end and keeps its zone.
+    static bool PointEndAt(EditorComponentInspectorContext& context, std::string_view value, PersistableRef& end,
+                           ZoneId& zone)
+    {
+        const PersistentEntityId current = end.Target;
+        end = {};
+        if (value.empty())
+            return true;
+        const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
+        if (!target.has_value())
+            return false;
+        const std::optional<EntityReferenceSubject> aperture =
+            AdmittedEntityReference(context.World, Unclaimed(context.World, current), *target);
+        const ZoneId held = aperture.has_value() ? aperture->Document.GetRegistry().Zone : ZoneId{};
+        if (!held.IsValid())
+            return false;
+        end.Target = *target;
+        zone = held;
+        return true;
     }
 
     // Labelled and explained as the schema field is.

@@ -51,6 +51,13 @@ void RenderViewExtraction::EndWithoutLinkedViews(RenderViewRecords& views, Linke
     }
 }
 
+std::span<const LightImageCandidate> RenderViewExtraction::GatherLightImages(const LinkedViewExtractInputs& inputs)
+{
+    if (inputs.Visible == nullptr || inputs.MaxLightImages == 0 || !AnyLinkCarriesLiveLight(inputs.Active))
+        return {};
+    return LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active);
+}
+
 void RenderViewExtraction::FinishLightImages()
 {
     const LightImageReport report = LightImages.FinishFrame();
@@ -86,12 +93,8 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
 
     LightImagesOpen = true;
-    const bool carriesImages =
-        inputs.Visible != nullptr && inputs.MaxLightImages > 0 && AnyLinkCarriesLiveLight(inputs.Active);
-    const std::span<const LightImageCandidate> images = carriesImages
-        ? LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active)
-        : std::span<const LightImageCandidate>{};
-    if (carriesImages)
+    const std::span<const LightImageCandidate> images = GatherLightImages(inputs);
+    if (!images.empty())
         LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights);
 
     ParticleBudgets particlesLeft = ParticleBudgetsLeft(inputs.ParticleBudget, main);
@@ -129,7 +132,7 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         view.Lights = main.Lights;
         view.Lights.Reset();
         ExtractLights(inputs.Entities, partitions, view, inputs.Probes);
-        if (carriesImages)
+        if (!images.empty())
             LightImages.Select(images, partitions, view.Camera, request.Path, inputs.MaxLightImages, view.Lights);
         if (inputs.Particles != nullptr && inputs.ParticleMeshes != nullptr)
         {
@@ -151,13 +154,14 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         .DepthLimited = Selection.DepthLimitedCount(),
         .BelowArea = Selection.BelowAreaCount(),
     });
+    const auto drawFlat = [&views](std::size_t seenBy, const ApertureFrame& aperture) {
+        if (seenBy < views.Count())
+            views[seenBy].FlatApertures.push_back(aperture);
+    };
     for (const LinkedViewRequest& request : Selection.Chosen().subspan(state.Views().size()))
-        if (request.SeenBy < views.Count())
-            views[request.SeenBy].FlatApertures.push_back(request.Near);
+        drawFlat(request.SeenBy, request.Near);
     for (const LinkedViewFlatAperture& flat : Selection.Flat())
-        if (flat.SeenBy < views.Count())
-            views[flat.SeenBy].FlatApertures.push_back(flat.Frame);
+        drawFlat(flat.SeenBy, flat.Frame);
     for (const LinkedViewRequest& dropped : Selection.OverCap())
-        if (dropped.SeenBy < views.Count())
-            views[dropped.SeenBy].FlatApertures.push_back(dropped.Near);
+        drawFlat(dropped.SeenBy, dropped.Near);
 }
