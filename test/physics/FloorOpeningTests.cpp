@@ -498,3 +498,190 @@ TEST(FloorOpening, TheBulkPassAndTheSharedStepFallThroughOnTheSameTickAtTheSameP
         EXPECT_EQ(stepped.Crossings(replayed), blocked ? 0u : 1u);
     }
 }
+
+namespace
+{
+    // The opening fills the floor of a shaft four metres high, and the far side is blocked: no side of
+    // the rim has room for a capsule, so a character kept from crossing is held at the plane.
+    struct ShaftWorld : FloorWorld
+    {
+        ShaftWorld()
+        {
+            (void)AddStaticBox(Physics, Vec3d(0.05f, 2.0f, 1.1f), Vec3d(1.05f, 2.0f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(0.05f, 2.0f, 1.1f), Vec3d(-1.05f, 2.0f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(1.1f, 2.0f, 0.05f), Vec3d(0.0f, 2.0f, 1.05f));
+            (void)AddStaticBox(Physics, Vec3d(1.1f, 2.0f, 0.05f), Vec3d(0.0f, 2.0f, -1.05f));
+            (void)AddMovingBox(Physics, Vec3d(1.5f, 0.2f, 1.5f), Vec3d(40.0f, kCeiling - 0.4f, 0.0f));
+        }
+
+        std::size_t Logged() { return Lines.Warnings.size() + Lines.Errors.size(); }
+
+        std::uint64_t Refused() { return Stats().Refusals[static_cast<std::size_t>(CrossingRefusal::ExitBlocked)]; }
+    };
+}
+
+// With nowhere on the rim to stand, the character is held at the plane, waist deep: it neither crosses nor sinks
+// further, nothing grows with the ticks, and a jump or a push against the shaft's wall ends the same way.
+TEST(FloorOpening, WithNoSideOfTheRimToStandOnTheCharacterIsHeldAtThePlane)
+{
+    ShaftWorld fx;
+    const EntityId walker = fx.Standing(0.0f);
+    constexpr int settle = 60;
+    constexpr int ticks = 400;
+    float lowest = kStanding;
+    float highest = 0.0f;
+    float largestStep = 0.0f;
+    std::size_t loggedAfterSettling = 0;
+    std::uint64_t builds = 0;
+    for (int tick = 0; tick < ticks; ++tick)
+    {
+        const float before = fx.Centre(walker).Y;
+        fx.Walk(walker, Vec3d::Zero());
+        if (tick == settle)
+        {
+            loggedAfterSettling = fx.Logged();
+            builds = fx.Sets.Stats().Builds;
+        }
+        if (tick > settle)
+        {
+            lowest = std::min(lowest, fx.Centre(walker).Y);
+            highest = std::max(highest, fx.Centre(walker).Y);
+            largestStep = std::max(largestStep, std::abs(fx.Centre(walker).Y - before));
+        }
+        ASSERT_EQ(fx.Crossings(walker), 0u) << "tick " << tick;
+    }
+    EXPECT_GE(lowest, -1.0e-3f) << "sank past the plane";
+    EXPECT_LE(highest, 1.0e-2f) << "rose off it";
+    EXPECT_LT(largestStep, 0.01f) << "jitter in a tick";
+    EXPECT_EQ(fx.Stats().PutOnRim, 0u);
+    EXPECT_EQ(fx.Logged(), loggedAfterSettling) << "logging grew with the ticks";
+    EXPECT_EQ(fx.Sets.Stats().Builds, builds) << "rebuilt on its own";
+    EXPECT_LE(fx.Refused(), static_cast<std::uint64_t>(ticks)) << "no more than one refusal a tick";
+    EXPECT_GT(fx.Refused(), 0u);
+    EXPECT_EQ(fx.Sets.Stats().BeyondReach, 0u);
+    const KinematicState* motion = std::as_const(fx.Runtime.Entities()).TryGet<KinematicState>(walker);
+    ASSERT_NE(motion, nullptr);
+    EXPECT_LT(std::abs(motion->Velocity.Y), 1.0f) << "gravity did not pile up";
+
+    float peak = 0.0f;
+    fx.Tick(walker, Vec3d(0.0f, 5.0f, 0.0f));
+    for (int tick = 0; tick < 120; ++tick)
+    {
+        fx.Walk(walker, Vec3d::Zero());
+        peak = std::max(peak, fx.Centre(walker).Y);
+        ASSERT_GE(fx.Centre(walker).Y, -1.0e-3f) << "jump, tick " << tick;
+    }
+    EXPECT_GT(peak, 0.5f) << "the jump left the plane";
+    EXPECT_LT(peak, 1.5f) << "and was no more than a jump";
+    EXPECT_LT(fx.Centre(walker).Y, 1.0e-2f) << "back at the plane";
+    EXPECT_EQ(fx.Crossings(walker), 0u);
+
+    for (const Vec3d& towards : { Vec3d(4, 0, 0), Vec3d(-4, 0, 0), Vec3d(0, 0, 4), Vec3d(0, 0, -4), Vec3d(3, 0, 3) })
+    {
+        fx.Walk(walker, towards, 90);
+        EXPECT_EQ(fx.Crossings(walker), 0u);
+        EXPECT_GE(fx.Centre(walker).Y, -1.0e-3f);
+        EXPECT_LT(fx.Centre(walker).Y, 1.0e-2f);
+        EXPECT_LT(std::max(std::abs(fx.Centre(walker).X), std::abs(fx.Centre(walker).Z)), 1.0f)
+            << "stays in the shaft";
+    }
+    EXPECT_EQ(fx.Stats().PutOnRim, 0u);
+    EXPECT_EQ(fx.Logged(), loggedAfterSettling);
+}
+
+// The far side's floor stands behind the plane, so a capsule at the edge of the opening resting on it has support.
+TEST(FloorOpening, SupportOnTheFarSidesFloorCountsAtTheEdgeOfTheOpening)
+{
+    FloorWorld fx;
+    (void)AddStaticBox(fx.Physics, Vec3d(1.0f, 0.1f, 1.0f), Vec3d(40.0f, kCeiling - 0.5f, 0.0f));
+    const EntityId walker = fx.Character(Vec3d{ 0.98f, 2.5f, 0.0f }, PersistentStoragePartition);
+    fx.Tick(walker, Vec3d(0.0f, -2.0f, 0.0f));
+    fx.Walk(walker, Vec3d::Zero(), 120);
+    EXPECT_EQ(fx.Crossings(walker), 0u);
+    EXPECT_NEAR(fx.Centre(walker).Y, 0.5f, 0.03f) << "on the ledge, 0.4 m under the plane";
+    EXPECT_EQ(fx.Support(walker), SupportKind::Stable);
+}
+
+namespace
+{
+    constexpr float kLedge = 0.04f;
+    constexpr float kStep = 0.3f;
+
+    // Walks off a ledge a capsule's skin high, in 40 ticks. Ground snap puts it back on the floor; without it
+    // nothing takes it down, since locomotion integrates gravity.
+    float HeightAfterWalkingOffALedge(LinkCrossingHost& fx, const Vec3d& ledgeCentre, const Vec3d& heading)
+    {
+        (void)AddStaticBox(fx.Physics, Vec3d(0.4f, kLedge * 0.5f, 0.4f), ledgeCentre);
+        const EntityId walker = fx.Character(
+            Vec3d{ ledgeCentre.X, kStanding + kLedge, ledgeCentre.Z }, PersistentStoragePartition);
+        for (int tick = 0; tick < 40; ++tick)
+            fx.Tick(walker, heading * 1.5f);
+        return fx.Centre(walker).Y;
+    }
+
+    // Walks into a step a little lower than the step height, at `heading`, for 35 ticks.
+    Vec3d WalkIntoAStep(LinkCrossingHost& fx, const Vec3d& stepCentre, const Vec3d& stepHalf, const Vec3d& from,
+                        const Vec3d& heading)
+    {
+        (void)AddStaticBox(fx.Physics, stepHalf, stepCentre);
+        const EntityId walker = fx.Character(from, PersistentStoragePartition);
+        for (int tick = 0; tick < 35; ++tick)
+            fx.Tick(walker, heading * 2.0f);
+        return fx.Centre(walker);
+    }
+}
+
+TEST(FloorOpening, GroundSnapAndStairsAreOffNearTheOpeningAndOnAwayFromIt)
+{
+    const Vec3d along(0.0f, 0.0f, 1.0f);
+    for (const float x : { 1.32f, -6.0f })
+    {
+        const bool near = x > 0.0f;
+        FloorWorld ledge;
+        const float height = HeightAfterWalkingOffALedge(ledge, Vec3d(x, kLedge * 0.5f, 0.0f), along);
+        EXPECT_NEAR(height, near ? kStanding + kLedge : kStanding, 0.01f)
+            << (near ? "left hovering by the opening" : "snapped to the floor");
+        EXPECT_EQ(ledge.Sets.Stats().BeyondReach, 0u);
+
+        FloorWorld stairs;
+        const Vec3d end = WalkIntoAStep(stairs, Vec3d(x + 0.73f, kStep * 0.5f, 0.0f), Vec3d(0.95f, kStep * 0.5f, 0.5f),
+                                        Vec3d(x, kStanding + 0.02f, -1.0f), along);
+        if (near)
+        {
+            EXPECT_LT(end.Z, -0.7f) << "stopped by the step";
+            EXPECT_NEAR(end.Y, kStanding, 0.03f);
+        }
+        else
+        {
+            EXPECT_GT(end.Z, -0.3f) << "went onto the step";
+            EXPECT_NEAR(end.Y, kStanding + kStep, 0.03f);
+        }
+    }
+}
+
+// An upright doorway is no floor opening: the mover snaps to the ground and climbs stairs beside it.
+TEST(FloorOpening, GroundSnapAndStairsStayOnNearAnUprightDoorway)
+{
+    const auto touchesTheDoor = [](DoorWorld& fx, const Vec3d& centre) {
+        const LocalCollisionMotion motion{ .Centre = centre,
+                                           .Swept = Aabb3d::FromCenterHalfExtent(centre, Vec3d(0.35f, 0.95f, 0.35f)),
+                                           .Probed = Aabb3d::FromCenterHalfExtent(centre, Vec3d(0.6f, 1.2f, 0.6f)) };
+        const LocalCollisionChoice choice = fx.Sets.Choose(std::nullopt, motion);
+        return choice.At.has_value() && !choice.BeyondReach && choice.FloorOpening == nullptr;
+    };
+    {
+        DoorWorld fx(Around::OpenFloors);
+        (void)fx.Sets.BuildPending();
+        EXPECT_TRUE(touchesTheDoor(fx, Vec3d(0.0f, kStanding, -0.3f))) << "the doorway's set is the one in use";
+        EXPECT_NEAR(HeightAfterWalkingOffALedge(fx, Vec3d(0.0f, kLedge * 0.5f, -0.4f), Vec3d(1.0f, 0.0f, 0.0f)),
+                    kStanding, 0.01f)
+            << "snapped to the floor";
+    }
+    {
+        DoorWorld fx(Around::OpenFloors);
+        const Vec3d end = WalkIntoAStep(fx, Vec3d(1.2f, kStep * 0.5f, -0.425f), Vec3d(0.3f, kStep * 0.5f, 0.375f),
+                                        Vec3d(0.0f, kStanding + 0.02f, -0.3f), Vec3d(1.0f, 0.0f, 0.0f));
+        EXPECT_GT(end.X, 0.95f) << "went over the step";
+        EXPECT_NEAR(end.Y, kStanding + kStep, 0.03f);
+    }
+}
