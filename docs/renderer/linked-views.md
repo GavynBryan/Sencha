@@ -351,10 +351,12 @@ projects from eye-relative positions ([shaders.md](shaders.md#projecting-from-th
 so the error grows with the distance to what is drawn and not with its distance from
 the world's origin. Projected from world positions, a wall 212 m out beat the surface
 by over 100 steps (`linked_flush_far`, `linked_flush_far_oblique`). The positions
-themselves still round, to 8 micrometres at 200 m and 30 at 1000 m, so an aperture facing
-the eye on a wall whose plane floats cannot hold exactly (a tilted one, or one placed by a
-model matrix) can still lose to it when the eye is within about 2 m at 200 m from the origin,
-or 4 m at 1000 m, where the constant term is worth less than that. The cost of the margin is that what stands nearer the plane than the bias
+themselves still round to the nearest float, which is 8 micrometres out at 200 m and 30 at 1000 m.
+An aperture facing the eye on a wall whose plane floats cannot hold exactly (a tilted one, or
+one placed by a model matrix) can therefore still lose to it, when the eye is within about 2 m
+at 200 m from the origin, or 4 m at 1000 m, where the constant term is worth less than that.
+
+The cost of the margin is that what stands nearer the plane than the bias
 is drawn under the surface. In metres along the view axis, at distance `z` from a
 camera with near `n` and far `f`, the constant term is
 `8 * 2^-24 * z^2 * (f - n) / (f * n)`, and the slope term is a tenth of a pixel's
