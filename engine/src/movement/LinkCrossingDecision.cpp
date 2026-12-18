@@ -4,7 +4,7 @@
 
 namespace
 {
-    const LinkCrossing CrossingEnded{};
+    constexpr LinkCrossing CrossingEnded{};
 
     LinkCrossingEvent EventOf(LinkCrossingEventKind kind, const LinkCrossing& crossing,
                               CrossingRefusal refusal = CrossingRefusal::None)

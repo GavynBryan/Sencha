@@ -55,16 +55,15 @@ struct ApertureSight
     std::optional<ArrivalPlace> Arrival{};
 };
 
-// What is done to a character. In a floor, a refusal puts it on the rim, else holds it in
-// front; a centre only behind the plane is put on the rim, else left. Elsewhere it is held in
-// front.
+// What is done to a character. One that is refused is held in front of the plane; over an
+// opening in a floor it would hang there, so it is put on the rim first if that has room.
 enum class CrossingAction : std::uint8_t
 {
     None,
     GoThrough,
     // The centre PlaneSide in front of the plane, its velocity into the plane removed.
     HoldInFront,
-    // Standing beside the aperture with no velocity; as it was where no side has room.
+    // Standing beside the aperture with no velocity, for one that slipped in past the edge unrefused.
     PutOnRimElseLeave,
     PutOnRimElseHoldInFront,
 };
