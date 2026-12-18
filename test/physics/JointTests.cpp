@@ -91,7 +91,7 @@ protected:
 };
 
 INSTANTIATE_TEST_SUITE_P(Joints, DrivenJoint, testing::ValuesIn(kDrivenKinds),
-                         [](const testing::TestParamInfo<DrivenKind>& info) { return std::string(info.param.Name); });
+                         [](const testing::TestParamInfo<DrivenKind>& tested) { return std::string(tested.param.Name); });
 } // namespace
 
 TEST_P(DrivenJoint, ReachesTheSpeedItIsDrivenAtEitherWay)
@@ -159,6 +159,20 @@ TEST_P(DrivenJoint, StopsAtItsLimits)
     const Driven beyond = Make({ .Mode = JointMotorMode::Position, .Target = 3.0f }, -0.4f, 0.7f);
     StepTimes(Scene, 180);
     EXPECT_NEAR(GetParam().Measured(Scene, beyond.Crate), 0.7f, 0.02f);
+}
+
+TEST_P(DrivenJoint, AMotorLeftAgainstItsLimitTurnsRoundAtOnce)
+{
+    for (const float strength : { kInfinity, 500.0f })
+    {
+        const Driven driven = Make({ .Mode = JointMotorMode::Velocity, .Target = 1.0f, .MaxForce = strength }, 0.0f, 0.5f);
+        StepTimes(Scene, 600);
+        EXPECT_NEAR(Scene.GetJointPosition(driven.Joint), 0.5f, 0.01f) << strength;
+        Scene.SetJointMotor(driven.Joint, { .Mode = JointMotorMode::Velocity, .Target = -1.0f, .MaxForce = strength });
+        StepTimes(Scene, 15);
+        EXPECT_NEAR(Scene.GetJointPosition(driven.Joint), 0.25f, 0.03f) << strength;
+        Scene.RemoveBody(driven.Crate);
+    }
 }
 
 TEST_P(DrivenJoint, AMotorHeldByItsOwnLimitIsNoLoad)
@@ -553,7 +567,7 @@ JointTrace RunJointScene()
 // One constant for every platform and build configuration, as PhysicsWorld.TraceHashIsStable.
 TEST(JointTrace, HashIsStable)
 {
-    constexpr std::uint64_t kExpected = 0xf823fb7da7ad956dull;
+    constexpr std::uint64_t kExpected = 0x8bb7c6b081561b2cull;
     const JointTrace first = RunJointScene();
     const JointTrace second = RunJointScene();
     EXPECT_EQ(first.BrokeAtTick, 200);

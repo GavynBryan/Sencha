@@ -177,13 +177,16 @@ void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& d
 }
 } // namespace
 
-// Gives the step's driver every driven pose with a target, and snaps the teleported ones.
+// Gives the step's driver every driven pose with a target, snaps the teleported ones, and sets the
+// joints' motors for the step.
 void PhysicsWorld::DriveConstraints(float dt)
 {
     if (dt <= 0.0f)
         return;
     for (ConstraintSlot& slot : Impl->Constraints)
     {
+        if (Joint* const joint = std::get_if<Joint>(&slot.Held))
+            StopMotorAtLimits(*joint, dt);
         DrivenPose* const driven = std::get_if<DrivenPose>(&slot.Held);
         if (driven == nullptr)
             continue;

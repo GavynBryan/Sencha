@@ -521,6 +521,8 @@ both bodies; setting the motor it already has does nothing, so a game may set it
   in about a third of a second and one holding a load against gravity rests a centimetre off.
   The maximum slows it, and a motor held to a low one may overshoot.
 - A motor at zero velocity is a brake as strong as its maximum.
+- Driven at a velocity, a motor slows for the last step before a limit and then holds there, so a
+  lift left at its stop by a motor of any strength comes back the moment it is told to.
 
 ### Breaking
 

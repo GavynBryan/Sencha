@@ -48,6 +48,9 @@ struct Joint
     std::optional<JointMotor> Motor; // on the joints that have one
 };
 
+// Before each step of `dt` seconds: a motor driven at a speed goes no further than its joint's limits.
+void StopMotorAtLimits(Joint& joint, float dt);
+
 struct ConstraintSlot
 {
     uint32_t Generation = 1; // bumped at release; stale handles never resolve

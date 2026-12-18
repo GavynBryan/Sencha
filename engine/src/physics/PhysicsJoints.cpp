@@ -88,6 +88,16 @@ void Drive(JPH::SliderConstraint& slider, const JointMotor& motor)
     slider.SetMotorState(StateOf(motor));
 }
 
+void SetTargetSpeed(JPH::HingeConstraint& hinge, float speed)
+{
+    hinge.SetTargetAngularVelocity(speed);
+}
+
+void SetTargetSpeed(JPH::SliderConstraint& slider, float speed)
+{
+    slider.SetTargetVelocity(speed);
+}
+
 float PositionOf(const JPH::HingeConstraint& hinge)
 {
     return hinge.GetCurrentAngle();
@@ -337,6 +347,22 @@ void PhysicsWorld::OrderConstraints(std::span<const PhysicsConstraintId> constra
         for (std::size_t index = 0; index < kind->size(); ++index)
             (*kind)[index]->SetConstraintPriority(places[index]);
     }
+}
+
+// A motor of any strength that pushes on past a limit is met by the limit with as much, and both carry what
+// they built up into the next step. Turned round, it would first have to work all of that off.
+void StopMotorAtLimits(Joint& joint, float dt)
+{
+    if (!joint.Motor || joint.Motor->Mode != JointMotorMode::Velocity)
+        return;
+    WithMotorJoint(*joint.Backend, [&](auto& backend) {
+        if (!backend.HasLimits())
+            return;
+        const float position = PositionOf(backend);
+        const float back = std::min((backend.GetLimitsMin() - position) / dt, 0.0f);
+        const float on = std::max((backend.GetLimitsMax() - position) / dt, 0.0f);
+        SetTargetSpeed(backend, std::clamp(joint.Motor->Target, back, on));
+    });
 }
 
 void PhysicsWorld::SetJointMotor(PhysicsConstraintId id, const JointMotor& motor)

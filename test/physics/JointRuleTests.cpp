@@ -31,7 +31,7 @@ class EveryJoint : public testing::TestWithParam<JointKind>
 };
 
 INSTANTIATE_TEST_SUITE_P(Joints, EveryJoint, testing::ValuesIn(kJointKinds),
-                         [](const testing::TestParamInfo<JointKind>& info) { return std::string(info.param.Name); });
+                         [](const testing::TestParamInfo<JointKind>& tested) { return std::string(tested.param.Name); });
 } // namespace
 
 TEST_P(EveryJoint, HoldsALoadFromAnyHolderInEitherPlace)
@@ -140,7 +140,9 @@ TEST_P(EveryJoint, EndsWithEitherBody)
         EXPECT_EQ(world.ConstraintCount(), 0u);
         StepTimes(world, 30);
         if (holderGoes)
+        {
             EXPECT_LT(Height(world, hung.Crate), kLoadHeight - 0.5f);
+        }
     }
 }
 
