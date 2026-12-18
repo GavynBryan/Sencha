@@ -273,7 +273,7 @@ starts with none, so outside a linked view nothing changes.
 
 The carried projection's near plane is the far aperture's plane in view space
 (`MakeObliqueProjection`, after Lengyel). It needs no device feature and no
-shader change. Depth stays `[0, 1]`; the oblique plane redistributes depth inside
+shader change. The exit plane is at the near depth; the oblique plane redistributes depth inside
 the view only, and nothing outside it reads that depth. The far plane tilts to
 pass through the original far corner opposite the near plane, so at steep angles
 distant geometry near one corner of the view is clipped earlier than in the main
@@ -340,61 +340,64 @@ the opening, in the opening the screen side does, and once past it the near
 aperture is behind the eye, so no frame shows a back face or a gap.
 
 **A coplanar wall.** An aperture set flat on a wall lies in the wall's face, and
-the surface, drawn before the meshes, wins that tie by a depth bias toward the eye
-(`LinkedViewSurfaceDepthBias`): a constant of 8 steps of 2^-24 of depth (the float
-format's resolution above depth 0.5, which is everything past twice the near
-distance) and a tenth of the surface's depth change across a pixel. Two coplanar
-primitives do not land on equal depths: each is transformed, clipped and snapped
-to the subpixel grid on its own, so the surface needs a margin to win every
-pixel. The margin is a constant because the rounding it covers is: every pass
-projects from eye-relative positions ([shaders.md](shaders.md#projecting-from-the-eye)),
-so the error grows with the distance to what is drawn and not with its distance from
-the world's origin. Projected from world positions, a wall 212 m out beat the surface
-by over 100 steps (`linked_flush_far`, `linked_flush_far_oblique`).
+the surface, drawn before the meshes, wins that tie by standing a little in front of its
+plane. Two coplanar primitives do not land on equal depths: each is transformed, clipped
+and snapped to the subpixel grid on its own. Four margins cover what rounds apart, each
+stated in what its error is a fraction of, so that each holds at every distance:
 
-The positions themselves still round to the nearest float, and those of a tilted wall and
-the aperture on it round apart. That error is a length, so a length covers it:
-`MakeLinkedViewSurface` draws the rectangle in front of its plane by six times the spacing
-of floats at its farthest coordinate, which is 0.09 mm at 212 m from the origin, 0.4 mm at
-1 km and 1.5 mm at 4 km, and never more than half way to the eye
-(`LinkedViewSurface.DrawsOverATiltedWallItLiesFlatOnKilometresFromTheOrigin`).
+| Margin | Covers | Size |
+|---|---|---|
+| `LinkedViewSurfaceDepthBias::Rounding` | the vertex shader's arithmetic | 2^-18 of the terms the clip depth is summed from |
+| `LinkedViewSurfaceDepthBias::FormatSteps` | a fixed-point depth format | 8 of its steps; nothing for a float format |
+| `LinkedViewSurfaceDepthBias::Slope` | the subpixel grid | a tenth of the depth's change across a pixel, by the rasterizer |
+| `SurfaceLift` (`LinkedViewFrame.cpp`) | the positions themselves | six times the spacing of floats as far out as the wall reaches |
 
-The cost of the margin is that what stands nearer the plane than the bias
-is drawn under the surface. In metres along the view axis, at distance `z` from a
-camera with near `n` and far `f`, the constant term is
-`8 * 2^-24 * z^2 * (f - n) / (f * n)`, and the slope term is a tenth of a pixel's
-footprint, `0.1 * 2 * z * tan(fov / 2) / height`, times the tangent of the
-surface's tilt from the view ray. For n = 0.1 m and f much larger, the constant
-term is 0.04 mm at 3 m, 0.5 mm at 10 m, 4 mm at 30 m and 5 cm at 100 m, and the
-slope term at a 70 degree vertical field of view and 720 rows is 0.6 mm, 2 mm,
-6 mm and 2 cm per unit of tangent (`docs/renderer/constraints.md`): a hand or a
-bolt a centimetre in front of the plane draws over a surface facing the eye out to
-about 45 m, one seen at 45 degrees out to about 30 m, and at 72 degrees about 15 m.
-The repository checks the constant term's formula against the projection matrix
-(`LinkedViewSurfaceDepthBias.TheConstantMarginFollowsTheDepthFunction`), a wall
+Every pass projects from eye-relative positions
+([shaders.md](shaders.md#projecting-from-the-eye)), so the arithmetic's error grows with the
+distance to what is drawn and not with its distance from the world's origin.
+
+The positions still round to the nearest float, and those of a tilted wall and the aperture on
+it round apart. A wall's corners round too, at their own distance from the eye: the surface's
+nearest pixels are drawn from a wall whose corners may be a hundred metres off. Both errors
+are lengths, so a length covers them: `MakeLinkedViewSurface` draws the rectangle in front of
+its plane by six times the spacing of floats at its farthest coordinate or at 200 m, whichever
+is more. That is 0.09 mm out to 256 m from the origin, 0.4 mm at 1 km and 1.5 mm at 4 km, and
+never more than half way to the eye
+(`LinkedViewSurface.DrawsOverATiltedWallItLiesFlatOnKilometresFromTheOrigin`,
+`LinkedViewSurface.DrawsOverAWallThatReachesFarPastIt`).
+
+The cost of the margins is that what stands nearer the plane than they reach is drawn under the
+surface. For a surface facing the eye, with a float depth buffer and planes at 0.1 and 1000 m,
+`Rounding` hides 0.012 mm at 3 m, 0.12 mm at 30 m and 0.42 mm at 100 m
+(`LinkedViewSurfaceDepthBias.HidesWhatStandsThisNearInFrontOfTheSurface`), and the lift 0.09 mm
+at any distance. With a 24-bit fixed-point depth buffer the format's steps hide 0.04 mm at 3 m and
+5 cm at 100 m. The slope term is a tenth of a pixel's footprint,
+`0.1 * 2 * z * tan(fov / 2) / height`, times the tangent of the surface's tilt from the view
+ray: at a 70 degree vertical field of view and 720 rows, 0.6 mm at 3 m, 2 mm at 10 m, 6 mm at
+30 m and 2 cm at 100 m per unit of tangent. So a hand or a bolt a centimetre in front of the
+plane draws over a surface facing the eye at any distance, over one seen at 45 degrees out to
+about 50 m, and at 72 degrees about 17 m.
+The goldens check a wall
 face coplanar with the aperture never winning
 (`GoldenImage.AWallCoplanarWithALinkNeverDrawsOverIt`, `linked_flush_coplanar`),
 and a mesh a centimetre in front still drawing over it
 (`GoldenImage.AMeshJustInFrontOfALinkDrawsOverIt`, `linked_flush_mesh_in_front`).
 
-**The bias behind the eye.** The vertex shader adds the constant term, and the
-pipeline's own constant factor is zero; only the slope term is the rasterizer's. A
-rasterizer counts its constant factor in units that, for a float depth format, grow
-with the largest depth the primitive reaches. Depth clamp leaves the surface unclipped
-in depth, so where the rectangle passes the eye's plane that depth has no bound, nor
-does the bias: the surface won over all the stone in front of it. The depths
-interpolated across such a rectangle, and their slope, are right; only the unit is not.
-The eye inside a deep arch, looking up until the rectangle's foot is behind it, is that
-case (`GoldenImage.ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt`,
-`linked_arch_behind_eye`). Cutting the rectangle in front of the eye is not the remedy:
-at any distance large enough to bound the unit, an eye nearer the opening than that
-would see the cut. The shader's step is the same at every depth: below depth 0.5 (nearer
-than twice the near distance) it is wider than the rasterizer's unit, by less than a
-micrometre. Where a surface is clipped in depth (`Clip`), it moves the near and far cuts
-by the same 2^-21 of depth.
+**The margin behind the eye.** The vertex shader adds `Rounding` and `FormatSteps`, and the
+pipeline's own constant bias is zero; only the slope term is the rasterizer's. A rasterizer
+counts its constant bias in units that, for a float depth format, grow with the largest depth
+the primitive reaches. Depth clamp leaves the surface unclipped in depth, so where the
+rectangle passes the eye's plane that depth has no bound, nor would the bias: the surface would
+win over all the stone in front of it. The depths interpolated across such a rectangle, and
+their slope, are right; only the unit is not. The eye inside a deep arch, looking up until the
+rectangle's foot is behind it, is that case
+(`GoldenImage.ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt`,
+`linked_arch_behind_eye`). Cutting the rectangle in front of the eye is not the remedy: at any
+distance large enough to bound the unit, an eye nearer the opening than that would see the cut.
+Where a surface is clipped in depth (`Clip`), the margin moves the near and far cuts by itself.
 
 **The far plane.** Depth clamp removes far clipping as it removes near clipping:
-a fragment past the far plane takes depth 1 and is drawn. A rectangle that
+a fragment past the far plane takes the far depth and is drawn. A rectangle that
 straddles the far plane is drawn whole, its far part over the sky and the clear
 where every mesh behind it is clipped, so it can show the view's image or flat
 colour where the main view draws nothing else.

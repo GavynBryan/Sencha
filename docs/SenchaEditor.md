@@ -672,7 +672,7 @@ For each `EditorViewport` in the active layout:
 
 - Iterate `LevelScene::GetAllEntities()`, check for `CubePrimitive`
 - Build 12-edge box line list from `HalfExtents` + world transform
-- Draw in red (`vec4(1, 0, 0, 1)`) with depth test `LESS_OR_EQUAL` + small depth bias
+- Draw in red (`vec4(1, 0, 0, 1)`) with depth test `kNearestWins` + `OverlayDepthBias`
 
 ### `SelectionRenderer`
 

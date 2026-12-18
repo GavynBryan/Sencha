@@ -257,13 +257,17 @@ per-light `ShadowBiasScale`.
 Offsetting the receiver along the geometric normal (not the shading normal) is
 the primary acne control; the pipeline depth bias is the secondary one.
 
+`clip.z` and the depths in the maps follow the renderer's one convention
+([depth.md](depth.md)): the light's near plane is at 1, the maps clear to 0, and a
+receiver is lit when it is at least as near as what the map holds.
+
 ### Point
 
 Same structure adapted to directions. The depth reference is computed from the
 major-axis distance so it matches what the cube face's projection wrote:
 
 ```glsl
-reference = far * (d - near) / ((far - near) * d),  d = max(majorAxis, near)
+reference = near * (far - d) / ((far - near) * d),  d = max(majorAxis, near)
 ```
 
 Five taps: the direction itself plus four offset along a tangent basis, each

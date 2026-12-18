@@ -46,7 +46,8 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Linked-view surface push constants | 96 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
 | Immediate-mode push constants (debug lines, editor overlays) | 88 bytes | `ImmediatePipeline::PushConstants` | `colored*.vert.glsl`, `editor_wideline.vert.glsl`, `editor_solid.vert.glsl` |
 | Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
-| Linked-view surface depth bias | constant -8 steps of 2^-24 of depth, slope -0.1: what lies nearer the aperture's plane than that is drawn under the surface (0.04 mm at 3 m, 5 cm at 100 m for a surface facing the eye); past the margin the wall draws over the surface, uncounted | `LinkedViewSurfaceDepthBias` | `docs/renderer/linked-views.md`, "The surface", for the distances, the slope term and what the constant covers |
+| Linked-view surface margin | 2^-18 of the terms its clip depth is summed from, 8 steps of a fixed-point depth format, slope -0.1, and six float spacings at the wall's reach, taken as at least 200 m: what lies nearer the aperture's plane than that is drawn under the surface (0.1 mm at 3 m and 0.5 mm at 100 m for a surface facing the eye, with a float depth buffer); past the margin the wall draws over the surface, uncounted | `LinkedViewSurfaceDepthBias`, `SurfaceLift` | `docs/renderer/linked-views.md`, "The surface", for what each covers |
+| One step of depth, float | 0.0003 mm at 3 m and 0.006 mm at 100 m in perspective with the game's planes; 0.06 mm at the near plane of an orthographic view of the same depth | `math/ClipDepth.h` | [depth.md](depth.md), "Resolution" |
 | Carried eye to exit plane | nearer than the main camera's near distance (1 cm when it names none), the view keeps the main projection instead of clipping at the plane | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |
 
 Runtime budgets, all cvars: `render.shadow.max_spot` (8),

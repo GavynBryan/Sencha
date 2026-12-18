@@ -391,9 +391,8 @@ chosen at `Create()` by probing the device, preferring `D32_SFLOAT` with
 D24/D32-stencil fallbacks. `Recreate()` is a no-op when the extent has not
 changed, so it is safe to call every frame.
 
-Depth convention: standard Vulkan `[0,1]` depth with a Y flip in the projection
-matrix. Not reversed Z. `VK_COMPARE_OP_LESS_OR_EQUAL` everywhere, depth clear
-value 1.0.
+The near plane is at depth 1 and the far plane at 0; [depth.md](depth.md) has the
+convention, its owners and what it resolves. The projection flips Y.
 
 ## Debug labels and timestamps
 
