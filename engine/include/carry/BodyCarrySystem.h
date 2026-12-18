@@ -64,8 +64,10 @@ private:
         BodyTransform Target{};
         CarrySwing Swing{};
         float Mass = 0.0f;
-        float Off = 0.0f;      // metres from Target as the last step ended
-        float Strained = 0.0f; // seconds past the break distance, coming no nearer
+        Vec3d Asked = Vec3d::Zero(); // where the aim would have it, which Target comes round to
+        float Off = 0.0f;            // metres from Asked as the last step ended
+        float Strained = 0.0f;       // seconds past the break distance
+        bool Arrived = false;        // has been within it since it was taken
     };
     struct Passing
     {

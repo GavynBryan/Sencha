@@ -141,7 +141,7 @@ TEST(Carry, ACarrierOnASlowerClockIsFollowedToo)
 // Turned faster than its force limit can bend its path, a body would leave along the tangent.
 TEST(Carry, AHalfTurnBringsItRoundItsCarrierAndTheHeavierTheLater)
 {
-    int before = 0;
+    int before = -1;
     for (const auto& [mass, half] : { std::pair{ 5.0f, 0.15f }, { 30.0f, 0.25f }, { 80.0f, 0.35f } })
     {
         SCOPED_TRACE(mass);
@@ -154,7 +154,7 @@ TEST(Carry, AHalfTurnBringsItRoundItsCarrierAndTheHeavierTheLater)
         int settled = 0;
         for (int tick = 1; tick <= 120; ++tick)
         {
-            scene.Look(scene.Carrier, kPi * std::min(1.0f, static_cast<float>(tick) / 18.0f));
+            scene.Look(scene.Carrier, kPi * std::min(1.0f, static_cast<float>(tick) / 60.0f));
             scene.Tick();
             ASSERT_NEAR(fromCarrier(), arm, 0.1f) << tick;
             if (scene.Off() > 0.05f)
@@ -162,7 +162,7 @@ TEST(Carry, AHalfTurnBringsItRoundItsCarrierAndTheHeavierTheLater)
         }
         ASSERT_TRUE(scene.IsHeld(scene.Carrier));
         EXPECT_GT(settled, before);
-        EXPECT_LT(settled, 90);
+        EXPECT_LT(settled, 100);
         before = settled;
     }
 }
@@ -296,12 +296,37 @@ TEST(Carry, AHeavyBodyStillOnItsWayIsNotLetGo)
         // Held there, it follows the look down and up again.
         for (const float pitch : { -0.7f, 1.2f })
         {
-            scene.Look(scene.Carrier, 0.0f, pitch);
-            scene.Tick(180);
+            for (int tick = 1; tick <= 90; ++tick)
+            {
+                const float done = static_cast<float>(tick) / 90.0f;
+                scene.Look(scene.Carrier, 0.0f, pitch * done + (0.5f - pitch) * (1.0f - done));
+                scene.Tick();
+            }
+            scene.Tick(90);
             ASSERT_TRUE(scene.IsHeld(scene.Carrier));
             EXPECT_LT(scene.Off(), 0.05f);
         }
     }
+}
+
+// Where it is held lags behind the look, and it is the look it is too far from.
+TEST(Carry, TurningAwayFasterThanABodyComesRoundLetsItGo)
+{
+    const auto isKept = [](float mass, float half, float seconds) {
+        CarryScene scene;
+        scene.Carried(mass, half);
+        for (int tick = 1; tick <= 180; ++tick)
+        {
+            scene.Look(scene.Carrier, kPi * std::min(1.0f, static_cast<float>(tick) * CarryScene::kDt / seconds));
+            scene.Tick();
+        }
+        return scene.IsHeld(scene.Carrier);
+    };
+    EXPECT_TRUE(isKept(5.0f, 0.15f, 0.15f));
+    EXPECT_FALSE(isKept(30.0f, 0.25f, 0.3f));
+    EXPECT_TRUE(isKept(30.0f, 0.25f, 0.6f));
+    EXPECT_FALSE(isKept(80.0f, 0.35f, 0.6f));
+    EXPECT_TRUE(isKept(80.0f, 0.35f, 1.0f));
 }
 
 TEST(Carry, AMomentPastTheBreakDistanceDoesNotLetGo)
@@ -486,6 +511,50 @@ TEST(Carry, WhatIsFlungStopsAtAWallItCouldCrossInATick)
     {
         scene.Tick();
         ASSERT_GT(scene.PoseOf(scene.Body).Position.Z, -9.0f) << tick;
+    }
+}
+
+// A level is a shell one triangle thick. What slides along one wall of a corner touches the edge where
+// the next begins, and that is no seam (docs/physics/rigid-bodies.md, "Crossing the level's seams").
+TEST(Carry, WhatSlidesAlongAWallStopsAtTheNextOne)
+{
+    constexpr float kWall = 4.0f;
+    const auto quad = [](std::vector<Vec3d>& out, const Vec3d& a, const Vec3d& b, const Vec3d& c, const Vec3d& d) {
+        out.insert(out.end(), { a, b, c, a, c, d });
+    };
+    std::vector<Vec3d> corner;
+    quad(corner, { -20, 0, -kWall }, { kWall, 0, -kWall }, { kWall, 5, -kWall }, { -20, 5, -kWall });
+    quad(corner, { kWall, 0, -kWall }, { kWall, 0, 20 }, { kWall, 5, 20 }, { kWall, 5, -kWall });
+    struct Look
+    {
+        float Mass, Half, Rate, Sweep, Lead;
+    };
+    for (const Look& look : { Look{ 5.0f, 0.15f, 1.0f, 0.4f, 0.8f }, Look{ 5.0f, 0.15f, 6.0f, 1.2f, 0.8f },
+                              Look{ 30.0f, 0.25f, 1.0f, 0.4f, 0.35f }, Look{ 80.0f, 0.35f, 2.0f, 1.2f, 0.35f } })
+    {
+        SCOPED_TRACE(look.Mass);
+        CollisionShapeCache shapes;
+        CarryScene scene;
+        scene.Simulation().SetShapeCache(&shapes);
+        BodyDesc shell;
+        shell.MeshShape = shapes.BuildMesh(corner).Shape;
+        shell.Motion = BodyMotion::Static;
+        shell.Layer = CollisionLayer::Static;
+        ASSERT_TRUE(scene.Simulation().AddBody(shell).IsValid());
+        scene.Carried(look.Mass, look.Half);
+        for (int tick = 0; tick < 400; ++tick)
+        {
+            const float angle = look.Rate * static_cast<float>(tick) * CarryScene::kDt;
+            const Vec3d feet = scene.Feet(scene.Carrier);
+            const bool isThere = feet.X > kWall - 0.4f || feet.Z < -kWall + 0.4f;
+            scene.Walk(scene.Carrier, isThere ? Vec3d::Zero() : Vec3d(2.5f, 0.0f, -2.5f));
+            scene.Look(scene.Carrier, -kPi * 0.25f + look.Sweep * std::sin(angle + look.Lead),
+                       -0.2f + 0.6f * std::sin(0.7f * angle));
+            scene.Tick();
+            const Vec3d at = scene.PoseOf(scene.Body).Position;
+            ASSERT_LT(at.X, kWall) << tick;
+            ASSERT_GT(at.Z, -kWall) << tick;
+        }
     }
 }
 

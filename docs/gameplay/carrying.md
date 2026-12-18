@@ -97,7 +97,11 @@ body turns with the carrier's yaw and does not tilt with its pitch.
 
 The held point comes round with the aim no faster than `max_force` can bring that mass along the
 arc (`SwingLimitsOf`). Asked for more, a body would leave along the tangent and swing out. So a
-light load keeps up with the look and a heavy one comes round after it, at the same distance.
+light load keeps up with the look and a heavy one comes round after it, at the same distance. One
+left too far behind is let go ("How it ends").
+
+It is held from the carrier's `AimOrigin`, so it goes down and up with a carrier that crouches
+(`docs/gameplay/movement.md`, "Crouching").
 
 Characters move after the physics step, so the target is where the carrier will be when the step
 ends, going by the velocity it last moved at. A carrier that starts or stops is one tick behind
@@ -109,12 +113,12 @@ spring, whatever it weighs. Measured at 60 ticks a second with one collision ste
 | Crate | Taken from the floor, settled in | Starting to walk at 5 m/s at once | Turning 180 degrees in 0.3 s, standing | The same, walking at 5 m/s |
 |---|---|---|---|---|
 | 5 kg, 30 cm | 0.22 s | 8 cm behind, 0.07 s | 25 degrees behind, 0.42 s | the same |
-| 30 kg, 50 cm | 0.32 s | 29 cm behind, 0.23 s | 130 degrees behind, 0.78 s | the same |
-| 80 kg, 70 cm | 0.57 s | 71 cm behind, 0.77 s | 162 degrees behind, 1.35 s | the same |
+| 30 kg, 50 cm | 0.32 s | 29 cm behind, 0.23 s | let go | let go |
+| 80 kg, 70 cm | 0.57 s | 71 cm behind, 0.77 s | let go | let go |
 
 Each time is until it stays within 5 cm of where it rests, counted from the start of the move.
-At a steady walk none of them trails. Through the turn each stays within 10 cm of its distance from
-the carrier, and none goes more than 3 degrees past its end.
+At a steady walk none of them trails. Through a turn that does not let go of it, each stays within
+10 cm of its distance from the carrier, and none goes more than 3 degrees past its end.
 
 ## What it meets
 
@@ -140,13 +144,26 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
 
 | What happens | `reason` |
 |---|---|
-| the body is further than `break_distance` from where it is held for half a second without coming nearer (`BodyCarrySystem::BreakDelay`) | `too_far` |
+| the body is further than `break_distance` from where the aim asks for it, for half a second (`BodyCarrySystem::BreakDelay`) | `too_far` |
 | either is moved by a portal, `RelocateEntity` or a history snap (its `RelocationSerial` advances) | `parted` |
 | either one's zone leaves the physics or is unloaded | `parted`; only what stays is told, and the zone's kept state holds no carry |
 | either is removed | `gone`, told to the one that is left |
 | the body is no longer dynamic, loses its collider or is made again | `gone` |
 | data asks for what cannot stand (see "Data that cannot be carried") | `gone` |
 
+- **Too far** is measured from where the carrier looks, not from the held point still on its way
+  there, so turning away from a heavy body faster than it can come round lets go of it. One just
+  taken may start further off than that, and has until it stops coming nearer. With the defaults,
+  standing:
+
+  | Crate | Let go by a half turn in | Kept through one in |
+  |---|---|---|
+  | 5 kg | no turn | 0.3 s |
+  | 30 kg | 0.3 s | 0.6 s |
+  | 80 kg | 0.6 s | 1 s |
+  | 100 kg | 1 s | |
+
+  No quarter turn lets go of any of them.
 - **A carrier that dies** and stays in the world still carries, because what death is belongs to the
   game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
 - **Portals.** A body does not go through with its carrier. It drops on the side it is on.

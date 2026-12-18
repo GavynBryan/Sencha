@@ -214,12 +214,16 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
         return CarryEnd::Gone;
 
     const Vec3d middle = MiddleOf(Simulation->GetBodyTransform(hold.BodyPhysics), hold.Bounds);
-    const float off = (middle - hold.Target.Position).Magnitude();
+    const float off = (middle - hold.Asked).Magnitude();
     const bool coming = off < hold.Off - kComing * dt;
     hold.Off = off;
     if (off <= hold.Seen.BreakDistance)
+    {
         hold.Strained = 0.0f;
-    else if (!coming)
+        hold.Arrived = true;
+    }
+    // What was just taken may be far off and heavy, and has until it stops coming.
+    else if (hold.Arrived || !coming)
         hold.Strained += dt;
     return hold.Strained >= BreakDelay ? std::optional(CarryEnd::TooFar) : std::nullopt;
 }
@@ -258,6 +262,7 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
     const Aim aim = AimOf(world, carrier);
     hold.Swing.Heading = CarryHeadingOf(world, carrier, aim);
     hold.Target = CarryTarget(carry, aim.Origin, hold.Swing.Heading, hold.Bounds);
+    hold.Asked = hold.Target.Position;
     hold.Constraint = Simulation->AddDrivenPoseConstraint({
         .Follower = hold.BodyPhysics,
         .FollowerLocalFrame = { hold.Bounds.Center(), Quatf::Identity() },
@@ -277,10 +282,12 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
     const float arm = (hold.Target.Position - aim.Origin).Magnitude();
     const float weight =
         hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * GravityOf(world).Strength;
-    hold.Swing.Follow(CarryHeadingOf(world, hold.Carrier, aim), SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm),
+    const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, aim);
+    hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm),
                       SwingLimitsOf(std::max(hold.Seen.MaxForce - weight, 0.0f), hold.Mass, arm), dt);
     aim.Origin += TravelThisTick(world, hold.Carrier, dt);
     const BodyTransform target = CarryTarget(hold.Seen, aim.Origin, hold.Swing.Heading, hold.Bounds);
+    hold.Asked = CarryTarget(hold.Seen, aim.Origin, asked, hold.Bounds).Position;
     Simulation->SetDrivenPoseTarget(hold.Constraint,
                                     { .WorldFrame = hold.Target,
                                       .LinearVelocity = (target.Position - hold.Target.Position) / dt,
