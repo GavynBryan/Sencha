@@ -48,6 +48,7 @@ struct CharacterMoverImpl
     float StepHeight = 0.35f;
     float GroundSnapDistance = 0.25f;
     Vec3d SensorPosition{};
+    CollisionFilter Collision;
 };
 
 CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& config, const Vec3d& position)
@@ -57,6 +58,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     Impl->StepHeight = std::max(0.0f, config.StepHeight);
     Impl->GroundSnapDistance = std::max(0.0f, config.GroundSnapDistance);
     Impl->SensorPosition = position;
+    Impl->Collision = config.Collision;
 
     const float radius = config.Radius;
     const float cylinderHalfHeight = std::max(0.0f, config.Height * 0.5f - radius);
@@ -77,6 +79,9 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
                                                 PackEntity(config.Owner), &Impl->Scene->System);
     if (Impl->Character->GetInnerBodyID().IsInvalid())
         ++Impl->Scene->CapacityFailures.BodiesRefused;
+    else
+        Impl->Scene->System.GetBodyInterface().SetCollisionGroup(Impl->Character->GetInnerBodyID(),
+                                                                 GroupOf(config.Collision));
 }
 
 CharacterMover::~CharacterMover() = default;
@@ -118,7 +123,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings,
         system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character),
         StaticCollisionLayerFilter(characterLayers, request.StaticCollision),
-        StaticCollisionBodyFilter(request.StaticCollision),
+        MetBodyFilter(request.StaticCollision, Impl->Collision),
         {},
         Impl->Scene->Temp);
 
@@ -165,6 +170,6 @@ void CharacterMover::ObserveSensors(EntityId entity, SensorOverlaps& observation
     const Vec3d position = GetPosition();
     if (Impl->Scene->SensorCount != 0)
         ObserveSensorShape(Impl->Scene->System, *character.GetShape(), character.GetCenterOfMassTransform(),
-                           position - Impl->SensorPosition, entity, observations);
+                           position - Impl->SensorPosition, { entity, Impl->Collision }, observations);
     Impl->SensorPosition = position;
 }

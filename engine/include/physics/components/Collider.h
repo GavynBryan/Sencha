@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/ComponentAnnotations.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/CollisionShapeSchema.h>
 #include <physics/PhysicsTypes.h>
 
@@ -36,6 +37,10 @@ Collider
     SENCHA_LABEL("Bounce")
     SENCHA_TOOLTIP("How much of an impact's speed comes back, from 0 to 1. A contact uses the higher of both surfaces'.")
     float Restitution = kDefaultBodyRestitution;
+    SENCHA_FIELD("profile")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("What it is and what it meets. None is World for what never moves and Prop for what does.")
+    CollisionProfileId Profile{};
 };
 
 #if !defined(SENCHA_CODEGEN)

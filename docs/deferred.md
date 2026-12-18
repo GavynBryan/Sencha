@@ -22,11 +22,35 @@ do the work and delete the entry.
   consumer needs bounded motion-segment observation at the backend movement
   boundary, retaining the same Jolt world and overlap lifecycle.
 
+## A character's collision profile at a link's exit
+
+- **What:** `CharacterHasRoomAt` asks whether a character fits at a link's exit with a query
+  on every channel, not with the character's own filter. A character whose profile passes
+  through a body is still refused an exit that body stands in.
+- **Where:** `SolidAround` in `engine/src/movement/LinkTraversal.cpp`, behind
+  `CharacterHasRoomAt` and the searches for room in front of an exit and on its rim.
+- **Impact:** none for a character that names no profile, which meets every default body.
+- **Trigger:** the first character whose profile does not meet World or Prop, or the first
+  body near an aperture that does not meet Character, such as a clip for props or shots
+  (physics overhaul Stage 3). Pass the character's filter into the query then.
+
+## Authored physics queries on a channel
+
+- **What:** `physics.trace`, `physics.overlap` and `physics.clear_path` ask on every
+  channel. An ability cannot say that its trace is a shot.
+- **Where:** `Filter` in `engine/src/physics/PhysicsAuthoredQueries.cpp`.
+- **Impact:** none while every body meets Shot. An authored trace would strike a body that
+  native shots pass.
+- **Trigger:** the first body that does not meet Shot in a game whose abilities trace, such
+  as a clip for characters (physics overhaul Stage 3). Give the queries a collision
+  profile argument.
+
 ## Runtime collider configuration reconciliation
 
 - **What:** `RigidBodyBinding` captures `Collider.Shape`, `Mesh`, `IsTrigger`,
-  derived collision layer, and most `RigidBody` configuration when creating a
-  body. Value edits do not recreate or update that body, even if a structural
+  `Profile`, derived collision layer, and most `RigidBody` configuration when creating a
+  body, and `CharacterMoverPool` captures `CharacterController.Profile` with the
+  mover. Value edits do not recreate or update either, even if a structural
   change causes another reconciliation pass. Only kinematic pose and dynamic
   gravity scale have live push contracts today. The entity's scale is read
   into the shape (`ScaledCollisionShape`) at the same moment, so a resident

@@ -21,6 +21,8 @@
 #include <equipment/EquipmentLayoutData.h>
 #include <equipment/WornGrantEntries.h>
 #include <inventory/ItemDefinitionData.h>
+#include <physics/CollisionProfileDeclarations.h>
+#include <physics/CollisionProfiles.h>
 
 #include <algorithm>
 #include <format>
@@ -278,27 +280,70 @@ void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload rel
     }
 }
 
+// The asset is held only while it is read: a declared name outlives it.
+template <typename T, typename Visit>
+void ForEachDeclaration(RuntimeAssets& assets, const ConcreteDataPaths& data, std::string_view subtype,
+                        std::vector<std::string>& errors, Visit visit)
+{
+    for (const std::string& path : data.Of(subtype))
+    {
+        const AssetLease lease = assets.Assets.LoadLease(path, AssetType::Data);
+        if (const T* declarations = Compiled<T>(assets, lease, subtype))
+            visit(path, *declarations);
+        else
+            errors.push_back(std::format("{} did not load as {}", path, subtype));
+    }
+}
+
+template <typename T>
+void Append(std::vector<T>& all, const std::vector<T>& more)
+{
+    all.insert(all.end(), more.begin(), more.end());
+}
+
 // Every content tag declaration, merged.
 GameplayTagDeclarations ContentTagDeclarations(RuntimeAssets& assets, const ConcreteDataPaths& data,
                                                std::vector<std::string>& errors)
 {
     GameplayTagDeclarations all;
-    for (const std::string& path : data.Of(kGameplayTagDeclarationsType))
-    {
-        // Held only while its names are read: a registered name outlives it.
-        const AssetLease lease = assets.Assets.LoadLease(path, AssetType::Data);
-        const GameplayTagDeclarations* declarations =
-            Compiled<GameplayTagDeclarations>(assets, lease, kGameplayTagDeclarationsType);
-        if (declarations == nullptr)
-        {
-            errors.push_back(std::format("{} did not load as {}", path, kGameplayTagDeclarationsType));
-            continue;
-        }
-        all.Tags.insert(all.Tags.end(), declarations->Tags.begin(), declarations->Tags.end());
-        all.ReplicatedToAll.insert(all.ReplicatedToAll.end(), declarations->ReplicatedToAll.begin(),
-                                   declarations->ReplicatedToAll.end());
-    }
+    ForEachDeclaration<GameplayTagDeclarations>(
+        assets, data, kGameplayTagDeclarationsType, errors,
+        [&](const std::string&, const GameplayTagDeclarations& declared) {
+            Append(all.Tags, declared.Tags);
+            Append(all.ReplicatedToAll, declared.ReplicatedToAll);
+        });
     return all;
+}
+
+void DeclareContentAttributes(RuntimeAssets& assets, const ConcreteDataPaths& data, AttributeRegistry& attributes,
+                              std::vector<std::string>& errors)
+{
+    ForEachDeclaration<AttributeDeclarations>(
+        assets, data, kAttributeDeclarationsType, errors,
+        [&](const std::string& path, const AttributeDeclarations& declared) {
+            std::vector<std::string> refused;
+            DeclareAttributes(declared, attributes, refused);
+            for (const std::string& message : refused)
+                errors.push_back(std::format("{}: {}", path, message));
+        });
+}
+
+// Merged first, so a profile may name a channel another file declares. Any World may hold
+// colliders, so one is given the registry when content has something to put in it.
+void DeclareContentCollisionProfiles(RuntimeAssets& assets, const ConcreteDataPaths& data, World& world,
+                                     std::vector<std::string>& errors)
+{
+    CollisionProfileDeclarations all;
+    ForEachDeclaration<CollisionProfileDeclarations>(
+        assets, data, kCollisionProfileDeclarationsType, errors,
+        [&](const std::string&, const CollisionProfileDeclarations& declared) {
+            Append(all.Channels, declared.Channels);
+            Append(all.Profiles, declared.Profiles);
+        });
+    if (all.Channels.empty() && all.Profiles.empty())
+        return;
+    CollisionProfiles* held = world.TryGetResource<CollisionProfiles>();
+    DeclareCollisionProfiles(all, held != nullptr ? *held : world.AddResource<CollisionProfiles>(), errors);
 }
 } // namespace
 
@@ -322,23 +367,9 @@ void DeclareContentVocabulary(RuntimeAssets& assets, World& world, ContentVocabu
         DeclareGameplayTags(ContentTagDeclarations(assets, data, errors), *tags, errors);
 
     if (AttributeRegistry* attributes = world.TryGetResource<AttributeRegistry>())
-    {
-        for (const std::string& path : data.Of(kAttributeDeclarationsType))
-        {
-            const AssetLease lease = assets.Assets.LoadLease(path, AssetType::Data);
-            const AttributeDeclarations* declarations =
-                Compiled<AttributeDeclarations>(assets, lease, kAttributeDeclarationsType);
-            if (declarations == nullptr)
-            {
-                errors.push_back(std::format("{} did not load as {}", path, kAttributeDeclarationsType));
-                continue;
-            }
-            std::vector<std::string> refused;
-            DeclareAttributes(*declarations, *attributes, refused);
-            for (const std::string& message : refused)
-                errors.push_back(std::format("{}: {}", path, message));
-        }
-    }
+        DeclareContentAttributes(assets, data, *attributes, errors);
+
+    DeclareContentCollisionProfiles(assets, data, world, errors);
 
     ContentDefinitionLeases* leases = nullptr;
     if (reload == ContentVocabularyReload::Watch)

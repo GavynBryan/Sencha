@@ -19,6 +19,7 @@
 #include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <world/registry/Registry.h>
+#include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/scene/SceneInstance.h>
 #include <world/serialization/SceneSerializer.h>
@@ -320,7 +321,8 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
             if (sensor)
             {
                 JsonWriteArchive collider;
-                WriteArchiveValue(collider, {}, *sensor);
+                SceneComponentSerialization::SaveFields(collider, *sensor, context,
+                                                        &document.GetRegistry().Components);
                 components->AsObject().push_back({ std::string(TypeSchema<Collider>::Name), collider.TakeValue() });
             }
 

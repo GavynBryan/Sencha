@@ -12,12 +12,14 @@
 #include "properties/SettingProperties.h"
 
 #include <ecs/World.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/CollisionShape.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
 #include <render/StaticMeshComponent.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/NamedIdVocabulary.h>
 #include <render/static_mesh/GpuStaticMesh.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
@@ -50,6 +52,13 @@ const Collider* ColliderOf(const EditorScene& scene, EntityId entity)
 {
     const World& world = scene.GetRegistry().Components;
     return world.IsRegistered<Collider>() ? world.TryGet<Collider>(entity) : nullptr;
+}
+
+std::vector<std::string_view> ProfileChoices(const World& world)
+{
+    std::vector<std::string_view> choices{ "None" };
+    NamedIdField<CollisionProfileId>::Vocabulary().Names(world, choices);
+    return choices;
 }
 
 const RigidBody* BodyOf(const EditorScene& scene, EntityId entity)
@@ -119,6 +128,64 @@ CollisionShape Reshaped(const CollisionShape& shape, CollisionShapeType type)
     CollisionShape reshaped = FittedShape(type, Aabb3d::FromCenterHalfExtent(shape.Center, half));
     reshaped.Orientation = shape.Orientation;
     return reshaped;
+}
+
+std::optional<Vec3d> ParseSize(std::string_view value)
+{
+    const std::optional<Vec3d> size = ParseVec3(value);
+    return size && size->X > 0.0f && size->Y > 0.0f && size->Z > 0.0f ? size : std::nullopt;
+}
+
+// A capsule keeps its height: the caps grow into the middle.
+CollisionShape WithRadius(CollisionShape shape, float radius)
+{
+    if (shape.Type == CollisionShapeType::Capsule)
+        shape.HalfHeight = std::max(shape.HalfHeight + shape.Radius - radius, 0.0f);
+    shape.Radius = radius;
+    return shape;
+}
+
+PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::string_view value)
+{
+    if (key == "shape")
+    {
+        const std::optional<std::size_t> index = ParseChoice(value, kShapes);
+        if (!index)
+            return PropertyEditResult::Refused;
+        if (kShapeTypes[*index] != shape.Type)
+            shape = Reshaped(shape, kShapeTypes[*index]);
+    }
+    else if (key == "size" && shape.Type == CollisionShapeType::Box)
+    {
+        const std::optional<Vec3d> size = ParseSize(value);
+        if (!size)
+            return PropertyEditResult::Refused;
+        shape.HalfExtents = *size * 0.5f;
+    }
+    else if (key == "radius" && shape.Type != CollisionShapeType::Box)
+    {
+        const std::optional<double> radius = ParseNumber(value, kSmallest);
+        if (!radius)
+            return PropertyEditResult::Refused;
+        shape = WithRadius(shape, static_cast<float>(*radius));
+    }
+    else if (key == "height" && shape.Type == CollisionShapeType::Capsule)
+    {
+        const std::optional<double> height = ParseNumber(value, kSmallest);
+        if (!height)
+            return PropertyEditResult::Refused;
+        shape.HalfHeight = std::max(static_cast<float>(*height) * 0.5f - shape.Radius, 0.0f);
+    }
+    else if (key == "offset")
+    {
+        const std::optional<Vec3d> offset = ParseVec3(value);
+        if (!offset)
+            return PropertyEditResult::Refused;
+        shape.Center = *offset;
+    }
+    else
+        return PropertyEditResult::Gone;
+    return PropertyEditResult::Applied;
 }
 
 void AppendArc(ViewportAffordanceOutput& output, Vec3d centre, Vec3d u, Vec3d v, float radius, float from,
@@ -315,6 +382,11 @@ public:
         nodes.push_back(NumberProperty("restitution", "Bounce", collider->Restitution, 0.0, 1.0, 0.05,
                                        "How much of an impact's speed comes back, from 0 to 1. A contact uses the "
                                        "higher of both surfaces'."));
+        nodes.push_back(ChoiceProperty("profile", "Profile",
+                                       ProfileChoices(context.Scene.GetRegistry().Components),
+                                       collider->Profile.Value,
+                                       "What it is and what it meets. None is World for what never moves and Prop "
+                                       "for what does."));
         nodes.push_back(ChoiceProperty(
             "motion", "Motion", kMotions,
             static_cast<std::size_t>(std::ranges::find(kMotionKinds, MotionOf(context.Scene, context.Entity))
@@ -337,48 +409,7 @@ public:
         if (key == "motion")
             return SetMotion(context, value);
         Collider after = *current;
-        CollisionShape& shape = after.Shape;
-        if (key == "shape")
-        {
-            const std::optional<std::size_t> index = ParseChoice(value, kShapes);
-            if (!index)
-                return PropertyEditResult::Refused;
-            if (kShapeTypes[*index] != shape.Type)
-                shape = Reshaped(shape, kShapeTypes[*index]);
-        }
-        else if (key == "size" && shape.Type == CollisionShapeType::Box)
-        {
-            const std::optional<Vec3d> size = ParseVec3(value);
-            if (!size || size->X <= 0.0f || size->Y <= 0.0f || size->Z <= 0.0f)
-                return PropertyEditResult::Refused;
-            shape.HalfExtents = *size * 0.5f;
-        }
-        else if (key == "radius" && shape.Type != CollisionShapeType::Box)
-        {
-            const std::optional<double> radius = ParseNumber(value, kSmallest);
-            if (!radius)
-                return PropertyEditResult::Refused;
-            // A capsule keeps its height: the caps grow into the middle.
-            const float height = shape.HalfHeight + shape.Radius;
-            shape.Radius = static_cast<float>(*radius);
-            if (shape.Type == CollisionShapeType::Capsule)
-                shape.HalfHeight = std::max(height - shape.Radius, 0.0f);
-        }
-        else if (key == "height" && shape.Type == CollisionShapeType::Capsule)
-        {
-            const std::optional<double> height = ParseNumber(value, kSmallest);
-            if (!height)
-                return PropertyEditResult::Refused;
-            shape.HalfHeight = std::max(static_cast<float>(*height) * 0.5f - shape.Radius, 0.0f);
-        }
-        else if (key == "offset")
-        {
-            const std::optional<Vec3d> offset = ParseVec3(value);
-            if (!offset)
-                return PropertyEditResult::Refused;
-            shape.Center = *offset;
-        }
-        else if (key == "sensor")
+        if (key == "sensor")
         {
             const std::optional<bool> on = ParseToggle(value);
             if (!on)
@@ -399,8 +430,17 @@ public:
                 return PropertyEditResult::Refused;
             after.Restitution = static_cast<float>(*restitution);
         }
-        else
-            return PropertyEditResult::Gone;
+        else if (key == "profile")
+        {
+            const std::vector<std::string_view> profiles = ProfileChoices(context.Scene.GetRegistry().Components);
+            const std::optional<std::size_t> index = ParseChoice(value, profiles);
+            if (!index)
+                return PropertyEditResult::Refused;
+            after.Profile = CollisionProfileId{ static_cast<std::uint32_t>(*index) };
+        }
+        else if (const PropertyEditResult edited = EditShape(after.Shape, key, value);
+                 edited != PropertyEditResult::Applied)
+            return edited;
         return Commit(context, *current, after);
     }
 
@@ -495,7 +535,7 @@ private:
                                      const Collider& after)
     {
         if (after.Shape == before.Shape && after.IsTrigger == before.IsTrigger && after.Friction == before.Friction
-            && after.Restitution == before.Restitution)
+            && after.Restitution == before.Restitution && after.Profile == before.Profile)
             return PropertyEditResult::Unchanged;
         context.Commands.Execute(std::make_unique<ValueCommand<Collider>>(
             before, after,

@@ -2,16 +2,10 @@
 
 #include <physics/LevelGeometry.h>
 
-#include <array>
-
 namespace candidate_operation
 {
     namespace
     {
-        // How far short of the point a hit still counts as beyond it: a point on
-        // a wall is its own backstop.
-        constexpr float kBeyondMargin = 0.3f;
-
         struct BackstopState
         {
             std::uint8_t Slot = 0;
@@ -43,8 +37,6 @@ namespace candidate_operation
                 return;
             }
             const Vec3d point = run.SlotPoint(backstop.Slot, 0).Position;
-            const std::array<EntityId, 1> ignored{ run.Querier() };
-            const PhysicsQueryFilter filter{ .IncludeTriggers = false, .IgnoreEntities = ignored, .IncludeCharacters = false };
             for (const std::uint32_t row : rows)
             {
                 const Vec3d from = run.Position(row) + Vec3d::Up() * backstop.Lift;
@@ -60,9 +52,9 @@ namespace candidate_operation
                     statuses[row] = CandidateMeasureStatus::BeyondBudget;
                     continue;
                 }
-                const RaycastHit hit = physics->Raycast(from, toward / length, backstop.Reach, filter);
                 statuses[row] = CandidateMeasureStatus::Ok;
-                values[row] = hit.Hit && hit.Distance >= length - kBeyondMargin && IsLevelGeometry(run.Entities(), hit.Entity)
+                values[row] = LevelBacksShot(run.Entities(), *physics, run.Querier(), from, toward / length, length,
+                                             backstop.Reach)
                     ? 1.0f
                     : 0.0f;
             }

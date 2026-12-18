@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -84,6 +85,8 @@ struct BodyDesc
     // For a MeshShape from CollisionShapeCache::BuildMesh, one per triangle in the
     // order it was built from: a hit on a triangle reports its source, not UserData.
     std::span<const TriangleSource> TriangleSources{};
+    // Empty takes DefaultCollisionFilter(Motion).
+    std::optional<CollisionFilter> Collision{};
 };
 
 // A body that impulses do not move (static or kinematic) has zero mass, inverse
@@ -187,6 +190,9 @@ public:
     // geometry until given another (docs/physics/rigid-bodies.md, "Static collision").
     void SetBodyStaticCollision(PhysicsBodyId id, StaticCollisionSource source);
     [[nodiscard]] StaticCollisionSource GetBodyStaticCollision(PhysicsBodyId id) const;
+
+    // On no channel for a body not in the world.
+    [[nodiscard]] CollisionFilter GetCollisionFilter(PhysicsBodyId id) const;
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 

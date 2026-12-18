@@ -77,6 +77,7 @@ namespace candidate_operation
             if (entity.IsValid() && entity != targetEntity && (count == 0 || ignore[0] != entity))
                 ignore[count++] = entity;
         return TestSight(*run.Physics(), observer, target, targetEntity,
-                         PhysicsQueryFilter{ .IgnoreEntities = std::span<const EntityId>(ignore.data(), count) });
+                         PhysicsQueryFilter{ .IgnoreEntities = std::span<const EntityId>(ignore.data(), count),
+                                             .Collision = kSightQuery });
     }
 }

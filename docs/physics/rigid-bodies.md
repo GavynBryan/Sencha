@@ -22,7 +22,7 @@ component, Static removes it, and the component's own section shows the rest.
 
 `Collider` carries the surface, since a static collider has one too:
 `friction` (default 0.2) and `restitution`, shown as Bounce (default 0). See
-"Surfaces".
+"Surfaces". Its `profile` says what it collides with (`docs/physics/collision-channels.md`).
 
 ## Crossing the level's seams
 
@@ -338,8 +338,9 @@ matter. It is a property of the pair: both still meet everything else.
 holding the ids it is excluded from (`BodyPairFilter`). The backend asks it of every
 candidate pair each step, and of every body a swept one may strike, before it reads the
 contacts kept from the last step and before any contact is worked out. So an answer is
-never stale, unlike the predicate's. A body in no excluded pair carries no filter and
-costs nothing beyond the null check the backend already made; one that has partners
+never stale, unlike the predicate's. A body with no such pair, at the
+level's static geometry and with its motion's default channels carries no filter and costs
+nothing beyond the null check the backend already made; one that has partners
 costs a search of them per candidate pair. There is no limit on pairs but memory.
 `BodyContactBench`, whose 600 crates are excluded from nothing, steps in the same time as
 before exclusions existed: 0.754 ms then and 0.753 ms now still, 1.358 and 1.357 ms
@@ -377,6 +378,27 @@ alone.
 name lying in it, and that set. The fastest of six runs' medians, on a machine busy with
 other work: 0.815, 0.827 and 0.876 ms still, and 1.555, 1.551 and 1.551 ms sliding. Runs
 differed by more than any of these do, so they show no large cost and no more than that.
+
+## Collision channels
+
+What a body is and what it meets is its `profile`, or its motion's default
+(`docs/physics/collision-channels.md`). The step asks nothing more of bodies on the
+defaults. Queries, character moves and sensors ask each candidate body.
+
+Measured before and after channels (profile preset, GCC 15, one pinned core) on a machine
+busy with other builds, whose load moves the times by more than the change does.
+Instructions executed do not depend on load:
+
+| Benchmark | Instructions before | After | |
+|---|---|---|---|
+| `BodyContactBench`, 600 crates | 157.44 billion | 157.45 billion | +0.01% |
+| `scripts/bench_sensors.sh` | 832.8 billion | 833.4 billion | +0.07% |
+
+In alternating runs the fastest of four medians for the crates went from 0.767 to 0.787 ms
+still and from 1.379 to 1.400 ms sliding. The sensor benchmark's 26 observation medians
+summed to 64.9 then 65.8 ms, and 69.5 then 70.4 ms, in the two pairs run under like load.
+The fastest crate run of each build, and the first of those sensor pairs, are in
+`docs/physics/benchmarks/collision-channels-*.json`.
 
 ## Joints
 
