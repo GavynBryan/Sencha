@@ -263,8 +263,7 @@ public:
     void ApplyVehicleControls(PhysicsConstraintId id, const VehicleControls& controls);
     // With the chassis's pose and velocities and the same controls, all that its next step starts from.
     [[nodiscard]] SavedVehicleState SaveVehicleState(PhysicsConstraintId id) const;
-    // False, with nothing changed, for a state that this vehicle could not have been in. Wakes it. A world's
-    // first step takes up no impulses, so one made to restore into has to take a step before.
+    // False, with nothing changed, for a state that this vehicle could not have been in. Wakes it.
     bool RestoreVehicleState(PhysicsConstraintId id, const SavedVehicleState& state);
     [[nodiscard]] VehicleReading ReadVehicle(PhysicsConstraintId id) const;
 

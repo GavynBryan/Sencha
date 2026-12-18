@@ -15,6 +15,7 @@
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
+#include <Jolt/Physics/StateRecorderImpl.h>
 
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/CollisionShapeCache.h>
@@ -152,8 +153,24 @@ const PhysicsCapacityFailures& PhysicsWorld::GetCapacityFailures() const
     return Impl->CapacityFailures;
 }
 
+namespace
+{
+// The backend scales the last step's impulses by how long that step was, and drops them when there was none,
+// with those a vehicle was restored with. It takes that length only as a state of its own.
+void TakeUpImpulsesFromTheStart(JPH::PhysicsSystem& system, float stepSeconds)
+{
+    JPH::StateRecorderImpl state;
+    state.Write(JPH::EStateRecorderState::Global);
+    state.Write(stepSeconds);
+    state.Write(system.GetGravity());
+    system.RestoreState(state);
+}
+} // namespace
+
 void PhysicsWorld::Step(float dt, int collisionSteps)
 {
+    if (dt > 0.0f && !std::exchange(Impl->HasStepped, true))
+        TakeUpImpulsesFromTheStart(Impl->System, dt / static_cast<float>(collisionSteps));
     DriveConstraints(dt);
     Impl->Contacts.BeginStep(dt / static_cast<float>(collisionSteps));
     Impl->Breaker.BeginStep(Impl->System);

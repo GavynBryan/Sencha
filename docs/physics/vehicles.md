@@ -76,9 +76,7 @@ stay together to the last bit. `VehicleStateOn.TwoWorldsDrivenAlikeFromItStayTog
 moments of a drive, such as a landing and a gear change, in a world with other bodies in it, and finds
 them 0 m apart after ten seconds.
 
-- A world takes its first step without any of the last one's impulses. A vehicle restored into one that
-  has never stepped was up to 0.3 mm off after six steps, and up to 0.4 m within ten seconds.
-  Step a new world once before restoring into it.
+- A world that has never stepped does as well as any to restore into.
 - What the chassis itself was touching is not in it.
 - A state with a gear the vehicle has not, or a number that is none, is refused and changes nothing.
 

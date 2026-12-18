@@ -176,17 +176,15 @@ TEST(VehicleState, TheLeanAxisIsNeededWhereTheChassisGivesNone)
     }
 }
 
-// The backend starts a world's first step from no impulses at all.
-TEST(VehicleState, InAWorldThatNeverSteppedIsNearlyAsGood)
+// The backend alone would start a world's first step from no impulses at all.
+TEST(VehicleState, AWorldThatNeverSteppedTakesItUpToo)
 {
     CarRun original;
     original.DriveCourse(0, 140);
     CarRun restored;
     CopyBody(original, restored);
     ASSERT_TRUE(restored.World.RestoreVehicleState(restored.TheCar.Vehicle, original.Save()));
-    const float apart = FurthestApart(original, restored, 140, 30);
-    EXPECT_GT(apart, 0.0f) << "then one step before it is no longer needed";
-    EXPECT_LT(apart, 0.001f);
+    EXPECT_EQ(FurthestApart(original, restored, 140, 600), 0.0f);
 }
 
 // One datagram has room for it beside everything else that is sent of a body.

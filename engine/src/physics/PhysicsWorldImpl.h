@@ -96,6 +96,7 @@ struct PhysicsWorldImpl
     uint32_t JointsMade = 0;
     uint32_t PosesMade = 0;
     uint64_t StaleRefreshes = 0;
+    bool HasStepped = false;
     PhysicsCapacityFailures CapacityFailures;
     bool TrackingStaticChanges = false;
     std::vector<Aabb3d> StaticChanges;
