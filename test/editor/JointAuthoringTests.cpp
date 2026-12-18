@@ -140,6 +140,7 @@ TEST_F(JointAuthoringTest, AnEndIsPickedFromWhatHasAColliderAndEmptyIsTheWorld)
 {
     const EntityId bare = Scene().CreateEntity(Vec3d(3.0f, 0.0f, 0.0f));
     const EntityId brush = AddBrush(Vec3d(6.0f, 0.0f, 0.0f));
+    Entities().AddComponent(brush, Collider{ .IsTrigger = true }); // as a trigger volume has
     const std::vector<EntityReferenceChoice> choices = Inspector.ReferenceChoices("PhysicsJoint:a");
     const auto offered = [&](EntityId entity) {
         return std::ranges::any_of(choices, [&](const auto& choice) { return choice.Value == TextOf(entity); });

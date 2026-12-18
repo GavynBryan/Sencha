@@ -3129,3 +3129,27 @@ described in `docs/navigation/runtime.md`, "Agents".
   set the resource when the level loads. Changing it during play also needs the three
   above.
 - **Consumer:** that level; none is planned yet.
+
+## Handles for a joint's points
+
+- **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
+  set as numbers. Nothing in the view drags them, and a swing and twist joint's cone is not
+  drawn.
+- **Where:** the rule table in `editor/level_editor/src/workspace/PropertyHandles.cpp`, whose
+  kinds each set one number, and `DrawLimits` in
+  `editor/level_editor/src/authoring/JointEditorAdapter.cpp`.
+- **Impact:** the rope is drawn and follows the numbers, so a pulley can be placed by eye, but
+  slowly.
+- **Trigger:** the chain tool (physics overhaul Stage 6c), or a level with more than a few
+  pulleys. Give the table a kind that drags a point.
+
+## A joint whose end was moved before it was seen
+
+- **What:** a joint works out where its ends were placed when it first sees them. An end in
+  another zone that had already moved by then is measured where it is, so its zero is wrong.
+- **Where:** `WithKeptPoses` in `engine/src/physics/JointBinding.cpp`;
+  `docs/physics/rigid-bodies.md`, "Authored joints".
+- **Impact:** none while a joint is in the zone of the end that moves.
+- **Trigger:** a level that needs a joint in one zone holding a moving end in another that can be
+  loaded first. The authored pose of the end then has to travel with the joint, which needs a cook
+  that reads both zones.

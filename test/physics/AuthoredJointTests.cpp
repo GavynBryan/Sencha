@@ -304,8 +304,11 @@ TEST(AuthoredJoint, ABrokenJointSaysSoOnceAndStaysBrokenUntilItIsMended)
     EXPECT_FALSE(scene.IsMade(joint));
     EXPECT_LT(scene.PoseOf(crate).Position.Y, 3.0f);
 
-    scene.Edit(joint).Broken = false;
     scene.Edit(joint).BreakForce = 0.0f;
+    scene.Tick();
+    EXPECT_FALSE(scene.IsMade(joint)) << "another edit does not mend it";
+
+    scene.Edit(joint).Broken = false;
     scene.Tick();
     EXPECT_TRUE(scene.IsMade(joint));
 }

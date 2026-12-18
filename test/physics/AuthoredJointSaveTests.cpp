@@ -63,6 +63,7 @@ TEST(AuthoredJointSave, ABrokenJointIsStillBrokenAfterALoad)
     Scene loaded;
     loaded.Load(scene.Save(Scene::kHere), Scene::kHere);
     const EntityId again = loaded.Find(scene.Ref(joint).Target);
+    loaded.Edit(again).BreakForce = 0.0f; // made again, it would hold
     loaded.Tick(5);
     EXPECT_TRUE(loaded.Kept(again).Broken);
     EXPECT_FALSE(loaded.IsMade(again));
