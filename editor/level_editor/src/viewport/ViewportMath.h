@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math/ClipDepth.h>
 #include <math/Mat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Ray3d.h>
@@ -35,7 +36,7 @@ struct Projected
 };
 
 // Camera ray through a pixel. `invViewProj` is the inverse of the view-projection.
-// Vulkan NDC: near z = 0, far z = 1; no Y flip (matches the render path).
+// No Y flip: the render path's is in the matrix.
 [[nodiscard]] inline Ray3d RayThroughPixel(const Mat4& invViewProj, const Rect& region, Vec2d pixel)
 {
     if (region.Width() <= 0.0f || region.Height() <= 0.0f)
@@ -46,8 +47,8 @@ struct Projected
     const float clipX = localX * 2.0f - 1.0f;
     const float clipY = localY * 2.0f - 1.0f;
 
-    const Vec4 nearClip(clipX, clipY, 0.0f, 1.0f);
-    const Vec4 farClip(clipX, clipY, 1.0f, 1.0f);
+    const Vec4 nearClip(clipX, clipY, kNearPlaneDepth, 1.0f);
+    const Vec4 farClip(clipX, clipY, kFarPlaneDepth, 1.0f);
 
     Vec4 nearWorld = invViewProj * nearClip;
     Vec4 farWorld = invViewProj * farClip;

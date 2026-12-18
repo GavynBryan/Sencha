@@ -1,5 +1,6 @@
 #include <render/pass/LightBindings.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanUploadContextService.h>
@@ -81,8 +82,8 @@ bool LightBindings::CreateSamplers()
     shadowInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
     shadowInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
     shadowInfo.compareEnable = VK_TRUE;
-    shadowInfo.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    shadowInfo.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+    shadowInfo.compareOp = kNearestWins;
+    shadowInfo.borderColor = kFarPlaneBorder;
     if (vkCreateSampler(Device, &shadowInfo, nullptr, &ShadowSampler) != VK_SUCCESS)
         return false;
 
@@ -91,7 +92,7 @@ bool LightBindings::CreateSamplers()
     pointShadowInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     pointShadowInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     pointShadowInfo.compareEnable = VK_TRUE;
-    pointShadowInfo.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    pointShadowInfo.compareOp = kNearestWins;
     if (vkCreateSampler(Device, &pointShadowInfo, nullptr, &PointShadowSampler)
         != VK_SUCCESS)
     {
@@ -188,13 +189,12 @@ bool LightBindings::CreateDummies()
     depthRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     depthRange.levelCount = 1;
     depthRange.layerCount = 1;
-    VkClearDepthStencilValue depthClear{ 1.0f, 0 };
 
     transition(DummyShadowMap, VK_IMAGE_ASPECT_DEPTH_BIT, 1,
                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true);
     vkCmdClearDepthStencilImage(cmd, Images->GetImage(DummyShadowMap),
                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                &depthClear, 1, &depthRange);
+                                &kClearToFarPlane, 1, &depthRange);
     transition(DummyShadowMap, VK_IMAGE_ASPECT_DEPTH_BIT, 1,
                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false);
@@ -204,7 +204,7 @@ bool LightBindings::CreateDummies()
                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true);
     vkCmdClearDepthStencilImage(cmd, Images->GetImage(DummyShadowCube),
                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                &depthClear, 1, &depthRange);
+                                &kClearToFarPlane, 1, &depthRange);
     transition(DummyShadowCube, VK_IMAGE_ASPECT_DEPTH_BIT, 6,
                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false);
@@ -356,9 +356,8 @@ bool LightBindings::ParkDepthImage(VkImage image, std::uint32_t layerCount)
     depthRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     depthRange.levelCount = 1;
     depthRange.layerCount = layerCount;
-    const VkClearDepthStencilValue depthClear{ 1.0f, 0 };
     vkCmdClearDepthStencilImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                &depthClear, 1, &depthRange);
+                                &kClearToFarPlane, 1, &depthRange);
 
     transition.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     transition.NewLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;

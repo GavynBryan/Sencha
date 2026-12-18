@@ -19,6 +19,8 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `output_present.frag.glsl` | fragment | `kOutputPresentFragSpv`, the present draw |
 | `outline_composite.frag.glsl` | fragment | `kOutlineCompositeFragSpv`, the outline drawn over the presented frame |
 | `mesh_view.glsli` | include | frame UBO block and its structs |
+| `clip_depth.glsli` | include | the depth convention ([depth.md](depth.md)) |
+| `fullscreen_triangle.glsli` | include | one triangle over the target at the far plane, from no vertex buffer |
 | `eye_relative_position.glsli` | include | the clip position of every pass that depth tests against the scene ([below](#projecting-from-the-eye)) |
 | `mesh_position.glsli` | include | that position for a mesh vertex, for the forward pass and the outline mask |
 | `mesh_instance.glsli` | include | per-instance attributes, the instance world matrix and the clip distance a clipped variant writes |
@@ -31,8 +33,8 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `display_encode.glsli` | include | the sRGB encode for a target the hardware does not encode |
 
 Editor shaders live under `editor/common/shaders`, `editor/level_editor/shaders` and
-`editor/material_editor/shaders` with their own pipelines. They are built the same way; the
-first two may include the engine's `.glsli` files.
+`editor/material_editor/shaders` with their own pipelines. They are built the same way and may
+include the engine's `.glsli` files.
 
 ## Include topology
 
@@ -54,6 +56,12 @@ graph TD
   lv[linked_view_surface.vert.glsl] --> eye
   pq[particle_billboard.vert.glsl] --> eye
   pm[particle_mesh.vert.glsl] --> eye
+  eye --> depth[clip_depth.glsli]
+  shadow --> depth
+  comp --> depth
+  full[fullscreen_triangle.glsli] --> depth
+  fs[fullscreen, sky_gradient .vert.glsl] --> full
+  bd[viewport_backdrop, preview_backdrop .vert.glsl] --> full
   col[colored.vert.glsl, colored_instanced.vert.glsl] --> eye
   ed[editor_wideline, editor_solid, grid .vert.glsl] --> eye
   mask[outline_mask.vert.glsl] --> frame
@@ -96,9 +104,9 @@ the eye is where the view stands, so nothing of its position is left to round.
 **Why.** The product `ViewProjection * vec4(world, 1)` sums terms as large as the world
 coordinates that cancel down to the distance from the eye. In 32 bits each clip component is
 then wrong by about the coordinate times 2^-24, by a different amount at every vertex, so two
-coplanar primitives with different vertices land on different depths. At 212 m that was over
-100 steps of 2^-24, and a wall covered half of an aperture set flat on it. Measured from the
-eye the terms are as small as the distance to what is drawn
+coplanar primitives with different vertices land on different depths: at 212 m a wall covered
+half of an aperture set flat on it. Measured from the eye the terms are as small as the distance
+to what is drawn, and the error is a few parts in 2^24 of them
 (`EyeRelativeViewProjection.CoplanarTrianglesKeepOneDepthAtEveryDistanceFromTheOrigin`,
 under 2 steps at 0, 50, 212 and 1000 m over its eyes; measured at 1.5 to 1.7).
 

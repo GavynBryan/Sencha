@@ -1,5 +1,6 @@
 #include <graphics/vulkan/Renderer.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/PresentationFramePlan.h>
 #include <graphics/vulkan/PresentationTarget.h>
 #include <graphics/vulkan/RenderScope.h>
@@ -174,7 +175,7 @@ namespace
         if (depth.View == VK_NULL_HANDLE)
             return;
         VkClearValue clear{};
-        clear.depthStencil = { 1.0f, 0 };
+        clear.depthStencil = kClearToFarPlane;
         desc.Depth = { depth.View, depthLoad, depthStore, clear };
         if (!depth.HasStencil)
             return;

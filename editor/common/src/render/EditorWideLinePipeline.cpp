@@ -1,5 +1,7 @@
 #include "EditorWideLinePipeline.h"
 
+#include "OverlayDepthBias.h"
+
 #include <shaders/kEditorWideLineFragSpv.h>
 #include <shaders/kEditorWideLineVertSpv.h>
 
@@ -27,11 +29,8 @@ void EditorWideLinePipeline::Setup(const RendererServices& services)
     config.DepthWrite = false;
     config.InstanceExpansion = 6; // two triangles per segment, built in the vertex shader
 
-    // Pull the depth-tested wireframe slightly toward the camera so edges coincident
-    // with the solid surface win LESS_OR_EQUAL instead of z-fighting. Constant term
-    // covers face-on edges (zero depth slope); slope term covers grazing angles.
-    config.DepthBiasConstant = -1.0f;
-    config.DepthBiasSlope = -1.0f;
+    config.DepthBiasConstantAwayFromEye = -OverlayDepthBias::StepsTowardEye;
+    config.DepthBiasSlopeAwayFromEye = -OverlayDepthBias::SlopeTowardEye;
 
     // Alpha blend so the analytic AA feather composites (matches GpuGridRenderer).
     config.Blend.BlendEnable = true;

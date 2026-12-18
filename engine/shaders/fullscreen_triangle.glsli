@@ -1,0 +1,13 @@
+// One triangle over the whole target, at the far plane, from no vertex buffer.
+#include "clip_depth.glsli"
+
+// [0,1] across the target, its origin at the top left.
+vec2 FullscreenTriangleUv()
+{
+    return vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
+}
+
+vec4 FullscreenTrianglePosition(vec2 uv)
+{
+    return vec4(uv * 2.0 - 1.0, FAR_PLANE_DEPTH, 1.0);
+}

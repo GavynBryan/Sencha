@@ -1,0 +1,9 @@
+#ifndef SENCHA_OUTLINE_MASK_GLSLI
+#define SENCHA_OUTLINE_MASK_GLSLI
+
+// The mask holds a style slot as its integer part and the surface's depth as its fraction.
+// Depth is scaled by 15/16 so that the near plane's depth of 1 stays clear of the next slot
+// after the float rounds the sum.
+const float kOutlineDepthScale = 0.9375;
+
+#endif

@@ -2986,3 +2986,22 @@ filled push block. `LinkedViewSurfacePushConstants`, `ParticleMeshPushConstants`
 block of `ImmediatePipeline` gain the eye, at 96, 112 and 88 bytes. `ParticleRenderFrame` loses
 `CameraPosition`; a pass takes the eye from the view's camera. No component, save, scene,
 cooked or wire format changes.
+
+## v131
+
+The near plane is at depth 1 and the far plane at depth 0, in every view and shadow map
+(`docs/renderer/depth.md`). `MakeVulkanPerspective`, `MakeVulkanOrthographic` and
+`MakeObliqueProjection` give points those depths; a module with a pipeline, a clear or a shader
+of its own that tests depth takes the state from `graphics/vulkan/DepthState.h` and
+`clip_depth.glsli`, both new, or draws nothing. `GraphicsPipelineDesc::DepthCompare` defaults to
+`kNearestWins`; its depth biases still read positive as away from the eye, and are named for it
+(`GraphicsPipelineDesc::DepthBiasConstantAwayFromEye` and `DepthBiasSlopeAwayFromEye`, as are
+`ImmediatePipelineConfig`'s), `RasterDepthBiasOf` giving the rasterizer's. New headers:
+`math/ClipDepth.h` and `graphics/vulkan/DepthState.h`. `Frustum::FromViewProjection` puts the near
+plane where the projection does, which orthographic views were not culled by before, and
+`Frustum` gains `KeepingAtLeast` and `KeepingAtMost`. `Mat4::MakePerspective` and
+`Mat4::MakeOrthographic`, which gave OpenGL's clip space and had no caller, are gone.
+`LinkedViewSurfaceDepthBias` loses `Constant` for `ArithmeticTermsFraction`,
+`FixedPointDepthSteps` and `PixelSlopeFraction` (all positive toward the eye), and
+`LinkedViewSurfacePushConstants` names its last two floats `ArithmeticMargin` and `FixedPointMargin`;
+no size or offset changes. No component, save, scene, cooked or wire format changes.

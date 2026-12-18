@@ -30,14 +30,14 @@ implementation.
 | Slots | 8 (`kMaxSpotShadows`) | 4 (`kMaxPointShadows`) |
 | Views per slot | 1 | 6 |
 | Fixed memory | 8 MiB | 12 MiB |
-| Sampler | comparison, linear, clamp to **border**, opaque white | comparison, linear, clamp to **edge** |
+| Sampler | comparison, linear, clamp to **border**, opaque black | comparison, linear, clamp to **edge** |
 | Descriptor | set 2 binding 0, `sampler2DShadow` | set 2 binding 1, `samplerCubeArrayShadow` |
 
 Both images are owned by `LightBindings` and created in
 `ShadowRenderFeature::Setup`. Creation failure is survivable: the tiny dummy
 depth images stay bound and every comparison sample reads fully lit.
 
-Border clamp with opaque white on the atlas is what makes a spot's out-of-tile
+Border clamp with opaque black on the atlas is what makes a spot's out-of-tile
 sample read lit. The cube pool uses edge clamp because a cube face has no
 meaningful border.
 
@@ -257,13 +257,17 @@ per-light `ShadowBiasScale`.
 Offsetting the receiver along the geometric normal (not the shading normal) is
 the primary acne control; the pipeline depth bias is the secondary one.
 
+`clip.z` and the depths in the maps follow the renderer's one convention
+([depth.md](depth.md)): the light's near plane is at 1, the maps clear to 0, and a
+receiver is lit when it is at least as near as what the map holds.
+
 ### Point
 
 Same structure adapted to directions. The depth reference is computed from the
 major-axis distance so it matches what the cube face's projection wrote:
 
 ```glsl
-reference = far * (d - near) / ((far - near) * d),  d = max(majorAxis, near)
+reference = near * (far - d) / ((far - near) * d),  d = majorAxis, near < d < far
 ```
 
 Five taps: the direction itself plus four offset along a tangent basis, each

@@ -3092,7 +3092,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   plane the surface wins over the near half. That band maps behind the exit plane in
   the linked view, where the far half is clipped, so the linked view's clear colour
   shows. The band is sub-pixel facing the eye and grows with the tangent of the
-  surface's tilt: `linked_straddle_oblique.png` shows four pixels along the top face.
+  surface's tilt: `linked_straddle_oblique.png` shows a handful of pixels along the top face.
 - **Where:** `LinkedViewSurfaceDepthBias` (`docs/renderer/linked-views.md`, "The
   surface"); the halves in `RenderExtractionSystem::EmitStraddlingMeshes`.
 - **Trigger:** the seam reported on a character walking through a link seen from the

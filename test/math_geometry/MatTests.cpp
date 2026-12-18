@@ -485,65 +485,6 @@ TEST(Mat, MakeRotationY_90Degrees)
 	EXPECT_NEAR(r.W, 1.0f, 1e-6f);
 }
 
-// --- MakePerspective ---
-
-TEST(Mat, MakePerspectiveBasicProperties)
-{
-	constexpr float pi = 3.14159265358979323846f;
-	auto m = Mat4::MakePerspective(pi / 4.0f, 16.0f / 9.0f, 0.1f, 100.0f);
-
-	// Should not be identity
-	EXPECT_NE(m, Mat4::Identity());
-	// [3][2] should be -1 for standard perspective
-	EXPECT_FLOAT_EQ(m[3][2], -1.0f);
-	// [3][3] should be 0
-	EXPECT_FLOAT_EQ(m[3][3], 0.0f);
-	// Diagonal elements should be positive
-	EXPECT_GT(m[0][0], 0.0f);
-	EXPECT_GT(m[1][1], 0.0f);
-}
-
-TEST(Mat, MakePerspectiveAspectRatio)
-{
-	constexpr float pi = 3.14159265358979323846f;
-	auto wide = Mat4::MakePerspective(pi / 4.0f, 2.0f, 0.1f, 100.0f);
-	auto narrow = Mat4::MakePerspective(pi / 4.0f, 0.5f, 0.1f, 100.0f);
-	// Wider aspect should have smaller [0][0]
-	EXPECT_LT(wide[0][0], narrow[0][0]);
-	// [1][1] should be the same (same fov)
-	EXPECT_FLOAT_EQ(wide[1][1], narrow[1][1]);
-}
-
-// --- MakeOrthographic ---
-
-TEST(Mat, MakeOrthographic)
-{
-	auto m = Mat4::MakeOrthographic(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 100.0f);
-
-	// With symmetric bounds, translation terms in X and Y should be 0
-	EXPECT_FLOAT_EQ(m[0][3], 0.0f);
-	EXPECT_FLOAT_EQ(m[1][3], 0.0f);
-	// Scale X and Y
-	EXPECT_FLOAT_EQ(m[0][0], 1.0f);
-	EXPECT_FLOAT_EQ(m[1][1], 1.0f);
-	// W row
-	EXPECT_FLOAT_EQ(m[3][3], 1.0f);
-	EXPECT_FLOAT_EQ(m[3][0], 0.0f);
-	EXPECT_FLOAT_EQ(m[3][1], 0.0f);
-	EXPECT_FLOAT_EQ(m[3][2], 0.0f);
-}
-
-TEST(Mat, MakeOrthographicAsymmetric)
-{
-	auto m = Mat4::MakeOrthographic(0.0f, 800.0f, 0.0f, 600.0f, -1.0f, 1.0f);
-
-	// Verify that a point at the center maps correctly
-	Vec4 center(400.0f, 300.0f, 0.0f, 1.0f);
-	Vec4 r = m * center;
-	EXPECT_NEAR(r.X, 0.0f, 1e-5f);
-	EXPECT_NEAR(r.Y, 0.0f, 1e-5f);
-}
-
 // --- MakeLookAt ---
 
 TEST(Mat, MakeLookAtForward)

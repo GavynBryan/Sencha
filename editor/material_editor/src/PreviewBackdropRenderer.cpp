@@ -1,5 +1,6 @@
 #include "PreviewBackdropRenderer.h"
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
@@ -68,7 +69,6 @@ void PreviewBackdropRenderer::Draw(VkCommandBuffer cmd,
         desc.FrontFace      = VK_FRONT_FACE_COUNTER_CLOCKWISE;
         desc.DepthTest      = false;
         desc.DepthWrite     = false;
-        desc.DepthCompare   = VK_COMPARE_OP_ALWAYS;
         desc.ColorBlend     = { blend };
         desc.ColorFormats   = { colorFormat };
         desc.DepthFormat    = depthFormat;
@@ -80,11 +80,7 @@ void PreviewBackdropRenderer::Draw(VkCommandBuffer cmd,
     if (Pipeline == VK_NULL_HANDLE)
         return;
 
-    VkViewport viewport{};
-    viewport.width    = static_cast<float>(targetExtent.width);
-    viewport.height   = static_cast<float>(targetExtent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    const VkViewport viewport = ViewportOver(targetExtent);
 
     VkRect2D scissor{};
     scissor.extent = targetExtent;

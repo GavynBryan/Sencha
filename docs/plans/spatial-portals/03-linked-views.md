@@ -146,7 +146,7 @@ view uses an oblique near plane: the projection's near plane is replaced by the
 aperture's plane in view space.
 
 - It needs no device feature and no shader change.
-- Depth is `[0, 1]`, not reversed. The oblique plane changes depth distribution inside
+- The plane is at the near depth (`docs/renderer/depth.md`). The oblique plane changes depth distribution inside
   the linked view only; nothing outside the view reads that depth.
 - The projection must stay finite when the camera is nearly on the plane. When the
   camera is closer than the main camera's near distance, the view keeps the main

@@ -1,6 +1,7 @@
 #include <render/pass/ShadowDepthPass.h>
 
 #include <core/logging/Logger.h>
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -156,10 +157,10 @@ bool ShadowDepthPass::EnsurePipelines(const RenderLightSet& lights, std::size_t 
         };
         desc.DepthTest = true;
         desc.DepthWrite = true;
-        desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+        desc.DepthCompare = kNearestWins;
         desc.DepthBiasEnable = true;
-        desc.DepthBiasConstant = bias.Constant;
-        desc.DepthBiasSlope = bias.Slope;
+        desc.DepthBiasConstantAwayFromEye = bias.Constant;
+        desc.DepthBiasSlopeAwayFromEye = bias.Slope;
         desc.DepthFormat = VK_FORMAT_D16_UNORM;
 
         const auto variant = static_cast<ShadowPipelineId>(index);
@@ -272,7 +273,7 @@ bool ShadowDepthPass::RecordView(const FrameContext& frame,
     scope.Depth.View = target.Attachment;
     scope.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     scope.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-    scope.Depth.Clear.depthStencil = { 1.0f, 0 };
+    scope.Depth.Clear.depthStencil = kClearToFarPlane;
     const RenderScope rendering(frame, scope);
 
     // A view nothing casts into still renders: a cleared target is the
@@ -374,15 +375,10 @@ ShadowDepthPass::ViewTarget ShadowDepthPass::MakeSpotTarget(
         static_cast<std::int32_t>(view.Allocation.Y),
     };
     target.RenderArea.extent = { view.Allocation.Size, view.Allocation.Size };
-    target.Viewport.x = static_cast<float>(
-        view.Allocation.X + kSpotShadowGuardTexels);
-    target.Viewport.y = static_cast<float>(
-        view.Allocation.Y + kSpotShadowGuardTexels);
-    target.Viewport.width = static_cast<float>(
-        view.Allocation.Size - 2u * kSpotShadowGuardTexels);
-    target.Viewport.height = target.Viewport.width;
-    target.Viewport.minDepth = 0.0f;
-    target.Viewport.maxDepth = 1.0f;
+    const float innerExtent = static_cast<float>(view.Allocation.Size - 2u * kSpotShadowGuardTexels);
+    target.Viewport = ViewportOver(static_cast<float>(view.Allocation.X + kSpotShadowGuardTexels),
+                                   static_cast<float>(view.Allocation.Y + kSpotShadowGuardTexels),
+                                   innerExtent, innerExtent);
     return target;
 }
 
@@ -393,10 +389,7 @@ ShadowDepthPass::ViewTarget ShadowDepthPass::MakeCubeFaceTarget(
     target.Attachment = Bindings->GetCubeFaceView(face.SlotIndex, face.Face);
     target.RenderArea.extent = {
         kPointShadowFaceExtent, kPointShadowFaceExtent };
-    target.Viewport.width = static_cast<float>(kPointShadowFaceExtent);
-    target.Viewport.height = static_cast<float>(kPointShadowFaceExtent);
-    target.Viewport.minDepth = 0.0f;
-    target.Viewport.maxDepth = 1.0f;
+    target.Viewport = ViewportOver(target.RenderArea.extent);
     return target;
 }
 
