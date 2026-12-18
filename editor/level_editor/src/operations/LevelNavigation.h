@@ -38,6 +38,8 @@ struct LevelNavigation
 
     // Holds `capabilities` by reference: it must outlive the request.
     [[nodiscard]] NavQueryRequest Request(std::span<const GameplayTagId> capabilities) const;
+    // How tall whoever `Profile` describes is.
+    [[nodiscard]] float WalkerHeight() const;
     [[nodiscard]] JsonValue AssumptionsJson() const;
 };
 

@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,7 @@ namespace
     constexpr PersistentEntityId kRoomSecond{ 0x11 };
     constexpr PersistentEntityId kHallAperture{ 0x20 };
     constexpr PersistentEntityId kHallSecond{ 0x21 };
+    constexpr float kCharacterHeight = 1.8f;
 
     WorldPartitionManifest Manifest()
     {
@@ -63,6 +65,14 @@ namespace
         link.EndpointA.Target = a;
         link.EndpointB.Target = b;
         return AuthoredLinkCookInput{ .Link = link, .AuthoredEntity = id };
+    }
+
+    AuthoredLinkCookInput WithExitRise(AuthoredLinkCookInput input, float rise,
+                                       std::uint32_t directions = DockDirectionBoth)
+    {
+        input.Link.MinimumExitRise = rise;
+        input.Link.Directions = directions;
+        return input;
     }
 
     std::vector<AuthoredApertureCookInput> Apertures()
@@ -152,15 +162,15 @@ TEST(WorldLinkCook, OutputIsByteIdenticalAcrossInputOrder)
     ASSERT_TRUE(CookWorldTopology(second, {}, reversedLinks, reversedApertures));
     EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(first), true),
               JsonStringify(WriteWorldPartitionManifest(second), true));
-    EXPECT_EQ(Rules(ValidateAuthoredLinks(first, {}, links, apertures, kAllZones)),
-              Rules(ValidateAuthoredLinks(second, {}, reversedLinks, reversedApertures, kAllZones)));
+    EXPECT_EQ(Rules(ValidateAuthoredLinks(first, {}, links, apertures, kAllZones, kCharacterHeight)),
+              Rules(ValidateAuthoredLinks(second, {}, reversedLinks, reversedApertures, kAllZones, kCharacterHeight)));
 }
 
 TEST(WorldLinkCook, AWellFormedLinkPassesValidation)
 {
     const std::vector<AuthoredLinkCookInput> links = { Link(0xe1, kRoom, kRoomAperture, kHall, kHallAperture),
                                                        Link(0xe2, kRoom, kRoomSecond, kHall, kHallSecond) };
-    EXPECT_TRUE(ValidateAuthoredLinks(Manifest(), {}, links, Apertures(), kAllZones).empty());
+    EXPECT_TRUE(ValidateAuthoredLinks(Manifest(), {}, links, Apertures(), kAllZones, kCharacterHeight).empty());
 }
 
 TEST(WorldLinkCook, EveryValidationRuleFiresOnItsCase)
@@ -174,6 +184,7 @@ TEST(WorldLinkCook, EveryValidationRuleFiresOnItsCase)
         std::vector<std::string> Expected;
     };
     std::vector<AuthoredDockCookInput> noDocks;
+    const AuthoredLinkCookInput roomToFloor = Link(0xe1, kRoom, kRoomAperture, kHall, kHallAperture);
     const std::vector<Case> cases = {
         { "one endpoint",
           { Link(0xe1, kRoom, kRoomAperture, kHall, PersistentEntityId{}) },
@@ -215,6 +226,30 @@ TEST(WorldLinkCook, EveryValidationRuleFiresOnItsCase)
           { Link(0xe1, kRoom, kRoomAperture, kHall, kHallAperture) },
           { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
           {} },
+        { "a minimum rise below nothing",
+          { WithExitRise(roomToFloor, -0.5f) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          { "partition.link.exit_rise_invalid" } },
+        { "a minimum rise that is no number",
+          { WithExitRise(roomToFloor, std::numeric_limits<float>::quiet_NaN()) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          { "partition.link.exit_rise_invalid" } },
+        { "no rise out of a floor",
+          { WithExitRise(roomToFloor, 0.0f) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          { "partition.link.exit_rise_too_low" } },
+        { "a rise that leaves the feet below the rim",
+          { WithExitRise(roomToFloor, 0.85f) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          { "partition.link.exit_rise_too_low" } },
+        { "no rise at a floor nobody comes out of",
+          { WithExitRise(roomToFloor, 0.0f, DockDirectionBToA) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          {} },
+        { "no rise out of walls",
+          { WithExitRise(roomToFloor, 0.0f) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 })) },
+          {} },
         { "an aperture no link names",
           { Link(0xe1, kRoom, kRoomAperture, kHall, kHallAperture) },
           { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 })),
@@ -222,7 +257,9 @@ TEST(WorldLinkCook, EveryValidationRuleFiresOnItsCase)
           { "partition.link.aperture_unlinked" } },
     };
     for (const Case& c : cases)
-        EXPECT_EQ(Rules(ValidateAuthoredLinks(Manifest(), noDocks, c.Links, c.Apertures, kAllZones)), c.Expected)
+        EXPECT_EQ(
+            Rules(ValidateAuthoredLinks(Manifest(), noDocks, c.Links, c.Apertures, kAllZones, kCharacterHeight)),
+            c.Expected)
             << c.Name;
 }
 
@@ -235,7 +272,9 @@ TEST(WorldLinkCook, ADockBetweenOverlappingZonesExcusesTheirLink)
     dock.Dock.Id = DockId{ 0xd1 };
     dock.Dock.ZoneA = kCellar;
     dock.Dock.ZoneB = kRoom;
-    EXPECT_TRUE(ValidateAuthoredLinks(Manifest(), std::span{ &dock, 1 }, links, apertures, kAllZones).empty());
+    EXPECT_TRUE(
+        ValidateAuthoredLinks(Manifest(), std::span{ &dock, 1 }, links, apertures, kAllZones, kCharacterHeight)
+            .empty());
 }
 
 TEST(WorldLinkCook, AReferenceIntoAnUncollectedZoneIsNotJudged)
@@ -243,7 +282,7 @@ TEST(WorldLinkCook, AReferenceIntoAnUncollectedZoneIsNotJudged)
     const std::vector<AuthoredLinkCookInput> links = { Link(0xe1, kRoom, kRoomAperture, kHall, kHallAperture) };
     const std::vector<AuthoredApertureCookInput> roomOnly = { Aperture(kRoomAperture, kRoom, At(Vec3d{})) };
     const std::vector<ZoneId> collected{ kRoom };
-    EXPECT_TRUE(ValidateAuthoredLinks(Manifest(), {}, links, roomOnly, collected).empty());
+    EXPECT_TRUE(ValidateAuthoredLinks(Manifest(), {}, links, roomOnly, collected, kCharacterHeight).empty());
 }
 
 TEST(WorldLinkCook, RecordsAreSortedByLinkThenRule)
@@ -256,7 +295,8 @@ TEST(WorldLinkCook, RecordsAreSortedByLinkThenRule)
         Aperture(kRoomSecond, kCellar, At(Vec3d{ 20, 0, 0 }), Vec2d{ 1.0f, 1.0f }),
         Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 })),
     };
-    const std::vector<ContentRiskRecord> records = ValidateAuthoredLinks(Manifest(), {}, links, apertures, kAllZones);
+    const std::vector<ContentRiskRecord> records =
+        ValidateAuthoredLinks(Manifest(), {}, links, apertures, kAllZones, kCharacterHeight);
     ASSERT_EQ(records.size(), 3u);
     EXPECT_EQ(records[0].SourceId, 0xe1u);
     EXPECT_EQ(records[0].RuleId, "partition.link.extents_differ");

@@ -16,6 +16,7 @@
 #include <navigation/NavigationQuery.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <navigation/tooling/NavMeshSnapshot.h>
+#include <physics/components/CharacterController.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
@@ -67,6 +68,8 @@ namespace
         Transform3f FrameB{};
         Vec2d Half{};
         std::uint32_t Directions = DockDirectionBoth;
+        // A link's, for an arrival out of a floor.
+        float MinimumExitRise = 0.0f;
         bool Gated = false;
 
         [[nodiscard]] ZoneId Zone(Side side) const { return side == Side::A ? A : B; }
@@ -125,7 +128,8 @@ namespace
                                           std::span<const ZoneId> zones)
     {
         std::set<std::uint64_t> rejected;
-        for (const ContentRiskRecord& record : ValidateAuthoredLinks(world.Manifest(), docks, links, apertures, zones))
+        for (const ContentRiskRecord& record :
+                 ValidateAuthoredLinks(world.Manifest(), docks, links, apertures, zones, CharacterController{}.Height))
             if (record.Severity == ContentRiskSeverity::Error && record.Kind == ContentRiskSourceKind::Link)
                 rejected.insert(record.SourceId);
         return rejected;
@@ -140,7 +144,7 @@ namespace
             return std::nullopt;
         return Connection{ .Link = link.Id, .Name = LinkIdToString(link.Id), .A = link.ZoneA, .B = link.ZoneB,
                            .FrameA = a->Transform, .FrameB = b->Transform, .Half = a->Aperture.HalfExtents,
-                           .Directions = link.Directions };
+                           .Directions = link.Directions, .MinimumExitRise = link.MinimumExitRise };
     }
 
     std::optional<WorldGraph> BuildGraph(WorldDocument& world, const JsonValue& arguments, EditorOperationOutcome& refusal)
@@ -275,10 +279,13 @@ namespace
                                 connection.Link.IsValid() ? NavApertureSides::Front : NavApertureSides::Both, within);
     }
 
-    // Where crossing into `side`'s zone puts you.
+    // Where crossing into `side`'s zone puts you; nowhere when a walker sinks back into a link's floor.
     std::optional<NavLocation> Landing(const ZoneWalk& zone, NavQueryContext& context, const Connection& connection,
                                        Side side, bool possible)
     {
+        if (connection.Link.IsValid()
+            && !SlowArrivalClearsRim(connection.Facing(side), connection.MinimumExitRise, zone.Navigation->WalkerHeight()))
+            return std::nullopt;
         return NavApertureLanding(zone.Navigation->Navigation, context,
                                   zone.Navigation->Request(Capabilities(zone, possible)), connection.Facing(side));
     }
@@ -461,8 +468,9 @@ namespace
             "is left through a dock: by walking to its mouth, crossing it the ways it allows, and landing "
             "where it puts you, so a dock in a floor is a drop. A gated dock counts as shut in the sure walk unless "
             "assumed open. A world link with two apertures is walked the same way, in at the front of one and out "
-            "at the front of the other, within a zone or between two; a link with no apertures, or one the world's "
-            "validation rejects, is listed as unconsidered. Opens every zone.";
+            "at the front of the other, within a zone or between two, but not out of a floor when the link's minimum "
+            "rise does not clear its edge; a link with no apertures, or one the world's validation rejects, is "
+            "listed as unconsidered. Opens every zone.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, Parameters({
             DataField::Vector("from", {}, "world position"), DataField::Vector("to", {}, "world position") }));
         entry.Definition.Result = DataField::Record({}, {}, {}, {

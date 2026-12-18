@@ -9,6 +9,7 @@
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <physics/components/CharacterController.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionValidation.h>
@@ -1193,7 +1194,8 @@ void WorldDocument::RunValidation()
     });
     const bool collected = CollectAuthoredTopology(docks, links);
     if (collected)
-        for (ContentRiskRecord& record : ValidateAuthoredLinks(Manifest_, docks, links, apertures, openZones))
+        for (ContentRiskRecord& record :
+             ValidateAuthoredLinks(Manifest_, docks, links, apertures, openZones, CharacterController{}.Height))
             ValidationRecords_.push_back(std::move(record));
     ValidateLinksInHost();
     if (WorldMode_)

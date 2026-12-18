@@ -125,7 +125,7 @@ namespace AuthoredLinkWorldTest
         void ExpectLinksValidate() const
         {
             for (const ContentRiskRecord& record :
-                 ValidateAuthoredLinks(World.Manifest(), Docks, Links, Apertures, Zones))
+                 ValidateAuthoredLinks(World.Manifest(), Docks, Links, Apertures, Zones, CharacterController{}.Height))
                 ADD_FAILURE() << record.RuleId << ": " << record.Message;
         }
     };

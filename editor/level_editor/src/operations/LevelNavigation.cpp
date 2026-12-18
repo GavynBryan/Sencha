@@ -44,6 +44,11 @@ NavQueryRequest LevelNavigation::Request(std::span<const GameplayTagId> capabili
     return request;
 }
 
+float LevelNavigation::WalkerHeight() const
+{
+    return std::ranges::find(File.Profiles, Profile, &NavProfileRecord::Name)->Build.Height;
+}
+
 JsonValue LevelNavigation::AssumptionsJson() const
 {
     return JsonValue(JsonValue::Object{

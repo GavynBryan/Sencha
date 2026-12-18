@@ -1,10 +1,11 @@
 #include <zone/WorldLinkValidation.h>
 
-#include <math/geometry/3d/ApertureFrame.h>
 #include <zone/ApertureClaims.h>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
+#include <functional>
 #include <string>
 #include <utility>
 
@@ -30,20 +31,53 @@ bool DockJoins(std::span<const AuthoredDockCookInput> docks, ZoneId a, ZoneId b)
     });
 }
 
+using LinkReport = std::function<void(ContentRiskSeverity, LinkId, std::string rule, std::string message)>;
+
 struct LinkSide
 {
+    DockSide Side;
     const char* Name;
     const PersistableRef& Ref;
     ZoneId Zone;
 };
 
+// The minimum rise of a link whose two apertures are valid.
+void JudgeExitRise(const WorldLink& link, std::span<const LinkSide, 2> sides,
+                   std::span<const AuthoredApertureCookInput* const, 2> apertures, float characterHeight,
+                   const LinkReport& report)
+{
+    const float rise = link.MinimumExitRise;
+    if (!std::isfinite(rise) || rise < 0.0f)
+    {
+        report(ContentRiskSeverity::Error, link.Id, std::string(LinkRule::ExitRiseInvalid),
+               std::format("link {} has a minimum rise of {}; it is 0 metres or more", LinkIdToString(link.Id), rise));
+        return;
+    }
+    for (std::size_t index = 0; index < sides.size(); ++index)
+    {
+        const ApertureFrame exit =
+            MakeApertureFrame(apertures[index]->Transform, apertures[index]->Aperture.HalfExtents);
+        if (LetsTravellerOut(sides[index].Side, link.Directions) && !SlowArrivalClearsRim(exit, rise, characterHeight))
+            report(ContentRiskSeverity::Warning, link.Id, std::string(LinkRule::ExitRiseTooLow),
+                   std::format("link {} end {} lies in a floor, and a minimum rise of {} m does not bring a character "
+                               "coming out of it slowly up to the edge: it may sink back in",
+                               LinkIdToString(link.Id), sides[index].Name, rise));
+    }
+}
+
 } // namespace
+
+bool SlowArrivalClearsRim(const ApertureFrame& exit, float minimumExitRise, float characterHeight)
+{
+    return !ApertureFacesUp(exit, Vec3d::Up()) || minimumExitRise >= characterHeight * 0.5f;
+}
 
 std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifest& manifest,
                                                      std::span<const AuthoredDockCookInput> docks,
                                                      std::span<const AuthoredLinkCookInput> links,
                                                      std::span<const AuthoredApertureCookInput> apertures,
-                                                     std::span<const ZoneId> collectedZones)
+                                                     std::span<const ZoneId> collectedZones,
+                                                     float characterHeight)
 {
     std::vector<const WorldLink*> sorted;
     sorted.reserve(links.size());
@@ -57,7 +91,7 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
         claims.Add(*link);
 
     std::vector<ContentRiskRecord> records;
-    const auto report = [&](ContentRiskSeverity severity, LinkId link, std::string rule, std::string message) {
+    const LinkReport report = [&](ContentRiskSeverity severity, LinkId link, std::string rule, std::string message) {
         records.push_back({ .Severity = severity,
                             .Kind = ContentRiskSourceKind::Link,
                             .SourceId = link.Value,
@@ -83,7 +117,8 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
                    std::format("link {} names aperture {} at both ends", name,
                                PersistentEntityIdToString(link->EndpointA.Target)));
 
-        const LinkSide sides[] = { { "A", link->EndpointA, link->ZoneA }, { "B", link->EndpointB, link->ZoneB } };
+        const LinkSide sides[] = { { DockSide::A, "A", link->EndpointA, link->ZoneA },
+                                   { DockSide::B, "B", link->EndpointB, link->ZoneB } };
         const AuthoredApertureCookInput* found[2] = { nullptr, nullptr };
         bool framesValid = true;
         for (int index = 0; index < 2; ++index)
@@ -129,6 +164,7 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
                 report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ExtentsDiffer),
                        std::format("link {} joins apertures of {}x{} and {}x{} half extents", name, halfA.X, halfA.Y,
                                    halfB.X, halfB.Y));
+            JudgeExitRise(*link, sides, found, characterHeight, report);
         }
 
         const ZoneHeader* zoneA = FindZoneHeader(manifest, link->ZoneA);

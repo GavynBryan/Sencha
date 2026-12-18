@@ -125,9 +125,11 @@ namespace
 
         // A link from an aperture on the upper floor, facing the walk's start,
         // to one standing on the basement floor.
-        LinkId Link(std::uint32_t directions, float basementPitch = 0.0f)
+        LinkId Link(std::uint32_t directions, float basementPitch = 0.0f,
+                    float minimumExitRise = WorldLink{}.MinimumExitRise)
         {
             WorldLink link;
+            link.MinimumExitRise = minimumExitRise;
             link.Id = World.MintLinkId();
             link.ZoneA = Upper;
             link.ZoneB = Basement;
@@ -283,6 +285,18 @@ namespace
         EXPECT_EQ(Outcome(down), "unreached");
         ASSERT_EQ(down.Find("unconsidered")->AsArray().size(), 1u);
         EXPECT_EQ(down.Find("unconsidered")->AsArray()[0].AsString(), LinkIdToString(demand.Id));
+    }
+
+    TEST_F(WorldReachabilityTest, AnEndInAFloorIsReachedOnlyWhenTheRiseClearsItsRim)
+    {
+        (void)Link(DockDirectionAToB, 90.0f, 0.5f);
+        EXPECT_EQ(Outcome(Ok("world.reachable", std::string(kDown) + "}")), "unreached");
+    }
+
+    TEST_F(WorldReachabilityTest, NoRiseIsNeededOutOfAWall)
+    {
+        (void)Link(DockDirectionAToB, 0.0f, 0.0f);
+        EXPECT_EQ(Outcome(Ok("world.reachable", std::string(kDown) + "}")), "reached");
     }
 
     TEST_F(WorldReachabilityTest, ALinkThatTiltsWorldUpIsWalkedLikeAnyOther)
