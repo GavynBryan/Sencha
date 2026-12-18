@@ -1,0 +1,194 @@
+{
+  "id": "6d0e37a1d0000002",
+  "format_version": 3,
+  "settings": {
+    "default_material": "asset://materials/dev/gray.smat"
+  },
+  "entities": [
+    {
+      "id": "6d0e37a1f0000001",
+      "components": {
+        "name": {
+          "value": "the drop onto the far ledge"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "6d0e37a1e0000001",
+          "zone_a": "6d0e37a100000001",
+          "zone_b": "6d0e37a100000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "6d0e37a1a0000001",
+          "endpoint_b": "6d0e37a1a0000002"
+        }
+      }
+    },
+    {
+      "id": "6d0e37a1f0000002",
+      "components": {
+        "name": {
+          "value": "the way back from the gap"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "6d0e37a1e0000002",
+          "zone_a": "6d0e37a100000001",
+          "zone_b": "6d0e37a100000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "6d0e37a1a0000003",
+          "endpoint_b": "6d0e37a1a0000004"
+        }
+      }
+    },
+    {
+      "id": "6d0e37a1f0000003",
+      "components": {
+        "name": {
+          "value": "the way back from the far ledge"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "6d0e37a1e0000003",
+          "zone_a": "6d0e37a100000001",
+          "zone_b": "6d0e37a100000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "6d0e37a1a0000005",
+          "endpoint_b": "6d0e37a1a0000006"
+        }
+      }
+    },
+    {
+      "id": "6d0e37a1f0000004",
+      "components": {
+        "name": {
+          "value": "the way up to the deck"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "6d0e37a1e0000004",
+          "zone_a": "6d0e37a100000001",
+          "zone_b": "6d0e37a100000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "6d0e37a1a0000007",
+          "endpoint_b": "6d0e37a1a0000008"
+        }
+      }
+    },
+    {
+      "id": "6d0e37a1f0000005",
+      "components": {
+        "name": {
+          "value": "the wall that opens in the floor"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "World Link": {
+          "id": "6d0e37a1e0000005",
+          "zone_a": "6d0e37a100000001",
+          "zone_b": "6d0e37a100000001",
+          "kind": "teleport",
+          "directions": 3,
+          "endpoint_a": "6d0e37a1a0000009",
+          "endpoint_b": "6d0e37a1a000000a"
+        }
+      }
+    }
+  ]
+}
