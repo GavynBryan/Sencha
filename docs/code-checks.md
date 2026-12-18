@@ -8,7 +8,7 @@ is clean: the first two guard decisions, the last two say where to look.
 | Check | Script | Catches | On a hit |
 |---|---|---|---|
 | Layering and confinement | `scripts/check_engine_layering.sh` | Code reaching across a boundary | Fails (ctest `engine_layering_directions`) |
-| Complexity | `scripts/check_complexity.py` | Functions doing too much | Fails only if a change made it worse (ctest `complexity_ratchet`) |
+| Complexity | `scripts/check_complexity.py` | Functions doing too much | Fails if a change made one worse, or left a baseline entry stale (ctest `complexity_ratchet`) |
 | Special cases | `scripts/report_special_cases.py` | Generic code that knows a specific thing | Lists |
 | Function catalogue | `scripts/function_catalogue.py` | A mechanism written twice | Lists |
 
@@ -50,8 +50,10 @@ python3 scripts/check_complexity.py tighten      # record the functions that fel
 python3 scripts/check_complexity.py regenerate   # rename or file move
 ```
 
-`check` prints `FELL` for a function now below its recorded count; `tighten` lowers
-those entries and never raises or adds one. A count can be lowered by cutting a
+`check` fails with `STALE` for a function now below its recorded count, gone, or at 15
+or under, so the baseline never holds slack a later change could use to rise again.
+`tighten` lowers or drops those entries and never raises or adds one; run it and
+commit the baseline. A count can be lowered by cutting a
 function into pieces only it calls. That is not an improvement, and a reviewer should
 say so.
 

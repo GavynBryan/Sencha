@@ -2,11 +2,13 @@
 """Cyclomatic complexity ratchet over engine/ and editor/, measured by lizard.
 
 A function over the limit must be listed in the baseline, and a listed one may
-not rise above its recorded count. Entries are keyed by file and qualified name,
+not rise above its recorded count. A listed function that fell, vanished or is
+now at the limit or under also fails, so the baseline holds no slack a later
+change could use; 'tighten' records it. Entries are keyed by file and qualified name,
 never by line, so moving a function inside its file keeps its entry. Overloads
 share a key and are compared as sorted lists, largest against largest.
 
-  check       fail on a new or risen function; list the ones that fell
+  check       fail on a new, risen or fallen function, or a stale entry
   tighten     lower or drop baseline entries that fell; never raises or adds
   regenerate  rewrite the baseline from the tree, for a rename or a file move
 
@@ -117,7 +119,8 @@ def main():
 
     worse, fell = compare(current, baseline)
     for (file, name), now, was in fell:
-        print(f"FELL       {file}: {name} {was} -> {now if now is not None else f'<= {LIMIT}'}")
+        print(f"STALE      {file}: {name} {was} -> {now if now is not None else f'gone or <= {LIMIT}'}"
+              "; run 'check_complexity.py tighten' and commit the baseline")
     for (file, name), now, was in worse:
         if was is None:
             print(f"VIOLATION  {file}: {name} has complexity {now}, over {LIMIT} and not in the baseline")
@@ -125,8 +128,8 @@ def main():
             print(f"VIOLATION  {file}: {name} rose from {was} to {now}")
     over = sum(map(len, current.values()))
     print(f"RESULT  {over} function(s) over {LIMIT}; {len(worse)} new or risen; "
-          f"{len(fell)} fell (run 'tighten' to record them)")
-    return 1 if worse else 0
+          f"{len(fell)} fell or stale (run 'tighten' to record them)")
+    return 1 if worse or fell else 0
 
 
 if __name__ == "__main__":
