@@ -6,6 +6,7 @@
 #include "brush/BrushModifier.h"
 #include "commands/CommandStack.h"
 #include "document/BrushComponents.h"
+#include "document/BrushCookInput.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
@@ -117,13 +118,6 @@ namespace
     }
 
     constexpr std::array<std::string_view, 4> kCollisionChoices = { "As drawn", "Box", "Hull", "None" };
-
-    BrushCookSettings CookSettingsOf(const EditorComponentInspectorContext& context, EntityId entity)
-    {
-        const BrushCookSettings* settings =
-            context.Scene.GetRegistry().Components.TryGetIfRegistered<BrushCookSettings>(entity);
-        return settings != nullptr ? *settings : BrushCookSettings{};
-    }
 
     std::string CleanupText(const BrushCookSettings& settings, const EditorDocument& document)
     {
@@ -281,7 +275,7 @@ namespace
             std::vector<std::string> cleanup, collision, visible;
             for (const EntityId holder : holders)
             {
-                const BrushCookSettings settings = CookSettingsOf(context, holder);
+                const BrushCookSettings settings = CookSettingsOf(context.Scene.GetRegistry().Components, holder);
                 cleanup.push_back(CleanupText(settings, context.Document));
                 collision.emplace_back(kCollisionChoices[static_cast<std::size_t>(settings.Collision)]);
                 visible.emplace_back(settings.VisibleInGame ? "true" : "false");
@@ -308,14 +302,15 @@ namespace
                                      visible));
             if (holders.size() == 1)
             {
-                const BrushCookSettings settings = CookSettingsOf(context, holders.front());
+                const BrushCookSettings settings =
+                    CookSettingsOf(context.Scene.GetRegistry().Components, holders.front());
                 const BrushRecord* record = context.Scene.TryGetBrushRecord(holders.front());
                 const bool shaped =
                     settings.Collision == BrushCollision::Box || settings.Collision == BrushCollision::Hull;
                 if (shaped && record != nullptr && (record->FacesInward || !BrushIsClosed(record->Mesh)))
                     rows.push_back(NoteProperty("collision_note", "Collides as drawn",
                                                 "A Box or Hull needs a closed brush facing outward"));
-                if (!settings.VisibleInGame && settings.Collision == BrushCollision::None)
+                if (!CooksToAnything(settings))
                     rows.push_back(NoteProperty("cook_note", "Cooks to nothing",
                                                 "Neither drawn nor colliding in the game"));
             }
@@ -370,7 +365,7 @@ namespace
             bool changed = false;
             for (const EntityId holder : holders)
             {
-                const BrushCookSettings before = CookSettingsOf(context, holder);
+                const BrushCookSettings before = CookSettingsOf(context.Scene.GetRegistry().Components, holder);
                 BrushCookSettings after = before;
                 apply(after);
                 if (after == before)
