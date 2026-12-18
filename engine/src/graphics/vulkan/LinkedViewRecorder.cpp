@@ -1,5 +1,6 @@
 #include <graphics/vulkan/LinkedViewRecorder.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanFormat.h>
 #include <graphics/vulkan/VulkanSamplerCache.h>
@@ -88,7 +89,7 @@ RenderScopeDesc MakeLinkedViewScopeDesc(const RenderTargetView& target, const Fr
     desc.Area = VkRect2D{ { scissor.X, scissor.Y }, { scissor.Width, scissor.Height } };
     desc.Color = { target.ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };
     VkClearValue depthClear{};
-    depthClear.depthStencil = { 1.0f, 0 };
+    depthClear.depthStencil = kClearToFarPlane;
     desc.Depth = { target.DepthView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE, depthClear };
     if (sceneFormats.StencilFormat != VK_FORMAT_UNDEFINED)
     {

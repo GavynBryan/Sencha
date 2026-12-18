@@ -20,16 +20,18 @@ void Store(float (&out)[3], const Vec3d& value)
     out[2] = value.Z;
 }
 
-// Metres in front of its wall a surface is drawn, so that it wins where the two round apart:
-// docs/renderer/linked-views.md, "The surface". Never past the eye.
-[[nodiscard]] float SurfaceLift(const ApertureFrame& frame, const Vec3d& eye)
+// Metres in front of its wall: docs/renderer/linked-views.md, "The surface". Never past the eye.
+[[nodiscard]] float PositionRoundingLift(const ApertureFrame& frame, const Vec3d& eye)
 {
-    constexpr float kRoundingsApart = 6.0f;
-    const float farthest = std::max({ std::abs(frame.Origin.X), std::abs(frame.Origin.Y), std::abs(frame.Origin.Z) })
-                         + std::max(frame.HalfExtents.X, frame.HalfExtents.Y);
-    const float floatSpacing = std::nextafter(farthest, std::numeric_limits<float>::infinity()) - farthest;
+    // Six spacings at 200 m is 0.092 mm, a position's worst rounding out to 1.5 km from the eye.
+    constexpr float kFloatSpacings = 6.0f;
+    constexpr float kLeastReachMetres = 200.0f;
+    const float fromOrigin = std::max({ std::abs(frame.Origin.X), std::abs(frame.Origin.Y), std::abs(frame.Origin.Z) })
+                           + std::max(frame.HalfExtents.X, frame.HalfExtents.Y);
+    const float reach = std::max(fromOrigin, kLeastReachMetres);
+    const float floatSpacing = std::nextafter(reach, std::numeric_limits<float>::infinity()) - reach;
     const float eyeInFront = std::max(ApertureSignedDistance(frame, eye), 0.0f);
-    return std::min(kRoundingsApart * floatSpacing, 0.5f * eyeInFront);
+    return std::min(kFloatSpacings * floatSpacing, 0.5f * eyeInFront);
 }
 } // namespace
 
@@ -37,7 +39,7 @@ LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, cons
                                                 const LinkedViewSurfaceLook& look, std::uint32_t target)
 {
     LinkedViewSurfaceInstance surface;
-    Store(surface.Origin, frame.Origin + frame.Normal * SurfaceLift(frame, eye.Position));
+    Store(surface.Origin, frame.Origin + frame.Normal * PositionRoundingLift(frame, eye.Position));
     Store(surface.Right, frame.Right * frame.HalfExtents.X);
     Store(surface.Up, frame.Up * frame.HalfExtents.Y);
     surface.Target = target;

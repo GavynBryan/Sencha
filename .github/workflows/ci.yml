@@ -113,8 +113,9 @@ jobs:
 
       # lavapipe proves correctness, not speed, and golden images stay on real
       # hardware because they do not match across drivers.
+      # The four crowd tests take most of it: 15 to 18 minutes, more on a slow runner.
       - name: Test against a software Vulkan device
-        timeout-minutes: 20
+        timeout-minutes: 35
         env:
           SENCHA_VALIDATION: "1"
         run: |

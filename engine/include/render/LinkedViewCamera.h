@@ -22,8 +22,8 @@ inline constexpr float kLinkedViewMinPlaneDistance = 0.01f;
 [[nodiscard]] float NearPlaneDistance(const Mat4& projection);
 
 // `projection` with its near plane replaced by `viewPlane`, a view-space plane
-// (normal xyz, offset w) whose positive side is kept. Depth stays [0, 1]; the far
-// plane tilts to pass through the far corner opposite the new near plane.
+// (normal xyz, offset w) whose positive side is kept. The far plane tilts to pass through the far
+// corner opposite the new near plane.
 [[nodiscard]] Mat4 MakeObliqueProjection(const Mat4& projection, const Vec4& viewPlane);
 
 // The view-space form of a world plane (normal, offset) under `view`.

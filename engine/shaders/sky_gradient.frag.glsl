@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "clip_depth.glsli"
 
 // The background, shaded from the same hemisphere the forward pass lights
 // surfaces with: mesh_forward.frag.glsl mixes ground to sky by 0.5 + 0.5 * n.y
@@ -24,7 +27,7 @@ layout(push_constant) uniform SkyPC {
 
 void main()
 {
-    vec4 world = pc.InverseViewProjection * vec4(vNdc, 1.0, 1.0);
+    vec4 world = pc.InverseViewProjection * vec4(vNdc, FAR_PLANE_DEPTH, 1.0);
     vec3 direction = normalize(world.xyz / world.w);
 
     float hemi = 0.5 + 0.5 * direction.y;

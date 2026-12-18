@@ -26,7 +26,7 @@ holder's death, or the entity's.
 - **The mask.** `OutlineFrame` holds a `RenderQueue` per style, filled by extraction beside
   the opaque queue, so nothing joins `RenderQueueItem` or run identity. `MeshForwardPass`
   draws them into an `R32_SFLOAT` mask through a mask pipeline family, lowest priority first,
-  testing `LESS_OR_EQUAL` against the scene's depth with no depth write. Attachment writes to
+  testing `kNearestWins` against the scene's depth with no depth write. Attachment writes to
   one sample land in primitive order, so the higher priority wins an exact depth tie. Skinned
   items bind the same posed buffer as the forward pass. `outline_mask.vert` outputs only the
   UV a cutout samples, and takes its position from `mesh_position.glsli`, the same expression

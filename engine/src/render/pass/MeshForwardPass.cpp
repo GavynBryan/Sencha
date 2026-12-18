@@ -1,5 +1,6 @@
 #include <render/pass/MeshForwardPass.h>
 
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
@@ -64,7 +65,7 @@ namespace
             { 9, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(MeshInstanceData, LightmapScaleBias) },
         };
         base.FrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-        base.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+        base.DepthCompare = kNearestWins;
         return base;
     }
 
@@ -476,11 +477,11 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
                 return attribute.Location == 1 || attribute.Location >= 7;
             });
             desc.FragmentShader = shaders.OutlineMaskFragment;
-            // Only the front-most surface writes: tested against the scene's depth
-            // at LESS_OR_EQUAL, with the scene's writes left as they are.
+            // Only the front-most surface writes: tested against the scene's depth,
+            // with the scene's writes left as they are.
             desc.DepthTest = true;
             desc.DepthWrite = false;
-            desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+            desc.DepthCompare = kNearestWins;
             desc.ColorBlend = { ColorBlendAttachmentDesc{} };
             desc.ColorFormats = { frame.TargetFormat };
             desc.DepthFormat = frame.DepthFormat;
@@ -716,11 +717,7 @@ void MeshForwardPass::PublishDropped(uint32_t instances, bool skipped) const
 
 void MeshForwardPass::BindFrameState(const FrameContext& frame, VkDeviceSize uniformOffset)
 {
-    VkViewport viewport{};
-    viewport.width = static_cast<float>(frame.TargetExtent.width);
-    viewport.height = static_cast<float>(frame.TargetExtent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    const VkViewport viewport = ViewportOver(frame.TargetExtent);
 
     const VkRect2D scissor = ScissorOf(frame);
 

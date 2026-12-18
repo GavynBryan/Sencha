@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "fullscreen_triangle.glsli"
 
 // Fullscreen triangle covering the viewport rect (clipped by the scissor the editor
 // sets per viewport). vUv.y runs 0 at the top edge to 1 at the bottom for the
@@ -7,7 +10,6 @@ layout(location = 0) out vec2 vUv;
 
 void main()
 {
-    vec2 p = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
-    vUv = p; // (0,0), (2,0), (0,2) -> covers [0,1] across the visible region
-    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    vUv = FullscreenTriangleUv();
+    gl_Position = FullscreenTrianglePosition(vUv);
 }

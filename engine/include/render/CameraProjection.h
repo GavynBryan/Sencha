@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math/ClipDepth.h>
 #include <math/Mat.h>
 #include <math/Quat.h>
 #include <math/Vec.h>
@@ -20,15 +21,20 @@
 //
 //   - Y is flipped in the projection rather than by a negative-height viewport,
 //     because Vulkan NDC has +Y pointing down.
-//   - Depth is standard [0,1], near at 0 and far at 1. NOT reversed Z. Every
-//     pipeline pairs this with VK_COMPARE_OP_LESS_OR_EQUAL and a 1.0 depth
-//     clear; changing it here without changing those is a silently wrong
-//     depth test, not a compile error.
-//
-// Mat4::MakePerspective in math/Mat.h is the OpenGL-convention helper for
-// non-Vulkan callers ([-1,1] depth, no Y flip). It is not a fourth copy of
-// this and the two are not interchangeable.
+//   - Depth is math/ClipDepth.h's: near at kNearPlaneDepth, far at
+//     kFarPlaneDepth. Passes take the state that matches from
+//     graphics/vulkan/DepthState.h.
 //=============================================================================
+
+// The clip z and w rows of a perspective projection; its x and y rows are left zero.
+[[nodiscard]] inline Mat4 MakePerspectiveDepthRows(float nearPlane, float farPlane)
+{
+    Mat4 result;
+    result[2][2] = nearPlane / (farPlane - nearPlane);
+    result[2][3] = (farPlane * nearPlane) / (farPlane - nearPlane);
+    result[3][2] = -1.0f;
+    return result;
+}
 
 [[nodiscard]] inline Mat4 MakeVulkanPerspective(float fovYRadians,
                                                 float aspect,
@@ -36,12 +42,9 @@
                                                 float farPlane)
 {
     const float tanHalfFov = std::tan(fovYRadians * 0.5f);
-    Mat4 result;
+    Mat4 result = MakePerspectiveDepthRows(nearPlane, farPlane);
     result[0][0] = 1.0f / (aspect * tanHalfFov);
     result[1][1] = -1.0f / tanHalfFov;
-    result[2][2] = farPlane / (nearPlane - farPlane);
-    result[2][3] = (farPlane * nearPlane) / (nearPlane - farPlane);
-    result[3][2] = -1.0f;
     return result;
 }
 
@@ -55,14 +58,14 @@
     Mat4 result = Mat4::Identity();
     result[0][0] = 2.0f / (right - left);
     result[1][1] = -2.0f / (top - bottom);
-    result[2][2] = 1.0f / (nearPlane - farPlane);
+    result[2][2] = 1.0f / (farPlane - nearPlane);
     result[0][3] = -(right + left) / (right - left);
     // Positive, unlike the X term: the Y flip negates the whole row, scale and
     // translation together. Every caller so far passes a volume centred on Y,
     // where this term is zero and the sign cannot be observed -- an off-centre
     // ortho view (a panned viewport, a shadow cascade) is what reveals it.
     result[1][3] = (top + bottom) / (top - bottom);
-    result[2][3] = nearPlane / (nearPlane - farPlane);
+    result[2][3] = farPlane / (farPlane - nearPlane);
     return result;
 }
 
@@ -132,12 +135,11 @@ struct ViewportProjection
     if (!(result.ViewDepth > 0.0f))
         return result;
 
-    const float depth = clip.Z / w;
     result.Normalized = Vec2d{ (ndc.X + 1.0f) * 0.5f, (ndc.Y + 1.0f) * 0.5f };
     result.Position = Vec2d{ viewport.Offset.X + result.Normalized.X * viewport.Size.X,
                              viewport.Offset.Y + result.Normalized.Y * viewport.Size.Y };
     const bool inside = ndc.X >= -1.0f && ndc.X <= 1.0f && ndc.Y >= -1.0f && ndc.Y <= 1.0f
-                     && depth >= 0.0f && depth <= 1.0f;
+                     && IsBetweenDepthPlanes(clip.Z / w);
     result.Placement = inside ? ViewportPlacement::Visible : ViewportPlacement::OutsideViewport;
     return result;
 }

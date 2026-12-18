@@ -476,45 +476,6 @@ struct Mat
 		return result;
 	}
 
-	// -- Perspective projection (Mat4, floating-point) ----------------------
-
-	static Mat MakePerspective(T fovYRadians, T aspectRatio, T nearPlane, T farPlane)
-		requires (Rows == 4 && Cols == 4 && std::floating_point<T>)
-	{
-		assert(aspectRatio != T{0} && "Aspect ratio must be non-zero.");
-		assert(nearPlane != farPlane && "Near and far planes must differ.");
-
-		T tanHalfFov = std::tan(fovYRadians / T{2});
-
-		Mat result; // zero-initialized
-		result.Data[0][0] = T{1} / (aspectRatio * tanHalfFov);
-		result.Data[1][1] = T{1} / tanHalfFov;
-		result.Data[2][2] = -(farPlane + nearPlane) / (farPlane - nearPlane);
-		result.Data[2][3] = -(T{2} * farPlane * nearPlane) / (farPlane - nearPlane);
-		result.Data[3][2] = T{-1};
-		return result;
-	}
-
-	// -- Orthographic projection (Mat4, floating-point) ---------------------
-
-	static constexpr Mat MakeOrthographic(T left, T right, T bottom, T top, T nearPlane, T farPlane)
-		requires (Rows == 4 && Cols == 4 && std::floating_point<T>)
-	{
-		assert(left != right  && "Left and right must differ.");
-		assert(bottom != top  && "Bottom and top must differ.");
-		assert(nearPlane != farPlane && "Near and far planes must differ.");
-
-		Mat result; // zero-initialized
-		result.Data[0][0] = T{2} / (right - left);
-		result.Data[1][1] = T{2} / (top - bottom);
-		result.Data[2][2] = T{-2} / (farPlane - nearPlane);
-		result.Data[0][3] = -(right + left) / (right - left);
-		result.Data[1][3] = -(top + bottom) / (top - bottom);
-		result.Data[2][3] = -(farPlane + nearPlane) / (farPlane - nearPlane);
-		result.Data[3][3] = T{1};
-		return result;
-	}
-
 	// -- LookAt (Mat4, floating-point) --------------------------------------
 
 	static Mat MakeLookAt(const Vec<3, T>& eye, const Vec<3, T>& target, const Vec<3, T>& up)

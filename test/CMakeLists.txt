@@ -392,6 +392,18 @@ if(RENDER_GOLDEN_TEST_SOURCES AND SENCHA_ENABLE_VULKAN)
     list(APPEND SENCHA_TEST_TARGETS render_golden_tests)
 endif()
 
+# A shader that takes the depth convention from several includes has to compile: building
+# this is the check, there is nothing to run.
+if(SENCHA_ENABLE_VULKAN)
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/shaders/depth_includes.vert.glsl"
+        STAGE vert
+        INCLUDE_DIRS "${SENCHA_SHADER_INCLUDE_DIR}"
+        OUTPUT_SPV _depth_includes_spv
+    )
+    add_custom_target(shader_include_check ALL DEPENDS "${_depth_includes_spv}")
+endif()
+
 # Several windows through one renderer, against a real device. Like the golden
 # images it needs a display, and skips where there is none.
 file(GLOB_RECURSE PRESENTATION_TEST_SOURCES CONFIGURE_DEPENDS

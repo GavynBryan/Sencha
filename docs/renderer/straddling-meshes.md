@@ -211,7 +211,7 @@ A spatial index replaces the walk in `CollectRootsNearOpenings`
   wide can show the linked view's clear colour: the surface's depth bias draws the
   linked view over the band just in front of the near plane, and in the linked view
   that band is behind the exit plane (`docs/deferred.md`, "A seam along a straddling
-  half at a grazing angle"). The oblique golden shows four such pixels.
+  half at a grazing angle"). The oblique golden shows a handful of such pixels.
 
 - Rigid bodies carry no transform history today, so a crate pushed into an open
   doorway is drawn whole (`docs/deferred.md`, "Rigid bodies straddling links").

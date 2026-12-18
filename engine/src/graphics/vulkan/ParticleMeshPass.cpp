@@ -3,6 +3,7 @@
 #include <assets/static_mesh/StaticMeshVertex.h>
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>
+#include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -99,7 +100,7 @@ bool ParticleMeshPass::EnsurePipeline(const FrameContext& frame)
         desc.CullMode = VK_CULL_MODE_BACK_BIT;
         desc.DepthTest = true;
         desc.DepthWrite = true;
-        desc.DepthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+        desc.DepthCompare = kNearestWins;
         desc.ColorBlend = { ColorBlendAttachmentDesc{} };
         desc.ColorFormats = { frame.TargetFormat };
         desc.DepthFormat = frame.DepthFormat;
@@ -137,11 +138,7 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const C
     std::memcpy(grant.Grant.Mapped, particles.MeshInstances.data() + dropped,
                 static_cast<std::size_t>(result.UploadBytes));
 
-    VkViewport viewport{};
-    viewport.width = static_cast<float>(frame.TargetExtent.width);
-    viewport.height = static_cast<float>(frame.TargetExtent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    const VkViewport viewport = ViewportOver(frame.TargetExtent);
     const VkRect2D scissor = ScissorOf(frame);
 
     const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
