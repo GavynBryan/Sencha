@@ -2119,6 +2119,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a movement mode, a low gravity or a moving platform that takes a character
   through an opening in a floor slower than that.
 
+## The frames before a missed crossing is drawn
+
+- **What:** a client that missed a crossing of a link that tilts world up is corrected
+  between two ticks, and its body is drawn at the old place until the next one. Its look
+  is turned already, and the first-person templates write that pitch to the camera, so
+  the view jumps in pitch for a frame or two and the lean is measured from there.
+  `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
+  missed in one correction are also read as if the body were past the first.
+- **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
+  (`engine/src/world/transform/TransformHistory.cpp`); `TurnAt` has the rotation it would
+  need.
+- **Trigger:** networked play through a tilted link, with "Righting a drawn body".
+
 ## A slow arrival out of a floor
 
 - **What:** a character that walks into a wall whose other end lies in a floor rises
