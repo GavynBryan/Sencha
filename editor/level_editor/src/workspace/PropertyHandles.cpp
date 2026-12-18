@@ -4,6 +4,7 @@
 #include "authoring/ComponentPropertySource.h"
 #include "authoring/RuntimeFieldText.h"
 #include "document/DocumentSerialization.h"
+#include "editmodes/GizmoMath.h"
 #include "ui/EditorUiStyle.h"
 #include "viewport/ViewportProjection.h"
 #include "workspace/EditorWorkspace.h"
@@ -27,6 +28,10 @@ constexpr PropertyHandleRule kRules[] = {
     { "SpotLight", "inner_angle_degrees", PropertyHandleKind::Cone, "range" },
     { "SpotLight", "intensity", PropertyHandleKind::Scroll },
     { "Camera", "fov_y_radians", PropertyHandleKind::Spread },
+    { "PhysicsJoint", "min_angle", PropertyHandleKind::Turn, {}, -1.0f },
+    { "PhysicsJoint", "max_angle", PropertyHandleKind::Turn, {}, 1.0f },
+    { "PhysicsJoint", "min_position", PropertyHandleKind::Slide, {}, -1.0f },
+    { "PhysicsJoint", "max_position", PropertyHandleKind::Slide, {}, 1.0f },
 };
 
 // Frames without a wheel turn after which a scroll is one step.
@@ -41,6 +46,10 @@ constexpr float kObjectReachDp = 24.0f;
 // sits along them.
 constexpr float kEdgeDp = 96.0f;
 constexpr float kArcAlongEdge = 0.35f;
+// A lower limit's knob stands nearer than an upper one's, so two at zero are both in reach.
+constexpr float kLowerTurnReach = 0.75f;
+// A slide's knob stands beside the axis, clear of the move handles.
+constexpr float kBesideAxisDp = 28.0f;
 
 const RuntimeField* FieldNamed(const IComponentSerializer& serializer, std::string_view name)
 {
@@ -49,11 +58,16 @@ const RuntimeField* FieldNamed(const IComponentSerializer& serializer, std::stri
     return found != fields.end() ? &*found : nullptr;
 }
 
-bool IsAngle(PropertyHandleKind kind)
+bool IsCone(PropertyHandleKind kind)
 {
     return kind == PropertyHandleKind::Cone || kind == PropertyHandleKind::Spread;
 }
 
+// A lower limit is never above zero nor an upper one below it.
+float OnSide(float value, float side)
+{
+    return side * std::max(0.0f, side * value);
+}
 
 // Screen right and up as world directions, for a ring that faces the view.
 std::pair<Vec3d, Vec3d> Facing(const EditorViewport& viewport)
@@ -97,20 +111,44 @@ AngleFan FanOf(PropertyHandleKind kind, float degrees, float reach, Vec3d centre
     return { .Apex = centre, .Axis = axis, .Across = across.Normalized(), .HalfRadians = half, .Length = length };
 }
 
-// The angle, in the handle's degrees, of where `ray` crosses the fan's plane.
-std::optional<float> DegreesAt(PropertyHandleKind kind, const AngleFan& fan, const Ray3d& ray)
+// Where `ray` meets the plane through `point`, as an offset from it.
+std::optional<Vec3d> OffsetOnPlane(const Vec3d& point, const Vec3d& normal, const Ray3d& ray)
 {
-    const Vec3d normal = fan.Axis.Cross(fan.Across);
     const float facing = ray.Direction.Dot(normal);
     if (std::abs(facing) < 1e-4f)
         return std::nullopt;
-    const float along = (fan.Apex - ray.Origin).Dot(normal) / facing;
-    if (along < 0.0f)
+    const float along = (point - ray.Origin).Dot(normal) / facing;
+    return along < 0.0f ? std::nullopt : std::optional(ray.Origin + ray.Direction * along - point);
+}
+
+// The angle, in the handle's degrees, of where `ray` crosses the fan's plane.
+std::optional<float> DegreesAt(PropertyHandleKind kind, const AngleFan& fan, const Ray3d& ray)
+{
+    const std::optional<Vec3d> offset = OffsetOnPlane(fan.Apex, fan.Axis.Cross(fan.Across), ray);
+    if (!offset)
         return std::nullopt;
-    const Vec3d offset = ray.Origin + ray.Direction * along - fan.Apex;
-    const float degrees = ToDegrees(std::atan2(std::abs(offset.Dot(fan.Across)), offset.Dot(fan.Axis)));
+    const float degrees = ToDegrees(std::atan2(std::abs(offset->Dot(fan.Across)), offset->Dot(fan.Axis)));
     return kind == PropertyHandleKind::Spread ? std::clamp(degrees * 2.0f, 1.0f, 179.0f)
                                               : std::clamp(degrees, 1.0f, 89.0f);
+}
+
+Vec3d TurnedPoint(const Vec3d& centre, const Vec3d& right, const Vec3d& up, float degrees, float side,
+                  const EditorViewport& viewport)
+{
+    const float reach = ViewportProjection(viewport).WorldSizeForPixels(centre, EditorUi::Px(kEdgeDp))
+        * (side < 0.0f ? kLowerTurnReach : 1.0f);
+    const float angle = ToRadians(degrees);
+    return centre + (right * std::cos(angle) + up.Cross(right) * std::sin(angle)) * reach;
+}
+
+// Past half a turn the far limit holds rather than zero.
+std::optional<float> TurnAt(const Vec3d& centre, const Vec3d& right, const Vec3d& up, float side, const Ray3d& ray)
+{
+    const std::optional<Vec3d> offset = OffsetOnPlane(centre, up, ray);
+    if (!offset)
+        return std::nullopt;
+    const float degrees = ToDegrees(std::atan2(offset->Dot(up.Cross(right)), offset->Dot(right)));
+    return side * degrees < -90.0f ? side * 180.0f : OnSide(degrees, side);
 }
 
 bool Shown(const EditorViewport& viewport)
@@ -125,7 +163,7 @@ std::string Text(float value)
 
 std::string Readout(std::string_view label, PropertyHandleKind kind, float value)
 {
-    return IsAngle(kind) ? std::format("{}  {:.1f}\xC2\xB0", label, value) : std::format("{}  {:.2f}", label, value);
+    return IsCone(kind) || kind == PropertyHandleKind::Turn ? std::format("{}  {:.1f}\xC2\xB0", label, value) : std::format("{}  {:.2f}", label, value);
 }
 } // namespace
 
@@ -145,6 +183,7 @@ PropertyHandles::PropertyHandles(EditorWorkspace& workspace, ComponentPropertySo
                           .Field = field,
                           .Reach = rule.Reach.empty() ? nullptr : FieldNamed(*serializer, rule.Reach),
                           .Kind = rule.Kind,
+                          .Side = rule.Side,
                           .Key = components.KeyOf(serializer->TypeId(), rule.Field),
                           .Label = RuntimeFieldLabel(*field) });
     }
@@ -164,14 +203,15 @@ std::vector<PropertyHandles::Handle> PropertyHandles::Handles() const
         const ComponentId id = world.GetComponentIdByType(rule.Serializer->TypeId());
         const void* bytes = id != InvalidComponentId ? world.GetComponentRaw(entity, id) : nullptr;
         const std::optional<double> value = RuntimeFieldNumber(*rule.Field, bytes);
-        if (!value.has_value())
+        if (!value.has_value() || !Components.ShowsField(entity, rule.Serializer->TypeId(), rule.Field->Name))
             continue;
         // Two angles of one object keep their knobs on opposite edges.
         if (rule.Serializer != component)
             side = 1.0f;
         component = rule.Serializer;
-        Handle handle{ .Key = rule.Key, .Label = rule.Label, .Kind = rule.Kind, .Value = static_cast<float>(*value) };
-        if (IsAngle(rule.Kind))
+        Handle handle{ .Key = rule.Key, .Label = rule.Label, .Kind = rule.Kind, .Value = static_cast<float>(*value),
+                       .Side = rule.Side };
+        if (IsCone(rule.Kind))
         {
             handle.Side = side;
             side = -side;
@@ -188,17 +228,30 @@ std::optional<PropertyHandles::Frame> PropertyHandles::ObjectFrame() const
     const Transform3f* transform = Workspace.World.FocusDocument().GetScene().TryGetWorldTransform(Components.Entity());
     if (transform == nullptr)
         return std::nullopt;
-    return Frame{ .Centre = transform->Position, .Forward = transform->Forward(), .Up = transform->Up() };
+    return Frame{ .Centre = transform->Position, .Forward = transform->Forward(), .Up = transform->Up(),
+                  .Right = transform->Right() };
 }
 
 std::optional<Vec3d> PropertyHandles::KnobOf(const Handle& handle, const Frame& frame,
                                              const EditorViewport& viewport)
 {
-    if (handle.Kind == PropertyHandleKind::Radius)
+    switch (handle.Kind)
+    {
+    case PropertyHandleKind::Radius:
         return frame.Centre + Facing(viewport).first * handle.Value;
-    if (IsAngle(handle.Kind))
+    case PropertyHandleKind::Cone:
+    case PropertyHandleKind::Spread:
         return FanOf(handle.Kind, handle.Value, handle.Reach, frame.Centre, frame.Forward, frame.Up, viewport)
             .Rim(handle.Side);
+    case PropertyHandleKind::Turn:
+        return TurnedPoint(frame.Centre, frame.Right, frame.Up, handle.Value, handle.Side, viewport);
+    case PropertyHandleKind::Slide:
+        return frame.Centre + frame.Up * handle.Value
+            + frame.Right * ViewportProjection(viewport).WorldSizeForPixels(frame.Centre, EditorUi::Px(kBesideAxisDp))
+            * handle.Side;
+    case PropertyHandleKind::Scroll:
+        break;
+    }
     return std::nullopt;
 }
 
@@ -231,14 +284,59 @@ std::optional<float> PropertyHandles::ValueAt(const Handle& handle, const Frame&
                                               const EditorViewport& viewport, Vec2d pointer)
 {
     const ViewportProjection projection(viewport);
-    if (IsAngle(handle.Kind))
+    if (IsCone(handle.Kind))
         return DegreesAt(handle.Kind,
                          FanOf(handle.Kind, handle.Value, handle.Reach, frame.Centre, frame.Forward, frame.Up, viewport),
                          projection.RayThroughPixel(pointer));
+    if (handle.Kind == PropertyHandleKind::Turn)
+        return TurnAt(frame.Centre, frame.Right, frame.Up, handle.Side, projection.RayThroughPixel(pointer));
+    if (handle.Kind == PropertyHandleKind::Slide)
+    {
+        const std::optional<double> along =
+            GizmoMath::ClosestAxisParam(frame.Centre, frame.Up, projection.RayThroughPixel(pointer));
+        return along ? std::optional(OnSide(static_cast<float>(*along), handle.Side)) : std::nullopt;
+    }
     const std::optional<ProjectedPoint> at = projection.WorldToPixel(frame.Centre);
     if (!at.has_value())
         return std::nullopt;
     return (pointer - at->Pixel).Magnitude() * projection.WorldSizeForPixels(frame.Centre, 1.0f);
+}
+
+template <typename Stroke>
+void PropertyHandles::Draw(const Handle& handle, const Frame& frame, const EditorViewport& viewport, Vec3d knob,
+                           Stroke&& stroke)
+{
+    Vec3d previous = knob;
+    const auto curve = [&](int segments, auto&& at) {
+        for (int i = 1; i <= segments; ++i)
+        {
+            const Vec3d next = at(static_cast<float>(i) / static_cast<float>(segments));
+            stroke(previous, next);
+            previous = next;
+        }
+    };
+    if (handle.Kind == PropertyHandleKind::Radius)
+    {
+        const auto [right, up] = Facing(viewport);
+        curve(kRingSegments, [&](float along) {
+            const float angle = 2.0f * std::numbers::pi_v<float> * along;
+            return frame.Centre + (right * std::cos(angle) + up * std::sin(angle)) * handle.Value;
+        });
+    }
+    else if (handle.Kind == PropertyHandleKind::Turn)
+        stroke(frame.Centre, knob);
+    else if (handle.Kind == PropertyHandleKind::Slide)
+        stroke(frame.Centre + frame.Up * handle.Value, knob);
+    else
+    {
+        const AngleFan fan =
+            FanOf(handle.Kind, handle.Value, handle.Reach, frame.Centre, frame.Forward, frame.Up, viewport);
+        stroke(fan.Apex, fan.Rim(1.0f));
+        stroke(fan.Apex, fan.Rim(-1.0f));
+        const float arc = fan.Length * kArcAlongEdge;
+        previous = fan.At(-fan.HalfRadians, arc);
+        curve(kArcSegments, [&](float along) { return fan.At(fan.HalfRadians * (2.0f * along - 1.0f), arc); });
+    }
 }
 
 void PropertyHandles::Publish()
@@ -260,7 +358,6 @@ void PropertyHandles::Publish()
     {
         if (!Shown(*viewport))
             continue;
-        const auto [right, up] = Facing(*viewport);
         for (const Handle& handle : handles)
         {
             const std::optional<Vec3d> knob = KnobOf(handle, *frame, *viewport);
@@ -273,33 +370,7 @@ void PropertyHandles::Publish()
                 marks.Strokes.push_back(
                     { .From = from, .To = to, .Color = colour, .Thickness = 1.0f, .Viewport = viewport->Id });
             };
-            if (handle.Kind == PropertyHandleKind::Radius)
-            {
-                Vec3d previous = *knob;
-                for (int i = 1; i <= kRingSegments; ++i)
-                {
-                    const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / kRingSegments;
-                    const Vec3d next = frame->Centre + (right * std::cos(angle) + up * std::sin(angle)) * handle.Value;
-                    stroke(previous, next);
-                    previous = next;
-                }
-            }
-            else
-            {
-                const AngleFan fan =
-                    FanOf(handle.Kind, handle.Value, handle.Reach, frame->Centre, frame->Forward, frame->Up, *viewport);
-                stroke(fan.Apex, fan.Rim(1.0f));
-                stroke(fan.Apex, fan.Rim(-1.0f));
-                const float arc = fan.Length * kArcAlongEdge;
-                Vec3d previous = fan.At(-fan.HalfRadians, arc);
-                for (int i = 1; i <= kArcSegments; ++i)
-                {
-                    const Vec3d next =
-                        fan.At(fan.HalfRadians * (2.0f * static_cast<float>(i) / kArcSegments - 1.0f), arc);
-                    stroke(previous, next);
-                    previous = next;
-                }
-            }
+            Draw(handle, *frame, *viewport, *knob, stroke);
             marks.Knobs.push_back({ .World = *knob, .Hot = active, .Viewport = viewport->Id });
             if (active)
                 marks.Values.push_back(

@@ -306,6 +306,30 @@ cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
 is drawn: a brush that is not visible is reported only for hidden faces the
 cook could not work out, since nobody sees it.
 
+## Joints
+
+A joint is placed from the create list like a light, and stands where it holds: move it onto
+the hinge edge of a door, and turn it so that its arrow (its up) is the axis. The component is
+`PhysicsJoint`; `docs/physics/rigid-bodies.md`, "Authored joints", says what it does in a game.
+
+- **Ends.** Each is picked from what has a collider; empty is **The world**. A brush cannot be
+  picked, since it becomes part of the level: use the world.
+- **Rows** are those its kind uses, angles in degrees.
+- **Drawn**: a cross where it stands, the axis, a line to each end, a hinge's limits as an arc
+  from where zero is, a slider's as a track, and a distance joint's or a pulley's rope. A swing and
+  twist joint's cone is not drawn.
+- **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero.
+- **Validation** warns when no joint would be made: both ends the same thing, neither able to
+  move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
+  a portal stands between the joint and an end. An end in a zone that is not open is not judged.
+
+| To make | Place |
+| --- | --- |
+| A door | a Dynamic collider for the leaf; a Hinge on its edge, End B the leaf, End A the world or the frame; Highest angle 90 |
+| A lever | the same with both limits set, and Motor on Position to return it |
+| A pendulum | a Dynamic weight; a Ball where it hangs from, End B the weight |
+| A pulley | two weights, one Dynamic; a Pulley at the first wheel, Second wheel where the other is |
+
 ## Workflows
 
 | Task | Pointer | Keys |

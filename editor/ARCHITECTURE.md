@@ -540,8 +540,10 @@ firewall above.
   A wheel's screen is open only while its wheel is up.
 - A handle on the object: a row in `workspace/PropertyHandles`'s rule table
   (component, field, kind). A Radius is a ring facing each view with a knob to
-  drag; a Scroll changes its number while the wheel turns over the object.
-  Both edit through the component property source, so a drag previews live and
+  drag; a Turn is an angle about the entity's up, from its right; a Slide is a
+  distance along its up; a Scroll changes its number while the wheel turns over
+  the object. A field its component's adapter does not show
+  (`IEditorComponentAdapter::ShowsField`) has no handle. All edit through the component property source, so a drag previews live and
   commits as one step and every interruption cancels it; the marks go in the
   overlay's `Handles` layer, which no tool writes.
 - A viewport visual: a render feature/pass in `level_editor/src/render/`, added in

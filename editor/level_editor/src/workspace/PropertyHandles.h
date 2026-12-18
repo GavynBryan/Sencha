@@ -24,8 +24,9 @@ class EditorWorkspace;
 // How a property is changed on the object rather than in a sheet: a size in
 // the world as a ring around it with a knob to drag; an angle about the
 // object's forward axis as the edges of the cone it opens, with a knob on one
-// edge; or a number with no place of its own by scrolling over it. Angles are
-// in degrees, as the sheet shows them.
+// edge; a limit either side of zero as a knob at the angle it turns to or at
+// the distance it slides to; or a number with no place of its own by scrolling
+// over it. Angles are in degrees, as the sheet shows them.
 enum class PropertyHandleKind : std::uint8_t
 {
     Radius,
@@ -34,19 +35,25 @@ enum class PropertyHandleKind : std::uint8_t
     Cone,
     // Rim to rim, upward: drawn in the plane of the object's forward and up.
     Spread,
+    // A turn about the object's up, from its right.
+    Turn,
+    // Metres along the object's up.
+    Slide,
     Scroll,
 };
 
 // Which component fields have a handle, by the schema's component and field
 // names. A table rather than a branch per component: a new handle is a row.
 // An angle's edges reach as far as the `Reach` field of the same component, or
-// a fixed size on screen without one.
+// a fixed size on screen without one. A turn or a slide stays on its own `Side`
+// of zero.
 struct PropertyHandleRule
 {
     std::string_view Component;
     std::string_view Field;
     PropertyHandleKind Kind;
     std::string_view Reach = {};
+    float Side = 0.0f;
 };
 
 //=============================================================================
@@ -82,7 +89,7 @@ private:
         // How far an angle's edges reach; zero is a fixed size on screen.
         float Reach = 0.0f;
         // Which edge of an angle carries the knob, so two angles of one object
-        // keep their knobs apart.
+        // keep their knobs apart; which side of zero a limit is.
         float Side = 1.0f;
     };
 
@@ -93,6 +100,7 @@ private:
         const RuntimeField* Field = nullptr;
         const RuntimeField* Reach = nullptr;
         PropertyHandleKind Kind = PropertyHandleKind::Radius;
+        float Side = 0.0f;
         std::string Key;
         std::string Label;
     };
@@ -102,12 +110,17 @@ private:
         Vec3d Centre;
         Vec3d Forward;
         Vec3d Up;
+        Vec3d Right;
     };
 
     [[nodiscard]] std::vector<Handle> Handles() const;
     [[nodiscard]] std::optional<Frame> ObjectFrame() const;
     [[nodiscard]] static std::optional<Vec3d> KnobOf(const Handle& handle, const Frame& frame,
                                                      const EditorViewport& viewport);
+    // The handle as lines, each passed to `stroke(from, to)`.
+    template <typename Stroke>
+    static void Draw(const Handle& handle, const Frame& frame, const EditorViewport& viewport, Vec3d knob,
+                     Stroke&& stroke);
     // What dragging `handle`'s knob to `pointer` sets it to.
     [[nodiscard]] static std::optional<float> ValueAt(const Handle& handle, const Frame& frame,
                                                       const EditorViewport& viewport, Vec2d pointer);

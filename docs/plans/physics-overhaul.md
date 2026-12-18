@@ -701,6 +701,16 @@ The facade has the fixed joint and the driven pose lock. Add, each with a test:
   `PropertyHandles` rules. Search there before adding a gizmo.
 - Validation: both ends the same body, two static ends, or an end with no body.
 
+**Done** on `claude/physics-joints`. Where the code and this plan differ:
+
+- The joint is always on an entity of its own, whose place and turn are the joint's, so the
+  ordinary move and rotate tools are its handles. `PropertyHandles` gives the limits of a hinge
+  and a slider theirs.
+- More is saved than the break and the motor: where the joint was placed, and that pose in each
+  end's space. A door that comes back half open has no other way to know where shut is.
+- Pair exclusions carry who asked for them (`PairExclusion`), so a joint never undoes a game's.
+- A joint whose ends a portal parts breaks. The plan only said that a joint does not cross one.
+
 ### 6c. Chains and ropes
 
 - A chain is bodies and joints, nothing else. Provide one authoring tool that places the

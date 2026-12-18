@@ -59,6 +59,9 @@ public:
     // component has it.
     [[nodiscard]] std::string KeyOf(ComponentTypeId type, std::string_view field) const;
 
+    // Whether the field is one the component's sheet shows on this entity.
+    [[nodiscard]] bool ShowsField(EntityId entity, ComponentTypeId type, std::string_view field) const;
+
     [[nodiscard]] std::vector<PropertyNode> Nodes() const override;
     bool BeginEdit(std::string_view key) override;
     PropertyEditResult PreviewEdit(std::string_view key, std::string_view value) override;
@@ -115,6 +118,8 @@ private:
     [[nodiscard]] PropertyEditResult ActOnReference(std::string_view key, std::string_view value,
                                                     std::string_view verb);
     [[nodiscard]] EditorComponentInspectorContext InspectorContext(EntityId entity) const;
+    // The adapter's rows among the field rows, and without those that say nothing.
+    void FitRows(PropertyNode& group, const IEditorComponentAdapter& adapter, std::span<const EntityId> holders) const;
     // The selected entities holding the component an adapter key names.
     [[nodiscard]] std::vector<EntityId> Holders(std::string_view adapterKey) const;
     // The one selected entity holding it, or invalid: an adapter's own rows

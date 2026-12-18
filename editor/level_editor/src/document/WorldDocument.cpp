@@ -1,5 +1,6 @@
 #include "WorldDocument.h"
 
+#include "JointAuthoring.h"
 #include "LinkCook.h"
 #include "ZoneBounds.h"
 #include "project/ProjectFiles.h"
@@ -1196,6 +1197,7 @@ void WorldDocument::RunValidation()
         for (ContentRiskRecord& record : ValidateAuthoredLinks(Manifest_, docks, links, apertures, openZones))
             ValidationRecords_.push_back(std::move(record));
     ValidateLinksInHost();
+    ReportJointProblems(OpenDocuments(), ValidationRecords_);
     if (WorldMode_)
         ValidateWorld(docks, links, apertures, collected);
 
@@ -1211,6 +1213,15 @@ void WorldDocument::RunValidation()
         errors.insert(std::move(identity));
     }
     StandingErrors_ = std::move(errors);
+}
+
+std::vector<const EditorDocument*> WorldDocument::OpenDocuments()
+{
+    std::vector<const EditorDocument*> open;
+    VisitOpenZones([&](ZoneId, const EditorDocument& document, const ZoneViewState&) { open.push_back(&document); });
+    if (WorldMode_)
+        open.push_back(WorldScene_.get());
+    return open;
 }
 
 void WorldDocument::ValidateLinksInHost()
