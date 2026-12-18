@@ -166,7 +166,6 @@ private:
     [[nodiscard]] std::vector<Unit> ListUnits(const CookList& list, std::shared_ptr<WorldDocument> read);
     [[nodiscard]] bool HoldsSavedWorld(const std::filesystem::path& file) const;
     [[nodiscard]] std::shared_ptr<WorldDocument> ReadWorld(const std::filesystem::path& file, std::string& error);
-    [[nodiscard]] std::filesystem::path AssetsRoot() const;
     [[nodiscard]] double CellSize() const;
 
     std::function<bool(std::string& error)> SaveGate;

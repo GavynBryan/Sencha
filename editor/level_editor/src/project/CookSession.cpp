@@ -148,11 +148,6 @@ CookSession::~CookSession()
     Cancel();
 }
 
-std::filesystem::path CookSession::AssetsRoot() const
-{
-    return std::filesystem::path(Project_->Directory) / "assets";
-}
-
 double CookSession::CellSize() const
 {
     return ReadCVarDouble(&Console, "editor.cook.cell_size", 16.0);
@@ -183,7 +178,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
 {
     if (SceneObserver)
         SceneObserver(document);
-    const std::filesystem::path assetsRoot = AssetsRoot();
+    const std::filesystem::path assetsRoot = Project_->AssetsRoot();
     std::optional<DocumentCookInput> input = CollectLevelCookInput(
         document, assetsRoot, CellSize(), Logging, Assets_, ReadLightingParams(Console), options, &error);
     if (!input.has_value())
@@ -222,7 +217,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
 CookSession::Work CookSession::CollectWorld(WorldDocument& world, const DocumentCookOptions& options,
                                             std::string& error)
 {
-    const std::filesystem::path assetsRoot = AssetsRoot();
+    const std::filesystem::path assetsRoot = Project_->AssetsRoot();
     std::optional<WorldCookInput> input = CollectWorldCookInput(
         world, assetsRoot, CellSize(), Logging, Assets_, ReadLightingParams(Console), options, &error);
     if (!input.has_value())
@@ -248,13 +243,14 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
 {
     const std::string relative(ContentRelativePath(assetPath));
     return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
-                const std::filesystem::path assetsRoot = AssetsRoot();
+                const std::filesystem::path assetsRoot = Project_->AssetsRoot();
                 EditorDocument document(Logging);
                 if (!LoadDocumentForCook(document, assetsRoot / relative, assetsRoot, Assets_, &error))
                     return {};
                 if (skipAbstract && document.IsAbstract())
                     return {};
-                return CollectScene(document, std::filesystem::path(relative).stem().string(), relative, options, error);
+                const std::string name = StandaloneCookName(document);
+                return CollectScene(document, name, StandaloneCookSource(document, name), options, error);
             } };
 }
 
@@ -268,7 +264,7 @@ bool CookSession::HoldsSavedWorld(const std::filesystem::path& file) const
 std::shared_ptr<WorldDocument> CookSession::ReadWorld(const std::filesystem::path& file, std::string& error)
 {
     auto world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
-    world->SetContentRoots({ AssetsRoot() });
+    world->SetContentRoots({ Project_->AssetsRoot() });
     world->SetAssetEnvironment(*Assets_);
     if (world->LoadWorld(file.string()))
         return world;
@@ -295,7 +291,7 @@ std::vector<CookSession::Unit> CookSession::ListUnits(const CookList& list, std:
     const WorldDocument* world = read != nullptr ? read.get() : list.World.empty() ? nullptr : &World_;
     std::vector<Unit> units;
     for (const std::string& scene : list.Scenes)
-        if (world == nullptr || !WorldHoldsScene(*world, AssetsRoot() / ContentRelativePath(scene)))
+        if (world == nullptr || !WorldHoldsScene(*world, Project_->AssetsRoot() / ContentRelativePath(scene)))
             units.push_back(SceneUnit(scene, /*skipAbstract*/ true));
     if (!list.Level.empty())
         units.push_back(SceneUnit(list.Level, /*skipAbstract*/ false));
@@ -461,7 +457,7 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, AssetsRoot(), CellSize(), Logging, Assets_,
+    (void)RecookComposedDependents(savedSources, Project_->AssetsRoot(), CellSize(), Logging, Assets_,
                                    ReadLightingParams(Console));
 }
 
@@ -523,7 +519,7 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
         key += std::string(World_.WorldPath()) + '|'
             + (World_.IsWorldSceneFocused() ? std::string("world scene") : ZoneIdToString(World_.FocusZone()));
     else if (Project_ != nullptr)
-        key += StandaloneCookScenePath(AssetsRoot(), focus).generic_string();
+        key += StandaloneCookScenePath(Project_->AssetsRoot(), focus).generic_string();
     if (key == FocusPublishedKey)
         return FocusPublished;
     FocusPublishedKey = std::move(key);
@@ -531,7 +527,7 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
     if (Project_ == nullptr)
         return FocusPublished;
 
-    const std::filesystem::path assetsRoot = AssetsRoot();
+    const std::filesystem::path assetsRoot = Project_->AssetsRoot();
     Publication found;
     found.ContentRoot = assetsRoot;
     if (World_.IsWorld())
