@@ -5,6 +5,7 @@
 #include <attach/AttachedLight.h>
 #include <camera/CameraBobState.h>
 #include <camera/CameraFovScale.h>
+#include <camera/CameraRightingState.h>
 #include <camera/CameraShake.h>
 #include <camera/CameraTiltState.h>
 #include <controller/LookOrientation.h>
@@ -627,6 +628,19 @@ namespace EngineConsoleBuiltins
                 .Min = 0.0,
                 .Max = 1.0,
                 .OnChange = WritesSetting<CameraTiltState>(world, &CameraTiltSettings::Scale),
+            });
+            registry.RegisterCVar({
+                .Name = "camera.righting.seconds",
+                .Owner = "engine",
+                .Type = CVarType::Double,
+                .DefaultValue = static_cast<double>(CameraRightingSettings{}.Seconds),
+                .CurrentValue = static_cast<double>(CameraRightingSettings{}.Seconds),
+                .Flags = CVarFlags::Archive,
+                .Help = "How long the view takes to come level after a link turns it over. 0 levels it at once.",
+                .Source = { "player settings" },
+                .Min = 0.0,
+                .Max = 2.0,
+                .OnChange = WritesSetting<CameraRightingState>(world, &CameraRightingSettings::Seconds),
             });
             registry.RegisterCVar({
                 .Name = "render.reduced_flashing",

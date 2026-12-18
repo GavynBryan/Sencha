@@ -21,3 +21,9 @@ Transform3f ApplyCameraViewOffset(const Transform3f& pose, const CameraViewOffse
     moved.Rotation = (pose.Rotation * local.Rotation).Normalized();
     return moved;
 }
+
+Transform3f MeasuredFrom(const Transform3f& base, const Transform3f& pose)
+{
+    return Transform3f{ base.InverseTransformPoint(pose.Position),
+                        (base.Rotation.Conjugate() * pose.Rotation).Normalized(), Vec3d::One() };
+}

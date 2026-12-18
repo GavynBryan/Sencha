@@ -7,10 +7,10 @@
 class World;
 struct CameraComponent;
 
-// The view a camera is drawn with this frame: its pose moved by its presented
-// shake, bob and tilt, carried through a link those moved its eye through, and
-// its vertical field of view scaled by its presented pulses and held within what
-// the renderer projects. Render extraction draws from it; anything
+// The view a camera is drawn with this frame: its pose leaned as a tilted crossing
+// left it, moved by its presented shake, bob and tilt and carried through a link those
+// moved its eye through, and its vertical field of view scaled by its presented pulses
+// and held within what the renderer projects. Render extraction draws from it; anything
 // laid over the frame -- a reticle, a marker -- reads the same view, so it agrees
 // with the picture rather than with the camera that aiming and traces read.
 //
