@@ -1,24 +1,21 @@
 #pragma once
 
 #include <core/logging/ILogSink.h>
-#include <iostream>
-#include <mutex>
-#include <string_view>
 
-//=============================================================================
-// ConsoleLogSink
-//
-// Default log sink that writes to stdout (Debug/Info/Warning) or
-// stderr (Error/Critical). Messages below MinLevel are suppressed.
-// Write is thread-safe: lines from concurrent threads never interleave.
-//
-// Format:  [YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] Category: message
-//=============================================================================
-class ConsoleLogSink : public ILogSink
+#include <iosfwd>
+
+// Writes Error and above to one stream and the rest to another, flushing each
+// line: a dedicated host's redirected output is its only status surface.
+class ConsoleLogSink final : public ILogSink
 {
 public:
-	void Write(LogLevel level, std::string_view category, std::string_view message) override;
+	// Standard output, and standard error for errors.
+	ConsoleLogSink();
+	ConsoleLogSink(std::ostream& lines, std::ostream& errors);
+
+	void Write(const LogRecord& record) override;
 
 private:
-	std::mutex WriteMutex;
+	std::ostream& Lines;
+	std::ostream& Errors;
 };

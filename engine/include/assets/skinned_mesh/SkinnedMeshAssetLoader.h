@@ -1,6 +1,5 @@
 #pragma once
 
-#include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetCommitResult.h>
 #include <core/assets/AssetStager.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
@@ -36,5 +35,4 @@ private:
     Logger& Log;
     SkinnedMeshCache* Cache = nullptr;
     SkeletonCache* Skeletons = nullptr;
-    MeshLoader FileLoader;
 };

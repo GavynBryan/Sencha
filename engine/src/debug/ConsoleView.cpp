@@ -2,10 +2,13 @@
 
 #include <core/console/ConsoleCompletion.h>
 #include <core/console/ConsoleService.h>
-#include <debug/DebugLogEntry.h>
-#include <debug/DebugLogSink.h>
+#include <core/console/ConsoleTranscript.h>
+#include <core/logging/LogHistory.h>
+
+#include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <optional>
@@ -15,6 +18,27 @@
 
 namespace
 {
+    constexpr std::array kLevelNames{ "Debug", "Info", "Warn", "Error", "Crit" };
+    constexpr std::array kLevelColors{
+        ImVec4{ 0.60f, 0.60f, 0.60f, 1.0f },
+        ImVec4{ 1.00f, 1.00f, 1.00f, 1.0f },
+        ImVec4{ 1.00f, 0.85f, 0.20f, 1.0f },
+        ImVec4{ 1.00f, 0.35f, 0.35f, 1.0f },
+        ImVec4{ 1.00f, 0.20f, 0.80f, 1.0f },
+    };
+
+    // The filters are the log's; the console's own exchange always shows.
+    void DrawLine(const ConsoleFeed::Line& line, const ConsoleViewState& state)
+    {
+        const auto level = static_cast<std::size_t>(line.Level);
+        if (line.Category != kConsoleLogCategory
+            && (!state.LevelFilter[level] || line.Category.find(state.CategoryFilter) == std::string::npos))
+            return;
+        ImGui::PushStyleColor(ImGuiCol_Text, kLevelColors[level]);
+        ImGui::TextUnformatted(line.Text.data(), line.Text.data() + line.Text.size());
+        ImGui::PopStyleColor();
+    }
+
     struct InputCallbackData
     {
         ConsoleViewState* State;
@@ -129,12 +153,11 @@ namespace
     }
 }
 
-void DrawConsoleView(DebugLogSink& sink,
-                     ConsoleService& console,
-                     ConsoleViewState& state,
-                     const ConsoleViewStyle& style)
+void DrawConsoleView(const LogHistory& history, ConsoleService& console, const Logger& transcript,
+                     ConsoleViewState& state)
 {
     ConsoleRegistry& registry = console.Registry();
+    state.Feed.Pull(history);
 
     if (!state.Initialized)
     {
@@ -150,26 +173,12 @@ void DrawConsoleView(DebugLogSink& sink,
 
     // -- Toolbar --------------------------------------------------------------
     if (ImGui::Button("Clear"))
-    {
-        sink.Clear();
-        state.Transcript.clear();
-    }
-    bool copyRequested = false;
-    if (style.ShowCopy)
+        state.Feed.Clear();
+    for (std::size_t level = 0; level < kLevelNames.size(); ++level)
     {
         ImGui::SameLine();
-        // ImGui text isn't selectable; copy the visible (filtered) transcript via
-        // LogToClipboard, which captures whatever is rendered until LogFinish.
-        copyRequested = ImGui::Button("Copy");
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Copy the visible log to the clipboard");
-    }
-    static constexpr const char* LevelNames[] = { "Debug", "Info", "Warn", "Error", "Crit" };
-    for (int i = 0; i < 5; ++i)
-    {
-        ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Text, style.LevelColors[static_cast<std::size_t>(i)]);
-        ImGui::Checkbox(LevelNames[i], &state.LevelFilter[static_cast<std::size_t>(i)]);
+        ImGui::PushStyleColor(ImGuiCol_Text, kLevelColors[level]);
+        ImGui::Checkbox(kLevelNames[level], &state.LevelFilter[level]);
         ImGui::PopStyleColor();
     }
     ImGui::SameLine();
@@ -183,49 +192,15 @@ void DrawConsoleView(DebugLogSink& sink,
     // hiding it never reflows the input or the log.
     const float footer = ImGui::GetFrameHeightWithSpacing();
 
-    // -- Output (engine log feed, then the command transcript) ----------------
+    // -- Output ---------------------------------------------------------------
     ImGui::BeginChild("##console_output", ImVec2(0.0f, -footer), false,
                       ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNavInputs);
 
     const bool stick = state.ScrollToBottom || ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
     state.ScrollToBottom = false;
 
-    if (style.Mono != nullptr)
-        ImGui::PushFont(style.Mono);
-    if (copyRequested)
-        ImGui::LogToClipboard();
+    state.Feed.ForEach([&](const ConsoleFeed::Line& line) { DrawLine(line, state); });
 
-    const std::string_view categoryFilter(state.CategoryFilter);
-    for (std::size_t i = 0; i < sink.Count(); ++i)
-    {
-        const DebugLogEntry& entry = sink.GetEntry(i);
-        const int levelIdx = static_cast<int>(entry.Level);
-        if (levelIdx < 0 || levelIdx >= 5)
-            continue;
-        if (!state.LevelFilter[static_cast<std::size_t>(levelIdx)])
-            continue;
-        if (!categoryFilter.empty() && entry.Category.find(categoryFilter) == std::string::npos)
-            continue;
-        ImGui::PushStyleColor(ImGuiCol_Text, style.LevelColors[static_cast<std::size_t>(levelIdx)]);
-        ImGui::Text("[%s] %s", entry.Category.c_str(), entry.Message.c_str());
-        ImGui::PopStyleColor();
-    }
-    for (const ConsoleOutputEntry& entry : state.Transcript)
-    {
-        ImVec4 color = style.TextPrimary;
-        if (entry.Severity == ConsoleOutputSeverity::Warning)
-            color = style.Warning;
-        else if (entry.Severity == ConsoleOutputSeverity::Error)
-            color = style.Error;
-        ImGui::PushStyleColor(ImGuiCol_Text, color);
-        ImGui::TextUnformatted(entry.Text.c_str());
-        ImGui::PopStyleColor();
-    }
-
-    if (copyRequested)
-        ImGui::LogFinish();
-    if (style.Mono != nullptr)
-        ImGui::PopFont();
     if (stick)
         ImGui::SetScrollHereY(1.0f);
     ImGui::EndChild();
@@ -241,25 +216,17 @@ void DrawConsoleView(DebugLogSink& sink,
     const ImGuiInputTextFlags inputFlags =
         ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory
         | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackEdit;
-    if (style.Mono != nullptr)
-        ImGui::PushFont(style.Mono);
     const bool submitted = ImGui::InputText("##console_input", state.Input, sizeof(state.Input),
                                             inputFlags, &InputTextCallback, &cb);
-    if (style.Mono != nullptr)
-        ImGui::PopFont();
     const ImVec2 inputMin = ImGui::GetItemRectMin();
     const ImVec2 inputSize = ImGui::GetItemRectSize();
 
     if (submitted && state.Input[0] != '\0')
     {
-        state.Transcript.push_back({
-            .Severity = ConsoleOutputSeverity::Info,
-            .Channel = "input",
-            .Text = std::string("> ") + state.Input,
-        });
         const ConsoleResult result =
             console.ExecuteLine(state.Input, { .Description = "console ui" }, false);
-        state.Transcript.insert(state.Transcript.end(), result.Output.begin(), result.Output.end());
+        LogConsoleExchange(transcript, state.Input, result);
+        state.Feed.Pull(history);
         state.History.Push(state.Input);
         state.Input[0] = '\0';
         state.Suggestions.clear();
@@ -289,8 +256,6 @@ void DrawConsoleView(DebugLogSink& sink,
         ImGui::BeginChild("##console_suggest", ImVec2(inputSize.x, popupHeight), true,
                           ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoScrollbar
                               | ImGuiWindowFlags_NoSavedSettings);
-        if (style.Mono != nullptr)
-            ImGui::PushFont(style.Mono);
         for (int i = 0; i < static_cast<int>(state.Suggestions.size()); ++i)
         {
             const bool selected = (i == state.SelectedSuggestion);
@@ -304,8 +269,6 @@ void DrawConsoleView(DebugLogSink& sink,
             if (selected)
                 ImGui::SetScrollHereY(0.5f);
         }
-        if (style.Mono != nullptr)
-            ImGui::PopFont();
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }

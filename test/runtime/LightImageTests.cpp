@@ -1,6 +1,6 @@
+#include "../support/CapturedLog.h"
 #include "LinkedViewTestScene.h"
 
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/ApertureFrame.h>
@@ -85,24 +85,12 @@ void ExpectAt(const Vec3d& actual, const Vec3d& expected)
     EXPECT_NEAR(actual.Z, expected.Z, 1.0e-4f);
 }
 
-struct CountingSink : ILogSink
-{
-    int Dropped = 0;
-    int Recovered = 0;
-    void Write(LogLevel, std::string_view, std::string_view message) override
-    {
-        Dropped += message.starts_with("Lights carried through links dropped") ? 1 : 0;
-        Recovered += message.starts_with("Lights carried through links are all drawn again") ? 1 : 0;
-    }
-};
-
 // The room and the hall joined by one link, seen by an eye in the hall looking at its end.
 struct LitRooms
 {
-    CountingSink Sink;
-    std::vector<ILogSink*> Sinks{ &Sink };
-    Logger Log{ "lights", Sinks };
     LoggingProvider Logging;
+    CapturedLog& Sink = Logging.AddSink<CapturedLog>();
+    Logger& Log = Logging.GetLogger("lights");
     StaticMeshCache Meshes{ Logging, GpuBuffers{} };
     MaterialCache Materials;
     MaterialSetCache MaterialSets;
@@ -113,6 +101,12 @@ struct LitRooms
     RenderViewRecords Views;
     LinkedViewFrame State;
     RenderViewExtraction Extraction{ &Log };
+
+    [[nodiscard]] std::size_t Dropped() const { return Sink.Count("Lights carried through links dropped"); }
+    [[nodiscard]] std::size_t Recovered() const
+    {
+        return Sink.Count("Lights carried through links are all drawn again");
+    }
 
     LitRooms()
     {
@@ -516,7 +510,7 @@ TEST(LightImageCap, ImagesPastTheCapAreDroppedCountedAndLoggedOnceAtEachEnd)
         lights.push_back(rooms.Light(kRoom, kInFrontOfRoomEnd, PointOf(10.0f, 1.0f + static_cast<float>(light))));
     EXPECT_EQ(rooms.Extract().LightImageCount, kMaxLightImages);
     EXPECT_EQ(rooms.Counts().Dropped(), 0u) << "filling the cap drops nothing";
-    EXPECT_EQ(rooms.Sink.Dropped, 0);
+    EXPECT_EQ(rooms.Dropped(), 0u);
 
     const EntityId dimmest = rooms.Light(kRoom, kInFrontOfRoomEnd, PointOf(10.0f, 0.5f));
     for (int frame = 0; frame < 3; ++frame)
@@ -528,15 +522,15 @@ TEST(LightImageCap, ImagesPastTheCapAreDroppedCountedAndLoggedOnceAtEachEnd)
         for (const GpuLightImage& image : drawn.LightImages)
             EXPECT_GE(image.Light.ColorIntensity.W, 1.0f) << "the one lighting least goes";
     }
-    EXPECT_EQ(rooms.Sink.Dropped, 1);
-    EXPECT_EQ(rooms.Sink.Recovered, 0);
+    EXPECT_EQ(rooms.Dropped(), 1u);
+    EXPECT_EQ(rooms.Recovered(), 0u);
 
     rooms.Entities.DestroyEntity(dimmest);
     (void)rooms.Extract();
     (void)rooms.Extract();
     EXPECT_EQ(rooms.Counts().Dropped(), 0u);
-    EXPECT_EQ(rooms.Sink.Dropped, 1);
-    EXPECT_EQ(rooms.Sink.Recovered, 1);
+    EXPECT_EQ(rooms.Dropped(), 1u);
+    EXPECT_EQ(rooms.Recovered(), 1u);
 }
 
 TEST(LightImageCap, ARunOfDropsEndsWhenTheLastLinkGoes)
@@ -546,11 +540,11 @@ TEST(LightImageCap, ARunOfDropsEndsWhenTheLastLinkGoes)
     rooms.Light(kRoom, kInFrontOfRoomEnd);
     (void)rooms.Extract({ .MaxViews = 0 }, 1);
     EXPECT_EQ(rooms.Counts().Dropped(), 1u);
-    EXPECT_EQ(rooms.Sink.Dropped, 1);
+    EXPECT_EQ(rooms.Dropped(), 1u);
     rooms.Links.clear();
     for (int frame = 0; frame < 3; ++frame)
         (void)rooms.Extract();
-    EXPECT_EQ(rooms.Sink.Recovered, 1);
+    EXPECT_EQ(rooms.Recovered(), 1u);
     EXPECT_EQ(rooms.Counts().Candidates, 0u);
 }
 
@@ -566,7 +560,7 @@ TEST(LightImageCap, AZeroBudgetCarriesNothingAndLogsNoDrop)
     EXPECT_EQ(rooms.Views.Main().Lights.LightImageCount, 0u);
     EXPECT_EQ(rooms.Counts().Candidates, 0u);
     EXPECT_EQ(rooms.Counts().Dropped(), 0u);
-    EXPECT_EQ(rooms.Sink.Dropped, 0);
+    EXPECT_EQ(rooms.Dropped(), 0u);
 }
 
 TEST(LightImageCap, ARunOfDropsEndsWhenTheBudgetFallsToZero)
@@ -574,13 +568,13 @@ TEST(LightImageCap, ARunOfDropsEndsWhenTheBudgetFallsToZero)
     LitRooms rooms;
     rooms.Light(kRoom, kInFrontOfRoomEnd);
     (void)rooms.Extract({ .MaxViews = 0 }, 0);
-    EXPECT_EQ(rooms.Sink.Dropped, 0);
+    EXPECT_EQ(rooms.Dropped(), 0u);
     rooms.Light(kRoom, kInFrontOfRoomEnd);
     (void)rooms.Extract({ .MaxViews = 0 }, 1);
-    EXPECT_EQ(rooms.Sink.Dropped, 1);
+    EXPECT_EQ(rooms.Dropped(), 1u);
     for (int frame = 0; frame < 3; ++frame)
         (void)rooms.Extract({ .MaxViews = 0 }, 0);
-    EXPECT_EQ(rooms.Sink.Recovered, 1);
+    EXPECT_EQ(rooms.Recovered(), 1u);
 }
 
 TEST(LightImageCap, ImagesNeverTakeAnOrdinaryLightsSlot)

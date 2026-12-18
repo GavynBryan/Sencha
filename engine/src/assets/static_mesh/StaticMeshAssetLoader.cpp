@@ -1,16 +1,17 @@
 #include <assets/static_mesh/StaticMeshAssetLoader.h>
 
+#include <assets/static_mesh/MeshLoader.h>
 #include <core/logging/LoggingProvider.h>
 #include <assets/static_mesh/MeshGeometry.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
 #include <format>
+#include <string>
 #include <utility>
 
 StaticMeshAssetLoader::StaticMeshAssetLoader(LoggingProvider& logging, StaticMeshCache* cache)
     : Log(logging.GetLogger<StaticMeshAssetLoader>())
     , Cache(cache)
-    , FileLoader(logging)
 {
 }
 
@@ -28,9 +29,10 @@ AssetStaging StaticMeshAssetLoader::LoadStaged(const AssetRecord& record, IAsset
     }
 
     MeshGeometry data;
-    if (!FileLoader.LoadFromBytes(bytes, data))
+    std::string error;
+    if (!LoadMeshFromBytes(bytes, data, &error))
     {
-        staging.Error = std::format("failed to parse .smesh data for '{}'", record.Path);
+        staging.Error = std::format("failed to parse .smesh data for '{}': {}", record.Path, error);
         return staging;
     }
 
@@ -42,7 +44,7 @@ StaticMeshHandle StaticMeshAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (!staged.IsValid())
     {
-        Log.Error("StaticMeshAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
@@ -50,20 +52,20 @@ StaticMeshHandle StaticMeshAssetLoader::CommitTyped(AssetStaging&& staged)
     MeshGeometry* data = std::any_cast<MeshGeometry>(&staged.Payload);
     if (data == nullptr)
     {
-        Log.Error("StaticMeshAssetLoader: staging payload for '{}' is not MeshGeometry",
+        Log.Error("staging payload for '{}' is not MeshGeometry",
                   staged.Record.Path);
         return {};
     }
 
     if (!Cache)
     {
-        Log.Error("StaticMeshAssetLoader: missing StaticMeshCache for '{}'", staged.Record.Path);
+        Log.Error("missing StaticMeshCache for '{}'", staged.Record.Path);
         return {};
     }
 
     StaticMeshHandle handle = Cache->CreateFromData(staged.Record.Path, *data);
     if (!handle.IsValid())
-        Log.Error("StaticMeshAssetLoader: failed to upload static mesh '{}'", staged.Record.Path);
+        Log.Error("failed to upload static mesh '{}'", staged.Record.Path);
 
     return handle;
 }
@@ -72,7 +74,7 @@ bool StaticMeshAssetLoader::CommitReload(AssetStaging&& staged)
 {
     if (!staged.IsValid())
     {
-        Log.Error("StaticMeshAssetLoader: reload of failed staging for '{}': {}",
+        Log.Error("reload of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return false;
     }
@@ -80,14 +82,14 @@ bool StaticMeshAssetLoader::CommitReload(AssetStaging&& staged)
     MeshGeometry* data = std::any_cast<MeshGeometry>(&staged.Payload);
     if (data == nullptr)
     {
-        Log.Error("StaticMeshAssetLoader: reload payload for '{}' is not MeshGeometry",
+        Log.Error("reload payload for '{}' is not MeshGeometry",
                   staged.Record.Path);
         return false;
     }
 
     if (!Cache)
     {
-        Log.Error("StaticMeshAssetLoader: missing StaticMeshCache for reload of '{}'",
+        Log.Error("missing StaticMeshCache for reload of '{}'",
                   staged.Record.Path);
         return false;
     }

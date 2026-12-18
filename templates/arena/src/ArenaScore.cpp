@@ -107,7 +107,7 @@ void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)
         ArenaScoreboard& board = *world.TryGet<ArenaScoreboard>(match);
         (award.Side == ArenaSide::Blue ? board.Blue : board.Red) +=
             static_cast<std::int32_t>(award.Amount);
-        Log.Info("ArenaGame: {} scores {} (red {}, blue {})",
+        Log.Info("{} scores {} (red {}, blue {})",
                  award.Side == ArenaSide::Blue ? "blue" : "red", award.Amount, board.Red,
                  board.Blue);
 

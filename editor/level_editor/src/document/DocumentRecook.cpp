@@ -9,11 +9,6 @@
 
 #include <algorithm>
 
-namespace
-{
-    struct DocumentRecookTag {};
-}
-
 std::vector<std::string> RecookComposedDependents(std::span<const std::string> savedAssetPaths,
                                                   const std::filesystem::path& assetsRoot,
                                                   double cellSize,
@@ -37,7 +32,7 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
             dependents.push_back(source);
     std::ranges::sort(dependents);
 
-    Logger& log = logging.GetLogger<DocumentRecookTag>();
+    Logger& log = logging.GetLogger("DocumentRecook");
     for (const std::string& dependent : dependents)
     {
         const DocumentCookResult result =

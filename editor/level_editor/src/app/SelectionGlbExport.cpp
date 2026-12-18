@@ -4,11 +4,11 @@
 #include "export/GltfMeshExport.h"
 #include "workspace/EditorWorkspace.h"
 
+#include <core/logging/Logger.h>
 #include <platform/SdlWindow.h>
 
 #include <SDL3/SDL_dialog.h>
 
-#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -17,15 +17,16 @@
 namespace
 {
 // Self-contained export payload handed to the async save dialog: the callback
-// owns it and touches no editor state.
+// owns it and touches no editor state but the log, which takes any thread.
 struct GlbExportPayload
 {
     MeshGeometry Geometry;
     std::vector<AssetRef> Materials;
+    Logger& Log;
 };
 }
 
-void ExportSelectionGlb(SdlWindow& window, EditorWorkspace& workspace)
+void ExportSelectionGlb(SdlWindow& window, EditorWorkspace& workspace, Logger& log)
 {
     if (window.GetHandle() == nullptr)
         return;
@@ -35,16 +36,16 @@ void ExportSelectionGlb(SdlWindow& window, EditorWorkspace& workspace)
     const BrushMesh* mesh = workspace.Actions.SelectedExportMesh();
     if (mesh == nullptr)
     {
-        std::fprintf(stderr, "[editor] export: select a brush or baked brush first\n");
+        log.Warn("export: select a brush or baked brush first");
         return;
     }
 
-    auto payload = std::make_unique<GlbExportPayload>();
+    auto payload = std::make_unique<GlbExportPayload>(GlbExportPayload{ .Geometry = {}, .Materials = {}, .Log = log });
     std::string error;
     if (!BakeBrushToGeometry(*mesh, workspace.ActiveDocument().GetDefaultMaterial(),
                              payload->Geometry, payload->Materials, &error))
     {
-        std::fprintf(stderr, "[editor] export: %s\n", error.c_str());
+        log.Error("export: {}", error);
         return;
     }
 
@@ -52,8 +53,6 @@ void ExportSelectionGlb(SdlWindow& window, EditorWorkspace& workspace)
     SDL_ShowSaveFileDialog(
         [](void* userdata, const char* const* filelist, int)
         {
-            // The dialog callback may run off the main thread; the payload is
-            // self-contained (no editor state), so writing here is safe.
             std::unique_ptr<GlbExportPayload> owned(static_cast<GlbExportPayload*>(userdata));
             if (filelist == nullptr || filelist[0] == nullptr)
                 return;
@@ -62,9 +61,9 @@ void ExportSelectionGlb(SdlWindow& window, EditorWorkspace& workspace)
                 path += ".glb";
             std::string writeError;
             if (!WriteGlbFile(owned->Geometry, owned->Materials, path, &writeError))
-                std::fprintf(stderr, "[editor] export: %s\n", writeError.c_str());
+                owned->Log.Error("export: {}", writeError);
             else
-                std::fprintf(stderr, "[editor] exported '%s'\n", path.string().c_str());
+                owned->Log.Info("exported '{}'", path.string());
         },
         payload.release(),
         window.GetHandle(),

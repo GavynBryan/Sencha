@@ -39,7 +39,7 @@ VulkanSamplerCache::VulkanSamplerCache(LoggingProvider& logging, VulkanDeviceSer
     }
     if (!device.IsValid())
     {
-        Log.Error("VulkanSamplerCache: upstream device not valid");
+        Log.Error("upstream device not valid");
         Device = VK_NULL_HANDLE;
     }
 }

@@ -87,7 +87,7 @@ for run in $(seq 1 "$runs"); do
         cd "$project"
         env SENCHA_PRESENT_MODE="$mode" SENCHA_VALIDATION="${SENCHA_VALIDATION:-0}" \
             "${size_env[@]}" "${device_env[@]}" LD_LIBRARY_PATH="$bin" \
-            timeout "$run_timeout" "$bin/app" --game "$bin/game.so" --settings none \
+            timeout "$run_timeout" "$bin/app" --game "$bin/game.so" --settings none --logs none \
             +set app.exit_after_frames "$frames" \
             +set r.target_fps "$limit" \
             "${window[@]}" "${extra_args[@]}" \

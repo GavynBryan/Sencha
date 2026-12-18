@@ -15,9 +15,9 @@ public:
     };
 
     // True for the failure that opens an episode, the one worth logging in detail.
-    [[nodiscard]] bool Record()
+    [[nodiscard]] bool Record(std::uint64_t failures = 1)
     {
-        ++Current.Failures;
+        Current.Failures += failures;
         FailedThisPeriod = true;
         const bool opens = !Open;
         Open = true;

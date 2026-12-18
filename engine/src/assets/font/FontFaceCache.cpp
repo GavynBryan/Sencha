@@ -17,7 +17,7 @@ FontFaceHandle FontFaceCache::Register(std::string_view path, FontFace face)
 {
     if (!face.IsValid())
     {
-        Log.Error("FontFaceCache: refusing to register invalid face '{}'", path);
+        Log.Error("refusing to register invalid face '{}'", path);
         return {};
     }
 

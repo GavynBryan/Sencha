@@ -1,7 +1,8 @@
+#include "CapturedLog.h"
+
 #include <abilities/AbilityKit.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonValue.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/Query.h>
 #include <ecs/WorldComponentSchema.h>
@@ -48,22 +49,6 @@ namespace
     constexpr PersistentEntityId kShelf{ 0x5E1F };
     constexpr PersistentEntityId kStack{ 0xA770 };
 
-    struct Lines final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Error)
-                Errors.emplace_back(message);
-        }
-
-        [[nodiscard]] bool Mention(std::string_view text) const
-        {
-            return std::ranges::any_of(Errors, [&](const std::string& line) { return line.find(text) != std::string::npos; });
-        }
-
-        std::vector<std::string> Errors;
-    };
-
     LevelReference LevelNamed(std::string name) { return LevelReference{ .Kind = LevelKind::Scene, .Name = std::move(name) }; }
 
     struct ParkingTables
@@ -84,7 +69,7 @@ namespace
     struct ParkingWorld : ParkingTables
     {
         explicit ParkingWorld(bool keepsLevelState = true)
-            : Log(Logging.AddSink<Lines>())
+            : Log(Logging.AddSink<CapturedLog>())
             , Context(Logging)
             , Runtime(Schema)
         {
@@ -194,7 +179,7 @@ namespace
         }
 
         LoggingProvider Logging;
-        Lines& Log;
+        CapturedLog& Log;
         SceneSerializationContext Context;
         RuntimeWorld Runtime;
         ItemId Coin;
@@ -594,7 +579,7 @@ TEST_F(HeldRecordParking, RecordsWhoseHolderDoesNotArriveAreDroppedNotLeftWaitin
     EXPECT_FALSE(fresh.Resolve(pickupId).IsValid());
     EXPECT_EQ(fresh.LiveRecords(), 0u) << "nothing waits for a holder that will never come";
     EXPECT_TRUE(fresh.Index().AwaitingRecords().empty());
-    EXPECT_TRUE(fresh.Log.Mention("did not arrive"));
+    EXPECT_GE(fresh.Log.Count(LogLevel::Error, "did not arrive"), 1u);
 }
 
 TEST(HeldRecordParkingReplication, AClientThatHeldAChestsEntriesSeesThemGoAndReturn)

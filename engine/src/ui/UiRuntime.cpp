@@ -63,7 +63,7 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
     bool expected = false;
     if (!g_RuntimeLive.compare_exchange_strong(expected, true))
     {
-        Log.Error("UiRuntime: a runtime already exists in this process; "
+        Log.Error("a runtime already exists in this process; "
                   "the document engine's interfaces are global and cannot be shared");
         return;
     }
@@ -84,7 +84,7 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
 
     if (!Rml::Initialise())
     {
-        Log.Error("UiRuntime: the document engine failed to initialise; "
+        Log.Error("the document engine failed to initialise; "
                   "authored UI is unavailable this session");
         Rml::SetSystemInterface(nullptr);
         Rml::SetFileInterface(nullptr);
@@ -215,7 +215,7 @@ UiSurfaceId UiRuntime::CreateSurface(std::string_view name, RenderExtent size, U
         return {};
     if (size.Width == 0 || size.Height == 0)
     {
-        Log.Error("UiRuntime: surface '{}' needs a nonzero size", name);
+        Log.Error("surface '{}' needs a nonzero size", name);
         return {};
     }
 
@@ -242,7 +242,7 @@ UiSurfaceId UiRuntime::CreateSurface(std::string_view name, RenderExtent size, U
     Rml::Context* context = Rml::CreateContext(contextName, ToRmlDimensions(size));
     if (context == nullptr)
     {
-        Log.Error("UiRuntime: could not create a context for surface '{}'", name);
+        Log.Error("could not create a context for surface '{}'", name);
         return {};
     }
 
@@ -267,7 +267,7 @@ UiSurfaceId UiRuntime::CreateWindowSurface(std::string_view name, UiStackOrder o
     const UiWindowView* view = FindWindowView(WindowKey(platformWindowId));
     if (view == nullptr)
     {
-        Log.Error("UiRuntime: surface '{}' follows a window that has published no view", name);
+        Log.Error("surface '{}' follows a window that has published no view", name);
         return {};
     }
     const UiWindowView current = *view;
@@ -625,7 +625,7 @@ UiScreenHandle UiRuntime::OpenScreen(UiSurfaceId surface, const UiScreenDesc& de
     Surface* slot = ResolveSurface(surface);
     if (slot == nullptr)
     {
-        Log.Error("UiRuntime: cannot open '{}' on a surface that does not exist", packagePath);
+        Log.Error("cannot open '{}' on a surface that does not exist", packagePath);
         return {};
     }
 

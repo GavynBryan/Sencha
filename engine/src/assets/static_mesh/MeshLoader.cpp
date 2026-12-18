@@ -1,14 +1,15 @@
 #include <assets/static_mesh/MeshLoader.h>
 
 #include <assets/static_mesh/StaticMeshFormat.h>
-#include <core/logging/LoggingProvider.h>
 #include <core/serialization/BinaryReader.h>
 #include <assets/static_mesh/MeshValidation.h>
 
 #include <algorithm>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <istream>
+#include <utility>
 #include <vector>
 
 namespace
@@ -144,152 +145,53 @@ namespace
     {
         return a.Offset < b.End() && b.Offset < a.End();
     }
-}
 
-MeshLoader::MeshLoader(LoggingProvider& logging)
-    : Log(logging.GetLogger<MeshLoader>())
+bool Fail(std::string* error, std::string reason)
 {
+    if (error != nullptr)
+        *error = std::move(reason);
+    return false;
 }
 
-bool MeshLoader::LoadFromFile(std::string_view path, MeshGeometry& out)
-{
-    return LoadFromFileImpl(path, out, nullptr);
-}
-
-bool MeshLoader::LoadFromBytes(std::span<const std::byte> bytes, MeshGeometry& out)
-{
-    return LoadFromBytesImpl(bytes, "<memory>", out, nullptr);
-}
-
-bool MeshLoader::LoadSkinnedFromFile(std::string_view path, SkinnedMeshData& out)
-{
-    out = {};
-    return LoadFromFileImpl(path, out.Geometry, &out.Skinning);
-}
-
-bool MeshLoader::LoadSkinnedFromBytes(std::span<const std::byte> bytes, SkinnedMeshData& out)
-{
-    out = {};
-    return LoadFromBytesImpl(bytes, "<memory>", out.Geometry, &out.Skinning);
-}
-
-bool MeshLoader::LoadFromFileImpl(std::string_view path,
-                                  MeshGeometry& outGeometry,
-                                  MeshSkinning* outSkinning)
-{
-    std::ifstream stream(std::string(path), std::ios::binary);
-    if (!stream.is_open())
-    {
-        Log.Error("MeshLoader: failed to load '{}': could not open file", path);
-        return false;
-    }
-
-    stream.seekg(0, std::ios::end);
-    const std::streamoff size = stream.tellg();
-    if (size < 0)
-    {
-        Log.Error("MeshLoader: failed to load '{}': invalid file size", path);
-        return false;
-    }
-
-    stream.seekg(0, std::ios::beg);
-    BinaryReader reader(stream);
-    return LoadFromReader(reader, static_cast<size_t>(size), path, outGeometry, outSkinning);
-}
-
-bool MeshLoader::LoadFromBytesImpl(std::span<const std::byte> bytes,
-                                   std::string_view sourceName,
-                                   MeshGeometry& outGeometry,
-                                   MeshSkinning* outSkinning)
-{
-    MemoryStreamBuffer buffer(bytes);
-    std::istream stream(&buffer);
-    BinaryReader reader(stream);
-    return LoadFromReader(reader, bytes.size(), sourceName, outGeometry, outSkinning);
-}
-
-bool MeshLoader::LoadFromReader(BinaryReader& reader,
-                                size_t fileSize,
-                                std::string_view sourceName,
-                                MeshGeometry& out,
-                                MeshSkinning* outSkinning)
+// `outSkinning` is null for a static load, which then refuses a skinned file, and the reverse.
+bool LoadFromReader(BinaryReader& reader, size_t fileSize, MeshGeometry& out, MeshSkinning* outSkinning,
+                    std::string* error)
 {
     out = {};
 
     if (fileSize < sizeof(SmeshFileHeader))
-    {
-        Log.Error("MeshLoader: failed to load '{}': file too small", sourceName);
-        return false;
-    }
+        return Fail(error, "file too small");
 
     SmeshFileHeader header{};
     if (!ReadObjectAt(reader, 0, header))
-    {
-        Log.Error("MeshLoader: failed to load '{}': could not read header", sourceName);
-        return false;
-    }
+        return Fail(error, "could not read header");
 
     if (std::memcmp(header.Magic, "SMSH", 4) != 0)
-    {
-        Log.Error("MeshLoader: failed to load '{}': invalid magic", sourceName);
-        return false;
-    }
+        return Fail(error, "invalid magic");
     if (header.Version != kSmeshFormatVersion)
-    {
-        Log.Error("MeshLoader: failed to load '{}': unsupported version {}", sourceName, header.Version);
-        return false;
-    }
+        return Fail(error, std::format("unsupported version {}", header.Version));
     const bool skinned = (header.Flags & kSmeshFlagSkinned) != 0;
     if ((header.Flags & ~(kSmeshFlagSkinned | kSmeshFlagLightmapUv)) != 0)
-    {
-        Log.Error("MeshLoader: failed to load '{}': unsupported flags", sourceName);
-        return false;
-    }
+        return Fail(error, "unsupported flags");
     // Enforce the static/skinned split at the byte boundary: the type the
     // caller asked for must match the type the file carries.
     if (skinned && outSkinning == nullptr)
-    {
-        Log.Error("MeshLoader: failed to load '{}': skinned mesh read through the static path",
-                  sourceName);
-        return false;
-    }
+        return Fail(error, "skinned mesh read through the static path");
     if (!skinned && outSkinning != nullptr)
-    {
-        Log.Error("MeshLoader: failed to load '{}': static mesh read through the skinned path",
-                  sourceName);
-        return false;
-    }
+        return Fail(error, "static mesh read through the skinned path");
     if (!skinned
         && (header.JointCount != 0 || header.SkinningDataOffset != 0 || header.SkeletonPathOffset != 0))
-    {
-        Log.Error("MeshLoader: failed to load '{}': non-skinned mesh has skinning fields set", sourceName);
-        return false;
-    }
+        return Fail(error, "non-skinned mesh has skinning fields set");
     if (header.HeaderSize != sizeof(SmeshFileHeader))
-    {
-        Log.Error("MeshLoader: failed to load '{}': header size mismatch", sourceName);
-        return false;
-    }
+        return Fail(error, "header size mismatch");
     if (header.VertexStride != sizeof(StaticMeshVertex))
-    {
-        Log.Error("MeshLoader: failed to load '{}': vertex stride mismatch", sourceName);
-        return false;
-    }
+        return Fail(error, "vertex stride mismatch");
     if (header.IndexFormat != SmeshIndexFormat::UInt32)
-    {
-        Log.Error("MeshLoader: failed to load '{}': unsupported index format", sourceName);
-        return false;
-    }
+        return Fail(error, "unsupported index format");
     if (header.Topology != SmeshTopology::TriangleList)
-    {
-        Log.Error("MeshLoader: failed to load '{}': unsupported topology", sourceName);
-        return false;
-    }
+        return Fail(error, "unsupported topology");
     if (header.VertexCount == 0 || header.IndexCount == 0 || header.SectionCount == 0)
-    {
-        Log.Error("MeshLoader: failed to load '{}': vertex/index/section counts must be nonzero", sourceName);
-        return false;
-    }
+        return Fail(error, "vertex/index/section counts must be nonzero");
 
     const uint64_t sectionBytes = uint64_t(sizeof(SmeshSectionRecord)) * header.SectionCount;
     const uint64_t vertexBytes = uint64_t(sizeof(StaticMeshVertex)) * header.VertexCount;
@@ -314,27 +216,15 @@ bool MeshLoader::LoadFromReader(BinaryReader& reader,
         || RegionsOverlap(sections, vertices)
         || RegionsOverlap(sections, indices)
         || RegionsOverlap(vertices, indices))
-    {
-        Log.Error("MeshLoader: failed to load '{}': invalid offsets", sourceName);
-        return false;
-    }
+        return Fail(error, "invalid offsets");
 
     std::vector<SmeshSectionRecord> records;
     if (!ReadArrayAt(reader, header.SectionTableOffset, header.SectionCount, records))
-    {
-        Log.Error("MeshLoader: failed to load '{}': could not read section table", sourceName);
-        return false;
-    }
+        return Fail(error, "could not read section table");
     if (!ReadArrayAt(reader, header.VertexDataOffset, header.VertexCount, out.Vertices))
-    {
-        Log.Error("MeshLoader: failed to load '{}': could not read vertex data", sourceName);
-        return false;
-    }
+        return Fail(error, "could not read vertex data");
     if (!ReadArrayAt(reader, header.IndexDataOffset, header.IndexCount, out.Indices))
-    {
-        Log.Error("MeshLoader: failed to load '{}': could not read index data", sourceName);
-        return false;
-    }
+        return Fail(error, "could not read index data");
 
     if (skinned)
     {
@@ -350,41 +240,26 @@ bool MeshLoader::LoadFromReader(BinaryReader& reader,
             || !IsRegionWithinFile(pathLen, fileSize)
             || RegionsOverlap(indices, skinning)
             || RegionsOverlap(skinning, pathLen))
-        {
-            Log.Error("MeshLoader: failed to load '{}': invalid skinning offsets", sourceName);
-            return false;
-        }
+            return Fail(error, "invalid skinning offsets");
 
         MeshSkinning skin;
         skin.JointCount = header.JointCount;
         if (!ReadArrayAt(reader, header.SkinningDataOffset, header.VertexCount, skin.Influences))
-        {
-            Log.Error("MeshLoader: failed to load '{}': could not read skinning data", sourceName);
-            return false;
-        }
+            return Fail(error, "could not read skinning data");
 
         uint32_t pathLength = 0;
         if (!ReadObjectAt(reader, header.SkeletonPathOffset, pathLength))
-        {
-            Log.Error("MeshLoader: failed to load '{}': could not read skeleton path length", sourceName);
-            return false;
-        }
+            return Fail(error, "could not read skeleton path length");
         const ByteRegion pathData{
             .Offset = header.SkeletonPathOffset + sizeof(uint32_t),
             .Size = pathLength,
         };
         if (pathLength == 0 || !IsRegionWithinFile(pathData, fileSize))
-        {
-            Log.Error("MeshLoader: failed to load '{}': invalid skeleton path", sourceName);
-            return false;
-        }
+            return Fail(error, "invalid skeleton path");
 
         std::vector<char> pathBytes;
         if (!ReadArrayAt(reader, static_cast<size_t>(pathData.Offset), pathLength, pathBytes))
-        {
-            Log.Error("MeshLoader: failed to load '{}': could not read skeleton path", sourceName);
-            return false;
-        }
+            return Fail(error, "could not read skeleton path");
         skin.SkeletonPath.assign(pathBytes.begin(), pathBytes.end());
         *outSkinning = std::move(skin);
     }
@@ -396,10 +271,8 @@ bool MeshLoader::LoadFromReader(BinaryReader& reader,
         const SmeshSectionRecord& record = records[sectionIndex];
         if (record.Reserved0 != 0)
         {
-            Log.Error("MeshLoader: failed to load '{}': section {} reserved field must be zero",
-                      sourceName, sectionIndex);
             out = {};
-            return false;
+            return Fail(error, std::format("section {} reserved field must be zero", sectionIndex));
         }
 
         StaticMeshSection section;
@@ -417,13 +290,42 @@ bool MeshLoader::LoadFromReader(BinaryReader& reader,
         : ValidateMeshGeometry(out);
     if (!validation.IsValid())
     {
-        for (const MeshValidationError& error : validation.Errors)
-            Log.Error("MeshLoader: failed to load '{}': {}", sourceName, error.Message);
         out = {};
         if (outSkinning != nullptr)
             *outSkinning = {};
-        return false;
+        return Fail(error, FormatMeshValidationErrors(validation));
     }
 
     return true;
+}
+
+bool LoadFromBytes(std::span<const std::byte> bytes, MeshGeometry& out, MeshSkinning* outSkinning, std::string* error)
+{
+    MemoryStreamBuffer buffer(bytes);
+    std::istream stream(&buffer);
+    BinaryReader reader(stream);
+    return LoadFromReader(reader, bytes.size(), out, outSkinning, error);
+}
+} // namespace
+
+bool LoadMeshFromBytes(std::span<const std::byte> bytes, MeshGeometry& out, std::string* error)
+{
+    return LoadFromBytes(bytes, out, nullptr, error);
+}
+
+bool LoadMeshFromFile(const std::filesystem::path& path, MeshGeometry& out, std::string* error)
+{
+    std::ifstream stream(path, std::ios::binary | std::ios::ate);
+    const std::streamoff size = stream.is_open() ? std::streamoff(stream.tellg()) : -1;
+    if (size < 0)
+        return Fail(error, "could not open the file");
+    stream.seekg(0, std::ios::beg);
+    BinaryReader reader(stream);
+    return LoadFromReader(reader, static_cast<size_t>(size), out, nullptr, error);
+}
+
+bool LoadSkinnedMeshFromBytes(std::span<const std::byte> bytes, SkinnedMeshData& out, std::string* error)
+{
+    out = {};
+    return LoadFromBytes(bytes, out.Geometry, &out.Skinning, error);
 }

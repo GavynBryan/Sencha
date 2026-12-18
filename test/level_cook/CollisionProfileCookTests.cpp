@@ -1,6 +1,7 @@
 // A collider names its collision profile in the scene, and a profile the project's
 // content does not declare stops the cook by name.
 
+#include "../support/CapturedLog.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentSerialization.h"
@@ -8,7 +9,6 @@
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <physics/CollisionProfiles.h>
 #include <physics/components/Collider.h>
@@ -16,25 +16,12 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
 namespace
 {
 namespace fs = std::filesystem;
-
-struct MessageSink final : ILogSink
-{
-    void Write(LogLevel, std::string_view, std::string_view message) override { Messages.emplace_back(message); }
-
-    bool Said(std::string_view text) const
-    {
-        return std::ranges::any_of(Messages, [&](const std::string& line) { return line.find(text) != line.npos; });
-    }
-
-    std::vector<std::string> Messages;
-};
 
 class CollisionProfileCookTest : public ::testing::Test
 {
@@ -65,7 +52,7 @@ protected:
     fs::path Root = fs::temp_directory_path()
                   / ("sencha_profilecook_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
     LoggingProvider Logging;
-    MessageSink& Log = Logging.AddSink<MessageSink>();
+    CapturedLog& Log = Logging.AddSink<CapturedLog>();
     ComponentSerializerRegistry Serializers;
 };
 
@@ -102,5 +89,5 @@ TEST_F(CollisionProfileCookTest, AnUndeclaredProfileStopsTheCookByName)
     const DocumentCookResult result = Cook(assets);
     EXPECT_FALSE(result.Success);
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/room.smap"));
-    EXPECT_TRUE(Log.Said("'profile' names collision profile 'Player Clip', which this content does not declare"));
+    EXPECT_NE(Log.Count("'profile' names collision profile 'Player Clip', which this content does not declare"), 0u);
 }

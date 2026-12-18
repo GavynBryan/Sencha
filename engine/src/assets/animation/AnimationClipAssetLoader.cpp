@@ -53,7 +53,7 @@ AssetCommitResult<AnimationClipHandle> AnimationClipAssetLoader::CommitTyped(Ass
 {
     if (!staged.IsValid())
     {
-        Log.Error("AnimationClipAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
@@ -61,14 +61,14 @@ AssetCommitResult<AnimationClipHandle> AnimationClipAssetLoader::CommitTyped(Ass
     AnimationClipData* data = std::any_cast<AnimationClipData>(&staged.Payload);
     if (data == nullptr)
     {
-        Log.Error("AnimationClipAssetLoader: staging payload for '{}' is not AnimationClipData",
+        Log.Error("staging payload for '{}' is not AnimationClipData",
                   staged.Record.Path);
         return {};
     }
 
     if (!Cache || !Skeletons)
     {
-        Log.Error("AnimationClipAssetLoader: missing cache for '{}'", staged.Record.Path);
+        Log.Error("missing cache for '{}'", staged.Record.Path);
         return {};
     }
 
@@ -79,7 +79,7 @@ AssetCommitResult<AnimationClipHandle> AnimationClipAssetLoader::CommitTyped(Ass
         assets.LoadLease(data->SkeletonPath, AssetType::Skeleton).Relinquish());
     if (!skeleton.IsValid())
     {
-        Log.Error("AnimationClipAssetLoader: clip '{}' references skeleton '{}' that failed to load",
+        Log.Error("clip '{}' references skeleton '{}' that failed to load",
                   staged.Record.Path, data->SkeletonPath);
         return AssetCommitResult<AnimationClipHandle>::DependencyFailed(data->SkeletonPath);
     }
@@ -95,7 +95,7 @@ AssetCommitResult<AnimationClipHandle> AnimationClipAssetLoader::CommitTyped(Ass
         {
             if (track.JointIndex >= jointCount)
             {
-                Log.Error("AnimationClipAssetLoader: clip '{}' track targets joint {} but skeleton "
+                Log.Error("clip '{}' track targets joint {} but skeleton "
                           "'{}' has {} joints", staged.Record.Path, track.JointIndex,
                           data->SkeletonPath, jointCount);
                 return {};
@@ -106,7 +106,7 @@ AssetCommitResult<AnimationClipHandle> AnimationClipAssetLoader::CommitTyped(Ass
     AnimationClipHandle handle =
         Cache->Register(staged.Record.Path, std::move(*data), std::move(ownedSkeleton));
     if (!handle.IsValid())
-        Log.Error("AnimationClipAssetLoader: failed to register animation clip '{}'",
+        Log.Error("failed to register animation clip '{}'",
                   staged.Record.Path);
 
     return handle;

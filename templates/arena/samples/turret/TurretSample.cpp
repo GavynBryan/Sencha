@@ -89,20 +89,20 @@ struct TurretSettlementSystem
 
             if (spawns.Status(id) != SceneSpawnStatus::Live)
             {
-                Log->Warn("ArenaGame: the turret prefab failed to spawn");
+                Log->Warn("the turret prefab failed to spawn");
                 continue;
             }
             const EntityId root = spawns.Root(id);
             if (!root.IsValid() || world.TryGet<TurretMount>(root) == nullptr)
             {
-                Log->Error("ArenaGame: the turret prefab has no single root "
+                Log->Error("the turret prefab has no single root "
                            "carrying turret_mount; dropping the placement");
                 (void)spawns.RequestDespawn(id);
                 continue;
             }
             world.AddComponent<NetReplicated>(root);
             StampNetPrefab(world, root, *Log);
-            Log->Info("ArenaGame: placed a turret");
+            Log->Info("placed a turret");
             if (possessor.IsValid() && world.IsAlive(possessor))
                 (void)ApplyTurretRequest(*Owner, world, possessor, root, PeerId{});
         }
@@ -128,7 +128,7 @@ void InstallTurretSample(Engine& engine, ArenaSessionPolicy& session)
             },
             &engine))
     {
-        log.Error("ArenaGame: payload kind {} was already answered; turret "
+        log.Error("payload kind {} was already answered; turret "
                   "requests will not be handled",
                   static_cast<unsigned>(kTurretRequestKind));
     }

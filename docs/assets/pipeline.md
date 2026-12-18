@@ -437,8 +437,8 @@ did not load" without the front door inferring it from the failure table.
 Notes that are contractual, not stylistic:
 
 - **`LoadStaged` is pure with respect to engine state.** `ImageLoader` and
-  `StaticMeshLoader::LoadFromBytes` already meet this bar; the pattern is
-  generalization, not invention.
+  `LoadMeshFromBytes` meet this bar, returning why they failed rather than
+  logging it.
 - **The synchronous path is `LoadStaged` + `Commit` called back-to-back on the
   owner thread.** `AssetSystem::LoadStaticMesh` becomes exactly that
   composition. One code path, two schedulings — the same trick as
@@ -1412,8 +1412,8 @@ mesh type split (the Decision J revision above) was taken here.
   normalized to sum 255, the Decision M separate stream) and a skeleton
   ref. `AssetType::SkinnedMesh` and the `.skmesh` extension make the kind
   path-level. One binary container (SMSH) still serves both via a
-  skinned-flag bit and an optional trailing chunk; `MeshSerializer`/
-  `MeshLoader` own it, and the loader's typed entry points reject a
+  skinned-flag bit and an optional trailing chunk; `MeshSerializer`
+  and `MeshLoader.h` own it, and the typed load functions reject a
   cross-kind read (a skinned file through the static path or vice versa).
   Geometry GPU upload is the shared `UploadMeshGeometryToGpu`; the
   `.smesh`-version-3 bump (skinning-capable header) and the cooked-cache

@@ -5,7 +5,8 @@
 // package importer. RestreamedZoneMatchesAFreshAttach pins the complement: a
 // zone with no recorded deviation restreams verbatim.
 
-#include <core/logging/ILogSink.h>
+#include "CapturedLog.h"
+
 #include <core/logging/LoggingProvider.h>
 #include <ecs/WorldComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -363,17 +364,8 @@ TEST(ZoneStateMemory, AnAuthoredEntityStillLiveElsewhereIsNotMadeAgainWhenItsZon
     schema.Add<ZoneStateLifetime>();
     schema.Seal();
     RuntimeWorld runtime(schema);
-    struct Warnings final : ILogSink
-    {
-        void Write(LogLevel level, std::string_view, std::string_view message) override
-        {
-            if (level == LogLevel::Warning)
-                Lines.emplace_back(message);
-        }
-        std::vector<std::string> Lines;
-    };
     LoggingProvider logging;
-    Warnings& warnings = logging.AddSink<Warnings>();
+    CapturedLog& warnings = logging.AddSink<CapturedLog>();
     SceneSerializationContext context{ logging };
     const ComponentSerializerRegistry serializers;
 
@@ -407,9 +399,7 @@ TEST(ZoneStateMemory, AnAuthoredEntityStillLiveElsewhereIsNotMadeAgainWhenItsZon
     EXPECT_EQ(index.TryResolve(lantern), carried) << "one live entity per persistent id";
     EXPECT_EQ(index.CollisionCount(), 0u);
     EXPECT_EQ(AliveCount(runtime.Entities()), 1u);
-    EXPECT_TRUE(std::ranges::any_of(warnings.Lines, [](const std::string& line) {
-        return line.find("already has its id") != std::string::npos;
-    })) << "the skip is reported";
+    EXPECT_GE(warnings.Count(LogLevel::Warning, "already has its id"), 1u) << "the skip is reported";
 }
 
 TEST(ZoneStateMemory, DestroyedEntityStaysDestroyedAcrossRestream)

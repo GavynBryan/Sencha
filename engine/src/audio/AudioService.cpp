@@ -34,7 +34,7 @@ AudioService::AudioService(LoggingProvider& logging, const EngineAudioConfig& co
     // already checks. Nothing is playing, so nothing needs one.
     if (!config.EnablePlayback)
     {
-        Log.Info("AudioService: playback disabled; no device opened");
+        Log.Info("playback disabled; no device opened");
         return;
     }
 
@@ -42,7 +42,7 @@ AudioService::AudioService(LoggingProvider& logging, const EngineAudioConfig& co
     {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
         {
-            Log.Error("AudioService: SDL audio init failed: {}", SDL_GetError());
+            Log.Error("SDL audio init failed: {}", SDL_GetError());
             return;
         }
         OwnsAudioSubsystem = true;
@@ -52,7 +52,7 @@ AudioService::AudioService(LoggingProvider& logging, const EngineAudioConfig& co
     DeviceId = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
     if (DeviceId == 0)
     {
-        Log.Error("AudioService: SDL_OpenAudioDevice failed: {}", SDL_GetError());
+        Log.Error("SDL_OpenAudioDevice failed: {}", SDL_GetError());
         return;
     }
 
@@ -73,12 +73,12 @@ AudioService::AudioService(LoggingProvider& logging, const EngineAudioConfig& co
     {
         if (bc.Name.empty() || bc.MaxVoices == 0)
         {
-            Log.Error("AudioService: skipping invalid bus config (empty name or MaxVoices == 0)");
+            Log.Error("skipping invalid bus config (empty name or MaxVoices == 0)");
             continue;
         }
         if (FindBus(bc.Name) != nullptr)
         {
-            Log.Error("AudioService: duplicate bus name '{}', skipping", bc.Name);
+            Log.Error("duplicate bus name '{}', skipping", bc.Name);
             continue;
         }
 
@@ -91,7 +91,7 @@ AudioService::AudioService(LoggingProvider& logging, const EngineAudioConfig& co
     }
 
     Valid = true;
-    Log.Info("AudioService: initialized ({} buses)", Buses.size());
+    Log.Info("initialized ({} buses)", Buses.size());
 }
 
 AudioService::~AudioService()
@@ -111,7 +111,7 @@ AudioService::~AudioService()
     if (OwnsAudioSubsystem)
     {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        Log.Info("AudioService: SDL audio subsystem shut down");
+        Log.Info("SDL audio subsystem shut down");
     }
 }
 
@@ -126,14 +126,14 @@ VoiceId AudioService::Play(AudioClipKey clipId, const AudioClip& clip, const Pla
 
     if (!clip.IsValid())
     {
-        Log.Error("AudioService::Play: invalid AudioClip for asset {}", clipId.Value);
+        Log.Error(":Play: invalid AudioClip for asset {}", clipId.Value);
         return {};
     }
 
     BusEntry* bus = FindBus(params.Bus);
     if (!bus)
     {
-        Log.Error("AudioService::Play: unknown bus '{}'", params.Bus);
+        Log.Error(":Play: unknown bus '{}'", params.Bus);
         return {};
     }
 
@@ -151,14 +151,14 @@ VoiceId AudioService::Play(AudioClipKey clipId, const AudioClip& clip, const Pla
     SDL_AudioStream* stream = SDL_CreateAudioStream(&srcSpec, &dstSpec);
     if (!stream)
     {
-        Log.Error("AudioService::Play: SDL_CreateAudioStream failed: {}", SDL_GetError());
+        Log.Error(":Play: SDL_CreateAudioStream failed: {}", SDL_GetError());
         RetireVoice(slotIndex);
         return {};
     }
 
     if (!SDL_BindAudioStream(static_cast<SDL_AudioDeviceID>(DeviceId), stream))
     {
-        Log.Error("AudioService::Play: SDL_BindAudioStream failed: {}", SDL_GetError());
+        Log.Error(":Play: SDL_BindAudioStream failed: {}", SDL_GetError());
         SDL_DestroyAudioStream(stream);
         RetireVoice(slotIndex);
         return {};
@@ -167,7 +167,7 @@ VoiceId AudioService::Play(AudioClipKey clipId, const AudioClip& clip, const Pla
     const uint32_t clipByteSize = clip.ByteSize();
     if (clipByteSize > static_cast<uint32_t>(std::numeric_limits<int>::max()))
     {
-        Log.Error("AudioService::Play: clip {} is too large for SDL audio stream", clipId.Value);
+        Log.Error(":Play: clip {} is too large for SDL audio stream", clipId.Value);
         SDL_UnbindAudioStream(stream);
         SDL_DestroyAudioStream(stream);
         RetireVoice(slotIndex);
@@ -177,7 +177,7 @@ VoiceId AudioService::Play(AudioClipKey clipId, const AudioClip& clip, const Pla
 
     if (!SDL_PutAudioStreamData(stream, clip.Samples.data(), clipBytes))
     {
-        Log.Error("AudioService::Play: SDL_PutAudioStreamData failed: {}", SDL_GetError());
+        Log.Error(":Play: SDL_PutAudioStreamData failed: {}", SDL_GetError());
         SDL_UnbindAudioStream(stream);
         SDL_DestroyAudioStream(stream);
         RetireVoice(slotIndex);
@@ -305,7 +305,7 @@ void AudioService::Tick()
         const int queued = SDL_GetAudioStreamQueued(slot.Stream);
         if (queued < 0)
         {
-            Log.Error("AudioService::Tick: SDL_GetAudioStreamQueued failed: {}", SDL_GetError());
+            Log.Error(":Tick: SDL_GetAudioStreamQueued failed: {}", SDL_GetError());
             RetireVoice(i);
             continue;
         }
@@ -322,7 +322,7 @@ void AudioService::Tick()
             {
                 if (!SDL_PutAudioStreamData(slot.Stream, slot.LoopPcm.data(), slot.LoopPcmBytes))
                 {
-                    Log.Error("AudioService::Tick: SDL_PutAudioStreamData failed: {}", SDL_GetError());
+                    Log.Error(":Tick: SDL_PutAudioStreamData failed: {}", SDL_GetError());
                     RetireVoice(i);
                 }
             }

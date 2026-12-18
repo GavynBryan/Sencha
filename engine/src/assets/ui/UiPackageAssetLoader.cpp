@@ -60,12 +60,12 @@ UiPackageHandle UiPackageAssetLoader::CommitTyped(AssetStaging&& staged)
 {
     if (Cache == nullptr)
     {
-        Log.Error("UiPackageAssetLoader: no cache to commit '{}' into", staged.Record.Path);
+        Log.Error("no cache to commit '{}' into", staged.Record.Path);
         return {};
     }
     if (!staged.IsValid())
     {
-        Log.Error("UiPackageAssetLoader: refusing to commit failed staging for '{}': {}",
+        Log.Error("refusing to commit failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
@@ -73,7 +73,7 @@ UiPackageHandle UiPackageAssetLoader::CommitTyped(AssetStaging&& staged)
     auto* package = std::any_cast<UiPackage>(&staged.Payload);
     if (package == nullptr)
     {
-        Log.Error("UiPackageAssetLoader: staging for '{}' carries the wrong payload type",
+        Log.Error("staging for '{}' carries the wrong payload type",
                   staged.Record.Path);
         return {};
     }

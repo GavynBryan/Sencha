@@ -3,9 +3,10 @@
 // views of the zone storing it that do not hold the zone it stands in, and
 // forgotten when it dies, moves storage, crosses home or the zone it stands in goes.
 
+#include "CapturedLog.h"
+
 #include "LinkedZonesFixture.h"
 
-#include <core/logging/ILogSink.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <zone/CrossingAdmission.h>
@@ -23,17 +24,6 @@ namespace
 {
 constexpr ZoneId kRoom{ 0x91 };
 constexpr ZoneId kHall{ 0x92 };
-
-struct WarningLines final : ILogSink
-{
-    void Write(LogLevel level, std::string_view, std::string_view message) override
-    {
-        if (level == LogLevel::Warning)
-            Lines.emplace_back(message);
-    }
-
-    std::vector<std::string> Lines;
-};
 
 struct TwoZones
 {
@@ -256,7 +246,7 @@ TEST(DisplacedEntities, AtTheLimitAGroupIsRefusedWholeCountedAndLoggedOnceAtEach
 {
     TwoZones world;
     LoggingProvider logging;
-    WarningLines& warnings = logging.AddSink<WarningLines>();
+    CapturedLog& warnings = logging.AddSink<CapturedLog>();
     Logger& log = logging.GetLogger<DisplacedEntities>();
     std::vector<EntityId> noted;
     for (std::size_t i = 0; i + 1 < kMaxDisplacedEntities; ++i)
@@ -277,13 +267,13 @@ TEST(DisplacedEntities, AtTheLimitAGroupIsRefusedWholeCountedAndLoggedOnceAtEach
         << "what was recorded is still drawn";
 
     world.ReportRefusals(log);
-    ASSERT_EQ(warnings.Lines.size(), 1u) << "when the run of refusals started";
+    ASSERT_EQ(warnings.Warnings().size(), 1u) << "when the run of refusals started";
 
     world.Entities().DestroyEntity(noted.front());
     EXPECT_TRUE(world.Displaced().Record(world.Entities(), std::span(&over, 1), kHall, world.Hall()))
         << "a full table drops what died before refusing";
     world.ReportRefusals(log);
-    EXPECT_EQ(warnings.Lines.size(), 2u) << "and when it ended";
+    EXPECT_EQ(warnings.Warnings().size(), 2u) << "and when it ended";
 }
 
 TEST(DisplacedEntities, ACrossingThatKeepsItStoredRecordsTheZoneItEnters)

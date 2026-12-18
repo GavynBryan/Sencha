@@ -231,10 +231,10 @@ bool AnswerTurretRequest(Engine& engine, Logger& log,
     switch (ApplyTurretRequest(engine, world, participant, turret, message.From))
     {
     case TurretRequestOutcome::Took:
-        log.Info("ArenaGame: peer {} took the turret", message.From.Value);
+        log.Info("peer {} took the turret", message.From.Value);
         return true;
     case TurretRequestOutcome::Left:
-        log.Info("ArenaGame: peer {} left the turret", message.From.Value);
+        log.Info("peer {} left the turret", message.From.Value);
         return true;
     case TurretRequestOutcome::Occupied:
     case TurretRequestOutcome::Invalid:
@@ -303,14 +303,14 @@ TurretPlacementOutcome PlaceTurretForRequest(
             settings->TurretScenePath, root,
             content->Value.value_or(PersistentStoragePartition));
         PendingTurretsOf(world).Turrets.push_back({ id, EntityId{} });
-        log.Info("ArenaGame: placing a turret");
+        log.Info("placing a turret");
         return { EntityId{}, true };
     }
 
     const EntityId turret =
         PlaceTurret(world, TurretPlacementNear(world),
                     content->Value.value_or(PersistentStoragePartition));
-    log.Info("ArenaGame: placed a turret");
+    log.Info("placed a turret");
     return { turret, false };
 }
 

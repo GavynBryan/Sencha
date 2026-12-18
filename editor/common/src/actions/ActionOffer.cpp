@@ -2,14 +2,10 @@
 
 #include <SDL3/SDL_keycode.h>
 
-#include <cstdio>
-
 void OfferAction(ActionCatalog& catalog, ActionContext& context, ActionDefinition definition, ActionBinding handler)
 {
     const std::string id = definition.Id;
-    std::string error;
-    if (!catalog.Define(std::move(definition), &error))
-        std::fprintf(stderr, "[editor] %s\n", error.c_str());
+    (void)catalog.Define(std::move(definition));
     if (handler.Invoke)
         context.Claim(id, std::move(handler));
 }

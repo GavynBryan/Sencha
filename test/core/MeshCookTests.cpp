@@ -497,10 +497,8 @@ TEST(MeshCook, SingleMeshArtifactKeepsSourceVirtualPath)
 
     // The cooked bytes round-trip the runtime loader (and are therefore
     // format version 2 with valid tangents).
-    LoggingProvider logging;
-    MeshLoader loader(logging);
     MeshGeometry loaded;
-    ASSERT_TRUE(loader.LoadFromBytes(output.Files.at(".cooked/meshes/quad.gltf.smesh"), loaded));
+    ASSERT_TRUE(LoadMeshFromBytes(output.Files.at(".cooked/meshes/quad.gltf.smesh"), loaded));
     EXPECT_EQ(loaded.Vertices.size(), 4u);
     EXPECT_EQ(loaded.Indices.size(), 6u);
 }
@@ -587,10 +585,8 @@ TEST(MeshCook, LoaderRejectsVersionOneSmesh)
     const uint32_t versionOne = 1;
     std::memcpy(bytes.data() + 4, &versionOne, sizeof(versionOne)); // after "SMSH"
 
-    LoggingProvider logging;
-    MeshLoader loader(logging);
     MeshGeometry loaded;
-    EXPECT_FALSE(loader.LoadFromBytes(bytes, loaded));
+    EXPECT_FALSE(LoadMeshFromBytes(bytes, loaded));
 }
 
 // -- Blender front end -----------------------------------------------------------
@@ -709,10 +705,8 @@ TEST(MeshCook, BlendImportsThroughHeadlessBlender)
     EXPECT_EQ(result.Artifacts[0].Path, "asset://meshes/scene.blend");
     EXPECT_EQ(result.Artifacts[0].Type, AssetType::StaticMesh);
 
-    LoggingProvider logging;
-    MeshLoader loader(logging);
     MeshGeometry loaded;
-    ASSERT_TRUE(loader.LoadFromBytes(
+    ASSERT_TRUE(LoadMeshFromBytes(
         output.Files.at(".cooked/meshes/scene.blend.smesh"), loaded));
     EXPECT_EQ(loaded.Vertices.size() % 4, 0u); // a cube: 6 quads, welded corners
     EXPECT_GE(loaded.Indices.size(), 36u);
@@ -761,10 +755,8 @@ TEST(MeshCook, RiggedBlendImportsAsASkinnedMesh)
     EXPECT_TRUE(skeleton->FileRelPath.ends_with(".sskel"));
     EXPECT_TRUE(mesh->FileRelPath.ends_with(".skmesh"));
 
-    LoggingProvider logging;
-    MeshLoader loader(logging);
     SkinnedMeshData loaded;
-    ASSERT_TRUE(loader.LoadSkinnedFromBytes(output.Files.at(mesh->FileRelPath), loaded));
+    ASSERT_TRUE(LoadSkinnedMeshFromBytes(output.Files.at(mesh->FileRelPath), loaded));
     EXPECT_EQ(loaded.Skinning.Influences.size(), loaded.Geometry.Vertices.size());
     EXPECT_EQ(loaded.Skinning.SkeletonPath, skeleton->Path);
     EXPECT_GT(loaded.Skinning.JointCount, 0u);
@@ -1052,10 +1044,8 @@ TEST(MeshCook, RiggedBlendCooksToWhatBlenderEvaluates)
     ASSERT_TRUE(LoadSanimFromBytes(output.Files.at(clipArtifact->FileRelPath), clip, &error)) << error;
     ASSERT_EQ(clip.Events.size(), 1u);
     EXPECT_EQ(clip.Events[0].Binding, "x");
-    LoggingProvider logging;
-    MeshLoader loader(logging);
     SkinnedMeshData model;
-    ASSERT_TRUE(loader.LoadSkinnedFromBytes(output.Files.at(modelArtifact->FileRelPath), model));
+    ASSERT_TRUE(LoadSkinnedMeshFromBytes(output.Files.at(modelArtifact->FileRelPath), model));
     const MeshGeometry& geometry = model.Geometry;
     ASSERT_EQ(geometry.Sections.size(), 2u);
 

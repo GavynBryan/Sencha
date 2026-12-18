@@ -1,26 +1,22 @@
 #pragma once
 
 #include <core/logging/LoggingProvider.h>
-#include <debug/DebugLogSink.h>
 
 #include <functional>
+
+class LogHistory;
 
 //=============================================================================
 // DebugService
 //
 // Backend state for engine debugging. This service deliberately knows nothing
 // about SDL, ImGui, Vulkan, render phases, panels, or game pause policy.
-//
-// Logging integration:
-//   A DebugLogSink should be registered with LoggingProvider before loggers are
-//   created, then passed here so debug frontends can inspect captured output.
 //=============================================================================
 class DebugService
 {
 public:
-	// sink must already be registered with LoggingProvider via AddSink<DebugLogSink>()
-	// before constructing DebugService, so it captures log output from startup.
-	DebugService(LoggingProvider& logging, DebugLogSink& sink);
+	// `log` is what debug frontends read the engine's output from; the provider owns it.
+	DebugService(LoggingProvider& logging, const LogHistory& log);
 
 	~DebugService();
 
@@ -40,14 +36,11 @@ public:
 		OnOpenChanged = std::move(callback);
 	}
 
-	// -- Sink access ----------------------------------------------------------
-
-	DebugLogSink& GetLogSink() { return LogSink; }
-	const DebugLogSink& GetLogSink() const { return LogSink; }
+	[[nodiscard]] const LogHistory& GetLogHistory() const { return History; }
 
 private:
 	Logger& Log;
-	DebugLogSink& LogSink;
+	const LogHistory& History;
 	std::function<void(bool)> OnOpenChanged;
 	bool Opened = false;
 };

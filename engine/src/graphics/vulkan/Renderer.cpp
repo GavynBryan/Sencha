@@ -656,7 +656,7 @@ bool Renderer::DestroyPresentation(PresentationId id, std::function<void()> afte
         scopes.push_back(registration.Scope);
     if (IsPresentationBound(scopes, id))
     {
-        Log.Error("Renderer: a presentation cannot be destroyed while a feature records into it");
+        Log.Error("a presentation cannot be destroyed while a feature records into it");
         return false;
     }
     if (CapturePresentation == id)
@@ -739,7 +739,7 @@ void Renderer::RecordScenePhase(FrameContext& context, const AcquiredPresentatio
     const std::optional<RenderTargetView> scene = target.AcquireSceneColor(Services, presentation.Extent);
     if (!scene.has_value())
     {
-        Log.Error("Renderer: presentation has no scene target this frame; its scene is skipped");
+        Log.Error("presentation has no scene target this frame; its scene is skipped");
         return;
     }
     const ScopeDepth depth = PrepareScopeDepth(context.Cmd, target, presentation.Extent);
@@ -799,7 +799,7 @@ void Renderer::RecordSwapchainPhases(const VulkanFrame& frame, const FrameContex
         && !target.ReportedNoOutputFeature)
     {
         target.ReportedNoOutputFeature = true;
-        Log.Error("Renderer: a presentation draws a scene with no Output feature, so its window never shows it");
+        Log.Error("a presentation draws a scene with no Output feature, so its window never shows it");
     }
 
     VulkanBarriers::TransitionForColorAttachment(frame.CommandBuffer, presentation.Image, image.Layout);

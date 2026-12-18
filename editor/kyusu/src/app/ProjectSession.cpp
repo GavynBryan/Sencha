@@ -8,6 +8,7 @@
 #include "ui/MaterialThumbnailCache.h"
 
 #include <app/Engine.h>
+#include <core/logging/LoggingProvider.h>
 #include <app/Game.h>
 #include <app/GameDataAssets.h>
 #include <app/RuntimeContent.h>
@@ -18,7 +19,6 @@
 #include <graphics/vulkan/GraphicsServices.h>
 #include <ui/UiService.h>
 
-#include <cstdio>
 #include <cstdlib>
 #include <utility>
 
@@ -28,6 +28,7 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     , MaterialList(engine.Logging())
     , DataDocumentFiles(engine.Content().Assets(), Journal)
 {
+    Logger& log = engine.Logging().GetLogger<ProjectSession>();
     std::string modulePath;
     if (projectPath)
     {
@@ -37,13 +38,11 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
         {
             Descriptor = std::move(descriptor);
             modulePath = Descriptor->GameModulePath;
-            std::fprintf(stderr, "[kyusu] opened project '%s' (%s)\n", Descriptor->Name.c_str(),
-                         projectPath->c_str());
+            log.Info("opened project '{}' ({})", Descriptor->Name, *projectPath);
         }
         else
         {
-            std::fprintf(stderr, "[kyusu] failed to open project '%s': %s\n", projectPath->c_str(),
-                         error.c_str());
+            log.Error("failed to open project '{}': {}", *projectPath, error);
         }
     }
     else if (const char* envPath = std::getenv("SENCHA_GAME_MODULE"); envPath != nullptr && envPath[0] != '\0')
@@ -119,11 +118,12 @@ void ProjectSession::LoadModule(const std::string& modulePath)
 {
     if (modulePath.empty())
         return;
+    Logger& log = Host.Logging().GetLogger<ProjectSession>();
     std::string error;
     GameModule = ModuleLoader.Load(modulePath, &error);
     if (!GameModule.IsValid())
     {
-        std::fprintf(stderr, "[kyusu] failed to load game module '%s': %s\n", modulePath.c_str(), error.c_str());
+        log.Error("failed to load game module '{}': {}", modulePath, error);
         ModuleFailure = std::move(error);
         return;
     }
@@ -133,8 +133,8 @@ void ProjectSession::LoadModule(const std::string& modulePath)
     RegisterGameDataAssets(*GameModule.Instance, Assets());
     GameModule.Instance->OnRegisterMaterialShaders(Host.MaterialShaders());
     for (const std::string& refusal : Host.MaterialShaders().Refusals())
-        std::fprintf(stderr, "[kyusu] %s\n", refusal.c_str());
-    std::fprintf(stderr, "[kyusu] loaded game module '%s'\n", modulePath.c_str());
+        log.Warn("{}", refusal);
+    log.Info("loaded game module '{}'", modulePath);
 }
 
 void ProjectSession::MountContent()

@@ -82,7 +82,7 @@ namespace
             : LogPath(std::move(logPath))
         {
             std::vector<std::string> argv{
-                TEST_APP_PATH, "--headless", "--game", TEST_ARENA_MODULE_PATH
+                TEST_APP_PATH, "--headless", "--logs", "none", "--game", TEST_ARENA_MODULE_PATH
             };
             argv.insert(argv.end(), args.begin(), args.end());
 

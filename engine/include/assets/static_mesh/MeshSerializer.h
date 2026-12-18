@@ -4,10 +4,10 @@
 #include <assets/static_mesh/MeshGeometry.h>
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <vector>
 
-class BinaryWriter;
 class LoggingProvider;
 class Logger;
 
@@ -22,6 +22,12 @@ class Logger;
 // write a `.skmesh` (same magic, skinned flag set) so the kind is known from
 // the path without reading the payload.
 //=============================================================================
+// The pure write path, for importers, which report their errors instead of logging them.
+[[nodiscard]] bool WriteMeshToBytes(const MeshGeometry& mesh, std::vector<std::byte>& out,
+                                    std::string* error = nullptr);
+[[nodiscard]] bool WriteSkinnedMeshToBytes(const SkinnedMeshData& mesh, std::vector<std::byte>& out,
+                                           std::string* error = nullptr);
+
 class MeshSerializer
 {
 public:
@@ -36,11 +42,7 @@ public:
     [[nodiscard]] bool WriteSkinnedToBytes(const SkinnedMeshData& mesh, std::vector<std::byte>& out);
 
 private:
-    // Shared geometry-writing core; `skinning` is null for static meshes and
-    // appended as the trailing chunk when present.
-    [[nodiscard]] bool WriteToWriter(BinaryWriter& writer,
-                                     const MeshGeometry& geometry,
-                                     const MeshSkinning* skinning);
+    [[nodiscard]] bool WriteFile(std::string_view path, const MeshGeometry& geometry, const MeshSkinning* skinning);
 
     Logger& Log;
 };

@@ -2,10 +2,12 @@
 
 #include <anim/SkeletonCache.h>
 #include <assets/runtime/AssetSystem.h>
+#include <assets/static_mesh/MeshLoader.h>
 #include <core/logging/LoggingProvider.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 
 #include <format>
+#include <string>
 #include <utility>
 
 SkinnedMeshAssetLoader::SkinnedMeshAssetLoader(LoggingProvider& logging,
@@ -14,7 +16,6 @@ SkinnedMeshAssetLoader::SkinnedMeshAssetLoader(LoggingProvider& logging,
     : Log(logging.GetLogger<SkinnedMeshAssetLoader>())
     , Cache(cache)
     , Skeletons(skeletons)
-    , FileLoader(logging)
 {
 }
 
@@ -32,9 +33,10 @@ AssetStaging SkinnedMeshAssetLoader::LoadStaged(const AssetRecord& record, IAsse
     }
 
     SkinnedMeshData data;
-    if (!FileLoader.LoadSkinnedFromBytes(bytes, data))
+    std::string error;
+    if (!LoadSkinnedMeshFromBytes(bytes, data, &error))
     {
-        staging.Error = std::format("failed to parse .skmesh data for '{}'", record.Path);
+        staging.Error = std::format("failed to parse .skmesh data for '{}': {}", record.Path, error);
         return staging;
     }
 
@@ -55,7 +57,7 @@ AssetCommitResult<SkinnedMeshHandle> SkinnedMeshAssetLoader::CommitTyped(AssetSt
 {
     if (!staged.IsValid())
     {
-        Log.Error("SkinnedMeshAssetLoader: commit of failed staging for '{}': {}",
+        Log.Error("commit of failed staging for '{}': {}",
                   staged.Record.Path, staged.Error);
         return {};
     }
@@ -63,14 +65,14 @@ AssetCommitResult<SkinnedMeshHandle> SkinnedMeshAssetLoader::CommitTyped(AssetSt
     SkinnedMeshData* data = std::any_cast<SkinnedMeshData>(&staged.Payload);
     if (data == nullptr)
     {
-        Log.Error("SkinnedMeshAssetLoader: staging payload for '{}' is not SkinnedMeshData",
+        Log.Error("staging payload for '{}' is not SkinnedMeshData",
                   staged.Record.Path);
         return {};
     }
 
     if (!Cache || !Skeletons)
     {
-        Log.Error("SkinnedMeshAssetLoader: missing cache for '{}'", staged.Record.Path);
+        Log.Error("missing cache for '{}'", staged.Record.Path);
         return {};
     }
 
@@ -81,7 +83,7 @@ AssetCommitResult<SkinnedMeshHandle> SkinnedMeshAssetLoader::CommitTyped(AssetSt
         assets.LoadLease(data->Skinning.SkeletonPath, AssetType::Skeleton).Relinquish());
     if (!skeleton.IsValid())
     {
-        Log.Error("SkinnedMeshAssetLoader: skinned mesh '{}' references skeleton '{}' that "
+        Log.Error("skinned mesh '{}' references skeleton '{}' that "
                   "failed to load", staged.Record.Path, data->Skinning.SkeletonPath);
         return AssetCommitResult<SkinnedMeshHandle>::DependencyFailed(data->Skinning.SkeletonPath);
     }
@@ -94,7 +96,7 @@ AssetCommitResult<SkinnedMeshHandle> SkinnedMeshAssetLoader::CommitTyped(AssetSt
     {
         if (data->Skinning.JointCount != skeletonData->Joints.size())
         {
-            Log.Error("SkinnedMeshAssetLoader: mesh '{}' was cooked for {} joints but skeleton "
+            Log.Error("mesh '{}' was cooked for {} joints but skeleton "
                       "'{}' has {}", staged.Record.Path, data->Skinning.JointCount,
                       data->Skinning.SkeletonPath, skeletonData->Joints.size());
             return {};
@@ -104,7 +106,7 @@ AssetCommitResult<SkinnedMeshHandle> SkinnedMeshAssetLoader::CommitTyped(AssetSt
     SkinnedMeshHandle handle =
         Cache->CreateFromData(staged.Record.Path, *data, std::move(ownedSkeleton));
     if (!handle.IsValid())
-        Log.Error("SkinnedMeshAssetLoader: failed to upload skinned mesh '{}'", staged.Record.Path);
+        Log.Error("failed to upload skinned mesh '{}'", staged.Record.Path);
 
     return handle;
 }

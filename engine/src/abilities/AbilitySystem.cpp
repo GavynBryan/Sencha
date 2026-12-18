@@ -512,6 +512,7 @@ void RunAbilityPass(World& world, const AbilityHost& host, const FixedSimTime& n
 
 AbilitySystem::AbilitySystem(AbilityHost host)
     : Host(host)
+    , TagOverflowLog(host.Logging != nullptr ? &host.Logging->GetLogger<GameplayTagOverflow>() : nullptr)
 {
     if (Host.Console == nullptr)
         return;
@@ -541,6 +542,6 @@ AbilitySystem::AbilitySystem(AbilityHost host)
 void AbilitySystem::FixedLogic(FixedLogicContext& ctx)
 {
     RunAbilityPass(ctx.Entities, Host, ctx.Time, &ctx.Partitions, Values);
-    if (Host.Logging != nullptr)
-        ReportGameplayTagOverflow(ctx.Entities, Host.Logging->GetLogger<GameplayTagOverflow>());
+    if (TagOverflowLog != nullptr)
+        ReportGameplayTagOverflow(ctx.Entities, *TagOverflowLog);
 }
