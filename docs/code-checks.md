@@ -30,8 +30,10 @@ checked. Rules J and K guard the physics boundary:
 bash scripts/check_engine_layering.sh .
 ```
 
-Each rule was proved by adding a violating include or construction and watching the
-script fail. Rules for types that do not exist yet (the vehicle, the predictor) are
+The include rules match `#include`, indented or spaced (`#  include`), quoted or
+angled, with or without leading directories (`"../net/X.h"`). Each rule was proved by
+adding a violating include in each of those forms, or a construction, and watching
+the script fail. Rules for types that do not exist yet (the vehicle, the predictor) are
 added by the pull request that creates them.
 
 ## Complexity
