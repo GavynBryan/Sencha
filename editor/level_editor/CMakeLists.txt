@@ -19,7 +19,6 @@ set(LEVEL_SHELL_PATTERNS
     "/src/viewport/EditorViewportCameraSystem\\.cpp$"
     "/src/document/DocumentFileActions\\.cpp$"
     "/src/project/PieDriver\\.cpp$"
-    "/src/project/CookSession\\.cpp$"
 )
 
 set(LEVEL_AUTHORING_SOURCES ${LEVEL_SOURCES})

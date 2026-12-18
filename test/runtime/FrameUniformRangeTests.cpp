@@ -4,7 +4,7 @@
 // the range that gets written has to satisfy all of them. It used to be
 // whichever pass wrote last, which made correctness rest on feature
 // registration order -- the shadow pass declaring 64 bytes had to register
-// before the forward pass declaring 5712, in the game and in the editor, each
+// before the forward pass declaring the whole view block, in the game and in the editor, each
 // holding the rule in a comment. Reversing either would have left a 64-byte
 // range under a shader declaring the larger block.
 
@@ -35,9 +35,9 @@ TEST(FrameUniformRange, KeepsTheLargestDeclarationRegardlessOfOrder)
 
 TEST(FrameUniformRange, ASmallerDeclarationNeverShrinksTheDescriptor)
 {
-    EXPECT_EQ(ResolveFrameUniformRange(5712, 64), 5712u);
-    EXPECT_EQ(ResolveFrameUniformRange(5712, 5712), 5712u);
-    EXPECT_EQ(ResolveFrameUniformRange(5712, 6000), 6000u);
+    EXPECT_EQ(ResolveFrameUniformRange(6608, 64), 6608u);
+    EXPECT_EQ(ResolveFrameUniformRange(6608, 6608), 6608u);
+    EXPECT_EQ(ResolveFrameUniformRange(6608, 7000), 7000u);
     EXPECT_EQ(ResolveFrameUniformRange(0, 0), 0u);
 }
 

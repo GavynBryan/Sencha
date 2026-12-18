@@ -136,6 +136,8 @@ struct ApertureInterval
 // Whether a box whose centre is `centre` meets the aperture's prism from in front:
 // the centre is not behind the plane, and the box reaches the plane within the rectangle.
 [[nodiscard]] bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre, const Aabb3d& box);
+// Whether a point in front of the plane stands within `radius` of the rectangle.
+[[nodiscard]] bool SphereReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre, float radius);
 // Whether a box reaches both sides of the plane across the rectangle widened by
 // `edgeTolerance`: whether a segment inside it may cross the aperture.
 [[nodiscard]] bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box,

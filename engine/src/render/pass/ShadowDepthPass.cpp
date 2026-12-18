@@ -122,10 +122,10 @@ bool ShadowDepthPass::EnsureClippedShaders()
 
 void ShadowDepthPass::EnsureClippedFamily(const DrawContext& ctx)
 {
-    if (ClippedFamily == ClippedFamilyState::Failed || !(ctx.Casters.ClippedItems || ctx.Casters.LinksActive))
+    if (ClippedFamily == OnDemandFamilyState::Failed || !(ctx.Casters.ClippedItems || ctx.Casters.LinksActive))
         return;
     const bool built = EnsureClippedShaders() && EnsurePipelines(ctx.Lights, 1);
-    ClippedFamily = built ? ClippedFamilyState::Ready : ClippedFamilyState::Failed;
+    ClippedFamily = built ? OnDemandFamilyState::Ready : OnDemandFamilyState::Failed;
     if (!built && Log != nullptr)
         Log->Error("The clipped shadow pipelines did not build; casters straddling links cast whole");
 }
@@ -474,7 +474,7 @@ void ShadowDepthPass::Teardown()
     }
     VertexShaders = {};
     FragmentShaders = {};
-    ClippedFamily = ClippedFamilyState::NotBuilt;
+    ClippedFamily = OnDemandFamilyState::NotBuilt;
     for (auto& family : Pipelines)
         family.Reset();
     PipelineLayout = VK_NULL_HANDLE;

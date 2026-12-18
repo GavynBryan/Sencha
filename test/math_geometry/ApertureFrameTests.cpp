@@ -2,6 +2,7 @@
 
 #include <math/Angle.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <math/geometry/3d/ConeReach.h>
 
 #include <cmath>
 #include <limits>
@@ -512,4 +513,31 @@ TEST(ApertureFrame, APlacedBoxReachesThroughAnObliqueApertureInItsOwnFrame)
     EXPECT_TRUE(PlacedBoxReachesThroughAperture(frame, cube, Pose(frame.Origin + frame.Normal * 0.3f, turned)));
     EXPECT_FALSE(PlacedBoxReachesThroughAperture(
         frame, cube, Pose(frame.Origin + frame.Normal * 0.3f + frame.Right * 2.5f, turned)));
+}
+
+TEST(ApertureFrame, ASphereReachesTheRectangleOnlyFromItsFrontAndWithinItsRadius)
+{
+    const ApertureFrame frame = Frame(Vec3d{ 0, 0, 0 });
+    EXPECT_TRUE(SphereReachesApertureFromFront(frame, Vec3d{ 0, 0, -3 }, 3.1f));
+    EXPECT_FALSE(SphereReachesApertureFromFront(frame, Vec3d{ 0, 0, -3 }, 3.0f)) << "only touching";
+    EXPECT_FALSE(SphereReachesApertureFromFront(frame, Vec3d{ 0, 0, 3 }, 10.0f)) << "behind";
+    EXPECT_FALSE(SphereReachesApertureFromFront(frame, Vec3d{ 0, 0, 0 }, 10.0f)) << "on the plane";
+    // The nearest point is the corner (1, 2, 0), a distance of 3 away.
+    EXPECT_TRUE(SphereReachesApertureFromFront(frame, Vec3d{ 3, 4, -1 }, 3.01f));
+    EXPECT_FALSE(SphereReachesApertureFromFront(frame, Vec3d{ 3, 4, -1 }, 2.99f));
+}
+
+TEST(ConeReach, AConeReachesASphereItsEdgeTouches)
+{
+    const float cosine = std::cos(ToRadians(30.0f));
+    const auto reaches = [&](const Vec3d& centre, float radius) {
+        return ConeReachesSphere(Vec3d::Zero(), Vec3d::Forward(), cosine, centre, radius);
+    };
+    EXPECT_TRUE(reaches(Vec3d{ 0, 0, -10 }, 0.1f));
+    EXPECT_FALSE(reaches(Vec3d{ 0, 0, 10 }, 1.0f)) << "behind the apex";
+    EXPECT_TRUE(reaches(Vec3d{ 0, 0, 0.5f }, 1.0f)) << "the apex is inside it";
+    // 45 degrees off the axis at distance 10: the edge passes 10 sin 15 = 2.588 away.
+    const Vec3d aside = Vec3d{ 1, 0, -1 }.Normalized() * 10.0f;
+    EXPECT_TRUE(reaches(aside, 2.60f));
+    EXPECT_FALSE(reaches(aside, 2.57f));
 }

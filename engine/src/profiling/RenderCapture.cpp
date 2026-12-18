@@ -149,6 +149,9 @@ namespace
 			{ "linked_view_composite_draws_count", static_cast<double>(stats.LinkedViewCompositeDraws) },
 			{ "linked_view_fallback_draws_count", static_cast<double>(stats.LinkedViewFallbackDraws) },
 			{ "particles_dropped_from_linked_views_count", static_cast<double>(stats.ParticlesDroppedFromLinkedViews) },
+			{ "light_image_candidates_count", static_cast<double>(stats.LightImageCandidates) },
+			{ "light_images_packed_count", static_cast<double>(stats.LightImagesPacked) },
+			{ "light_images_dropped_count", static_cast<double>(stats.LightImagesDropped) },
 		};
 		// Per-consumer slice columns, appended so the fixed set above keeps its
 		// order: a capture that shows the budget exhausted can then say which

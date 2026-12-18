@@ -178,7 +178,7 @@ private:
     std::array<ShaderHandle, kClipVariantCount> VertexShaders;
     std::array<ShaderHandle, kClipVariantCount> FragmentShaders;
     MeshClipMethod ClipMethod = MeshClipMethod::Discard;
-    ClippedFamilyState ClippedFamily = ClippedFamilyState::NotBuilt;
+    OnDemandFamilyState ClippedFamily = OnDemandFamilyState::NotBuilt;
     Logger* Log = nullptr;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
     std::array<PipelineVariantSet<kShadowPipelineCount, ShadowDepthBias>, kClipVariantCount> Pipelines;

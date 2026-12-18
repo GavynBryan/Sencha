@@ -292,6 +292,17 @@ namespace
     }
 }
 
+BrushCookSettings CookSettingsOf(const World& world, EntityId entity)
+{
+    const BrushCookSettings* settings = world.TryGetIfRegistered<BrushCookSettings>(entity);
+    return settings != nullptr ? *settings : BrushCookSettings{};
+}
+
+bool CooksToAnything(const BrushCookSettings& settings)
+{
+    return settings.VisibleInGame || settings.Collision != BrushCollision::None;
+}
+
 CookBrushStreams CollectCookBrushes(const EditorDocument& document,
                                     CookChartSet* charts,
                                     float chartConeDegrees,
@@ -330,9 +341,8 @@ CookBrushStreams CollectCookBrushes(const EditorDocument& document,
             && (BrushCutReportIsError(*cut) || cut->Status == SolidBooleanStatus::OverBudget))
             failures->push_back(CookBrushFailure{ entity, 0, *cut });
 
-        const BrushCookSettings* asked = world.TryGetIfRegistered<BrushCookSettings>(entity);
-        const BrushCookSettings settings = asked != nullptr ? *asked : BrushCookSettings{};
-        if (!settings.VisibleInGame && settings.Collision == BrushCollision::None)
+        const BrushCookSettings settings = CookSettingsOf(world, entity);
+        if (!CooksToAnything(settings))
         {
             note({ CookBrushNote::Kind::Unseen, entity, {} });
             continue;

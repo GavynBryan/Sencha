@@ -72,7 +72,7 @@ public:
     [[nodiscard]] bool IsExternallyModified() const;
     bool Save();
     bool SaveAs(std::string_view path);
-    bool Load(std::string_view path);
+    bool Load(std::string_view path, std::string* error = nullptr);
     void New();
 
     // Where asset://... source references resolve on disk. Set before Load on

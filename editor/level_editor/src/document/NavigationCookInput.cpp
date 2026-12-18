@@ -47,10 +47,8 @@ NavigationSettingsLookup FindNavigationSettings(const std::filesystem::path& ass
     NavigationSettingsLookup lookup;
     const std::filesystem::path roots[] = { assetsRoot };
     std::vector<std::pair<std::string, JsonValue>> found;
-    for (const ProjectFile& file : ScanProjectFiles(roots))
+    for (const ProjectFile& file : ScanProjectFilesOfSubtype(roots, kNavigationSettingsSubtype))
     {
-        if (file.Subtype != kNavigationSettingsSubtype)
-            continue;
         const std::optional<std::string> text = ReadProjectFileText(file.FilePath);
         std::optional<JsonValue> parsed = text ? JsonParse(*text) : std::nullopt;
         if (parsed)

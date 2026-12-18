@@ -21,6 +21,7 @@ still to come (replicated traversal, bodies, dynamic light) is
 | `WorldLink::EndpointA`, `EndpointB` | same header, chunk `WLNK` | `PersistableRef`s to the two apertures. Both set: spatial. Neither: demand-only. One: invalid. |
 | `WorldLink::ZoneA`, `ZoneB` | same | For a spatial link, the zones holding the apertures. They must agree. A same-zone link names one zone twice. |
 | `WorldLink::Directions` | same | `DockDirectionAToB` lets a traveller enter A and leave B; `BToA` the reverse. |
+| `WorldLink::CarriesLiveLight` | same | Live point and spot lights shine through the link ([Seen through](#seen-through)). Off by default and in a scene written before it existed. Baked light ignores it. |
 
 An aperture holds nothing else: no partner, link id, matrix, zone, target, body
 or state. Endpoint references are persistent entity ids, which are unique across
@@ -170,8 +171,8 @@ Entity tool is unlinked until a link names it.
 
 ### Editing
 
-The link's sheet shows the id, the directions, both ends as entity references,
-the zones and its validation records. A link or dock added from a sheet's add
+The link's sheet shows the id, the directions, **Carries Live Light**, both ends
+as entity references, the zones and its validation records. A link or dock added from a sheet's add
 starts with a fresh id; **Generate** on the id mints another, repairing a
 document saved without one. An end offers every aperture in an open
 zone that no link names, and its own aperture, so picking it again is not
@@ -408,8 +409,8 @@ link. In a world with no links, the queries match no archetype and no entity is
 read. A rebuild is O(L log L) in authored links and allocates. There is no cap:
 the table holds exactly the authored links.
 
-Each `ResolvedLink` also carries its zones' storage partitions, set when it
-resolves, and their participation, refreshed every update without a rebuild,
+Each `ResolvedLink` also carries its zones' storage partitions and the link's
+`CarriesLiveLight`, set when it resolves, and its zones' participation, refreshed every update without a rebuild,
 so a fixed tick reads the frame's participation from the record. A link
 awaiting one zone whose other end resolved lists that end in `Waiting()`
 (`WaitingLinkEnd`): what a traveller meets there is a door that does not open
@@ -985,6 +986,13 @@ view in turn, to `render.linked_views.max_depth` levels (4). At most
 `render.linked_views.max` views a frame (4), every level together, spent on
 the apertures covering most of the screen; the rest show the flat surface and
 are counted. Particle detail treats an instance any such view may see as seen.
+
+Live point and spot lights shine through an active link whose `CarriesLiveLight` is
+set, the ways it lets a traveller go, whether or not the aperture itself is in sight
+([`docs/renderer/linked-lights.md`](../renderer/linked-lights.md)). They are not yet
+blocked by what stands in their path. The field is off by default, because each light
+that reaches an opted-in opening costs frame time in every view that sees its far side;
+a world with no such link pays nothing for it beyond a flag test.
 
 ## Reachability
 

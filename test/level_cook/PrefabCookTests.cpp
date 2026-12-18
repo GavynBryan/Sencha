@@ -4,6 +4,8 @@
 // content-hash cache behaves exactly as it does for a level -- including a
 // nested placed source defeating the hit.
 
+#include "brush/BrushOps.h"
+#include "document/BrushComponents.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentRecook.h"
 #include "document/EditorDocument.h"
@@ -391,4 +393,105 @@ TEST_F(PrefabCookTest, APrefabRecookedInARunReplacesTheCopyTheRunHolds)
 
     ASSERT_TRUE(CookDocument(prefab, Root, 16.0, &Logging, &assets).Success);
     EXPECT_EQ(ResidentIntensity(assets, "asset://prefabs/bolt.smap"), 9.0);
+}
+
+// The editor reports a prefab that can never spawn from CookedTopEntities, read
+// from the document; the game refuses it from CountRootRecords, read from the
+// cooked scene. The two must count the same top.
+class CookedTopParityTest : public PrefabCookTest
+{
+protected:
+    void ExpectParity(EditorDocument& doc, const std::string& rel, std::size_t expected)
+    {
+        const fs::path path = Root / rel;
+        fs::create_directories(path.parent_path());
+        ASSERT_TRUE(doc.SaveAs(path.generic_string()));
+        EditorDocument loaded(Logging);
+        ASSERT_TRUE(LoadDocumentForCook(loaded, path, Root, nullptr));
+        const DocumentCookResult cooked = CookDocument(path, Root, 16.0);
+        ASSERT_TRUE(cooked.Success) << cooked.Error;
+        const std::size_t roots = CountRootRecords(ReadCookedScene(cooked.CookedScenePath));
+        EXPECT_EQ(CookedTopEntities(loaded).Count(), roots) << rel;
+        EXPECT_EQ(roots, expected) << rel;
+    }
+
+    EditorDocument NewDocument()
+    {
+        EditorDocument doc(Logging);
+        doc.SetContentRoots({ Root });
+        return doc;
+    }
+};
+
+TEST_F(CookedTopParityTest, ABrushCooksToOneCellAtTheTop)
+{
+    EditorDocument doc = NewDocument();
+    (void)doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    ExpectParity(doc, "prefabs/brush.sscene", 1);
+}
+
+TEST_F(CookedTopParityTest, ABrushNotVisibleInGameHasNoCellThoughItStillCollides)
+{
+    EditorDocument doc = NewDocument();
+    const EntityId clip = doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    BrushCookSettings settings;
+    settings.VisibleInGame = false;
+    settings.Collision = BrushCollision::AsDrawn;
+    doc.GetScene().GetRegistry().Components.AddComponent(clip, settings);
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ExpectParity(doc, "prefabs/clip.sscene", 1);
+}
+
+TEST_F(CookedTopParityTest, AHiddenBrushHasNoCell)
+{
+    EditorDocument doc = NewDocument();
+    doc.GetScene().SetEntityVisible(doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 }), false);
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ExpectParity(doc, "prefabs/hidden.sscene", 1);
+}
+
+TEST_F(CookedTopParityTest, ACutterBrushHasNoCell)
+{
+    EditorDocument doc = NewDocument();
+    BrushModifier subtract;
+    subtract.Params = SubtractModifier{};
+    (void)doc.GetScene().CreateBrushFromMesh(Transform3f::Identity(), BrushOps::MakeBox({ 1, 1, 1 }), { subtract });
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ExpectParity(doc, "prefabs/cutter.sscene", 1);
+}
+
+TEST_F(CookedTopParityTest, ASensorVolumeIsAnEntityAtTheTopAndItsFacesACell)
+{
+    EditorDocument doc = NewDocument();
+    const EntityId sensor = doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(sensor, VolumeSensor{});
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ASSERT_TRUE(doc.GetScene().SetParent(light, sensor));
+    ExpectParity(doc, "prefabs/sensor.sscene", 2);
+}
+
+TEST_F(CookedTopParityTest, ANestedInstanceStandsWhereItIsPlaced)
+{
+    AuthorPrefab("prefabs/inner.sscene", Vec3d{ 0, 1, 0 });
+    EditorDocument doc = NewDocument();
+    const EntityId root = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(root, PointLightComponent{});
+    std::string error;
+    ASSERT_TRUE(doc.PlaceSceneInstance("asset://prefabs/inner.sscene", Transform3f::Identity(), {}, &error).IsValid())
+        << error;
+    ExpectParity(doc, "prefabs/outer.sscene", 2);
+}
+
+TEST_F(CookedTopParityTest, AnEntityUnderABrushStandsBesideItsCell)
+{
+    EditorDocument doc = NewDocument();
+    const EntityId brush = doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    const EntityId light = doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    doc.GetScene().GetRegistry().Components.AddComponent(light, PointLightComponent{});
+    ASSERT_TRUE(doc.GetScene().SetParent(light, brush));
+    ExpectParity(doc, "prefabs/under_brush.sscene", 2);
 }

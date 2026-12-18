@@ -228,7 +228,7 @@ Every allocation is charged to a pool, `PoolOf(ScratchTag)`:
 
 | Pool | Tags | Floor | Past its floor |
 |---|---|---|---|
-| Main view | Forward view uniforms | 24 KiB: the main view and three linked views | Shared pool, which further linked views use; one that would leave the main view's block unservable is dropped first ([linked-views.md](linked-views.md#limits)) |
+| Main view | Forward view uniforms | 28 KiB: the main view and three linked views | Shared pool, which further linked views use; one that would leave the main view's block unservable is dropped first ([linked-views.md](linked-views.md#limits)) |
 | World | Forward instance data | 400 KiB | Shared pool, then a counted prefix drop |
 | UI | UI vertices and indices | 800 KiB | Shared pool, then counted drops |
 | Skinning | Palettes | 528 KiB, capped at 1 MiB | Selection shrinks and instances hold |
@@ -292,10 +292,10 @@ directly because set 2 belongs to `LightBindings`.
 
 There is one set 0, and both mesh passes bind it: `ShadowDepthPass` reads
 `sizeof(Mat4)` (64 bytes), `MeshForwardPass` reads `sizeof(MeshViewUniforms)`
-(5712 bytes). Each calls `VulkanDescriptorCache::RequireFrameUniformRange` in
+(6608 bytes). Each calls `VulkanDescriptorCache::RequireFrameUniformRange` in
 its `Setup` to declare what its own shader block covers, and the cache keeps the
 largest anyone has declared. The shadow pass then reads the first 64 bytes of a
-5712-byte range, which is legal.
+6608-byte range, which is legal.
 
 It used to be a trap. The call assigned the range rather than declaring a
 minimum, so the last writer won and correctness rested on feature registration

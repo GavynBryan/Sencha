@@ -2,6 +2,7 @@
 
 #include "project/CookSession.h"
 #include "project/PieDriver.h"
+#include "project/PlayLoop.h"
 
 #include <cstdint>
 #include <functional>
@@ -18,10 +19,8 @@ class WorldDocument;
 struct ProjectDescriptor;
 struct RuntimeAssets;
 
-// Cooking and the player launched from it. They are one group because the player
-// consumes what the cook publishes: the serials exist so a freshly published
-// cook is handed to the driver exactly once, and so an enabled lightmap preview
-// refreshes against the newest bake. Nothing outside reconciles those.
+// Cooking, and the play that cooks and then launches. They are one group because
+// the preview and a play both follow what a cook publishes.
 class EditorCookRuntime
 {
 public:
@@ -29,16 +28,8 @@ public:
 
     void RegisterConsoleCommands(ConsoleRegistry& registry, std::string_view commandOwner);
 
-    // Runs before a cook or a play session reads the disk; false stops it.
-    void SetSaveGate(const std::function<bool(std::string& error)>& gate)
-    {
-        Session.SetSaveGate(gate);
-        Driver.SetSaveGate(gate);
-    }
-
-    // Republishes a completed cook into the player, and refreshes the baked
-    // lighting preview when one is showing. Called once per frame; each step is
-    // a no-op until its serial moves.
+    // Once per frame: notes what is open for Play, and refreshes the baked
+    // lighting preview when one is showing and a cook has published since.
     void Update(SceneRenderQueueBuilder* previewBuilder);
 
     // Loads the focus document's published cook into the preview immediately,
@@ -52,11 +43,15 @@ public:
     // reusing cached steps.
     void Start(bool rebuild = false);
     void Cancel();
+    // Saves, cooks what the level can load with the selected profile, and
+    // launches it when the cook is done.
+    void Play() { (void)Loop.Play(PlayTopology::Alone, SelectedProfile); }
     [[nodiscard]] bool IsActive() const { return Session.IsActive(); }
 
     [[nodiscard]] const CookSession::Record* LastRecord() const { return Session.LastRecord(); }
     [[nodiscard]] CookSession& GetSession() { return Session; }
     [[nodiscard]] PieDriver& Player() { return Driver; }
+    [[nodiscard]] const PlayLoop& GetPlayLoop() const { return Loop; }
 
     [[nodiscard]] const std::string& SelectedProfileId() const { return SelectedProfile; }
     void SelectProfile(std::string id) { SelectedProfile = std::move(id); }
@@ -67,11 +62,9 @@ public:
 private:
     CookSession Session;
     PieDriver   Driver;
+    PlayLoop    Loop;
 
     std::string        SelectedProfile = "full";
-    // The publication the player was last pointed at, and the cook the lightmap
-    // preview was last refreshed from. Both guard against redoing the handoff.
-    std::uint64_t      AppliedSerial = 0;
     std::uint64_t      PreviewSerial = 0;
     std::optional<CookSession::Publication> PreviewShown; // what the preview last loaded
 };

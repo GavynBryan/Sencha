@@ -1,6 +1,9 @@
 #include <graphics/vulkan/FeatureRegistrationOrder.h>
 
+#include <core/containers/DependencyOrder.h>
+
 #include <algorithm>
+#include <utility>
 
 namespace
 {
@@ -64,49 +67,23 @@ bool ResolveFeatureOrder(std::span<const FeatureRegistration> staged,
     if (!problems.empty())
         return false;
 
-    // Stable topological order: repeatedly take the lowest-index feature whose
-    // dependencies are all placed. Scanning in staging order is what makes ties
-    // break by staging index rather than by whatever a container iterates in.
-    std::vector<bool> placed(staged.size(), false);
-    order.reserve(staged.size());
-    while (order.size() < staged.size())
+    std::vector<std::vector<std::size_t>> dependencies(staged.size());
+    for (std::size_t i = 0; i < staged.size(); ++i)
+        for (const std::string_view dependency : staged[i].DependsOn)
+            // An index past the end, for a feature committed in an earlier batch,
+            // is already in place by construction.
+            dependencies[i].push_back(IndexOf(staged, dependency));
+    DependencyOrder resolved = OrderByDependencies(dependencies);
+    if (!resolved.Unordered.empty())
     {
-        bool progressed = false;
-        for (std::size_t i = 0; i < staged.size(); ++i)
-        {
-            if (placed[i])
-                continue;
-            const bool ready = std::all_of(
-                staged[i].DependsOn.begin(), staged[i].DependsOn.end(),
-                [&](std::string_view dependency)
-                {
-                    const std::size_t index = IndexOf(staged, dependency);
-                    // A dependency committed in an earlier batch is already in
-                    // place by construction.
-                    return index == static_cast<std::size_t>(-1) || placed[index];
-                });
-            if (!ready)
-                continue;
-            order.push_back(i);
-            placed[i] = true;
-            progressed = true;
-            break;
-        }
-        if (!progressed)
-        {
-            // Everything still unplaced is in a cycle or waiting behind one.
-            // Reporting both together is honest: separating them needs a
-            // strongly-connected-component pass and the outcome is the same,
-            // since neither can be ordered.
-            for (std::size_t i = 0; i < staged.size(); ++i)
-            {
-                if (!placed[i])
-                    problems.push_back({ FeatureOrderFault::Cycle, staged[i].Id, {} });
-            }
-            order.clear();
-            return false;
-        }
+        // Everything unordered is in a cycle or waiting behind one. Reporting
+        // both together is honest: separating them needs a strongly-connected-
+        // component pass and the outcome is the same, since neither can be ordered.
+        for (const std::size_t i : resolved.Unordered)
+            problems.push_back({ FeatureOrderFault::Cycle, staged[i].Id, {} });
+        return false;
     }
+    order = std::move(resolved.Order);
     return true;
 }
 

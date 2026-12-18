@@ -1,0 +1,116 @@
+#pragma once
+
+#include <core/logging/RepeatedFailureLog.h>
+#include <ecs/StoragePartitionId.h>
+#include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ApertureFrame.h>
+#include <math/geometry/3d/Transform3d.h>
+#include <render/LightGpuTypes.h>
+#include <render/LinkedViewSelection.h>
+#include <render/RenderEntityKey.h>
+#include <render/RenderLight.h>
+#include <zone/WorldPartitionIds.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+class StoragePartitionSet;
+struct CameraRenderData;
+
+// Lights carried through active links, and which of them each view draws.
+// docs/renderer/linked-lights.md.
+
+// One way light passes a link: in at the front of Near, out at the front of Far.
+struct LightImageWay
+{
+    LinkId Link{};
+    DockSide Source = DockSide::A;
+    ApertureFrame Near{};
+    ApertureFrame Far{};
+    Transform3f Mapping{};
+    StoragePartitionId SourcePartition{};
+    StoragePartitionId FarPartition{};
+    // The cook baked this link's Direct lights, so their images stay flagged baked.
+    bool Authored = false;
+};
+
+struct LightImageKey
+{
+    LinkId Link{};
+    DockSide Source = DockSide::A;
+    RenderEntityKey Light;
+    GpuLightType Type = GpuLightType::Point;
+
+    [[nodiscard]] bool operator<(const LightImageKey& other) const;
+    friend bool operator==(const LightImageKey&, const LightImageKey&) = default;
+};
+
+struct LightImageCandidate
+{
+    LightImageKey Key;
+    StoragePartitionId FarPartition{};
+    ApertureFrame Far{};
+    GpuLightImage Image;
+    // Holds every point the image can light.
+    Aabb3d Reach;
+};
+
+// `light` carried through `way`; none when its range or cone does not reach the near aperture.
+[[nodiscard]] std::optional<LightImageCandidate> CarryLightThroughLink(
+    RenderEntityKey key, const GpuLight& light, const LightImageWay& way);
+
+// Summed over the frame's views: one image in two views counts twice.
+struct LightImageCounts
+{
+    std::uint32_t Candidates = 0;
+    std::uint32_t Packed = 0;
+
+    [[nodiscard]] std::uint32_t Dropped() const { return Candidates - Packed; }
+};
+
+struct LightImageReport
+{
+    LightImageCounts Counts;
+    // The frame opens a run of frames that dropped some, or is the first after one.
+    bool Started = false;
+    std::optional<RepeatedFailureLog::Episode> Ended;
+};
+
+// Picks each view's images from the frame's one list of candidates. Retains storage.
+class LightImageSelection
+{
+public:
+    // Replaces the view's images with the best `budget`, at most kMaxLightImages, of the
+    // candidates that can light something in it. `view` is its path, empty for the main view.
+    void Select(std::span<const LightImageCandidate> candidates, const StoragePartitionSet& partitions,
+                const CameraRenderData& camera, LinkedViewPath view, std::uint32_t budget, RenderLightSet& lights);
+
+    // After every view: remembers what each drew, for next frame's rank.
+    [[nodiscard]] LightImageReport FinishFrame();
+
+private:
+    struct Ranked
+    {
+        std::size_t Candidate = 0;
+        bool ApertureOnScreen = false;
+        float LitArea = 0.0f;
+        float Contribution = 0.0f;
+        bool HeldLastFrame = false;
+    };
+    struct Held
+    {
+        LinkedViewPath View{};
+        LightImageKey Key;
+
+        friend bool operator==(const Held&, const Held&) = default;
+    };
+
+    std::vector<Ranked> Ranking;
+    std::vector<Held> HeldLastFrame;
+    std::vector<Held> HeldThisFrame;
+    LightImageCounts Counts;
+    RepeatedFailureLog Drops;
+};
