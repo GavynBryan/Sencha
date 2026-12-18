@@ -100,3 +100,5 @@ bodies without one are not asked and collide as their layers pair, which is righ
 because the defaults meet wherever layers pair. `PhysicsLayers.h` asserts that at compile
 time against the live table, and `CollisionChannelTable` against the table as it stood
 before channels.
+
+The cost is in `docs/physics/rigid-bodies.md`, "Collision channels".
