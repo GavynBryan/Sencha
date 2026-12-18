@@ -76,13 +76,17 @@ weighs nesting and reads closer to how hard code is to follow. It is a report an
 never fails:
 
 ```sh
-scripts/run_cognitive_tidy.sh build                 # .cpp files changed against origin/main
-scripts/run_cognitive_tidy.sh build a.cpp b.cpp     # the files named
+scripts/run_cognitive_tidy.sh build                 # .cpp and .h files changed against origin/main
+scripts/run_cognitive_tidy.sh build a.cpp b.h       # the files named
 ```
 
 Like `run_render_tidy.sh` it needs a configured build directory for
 `compile_commands.json`, and a built one for files that include generated headers.
-A file that does not parse is named in the output.
+A file that does not parse is named in the output. A changed header is named to
+clang-tidy as a file of its own, so its inline functions are reported; it is analysed
+with a neighbouring source file's compile command, so a header that is not
+self-contained is named as not parsing. `--header-filter` is not used: it would also
+report every unchanged header that a changed `.cpp` includes.
 
 ## Special cases
 

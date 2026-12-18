@@ -6,12 +6,15 @@
 # findings are for a reviewer to read beside the ratchet's.
 #
 # Like run_render_tidy.sh it needs a configured and built tree, because
-# clang-tidy reads compile_commands.json and the generated headers.
+# clang-tidy reads compile_commands.json and the generated headers. A header is
+# named on the command line like a source file, so its inline functions are
+# reported; the database has no entry for it, and clang-tidy borrows the command
+# of a neighbouring source file.
 #
 # Usage:
 #   scripts/run_cognitive_tidy.sh [build-dir] [file...]
 #     build-dir  default: build
-#     file...    default: .cpp files changed against origin/main
+#     file...    default: .cpp and .h files changed against origin/main
 
 set -uo pipefail
 
@@ -36,7 +39,7 @@ fi
 if [ $# -gt 0 ]; then
     files=("$@")
 else
-    mapfile -t files < <(git diff --src-prefix=a/ --dst-prefix=b/ --name-only --diff-filter=AM origin/main...HEAD -- '*.cpp')
+    mapfile -t files < <(git diff --src-prefix=a/ --dst-prefix=b/ --name-only --diff-filter=AM origin/main...HEAD -- '*.cpp' '*.h')
 fi
 if [ ${#files[@]} -eq 0 ]; then
     echo "no files to report on"
