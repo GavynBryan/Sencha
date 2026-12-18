@@ -36,6 +36,7 @@ void main()
 |---|---|
 | World position, normal, tangent, UV0 | the inputs `mesh_material.glsli` declares |
 | Camera position and time | `frame.ViewPositionTime`: simulation seconds in a game, which stand still while it is paused; the editor's clock in a viewport |
+| A world position's place in clip space | `frame.EyeRelativeViewProjection * vec4(p - frame.ViewPositionTime.xyz, 1.0)`; the block holds no matrix that takes `p` itself ([shaders.md](shaders.md#projecting-from-the-eye)) |
 | The material's factors and four texture slots | `pushData`, with `SampleBaseColor`, `ResolveEmission` and the other samplers |
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
 | Lit, masked and blended variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_BLEND` constants |

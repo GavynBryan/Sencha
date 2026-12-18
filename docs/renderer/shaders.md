@@ -19,6 +19,8 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `output_present.frag.glsl` | fragment | `kOutputPresentFragSpv`, the present draw |
 | `outline_composite.frag.glsl` | fragment | `kOutlineCompositeFragSpv`, the outline drawn over the presented frame |
 | `mesh_view.glsli` | include | frame UBO block and its structs |
+| `eye_relative_position.glsli` | include | the clip position of every pass that depth tests against the scene ([below](#projecting-from-the-eye)) |
+| `mesh_position.glsli` | include | that position for a mesh vertex, for the forward pass and the outline mask |
 | `mesh_instance.glsli` | include | per-instance attributes, the instance world matrix and the clip distance a clipped variant writes |
 | `mesh_clip_fragment.glsli` | include | the fragment discard of the discard clip variant; empty otherwise |
 | `mesh_material.glsli` | include | fragment inputs, push constants, bindless sampling |
@@ -28,8 +30,9 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `tonemap.glsli` | include | exposure and the shoulder curve, included only by `output_present.frag` |
 | `display_encode.glsli` | include | the sRGB encode for a target the hardware does not encode |
 
-Editor shaders live under `editor/level_editor/src/render` with their own pipelines and
-are built the same way.
+Editor shaders live under `editor/common/shaders`, `editor/level_editor/shaders` and
+`editor/material_editor/shaders` with their own pipelines. They are built the same way; the
+first two may include the engine's `.glsli` files.
 
 ## Include topology
 
@@ -47,6 +50,12 @@ graph TD
   vert[mesh_forward.vert.glsl] --> frame
   vert --> pos[mesh_position.glsli]
   pos --> inst[mesh_instance.glsli]
+  pos --> eye[eye_relative_position.glsli]
+  lv[linked_view_surface.vert.glsl] --> eye
+  pq[particle_billboard.vert.glsl] --> eye
+  pm[particle_mesh.vert.glsl] --> eye
+  col[colored.vert.glsl, colored_instanced.vert.glsl] --> eye
+  ed[editor_wideline, editor_solid, grid .vert.glsl] --> eye
   mask[outline_mask.vert.glsl] --> frame
   mask --> pos
   sdv[shadow_depth.vert.glsl] --> inst
@@ -74,6 +83,46 @@ by `mesh_forward.frag.glsl`.
 `shadow_sampling.glsli`, which is what pulls in the raw (nearest,
 non-comparison) samplers at set 2 bindings 3 and 4. The production shader never
 sees those bindings, and shipping layouts stop at binding 2.
+
+## Projecting from the eye
+
+Every vertex shader whose depth is tested against the scene projects a position measured
+from the eye: `WorldClipPosition(M, eye, world)` in `eye_relative_position.glsli` is
+`M * vec4(world - eye, 1)`, where `M` is `MakeEyeRelativeViewProjection(viewProjection, eye)`
+(`render/EyeRelativeViewProjection.h`), the view-projection with its translation column replaced by
+`viewProjection * (eye, 1)`.
+
+**Why.** The product `ViewProjection * vec4(world, 1)` sums terms as large as the world
+coordinates that cancel down to the distance from the eye. In 32 bits each clip component is
+then wrong by about the coordinate times 2^-24, by a different amount at every vertex, so two
+coplanar primitives with different vertices land on different depths. At 212 m that was over
+100 steps of 2^-24, and a wall covered half of an aperture set flat on it. Measured from the
+eye the terms are as small as the distance to what is drawn. What rounding is left in `M` is
+the same for every vertex of every pass given the same view, so it moves them all together
+(`EyeRelativeViewProjection.CoplanarTrianglesKeepOneDepthAtEveryDistanceFromTheOrigin`,
+under 2 steps at 0, 50, 212 and 1000 m over its eyes).
+
+**Agreement.** Passes of one view must derive `M` from the same `CameraRenderData`: its
+`ViewProjection` and its `Position`. The position only has to be near what is drawn, since it
+cancels out; a shaken camera's is not where its view matrix stands, and that is harmless. The
+include makes `gl_Position` invariant, which a pass testing for equal depth over the same
+vertices (the outline mask) needs, and the subtraction `precise`, so a compiler cannot
+distribute the matrix over it.
+
+**What still limits it.** The world position itself is a 32-bit float before the eye is
+subtracted: the sum in a model matrix, or in an aperture's corner, rounds to the nearest
+8 micrometres between 128 and 256 m from the origin and 30 between 512 and 1024. A vertex on
+a plane floats hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing.
+
+**Who uses it.** `mesh_forward` and `outline_mask` (through `mesh_position.glsli`),
+`linked_view_surface`, `particle_billboard`, `particle_mesh`, `colored`, `colored_instanced`,
+`editor_wideline` and `editor_solid`. The editor grid's push constants are full, so
+`GpuGridRenderer` subtracts the eye on the CPU from the grid's centre and origin and the
+shader calls `ClipPositionFromEye`. Shadow depth keeps its own matrices, which no other pass
+shares, and the sky, full-screen and UI passes project no world position.
+
+The cost is one three-component subtraction per vertex, and four multiply-adds per view or
+draw on the CPU to build `M`.
 
 ## Build pipeline
 
@@ -172,7 +221,7 @@ There is no reflection step. Three mechanisms hold the contract:
    `ShadowPad1`, `ProbePad0`, `DebugViewPad0`, and so on.
 
 The matrix convention: `Mat4` is row-major on the CPU and every upload
-transposes (`camera.ViewProjection.Transposed()`, `item.WorldMatrix.Transposed()`),
+transposes (`MakeEyeRelativeViewProjection(...).Transposed()`, `item.WorldMatrix.Transposed()`),
 so GLSL sees column-major matrices and `M * v` works as written.
 
 ## Hot reload
