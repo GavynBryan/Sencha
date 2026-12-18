@@ -35,6 +35,7 @@ enum class DuplicateBranchPolicy : std::uint8_t
 // Sources captured as records, once, so every restore makes the same copies
 // under fresh entities. Copies claim their own names and identities at
 // capture, so a redo makes the copies an undo took away, not new ones.
+// Whatever in a record names another copied source names that one's copy.
 struct BranchCopy
 {
     std::vector<EntitySnapshot> Snapshots; // parents before children

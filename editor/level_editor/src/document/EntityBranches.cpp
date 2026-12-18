@@ -1,13 +1,18 @@
 #include "EntityBranches.h"
 
+#include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "scene_source/Json5Convert.h"
+#include "scene_source/SceneComposition.h"
 
 #include <world/identity/PersistentIdComponent.h>
 #include <world/registry/Registry.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -38,6 +43,27 @@ namespace
             std::string fresh = scene.NextEntityName(NameFamily(value->AsString()), &claimed);
             claimed.insert(fresh);
             *value = JsonValue(std::move(fresh));
+        }
+    }
+
+    // What names another copied entity names its copy: a copied joint holds the copied door.
+    void RebindReferences(BranchCopy& copy)
+    {
+        const DataFieldSchema& entity = EditorSceneSerializers().EntitySchema();
+        for (EntitySnapshot& snapshot : copy.Snapshots)
+        {
+            bool isRebound = false;
+            Json5Value components = Json5FromJson(snapshot.Components);
+            VisitEntityReferences(components, entity, [&](std::string& text) {
+                const std::optional<PersistentEntityId> named = PersistentEntityIdFromString(text);
+                const auto source = named ? std::ranges::find(copy.SourceIds, *named) : copy.SourceIds.end();
+                if (source == copy.SourceIds.end())
+                    return;
+                text = PersistentEntityIdToString(copy.CopyIds[static_cast<std::size_t>(source - copy.SourceIds.begin())]);
+                isRebound = true;
+            });
+            if (isRebound)
+                snapshot.Components = Json5ToJson(components);
         }
     }
 }
@@ -101,6 +127,7 @@ BranchCopy CaptureBranchCopy(EditorDocument& document, std::span<const EntityId>
         copy.CopyIds.push_back(scene.MintPersistentId());
         SetSnapshotIdentity(snapshot, copy.CopyIds.back());
     }
+    RebindReferences(copy);
     return copy;
 }
 
