@@ -5,7 +5,8 @@
 // with emissive above 1 adding its colour as glow. Opaque.
 
 layout(push_constant) uniform PushConstants {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection;
+    vec4 Eye;
     vec4 AmbientSky;
     vec4 AmbientGround;
 } Push;

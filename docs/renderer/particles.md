@@ -294,13 +294,13 @@ no loader of its own. Debris chunks are the consumer (`settling_debris.sdata`).
 
 The vertex shader expands four corners per instance from `gl_VertexIndex` as a
 strip and places them by the record's quad shape (Facing, above), from the
-camera's right, up and position pushed with the view-projection (112 bytes of
-push constants). Binding 1 reads the same instance stream one record on (four of
+camera's right, up and position pushed with the eye-relative view-projection (112 bytes of
+push constants; [shaders.md](shaders.md#projecting-from-the-eye)). Binding 1 reads the same instance stream one record on (four of
 its fields), so a ribbon joint reaches the joint after it; the upload carries one
 zeroed record past the stream for the last record to read, which nothing draws,
 since every strip's last joint ends it. The pipeline layout is the frame set (declared, not
 read) and the bindless set at index 1. `ImmediatePipeline` was not extended:
-it has no descriptor sets, pushes only a view-projection, and charges a fixed
+it has no descriptor sets, pushes only a view, and charges a fixed
 scratch tag, so a bindless variant would have been a second pipeline shape
 inside it.
 

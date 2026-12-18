@@ -43,7 +43,7 @@ struct GpuPointShadow
 // still uploaded once per view here -- there is no frame-scoped block.
 struct MeshViewUniforms
 {
-    Mat4 ViewProjection;
+    Mat4 EyeRelativeViewProjection;
     Vec4 ViewPositionTime;
     Vec4 AmbientSky;
     Vec4 AmbientGround;

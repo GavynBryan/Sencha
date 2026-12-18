@@ -346,7 +346,20 @@ format's resolution above depth 0.5, which is everything past twice the near
 distance) and a tenth of the surface's depth change across a pixel. Two coplanar
 primitives do not land on equal depths: each is transformed, clipped and snapped
 to the subpixel grid on its own, so the surface needs a margin to win every
-pixel. The cost of the margin is that what stands nearer the plane than the bias
+pixel. The margin is a constant because the rounding it covers is: every pass
+projects from eye-relative positions ([shaders.md](shaders.md#projecting-from-the-eye)),
+so the error grows with the distance to what is drawn and not with its distance from
+the world's origin. Projected from world positions, a wall 212 m out beat the surface
+by over 100 steps (`linked_flush_far`, `linked_flush_far_oblique`).
+
+The positions themselves still round to the nearest float, and those of a tilted wall and
+the aperture on it round apart. That error is a length, so a length covers it:
+`MakeLinkedViewSurface` draws the rectangle in front of its plane by six times the spacing
+of floats at its farthest coordinate, which is 0.09 mm at 212 m from the origin, 0.4 mm at
+1 km and 1.5 mm at 4 km, and never more than half way to the eye
+(`LinkedViewSurface.DrawsOverATiltedWallItLiesFlatOnKilometresFromTheOrigin`).
+
+The cost of the margin is that what stands nearer the plane than the bias
 is drawn under the surface. In metres along the view axis, at distance `z` from a
 camera with near `n` and far `f`, the constant term is
 `8 * 2^-24 * z^2 * (f - n) / (f * n)`, and the slope term is a tenth of a pixel's
@@ -652,6 +665,15 @@ if the figure's claim were broken.
   4 m away: the whole rectangle shows room B with straight edges against the wall, the
   red plate over its lower right. A tie lost to the coplanar wall shows gray speckle or
   bands across the rectangle.
+- `linked_flush_far`: In `levels/golden_linked_far`, whose two rooms each stand over 200 m
+  from the origin: an end of 2 m by 2.6 m flat on the gray wall at x 212, joined to one flat
+  on a wall at x -180. From (208.15, 1.37, -57.64), 3.9 m in front and nearly head on: the
+  whole rectangle shows room B, the red pillar on its blue floor with an edge of the green
+  block at the right, with straight edges against the wall. Projected from world positions,
+  the wall covered about the left half of it, up to a ragged edge.
+- `linked_flush_far_oblique`: The same from (208.83, 1.8, -60.49), 3.2 m from the wall and
+  about 40 degrees off the end's normal: the whole rectangle again, the green block at its
+  left. Projected from world positions, the wall covered the top of it.
 - `linked_flush_mesh_in_front`: From (6.5, 1.6, 2.8), about 56 degrees off the normal
   and 2.2 m from the plate: the plate, a centimetre in front of the plane, is drawn
   whole over room B. A bias wider than a centimetre at that distance cuts the plate's

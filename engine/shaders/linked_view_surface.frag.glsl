@@ -8,7 +8,8 @@ layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
 
 layout(push_constant) uniform SurfacePush
 {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection;
+    vec4 Eye;
     vec2 InverseExtent;
     float DepthBias;
     float Unused;

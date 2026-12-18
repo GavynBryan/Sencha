@@ -18,7 +18,7 @@ class VulkanDescriptorCache;
 // asserted against it in the .cpp.
 struct ParticlePushConstants
 {
-    Mat4 ViewProjection;
+    Mat4 EyeRelativeViewProjection;
     Vec4 CameraRight;
     Vec4 CameraUp;
     Vec4 CameraPosition;
@@ -38,7 +38,7 @@ class ParticlePass
 {
 public:
     void Setup(const RendererServices& services);
-    [[nodiscard]] ParticleDrawResult Draw(const FrameContext& frame, const Mat4& viewProjection,
+    [[nodiscard]] ParticleDrawResult Draw(const FrameContext& frame, const CameraRenderData& camera,
                                           const ParticleRenderFrame& particles);
     void Teardown();
 

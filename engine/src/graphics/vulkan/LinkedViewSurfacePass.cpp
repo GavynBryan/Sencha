@@ -6,15 +6,18 @@
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
+#include <render/EyeRelativeViewProjection.h>
+#include <render/extract/Camera.h>
 #include <shaders/kLinkedViewSurfaceFragSpv.h>
 #include <shaders/kLinkedViewSurfaceVertSpv.h>
 
 #include <cstddef>
 #include <cstring>
 
-static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 64);
-static_assert(offsetof(LinkedViewSurfacePushConstants, DepthBias) == 72);
-static_assert(sizeof(LinkedViewSurfacePushConstants) == 80);
+static_assert(offsetof(LinkedViewSurfacePushConstants, Eye) == 64);
+static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 80);
+static_assert(offsetof(LinkedViewSurfacePushConstants, DepthBias) == 88);
+static_assert(sizeof(LinkedViewSurfacePushConstants) == 96);
 static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
 static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
 static_assert(offsetof(LinkedViewSurfaceInstance, Color) == 28);
@@ -125,7 +128,7 @@ bool LinkedViewSurfacePass::EnsurePipeline(const FrameContext& frame)
     });
 }
 
-LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& frame, const Mat4& viewProjection,
+LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& frame, const CameraRenderData& camera,
                                                         LinkedViewSurfaceNearPlane nearPlane,
                                                         std::span<const LinkedViewSurfaceInstance> surfaces)
 {
@@ -148,7 +151,9 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
     const VkRect2D scissor = ScissorOf(frame);
 
     LinkedViewSurfacePushConstants push{};
-    push.ViewProjection = viewProjection.Transposed();
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    push.EyeRelativeViewProjection = eyeView.Matrix;
+    push.Eye = eyeView.Eye;
     push.InverseExtent = Vec2d(1.0f / static_cast<float>(frame.TargetExtent.width),
                                1.0f / static_cast<float>(frame.TargetExtent.height));
     push.DepthBias = LinkedViewSurfaceDepthBias::Constant * kDepthBiasStep;

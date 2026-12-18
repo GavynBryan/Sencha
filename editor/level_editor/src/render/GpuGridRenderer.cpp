@@ -6,6 +6,7 @@
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
+#include <render/EyeRelativeViewProjection.h>
 #include <shaders/kGridVertSpv.h>
 #include <shaders/kGridFragSpv.h>
 
@@ -15,8 +16,8 @@ namespace
 {
 struct GridPushConstants
 {
-    Mat4  ViewProj;        // 64 bytes — transposed for GLSL column-major
-    Vec3d GridCenter;      // 12 bytes
+    Mat4  EyeRelativeViewProj; // 64 bytes — transposed for GLSL column-major
+    Vec3d CenterFromEye;   // 12 bytes
     float HalfExtent;      //  4 bytes
     Vec3d AxisU;           // 12 bytes
     float Spacing;         //  4 bytes
@@ -24,7 +25,7 @@ struct GridPushConstants
     float SubdivSpacing;   //  4 bytes
     Vec3d GridForward;     // 12 bytes — camera heading projected onto the plane
     float FadeEnd;         //  4 bytes
-    Vec3d GridOrigin;      // 12 bytes — lattice phase + axis-line anchor (the grid frame origin)
+    Vec3d OriginFromEye;   // 12 bytes — lattice phase + axis-line anchor (the grid frame origin)
     float Pad0;            //  4 bytes
     Vec4  Style;           // 16 bytes — cvar look knobs: cellPx, opacity, brightness, fadeStart
     // Total = 160 bytes
@@ -171,8 +172,10 @@ void GpuGridRenderer::DrawViewport(VkCommandBuffer cmd,
     }
 
     GridPushConstants push{};
-    push.ViewProj      = camera.ViewProjection.Transposed();
-    push.GridCenter    = gridCenter;
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    const Vec3d eye{ eyeView.Eye.X, eyeView.Eye.Y, eyeView.Eye.Z };
+    push.EyeRelativeViewProj = eyeView.Matrix;
+    push.CenterFromEye = gridCenter - eye;
     push.HalfExtent    = viewport.Camera.Far;
     push.AxisU         = grid.AxisU;
     push.Spacing       = grid.Spacing;
@@ -180,7 +183,7 @@ void GpuGridRenderer::DrawViewport(VkCommandBuffer cmd,
     push.SubdivSpacing = subdivSpacing;
     push.GridForward   = gridForward;
     push.FadeEnd       = fadeEnd;
-    push.GridOrigin    = grid.Origin;
+    push.OriginFromEye = grid.Origin - eye;
     push.Style         = Vec4{ style.CellPx, style.Opacity, style.Brightness, style.FadeStart };
 
     // --- record draw ----------------------------------------------------------

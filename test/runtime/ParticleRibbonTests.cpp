@@ -35,10 +35,11 @@ std::string Ribbon(std::string_view lifetime = "[0.5, 0.5]", std::string_view ex
 
 // The ribbon's corners at a joint as the shader places them: across the
 // camera's view of the joint's direction, half its width each side.
-std::array<Vec3d, 2> JointCorners(const ParticleRenderInstance& joint, const ParticleRenderFrame& frame)
+std::array<Vec3d, 2> JointCorners(const ParticleRenderInstance& joint, const ParticleRenderFrame& frame,
+                                  const Vec3d& cameraPosition)
 {
     const Vec3d at = PositionOf(joint);
-    const Vec3d toCamera = (frame.CameraPosition - at).Normalized();
+    const Vec3d toCamera = (cameraPosition - at).Normalized();
     Vec3d side = UnpackOctahedral(joint.Axis).Cross(toCamera);
     const float seen = side.Magnitude();
     side = seen > 1.0e-4f ? side * (1.0f / seen) : frame.CameraRight;
@@ -171,14 +172,15 @@ TEST(ParticleRibbon, NeighbouringSegmentsShareTheirJointsCorners)
         const float angle = static_cast<float>(frame) * 0.06f;
         content.Follow(handle, Vec3d(std::cos(angle) * 3.0f, std::sin(angle * 2.0f), std::sin(angle) * 3.0f), kFrame);
     }
-    const CameraRenderData camera = ParticleTestContent::CameraLooking(Vec3d(2.0f, 8.0f, 9.0f), Vec3d::Zero());
+    const Vec3d eye(2.0f, 8.0f, 9.0f);
+    const CameraRenderData camera = ParticleTestContent::CameraLooking(eye, Vec3d::Zero());
     const ParticleRenderFrame frame = Extracted(content, camera);
     ASSERT_GT(frame.Instances.size(), 20u);
     for (std::size_t k = 1; k + 1 < frame.Instances.size(); ++k)
     {
         // The segment ending here and the one starting here place this joint's
         // corners from the same record, so they meet exactly.
-        const std::array<Vec3d, 2> corners = JointCorners(frame.Instances[k], frame);
+        const std::array<Vec3d, 2> corners = JointCorners(frame.Instances[k], frame, eye);
         EXPECT_NEAR((corners[1] - corners[0]).Magnitude(), 2.0f * frame.Instances[k].HalfSize, 1.0e-4f);
     }
 }
