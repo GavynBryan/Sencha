@@ -96,4 +96,5 @@ private:
     std::optional<PendingPlay> Pending;
     std::optional<Problem> StoppedBy;
     std::vector<Problem> Failed;
+    bool LaunchedPastFailures = false; // the cook's last error is what Failed said, and play went on
 };

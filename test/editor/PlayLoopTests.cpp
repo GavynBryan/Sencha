@@ -431,6 +431,23 @@ TEST_F(PlayLoopTest, AFailingPrefabNothingNamesIsAWarningAndPlayGoesOn)
     EXPECT_EQ(Loop.TransportFacet(false).State, TransportState::Idle);
 }
 
+TEST_F(PlayLoopTest, APlayThatLaunchedPastAFailingPrefabNeverShowsFailed)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("levels/other.sscene", 6.0f);
+    Write("prefabs/broken.sscene", kNotAScene);
+    Open("levels/range.sscene");
+
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
+
+    Open("levels/other.sscene");
+    Loop.Update();
+    EXPECT_TRUE(Loop.SceneFailures().empty()) << "the author moved on";
+    EXPECT_EQ(Loop.TransportFacet(false).State, TransportState::Idle);
+}
+
 TEST_F(PlayLoopTest, ALevelThatFailsToCookStopsPlay)
 {
     Write("levels/broken.sscene", kNotAScene);

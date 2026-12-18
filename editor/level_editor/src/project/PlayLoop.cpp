@@ -17,11 +17,6 @@
 
 namespace
 {
-    std::filesystem::path ProjectAssets(const ProjectDescriptor& project)
-    {
-        return std::filesystem::path(project.Directory) / "assets";
-    }
-
     std::string ScenePathOf(const PlayTarget& target)
     {
         return AssetPathOf(target.Level.Name + ".sscene");
@@ -74,6 +69,7 @@ bool PlayLoop::Play(PlayTopology topology, std::string_view profileId, std::stri
     if (Pending)
         return false;
     Forget();
+    LaunchedPastFailures = false;
     if (Project_ == nullptr)
         return Stop(ProblemSeverity::Error, "no project is open");
     if (Cook.IsActive())
@@ -94,7 +90,7 @@ bool PlayLoop::Play(PlayTopology topology, std::string_view profileId, std::stri
 bool PlayLoop::RefreshScenes()
 {
     const std::vector<std::filesystem::path> roots(Project_->ContentRoots.begin(), Project_->ContentRoots.end());
-    return Scenes.Refresh(ProjectAssets(*Project_), roots);
+    return Scenes.Refresh(Project_->AssetsRoot(), roots);
 }
 
 CookList PlayLoop::ListFor(const PlayTarget& target) const
@@ -175,6 +171,7 @@ void PlayLoop::Launch()
         return;
     }
     History.Note(play.Target);
+    LaunchedPastFailures = !Failed.empty();
 }
 
 std::optional<PlayTarget> PlayLoop::Choose(std::string_view map, std::string& why)
@@ -205,7 +202,7 @@ bool PlayLoop::IsPlayable(const PlayTarget& target) const
     if (target.Level.Kind == LevelKind::World)
         return std::filesystem::is_regular_file(target.WorldFile, ec);
     return !Scenes.IsPrefab(ScenePathOf(target))
-        && std::filesystem::is_regular_file(ProjectAssets(*Project_) / (target.Level.Name + ".sscene"), ec);
+        && std::filesystem::is_regular_file(Project_->AssetsRoot() / (target.Level.Name + ".sscene"), ec);
 }
 
 void PlayLoop::NoteOpen()
@@ -225,8 +222,11 @@ void PlayLoop::NoteOpen()
 void PlayLoop::Update()
 {
     NoteOpen();
-    if (!Pending && StoppedBy && Cook.IsActive())
+    if (!Pending && Cook.IsActive())
+    {
         StoppedBy.reset();
+        LaunchedPastFailures = false;
+    }
 }
 
 WorkspaceTransportFacet PlayLoop::TransportFacet(bool playing) const
@@ -241,7 +241,7 @@ WorkspaceTransportFacet PlayLoop::TransportFacet(bool playing) const
                  .Readout = StoppedBy->Message };
     if (!Failed.empty())
         return { .State = TransportState::Idle, .Readout = Failed.front().Message };
-    if (!status.LastError.empty())
+    if (!status.LastError.empty() && !LaunchedPastFailures)
         return { .State = TransportState::Failed, .Readout = status.LastError };
     return { .State = TransportState::Idle };
 }
