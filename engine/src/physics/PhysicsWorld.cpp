@@ -267,6 +267,38 @@ void AddChassisStandingOn(const PhysicsWorldImpl& impl, PhysicsBodyId body, std:
                 standing.push_back(ChassisOf(**vehicle));
 }
 
+// What may rest on a body, and hang in the air once it has gone.
+struct Resting
+{
+    std::vector<PhysicsBodyId> Named{}; // through a rule of its own or on its wheels, so it may be well clear
+    std::optional<JPH::AABox> Within{};
+};
+
+void WakeWithin(PhysicsWorldImpl& impl, JPH::AABox bounds)
+{
+    bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
+    impl.System.GetBodyInterface().ActivateBodiesInAABox(bounds, JPH::BroadPhaseLayerFilter{},
+                                                         JPH::ObjectLayerFilter{});
+}
+
+void Wake(PhysicsWorldImpl& impl, const Resting& resting)
+{
+    for (const PhysicsBodyId body : resting.Named)
+        impl.System.GetBodyInterface().ActivateBody(ToJph(body));
+    if (resting.Within)
+        WakeWithin(impl, *resting.Within);
+}
+
+// None for a sensor, which carries nothing, and a local collision set, which only those that named it meet.
+std::optional<JPH::AABox> SolidBounds(const PhysicsWorldImpl& impl, PhysicsBodyId id)
+{
+    const JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), ToJph(id));
+    if (!lock.Succeeded() || lock.GetBody().IsSensor()
+        || lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::LocalCollision)
+        return std::nullopt;
+    return lock.GetBody().GetWorldSpaceBounds();
+}
+
 // A negative friction or speed limit is meaningless to the backend.
 float AtLeastZero(float value)
 {
@@ -357,15 +389,12 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     for (uint32_t i = 0; i < Impl->Constraints.size(); ++i)
         if (Constrains(Impl->Constraints[i], id))
             Impl->ReleaseConstraint(i);
-    std::vector<PhysicsBodyId> stoodOnIt = Impl->PairFilters.Forget(id);
-    AddChassisStandingOn(*Impl, id, stoodOnIt);
+    Resting resting{ .Named = Impl->PairFilters.Forget(id) };
+    AddChassisStandingOn(*Impl, id, resting.Named);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);
 
-    bool wakesNeighbours = false;
-    bool solidStatic = false;
-    JPH::AABox bounds;
     {
         JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), bid);
         if (lock.Succeeded())
@@ -373,30 +402,19 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
             if (lock.GetBody().IsSensor()
                 && lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Trigger)
                 --Impl->SensorCount;
-            bounds = lock.GetBody().GetWorldSpaceBounds();
             // Only the bodies that named a local collision set can rest on it.
-            wakesNeighbours = lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision;
-            solidStatic = lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor();
+            if (lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision)
+                resting.Within = lock.GetBody().GetWorldSpaceBounds();
+            if (lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor())
+                RecordStaticChange(*Impl, lock.GetBody().GetWorldSpaceBounds());
         }
     }
-
-    if (solidStatic)
-        RecordStaticChange(*Impl, bounds);
 
     bodies.RemoveBody(bid);
     bodies.DestroyBody(bid);
     Impl->TriangleSources.erase(id.Value);
     Impl->Contacts.SetReports(id, false);
-    for (const PhysicsBodyId body : stoodOnIt)
-        WakeBody(body);
-
-    if (wakesNeighbours)
-    {
-        bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-        const JPH::BroadPhaseLayerFilter allBroadPhase;
-        const JPH::ObjectLayerFilter allObjects;
-        bodies.ActivateBodiesInAABox(bounds, allBroadPhase, allObjects);
-    }
+    Wake(*Impl, resting);
 }
 
 BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
@@ -408,8 +426,14 @@ BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
 
 void PhysicsWorld::SetBodyTransform(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
 {
+    Resting resting{ .Within = SolidBounds(*Impl, id) };
+    if (resting.Within)
+        AddChassisStandingOn(*Impl, id, resting.Named);
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     bodies.SetPositionAndRotation(ToJph(id), ToJphR(position), ToJph(rotation), JPH::EActivation::Activate);
+    Wake(*Impl, resting);
+    if (resting.Within)
+        WakeWithin(*Impl, *SolidBounds(*Impl, id));
 }
 
 void PhysicsWorld::TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
