@@ -3,6 +3,7 @@
 #include <math/Angle.h>
 #include <math/Mat.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Sphere.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <math/spatial/GridTransform3d.h>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 enum class GpuLightType : std::uint32_t
 {
@@ -42,6 +44,7 @@ struct GpuLight
 static_assert(sizeof(GpuLight) == 64);
 
 inline constexpr std::uint32_t kMaxForwardLights = 64;
+inline constexpr std::uint32_t kMaxLightImages = 8;
 inline constexpr std::uint32_t kMaxSpotShadows = 8;
 inline constexpr std::uint32_t kMaxPointShadows = 4;
 inline constexpr std::uint32_t kPointShadowFaceCount = 6;
@@ -49,6 +52,59 @@ inline constexpr std::uint32_t kPointShadowFaceExtent = 512;
 inline constexpr std::uint32_t kSpotShadowMinTileExtent = 256;
 inline constexpr std::uint32_t kMaxActiveProbeVolumes = 8;
 inline constexpr std::uint32_t kProbeVolumeChannelCount = 3;
+
+// A light carried through a link, with the far aperture measured from where the light then
+// stands: docs/renderer/linked-lights.md, "The record".
+struct GpuLightImage
+{
+    GpuLight Light;
+    // The aperture's normal, and how far behind its plane the light stands.
+    Vec4 NormalDepth;
+    // Its right and up axes over the half extents light must pass within, and where the light
+    // stands along each.
+    Vec4 Across;
+    Vec4 Up;
+};
+
+static_assert(sizeof(GpuLightImage) == 112);
+
+// None when the light does not stand behind the aperture, or no light can pass inside its rim.
+[[nodiscard]] inline std::optional<GpuLightImage> MakeGpuLightImage(
+    const GpuLight& carried, const ApertureFrame& aperture)
+{
+    const Vec<3> light(carried.PositionRange.X, carried.PositionRange.Y, carried.PositionRange.Z);
+    const float depth = -ApertureSignedDistance(aperture, light);
+    const float across = aperture.HalfExtents.X - ApertureTolerance::TransmissionInset;
+    const float up = aperture.HalfExtents.Y - ApertureTolerance::TransmissionInset;
+    if (!(depth > 0.0f) || !(across > 0.0f) || !(up > 0.0f))
+        return std::nullopt;
+    const Vec2d at = ApertureCoordinates(aperture, light);
+    const Vec<3> acrossAxis = aperture.Right / across;
+    const Vec<3> upAxis = aperture.Up / up;
+    return GpuLightImage{
+        .Light = carried,
+        .NormalDepth = Vec4(aperture.Normal.X, aperture.Normal.Y, aperture.Normal.Z, depth),
+        .Across = Vec4(acrossAxis.X, acrossAxis.Y, acrossAxis.Z, at.X / across),
+        .Up = Vec4(upAxis.X, upAxis.Y, upAxis.Z, at.Y / up),
+    };
+}
+
+// Whether the straight path from a surface to the light passes the far aperture from its
+// front. The CPU twin of LightImageReaches in lighting.glsli.
+[[nodiscard]] inline bool LightImageReaches(const GpuLightImage& image, const Vec<3>& worldPosition)
+{
+    const auto along = [](const Vec4& axis, const Vec<3>& offset) {
+        return axis.X * offset.X + axis.Y * offset.Y + axis.Z * offset.Z;
+    };
+    const Vec4& light = image.Light.PositionRange;
+    const Vec<3> fromLight = worldPosition - Vec<3>(light.X, light.Y, light.Z);
+    const float forward = along(image.NormalDepth, fromLight);
+    if (forward < image.NormalDepth.W)
+        return false;
+    const float atPlane = image.NormalDepth.W / forward;
+    return std::abs(along(image.Across, fromLight) * atPlane + image.Across.W) <= 1.0f
+        && std::abs(along(image.Up, fromLight) * atPlane + image.Up.W) <= 1.0f;
+}
 
 struct GpuProbeVolume
 {

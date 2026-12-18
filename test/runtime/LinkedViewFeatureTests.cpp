@@ -10,11 +10,14 @@
 #include <render/LinkedViewFrame.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
+#include <render/PointLightComponent.h>
 #include <render/RenderViewFrame.h>
 #include <render/extract/RenderViewExtraction.h>
 #include <render/feature/LinkedViewCompositeFeature.h>
 #include <render/feature/LinkedViewRenderFeature.h>
 #include <render/static_mesh/StaticMeshCache.h>
+#include <world/RuntimeWorld.h>
+#include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
@@ -33,6 +36,13 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     MaterialCache materials;
     MaterialSetCache materialSets;
     World world;
+    world.RegisterComponent<WorldTransform>();
+    world.RegisterComponent<PointLightComponent>();
+    const EntityId light = world.CreateEntity(PersistentStoragePartition);
+    world.AddComponent(light, WorldTransform{});
+    world.AddComponent(light, PointLightComponent{});
+    StoragePartitionSet visible;
+    visible.Add(PersistentStoragePartition);
     RenderViewRecords views;
     LinkedViewFrame state;
     RenderViewExtraction extraction;
@@ -50,7 +60,8 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
         extraction.ExtractLinkedViews(
             LinkedViewExtractInputs{ .Entities = world,
                                      .Caches = RenderExtractCaches{ meshes, materials, materialSets },
-                                     .Extent = RenderExtent{ 1280, 720 } },
+                                     .Extent = RenderExtent{ 1280, 720 },
+                                     .Visible = &visible },
             views, state, nullptr);
         EXPECT_EQ(views.Count(), 1u);
         offscreen.OnDraw(offscreenFrame);
@@ -66,6 +77,8 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     EXPECT_TRUE(state.Views().empty());
     EXPECT_FALSE(views.HoldsLinkedStorage());
     EXPECT_TRUE(views.Main().FlatApertures.empty());
+    EXPECT_EQ(views.Main().Lights.LightImageCount, 0u);
+    EXPECT_EQ(extraction.LightImagesExtracted().Candidates, 0u);
     EXPECT_EQ(state.DroppedCount(), 0u);
     EXPECT_EQ(state.RequestCounts().DepthLimited, 0u);
     EXPECT_EQ(state.RequestCounts().BelowArea, 0u);
@@ -80,10 +93,10 @@ TEST(LinkedViewFeatures, TheWrapperBuildsNoInputsForAWorldWithNoLinks)
 {
     DefaultRenderPipeline pipeline;
     World world;
-    pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
+    pipeline.ExtractLinkedViews(world, {}, 1.0, RenderExtent{ 1280, 720 });
     const std::size_t before = AllocationCount();
     for (int repeat = 0; repeat < 3; ++repeat)
-        pipeline.ExtractLinkedViews(world, 1.0, RenderExtent{ 1280, 720 });
+        pipeline.ExtractLinkedViews(world, {}, 1.0, RenderExtent{ 1280, 720 });
     EXPECT_EQ(AllocationCount(), before);
     EXPECT_EQ(pipeline.ViewCount(), 1u);
     EXPECT_FALSE(pipeline.HoldsLinkedViewStorage());

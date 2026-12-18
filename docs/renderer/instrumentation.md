@@ -54,6 +54,7 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Linked views | `LinkedViewsRequested`, `LinkedViewsDrawn`, `LinkedViewsDropped`, `LinkedViewsDepthLimited`, `LinkedViewsBelowArea`, `LinkedViewTargetPixels`, `LinkedViewDrawnPixels`, `LinkedViewTargetBytes`, `LinkedViewTargetsResident`, `LinkedViewQueueItems`, `LinkedViewDrawCalls`, `LinkedViewFallbackDraws` (in views) | `LinkedViewRenderFeature::OnDraw` ([linked-views.md](linked-views.md#counters)) |
 | Linked view surfaces | `LinkedViewCompositeDraws`, `LinkedViewFallbackDraws` (in the scene) | `LinkedViewCompositeFeature::OnDraw` |
 | Linked view particles | `ParticlesDroppedFromLinkedViews` | `DefaultRenderPipeline::ExtractLinkedViews` |
+| Light images | `LightImageCandidates`, `LightImagesPacked`, `LightImagesDropped` | `DefaultRenderPipeline::ExtractLinkedViews` ([linked-lights.md](linked-lights.md#counters)) |
 | Frame services | `ScratchHighWaterBytes`, `ScratchUsedBytes`, `ScratchBytesPerFrame`, `ScratchAllocFailures`, `PassesSkipped` | `Renderer::DrawFrameScheduled` and the passes |
 
 Counter granularity policy: pass-local totals are maintained **unconditionally**
@@ -112,7 +113,7 @@ per-frame string work exists anywhere.
 | `UiUpdate`, `UiExtract` | authored UI layout and recording |
 | `ParticleSimulate` | the last particle update, measured in presentation update and reported at extraction |
 | `ParticleExtract` | culling, ordering and deriving the visible particles: quads, ribbon joints and mesh instances |
-| `LinkedViewExtraction` | choosing the frame's linked views and extracting each: queue, lights, particles |
+| `LinkedViewExtraction` | choosing the frame's linked views and extracting each: queue, lights, particles; the lights links carry into every view |
 
 A scope that did not run reads `-1`, not `0`: "not measured" and "measured as
 free" are different facts, and a mode below `counters` produces the former for

@@ -78,7 +78,8 @@ public:
     void ExtractRender(RenderExtractContext& ctx);
     // Chooses the frame's linked views and extracts each into the next record;
     // a world with no resolved links reads nothing else.
-    void ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent);
+    void ExtractLinkedViews(const World& world, const StoragePartitionSet& visible, double interpolationAlpha,
+                            RenderExtent extent);
     [[nodiscard]] std::size_t ViewCount() const { return Views.Count(); }
     [[nodiscard]] bool HoldsLinkedViewStorage() const { return Views.HoldsLinkedStorage(); }
 

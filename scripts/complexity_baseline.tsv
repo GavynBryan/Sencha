@@ -108,7 +108,6 @@
 35	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::ActOnComponents
 75	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
 19	editor/level_editor/src/authoring/EquipmentStateEditorAdapter.cpp	EquipmentStateEditorAdapter::SetInspectorValue
-16	editor/level_editor/src/authoring/LinkEditorAdapters.cpp	WorldLinkEditorAdapter::SetInspectorValue
 19	editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp	ResponsesEditorAdapter::SetInspectorValue
 16	editor/level_editor/src/authoring/RuntimeFieldText.cpp	FormatRuntimeField
 27	editor/level_editor/src/authoring/RuntimeFieldText.cpp	ParseRuntimeField

@@ -1,5 +1,6 @@
 #include <render/extract/RenderViewExtraction.h>
 
+#include <core/logging/Logger.h>
 #include <render/LinkedViewCamera.h>
 #include <render/ProbeVolumeSet.h>
 
@@ -8,7 +9,8 @@
 #include <cstdint>
 
 RenderViewExtraction::RenderViewExtraction(Logger* log)
-    : Meshes(log)
+    : Log(log)
+    , Meshes(log)
 {
 }
 
@@ -42,6 +44,33 @@ void RenderViewExtraction::EndWithoutLinkedViews(RenderViewRecords& views, Linke
 {
     views.ClearLinked();
     state.BeginFrame();
+    if (LightImagesOpen)
+    {
+        FinishLightImages();
+        LightImagesOpen = false;
+    }
+}
+
+std::span<const LightImageCandidate> RenderViewExtraction::GatherLightImages(const LinkedViewExtractInputs& inputs)
+{
+    if (inputs.Visible == nullptr || inputs.MaxLightImages == 0 || !AnyLinkCarriesLiveLight(inputs.Active))
+        return {};
+    return LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active);
+}
+
+void RenderViewExtraction::FinishLightImages()
+{
+    const LightImageReport report = LightImages.FinishFrame();
+    ImageCounts = report.Counts;
+    if (Log == nullptr)
+        return;
+    if (report.Started)
+        Log->Warn("Lights carried through links dropped: {} of {} this frame past render.light_images.max a view; "
+                  "counting until none are",
+                  report.Counts.Dropped(), report.Counts.Candidates);
+    if (report.Ended.has_value())
+        Log->Info("Lights carried through links are all drawn again after {} frames that dropped {} in all",
+                  report.Ended->Periods, report.Ended->Failures);
 }
 
 void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inputs, RenderViewRecords& views,
@@ -62,6 +91,11 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         ? 0u
         : std::min(settings.MaxViews, kMaxLinkedViews);
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
+
+    LightImagesOpen = true;
+    const std::span<const LightImageCandidate> images = GatherLightImages(inputs);
+    if (!images.empty())
+        LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights);
 
     ParticleBudgets particlesLeft = ParticleBudgetsLeft(inputs.ParticleBudget, main);
     for (const LinkedViewRequest& request : Selection.Chosen())
@@ -98,6 +132,8 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         view.Lights = main.Lights;
         view.Lights.Reset();
         ExtractLights(inputs.Entities, partitions, view, inputs.Probes);
+        if (!images.empty())
+            LightImages.Select(images, partitions, view.Camera, request.Path, inputs.MaxLightImages, view.Lights);
         if (inputs.Particles != nullptr && inputs.ParticleMeshes != nullptr)
         {
             ParticleMeshSource meshes = *inputs.ParticleMeshes;
@@ -106,6 +142,8 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
             particlesLeft = ParticleBudgetsLeft(particlesLeft, view);
         }
     }
+
+    FinishLightImages();
 
     // A request seen by an eye with no record is not drawn even flat; one chosen without a
     // record of its own is counted with those past the cap.
@@ -116,13 +154,14 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         .DepthLimited = Selection.DepthLimitedCount(),
         .BelowArea = Selection.BelowAreaCount(),
     });
+    const auto drawFlat = [&views](std::size_t seenBy, const ApertureFrame& aperture) {
+        if (seenBy < views.Count())
+            views[seenBy].FlatApertures.push_back(aperture);
+    };
     for (const LinkedViewRequest& request : Selection.Chosen().subspan(state.Views().size()))
-        if (request.SeenBy < views.Count())
-            views[request.SeenBy].FlatApertures.push_back(request.Near);
+        drawFlat(request.SeenBy, request.Near);
     for (const LinkedViewFlatAperture& flat : Selection.Flat())
-        if (flat.SeenBy < views.Count())
-            views[flat.SeenBy].FlatApertures.push_back(flat.Frame);
+        drawFlat(flat.SeenBy, flat.Frame);
     for (const LinkedViewRequest& dropped : Selection.OverCap())
-        if (dropped.SeenBy < views.Count())
-            views[dropped.SeenBy].FlatApertures.push_back(dropped.Near);
+        drawFlat(dropped.SeenBy, dropped.Near);
 }

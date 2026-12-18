@@ -124,6 +124,17 @@ bool BoxReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre
         && up.Near <= frame.HalfExtents.Y && up.Far >= -frame.HalfExtents.Y;
 }
 
+bool SphereReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& centre, float radius)
+{
+    if (ApertureSignedDistance(frame, centre) <= ApertureTolerance::PlaneSide)
+        return false;
+    const Vec2d coordinates = ApertureCoordinates(frame, centre);
+    const Vec3d nearest = frame.Origin
+        + frame.Right * std::clamp(coordinates.X, -frame.HalfExtents.X, frame.HalfExtents.X)
+        + frame.Up * std::clamp(coordinates.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y);
+    return (nearest - centre).SqrMagnitude() < radius * radius;
+}
+
 Aabb3d ApertureBounds(const ApertureFrame& frame)
 {
     const Vec3d right = frame.Right * frame.HalfExtents.X;
