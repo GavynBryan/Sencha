@@ -18,10 +18,8 @@ struct RigidRelocation
 {
     // Old space to new space; unit scale.
     Transform3f Mapping = Transform3f::Identity();
-    // Set for a traveller that stands upright: what its poses go through instead, a
-    // turn about world up and the move to where it lands. Its velocities and its aim
-    // still go through Mapping.
-    std::optional<Transform3f> UprightMapping{};
+    // Velocity and aim go through Mapping, the body through PoseMapping, which keeps it standing.
+    std::optional<Transform3f> PoseMapping{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;
 };

@@ -47,8 +47,7 @@ namespace
                     rule.Relocate(rule.Context, world, member, frame);
     }
 
-    // Before any rule moves anything; the serials follow once each has advanced.
-    std::vector<FrameRelocation> RecordsOf(const World& world, std::span<const EntityId> group,
+    std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
                                            const Transform3f& mapping, float tickFraction)
     {
         std::vector<FrameRelocation> records;
@@ -85,9 +84,9 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
 
     const float tickFraction = std::clamp(relocation.TickFraction, 0.0f, 1.0f);
-    std::vector<FrameRelocation> records = RecordsOf(world, group, relocation.Mapping, tickFraction);
+    std::vector<FrameRelocation> records = RecordsBeforeMoving(world, group, relocation.Mapping, tickFraction);
     const RelocationFrame frame{ .Mapping = relocation.Mapping,
-                                 .PoseMapping = relocation.UprightMapping.value_or(relocation.Mapping),
+                                 .PoseMapping = relocation.PoseMapping.value_or(relocation.Mapping),
                                  .RootBefore = records.front().Before,
                                  .TickFraction = tickFraction,
                                  .Group = group };

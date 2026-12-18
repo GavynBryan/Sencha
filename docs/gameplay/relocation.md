@@ -21,7 +21,7 @@ too; none of them writes its own transfer. Its sibling without a mapping,
 struct RigidRelocation
 {
     Transform3f Mapping;                        // old space to new space
-    std::optional<Transform3f> UprightMapping{}; // what an upright traveller's poses go through
+    std::optional<Transform3f> PoseMapping{};    // what an upright traveller's body goes through
     float TickFraction = 0.0f;                  // where in the tick it crossed
 };
 
@@ -199,11 +199,11 @@ body that tumbles with the mapping:
 
 - velocities, impulses and the aim go through `Mapping`. Speed is kept exactly,
   and the aim points at the same thing seen through the link;
-- poses, the wished heading and up axes go through `UprightMapping`: the turn
+- poses, the wished heading and up axes go through `PoseMapping`: the turn
   about world up and the move that leave an upright traveller upright where
   `Mapping` takes its centre.
 
-`UprightMappingAbout(mapping, centre, yaw)` (`math/geometry/3d/RigidMapping.h`)
+`PoseMappingAbout(mapping, centre, yaw)` (`math/geometry/3d/RigidMapping.h`)
 makes one. A mapping that keeps world up is returned as it is, so an upright link
 gives the same bits with the field as without it. The caller adds to its
 `Position` whatever more it moves the traveller by. Link traversal sets it for
@@ -225,6 +225,8 @@ An aim is a yaw about world up and a pitch from level. `TurnAim`
 points it: crossings, commands on the authority, replays, and the platformer
 template's camera all ask it.
 
+- A rotation that keeps world up only adds its turn to the yaw, but still clamps an
+  aim already outside the look's limits to them.
 - Every direction is some yaw and pitch, so the direction is kept exactly. Only
   the roll is lost, which yaw and pitch cannot say.
 - The yaw comes from the level part of the turned direction. Where its pitch is

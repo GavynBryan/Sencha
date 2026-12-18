@@ -167,6 +167,70 @@ TEST(TiltedCrossing, WithNoRoomToStandUpTheCrossingIsRefusedAndItIsPutOnTheRim)
     }
 }
 
+namespace
+{
+    constexpr float kRoomCeiling = 4.0f;
+    constexpr float kWalk = 4.0f;
+
+    // A walk into the hall's wall comes out of the room's floor, or of its ceiling four metres up, with
+    // a slab `gap` metres from the opening on the side the character comes out to.
+    struct RiseWorld : LinkCrossingHost
+    {
+        RiseWorld(bool outOfCeiling, float gap)
+            : OutOfCeiling(outOfCeiling)
+        {
+            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, -0.25f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, kRoomCeiling + 0.25f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(0.1f, 8.0f, 8.0f), Vec3d(kWallX + 0.1f, kExitHeight, 0.0f));
+            const float slab = outOfCeiling ? kRoomCeiling - gap - 0.25f : gap + 0.25f;
+            (void)AddStaticBox(Physics, Vec3d(2.0f, 0.25f, 2.0f), Vec3d(0.0f, slab, 0.0f));
+            const Vec2d mouth{ 1.0f, 1.0f };
+            Import(kRoom, ApertureFacing(kRoomAperture, Vec3d{ 0.0f, outOfCeiling ? kRoomCeiling : 0.0f, 0.0f },
+                                         Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(outOfCeiling ? -90.0f : 90.0f)),
+                                         mouth));
+            Import(kHall, ApertureFacing(kHallAperture, Vec3d{ kWallX, kExitHeight, 0.0f },
+                                         Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(90.0f)), mouth));
+            EntityBuildPackage links;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(),
+                                                      LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture)));
+            ImportLinks(links);
+            Movers.RecordSweeps(true);
+        }
+
+        bool WalkIn(EntityId character)
+        {
+            for (int tick = 0; tick < 10 && RelocationSerialOf(Runtime.Entities(), character) == 0u; ++tick)
+                Tick(character, Vec3d(kWalk, 0.0f, 0.0f));
+            return RelocationSerialOf(Runtime.Entities(), character) == 1u;
+        }
+
+        float InFrontOfTheExit(EntityId character) { return OutOfCeiling ? kRoomCeiling - Centre(character).Y : Centre(character).Y; }
+
+        LinkTraversalStats& Stats() { return EnsureLinkCrossings(Runtime.Entities()).Stats; }
+
+        bool OutOfCeiling;
+    };
+}
+
+TEST(TiltedCrossing, WithASlabCloseInFrontOfTheExitTheCharacterIsNeverLeftBehindItsPlane)
+{
+    for (const bool outOfCeiling : { false, true })
+        for (const float gap : { 0.5f, 0.8f, 1.0f, 1.4f, 1.8f, 2.2f })
+        {
+            const std::string what = std::format("out of a {}, a slab {} m from the opening",
+                                                 outOfCeiling ? "ceiling" : "floor", gap);
+            RiseWorld fx(outOfCeiling, gap);
+            const EntityId walker = fx.Character(Vec3d{ kWallX - 0.2f, kExitHeight, 0.0f }, PersistentStoragePartition);
+            const bool crossed = fx.WalkIn(walker);
+            EXPECT_EQ(crossed, gap > 0.9f) << what;
+            if (crossed)
+                EXPECT_GE(fx.InFrontOfTheExit(walker), ApertureTolerance::ExitSeparation - ApertureTolerance::PlaneSide)
+                    << what << ": the centre is in the opening";
+            else
+                EXPECT_GT(fx.Stats().Refusals[static_cast<std::size_t>(CrossingRefusal::ExitBlocked)], 0u) << what;
+        }
+}
+
 TEST(TiltedCrossing, TheBulkPassAndTheSharedStepDropThroughOnTheSameTickAtTheSamePlace)
 {
     for (const float across : { 0.0f, 0.75f })

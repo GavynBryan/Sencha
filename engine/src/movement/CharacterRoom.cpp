@@ -124,15 +124,18 @@ std::optional<Vec3d> NearestRoomToStandUp(const PhysicsWorld& physics, EntityId 
     const float out = clearWay(ball, centre, frame.Normal, std::clamp(pastThePlane, 0.0f, halfHeight));
     const Vec3d outside = centre + frame.Normal * out;
 
-    // From the centre to the feet's ball and to the head's, with the room the shrinking took.
-    const float reach = CapsuleHalfSegment(shape) + ApertureTolerance::CapsuleRoom;
-    const float lift = clearWay(ball, outside, up, reach) - clearWay(ball, outside, -up, reach);
-    const Vec3d stood = outside + up * lift;
+    const float toFeetOrHead = CapsuleHalfSegment(shape) + ApertureTolerance::CapsuleRoom;
+    const float roomOverhead = clearWay(ball, outside, up, toFeetOrHead);
+    const float roomUnderfoot = clearWay(ball, outside, -up, toFeetOrHead);
+    const Vec3d stood = outside + up * (roomOverhead - roomUnderfoot);
     if (!CharacterHasRoomAt(physics, entity, shape, stood, around))
         return std::nullopt;
 
     const Vec3d nearest = stood - frame.Normal * clearWay(ShrunkCapsule(shape), stood, -frame.Normal, out);
-    return (nearest - centre).Magnitude() <= halfHeight ? std::optional(nearest) : std::nullopt;
+    const bool behindWhereItCameOut =
+        ApertureSignedDistance(frame, nearest) < ApertureSignedDistance(frame, centre) - ApertureTolerance::PlaneSide;
+    return !behindWhereItCameOut && (nearest - centre).Magnitude() <= halfHeight ? std::optional(nearest)
+                                                                                 : std::nullopt;
 }
 
 std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,

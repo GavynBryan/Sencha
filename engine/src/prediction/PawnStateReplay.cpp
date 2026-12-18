@@ -76,6 +76,16 @@ namespace
         return entries;
     }
 
+    // The serial of the entry at `index` in whichever list has one; the earlier of the two when both do.
+    std::uint32_t EarlierSerialAt(const std::vector<TurnEntry>& a, const std::vector<TurnEntry>& b, std::size_t index)
+    {
+        if (index >= a.size())
+            return b[index].Serial;
+        if (index >= b.size())
+            return a[index].Serial;
+        return SerialBefore(a[index].Serial, b[index].Serial) ? a[index].Serial : b[index].Serial;
+    }
+
     // From the live ticks' frame to the replay's: identity when both histories agree.
     std::optional<Quatf> FacingCorrection(const std::optional<RelocationTurns>& live, std::uint32_t liveSerial,
                                           const RelocationTurns* replayed, std::uint32_t replayedSerial)
@@ -95,11 +105,7 @@ namespace
                 && SameTurn(a[index].Rotation, b[index].Rotation);
             if (same)
                 continue;
-            const std::uint32_t first = index >= a.size() ? b[index].Serial
-                : index >= b.size()                       ? a[index].Serial
-                : SerialBefore(a[index].Serial, b[index].Serial) ? a[index].Serial
-                                                                 : b[index].Serial;
-            agreedThrough = first - 1;
+            agreedThrough = EarlierSerialAt(a, b, index) - 1;
             break;
         }
         const std::optional<Quatf> toReplayed = TurnBetween(*replayed, agreedThrough, replayedSerial);

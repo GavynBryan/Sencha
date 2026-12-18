@@ -67,7 +67,7 @@ They touch no ECS, renderer, physics or cvar.
 | `SphereSupportInterval`, `CapsuleSupportInterval` | the nearest and farthest signed distance a shape reaches |
 | `CrossAperture` | where a segment passes through the rectangle, and which way |
 | `CrossApertureFromFront` | the same, keeping only a crossing from front to back |
-| `ApertureMapping` | the rigid transform between two frames; `IsUprightMapping` (`math/geometry/3d/RigidMapping.h`) says whether it keeps up |
+| `ApertureMapping` | the rigid transform between two frames; `KeepsWorldUp(mapping.Rotation)` (`math/geometry/3d/RigidMapping.h`) says whether it keeps up |
 
 The plane belongs to the front for crossings. A segment that ends on the plane
 has not crossed, and one that starts on it and goes behind crosses at fraction
@@ -711,13 +711,20 @@ through the code for every tilt:
   capsule is clear of the plane, then along up away from whichever of its feet and
   head meets something, then back towards the plane as far as it goes
   (`NearestRoomToStandUp`, `movement/CharacterRoom.h`). The limit is half its
-  height in all, since past that the far side has no room for a person. With no
+  height in all, since past that the far side has no room for a person. The pose
+  is never nearer the exit's plane than where the centre came out, so an exit in a
+  floor or a ceiling with a slab close in front of it does not leave the character
+  sunk in the opening. The move along up is at most half the capsule's segment and
+  the room, less than its height, so the capsule where it ends covers every point
+  the move passes: no slab is passed through. With no
   room within it the crossing is refused, `ExitBlocked`, and counted as any other
   refusal; at an opening in a floor the character is then put on the rim. A link
   that keeps world up stands nothing up and moves nothing.
-- **Once.** The place, with what it was moved by, is worked out where the aperture
-  is sensed (`ArrivalThrough`, `movement/LinkTraversal.cpp`). Admission reads
-  whether it has room and the commit puts the character there.
+- **Once.** The link is asked first. For a centre it takes, the place, with what it
+  was moved by, is worked out in one place (`ArrivalThrough`,
+  `movement/LinkTraversal.cpp`), room included; with no room the crossing is
+  refused. A centre the link refuses costs no more than on an upright link.
+  The commit puts the character at the place.
 - **Drawn**, the centre is continuous: it goes into the plane where it comes out,
   and the move beside the exit is drawn after the plane
   (`docs/gameplay/relocation.md`, "Presenting"). The view turns at once to the

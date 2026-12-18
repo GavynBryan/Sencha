@@ -74,8 +74,8 @@ void StartRelocationTurns(World& world, EntityId entity);
 
 void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Quatf& rotation);
 
-// Takes a direction as it stood at serial `from` to where it points at `to`. Nothing
-// when `from` is after `to` or older than the turns kept.
+// A serial counts an entity's relocations. The rotation of those in (from, to]: it takes a direction as it
+// stood at serial `from` to where it points at `to`. Nothing when `from` is after `to` or older than the turns kept.
 [[nodiscard]] std::optional<Quatf> TurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to);
 
 [[nodiscard]] constexpr bool SerialBefore(std::uint32_t a, std::uint32_t b)

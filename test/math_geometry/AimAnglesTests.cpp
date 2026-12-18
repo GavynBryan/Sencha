@@ -150,16 +150,16 @@ TEST(TurnAim, CrossingsOneAfterAnotherPointWhereTheirProductDoes)
     });
 }
 
-TEST(UprightMapping, TakesTheCentreWhereTheMappingDoesAndKeepsWorldUp)
+TEST(PoseMapping, TakesTheCentreWhereTheMappingDoesAndKeepsWorldUp)
 {
     const Vec3d centre{ 3.0f, -2.0f, 7.0f };
     for (const Quatf& rotation : RotationsOverTheSphere())
     {
         const Transform3f mapping{ Vec3d(11.0f, 5.0f, -4.0f), rotation, Vec3d::One() };
-        const Transform3f upright = UprightMappingAbout(mapping, centre, 0.7f);
+        const Transform3f upright = PoseMappingAbout(mapping, centre, 0.7f);
         EXPECT_LT((upright.TransformPoint(centre) - mapping.TransformPoint(centre)).Magnitude(), 1e-4f);
-        EXPECT_TRUE(IsUprightMapping(upright));
-        if (IsUprightMapping(mapping))
+        EXPECT_TRUE(KeepsWorldUp(upright.Rotation));
+        if (KeepsWorldUp(mapping.Rotation))
         {
             EXPECT_EQ(upright, mapping) << "bit for bit";
         }

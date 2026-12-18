@@ -16,10 +16,20 @@ namespace
     // keeps its own yaw when rounding carries it over.
     constexpr float kAtLimitSlack = 1.0e-3f;
 
-    float YawChangeTo(const Vec3d& heading, float yaw)
+    // The turn the shorter way round, in (-half a turn + slack, half a turn + slack]: a half turn is always the
+    // positive one.
+    float ShorterWayRound(float turn)
     {
-        const float turn = std::atan2(-heading.X, -heading.Z) - yaw;
         return std::remainder(turn - kHalfTurnSlack, 2.0f * std::numbers::pi_v<float>) + kHalfTurnSlack;
+    }
+
+    float YawChangeTo(const Vec3d& heading, float yaw) { return ShorterWayRound(YawOfDirection(heading) - yaw); }
+
+    // The level direction a face looks along when `forward` has none to read: the top of the head points
+    // ahead of a face looking down and behind one looking up.
+    Vec3d FacingFromTopOfHead(const Vec3d& forward, const Vec3d& top)
+    {
+        return forward.Y > 0.0f ? -top : top;
     }
 }
 
@@ -36,15 +46,15 @@ TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits
     const float pitch = std::atan2(forward.Y, level);
     const bool withinLimits = pitch >= limits.Min - kAtLimitSlack && pitch <= limits.Max + kAtLimitSlack;
     const bool keepsDirection = withinLimits && level > kLevelLengthOfNoYaw;
-    const Vec3d up = pointed.RotateVector(Vec3d::Up());
-    const Vec3d heading = keepsDirection ? forward : up * (forward.Y > 0.0f ? -1.0f : 1.0f);
+    const Vec3d heading = keepsDirection ? forward : FacingFromTopOfHead(forward, pointed.RotateVector(Vec3d::Up()));
     const float change = YawChangeTo(heading, aim.Yaw);
     return { { aim.Yaw + change, std::clamp(pitch, limits.Min, limits.Max) }, change };
 }
 
 AimAngles AimBeforeTurn(const AimAngles& turned, const Quatf& rotation)
 {
-    const TurnedAim back = TurnAim(turned, rotation.Conjugate());
-    // A yaw a whole turn off either way points the same; this one returns to `turned` itself.
-    return { turned.Yaw - TurnAim(back.Aim, rotation).YawChange, back.Aim.Pitch };
+    const TurnedAim undone = TurnAim(turned, rotation.Conjugate());
+    // Turning `undone` forward again lands on `turned` up to whole turns of yaw; its own change of yaw restores them.
+    const TurnedAim redone = TurnAim(undone.Aim, rotation);
+    return { turned.Yaw - redone.YawChange, undone.Aim.Pitch };
 }

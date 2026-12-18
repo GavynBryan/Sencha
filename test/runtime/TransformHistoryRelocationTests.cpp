@@ -212,10 +212,10 @@ namespace
             Capture();
             Step(Fall);
             Entities.TryGet<WorldTransform>(Held)->Value.Position += Fall;
-            Transform3f upright = UprightMappingAbout(Mapping, Start + Fall, Yaw);
+            Transform3f upright = PoseMappingAbout(Mapping, Start + Fall, Yaw);
             upright.Position += StoodUp;
             EXPECT_EQ(RelocateEntity(Entities, Walker, RigidRelocation{ .Mapping = Mapping,
-                                                                        .UprightMapping = upright,
+                                                                        .PoseMapping = upright,
                                                                         .TickFraction = kCrossedAt }).Outcome,
                       RelocationOutcome::Relocated);
             Capture();
@@ -263,12 +263,12 @@ TEST(TransformHistoryRelocation, ATiltedCrossingAndAnUprightOneInOneTickCompose)
     world.Step(step);
     const Transform3f tilted{ Vec3d(0.0f, 9.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Backward(), 1.0f), Vec3d::One() };
     const Vec3d stoodUp(0.0f, 0.3f, 0.0f);
-    Transform3f upright = UprightMappingAbout(tilted, step, 0.5f);
+    Transform3f upright = PoseMappingAbout(tilted, step, 0.5f);
     upright.Position += stoodUp;
     (void)RelocateEntity(world.Entities, world.Walker,
-                         RigidRelocation{ .Mapping = tilted, .UprightMapping = upright, .TickFraction = 0.2f });
+                         RigidRelocation{ .Mapping = tilted, .PoseMapping = upright, .TickFraction = 0.2f });
     (void)RelocateEntity(world.Entities, world.Walker,
-                         RigidRelocation{ .Mapping = kMapping, .UprightMapping = kMapping, .TickFraction = 0.6f });
+                         RigidRelocation{ .Mapping = kMapping, .PoseMapping = kMapping, .TickFraction = 0.6f });
     world.Capture();
 
     EXPECT_TRUE(Near(world.PresentedAt(0.5), step * 0.5f)) << "drawn from before both until the later";

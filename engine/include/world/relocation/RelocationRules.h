@@ -13,9 +13,8 @@ struct RelocationFrame
 {
     // What points, velocities and aims go through.
     Transform3f Mapping = Transform3f::Identity();
-    // What poses go through: Mapping, or an upright traveller's UprightMapping.
+    // What poses go through: Mapping unless the RigidRelocation gave a PoseMapping.
     Transform3f PoseMapping = Transform3f::Identity();
-    // The root's world pose before the relocation.
     Transform3f RootBefore = Transform3f::Identity();
     float TickFraction = 0.0f;
     // Root first.
@@ -25,7 +24,7 @@ struct RelocationFrame
     [[nodiscard]] Vec3d MapVector(const Vec3d& vector) const { return Mapping.Rotation.RotateVector(vector); }
     [[nodiscard]] Transform3f MapPose(const Transform3f& pose) const { return PoseMapping * pose; }
     [[nodiscard]] Vec3d MapPosePoint(const Vec3d& point) const { return PoseMapping.TransformPoint(point); }
-    // For what is held in the traveller's own stance, as its up axis and wished heading are.
+    // For a direction that belongs to the body, not to the world: its up axis and its wished heading.
     [[nodiscard]] Vec3d MapPoseVector(const Vec3d& vector) const { return PoseMapping.Rotation.RotateVector(vector); }
 };
 

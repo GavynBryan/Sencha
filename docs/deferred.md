@@ -2098,7 +2098,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a character that walks into a wall whose other end lies in a floor rises
   only as far as its walking speed lifts it, falls back through and comes out of the
-  wall again. Nothing lifts it onto the rim.
+  wall again. Nothing lifts it onto the rim. `world.reachable` counts such an exit as
+  reached, since its walk lands one step in front of the aperture.
 - **Where:** `ArrivalThrough` (`engine/src/movement/LinkTraversal.cpp`); plan
   `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 3.4,
   `minimum_exit_rise`.

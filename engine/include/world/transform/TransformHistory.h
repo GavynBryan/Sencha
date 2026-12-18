@@ -52,7 +52,7 @@ struct SENCHA_COMPONENT("sencha.world_transform_history") WorldTransformHistory
     Transform3f Previous;
     Transform3f Current;
     HistoryState State = HistoryState::Snapping;
-    // The crossing's PoseCarry.
+    // The crossing's PoseCarry: Mapping as the first two, then Turn and Shift.
     Quatf CrossingRotation = Quatf::Identity();
     Vec3d CrossingTranslation = Vec3d::Zero();
     Quatf CrossingTurn = Quatf::Identity();

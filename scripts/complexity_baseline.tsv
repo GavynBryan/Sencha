@@ -523,7 +523,6 @@
 18	engine/src/physics/SensorOverlaps.cpp	SensorOverlaps::Commit
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
-17	engine/src/prediction/PawnStateReplay.cpp	FacingCorrection
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
 16	engine/src/profiling/RenderInstrumentation.cpp	ToString
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic

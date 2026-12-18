@@ -13,7 +13,7 @@
 
 namespace
 {
-    // Without a confirmed serial the turns reach, the sampled frame goes on the wire.
+    // Where the authority has confirmed no serial, or the turns do not reach it, the aim stays in the sampled serial.
     void FrameInConfirmedSerial(const World& world, ClientPrediction& prediction, EntityId pawn,
                                 PawnCommandTick& record)
     {
