@@ -97,8 +97,19 @@ TEST(FpsMomentum, EveryPlaceItLandsLeadsBackToTheDeck)
         EXPECT_NEAR(outcome.End.Y, kDeck + kStanding, 0.05f) << Where(outcome);
 }
 
-// It comes up out of the floor as far as a walk's speed lifts it and falls back through.
-TEST(FpsMomentum, WalkedIntoTheWallThatOpensInTheFloorItComesBackOutOfTheWall)
+TEST(FpsMomentum, WalkedIntoTheWallThatOpensInTheFloorItStepsOffOntoTheEdge)
+{
+    const Hands back{ .Back = true };
+    const std::vector<Outcome> outcomes =
+        WalkApproaches(kWorld, { CrossAndLand("into the wall", { 0.0f, 0.95f, 5.0f }, back, back) });
+    ASSERT_EQ(outcomes.size(), 1u);
+    EXPECT_EQ(outcomes[0].Crossings, 1u) << Where(outcomes[0]);
+    EXPECT_NEAR(outcomes[0].End.X, 4.0f, 0.1f) << Where(outcomes[0]);
+    EXPECT_NEAR(outcomes[0].End.Y, kStanding, 0.05f) << Where(outcomes[0]);
+}
+
+// Walking straight in leaves it no speed across the opening, so with the key let go it falls back through.
+TEST(FpsMomentum, WalkedIntoTheWallThatOpensInTheFloorAndLetGoItComesBackOutOfTheWall)
 {
     const std::vector<Outcome> outcomes =
         WalkApproaches(kWorld, { CrossAndLand("into the wall", { 0.0f, 0.95f, 5.0f }, { .Back = true }) });

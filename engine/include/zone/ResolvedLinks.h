@@ -36,6 +36,7 @@ struct ResolvedLink
     std::uint32_t Directions = DockDirectionBoth;
     bool Upright = false;
     bool CarriesLiveLight = false;
+    float MinimumExitRise = 0.0f;
     StoragePartitionId PartitionA{};
     StoragePartitionId PartitionB{};
     // Each zone's participation as of the last update: the frame's.

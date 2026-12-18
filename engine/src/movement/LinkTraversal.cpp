@@ -3,6 +3,7 @@
 #include <controller/Aim.h>
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
+#include <math/MinimumRise.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -11,6 +12,7 @@
 #include <movement/LinkCrossingLog.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/LinkCrossing.h>
+#include <movement/components/MotionChannels.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShape.h>
 #include <physics/LocalCollisionSets.h>
@@ -23,6 +25,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 namespace
 {
@@ -34,6 +37,8 @@ namespace
         Transform3f PoseMapping{};
         ZoneId Zone{};
         Vec3d Centre = Vec3d::Zero();
+        // Metres it rises at least; 0 but out of a floor.
+        float MinimumRise = 0.0f;
         // Whether `Centre` is not where PoseMapping takes the swept centre.
         bool Adjusted = false;
         bool HasRoom = false;
@@ -211,6 +216,8 @@ namespace
             stoodUp = Vec3d::Zero();
         }
         arrival.PoseMapping = PoseMappingFor(world, sweep, arrival.Mapping, stoodUp);
+        if (ApertureFacesUp(exit, sweep.Up))
+            arrival.MinimumRise = link.MinimumExitRise;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
         arrival.HasRoom = movers == nullptr
             || (around && CharacterHasRoomAt(movers->Physics(), sweep.Entity, sweep.Shape, arrival.Centre, *around));
@@ -266,6 +273,18 @@ namespace
         return passage;
     }
 
+    // Under the gravity scale the character's motion was last composed with.
+    void RiseAtLeast(World& world, EntityId entity, float height)
+    {
+        KinematicState* motion = world.TryGet<KinematicState>(entity);
+        const MotionRequest* request = std::as_const(world).TryGet<MotionRequest>(entity);
+        if (motion == nullptr || request == nullptr)
+            return;
+        const Gravity gravity = GravityOf(world);
+        motion->Velocity =
+            RaisedToRise(motion->Velocity, gravity.Up, gravity.Strength * request->GravityScale, height);
+    }
+
     // False, with nothing changed, when the relocation refused. A zone change the admission
     // names is left for the system that owns the RuntimeWorld.
     bool GoThrough(World& world, CharacterMoverPool* movers, EntityId entity, const ResolvedLinkEnd& entered,
@@ -285,6 +304,8 @@ namespace
             log.CountLive(&LinkTraversalStats::DeferredSecondCrossings);
         if (arrival.Adjusted)
             PlaceCharacterCentre(world, movers, entity, arrival.Centre, CharacterPlacement::Continuous);
+        if (arrival.MinimumRise > 0.0f)
+            RiseAtLeast(world, entity, arrival.MinimumRise);
         return true;
     }
 
