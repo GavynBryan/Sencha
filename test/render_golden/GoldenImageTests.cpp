@@ -872,6 +872,18 @@ TEST(GoldenImage, AWallCoplanarWithALinkNeverDrawsOverIt)
                  .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 0,2.4,2.5,248,-5" });
 }
 
+TEST(GoldenImage, AWallCoplanarWithALinkFarFromTheOriginNeverDrawsOverIt)
+{
+    CheckScene({ .Name = "linked_flush_far", .Map = "levels/golden_linked_far",
+                 .ExtraArgs = "+set render_host.link flush_far +set render_host.camera.pose 208.15,1.37,-57.64,276,-4" });
+}
+
+TEST(GoldenImage, AWallCoplanarWithALinkFarFromTheOriginNeverDrawsOverItSeenAtAnAngle)
+{
+    CheckScene({ .Name = "linked_flush_far_oblique", .Map = "levels/golden_linked_far",
+                 .ExtraArgs = "+set render_host.link flush_far +set render_host.camera.pose 208.83,1.8,-60.49,229,-3" });
+}
+
 TEST(GoldenImage, AMeshJustInFrontOfALinkDrawsOverIt)
 {
     CheckScene({ .Name = "linked_flush_mesh_in_front", .Map = "levels/golden_linked_views",
