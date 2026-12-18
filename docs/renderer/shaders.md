@@ -89,24 +89,23 @@ sees those bindings, and shipping layouts stop at binding 2.
 Every vertex shader whose depth is tested against the scene projects a position measured
 from the eye: `WorldClipPosition(M, eye, world)` in `eye_relative_position.glsli` is
 `M * vec4(world - eye, 1)`. `MakeEyeRelativeViewProjection(camera)`
-(`render/EyeRelativeViewProjection.h`) returns `M` transposed for upload, which is the camera's
-view-projection with its translation column replaced by `viewProjection * (eye, 1)`, and the
-eye as a `Vec4`, both from the one `CameraRenderData`.
+(`render/EyeRelativeViewProjection.h`) returns `M` transposed for upload and the eye as a
+`Vec4`, both from the one `CameraRenderData`. `M` is the projection times the view's rotation:
+the eye is where the view stands, so nothing of its position is left to round.
 
 **Why.** The product `ViewProjection * vec4(world, 1)` sums terms as large as the world
 coordinates that cancel down to the distance from the eye. In 32 bits each clip component is
 then wrong by about the coordinate times 2^-24, by a different amount at every vertex, so two
 coplanar primitives with different vertices land on different depths. At 212 m that was over
 100 steps of 2^-24, and a wall covered half of an aperture set flat on it. Measured from the
-eye the terms are as small as the distance to what is drawn. What rounding is left in `M` is
-the same for every vertex of every pass given the same view, so it moves them all together
+eye the terms are as small as the distance to what is drawn
 (`EyeRelativeViewProjection.CoplanarTrianglesKeepOneDepthAtEveryDistanceFromTheOrigin`,
 under 2 steps at 0, 50, 212 and 1000 m over its eyes; measured at 1.5 to 1.7).
 
 **Agreement.** Every pass takes `M` and the eye it subtracts from one
-`MakeEyeRelativeViewProjection(camera)` call, so they cannot disagree. The eye only has to be
-near what is drawn, since it cancels out. `CameraRenderData::Position` is where the view matrix
-stands, shake included.
+`MakeEyeRelativeViewProjection(camera)` call, so they cannot disagree.
+`CameraRenderData::Position` must be where `View` stands, shake included: the scene is drawn
+from there.
 
 The include makes `gl_Position` invariant, which a pass testing for equal depth over the same
 vertices (the outline mask) needs, and the subtraction `precise`, so a compiler cannot
@@ -116,7 +115,9 @@ distribute the matrix over it.
 subtracted: the sum in a model matrix, or in an aperture's corner, rounds to the nearest
 float. Floats are 15 micrometres apart between 128 and 256 m from the origin, so the worst error
 there is 8 micrometres, and 61 apart between 512 and 1024 m, so 30. A vertex on a plane floats
-hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing.
+hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing. A surface laid
+flat on a tilted one has to stand off it by a few of those spacings, as a link's aperture does
+([linked-views.md](linked-views.md#the-surface)).
 
 **Who uses it.** `mesh_forward` and `outline_mask` (through `mesh_position.glsli`),
 `linked_view_surface`, `particle_billboard`, `particle_mesh`, `colored`, `colored_instanced`,
@@ -125,7 +126,7 @@ hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing.
 shader calls `ClipPositionFromEye`. Shadow depth keeps its own matrices, which no other pass
 shares, and the sky, full-screen and UI passes project no world position.
 
-The cost is one three-component subtraction per vertex, and four multiply-adds per view or
+The cost is one three-component subtraction per vertex, and one matrix product per view or
 draw on the CPU to build `M`.
 
 ## Build pipeline

@@ -124,16 +124,15 @@ float ScreenAreaFraction(const NdcBounds& bounds)
 
 bool NearVolumeTouches(const CameraRenderData& camera, const ApertureFrame& frame)
 {
-    const Mat4 inverse = camera.ViewProjection.Inverse();
+    const Mat4 inverse = camera.Projection.Inverse();
     float reach = 0.0f;
     for (int corner = 0; corner < 4; ++corner)
     {
         const Vec4 clip((corner & 1) != 0 ? 1.0f : -1.0f, (corner & 2) != 0 ? 1.0f : -1.0f, 0.0f, 1.0f);
-        const Vec4 world = inverse * clip;
-        if (std::abs(world.W) <= 1.0e-12f)
+        const Vec4 fromEye = inverse * clip;
+        if (std::abs(fromEye.W) <= 1.0e-12f)
             return false;
-        const Vec3d point(world.X / world.W, world.Y / world.W, world.Z / world.W);
-        reach = std::max(reach, (point - camera.Position).Magnitude());
+        reach = std::max(reach, Vec3d(fromEye.X, fromEye.Y, fromEye.Z).Magnitude() / std::abs(fromEye.W));
     }
     const Vec2d coordinates = ApertureCoordinates(frame, camera.Position);
     const float alongRight = std::max(std::abs(coordinates.X) - frame.HalfExtents.X, 0.0f);

@@ -5,7 +5,7 @@
 
 struct CameraRenderData;
 
-// Matrix is the transpose of the M with M * (world - Eye, 1) == viewProjection * (world, 1),
+// Matrix is the transpose of the M with M * (world - Eye, 1) == Projection * View * (world, 1),
 // ready for a push block or uniform: docs/renderer/shaders.md, "Projecting from the eye".
 struct EyeRelativeView
 {

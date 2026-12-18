@@ -142,6 +142,15 @@ struct ViewportProjection
     return result;
 }
 
+[[nodiscard]] inline Mat4 ViewRotation(const Mat4& view)
+{
+    Mat4 rotation = view;
+    rotation[0][3] = 0.0f;
+    rotation[1][3] = 0.0f;
+    rotation[2][3] = 0.0f;
+    return rotation;
+}
+
 // Maps a clip-space position back to the world-space *direction* it was seen
 // along, for anything shaded by where the eye is looking rather than by where a
 // surface is: the background gradient today, a cubemap or an atmosphere later.
@@ -158,9 +167,5 @@ struct ViewportProjection
 [[nodiscard]] inline Mat4 MakeInverseSkyViewProjection(const Mat4& view,
                                                        const Mat4& projection)
 {
-    Mat4 rotationOnly = view;
-    rotationOnly[0][3] = 0.0f;
-    rotationOnly[1][3] = 0.0f;
-    rotationOnly[2][3] = 0.0f;
-    return (projection * rotationOnly).Inverse();
+    return (projection * ViewRotation(view)).Inverse();
 }

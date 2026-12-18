@@ -350,11 +350,14 @@ pixel. The margin is a constant because the rounding it covers is: every pass
 projects from eye-relative positions ([shaders.md](shaders.md#projecting-from-the-eye)),
 so the error grows with the distance to what is drawn and not with its distance from
 the world's origin. Projected from world positions, a wall 212 m out beat the surface
-by over 100 steps (`linked_flush_far`, `linked_flush_far_oblique`). The positions
-themselves still round to the nearest float, which is 8 micrometres out at 200 m and 30 at 1000 m.
-An aperture facing the eye on a wall whose plane floats cannot hold exactly (a tilted one, or
-one placed by a model matrix) can therefore still lose to it, when the eye is within about 2 m
-at 200 m from the origin, or 4 m at 1000 m, where the constant term is worth less than that.
+by over 100 steps (`linked_flush_far`, `linked_flush_far_oblique`).
+
+The positions themselves still round to the nearest float, and those of a tilted wall and
+the aperture on it round apart. That error is a length, so a length covers it:
+`MakeLinkedViewSurface` draws the rectangle in front of its plane by six times the spacing
+of floats at its farthest coordinate, which is 0.09 mm at 212 m from the origin, 0.4 mm at
+1 km and 1.5 mm at 4 km, and never more than half way to the eye
+(`LinkedViewSurface.DrawsOverATiltedWallItLiesFlatOnKilometresFromTheOrigin`).
 
 The cost of the margin is that what stands nearer the plane than the bias
 is drawn under the surface. In metres along the view axis, at distance `z` from a
