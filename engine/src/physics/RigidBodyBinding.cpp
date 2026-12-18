@@ -43,6 +43,13 @@ BodyTransform InParentFrame(const World& world, EntityId entity, const BodyTrans
                           (frame->Value.Rotation.Conjugate() * pose.Rotation).Normalized() };
 }
 
+// As the camera is, or what the step moves steps against it.
+void DrawBetweenTicks(const World& world, CommandBuffer& commands, EntityId entity, BodyMotion motion)
+{
+    if (motion != BodyMotion::Static && world.IsRegistered<WorldTransformHistory>() && !world.HasComponent<WorldTransformHistory>(entity))
+        commands.AddComponent<WorldTransformHistory>(entity, WorldTransformHistory{});
+}
+
 void PullDynamicState(const PhysicsWorld& simulation, const World& world, EntityId entity, PhysicsBodyId id,
                       LocalTransform& transform, RigidBody& body)
 {
@@ -189,10 +196,7 @@ void RigidBodyBinding::Reconcile(
         state.Commands.AddComponent<PhysicsBodyLink>(
             entity,
             PhysicsBodyLink{ id });
-        // What the step moves is drawn between ticks, as the camera is, or it steps against it.
-        if (motion != BodyMotion::Static && world.IsRegistered<WorldTransformHistory>()
-            && !world.HasComponent<WorldTransformHistory>(entity))
-            state.Commands.AddComponent<WorldTransformHistory>(entity, WorldTransformHistory{});
+        DrawBetweenTicks(world, state.Commands, entity, motion);
     });
 
     const auto leaving = [&](const BodyRecord& record) {
