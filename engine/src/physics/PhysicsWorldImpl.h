@@ -71,9 +71,9 @@ struct PhysicsWorldImpl
     ObjectLayerPairFilterImpl ObjectVsObject;
     JPH::PhysicsSystem System;
 
-    // Slot table + free list; iteration in slot order keeps driving
-    // deterministic. After the system, whose bodies a driven pose frees its anchor with. Constraint counts are small (grabs, carries, machinery),
-    // so RemoveBody's dependent-constraint sweep is a plain scan.
+    // A slot table and its free slots, driven in slot order so the step is the same each time. Declared
+    // after the system so they go first: a driven pose frees its anchor through the system's bodies.
+    // There are few, so RemoveBody finds the ones on a body by scanning.
     std::vector<ConstraintSlot> Constraints;
     std::vector<uint32_t> FreeConstraintSlots;
     uint32_t AliveConstraints = 0;

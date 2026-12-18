@@ -240,14 +240,6 @@ struct LockedEnds
     JPH::Body* B;
 };
 
-// Of a slot that holds one.
-JPH::TwoBodyConstraint* BackendOf(ConstraintSlot& slot)
-{
-    if (const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held))
-        return driven->Backend;
-    return std::get<Joint>(slot.Held).Backend;
-}
-
 template <typename Desc>
 PhysicsConstraintId AddJoint(PhysicsWorldImpl& impl, const Desc& desc)
 {
@@ -320,22 +312,31 @@ bool PhysicsWorld::CanJoin(const JointEnd& a, const JointEnd& b) const
 
 void PhysicsWorld::OrderConstraints(std::span<const PhysicsConstraintId> constraints)
 {
-    std::vector<JPH::TwoBodyConstraint*> listed;
+    // Joints and driven poses hold places in ranges of their own, so each kind is ordered among itself.
+    std::vector<JPH::TwoBodyConstraint*> joints;
+    std::vector<JPH::TwoBodyConstraint*> poses;
     std::vector<bool> taken(Impl->Constraints.size(), false);
     for (const PhysicsConstraintId id : constraints)
     {
         if (!IsConstraintValid(id) || taken[id.Index])
             continue;
         taken[id.Index] = true;
-        listed.push_back(BackendOf(Impl->Constraints[id.Index]));
+        ConstraintSlot& slot = Impl->Constraints[id.Index];
+        if (const Joint* joint = std::get_if<Joint>(&slot.Held))
+            joints.push_back(joint->Backend);
+        else
+            poses.push_back(std::get<DrivenPose>(slot.Held).Backend);
     }
-    std::vector<uint32_t> places;
-    places.reserve(listed.size());
-    for (const JPH::TwoBodyConstraint* joint : listed)
-        places.push_back(joint->GetConstraintPriority());
-    std::ranges::sort(places);
-    for (std::size_t index = 0; index < listed.size(); ++index)
-        listed[index]->SetConstraintPriority(places[index]);
+    for (std::vector<JPH::TwoBodyConstraint*>* kind : { &joints, &poses })
+    {
+        std::vector<uint32_t> places;
+        places.reserve(kind->size());
+        for (const JPH::TwoBodyConstraint* constraint : *kind)
+            places.push_back(constraint->GetConstraintPriority());
+        std::ranges::sort(places);
+        for (std::size_t index = 0; index < kind->size(); ++index)
+            (*kind)[index]->SetConstraintPriority(places[index]);
+    }
 }
 
 void PhysicsWorld::SetJointMotor(PhysicsConstraintId id, const JointMotor& motor)

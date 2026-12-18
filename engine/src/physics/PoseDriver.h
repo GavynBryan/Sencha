@@ -33,6 +33,8 @@ struct DrivenPose
     PoseDriveResponse AngularResponse = PoseDriveResponse::Locked;
     float MaxForce = 0.0f;
     float MaxTorque = 0.0f;
+    float LinearReachPerSpeed = 0.0f; // of a spring response; see ReachPerSpeed
+    float AngularReachPerSpeed = 0.0f;
     uint64_t UserData = 0;
 
     std::unique_ptr<JPH::Body, AnchorFree> Anchor;

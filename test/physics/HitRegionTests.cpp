@@ -71,6 +71,24 @@ TEST(RaycastShape, FindsWhereARayEntersEachPrimitive)
     EXPECT_NEAR(*RaycastShape(CollisionShape::MakeSphere(1.0f), At(Vec3d::Zero()), Vec3d::Zero(), along, 10.0f), 0.0f, 1e-4f);
 }
 
+TEST(RaycastShape, SaysWhichWayTheSurfaceFacesWhereItWasEntered)
+{
+    const Vec3d along(1, 0, 0);
+    const auto sphere = RaycastShapeSurface(CollisionShape::MakeSphere(0.5f), At(Vec3d(5, 0, 0)), Vec3d::Zero(), along, 10.0f);
+    ASSERT_TRUE(sphere);
+    EXPECT_NEAR(sphere->Distance, 4.5f, 1e-3f);
+    EXPECT_NEAR(sphere->Normal.X, -1.0f, 1e-3f);
+
+    const Quatf quarter = Quatf::FromAxisAngle(Vec3d::Up(), std::numbers::pi_v<float> / 2.0f);
+    const auto box = RaycastShapeSurface(CollisionShape::MakeBox(Vec3d(0.1f, 1, 2)), At(Vec3d(5, 0, 0), quarter),
+                                         Vec3d::Zero(), along, 10.0f);
+    ASSERT_TRUE(box);
+    EXPECT_NEAR(box->Distance, 3.0f, 1e-3f);
+    EXPECT_NEAR(box->Normal.X, -1.0f, 1e-3f) << "in the world, not the box's own space";
+    EXPECT_NEAR(std::abs(box->Normal.Z), 0.0f, 1e-3f);
+    EXPECT_FALSE(RaycastShapeSurface(CollisionShape::MakeSphere(0.5f), At(Vec3d(5, 2, 0)), Vec3d::Zero(), along, 10.0f));
+}
+
 TEST(HitRegions, TheFirstPartTheRayEntersWins)
 {
     RegionWorld world;

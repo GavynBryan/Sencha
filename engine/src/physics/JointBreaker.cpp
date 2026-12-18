@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace
 {
@@ -69,25 +70,43 @@ void JointBreaker::Watch(PhysicsConstraintId id, const JPH::TwoBodyConstraint& j
 {
     if (std::isinf(limits.Force) && std::isinf(limits.Torque))
         return;
-    Joints.push_back({ .Report = { .Constraint = id, .UserData = userData }, .Joint = &joint, .Limits = limits });
+    Add({ .Report = { .Constraint = id, .UserData = userData }, .Joint = &joint, .Limits = limits });
 }
 
 void JointBreaker::Measure(const JPH::TwoBodyConstraint& joint)
 {
-    Joints.push_back({ .Joint = &joint });
+    Add({ .Joint = &joint });
+}
+
+void JointBreaker::Add(Watched watched)
+{
+    Places[watched.Joint] = Joints.size();
+    Joints.push_back(std::move(watched));
 }
 
 JointLoad JointBreaker::LoadOf(const JPH::TwoBodyConstraint& joint) const
 {
-    const auto watched = std::ranges::find(Joints, &joint, &Watched::Joint);
-    if (!Listening || watched == Joints.end() || !(StepSeconds > 0.0f))
+    const auto place = Places.find(&joint);
+    if (!Listening || place == Places.end() || !(StepSeconds > 0.0f))
         return {};
-    return { watched->Impulse.Force / StepSeconds, watched->Impulse.Torque / StepSeconds };
+    const Watched& watched = Joints[place->second];
+    return { watched.Impulse.Force / StepSeconds, watched.Impulse.Torque / StepSeconds };
 }
 
 void JointBreaker::Forget(const JPH::TwoBodyConstraint& joint)
 {
-    std::erase_if(Joints, [&joint](const Watched& watched) { return watched.Joint == &joint; });
+    const auto place = Places.find(&joint);
+    if (place == Places.end())
+        return;
+    // The last takes its place; what is solved in what order is decided by priority, not by this.
+    const std::size_t at = place->second;
+    Places.erase(place);
+    if (at + 1 < Joints.size())
+    {
+        Joints[at] = std::move(Joints.back());
+        Places[Joints[at].Joint] = at;
+    }
+    Joints.pop_back();
 }
 
 void JointBreaker::BeginStep(JPH::PhysicsSystem& system)

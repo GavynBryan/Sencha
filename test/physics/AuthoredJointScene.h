@@ -105,7 +105,7 @@ public:
     {
         for (int tick = 0; tick < ticks; ++tick)
         {
-            PhysicsContext context{ Config, Loop, { kDt, ++TickIndex }, Entities(), Active, nullptr };
+            PhysicsContext context{ Config, Loop, { TickSeconds, ++TickIndex }, Entities(), Active, nullptr };
             BeforeStep(context);
             Step.Physics(context);
             AfterStep(context);
@@ -179,6 +179,9 @@ public:
     float PositionOf(EntityId joint) { return Joints().PositionOf(joint).value_or(1000.0f); }
     const PhysicsJoint& Kept(EntityId joint) { return *Reader().TryGet<PhysicsJoint>(joint); }
     PhysicsJoint& Edit(EntityId joint) { return *Entities().TryGet<PhysicsJoint>(joint); }
+
+    // What a tick lasts; a test may set it to anything, zero included.
+    float TickSeconds = kDt;
 
     LoggingProvider Logging;
     CapturedLog& Lines;

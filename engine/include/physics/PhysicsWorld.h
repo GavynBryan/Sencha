@@ -38,7 +38,8 @@ struct PhysicsWorldConfig
     // Ceiling on the error-closing speed a driven pose constraint commands,
     // beyond the target frame's own velocity. Discrete collision cannot resolve
     // arbitrary closing speeds; the cap keeps large initial error from becoming
-    // an immediate tunneling request.
+    // an immediate tunneling request. A spring is told no more error than it
+    // closes on at the cap, so one far off goes no faster than the cap.
     float MaxDriveClosingSpeed = 50.0f;
     float MaxDriveClosingAngularSpeed = 30.0f;
 };
@@ -242,15 +243,15 @@ public:
     // for any other constraint.
     [[nodiscard]] float GetJointPosition(PhysicsConstraintId id) const;
     // Solves the constraints listed, among themselves, in the order listed. Each takes a place one of
-    // them held, so those not listed keep theirs. An id that is not a live constraint is skipped.
-    // Driven poses are solved after every joint, so list them apart. Wakes nothing.
+    // them held, so those not listed keep theirs. Joints are ordered among joints and driven poses
+    // among driven poses: a pose is always solved after every joint, listed with them or not. Wakes nothing.
     void OrderConstraints(std::span<const PhysicsConstraintId> constraints);
     // The joints the last step broke, in the order they are solved. Valid until the next step.
     [[nodiscard]] std::span<const BrokenConstraint> BrokenConstraints() const;
 
     // Refused, with an assert, for a follower that is not a live dynamic body, a spring without a
-    // frequency above zero, and a limit below zero. Adding one wakes the follower, and it stays
-    // awake until the constraint goes.
+    // frequency above zero, and a limit below zero. Adding one wakes the follower, and each step
+    // it is given a target for wakes it again before it begins. Removing it wakes it once more.
     // Targets are refreshed for every live driven pose constraint before each step. An
     // unrefreshed constraint is an orchestration bug: debug builds assert;
     // release builds let go for that step and count the miss.

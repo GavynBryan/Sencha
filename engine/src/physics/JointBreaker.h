@@ -10,7 +10,9 @@
 #include <Jolt/Physics/PhysicsStepListener.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
+#include <cstddef>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 // Newtons and newton metres, or those for a time: what a joint applied over it.
@@ -51,9 +53,12 @@ private:
         bool Over = false;
     };
 
+    void Add(Watched watched);
     void ReadLoads();
 
     std::vector<Watched> Joints;
+    // Where each joint is in `Joints`.
+    std::unordered_map<const JPH::TwoBodyConstraint*, std::size_t> Places;
     std::vector<BrokenConstraint> BrokenInStep;
     float CollisionStepSeconds = 0.0f;
     float StepSeconds = 0.0f;

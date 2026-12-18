@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <numbers>
 
 namespace
 {
@@ -23,6 +24,9 @@ constexpr Axis kAngularAxes[] = { Axis::RotationX, Axis::RotationY, Axis::Rotati
 constexpr float kSpareAcceleration = 300.0f;       // metres per second squared
 constexpr float kSpareAngularAcceleration = 60.0f; // radians per second squared
 
+// A turn or a spin this small has no axis worth the name.
+constexpr float kTiny = 1e-6f;
+
 float DeltaAxisAngle(const Quatf& from, const Quatf& to, Vec3d& axisOut)
 {
     Quatf delta = (to * from.Inverse()).Normalized();
@@ -32,7 +36,7 @@ float DeltaAxisAngle(const Quatf& from, const Quatf& to, Vec3d& axisOut)
     const float w = delta.W > 1.0f ? 1.0f : delta.W;
     const float angle = 2.0f * JPH::ACos(w);
     const float s = std::sqrt(1.0f - w * w);
-    if (s < 1e-6f || angle < 1e-6f)
+    if (s < kTiny || angle < kTiny)
     {
         axisOut = Vec3d::Zero();
         return 0.0f;
@@ -47,7 +51,7 @@ BodyTransform FrameAfter(const DrivenPoseTarget& target, float seconds)
     BodyTransform frame = target.WorldFrame;
     frame.Position = frame.Position + target.LinearVelocity * seconds;
     const float spin = target.AngularVelocity.Magnitude();
-    if (spin > 0.0f)
+    if (spin > kTiny)
         frame.Rotation =
             Quatf::FromAxisAngle(target.AngularVelocity * (1.0f / spin), spin * seconds) * frame.Rotation;
     return frame;
@@ -56,6 +60,7 @@ BodyTransform FrameAfter(const DrivenPoseTarget& target, float seconds)
 // Where the follower is and where its target is, as a collision step begins.
 struct Pursuit
 {
+    Quatf Rotation;      // the follower's
     Vec3d Centre;        // the follower's centre of mass
     Vec3d CentreToFrame; // turned as the follower is
     Vec3d PositionError; // at the attachment frame
@@ -70,6 +75,7 @@ Pursuit PursuitOf(const JPH::Body& follower, const BodyTransform& local, const B
     const Quatf rotation = FromJph(follower.GetRotation());
     const Vec3d toFrame = local.Position - FromJph(follower.GetShape()->GetCenterOfMass());
     Pursuit pursuit;
+    pursuit.Rotation = rotation;
     pursuit.Centre = FromJphR(follower.GetCenterOfMassPosition());
     pursuit.CentreToFrame = rotation.RotateVector(toFrame);
     pursuit.PositionError = frame.Position - (pursuit.Centre + pursuit.CentreToFrame);
@@ -80,6 +86,29 @@ Pursuit PursuitOf(const JPH::Body& follower, const BodyTransform& local, const B
     const float angle = DeltaAxisAngle(rotation, pursuit.TargetRotation, axis);
     pursuit.TurnError = axis * angle;
     return pursuit;
+}
+
+// How far off a spring may be told its target is, per unit of closing speed: told no more than that,
+// a follower goes toward a target further away no faster. A spring held down by its damping settles at
+// its error times its frequency over twice its damping ratio; an underdamped one peaks at about its
+// error times its frequency.
+float ReachPerSpeed(float hertz, float dampingRatio)
+{
+    return std::max(1.0f, 2.0f * dampingRatio) / (2.0f * std::numbers::pi_v<float> * hertz);
+}
+
+Vec3d SpringTargetCentre(const Pursuit& pursuit, float reach)
+{
+    const Vec3d off = pursuit.TargetCentre - pursuit.Centre;
+    const float distance = off.Magnitude();
+    return distance > reach ? pursuit.Centre + off * (reach / distance) : pursuit.TargetCentre;
+}
+
+Quatf SpringTargetRotation(const Pursuit& pursuit, float reach)
+{
+    const float angle = pursuit.TurnError.Magnitude();
+    return angle > reach ? Quatf::FromAxisAngle(pursuit.TurnError * (1.0f / angle), reach) * pursuit.Rotation
+                         : pursuit.TargetRotation;
 }
 
 void LimitForce(DrivenPose& driven, float acceleration)
@@ -132,6 +161,8 @@ void PoseDriver::Realize(DrivenPose& driven, const DrivenPoseConstraintDesc& des
     joint.mAxisY2 = inertiaAxes.RotateAxisY();
     const LinearPoseDriveSettings& linear = desc.LinearDrive;
     const AngularPoseDriveSettings& angular = desc.AngularDrive;
+    driven.LinearReachPerSpeed = ReachPerSpeed(linear.FrequencyHz, linear.DampingRatio);
+    driven.AngularReachPerSpeed = ReachPerSpeed(angular.FrequencyHz, angular.DampingRatio);
     for (const Axis axis : kLinearAxes)
         joint.mMotorSettings[axis] =
             MotorOf(linear.Response, linear.FrequencyHz, linear.DampingRatio, linear.MaxForce, 0.0f);
@@ -204,7 +235,8 @@ void PoseDriver::Aim(DrivenPose& driven, float seconds) const
     }
     else
     {
-        driven.Backend->SetTargetOrientationBS(ToJph(pursuit.TargetRotation));
+        driven.Backend->SetTargetOrientationBS(
+            ToJph(SpringTargetRotation(pursuit, MaxClosingAngularSpeed * driven.AngularReachPerSpeed)));
     }
 
     Vec3d velocity = target.LinearVelocity;
@@ -218,7 +250,8 @@ void PoseDriver::Aim(DrivenPose& driven, float seconds) const
     else
     {
         velocity = velocity - target.AngularVelocity.Cross(pursuit.TargetCentreToFrame);
-        driven.Backend->SetTargetPositionCS(ToJph(pursuit.TargetCentre - anchorAt));
+        driven.Backend->SetTargetPositionCS(
+            ToJph(SpringTargetCentre(pursuit, MaxClosingSpeed * driven.LinearReachPerSpeed) - anchorAt));
     }
     // The motors measure the anchor's velocity where the follower is.
     driven.Anchor->SetLinearVelocity(ToJph(velocity - spin.Cross(pursuit.Centre - anchorAt)));

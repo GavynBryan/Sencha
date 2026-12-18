@@ -9,7 +9,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <numbers>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -315,4 +318,193 @@ TEST(PoseDrive, ATargetMayBeAnywhereByTheNextStep)
         EXPECT_LT((world.GetBodyTransform(crate).Position - there).Magnitude(), 0.01f);
         EXPECT_LT(world.GetAngularVelocity(crate).Magnitude(), 0.01f);
     }
+}
+
+namespace
+{
+// A tenth of a metre thick, across the way to a target 40 m off.
+constexpr float kWallAt = 20.0f;
+
+PhysicsBodyId ThinWall(PhysicsWorld& world)
+{
+    return world.AddBody(Solid(kGround, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(10.0f, 10.0f, 0.05f)),
+                               kAt - Vec3d(0.0f, 0.0f, kWallAt)));
+}
+
+struct Trip
+{
+    float Fastest = 0.0f;
+    float Nearest = 0.0f; // to the far side, as a z the follower's middle reached
+    Vec3d Rests = Vec3d::Zero();
+};
+
+// A crate with no limit on its spring, sent for a target 40 m off, swept as a carried body is.
+Trip FarTrip(bool wall, float hertz, float damping)
+{
+    PhysicsWorld world(Weightless());
+    if (wall)
+        (void)ThinWall(world);
+    const PhysicsBodyId crate = world.AddBody(CrateOf(20.0f));
+    world.SetMotionQuality(crate, BodyMotionQuality::Swept);
+    const auto held = world.AddDrivenPoseConstraint(Held(crate, PoseDriveResponse::Spring, hertz, damping));
+    Trip trip{ .Nearest = kAt.Z };
+    for (int tick = 0; tick < 480; ++tick)
+    {
+        Follow(world, held, Resting(kAt - Vec3d(0.0f, 0.0f, 40.0f)));
+        trip.Fastest = std::max(trip.Fastest, world.GetLinearVelocity(crate).Magnitude());
+        trip.Nearest = std::min(trip.Nearest, world.GetBodyTransform(crate).Position.Z);
+    }
+    trip.Rests = world.GetBodyTransform(crate).Position;
+    return trip;
+}
+} // namespace
+
+TEST(PoseDrive, ATargetFarOffIsClosedOnNoFasterThanTheCap)
+{
+    const float cap = PhysicsWorldConfig{}.MaxDriveClosingSpeed;
+    for (const float damping : { 1.0f, 2.0f })
+    {
+        const Trip clear = FarTrip(false, 5.0f, damping);
+        EXPECT_LE(clear.Fastest, cap) << damping;
+        EXPECT_GT(clear.Fastest, 0.5f * cap) << "it still goes at what the cap allows";
+        EXPECT_LT((clear.Rests - (kAt - Vec3d(0.0f, 0.0f, 40.0f))).Magnitude(), 0.01f) << damping;
+    }
+}
+
+TEST(PoseDrive, ATargetBeyondAThinWallDoesNotTakeTheFollowerThroughIt)
+{
+    const Trip walled = FarTrip(true, 5.0f, 1.0f);
+    EXPECT_LE(walled.Fastest, PhysicsWorldConfig{}.MaxDriveClosingSpeed);
+    EXPECT_GT(walled.Nearest, kAt.Z - kWallAt) << "the crate stays on the near side";
+    EXPECT_GT(walled.Rests.Z, kAt.Z - kWallAt);
+}
+
+namespace
+{
+// What carrying asks of a spring: a crate taken from the floor, then walked off at 5 m/s, then turned
+// half a revolution in 0.3 s, under the limits a carry has by default.
+std::uint64_t CarriedLikeA(const PhysicsWorldConfig& config)
+{
+    PhysicsWorld world(config);
+    (void)world.AddBody(Ground());
+    std::vector<PhysicsBodyId> crates;
+    std::vector<PhysicsConstraintId> held;
+    for (const float mass : { 5.0f, 30.0f, 80.0f })
+    {
+        const Vec3d at(10.0f * static_cast<float>(crates.size()), 0.5f, 0.0f);
+        crates.push_back(world.AddBody(CrateOf(mass, at)));
+        DrivenPoseConstraintDesc desc = Held(crates.back(), PoseDriveResponse::Spring, 5.0f);
+        desc.LinearDrive.MaxForce = 1500.0f;
+        desc.AngularDrive.MaxTorque = 200.0f;
+        held.push_back(world.AddDrivenPoseConstraint(desc));
+    }
+    std::uint64_t hash = kFnv1aOffsetBasis;
+    float yaw = 0.0f;
+    float walked = 0.0f;
+    constexpr float kTurnSeconds = 0.3f;
+    for (int tick = 0; tick < 300; ++tick)
+    {
+        const bool walking = tick >= 60;
+        const bool turning = tick >= 150 && tick < 150 + static_cast<int>(kTurnSeconds / kDt);
+        const float spin = turning ? kPi / kTurnSeconds : 0.0f;
+        for (std::size_t crate = 0; crate < crates.size(); ++crate)
+        {
+            DrivenPoseTarget target = Resting(Vec3d(10.0f * static_cast<float>(crate), 1.5f, -1.0f - walked), Yaw(yaw));
+            target.LinearVelocity = Vec3d(0.0f, 0.0f, walking ? -5.0f : 0.0f);
+            target.AngularVelocity = Vec3d::Up() * spin;
+            world.SetDrivenPoseTarget(held[crate], target);
+        }
+        world.Step(kDt);
+        walked += walking ? 5.0f * kDt : 0.0f;
+        yaw += spin * kDt;
+        HashBodies(hash, world, crates);
+    }
+    return hash;
+}
+} // namespace
+
+TEST(PoseDrive, TheCapLeavesWhatACarryDoesAsItWas)
+{
+    const PhysicsWorldConfig uncapped{ .MaxDriveClosingSpeed = 1e9f, .MaxDriveClosingAngularSpeed = 1e9f };
+    EXPECT_EQ(CarriedLikeA({}), CarriedLikeA(uncapped));
+}
+
+TEST(PoseDrive, AFollowerHeldStillStaysAwake)
+{
+    PhysicsWorld world;
+    const PhysicsBodyId crate = world.AddBody(CrateOf(10.0f));
+    const auto held = world.AddDrivenPoseConstraint(Held(crate, PoseDriveResponse::Spring, 5.0f));
+    for (int tick = 0; tick < 300; ++tick)
+    {
+        Follow(world, held, Resting(kAt));
+        ASSERT_TRUE(world.IsBodyActive(crate)) << tick;
+    }
+}
+
+TEST(PoseDrive, ListingADrivenPoseAmongJointsChangesNoOrder)
+{
+    const auto trace = [](bool listsThePose) {
+        PhysicsWorld world;
+        (void)world.AddBody(Ground());
+        const PhysicsBodyId crate = world.AddBody(CrateOf(10.0f, Vec3d(0.0f, 2.0f, 0.0f)));
+        const PhysicsBodyId other = world.AddBody(CrateOf(10.0f, Vec3d(2.0f, 2.0f, 0.0f)));
+        const PhysicsBodyId bodies[] = { crate, other };
+        // Two joints and a pose pulling on one body, so which is solved first decides where it goes.
+        const PhysicsConstraintId joints[] = {
+            world.AddFixedConstraint({ .A = JointEnd::World(), .B = crate, .BInA = world.GetBodyTransform(crate) }),
+            world.AddFixedConstraint({ .A = crate, .B = other, .BInA = { Vec3d(2.0f, 0.0f, 0.0f), Quatf::Identity() } }),
+        };
+        const PhysicsConstraintId pose = world.AddDrivenPoseConstraint(Held(other, PoseDriveResponse::Spring, 3.0f));
+        const PhysicsConstraintId listed[] = { pose, joints[1], joints[0] };
+        const PhysicsConstraintId onlyJoints[] = { joints[1], joints[0] };
+        if (listsThePose)
+            world.OrderConstraints(listed);
+        else
+            world.OrderConstraints(onlyJoints);
+        std::uint64_t hash = kFnv1aOffsetBasis;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            world.SetDrivenPoseTarget(pose, Resting(Vec3d(2.0f, 3.0f, 1.0f), Yaw(0.6f)));
+            world.Step(kDt);
+            HashBodies(hash, world, bodies);
+        }
+        return hash;
+    };
+    EXPECT_EQ(trace(true), trace(false)) << "a pose is no joint, and keeps its place after all of them";
+}
+
+TEST(PoseDrive, ATeardownWhileHoldingFreesEverything)
+{
+    for (int worlds = 0; worlds < 3; ++worlds)
+    {
+        PhysicsWorld world;
+        const PhysicsBodyId crate = world.AddBody(CrateOf(10.0f));
+        const auto held = world.AddDrivenPoseConstraint(Held(crate, PoseDriveResponse::Spring, 5.0f));
+        Follow(world, held, Resting(kAt), 5);
+        if (worlds == 1)
+            world.RemoveConstraint(held);
+        if (worlds == 2)
+        {
+            PhysicsWorld moved(std::move(world));
+            Follow(moved, held, Resting(kAt), 5);
+        }
+    }
+    SUCCEED() << "nothing freed a body of a world already gone, which a sanitizer would say";
+}
+
+TEST(PoseDrive, AStepOfZeroSecondsMovesNothingAndTheNextOneGoesOn)
+{
+    PhysicsWorld world(Weightless());
+    const PhysicsBodyId crate = world.AddBody(CrateOf(10.0f));
+    const auto held = world.AddDrivenPoseConstraint(Held(crate, PoseDriveResponse::Spring, 5.0f));
+    const Vec3d target = kAt + Vec3d(2.0f, 0.0f, 0.0f);
+    Follow(world, held, Resting(target), 10);
+    const BodyTransform before = world.GetBodyTransform(crate);
+    world.SetDrivenPoseTarget(held, Resting(target));
+    world.Step(0.0f);
+    EXPECT_EQ(world.GetBodyTransform(crate).Position, before.Position);
+    EXPECT_EQ(world.GetBodyTransform(crate).Rotation, before.Rotation);
+    EXPECT_EQ(world.StaleRefreshCount(), 0u);
+    Follow(world, held, Resting(target), 120);
+    EXPECT_LT((world.GetBodyTransform(crate).Position - target).Magnitude(), 0.01f);
 }

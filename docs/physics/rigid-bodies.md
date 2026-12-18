@@ -406,6 +406,11 @@ summed to 64.9 then 65.8 ms, and 69.5 then 70.4 ms, in the two pairs run under l
 The fastest crate run of each build, and the first of those sensor pairs, are in
 `docs/physics/benchmarks/collision-channels-*.json`.
 
+Four alternating pairs of this stage against the channels build, medians of the four: the 600 crates went
+from 0.760 to 0.759 ms still and from 1.376 to 1.371 ms sliding, and 16 carried crates (driven poses
+held where they began) cost 0.776 and 1.395 ms against 0.755 and 1.384 ms for none, about 1.3 microseconds
+a carry. The fastest crate run is `docs/physics/benchmarks/physics-joints-bodies-after.json`.
+
 ## Driven poses
 
 `AddDrivenPoseConstraint` makes a dynamic body, the follower, follow a place given to it each step
@@ -439,6 +444,20 @@ the simulation, so no query, contact, sensor, body count or capacity meets it, a
 constraint. It is set on the follower as each step begins and moved as the target does. Locked axes
 are velocity motors: the constraint's own position correction closes only part of an error a step.
 Driven poses are solved after every joint, in the order they were made or `OrderConstraints` gives.
+`OrderConstraints` orders joints among joints and poses among poses, so listing both together cannot move a pose before a joint.
+
+**A far target.** `PhysicsWorldConfig::MaxDriveClosingSpeed` and `MaxDriveClosingAngularSpeed`
+(50 m/s and 30 rad/s) cap how fast a driven pose closes on its target, past the target's own motion,
+so a target taken far away does not ask a body to tunnel. A locked response closes no faster than the
+cap. A spring is told no more error than it closes on at the cap: the cap over 2 pi times its
+frequency, times twice its damping ratio when that is over a half. At 5 Hz and a ratio of 1 that is
+3.2 m and 1.9 rad. A target further off is closed on at the cap, then at the spring's own rate. A spring with a limit on its force goes no faster than that allows, whatever the
+cap says. The carrying defaults stay inside these, so what they measure is as it was
+(`PoseDrive.TheCapLeavesWhatACarryDoesAsItWas`).
+
+**Awake.** Adding a driven pose wakes the follower, and each step it is given a target for wakes it
+again before it begins, so a follower held still does not fall asleep or flicker. A step it is given
+none for leaves it as any body is. Removing the constraint wakes it once more.
 
 ## Joints
 
