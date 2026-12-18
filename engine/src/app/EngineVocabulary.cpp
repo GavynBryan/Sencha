@@ -8,6 +8,8 @@
 #include <audio/AudioVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
+#include <carry/CarryEndedEvent.h>
+#include <carry/CarryVerbs.h>
 #include <authored/AuthoredApi.h>
 #include <authored/WorldVocabulary.h>
 #include <effects/EffectVerbs.h>
@@ -68,6 +70,8 @@ bool InstallEngineVocabulary(World& world)
     DeclareLinkCrossedEvent(eventScope);
     DeclareAuthoredApi<JointOperations>(&scope, &queryScope);
     DeclareJointBrokenEvent(eventScope);
+    DeclareAuthoredApi<CarryOperations>(&scope, &queryScope);
+    DeclareCarryEndedEvent(eventScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);

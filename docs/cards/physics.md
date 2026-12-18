@@ -5,6 +5,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 ## 1. Frame phases
 
 - `Simulate` (Physics lane): `RunPhysics` (`engine/src/app/EngineFramePhases.cpp:804`) runs `PhysicsStepSystem::Physics` (`engine/include/physics/PhysicsStepSystem.h:21`), `CharacterControllerSystem::Physics` (`engine/include/physics/CharacterControllerSystem.h:17`) and `SensorOverlapSystem::Physics` (`engine/include/physics/SensorOverlapSystem.h:11`).
+- `BodyCarrySystem::Physics` (`engine/include/carry/BodyCarrySystem.h`) runs before the physics step and gives each carried body its target (`docs/gameplay/carrying.md`).
 - `ZoneResidency`: `PhysicsStepSystem::ZoneResidency` (`engine/include/physics/PhysicsStepSystem.h:20`) evicts and restores bodies as zones change.
 - `RegisterPhysics` (`templates/fps/src/FpsGame.cpp:88`) is called by each game template; the engine does not schedule physics itself.
 
@@ -36,6 +37,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `AddJoint` (`engine/src/physics/PhysicsJoints.cpp`): the one way every kind of joint is checked, made and held (`docs/physics/rigid-bodies.md`, "Joints").
 - `FaultOf` (`engine/src/physics/JointFaults.cpp`): what makes a joint's description one of no joint, asked by the facade, the binding and Kyusu.
 - `JointBinding::SyncToPhysics` (`engine/src/physics/JointBinding.cpp`): makes a backend joint of each component whose ends are here, after the bodies.
+- `PoseDriver::Aim` (`engine/src/physics/PoseDriver.cpp`): what a driven pose's motors are told each collision step (`docs/physics/rigid-bodies.md`, "Driven poses").
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
 
 ## 5. Invariants
@@ -55,6 +57,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - A joint waits for an end that is named and not here: `AuthoredJoint.AnEndThatIsNotHereIsWaitedForAndIsNeverTheWorld` (`test/physics/AuthoredJointTests.cpp`).
 - A joint's angle means the same after its zone leaves and returns, and after a load: `AuthoredJoint.AHalfOpenDoorReadsTheSameAngleWhenItsZoneReturns` (`test/physics/AuthoredJointTests.cpp`) and `AuthoredJointSave.AHalfOpenDoorIsStillHalfOpenAfterALoad` (`test/physics/AuthoredJointSaveTests.cpp`).
 - Two joints on one pair keep it apart until both are gone: `AuthoredJoint.TwoJointsOnOnePairKeepItApartUntilBothAreGone` (`test/physics/AuthoredJointTests.cpp`).
+- What a driven pose is made of is in no query, contact, sensor or count: `PoseDrive.WhatItIsMadeOfIsNowhereToBeFound` (`test/physics/PoseDriveTests.cpp`).
+- A carry leaves no constraint behind however it ends: `EachWay/CarryEnds.CleanlyAndCanBeginAgain` (`test/physics/CarryTests.cpp`).
 - The default profiles meet wherever the object layers pair, which lets two bodies without a pair filter skip the channel rule: `static_assert` on `DefaultsMeetWhereLayersPair` (`engine/src/physics/PhysicsLayers.h`) and `CollisionChannelTable.DefaultProfilesMeetWhereverTheOldLayerTablePairs` (`test/physics/CollisionChannelTableTests.cpp`).
 - The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`), and with joints `JointTrace.HashIsStable` (`test/physics/JointTests.cpp`).
 

@@ -742,6 +742,20 @@ on springs and still collides.
 - Carrying is the server's, under the replication rules of Stage 4. Whether it needs
   prediction is decided when it can be felt over a connection, not now.
 
+**Done** on `claude/physics-joints`; how it works is in `docs/gameplay/carrying.md` and
+`docs/physics/rigid-bodies.md`, "Driven poses". Where the code and this plan differ:
+
+- The engine supplies the verbs too, with a limit on mass and reach. A game says in data what
+  answers a key with them. `Held` is an inventory's record with a slot, so the carry has a component
+  of its own, `BodyCarry`.
+- A locked driven pose is not made of fixed axes. The backend's position correction closes only part
+  of an error a step and drags a follower through a floor, so its axes are velocity motors with a
+  bounded strength.
+- Characters move after the step, so the hold is aimed where the carrier will be when the step ends,
+  not where it has gone.
+- A character mover now passes through what its own body is excluded from. Before, an exclusion
+  meant nothing to it.
+
 ### Across a portal
 
 A joint whose two bodies are on opposite sides of an aperture is portal Stages 10 and

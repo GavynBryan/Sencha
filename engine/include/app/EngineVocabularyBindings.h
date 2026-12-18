@@ -18,6 +18,7 @@ class AuthoredEventDispatcher;
 class AudioOperations;
 class CameraFovScaleOperations;
 class CameraShakeOperations;
+class CarryOperations;
 class ContactLineSystem;
 class CounterOperations;
 class EffectOperations;
@@ -77,6 +78,9 @@ public:
     // joint.set_motor and joint.position, answered by `joints`, which must outlive this.
     void BindJoints(const JointBinding& joints, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
+    // carry.take, carry.drop and the carry.* queries. `physics` must outlive this.
+    void BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+
     // projectile.launch, answered by `projectiles`, which must outlive this.
     void BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs);
 
@@ -119,6 +123,7 @@ private:
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<PhysicsQueryOperations> Physics;
     std::unique_ptr<JointOperations> Joints;
+    std::unique_ptr<CarryOperations> Carrying;
     std::unique_ptr<InteractUseOperations> Interaction;
     std::unique_ptr<CounterOperations> Counters;
     std::unique_ptr<InventoryOperations> Items;

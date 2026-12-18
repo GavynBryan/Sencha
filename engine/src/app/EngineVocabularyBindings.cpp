@@ -7,6 +7,7 @@
 #include <audio/AudioVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
+#include <carry/CarryVerbs.h>
 #include <effects/EffectVerbs.h>
 #include <equipment/EquipmentVocabulary.h>
 #include <gameplay_tags/GameplayTagVerbs.h>
@@ -141,4 +142,11 @@ void EngineVocabularyBindings::BindJoints(const JointBinding& joints, VerbDispat
 {
     Joints = std::make_unique<JointOperations>(Entities, joints);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Joints));
+}
+
+void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs,
+                                            AuthoredQueryDispatcher& queries)
+{
+    Carrying = std::make_unique<CarryOperations>(Entities, physics);
+    Generated.push_back(BindAuthoredApi(&verbs, &queries, *Carrying));
 }

@@ -75,6 +75,7 @@
 #include <physics/PhysicsStepSystem.h>
 #include <audio/CaptionRuntime.h>
 #include <audio/CaptionSystem.h>
+#include <carry/BodyCarrySystem.h>
 #include <core/console/ConsoleService.h>
 #include <core/logging/ConsoleLogSink.h>
 #include <core/logging/FileLogSink.h>
@@ -1617,6 +1618,12 @@ int Engine::Run(Game& game)
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
+            VocabularyBindings->BindCarrying(physics->GetSimulation(), *VerbDispatcherState, *QueryDispatcherState);
+            EngineSystems.Register<BodyCarrySystem>(
+                BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
+                                           .Movers = &physics->GetCharacterMovers(),
+                                           .Responses = EngineSystems.Get<ResponsesSystem>() });
+            EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
             {
                 VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);

@@ -1,0 +1,92 @@
+#pragma once
+
+#include <carry/BodyCarry.h>
+#include <carry/CarryEndedEvent.h>
+#include <ecs/EntityId.h>
+#include <math/geometry/3d/Aabb3d.h>
+#include <physics/PhysicsConstraintTypes.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+class CharacterMoverPool;
+class PhysicsWorld;
+class ResponsesSystem;
+class World;
+struct PhysicsContext;
+struct ZoneResidencyContext;
+
+// Holds what every BodyCarry names in front of its carrier (docs/gameplay/carrying.md). Runs
+// before the physics step and before it lets the bodies of a leaving zone go.
+class BodyCarrySystem
+{
+public:
+    struct Services
+    {
+        PhysicsWorld* Physics = nullptr;
+        const CharacterMoverPool* Movers = nullptr;
+        // Null where nothing hears that a carry ended.
+        ResponsesSystem* Responses = nullptr;
+    };
+
+    // Seconds a body may stay past its break distance.
+    static constexpr float BreakDelay = 0.5f;
+
+    explicit BodyCarrySystem(const Services& services);
+    ~BodyCarrySystem();
+
+    BodyCarrySystem(const BodyCarrySystem&) = delete;
+    BodyCarrySystem& operator=(const BodyCarrySystem&) = delete;
+
+    void ZoneResidency(ZoneResidencyContext& ctx);
+    void Physics(PhysicsContext& ctx);
+
+    // None for a carrier whose body is not held: it carries nothing, or the body is not here yet.
+    [[nodiscard]] PhysicsConstraintId ConstraintOf(EntityId carrier) const;
+    [[nodiscard]] std::size_t HeldCount() const { return Holds.size(); }
+
+private:
+    struct Hold
+    {
+        EntityId Carrier{};
+        EntityId Body{};
+        BodyCarry Seen{};
+        PhysicsBodyId CarrierPhysics{};
+        PhysicsBodyId BodyPhysics{};
+        PhysicsConstraintId Constraint{};
+        std::uint32_t CarrierSerial = 0;
+        std::uint32_t BodySerial = 0;
+        Aabb3d Bounds{};
+        // Where the last step was to leave it.
+        BodyTransform Target{};
+        float Yaw = 0.0f;
+        float Strained = 0.0f;
+    };
+    struct Passing
+    {
+        PhysicsBodyId Carrier;
+        PhysicsBodyId Body;
+    };
+
+    void EndHolds(World& world, float dt);
+    void BeginHolds(const World& world);
+    void Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body);
+    void Drive(const World& world, Hold& hold, float dt);
+    // Whether the component still asks for this hold; when it does not, nothing is told.
+    [[nodiscard]] static bool StillAsked(const World& world, const Hold& hold);
+    [[nodiscard]] std::optional<CarryEnd> WhyEnded(const World& world, Hold& hold, float dt) const;
+    void End(World& world, const Hold& hold, CarryEnd reason);
+    void Release(const World& world, const Hold& hold);
+    void PassThrough(const World& world, Hold& hold);
+    void MeetAgainWhenApart();
+    [[nodiscard]] PhysicsBodyId PhysicsOf(const World& world, EntityId carrier) const;
+
+    PhysicsWorld* Simulation;
+    const CharacterMoverPool* Movers;
+    ResponsesSystem* Responses;
+    std::vector<Hold> Holds; // sorted by carrier, which is the order endings are told in
+    // Let go while they overlapped.
+    std::vector<Passing> Overlapping;
+};

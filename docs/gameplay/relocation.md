@@ -161,8 +161,10 @@ while it draws in. A tether whose anchor entity stays on the far side of a
 mapping keeps that anchor in the space left behind (`docs/deferred.md`, "A
 tether to an entity across a link").
 
-A held physics object, when it exists (a body carried by a driven pose), registers
-a rule that follows its holder across a relocation. It never drops what it holds.
+A carried body (`BodyCarry`, `docs/gameplay/carrying.md`) has no rule. The carry sees
+that either end's `RelocationSerial` advanced and lets the body go, so it stays on its
+own side. Taking it through with its carrier waits for bodies that straddle an aperture
+(portal Stages 10 and 11).
 
 ### State that needs no rule
 

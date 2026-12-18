@@ -99,12 +99,16 @@ public:
         return entity;
     }
 
+    virtual ~AuthoredJointScene() = default;
+
     void Tick(int ticks = 1)
     {
         for (int tick = 0; tick < ticks; ++tick)
         {
             PhysicsContext context{ Config, Loop, { kDt, ++TickIndex }, Entities(), Active, nullptr };
+            BeforeStep(context);
             Step.Physics(context);
+            AfterStep(context);
             Entities().AdvanceFrame();
         }
     }
@@ -116,6 +120,7 @@ public:
         const ZoneResidencyChange change{ ZoneResidencyChangeKind::ParticipationChanged, ZoneId{ partition.Value },
                                           partition, stepped, ZoneParticipation{} };
         ZoneResidencyContext context{ Config, Entities(), std::span(&change, 1) };
+        BeforeResidency(context);
         Step.ZoneResidency(context);
         Active.Remove(partition);
     }
@@ -183,6 +188,12 @@ public:
     RuntimeWorld Runtime;
     PhysicsStepSystem Step;
     StoragePartitionSet Active;
+
+protected:
+    // What else a tick runs around the physics step.
+    virtual void BeforeStep(PhysicsContext&) {}
+    virtual void AfterStep(PhysicsContext&) {}
+    virtual void BeforeResidency(ZoneResidencyContext&) {}
 
 private:
     static WorldComponentSchema EngineSchema(ComponentSerializerRegistry& serializers)

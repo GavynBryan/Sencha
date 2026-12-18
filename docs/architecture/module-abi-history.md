@@ -3005,3 +3005,15 @@ a save gains its patches, and the scene, save and wire formats are otherwise unc
 `PhysicsWorld` gains `CanJoin`. `physics/JointFaults.h` says what makes a description one of no
 joint. `joint.set_motor`, `joint.position` and `joint.broken` join the engine's vocabulary
 (`physics/JointVerbs.h`, `physics/JointBrokenEvent.h`, `app/JointBreakSystem.h`).
+
+A driven pose takes the spring response, force limits and torque limits it refused.
+`PhysicsConstraintTelemetry` is `PositionError`, `AngularError`, `Force` and `Torque`; the two
+commanded speeds and their spellings are gone. `PhysicsWorld` gains `GetLocalBounds` and
+`AreWithin`, `PairExclusion` gains `Carried`, and `CharacterMover::Body` and
+`CharacterMoverPool::BodyOf` give the body a mover has in the world. A mover passes through
+what that body is excluded from; nothing excluded one before.
+
+`BodyCarry` (`carry/BodyCarry.h`) is what a carrier carries, held by `BodyCarrySystem`. It is
+saved and not replicated. `carry.take`, `carry.drop`, `carry.carrying`, `carry.body` and
+`carry.ended` join the engine's vocabulary (`carry/CarryVerbs.h`, `carry/CarryEndedEvent.h`).
+`math/geometry/3d/ClampedToLength.h` and `math/geometry/3d/AabbDistance.h` are new.

@@ -330,12 +330,15 @@ matter. It is a property of the pair: both still meet everything else.
   physics, and a body built again when its zone returns is excluded from nothing. Code
   that excluded the pair does it again. A body given twice, or one no longer in the
   world, is ignored.
-- **Who asked.** A pair may be excluded for two reasons (`PairExclusion`): `Asked`, the
-  default, by a game, and `Joined`, by an authored joint. Each undoes only its own, and the
-  pair meets again when neither is left.
+- **Who asked.** A pair may be excluded for three reasons (`PairExclusion`): `Asked`, the
+  default, by a game; `Joined`, by an authored joint; and `Carried`, by what carries one of
+  them (`docs/gameplay/carrying.md`). Each undoes only its own, and the pair meets again when
+  none is left.
 - **Sensors, queries and characters.** Exclusion governs only what the step solves. A
   sensor still observes a body it is excluded from, a ray or sweep still strikes both,
-  and a character mover meets a body whatever that body is excluded from.
+  and a character mover meets a body whatever that body is excluded from, unless it is from
+  the mover's own (`CharacterMover::Body`, `CharacterMoverPool::BodyOf`). A mover passes
+  through that one and cannot stand on it.
 
 **Where it is decided.** Each body in an excluded pair carries a Jolt `GroupFilter`
 holding the ids it is excluded from (`BodyPairFilter`). The backend asks it of every
@@ -402,6 +405,40 @@ still and from 1.379 to 1.400 ms sliding. The sensor benchmark's 26 observation 
 summed to 64.9 then 65.8 ms, and 69.5 then 70.4 ms, in the two pairs run under like load.
 The fastest crate run of each build, and the first of those sensor pairs, are in
 `docs/physics/benchmarks/collision-channels-*.json`.
+
+## Driven poses
+
+`AddDrivenPoseConstraint` makes a dynamic body, the follower, follow a place given to it each step
+with `SetDrivenPoseTarget`, while it goes on colliding. What it follows feels nothing. Carrying is
+made of one (`docs/gameplay/carrying.md`).
+
+Position and turn are each held in one of two ways (`PoseDriveResponse`):
+
+- **Locked.** On the target by the end of the step, unless the limit or something solid is in the
+  way. It does not fight what is in the way: past what the step needs it has 300 m/s² to spare, and
+  60 rad/s² in turning. So a follower sent into the floor lies on it, and one that carries more than
+  some thirty times its own weight sags.
+- **Spring.** Pulled by a spring of `FrequencyHz` and `DampingRatio`, which do not depend on the
+  mass. A ratio of 1 does not overshoot; the step adds a little damping of its own, about π times
+  the frequency times the length of a collision step. It rests below its target by gravity over the
+  square of 2π times the frequency: 1 cm at 5 Hz.
+
+`MaxForce` and `MaxTorque` bound both, each along every world axis and about every axis of the
+follower's inertia, so along a diagonal they come to as much as 1.7 times the number.
+
+The target is a frame and how fast it moves, so a follower does not trail one that moves steadily. A
+target not given again before a step drives nothing in it. `Teleported` puts the follower on the
+target at once.
+
+`GetConstraintTelemetry` gives the force and torque over the last step, and how far off the follower was as it
+began. The force of one that hangs still is the weight it holds.
+
+**What it is made of.** A `SixDOFConstraint` whose six axes are all motors, between the follower and
+a kinematic anchor (`PoseDriver`, `engine/src/physics/PoseDriver.h`). The anchor is never given to
+the simulation, so no query, contact, sensor, body count or capacity meets it, and it goes with the
+constraint. It is set on the follower as each step begins and moved as the target does. Locked axes
+are velocity motors: the constraint's own position correction closes only part of an error a step.
+Driven poses are solved after every joint, in the order they were made or `OrderConstraints` gives.
 
 ## Joints
 

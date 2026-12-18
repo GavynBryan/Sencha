@@ -22,6 +22,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `camera.fov_scale.hold` | lease | cosmetic / presentation | `scale: float [0.25 .. 4]`<br>`attack: float = 0 [0 ..] (s)`<br>`hold: float = 0 [0 ..] (s)`<br>`release: float = 0 [0 ..] (s)`<br>`subject?: entity` | — | — | Narrows or widens the view while held, then eases back. |
 | `camera.shake` | instant | cosmetic / presentation | `profile: data asset (camera.shake)`<br>`scale: float = 1 [0 ..]`<br>`subject?: entity`<br>`point?: vector3`<br>`seed: int = 0` | — | — | Shakes the view once. |
 | `camera.shake.hold` | lease | cosmetic / presentation | `profile: data asset (camera.shake)`<br>`scale: float = 1 [0 ..]`<br>`subject?: entity`<br>`point?: vector3`<br>`seed: int = 0` | — | — | Shakes the view while held, then lets it settle. |
+| `carry.drop` | instant | gameplay / authority_only | `carrier: entity`<br>`throw_speed: float = 0 [0 ..]` | — | `not_carrying` | Lets go of what the carrier carries. It keeps the motion it had. |
+| `carry.take` | instant | gameplay / authority_only | `carrier: entity`<br>`body: entity`<br>`distance: float = 1 [0 ..]`<br>`frequency: float = 5 [0.1 ..]`<br>`damping: float = 1 [0 ..]`<br>`max_force: float = 1500 [0 ..]`<br>`max_torque: float = 200 [0 ..]`<br>`break_distance: float = 1 [0 ..]`<br>`heaviest_mass: float = 100 [0 ..]`<br>`reach: float = 3 [0 ..]` | — | `not_dynamic`<br>`out_of_reach`<br>`already_carried`<br>`already_carrying`<br>`stood_on`<br>`too_heavy` | Takes up a dynamic body and carries it in front of the carrier's aim, on a spring. It still collides with everything but the carrier. |
 | `claims.hold` | lease | gameplay / authority_only | `group: tag`<br>`claim: tag`<br>`count: int = 1 [0 .. 4294967295]`<br>`share: float = 0 [0 ..]` | — | — | Holds a place in a group's claim while held: a role, a token, a signal. Refused when every place is taken. |
 | `counter.add` | instant | gameplay / authority_only | `name: tag`<br>`amount: int = 1`<br>`holder?: entity` | — | — | Adds to a named number, kept by saves. Reaching zero unsets it. Values past a 32-bit integer are held at its bound. |
 | `counter.set` | instant | gameplay / authority_only | `name: tag`<br>`value: int`<br>`holder?: entity` | — | — | Sets a named number, kept by saves. Zero unsets it. Values past a 32-bit integer are held at its bound. |
@@ -71,6 +73,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Query | Arguments | Result | Description |
 |---|---|---|---|
+| `carry.body` | `carrier: entity` | `entity` | What the carrier carries; unavailable when that is nothing. |
+| `carry.carrying` | `carrier: entity` | `bool` | Whether the carrier carries anything. |
 | `claims.count` | `group: tag`<br>`claim: tag` | `int` | How many places in a group's claim are held. |
 | `claims.held` | `holder: entity`<br>`group: tag`<br>`claim: tag` | `bool` | Whether the entity holds a place in a group's claim. |
 | `counter.value` | `name: tag`<br>`holder?: entity` | `int` | A named number; zero when it was never set. |
@@ -110,6 +114,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Event | Source | Payload | Instigator | Description |
 |---|---|---|---|---|
+| `carry.ended` | — | `carrier: entity`<br>`body: entity`<br>`reason: choice(too_far, parted, gone)` | — | This was carried, or was carrying, and the body was let go without being dropped. |
 | `counter.changed` | — | `name: tag`<br>`value: int`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |

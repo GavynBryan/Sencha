@@ -1,0 +1,159 @@
+# Carrying
+
+A character takes up a dynamic body and carries it in front of its aim, on a spring. The
+body still collides, so a wall stops it and it pushes what it meets. The engine holds the
+body. A game says what can be taken and which key takes it.
+
+Nothing of this is added to an entity until it first takes something.
+
+## The component
+
+`BodyCarry` (`carry/BodyCarry.h`) is on the carrier. `carry.take` adds it, and it stays, empty,
+after a drop. It is not `Held` (`docs/gameplay/held-records.md`), which is an inventory's record
+of what it holds in a numbered slot and has no body in the world.
+
+| Field | Holds |
+|---|---|
+| `body` | what is carried (`PersistableRef`); none when nothing is |
+| `turn` | the body's turn from the carrier's heading when it was taken |
+| `distance` | metres from the aim to the near side of the body |
+| `frequency`, `damping` | the spring |
+| `max_force`, `max_torque` | the most it pulls and turns with |
+| `break_distance` | how far from where it is held the body may stay |
+
+`BodyCarrySystem` (`carry/BodyCarrySystem.h`) makes a driven pose of each component
+(`docs/physics/rigid-bodies.md`, "Driven poses"), as joints are made of `PhysicsJoint`. With
+nobody carrying, it finds no component and does nothing.
+
+## Verbs, queries and the event
+
+| Name | Kind | Does |
+|---|---|---|
+| `carry.take {carrier, body, distance = 1, frequency = 5, damping = 1, max_force = 1500, max_torque = 200, break_distance = 1, heaviest_mass = 100, reach = 3}` | verb, authority only | takes the body up |
+| `carry.drop {carrier, throw_speed = 0}` | verb, authority only | lets it go; a throw adds that speed along the aim |
+| `carry.carrying {carrier}` | query | whether it carries anything |
+| `carry.body {carrier}` | query | what it carries; no answer when that is nothing |
+| `carry.ended {carrier, body, reason}` | event | a carry ended without `carry.drop` |
+
+`carry.take` refuses, in this order:
+
+- `not_dynamic`: the body has no `RigidBody`, or not a dynamic one.
+- `already_carrying`: the carrier has something.
+- `already_carried`: someone else has the body.
+- `stood_on`: the carrier stands on it.
+- `too_heavy`: it weighs more than `heaviest_mass`.
+- `out_of_reach`: its nearest side is further than `reach` from the carrier's aim, in a straight
+  line. Walls between are not looked at. `interact.use` does look, so a game that takes through it
+  cannot reach through a wall.
+
+`carry.drop` refuses `not_carrying`.
+
+## One key to pick up and put down
+
+The ability on the key uses what is looked at, or drops what is carried. The order matters: `use`
+comes first, so the press that drops does not also take the thing up again.
+
+```json
+{
+  "input_default": {"action": "use"},
+  "prediction": "none",
+  "phases": [{
+    "key": "use", "name": "Use or drop",
+    "enter": [
+      {"key": "use", "op": "invoke", "verb": "interact.use",
+       "when": {"key": "free", "not": {"key": "carrying", "query":
+         {"name": "carry.carrying", "arguments": {"carrier": {"port": "actor"}}}}},
+       "arguments": {"activator": {"port": "actor"}, "range": {"const": 2.5}}},
+      {"key": "drop", "op": "invoke", "verb": "carry.drop",
+       "when": {"key": "full", "query":
+         {"name": "carry.carrying", "arguments": {"carrier": {"port": "actor"}}}},
+       "arguments": {"carrier": {"port": "actor"}}}
+    ],
+    "then": [{"key": "done", "to": "end"}]
+  }]
+}
+```
+
+The prop's `Responses`:
+
+```json
+{
+  "pick_up": {"on": "interact.use", "sequence": {"conditions": [], "commands": [
+    {"verb": "carry.take",
+     "arguments": {"carrier": {"port": "activator"}, "body": {"port": "self"}}}]}}
+}
+```
+
+`CarryUse.OneKeyPicksAPropUpAndPutsItDownFromDataAlone` runs these two.
+
+## Where it is held
+
+In front of the carrier's `Aim` (`controller/Aim.h`), at `distance` plus how far the body reaches
+toward the carrier. A big crate is so held further out than a small one. Looking down counts to 45
+degrees and up to 70, so the body is not pulled through the carrier's feet or over its head. The
+body turns with the carrier's yaw and does not tilt with its pitch.
+
+Characters move after the physics step, so the target is where the carrier will be when the step
+ends, going by the velocity it last moved at. A carrier that starts or stops is one tick behind
+that. A carrier that is not a character is taken to stand where it was.
+
+With the defaults a body rests 1 cm below its target. That is what its weight stretches the
+spring, whatever it weighs. Measured at 60 ticks a second with one collision step:
+
+| Crate | Taken from the floor, settled in | Starting to walk at 5 m/s at once | Turning 180 degrees in 0.3 s, standing | The same, walking at 5 m/s |
+|---|---|---|---|---|
+| 5 kg, 30 cm | 0.22 s | 8 cm behind, 0.07 s | 15 cm behind, 0.40 s | 20 cm behind, 0.38 s |
+| 30 kg, 50 cm | 0.32 s | 29 cm behind, 0.23 s | 1.21 m behind, 0.75 s | 1.95 m behind, 0.77 s |
+| 80 kg, 70 cm | 0.57 s | 71 cm behind, 0.77 s | 1.93 m behind, 1.77 s | let go after 0.57 s |
+
+Each time is until it stays within 5 cm of where it rests, counted from the start of the move.
+At a steady walk none of them trails. Past the end of the turn the 5 kg crate swings 11 cm, the
+30 kg one 1 cm and the 80 kg one 13 cm.
+
+## What it meets
+
+Everything but its carrier. The two pass through each other, so the body never pushes the carrier
+and the carrier cannot stand on it. After a drop they still do until they are 2 cm apart, so letting
+go launches neither. Other characters meet it.
+
+It can still lift its carrier through something else: a carrier that stands on a plank resting on
+the carried body rises with it.
+
+`max_force` is what keeps it from shoving heavy things or pressing through. While carried the body
+is swept (`docs/physics/rigid-bodies.md`, "Motion quality"), so turning quickly does not put it
+through a thin wall. It gets its authored motion quality back when it is let go.
+
+## How it ends
+
+`carry.drop` ends it silently. Otherwise the carrier's component is emptied, the driven pose is
+removed, the body keeps its motion, and `carry.ended` goes to the responses of both:
+
+| What happens | `reason` |
+|---|---|
+| the body stays further than `break_distance` from where it is held for half a second (`BodyCarrySystem::BreakDelay`) | `too_far` |
+| either is moved by a portal, `RelocateEntity` or a history snap (its `RelocationSerial` advances) | `parted` |
+| either one's zone leaves the physics or is unloaded | `parted`; only what stays is told, and the zone's kept state holds no carry |
+| either is removed | `gone`, told to the one that is left |
+| the body is no longer dynamic, loses its collider or is made again | `gone` |
+
+- **A carrier that dies** and stays in the world still carries, because what death is belongs to the
+  game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
+- **Portals.** A body does not go through with its carrier. It drops on the side it is on.
+- **A body without `WorldTransformHistory`** that `PlaceEntity` moves has no serial to advance. It
+  is pulled back, and is let go by distance if it cannot come.
+- **`reason`** can be passed to a command, and no response condition can test it yet
+  (`docs/deferred.md`, "Testing a choice in a response's condition").
+
+## Saves
+
+`BodyCarry` is saved, as the carrier's look and velocity are. After a load the body is taken up
+again as soon as it is there, with the turn and tuning it had. Until then the carrier carries
+nothing that a query would name. What is not saved is that two are still passing through each other
+after a drop: a game saved in that moment loads with them overlapping, and they are pushed apart.
+
+## Multiplayer
+
+Carrying is the server's. Both verbs are refused on a client, and `BodyCarry` is not replicated, so
+the queries answer "nothing" there. Nor does the server tell clients how a body moves yet (Stage 4
+of `docs/plans/physics-overhaul.md`). A client simulates its own copy of a level's crate, so there it
+stays where it lay and is still solid, while the server carries it.

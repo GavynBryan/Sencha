@@ -54,6 +54,8 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.navigation.agent_progress",
     // Held by another entity about a member; the contact-line group rule ends it.
     "sencha.contact_line_state",
+    // Parted by a relocation of either end, which BodyCarrySystem sees by the serial.
+    "sencha.body_carry",
     // No position, direction or heading at all.
     "StaticMesh",
     "SkinnedMesh",
