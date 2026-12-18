@@ -767,6 +767,9 @@ tooltip and in validation; do not build a partial version here.
 A test level with a door, a lever, a pendulum, a pulley and a chain: each survives a
 save and load, a zone leaving and returning, and gives the same trace twice.
 
+**Checked** by `JointedDevice` (`test/physics/JointedDeviceTests.cpp`), headless. Loss Function's
+`levels/physics_playground` has all five to play with.
+
 ## 11. Stage 7: vehicles on one machine
 
 Goal: a car that drives well in the single-player playground, built as the server will

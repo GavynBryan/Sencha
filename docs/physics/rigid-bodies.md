@@ -726,7 +726,9 @@ trace hash is the same with it as without.
 
 `PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
 every body's pose and velocities by their exact bits against one constant for every
-platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
+platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint, and
+`JointedDevice` stops a door, a lever, a pendulum, a pulley and a chain half way, by a save and by their
+zone leaving, and finds each on its course again. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
 i7-13620H, one pinned CPU), the switch costs nothing measurable here: the summed
 `physics_and_sync_median` of all 26 cases went from 20.00 ms to 19.83 ms, and 2,048
 moving bodies from 0.669 ms to 0.668 ms a tick. GCC already built Jolt without
