@@ -65,25 +65,5 @@ void CookTransport::OfferProfiles(ActionCatalog& catalog, ActionContext& context
 
 WorkspaceTransportFacet CookTransport::Facet() const
 {
-    const CookSession::Status status = Cook.GetSession().GetStatus();
-    if (Cook.Player().IsPlaying())
-        return { .State = TransportState::Playing };
-    if (status.Active)
-    {
-        std::string text = Cook.GetPlayLoop().IsPreparing() ? "Play: " : "";
-        text += status.ProfileName;
-        if (status.UnitCount > 1)
-            text += " " + std::to_string(status.UnitNumber) + " of " + std::to_string(status.UnitCount) + ", "
-                + status.UnitName;
-        if (!status.StepName.empty())
-            text += ": " + status.StepName;
-        if (status.TotalSteps > 0)
-            text += " (" + std::to_string(status.CompletedSteps) + "/" + std::to_string(status.TotalSteps) + ")";
-        return { .State = TransportState::Cooking, .Readout = std::move(text) };
-    }
-    if (const std::optional<Problem>& stopped = Cook.GetPlayLoop().Stopped())
-        return { .State = TransportState::Failed, .Readout = stopped->Message };
-    if (!status.LastError.empty())
-        return { .State = TransportState::Failed, .Readout = status.LastError };
-    return { .State = TransportState::Idle };
+    return Cook.GetPlayLoop().TransportFacet(Cook.Player().IsPlaying());
 }

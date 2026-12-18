@@ -268,7 +268,7 @@ void LevelWorkspace::BuildPlayLoop()
                                                       Project ? &*Project : nullptr,
                                                       Assets ? &*Assets : nullptr);
     CookRuntime->RegisterConsoleCommands(engine.Console().Registry(), kCommandOwner);
-    CookRuntime->SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
+    CookRuntime->GetSession().SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
     CookRuntime->GetSession().SetSceneObserver([this](const EditorDocument& scene) { SpawnChecks.Check(scene); });
 }
 
@@ -841,8 +841,11 @@ void LevelWorkspace::PublishProblems()
     Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {
-        const std::optional<Problem>& stopped = CookRuntime->GetPlayLoop().Stopped();
-        Problems.Publish("play", stopped ? std::vector{ *stopped } : std::vector<Problem>{});
+        const PlayLoop& play = CookRuntime->GetPlayLoop();
+        std::vector<Problem> problems(play.SceneFailures().begin(), play.SceneFailures().end());
+        if (play.Stopped())
+            problems.insert(problems.begin(), *play.Stopped());
+        Problems.Publish("play", std::move(problems));
     }
 }
 

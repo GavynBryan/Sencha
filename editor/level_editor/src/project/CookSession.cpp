@@ -36,6 +36,7 @@ struct CookSession::SharedState
     std::size_t Collected = 0;
     Finished OnFinished;
     std::vector<std::string> OrderedSteps;
+    std::vector<Failure> Failures;
     std::string LastError;
     std::shared_ptr<CookControl> Control;
     Record Last;
@@ -53,6 +54,17 @@ struct CookSession::SharedState
         LastError = std::move(error);
         if (const Finished finished = std::exchange(OnFinished, {}))
             finished(outcome);
+    }
+
+    void Conclude()
+    {
+        if (Failures.empty())
+            return Finish(CookOutcome::Cooked);
+        const Failure& first = Failures.front();
+        std::string error = Units.size() > 1 ? first.Unit + ": " + first.Reason : first.Reason;
+        if (Failures.size() > 1)
+            error += " (and " + std::to_string(Failures.size() - 1) + " more)";
+        Finish(CookOutcome::Failed, std::move(error));
     }
 };
 
@@ -74,8 +86,6 @@ namespace
             if (!zone.CookedSceneRef.empty())
                 MountCookedScene(root, assets, assetsRoot / zone.CookedSceneRef);
     }
-
-    constexpr const char* kCancelled = "cook cancelled";
 
     LightingCookParams ReadLightingParams(const ConsoleRegistry& console)
     {
@@ -240,15 +250,58 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
     return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
                 const std::filesystem::path assetsRoot = AssetsRoot();
                 EditorDocument document(Logging);
-                if (!LoadDocumentForCook(document, assetsRoot / relative, assetsRoot, Assets_))
-                {
-                    error = "it could not be read";
+                if (!LoadDocumentForCook(document, assetsRoot / relative, assetsRoot, Assets_, &error))
                     return {};
-                }
                 if (skipAbstract && document.IsAbstract())
                     return {};
                 return CollectScene(document, std::filesystem::path(relative).stem().string(), relative, options, error);
             } };
+}
+
+bool CookSession::HoldsSavedWorld(const std::filesystem::path& file) const
+{
+    std::error_code ec;
+    return World_.IsWorld() && !World_.IsDirty() && !World_.IsExternallyModified()
+        && std::filesystem::equivalent(std::filesystem::path(std::string(World_.WorldPath())), file, ec);
+}
+
+std::shared_ptr<WorldDocument> CookSession::ReadWorld(const std::filesystem::path& file, std::string& error)
+{
+    auto world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
+    world->SetContentRoots({ AssetsRoot() });
+    world->SetAssetEnvironment(*Assets_);
+    if (world->LoadWorld(file.string()))
+        return world;
+    error = "could not read the world '" + file.generic_string() + "'";
+    return nullptr;
+}
+
+CookSession::Unit CookSession::WorldUnit(std::filesystem::path file, std::shared_ptr<WorldDocument> read)
+{
+    std::string name = (read != nullptr ? *read : World_).Manifest().Name;
+    return { std::move(name),
+             [this, file = std::move(file), read = std::move(read)](const DocumentCookOptions& options,
+                                                                    std::string& error) mutable -> Work {
+                 if (HoldsSavedWorld(file))
+                     return CollectWorld(World_, options, error);
+                 if (read == nullptr && (read = ReadWorld(file, error)) == nullptr)
+                     return {};
+                 return CollectWorld(*read, options, error);
+             } };
+}
+
+std::vector<CookSession::Unit> CookSession::ListUnits(const CookList& list, std::shared_ptr<WorldDocument> read)
+{
+    const WorldDocument* world = read != nullptr ? read.get() : list.World.empty() ? nullptr : &World_;
+    std::vector<Unit> units;
+    for (const std::string& scene : list.Scenes)
+        if (world == nullptr || !WorldHoldsScene(*world, AssetsRoot() / ContentRelativePath(scene)))
+            units.push_back(SceneUnit(scene, /*skipAbstract*/ true));
+    if (!list.Level.empty())
+        units.push_back(SceneUnit(list.Level, /*skipAbstract*/ false));
+    if (world != nullptr)
+        units.push_back(WorldUnit(list.World, std::move(read)));
+    return units;
 }
 
 bool CookSession::Run(const CookProfile& profile, bool forceRebuild, std::vector<Unit> units, Finished finished)
@@ -263,41 +316,38 @@ bool CookSession::Run(const CookProfile& profile, bool forceRebuild, std::vector
     State->ForceRebuild = forceRebuild;
     State->OrderedSteps = graph.OrderedSteps;
     State->LastError.clear();
+    State->Failures.clear();
     State->Units = std::move(units);
     State->Collected = 0;
-    if (!CollectNext())
-        return false;
-    if (State->Active)
-        State->OnFinished = std::move(finished);
-    else if (finished)
-        finished(CookOutcome::Cooked);
+    State->OnFinished = std::move(finished);
+    CollectNext();
     return true;
 }
 
-bool CookSession::CollectNext()
+void CookSession::Fail(const std::string& unit, std::string reason)
+{
+    Logging.GetLogger<CookSession>().Error("cook: {}{}", State->Units.size() > 1 ? unit + ": " : std::string{},
+                                           reason);
+    State->Failures.push_back({ .Unit = unit, .Reason = std::move(reason) });
+}
+
+void CookSession::CollectNext()
 {
     std::string name;
-    std::string error;
     Work work;
-    while (!work && error.empty() && State->Collected < State->Units.size())
+    while (!work && State->Collected < State->Units.size())
     {
         const Unit& unit = State->Units[State->Collected++];
         State->Control = std::make_shared<CookControl>();
+        std::string error;
         work = unit.Collect(
             { .Profile = &State->Profile, .ForceRebuild = State->ForceRebuild, .Control = State->Control }, error);
-        name = State->Units.size() > 1 ? unit.Name + ": " : std::string{};
-    }
-    if (!error.empty())
-    {
-        Logging.GetLogger<CookSession>().Error("cook: {}{}", name, error);
-        State->Finish(CookOutcome::Failed, name + error);
-        return false;
+        if (!error.empty())
+            Fail(unit.Name, std::move(error));
+        name = unit.Name;
     }
     if (!work)
-    {
-        State->Finish(CookOutcome::Cooked);
-        return true;
-    }
+        return State->Conclude();
 
     // A cook can outlive the session that started it, and the project whose
     // assets it would mount; its result then goes nowhere.
@@ -306,25 +356,21 @@ bool CookSession::CollectNext()
         const std::shared_ptr<SharedState> state = session.lock();
         if (state == nullptr)
             return;
-        const std::string failure = publish(*state);
+        std::string failure = publish(*state);
         state->Unannounced |= failure.empty();
         if (state->Cancelling)
-            return state->Finish(CookOutcome::Cancelled, kCancelled);
+            return state->Finish(CookOutcome::Cancelled);
         if (!failure.empty())
-        {
-            Logging.GetLogger<CookSession>().Error("cook: {}{}", name, failure);
-            return state->Finish(CookOutcome::Failed, name + failure);
-        }
-        (void)CollectNext();
+            Fail(name, std::move(failure));
+        CollectNext();
     });
-    return true;
 }
 
 bool CookSession::Start(const CookProfile& profile, bool forceRebuild, std::string levelName)
 {
     if (!CanStart())
         return false;
-    if (std::string gateError; SaveGate && !SaveGate(gateError))
+    if (std::string gateError; !SaveSources(gateError))
         return Refuse(std::move(gateError));
 
     std::vector<Unit> units;
@@ -335,23 +381,25 @@ bool CookSession::Start(const CookProfile& profile, bool forceRebuild, std::stri
         units.push_back({ World_.Manifest().Name, [this](const DocumentCookOptions& options, std::string& error) {
                              return CollectWorld(World_, options, error);
                          } });
-        return Run(profile, forceRebuild, std::move(units), {});
     }
-
-    // Same rule as world mode above: the cook must be a function of what is on
-    // disk, so unsaved authoring edits reach the file before they reach a
-    // cooked artifact.
-    EditorDocument& focus = World_.FocusDocument();
-    if (focus.IsDirty() && (!focus.HasFilePath() || !focus.Save()))
-        return Refuse("save the level before cooking");
-    if (levelName.empty())
-        levelName = StandaloneCookName(focus);
-    units.push_back({ levelName, [this, levelName](const DocumentCookOptions& options, std::string& error) {
-                         const EditorDocument& document = World_.FocusDocument();
-                         return CollectScene(document, levelName, StandaloneCookSource(document, levelName), options,
-                                             error);
-                     } });
-    return Run(profile, forceRebuild, std::move(units), {});
+    else
+    {
+        // Same rule as world mode above: the cook must be a function of what is
+        // on disk, so unsaved authoring edits reach the file before they reach a
+        // cooked artifact.
+        EditorDocument& focus = World_.FocusDocument();
+        if (focus.IsDirty() && (!focus.HasFilePath() || !focus.Save()))
+            return Refuse("save the level before cooking");
+        if (levelName.empty())
+            levelName = StandaloneCookName(focus);
+        units.push_back({ levelName, [this, levelName](const DocumentCookOptions& options, std::string& error) {
+                             const EditorDocument& document = World_.FocusDocument();
+                             return CollectScene(document, levelName, StandaloneCookSource(document, levelName),
+                                                 options, error);
+                         } });
+    }
+    // A run of one unit is over before Run returns when that unit is.
+    return Run(profile, forceRebuild, std::move(units), {}) && (State->Active || State->LastError.empty());
 }
 
 bool CookSession::StartList(const CookList& list, std::string_view profileId, Finished finished)
@@ -362,26 +410,19 @@ bool CookSession::StartList(const CookList& list, std::string_view profileId, Fi
     if (!profile)
         return Refuse("unknown cook profile '" + std::string(profileId) + "'");
 
-    std::shared_ptr<WorldDocument> world;
-    if (!list.World.empty())
+    std::shared_ptr<WorldDocument> read;
+    if (!list.World.empty() && !HoldsSavedWorld(list.World))
     {
-        world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
-        world->SetContentRoots({ AssetsRoot() });
-        world->SetAssetEnvironment(*Assets_);
-        if (!world->LoadWorld(list.World.string()))
-            return Refuse("could not read the world '" + list.World.generic_string() + "'");
+        std::string error;
+        if ((read = ReadWorld(list.World, error)) == nullptr)
+            return Refuse(std::move(error));
     }
-    std::vector<Unit> units;
-    for (const std::string& scene : list.Scenes)
-        if (world == nullptr || !WorldHoldsScene(*world, AssetsRoot() / ContentRelativePath(scene)))
-            units.push_back(SceneUnit(scene, /*skipAbstract*/ true));
-    if (!list.Level.empty())
-        units.push_back(SceneUnit(list.Level, /*skipAbstract*/ false));
-    if (world != nullptr)
-        units.push_back({ world->Manifest().Name, [this, world](const DocumentCookOptions& options, std::string& error) {
-                             return CollectWorld(*world, options, error);
-                         } });
-    return Run(*profile, /*forceRebuild*/ false, std::move(units), std::move(finished));
+    return Run(*profile, /*forceRebuild*/ false, ListUnits(list, std::move(read)), std::move(finished));
+}
+
+bool CookSession::SaveSources(std::string& error)
+{
+    return !SaveGate || SaveGate(error);
 }
 
 bool CookSession::StartById(std::string_view profileId,
@@ -432,7 +473,7 @@ void CookSession::Cancel()
     if (State->Control != nullptr)
         State->Control->RequestCancel();
     if (Task.IsValid() && Tasks.Cancel(Task))
-        State->Finish(CookOutcome::Cancelled, kCancelled);
+        State->Finish(CookOutcome::Cancelled);
 }
 
 bool CookSession::IsActive() const
@@ -462,6 +503,11 @@ CookSession::Status CookSession::GetStatus() const
             status.StepName = State->OrderedSteps[current];
     }
     return status;
+}
+
+std::span<const CookSession::Failure> CookSession::Failures() const
+{
+    return State->Failures;
 }
 
 const CookSession::Record* CookSession::LastRecord() const

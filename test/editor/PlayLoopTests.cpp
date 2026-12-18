@@ -14,6 +14,7 @@
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/console/ConsoleRegistry.h>
+#include <core/console/ConsoleTypes.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <projectile/Projectile.h>
@@ -22,12 +23,15 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
@@ -42,7 +46,10 @@ namespace
         return buffer.str();
     }
 
-    class PlayLoopTest : public ::testing::Test
+    // A play with its cook run on `Workers` worker threads, none being the
+    // serial reference.
+    template <std::uint32_t Workers>
+    class PlayRig : public ::testing::Test
     {
     protected:
         static void SetUpTestSuite() { RegisterDocumentSerializers(); }
@@ -56,6 +63,7 @@ namespace
             Project.ContentRoots = { AssetsDir().string() };
             World.SetContentRoots({ AssetsDir() });
             World.SetAssetEnvironment(Assets);
+            Cook.SetSaveGate([this](std::string& error) { return Sources.SaveChanged(error); });
         }
 
         void TearDown() override
@@ -96,11 +104,35 @@ namespace
             return Loop.Play(topology, "full", map);
         }
 
+        // Until `done`, draining what the workers finished, or a minute.
+        template <typename Done>
+        void WaitFor(Done done)
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+            while (!done() && std::chrono::steady_clock::now() < deadline)
+            {
+                (void)Tasks.DrainCompletions();
+                std::this_thread::yield();
+            }
+            ASSERT_TRUE(done()) << "timed out";
+        }
+
         void Pump()
         {
+            if (Workers > 0)
+                return WaitFor([this] { return !Cook.IsActive(); });
             while (Tasks.PumpWork() + Tasks.DrainCompletions() > 0)
             {
             }
+        }
+
+        // Each scene the cook collects, by file, in the order it does.
+        std::vector<std::string> Collected;
+        void RecordCollected(CookSession& cook)
+        {
+            cook.SetSceneObserver([this](const EditorDocument& scene) {
+                Collected.push_back(fs::relative(fs::path(std::string(scene.GetDisplayName())), AssetsDir()).generic_string());
+            });
         }
 
         [[nodiscard]] std::map<std::string, fs::file_time_type> CookedFiles() const
@@ -120,7 +152,7 @@ namespace
         fs::path Dir;
         LoggingProvider Logging;
         ConsoleRegistry Console;
-        AsyncTaskQueue Tasks{ 0 };
+        AsyncTaskQueue Tasks{ Workers };
         RuntimeAssets Assets{ Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{} };
         WorldDocument World{ Logging, WorldDocument::UserState::Ignored };
         ProjectDescriptor Project;
@@ -131,15 +163,28 @@ namespace
         FakeDocumentSource Documents{ "documents", Sources, Log };
         std::vector<PlayTarget> Launched;
         std::vector<PlayTopology> Topologies;
-        PlayLoop Loop{ Logging, Cook, World, &Project,
-                       { .Save = [this](std::string& error) { return Sources.SaveChanged(error); },
-                         .CanLaunch = [](std::string&) { return true; },
-                         .Launch = [this](const PlayTarget& target, PlayTopology topology, std::string&) {
-                             Launched.push_back(target);
-                             Topologies.push_back(topology);
-                             return true;
-                         } } };
+        PlayHost Host{ .CanLaunch = [](std::string&) { return true; },
+                       .Launch = [this](const PlayTarget& target, PlayTopology topology, std::string&) {
+                           Launched.push_back(target);
+                           Topologies.push_back(topology);
+                           return true;
+                       } };
+        PlayLoop Loop{ Logging, Cook, World, &Project, Host };
     };
+    using PlayLoopTest = PlayRig<0>;
+    using PlayLoopWorkerTest = PlayRig<2>;
+
+    // What a scene source that will not load says about itself.
+    std::string LoadError(LoggingProvider& logging, std::string_view text)
+    {
+        EditorDocument document(logging);
+        std::string error;
+        EXPECT_FALSE(document.LoadFromSceneText(text, &error));
+        return error;
+    }
+
+    constexpr std::string_view kNotAScene = "{ this is not a scene";
+    constexpr std::string_view kNoIdentity = "{ format_version: 3, entities: [ { components: {} } ] }";
 
     constexpr std::string_view kBoltAbility =
         R"({ "type": "authored.bindings", "version": 1, "data": {
@@ -285,11 +330,15 @@ TEST_F(PlayLoopTest, ASaveThatFailsOrConflictsLaunchesNothing)
     }
 }
 
-TEST_F(PlayLoopTest, ACookThatFailsLaunchesNothing)
+TEST_F(PlayLoopTest, EveryFailingSceneContentNamesStopsPlayWithTheCooksOwnReason)
 {
     AuthorScene("levels/range.sscene", 5.0f);
-    AuthorScene("prefabs/a_lamp.sscene", 7.0f);
-    Write("prefabs/broken.sscene", "{ this is not a scene");
+    Write("prefabs/broken.sscene", kNotAScene);
+    Write("effects/nameless.sscene", kNoIdentity);
+    Write("abilities/bolt.sdata", R"({ "type": "authored.bindings", "version": 1, "data": { "bindings": [
+        { "key": "fire", "verb": "test.fire", "arguments": { "projectile": { "asset": "asset://prefabs/broken.smap" } } },
+        { "key": "aim", "verb": "test.aim", "arguments": { "projectile": { "asset": "asset://effects/nameless.smap" } } }
+        ] } })");
     Open("levels/range.sscene");
 
     ASSERT_TRUE(Play()) << StoppedMessage();
@@ -298,6 +347,51 @@ TEST_F(PlayLoopTest, ACookThatFailsLaunchesNothing)
     ASSERT_TRUE(Loop.Stopped().has_value());
     EXPECT_EQ(Loop.Stopped()->Severity, ProblemSeverity::Error);
     EXPECT_NE(StoppedMessage().find("prefabs/broken.sscene"), std::string::npos) << StoppedMessage();
+    EXPECT_NE(StoppedMessage().find("effects/nameless.sscene"), std::string::npos) << StoppedMessage();
+
+    const std::span<const Problem> failures = Loop.SceneFailures();
+    ASSERT_EQ(failures.size(), 2u);
+    for (const Problem& failure : failures)
+        EXPECT_EQ(failure.Severity, ProblemSeverity::Error) << failure.Message;
+    EXPECT_NE(failures[0].Message.find(LoadError(Logging, kNoIdentity)), std::string::npos) << failures[0].Message;
+    EXPECT_NE(failures[1].Message.find(LoadError(Logging, kNotAScene)), std::string::npos) << failures[1].Message;
+    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/levels/range.smap")) << "the rest of the run still cooked";
+}
+
+TEST_F(PlayLoopTest, AFailingPrefabNothingNamesIsAWarningAndPlayGoesOn)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("prefabs/a_lamp.sscene", 7.0f);
+    Write("prefabs/broken.sscene", kNotAScene);
+    Write("prefabs/nameless.sscene", kNoIdentity);
+    Open("levels/range.sscene");
+
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
+    EXPECT_FALSE(Loop.Stopped().has_value()) << StoppedMessage();
+    const std::span<const Problem> failures = Loop.SceneFailures();
+    ASSERT_EQ(failures.size(), 2u);
+    EXPECT_EQ(failures[0].Severity, ProblemSeverity::Warning);
+    EXPECT_EQ(failures[1].Severity, ProblemSeverity::Warning);
+    EXPECT_NE(failures[0].Message.find("'prefabs/broken.sscene'"), std::string::npos) << failures[0].Message;
+    EXPECT_NE(failures[0].Message.find(LoadError(Logging, kNotAScene)), std::string::npos) << failures[0].Message;
+    EXPECT_NE(failures[1].Message.find(LoadError(Logging, kNoIdentity)), std::string::npos) << failures[1].Message;
+    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/prefabs/a_lamp.smap"));
+    EXPECT_EQ(Loop.TransportFacet(false).State, TransportState::Idle);
+}
+
+TEST_F(PlayLoopTest, ALevelThatFailsToCookStopsPlay)
+{
+    Write("levels/broken.sscene", kNotAScene);
+
+    EXPECT_FALSE(Play("levels/broken")) << "the one unit failed before the cook could start another";
+    Pump();
+    EXPECT_TRUE(Launched.empty());
+    EXPECT_NE(StoppedMessage().find("levels/broken.sscene"), std::string::npos) << StoppedMessage();
+    ASSERT_EQ(Loop.SceneFailures().size(), 1u);
+    EXPECT_EQ(Loop.SceneFailures()[0].Severity, ProblemSeverity::Error);
+    EXPECT_EQ(Loop.TransportFacet(false).State, TransportState::Failed);
 }
 
 TEST_F(PlayLoopTest, ACancelledCookLaunchesNothing)
@@ -315,6 +409,9 @@ TEST_F(PlayLoopTest, ACancelledCookLaunchesNothing)
     ASSERT_TRUE(Loop.Stopped().has_value());
     EXPECT_EQ(Loop.Stopped()->Severity, ProblemSeverity::Warning);
     EXPECT_NE(StoppedMessage().find("cancelled"), std::string::npos) << StoppedMessage();
+    const WorkspaceTransportFacet transport = Loop.TransportFacet(false);
+    EXPECT_EQ(transport.State, TransportState::Idle) << "a cancel is the author's own act, not a failure";
+    EXPECT_EQ(transport.Readout, StoppedMessage());
 }
 
 TEST_F(PlayLoopTest, AWorldIsCookedWithWhatItCanLoadAndLaunchedFromItsZone)
@@ -385,4 +482,167 @@ TEST_F(PlayLoopTest, ALevelIsNeverHeldToTheSpawnedPrefabRule)
     fs::create_directories(AssetsDir() / "levels");
     ASSERT_TRUE(level.SaveAs((AssetsDir() / "levels/range.sscene").generic_string()));
     EXPECT_TRUE(SpawnedPrefabProblems(level).empty());
+}
+
+TEST_F(PlayLoopTest, AWorldOpenInTheEditorIsCookedAsItIsHeldNotReadAgain)
+{
+    Write("materials/dev/gray.smat", "{}");
+    World.NewWorld("Range");
+    World.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    const fs::path worldFile = AssetsDir() / "worlds/range.sworld";
+    fs::create_directories(worldFile.parent_path());
+    ASSERT_TRUE(World.SaveWorldAs(worldFile.generic_string()));
+    // Unreadable from here on, unchanged: only the world held open can be cooked.
+    fs::permissions(worldFile, fs::perms::none);
+
+    const bool played = Play();
+    Pump();
+    fs::permissions(worldFile, fs::perms::owner_read | fs::perms::owner_write);
+    ASSERT_TRUE(played) << StoppedMessage();
+    ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
+    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.sworld.json"));
+}
+
+TEST_F(PlayLoopTest, AScenePlacedAsAZoneIsCookedByItsWorldAlone)
+{
+    Write("materials/dev/gray.smat", "{}");
+    World.NewWorld("Range");
+    World.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    const fs::path worldFile = AssetsDir() / "worlds/range.sworld";
+    fs::create_directories(worldFile.parent_path());
+    ASSERT_TRUE(World.SaveWorldAs(worldFile.generic_string()));
+    AuthorScene("prefabs/lamp.sscene", 7.0f);
+    RecordCollected(Cook);
+
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
+    EXPECT_EQ(Collected, (std::vector<std::string>{ "prefabs/lamp.sscene" }))
+        << "the zone's scene is named by the world, and the world's cook cooks it";
+}
+
+TEST_F(PlayLoopTest, AnAbstractPrefabHasNothingToCook)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    Write("prefabs/fragments/glow.sscene",
+          "{ format_version: 3, abstract: true, entities: [ { id: '00000000000000f1', components: {} } ] }");
+    Open("levels/range.sscene");
+
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
+    EXPECT_TRUE(Loop.SceneFailures().empty());
+    EXPECT_FALSE(fs::exists(AssetsDir() / ".cooked/prefabs/fragments/glow.smap"));
+}
+
+TEST_F(PlayLoopTest, APlayAskedForWhileOneWaitsLeavesThatOneAlone)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("prefabs/lamp.sscene", 7.0f);
+    Open("levels/range.sscene");
+    Loop.RegisterCommands(Console, "test", [] { return std::string("full"); });
+    const ConsoleCommandMetadata* play = Console.FindCommand("play");
+    ASSERT_NE(play, nullptr);
+
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    ASSERT_TRUE(Loop.IsPreparing());
+    ConsoleExecutionContext context{ .Registry = Console };
+    EXPECT_FALSE(play->Callback(context, {}).Succeeded());
+    EXPECT_FALSE(Play("levels/range"));
+    EXPECT_TRUE(Loop.IsPreparing());
+    EXPECT_FALSE(Loop.Stopped().has_value()) << StoppedMessage();
+
+    Pump();
+    ASSERT_EQ(Launched.size(), 1u);
+    EXPECT_FALSE(Loop.Stopped().has_value()) << "a play that launched reports nothing: " << StoppedMessage();
+}
+
+TEST_F(PlayLoopTest, ASceneSavedWhileTheCookRunsIsCookedAgainBeforeLaunch)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("effects/bolt.sscene", 7.0f);
+    Write("abilities/bolt.sdata", kBoltAbility);
+    Open("levels/range.sscene");
+    RecordCollected(Cook);
+
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    ASSERT_EQ(Collected, (std::vector<std::string>{ "effects/bolt.sscene" })) << "the bolt is read as the cook starts";
+    AuthorScene("effects/bolt.sscene", 9.0f);
+    Pump();
+    ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
+    const fs::path cookedBolt = AssetsDir() / ".cooked/effects/bolt.smap";
+    const std::string launchedWith = ReadBytes(cookedBolt);
+
+    Collected.clear();
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    ASSERT_EQ(Launched.size(), 2u) << StoppedMessage();
+    EXPECT_EQ(ReadBytes(cookedBolt), launchedWith) << "the first launch already had the save";
+    EXPECT_EQ(Collected, (std::vector<std::string>{ "effects/bolt.sscene", "levels/range.sscene" }))
+        << "with nothing saved meanwhile, the list runs once";
+}
+
+TEST_F(PlayLoopWorkerTest, WorkersCookTheSameScenesInTheSameOrderAsTheSerialPath)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("prefabs/lamp.sscene", 7.0f);
+    AuthorScene("prefabs/b_lamp.sscene", 8.0f);
+    AuthorScene("effects/bolt.sscene", 9.0f);
+    Write("abilities/bolt.sdata", kBoltAbility);
+    Open("levels/range.sscene");
+
+    std::vector<std::string> serial;
+    {
+        AsyncTaskQueue serialTasks{ 0 };
+        CookSession serialCook{ Logging, Console, serialTasks, World, &Project, &Assets };
+        RecordCollected(serialCook);
+        PlayLoop serialLoop{ Logging, serialCook, World, &Project, Host };
+        ASSERT_TRUE(serialLoop.Play(PlayTopology::Alone, "full")) << StoppedMessage();
+        while (serialTasks.PumpWork() + serialTasks.DrainCompletions() > 0)
+        {
+        }
+        serial = std::exchange(Collected, {});
+    }
+    ASSERT_EQ(serial.size(), 4u);
+
+    RecordCollected(Cook);
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    EXPECT_EQ(Collected, serial);
+    EXPECT_EQ(Launched.size(), 2u);
+}
+
+TEST_F(PlayLoopWorkerTest, ACancelWhileAWorkerCooksEndsThePlayWithNothingAfterIt)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("prefabs/lamp.sscene", 7.0f);
+    AuthorScene("prefabs/m_lamp.sscene", 8.0f);
+    Open("levels/range.sscene");
+    RecordCollected(Cook);
+
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    WaitFor([this] { return Cook.GetStatus().TotalSteps > 0 || !Cook.IsActive(); });
+    ASSERT_TRUE(Cook.IsActive()) << "the first scene was still on the worker";
+    Cook.Cancel();
+    Pump();
+    EXPECT_TRUE(Launched.empty());
+    EXPECT_EQ(Collected.size(), 1u) << "nothing is collected once the cancel is asked for";
+    ASSERT_TRUE(Loop.Stopped().has_value());
+    EXPECT_EQ(Loop.Stopped()->Severity, ProblemSeverity::Warning);
+    EXPECT_NE(StoppedMessage().find("cancelled"), std::string::npos) << StoppedMessage();
+}
+
+TEST_F(PlayLoopWorkerTest, AnEditorClosedMidCookLaunchesNothing)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    AuthorScene("prefabs/lamp.sscene", 7.0f);
+    Open("levels/range.sscene");
+
+    auto cook = std::make_unique<CookSession>(Logging, Console, Tasks, World, &Project, &Assets);
+    auto loop = std::make_unique<PlayLoop>(Logging, *cook, World, &Project, Host);
+    ASSERT_TRUE(loop->Play(PlayTopology::Alone, "full"));
+    loop.reset();
+    cook.reset();
+    Tasks.Stop();
+    EXPECT_TRUE(Launched.empty());
 }

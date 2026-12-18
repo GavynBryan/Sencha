@@ -647,12 +647,13 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
 bool LoadDocumentForCook(EditorDocument& document,
                          const std::filesystem::path& authoredScenePath,
                          const std::filesystem::path& assetsRoot,
-                         RuntimeAssets* assets)
+                         RuntimeAssets* assets,
+                         std::string* error)
 {
     document.SetContentRoots({ assetsRoot });
     if (assets != nullptr)
         document.SetAssetEnvironment(*assets);
-    return document.Load(authoredScenePath.generic_string());
+    return document.Load(authoredScenePath.generic_string(), error);
 }
 
 ProbeHaloZone CollectBakeHalo(const EditorDocument& document,

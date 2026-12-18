@@ -190,8 +190,9 @@ private:
 
 // Loads a saved scene the way every cook reads one: the scenes it places
 // resolve under assetsRoot, and asset-handle components through `assets` when
-// given. False when the file does not load.
+// given. False, with `error` saying why, when the file does not load.
 [[nodiscard]] bool LoadDocumentForCook(EditorDocument& document,
                                        const std::filesystem::path& authoredScenePath,
                                        const std::filesystem::path& assetsRoot,
-                                       RuntimeAssets* assets);
+                                       RuntimeAssets* assets,
+                                       std::string* error = nullptr);

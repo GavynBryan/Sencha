@@ -58,6 +58,13 @@ public:
         bool CacheHit = false;
     };
 
+    // A unit of a run that did not cook, and the cook's own reason.
+    struct Failure
+    {
+        std::string Unit; // a scene's content-relative path, or a world's name
+        std::string Reason;
+    };
+
     struct Status
     {
         bool Active = false;
@@ -69,11 +76,11 @@ public:
         std::string StepName;
         std::uint32_t CompletedSteps = 0;
         std::uint32_t TotalSteps = 0;
-        std::string LastError;
+        std::string LastError; // the last run's first failure
     };
 
-    // Told once how a run ended, on the owner thread; GetStatus().LastError says
-    // why one failed. Not told when the session goes first.
+    // Told once how a run ended, on the owner thread; Failures() says what
+    // failed. Not told when the session goes first.
     using Finished = std::function<void(CookOutcome)>;
 
     CookSession(LoggingProvider& logging, ConsoleRegistry& console, AsyncTaskQueue& tasks,
@@ -88,8 +95,9 @@ public:
                                  bool forceRebuild = false,
                                  std::string levelName = {});
     // `list`, as it is on disk; whatever is up to date is found so by its
-    // fingerprint. `finished` may be told before this returns; false, with
-    // LastError set and `finished` never told, when the run could not start.
+    // fingerprint. A unit that fails does not stop the run. `finished` may be
+    // told before this returns; false, with LastError set and `finished` never
+    // told, when the run could not start.
     [[nodiscard]] bool StartList(const CookList& list, std::string_view profileId, Finished finished);
     void Cancel();
     void RecookDependents(std::span<const std::string> savedSources);
@@ -99,6 +107,8 @@ public:
 
     [[nodiscard]] bool IsActive() const;
     [[nodiscard]] Status GetStatus() const;
+    // Every unit of the last run that failed, in the order they ran.
+    [[nodiscard]] std::span<const Failure> Failures() const;
     [[nodiscard]] const Record* LastRecord() const;
     [[nodiscard]] std::uint64_t PublicationSerial() const;
 
@@ -121,6 +131,8 @@ public:
 
     // Runs before a cook reads the disk; false stops the cook with `error`.
     void SetSaveGate(std::function<bool(std::string& error)> gate) { SaveGate = std::move(gate); }
+    // Runs the save gate, for a caller about to read the disk before it cooks.
+    [[nodiscard]] bool SaveSources(std::string& error);
 
     // Shown every scene a cook is about to collect, on the owner thread.
     void SetSceneObserver(std::function<void(const EditorDocument&)> observer) { SceneObserver = std::move(observer); }
@@ -142,11 +154,18 @@ private:
     [[nodiscard]] bool CanStart();
     [[nodiscard]] bool Refuse(std::string error);
     [[nodiscard]] std::optional<CookProfile> FindProfile(std::string_view profileId) const;
-    [[nodiscard]] bool CollectNext();
+    void CollectNext();
+    void Fail(const std::string& unit, std::string reason);
     [[nodiscard]] Work CollectScene(const EditorDocument& document, std::string levelName, std::string sourceRel,
                                     const DocumentCookOptions& options, std::string& error);
     [[nodiscard]] Work CollectWorld(WorldDocument& world, const DocumentCookOptions& options, std::string& error);
     [[nodiscard]] Unit SceneUnit(std::string_view assetPath, bool skipAbstract);
+    // Cooks the world open when it is `file` with nothing unsaved, and otherwise
+    // `read`, or the file read when the unit runs.
+    [[nodiscard]] Unit WorldUnit(std::filesystem::path file, std::shared_ptr<WorldDocument> read);
+    [[nodiscard]] std::vector<Unit> ListUnits(const CookList& list, std::shared_ptr<WorldDocument> read);
+    [[nodiscard]] bool HoldsSavedWorld(const std::filesystem::path& file) const;
+    [[nodiscard]] std::shared_ptr<WorldDocument> ReadWorld(const std::filesystem::path& file, std::string& error);
     [[nodiscard]] std::filesystem::path AssetsRoot() const;
     [[nodiscard]] double CellSize() const;
 

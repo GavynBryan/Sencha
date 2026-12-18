@@ -26,6 +26,19 @@ namespace
     {
         return AssetPathOf(target.Level.Name + ".sscene");
     }
+
+    std::string CookReadout(const CookSession::Status& status)
+    {
+        std::string text = status.ProfileName;
+        if (status.UnitCount > 1)
+            text += " " + std::to_string(status.UnitNumber) + " of " + std::to_string(status.UnitCount) + ", "
+                + status.UnitName;
+        if (!status.StepName.empty())
+            text += ": " + status.StepName;
+        if (status.TotalSteps > 0)
+            text += " (" + std::to_string(status.CompletedSteps) + "/" + std::to_string(status.TotalSteps) + ")";
+        return text;
+    }
 }
 
 PlayLoop::PlayLoop(LoggingProvider& logging, CookSession& cook, const WorldDocument& world,
@@ -45,72 +58,123 @@ bool PlayLoop::Stop(ProblemSeverity severity, std::string why)
         log.Error("play: {}", why);
     else
         log.Warn("play: {}", why);
+    Pending.reset();
     StoppedBy = Problem{ .Severity = severity, .Message = "Play stopped: " + std::move(why) };
     return false;
 }
 
-bool PlayLoop::Play(PlayTopology topology, std::string_view profileId, std::string_view map)
+void PlayLoop::Forget()
 {
     StoppedBy.reset();
+    Failed.clear();
+}
+
+bool PlayLoop::Play(PlayTopology topology, std::string_view profileId, std::string_view map)
+{
+    if (Pending)
+        return false;
+    Forget();
     if (Project_ == nullptr)
         return Stop(ProblemSeverity::Error, "no project is open");
     if (Cook.IsActive())
         return Stop(ProblemSeverity::Warning, "a cook is running; wait for it or cancel it");
     std::string why;
-    if (!Host.CanLaunch(why))
-        return Stop(ProblemSeverity::Error, std::move(why));
-    if (!Host.Save(why))
+    if (!Host.CanLaunch(why) || !Cook.SaveSources(why))
         return Stop(ProblemSeverity::Error, std::move(why));
 
     NoteOpen();
-    Scenes.Refresh(ProjectAssets(*Project_), std::vector<std::filesystem::path>(Project_->ContentRoots.begin(),
-                                                                                Project_->ContentRoots.end()));
-    const std::optional<PlayTarget> target = Choose(map, why);
+    (void)RefreshScenes();
+    std::optional<PlayTarget> target = Choose(map, why);
     if (!target)
         return Stop(ProblemSeverity::Error, std::move(why));
+    Pending = PendingPlay{ .Target = std::move(*target), .Topology = topology, .ProfileId = std::string(profileId) };
+    return StartCook();
+}
 
+bool PlayLoop::RefreshScenes()
+{
+    const std::vector<std::filesystem::path> roots(Project_->ContentRoots.begin(), Project_->ContentRoots.end());
+    return Scenes.Refresh(ProjectAssets(*Project_), roots);
+}
+
+CookList PlayLoop::ListFor(const PlayTarget& target) const
+{
     CookList list;
-    if (target->Level.Kind == LevelKind::World)
-        list.World = target->WorldFile;
+    if (target.Level.Kind == LevelKind::World)
+        list.World = target.WorldFile;
     else
-        list.Level = ScenePathOf(*target);
+        list.Level = ScenePathOf(target);
     for (const std::string& scene : Scenes.Paths())
         if (scene != list.Level)
             list.Scenes.push_back(scene);
+    return list;
+}
 
-    const std::weak_ptr<bool> alive = Alive;
-    Preparing = true;
-    if (!Cook.StartList(list, profileId, [this, alive, target = *target, topology](CookOutcome outcome) {
-            if (!alive.expired())
-                Cooked(outcome, target, topology);
-        }))
-    {
-        Preparing = false;
+bool PlayLoop::StartCook()
+{
+    if (!Cook.StartList(ListFor(Pending->Target), Pending->ProfileId,
+                        [this](CookOutcome outcome) { Cooked(outcome); }))
         return Stop(ProblemSeverity::Error, Cook.GetStatus().LastError);
-    }
     return !StoppedBy;
 }
 
-void PlayLoop::Cooked(CookOutcome outcome, const PlayTarget& target, PlayTopology topology)
+void PlayLoop::Cooked(CookOutcome outcome)
 {
-    Preparing = false;
     if (outcome == CookOutcome::Cancelled)
     {
         (void)Stop(ProblemSeverity::Warning, "its cook was cancelled");
         return;
     }
-    if (outcome == CookOutcome::Failed)
+    if (ReportFailures())
+        return;
+    // What was saved or changed while the cook ran is cooked before the game
+    // reads it; the second run finds the rest up to date.
+    if (!Pending->Rerun && RefreshScenes())
     {
-        (void)Stop(ProblemSeverity::Error, "its cook failed: " + Cook.GetStatus().LastError);
+        Pending->Rerun = true;
+        (void)StartCook();
         return;
     }
+    Launch();
+}
+
+bool PlayLoop::StopsPlay(const std::string& unit) const
+{
+    const std::string scene = AssetPathOf(unit);
+    return !Scenes.IsPrefab(scene) || Scenes.IsNamed(scene);
+}
+
+bool PlayLoop::ReportFailures()
+{
+    Failed.clear();
+    std::string stopping;
+    for (const CookSession::Failure& failure : Cook.Failures())
+    {
+        const bool stops = StopsPlay(failure.Unit);
+        Failed.push_back({ .Severity = stops ? ProblemSeverity::Error : ProblemSeverity::Warning,
+                           .Message = "'" + failure.Unit + "' did not cook: " + failure.Reason
+                               + (stops ? "" : ". Nothing names this prefab, so Play went on without it") });
+        if (stops)
+            stopping += (stopping.empty() ? "'" : ", '") + failure.Unit + "'";
+    }
+    if (stopping.empty())
+        return false;
+    (void)Stop(ProblemSeverity::Error, "its cook failed for " + stopping + "; the problem list says why");
+    return true;
+}
+
+void PlayLoop::Launch()
+{
+    const PendingPlay play = std::move(*Pending);
+    Pending.reset();
+    StoppedBy.reset();
     std::string why;
-    if (!Host.Launch(target, topology, why))
+    if (!Host.Launch(play.Target, play.Topology, why))
     {
         (void)Stop(ProblemSeverity::Error, std::move(why));
         return;
     }
-    History.Note(target);
+    History.Note(play.Target);
 }
 
 std::optional<PlayTarget> PlayLoop::Choose(std::string_view map, std::string& why)
@@ -154,15 +218,32 @@ void PlayLoop::NoteOpen()
         return;
     if (Open)
         History.Note(*Open);
-    if (!Preparing)
-        StoppedBy.reset();
+    if (!Pending)
+        Forget();
 }
 
 void PlayLoop::Update()
 {
     NoteOpen();
-    if (!Preparing && StoppedBy && Cook.IsActive())
+    if (!Pending && StoppedBy && Cook.IsActive())
         StoppedBy.reset();
+}
+
+WorkspaceTransportFacet PlayLoop::TransportFacet(bool playing) const
+{
+    if (playing)
+        return { .State = TransportState::Playing };
+    const CookSession::Status status = Cook.GetStatus();
+    if (status.Active)
+        return { .State = TransportState::Cooking, .Readout = (IsPreparing() ? "Play: " : "") + CookReadout(status) };
+    if (StoppedBy)
+        return { .State = StoppedBy->Severity == ProblemSeverity::Error ? TransportState::Failed : TransportState::Idle,
+                 .Readout = StoppedBy->Message };
+    if (!Failed.empty())
+        return { .State = TransportState::Idle, .Readout = Failed.front().Message };
+    if (!status.LastError.empty())
+        return { .State = TransportState::Failed, .Readout = status.LastError };
+    return { .State = TransportState::Idle };
 }
 
 void PlayLoop::RegisterCommands(ConsoleRegistry& registry, std::string_view commandOwner,
@@ -176,7 +257,9 @@ void PlayLoop::RegisterCommands(ConsoleRegistry& registry, std::string_view comm
         command.Help = help;
         command.Callback = [this, topology, profileId](ConsoleExecutionContext&, std::span<const std::string> args) {
             ConsoleResult result;
-            if (!Play(topology, profileId(), args.empty() ? std::string_view{} : std::string_view(args.front())))
+            if (IsPreparing())
+                result.Error("a play is waiting on its cook; cancel the cook to play something else");
+            else if (!Play(topology, profileId(), args.empty() ? std::string_view{} : std::string_view(args.front())))
                 result.Error(StoppedBy->Message);
             else
                 result.Info("cooking what changed, then playing");

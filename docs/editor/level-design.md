@@ -89,7 +89,21 @@ lamp's readout, and nothing launches:
 - a save that conflicts with its file or fails, naming the document;
 - no level or world to launch, a host app or game module not built, or a cook
   already running;
-- a cook that fails, naming the scene, or that is cancelled (a warning).
+- a cook that fails for the level or world, or for a scene content names (see
+  below);
+- a cook that is cancelled. That one is a warning, and the lamp stays idle.
+
+While a play waits on its cook, another `play` is refused and leaves the waiting
+one as it was. A play that launches clears what the last one reported.
+
+**When a scene fails to cook.** The cook goes on past a scene that fails, so one
+run reports every scene that failed, each as its own problem with the cook's
+reason: the parse or load error, an instance that did not resolve or has no
+recorded id, an abstract scene asked for by name. A failure of the level or
+world, or of a scene some content document names, stops the play, since the
+game would load what failed. A failure of a scene under `prefabs/` that nothing
+names is a warning, and the play still launches: nothing the game is known to
+load reads it.
 
 **What it launches.** A level or a world, never a prefab: the level or world
 open; with a prefab open, the one open or played most recently this session; or
@@ -116,11 +130,20 @@ cooked scene), since its own cook can read what that one cooked; the level or
 world cooks last. Scenes that name nothing of each other cook in path order, and
 scenes that name each other in a ring cook after the rest, in path order.
 
+**A save during the cook.** A document saved, or changed on disk, while the
+cook ran would launch stale. When the cook ends, Play asks the project's files
+again; if any was added, changed or removed since the play began, it runs the
+cook list once more before it launches. The second run finds every scene the
+first one cooked up to date, so it costs one fingerprint check per scene. It
+runs once: a save during the second run is cooked by the next play.
+
 **What it costs.** Whether a scene is out of date is the cook's own fingerprint
 check: an up-to-date scene is found so and writes nothing. That check still
 loads and composes each scene on the owner thread and hashes it on a worker, so
 an up-to-date project costs one load and one fingerprint per loadable scene, and
-a world rewrites its cooked manifest. Finding the scenes reads each content
+a world rewrites its cooked manifest. The world open in the editor is cooked as
+it is held when it has nothing unsaved and its files have not changed under it;
+otherwise the cook reads it from disk. Finding the scenes reads each content
 document once a session, and after that only documents changed on disk.
 
 **Not covered.** A level the game opens only by a name in code, or a scene that

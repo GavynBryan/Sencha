@@ -13,18 +13,11 @@ EditorCookRuntime::EditorCookRuntime(Engine& engine, WorldDocument& world, Proje
     : Session(engine.Logging(), engine.Console().Registry(), engine.Tasks(), world, project, assets)
     , Driver(engine, project)
     , Loop(engine.Logging(), Session, world, project,
-           { .Save = [this](std::string& error) { return !Save || Save(error); },
-             .CanLaunch = [this](std::string& error) { return Driver.CanLaunch(error); },
+           { .CanLaunch = [this](std::string& error) { return Driver.CanLaunch(error); },
              .Launch = [this](const PlayTarget& target, PlayTopology topology, std::string& error) {
                  return Driver.Launch(target, topology, error);
              } })
 {
-}
-
-void EditorCookRuntime::SetSaveGate(std::function<bool(std::string& error)> gate)
-{
-    Save = gate;
-    Session.SetSaveGate(std::move(gate));
 }
 
 void EditorCookRuntime::RegisterConsoleCommands(ConsoleRegistry& registry, std::string_view commandOwner)

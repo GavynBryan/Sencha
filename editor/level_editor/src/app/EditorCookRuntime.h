@@ -28,9 +28,6 @@ public:
 
     void RegisterConsoleCommands(ConsoleRegistry& registry, std::string_view commandOwner);
 
-    // Runs before a cook or a play session reads the disk; false stops it.
-    void SetSaveGate(std::function<bool(std::string& error)> gate);
-
     // Once per frame: notes what is open for Play, and refreshes the baked
     // lighting preview when one is showing and a cook has published since.
     void Update(SceneRenderQueueBuilder* previewBuilder);
@@ -63,7 +60,6 @@ public:
     // agree on the selection. Non-owning; the UI feature owns the panel.
 
 private:
-    std::function<bool(std::string& error)> Save;
     CookSession Session;
     PieDriver   Driver;
     PlayLoop    Loop;
