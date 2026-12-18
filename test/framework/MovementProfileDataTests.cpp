@@ -88,6 +88,34 @@ TEST(MovementProfileData, OrderedLayersResolveAndTrace)
     EXPECT_TRUE(resolved.Trace[2].Matched);
 }
 
+TEST(MovementProfileData, TheSpeedLimitIsTheDefaultUntilALayerGivesOne)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    const auto profile = CompileProfile(types, schemas, R"({
+        "name": "limited",
+        "layers": [
+            { "set": { "max_speed": 4 } },
+            { "when": { "support": "none" }, "set": { "speed_limit": 30 } }
+        ],
+        "modes": []
+    })");
+    ASSERT_NE(profile, nullptr);
+    GameplayTagRegistry registry;
+    const MovementProfileBindResult bound =
+        BindMovementProfile(*profile, registry, [](std::string_view) { return LocomotionModeId{}; });
+    ASSERT_TRUE(bound.IsValid()) << bound.Error;
+
+    const GameplayTagContainer tags{};
+    MovementResolveContext context;
+    context.Tags = &tags;
+    context.Support = SupportKind::Stable;
+    EXPECT_FLOAT_EQ(ResolveMovementTuning(*bound.Profile, context, 7.0f, false).Tuning.SpeedLimit,
+                    kDefaultCharacterSpeedLimit);
+    context.Support = SupportKind::None;
+    EXPECT_FLOAT_EQ(ResolveMovementTuning(*bound.Profile, context, 7.0f, false).Tuning.SpeedLimit, 30.0f);
+}
+
 TEST(MovementProfileData, AStrideLengthIsUnsetUntilALayerGivesOne)
 {
     DataAssetTypeRegistry types;
@@ -222,7 +250,7 @@ TEST(MovementProfileData, TraceSnapshotsRecordPerLayerEffectiveValues)
 TEST(MovementProfileData, TuningFieldTableCoversEveryCoefficient)
 {
     const std::span<const MovementTuningField> fields = MovementTuningFields();
-    ASSERT_EQ(fields.size(), 9u);
+    ASSERT_EQ(fields.size(), 10u);
 
     // Every row must address a distinct pair; a copy-paste slip in the table
     // would otherwise silently drop or double-apply a coefficient.

@@ -237,6 +237,7 @@ std::span<const MovementTuningField> MovementTuningFields()
         { "gravity_scale", &MovementTuningPatch::GravityScale, &ResolvedMovementTuning::GravityScale },
         { "jump_speed", &MovementTuningPatch::JumpSpeed, &ResolvedMovementTuning::JumpSpeed },
         { "stride_length", &MovementTuningPatch::StrideLength, &ResolvedMovementTuning::StrideLength },
+        { "speed_limit", &MovementTuningPatch::SpeedLimit, &ResolvedMovementTuning::SpeedLimit },
     };
     return kFields;
 }

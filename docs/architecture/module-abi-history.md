@@ -2936,6 +2936,29 @@ Save, scene, cooked and wire formats are unchanged.
 
 ## v128
 
+Openings in a floor, and limits on speed. `physics/CharacterReach.h` is new: `CharacterProbe`,
+`CharacterProbeOf` and `CharacterApertureReach`. `ApertureFrame.h` renames
+`kApertureMoverReach` to `kStraddlingRootReach` and gains `ApertureTolerance::FacesUp` and
+`ApertureFacesUp`. `LocalCollisionSets::ReachMargin` is 3.203 m, was 2.5 m, and `QueryShapeReach`
+moves with it; the class gains `AskReach`, and its layout moves. `LocalCollisionMotion` gains
+`Up`, `LocalCollisionChoice` gains `At` and `FloorOpening`, `LocalCollisionStats` gains
+`ReachRefused` and `AskedGathers`, `LocalCollisionSets` gains `MaxAskedReach`, and `Choose`
+takes an `ApertureClosed`. `CharacterMoveRequest` gains `AllowStairStep`, `CharacterSupportResult` gains `OnCarriedGeometry`, and
+`CharacterMoverPool` gains `SetApertureClosedTo`. `movement/LinkTraversal.h` gains
+`NearestRoomInFront` (was `LinkTraversalSystem`'s), `NearestRoomOnRim`, `ApertureClosedTo`
+and `LinkTraversalStats::PutOnRim`; `zone/CrossingAdmission.h` gains
+`CrossingRefusalEverywhere`.
+
+`RigidBody` and `BodyDesc` gain `MaxSpeed`. `LocomotionOutput`, `MotionRequest`,
+`ResolvedMovementTuning` and `MovementTuningPatch` gain `SpeedLimit`; `LocomotionOutput`
+grows to 32 bytes and `MotionRequest` to 40. `RigidBody`'s default is the backend's own limit, so
+existing bodies behave as before. Scene and save JSON read a record without `max_speed` at
+its default, so the scene version and the save format do not change; `RigidBody`'s schema
+fingerprint changes, so cooked scenes holding one are recooked. Nothing new is replicated:
+the wire is unchanged.
+
+## v129
+
 What collides with what is data. `physics/PhysicsTypes.h` gains `CollisionFilter`,
 `FiltersMeet`, `CollisionChannels`, the engine's profiles and query filters, and
 `DefaultCollisionFilter`. `PhysicsQueryFilter`, `BodyDesc` and `CharacterMoverConfig` each

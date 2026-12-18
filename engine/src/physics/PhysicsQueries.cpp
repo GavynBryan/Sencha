@@ -29,14 +29,6 @@
 
 namespace
 {
-TriangleSource SourceOf(const PhysicsWorldImpl& world, JPH::BodyID body, const JPH::SubShapeID& part)
-{
-    JPH::BodyLockRead lock(world.System.GetBodyLockInterface(), body);
-    if (lock.Succeeded())
-        return SourceOfHit(world, lock.GetBody(), part);
-    return TriangleSource{};
-}
-
 // The closest hit, passing over each triangle whose source the filter ignores.
 template <typename Collector>
 class ClosestKeptHit final : public Collector
@@ -239,7 +231,7 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
     // mPenetrationAxis points from the sweeping shape into the hit body; the
     // surface normal facing the sweeper is its negation.
     hit.Normal = FromJph(-result.mPenetrationAxis.Normalized());
-    const TriangleSource struck = SourceOf(impl, result.mBodyID2, result.mSubShapeID2);
+    const TriangleSource struck = SourceOfHit(impl, result.mBodyID2, result.mSubShapeID2);
     hit.Entity = struck.Entity;
     hit.Carried = struck.Carried;
     return hit;
@@ -271,7 +263,7 @@ void CollideShape(const PhysicsWorld& world,
 
     for (const JPH::CollideShapeResult& result : collector.mHits)
     {
-        const EntityId entity = SourceOf(impl, result.mBodyID2, result.mSubShapeID2).Entity;
+        const EntityId entity = SourceOfHit(impl, result.mBodyID2, result.mSubShapeID2).Entity;
         if (!IsIgnored(ignored, entity))
             out.push_back(entity);
     }

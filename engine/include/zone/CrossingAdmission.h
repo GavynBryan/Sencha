@@ -40,6 +40,14 @@ struct CrossingAdmission
     std::optional<ZoneId> Transfer{};
 };
 
+// What the link and the entity's own data decide, which the authority and every client
+// answer alike; None where only the far zone's residency or participation could refuse.
+[[nodiscard]] CrossingRefusal CrossingRefusalEverywhere(const World& world, EntityId entity,
+                                                        const ZoneCrossingRow& row, const CrossingEnd& entered);
+// The same, classifying `entity` by the World's ZoneRules, which must be installed.
+[[nodiscard]] CrossingRefusal CrossingRefusalEverywhere(const World& world, EntityId entity,
+                                                        const CrossingEnd& entered);
+
 // Whether `entity`, classified as `row`, may cross `entered`, and where it is
 // stored after: docs/zone/membership.md, "Who may cross". A transfer it names
 // is one MoveEntitiesToZones will accept.

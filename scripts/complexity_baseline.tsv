@@ -473,7 +473,7 @@
 17	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Condition
 24	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Value
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
-60	engine/src/movement/LinkTraversal.cpp	AdvanceLinkCrossing
+49	engine/src/movement/LinkTraversal.cpp	AdvanceLinkCrossing
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
 17	engine/src/movement/MovementProfileBindingCache.cpp	MovementProfileBindingCache::Get
@@ -567,7 +567,6 @@
 18	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::RebuildTopology
 17	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::ResolveAddresses
 20	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::SweepOrder
-18	engine/src/zone/CrossingAdmission.cpp	AdmitCrossing
 20	engine/src/zone/DockCrossing.cpp	FirstCrossing
 17	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::NeedsRebuild
 38	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::Rebuild

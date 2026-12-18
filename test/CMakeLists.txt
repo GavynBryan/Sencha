@@ -471,6 +471,14 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
             RESOURCE_LOCK FpsTemplateCook
             ENVIRONMENT
                 "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/portal_demo.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
+        # Openings in a floor and a ceiling (docs/zone/links.md, "Openings in a floor").
+        add_test(NAME CookFpsFloorOpeningWorld
+            COMMAND level_cook_tests --gtest_filter=CookWorld.Generate)
+        set_tests_properties(CookFpsFloorOpeningWorld PROPERTIES
+            FIXTURES_SETUP TemplateContent
+            RESOURCE_LOCK FpsTemplateCook
+            ENVIRONMENT
+                "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/floor_opening.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
     endif()
     foreach(_template platformer horror)
         if(TARGET ${_template}_game)

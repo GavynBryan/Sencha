@@ -77,6 +77,7 @@ struct BodyDesc
     float AngularDamping = 0.05f;
     bool StartAsleep = false;
     BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
+    float MaxSpeed = kDefaultBodyMaxSpeed;
     float Friction = kDefaultBodyFriction;
     float Restitution = kDefaultBodyRestitution;
     // Every solid pair this body is in appears in PhysicsWorld::ContactEvents.

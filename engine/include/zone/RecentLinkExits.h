@@ -26,7 +26,7 @@ struct RecentLinkExit
 };
 
 // A World resource: each root that came out of a link at an end letting no
-// traveller in, while it stays within kApertureMoverReach of that end. Not saved.
+// traveller in, while it stays within kStraddlingRootReach of that end. Not saved.
 class RecentLinkExits
 {
 public:
@@ -39,7 +39,7 @@ public:
     [[nodiscard]] bool AnyCameOutOf(LinkId link, DockSide end) const;
 
     // Drops what died, what names a link no longer active, and what stands
-    // farther than kApertureMoverReach from the end it came out of.
+    // farther than kStraddlingRootReach from the end it came out of.
     void Prune(const World& world, std::span<const ResolvedLink> active);
 
     // Once a frame; logs each end of a run of frames with refusals.

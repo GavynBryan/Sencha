@@ -210,6 +210,7 @@ void RigidBodyBinding::Reconcile(
             desc.AngularDamping = body->AngularDamping;
             desc.StartAsleep = body->Asleep;
             desc.MotionQuality = body->MotionQuality;
+            desc.MaxSpeed = body->MaxSpeed;
         }
 
         const PhysicsBodyId id = Simulation->AddBody(desc);

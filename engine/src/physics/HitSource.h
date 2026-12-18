@@ -21,6 +21,8 @@ struct PhysicsWorldImpl;
 
 [[nodiscard]] TriangleSource SourceOfHit(const PhysicsWorldImpl& world, const JPH::Body& body,
                                          const JPH::SubShapeID& part);
+// The same, locking the body to read it; no source for one that is invalid or gone.
+[[nodiscard]] TriangleSource SourceOfHit(const PhysicsWorldImpl& world, JPH::BodyID body, const JPH::SubShapeID& part);
 
 // A body without an entity is never ignored, though a caller with none to ignore may say so.
 [[nodiscard]] bool IsIgnored(std::span<const EntityId> ignored, EntityId entity);
