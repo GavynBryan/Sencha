@@ -697,7 +697,7 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
 
 - **Support.** The opening holds nothing up. The rim does, until the character's
   centre is over the opening. Past that, what it touches of the floor the opening
-  is cut in is no support (`SlidesOffRim`, `physics/CharacterMoverPool.cpp`): a
+  is cut in is no support (`HeldUpByRim`, `physics/CharacterMoverPool.cpp`): a
   contact on the edge reads as ground, and a character that went on standing on it
   would sink in slowly, or hang waist deep for as long as it walked against the
   far side. What stands behind the opening, the far side's floor, supports as
