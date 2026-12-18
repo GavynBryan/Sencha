@@ -117,13 +117,13 @@ TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)
         EXPECT_EQ(desc.DepthCompare, kNearestWins);
         EXPECT_TRUE(desc.DepthBiasEnable);
         // The vertex shader adds the constant part, as a fraction of what rounds.
-        EXPECT_EQ(desc.DepthBiasConstant, 0.0f);
-        EXPECT_EQ(desc.DepthBiasSlope, LinkedViewSurfaceDepthBias::Slope);
+        EXPECT_EQ(desc.DepthBiasConstantAwayFromEye, 0.0f);
+        EXPECT_EQ(desc.DepthBiasSlopeAwayFromEye, -LinkedViewSurfaceDepthBias::PixelSlopeFraction);
         EXPECT_EQ(desc.CullMode, static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT));
         EXPECT_EQ(desc.FrontFace, VK_FRONT_FACE_COUNTER_CLOCKWISE);
     }
-    EXPECT_GT(LinkedViewSurfaceDepthBias::Rounding, 0.0f);
-    EXPECT_LT(LinkedViewSurfaceDepthBias::Slope, 0.0f);
+    EXPECT_GT(LinkedViewSurfaceDepthBias::ArithmeticTermsFraction, 0.0f);
+    EXPECT_GT(LinkedViewSurfaceDepthBias::PixelSlopeFraction, 0.0f);
 }
 
 TEST(LinkedViewSurfacePipeline, AnOrdinaryPipelineIsClipped)
@@ -153,8 +153,8 @@ TEST(LinkedViewSurfaceDepthBias, HidesWhatStandsThisNearInFrontOfTheSurface)
                            Case{ VK_FORMAT_D24_UNORM_S8_UINT, 3.0, 0.0544 },
                            Case{ VK_FORMAT_D24_UNORM_S8_UINT, 100.0, 48.1 } })
     {
-        const double margin = LinkedViewSurfaceDepthBias::Rounding * termsSize(c.Distance)
-                            + LinkedViewSurfaceDepthBias::FormatSteps * FixedPointDepthStep(c.Format) * c.Distance;
+        const double margin = LinkedViewSurfaceDepthBias::ArithmeticTermsFraction * termsSize(c.Distance)
+                            + LinkedViewSurfaceDepthBias::FixedPointDepthSteps * FixedPointDepthStep(c.Format) * c.Distance;
         const double surfaceDepth = (clipZ(c.Distance) + margin) / c.Distance;
         const double hiddenTo = projection[2][3] / (surfaceDepth + projection[2][2]);
         EXPECT_NEAR((c.Distance - hiddenTo) * 1000.0, c.Millimetres, 0.03 * c.Millimetres) << c.Distance << " m";

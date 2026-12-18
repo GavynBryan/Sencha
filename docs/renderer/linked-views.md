@@ -342,48 +342,50 @@ aperture is behind the eye, so no frame shows a back face or a gap.
 **A coplanar wall.** An aperture set flat on a wall lies in the wall's face, and
 the surface, drawn before the meshes, wins that tie by standing a little in front of its
 plane. Two coplanar primitives do not land on equal depths: each is transformed, clipped
-and snapped to the subpixel grid on its own. Four margins cover what rounds apart, each
-stated in what its error is a fraction of, so that each holds at every distance:
+and snapped to the subpixel grid on its own. Four terms cover what rounds apart. Each is
+positive toward the eye and in the unit of what it covers, which is why the four are not
+one number. What each hides is what stands that near in front of the plane and still draws
+under the surface, for a surface facing the eye, a float depth buffer and planes at 0.1 and
+1000 m (`LinkedViewSurfaceDepthBias.HidesWhatStandsThisNearInFrontOfTheSurface`):
 
-| Margin | Covers | Size |
-|---|---|---|
-| `LinkedViewSurfaceDepthBias::Rounding` | the vertex shader's arithmetic | 2^-18 of the terms the clip depth is summed from |
-| `LinkedViewSurfaceDepthBias::FormatSteps` | a fixed-point depth format | 8 of its steps; nothing for a float format |
-| `LinkedViewSurfaceDepthBias::Slope` | the subpixel grid | a tenth of the depth's change across a pixel, by the rasterizer |
-| `SurfaceLift` (`LinkedViewFrame.cpp`) | the positions themselves | six times the spacing of floats as far out as the wall reaches |
+| Term | Covers | Unit | The number | Hides at 3 m | at 100 m |
+|---|---|---|---|---|---|
+| `PositionRoundingLift` (`LinkedViewFrame.cpp`) | the stored positions of the wall, the aperture and the wall's corners, each rounded to a float | metres in front of the plane, capped at half way to the eye | 6 float spacings at the wall's farthest coordinate from the origin, at least at 200 m: 6 * 2^-16 m | 0.092 mm | 0.092 mm |
+| `ArithmeticTermsFraction` | the vertex shader's arithmetic | fraction of the terms clip z is summed from | 2^-18, 64 float roundoffs (2^-24): headroom over the few roundings of a sum of four products | 0.011 mm | 0.42 mm |
+| `FixedPointDepthSteps` | a fixed-point depth format's steps; nothing for a float format | steps of the format | 8: headroom over the step or two two coplanar primitives round apart | 24-bit: 0.043 mm | 24-bit: 48 mm |
+| `PixelSlopeFraction` | the subpixel grid | fraction of the depth's change across one pixel, taken by the rasterizer | 0.1: the 4 bits of subpixel precision Vulkan guarantees move a vertex up to 1/32 of a pixel along each axis, up to 1/16 of the slope | 0.58 mm per unit of tangent | 19 mm per unit of tangent |
+
+The tangent is that of the surface's tilt from the view ray. The slope term is
+`0.1 * 2 * z * tan(fov / 2) / height` times it, at a 70 degree vertical field of view and 720
+rows. So a hand or a bolt a centimetre in front of the plane draws over a surface facing the
+eye at any distance, over one seen at 45 degrees out to about 50 m, and at 72 degrees about 17 m.
 
 Every pass projects from eye-relative positions
 ([shaders.md](shaders.md#projecting-from-the-eye)), so the arithmetic's error grows with the
-distance to what is drawn and not with its distance from the world's origin.
+distance to what is drawn and not with its distance from the world's origin. The positions
+still round to the nearest float, and those of a tilted wall and the aperture on it round
+apart. A wall's corners round too, at their own distance from the eye: the surface's nearest
+pixels are drawn from a wall whose corners may be a hundred metres off.
 
-The positions still round to the nearest float, and those of a tilted wall and the aperture on
-it round apart. A wall's corners round too, at their own distance from the eye: the surface's
-nearest pixels are drawn from a wall whose corners may be a hundred metres off. Both errors
-are lengths, so a length covers them: `MakeLinkedViewSurface` draws the rectangle in front of
-its plane by six times the spacing of floats at its farthest coordinate or at 200 m, whichever
-is more. That is 0.09 mm out to 256 m from the origin, 0.4 mm at 1 km and 1.5 mm at 4 km, and
-never more than half way to the eye
+A position rounds by at most 2^-24 of its reach, so the lift of 0.092 mm, 6 * 2^-16 m, is the
+worst rounding at a reach of 6 * 2^-16 / 2^-24 = 1536 m from the eye, and it grows with the
+reach of a wall far from the origin: 0.37 mm at 1 km, 1.5 mm at 4 km, and never more than half
+way to the eye. Past that reach, a surface more than about 1.5 km from the eye and within 200 m
+of the origin, nothing covers the rounding: the wall can show through the surface in patches,
+and nothing counts it. The game's far plane is at 1 km
 (`LinkedViewSurface.DrawsOverATiltedWallItLiesFlatOnKilometresFromTheOrigin`,
 `LinkedViewSurface.DrawsOverAWallThatReachesFarPastIt`).
 
-The cost of the margins is that what stands nearer the plane than they reach is drawn under the
-surface. For a surface facing the eye, with a float depth buffer and planes at 0.1 and 1000 m,
-`Rounding` hides 0.012 mm at 3 m, 0.12 mm at 30 m and 0.42 mm at 100 m
-(`LinkedViewSurfaceDepthBias.HidesWhatStandsThisNearInFrontOfTheSurface`), and the lift 0.09 mm
-at any distance. With a 24-bit fixed-point depth buffer the format's steps hide 0.04 mm at 3 m and
-5 cm at 100 m. The slope term is a tenth of a pixel's footprint,
-`0.1 * 2 * z * tan(fov / 2) / height`, times the tangent of the surface's tilt from the view
-ray: at a 70 degree vertical field of view and 720 rows, 0.6 mm at 3 m, 2 mm at 10 m, 6 mm at
-30 m and 2 cm at 100 m per unit of tangent. So a hand or a bolt a centimetre in front of the
-plane draws over a surface facing the eye at any distance, over one seen at 45 degrees out to
-about 50 m, and at 72 degrees about 17 m.
-The goldens check a wall
-face coplanar with the aperture never winning
-(`GoldenImage.AWallCoplanarWithALinkNeverDrawsOverIt`, `linked_flush_coplanar`),
-and a mesh a centimetre in front still drawing over it
+In an orthographic view the arithmetic term is 2^-18 of the far plane plus the distance, in
+metres: 3.8 mm at the game's near plane growing to 7.6 mm at its far plane, 38 to 76 mm for
+Kyusu's planes.
+
+The goldens check a wall face coplanar with the aperture never winning
+(`GoldenImage.AWallCoplanarWithALinkNeverDrawsOverIt`, `linked_flush_coplanar`), and a mesh a
+centimetre in front still drawing over it
 (`GoldenImage.AMeshJustInFrontOfALinkDrawsOverIt`, `linked_flush_mesh_in_front`).
 
-**The margin behind the eye.** The vertex shader adds `Rounding` and `FormatSteps`, and the
+**The margin behind the eye.** The vertex shader adds the arithmetic and fixed-point terms, and the
 pipeline's own constant bias is zero; only the slope term is the rasterizer's. A rasterizer
 counts its constant bias in units that, for a float depth format, grow with the largest depth
 the primitive reaches. Depth clamp leaves the surface unclipped in depth, so where the

@@ -159,8 +159,8 @@ bool ShadowDepthPass::EnsurePipelines(const RenderLightSet& lights, std::size_t 
         desc.DepthWrite = true;
         desc.DepthCompare = kNearestWins;
         desc.DepthBiasEnable = true;
-        desc.DepthBiasConstant = bias.Constant;
-        desc.DepthBiasSlope = bias.Slope;
+        desc.DepthBiasConstantAwayFromEye = bias.Constant;
+        desc.DepthBiasSlopeAwayFromEye = bias.Slope;
         desc.DepthFormat = VK_FORMAT_D16_UNORM;
 
         const auto variant = static_cast<ShadowPipelineId>(index);

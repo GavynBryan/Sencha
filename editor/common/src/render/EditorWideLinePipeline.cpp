@@ -29,8 +29,8 @@ void EditorWideLinePipeline::Setup(const RendererServices& services)
     config.DepthWrite = false;
     config.InstanceExpansion = 6; // two triangles per segment, built in the vertex shader
 
-    config.DepthBiasConstant = OverlayDepthBias::Constant;
-    config.DepthBiasSlope = OverlayDepthBias::Slope;
+    config.DepthBiasConstantAwayFromEye = -OverlayDepthBias::StepsTowardEye;
+    config.DepthBiasSlopeAwayFromEye = -OverlayDepthBias::SlopeTowardEye;
 
     // Alpha blend so the analytic AA feather composites (matches GpuGridRenderer).
     config.Blend.BlendEnable = true;

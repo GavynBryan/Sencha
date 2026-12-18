@@ -22,8 +22,8 @@ struct LinkedViewSurfacePushConstants
     Mat4 EyeRelativeViewProjection;
     Vec4 Eye;
     Vec2d InverseExtent;
-    float RoundingMargin = 0.0f;
-    float FormatMargin = 0.0f;
+    float ArithmeticMargin = 0.0f;
+    float FixedPointMargin = 0.0f;
 };
 
 struct LinkedViewSurfaceDrawResult
@@ -38,16 +38,17 @@ enum class LinkedViewSurfaceNearPlane : std::uint8_t
     Clip,
 };
 
-// How far in front of its plane the surface draws, so that it wins over a wall it lies flat on:
-// docs/renderer/linked-views.md, "The surface". The vertex shader adds the first two.
+// How far toward the eye the surface is drawn, each in the unit of what it covers, so that it wins
+// over a wall it lies flat on: docs/renderer/linked-views.md, "The surface".
 struct LinkedViewSurfaceDepthBias
 {
-    // Of the terms clip z is summed from.
-    static constexpr float Rounding = 0x1p-18f;
-    // Of a fixed-point depth format's step.
-    static constexpr float FormatSteps = 8.0f;
-    // The rasterizer's, of the depth's change across a pixel.
-    static constexpr float Slope = -0.1f;
+    static constexpr float UnitRoundoff = 0x1p-24f;
+    // The vertex shader's arithmetic: a fraction of the terms clip z is summed from.
+    static constexpr float ArithmeticTermsFraction = 64.0f * UnitRoundoff;
+    // A fixed-point depth format: steps of it. Nothing for a float format.
+    static constexpr float FixedPointDepthSteps = 8.0f;
+    // The subpixel grid: a fraction of the depth's change across one pixel, taken by the rasterizer.
+    static constexpr float PixelSlopeFraction = 0.1f;
 };
 
 [[nodiscard]] GraphicsPipelineDesc LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane nearPlane);

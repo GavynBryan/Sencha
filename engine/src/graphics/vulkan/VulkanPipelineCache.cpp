@@ -102,8 +102,8 @@ uint64_t VulkanPipelineCache::HashDesc(const GraphicsPipelineDesc& desc) const
     hash.FeedPod(desc.DepthWrite);
     hash.FeedPod(desc.DepthCompare);
     hash.FeedPod(desc.DepthBiasEnable);
-    hash.FeedPod(desc.DepthBiasConstant);
-    hash.FeedPod(desc.DepthBiasSlope);
+    hash.FeedPod(desc.DepthBiasConstantAwayFromEye);
+    hash.FeedPod(desc.DepthBiasSlopeAwayFromEye);
 
     const uint32_t blendCount = static_cast<uint32_t>(desc.ColorBlend.size());
     hash.FeedPod(blendCount);
@@ -180,6 +180,12 @@ VkPipeline VulkanPipelineCache::GetComputePipeline(const ComputePipelineDesc& de
 
     ComputeEntries.push_back({ desc, pipeline });
     return pipeline;
+}
+
+RasterDepthBias RasterDepthBiasOf(const GraphicsPipelineDesc& desc)
+{
+    return RasterDepthBias{ kAwayFromEye * desc.DepthBiasConstantAwayFromEye,
+                            kAwayFromEye * desc.DepthBiasSlopeAwayFromEye };
 }
 
 VkPipeline VulkanPipelineCache::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc)
@@ -273,8 +279,9 @@ VkPipeline VulkanPipelineCache::CreateGraphicsPipeline(const GraphicsPipelineDes
     raster.frontFace = desc.FrontFace;
     raster.lineWidth = 1.0f;
     raster.depthBiasEnable = desc.DepthBiasEnable ? VK_TRUE : VK_FALSE;
-    raster.depthBiasConstantFactor = kAwayFromEye * desc.DepthBiasConstant;
-    raster.depthBiasSlopeFactor = kAwayFromEye * desc.DepthBiasSlope;
+    const RasterDepthBias bias = RasterDepthBiasOf(desc);
+    raster.depthBiasConstantFactor = bias.Constant;
+    raster.depthBiasSlopeFactor = bias.Slope;
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;

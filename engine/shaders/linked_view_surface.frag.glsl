@@ -11,8 +11,8 @@ layout(push_constant) uniform SurfacePush
     mat4 EyeRelativeViewProjection;
     vec4 Eye;
     vec2 InverseExtent;
-    float RoundingMargin;
-    float FormatMargin;
+    float ArithmeticMargin;
+    float FixedPointMargin;
 } Push;
 
 layout(location = 0) flat in uint InTarget;

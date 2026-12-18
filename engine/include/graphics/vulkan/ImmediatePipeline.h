@@ -57,9 +57,9 @@ struct ImmediatePipelineConfig
     // Sets specialization constant 0 when the target has no hardware sRGB write, for
     // a shader that declares kEncodeOutput and draws opaque straight to the display.
     bool                 EncodeForTarget = false;
-    // Polygon offset applied to the depth-tested slot only (on-top draws ignore depth).
-    float                DepthBiasConstant = 0.0f;
-    float                DepthBiasSlope = 0.0f;
+    // GraphicsPipelineDesc's depth bias, for the depth-tested slot only (on-top draws ignore depth).
+    float                DepthBiasConstantAwayFromEye = 0.0f;
+    float                DepthBiasSlopeAwayFromEye = 0.0f;
 };
 
 // Uploads a per-frame vertex span to scratch and draws it into a region of
@@ -327,9 +327,9 @@ private:
         desc.DepthTest = !onTop; // on-top overlays ignore depth so they're never occluded
         desc.DepthWrite = Config.DepthWrite;
         desc.DepthCompare = kNearestWins;
-        desc.DepthBiasEnable = !onTop && (Config.DepthBiasConstant != 0.0f || Config.DepthBiasSlope != 0.0f);
-        desc.DepthBiasConstant = Config.DepthBiasConstant;
-        desc.DepthBiasSlope = Config.DepthBiasSlope;
+        desc.DepthBiasEnable = !onTop && (Config.DepthBiasConstantAwayFromEye != 0.0f || Config.DepthBiasSlopeAwayFromEye != 0.0f);
+        desc.DepthBiasConstantAwayFromEye = Config.DepthBiasConstantAwayFromEye;
+        desc.DepthBiasSlopeAwayFromEye = Config.DepthBiasSlopeAwayFromEye;
         desc.ColorBlend = { Config.Blend };
         if (Config.EncodeForTarget)
             desc.FragmentSpecializationConstants = { ShaderSpecializationConstant{

@@ -30,7 +30,7 @@ using ClipFunction = Vec4 (*)(const CameraRenderData&, const Vec3d&);
 Vec4 ClipOfSurface(const CameraRenderData& camera, const Vec3d& world)
 {
     Vec4 clip = ClipFromEye(camera, world);
-    clip.Z += LinkedViewSurfaceDepthBias::Rounding * ClipDepthTermsSize(camera, world);
+    clip.Z += LinkedViewSurfaceDepthBias::ArithmeticTermsFraction * ClipDepthTermsSize(camera, world);
     return clip;
 }
 
@@ -179,7 +179,7 @@ TEST(EyeRelativeViewProjection, GivesTheClipPositionTheViewProjectionGives)
 TEST(EyeRelativeViewProjection, CoplanarTrianglesKeepOneDepthAtEveryDistanceFromTheOrigin)
 {
     constexpr double kEyeRelativeSteps = 2.0;
-    const double tieMargin = std::ldexp(LinkedViewSurfaceDepthBias::Rounding, 24);
+    const double tieMargin = std::ldexp(LinkedViewSurfaceDepthBias::ArithmeticTermsFraction, 24);
 
     for (const float distance : { 0.0f, 50.0f, 212.0f, 1000.0f })
         EXPECT_LT(WorstCoplanarDepthError(distance, ClipFromEye), kEyeRelativeSteps) << distance << " m";

@@ -11,8 +11,8 @@ layout(push_constant) uniform SurfacePush
     mat4 EyeRelativeViewProjection;
     vec4 Eye;
     vec2 InverseExtent;
-    float RoundingMargin;
-    float FormatMargin;
+    float ArithmeticMargin;
+    float FixedPointMargin;
 } Push;
 
 layout(location = 0) in vec3 InOrigin;
@@ -49,7 +49,7 @@ void main()
     }
     const vec3 world = InOrigin + InRight * x + InUp * y;
     gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, world);
-    const float rounding = Push.RoundingMargin
-                         * ClipDepthTermsSize(Push.EyeRelativeViewProjection, world - Push.Eye.xyz);
-    gl_Position.z += TOWARD_EYE * (rounding + Push.FormatMargin * gl_Position.w);
+    const float arithmetic = Push.ArithmeticMargin
+                          * ClipDepthTermsSize(Push.EyeRelativeViewProjection, world - Push.Eye.xyz);
+    gl_Position.z += TOWARD_EYE * (arithmetic + Push.FixedPointMargin * gl_Position.w);
 }
