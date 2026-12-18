@@ -237,7 +237,6 @@ void ParticleExtractor::Extract(const ParticleRuntime& runtime, const CameraRend
     out.MeshDraws.clear();
     out.CameraRight = Vec3d(camera.View[0][0], camera.View[0][1], camera.View[0][2]);
     out.CameraUp = Vec3d(camera.View[1][0], camera.View[1][1], camera.View[1][2]);
-    out.CameraPosition = camera.Position;
     ViewPosition = camera.Position;
 
     Units.clear();

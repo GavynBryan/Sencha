@@ -101,7 +101,6 @@ struct ParticleRenderFrame
     std::vector<ParticleMeshDraw> MeshDraws;
     Vec3d CameraRight = Vec3d::Right();
     Vec3d CameraUp = Vec3d::Up();
-    Vec3d CameraPosition = Vec3d::Zero();
     std::uint32_t EmittersVisible = 0;
     std::uint32_t EmittersCulled = 0;
     // Records in view: a particle each, and a ribbon's head.
