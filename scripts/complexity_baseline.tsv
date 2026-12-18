@@ -105,7 +105,7 @@
 17	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	AppendCutNotes
 19	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	BrushModifierEditorAdapter::EditSharedInspector
 35	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::ActOnComponents
-75	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
+73	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
 19	editor/level_editor/src/authoring/EquipmentStateEditorAdapter.cpp	EquipmentStateEditorAdapter::SetInspectorValue
 19	editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp	ResponsesEditorAdapter::SetInspectorValue
 16	editor/level_editor/src/authoring/RuntimeFieldText.cpp	FormatRuntimeField
@@ -230,7 +230,7 @@
 20	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::ZoneNodes
 32	editor/level_editor/src/workspace/PendingBridgeEdit.cpp	MakeSelectedEdgePath
 26	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::OnInput
-23	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::Publish
+20	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::Publish
 21	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
 17	editor/material_editor/src/MaterialEditSession.cpp	SameMaterialDescription
 21	editor/particle_editor/src/ParticleWorkspace.cpp	ParticleWorkspace::HandlePlatformEvent

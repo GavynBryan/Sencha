@@ -111,23 +111,18 @@ AngleFan FanOf(PropertyHandleKind kind, float degrees, float reach, Vec3d centre
     return { .Apex = centre, .Axis = axis, .Across = across.Normalized(), .HalfRadians = half, .Length = length };
 }
 
-// Where `ray` meets the plane through `point`, as an offset from it.
-std::optional<Vec3d> OffsetOnPlane(const Vec3d& point, const Vec3d& normal, const Ray3d& ray)
-{
-    const float facing = ray.Direction.Dot(normal);
-    if (std::abs(facing) < 1e-4f)
-        return std::nullopt;
-    const float along = (point - ray.Origin).Dot(normal) / facing;
-    return along < 0.0f ? std::nullopt : std::optional(ray.Origin + ray.Direction * along - point);
-}
-
 // The angle, in the handle's degrees, of where `ray` crosses the fan's plane.
 std::optional<float> DegreesAt(PropertyHandleKind kind, const AngleFan& fan, const Ray3d& ray)
 {
-    const std::optional<Vec3d> offset = OffsetOnPlane(fan.Apex, fan.Axis.Cross(fan.Across), ray);
-    if (!offset)
+    const Vec3d normal = fan.Axis.Cross(fan.Across);
+    const float facing = ray.Direction.Dot(normal);
+    if (std::abs(facing) < 1e-4f)
         return std::nullopt;
-    const float degrees = ToDegrees(std::atan2(std::abs(offset->Dot(fan.Across)), offset->Dot(fan.Axis)));
+    const float along = (fan.Apex - ray.Origin).Dot(normal) / facing;
+    if (along < 0.0f)
+        return std::nullopt;
+    const Vec3d offset = ray.Origin + ray.Direction * along - fan.Apex;
+    const float degrees = ToDegrees(std::atan2(std::abs(offset.Dot(fan.Across)), offset.Dot(fan.Axis)));
     return kind == PropertyHandleKind::Spread ? std::clamp(degrees * 2.0f, 1.0f, 179.0f)
                                               : std::clamp(degrees, 1.0f, 89.0f);
 }
@@ -144,10 +139,10 @@ Vec3d TurnedPoint(const Vec3d& centre, const Vec3d& right, const Vec3d& up, floa
 // Past half a turn the far limit holds rather than zero.
 std::optional<float> TurnAt(const Vec3d& centre, const Vec3d& right, const Vec3d& up, float side, const Ray3d& ray)
 {
-    const std::optional<Vec3d> offset = OffsetOnPlane(centre, up, ray);
-    if (!offset)
+    const std::optional<double> angle = GizmoMath::AngleOnPlane(ray, centre, up, right, up.Cross(right));
+    if (!angle)
         return std::nullopt;
-    const float degrees = ToDegrees(std::atan2(offset->Dot(up.Cross(right)), offset->Dot(right)));
+    const float degrees = ToDegrees(static_cast<float>(*angle));
     return side * degrees < -90.0f ? side * 180.0f : OnSide(degrees, side);
 }
 
@@ -163,7 +158,8 @@ std::string Text(float value)
 
 std::string Readout(std::string_view label, PropertyHandleKind kind, float value)
 {
-    return IsCone(kind) || kind == PropertyHandleKind::Turn ? std::format("{}  {:.1f}\xC2\xB0", label, value) : std::format("{}  {:.2f}", label, value);
+    return IsCone(kind) || kind == PropertyHandleKind::Turn ? std::format("{}  {:.1f}\xC2\xB0", label, value)
+                                                            : std::format("{}  {:.2f}", label, value);
 }
 } // namespace
 
