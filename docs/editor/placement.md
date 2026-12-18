@@ -29,8 +29,10 @@ brush tool's surface-rest creation uses too), so a placement on a raised
 floor lands on grid lines just as one on the ground does.
 
 An entity's collider nearer than the surface is landed on instead, by its real
-shape and exactly where the pointer meets it: a body moves, so it is on no
-lattice. A sensor, and anything hidden or locked, is passed through.
+shape and where the pointer meets it. A dynamic body moves, so it is met exactly
+and is on no lattice. A collider that cannot move is level like a brush, and
+snaps across the way its surface faces. Both are seen only as far as a brush is.
+A sensor, and anything hidden or locked, is passed through.
 
 ## One pending value
 

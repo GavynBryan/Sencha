@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <ranges>
 #include <span>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
@@ -97,24 +99,33 @@ namespace
             (void)document.RestoreEntity(wanted);
     }
 
+    using ChangesById = std::unordered_map<std::uint64_t, const EntityChange*>;
+
+    // `id`, once, after its own parent, when the change set has it and wants it on `side`.
+    void RestoreWithParents(EditorDocument& document, const ChangesById& changes, PersistentEntityId id,
+                            ChangeSetSide side, std::unordered_set<std::uint64_t>& restored)
+    {
+        const auto found = changes.find(id.Value);
+        if (found == changes.end() || !restored.insert(id.Value).second)
+            return;
+        const EntityChange& change = *found->second;
+        const EntitySnapshot& wanted = *SideOf(change, side);
+        RestoreWithParents(document, changes, wanted.ParentId, side, restored);
+        RestoreOrOverwrite(document, change, wanted);
+    }
+
     // A placement projects under the parent its record names, so a parent the same edit made is
-    // put back before the placements are.
+    // put back before the placements are, and its own parent before it, however they were recorded.
     void RestoreParentsOf(EditorDocument& document, std::span<const SceneInstanceRecord> placements,
                           const EntityChangeSet& changes, ChangeSetSide side)
     {
-        std::unordered_set<std::uint64_t> parents;
+        ChangesById wanted;
+        for (const EntityChange& change : changes.Changes)
+            if (SideOf(change, side))
+                wanted.emplace(change.Id.Value, &change);
+        std::unordered_set<std::uint64_t> restored;
         for (const SceneInstanceRecord& placement : placements)
-            parents.insert(placement.Parent.Value);
-        std::vector<const EntityChange*> first;
-        for (const EntityChange& change : std::views::reverse(changes.Changes))
-            if (const std::optional<EntitySnapshot>& wanted = SideOf(change, side);
-                wanted && parents.contains(change.Id.Value))
-            {
-                parents.insert(wanted->ParentId.Value);
-                first.push_back(&change);
-            }
-        for (const EntityChange* change : std::views::reverse(first))
-            RestoreOrOverwrite(document, *change, *SideOf(*change, side));
+            RestoreWithParents(document, wanted, placement.Parent, side, restored);
     }
 
     void ApplyInstances(EditorDocument& document, const EntityChangeSet& changes, ChangeSetSide side)

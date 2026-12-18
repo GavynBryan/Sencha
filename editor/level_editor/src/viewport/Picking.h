@@ -54,6 +54,7 @@ struct SurfaceHit
 struct BodyHit
 {
     Vec3d Point = {};
+    Vec3d Normal = {}; // the way the surface faces there
     EntityId Entity = {};
     float Distance = 0.0f; // along the ray
 };
@@ -120,8 +121,9 @@ public:
     [[nodiscard]] std::optional<SurfaceHit> PickSurface(const EditorViewport& viewport,
                                                         Vec2d point,
                                                         const EditorScene& scene) const;
-    // Nearest authored collider under the cursor, by its real shape. A sensor
-    // is passed through, and a brush is met by its surface, in PickSurface.
+    // Nearest authored collider under the cursor within the distance PickSurface
+    // sees, by its real shape. A sensor is passed through, and a brush is met by
+    // its surface, in PickSurface.
     [[nodiscard]] std::optional<BodyHit> PickBody(const EditorViewport& viewport,
                                                   Vec2d point,
                                                   const EditorScene& scene) const;

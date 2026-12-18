@@ -6,7 +6,9 @@
 
 #include "document/JointAuthoring.h"
 #include "document/commands/DeleteEntityCommand.h"
+#include "document/EntityChangeSet.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
+#include "document/placement/ChainBuild.h"
 #include "document/placement/PlacementCommand.h"
 #include "interaction/InteractionHost.h"
 #include "overlay/EditorOverlayState.h"
@@ -21,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -188,10 +191,11 @@ TEST_F(ChainToolTest, AChainHangsFromTheBodyItWasPressedOn)
         ASSERT_TRUE(chain.Tie.IsValid());
         const PhysicsJoint& tie = JointOf(chain.Tie);
         EXPECT_EQ(tie.A.Target, IdOf(beam));
-        // On the face the view looks at, where the pointer met it.
+        // On the face the view looks at, where the pointer met it: exactly on a body that can move, and
+        // on the grid on one that cannot, as on level geometry.
         const Vec3d anchor = PoseOf(Selected()).Position;
         EXPECT_NEAR(anchor.X, on.X, 0.05f);
-        EXPECT_NEAR(anchor.Y, on.Y, 0.05f);
+        EXPECT_NEAR(anchor.Y, body ? on.Y : 8.0f, 0.05f);
         EXPECT_NEAR(std::abs(anchor.Z), 0.5f, kNear);
         ExpectNear(PoseOf(beam).TransformPoint(tie.OffsetA), anchor);
         EXPECT_EQ(CountOf("physics.joint.not_made"), 0u);
@@ -423,6 +427,39 @@ TEST_F(ChainToolTest, ALengthOrASpacingThatCannotBeLaidIsRefused)
     EXPECT_TRUE(Scene().HasEntity(crate));
 }
 
+TEST_F(ChainToolTest, AnEndTooFarToCountLinksToIsRefusedAsFarAsAnyOther)
+{
+    const ChainLinkReading link = ReadChainLink("asset://props/rope.sscene", Document());
+    ASSERT_TRUE(link.Refusal.empty()) << link.Refusal;
+    const float huge = std::numeric_limits<float>::max();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (const Vec3d& far : { Hook - Vec3d::Up() * 1e30f, Hook - Vec3d::Up() * huge, Vec3d(nan, nan, nan) })
+    {
+        const ChainPlan plan = PlanChain(link.Link, ChainSettings{}, { .Point = Hook, .IsHeld = true }, { .Point = far });
+        EXPECT_FALSE(plan.Refusal.empty());
+        EXPECT_TRUE(plan.Links.empty());
+    }
+}
+
+TEST_F(ChainToolTest, AChainWhoseLinkBodyThePlacementNeverRecordedIsRefusedAndLeavesNothing)
+{
+    const std::string rope = "asset://props/rope.sscene";
+    const ChainLinkReading link = ReadChainLink(rope, Document());
+    ASSERT_TRUE(link.Refusal.empty()) << link.Refusal;
+    ChainPlan plan = PlanChain(link.Link, ChainSettings{}, { .Point = Hook, .IsHeld = true },
+                               { .Point = Hook - Vec3d::Up() * 2.0f });
+    ASSERT_TRUE(plan.Refusal.empty());
+    plan.Link.Body = SceneElementPath{ { 0x5eed5eedull } };
+
+    const std::string before = Document().ToSceneText();
+    const std::size_t entities = Scene().GetAllEntities().size();
+    EntityChangeRecorder recorder(Document());
+    EXPECT_TRUE(BuildChain(rope, plan, Document(), recorder).empty());
+    EXPECT_TRUE(recorder.Finish().Empty()) << "nothing for an undo to take away or bring back";
+    EXPECT_EQ(Document().ToSceneText(), before);
+    EXPECT_EQ(Scene().GetAllEntities().size(), entities);
+}
+
 TEST_F(ChainToolTest, OneUndoTakesAllOfItAndARedoBringsTheSameBack)
 {
     const EntityId weight = Solid(Vec3d(2.0f, 2.0f, 0.0f), RigidBody{ .Mass = 200.0f });
@@ -650,22 +687,62 @@ TEST_F(ChainToolTest, EverythingThatIsPlacedLandsOnABodyButNotOnASensor)
 {
     ASSERT_TRUE(Workspace.Interaction.Tools->Activate("place"));
     const Vec3d on(-3.7f, 3.2f, 0.0f);
-    const EntityId crate = Solid(Vec3d(-4.0f, 3.0f, 0.0f), std::nullopt);
+    const EntityId crate = Solid(Vec3d(-4.0f, 3.0f, 0.0f), RigidBody{});
     Move(on);
     ASSERT_NE(Session().Pending(), nullptr);
     const Vec3d landed = Session().Pending()->Site.Point;
-    EXPECT_NEAR(landed.X, on.X, 0.05f) << "a body is on no lattice";
+    EXPECT_NEAR(landed.X, on.X, 0.05f) << "what can move is on no lattice";
     EXPECT_NEAR(landed.Y, on.Y, 0.05f);
     EXPECT_NEAR(std::abs(landed.Z), 0.5f, kNear);
 
     for (const auto& pass : { std::pair("sensor", +[](EditorScene& scene, EntityId entity) {
                                   scene.GetRegistry().Components.TryGet<Collider>(entity)->IsTrigger = true; }),
-                              std::pair("locked", +[](EditorScene& scene, EntityId entity) {
+                              std::pair("hidden", +[](EditorScene& scene, EntityId entity) {
                                   scene.GetRegistry().Components.TryGet<Collider>(entity)->IsTrigger = false;
+                                  scene.SetEntityVisible(entity, false); }),
+                              std::pair("locked", +[](EditorScene& scene, EntityId entity) {
+                                  scene.SetEntityVisible(entity, true);
                                   scene.SetEntityLocked(entity, true); }) })
     {
         pass.second(Scene(), crate);
         Move(on);
         EXPECT_NEAR(Session().Pending()->Site.Point.Z, 0.0f, kNear) << pass.first;
     }
+}
+
+TEST_F(ChainToolTest, WhatCannotMoveIsLandedOnTheGridAsALevelIsAndWhatCanIsNot)
+{
+    ASSERT_TRUE(Workspace.Interaction.Tools->Activate("place"));
+    const Vec3d on(-3.7f, 3.2f, 0.0f);
+    const struct
+    {
+        const char* Name;
+        std::optional<RigidBody> Body;
+        bool OnGrid;
+    } cases[] = {
+        { "no body", std::nullopt, true },
+        { "static", RigidBody{ .Motion = BodyMotion::Static }, true },
+        { "kinematic", RigidBody{ .Motion = BodyMotion::Kinematic }, true },
+        { "dynamic", RigidBody{ .Motion = BodyMotion::Dynamic }, false },
+    };
+    for (const auto& landing : cases)
+    {
+        const EntityId crate = Solid(Vec3d(-4.0f, 3.0f, 0.0f), landing.Body);
+        Move(on);
+        ASSERT_NE(Session().Pending(), nullptr) << landing.Name;
+        const Vec3d landed = Session().Pending()->Site.Point;
+        EXPECT_NEAR(landed.X, landing.OnGrid ? -4.0f : on.X, 0.05f) << landing.Name;
+        EXPECT_NEAR(landed.Y, landing.OnGrid ? 3.0f : on.Y, 0.05f) << landing.Name;
+        EXPECT_NEAR(std::abs(landed.Z), 0.5f, kNear) << landing.Name << ": on its face either way";
+        Scene().DestroyEntity(crate);
+    }
+}
+
+TEST_F(ChainToolTest, ABodyBeyondWhatABrushIsSeenAtIsNotLandedOn)
+{
+    ASSERT_TRUE(Workspace.Interaction.Tools->Activate("place"));
+    (void)Solid(Vec3d(-4.0f, 3.0f, -2.0e6f), RigidBody{});
+    Move(Vec3d(-4.0f, 3.0f, 0.0f));
+    ASSERT_NE(Session().Pending(), nullptr);
+    EXPECT_NEAR(Session().Pending()->Site.Point.Z, 0.0f, kNear);
 }

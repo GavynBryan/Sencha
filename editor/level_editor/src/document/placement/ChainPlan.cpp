@@ -11,9 +11,10 @@
 #include <physics/components/Collider.h>
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <format>
+#include <optional>
+#include <utility>
 
 namespace
 {
@@ -59,7 +60,11 @@ std::string RefusalOf(const EditorScene& scene, const std::vector<EntityId>& top
 
 int GapsFor(float reach, float spacing, float length)
 {
-    int gaps = static_cast<int>(std::ceil(reach / spacing - kSlack));
+    // A float too large to count is refused as it is, and is no int to cast.
+    const float wanted = std::ceil(reach / spacing - kSlack);
+    if (!(wanted < static_cast<float>(kMostLinks)))
+        return kMostLinks;
+    int gaps = static_cast<int>(wanted);
     // Drawn together no further than keeps links two apart from touching.
     while (gaps > 1 && 2.0f * reach / static_cast<float>(gaps) <= length * (1.0f + kSlack))
         --gaps;
@@ -79,6 +84,15 @@ std::string RefusalOf(const ChainLink& link, float spacing, const ChainEnd& from
     if (GapsFor(length - link.Length, spacing, link.Length) >= kMostLinks)
         return std::format("that is more than {} links", kMostLinks);
     return {};
+}
+
+// What the placement called `id`; nothing when it recorded no such thing.
+std::optional<SceneElementPath> PathOf(const SceneInstanceRecord* record, PersistentEntityId id)
+{
+    if (record == nullptr)
+        return std::nullopt;
+    const auto found = std::ranges::find(record->EntityIds, id, &std::pair<SceneElementPath, PersistentEntityId>::second);
+    return found != record->EntityIds.end() ? std::optional(found->first) : std::nullopt;
 }
 } // namespace
 
@@ -104,11 +118,12 @@ ChainLinkReading ReadChainLink(const std::string& prefab, const EditorDocument& 
                                         .Axis = pose.Rotation.RotateVector(shape.Orientation.RotateVector(extent.Axis)),
                                         .Length = extent.Length,
                                         .Spacing = extent.Spacing } };
-    const SceneInstanceRecord& record = *alone.Document->FindSceneInstance(alone.Document->SceneInstanceOwnerOf(body));
-    const auto path = std::ranges::find(record.EntityIds, scene.PersistentIdOf(body),
-                                        &std::pair<SceneElementPath, PersistentEntityId>::second);
-    assert(path != record.EntityIds.end() && "a placement records an id for everything it projects");
-    reading.Link.Body = path->first;
+    const SceneInstanceRecord* record =
+        alone.Document->FindSceneInstance(alone.Document->SceneInstanceOwnerOf(body));
+    const std::optional<SceneElementPath> path = PathOf(record, scene.PersistentIdOf(body));
+    if (!path)
+        return { .Refusal = "the placement does not say which of its things is the top, so a joint cannot name it" };
+    reading.Link.Body = *path;
     return reading;
 }
 

@@ -46,22 +46,30 @@ public:
     }
 
 private:
+    // One body for each link, or nothing placed and nothing recorded.
     bool PlaceLinks(const std::string& prefab)
     {
         std::vector<Transform3f> within = Plan.Links;
         for (Transform3f& link : within)
             link.Position = link.Position - Plan.From.Point;
         const PersistentEntityId group = Document.GetScene().PersistentIdOf(Group);
-        for (const SceneInstanceId placed : Document.PlaceSceneInstances(prefab, within, group))
+        const std::vector<SceneInstanceId> placed = Document.PlaceSceneInstances(prefab, within, group);
+        for (const SceneInstanceId instance : placed)
         {
-            Recorder.Placed(placed);
-            const SceneInstanceRecord& record = *Document.FindSceneInstance(placed);
+            const SceneInstanceRecord& record = *Document.FindSceneInstance(instance);
             const auto body = std::ranges::find(record.EntityIds, Plan.Link.Body,
                                                 &std::pair<SceneElementPath, PersistentEntityId>::first);
             if (body != record.EntityIds.end())
                 Bodies.push_back(body->second);
         }
-        return !Bodies.empty();
+        if (placed.size() != Plan.Links.size() || Bodies.size() != Plan.Links.size())
+        {
+            Document.RemoveSceneInstances(placed);
+            return false;
+        }
+        for (const SceneInstanceId instance : placed)
+            Recorder.Placed(instance);
+        return true;
     }
 
     void JoinLinks()

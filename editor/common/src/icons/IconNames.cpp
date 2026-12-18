@@ -20,6 +20,8 @@ constexpr NamedIcon kIcons[] = {
     { IconId::Pivot, "pivot" },
     { IconId::Anchor, "anchor" },
     { IconId::Chain, "chain" },
+    { IconId::World, "world" },
+    { IconId::Local, "local" },
     { IconId::Box, "box" },
     { IconId::Plane, "plane" },
     { IconId::Cylinder, "cylinder" },
@@ -31,8 +33,6 @@ constexpr NamedIcon kIcons[] = {
     { IconId::Pawn, "pawn" },
     { IconId::Empty, "empty" },
     { IconId::Camera, "camera" },
-    { IconId::World, "world" },
-    { IconId::Local, "local" },
     { IconId::Grid, "grid" },
     { IconId::GridFrame, "grid-frame" },
     { IconId::Snap, "snap" },
@@ -74,13 +74,28 @@ constexpr NamedIcon kIcons[] = {
     { IconId::WindowRestore, "window-restore" },
     { IconId::WindowClose, "window-close" },
 };
-static_assert(std::size(kIcons) + 1 == static_cast<std::size_t>(IconId::Count), "every icon but None has a name");
+
+// The table is the enum in its own order and no two icons share a name, so a name left out, repeated
+// or put elsewhere does not compile.
+constexpr bool IsInEnumOrder()
+{
+    for (std::size_t index = 0; index < std::size(kIcons); ++index)
+    {
+        if (kIcons[index].Id != static_cast<IconId>(index + 1) || kIcons[index].Name.empty())
+            return false;
+        for (std::size_t other = 0; other < index; ++other)
+            if (kIcons[other].Name == kIcons[index].Name)
+                return false;
+    }
+    return std::size(kIcons) + 1 == static_cast<std::size_t>(IconId::Count);
+}
+static_assert(IsInEnumOrder(), "every icon but None has its own name, in the order of IconId");
 } // namespace
 
 std::string_view IconName(IconId id)
 {
-    const auto found = std::ranges::find(kIcons, id, &NamedIcon::Id);
-    return found != std::end(kIcons) ? found->Name : std::string_view{};
+    const std::size_t index = static_cast<std::size_t>(id);
+    return index >= 1 && index <= std::size(kIcons) ? kIcons[index - 1].Name : std::string_view{};
 }
 
 IconId IconByName(std::string_view name)

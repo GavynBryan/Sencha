@@ -1,6 +1,7 @@
 // Entity change sets: edits made directly to a document, recorded by persistent
 // id, applied back and forth exactly, and refused over someone else's edit.
 
+#include "../editor/LinkPrefabs.h"
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
@@ -149,5 +150,42 @@ namespace
         recorder.Touch(room);
         Rename(room, "Hall");
         EXPECT_TRUE(recorder.Finish().Empty());
+    }
+
+    // A placement under a parent the same edit made, itself under another that edit made.
+    TEST_F(EntityChangeSetTest, ParentsComeBackBeforeTheirChildrenHoweverTheyWereRecorded)
+    {
+        LinkPrefabs prefabs;
+        Document.SetContentRoots({ prefabs.Root });
+        const std::string rope = prefabs.Write("rope", CollisionShape::MakeCapsule(0.03f, 0.1f));
+        const EntityId grandparent = Scene().CreateEntity(Transform3f::Translation(Vec3d{ 1, 0, 0 }), "Grandparent");
+        const EntityId parent = Scene().CreateEntity(Transform3f::Translation(Vec3d{ 0, 2, 0 }), "Parent");
+        ASSERT_TRUE(Scene().SetParent(parent, grandparent));
+        const PersistentEntityId grandparentId = Id(grandparent);
+        const PersistentEntityId parentId = Id(parent);
+
+        // The child first.
+        EntityChangeRecorder recorder(Document);
+        recorder.Created(parent);
+        recorder.Created(grandparent);
+        const SceneInstanceId placed = Document.PlaceSceneInstance(rope, Transform3f::Identity(), parentId);
+        ASSERT_TRUE(placed.IsValid());
+        recorder.Placed(placed);
+        const EntityChangeSet changes = recorder.Finish();
+        ASSERT_EQ(changes.Changes.size(), 2u);
+        ASSERT_EQ(changes.Changes.front().Id, parentId);
+
+        ApplyEntityChangeSet(Document, changes, ChangeSetSide::Before);
+        ASSERT_FALSE(Find(parentId).IsValid());
+        ASSERT_EQ(Document.FindSceneInstance(placed), nullptr);
+
+        ApplyEntityChangeSet(Document, changes, ChangeSetSide::After);
+        ASSERT_TRUE(Find(parentId).IsValid());
+        ASSERT_TRUE(Find(grandparentId).IsValid());
+        const auto* above = Document.GetRegistry().Components.TryGet<Parent>(Find(parentId));
+        ASSERT_NE(above, nullptr) << "the parent is under what was made with it";
+        EXPECT_EQ(above->Entity, Find(grandparentId));
+        ASSERT_NE(Document.FindSceneInstance(placed), nullptr);
+        EXPECT_FALSE(Scene().ChildrenOf(Find(parentId)).empty()) << "and the placement hangs from the parent";
     }
 }

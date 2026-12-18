@@ -762,18 +762,23 @@ std::optional<SurfaceHit> PickingService::PickSurface(const EditorViewport& view
 
 namespace
 {
-// Nothing when the ray misses, or starts inside: a view standing in a body does not point at it.
-std::optional<float> DistanceToShape(const Ray3d& ray, const CollisionShape& shape, const Transform3f& pose)
+// Nothing when the ray misses, starts inside, or meets the shape past `most`: a view standing in a body
+// does not point at it.
+std::optional<ShapeRayHit> HitOnShape(const Ray3d& ray, const CollisionShape& shape, const Transform3f& pose,
+                                      float most)
 {
     const float radius = CollisionShapeBoundingRadius(ScaledCollisionShape(shape, pose.Scale));
     const float along = DistanceAlong(ray, pose.Position);
-    if (along + radius <= 0.0f || (ray.PointAt(along) - pose.Position).Magnitude() > radius)
+    if (along + radius <= 0.0f || along - radius >= most || (ray.PointAt(along) - pose.Position).Magnitude() > radius)
         return std::nullopt;
     // Cast from just before it: over the length of an orthographic ray a fraction loses centimetres.
     const float start = std::max(0.0f, along - radius);
-    const std::optional<float> inward =
-        RaycastShape(shape, pose, ray.PointAt(start), ray.Direction, along + radius - start);
-    return inward && start + *inward > 0.0f ? std::optional(start + *inward) : std::nullopt;
+    std::optional<ShapeRayHit> hit = RaycastShapeSurface(shape, pose, ray.PointAt(start), ray.Direction,
+                                                         std::min(along + radius, most) - start);
+    if (!hit || start + hit->Distance <= 0.0f)
+        return std::nullopt;
+    hit->Distance += start;
+    return hit;
 }
 }
 
@@ -789,9 +794,11 @@ std::optional<BodyHit> PickingService::PickBody(const EditorViewport& viewport, 
         const Transform3f* pose = scene.TryGetWorldTransform(entity);
         if (collider.IsTrigger || pose == nullptr || scene.HasBrushBody(entity) || !IsPickable(scene, entity))
             return;
-        const std::optional<float> distance = DistanceToShape(ray, collider.Shape, *pose);
-        if (distance && (!hit || *distance < hit->Distance))
-            hit = BodyHit{ .Point = ray.PointAt(*distance), .Entity = entity, .Distance = *distance };
+        const float nearest = hit ? hit->Distance : static_cast<float>(kMaxPickDistance);
+        const std::optional<ShapeRayHit> found = HitOnShape(ray, collider.Shape, *pose, nearest);
+        if (found && (!hit || found->Distance < hit->Distance))
+            hit = BodyHit{ .Point = ray.PointAt(found->Distance), .Normal = found->Normal, .Entity = entity,
+                           .Distance = found->Distance };
     });
     return hit;
 }
