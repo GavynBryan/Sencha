@@ -2986,3 +2986,19 @@ filled push block. `LinkedViewSurfacePushConstants`, `ParticleMeshPushConstants`
 block of `ImmediatePipeline` gain the eye, at 96, 112 and 88 bytes. `ParticleRenderFrame` loses
 `CameraPosition`; a pass takes the eye from the view's camera. No component, save, scene,
 cooked or wire format changes.
+
+## v132
+
+131 belongs to another change. The character's side of a link is split by what it does, with no
+change in behaviour. `movement/LinkCrossingLog.h` is new and holds what
+`movement/LinkTraversal.h` had of events, `LinkTraversalStats`, `LinkCrossings` and
+`LinkCrossingReplay`, with `RecordLinkCrossing` and `LinkCrossings::CountLive` beside them.
+`movement/CharacterRoom.h` is new and holds `CharacterHasRoomAt`, `NearestRoomInFront`, which now
+takes the character's up, and `NearestRoomOnRim`. `movement/LinkCrossingDecision.h` is new:
+`DecideLinkCrossing` with `ApertureContact`, `ApertureSight`, `LinkArrival` and
+`CrossingDecision` replaces `StepCrossingPhase`, `CrossingInput` and `CrossingStep`, and
+`CrossingAction` names what is done. `EndLinkCrossing` is gone: assign `LinkCrossing{}`.
+`LinkCrossing` compares by value and `CrossingIsAt` is new beside it. `ResolvedLinks` gains
+`FindEnd`, and `ApertureFrame.h` `CapsuleFitTolerance`. `LocalCollisionStats::ReachRefused`
+becomes `ReachPastMaximum` and `ReachGivenUp`, so its layout moves. No component, save, scene,
+cooked or wire format changes.
