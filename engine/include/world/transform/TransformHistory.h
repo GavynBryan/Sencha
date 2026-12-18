@@ -114,6 +114,10 @@ void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::o
 // ResolvePresentationPose's position alone, without blending the rotation.
 [[nodiscard]] Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha);
 
+// What of a crossing's PoseCarry::Shift the drawn position has still to make:
+// zero before the crossing and once the tick it fell in is drawn whole.
+[[nodiscard]] Vec3d ShiftNotYetDrawn(const WorldTransformHistory& history, double alpha);
+
 // The pose `entity` is drawn at this frame: its history blended at `alpha` when
 // it carries one; otherwise its local transform composed onto its parent's
 // drawn pose; its WorldTransform when it has no local transform; identity when
@@ -135,3 +139,7 @@ struct PresentationSample
 };
 
 [[nodiscard]] PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha);
+
+// The rotation `entity` has been relocated by and is not drawn past yet, which what it
+// aims with has already taken; identity when there is none.
+[[nodiscard]] Quatf TurnNotYetDrawn(const World& world, EntityId entity, double alpha);

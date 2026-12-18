@@ -910,6 +910,7 @@ void Engine::RegisterSimulationFramePhases()
             zones.Logic,
             HasRuntimeFrameEvent(ctx.Runtime->GetCurrentFrame().Events,
                                  RuntimeFrameEventFlags::TemporalDiscontinuity));
+        FinishFrameRelocationsTick(entities);
     });
 
     driver.Register(FramePhase::Update, [&engine, &config](PhaseContext& ctx) {
