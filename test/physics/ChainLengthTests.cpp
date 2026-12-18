@@ -199,7 +199,7 @@ ChainReading Swinging(ChainSpec spec)
 
 // The chain the docs recommend: twenty links with the tie, holding a hundred times a link's mass.
 // Stretch is under 1%, a joint opens under a tenth of a link, and what hangs still moves under
-// half a millimetre a tick. Measured: 0.00%, 0.4 mm and 0.01 mm still; 0.07% and 16 mm swinging.
+// half a millimetre a tick. Measured: 0.00%, 0.4 mm and 0.01 mm still; 0.07% and 17 mm swinging.
 TEST(ChainLength, TwentyTiedLinksHoldAHeavyWeightStillAndSwinging)
 {
     const ChainSpec recommended{ .Links = 20, .WeightToLink = 100.0f };
