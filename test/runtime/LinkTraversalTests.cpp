@@ -277,49 +277,6 @@ namespace
     bool Near(const Vec3d& a, const Vec3d& b, float tolerance = 1e-4f) { return (a - b).Magnitude() < tolerance; }
 }
 
-TEST(LinkCrossingPhase, EveryTransitionIsDecidedInOnePlace)
-{
-    using enum CrossingPhase;
-    using enum CrossingInput;
-    struct Row
-    {
-        CrossingPhase From;
-        CrossingInput Input;
-        bool Traversable;
-        CrossingPhase To;
-        CrossingAction Action;
-    };
-    const Row rows[] = {
-        { Clear, Apart, true, Clear, CrossingAction::None },
-        { Clear, Touching, true, Overlapping, CrossingAction::None },
-        { Clear, CentrePassed, true, Clear, CrossingAction::Commit },
-        { Clear, CentrePassed, false, Overlapping, CrossingAction::Hold },
-        { Clear, CentreBehind, true, Overlapping, CrossingAction::None },
-        { Clear, CentreBehind, false, Overlapping, CrossingAction::Hold },
-        { Clear, Relocated, false, Committed, CrossingAction::None },
-        { Clear, RelocationRefused, false, Overlapping, CrossingAction::Hold },
-        { Overlapping, Apart, true, Clear, CrossingAction::None },
-        { Overlapping, Touching, false, Overlapping, CrossingAction::None },
-        { Overlapping, CentrePassed, true, Overlapping, CrossingAction::Commit },
-        { Overlapping, CentrePassed, false, Overlapping, CrossingAction::Hold },
-        { Overlapping, CentreBehind, false, Overlapping, CrossingAction::Hold },
-        { Overlapping, LinkGone, true, Clear, CrossingAction::None },
-        { Overlapping, Relocated, false, Committed, CrossingAction::None },
-        { Overlapping, RelocationRefused, false, Overlapping, CrossingAction::Hold },
-        { Committed, Apart, true, Clear, CrossingAction::None },
-        { Committed, Touching, true, Committed, CrossingAction::None },
-        { Committed, CentrePassed, true, Committed, CrossingAction::Hold },
-        { Committed, CentreBehind, true, Committed, CrossingAction::Hold },
-        { Committed, LinkGone, true, Clear, CrossingAction::None },
-    };
-    for (const Row& row : rows)
-    {
-        const CrossingStep step = StepCrossingPhase(row.From, row.Input, row.Traversable);
-        EXPECT_EQ(step.Next, row.To) << static_cast<int>(row.From) << " " << static_cast<int>(row.Input);
-        EXPECT_EQ(step.Action, row.Action) << static_cast<int>(row.From) << " " << static_cast<int>(row.Input);
-    }
-}
-
 TEST(LinkTraversal, NoLinkResolvedDoesNothing)
 {
     TraversalWorld fx;

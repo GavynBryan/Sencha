@@ -472,19 +472,30 @@ through `CharacterMovement`'s derived set: the link's id, the aperture entered
 and a `CrossingPhase`. It holds no entity or zone id; the link is looked up by
 id every sweep, and a link that no longer resolves ends the crossing where the
 character stands. It is not saved, and it is among the components prediction
-replay resumes from. `StepCrossingPhase` holds every transition; what a sweep
-shows and what follows from it are its inputs:
+replay resumes from.
 
-| Phase | Apart | Touching | Centre passed | Centre behind | Link gone |
+A sweep goes through three steps, and only the last changes anything:
+
+1. **Sense** (`SenseAperture`): the one aperture the sweep is judged at, the
+   capsule's contact with it (`ApertureContact`), whether it lies in a floor and,
+   for a centre that passed, where it comes out (`LinkArrival`).
+2. **Decide** (`DecideLinkCrossing`, `movement/LinkCrossingDecision.h`): from the
+   crossing under way, what was seen and why the link would not take the
+   character, if it would not, the next crossing, one action (`CrossingAction`) and
+   the events to record. It reads no World, so `LinkCrossingDecision.*` tests it from values.
+3. **Apply** (`AdvanceLinkCrossing`): the action is done, the crossing written and
+   the events recorded in `LinkCrossings` (`movement/LinkCrossingLog.h`).
+
+| Phase | Apart | Touching | Centre passed | Centre behind | Gone |
 |---|---|---|---|---|---|
-| `Clear` | stays | `Overlapping` | commit, or `Overlapping` and held | `Overlapping`, held if solid | stays |
-| `Overlapping` | `Clear` (backed out) | stays | commit, or held | stays, held if solid | `Clear` |
-| `Committed` | `Clear` | stays | ends, and crosses back | held | `Clear` |
+| `Clear` | stays | `Overlapping` | `Committed`, or `Overlapping` and held | `Overlapping`, held if refused | — |
+| `Overlapping` | `Clear` (backed out) | stays | `Committed`, or held | stays, held if refused | `Clear` (abandoned) |
+| `Committed` | `Clear` | stays | ends, and crosses back | held | `Clear` (abandoned) |
 
-A commit is stepped once more with the relocation's outcome: `Relocated` gives
-`Committed`, `RelocationRefused` holds the character in `Overlapping`. A move
-from elsewhere (the `LinkCrossing` relocation rule) and the system's forced
-teardown end a crossing by resetting the component.
+A relocation that refuses is one more refusal: the same sweep is decided again
+with `RelocationRefused`, which holds the character. A move from elsewhere (the
+`LinkCrossing` relocation rule) and the system's forced teardown end a crossing
+by resetting the component.
 
 - *Touching*: the capsule reaches the plane and its shadow meets the
   rectangle. Leaving a crossing in progress takes `ClearHysteresis` more.
@@ -508,8 +519,7 @@ teardown end a crossing by resetting the component.
   judged at its own aperture only (one link per character); a committed one at
   the exit, except that a centre passing back through the exit, or through
   another aperture, while the exit is still clearing ends the committed crossing
-  and is judged as a new one. That is done before `StepCrossingPhase`, so the
-  table's `Committed` row never sees a passed centre at the exit.
+  and is judged as a new one, in the same sweep.
 
 A relocation from anywhere else ends a crossing (`LinkCrossing`'s relocation
 rule).
@@ -819,12 +829,13 @@ crossing at once: two leases each.
 
 ### Cost
 
-With no link resolved and no crossing under way, a sweep costs one resource
-lookup and Drive records nothing. With links resolved, every tick records one
+With no link resolved and no crossing under way, a sweep costs a few lookups
+and Drive records nothing. With links resolved, every tick records one
 sweep per character Drive moves, and judges each against every resolved end:
 O(characters × resolved ends) cheap plane tests, the capsule and rectangle tests
 only where the capsule reaches a plane. A crossing in progress is judged at its
-own aperture, plus the other ends while it is clearing an exit. Measured in
+own aperture, plus the other ends while it is clearing an exit and, for a
+centre that passed, admitted or not, once more past the exit. Measured in
 `docs/plans/evidence/spatial-portals/link-traversal-cost/`.
 Choosing a character's static collision costs nothing with no set built, one
 lookup while it is crossing, and otherwise box tests against each built link's

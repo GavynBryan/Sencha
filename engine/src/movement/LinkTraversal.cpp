@@ -3,11 +3,13 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/CharacterRoom.h>
+#include <movement/LinkCrossingDecision.h>
 #include <movement/LinkCrossingLog.h>
 #include <movement/components/CharacterFacts.h>
+#include <movement/components/LinkCrossing.h>
 #include <physics/CharacterMoverPool.h>
-#include <physics/LocalCollisionSets.h>
 #include <physics/CollisionShape.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/components/CharacterController.h>
 #include <world/SimulationAuthority.h>
 #include <world/WorldGravity.h>
@@ -17,80 +19,191 @@
 
 #include <algorithm>
 #include <optional>
-#include <utility>
 
 namespace
 {
-    struct Capsule
+    // A character's capsule as one sweep left it, standing along `Up`.
+    struct CapsuleSweep
     {
-        Vec3d Centre = Vec3d::Zero();
-        float Radius = 0.0f;
-        float HalfSegment = 0.0f;
-
-        [[nodiscard]] Vec3d Bottom() const { return Centre - Vec3d::Up() * HalfSegment; }
-        [[nodiscard]] Vec3d Top() const { return Centre + Vec3d::Up() * HalfSegment; }
+        const CharacterController& Shape;
+        Vec3d From;
+        Vec3d Centre;
+        Vec3d Up;
     };
 
-    using LinkEnd = ResolvedLinkEnd;
-
-    std::optional<ApertureCrossing> CentrePasses(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,
-                                                 float radius)
+    bool Touches(const ApertureFrame& frame, const CapsuleSweep& sweep, float margin)
     {
-        std::optional<ApertureCrossing> crossing = CrossAperture(frame, from, to, CapsuleFitTolerance(radius));
-        if (crossing && crossing->Direction != ApertureCrossingDirection::FrontToBack)
-            return std::nullopt;
-        return crossing;
-    }
-
-    bool Touches(const ApertureFrame& frame, const Capsule& capsule, float margin)
-    {
-        const ApertureInterval support =
-            CapsuleSupportInterval(frame, capsule.Bottom(), capsule.Top(), capsule.Radius);
+        const Vec3d halfSegment = sweep.Up * CapsuleHalfSegment(sweep.Shape);
+        const Vec3d bottom = sweep.Centre - halfSegment;
+        const Vec3d top = sweep.Centre + halfSegment;
+        const ApertureInterval support = CapsuleSupportInterval(frame, bottom, top, sweep.Shape.Radius);
         return support.Near <= margin && support.Far >= -margin
-            && CapsuleOverlapsApertureRectangle(frame, capsule.Bottom(), capsule.Top(), capsule.Radius, margin);
+            && CapsuleOverlapsApertureRectangle(frame, bottom, top, sweep.Shape.Radius, margin);
     }
 
-    struct Observation
+    // `held` is the phase of the crossing under way at this aperture, Clear when none is.
+    // Only one that began in front may stand behind the plane: any other sweep that starts
+    // there meets the back of the aperture, which is nothing.
+    ApertureContact ContactWith(const ApertureFrame& frame, const CapsuleSweep& sweep, CrossingPhase held)
     {
-        CrossingInput Input = CrossingInput::Apart;
-        std::optional<ApertureCrossing> Crossing{};
-    };
-
-    // A centre already behind the plane counts as passing it when it is inside the
-    // rectangle the capsule fits and the crossing began in front. With none under
-    // way, a sweep that began behind the plane meets the back of the aperture: nothing.
-    Observation Observe(const ApertureFrame& frame, const Vec3d& from, const Capsule& capsule, float margin,
-                        bool beganInFront)
-    {
-        if (std::optional<ApertureCrossing> passed = CentrePasses(frame, from, capsule.Centre, capsule.Radius))
-            return Observation{ CrossingInput::CentrePassed, passed };
-        if (!Touches(frame, capsule, margin))
-            return Observation{};
-        const float behind = -ApertureSignedDistance(frame, capsule.Centre);
-        if (!beganInFront && behind > 0.0f && ApertureSignedDistance(frame, from) < -ApertureTolerance::PlaneSide)
-            return Observation{};
-        if (behind <= ApertureTolerance::PlaneSide)
-            return Observation{ CrossingInput::Touching };
-        const Vec2d coordinates = ApertureCoordinates(frame, capsule.Centre);
-        if (beganInFront && InsideApertureRectangle(frame, coordinates, CapsuleFitTolerance(capsule.Radius)))
-            return Observation{ CrossingInput::CentrePassed,
-                                ApertureCrossing{ .Fraction = 0.0f,
-                                                  .Point = capsule.Centre + frame.Normal * behind,
-                                                  .Coordinates = coordinates,
-                                                  .Direction = ApertureCrossingDirection::FrontToBack } };
-        return Observation{ CrossingInput::CentreBehind };
+        const float fit = CapsuleFitTolerance(sweep.Shape.Radius);
+        if (CrossApertureFromFront(frame, sweep.From, sweep.Centre, fit))
+            return ApertureContact::CentrePassed;
+        if (!Touches(frame, sweep, held == CrossingPhase::Clear ? 0.0f : ApertureTolerance::ClearHysteresis))
+            return ApertureContact::Apart;
+        const bool beganInFront = held == CrossingPhase::Overlapping;
+        const float ahead = ApertureSignedDistance(frame, sweep.Centre);
+        if (!beganInFront && ahead < 0.0f
+            && ApertureSignedDistance(frame, sweep.From) < -ApertureTolerance::PlaneSide)
+            return ApertureContact::Apart;
+        if (ahead >= -ApertureTolerance::PlaneSide)
+            return ApertureContact::Touching;
+        return beganInFront && InsideApertureRectangle(frame, ApertureCoordinates(frame, sweep.Centre), fit)
+            ? ApertureContact::CentrePassed
+            : ApertureContact::CentreBehind;
     }
 
-    // Where a sweep that reached `to` stops so the centre stays in front of the plane.
-    Vec3d HeldInFront(const ApertureFrame& frame, const Vec3d& to)
+    // Among the ends the crossing is not already at: the first the centre passed, else the
+    // one with the most telling contact, the lowest link id of equals.
+    ApertureSight FirstApertureMet(const ResolvedLinks& links, const LinkCrossing& crossing, const CapsuleSweep& sweep)
     {
-        const float distance = ApertureSignedDistance(frame, to);
-        return to + frame.Normal * (ApertureTolerance::PlaneSide - distance);
+        const auto accepted = [&](const ResolvedLinkEnd& end) {
+            return end.Participation.Physics && !CrossingIsAt(crossing, end.Id, end.Side);
+        };
+        if (const std::optional<LinkEndCrossing> passed =
+                FirstApertureCrossing(links.Active(), links.Waiting(), sweep.From, sweep.Centre,
+                                      CapsuleFitTolerance(sweep.Shape.Radius), accepted))
+            return ApertureSight{ .End = passed->End, .Contact = ApertureContact::CentrePassed };
+
+        ApertureSight met;
+        const float reach = sweep.Shape.Radius + CapsuleHalfSegment(sweep.Shape);
+        ForEachLinkEnd(links.Active(), links.Waiting(), [&](const ResolvedLinkEnd& end) {
+            if (!accepted(end))
+                return;
+            // A sweep that stays wholly on one side, beyond the capsule's reach, touches and passes nothing.
+            const float start = ApertureSignedDistance(*end.Frame, sweep.From);
+            const float finish = ApertureSignedDistance(*end.Frame, sweep.Centre);
+            if (std::min(start, finish) > reach || std::max(start, finish) < -reach)
+                return;
+            const ApertureContact contact = ContactWith(*end.Frame, sweep, CrossingPhase::Clear);
+            if (contact > met.Contact)
+                met = ApertureSight{ .End = end, .Contact = contact };
+        });
+        return met;
     }
 
-    void Hold(World& world, CharacterMoverPool* movers, EntityId entity, const ApertureFrame& frame, const Vec3d& to)
+    // A crossing under way is judged at its own aperture, unless it only clears its exit
+    // and the centre reaches the plane of another.
+    ApertureSight ApertureJudged(const ResolvedLinks& links, const LinkCrossing& crossing, const CapsuleSweep& sweep)
     {
-        PlaceCharacterCentre(world, movers, entity, HeldInFront(frame, to), CharacterPlacement::Continuous);
+        if (crossing.Phase == CrossingPhase::Clear)
+            return FirstApertureMet(links, crossing, sweep);
+        const DockSide side = CrossingApertureSide(crossing);
+        const std::optional<ResolvedLinkEnd> end = links.FindEnd(crossing.Link, side);
+        if (!end)
+            return ApertureSight{ .End = { .Id = crossing.Link, .Side = side }, .Contact = ApertureContact::Gone };
+        const ApertureSight own{ .End = *end, .Contact = ContactWith(*end->Frame, sweep, crossing.Phase) };
+        if (crossing.Phase != CrossingPhase::Committed || CentreReachedPlane(own.Contact))
+            return own;
+        const ApertureSight other = FirstApertureMet(links, crossing, sweep);
+        return CentreReachedPlane(other.Contact) ? other : own;
+    }
+
+    // Everything past the plane is carried through. The centre stands at least ExitSeparation in
+    // front of the exit, and short of a second aperture the rest of the sweep reaches.
+    std::optional<LinkArrival> ArrivalThrough(const ResolvedLinks& links, const ResolvedLinkEnd& entered,
+                                              const CapsuleSweep& sweep)
+    {
+        if (entered.Link == nullptr)
+            return std::nullopt;
+        const ResolvedLink& link = *entered.Link;
+        const ApertureFrame& entry = *entered.Frame;
+        const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
+        LinkArrival arrival{ .Mapping = MappingFrom(link, entered.Side), .Zone = ExitZone(link, entered.Side) };
+        arrival.Carried = arrival.Mapping.TransformPoint(sweep.Centre);
+        const float ahead = ApertureSignedDistance(exit, arrival.Carried);
+        arrival.Centre = arrival.Carried + exit.Normal * std::max(0.0f, ApertureTolerance::ExitSeparation - ahead);
+
+        // A crossing that began in front may find its centre already behind the plane.
+        const ApertureCrossing crossed =
+            CrossApertureFromFront(entry, sweep.From, sweep.Centre, CapsuleFitTolerance(sweep.Shape.Radius))
+                .value_or(ApertureCrossing{
+                    .Point = sweep.Centre + entry.Normal * -ApertureSignedDistance(entry, sweep.Centre) });
+        if (const std::optional<LinkEndCrossing> second = NextApertureAfterExit(
+                links, link.Id, entered.Side, arrival.Mapping.TransformPoint(crossed.Point), arrival.Centre))
+        {
+            arrival.Centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
+            arrival.StoppedAtSecondAperture = true;
+        }
+
+        const float before = ApertureSignedDistance(entry, sweep.From);
+        const float after = ApertureSignedDistance(exit, arrival.Centre);
+        arrival.SweepFraction =
+            before + after > 0.0f ? std::clamp(before / (before + after), 0.0f, 1.0f) : crossed.Fraction;
+        return arrival;
+    }
+
+    ApertureSight SenseAperture(const ResolvedLinks& links, const LinkCrossing& crossing, const CapsuleSweep& sweep)
+    {
+        ApertureSight seen = ApertureJudged(links, crossing, sweep);
+        if (CentreReachedPlane(seen.Contact))
+            seen.InFloor = ApertureFacesUp(*seen.End.Frame, sweep.Up);
+        if (seen.Contact == ApertureContact::CentrePassed)
+            seen.Arrival = ArrivalThrough(links, seen.End, sweep);
+        return seen;
+    }
+
+    // Whether the link takes a centre that reached its plane, and the capsule has room where it comes out.
+    CrossingAdmission AdmitCharacter(const World& world, const CharacterMoverPool* movers, EntityId entity,
+                                     const CharacterController& shape, const LinkCrossing& crossing,
+                                     const ApertureSight& seen)
+    {
+        const auto refused = [](CrossingRefusal why) { return CrossingAdmission{ .Refusal = why }; };
+        if (!CentreReachedPlane(seen.Contact))
+            return {};
+        // A machine that is not the authority keeps the answer the authority sent it.
+        if (crossing.Refusal != CrossingRefusal::None && !IsSimulationAuthority(world))
+            return refused(crossing.Refusal);
+        const CrossingAdmission admitted = AdmitCrossing(world, entity, CrossingEndOf(seen.End));
+        if (admitted.Refusal != CrossingRefusal::None)
+            return admitted;
+        const std::optional<StaticCollisionSource> aroundExit =
+            StaticCollisionAt(movers, seen.End.Id, OtherSide(seen.End.Side));
+        if (!aroundExit)
+            return refused(CrossingRefusal::NoLocalCollision);
+        if (seen.Arrival && movers != nullptr
+            && !CharacterHasRoomAt(movers->Physics(), entity, shape, seen.Arrival->Centre, *aroundExit))
+            return refused(CrossingRefusal::ExitBlocked);
+        return admitted;
+    }
+
+    // False, with nothing changed, when the relocation refused. A zone change the admission
+    // names is left for the system that owns the RuntimeWorld.
+    bool GoThrough(World& world, CharacterMoverPool* movers, EntityId entity, const ResolvedLinkEnd& entered,
+                   const LinkArrival& arrival, const CrossingAdmission& admitted, SweepSpan span, LinkCrossings& log)
+    {
+        const RigidRelocation relocation{
+            .Mapping = arrival.Mapping,
+            .TickFraction = span.Begin + arrival.SweepFraction * (span.End - span.Begin),
+        };
+        if (RelocateThroughLink(world, entity, relocation, CrossingEndOf(entered), admitted).Outcome
+            != RelocationOutcome::Relocated)
+            return false;
+        if (admitted.Transfer)
+            log.Transfers.push_back(ZoneTransfer{ entity, *admitted.Transfer });
+        if (arrival.StoppedAtSecondAperture)
+            log.CountLive(&LinkTraversalStats::DeferredSecondCrossings);
+        if (arrival.Centre != arrival.Carried)
+            PlaceCharacterCentre(world, movers, entity, arrival.Centre, CharacterPlacement::Continuous);
+        return true;
+    }
+
+    void HoldInFront(World& world, CharacterMoverPool* movers, EntityId entity, const ApertureFrame& frame,
+                     const Vec3d& centre)
+    {
+        const float ahead = ApertureSignedDistance(frame, centre);
+        PlaceCharacterCentre(world, movers, entity, centre + frame.Normal * (ApertureTolerance::PlaneSide - ahead),
+                             CharacterPlacement::Continuous);
         if (KinematicState* motion = world.TryGet<KinematicState>(entity))
         {
             const float into = motion->Velocity.Dot(frame.Normal);
@@ -99,191 +212,23 @@ namespace
         }
     }
 
-    struct Candidate
+    // False when the aperture lies in no floor, or no side of its rim has room.
+    bool PutOnRim(World& world, CharacterMoverPool* movers, EntityId entity, const CapsuleSweep& sweep,
+                  const ApertureSight& seen, LinkCrossings& log)
     {
-        LinkEnd End{};
-        Observation Seen{};
-    };
-
-    int Rank(CrossingInput input)
-    {
-        switch (input)
-        {
-        case CrossingInput::CentrePassed: return 3;
-        case CrossingInput::CentreBehind: return 2;
-        case CrossingInput::Touching: return 1;
-        default: return 0;
-        }
-    }
-
-    bool SameEnd(const LinkEnd& a, LinkId id, DockSide side) { return a.Id == id && a.Side == side; }
-
-    // A passed centre first, earliest first; then a centre behind the plane; then
-    // the lowest link id the capsule touches.
-    Candidate ChooseCandidate(const ResolvedLinks& links, const Vec3d& from, const Capsule& capsule,
-                              const LinkEnd* excluded = nullptr)
-    {
-        const auto accepted = [&](const LinkEnd& end) {
-            return end.Participation.Physics && (excluded == nullptr || !SameEnd(end, excluded->Id, excluded->Side));
-        };
-        if (const std::optional<LinkEndCrossing> passed = FirstApertureCrossing(
-                links.Active(), links.Waiting(), from, capsule.Centre, CapsuleFitTolerance(capsule.Radius), accepted))
-            return Candidate{ .End = passed->End, .Seen = Observation{ CrossingInput::CentrePassed, passed->Crossing } };
-
-        Candidate best;
-        const float reach = capsule.Radius + capsule.HalfSegment;
-        ForEachLinkEnd(links.Active(), links.Waiting(), [&](const LinkEnd& end) {
-            if (!accepted(end))
-                return;
-            // A sweep that stays wholly on one side, beyond the capsule's reach, touches and passes nothing.
-            const float start = ApertureSignedDistance(*end.Frame, from);
-            const float finish = ApertureSignedDistance(*end.Frame, capsule.Centre);
-            if (std::min(start, finish) > reach || std::max(start, finish) < -reach)
-                return;
-            // Ends arrive in link id order, side A first, so only a strictly better kind replaces the one held.
-            const Observation seen = Observe(*end.Frame, from, capsule, 0.0f, false);
-            if (Rank(seen.Input) > Rank(best.Seen.Input))
-                best = Candidate{ .End = end, .Seen = seen };
-        });
-        return best;
-    }
-
-    void SetCrossing(World& world, EntityId entity, const LinkCrossing& value)
-    {
-        if (LinkCrossing* state = world.TryGet<LinkCrossing>(entity))
-            *state = value;
-    }
-
-    Vec3d ExitCentre(const ResolvedLink& link, DockSide entered, const Vec3d& centre)
-    {
-        const Vec3d carried = MappingFrom(link, entered).TransformPoint(centre);
-        const ApertureFrame& exit = *EndOf(link, OtherSide(entered)).Frame;
-        const float ahead = ApertureSignedDistance(exit, carried);
-        return ahead < ApertureTolerance::ExitSeparation
-            ? carried + exit.Normal * (ApertureTolerance::ExitSeparation - ahead)
-            : carried;
-    }
-
-    struct ExitPlacement
-    {
-        Vec3d Centre;
-        bool StoppedAtSecondAperture = false;
-    };
-
-    // Where a committing character comes out: ExitCentre, unless the tick's remainder
-    // reaches a second aperture, which it stops in front of (one hop a tick).
-    ExitPlacement PlaceAtExit(const ResolvedLinks& links, const LinkEnd& entered, const ApertureCrossing& crossing,
-                              const Vec3d& centre)
-    {
-        const ResolvedLink& link = *entered.Link;
-        ExitPlacement placement{ .Centre = ExitCentre(link, entered.Side, centre) };
-        const Vec3d crossedAt = MappingFrom(link, entered.Side).TransformPoint(crossing.Point);
-        if (const std::optional<LinkEndCrossing> second =
-                NextApertureAfterExit(links, link.Id, entered.Side, crossedAt, placement.Centre))
-        {
-            placement.Centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
-            placement.StoppedAtSecondAperture = true;
-        }
-        return placement;
-    }
-
-    // Where along the sweep the drawn pose, blended from `from` to `placed` carried
-    // back, crosses the entry plane: what the presentation must agree with.
-    float FractionReachingExit(const ApertureFrame& entry, const ApertureFrame& exit, const Vec3d& from,
-                               const Vec3d& placed, float swept)
-    {
-        const float before = ApertureSignedDistance(entry, from);
-        const float after = ApertureSignedDistance(exit, placed);
-        return before + after > 0.0f ? std::clamp(before / (before + after), 0.0f, 1.0f) : swept;
-    }
-
-    // Relocates the character through the link and places it on the far side;
-    // false when the relocation refused, having changed nothing. A zone change
-    // the admission names is left for the system that owns the RuntimeWorld.
-    bool Commit(World& world, CharacterMoverPool* movers, EntityId entity, const LinkEnd& entered,
-                const CrossingAdmission& admitted, const ApertureCrossing& crossing, const Vec3d& from,
-                const Capsule& capsule, SweepSpan span, LinkCrossings& log, const ResolvedLinks& links,
-                Vec3d& placed)
-    {
-        const ResolvedLink& link = *entered.Link;
-        const Transform3f& mapping = MappingFrom(link, entered.Side);
-        const ExitPlacement exitPlacement = PlaceAtExit(links, entered, crossing, capsule.Centre);
-        const Vec3d centre = exitPlacement.Centre;
-
-        const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
-        const float fraction = FractionReachingExit(*entered.Frame, exit, from, centre, crossing.Fraction);
-        const RigidRelocation relocation{
-            .Mapping = mapping,
-            .TickFraction = span.Begin + fraction * (span.End - span.Begin),
-        };
-        if (RelocateThroughLink(world, entity, relocation, CrossingEndOf(entered), admitted).Outcome
-            != RelocationOutcome::Relocated)
+        if (!seen.InFloor || movers == nullptr)
             return false;
-        if (admitted.Transfer.has_value())
-            log.Transfers.push_back(ZoneTransfer{ entity, *admitted.Transfer });
-        if (exitPlacement.StoppedAtSecondAperture && log.Recording == LinkCrossingOrigin::Live)
-            ++log.Stats.DeferredSecondCrossings;
-
-        if (centre != mapping.TransformPoint(capsule.Centre))
-            PlaceCharacterCentre(world, movers, entity, centre, CharacterPlacement::Continuous);
-        placed = centre;
-        return true;
-    }
-
-    // Whether a centre at the plane may pass it, given the crossing under way before the sweep.
-    CrossingAdmission JudgeAtPlane(const World& world, CharacterMoverPool* movers, EntityId entity,
-                                   const CharacterController& shape, const ResolvedLinks& links,
-                                   const Candidate& judged, const Vec3d& centre, const LinkCrossing& before)
-    {
-        const auto refused = [](CrossingRefusal why) { return CrossingAdmission{ .Refusal = why }; };
-        if (before.Phase == CrossingPhase::Committed)
-            return refused(CrossingRefusal::ReverseBeforeClear);
-        const bool sameAperture =
-            before.Phase == CrossingPhase::Overlapping && SameEnd(judged.End, before.Link, before.Entered);
-        if (sameAperture && before.Refusal != CrossingRefusal::None && !IsSimulationAuthority(world))
-            return refused(before.Refusal);
-        const CrossingAdmission admitted = AdmitCrossing(world, entity, CrossingEndOf(judged.End));
-        if (admitted.Refusal != CrossingRefusal::None)
-            return admitted;
-        const std::optional<StaticCollisionSource> exitCollision =
-            StaticCollisionAt(movers, judged.End.Id, OtherSide(judged.End.Side));
-        if (!exitCollision)
-            return refused(CrossingRefusal::NoLocalCollision);
-        if (judged.Seen.Input == CrossingInput::CentrePassed && movers != nullptr
-            && !CharacterHasRoomAt(movers->Physics(), entity, shape,
-                                   PlaceAtExit(links, judged.End, *judged.Seen.Crossing, centre).Centre,
-                                   *exitCollision))
-            return refused(CrossingRefusal::ExitBlocked);
-        return admitted;
-    }
-
-    // Out of an opening in a floor that will not carry the character, which has nothing under it there.
-    bool PutOnRim(World& world, CharacterMoverPool* movers, EntityId entity, const CharacterController& shape,
-                  const LinkEnd& end, const Vec3d& up, const Vec3d& centre)
-    {
-        if (movers == nullptr)
-            return false;
-        const std::optional<Vec3d> rim =
-            NearestRoomOnRim(movers->Physics(), entity, shape, *end.Frame, up, centre,
-                             StaticCollisionAt(movers, end.Id, end.Side).value_or(StaticCollisionSource{}));
+        const ResolvedLinkEnd& end = seen.End;
+        const std::optional<Vec3d> rim = NearestRoomOnRim(
+            movers->Physics(), entity, sweep.Shape, *end.Frame, sweep.Up, sweep.Centre,
+            StaticCollisionAt(movers, end.Id, end.Side).value_or(StaticCollisionSource{}));
         if (!rim)
             return false;
         PlaceCharacterCentre(world, movers, entity, *rim, CharacterPlacement::Continuous);
         if (KinematicState* motion = world.TryGet<KinematicState>(entity))
             motion->Velocity = Vec3d::Zero();
+        log.CountLive(&LinkTraversalStats::PutOnRim);
         return true;
-    }
-
-    // Keeps a centre a sweep took to or behind the plane out of the opening: on the rim of one
-    // in a floor, else held in front of the plane when `held`.
-    void KeepOut(World& world, CharacterMoverPool* movers, EntityId entity, const CharacterController& shape,
-                 const LinkEnd& end, const Vec3d& centre, bool held, LinkCrossings& log)
-    {
-        const Vec3d up = GravityOf(world).Up;
-        if (ApertureFacesUp(*end.Frame, up) && PutOnRim(world, movers, entity, shape, end, up, centre))
-            log.Stats.PutOnRim += log.Recording == LinkCrossingOrigin::Live ? 1u : 0u;
-        else if (held)
-            Hold(world, movers, entity, *end.Frame, centre);
     }
 }
 
@@ -304,150 +249,42 @@ std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool*
     return sets->Find(LocalCollisionKey{ link, side });
 }
 
-CrossingStep StepCrossingPhase(CrossingPhase phase, CrossingInput input, bool traversable)
-{
-    switch (input)
-    {
-    case CrossingInput::LinkGone: return { CrossingPhase::Clear, CrossingAction::None };
-    case CrossingInput::Relocated: return { CrossingPhase::Committed, CrossingAction::None };
-    case CrossingInput::Apart: return { CrossingPhase::Clear, CrossingAction::None };
-    default: break;
-    }
-    if (phase == CrossingPhase::Committed)
-    {
-        // Back through the exit before clearing it is held, whatever the link allows.
-        if (input == CrossingInput::Touching)
-            return { CrossingPhase::Committed, CrossingAction::None };
-        return { CrossingPhase::Committed, CrossingAction::Hold };
-    }
-    switch (input)
-    {
-    case CrossingInput::Touching: return { CrossingPhase::Overlapping, CrossingAction::None };
-    case CrossingInput::CentrePassed:
-        return traversable ? CrossingStep{ phase, CrossingAction::Commit }
-                           : CrossingStep{ CrossingPhase::Overlapping, CrossingAction::Hold };
-    case CrossingInput::CentreBehind:
-        return { CrossingPhase::Overlapping, traversable ? CrossingAction::None : CrossingAction::Hold };
-    case CrossingInput::RelocationRefused: return { CrossingPhase::Overlapping, CrossingAction::Hold };
-    default: break;
-    }
-    return { CrossingPhase::Clear, CrossingAction::None };
-}
-
 void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& from,
                          const Vec3d& to, SweepSpan span)
 {
     const World& reader = world;
     const ResolvedLinks* links = reader.TryGetResource<ResolvedLinks>();
-    const LinkCrossing* held = world.IsRegistered<LinkCrossing>() ? reader.TryGet<LinkCrossing>(entity) : nullptr;
-    if (links == nullptr || held == nullptr
-        || (links->Active().empty() && links->Waiting().empty() && held->Phase == CrossingPhase::Clear))
+    const LinkCrossing* held = reader.TryGetIfRegistered<LinkCrossing>(entity);
+    const CharacterController* shape = reader.TryGetIfRegistered<CharacterController>(entity);
+    if (links == nullptr || held == nullptr || shape == nullptr)
         return;
-    const CharacterController* shape =
-        world.IsRegistered<CharacterController>() ? reader.TryGet<CharacterController>(entity) : nullptr;
-    if (shape == nullptr)
+
+    const LinkCrossing crossing = *held;
+    const CapsuleSweep sweep{ .Shape = *shape, .From = from, .Centre = to, .Up = GravityOf(world).Up };
+    const ApertureSight seen = SenseAperture(*links, crossing, sweep);
+    if (crossing.Phase == CrossingPhase::Clear && seen.Contact == ApertureContact::Apart)
         return;
-    const Capsule capsule{ .Centre = to,
-                           .Radius = shape->Radius,
-                           .HalfSegment = CapsuleHalfSegment(*shape) };
+
     LinkCrossings& log = EnsureLinkCrossings(world);
-    LinkCrossing before = *held;
-    const auto record = [&](LinkCrossingEventKind kind, LinkId link, DockSide entered, CrossingRefusal refusal) {
-        RecordLinkCrossing(log, LinkCrossingEvent{ .Kind = kind, .Entity = entity, .Link = link, .Entered = entered,
-                                       .Refusal = refusal });
-    };
-    const auto end = [&](LinkCrossingEventKind kind) {
-        SetCrossing(world, entity, LinkCrossing{});
-        record(kind, before.Link, before.Entered, CrossingRefusal::None);
-        before = LinkCrossing{};
-    };
+    const CrossingAdmission admitted = AdmitCharacter(world, movers, entity, *shape, crossing, seen);
+    CrossingDecision decision = DecideLinkCrossing(crossing, seen, admitted.Refusal);
+    if (decision.Action == CrossingAction::GoThrough
+        && !GoThrough(world, movers, entity, seen.End, *seen.Arrival, admitted, span, log))
+        decision = DecideLinkCrossing(crossing, seen, CrossingRefusal::RelocationRefused);
 
-    Candidate judged;
-    if (before.Phase != CrossingPhase::Clear)
+    // Relocating ended the crossing it found, so going through always writes.
+    if (decision.Next != crossing || decision.Action == CrossingAction::GoThrough)
+        if (LinkCrossing* state = world.TryGet<LinkCrossing>(entity))
+            *state = decision.Next;
+
+    if (decision.Action == CrossingAction::PutOnRim)
+        (void)PutOnRim(world, movers, entity, sweep, seen, log);
+    else if (decision.Action == CrossingAction::Hold && !PutOnRim(world, movers, entity, sweep, seen, log))
+        HoldInFront(world, movers, entity, *seen.End.Frame, sweep.Centre);
+
+    for (LinkCrossingEvent event : decision.Events())
     {
-        const std::optional<LinkEnd> found = links->FindEnd(before.Link, CrossingApertureSide(before));
-        if (!found)
-        {
-            end(LinkCrossingEventKind::Abandoned);
-            return;
-        }
-        judged.End = *found;
-        judged.Seen = Observe(*found->Frame, from, capsule, ApertureTolerance::ClearHysteresis,
-                              before.Phase == CrossingPhase::Overlapping);
-        // Straight back through the exit, inside the rectangle the capsule fits, is a
-        // crossing the other way; leaving it through another aperture is one there.
-        if (before.Phase == CrossingPhase::Committed && judged.Seen.Input == CrossingInput::CentrePassed)
-            end(LinkCrossingEventKind::Cleared);
-        else if (before.Phase == CrossingPhase::Committed && judged.Seen.Input != CrossingInput::CentreBehind)
-        {
-            const Candidate other = ChooseCandidate(*links, from, capsule, &judged.End);
-            if (other.Seen.Input == CrossingInput::CentrePassed || other.Seen.Input == CrossingInput::CentreBehind)
-            {
-                end(LinkCrossingEventKind::Cleared);
-                judged = other;
-            }
-        }
+        event.Entity = entity;
+        RecordLinkCrossing(log, event);
     }
-    else
-        judged = ChooseCandidate(*links, from, capsule);
-    if (judged.Seen.Input == CrossingInput::Apart && before.Phase == CrossingPhase::Clear)
-        return;
-
-    const bool entering = before.Phase != CrossingPhase::Committed;
-    const bool atPlane =
-        judged.Seen.Input == CrossingInput::CentrePassed || judged.Seen.Input == CrossingInput::CentreBehind;
-    const bool sameAperture = before.Phase == CrossingPhase::Overlapping && before.Link == judged.End.Id
-        && before.Entered == judged.End.Side;
-    const CrossingAdmission admitted =
-        atPlane ? JudgeAtPlane(world, movers, entity, *shape, *links, judged, capsule.Centre, before)
-                : CrossingAdmission{};
-    CrossingRefusal refusal = admitted.Refusal;
-    if (judged.Seen.Input == CrossingInput::CentreBehind && entering)
-        record(LinkCrossingEventKind::CentreBehind, judged.End.Id, judged.End.Side, refusal);
-    CrossingStep step = StepCrossingPhase(before.Phase, judged.Seen.Input, refusal == CrossingRefusal::None);
-
-    Vec3d centre = to;
-    if (step.Action == CrossingAction::Commit)
-    {
-        const bool relocated =
-            Commit(world, movers, entity, judged.End, admitted, *judged.Seen.Crossing, from, capsule, span, log, *links,
-                   centre);
-        if (!relocated)
-            refusal = CrossingRefusal::RelocationRefused;
-        step = StepCrossingPhase(before.Phase,
-                                 relocated ? CrossingInput::Relocated : CrossingInput::RelocationRefused, false);
-    }
-
-    const DockSide entered = entering ? judged.End.Side : before.Entered;
-    LinkCrossing next = step.Next == CrossingPhase::Clear
-        ? LinkCrossing{}
-        : LinkCrossing{ .Link = judged.End.Id, .Entered = entered, .Phase = step.Next };
-    if (next.Phase == CrossingPhase::Overlapping)
-        next.Refusal = atPlane ? refusal : (sameAperture ? before.Refusal : CrossingRefusal::None);
-    // The relocation ended the crossing it found, so a commit always writes.
-    if (step.Next == CrossingPhase::Committed || before != next)
-        SetCrossing(world, entity, next);
-
-    if (step.Next == CrossingPhase::Committed && before.Phase != CrossingPhase::Committed)
-    {
-        const ResolvedLink& link = *judged.End.Link;
-        RecordLinkCrossing(log, LinkCrossingEvent{ .Kind = LinkCrossingEventKind::Committed,
-                                       .Entity = entity,
-                                       .Link = link.Id,
-                                       .Entered = entered,
-                                       .Destination = entered == DockSide::A ? link.ZoneB : link.ZoneA,
-                                       .Centre = centre });
-        return;
-    }
-    const bool holds = step.Action == CrossingAction::Hold;
-    if (holds || judged.Seen.Input == CrossingInput::CentreBehind)
-        KeepOut(world, movers, entity, *shape, judged.End, to, holds, log);
-    if (holds)
-        record(LinkCrossingEventKind::Held, judged.End.Id, entered, refusal);
-    if (before.Phase == CrossingPhase::Clear && step.Next == CrossingPhase::Overlapping)
-        record(LinkCrossingEventKind::OverlapBegan, judged.End.Id, entered, refusal);
-    else if (before.Phase != CrossingPhase::Clear && step.Next == CrossingPhase::Clear)
-        record(before.Phase == CrossingPhase::Committed ? LinkCrossingEventKind::Cleared
-                                                        : LinkCrossingEventKind::BackedOut,
-               before.Link, before.Entered, CrossingRefusal::None);
 }

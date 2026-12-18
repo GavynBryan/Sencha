@@ -85,6 +85,13 @@ struct LinkCrossings
     std::vector<ZoneTransfer> Transfers;
     LinkTraversalStats Stats;
     LinkCrossingOrigin Recording = LinkCrossingOrigin::Live;
+
+    // Counts what has no event of its own; a replay repeats what was counted live.
+    void CountLive(std::uint64_t LinkTraversalStats::* counter)
+    {
+        if (Recording == LinkCrossingOrigin::Live)
+            ++(Stats.*counter);
+    }
 };
 
 LinkCrossings& EnsureLinkCrossings(World& world);

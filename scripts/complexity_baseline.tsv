@@ -473,7 +473,6 @@
 17	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Condition
 24	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Value
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
-49	engine/src/movement/LinkTraversal.cpp	AdvanceLinkCrossing
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
 17	engine/src/movement/MovementProfileBindingCache.cpp	MovementProfileBindingCache::Get
