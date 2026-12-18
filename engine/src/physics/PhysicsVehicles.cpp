@@ -41,6 +41,15 @@ void SetMount(JPH::WheelSettings& wheel, const VehicleWheelMount& mount)
     wheel.mWidth = mount.Width;
 }
 
+JPH::WheelSettings* WheelOf(const VehicleTrackDesc& track, const VehicleWheelMount& mount)
+{
+    auto* const wheel = new JPH::WheelSettingsTV;
+    SetMount(*wheel, mount);
+    wheel->mLongitudinalFriction = track.GripAlong;
+    wheel->mLateralFriction = track.GripAcross;
+    return wheel;
+}
+
 JPH::WheelSettings* WheelOf(const VehicleWheelDesc& desc)
 {
     auto* const wheel = new JPH::WheelSettingsWV;
@@ -98,12 +107,32 @@ void SetDifferentials(JPH::WheeledVehicleControllerSettings& drive, const Wheele
     drive.mDifferentialLimitedSlipRatio = Bounded(desc.MaxSlipRatio);
 }
 
-DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis)
+void AddTrack(JPH::VehicleConstraintSettings& vehicle, JPH::VehicleTrackSettings& track, const VehicleTrackDesc& desc)
+{
+    const JPH::uint first = static_cast<JPH::uint>(vehicle.mWheels.size());
+    track.mDrivenWheel = first + desc.DrivenWheel;
+    track.mInertia = desc.Inertia;
+    track.mMaxBrakeTorque = desc.MaxBrakeTorque;
+    track.mDifferentialRatio = desc.Ratio;
+    for (const VehicleWheelMount& mount : desc.Wheels)
+    {
+        track.mWheels.push_back(static_cast<JPH::uint>(vehicle.mWheels.size()));
+        vehicle.mWheels.push_back(WheelOf(desc, mount));
+    }
+}
+
+JPH::VehicleConstraintSettings SettingsFor(float maxLean)
 {
     JPH::VehicleConstraintSettings settings;
     settings.mUp = ToJph(Vec3d::Up());
     settings.mForward = ToJph(Vec3d::Forward());
-    settings.mMaxPitchRollAngle = desc.MaxLean;
+    settings.mMaxPitchRollAngle = maxLean;
+    return settings;
+}
+
+DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis)
+{
+    JPH::VehicleConstraintSettings settings = SettingsFor(desc.MaxLean);
     for (const VehicleWheelDesc& wheel : desc.Wheels)
         settings.mWheels.push_back(WheelOf(wheel));
     auto* const drive = new JPH::WheeledVehicleControllerSettings;
@@ -112,6 +141,19 @@ DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis)
     SetGears(drive->mTransmission, desc.Gears);
     SetDifferentials(*drive, desc);
     return new DrivenVehicle(chassis, settings);
+}
+
+DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis)
+{
+    JPH::VehicleConstraintSettings settings = SettingsFor(desc.MaxLean);
+    auto* const drive = new JPH::TrackedVehicleControllerSettings;
+    settings.mController = drive;
+    SetEngine(drive->mEngine, desc.Engine);
+    SetGears(drive->mTransmission, desc.Gears);
+    AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Left)], desc.Left);
+    AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Right)], desc.Right);
+    return new DrivenVehicle(chassis, settings,
+                             TrackSteering{ .InnerTrackSpeed = desc.InnerTrackSpeed, .PivotSpeed = desc.PivotSpeed });
 }
 
 const JPH::Ref<DrivenVehicle>* VehicleAt(const PhysicsWorld& world, PhysicsConstraintId id)
@@ -146,6 +188,11 @@ PhysicsConstraintId AddVehicle(PhysicsWorld& world, const Desc& desc)
 } // namespace
 
 PhysicsConstraintId PhysicsWorld::AddWheeledVehicle(const WheeledVehicleDesc& desc)
+{
+    return AddVehicle(*this, desc);
+}
+
+PhysicsConstraintId PhysicsWorld::AddTrackedVehicle(const TrackedVehicleDesc& desc)
 {
     return AddVehicle(*this, desc);
 }
@@ -190,8 +237,8 @@ VehicleReading PhysicsWorld::ReadVehicle(PhysicsConstraintId id) const
     if (held == nullptr)
         return reading;
     const DrivenVehicle& vehicle = **held;
-    reading.EngineRpm = vehicle.Drive().GetEngine().GetCurrentRPM();
-    reading.Gear = vehicle.Drive().GetTransmission().GetCurrentGear();
+    reading.EngineRpm = vehicle.Engine().GetCurrentRPM();
+    reading.Gear = vehicle.Gears().GetCurrentGear();
     reading.ForwardSpeed = vehicle.ForwardSpeed();
     reading.WheelCount = vehicle.GetWheels().size();
     for (std::size_t index = 0; index < reading.WheelCount; ++index)

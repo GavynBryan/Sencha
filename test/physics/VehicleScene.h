@@ -7,7 +7,8 @@
 #include <iterator>
 #include <numbers>
 
-// A one and a half tonne car of four wheels, the rear two driven and on the handbrake, on a wide floor.
+// A one and a half tonne car of four wheels, the rear two driven and on the handbrake, or the same
+// chassis on two tracks of four wheels each, on a wide floor.
 namespace VehicleScene
 {
 using namespace ContactScene;
@@ -71,6 +72,26 @@ inline Car AddCar(PhysicsWorld& world, const BodyDesc& chassis)
 inline Car AddCar(PhysicsWorld& world, const Vec3d& position = Vec3d(0.0f, kRideHeight, 0.0f))
 {
     return AddCar(world, Chassis(position));
+}
+
+inline TrackedVehicleDesc TankOn(PhysicsBodyId chassis)
+{
+    TrackedVehicleDesc desc;
+    desc.Chassis = chassis;
+    for (const float forward : { 1.5f, 0.5f, -0.5f, -1.5f })
+    {
+        const Vec3d middle = Vec3d(0.0f, kWheelMountHeight, 0.0f) + Vec3d::Forward() * forward;
+        desc.Left.Wheels.push_back({ .Position = middle + Vec3d::Left() * kWheelSide });
+        desc.Right.Wheels.push_back({ .Position = middle + Vec3d::Right() * kWheelSide });
+    }
+    return desc;
+}
+
+inline Car AddTank(PhysicsWorld& world, const Vec3d& position = Vec3d(0.0f, kRideHeight, 0.0f))
+{
+    Car tank{ .Chassis = world.AddBody(Chassis(position)) };
+    tank.Vehicle = world.AddTrackedVehicle(TankOn(tank.Chassis));
+    return tank;
 }
 
 inline void Drive(PhysicsWorld& world, const Car& car, const VehicleControls& controls, int ticks)

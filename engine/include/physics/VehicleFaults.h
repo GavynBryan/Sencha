@@ -18,11 +18,13 @@ enum class VehicleFault : uint8_t
     Gears,
     ShiftSpeeds,
     Differentials,
+    Track,
     Lean,
 };
 
 // What is wrong with a description apart from its chassis, which PhysicsWorld::CanCarryVehicle answers for.
 [[nodiscard]] VehicleFault FaultOf(const WheeledVehicleDesc& desc);
+[[nodiscard]] VehicleFault FaultOf(const TrackedVehicleDesc& desc);
 
 // A sentence for a log or a designer.
 [[nodiscard]] std::string_view DescribeVehicleFault(VehicleFault fault);

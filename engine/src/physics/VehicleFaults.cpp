@@ -89,6 +89,14 @@ VehicleFault FaultOf(const VehicleDifferentialDesc& differential)
     return FaultUnless(usable, VehicleFault::Differentials);
 }
 
+VehicleFault FaultOf(const VehicleTrackDesc& track)
+{
+    const bool usable = track.DrivenWheel < track.Wheels.size()
+        && AreAboveZero(std::array{ track.Inertia, track.Ratio })
+        && AreZeroOrMore({ track.MaxBrakeTorque, track.GripAlong, track.GripAcross });
+    return FaultUnless(usable, VehicleFault::Track);
+}
+
 // The first of any of them.
 template <typename Part>
 VehicleFault FaultOfAny(const std::vector<Part>& parts)
@@ -143,9 +151,19 @@ VehicleFault FaultOf(const WheeledVehicleDesc& desc)
                         LeanFault(desc.MaxLean) });
 }
 
+VehicleFault FaultOf(const TrackedVehicleDesc& desc)
+{
+    const bool steers = desc.InnerTrackSpeed > 0.0f && desc.InnerTrackSpeed <= 1.0f
+        && AreAboveZero(std::array{ desc.PivotSpeed });
+    return FirstFault({ WheelCountFault(desc.Left.Wheels.size() + desc.Right.Wheels.size()), FaultOf(desc.Left),
+                        FaultOf(desc.Right), FaultOfAny(desc.Left.Wheels), FaultOfAny(desc.Right.Wheels),
+                        FaultUnless(steers, VehicleFault::Track), FaultOf(desc.Engine), FaultOf(desc.Gears),
+                        ShiftSpeedFault(desc.Gears, desc.Engine), LeanFault(desc.MaxLean) });
+}
+
 std::string_view DescribeVehicleFault(VehicleFault fault)
 {
-    static constexpr std::array<std::string_view, 11> kText = {
+    static constexpr std::array<std::string_view, 12> kText = {
         "Nothing is wrong with it.",
         "It needs at least one wheel and has room for eight.",
         "A wheel's place is not a usable one, or the wheel has no size.",
@@ -156,6 +174,7 @@ std::string_view DescribeVehicleFault(VehicleFault fault)
         "It needs at least one gear each way, ratios above zero, a clutch, and times of zero or more.",
         "It has to shift down at a lower engine speed than it shifts up at, and up below the engine's fastest.",
         "The engine has to drive at least one wheel, each through one differential, with usable ratios and shares.",
+        "A track needs wheels, one of them driven, with a usable ratio, inertia, brakes, grip and turning speeds.",
         "It has to be let lean by more than nothing and at most half a turn.",
     };
     return kText[static_cast<std::size_t>(fault)];

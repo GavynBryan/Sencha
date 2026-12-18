@@ -253,6 +253,7 @@ public:
     // Vehicles (docs/physics/vehicles.md). RemoveConstraint takes one off its chassis. Refused, with an
     // assert, for a chassis that cannot carry one and a description FaultOf finds fault with.
     [[nodiscard]] PhysicsConstraintId AddWheeledVehicle(const WheeledVehicleDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddTrackedVehicle(const TrackedVehicleDesc& desc);
     // A live dynamic body that is no vehicle's chassis yet.
     [[nodiscard]] bool CanCarryVehicle(PhysicsBodyId chassis) const;
     // What it is driven with from the next step on, until given others. The only way one is driven.
@@ -260,7 +261,8 @@ public:
     void ApplyVehicleControls(PhysicsConstraintId id, const VehicleControls& controls);
     // With the chassis's pose and velocities and the same controls, all that its next step starts from.
     [[nodiscard]] SavedVehicleState SaveVehicleState(PhysicsConstraintId id) const;
-    // False, with nothing changed, for a state that this vehicle could not have been in. Wakes it.
+    // False, with nothing changed, for a state that this vehicle could not have been in. Wakes it. A world's
+    // first step takes up no impulses, so one made to restore into has to take a step before.
     bool RestoreVehicleState(PhysicsConstraintId id, const SavedVehicleState& state);
     [[nodiscard]] VehicleReading ReadVehicle(PhysicsConstraintId id) const;
 

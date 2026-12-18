@@ -109,6 +109,35 @@ struct WheeledVehicleDesc
     float MaxLean = std::numbers::pi_v<float>;
 };
 
+// Turns every wheel inside it alike, so that the rims all go at one speed, and is turned by one of them.
+struct VehicleTrackDesc
+{
+    std::vector<VehicleWheelMount> Wheels{};
+    std::uint32_t DrivenWheel = 0;   // into Wheels; what follows is as felt at its axle
+    float Inertia = 10.0f;           // kilogram square metres, of the track and all its wheels
+    float MaxBrakeTorque = 15000.0f; // newton metres
+    float Ratio = 6.0f;              // turns of the gears to one of the wheel
+    float GripAlong = 4.0f;          // friction, the same at any slip
+    float GripAcross = 2.0f;
+};
+
+// Steers by running the track on the inside of the turn slower. Steered while it stands with neither
+// throttle nor brake, it turns on the spot.
+struct TrackedVehicleDesc
+{
+    PhysicsBodyId Chassis{};
+    VehicleTrackDesc Left{};
+    VehicleTrackDesc Right{};
+    VehicleEngineDesc Engine{ .MinRpm = 500.0f, .MaxRpm = 4000.0f };
+    VehicleGearsDesc Gears{ .Forward = { 4.0f, 3.0f, 2.0f, 1.0f },
+                            .Reverse = { 4.0f, 3.0f },
+                            .ShiftUpRpm = 3500.0f,
+                            .ShiftDownRpm = 1000.0f };
+    float InnerTrackSpeed = 0.6f; // at full steering, as a share of the outer one's
+    float PivotSpeed = 1.0f;      // radians a second on the spot, at full steering
+    float MaxLean = std::numbers::pi_v<float>; // as WheeledVehicleDesc::MaxLean
+};
+
 // What drives a vehicle for one tick. Held to its range, and zero where it is no number.
 struct VehicleControls
 {
@@ -142,7 +171,8 @@ struct SavedVehicleState
     float ShiftSecondsLeft = 0.0f;
     float ClutchSecondsLeft = 0.0f;
     float RestSecondsLeft = 0.0f;
-    float ImpulseSeconds = 0.0f; // how long the impulses took
+    float ImpulseSeconds = 0.0f; // how long the impulses took; not kept of tracks
+    std::array<float, 2> TrackSpins{}; // left and right, each its driven wheel's
     Vec3d LeanAxis = Vec3d::Up();
     float LeanImpulse = 0.0f; // newton metre seconds
     std::array<SavedVehicleWheel, kMaxVehicleWheels> Wheels{};
@@ -165,6 +195,6 @@ struct VehicleReading
     float EngineRpm = 0.0f;
     std::int32_t Gear = 0;     // below zero in reverse
     float ForwardSpeed = 0.0f; // metres a second, over what its wheels stand on
-    std::size_t WheelCount = 0;
+    std::size_t WheelCount = 0; // in the order described, the left track's before the right's
     std::array<VehicleWheelReading, kMaxVehicleWheels> Wheels{};
 };

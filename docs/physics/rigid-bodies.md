@@ -743,7 +743,8 @@ trace hash is the same with it as without.
 `PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
 every body's pose and velocities by their exact bits against one constant for every
 platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint and
-`VehicleTrace.HashIsStable` for one of cars (`docs/physics/vehicles.md`), and
+`VehicleTrace.HashIsStable` and `TrackedVehicleTrace.HashIsStable` for cars and a tank
+(`docs/physics/vehicles.md`), and
 `JointedDevice` stops a door, a lever, a pendulum, a pulley and a chain half way, by a save and by their
 zone leaving, and finds each on its course again. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
 i7-13620H, one pinned CPU), the switch costs nothing measurable here: the summed

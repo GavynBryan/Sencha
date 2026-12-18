@@ -13,7 +13,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 - Bodies, `RigidBody` (`engine/include/physics/components/RigidBody.h:8`, `docs/physics/rigid-bodies.md`), and collision shapes, `CollisionShape` (`engine/include/physics/CollisionShape.h:30`).
 - Joints, `PhysicsJoint` (`engine/include/physics/components/PhysicsJoint.h`, `docs/physics/rigid-bodies.md`, "Authored joints").
-- Vehicles, made of a body by the facade alone so far, `WheeledVehicleDesc` and `VehicleControls` (`engine/include/physics/VehicleTypes.h`, `docs/physics/vehicles.md`).
+- Vehicles, made of a body by the facade alone so far, `WheeledVehicleDesc`, `TrackedVehicleDesc` and `VehicleControls` (`engine/include/physics/VehicleTypes.h`, `docs/physics/vehicles.md`).
 - Character moves, driven through `CharacterMoverPool` (`engine/include/physics/CharacterMoverPool.h:23`) by movement's character step (`engine/src/movement/CharacterTickStep.cpp`).
 - Zone collision geometry, `LoadZoneCollision` (`engine/include/physics/ZoneCollisionLoader.h:16`).
 - Module dependencies: app, authored, core, ecs, math, movement, time, world.
@@ -64,8 +64,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - A carry leaves no constraint behind however it ends: `EachWay/CarryEnds.CleanlyAndCanBeginAgain` (`test/physics/CarryTests.cpp`).
 - The default profiles meet wherever the object layers pair, which lets two bodies without a pair filter skip the channel rule: `static_assert` on `DefaultsMeetWhereLayersPair` (`engine/src/physics/PhysicsLayers.h`) and `CollisionChannelTable.DefaultProfilesMeetWhereverTheOldLayerTablePairs` (`test/physics/CollisionChannelTableTests.cpp`).
 - Wheels pass through what the chassis is excluded from: `VehicleWheels.PassThroughABodyTheChassisIsExcludedFrom` (`test/physics/VehicleWheelTests.cpp`).
-- Two worlds given a vehicle's state, body and controls stay bit for bit together: `VehicleState.TwoWorldsDrivenAlikeFromItStayTogether` (`test/physics/VehicleStateTests.cpp`).
-- The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`), with joints `JointTrace.HashIsStable` (`test/physics/JointTests.cpp`), and with vehicles `VehicleTrace.HashIsStable` (`test/physics/VehicleTests.cpp`).
+- Two worlds given a vehicle's state, body and controls stay bit for bit together: `VehicleStateOn.TwoWorldsDrivenAlikeFromItStayTogether` (`test/physics/VehicleStateTests.cpp`).
+- The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`), with joints `JointTrace.HashIsStable` (`test/physics/JointTests.cpp`), and with vehicles `VehicleTrace.HashIsStable` (`test/physics/VehicleTests.cpp`) and `TrackedVehicleTrace.HashIsStable` (`test/physics/TrackedVehicleTests.cpp`).
 
 ### Unchecked
 

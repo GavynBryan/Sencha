@@ -83,10 +83,61 @@ Pedals PedalsFor(const VehicleControls& controls, int gear, float forwardSpeed)
         return { .Brake = std::max(controls.Brake, std::abs(controls.Throttle)) };
     return { .Throttle = controls.Throttle, .Brake = controls.Brake };
 }
+
+// How a chassis goes over what its wheels stand on, and how it turns to the right.
+struct Going
+{
+    float Forward = 0.0f;
+    float Turning = 0.0f;
+};
+
+void Work(const WheelDrive& drive, const VehicleControls& controls, const Pedals& pedals, const Going&)
+{
+    drive.Backend->SetForwardInput(pedals.Throttle);
+    drive.Backend->SetBrakeInput(pedals.Brake);
+    drive.Backend->SetHandBrakeInput(controls.Handbrake);
+}
+
+// Metres a second under which a tracked vehicle that is only steered turns on the spot.
+constexpr float kPivotBelow = 1.0f;
+
+// The engine runs the tracks against each other, with less throttle the nearer the turn comes to its speed:
+// a chassis spun up as fast as the engine can leaves the spot.
+void Pivot(const TrackDrive& drive, float steering, float turning)
+{
+    const float way = steering > 0.0f ? 1.0f : -1.0f;
+    const float missing = std::abs(steering) - way * turning / drive.Steering.PivotSpeed;
+    drive.Backend->SetDriverInput(std::clamp(4.0f * missing, 0.0f, 1.0f), way, -way, 0.0f);
+}
+
+void Work(const TrackDrive& drive, const VehicleControls& controls, const Pedals& pedals, const Going& going)
+{
+    const float steering = controls.Steering;
+    const float brake = std::max(pedals.Brake, controls.Handbrake);
+    if (steering != 0.0f && pedals.Throttle == 0.0f && brake == 0.0f && std::abs(going.Forward) < kPivotBelow)
+        return Pivot(drive, steering, going.Turning);
+    const float inner = 1.0f - std::abs(steering) * (1.0f - drive.Steering.InnerTrackSpeed);
+    drive.Backend->SetDriverInput(pedals.Throttle, steering < 0.0f ? inner : 1.0f, steering > 0.0f ? inner : 1.0f,
+                                  brake);
+}
 } // namespace
 
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings)
     : JPH::VehicleConstraint(chassis, settings)
+    , Drives(WheelDrive{ static_cast<JPH::WheeledVehicleController*>(GetController()) })
+{
+    PrepareStep();
+}
+
+DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
+                             const TrackSteering& steering)
+    : JPH::VehicleConstraint(chassis, settings)
+    , Drives(TrackDrive{ static_cast<JPH::TrackedVehicleController*>(GetController()), steering })
+{
+    PrepareStep();
+}
+
+void DrivenVehicle::PrepareStep()
 {
     SetVehicleCollisionTester(new WheelCast);
     // Anything else staggers the casts by body id, which differs between two worlds.
@@ -101,14 +152,16 @@ DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSet
     });
 }
 
-JPH::WheeledVehicleController& DrivenVehicle::Drive()
+const JPH::VehicleEngine& DrivenVehicle::Engine() const
 {
-    return static_cast<JPH::WheeledVehicleController&>(*GetController());
+    return std::visit([](const auto& drive) -> const JPH::VehicleEngine& { return drive.Backend->GetEngine(); },
+                      Drives);
 }
 
-const JPH::WheeledVehicleController& DrivenVehicle::Drive() const
+const JPH::VehicleTransmission& DrivenVehicle::Gears() const
 {
-    return static_cast<const JPH::WheeledVehicleController&>(*GetController());
+    return std::visit(
+        [](const auto& drive) -> const JPH::VehicleTransmission& { return drive.Backend->GetTransmission(); }, Drives);
 }
 
 bool DrivenVehicle::Apply(const VehicleControls& controls)
@@ -117,17 +170,20 @@ bool DrivenVehicle::Apply(const VehicleControls& controls)
     if (held == Controls)
         return false;
     Controls = held;
-    Drive().SetRightInput(Controls.Steering);
+    // Before the step casts the wheels, which turn with it. Tracks do not.
+    if (const WheelDrive* const wheels = std::get_if<WheelDrive>(&Drives))
+        wheels->Backend->SetRightInput(Controls.Steering);
     return true;
 }
 
 // Only here is it known how what the wheels stand on moves in this collision step.
 void DrivenVehicle::WorkPedals()
 {
-    const Pedals pedals = PedalsFor(Controls, Drive().GetTransmission().GetCurrentGear(), ForwardSpeed());
-    Drive().SetForwardInput(pedals.Throttle);
-    Drive().SetBrakeInput(pedals.Brake);
-    Drive().SetHandBrakeInput(Controls.Handbrake);
+    const JPH::Body& chassis = *GetVehicleBody();
+    const Going going{ .Forward = ForwardSpeed(),
+                       .Turning = -chassis.GetAngularVelocity().Dot(chassis.GetRotation() * GetLocalUp()) };
+    const Pedals pedals = PedalsFor(Controls, Gears().GetCurrentGear(), going.Forward);
+    std::visit([&](const auto& drive) { Work(drive, Controls, pedals, going); }, Drives);
 }
 
 void DrivenVehicle::LendGravity(const JPH::PhysicsSystem& system)

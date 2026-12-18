@@ -15,17 +15,33 @@ using namespace VehicleScene;
 
 constexpr EntityId kOther{ 3, 1 };
 
-// Dropped from a height, so that its springs meet their stops, and held to a lean it reaches in a turn.
+enum class On
+{
+    Wheels,
+    Tracks,
+};
+
+// Held to a lean it reaches in a turn.
+PhysicsConstraintId AddLeaning(PhysicsWorld& world, auto desc)
+{
+    desc.MaxLean = 0.04f;
+    if constexpr (requires { desc.Wheels; })
+        return world.AddWheeledVehicle(desc);
+    else
+        return world.AddTrackedVehicle(desc);
+}
+
+// Dropped from a height, so that its springs meet their stops.
 struct CarRun
 {
-    explicit CarRun(const Vec3d& start = Vec3d(0.0f, 2.0f, 0.0f), int othersFirst = 0)
+    explicit CarRun(On on = On::Wheels, const Vec3d& start = Vec3d(0.0f, 2.0f, 0.0f), int othersFirst = 0)
     {
         for (int other = 0; other < othersFirst; ++other)
             (void)World.AddBody(Crate(Vec3d(200.0f, 10.0f, 3.0f * static_cast<float>(other)), kOther));
         (void)World.AddBody(Plain());
-        WheeledVehicleDesc desc = CarOn(World.AddBody(Chassis(start)));
-        desc.MaxLean = 0.04f;
-        TheCar = { desc.Chassis, World.AddWheeledVehicle(desc) };
+        TheCar.Chassis = World.AddBody(Chassis(start));
+        TheCar.Vehicle = on == On::Wheels ? AddLeaning(World, CarOn(TheCar.Chassis))
+                                          : AddLeaning(World, TankOn(TheCar.Chassis));
     }
 
     void DriveCourse(int fromTick, int ticks)
@@ -72,11 +88,11 @@ Edit OfEachWheel(float SavedVehicleWheel::*part)
 }
 
 // How far apart a run and one restored from it at `tick` get in the `ticks` after.
-float ApartAfterRestoring(int tick, int ticks, const Edit& edit = [](SavedVehicleState&) {})
+float ApartAfterRestoring(On on, int tick, int ticks, const Edit& edit = [](SavedVehicleState&) {})
 {
-    CarRun original;
+    CarRun original(on);
     original.DriveCourse(0, tick);
-    CarRun restored(Vec3d(40.0f, 3.0f, 7.0f), 3);
+    CarRun restored(on, Vec3d(40.0f, 3.0f, 7.0f), 3);
     restored.DriveCourse(500, 20);
     SavedVehicleState state = original.Save();
     edit(state);
@@ -88,16 +104,27 @@ float ApartAfterRestoring(int tick, int ticks, const Edit& edit = [](SavedVehicl
 
 // Airborne, landing on its stops, pulling, leaning at its limit, changing gear, braking and reversing.
 constexpr int kTicks[] = { 10, 31, 60, 101, 140, 148, 200, 282, 340 };
+
+bool ShowsWithout(On on, const Edit& drop)
+{
+    return std::ranges::any_of(kTicks, [&](int tick) { return ApartAfterRestoring(on, tick, 60, drop) > 0.0f; });
+}
+
+class VehicleStateOn : public testing::TestWithParam<On>
+{
+};
+INSTANTIATE_TEST_SUITE_P(Either, VehicleStateOn, testing::Values(On::Wheels, On::Tracks),
+                         [](const auto& on) { return on.param == On::Wheels ? "Wheels" : "Tracks"; });
 } // namespace
 
-TEST(VehicleState, TwoWorldsDrivenAlikeFromItStayTogether)
+TEST_P(VehicleStateOn, TwoWorldsDrivenAlikeFromItStayTogether)
 {
     for (const int tick : kTicks)
-        EXPECT_EQ(ApartAfterRestoring(tick, 600), 0.0f) << "from tick " << tick;
+        EXPECT_EQ(ApartAfterRestoring(GetParam(), tick, 600), 0.0f) << "from tick " << tick;
 }
 
 // Leaving any of it out shows at one of those moments.
-TEST(VehicleState, EveryPartOfItIsNeeded)
+TEST_P(VehicleStateOn, EveryPartOfItIsNeeded)
 {
     const std::pair<const char*, Edit> dropped[] = {
         { "engine speed", [](auto& state) { state.EngineRpm = VehicleEngineDesc{}.MinRpm; } },
@@ -106,18 +133,26 @@ TEST(VehicleState, EveryPartOfItIsNeeded)
         { "shift", [](auto& state) { state.ShiftSecondsLeft = 0.0f; } },
         { "clutch time", [](auto& state) { state.ClutchSecondsLeft = 0.0f; } },
         { "rest", [](auto& state) { state.RestSecondsLeft = 0.0f; } },
-        { "how long the impulses took", [](auto& state) { state.ImpulseSeconds = 0.0f; } },
         { "lean impulse", [](auto& state) { state.LeanImpulse = 0.0f; } },
-        { "spin", OfEachWheel(&SavedVehicleWheel::Spin) },
         { "angle", OfEachWheel(&SavedVehicleWheel::Angle) },
         { "suspension impulse", OfEachWheel(&SavedVehicleWheel::SuspensionImpulse) },
         { "stop impulse", OfEachWheel(&SavedVehicleWheel::StopImpulse) },
-        { "impulse along", OfEachWheel(&SavedVehicleWheel::AlongImpulse) },
         { "impulse across", OfEachWheel(&SavedVehicleWheel::AcrossImpulse) },
     };
     for (const auto& [name, drop] : dropped)
-        EXPECT_TRUE(std::ranges::any_of(kTicks, [&drop](int tick) { return ApartAfterRestoring(tick, 60, drop) > 0.0f; }))
-            << name;
+        EXPECT_TRUE(ShowsWithout(GetParam(), drop)) << name;
+}
+
+// A track's speed gives its wheels theirs, and it starts from no impulse along the ground.
+TEST(VehicleState, EachDriveNeedsWhatIsItsOwn)
+{
+    const Edit spins = OfEachWheel(&SavedVehicleWheel::Spin);
+    const Edit seconds = [](SavedVehicleState& state) { state.ImpulseSeconds = 0.0f; };
+    EXPECT_TRUE(ShowsWithout(On::Wheels, spins));
+    EXPECT_TRUE(ShowsWithout(On::Wheels, seconds));
+    EXPECT_TRUE(ShowsWithout(On::Wheels, OfEachWheel(&SavedVehicleWheel::AlongImpulse)));
+    EXPECT_TRUE(ShowsWithout(On::Tracks, [](SavedVehicleState& state) { state.TrackSpins[0] = 0.0f; }));
+    EXPECT_TRUE(ShowsWithout(On::Tracks, [](SavedVehicleState& state) { state.TrackSpins[1] = 0.0f; }));
 }
 
 // Exactly upside down, no way back to upright is nearer than another: it is kept from turning about the
@@ -158,7 +193,7 @@ TEST(VehicleState, InAWorldThatNeverSteppedIsNearlyAsGood)
 TEST(VehicleState, IsOfAFixedSize)
 {
     EXPECT_EQ(sizeof(SavedVehicleWheel), 24u);
-    EXPECT_EQ(sizeof(SavedVehicleState), 44u + kMaxVehicleWheels * sizeof(SavedVehicleWheel));
+    EXPECT_EQ(sizeof(SavedVehicleState), 52u + kMaxVehicleWheels * sizeof(SavedVehicleWheel));
 }
 
 TEST(VehicleState, OneItCouldNotBeInIsRefusedAndChangesNothing)
@@ -180,6 +215,7 @@ TEST(VehicleState, OneItCouldNotBeInIsRefusedAndChangesNothing)
         [](auto& state) { state.LeanAxis.Y = kNaN; },
         [](auto& state) { state.LeanImpulse = kNaN; },
         [](auto& state) { state.Wheels[3].AcrossImpulse = kNaN; },
+        [](auto& state) { state.TrackSpins[1] = kNaN; },
     };
     for (const Edit& spoil : spoils)
     {

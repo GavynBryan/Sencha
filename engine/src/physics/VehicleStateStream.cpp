@@ -61,21 +61,41 @@ void Pass(StateBuffer& stream)
     stream.Read(ignored);
 }
 
-// Gives `each` the parts worth keeping, in the order VehicleConstraint::SaveState writes them in 5.5.0.
-// What is passed over is the controls, given again each tick, and the contacts, found again each step.
 template <typename Each>
-void ForEachPart(StateBuffer& stream, SavedVehicleState& state, std::size_t wheelCount, Each each)
+void ForEachEnginePart(SavedVehicleState& state, Each each)
 {
-    Pass<bool>(stream);                 // whether the constraint is enabled
-    Pass<std::array<float, 4>>(stream); // the controls
-    each(state.ImpulseSeconds);
     each(state.EngineRpm);
     each(state.Gear);
     each(state.Clutch);
     each(state.ShiftSecondsLeft);
     each(state.ClutchSecondsLeft);
     each(state.RestSecondsLeft);
-    for (std::size_t index = 0; index < wheelCount; ++index)
+}
+
+template <typename Each>
+void ForEachDrivePart(const WheelDrive&, SavedVehicleState& state, Each each)
+{
+    each(state.ImpulseSeconds);
+    ForEachEnginePart(state, each);
+}
+
+template <typename Each>
+void ForEachDrivePart(const TrackDrive&, SavedVehicleState& state, Each each)
+{
+    ForEachEnginePart(state, each);
+    for (float& spin : state.TrackSpins)
+        each(spin);
+}
+
+// Gives `each` the parts worth keeping, in the order VehicleConstraint::SaveState writes them in 5.5.0.
+// What is passed over is the controls, given again each tick, and the contacts, found again each step.
+template <typename Each>
+void ForEachPart(StateBuffer& stream, const DrivenVehicle& vehicle, SavedVehicleState& state, Each each)
+{
+    Pass<bool>(stream);                 // whether the constraint is enabled
+    Pass<std::array<float, 4>>(stream); // the controls, as many for either drive
+    std::visit([&](const auto& drive) { ForEachDrivePart(drive, state, each); }, vehicle.Drive());
+    for (std::size_t index = 0; index < vehicle.GetWheels().size(); ++index)
     {
         SavedVehicleWheel& wheel = state.Wheels[index];
         each(wheel.Spin);
@@ -114,7 +134,7 @@ SavedVehicleState ReadState(const DrivenVehicle& vehicle)
     const std::size_t end = stream.Place();
     stream.Rewind();
     SavedVehicleState state;
-    ForEachPart(stream, state, vehicle.GetWheels().size(), [&stream](auto& part) { stream.Read(part); });
+    ForEachPart(stream, vehicle, state, [&stream](auto& part) { stream.Read(part); });
     assert(!stream.IsFailed() && stream.Place() == end && "the backend streams a vehicle's state in another order");
     return state;
 }
@@ -124,15 +144,15 @@ void WriteState(DrivenVehicle& vehicle, SavedVehicleState state)
     StateBuffer stream;
     static_cast<const JPH::Constraint&>(vehicle).SaveState(stream);
     stream.Rewind();
-    ForEachPart(stream, state, vehicle.GetWheels().size(), [&stream](const auto& part) { stream.Write(part); });
+    ForEachPart(stream, vehicle, state, [&stream](const auto& part) { stream.Write(part); });
     stream.Rewind();
     static_cast<JPH::Constraint&>(vehicle).RestoreState(stream);
 }
 
 bool CouldBeOf(const DrivenVehicle& vehicle, const SavedVehicleState& state)
 {
-    const JPH::VehicleEngine& engine = vehicle.Drive().GetEngine();
-    const JPH::VehicleTransmission& gears = vehicle.Drive().GetTransmission();
+    const JPH::VehicleEngine& engine = vehicle.Engine();
+    const JPH::VehicleTransmission& gears = vehicle.Gears();
     const bool drives = IsWithin(state.EngineRpm, engine.mMinRPM, engine.mMaxRPM)
         && state.Gear >= -static_cast<int>(gears.mReverseGearRatios.size())
         && state.Gear <= static_cast<int>(gears.mGearRatios.size());
@@ -140,7 +160,7 @@ bool CouldBeOf(const DrivenVehicle& vehicle, const SavedVehicleState& state)
         && IsWithin(state.ClutchSecondsLeft, 0.0f, gears.mClutchReleaseTime)
         && IsWithin(state.RestSecondsLeft, 0.0f, gears.mSwitchLatency);
     const bool pushes = std::isfinite(state.ImpulseSeconds) && state.ImpulseSeconds >= 0.0f
-        && std::isfinite(state.LeanImpulse) && IsUsable(state.LeanAxis);
+        && std::isfinite(state.LeanImpulse + state.TrackSpins[0] + state.TrackSpins[1]) && IsUsable(state.LeanAxis);
     return drives && shifts && pushes
         && std::ranges::all_of(state.Wheels, [](const SavedVehicleWheel& wheel) { return IsUsable(wheel); });
 }
