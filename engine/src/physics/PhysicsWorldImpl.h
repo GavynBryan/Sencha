@@ -15,9 +15,10 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
-#include <Jolt/Physics/Constraints/Constraint.h>
+#include <Jolt/Physics/Constraints/TwoBodyConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
+#include <optional>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -30,6 +31,7 @@
 #include <physics/PhysicsTypes.h>
 #include "BodyContactListener.h"
 #include "BodyPairFilters.h"
+#include "JointBreaker.h"
 #include "PhysicsLayers.h"
 
 // 16 MB of scratch for one Update. Ample for room-scale zones; the allocator
@@ -56,17 +58,19 @@ struct DrivenPose
     PhysicsConstraintTelemetry Telemetry{};
 };
 
-struct FixedJoint
+// Either end may be no body, which is the world.
+struct Joint
 {
-    PhysicsBodyId First;
-    PhysicsBodyId Second;
-    JPH::Ref<JPH::Constraint> Joint;
+    PhysicsBodyId A;
+    PhysicsBodyId B;
+    JPH::Ref<JPH::TwoBodyConstraint> Backend;
+    std::optional<JointMotor> Motor; // on the joints that have one
 };
 
 struct ConstraintSlot
 {
     uint32_t Generation = 1; // bumped at release; stale handles never resolve
-    std::variant<std::monostate, DrivenPose, FixedJoint> Held; // nothing while the slot is free
+    std::variant<std::monostate, DrivenPose, Joint> Held; // nothing while the slot is free
 };
 
 struct PhysicsWorldImpl
@@ -101,6 +105,7 @@ struct PhysicsWorldImpl
     std::unordered_map<uint32_t, std::vector<TriangleSource>> TriangleSources;
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
+    JointBreaker Breaker;
 
     // From PhysicsWorldConfig (see its comment on tunneling).
     float MaxDriveClosingSpeed = 50.0f;
@@ -113,6 +118,10 @@ struct PhysicsWorldImpl
         , PairFilters(System)
     {
     }
+
+    PhysicsConstraintId HoldConstraint(std::variant<std::monostate, DrivenPose, Joint> constraint);
+    void ReleaseConstraint(uint32_t index);
+    void WakePair(PhysicsBodyId a, PhysicsBodyId b);
 };
 
 // --- Backend-boundary conversions ------------------------------------------

@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <core/hash/Fnv1a.h>
+#include "BodyTrace.h"
 #include <physics/CollisionShapeCache.h>
 #include <physics/PhysicsWorld.h>
 
@@ -298,12 +298,6 @@ struct SceneTrace
     int SleeperWokeAtTick = -1;
 };
 
-void HashFloats(std::uint64_t& hash, std::initializer_list<float> values)
-{
-    for (const float value : values)
-        HashFnv1aValue(hash, value);
-}
-
 // A sphere rolls down a triangle-mesh slope into a sleeping box; a stack of three settles beyond it.
 SceneTrace RunTraceScene()
 {
@@ -350,15 +344,7 @@ SceneTrace RunTraceScene()
             trace.SleeperStartedAsleep = !world.IsBodyActive(sleeper);
         else if (trace.SleeperWokeAtTick < 0 && world.IsBodyActive(sleeper))
             trace.SleeperWokeAtTick = tick;
-        for (const PhysicsBodyId body : bodies)
-        {
-            const BodyTransform pose = world.GetBodyTransform(body);
-            const Vec3d linear = world.GetLinearVelocity(body);
-            const Vec3d angular = world.GetAngularVelocity(body);
-            HashFloats(trace.Hash, { pose.Position.X, pose.Position.Y, pose.Position.Z, pose.Rotation.X,
-                                     pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W, linear.X, linear.Y,
-                                     linear.Z, angular.X, angular.Y, angular.Z });
-        }
+        HashBodies(trace.Hash, world, bodies);
     }
     return trace;
 }

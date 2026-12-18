@@ -4,8 +4,6 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -19,11 +17,6 @@ const BodyTransform kBeside{ Vec3d(1.5f, 0.0f, 0.0f), Quatf::Identity() };
 const BodyTransform kSkewed{ Vec3d(1.2f, 0.4f, -0.7f),
                              Quatf::FromAxisAngle(Vec3d(1.0f, 2.0f, 0.5f).Normalized(), 1.5f) };
 
-BodyTransform Compose(const BodyTransform& parent, const BodyTransform& child)
-{
-    return { parent.Position + parent.Rotation.RotateVector(child.Position), parent.Rotation * child.Rotation };
-}
-
 float PositionError(const PhysicsWorld& world, PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA)
 {
     return (world.GetBodyTransform(b).Position - Compose(world.GetBodyTransform(a), bInA).Position).Magnitude();
@@ -31,21 +24,7 @@ float PositionError(const PhysicsWorld& world, PhysicsBodyId a, PhysicsBodyId b,
 
 float AngleError(const PhysicsWorld& world, PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA)
 {
-    const Quatf held = Compose(world.GetBodyTransform(a), bInA).Rotation.Normalized();
-    const Quatf delta = held.Inverse() * world.GetBodyTransform(b).Rotation;
-    return 2.0f * std::asin(std::min(1.0f, Vec3d(delta.X, delta.Y, delta.Z).Magnitude()));
-}
-
-BodyDesc At(BodyDesc desc, const BodyTransform& pose)
-{
-    desc.Position = pose.Position;
-    desc.Rotation = pose.Rotation;
-    return desc;
-}
-
-PhysicsWorldConfig Weightless()
-{
-    return PhysicsWorldConfig{ .Gravity = Vec3d::Zero() };
+    return AngleBetween(Compose(world.GetBodyTransform(a), bInA).Rotation, world.GetBodyTransform(b).Rotation);
 }
 } // namespace
 
@@ -60,7 +39,7 @@ TEST(FixedConstraint, HoldsTheGivenPoseThroughABlow)
     const PhysicsBodyId a = world.AddBody(heavy);
     const PhysicsBodyId b = world.AddBody(At(Crate({}, kOther), Compose(start, kSkewed)));
     world.ExcludePair(a, b);
-    const PhysicsConstraintId joint = world.AddFixedConstraint(a, b, kSkewed);
+    const PhysicsConstraintId joint = world.AddFixedConstraint({ .A = a, .B = b, .BInA = kSkewed });
     ASSERT_TRUE(world.IsConstraintValid(joint));
     EXPECT_EQ(world.ConstraintCount(), 1u);
 
@@ -80,7 +59,7 @@ TEST(FixedConstraint, BodiesThatStartApartAreBroughtToThePoseWithoutSpeed)
     const PhysicsBodyId a = world.AddBody(Crate(Vec3d::Zero()));
     const PhysicsBodyId b = world.AddBody(Crate(Vec3d(3.0f, 0.0f, 0.0f), kOther));
     world.ExcludePair(a, b);
-    (void)world.AddFixedConstraint(a, b, kSkewed);
+    (void)world.AddFixedConstraint({ .A = a, .B = b, .BInA = kSkewed });
     StepTimes(world, 60);
 
     EXPECT_LT(PositionError(world, a, b, kSkewed), 1e-3f);
@@ -98,8 +77,8 @@ TEST(FixedConstraint, HangsADynamicBodyFromAStaticOneEitherWayRound)
         Solid(kGround, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)), Vec3d(0.0f, 5.0f, 0.0f)));
     const PhysicsBodyId first = world.AddBody(Crate(Vec3d(1.5f, 5.0f, 0.0f)));
     const PhysicsBodyId second = world.AddBody(Crate(Vec3d(-1.5f, 5.0f, 0.0f), kOther));
-    EXPECT_TRUE(world.AddFixedConstraint(wall, first, kBeside).IsValid());
-    EXPECT_TRUE(world.AddFixedConstraint(second, wall, kBeside).IsValid());
+    EXPECT_TRUE(world.AddFixedConstraint({ .A = wall, .B = first, .BInA = kBeside }).IsValid());
+    EXPECT_TRUE(world.AddFixedConstraint({ .A = second, .B = wall, .BInA = kBeside }).IsValid());
     StepTimes(world, 120);
 
     EXPECT_LT(PositionError(world, wall, first, kBeside), 1e-3f);
@@ -113,7 +92,7 @@ TEST(FixedConstraint, AKinematicBodyCarriesTheOther)
     const PhysicsBodyId arm = world.AddBody(
         Solid(kGround, BodyMotion::Kinematic, CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)), Vec3d::Zero()));
     const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(1.5f, 0.0f, 0.0f)));
-    (void)world.AddFixedConstraint(arm, crate, kBeside);
+    (void)world.AddFixedConstraint({ .A = arm, .B = crate, .BInA = kBeside });
     for (int tick = 1; tick <= 120; ++tick)
     {
         const float time = static_cast<float>(tick) * kDt;
@@ -135,7 +114,7 @@ TEST(FixedConstraint, JoinedBodiesCollideUnlessExcluded)
         const PhysicsBodyId b = world.AddBody(Crate(overlapping.Position, kOther));
         if (excluded)
             world.ExcludePair(a, b);
-        (void)world.AddFixedConstraint(a, b, overlapping);
+        (void)world.AddFixedConstraint({ .A = a, .B = b, .BInA = overlapping });
         const std::vector<ContactEvent> seen = StepEvents(world, 120);
         const float error = PositionError(world, a, b, overlapping);
         if (excluded)
@@ -156,7 +135,7 @@ TEST(FixedConstraint, JoiningSleepingBodiesWakesThem)
     const PhysicsBodyId a = world.AddBody(sleeper);
     sleeper.Position = Vec3d(3.0f, 0.0f, 0.0f);
     const PhysicsBodyId b = world.AddBody(sleeper);
-    (void)world.AddFixedConstraint(a, b, kBeside);
+    (void)world.AddFixedConstraint({ .A = a, .B = b, .BInA = kBeside });
     StepTimes(world, 30);
     EXPECT_LT(PositionError(world, a, b, kBeside), 0.01f);
 }
@@ -167,7 +146,7 @@ TEST(FixedConstraint, RemovingTheJointDropsWhatSleptOnIt)
     const PhysicsBodyId wall = world.AddBody(
         Solid(kGround, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)), Vec3d(0.0f, 5.0f, 0.0f)));
     const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(1.5f, 5.0f, 0.0f)));
-    const PhysicsConstraintId joint = world.AddFixedConstraint(wall, crate, kBeside);
+    const PhysicsConstraintId joint = world.AddFixedConstraint({ .A = wall, .B = crate, .BInA = kBeside });
     StepTimes(world, 120);
     ASSERT_FALSE(world.IsBodyActive(crate));
 
@@ -187,7 +166,7 @@ TEST(FixedConstraint, RemovingABodyEndsItsJointsAndDropsTheOther)
     const PhysicsBodyId hook = world.AddBody(
         Solid(kGround, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)), Vec3d(0.0f, 9.0f, 0.0f)));
     const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(0.0f, 5.0f, 0.0f)));
-    const PhysicsConstraintId joint = world.AddFixedConstraint(hook, crate, farBelow);
+    const PhysicsConstraintId joint = world.AddFixedConstraint({ .A = hook, .B = crate, .BInA = farBelow });
     StepTimes(world, 120);
     ASSERT_FALSE(world.IsBodyActive(crate));
 
@@ -203,7 +182,7 @@ TEST(FixedConstraint, SharesSlotsWithTheDrivenPoseButNotItsTargets)
     PhysicsWorld world(Weightless());
     const PhysicsBodyId a = world.AddBody(Crate(Vec3d::Zero()));
     const PhysicsBodyId b = world.AddBody(Crate(kBeside.Position, kOther));
-    const PhysicsConstraintId joint = world.AddFixedConstraint(a, b, kBeside);
+    const PhysicsConstraintId joint = world.AddFixedConstraint({ .A = a, .B = b, .BInA = kBeside });
     world.SetDrivenPoseTarget(joint, DrivenPoseTarget{ .WorldFrame = { Vec3d(9.0f, 9.0f, 9.0f), Quatf::Identity() } });
     world.Step(kDt);
     EXPECT_EQ(world.StaleRefreshCount(), 0u);
@@ -236,9 +215,9 @@ TEST(FixedConstraint, AnotherJointsRemovalDoesNotChangeHowTheRestAreSolved)
                                                        CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)),
                                                        Vec3d(-1.5f, 2.0f, 20.0f)));
         const PhysicsConstraintId unrelated =
-            jointRemoved ? world.AddFixedConstraint(post, bystander, kBeside) : PhysicsConstraintId{};
+            jointRemoved ? world.AddFixedConstraint({ .A = post, .B = bystander, .BInA = kBeside }) : PhysicsConstraintId{};
         for (std::size_t link = 1; link < chain.size(); ++link)
-            (void)world.AddFixedConstraint(chain[link - 1], chain[link], kBeside);
+            (void)world.AddFixedConstraint({ .A = chain[link - 1], .B = chain[link], .BInA = kBeside });
         world.RemoveConstraint(unrelated);
         world.ApplyImpulse(chain[0], Vec3d(0.0f, 3.0f, 2.0f));
         StepTimes(world, 120);
@@ -260,14 +239,13 @@ TEST(FixedConstraint, RefusesWhatItCannotJoin)
     world.RemoveBody(gone);
     const auto expectRefused = [&world](PhysicsBodyId a, PhysicsBodyId b) {
 #ifdef NDEBUG
-        EXPECT_FALSE(world.AddFixedConstraint(a, b, kBeside).IsValid());
+        EXPECT_FALSE(world.AddFixedConstraint({ .A = a, .B = b, .BInA = kBeside }).IsValid());
 #else
-        EXPECT_DEATH((void)world.AddFixedConstraint(a, b, kBeside), "AddFixedConstraint");
+        EXPECT_DEATH((void)world.AddFixedConstraint({ .A = a, .B = b, .BInA = kBeside }), "A joint needs");
 #endif
     };
     expectRefused(floor, lift);
     expectRefused(crate, crate);
     expectRefused(crate, gone);
-    expectRefused(PhysicsBodyId{}, crate);
     EXPECT_EQ(world.ConstraintCount(), 0u);
 }

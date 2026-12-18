@@ -216,10 +216,24 @@ public:
     void RemoveConstraint(PhysicsConstraintId id);
     [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
 
-    // Holds `b` at the pose `bInA`, given in `a`'s body space. One of the two must be dynamic.
-    // Wakes both, as removing it does. They still collide unless the pair is excluded
-    // (docs/physics/rigid-bodies.md, "Joints").
-    [[nodiscard]] PhysicsConstraintId AddFixedConstraint(PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA);
+    // Joints. Making or removing one wakes both bodies, which still collide unless the pair
+    // is excluded (docs/physics/rigid-bodies.md, "Joints").
+    [[nodiscard]] PhysicsConstraintId AddFixedConstraint(const FixedConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddBallConstraint(const BallConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddHingeConstraint(const HingeConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddDistanceConstraint(const DistanceConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddSliderConstraint(const SliderConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddSwingTwistConstraint(const SwingTwistConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddPulleyConstraint(const PulleyConstraintDesc& desc);
+
+    // On a hinge or a slider; ignored on any other constraint. A different motor wakes both
+    // bodies; the same one does nothing.
+    void SetJointMotor(PhysicsConstraintId id, const JointMotor& motor);
+    // A hinge's angle, within half a turn either way, or how far a slider has moved. Zero
+    // for any other constraint.
+    [[nodiscard]] float GetJointPosition(PhysicsConstraintId id) const;
+    // The joints the last step broke, in the order they were made. Valid until the next step.
+    [[nodiscard]] std::span<const BrokenConstraint> BrokenConstraints() const;
 
     // Targets are refreshed for every live driven pose constraint before each step. An
     // unrefreshed constraint is an orchestration bug: debug builds assert;

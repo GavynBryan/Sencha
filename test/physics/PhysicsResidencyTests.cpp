@@ -182,7 +182,7 @@ TEST(PhysicsResidency, EvictionEndsTheJointsAndExclusionsOfWhatLeaves)
     Tick(binding, ecs, physics, 1, bothZones);
     const auto bodyOf = [&](EntityId entity) { return ecs.TryGet<PhysicsBodyLink>(entity)->Body; };
     const PhysicsConstraintId joint = physics.AddFixedConstraint(
-        bodyOf(hook), bodyOf(ball), BodyTransform{ Vec3d(0.0f, -4.0f, 0.0f), Quatf::Identity() });
+        { .A = bodyOf(hook), .B = bodyOf(ball), .BInA = { Vec3d(0.0f, -4.0f, 0.0f), Quatf::Identity() } });
     physics.ExcludePair(bodyOf(hook), bodyOf(ball));
     Tick(binding, ecs, physics, 120, bothZones);
     ASSERT_FALSE(physics.IsBodyActive(bodyOf(ball)));

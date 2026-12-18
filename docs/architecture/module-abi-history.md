@@ -2971,3 +2971,14 @@ profile, which derives what the body had before, so the scene version does not c
 schema fingerprints of both change, so cooked scenes holding them are recooked. Neither is
 saved or replicated: the save and wire formats are unchanged. `physics/LevelGeometry.h` gains
 `LevelBacksShot`, the rule the backstop measure and a game share.
+
+## v130
+
+Joints. `physics/PhysicsConstraintTypes.h` gains a description for each kind
+(`FixedConstraintDesc`, `BallConstraintDesc`, `HingeConstraintDesc`, `DistanceConstraintDesc`,
+`SliderConstraintDesc`, `SwingTwistConstraintDesc`, `PulleyConstraintDesc`), `JointFrame`,
+`JointMotor`, `JointMotorMode`, `JointBreakLimits` and `BrokenConstraint`. `PhysicsWorld` gains
+an `Add...Constraint` for each, `SetJointMotor`, `GetJointPosition` and `BrokenConstraints`.
+`AddFixedConstraint` takes a `FixedConstraintDesc` where it took two bodies and a pose, and an
+end without a body, which it refused, is the world. Existing bodies and joints behave as
+before. Nothing new is saved or replicated: the scene, save and wire formats are unchanged.
