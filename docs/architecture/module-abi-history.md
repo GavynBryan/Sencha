@@ -2981,4 +2981,12 @@ Joints. `physics/PhysicsConstraintTypes.h` gains a description for each kind
 an `Add...Constraint` for each, `SetJointMotor`, `GetJointPosition` and `BrokenConstraints`.
 `AddFixedConstraint` takes a `FixedConstraintDesc` where it took two bodies and a pose, and
 either end may be the world. Existing bodies and joints behave as
-before. Nothing new is saved or replicated: the scene, save and wire formats are unchanged.
+before.
+
+`PhysicsJoint` (`physics/components/PhysicsJoint.h`) is a joint a level authors, made by
+`JointBinding`, which `PhysicsStepSystem` owns (`GetJoints`). It is saved and not replicated:
+a save gains its patches, and the scene, save and wire formats are otherwise unchanged.
+`PhysicsWorld::ExcludePair` and `IncludePair` take a `PairExclusion`, `Asked` by default, and
+`PhysicsWorld` gains `CanJoin`. `physics/JointFaults.h` says what makes a description one of no
+joint. `joint.set_motor`, `joint.position` and `joint.broken` join the engine's vocabulary
+(`physics/JointVerbs.h`, `physics/JointBrokenEvent.h`, `app/JointBreakSystem.h`).

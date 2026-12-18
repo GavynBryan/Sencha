@@ -26,6 +26,8 @@
 #include <particles/ParticleVerbs.h>
 #include <line/ContactLineSystem.h>
 #include <perception/PerceptionVocabulary.h>
+#include <physics/JointBrokenEvent.h>
+#include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
 #include <projectile/ProjectileVerbs.h>
 #include <time/ActorTimeVerbs.h>
@@ -64,6 +66,8 @@ bool InstallEngineVocabulary(World& world)
     DeclareInteractUseVocabulary(scope, eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
     DeclareLinkCrossedEvent(eventScope);
+    DeclareAuthoredApi<JointOperations>(&scope, &queryScope);
+    DeclareJointBrokenEvent(eventScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);

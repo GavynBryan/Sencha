@@ -3,6 +3,8 @@
 
 #include <physics/PhysicsWorld.h>
 
+#include <physics/JointFaults.h>
+
 #include "PhysicsWorldImpl.h"
 #include "PulleyJoint.h"
 
@@ -30,80 +32,6 @@ constexpr float kPositionMotorDampingRatio = 1.0f;
 float Bounded(float limit)
 {
     return std::clamp(limit, -FLT_MAX, FLT_MAX);
-}
-
-// No component is infinite, NaN or too large to square.
-bool IsUsable(const Vec3d& point)
-{
-    return std::isfinite(point.SqrMagnitude());
-}
-
-bool IsUsable(const JointFrame& frame)
-{
-    constexpr float smallestSqr = 1e-12f;
-    const Vec3d side = frame.Axis.Cross(frame.Normal);
-    return IsUsable(frame.Anchor) && IsUsable(frame.Axis) && IsUsable(frame.Normal) && IsUsable(side)
-        && frame.Axis.SqrMagnitude() > smallestSqr && frame.Normal.SqrMagnitude() > smallestSqr
-        && side.SqrMagnitude() > 1e-6f * frame.Axis.SqrMagnitude() * frame.Normal.SqrMagnitude();
-}
-
-bool IsUsable(const JointMotor& motor)
-{
-    return std::isfinite(motor.Target) && motor.MaxForce >= 0.0f;
-}
-
-bool IsUsable(const JointBreakLimits& limits)
-{
-    return limits.Force >= 0.0f && limits.Torque >= 0.0f;
-}
-
-bool HoldsZero(float min, float max)
-{
-    return min <= 0.0f && max >= 0.0f;
-}
-
-bool IsUsable(const FixedConstraintDesc& desc)
-{
-    const float turn = desc.BInA.Rotation.LengthSquared();
-    return IsUsable(desc.BInA.Position) && std::isfinite(turn) && turn > 0.0f;
-}
-
-bool IsUsable(const BallConstraintDesc& desc)
-{
-    return IsUsable(desc.AnchorInA) && IsUsable(desc.AnchorInB);
-}
-
-bool IsUsable(const HingeConstraintDesc& desc)
-{
-    return IsUsable(desc.FrameInA) && IsUsable(desc.FrameInB) && IsUsable(desc.Motor)
-        && HoldsZero(desc.MinAngle, desc.MaxAngle) && desc.MinAngle < desc.MaxAngle
-        && desc.MinAngle >= -JPH::JPH_PI && desc.MaxAngle <= JPH::JPH_PI;
-}
-
-bool IsUsable(const DistanceConstraintDesc& desc)
-{
-    return IsUsable(desc.AnchorInA) && IsUsable(desc.AnchorInB) && std::isfinite(desc.MinDistance)
-        && desc.MinDistance >= 0.0f && desc.MinDistance <= desc.MaxDistance;
-}
-
-bool IsUsable(const SliderConstraintDesc& desc)
-{
-    return IsUsable(desc.FrameInA) && IsUsable(desc.FrameInB) && IsUsable(desc.Motor)
-        && HoldsZero(desc.MinPosition, desc.MaxPosition) && desc.MinPosition < desc.MaxPosition;
-}
-
-bool IsUsable(const SwingTwistConstraintDesc& desc)
-{
-    return IsUsable(desc.FrameInA) && IsUsable(desc.FrameInB) && desc.MaxSwing >= 0.0f
-        && desc.MaxSwing <= JPH::JPH_PI && HoldsZero(desc.MinTwist, desc.MaxTwist)
-        && desc.MinTwist >= -JPH::JPH_PI && desc.MaxTwist <= JPH::JPH_PI;
-}
-
-bool IsUsable(const PulleyConstraintDesc& desc)
-{
-    return IsUsable(desc.AnchorInA) && IsUsable(desc.AnchorInB) && IsUsable(desc.WorldPointA)
-        && IsUsable(desc.WorldPointB) && std::isfinite(desc.Ratio) && desc.Ratio > 0.0f
-        && std::isfinite(desc.Length) && desc.Length > 0.0f;
 }
 
 // From the centre of mass, where the backend measures from.
@@ -289,18 +217,37 @@ JPH::TwoBodyConstraint* MakeJoint(const PulleyConstraintDesc& desc, JPH::Body& a
     return new PulleyJoint(a, b, settings);
 }
 
+// The bodies at a joint's two ends, locked while this lives. Null for a body that is gone.
+struct LockedEnds
+{
+    LockedEnds(const PhysicsWorldImpl& impl, const JointEnd& a, const JointEnd& b)
+        : Ids{ ToJph(a.Body), ToJph(b.Body) }
+        , Lock(impl.System.GetBodyLockInterface(), Ids, 2)
+        , A(a.IsWorld ? &JPH::Body::sFixedToWorld : Lock.GetBody(0))
+        , B(b.IsWorld ? &JPH::Body::sFixedToWorld : Lock.GetBody(1))
+    {
+    }
+
+    [[nodiscard]] bool MayBeJoined() const
+    {
+        return A != nullptr && B != nullptr && A != B && (A->IsDynamic() || B->IsDynamic());
+    }
+
+    JPH::BodyID Ids[2];
+    JPH::BodyLockMultiWrite Lock;
+    JPH::Body* A;
+    JPH::Body* B;
+};
+
 template <typename Desc>
 PhysicsConstraintId AddJoint(PhysicsWorldImpl& impl, const Desc& desc)
 {
     JPH::Ref<JPH::TwoBodyConstraint> joint;
-    if (IsUsable(desc) && IsUsable(desc.Break))
+    if (FaultOf(desc) == JointFault::None)
     {
-        const JPH::BodyID ids[] = { ToJph(desc.A.Body), ToJph(desc.B.Body) };
-        const JPH::BodyLockMultiWrite lock(impl.System.GetBodyLockInterface(), ids, 2);
-        JPH::Body* const a = desc.A.IsWorld ? &JPH::Body::sFixedToWorld : lock.GetBody(0);
-        JPH::Body* const b = desc.B.IsWorld ? &JPH::Body::sFixedToWorld : lock.GetBody(1);
-        if (a != nullptr && b != nullptr && a != b && (a->IsDynamic() || b->IsDynamic()))
-            joint = MakeJoint(desc, *a, *b);
+        const LockedEnds ends(impl, desc.A, desc.B);
+        if (ends.MayBeJoined())
+            joint = MakeJoint(desc, *ends.A, *ends.B);
     }
     if (joint == nullptr)
     {
@@ -357,6 +304,11 @@ PhysicsConstraintId PhysicsWorld::AddPulleyConstraint(const PulleyConstraintDesc
     return AddJoint(*Impl, desc);
 }
 
+bool PhysicsWorld::CanJoin(const JointEnd& a, const JointEnd& b) const
+{
+    return LockedEnds(*Impl, a, b).MayBeJoined();
+}
+
 void PhysicsWorld::SetJointMotor(PhysicsConstraintId id, const JointMotor& motor)
 {
     if (!IsConstraintValid(id))
@@ -364,7 +316,7 @@ void PhysicsWorld::SetJointMotor(PhysicsConstraintId id, const JointMotor& motor
     Joint* const joint = std::get_if<Joint>(&Impl->Constraints[id.Index].Held);
     if (joint == nullptr || !joint->Motor.has_value() || *joint->Motor == motor)
         return;
-    if (!IsUsable(motor))
+    if (FaultOf(motor) != JointFault::None)
     {
         assert(false && "SetJointMotor: needs a finite target and a maximum of zero or more");
         return;

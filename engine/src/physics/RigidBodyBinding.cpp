@@ -1,5 +1,7 @@
 #include <physics/RigidBodyBinding.h>
 
+#include "EntityPose.h"
+
 #include <cassert>
 #include <cmath>
 
@@ -24,47 +26,6 @@ CollisionLayer DeriveLayer(BodyMotion motion, bool isTrigger)
     return motion == BodyMotion::Static
         ? CollisionLayer::Static
         : CollisionLayer::Moving;
-}
-
-BodyTransform ReadPose(const World& world, EntityId entity)
-{
-    if (world.IsRegistered<WorldTransform>())
-    {
-        if (const WorldTransform* transform =
-                world.TryGet<WorldTransform>(entity))
-        {
-            return BodyTransform{
-                transform->Value.Position,
-                transform->Value.Rotation,
-            };
-        }
-    }
-
-    if (const LocalTransform* transform =
-            world.TryGet<LocalTransform>(entity))
-    {
-        return BodyTransform{
-            transform->Value.Position,
-            transform->Value.Rotation,
-        };
-    }
-    return BodyTransform{ Vec3d::Zero(), Quatf::Identity() };
-}
-
-// The body carries no scale; its shape takes the entity's instead, read once
-// when the body is built.
-Vec3d ReadScale(const World& world, EntityId entity)
-{
-    if (world.IsRegistered<WorldTransform>())
-    {
-        if (const WorldTransform* transform =
-                world.TryGet<WorldTransform>(entity))
-            return transform->Value.Scale;
-    }
-    if (const LocalTransform* transform =
-            world.TryGet<LocalTransform>(entity))
-        return transform->Value.Scale;
-    return Vec3d::One();
 }
 
 // A pose that was not moved to, such as a placement or a replicated snap.
@@ -188,13 +149,14 @@ void RigidBodyBinding::Reconcile(
         const BodyMotion motion = body != nullptr
             ? body->Motion
             : BodyMotion::Static;
-        const BodyTransform pose = ReadPose(readOnly, entity);
+        const Transform3f place = PlaceOf(readOnly, entity);
 
         BodyDesc desc;
-        desc.Shape = ScaledCollisionShape(collider.Shape, ReadScale(readOnly, entity));
+        // The body carries no scale; its shape takes the entity's instead, read once here.
+        desc.Shape = ScaledCollisionShape(collider.Shape, place.Scale);
         desc.MeshShape = collider.Mesh;
-        desc.Position = pose.Position;
-        desc.Rotation = pose.Rotation;
+        desc.Position = place.Position;
+        desc.Rotation = place.Rotation;
         desc.Motion = motion;
         desc.Layer = DeriveLayer(motion, collider.IsTrigger);
         desc.IsTrigger = collider.IsTrigger;

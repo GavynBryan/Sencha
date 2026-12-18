@@ -5,6 +5,7 @@
 
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
+#include <app/JointBreakSystem.h>
 #include <assets/data/DataAssetCache.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -31,7 +32,12 @@
 #include <logic/Responses.h>
 #include <logic/ResponsesSerializer.h>
 #include <logic/ResponsesSystem.h>
+#include <physics/JointBinding.h>
+#include <physics/JointBrokenEvent.h>
+#include <physics/PhysicsWorld.h>
 #include <physics/SensorOverlaps.h>
+#include <physics/components/PhysicsBodyLink.h>
+#include <physics/components/PhysicsJoint.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
@@ -327,6 +333,8 @@ protected:
         registrar.Add<PersistentIdComponent>();
         registrar.Add<Held>();
         registrar.Add<Counter>();
+        registrar.Add<PhysicsJoint>();
+        registrar.Add<PhysicsBodyLink>();
         WorldState.AddResource<PersistentEntityIndex>();
         (void)InstallHeldRecords(WorldState);
         ZoneState = &WorldState.AddResource<ZoneStateStore>();
@@ -351,6 +359,7 @@ protected:
             }
             DeclareResponseVocabulary(scope, events);
             DeclareLinkCrossedEvent(events);
+            DeclareJointBrokenEvent(events);
             (void)events.Declare(StruckEvent());
             AuthoredEventDefinition used;
             used.Name = "test.used";
@@ -1140,6 +1149,37 @@ TEST_F(ResponsesFixture, ALinkCrossingIsAnsweredAtBothAperturesWithTheCharacterA
     EXPECT_EQ(Calls[1].Target, walker);
     EXPECT_EQ(Calls[0].Producer, link.ApertureA);
     EXPECT_EQ(Calls[1].Producer, link.ApertureB);
+}
+
+TEST_F(ResponsesFixture, AJointThatBreaksTellsItsOwnResponsesOnceAndNamesItsEnds)
+{
+    const std::string bindings = Bindings({ Binding("snapped", "joint.broken", R"({"commands": [
+        {"verb": "test.record", "arguments": {"target": {"port": "b"}}}]})") });
+    const EntityId crate = WorldState.CreateEntity();
+    const EntityId joint = Place(bindings);
+    (void)Place(bindings);
+    WorldState.AddComponent<LocalTransform>(joint, {});
+    WorldState.AddComponent<WorldTransform>(joint, {});
+    WorldState.AddComponent<PhysicsJoint>(joint, PhysicsJoint{ .B = { crate, {} } });
+
+    PhysicsWorld simulation;
+    JointBinding joints(simulation);
+    JointBreakSystem breaks(joints, *System);
+    const auto step = [&] {
+        PhysicsContext context{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
+        joints.SyncToPhysics(WorldState, Logic);
+        breaks.Physics(context);
+        WorldState.AdvanceFrame();
+        Tick();
+    };
+    step();
+    EXPECT_TRUE(Calls.empty());
+    WorldState.TryGet<PhysicsJoint>(joint)->Broken = true;
+    step();
+    step();
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, crate);
+    EXPECT_EQ(Calls[0].Producer, joint);
 }
 
 // When a producer runs within the tick decides nothing: whichever side of the

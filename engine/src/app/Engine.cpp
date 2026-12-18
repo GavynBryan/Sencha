@@ -92,6 +92,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
+#include <app/JointBreakSystem.h>
 #include <app/LinkTraversalSystem.h>
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/CharacterControllerSystem.h>
@@ -1615,8 +1616,13 @@ int Engine::Run(Game& game)
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
+            VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
+            {
                 VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);
+                EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *responses);
+                EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
+            }
             // Projectiles fly through the physics the game registered, so a game
             // without physics launches none. After the ability pass, which is
             // where most launches come from, so a projectile flies on the tick it

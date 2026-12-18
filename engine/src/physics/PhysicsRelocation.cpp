@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -26,6 +27,34 @@ namespace
             return std::ranges::find(group, pair.Sensor) != group.end()
                 || std::ranges::find(group, pair.Activator) != group.end();
         });
+    }
+
+    void MapPlaced(PhysicsJoint& joint, const RelocationFrame& frame)
+    {
+        if (!joint.Placed.Known)
+            return;
+        joint.Placed.Position = frame.MapPoint(joint.Placed.Position);
+        joint.Placed.Rotation = (frame.Mapping.Rotation * joint.Placed.Rotation).Normalized();
+    }
+
+    // Nothing holds two ends together across a mapping. A joint only stays with ends that
+    // crossed together, and not where it is also tied to a place in the world.
+    void BreakPartedJoints(void*, World& world, std::span<const EntityId> group, const RelocationFrame&)
+    {
+        if (!world.IsRegistered<PhysicsJoint>())
+            return;
+        const World& reader = world;
+        std::vector<EntityId> parted;
+        reader.ForEachComponent<PhysicsJoint>([&](EntityId entity, const PhysicsJoint& joint) {
+            const auto crossed = [&](EntityId member) { return std::ranges::find(group, member) != group.end(); };
+            const bool a = crossed(ResolvePersistableRef(reader, joint.A));
+            const bool b = crossed(ResolvePersistableRef(reader, joint.B));
+            const bool hasPlace = joint.Kind == JointKind::Pulley || IsWorldEnd(joint.A) || IsWorldEnd(joint.B);
+            if (a != b || (hasPlace && (a || crossed(entity))))
+                parted.push_back(entity);
+        });
+        for (const EntityId joint : parted)
+            world.TryGet<PhysicsJoint>(joint)->Broken = true;
     }
 
     // A live body's pose and velocities are pulled from the backend each step.
@@ -61,6 +90,8 @@ void RegisterPhysicsRelocation(World& world)
 {
     SetRelocationRule<RigidBody>(world, RelocationRuleKind::Maps, &RelocateValue<RigidBody, &TurnVelocities>);
     EnsureRelocationRules(world).AddGroupRule(RelocationRules::GroupRule{ .Relocate = &ForgetSensorPairs });
+    SetRelocationRule<PhysicsJoint>(world, RelocationRuleKind::Maps, &RelocateValue<PhysicsJoint, &MapPlaced>);
+    EnsureRelocationRules(world).AddGroupRule(RelocationRules::GroupRule{ .Relocate = &BreakPartedJoints });
 }
 
 void InstallPhysicsBackendRelocation(World& world, PhysicsWorld& simulation, CharacterMoverPool& movers)

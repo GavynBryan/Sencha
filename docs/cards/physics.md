@@ -11,6 +11,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 ## 2. Inputs
 
 - Bodies, `RigidBody` (`engine/include/physics/components/RigidBody.h:8`, `docs/physics/rigid-bodies.md`), and collision shapes, `CollisionShape` (`engine/include/physics/CollisionShape.h:30`).
+- Joints, `PhysicsJoint` (`engine/include/physics/components/PhysicsJoint.h`, `docs/physics/rigid-bodies.md`, "Authored joints").
 - Character moves, driven through `CharacterMoverPool` (`engine/include/physics/CharacterMoverPool.h:23`) by movement's character step (`engine/src/movement/CharacterTickStep.cpp`).
 - Zone collision geometry, `LoadZoneCollision` (`engine/include/physics/ZoneCollisionLoader.h:16`).
 - Module dependencies: app, authored, core, ecs, math, movement, time, world.
@@ -22,7 +23,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `PhysicsQueries` (`engine/include/physics/PhysicsQueries.h:49`): rays and sweeps, consumed by projectile, perception, spatial and logic.
 - `RaycastThroughLinks`, `SweepShapeThroughLinks` (`engine/include/physics/LinkedPhysicsQueries.h`): the same continued through one world link, meeting the local collision sets at its apertures, consumed by `physics.trace` and projectiles (`docs/zone/links.md`, "Queries through a link").
 - The bodies a reporting body touches, `ContactEvent` (`engine/include/physics/PhysicsContacts.h`): no consumer yet (`docs/deferred.md`, "Authored contact reporting").
-- The joints a step broke, `BrokenConstraint` (`engine/include/physics/PhysicsConstraintTypes.h`): no consumer yet.
+- The joints a step broke, `BrokenConstraint` (`engine/include/physics/PhysicsConstraintTypes.h`): consumed by `JointBinding`, whose `Broken` (`engine/include/physics/JointBinding.h`) `JointBreakSystem` (`engine/include/app/JointBreakSystem.h`) delivers to responses as `joint.broken`.
 - Sensor enter, stay and exit, `SensorOccurrence` (`engine/include/physics/SensorOverlaps.h:26`): consumed by logic responses.
 
 ## 4. Central decisions
@@ -33,6 +34,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `BodyContactListener::EndStep` (`engine/src/physics/BodyContactListener.cpp:251`): turns the contacts a step found into one began, persisted or ended event per pair.
 - `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairFilters.cpp:15`): tells the step which pairs of bodies meet by channel (`docs/physics/collision-channels.md`), which pass through each other and which local collision set a body meets, before it looks for contacts.
 - `AddJoint` (`engine/src/physics/PhysicsJoints.cpp`): the one way every kind of joint is checked, made and held (`docs/physics/rigid-bodies.md`, "Joints").
+- `FaultOf` (`engine/src/physics/JointFaults.cpp`): what makes a joint's description one of no joint, asked by the facade, the binding and Kyusu.
+- `JointBinding::SyncToPhysics` (`engine/src/physics/JointBinding.cpp`): makes a backend joint of each component whose ends are here, after the bodies.
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
 
 ## 5. Invariants
@@ -49,6 +52,9 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - A change of the static geometry a body meets acts in the next step, asleep or not: `StaticCollisionAtRest.AChangeActsInTheNextStep` (`test/physics/BodyStaticCollisionTests.cpp`).
 - Removing one joint does not change how the rest are solved: `EveryJoint.AnothersRemovalDoesNotChangeHowTheRestAreSolved` (`test/physics/JointRuleTests.cpp`).
 - A joint at rest does not break on the load of an earlier step: `EveryJoint.ASleepingLoadedJointDoesNotBreak` (`test/physics/JointRuleTests.cpp`).
+- A joint waits for an end that is named and not here: `AuthoredJoint.AnEndThatIsNotHereIsWaitedForAndIsNeverTheWorld` (`test/physics/AuthoredJointTests.cpp`).
+- A joint's angle means the same after its zone leaves and returns, and after a load: `AuthoredJoint.AHalfOpenDoorReadsTheSameAngleWhenItsZoneReturns` (`test/physics/AuthoredJointTests.cpp`) and `AuthoredJointSave.AHalfOpenDoorIsStillHalfOpenAfterALoad` (`test/physics/AuthoredJointSaveTests.cpp`).
+- Two joints on one pair keep it apart until both are gone: `AuthoredJoint.TwoJointsOnOnePairKeepItApartUntilBothAreGone` (`test/physics/AuthoredJointTests.cpp`).
 - The default profiles meet wherever the object layers pair, which lets two bodies without a pair filter skip the channel rule: `static_assert` on `DefaultsMeetWhereLayersPair` (`engine/src/physics/PhysicsLayers.h`) and `CollisionChannelTable.DefaultProfilesMeetWhereverTheOldLayerTablePairs` (`test/physics/CollisionChannelTableTests.cpp`).
 - The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`), and with joints `JointTrace.HashIsStable` (`test/physics/JointTests.cpp`).
 

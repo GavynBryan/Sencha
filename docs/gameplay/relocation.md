@@ -128,6 +128,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `ClingSession` | anchor and normal carried when the surface is in the group; otherwise a forced `RequestLocomotionMode` to the free mode, so the mode's own exit ends it |
 | `LookOrientation.Yaw` | the mapping's turn about world up added (`MapsWhenUpright`) |
 | `RigidBody` linear and angular velocity | turned |
+| `PhysicsJoint` | where it was placed, when it has a place of its own, mapped; one whose ends or wheels are parted breaks (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
 | `ProjectileMotion.Velocity` | turned |
 | `ObservationMemory` | emptied |
 | `DecisionAgent` | `ForgetDecisionPlace`: claim, target, destination and contact let go |

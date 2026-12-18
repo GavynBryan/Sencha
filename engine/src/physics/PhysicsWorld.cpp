@@ -577,15 +577,15 @@ void PhysicsWorld::SetContactPredicate(ContactPredicate predicate)
     Impl->Contacts.SetPredicate(std::move(predicate));
 }
 
-void PhysicsWorld::ExcludePair(PhysicsBodyId a, PhysicsBodyId b)
+void PhysicsWorld::ExcludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by)
 {
-    if (Impl->PairFilters.Exclude(a, b))
+    if (Impl->PairFilters.Exclude(a, b, by))
         Impl->WakePair(a, b);
 }
 
-void PhysicsWorld::IncludePair(PhysicsBodyId a, PhysicsBodyId b)
+void PhysicsWorld::IncludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by)
 {
-    if (Impl->PairFilters.Include(a, b))
+    if (Impl->PairFilters.Include(a, b, by))
         Impl->WakePair(a, b);
 }
 

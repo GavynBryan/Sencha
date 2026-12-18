@@ -179,10 +179,11 @@ public:
     void SetContactPredicate(ContactPredicate predicate);
 
     // The two pass through each other from the next step on, with no contact event and
-    // nothing asked of the predicate, until included again or either is removed. A change
-    // wakes both. Sensors, queries and character movers still find them.
-    void ExcludePair(PhysicsBodyId a, PhysicsBodyId b);
-    void IncludePair(PhysicsBodyId a, PhysicsBodyId b);
+    // nothing asked of the predicate, until whoever excluded them includes them again or
+    // either is removed. A change wakes both. Sensors, queries and character movers still
+    // find them.
+    void ExcludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by = PairExclusion::Asked);
+    void IncludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by = PairExclusion::Asked);
     [[nodiscard]] bool IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const;
 
     // The static geometry a body of the Moving layer meets from the next step on; no other
@@ -225,6 +226,9 @@ public:
     [[nodiscard]] PhysicsConstraintId AddSliderConstraint(const SliderConstraintDesc& desc);
     [[nodiscard]] PhysicsConstraintId AddSwingTwistConstraint(const SwingTwistConstraintDesc& desc);
     [[nodiscard]] PhysicsConstraintId AddPulleyConstraint(const PulleyConstraintDesc& desc);
+    // Whether a joint may tie these two ends: different ones, each the world or a live body,
+    // and at least one of them dynamic.
+    [[nodiscard]] bool CanJoin(const JointEnd& a, const JointEnd& b) const;
 
     // On a hinge or a slider; ignored on any other constraint. A different motor wakes both
     // bodies; the same one does nothing.

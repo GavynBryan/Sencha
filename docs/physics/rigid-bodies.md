@@ -330,6 +330,9 @@ matter. It is a property of the pair: both still meet everything else.
   physics, and a body built again when its zone returns is excluded from nothing. Code
   that excluded the pair does it again. A body given twice, or one no longer in the
   world, is ignored.
+- **Who asked.** A pair may be excluded for two reasons (`PairExclusion`): `Asked`, the
+  default, by a game, and `Joined`, by an authored joint. Each undoes only its own, and the
+  pair meets again when neither is left.
 - **Sensors, queries and characters.** Exclusion governs only what the step solves. A
   sensor still observes a body it is excluded from, a ray or sweep still strikes both,
   and a character mover meets a body whatever that body is excluded from.
@@ -441,10 +444,11 @@ target given to it is ignored.
   joined pair.
 - **Waking.** Adding a joint wakes both bodies, and so does removing it: what hung from it
   falls. Joined bodies sleep and wake together.
-- **Collision.** Joined bodies still collide. Two that overlap or touch at the pose need
+- **Collision.** Bodies joined through the facade still collide; an authored joint parts them. Two that overlap or touch at the pose need
   `ExcludePair` too, or the contact holds them off the pose while the joint pulls them in.
 - **Removing a body** ends its joints, by destruction or because its zone left physics, and
-  wakes the body at the other end. A returning zone does not make them again.
+  wakes the body at the other end. A returning zone does not make them again; an authored joint
+  is made again.
 - **Order.** Joints are solved in the order they were made, so removing one does not change
   how the others are solved.
 
@@ -480,6 +484,76 @@ the description's `UserData`.
 - Joints the step does not solve keep their last load in the backend and are not read, so a
   sleeping joint never breaks.
 
+## Authored joints
+
+`PhysicsJoint` (`physics/components/PhysicsJoint.h`) is a joint a level places, on an entity
+of its own. The component is the state and the backend's joint is derived from it, by
+`JointBinding`, after the bodies are synced and before the step. An entity without one pays
+nothing, and a level without one allocates and scans nothing for them.
+
+**Where it stands.** The entity's place and turn are the joint's. Its **up** is the axis: what a
+hinge turns about, a slider moves along and a swing and twist joint leans from. Its **right** is
+where an angle reads zero. A positive angle turns End B right-handed about up, so seen from
+above a door opens anticlockwise.
+
+**Its ends.** `A` and `B` are each a `PersistableRef`.
+
+- An empty one is the world.
+- One that names an entity is never the world. While that entity is not loaded, is dead or has
+  no body, the joint waits, and nothing holds the other end.
+- Brushes become part of the level and are not entities in a game: use the world for them.
+- At run time, name an end with `PersistableRefOf` or `MakePersistableRef`. One given only an
+  `EntityId` that has no persistent id saves as empty, and so comes back as the world.
+
+**What is kept.** Limits mean nothing without where zero is, and after a door has opened its
+pose no longer says. So the joint keeps where it was placed (`Placed`) and where that is in each
+end's space (`InA`, `InB`). Each is worked out once, when the joint or that end is first here,
+and saved. Each end is worked out on its own, so a door in a zone that loads later is right even
+if its frame has moved by then. This is done at run time rather than in the cook so that a joint
+made by code and one between two zones work the same way. What it gets wrong:
+
+- An end that had already moved when the joint first saw it. That takes an end in a zone that
+  loaded and moved while the joint's own zone had never been loaded, or game code that moves the
+  end before the first physics step. Keep a joint in the zone of the end that moves.
+- A level changed after a save was made. The save keeps the frames it was made with, so a joint
+  moved since is still where it was in that save.
+- Naming another entity as an end measures that end afresh, from where it and `Placed` are then.
+
+**Distance and pulley** tie two points, not one: `OffsetA` and `OffsetB`, each in its end's own
+space, or in the joint's when the end is the world. A pulley's first wheel is where the joint
+stands and its second is `SecondWheel`, in the joint's space. `MinDistance`, `MaxDistance` and
+`RopeLength` at zero are as placed. That holds for the shortest distance too, so a distance joint
+left alone is a rod; a rope that may go slack needs a small shortest distance. Offsets and the
+second wheel follow their entity's scale. Limits and lengths are metres and do not.
+
+**When it is made.** While its own zone steps, both ends have bodies and it is not broken. It is
+made again when a zone returns, when an end's body is rebuilt, when a load brings it back and when
+the component is edited. A change of the motor alone drives the live joint. Joints are made in
+entity order, whatever order storage holds them in. One the facade would refuse is not made, and
+the log says why once.
+
+**Its ends pass through each other** unless `EndsCollide` is set. Two joints on one pair hold
+them apart until both are gone, and neither undoes a game's own `ExcludePair`.
+
+**Breaking.** `BreakForce` and `BreakTorque` at zero never break. One that breaks sets `Broken`,
+which is saved, delivers `joint.broken` to its own entity's responses, and is not made again until
+`Broken` is cleared. Its ends collide again.
+
+**From a level's logic.** `joint.set_motor` drives a hinge or a slider, in degrees or metres, and
+`joint.position` reads one (`docs/reference/vocabulary.md`). Game code writes the component.
+
+**Portals.** A joint does not pass through a portal. When a relocation carries some of what a
+joint ties and not the rest, the joint breaks. Both ends of one crossing together stay joined,
+unless it has a place of its own: an end that is the world, or a pulley's wheels. Placing one end
+somewhere else without a portal does not break it: the joint pulls the two together.
+
+**Over a network** nothing of a joint travels yet, nor do the bodies it holds (Stage 4 of
+`docs/plans/physics-overhaul.md`). A client makes the joint from the level and simulates its own
+copy. `joint.set_motor` acts only where the simulation has authority, so a door a lever drives
+does not open on a client.
+
+Kyusu's side is in `docs/editor/level-design.md`, "Joints".
+
 ## Bodies without an entity
 
 A body made through `PhysicsWorld::AddBody` with no `UserData` belongs to no entity:
@@ -501,6 +575,10 @@ level authored, its velocities and sleep included. A body code adds at its
 defaults writes nothing. A dynamic body also holds its entity's placement, so
 the patch keeps where it went (`docs/gameplay/saves.md`, "Placement"); a
 kinematic body's transform is derived from whatever moves it and is not kept.
+
+`PhysicsJoint` is `Saved` too: its motor, whether it is broken and the poses of "Authored
+joints" above. The poses are always new to the level, so every joint that has been stepped
+writes a patch.
 
 ## Determinism
 

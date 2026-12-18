@@ -148,6 +148,13 @@ struct PhysicsBodyId
     friend bool operator==(PhysicsBodyId, PhysicsBodyId) = default;
 };
 
+// Who asked for a pair to pass through each other. Each undoes only what it asked for.
+enum class PairExclusion : uint8_t
+{
+    Asked = 1 << 0,  // by code, a pair at a time
+    Joined = 1 << 1, // by authored joints, whose ends do not collide
+};
+
 template <>
 struct std::hash<PhysicsBodyId>
 {
