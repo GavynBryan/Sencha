@@ -75,6 +75,10 @@ void CaptureWorldTransformHistory(World& world,
                                   const StoragePartitionSet& partitions,
                                   bool snapAll);
 
+// Rests every history on its last captured pose, for partitions no tick will capture again
+// for now. Left two poses apart, one would swing between them as the frames' alpha does.
+void SettleWorldTransformHistory(World& world, const StoragePartitionSet& partitions);
+
 // Collapse one entity's history, for a teleport that the rest of the frame
 // should not blend through. Safe to call on an entity without history. A snap
 // outranks a carried relocation, whichever was asked for first. On the
@@ -85,6 +89,8 @@ void RequestTransformHistorySnap(World& world, EntityId entity);
 // Whether the next capture collapses the history: the pose it takes was not
 // reached by moving from the previous one.
 [[nodiscard]] bool SnapsAtNextCapture(const WorldTransformHistory& history);
+// The same for `entity`, which what it is parented under carries along when that snaps.
+[[nodiscard]] bool SnapsAtNextCapture(const World& world, EntityId entity);
 
 // A relocation through a rigid `mapping` at `tickFraction` of the tick the next
 // capture closes. A second one before that capture composes with the first.

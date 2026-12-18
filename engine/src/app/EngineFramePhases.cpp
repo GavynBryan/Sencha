@@ -796,6 +796,13 @@ void Engine::RegisterSimulationFramePhases()
             EnsureZoneHuntTravel(runtimeWorld.Entities())
                 .Start(runtimeWorld, *hunted, residency.Changes, &travelLog);
         engine.Schedule().RunZoneResidency(residency);
+        StoragePartitionSet stopped;
+        for (const ZoneResidencyChange& change : residency.Changes)
+            if (change.Kind != ZoneResidencyChangeKind::Detaching && change.Previous.Simulated()
+                && !change.Current.Simulated())
+                stopped.Add(change.Partition);
+        if (!stopped.Empty())
+            SettleWorldTransformHistory(runtimeWorld.Entities(), stopped);
         runtimeWorld.FinalizeResidencyProcessing();
         auto& entities = runtimeWorld.Entities();
         if (DisplacedEntities* displaced = entities.TryGetResource<DisplacedEntities>())
@@ -876,7 +883,7 @@ void Engine::RegisterSimulationFramePhases()
 
         PropagateTransforms(
             entities,
-            zones.Logic,
+            zones.Simulated,
             TransformPropagationDomain::Simulation,
             config.Runtime.TransformForceFullPropagation);
 
@@ -907,7 +914,7 @@ void Engine::RegisterSimulationFramePhases()
         // pose to blend from, so it collapses every history instead.
         CaptureWorldTransformHistory(
             entities,
-            zones.Logic,
+            zones.Simulated,
             HasRuntimeFrameEvent(ctx.Runtime->GetCurrentFrame().Events,
                                  RuntimeFrameEventFlags::TemporalDiscontinuity));
     });

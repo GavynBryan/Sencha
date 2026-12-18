@@ -172,15 +172,18 @@ their target's time unless authored `time_domain: simulation`, and ability phase
 their actor's unless authored `simulation`. Abilities scale time through the
 `time.scale` lease; an effect does through `time_scale`.
 
-Because a frame renders between ticks, an entity that opts into
-`WorldTransformHistory` keeps its last two simulated poses and renders the
+Because a frame renders between ticks, an entity that carries
+`WorldTransformHistory` (a character, a projectile, every body the physics moves) keeps its last two simulated poses and renders the
 blend at `PresentationTime::Alpha`. Mesh and shadow-caster extraction and the
 follow camera all read that blended pose, so they agree about where a thing is;
 entities without the component render their live `WorldTransform` unchanged.
 The history snaps rather than blends where there is no meaningful earlier pose:
 a spawn, a streamed-in entity, a teleport with no mapping
 (`RequestTransformHistorySnap`, which `CharacterMoverPool::SetPosition` calls),
-or a frame-wide temporal discontinuity. A relocation through a rigid mapping
+or a frame-wide temporal discontinuity. What is parented under an entity that snaps
+snaps with it. Poses are propagated and captured in every zone that runs logic or
+physics (`FrameZoneView::Simulated`), and a zone that stops running either rests its
+histories on the last one (`SettleWorldTransformHistory`). A relocation through a rigid mapping
 (`RelocateEntity`) is carried instead: the blend stays continuous in the new
 space and the entity is drawn on the side it came from until the alpha at which
 it crossed (`docs/gameplay/relocation.md`, "Presenting").

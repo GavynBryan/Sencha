@@ -506,6 +506,7 @@ const FrameZoneView& RuntimeWorld::BuildFrameView()
     FrameViewScratch_.Visible.Clear();
     FrameViewScratch_.Physics.Clear();
     FrameViewScratch_.Logic.Clear();
+    FrameViewScratch_.Simulated.Clear();
     FrameViewScratch_.Audio.Clear();
     FrameViewScratch_.Resident.Clear();
 
@@ -513,6 +514,7 @@ const FrameZoneView& RuntimeWorld::BuildFrameView()
     FrameViewScratch_.Visible.Add(PersistentStoragePartition);
     FrameViewScratch_.Physics.Add(PersistentStoragePartition);
     FrameViewScratch_.Logic.Add(PersistentStoragePartition);
+    FrameViewScratch_.Simulated.Add(PersistentStoragePartition);
     FrameViewScratch_.Audio.Add(PersistentStoragePartition);
 
     // Slot order is stable and dense, giving every domain deterministic
@@ -530,6 +532,8 @@ const FrameZoneView& RuntimeWorld::BuildFrameView()
             FrameViewScratch_.Physics.Add(record->Partition);
         if (record->Participation.Logic)
             FrameViewScratch_.Logic.Add(record->Partition);
+        if (record->Participation.Simulated())
+            FrameViewScratch_.Simulated.Add(record->Partition);
         if (record->Participation.Audio)
             FrameViewScratch_.Audio.Add(record->Partition);
     }

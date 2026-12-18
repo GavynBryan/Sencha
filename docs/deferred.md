@@ -3016,15 +3016,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the posed-bounds work in that entry, or a report of a limb poking
   through the wall behind a link while its body does not straddle.
 
-## Rigid bodies straddling links
-
-- **What:** bodies carry no `WorldTransformHistory`, so the straddling table never
-  considers them: a crate pushed into an open doorway's aperture is drawn whole.
-- **Where:** the candidate query in `StraddlingMeshTable`; plan
-  `docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md`, section 2.
-- **Trigger:** Stage 7 (uncoupled body transfer). A body joins by carrying
-  transform history; nothing in the table changes.
-
 ## The seam in a set
 
 - **What:** a local collision set leaves 2 cm between the near floor and the far one. A

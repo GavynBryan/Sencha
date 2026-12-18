@@ -31,13 +31,6 @@ CollisionLayer DeriveLayer(BodyMotion motion, bool isTrigger)
         : CollisionLayer::Moving;
 }
 
-// A pose that was not moved to, such as a placement or a replicated snap.
-bool PlacedThisTick(const World& world, EntityId entity)
-{
-    const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
-    return history != nullptr && SnapsAtNextCapture(*history);
-}
-
 BodyTransform InParentFrame(const World& world, EntityId entity, const BodyTransform& pose)
 {
     if (!world.IsRegistered<Parent>() || !world.IsRegistered<WorldTransform>())
@@ -196,6 +189,10 @@ void RigidBodyBinding::Reconcile(
         state.Commands.AddComponent<PhysicsBodyLink>(
             entity,
             PhysicsBodyLink{ id });
+        // What the step moves is drawn between ticks, as the camera is, or it steps against it.
+        if (motion != BodyMotion::Static && world.IsRegistered<WorldTransformHistory>()
+            && !world.HasComponent<WorldTransformHistory>(entity))
+            state.Commands.AddComponent<WorldTransformHistory>(entity, WorldTransformHistory{});
     });
 
     const auto leaving = [&](const BodyRecord& record) {
@@ -266,7 +263,8 @@ void RigidBodyBinding::SyncToPhysics(
             {
                 const EntityId entity = view.Entity(index);
                 const BodyTransform wanted = ReadPose(readOnly, entity);
-                if (PlacedThisTick(readOnly, entity))
+                // Placed there, as by a replicated snap, and not moved.
+                if (SnapsAtNextCapture(readOnly, entity))
                     Simulation->TeleportBody(links[index].Body, wanted.Position, wanted.Rotation);
                 else
                     Simulation->MoveKinematicBody(links[index].Body, wanted.Position, wanted.Rotation, dt);

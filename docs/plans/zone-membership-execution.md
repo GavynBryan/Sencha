@@ -195,7 +195,7 @@ The previous revision's open question about lifts and platforms is settled: kine
 - An entity with no previous entry is seeded and crosses nothing that tick. Entities that leave the candidate set drop out on the rebuild, so stale ids cannot accumulate.
 - Why no component is needed:
   - Every candidate is visited every tick, so its previous position is always known. The first revision's per-entity `DockSweep` existed only because it visited changed chunks alone.
-  - Presentation history is not read: `WorldTransformHistory` covers Logic partitions only and is rewritten by relocation.
+  - Presentation history is not read: `WorldTransformHistory` is rewritten by relocation.
 - Cost: O(candidates) per tick, about 28 bytes each, plus an n log n sort. Plane tests happen only for entities that moved, against their own zone's docks.
 - Seeding: a creator that knows a start point seeds it. The projectile launch origin is one; `ProjectileSystem` already includes zone headers. Stated limit: an entity created without a seed that crosses a dock in its very first moving tick is missed. That case is counted and tested.
 
@@ -203,7 +203,7 @@ The previous revision's open question about lifts and platforms is settled: kine
 - `FramePhase::Simulate`, per fixed tick, after `RunPostFixed` and before `CaptureWorldTransformHistory` (`EngineFramePhases.cpp:839-848`), only when a world manifest is loaded.
 - On the authority only (`IsSimulationAuthority`, `world/SimulationAuthority.h:38`).
 - Candidates are drawn from `zones.Physics ∪ zones.Logic` minus the persistent partition. Roots only: no `Parent`, no `Held`.
-- Physics-only partitions get their `WorldTransform` at the head of the next physics step (`PhysicsStepSystem.cpp:39-41`), so they are swept one tick late. This is deterministic.
+- Physics-only partitions get their `WorldTransform` with the others, at the end of the tick (`FrameZoneView::Simulated`).
 - Serial path; the order is (partition slot, chunk, row).
 
 **Outcomes:**

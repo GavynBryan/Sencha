@@ -229,6 +229,7 @@ TEST(AsyncZoneLoad, DormantPreloadAttachesSeamlessly)
     EXPECT_TRUE(dormantView.Resident.Contains(partition));
     EXPECT_FALSE(dormantView.Visible.Contains(partition));
     EXPECT_FALSE(dormantView.Logic.Contains(partition));
+    EXPECT_FALSE(dormantView.Simulated.Contains(partition));
 
     // Gameplay requests activation mid-frame. The current view remains stable;
     // the next drain applies it before the next frame view is built.
@@ -243,6 +244,16 @@ TEST(AsyncZoneLoad, DormantPreloadAttachesSeamlessly)
     const FrameZoneView& liveView = world.BuildFrameView();
     EXPECT_TRUE(liveView.Visible.Contains(partition));
     EXPECT_TRUE(liveView.Logic.Contains(partition));
+    EXPECT_TRUE(liveView.Simulated.Contains(partition));
+    world.EndFrameView();
+
+    // A zone nearby may run its physics and no logic; what falls there still has to be drawn falling.
+    ASSERT_TRUE(world.RequestParticipation(nextRoom, ZoneParticipation{ .Visible = true, .Physics = true }));
+    world.FlushLifecycleRequests();
+    ProcessResidency(world);
+    const FrameZoneView& nearbyView = world.BuildFrameView();
+    EXPECT_FALSE(nearbyView.Logic.Contains(partition));
+    EXPECT_TRUE(nearbyView.Simulated.Contains(partition));
     world.EndFrameView();
 }
 
