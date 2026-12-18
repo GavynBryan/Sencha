@@ -190,7 +190,9 @@ TEST_P(DrivenJoint, RefusesAMotorThatMeansNothing)
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const Driven driven = Make({});
 #ifdef NDEBUG
-    EXPECT_FALSE(Make({ .MaxForce = -1.0f }).Joint.IsValid());
+    const Driven refused = Make({ .MaxForce = -1.0f });
+    EXPECT_FALSE(refused.Joint.IsValid());
+    Scene.RemoveBody(refused.Crate);
     Scene.SetJointMotor(driven.Joint, { .Target = nan });
     Scene.Step(kDt);
     EXPECT_EQ(Scene.GetJointPosition(driven.Joint), 0.0f);
