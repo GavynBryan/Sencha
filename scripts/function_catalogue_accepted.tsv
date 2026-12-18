@@ -1,0 +1,3 @@
+# Function pairs a reviewer judged intentionally alike, so function_catalogue.py
+# does not list them again: file, name, file, name, reason. Tab separated.
+engine/src/zone/WorldPartitionManifest.cpp	FindZoneHeader	engine/src/zone/WorldPartitionManifest.cpp	FindZoneHeader	The non-const overload forwards to the const one.

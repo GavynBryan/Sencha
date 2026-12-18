@@ -444,7 +444,7 @@ void ParticleRuntime::Attend(const ParticleEnvironment& environment)
             if (Settings.PauseUnseen
                 && UnseenPolicyOf(instance.Kind, detail.WhenUnseen, moving) == ParticleUnseenPolicy::Pause
                 && std::ranges::none_of(viewers, [&](const ParticleViewer& viewer) {
-                       return MayBeSeen(instance, viewer, environment.Wind, linkedLive);
+                       return MayBeSeen(instance, viewer, environment, linkedLive);
                    }))
                 activity = ParticleActivity::Paused;
         }
@@ -465,7 +465,7 @@ void ParticleRuntime::Attend(const ParticleEnvironment& environment)
 // Whether anything the instance holds or could spawn may yet reach the view: a
 // particle stays within its travel bound of where it is and of where it spawns.
 bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const ParticleViewer& viewer,
-                                const Vec3d& wind, bool linkedLive) const
+                                const ParticleEnvironment& environment, bool linkedLive) const
 {
     const ParticleEffect& effect = *Effects[instance.EffectSlot].Effect;
     const bool local = instance.Space == ParticleSimulationSpace::Local;
@@ -474,7 +474,7 @@ bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const Pa
     {
         const ParticleEmitterDefinition& definition = effect.Emitters[emitter];
         const ParticleEmitterState& state = instance.Emitters[emitter];
-        const float travel = ParticleTravelBound(definition, wind);
+        const float travel = ParticleTravelBound(definition, environment.Gravity, environment.Wind);
         const Aabb3d drawn = ParticleDrawnBounds(definition, state, local ? &instance.Frame : nullptr);
         if (drawn.IsValid() && viewer.View.IntersectsAabb(Grown(drawn, travel)))
             return true;
@@ -495,7 +495,8 @@ bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const Pa
     {
         const ParticleEmitterDefinition& definition = effect.Emitters[state.Emitter];
         const Aabb3d drawn = ParticleDrawnBounds(definition, state.State, nullptr);
-        if (drawn.IsValid() && viewer.View.IntersectsAabb(Grown(drawn, ParticleTravelBound(definition, wind))))
+        const float travel = ParticleTravelBound(definition, environment.Gravity, environment.Wind);
+        if (drawn.IsValid() && viewer.View.IntersectsAabb(Grown(drawn, travel)))
             return true;
     }
     return false;
@@ -678,7 +679,7 @@ void ParticleRuntime::MoveAhead(double seconds, double elapsed, const ParticleEn
         ParticleUpdateStats untouchedStats;
         std::uint32_t untouchedLive = 0;
         ParticleStepContacts none;
-        const ParticleStepMotion motion = ParticleStepMotionOf<false>(instance, elapsed, environment.Wind);
+        const ParticleStepMotion motion = ParticleStepMotionOf<false>(instance, elapsed, environment);
         range.Bounds = MoveParticleState({ .Pool = Pool,
                                            .Stats = untouchedStats,
                                            .Live = untouchedLive,
@@ -865,7 +866,7 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
         const ParticleEffect& effect = *Effects[instance.EffectSlot].Effect;
         const float step = instance.Fresh ? 0.0f : static_cast<float>(seconds);
         const ParticleStepMotion motion =
-            ParticleStepMotionOf<true>(instance, elapsed, environment.Wind, PassageOf(instance));
+            ParticleStepMotionOf<true>(instance, elapsed, environment, PassageOf(instance));
         const bool emits = instance.Emission == ParticleEmission::Playing && IsPresented(instance);
         bool meets = instance.Linked != kNoLinkedStates || instance.Path == ParticleStepPath::ThroughLink;
         Aabb3d spawnPath = BoxAround(motion.From, motion.To);
@@ -887,7 +888,8 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
             state.MeetsAperture = false;
             if (!reached.IsValid())
                 return;
-            const Aabb3d swept = Grown(reached, ParticleStepReach(definition, std::sqrt(fastest), environment.Wind, step)
+            const Aabb3d swept = Grown(reached, ParticleStepReach(definition, std::sqrt(fastest), environment.Gravity,
+                                                                  environment.Wind, step)
                                                     + definition.MaxReach);
             for (const NearbyAperture& aperture : Apertures)
                 if (swept.Intersects(aperture.Bounds) && BoxStraddlesAperture(*aperture.Frame, swept))

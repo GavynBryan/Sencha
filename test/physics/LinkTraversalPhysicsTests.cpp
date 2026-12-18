@@ -33,7 +33,7 @@ TEST(LinkTraversalBulkPass, SweepsAreRecordedOnlyWhenAsked)
     EXPECT_TRUE(fx.Movers.RecordedSweeps().empty());
     fx.Movers.RecordSweeps(true);
     fx.Movers.Reconcile(fx.Runtime.Entities(), fx.Partitions);
-    fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt, kGravity);
+    fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt);
     ASSERT_EQ(fx.Movers.RecordedSweeps().size(), 1u);
     EXPECT_EQ(fx.Movers.RecordedSweeps()[0].Entity, walker);
 }
@@ -604,8 +604,7 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
         stepped.Movers.Reconcile(one, stepped.Partitions);
         bulk.Movers.Reconcile(two, bulk.Partitions);
         const std::uint32_t serialBefore = RelocationSerialOf(one, replayed);
-        StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt, kGravity,
-                          Vec3d::Up());
+        StepCharacterTick(one, &stepped.Movers, replayed, intent, static_cast<std::uint64_t>(tick), kDt);
         // The request the sweep ran with: a crossing turned the stored one through the link afterwards.
         MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
         if (RelocationSerialOf(one, replayed) != serialBefore)
@@ -615,7 +614,7 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
             request.UpAxis = back.RotateVector(request.UpAxis);
         }
         *two.TryGet<MotionRequest>(live) = request;
-        bulk.Movers.Drive(two, bulk.Partitions, kDt, kGravity);
+        bulk.Movers.Drive(two, bulk.Partitions, kDt);
         bulk.Traversal.CrossRecordedSweeps();
         bulk.Traversal.Drain();
         if (steppedTick < 0 && RelocationSerialOf(one, replayed) == 1u)

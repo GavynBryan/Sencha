@@ -31,6 +31,7 @@
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <world/SimulationAuthority.h>
+#include <world/WorldGravity.h>
 #include <world/relocation/Relocation.h>
 #include <world/scene/SceneInstance.h>
 #include <world/scene/SceneInstanceIndex.h>
@@ -312,9 +313,10 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             Scratch.push_back(view.Entity(i));
     });
+    const Vec3d gravity = GravityOf(world).Acceleration();
     for (const EntityId projectile : Scratch)
         if (world.IsAlive(projectile) && world.HasComponent<ProjectileMotion>(projectile))
-            Fly(projectile, ctx.Time);
+            Fly(projectile, ctx.Time, gravity);
 
     // Ended projectiles are kept long enough for their end to reach every peer,
     // hidden and inert, then go.
@@ -369,7 +371,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
     return true;
 }
 
-void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
+void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const Vec3d& worldGravity)
 {
     World& world = *Entities;
     if (const ProjectileFlight* loaded = std::as_const(world).TryGet<ProjectileFlight>(projectile);
@@ -402,7 +404,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now)
 
     const float dt = std::min(static_cast<float>(now.DeltaSeconds), state.Remaining);
     state.Remaining -= static_cast<float>(now.DeltaSeconds);
-    const Vec3d gravity = Host.Physics->GetGravity() * authored.GravityScale;
+    const Vec3d gravity = worldGravity * authored.GravityScale;
 
     // The tick's path is the chord of its arc: exact for a straight flight, and
     // within a tick's curvature of the arc for a falling one.

@@ -12,6 +12,7 @@
 #include <render/PresentationSettings.h>
 #include <render/RenderViewFrame.h>
 #include <render/extract/Camera.h>
+#include <world/WorldGravity.h>
 #include <zone/ResolvedLinks.h>
 
 #include <chrono>
@@ -93,6 +94,7 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     // queries never overlap the physics step (docs/particles/runtime.md, "Collision").
     const ParticleEnvironment environment{
         .Collision = Collision.has_value() ? &*Collision : nullptr,
+        .Gravity = GravityOf(ctx.Entities),
         .Wind = Presentation != nullptr ? WindVelocity(Presentation->Wind) : Vec3d::Zero(),
         .Viewers = Viewers,
         .Jobs = Jobs,

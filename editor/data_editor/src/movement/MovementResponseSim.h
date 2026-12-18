@@ -4,6 +4,7 @@
 #include <math/Vec.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/MovementProfileRuntime.h>
+#include <world/WorldGravity.h>
 
 #include <functional>
 #include <span>
@@ -27,8 +28,7 @@ struct MovementSimParams
 {
     float Dt = 1.0f / 60.0f;
     float MoveSpeed = 4.5f;
-    Vec3d Gravity = Vec3d(0.0f, -9.81f, 0.0f);
-    Vec3d UpAxis = Vec3d(0.0f, 1.0f, 0.0f);
+    ::Gravity Gravity{};
     int MaxTicks = 600;
 };
 

@@ -34,7 +34,7 @@ void Report(const char* what, const Measured& measured)
 
 Measured StepAndMeasure(PhysicsWorld& world, PhysicsBodyId body)
 {
-    const Vec3d unopposed = world.GetLinearVelocity(body) + world.GetGravity() * (world.GetGravityScale(body) * kDt);
+    const Vec3d unopposed = world.GetLinearVelocity(body) + Gravity{}.Acceleration() * (world.GetGravityScale(body) * kDt);
     world.Step(kDt);
     const float applied = (world.GetLinearVelocity(body) - unopposed).Magnitude() * kMass;
     return { .Estimated = world.ContactEvents().empty() ? 0.0f : world.ContactEvents().front().EstimatedImpulse,

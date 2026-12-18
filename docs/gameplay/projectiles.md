@@ -144,7 +144,8 @@ is stored, counted and logged. A link into a zone outside the
 Physics set, or a relocation that refuses (a component of the prefab refuses
 relocation), leaves the projectile to fly on as though the link were not there,
 into whatever is behind the aperture. A crossing is instant, so it takes no
-participation lease. Gravity stays world space, so a
+participation lease. Gravity is the World's (`docs/physics/rigid-bodies.md`, "The
+world's gravity"), not the physics world's, and stays world space, so a
 falling projectile falls the far side's way, within the chord of one tick.
 
 A sphere's front can meet geometry the exit's set carried through the opening

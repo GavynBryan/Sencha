@@ -52,7 +52,6 @@
 namespace LinkCrossingTest
 {
     inline constexpr float kDt = 1.0f / 60.0f;
-    inline const Vec3d kGravity(0.0f, -9.81f, 0.0f);
     inline constexpr ZoneParticipation kPlayed{ .Visible = true, .Physics = true, .Logic = true, .Audio = true };
 
     inline WorldComponentSchema EngineSchema()
@@ -243,7 +242,7 @@ namespace LinkCrossingTest
                     request->Velocity = velocityOf(character);
                     request->UpAxis = Vec3d::Up();
                 }
-            Movers.Drive(world, Partitions, kDt, kGravity);
+            Movers.Drive(world, Partitions, kDt);
             Traversal.CrossRecordedSweeps();
             Traversal.Drain();
             Traversal.RescueStranded();

@@ -2872,3 +2872,19 @@ unchanged.
 A moving body can meet a local collision set in place of the level's static geometry.
 `PhysicsWorld` gains `SetBodyStaticCollision` and `GetBodyStaticCollision`. No component or
 struct layout changes. Save, scene, cooked and wire formats are unchanged.
+
+## v125
+
+Gravity has one owner. `world/WorldGravity.h` is new and fingerprinted: the World
+resource `WorldGravity`, `Gravity` and `GravityOf`. What carried gravity no longer does:
+`FreeLocomotionSystem` loses its constructor arguments, `GetGravity` and `GetUpAxis`;
+`DilatedCharacterStepSystem`'s constructor takes only the physics step;
+`StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive` and
+`CharacterMoverPool::Step` lose their gravity and up arguments; `PawnReplayRequest` loses
+`Gravity` and `UpAxis`. `CharacterMoveRequest` is constructed from a gravity and an up
+axis. `PhysicsWorld` gains `SetGravity` and loses `GetGravity`: ask
+`GravityOf(world).Acceleration()`. `ParticleEmitterDefinition` gains `GravityScale`, and
+its `Acceleration` no longer includes gravity; `ParticleEnvironment` gains `Gravity`;
+`ParticlePullTurned`, `ParticleTravelBound` and `ParticleStepReach` take it;
+`kParticleStandardGravity` is gone. No component changes. Save, scene, cooked and wire
+formats are unchanged.

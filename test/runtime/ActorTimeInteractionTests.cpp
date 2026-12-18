@@ -23,8 +23,6 @@
 namespace
 {
 constexpr float kDt = 1.0f / 60.0f;
-const Vec3d kGravity(0.0f, -9.81f, 0.0f);
-const Vec3d kUp(0.0f, 1.0f, 0.0f);
 
 const StoragePartitionSet& Partitions()
 {
@@ -75,7 +73,7 @@ struct Arena
             intent.WishDir = Vec3d(1.0f, 0.0f, 0.0f);
         for (int i = 0; i < ticks; ++i)
         {
-            StepScaledCharacterTick(Entities, &Movers, Character, intent, Now, kDt, scaleQ16, kGravity, kUp);
+            StepScaledCharacterTick(Entities, &Movers, Character, intent, Now, kDt, scaleQ16);
             Physics.Step(kDt);
             ++Now;
         }

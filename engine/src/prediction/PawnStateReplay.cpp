@@ -244,8 +244,7 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
                         ++result.CommandsRunAsSampled;
                     StepScaledCharacterTick(world, request.Movers, pawn, carried.value_or(command.Intent),
                                             command.Tick, request.FixedDeltaSeconds,
-                                            ActorScaleOnTick(world, pawn, command.Tick), request.Gravity,
-                                            request.UpAxis);
+                                            ActorScaleOnTick(world, pawn, command.Tick));
                     ++replayed;
                 });
 

@@ -1,18 +1,26 @@
 # Physics Overhaul
 
-Status: proposed execution plan, revision 1 (2026-12-15). Read at `c70bc1f76`.
-Nothing here is built. Each stage lands as its own branch and pull request.
+Status: execution plan, revision 2 (2026-12-17). Stage 1 is built and merged. Revision 2
+adds joints and vehicles (Stages 6 to 8) and corrects Stage 2, read at `edb8b4c48`; the
+rest was read at `c70bc1f76`. Each stage lands as its own branch and pull request.
 
 This plan fills out Sencha's physics system so that levels, gameplay, portals and
-networking stop working around it. It covers five stages:
+networking stop working around it. It covers eight stages:
 
 1. Determinism switch and the core physics API.
 2. Collision channels.
 3. Level collision: collision view, clip brushes, surface materials.
 4. Body replication and character-versus-body rules.
 5. Collision for imported props.
+6. Joints: doors, chains, pulleys, and carrying.
+7. Vehicles on one machine.
+8. Driving over a network.
 
-Words used here: a **stage** is one of the five above. A **channel** is a named kind
+Order of work: the cleanliness checks (section 2), then 2, 6, 7, 4, 8. Stages 2, 6 and 7, with the portal plan's own work, give the
+single-player physics playground. Loss Function's multiplayer modes need 4 and 8. Stages 3
+and 5 fit anywhere after 2.
+
+Words used here: a **stage** is one of the eight above. A **channel** is a named kind
 of thing that collides (World, Prop, Character, Shot, Sight). A **filter** is the pair
 of channel sets a body or query carries. The **facade** is the backend-free API in
 `engine/include/physics/`. The **firewall** is the rule that Jolt appears only inside
@@ -26,9 +34,11 @@ of channel sets a body or query carries. The **facade** is the backend-free API 
 | Keep the firewall strict. | It is what makes a backend swap possible later. Jolt is in 15 files today. |
 | Channels are 32-bit masks in a Jolt group filter, not packed into object layers. | `ObjectLayerPairFilterMask` splits the object layer in half: 8 group bits and 8 mask bits at the default 16-bit width, 16 and 16 at 32-bit (`Jolt/Physics/Collision/ObjectLayerPairFilterMask.h:21`). That also tangles channels with the static and moving broadphase split. |
 | Channel names are defined by the game, with engine defaults. | Different games need different kinds of blocker. The engine ships World, Prop, Character, Shot, Sight. |
-| Whole-world rollback stays a non-goal. Rewinding a subset of bodies is also rejected. | `docs/plans/networking.md` already rejects whole-world rollback. Jolt steps the whole world, so rewinding a few bodies against an un-rewound world breaks contact caches, sleeping and portal twins. |
-| Clients do not simulate replicated bodies. | Lag makes a client's simulation diverge whatever the determinism. Clients drive replicated bodies from interpolated server state. |
-| No snapshot and restore of the physics world in the facade. | No consumer needs it. Add it when one does (kill cam, fuzzing). |
+| Whole-world rollback stays a non-goal. Rewinding a subset of bodies is also rejected. | `docs/plans/networking.md` already rejects whole-world rollback. Jolt steps the whole world, so rewinding a few bodies against an un-rewound world breaks contact caches, sleeping and portal twins. This is about the main world. Stage 8 rewinds a separate small one, reset whole each time, which touches none of those. |
+| Clients do not simulate replicated bodies. | Lag makes a client's simulation diverge whatever the determinism. Clients drive replicated bodies from interpolated server state. One exception, decided by the owner on 2026-12-17: a client predicts the vehicle it is driving, in a separate small physics world (Stage 8). |
+| No snapshot and restore of the physics world in the facade. | No consumer needs it. Add it when one does (kill cam, fuzzing). Stage 7 adds save and restore for one vehicle's state, which is not that. |
+| Vehicles are required, and are designed for multiplayer from the start. | The playground is single player, but Loss Function's multiplayer modes will have vehicles. Owner, 2026-12-17. |
+| Code that assumes one physics world or a walking pawn is rewritten first, not worked around. | Owner, 2026-12-17. Stage 8 lists the four places (8b to 8e). |
 | The cook does no automatic simplification of collision. | Designers end up fighting geometry they did not author. Simplification is a per-brush choice. |
 
 ## 2. Rules for whoever implements a stage
@@ -61,6 +71,115 @@ likely to break them.
   `docs/deferred.md` entry when a stage resolves it.
 - **Measure before and after** with the benchmarks in `docs/physics/benchmarks/` when
   a stage touches the step or filtering.
+
+### Cleanliness checks
+
+Built first, as one pull request before Stage 2, so every later stage is held to them.
+They are scripts in `scripts/` run by ctest or by the reviewer, as the layering checks
+are. Numbers below were measured on `edb8b4c48`. What was built, how to run each check
+and the proof results are in [`docs/code-checks.md`](../code-checks.md); where it
+differs from this section, it says so below.
+
+| Check | Catches | On a hit |
+|---|---|---|
+| Layering and confinement | Code reaching across a boundary | Fails |
+| Special cases | Generic code that knows a specific thing | Fails for named types, lists the rest |
+| Complexity | Functions doing too much | Fails only if the change made it worse |
+| Function catalogue | A mechanism written twice | Lists candidates for a reviewer to judge |
+
+None of them proves a design is clean. The first two guard decisions already made, so
+they carry the most weight; the last two say where to look.
+
+**Layering and confinement.** Extend `check_engine_layering.sh`; do not write a second
+script. Rules to add, each in the pull request that creates the thing it guards:
+
+- `physics/` includes nothing from `prediction/` or `net/`, which holds today. `net/`
+  includes nothing from `prediction/`, which holds, and nothing new from `physics/`: its
+  one include today is `CharacterController.h`, in `NetZoneStreaming.cpp`.
+- `PhysicsWorld` is constructed only by `PhysicsStepSystem`, the predictor and tests.
+  Built: the editor's animation and particle previews each construct a standalone
+  world too, so the rule names them; the predictor joins the list when it exists.
+- The predictor is named only in `prediction/` and at its one call site in `app/`.
+- A configuration without the predictor builds and passes its tests.
+
+**Special cases.** In this engine a special case is rarely inheritance: `dynamic_cast`
+appears once in `engine/`. It is generic code asking about one component. So:
+
+- `Vehicle`, `VehicleControls` and `VehicleState` may be named only in an allowed list of
+  directories, as the firewall does for Jolt. `RigidBodyBinding` or `PawnStateReplay`
+  naming `Vehicle` fails.
+- List, for the reviewer: new `dynamic_cast`s, a new `bool` parameter that picks between
+  two behaviours, the same enum switched on in more than one place, and an override that
+  does nothing. Built as `report_special_cases.py`; the named-type rule goes in
+  `check_engine_layering.sh` with the vehicle types.
+
+**Complexity.** Cyclomatic complexity from `lizard`, which `docs/cards/` and Codacy
+already use.
+
+- A new function stays at 15 or under. A function already over 15 may not rise.
+  Built over `editor/` as well, against a committed baseline keyed by file and name.
+  Without lizard installed the ctest reports skipped; CI installs a pinned copy.
+- There is no limit on the tree as a whole: 347 of 10,524 engine functions are over 15
+  now. `physics/` has 7 and `prediction/` 2, one of them `ReplayPawnState` at 19, which 8b
+  splits.
+- A count can be lowered by cutting a function into pieces only it calls. That is not an
+  improvement, and the reviewer should say so.
+- clang-tidy's cognitive complexity weighs nesting and reads closer to how hard code is to
+  follow. Report it for changed files; do not fail on it.
+
+**Function catalogue.** One script lists every function in `engine/` and `editor/` with
+its file, normalised signature (parameter types sorted, names, references and `const`
+dropped), return type, body shape (names replaced by a placeholder) and the functions it
+calls. It then groups them three ways, because each finds what the others miss:
+
+| Grouped by | Finds | Trial result |
+|---|---|---|
+| Body shape | Copies with the names changed | 221 groups across files |
+| Signature and return type | The same question answered by different code | 214 groups of 2 or more parameters |
+| Calls, weighted toward rare ones | The same procedure with different types | 255 pairs over half alike |
+
+A throwaway trial on `ctags` output and plain text took under ten seconds for 14,815
+functions, with no build. It found real duplicates:
+
+- `FindEither`, identical in five config files, with its `ReadBoolEither` beside it.
+- `FindZoneHeader` written again in `DockRoute.cpp`, `PartitionOutline.cpp` and, with one
+  extra condition, `ZoneGraph.cpp`. The bodies differ, so only the signature finds it.
+
+It also lists things that are meant to match, such as every tool's `OnHover`. And the
+`ZoneGraph.cpp` one rejects zones with no bounds, so merging it blindly would change what
+it does. It therefore never fails a build. Use it three ways:
+
+1. **Before writing a function**, ask it for functions with that signature. This is the
+   rule "search before writing a helper" made quick, and prevents more than a later scan.
+2. **On a change**, list only groups that contain a function the change added or edited.
+3. **At review**, the reviewer gets that short list with both bodies and answers for each:
+   same mechanism, or why not. An accepted pair is recorded with its reason so it is not
+   raised again.
+
+Prove it before trusting it: run it on the commit before each duplicate the owner's
+2026-12-11 audit found (`Overlap` against `Aabb3d::Intersects` among them) and record how
+many it lists. If it misses most, improve it or drop it. Parsing with Clang, which
+`tools/component-codegen` already links, is the next step only if plain text is what
+made it miss.
+
+Built and proved: the duplicates written that day were fixed before they were
+committed, so they were rebuilt from the session's own file writes, and the older
+copies the audit removed were run at the commits that added them. It lists five of
+the nine audit items and all seven older copies; the misses are inline code, a lambda
+and a mechanism written in a different form, which Clang would not change. Body shape
+also matches a near shape in change mode, which is what found `MintedIndex`. A
+non-static member counts its class as a parameter, which is what matches `Overlap` to
+`Aabb3d::Intersects`.
+
+It cannot see two mechanisms that share no signature, shape or calls. That stays a
+reviewer's question.
+
+Comparing outputs by running candidates on the same inputs is worth it only for small
+functions of plain values, as a test written before merging two of them. Functions that
+read the world have no output to compare without building a world for each.
+
+The duplicates already on `main` are not this plan's work. Fix one only when a stage
+touches it.
 
 ## 3. What exists today
 
@@ -292,8 +411,9 @@ the first half passes, but the clip does not meet Shot, so the pair is rejected.
 
 - Bits 0 to 7 belong to the engine: World, Prop, Character, Shot, Sight, and three
   reserved. Bits 8 to 31 are the game's.
-- A game names its channels in its project settings. Find how the project file
-  already declares other named lists and follow that; do not add a second format.
+- A game names its channels and profiles in a typed `.sdata` file, as it already does
+  its tags (`gameplay.tag_declarations`) and input actions. Not in the `.senchaproj`
+  file: only the editor reads that, so a running game could not.
 - A **profile** is a named filter (for example "Prop", "Debris", "Player Clip"). The
   engine ships profiles that reproduce today's behaviour; the game adds its own next
   to its channels.
@@ -304,6 +424,10 @@ the first half passes, but the clip does not meet Shot, so the pair is rejected.
 - `PhysicsQueryFilter` gains a `CollisionFilter`. Its defaults reproduce today's
   queries. `IncludeTriggers` and `IncludeCharacters` stay and are applied as well.
 - `CharacterController` gains a `profile` the same way, defaulting to Character.
+- Kyusu shows `profile` as a list of the loaded profiles, and the cook refuses a name
+  that is not one of them.
+- Loss Function's weapon traces move to Shot and its perception rays to Sight in the same
+  step. Every default profile meets both, so nothing changes in play.
 
 ### Backend
 
@@ -313,11 +437,13 @@ the first half passes, but the clip does not meet Shot, so the pair is rejected.
   stays as the coarse first test.
 - Each body carries a Jolt `CollisionGroup` whose `GroupID` holds `Is` and whose
   `SubGroupID` holds `Meets` (both are `uint32`, `CollisionGroup.h:24-25`). The rule
-  above goes in `BodyPairFilter` (Stage 1e): a body excluded from others keeps its own,
-  and every other body shares one that excludes nothing.
-- Confirm in the Jolt source where the simulation consults the collision group for a
-  body pair, and that it does so before the narrow test. If it does not, stop and
-  report.
+  above goes in `BodyPairFilter` (Stage 1e). Every body has its masks written to its
+  group. As today, a body has a filter only while it has something to say, which now
+  includes masks that differ from the engine's default for its kind. Two bodies without a
+  filter skip the rule, which is sound only because the table test below proves the
+  defaults meet wherever the layers pair.
+- Jolt consults the group in `Body::sFindCollidingPairsCanCollide`, before the narrow
+  test. Confirmed 2026-12-17.
 - Queries and `CharacterVirtual` do not consult collision groups. Apply the same rule
   in `QueryBodyFilter` (`PhysicsQueries.cpp`) and in the mover's body filter
   (`StaticCollisionBodyFilter`, `CharacterMover.cpp:128-138`) by reading the body's
@@ -501,31 +627,387 @@ Goal: an imported model collides as its shape, without hand-fitting a box.
 - With no authored collision, a mesh keeps today's behaviour: none until a primitive
   `Collider` is added. No automatic hulls.
 
-## 10. Not in this plan
+## 10. Stage 6: joints
+
+Goal: a designer can build a door, a lever, a pendulum, a chain or a pulley in Kyusu,
+and it saves, streams and replicates like anything else.
+
+Needs Stage 1e. Does not need Stages 2 to 5.
+
+### 6a. Joints in the facade
+
+The facade has the fixed joint and the driven pose lock. Add, each with a test:
+
+| Joint | Jolt class | First use |
+|---|---|---|
+| Ball | `PointConstraint` | Chains, wrecking balls |
+| Hinge, with angle limits and a motor | `HingeConstraint` | Doors, levers, see-saws |
+| Distance, with a minimum and maximum | `DistanceConstraint` | Ropes, the anchor tie in 6c |
+| Slider, with limits and a motor | `SliderConstraint` | Lifts, pistons |
+| Swing and twist, with limits | `SwingTwistConstraint` | Chain links that must not spin |
+| Pulley | `PulleyConstraint` | Counterweights |
+
+- One description type per joint, backend-free, beside `DrivenPoseConstraintDesc` in
+  `PhysicsConstraintTypes.h`. All return `PhysicsConstraintId` and share
+  `RemoveConstraint` and `IsConstraintValid`.
+- The rules in `docs/physics/rigid-bodies.md`, "Joints", hold for every joint: which
+  bodies, waking, order, and what removing a body does.
+- **Breaking.** A joint may carry a force limit and a torque limit. After the step the
+  facade reads the load from Jolt's `GetTotalLambda*` functions, removes a joint over its
+  limit and reports it once, in joint order. This is the way Jolt's own header suggests
+  (`Constraint.h`, the note on disabling a constraint over a limit).
+
+### 6b. The joint component and its authoring
+
+- A new component is needed: nothing that exists records that two entities' bodies are
+  joined. It is opt-in, on an entity of its own or on one of the two bodies.
+- It names both bodies by `PersistableRef`, authored with the entity-reference property
+  Kyusu already has (`EntityReferenceProperty.h`). One end may be empty, which means the
+  world.
+- The component is the saved state and the backend joint is derived from it, as a body is
+  derived from `RigidBody`. The joint exists while both bodies do: it is made again when a
+  zone comes back, which the facade alone does not do.
+- What does not derive from the two poses is saved with it: whether it broke, and a
+  motor's target.
+- Kyusu draws the anchor and axis and gives them handles through the existing
+  `PropertyHandles` rules. Search there before adding a gizmo.
+- Validation: both ends the same body, two static ends, or an end with no body.
+
+### 6c. Chains and ropes
+
+- A chain is bodies and joints, nothing else. Provide one authoring tool that places the
+  links, the joints between them, and the distance joint from the anchor to the last link
+  that stops a long chain from stretching.
+- A rope is a chain drawn as one line. Use the engine's line rendering; search `line/`
+  first.
+- Find the longest chain that holds a heavy body without visible stretch or jitter at one
+  collision step, and write the number in `docs/physics/rigid-bodies.md`.
+
+### 6d. Carrying
+
+A player picks up a body and carries it on the driven pose lock, which follows a target
+on springs and still collides.
+
+- The engine supplies the hold: follower, target and break distance. The game decides
+  what can be picked up and which input does it. `world/held/Held.h` is an existing
+  relation; read it before adding one.
+- Carrying is the server's, under the replication rules of Stage 4. Whether it needs
+  prediction is decided when it can be felt over a connection, not now.
+
+### Across a portal
+
+A joint whose two bodies are on opposite sides of an aperture is portal Stages 10 and
+11, not this stage. Until then a chain does not pass through an opening. Say so in the
+tooltip and in validation; do not build a partial version here.
+
+### Done condition
+
+A test level with a door, a lever, a pendulum, a pulley and a chain: each survives a
+save and load, a zone leaving and returning, and gives the same trace twice.
+
+## 11. Stage 7: vehicles on one machine
+
+Goal: a car that drives well in the single-player playground, built as the server will
+run it.
+
+Needs Stage 2 (wheels need channels). Does not need joints, though the playground wants
+both.
+
+### 7a. Vehicles in the facade
+
+- Jolt's `VehicleConstraint`, with the wheeled controller first and the tracked
+  controller second. Motorcycles wait: see "Deferred" below.
+- **One vehicle step.** One function applies a tick's controls to a vehicle. The server,
+  single player and the prediction world (Stage 8) all call it. A second version would be
+  the two-codebase disagreement `PawnStateReplay.h` warns about.
+- **Wheels obey the body's rules.** Jolt's wheel casts use their own filters
+  (`VehicleCollisionTester.h`), not the simulation's. They must apply the chassis's
+  channels, its excluded pairs and its static source (Stage 1f), through the rules that
+  exist. Otherwise a car at an aperture stands on the wall its body has left.
+- **Gravity and up** come from the world's gravity (`world/WorldGravity.h`) and the body's
+  gravity scale, never from a constant.
+- Run the wheel collision test every step
+  (`mNumStepsBetweenCollisionTestActive = 1`). Jolt otherwise staggers it by body id,
+  which would differ between two worlds.
+- `SaveVehicleState` and `RestoreVehicleState`, on a backend-free type that holds what
+  section 12 lists. Saves are the first consumer; prediction is the second.
+
+### 7b. Components
+
+| Component | Holds | Why nothing existing does |
+|---|---|---|
+| `Vehicle` | Authored wheels, engine, gears, steering | `RigidBody` and `Collider` describe a body, not what drives it |
+| `VehicleControls` | This tick's steering, throttle, brake, handbrake | `MovementIntent` is a walking character's |
+| `VehicleState` | The state the backend would otherwise hide | Networking plan section 3.2: simulation state lives in components |
+
+All are opt-in and on vehicles only.
+
+### 7c. Getting in and driving
+
+- Entering a seat changes the control subject (`ParticipantControl`). It does not change
+  who owns the vehicle.
+- A seated pawn has a seated locomotion mode: no walking, no capsule against its own
+  vehicle, and its position follows the seat. Every occupant uses it.
+- Leaving needs a place that has room for the capsule, and a rule for when there is none.
+- Controls are read from the tick's action values, the ones `PawnCommandTick` already
+  records, by one function the server and the client share.
+- The camera and the handling numbers belong to the game. Tune them with the owner.
+
+### 7d. Vehicles and portals
+
+Owned by the portal plan; listed here because the playground needs it.
+
+- A vehicle needs portal Stage 7, which carries rigid bodies across.
+- The local collision set reaches 2.5 m past an aperture (`kApertureMoverReach`,
+  `ApertureFrame.h`). A larger body meets a solid wall. The reach has to grow to the
+  largest vehicle plus one tick of travel. Measure what that does to set size, against the
+  4,096-triangle limit, and to build time before choosing the number.
+- The same constant is used by straddling meshes and recent link exits. Decide whether
+  they grow with it or become separate numbers.
+- A car partway through is missing far-side movers until portal Stage 11.
+
+### Deferred
+
+- **Motorcycles.** Jolt 5.5.0's `MotorcycleController::SaveState` leaves out
+  `mLeanSpringIntegratedDeltaAngle`. It matters only when the lean spring's integration
+  coefficient is not zero. Trigger: a game that wants one.
+- **Swinging on a rope as a player** is a locomotion mode, and belongs to movement.
+
+### Done condition
+
+In the playground: drive, jump, roll over, recover, push props, tow a chain, save and
+load mid-drive, and cross a portal once 7d has landed. The determinism trace gains a
+vehicle scene. The cost of one vehicle is recorded.
+
+## 12. Stage 8: driving over a network
+
+Goal: the driver feels their vehicle respond at once, the server still decides, and the
+code that does it can be deleted without touching anything else.
+
+Needs Stages 4 and 7. Nothing here is measured yet.
+
+### The design
+
+The server simulates every vehicle in its one world. Every client plays vehicles back
+from the server as Stage 4 says. The exception is the vehicle that client is driving.
+
+For that one vehicle the client keeps a **prediction world**: a second, small instance of
+`PhysicsWorld`, the same class, with a small configuration. On each snapshot it is reset
+to what the server said and the commands the server has not answered are replayed. This is
+the rule the pawn already follows (`docs/plans/networking.md`, section 7.4).
+
+It is a separate world because Jolt steps a whole world at once. Replaying eight ticks in
+the main world would also run everything else there eight ticks ahead.
+
+```
+snapshot -> reset the prediction world -> replay unanswered commands -> pose and velocity
+                                                                              |
+           the vehicle's body in the main world, moved as any followed body  <-
+```
+
+Between snapshots the prediction world steps once per tick with that tick's controls.
+
+| Machine | Where the vehicle is simulated |
+|---|---|
+| Single player, and a host's own vehicle | Main world |
+| Server | Main world |
+| The driver's client | Prediction world; the result moves the body in the main world |
+| Every other client | Nowhere; it follows the server |
+
+Why not the alternatives:
+
+| Alternative | Why not |
+|---|---|
+| Server only, the driver waits | Steering lags by a round trip plus the interpolation delay |
+| Simulate locally and blend toward the server | The pawn was built that way and drifted apart without limit (networking plan, section 7.4) |
+| The driver's client decides | Client authority is a stated non-goal |
+| Our own query-based vehicle | Loses flips and rams, or rewrites a solver. It is the fallback if 8a fails |
+| Re-run the main world, as Unity's netcode does with its predicted world | Re-steps the whole level on each correction, reports contacts again, and every followed body would have to become simulated and then change back. Measured beside the chosen design in 8a |
+
+### Boundaries
+
+These are the acceptance test for the code's shape.
+
+1. `physics/` knows vehicles and knows nothing of prediction. `net/` knows bytes and
+   commands, and nothing of either world. `prediction/` owns the prediction world, and no
+   other module can reach it.
+2. The predictor reads the main world and never writes to it. It returns one pose and
+   velocity.
+3. The prediction world exists only while this client drives a vehicle.
+4. With the predictor removed, the engine builds and vehicles follow the server.
+   `net.prediction 0` takes the same path.
+
+Section 2's layering and special-case checks enforce the first, third and fourth.
+
+### 8a. The test that can stop this stage
+
+A headless test, before any engine wiring. Two `PhysicsWorld` instances share the same
+collision shapes: one plays the server, one is the prediction world. A scripted car
+drives for 600 ticks. Every second tick, restore the second world from only the state
+that would be sent, then replay eight ticks.
+
+Run it on open ground, over a jump, scraping a wall, pushing a crate, ramming a second
+vehicle, and across an aperture once portal Stage 7 allows it. Run the main-world
+alternative on the same scenes.
+
+| Result | Meaning |
+|---|---|
+| On open ground, error under 5 cm and not growing | Continue |
+| On open ground, error over 5 cm or growing | Stop. The method does not work here |
+| Eight replayed steps over 1 ms on the baseline machine | Stop and report before building more |
+| Larger errors while scraping or ramming | Expected. Record them; they size the smoothing |
+
+The thresholds are judgements by the reviewers, not measurements. Also record the size
+of the state sent.
+
+### 8b to 8e. Rewrites that come first
+
+Four existing mechanisms assume one physics world or a walking pawn. Each is changed in
+its own pull request before the predictor exists, with no change in what the game does.
+Working around any of them instead is a reason to stop.
+
+**8b. One replay, two kinds of step.** `ReplayPawnState` restores the authority's state,
+drops answered commands, detects a lost command, snaps, replays and records the result,
+and steps a character in the middle. Split the character step from the rest, so a vehicle
+supplies a step and shares everything else. The header argues for a second loop because
+it counts four shared lines; the rules for a lost command and for a snap are shared as
+well, and they are the ones that must not differ. Test:
+`PawnStateReplay.ReachesExactlyWhereTheLiveTicksReached` passes untouched.
+
+**8c. Owner and driver are different questions.** `NetDrivenBy` already exists for
+someone driving what they do not own, but several rules ask only `NetOwner`:
+
+| Rule | Should ask |
+|---|---|
+| Which peer is sent a component's private fields (`ReplicationChangeStore`, `ReplicationSnapshot`) | Owner or driver |
+| The desync probe's view of the same (`NetDesyncProbe`) | The same rule, shared |
+| Whose aim a command turns (`PeerCommandRuntime`) | Driver |
+| Turns kept for commands that missed a relocation (`RelocationTurns`) | Owner or driver |
+| Where a peer's streaming focus follows (`NetZoneStreaming`) | Owner: a seated pawn moves with its seat |
+| Who an anchored entity is relevant to | Owner |
+
+Put the answer in one function per question. When the driver changes, the new driver is
+sent the private state whole and the old one stops receiving it. Do not make a driver a
+temporary owner: the two separate on purpose when a driver disconnects.
+
+**8d. Static changes with more than one reader.** `PhysicsWorld::TakeStaticChanges`
+empties the list, so it can have one reader, and `LocalCollisionSets` turns the tracking
+on and off as if it were alone. Replace it with a numbered log each reader follows with
+its own place in it. An entry says which body was made or removed as well as where. A
+reader that has fallen too far behind is told to start again from everything.
+
+**8e. One way to move a followed body.** Stage 4 moves a followed body from interpolated
+server state. Give that mechanism a source: server playback or local prediction. Moving,
+waking, and not writing back stay one implementation.
+
+A correction is a placement and ordinary travel is motion. If a correction were handed
+over as motion, a 5 cm fix in one tick would read as 3 m/s to anyone standing on the car.
+So the body takes the predicted velocity, and the correction moves it without adding any.
+
+### 8f. The prediction world
+
+**What it holds**
+
+- The driven vehicle.
+- Every solid static body in the main world, and the local collision sets, copied from
+  the main world's bodies through the log in 8d. Copies point at the same shapes; nothing
+  is cooked or built twice. Copying built sets, not building them again, means a set that
+  failed to build is missing in both worlds.
+- Stand-ins for nearby vehicles and dynamic props, made **dynamic**. A kinematic one has
+  infinite mass, so every crate would stop the car and every ram would be wrong.
+- No characters. Being run over is the server's rule, from Stage 4.
+
+**Rules**
+
+- Stand-ins start from the latest server state, not the interpolated pose that is drawn,
+  so they and the vehicle start at the same tick. They are discarded after the replay.
+- A vehicle stand-in is a vehicle, with its last known controls held. A plain box would
+  slide like a crate. This needs `VehicleControls` sent to everyone, which wheel visuals
+  want anyway.
+- Static copies and an aperture's sets change in the same tick as the main world's.
+- Copying a body between worlds happens inside the facade, so no Jolt type leaves it. The
+  predictor keeps the table from main-world bodies to copies.
+- The 16 MB temporary allocator in `PhysicsWorldImpl` becomes a configuration value.
+- Replay is limited to 24 ticks. Past that, take the server's state and say so in the
+  counters.
+
+**What the driver is sent**, at full precision
+
+| State | Where Jolt keeps it |
+|---|---|
+| Position, rotation, velocities | `Body`, `MotionProperties` |
+| Engine speed | `VehicleEngine` |
+| Gear, clutch and shift timers | `VehicleTransmission` |
+| Each wheel's spin and angle, or each track's speed | `Wheel`, `VehicleTrack` |
+| Last step's solver impulses for each wheel, and the pitch and roll part with its axis | `VehicleConstraint::SaveState` |
+
+Steering angle is recomputed from the controls. Sleep is off while driven. The memory of
+what the chassis was touching cannot be sent, because it is keyed by body id; that is the
+expected cause of error while scraping, and 8a measures it.
+
+Predicted state may not be a list, so the wheel count needs a fixed limit. Choose it from
+the vehicles the game wants and the size measured in 8a.
+
+### 8g. Presentation
+
+Smooth the drawn vehicle over a few frames after a correction. The simulated pose is not
+smoothed. This builds the error smoothing the networking plan deferred, whose trigger was
+a visible pop. The occupants and the camera follow the drawn vehicle.
+
+### Known limits
+
+- Two players who ram each other are both corrected. Neither machine can know the other's
+  steering until it arrives.
+- A vehicle joined to something, such as a towed chain, is predicted without it and is
+  corrected when the joint pulls. Measure it before deciding whether the joined body
+  joins the prediction world.
+- Passengers see the vehicle as everyone else does, behind the driver's view of it.
+
+### Done condition
+
+With the network simulator at 100 ms round trip, 20 ms of jitter and 2% loss: driving on
+open ground shows no visible correction, a driver who does not own the vehicle drives it
+the same way, changing drivers and disconnecting leave it consistent, and rule 4 under
+"Boundaries" is tested by building without the predictor.
+
+## 13. Not in this plan
 
 - Adopting or forking Box3D.
-- Rollback or re-simulation of rigid bodies, whole or partial.
+- Rollback or re-simulation of the main physics world, whole or partial.
 - A snapshot and restore function for the physics world.
 - Running Jolt on more than one thread. It is possible later and Jolt is
   deterministic across thread counts, but it is its own measured piece of work.
-- Ragdolls, vehicles, soft bodies, cloth.
+- Ragdolls, motorcycles, soft bodies, cloth.
 - Grates as a brush type. After Stage 3 a grate is a brush whose `Blocks` profile
   leaves out Shot and Sight, visible in game.
 - The constraint between a body and its twin across a rotated aperture (portal
   Stage 10).
 
-## 11. Stop and report when
+## 14. Stop and report when
 
 1. A facade addition cannot be written without a Jolt type in a public header.
 2. The trace hash differs between two platforms and the cause is not found in a day.
 3. The cross-platform switch costs more than 15% on the 600-body benchmark.
 4. Jolt does not consult collision groups before the narrow test (Stage 2).
 5. A stage would change how existing content behaves beyond what its section lists.
-6. A change here would force a change in the portal plan's merged code.
+6. A change here would force a change in the portal plan's merged code, beyond the static
+   change log (8d).
+7. The drift test (8a) fails either of its stop conditions.
+8. The prediction world needs something from the main world that is not in section 12.
+9. A cleanliness check can be passed only by adding an exception to it.
 
-## 12. Sources
+## 15. Sources
 
 - Box3D repository, FAQ and releases: `github.com/erincatto/box3d`, read 2026-12-14.
 - Jolt 5.5.0 source as fetched into `build/_deps/joltphysics-src`.
 - Design review with Gemini, 2026-12-14: stage order, channels in a group filter,
   and the rejection of partial re-simulation came out of that review.
+- Design review for Stage 8, 2026-12-17: a Carmack-lens reviewer and Gemini, separately,
+  over five candidate designs. Both chose a separate prediction world, then kept it after
+  arguing against it. Re-running the main world was not one of the five; it was found
+  later in Unity's documentation, which is why 8a measures it.
+- Unity Netcode for Entities 1.2, "Physics": a predicted world and a client-only world.
+- Glenn Fiedler, "Networked Physics (2004)": rewind and replay of a client-controlled
+  object.
+- Source modders' reports of why its vehicles are not predicted: `hlcoders` mailing list,
+  2005-06-30 and 2007-01-12.

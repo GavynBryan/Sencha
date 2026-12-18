@@ -48,7 +48,7 @@ MovementJumpArc SimulateJumpArc(const BoundMovementProfile& profile,
     if (!(params.Dt > 0.0f) || params.MaxTicks <= 0)
         return arc;
 
-    const Vec3d upAxis = params.UpAxis;
+    const Vec3d upAxis = params.Gravity.Up;
     MovementIntent intent;
     // Full forward input, perpendicular to the up axis, so the hop covers ground.
     const Vec3d forward = std::abs(upAxis.Dot(Vec3d(0.0f, 0.0f, 1.0f))) > 0.9f
@@ -78,7 +78,7 @@ MovementJumpArc SimulateJumpArc(const BoundMovementProfile& profile,
         const SupportState supportState = MakeSupport(support, upAxis);
         const LocomotionOutput output = StepFreeLocomotion(
             kinematic, supportState, intent, resolved.Tuning,
-            params.Gravity, upAxis, params.Dt);
+            params.Gravity.Acceleration(), upAxis, params.Dt);
 
         Vec3d velocity = output.Velocity;
         if (launching)
@@ -128,7 +128,7 @@ MovementSpeedResponse SimulateSpeedResponse(const BoundMovementProfile& profile,
     if (!(params.Dt > 0.0f) || params.MaxTicks <= 0)
         return response;
 
-    const Vec3d upAxis = params.UpAxis;
+    const Vec3d upAxis = params.Gravity.Up;
     MovementIntent intent;
     const Vec3d forward = std::abs(upAxis.Dot(Vec3d(0.0f, 0.0f, 1.0f))) > 0.9f
         ? Vec3d(1.0f, 0.0f, 0.0f) : Vec3d(0.0f, 0.0f, 1.0f);
@@ -154,7 +154,7 @@ MovementSpeedResponse SimulateSpeedResponse(const BoundMovementProfile& profile,
 
         const LocomotionOutput output = StepFreeLocomotion(
             kinematic, supportState, intent, resolved.Tuning,
-            params.Gravity, upAxis, params.Dt);
+            params.Gravity.Acceleration(), upAxis, params.Dt);
 
         kinematic.Velocity = output.Velocity;
         position += kinematic.Velocity * params.Dt;
@@ -192,7 +192,7 @@ MovementSpeedResponse SimulateSpeedResponse(const BoundMovementProfile& profile,
 
         const LocomotionOutput output = StepFreeLocomotion(
             kinematic, supportState, intent, resolved.Tuning,
-            params.Gravity, upAxis, params.Dt);
+            params.Gravity.Acceleration(), upAxis, params.Dt);
 
         kinematic.Velocity = output.Velocity;
         position += kinematic.Velocity * params.Dt;

@@ -64,7 +64,7 @@ check_except() {
 for tree in "$ENGINE" "$ROOT/example" "$ROOT/editor"; do
     [ -d "$tree" ] || continue
     check "engine-side code includes a game module's sources ($tree)" \
-          '#include[[:space:]]*["<]([^">]*/)?(template|templates)/' \
+          '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(template|templates)/' \
           "$tree"
 done
 
@@ -73,14 +73,14 @@ done
 # input a body takes, which camera follows -- is the game's composition rule,
 # so nothing here may reach into controller/, camera/, net/, or zone/.
 check "participant/ reaches into a layer that consumes it" \
-      '#include[[:space:]]*["<](controller|camera|net|zone)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(controller|camera|net|zone)/' \
       "$ENGINE/include/participant" "$ENGINE/src/participant"
 
 # C. The camera layer is a component and a query. How a camera is placed, what
 # it follows, whose input turns it -- all of that is a game's, so camera/ may
 # not read controller, input, movement, or participant state.
 check "camera/ encodes a camera policy" \
-      '#include[[:space:]]*["<](controller|input|movement|participant)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(controller|input|movement|participant)/' \
       "$ENGINE/include/camera" "$ENGINE/src/camera"
 
 # D. A loaded level publishes content and stops there. Including camera,
@@ -88,7 +88,7 @@ check "camera/ encodes a camera policy" \
 # does with what it loaded, which is the boundary this whole split is about.
 # Hot reload is content's, not a level's, so those headers stay out too.
 check "LoadedLevel decides what a game does with a level" \
-      '#include[[:space:]]*["<](camera|participant|input|controller|assets/hotreload)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(camera|participant|input|controller|assets/hotreload)/' \
       "$ENGINE/include/app/LoadedLevel.h" \
       "$ENGINE/src/app/LoadedLevel.cpp"
 
@@ -96,7 +96,7 @@ check "LoadedLevel decides what a game does with a level" \
 # and an already-resolved root; anything it needed from app/, world/, or
 # core/config/ would be a decision it is not entitled to make.
 check "ContentMount reaches outside the asset layer" \
-      '#include[[:space:]]*["<](app|world|core/config)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(app|world|core/config)/' \
       "$ENGINE/include/assets/runtime/ContentMount.h" \
       "$ENGINE/src/assets/runtime/ContentMount.cpp"
 
@@ -106,13 +106,13 @@ check "ContentMount reaches outside the asset layer" \
 # learns that one was a body. participant_spawn/ is the one place both are
 # known, and it knows nothing else: no session, no camera, no input, no zone.
 check "participant/ learns how a body is produced" \
-      '#include[[:space:]]*["<](runtime/spawn|world/scene|participant_spawn|app)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(runtime/spawn|world/scene|participant_spawn|app)/' \
       "$ENGINE/include/participant" "$ENGINE/src/participant"
 check "runtime/spawn/ learns what a participant is" \
-      '#include[[:space:]]*["<](participant|participant_spawn)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(participant|participant_spawn)/' \
       "$ENGINE/include/runtime/spawn" "$ENGINE/src/runtime/spawn"
 check "participant_spawn/ decides a game policy" \
-      '#include[[:space:]]*["<](net|camera|controller|input|zone|core/config|app)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(net|camera|controller|input|zone|core/config|app)/' \
       "$ENGINE/include/participant_spawn" "$ENGINE/src/participant_spawn"
 
 # G. Spatial queries read world state and answer; they never act on it or
@@ -120,10 +120,10 @@ check "participant_spawn/ decides a game policy" \
 # so movement, abilities, rendering, networking and the app layer stay out.
 # The sight test is a physics ray with a view cone and needs nothing else.
 check "spatial/candidates/ acts on or presents what it evaluates" \
-      '#include[[:space:]]*["<](app|graphics|render|net|movement|abilities|anim|controller|camera|ui)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(app|graphics|render|net|movement|abilities|anim|controller|camera|ui)/' \
       "$ENGINE/include/spatial/candidates" "$ENGINE/src/spatial/candidates"
 check "spatial/sight/ reaches beyond physics and math" \
-      '#include[[:space:]]*["<](app|graphics|render|net|navigation|movement|abilities|spatial/candidates)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(app|graphics|render|net|navigation|movement|abilities|spatial/candidates)/' \
       "$ENGINE/include/spatial/sight" "$ENGINE/src/spatial/sight"
 
 
@@ -131,10 +131,10 @@ check "spatial/sight/ reaches beyond physics and math" \
 # acts on what it reports, presents it, or reaches into the host. Its world
 # drawing goes through the neutral debug-line channels, which know no renderer.
 check "perception/ acts on, presents, or hosts what it senses" \
-      '#include[[:space:]]*["<](app/Engine\.h|graphics|render|net|movement|abilities|anim|controller|camera|ui|navigation|spatial/candidates)/?' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(app/Engine\.h|graphics|render|net|movement|abilities|anim|controller|camera|ui|navigation|spatial/candidates)/?' \
       "$ENGINE/include/perception" "$ENGINE/src/perception"
 check "debug lines reach the renderer" \
-      '#include[[:space:]]*["<](graphics|render)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(graphics|render)/' \
       "$ENGINE/include/debug/DebugLines.h" "$ENGINE/src/debug/DebugLines.cpp"
 
 # I. The zone layer decides membership and hunts from docks and what other
@@ -150,20 +150,46 @@ check "debug lines reach the renderer" \
 # both sides are known, as participant_spawn/ is for bodies, and only the app
 # layer installs it.
 check "zone/ reads a mover's components" \
-      '#include[[:space:]]*["<](movement|projectile|navigation|perception|abilities|physics/components|zone_rules)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(movement|projectile|navigation|perception|abilities|physics/components|zone_rules)/' \
       "$ENGINE/include/zone" "$ENGINE/src/zone"
 check_except "physics/, movement/ or perception/ knows the zone layer" \
-      '#include[[:space:]]*["<](zone|zone_rules)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(zone|zone_rules)/' \
       'movement/components/LinkCrossing\.h:[0-9]+:#include[[:space:]]*["<]zone/(CrossingRefusal|WorldPartitionIds)\.h[">]|movement/LinkTraversal\.h:[0-9]+:#include[[:space:]]*["<]zone/(WorldPartitionIds|ZoneId)\.h[">]|movement/LinkTraversal\.cpp:[0-9]+:#include[[:space:]]*["<]zone/(CrossingAdmission|ResolvedLinks)\.h[">]|physics/LinkedPhysicsQueries\.h:[0-9]+:#include[[:space:]]*["<]zone/ResolvedLinks\.h[">]|physics/LocalCollisionSets\.h:[0-9]+:#include[[:space:]]*["<]zone/WorldPartitionIds\.h[">]|physics/LocalCollisionSets\.cpp:[0-9]+:#include[[:space:]]*["<]zone/ResolvedLinks\.h[">]' \
       "$ENGINE/include/physics" "$ENGINE/src/physics" \
       "$ENGINE/include/movement" "$ENGINE/src/movement" \
       "$ENGINE/include/perception" "$ENGINE/src/perception"
 check "a module the zone rules compose installs them itself" \
-      '#include[[:space:]]*["<]zone_rules/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?zone_rules/' \
       "$ENGINE/include/projectile" "$ENGINE/src/projectile" \
       "$ENGINE/include/navigation" "$ENGINE/src/navigation"
 check "zone_rules/ decides a game or host policy" \
-      '#include[[:space:]]*["<](app|net|camera|controller|input|participant|participant_spawn|core/config)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(app|net|camera|controller|input|participant|participant_spawn|core/config)/' \
       "$ENGINE/include/zone_rules" "$ENGINE/src/zone_rules"
+
+# J. Physics simulates and answers queries; replication and prediction are
+# built on it, never the other way round. physics/ therefore names neither, and
+# net/ names nothing of prediction's. net/ reads physics only to know which
+# entities are characters when it streams a zone; a second include is a sign
+# that replication has started to depend on how bodies are simulated.
+check "physics/ reaches up into replication or prediction" \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(prediction|net)/' \
+      "$ENGINE/include/physics" "$ENGINE/src/physics"
+check "net/ reaches up into prediction" \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?prediction/' \
+      "$ENGINE/include/net" "$ENGINE/src/net"
+check_except "net/ depends on how bodies are simulated" \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?physics/' \
+      'net/NetZoneStreaming\.cpp:[0-9]+:#include[[:space:]]*["<]physics/components/CharacterController\.h[">]' \
+      "$ENGINE/include/net" "$ENGINE/src/net"
+
+# K. The runtime has one simulation world, owned by PhysicsStepSystem, so a
+# second PhysicsWorld would be a second set of bodies nothing steps or
+# replicates. The editor's animation and particle previews each own a small
+# world of their own and never meet a runtime one. Tests and benches are not
+# scanned.
+check_except "a PhysicsWorld is constructed outside PhysicsStepSystem" \
+      '(^|[^:~A-Za-z_])PhysicsWorld([[:space:]]+[A-Za-z_]|[[:space:]]*[({]|>)' \
+      'physics/PhysicsStepSystem\.h:[0-9]+:|physics/PhysicsWorld\.(h|cpp):[0-9]+:|authoring/AnimationPreviewSession\.(h|cpp):[0-9]+:|authoring/ParticlePreviewSession\.(h|cpp):[0-9]+:' \
+      "$ENGINE" "$ROOT/app" "$ROOT/editor" "$ROOT/example" "$ROOT/templates"
 
 exit $status

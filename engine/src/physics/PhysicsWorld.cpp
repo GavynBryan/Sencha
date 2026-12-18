@@ -472,9 +472,15 @@ void PhysicsWorld::SetAngularVelocity(PhysicsBodyId id, const Vec3d& velocity)
     bodies.SetAngularVelocity(ToJph(id), ToJph(velocity));
 }
 
-Vec3d PhysicsWorld::GetGravity() const
+void PhysicsWorld::SetGravity(const Vec3d& acceleration)
 {
-    return FromJph(Impl->System.GetGravity());
+    const JPH::Vec3 gravity = ToJph(acceleration);
+    if (Impl->System.GetGravity() == gravity)
+        return;
+    Impl->System.SetGravity(gravity);
+    JPH::BodyIDVector bodies;
+    Impl->System.GetBodies(bodies);
+    Impl->System.GetBodyInterface().ActivateBodies(bodies.data(), static_cast<int>(bodies.size()));
 }
 
 float PhysicsWorld::GetGravityScale(PhysicsBodyId id) const

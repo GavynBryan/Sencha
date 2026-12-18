@@ -33,6 +33,7 @@
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
+#include <world/WorldGravity.h>
 #include <world/held/HeldRecords.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -981,6 +982,7 @@ TEST(LinkTraversal, ATimeDilatedCharacterCrossesOnTheSameTickAsAnUndilatedOne)
 {
     TraversalWorld fx;
     fx.RoomAndHall();
+    fx.Entities().SetResource(WorldGravity{ .Strength = 0.0f });
     constexpr float kDt = 1.0f / 60.0f;
     const EntityId undilated = fx.Character(Vec3d{ 0, 1, -1.5f });
     const EntityId dilated = fx.Character(Vec3d{ 0.3f, 1, -1.5f });
@@ -991,10 +993,8 @@ TEST(LinkTraversal, ATimeDilatedCharacterCrossesOnTheSameTickAsAnUndilatedOne)
     for (int tick = 0; tick < 600 && (undilatedTick < 0 || dilatedTick < 0); ++tick)
     {
         // Half speed for half the step: the same scaled input.
-        StepScaledCharacterTick(fx.Entities(), nullptr, undilated, intent, tick, kDt * 0.5f, kActorTimeOne,
-                                Vec3d::Zero(), Vec3d::Up());
-        StepScaledCharacterTick(fx.Entities(), nullptr, dilated, intent, tick, kDt, kActorTimeOne / 2, Vec3d::Zero(),
-                                Vec3d::Up());
+        StepScaledCharacterTick(fx.Entities(), nullptr, undilated, intent, tick, kDt * 0.5f, kActorTimeOne);
+        StepScaledCharacterTick(fx.Entities(), nullptr, dilated, intent, tick, kDt, kActorTimeOne / 2);
         if (undilatedTick < 0 && fx.Serial(undilated) == 1u)
             undilatedTick = tick;
         if (dilatedTick < 0 && fx.Serial(dilated) == 1u)
@@ -1013,13 +1013,14 @@ TEST(LinkTraversal, TheSameInputCrossesOnTheSameTickEveryRun)
     {
         TraversalWorld fx;
         fx.RoomAndHall();
+        fx.Entities().SetResource(WorldGravity{ .Strength = 0.0f });
         const EntityId walker = fx.Character(Vec3d{ 0.1f, 1, -2 });
         MovementIntent intent;
         intent.WishDir = Vec3d{ 0, 0, 1 };
         std::vector<Vec3d> path;
         for (int tick = 0; tick < 240; ++tick)
         {
-            StepCharacterTick(fx.Entities(), nullptr, walker, intent, tick, 1.0f / 60.0f, Vec3d::Zero(), Vec3d::Up());
+            StepCharacterTick(fx.Entities(), nullptr, walker, intent, tick, 1.0f / 60.0f);
             path.push_back(fx.Centre(walker));
         }
         ASSERT_EQ(fx.Serial(walker), 1u);
