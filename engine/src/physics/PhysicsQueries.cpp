@@ -81,7 +81,7 @@ public:
 
     bool ShouldCollideLocked(const JPH::Body& body) const override
     {
-        if (!MeetsStaticCollision(body, Filter.StaticCollision))
+        if (!MeetsBody(body, Filter.StaticCollision, Filter.Collision))
             return false;
         if (body.IsSensor() && !Filter.IncludeTriggers)
             return false;

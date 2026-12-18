@@ -54,6 +54,7 @@ struct PhysicsQueryFilter
     // A character's body, which queries strike and nothing collides with.
     bool IncludeCharacters = true;
     StaticCollisionSource StaticCollision{};
+    CollisionFilter Collision = kAnyQuery;
 };
 
 // Where a ray first enters `shape` standing at `pose`, as a distance along the

@@ -537,7 +537,8 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
         ignored[count++] = entity;
     const PhysicsQueryFilter filter{ .IncludeTriggers = false,
                                      .IgnoreEntities = { ignored.data(), count },
-                                     .IncludeCharacters = definition.Definition.HitsCharacters };
+                                     .IncludeCharacters = definition.Definition.HitsCharacters,
+                                     .Collision = kShotQuery };
 
     const PhysicsQueries queries(*Host.Physics);
     const ResolvedLinks* resolved = crossed != nullptr ? Entities->TryGetResource<ResolvedLinks>() : nullptr;

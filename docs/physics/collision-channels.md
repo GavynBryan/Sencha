@@ -1,0 +1,102 @@
+# Collision channels
+
+What collides with what is data. Everything that collides carries a `CollisionFilter`
+(`engine/include/physics/PhysicsTypes.h`): `Is`, the channels it is on, and `Meets`, the
+channels it responds to. Two things meet when each is on a channel the other meets
+(`FiltersMeet`). Either side can refuse, so a body says what may touch it without
+everything else having to know of it.
+
+A clip for characters is on World and meets Character. A shot is on Shot and meets every
+channel, so it would strike the clip, but the clip does not meet Shot and the shot passes.
+
+## Channels
+
+There are 32, one bit each. Bits 0 to 7 are the engine's and 8 to 31, 24 of them, a game's.
+
+| Bit | Channel | On it |
+|---|---|---|
+| 0 | World | static bodies and local collision sets |
+| 1 | Prop | dynamic and kinematic bodies |
+| 2 | Character | a character's body and its movement |
+| 3 | Shot | queries for what a shot strikes: projectiles, and a game's weapon traces |
+| 4 | Sight | queries for what is seen: perception and the sight measures |
+| 5 to 7 | reserved | |
+
+## Profiles
+
+A profile is a named filter. The engine has three, which a body that names none takes:
+
+| Profile | Meets | Taken by |
+|---|---|---|
+| World | all but World | a collider that does not move, a sensor included |
+| Prop | all | a collider with a kinematic or dynamic `RigidBody` |
+| Character | all but Character | a `CharacterController` |
+
+"All" here is the engine's five channels and every channel a game adds, so a game's own
+profiles decide alone what its channels meet.
+
+A game adds channels and profiles in `physics.collision_profiles` assets, any `.sdata` under
+its content root:
+
+```json
+{
+  "type": "physics.collision_profiles",
+  "version": 1,
+  "data": {
+    "channels": [ "Glass" ],
+    "profiles": [
+      { "name": "Player Clip", "is": [ "World" ], "meets": [ "Character" ] },
+      { "name": "Pane", "is": [ "Glass" ], "meets": [ "Prop", "Character", "Shot" ] }
+    ]
+  }
+}
+```
+
+They are declared with the rest of the content vocabulary (`DeclareContentVocabulary`),
+before a scene loads: in a running game, in each Kyusu document and in the cook. All files
+are read before any profile is made, in asset path order, so a profile may name a channel
+from another file. The World resource `CollisionProfiles` holds the result. Declaring the
+same again is fine; a name already taken by a different profile, the engine's included, an
+unknown channel, or a 25th channel is reported and left out, and the first stands.
+
+`Collider` and `CharacterController` have a `profile` field, saved in the scene by name.
+Kyusu offers the loaded profiles and None, which derives one as above. A scene that names a
+profile the content does not declare is refused, by the cook, by Kyusu and by a running
+game, with `'profile' names collision profile '<name>', which this content does not
+declare`.
+
+## Who asks
+
+| Who | Its filter | Where the rule is asked |
+|---|---|---|
+| A body in the step | `BodyDesc::Collision`, or its motion's default | `BodyPairFilter::CanCollide` |
+| A character's move | `CharacterMoverConfig::Collision` | `MetBodyFilter`, beside its static source |
+| A query with a `PhysicsQueryFilter` | `PhysicsQueryFilter::Collision` | `QueryBodyFilter` |
+| What enters a sensor | the body's or the character's | `MetBodyFilter` |
+
+- **Queries** default to `kAnyQuery`, on and meeting every channel: it strikes anything that
+  meets anything. `kShotQuery` and `kSightQuery` are on one channel and meet all, so the body
+  alone decides. `IncludeTriggers`, `IncludeCharacters` and the static source apply as well.
+  A query given no `PhysicsQueryFilter` strikes every body.
+- **A sensor** senses what it meets and what meets it.
+- **The static source** (`docs/physics/rigid-bodies.md`, "Static collision") is a separate
+  choice: which static geometry, not which channels.
+- **When.** A body's filter is fixed when it is built, like its shape
+  (`docs/deferred.md`, "Runtime collider configuration reconciliation").
+
+Every default profile meets Shot and Sight, so naming those channels changed nothing.
+
+## How the step decides
+
+Object layers stay the coarse first test (`LayersPair`, `PhysicsLayers.h`): static never
+meets static, and a character's body pairs with nothing. Channels narrow what layers pair
+and never add to it.
+
+A body's two masks are the two ids of its Jolt `CollisionGroup`, which every body has.
+The rule is asked by a pair filter, which a body has only while it has something to say
+(`docs/physics/rigid-bodies.md`, "Pairs that pass through each other"), and masks other than
+its motion's default are something to say. One filter is enough to ask for both bodies. Two
+bodies without one are not asked and collide as their layers pair, which is right only
+because the defaults meet wherever layers pair. `PhysicsLayers.h` asserts that at compile
+time against the live table, and `CollisionChannelTable` against the table as it stood
+before channels.

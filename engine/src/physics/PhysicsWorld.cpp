@@ -57,6 +57,7 @@ void PhysicsWorld::ObserveBodySensors(PhysicsBodyId id, Vec3d& previousPosition,
     JPH::RMat44 pose;
     Vec3d displacement;
     EntityId entity;
+    CollisionFilter collision;
     {
         JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
         if (!lock.Succeeded())
@@ -72,8 +73,9 @@ void PhysicsWorld::ObserveBodySensors(PhysicsBodyId id, Vec3d& previousPosition,
         shape = body.GetShape();
         pose = body.GetCenterOfMassTransform();
         entity = UnpackEntity(body.GetUserData());
+        collision = CollisionOf(body.GetCollisionGroup());
     }
-    ObserveSensorShape(Impl->System, *shape, pose, displacement, entity, observations);
+    ObserveSensorShape(Impl->System, *shape, pose, displacement, { entity, collision }, observations);
 }
 
 uint32_t PhysicsWorld::SensorCount() const
@@ -323,6 +325,9 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mMotionQuality = ToJph(desc.MotionQuality);
     settings.mFriction = AtLeastZero(desc.Friction);
     settings.mRestitution = desc.Restitution;
+    const CollisionFilter kindDefault = DefaultCollisionFilter(desc.Motion);
+    const CollisionFilter collision = desc.Collision.value_or(kindDefault);
+    settings.mCollisionGroup = GroupOf(collision);
     // A moving body crosses the level's flat seams, between two cells of it
     // too, without striking the edges there.
     settings.mEnhancedInternalEdgeRemoval = desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
@@ -340,6 +345,7 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     const JPH::BodyID id = bodies.CreateAndAddBody(settings, activation);
     if (id.IsInvalid())
         ++Impl->CapacityFailures.BodiesRefused;
+    Impl->PairFilters.NoteChannels(FromJph(id), collision, kindDefault);
     if (!id.IsInvalid() && desc.ReportsContacts)
         Impl->Contacts.SetReports(FromJph(id), true);
     if (!id.IsInvalid() && desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
@@ -615,6 +621,12 @@ void PhysicsWorld::SetBodyStaticCollision(PhysicsBodyId id, StaticCollisionSourc
 StaticCollisionSource PhysicsWorld::GetBodyStaticCollision(PhysicsBodyId id) const
 {
     return Impl->PairFilters.StaticCollisionOf(id);
+}
+
+CollisionFilter PhysicsWorld::GetCollisionFilter(PhysicsBodyId id) const
+{
+    const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
+    return lock.Succeeded() ? CollisionOf(lock.GetBody().GetCollisionGroup()) : CollisionFilter{};
 }
 
 PhysicsConstraintId PhysicsWorld::AddFixedConstraint(PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA)

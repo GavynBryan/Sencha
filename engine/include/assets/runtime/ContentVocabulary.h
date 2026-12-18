@@ -8,8 +8,8 @@ class GameplayTagRegistry;
 class World;
 struct RuntimeAssets;
 
-// The vocabulary content declares: gameplay tags, attributes, effects, abilities and cue
-// presentations, each registered into a World's registries in asset path order, so every
+// The vocabulary content declares: gameplay tags, attributes, collision profiles, effects,
+// abilities and cue presentations, each registered into a World's registries in asset path order, so every
 // machine and every editor document gets the same names in the same order.
 
 // Every name the mounted `gameplay.tag_declarations` assets list, in asset path
@@ -28,8 +28,8 @@ enum class ContentVocabularyReload : std::uint8_t
     Watch,
 };
 
-// Tags, then attributes, then effects, into whichever of `world`'s registries it
-// has. An effect is named by its asset path.
+// Tags, then attributes, then collision profiles, then effects, into whichever of `world`'s
+// registries it has; collision profiles into any World. An effect is named by its asset path.
 void DeclareContentVocabulary(RuntimeAssets& assets, World& world, ContentVocabularyReload reload,
                               std::vector<std::string>& errors);
 

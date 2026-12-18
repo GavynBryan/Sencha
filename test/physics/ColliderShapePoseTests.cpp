@@ -1,12 +1,15 @@
 #include <gtest/gtest.h>
 
 #include <core/json/JsonValue.h>
+#include <core/logging/LoggingProvider.h>
 #include <core/serialization/JsonArchive.h>
+#include <ecs/World.h>
 #include <physics/CharacterMover.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/SensorOverlaps.h>
 #include <physics/components/Collider.h>
+#include <world/serialization/ComponentSerializer.h>
 
 #include <numbers>
 
@@ -55,17 +58,25 @@ TEST(ColliderShapePose, AColliderPersistsItsShapeAndSensorFlag)
     authored.Shape.Orientation = Quatf::FromAxisAngle(Vec3d(0, 1, 0), 0.5f);
     authored.IsTrigger = true;
 
+    LoggingProvider logging;
+    SceneSerializationContext context(logging);
+    World world;
+    world.RegisterComponent<Collider>();
+    const EntityId saved = world.CreateEntity();
+    world.AddComponent<Collider>(saved, authored);
+    ComponentSerializer<Collider> serializer;
+
     JsonWriteArchive writer;
-    WriteArchiveValue(writer, {}, authored);
+    ASSERT_TRUE(serializer.Save(writer, saved, world, context));
     ASSERT_TRUE(writer.Ok());
     const JsonValue json = writer.TakeValue();
     ASSERT_NE(json.Find("shape"), nullptr);
     EXPECT_NE(json.Find("shape")->Find("center"), nullptr);
 
-    Collider loaded;
     JsonReadArchive reader(json);
-    ReadArchiveValue(reader, {}, loaded);
-    ASSERT_TRUE(reader.Ok());
+    const EntityId read = world.CreateEntity();
+    ASSERT_TRUE(serializer.LoadIntoWorld(reader, read, world, context));
+    const Collider& loaded = *world.TryGet<Collider>(read);
     EXPECT_EQ(loaded.Shape, authored.Shape);
     EXPECT_TRUE(loaded.IsTrigger);
     EXPECT_FALSE(loaded.Mesh.IsValid());

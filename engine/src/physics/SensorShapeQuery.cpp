@@ -1,5 +1,7 @@
 #include "SensorShapeQuery.h"
 
+#include "StaticCollisionFilter.h"
+
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
@@ -44,19 +46,21 @@ private:
 
 void ObserveSensorShape(const JPH::PhysicsSystem& system, const JPH::Shape& shape,
                         JPH::RMat44Arg end, const Vec3d& displacement,
-                        EntityId activator, SensorOverlaps& observations)
+                        SensorEntrant activator, SensorOverlaps& observations)
 {
     observations.RecordQueries(displacement.SqrMagnitude() > 1.0e-10f);
     const JPH::SpecifiedBroadPhaseLayerFilter sensors(PhysicsBroadPhaseLayers::NonMoving);
     const auto& query = system.GetNarrowPhaseQuery();
-    SensorCollector<JPH::CollideShapeCollector> overlaps(activator, observations, true);
+    const MetBodyFilter met({}, activator.Collision);
+    SensorCollector<JPH::CollideShapeCollector> overlaps(activator.Entity, observations, true);
     query.CollideShape(&shape, JPH::Vec3::sReplicate(1.0f), end,
-                       JPH::CollideShapeSettings{}, end.GetTranslation(), overlaps, sensors, SensorLayers{});
+                       JPH::CollideShapeSettings{}, end.GetTranslation(), overlaps, sensors, SensorLayers{}, met);
     if (displacement.SqrMagnitude() > 1.0e-10f)
     {
-        SensorCollector<JPH::CastShapeCollector> crossings(activator, observations, false);
+        SensorCollector<JPH::CastShapeCollector> crossings(activator.Entity, observations, false);
         const auto start = end.PostTranslated(-ToJph(displacement));
         const JPH::RShapeCast cast(&shape, JPH::Vec3::sReplicate(1.0f), start, ToJph(displacement));
-        query.CastShape(cast, JPH::ShapeCastSettings{}, start.GetTranslation(), crossings, sensors, SensorLayers{});
+        query.CastShape(cast, JPH::ShapeCastSettings{}, start.GetTranslation(), crossings, sensors, SensorLayers{},
+                        met);
     }
 }

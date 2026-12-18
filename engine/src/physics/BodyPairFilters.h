@@ -1,8 +1,8 @@
 #pragma once
 
 // Internal Jolt-side header. Which pairs of bodies the step looks for contacts between,
-// past their layers: pairs told to pass through each other, and bodies that meet a local
-// collision set in place of the level (docs/physics/rigid-bodies.md).
+// past their layers: by channel, pairs told to pass through each other, and bodies that meet
+// a local collision set in place of the level (docs/physics/rigid-bodies.md).
 
 #include <Jolt/Jolt.h>
 
@@ -19,8 +19,20 @@ namespace JPH
 class PhysicsSystem;
 }
 
+// Every body's channels are the two ids of its group, whether or not it has a filter.
+[[nodiscard]] inline JPH::CollisionGroup GroupOf(CollisionFilter collision)
+{
+    return JPH::CollisionGroup(nullptr, collision.Is, collision.Meets);
+}
+
+[[nodiscard]] inline CollisionFilter CollisionOf(const JPH::CollisionGroup& group)
+{
+    return CollisionFilter{ .Is = group.GetGroupID(), .Meets = group.GetSubGroupID() };
+}
+
 // Every group filter in the world is one of these. A body has its own only while it has
-// something to say, so most have none; both of an excluded pair do, and every local set.
+// something to say, so most have none. Two without one are not asked their channels:
+// kLayerDefaults (PhysicsLayers.h) is checked to meet wherever the layers pair.
 class BodyPairFilter final : public JPH::GroupFilter
 {
 public:
@@ -38,6 +50,7 @@ public:
 
     StaticCollisionSource StaticCollision{};
     bool IsLocalSet = false;
+    bool HasOwnChannels = false;
 
 private:
     PhysicsBodyId Owner;
@@ -58,6 +71,8 @@ public:
     // True when the source changed. False too for a body that does not move or is not in the world.
     bool SetStaticCollision(PhysicsBodyId body, StaticCollisionSource source);
     [[nodiscard]] StaticCollisionSource StaticCollisionOf(PhysicsBodyId body) const;
+    // Does nothing for channels that are the kind's default, or no body.
+    void NoteChannels(PhysicsBodyId body, CollisionFilter channels, CollisionFilter kindDefault);
     // `body` is a local collision set, met by the bodies that name it and no other.
     void AddLocalSet(PhysicsBodyId body);
 

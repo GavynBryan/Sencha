@@ -26,7 +26,7 @@ namespace PhysicsObjectLayers
     static constexpr JPH::ObjectLayer Count = 7;
 }
 
-inline bool IsMovingLayer(JPH::ObjectLayer layer)
+constexpr bool IsMovingLayer(JPH::ObjectLayer layer)
 {
     return layer == PhysicsObjectLayers::Moving || layer == PhysicsObjectLayers::MovingAtLocalCollision;
 }
@@ -46,30 +46,60 @@ inline JPH::ObjectLayer ToObjectLayer(CollisionLayer layer)
 
 // Which object layers test against each other. Symmetric. Static never pairs
 // with Static; Trigger reports overlaps with the things that can enter it.
+constexpr bool LayersPair(JPH::ObjectLayer a, JPH::ObjectLayer b)
+{
+    switch (a)
+    {
+    case PhysicsObjectLayers::Static:
+        return b == PhysicsObjectLayers::Moving || b == PhysicsObjectLayers::Character;
+    case PhysicsObjectLayers::Moving:
+        return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::LocalCollision;
+    case PhysicsObjectLayers::Character:
+        return b == PhysicsObjectLayers::Static || IsMovingLayer(b) || b == PhysicsObjectLayers::Trigger;
+    case PhysicsObjectLayers::Trigger:
+        return IsMovingLayer(b) || b == PhysicsObjectLayers::Character;
+    case PhysicsObjectLayers::LocalCollision:
+        return b == PhysicsObjectLayers::MovingAtLocalCollision;
+    case PhysicsObjectLayers::MovingAtLocalCollision:
+        return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::Static;
+    default:
+        return false;
+    }
+}
+
 class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter
 {
 public:
-    bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override
-    {
-        switch (a)
-        {
-        case PhysicsObjectLayers::Static:
-            return b == PhysicsObjectLayers::Moving || b == PhysicsObjectLayers::Character;
-        case PhysicsObjectLayers::Moving:
-            return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::LocalCollision;
-        case PhysicsObjectLayers::Character:
-            return b == PhysicsObjectLayers::Static || IsMovingLayer(b) || b == PhysicsObjectLayers::Trigger;
-        case PhysicsObjectLayers::Trigger:
-            return IsMovingLayer(b) || b == PhysicsObjectLayers::Character;
-        case PhysicsObjectLayers::LocalCollision:
-            return b == PhysicsObjectLayers::MovingAtLocalCollision;
-        case PhysicsObjectLayers::MovingAtLocalCollision:
-            return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::Static;
-        default:
-            return false;
-        }
-    }
+    bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override { return LayersPair(a, b); }
 };
+
+struct LayerDefault
+{
+    JPH::ObjectLayer Layer;
+    CollisionFilter Collision;
+};
+
+// The channels of each layer's bodies that name no profile; a sensor may move or not.
+inline constexpr LayerDefault kLayerDefaults[] = {
+    { PhysicsObjectLayers::Static, kWorldCollision },
+    { PhysicsObjectLayers::Moving, kPropCollision },
+    { PhysicsObjectLayers::Character, kCharacterCollision },
+    { PhysicsObjectLayers::Trigger, kWorldCollision },
+    { PhysicsObjectLayers::Trigger, kPropCollision },
+    { PhysicsObjectLayers::LocalCollision, kWorldCollision },
+    { PhysicsObjectLayers::CharacterBody, kCharacterCollision },
+    { PhysicsObjectLayers::MovingAtLocalCollision, kPropCollision },
+};
+
+consteval bool DefaultsMeetWhereLayersPair()
+{
+    for (const LayerDefault& a : kLayerDefaults)
+        for (const LayerDefault& b : kLayerDefaults)
+            if (LayersPair(a.Layer, b.Layer) && !FiltersMeet(a.Collision, b.Collision))
+                return false;
+    return true;
+}
+static_assert(DefaultsMeetWhereLayersPair(), "two bodies without a pair filter would meet against their channels");
 
 // Maps each object layer to its broadphase bucket. Non-moving things (static
 // geometry, triggers) go in one tree, movers in the other.

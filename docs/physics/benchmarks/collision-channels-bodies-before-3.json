@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "build": "release-codegen",
+  "metrics": [
+    { "name": "contacts.still.nothing.step_median", "unit": "ms", "value": 1.30443 },
+    { "name": "contacts.still.nothing.step_p95", "unit": "ms", "value": 1.50917 },
+    { "name": "contacts.still.events.step_median", "unit": "ms", "value": 2.43821 },
+    { "name": "contacts.still.events.step_p95", "unit": "ms", "value": 2.92242 },
+    { "name": "contacts.still.predicate.step_median", "unit": "ms", "value": 1.12594 },
+    { "name": "contacts.still.predicate.step_p95", "unit": "ms", "value": 1.31813 },
+    { "name": "footing.still.level.step_median", "unit": "ms", "value": 1.10802 },
+    { "name": "footing.still.level_beside_a_set.step_median", "unit": "ms", "value": 1.39342 },
+    { "name": "footing.still.set.step_median", "unit": "ms", "value": 1.29078 },
+    { "name": "contacts.sliding.nothing.step_median", "unit": "ms", "value": 2.30157 },
+    { "name": "contacts.sliding.nothing.step_p95", "unit": "ms", "value": 2.90486 },
+    { "name": "contacts.sliding.events.step_median", "unit": "ms", "value": 4.00504 },
+    { "name": "contacts.sliding.events.step_p95", "unit": "ms", "value": 4.57413 },
+    { "name": "contacts.sliding.predicate.step_median", "unit": "ms", "value": 2.76359 },
+    { "name": "contacts.sliding.predicate.step_p95", "unit": "ms", "value": 3.15682 },
+    { "name": "footing.sliding.level.step_median", "unit": "ms", "value": 2.66898 },
+    { "name": "footing.sliding.level_beside_a_set.step_median", "unit": "ms", "value": 2.71024 },
+    { "name": "footing.sliding.set.step_median", "unit": "ms", "value": 2.62582 }
+  ]
+}

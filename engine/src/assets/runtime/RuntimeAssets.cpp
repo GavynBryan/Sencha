@@ -24,6 +24,7 @@
 #include <equipment/EquipmentLayoutData.h>
 #include <inventory/ItemDefinitionData.h>
 #include <gameplay_tags/GameplayTagDeclarations.h>
+#include <physics/CollisionProfileDeclarations.h>
 #include <input/InputProfileData.h>
 #include <movement/MovementProfileData.h>
 #include <navigation/NavigationPolicyData.h>
@@ -117,6 +118,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterAnimBlendOverrides(DataTypes, DataSchemas);
     RegisterAnimBlendspaceData(DataTypes, DataSchemas);
     RegisterGameplayTagDeclarations(DataTypes, DataSchemas);
+    RegisterCollisionProfileDeclarations(DataTypes, DataSchemas);
     RegisterAttributeDeclarations(DataTypes, DataSchemas);
     RegisterEffectDefinitionData(DataTypes, DataSchemas);
     RegisterAbilityDefinitionData(DataTypes, DataSchemas);

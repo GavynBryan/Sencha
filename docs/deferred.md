@@ -22,10 +22,22 @@ do the work and delete the entry.
   consumer needs bounded motion-segment observation at the backend movement
   boundary, retaining the same Jolt world and overlap lifecycle.
 
+## A character's collision profile at a link's exit
+
+- **What:** `CharacterHasRoomAt` asks whether a character fits at a link's exit with a query
+  on every channel, not with the character's own filter. A character whose profile passes
+  through a body is still refused an exit that body stands in.
+- **Where:** `engine/src/movement/LinkTraversal.cpp` (`CharacterHasRoomAt`) and its two
+  callers in `engine/src/app/LinkTraversalSystem.cpp`.
+- **Impact:** none for a character that names no profile, which meets every default body.
+- **Trigger:** the first character whose profile does not meet World or Prop, or the first
+  body near an aperture that does not meet Character, such as a clip for props or shots
+  (physics overhaul Stage 3). Pass the character's filter into the query then.
+
 ## Runtime collider configuration reconciliation
 
 - **What:** `RigidBodyBinding` captures `Collider.Shape`, `Mesh`, `IsTrigger`,
-  derived collision layer, and most `RigidBody` configuration when creating a
+  `Profile`, derived collision layer, and most `RigidBody` configuration when creating a
   body. Value edits do not recreate or update that body, even if a structural
   change causes another reconciliation pass. Only kinematic pose and dynamic
   gravity scale have live push contracts today. The entity's scale is read

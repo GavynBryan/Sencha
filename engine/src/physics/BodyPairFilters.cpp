@@ -12,8 +12,10 @@ BodyPairFilter::BodyPairFilter(PhysicsBodyId body)
 {
 }
 
-bool BodyPairFilter::CanCollide(const JPH::CollisionGroup&, const JPH::CollisionGroup& other) const
+bool BodyPairFilter::CanCollide(const JPH::CollisionGroup& group, const JPH::CollisionGroup& other) const
 {
+    if (!FiltersMeet(CollisionOf(group), CollisionOf(other)))
+        return false;
     const auto* filter = static_cast<const BodyPairFilter*>(other.GetGroupFilter());
     if (filter == nullptr)
         return !IsLocalSet; // a body at a set has a filter
@@ -23,7 +25,7 @@ bool BodyPairFilter::CanCollide(const JPH::CollisionGroup&, const JPH::Collision
 
 bool BodyPairFilter::SaysNothing() const
 {
-    return Others.empty() && !StaticCollision.UsesLocalSet && !IsLocalSet;
+    return Others.empty() && !StaticCollision.UsesLocalSet && !IsLocalSet && !HasOwnChannels;
 }
 
 bool BodyPairFilter::Excludes(PhysicsBodyId other) const
@@ -116,6 +118,12 @@ StaticCollisionSource BodyPairFilters::StaticCollisionOf(PhysicsBodyId body) con
 {
     const BodyPairFilter* filter = FilterOf(body);
     return filter != nullptr ? filter->StaticCollision : StaticCollisionSource{};
+}
+
+void BodyPairFilters::NoteChannels(PhysicsBodyId body, CollisionFilter channels, CollisionFilter kindDefault)
+{
+    if (body.IsValid() && channels != kindDefault)
+        FilterFor(body).HasOwnChannels = true;
 }
 
 void BodyPairFilters::AddLocalSet(PhysicsBodyId body)
