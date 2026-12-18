@@ -63,7 +63,7 @@ struct GpuProbeVolume
 
 layout(set = 0, binding = 0) uniform MeshView
 {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection; // takes a world position less ViewPositionTime.xyz
     vec4 ViewPositionTime;  // w: CameraRenderData::TimeSeconds, what materials animate on
     vec4 AmbientSky;
     vec4 AmbientGround;

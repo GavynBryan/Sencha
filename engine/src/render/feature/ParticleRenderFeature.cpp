@@ -24,7 +24,7 @@ void ParticleRenderFeature::OnDraw(const RenderFrame& frame)
     if (!HasWork(View))
         return;
     BeginGpuScope(frame, GpuScope::Particles);
-    const ParticleDrawResult drawn = Pass.Draw(*frame.Backend, View.Camera.ViewProjection, View.Particles);
+    const ParticleDrawResult drawn = Pass.Draw(*frame.Backend, View.Camera, View.Particles);
     EndGpuScope(frame, GpuScope::Particles);
     if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
     {
@@ -38,7 +38,7 @@ void ParticleRenderFeature::RecordView(const RenderFrame& frame, std::size_t, co
                                        SceneViewDraws& draws)
 {
     if (HasWork(view))
-        draws.DrawCalls += Pass.Draw(*frame.Backend, view.Camera.ViewProjection, view.Particles).DrawCalls;
+        draws.DrawCalls += Pass.Draw(*frame.Backend, view.Camera, view.Particles).DrawCalls;
 }
 
 void ParticleRenderFeature::Teardown()

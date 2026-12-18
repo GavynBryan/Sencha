@@ -1,10 +1,14 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "eye_relative_position.glsli"
 
 // One mesh particle per instance: the mesh's vertex scaled, turned and placed
 // by its ParticleMeshInstance (render/extract/ParticleExtraction.h).
 
 layout(push_constant) uniform PushConstants {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection;
+    vec4 Eye;
     vec4 AmbientSky;
     vec4 AmbientGround;
 } Push;
@@ -34,7 +38,7 @@ void main()
 {
     const vec4 q = normalize(vec4(unpackSnorm2x16(InRotation.x), unpackSnorm2x16(InRotation.y)));
     const vec3 world = InPlaceScale.xyz + Turned(q, InPosition * InPlaceScale.w);
-    gl_Position = Push.ViewProjection * vec4(world, 1.0);
+    gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, world);
     OutNormal = Turned(q, InNormal);
     OutUv = InUv;
     OutColor = InColor.rgb * InColor.rgb;

@@ -1,8 +1,11 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "eye_relative_position.glsli"
 
 layout(push_constant) uniform GridPC {
-    mat4 viewProj;
-    vec3 gridCenter;
+    mat4 eyeRelativeViewProj;
+    vec3 centerFromEye;
     float halfExtent;
     vec3 axisU;
     float spacing;
@@ -10,12 +13,12 @@ layout(push_constant) uniform GridPC {
     float subdivSpacing;
     vec3 gridForward;
     float fadeEnd;
-    vec3 gridOrigin;     // unused here; matches the fragment push-constant layout
+    vec3 originFromEye;  // unused here; matches the fragment push-constant layout
     float pad0;
     vec4 style;          // unused here; matches the fragment push-constant layout
 } pc;
 
-layout(location = 0) out vec3 fragWorldPos;
+layout(location = 0) out vec3 fragFromEye;
 
 void main()
 {
@@ -25,10 +28,10 @@ void main()
     float s = (vi == 1 || vi == 2 || vi == 4) ?  1.0 : -1.0;
     float t = (vi == 2 || vi == 4 || vi == 5) ?  1.0 : -1.0;
 
-    vec3 worldPos = pc.gridCenter
+    vec3 fromEye = pc.centerFromEye
         + pc.axisU * (s * pc.halfExtent)
         + pc.axisV * (t * pc.halfExtent);
 
-    fragWorldPos = worldPos;
-    gl_Position  = pc.viewProj * vec4(worldPos, 1.0);
+    fragFromEye = fromEye;
+    gl_Position = ClipPositionFromEye(pc.eyeRelativeViewProj, fromEye);
 }

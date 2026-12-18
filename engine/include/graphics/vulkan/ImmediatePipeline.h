@@ -1,6 +1,7 @@
 #pragma once
 
 #include <math/geometry/2d/Rect2d.h>
+#include <render/EyeRelativeViewProjection.h>
 #include <render/extract/Camera.h>
 
 #include <core/logging/Logger.h>
@@ -27,7 +28,7 @@
 
 // What one immediate-mode pipeline differs by: its shader pair, vertex
 // attribute layout, topology, and whether it writes depth. Scratch upload,
-// viewport and scissor, the ViewProjection push constant, the format-keyed
+// viewport and scissor, the view push constants, the format-keyed
 // pipeline cache and the depth-off "on top" variant are shared below.
 struct ImmediatePipelineConfig
 {
@@ -61,7 +62,7 @@ struct ImmediatePipelineConfig
 };
 
 // Uploads a per-frame vertex span to scratch and draws it into a region of
-// the target under one ViewProjection push constant. A new vertex format is a
+// the target under one view's push constants. A new vertex format is a
 // config and shaders, never another copy of this plumbing.
 template <typename TVertex>
 class ImmediatePipeline
@@ -162,10 +163,7 @@ public:
         };
         scissor.extent = { static_cast<uint32_t>(vpWidth), static_cast<uint32_t>(vpHeight) };
 
-        const PushConstants push{
-            .ViewProjection = camera.ViewProjection.Transposed(),
-            .ViewportPixels = Vec2d{ vpWidth, vpHeight },
-        };
+        const PushConstants push = MakePushConstants(camera, vpWidth, vpHeight);
 
         VkBuffer vertexBuffer = Buffers->GetBuffer(allocation.Buffer);
         VkDeviceSize vertexOffset = allocation.Offset;
@@ -247,10 +245,7 @@ public:
                            static_cast<int32_t>(region.Min().Y) };
         scissor.extent = { static_cast<uint32_t>(vpWidth), static_cast<uint32_t>(vpHeight) };
 
-        const PushConstants push{
-            .ViewProjection = camera.ViewProjection.Transposed(),
-            .ViewportPixels = Vec2d{ vpWidth, vpHeight },
-        };
+        const PushConstants push = MakePushConstants(camera, vpWidth, vpHeight);
 
         const VkBuffer buffers[2] = { Buffers->GetBuffer(vertexAllocation.Buffer),
                                       Buffers->GetBuffer(instanceAllocation.Buffer) };
@@ -301,9 +296,16 @@ public:
 private:
     struct PushConstants
     {
-        Mat4  ViewProjection;
+        Mat4  EyeRelativeViewProjection;
+        Vec4  Eye;
         Vec2d ViewportPixels; // viewport size in pixels, for screen-space shaders
     };
+
+    static PushConstants MakePushConstants(const CameraRenderData& camera, float vpWidth, float vpHeight)
+    {
+        const EyeRelativeView view = MakeEyeRelativeViewProjection(camera);
+        return { view.Matrix, view.Eye, Vec2d{ vpWidth, vpHeight } };
+    }
 
     VkPipeline EnsurePipeline(const FrameContext& frame, bool onTop)
     {

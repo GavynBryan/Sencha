@@ -2971,3 +2971,18 @@ profile, which derives what the body had before, so the scene version does not c
 schema fingerprints of both change, so cooked scenes holding them are recooked. Neither is
 saved or replicated: the save and wire formats are unchanged. `physics/LevelGeometry.h` gains
 `LevelBacksShot`, the rule the backstop measure and a game share.
+
+## v130
+
+Every pass that depth tests against the scene projects from eye-relative positions
+(`docs/renderer/shaders.md`, "Projecting from the eye"). The view uniform block's first field,
+`ViewProjection` in `mesh_view.glsli` and `MeshViewUniforms`, becomes
+`EyeRelativeViewProjection` and takes a world position less `ViewPositionTime.xyz`. No offset or
+size changes. A material shader that names the old field no longer compiles; one that never read
+it needs only a rebuild. New header: `render/EyeRelativeViewProjection.h` (`MakeEyeRelativeViewProjection`).
+`LinkedViewSurfacePass::Draw` and `ParticlePass::Draw` take the view's `CameraRenderData` in
+place of a matrix; `ParticleMeshPass::Draw` takes it with a `ParticleMeshAmbient` in place of a
+filled push block. `LinkedViewSurfacePushConstants`, `ParticleMeshPushConstants` and the push
+block of `ImmediatePipeline` gain the eye, at 96, 112 and 88 bytes. `ParticleRenderFrame` loses
+`CameraPosition`; a pass takes the eye from the view's camera. No component, save, scene,
+cooked or wire format changes.

@@ -1,11 +1,15 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "eye_relative_position.glsli"
 
 // The vertices are one mesh in its own frame, and each instance carries the
 // model matrix of one placement of it, so a mesh repeated hundreds of times
 // uploads its vertices once per frame.
 
 layout(push_constant) uniform PushConstants {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection;
+    vec4 Eye;
 } Push;
 
 layout(location = 0) in vec3 InPosition;
@@ -21,8 +25,7 @@ layout(location = 0) out vec4 OutColor;
 void main()
 {
     const vec4 local = vec4(InPosition, 1.0);
-    const vec4 world = vec4(dot(InModelRow0, local), dot(InModelRow1, local),
-                            dot(InModelRow2, local), dot(InModelRow3, local));
-    gl_Position = Push.ViewProjection * world;
+    const vec3 world = vec3(dot(InModelRow0, local), dot(InModelRow1, local), dot(InModelRow2, local));
+    gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, world);
     OutColor = InColor;
 }

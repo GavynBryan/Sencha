@@ -295,7 +295,9 @@ phase is a point in the command stream with its own rendering scope policy.
 
 **1. Write the GLSL** in `engine/shaders`. Include `mesh_view.glsli` if you
 need the frame UBO, and follow the include order in
-[shaders.md](shaders.md#include-topology).
+[shaders.md](shaders.md#include-topology). A vertex shader whose depth is tested
+against the scene takes its position from `eye_relative_position.glsli`
+([shaders.md](shaders.md#projecting-from-the-eye)).
 
 **2. Wire the build** in `engine/CMakeLists.txt`, inside the
 `if(SENCHA_ENABLE_VULKAN)` block:

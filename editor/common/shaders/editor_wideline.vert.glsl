@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "eye_relative_position.glsli"
 
 // Screen-space line expansion, instanced: one instance per segment, six
 // vertices per instance forming the ribbon quad. This vertex picks its
@@ -8,7 +11,8 @@
 // endpoint, so the quad still depth-tests like the line.
 
 layout(push_constant) uniform PushConstants {
-    mat4 ViewProjection;
+    mat4 EyeRelativeViewProjection;
+    vec4 Eye;
     vec2 ViewportPixels;   // viewport size in pixels, for the pixel<->NDC conversion
 } Push;
 
@@ -39,8 +43,8 @@ void main()
     const float side = kSide[gl_VertexIndex];
     const float halfWidthPx = InWidthPx * 0.5;
 
-    vec4 clipThis  = Push.ViewProjection * vec4(thisPos, 1.0);
-    vec4 clipOther = Push.ViewProjection * vec4(otherPos, 1.0);
+    vec4 clipThis  = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, thisPos);
+    vec4 clipOther = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz, otherPos);
 
     vec2 ndcThis  = clipThis.xy  / clipThis.w;
     vec2 ndcOther = clipOther.xy / clipOther.w;

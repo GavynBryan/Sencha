@@ -245,7 +245,7 @@ TEST(LinkedViewSurface, AnOrthographicEyeInTheOpeningStaysTheRectangle)
     ASSERT_TRUE(EyeInApertureOpening(frame, eye.Position));
     const LinkedViewSurfaceInstance surface = MakeLinkedViewSurface(frame, eye, look);
     EXPECT_EQ(surface.Shape, LinkedViewSurfaceShape::Rectangle);
-    EXPECT_FLOAT_EQ(surface.Origin[0], frame.Origin.X);
+    EXPECT_NEAR(surface.Origin[0], frame.Origin.X, 1.0e-6f);
     EXPECT_LT(surface.ScreenLine[2], 0.0f);
 }
 
@@ -258,4 +258,14 @@ TEST(LinkedViewSurface, AnEyeOutsideTheOpeningSeesTheRectangle)
                                   Vec3d{ 1.5f, 1.5f, 0.0f } })
         EXPECT_EQ(MakeLinkedViewSurface(frame, Eye(position, 0.0f), look).Shape, LinkedViewSurfaceShape::Rectangle)
             << position.X << "," << position.Z;
+}
+
+TEST(LinkedViewSurface, IsNeverDrawnPastTheEye)
+{
+    const ApertureFrame frame = Aperture(Vec3d{ 4000.0f, 1.5f, 0.0f }, 180.0f);
+    const CameraRenderData eye = Eye(Vec3d{ 4000.0f, 1.5f, 2.0f * ApertureTolerance::PlaneSide }, 0.0f);
+    const LinkedViewSurfaceInstance surface = MakeLinkedViewSurface(frame, eye, {});
+    ASSERT_EQ(surface.Shape, LinkedViewSurfaceShape::Rectangle);
+    EXPECT_GT(surface.Origin[2], 0.0f);
+    EXPECT_LT(surface.Origin[2], eye.Position.Z);
 }

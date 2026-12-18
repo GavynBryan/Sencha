@@ -7,13 +7,15 @@
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
+#include <render/EyeRelativeViewProjection.h>
+#include <render/extract/Camera.h>
 #include <shaders/kParticleBillboardFragSpv.h>
 #include <shaders/kParticleBillboardVertSpv.h>
 
 #include <cstddef>
 #include <cstring>
 
-static_assert(offsetof(ParticlePushConstants, ViewProjection) == 0);
+static_assert(offsetof(ParticlePushConstants, EyeRelativeViewProjection) == 0);
 static_assert(offsetof(ParticlePushConstants, CameraRight) == 64);
 static_assert(offsetof(ParticlePushConstants, CameraUp) == 80);
 static_assert(offsetof(ParticlePushConstants, CameraPosition) == 96);
@@ -121,7 +123,7 @@ bool ParticlePass::EnsurePipeline(const FrameContext& frame)
     });
 }
 
-ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const Mat4& viewProjection,
+ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRenderData& camera,
                                       const ParticleRenderFrame& particles)
 {
     ParticleDrawResult result;
@@ -155,11 +157,11 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const Mat4& vie
     const VkRect2D scissor = ScissorOf(frame);
 
     ParticlePushConstants push{};
-    push.ViewProjection = viewProjection.Transposed();
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    push.EyeRelativeViewProjection = eyeView.Matrix;
     push.CameraRight = Vec4(particles.CameraRight.X, particles.CameraRight.Y, particles.CameraRight.Z, 0.0f);
     push.CameraUp = Vec4(particles.CameraUp.X, particles.CameraUp.Y, particles.CameraUp.Z, 0.0f);
-    push.CameraPosition =
-        Vec4(particles.CameraPosition.X, particles.CameraPosition.Y, particles.CameraPosition.Z, 1.0f);
+    push.CameraPosition = eyeView.Eye;
 
     const VkBuffer buffer = Buffers->GetBuffer(grant.Grant.Buffer);
     const VkBuffer buffers[] = { buffer, buffer };

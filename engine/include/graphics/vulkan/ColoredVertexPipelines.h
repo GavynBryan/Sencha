@@ -12,7 +12,7 @@ struct ColoredVertexInstance
     Mat4 Model = Mat4::Identity();
 };
 
-// ColoredVertex in, flat colour out, under the ViewProjection push constant.
+// ColoredVertex in, flat colour out, under the view's push constants.
 // Callers change topology, blending, culling and depth writes on the result.
 [[nodiscard]] ImmediatePipelineConfig ColoredVertexConfig(VkPrimitiveTopology topology);
 

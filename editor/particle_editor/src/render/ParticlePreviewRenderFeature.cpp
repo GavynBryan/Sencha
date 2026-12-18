@@ -29,10 +29,9 @@ void ParticlePreviewRenderFeature::OnDraw(const RenderFrame& renderFrame)
                             static_cast<float>(target->Extent.height));
         WideLines.Submit(rendering, region, Camera, Marks, /*onTop*/ false, "ParticlePreview.marks");
         // The preview has no scene light: a fixed hemisphere, sky above and ground below.
-        const ParticleMeshPushConstants ambient{ .ViewProjection = Camera.ViewProjection,
-                                                 .AmbientSky = Vec4(0.62f, 0.66f, 0.75f, 0.0f),
-                                                 .AmbientGround = Vec4(0.24f, 0.22f, 0.2f, 0.0f) };
-        (void)MeshPass.Draw(rendering, ambient, Frame);
-        (void)Pass.Draw(rendering, Camera.ViewProjection, Frame);
+        const ParticleMeshAmbient ambient{ .Sky = Vec4(0.62f, 0.66f, 0.75f, 0.0f),
+                                           .Ground = Vec4(0.24f, 0.22f, 0.2f, 0.0f) };
+        (void)MeshPass.Draw(rendering, Camera, ambient, Frame);
+        (void)Pass.Draw(rendering, Camera, Frame);
     });
 }

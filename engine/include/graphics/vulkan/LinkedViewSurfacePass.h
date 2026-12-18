@@ -12,13 +12,15 @@
 #include <span>
 
 class GpuFrameScratch;
+struct CameraRenderData;
 class VulkanBufferService;
 class VulkanDescriptorCache;
 
 // Mirrored by the push block in linked_view_surface.{vert,frag}.glsl.
 struct LinkedViewSurfacePushConstants
 {
-    Mat4 ViewProjection;
+    Mat4 EyeRelativeViewProjection;
+    Vec4 Eye;
     Vec2d InverseExtent;
     float DepthBias = 0.0f;
     float Unused = 0.0f;
@@ -53,7 +55,7 @@ class LinkedViewSurfacePass
 {
 public:
     void Setup(const RendererServices& services);
-    [[nodiscard]] LinkedViewSurfaceDrawResult Draw(const FrameContext& frame, const Mat4& viewProjection,
+    [[nodiscard]] LinkedViewSurfaceDrawResult Draw(const FrameContext& frame, const CameraRenderData& camera,
                                                    LinkedViewSurfaceNearPlane nearPlane,
                                                    std::span<const LinkedViewSurfaceInstance> surfaces);
     void Teardown();

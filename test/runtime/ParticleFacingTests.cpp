@@ -40,7 +40,8 @@ Vec3d PositionOf(const ParticleRenderInstance& instance)
 
 // The corners particle_billboard.vert.glsl builds from one record, step for
 // step; a change to the shader's quads changes this with it.
-std::array<Vec3d, 4> QuadCorners(const ParticleRenderInstance& instance, const ParticleRenderFrame& frame)
+std::array<Vec3d, 4> QuadCorners(const ParticleRenderInstance& instance, const ParticleRenderFrame& frame,
+                                 const Vec3d& cameraPosition)
 {
     const Vec3d centre = PositionOf(instance);
     const float half = instance.HalfSize;
@@ -59,7 +60,7 @@ std::array<Vec3d, 4> QuadCorners(const ParticleRenderInstance& instance, const P
         {
         case ParticleQuadShape::Axial:
         {
-            const Vec3d toCamera = (frame.CameraPosition - centre).Normalized();
+            const Vec3d toCamera = (cameraPosition - centre).Normalized();
             const Vec3d axis = UnpackOctahedral(instance.Axis);
             const Vec3d across = axis - toCamera * axis.Dot(toCamera);
             const float seen = across.Magnitude();
@@ -122,7 +123,8 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
     (void)content.Emit(effect, Vec3d(0.0f, 0.0f, -10.0f), 1, Vec3d(1.0f, 0.0f, 0.0f));
     ParticleExtractor extractor;
     ParticleRenderFrame frame;
-    extractor.Extract(content.Runtime, ParticleTestContent::CameraLooking(Vec3d::Zero(), Vec3d(0.0f, 0.0f, -1.0f)),
+    const Vec3d eye = Vec3d::Zero();
+    extractor.Extract(content.Runtime, ParticleTestContent::CameraLooking(eye, Vec3d(0.0f, 0.0f, -1.0f)),
                       nullptr, kEverything, frame);
     ASSERT_EQ(frame.Instances.size(), 4u);
 
@@ -138,7 +140,7 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
     EXPECT_NEAR(AddedHalfLength(*velocity), 0.15f, 1e-3f) << "4 m/s for 0.1 s is 0.4 m, held to its longest 0.3";
     float lowest = 1e9f;
     float highest = -1e9f;
-    for (const Vec3d& corner : QuadCorners(*velocity, frame))
+    for (const Vec3d& corner : QuadCorners(*velocity, frame, eye))
     {
         lowest = std::min(lowest, corner.X);
         highest = std::max(highest, corner.X);
@@ -150,7 +152,7 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
     EXPECT_EQ(ShapeOf(*upright), ParticleQuadShape::Axial);
     EXPECT_GT(UnpackOctahedral(upright->Axis).Dot(Vec3d::Up()), 0.99999f);
     EXPECT_EQ(upright->EmissiveShape >> 16, 0u) << "no stretch";
-    for (const Vec3d& corner : QuadCorners(*upright, frame))
+    for (const Vec3d& corner : QuadCorners(*upright, frame, eye))
         EXPECT_NEAR(std::abs(corner.Y - upright->Position[1]), 0.3f, 1e-4f) << "standing straight up";
 
     const ParticleRenderInstance* flat = WithHalfSize(frame, 0.4f);
@@ -158,7 +160,7 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
     EXPECT_EQ(ShapeOf(*flat), ParticleQuadShape::Across);
     EXPECT_GT(UnpackOctahedral(flat->Axis).Dot(Vec3d::Up()), 0.99999f);
     EXPECT_NEAR(static_cast<int>(flat->EmissiveShape >> 16), 16384, 1) << "turned about the up axis it lies across";
-    for (const Vec3d& corner : QuadCorners(*flat, frame))
+    for (const Vec3d& corner : QuadCorners(*flat, frame, eye))
         EXPECT_NEAR(corner.Y, flat->Position[1], 1e-5f) << "lying flat";
 }
 
@@ -250,7 +252,7 @@ TEST(ParticleFacing, EveryCornerOfEveryQuadLiesWithinItsEmittersReach)
                               nullptr, kEverything, frame);
             ASSERT_FALSE(frame.Instances.empty());
             for (const ParticleRenderInstance& instance : frame.Instances)
-                for (const Vec3d& corner : QuadCorners(instance, frame))
+                for (const Vec3d& corner : QuadCorners(instance, frame, eye))
                     ASSERT_LE((corner - PositionOf(instance)).Magnitude(), reach * 1.0001f + 1e-5f)
                         << facing << ": a corner past the reach culling grows bounds by";
         }
@@ -331,7 +333,7 @@ TEST(ParticleFacing, CullingNeverHidesAQuadInView)
         for (const ParticleRenderInstance& instance : all.Instances)
         {
             Aabb3d box = Aabb3d::Empty();
-            for (const Vec3d& corner : QuadCorners(instance, all))
+            for (const Vec3d& corner : QuadCorners(instance, all, eye))
                 box.ExpandToInclude(corner);
             if (camera.ViewFrustum.IntersectsAabb(box))
                 seen.push_back(instance);

@@ -533,6 +533,10 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
     // its rectangle enclosing the arch, joined to an end out in the open.
     if (name == "arch")
         return { { { Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f }, { Vec3d{ 0.0f, 1.5f, -5.0f }, 0.0f }, Vec2d{ 1.0f, 1.5f } } };
+    // Built for levels/golden_linked_far: flat on two walls, each over 200 m from the origin.
+    if (name == "flush_far")
+        return { { { Vec3d{ 212.0f, 1.3f, -58.4f }, 90.0f }, { Vec3d{ -180.0f, 1.3f, 141.2f }, -90.0f },
+                   Vec2d{ 1.0f, 1.3f } } };
     return {};
 }
 
@@ -891,7 +895,7 @@ public:
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
                     "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
-                    "light_through). "
+                    "light_through, flush_far). "
                     "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
