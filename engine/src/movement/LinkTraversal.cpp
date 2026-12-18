@@ -33,15 +33,6 @@ namespace
 
     using LinkEnd = ResolvedLinkEnd;
 
-    std::optional<LinkEnd> FindEnd(const ResolvedLinks& links, LinkId id, DockSide side)
-    {
-        if (const ResolvedLink* link = links.Find(id))
-            return EndOf(*link, side);
-        if (const WaitingLinkEnd* waiting = links.FindWaiting(id); waiting != nullptr && waiting->Side == side)
-            return EndOf(*waiting);
-        return std::nullopt;
-    }
-
     std::optional<ApertureCrossing> CentrePasses(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to,
                                                  float radius)
     {
@@ -343,11 +334,6 @@ CrossingStep StepCrossingPhase(CrossingPhase phase, CrossingInput input, bool tr
     return { CrossingPhase::Clear, CrossingAction::None };
 }
 
-void EndLinkCrossing(LinkCrossing& crossing)
-{
-    crossing = LinkCrossing{ .Phase = StepCrossingPhase(crossing.Phase, CrossingInput::LinkGone, false).Next };
-}
-
 void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& from,
                          const Vec3d& to, SweepSpan span)
 {
@@ -371,17 +357,15 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
                                        .Refusal = refusal });
     };
     const auto end = [&](LinkCrossingEventKind kind) {
-        LinkCrossing ended = before;
-        EndLinkCrossing(ended);
-        SetCrossing(world, entity, ended);
+        SetCrossing(world, entity, LinkCrossing{});
         record(kind, before.Link, before.Entered, CrossingRefusal::None);
-        before = ended;
+        before = LinkCrossing{};
     };
 
     Candidate judged;
     if (before.Phase != CrossingPhase::Clear)
     {
-        const std::optional<LinkEnd> found = FindEnd(*links, before.Link, CrossingApertureSide(before));
+        const std::optional<LinkEnd> found = links->FindEnd(before.Link, CrossingApertureSide(before));
         if (!found)
         {
             end(LinkCrossingEventKind::Abandoned);
@@ -441,8 +425,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     if (next.Phase == CrossingPhase::Overlapping)
         next.Refusal = atPlane ? refusal : (sameAperture ? before.Refusal : CrossingRefusal::None);
     // The relocation ended the crossing it found, so a commit always writes.
-    if (step.Next == CrossingPhase::Committed || before.Phase != next.Phase || before.Link != next.Link
-        || before.Entered != next.Entered || before.Refusal != next.Refusal)
+    if (step.Next == CrossingPhase::Committed || before != next)
         SetCrossing(world, entity, next);
 
     if (step.Next == CrossingPhase::Committed && before.Phase != CrossingPhase::Committed)

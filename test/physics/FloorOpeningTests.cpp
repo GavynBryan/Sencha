@@ -154,7 +154,7 @@ TEST(FloorOpening, AtTheSpeedLimitTheOpeningIsStillWithinReach)
         {
             (void)PlaceCharacterCentre(fx.Runtime.Entities(), &fx.Movers, walker, Vec3d{ 0.0f, height, 0.0f },
                                        CharacterPlacement::Snapped);
-            EndLinkCrossing(*fx.Runtime.Entities().TryGet<LinkCrossing>(walker));
+            *fx.Runtime.Entities().TryGet<LinkCrossing>(walker) = LinkCrossing{};
             fx.Tick(walker, heading * kDefaultCharacterSpeedLimit);
             ASSERT_EQ(fx.Sets.Stats().BeyondReach, 0u)
                 << "from " << height << " heading (" << heading.X << ", " << heading.Y << ", " << heading.Z << ")";

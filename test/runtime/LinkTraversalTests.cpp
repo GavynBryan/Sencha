@@ -318,10 +318,6 @@ TEST(LinkCrossingPhase, EveryTransitionIsDecidedInOnePlace)
         EXPECT_EQ(step.Next, row.To) << static_cast<int>(row.From) << " " << static_cast<int>(row.Input);
         EXPECT_EQ(step.Action, row.Action) << static_cast<int>(row.From) << " " << static_cast<int>(row.Input);
     }
-    LinkCrossing crossing{ .Link = kDoor, .Entered = DockSide::B, .Phase = Committed };
-    EndLinkCrossing(crossing);
-    EXPECT_EQ(crossing.Phase, Clear);
-    EXPECT_EQ(crossing.Link, LinkId{});
 }
 
 TEST(LinkTraversal, NoLinkResolvedDoesNothing)

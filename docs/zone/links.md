@@ -482,10 +482,9 @@ shows and what follows from it are its inputs:
 | `Committed` | `Clear` | stays | ends, and crosses back | held | `Clear` |
 
 A commit is stepped once more with the relocation's outcome: `Relocated` gives
-`Committed`, `RelocationRefused` holds the character in `Overlapping`. "Link
-gone" is the input for a link that no longer resolves at the aperture and for a
-move from elsewhere: the `LinkCrossing` relocation rule and the system's forced
-teardown both end a crossing through `EndLinkCrossing`, which steps it.
+`Committed`, `RelocationRefused` holds the character in `Overlapping`. A move
+from elsewhere (the `LinkCrossing` relocation rule) and the system's forced
+teardown end a crossing by resetting the component.
 
 - *Touching*: the capsule reaches the plane and its shadow meets the
   rectangle. Leaving a crossing in progress takes `ClearHysteresis` more.

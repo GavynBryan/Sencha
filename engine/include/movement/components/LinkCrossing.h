@@ -44,6 +44,8 @@ LinkCrossing
     SENCHA_FIELD("refusal")
     SENCHA_OWNER_ONLY
     CrossingRefusal Refusal = CrossingRefusal::None;
+
+    friend bool operator==(const LinkCrossing&, const LinkCrossing&) = default;
 };
 
 static_assert(std::is_trivially_copyable_v<LinkCrossing>);
@@ -54,6 +56,11 @@ static_assert(std::is_trivially_copyable_v<LinkCrossing>);
     if (crossing.Phase != CrossingPhase::Committed)
         return crossing.Entered;
     return crossing.Entered == DockSide::A ? DockSide::B : DockSide::A;
+}
+
+[[nodiscard]] constexpr bool CrossingIsAt(const LinkCrossing& crossing, LinkId link, DockSide side)
+{
+    return crossing.Phase != CrossingPhase::Clear && crossing.Link == link && CrossingApertureSide(crossing) == side;
 }
 
 #if !defined(SENCHA_CODEGEN)

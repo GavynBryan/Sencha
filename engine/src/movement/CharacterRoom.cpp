@@ -75,10 +75,10 @@ bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const Char
 
 std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
                                         const CharacterController& shape, const ApertureFrame& frame,
-                                        const Vec3d& centre, StaticCollisionSource around)
+                                        const Vec3d& up, const Vec3d& centre, StaticCollisionSource around)
 {
     const Vec2d lateral = ApertureCoordinates(frame, centre);
-    const float clear = CapsuleStandOff(shape, frame.Normal, Vec3d::Up());
+    const float clear = CapsuleStandOff(shape, frame.Normal, up);
     std::array<Vec3d, 8> candidates{};
     std::size_t count = 0;
     for (const Vec2d& at : { lateral, WithinFit(frame, lateral, shape.Radius) })

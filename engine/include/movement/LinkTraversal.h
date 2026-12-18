@@ -57,9 +57,6 @@ struct CrossingStep
 // A commit leaves the phase as it was until the relocation's outcome is stepped.
 [[nodiscard]] CrossingStep StepCrossingPhase(CrossingPhase phase, CrossingInput input, bool traversable);
 
-// Ends a crossing, for a link that no longer resolves and a move from elsewhere.
-void EndLinkCrossing(LinkCrossing& crossing);
-
 // The part of a tick between two sweeps, so a commit's tick fraction is where in
 // the whole tick it happened.
 struct SweepSpan

@@ -21,6 +21,7 @@
 #include <physics/components/CharacterController.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
+#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
 
@@ -330,7 +331,7 @@ void LinkTraversalSystem::ResolveVanishedLinks()
         if (crossing != nullptr && crossing->Phase != CrossingPhase::Clear && crossing->Link == straddler.Link)
         {
             PutInFrontOfTheWall(straddler);
-            EndLinkCrossing(*Entities.TryGet<LinkCrossing>(straddler.Entity));
+            *Entities.TryGet<LinkCrossing>(straddler.Entity) = LinkCrossing{};
             ++EnsureLinkCrossings(Entities).Stats.ForcedTeardownResolutions;
         }
         Release(straddler);
@@ -353,7 +354,8 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
         return;
     const Vec3d onSide = centre + straddler.Frame.Normal * std::max(0.0f, ApertureTolerance::PlaneSide - ahead);
     const std::optional<Vec3d> roomy = shape != nullptr
-        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, centre, StaticCollisionSource{})
+        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
+                             StaticCollisionSource{})
         : std::nullopt;
     const Vec3d clear = roomy.value_or(onSide);
     PlaceCharacterCentre(Entities, Host.Movers, straddler.Entity, clear, CharacterPlacement::Continuous);
@@ -448,7 +450,7 @@ void LinkTraversalSystem::RescueStranded()
         if (shape == nullptr)
             continue;
         const std::optional<Vec3d> roomy = NearestRoomInFront(
-            Host.Physics, straddler.Entity, *shape, straddler.Frame, centre,
+            Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
             StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{}));
         if (roomy)
         {

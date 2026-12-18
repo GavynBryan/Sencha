@@ -23,7 +23,8 @@ struct CharacterController;
 // has room everywhere.
 [[nodiscard]] std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
                                                       const CharacterController& shape, const ApertureFrame& frame,
-                                                      const Vec3d& centre, StaticCollisionSource around);
+                                                      const Vec3d& up, const Vec3d& centre,
+                                                      StaticCollisionSource around);
 
 // The nearest pose standing beside an aperture in a floor that the capsule reaches from over
 // the opening without meeting anything: clear of the opening, or with no room there, at its edge.
