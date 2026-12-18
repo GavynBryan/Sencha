@@ -76,9 +76,10 @@ struct LocalCollisionStats
     // Choices that found something larger than a set's reach at its aperture,
     // which met the level's static geometry instead.
     std::uint64_t BeyondReach = 0;
-    // Reaches asked for that were refused: past MaxAskedReach, once for each link, and
-    // builds that gave one up because it held more than MaxTriangles.
-    std::uint64_t ReachRefused = 0;
+    // Links asked to reach past MaxAskedReach, once for each.
+    std::uint64_t ReachPastMaximum = 0;
+    // Builds at ReachMargin because the reach asked for held more than MaxTriangles.
+    std::uint64_t ReachGivenUp = 0;
     // Gathers of a link's static triangles at a reach asked for, whether or not it was kept.
     std::uint64_t AskedGathers = 0;
 };
@@ -200,7 +201,7 @@ private:
     {
         Refused,
         Embedded,
-        ReachRefused,
+        ReachGivenUp,
         ReachPastMaximum,
     };
 
@@ -218,10 +219,11 @@ private:
     [[nodiscard]] const Entry* FindEntry(LinkId link) const;
     void Build(Entry& entry);
     using SideTriangles = std::array<SourcedTriangles, 2>;
-    // Both sets' triangles with the entry reaching `reach`.
-    [[nodiscard]] SideTriangles Gather(Entry& entry, float reach);
-    // At the reach asked for, else at ReachMargin when that holds too many.
-    [[nodiscard]] SideTriangles GatherWithinCap(Entry& entry);
+    static void SetReach(Entry& entry, float reach);
+    // What both sets would hold if the entry reached `reach`.
+    [[nodiscard]] SideTriangles Gather(const Entry& entry, float reach) const;
+    // Settles what the entry reaches, the reach asked for or ReachMargin when that holds too many, and gathers it.
+    [[nodiscard]] SideTriangles SettleReach(Entry& entry);
     [[nodiscard]] bool MakeSet(Side& side, const SourcedTriangles& triangles);
     void Release(Side& side);
     void Release(Entry& entry);
@@ -231,7 +233,7 @@ private:
     bool FirstReport(LinkId link, Report what);
     void ReportRefused(const BuildOutcome& outcome);
     void ReportEmbedded(LinkId link, DockSide side);
-    void ReportReachRefused(const Entry& entry, std::size_t triangles);
+    void ReportReachGivenUp(const Entry& entry, std::size_t triangles);
     void ReportReachPastMaximum(const Entry& entry, float metres);
 
     PhysicsWorld& Physics;
