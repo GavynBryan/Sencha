@@ -13,6 +13,7 @@
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 
 #include <math/geometry/3d/Aabb3d.h>
@@ -249,15 +250,21 @@ float AtLeastZero(float value)
 {
     return std::max(value, 0.0f);
 }
+
+// Null when it has none.
+JPH::ShapeRefC ShapeOf(const BodyDesc& desc, const CollisionShapeCache* cache)
+{
+    const bool isCooked = desc.MeshShape.IsValid() && cache != nullptr;
+    const JPH::ShapeRefC shape = isCooked ? cache->Internal().Resolve(desc.MeshShape) : BuildShape(desc.Shape);
+    if (shape == nullptr || desc.Motion != BodyMotion::Dynamic || desc.CenterOfMassOffset == Vec3d::Zero())
+        return shape;
+    return new JPH::OffsetCenterOfMassShape(shape, ToJph(desc.CenterOfMassOffset));
+}
 } // namespace
 
 PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
 {
-    JPH::ShapeRefC shape;
-    if (desc.MeshShape.IsValid() && ShapeCache != nullptr)
-        shape = ShapeCache->Internal().Resolve(desc.MeshShape);
-    else
-        shape = BuildShape(desc.Shape);
+    const JPH::ShapeRefC shape = ShapeOf(desc, ShapeCache);
     if (shape == nullptr)
         return PhysicsBodyId{};
 

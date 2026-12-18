@@ -3096,3 +3096,6 @@ is unchanged.
 `SaveVehicleState`, `RestoreVehicleState` and `ReadVehicle`, with their types in
 `physics/VehicleTypes.h` and `physics/VehicleFaults.h`. `OrderConstraints` orders vehicles among
 vehicles, which are solved before every joint. Existing bodies and joints behave as before.
+
+A dynamic body may balance elsewhere than at its shape's centre: `BodyDesc::CenterOfMassOffset` and
+`RigidBody::CenterOfMassOffset`, both zero by default. Bodies without one behave as before.

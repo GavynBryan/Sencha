@@ -176,6 +176,7 @@ void RigidBodyBinding::Reconcile(
             desc.StartAsleep = body->Asleep;
             desc.MotionQuality = body->MotionQuality;
             desc.MaxSpeed = body->MaxSpeed;
+            desc.CenterOfMassOffset = Transform3f({}, Quatf::Identity(), place.Scale).TransformVector(body->CenterOfMassOffset);
         }
 
         const PhysicsBodyId id = Simulation->AddBody(desc);

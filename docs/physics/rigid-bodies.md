@@ -8,6 +8,7 @@ body that moves:
 |---|---|
 | `motion` | `static`, `kinematic` (moved by setting its transform, at the velocity that covers the move; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
 | `mass` | kilograms; zero or less takes the mass from the shape |
+| `center_of_mass_offset` | metres from the collider's centre to where a dynamic body balances; see "Centre of mass" |
 | `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity") |
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
@@ -157,6 +158,20 @@ origin moves the centre of mass with it, so a body's position and its centre
 of mass differ. A static or kinematic body reports zero mass, inverse mass and
 inverse inertia, the inverse values an impulse calculation needs for a body
 that does not move; its centre of mass is still reported.
+
+## Centre of mass
+
+A body balances at its shape's own centre unless it is given an offset from there
+(`BodyDesc::CenterOfMassOffset`, `RigidBody`'s `center_of_mass_offset`), in the body's space. A negative Y lowers
+it, which keeps a car on its wheels in a turn and a tall crate from tipping. Only a dynamic body has one. It is
+read when the body is made, and the authored one takes the entity's scale as the shape does.
+
+Nothing else moves: the body's position, its bounds, what it rests on, where a joint is tied and where a carrier
+holds it are all as without one. Its inertia grows by the parallel axis theorem. `GetLinearVelocity` is the
+centre of mass's, for every body.
+
+The backend keeps the centre of mass, and the position is worked out from it. Where the two differ, a body put
+back on the pose it was saved with may be off in the last bit.
 
 ## Motion quality
 

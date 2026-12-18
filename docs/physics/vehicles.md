@@ -30,8 +30,9 @@ Eight wheels are `kMaxVehicleWheels`. What is saved of a vehicle has a fixed siz
 may not be a list, and each wheel adds 24 bytes to it. Eight is a lorry of four axles, or a tank with
 four wheels a side.
 
-There are no anti-roll bars: nothing has needed one. A chassis's centre of mass is its shape's, which for
-a box is higher than a real car's, so the test car on full lock at 70 km/h rolls over.
+There are no anti-roll bars: nothing has needed one. A chassis balances at its shape's centre, which for a box
+is higher than a real car's, and the test car on full lock at 70 km/h rolls over. Given a centre of mass 0.4 m
+lower (`docs/physics/rigid-bodies.md`, "Centre of mass") it stays on its wheels.
 
 ## Driving one
 

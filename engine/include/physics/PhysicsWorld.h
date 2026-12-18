@@ -71,6 +71,8 @@ struct BodyDesc
     BodyMotion Motion = BodyMotion::Static;
     CollisionLayer Layer = CollisionLayer::Moving;
     float Mass = 1.0f;
+    // Of a dynamic body: where it balances, from its shape's own centre, in the body's space.
+    Vec3d CenterOfMassOffset = Vec3d::Zero();
     bool IsTrigger = false;
     uint64_t UserData = 0;
 
