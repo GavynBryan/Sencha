@@ -364,28 +364,21 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
 }
 } // namespace
 
-std::vector<EntityId> CookedTopEntities(const EditorDocument& document)
+CookedTop CookedTopEntities(const EditorDocument& document)
 {
     const EditorScene& scene = document.GetScene();
     const World& world = document.GetRegistry().Components;
-    std::vector<EntityId> top;
-    std::vector<EntityId> faces;
+    CookedTop top;
     for (const EntityId entity : world.GetAliveEntities())
     {
-        if (PassesThrough(document, entity))
-        {
-            const EntityId parent = scene.GetParent(entity);
-            if (!parent.IsValid() || !PassesThrough(document, parent))
-                top.push_back(entity);
-            continue;
-        }
-        const BrushCookSettings* asked = world.TryGetIfRegistered<BrushCookSettings>(entity);
-        const BrushCookSettings settings = asked != nullptr ? *asked : BrushCookSettings{};
-        if (scene.IsEntityEffectivelyVisible(entity) && scene.RoleOf(entity) == BrushRole::Solid
-            && (settings.VisibleInGame || settings.Collision != BrushCollision::None))
-            faces.push_back(entity);
+        const EntityId parent = scene.GetParent(entity);
+        if (PassesThrough(document, entity) && (!parent.IsValid() || !PassesThrough(document, parent)))
+            top.Entities.push_back(entity);
+        // A sensor volume passes through as an entity and cooks its faces as well.
+        if (scene.TryGetBrush(entity) != nullptr && scene.IsEntityEffectivelyVisible(entity)
+            && scene.RoleOf(entity) == BrushRole::Solid && CooksToAnything(CookSettingsOf(world, entity)))
+            top.Cells.push_back(entity);
     }
-    top.insert(top.end(), faces.begin(), faces.end());
     return top;
 }
 

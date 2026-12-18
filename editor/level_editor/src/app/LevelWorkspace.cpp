@@ -551,7 +551,7 @@ void LevelWorkspace::BuildUi()
         MaterialsExplorer = std::make_unique<MaterialExplorer>(*Workspace);
         ExplorerRows.Offer(Catalog, ActionHandlers, MaterialsExplorer->Row());
         Workspace->World.OnSourcesSaved = [this](std::span<const std::string> saved) {
-            SpawnChecks.Check(Workspace->World.FocusDocument());
+            SpawnChecks.CheckSaved(Workspace->World, saved);
             if (CookRuntime != nullptr)
                 CookRuntime->GetSession().RecookDependents(saved);
             if (RenderFeature == nullptr)
