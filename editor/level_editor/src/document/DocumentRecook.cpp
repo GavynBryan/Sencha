@@ -13,7 +13,8 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
                                                   const std::filesystem::path& assetsRoot,
                                                   double cellSize,
                                                   LoggingProvider& logging,
-                                                  RuntimeAssets* assets)
+                                                  RuntimeAssets* assets,
+                                                  const LightingCookParams& lighting)
 {
     CookedCacheIndex index;
     const std::filesystem::path indexPath = assetsRoot / kCookedCacheDirName / kCookedCacheIndexFileName;
@@ -35,7 +36,7 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
     for (const std::string& dependent : dependents)
     {
         const DocumentCookResult result =
-            CookDocument(assetsRoot / dependent, assetsRoot, cellSize, &logging, assets);
+            CookDocument(assetsRoot / dependent, assetsRoot, cellSize, &logging, assets, lighting);
         if (result.Success)
             log.Info("recooked '{}': a scene it composes from was saved", dependent);
         else

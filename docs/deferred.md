@@ -108,6 +108,29 @@ do the work and delete the entry.
 - **Trigger:** the first rig whose upper layer visibly pops in or out, or the
   UX polish pass.
 
+## Game components a prefab must be spawned whole for
+
+- **What:** Kyusu reports a prefab that can never spawn because it carries a
+  component the game spawns whole (`Projectile`, `ContactLine`) and has more than
+  one entity at its top. The rule is the engine's `SpawnedPrefabComponents` set;
+  a game module's own components cannot join it, because the module boundary
+  carries no such classification.
+- **Where:** `engine/include/app/SpawnedPrefabComponents.h`;
+  `editor/level_editor/src/workspace/SpawnedPrefabChecks.cpp`.
+- **Trigger:** a game module component whose prefabs are spawned through
+  `NetPrefabSpawner` or a root-owned `SceneSpawnService` request; it needs a
+  module ABI change to declare the classification.
+
+## Levels the game opens only by name
+
+- **What:** Play cooks the scenes content names by `asset://` reference and
+  every scene under `prefabs/`; a level that game code opens by a name in code is
+  not found, so it is played stale unless it is cooked or played by name.
+- **Where:** `editor/level_editor/src/project/LoadableScenes.cpp`;
+  `docs/editor/level-design.md`, "Play".
+- **Trigger:** a level change reached by name at run time (a level transition or
+  a level list) in a template or game.
+
 ## Picking up another program's edits before save
 
 - **What:** material and data documents take a file changed on disk while

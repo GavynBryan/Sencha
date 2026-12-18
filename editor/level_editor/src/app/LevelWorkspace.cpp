@@ -17,6 +17,7 @@
 #include "workspace/HeldResources.h"
 #include "workspace/LevelBreadcrumb.h"
 #include "workspace/BrushCutProblems.h"
+#include "workspace/SpawnedPrefabChecks.h"
 #include "workspace/BrushManipulationSink.h"
 #include "tools/ToolRegistry.h"
 #include "input/ViewportToolDispatcher.h"
@@ -177,6 +178,8 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("lighting");
     Problems.Clear("components");
     Problems.Clear("brush cuts");
+    Problems.Clear("play");
+    Problems.Clear("prefab spawns");
 
     // An edit still open ends while what it edits is alive; then everything
     // bound to the workspace goes before the workspace does.
@@ -264,7 +267,8 @@ void LevelWorkspace::BuildPlayLoop()
                                                       Project ? &*Project : nullptr,
                                                       Assets ? &*Assets : nullptr);
     CookRuntime->RegisterConsoleCommands(engine.Console().Registry(), kCommandOwner);
-    CookRuntime->SetSaveGate([this](std::string& error) { return SaveBeforeLaunch(error); });
+    CookRuntime->GetSession().SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
+    CookRuntime->GetSession().SetSceneObserver([this](const EditorDocument& scene) { SpawnChecks.Check(scene); });
 }
 
 void LevelWorkspace::BuildFileActions()
@@ -546,6 +550,7 @@ void LevelWorkspace::BuildUi()
         MaterialsExplorer = std::make_unique<MaterialExplorer>(*Workspace);
         ExplorerRows.Offer(Catalog, ActionHandlers, MaterialsExplorer->Row());
         Workspace->World.OnSourcesSaved = [this](std::span<const std::string> saved) {
+            SpawnChecks.CheckSaved(Workspace->World, saved);
             if (CookRuntime != nullptr)
                 CookRuntime->GetSession().RecookDependents(saved);
             if (RenderFeature == nullptr)
@@ -609,25 +614,6 @@ void LevelWorkspace::AfterSettlingChanges(std::function<void()> proceed)
                         }
                         proceed();
                     });
-}
-
-bool LevelWorkspace::SaveBeforeLaunch(std::string& error)
-{
-    const std::vector<DocumentRef> changed = Documents.ChangedDocuments();
-    (void)Documents.SaveAll();
-    // Only what this save wrote decides: an older failure for a document saved
-    // since by other means is not a reason to stop.
-    for (const DocumentRef& document : changed)
-    {
-        const DocumentSaveResult* result = Documents.LastSave().Find(document);
-        if (result != nullptr && (result->Status == DocumentSaveStatus::Conflict
-                                  || result->Status == DocumentSaveStatus::Failed))
-        {
-            error = "a document could not be saved";
-            return false;
-        }
-    }
-    return true;
 }
 
 void LevelWorkspace::Tick(FrameUpdateContext& ctx)
@@ -851,6 +837,15 @@ void LevelWorkspace::PublishProblems()
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
     Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
+    Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
+    if (CookRuntime != nullptr)
+    {
+        const PlayLoop& play = CookRuntime->GetPlayLoop();
+        std::vector<Problem> problems(play.SceneFailures().begin(), play.SceneFailures().end());
+        if (play.Stopped())
+            problems.insert(problems.begin(), *play.Stopped());
+        Problems.Publish("play", std::move(problems));
+    }
 }
 
 bool LevelWorkspace::OpenAsset(const ProjectFile& file)

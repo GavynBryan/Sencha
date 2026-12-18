@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <string>
 
 void DocumentSourceSet::AddSource(DocumentSource& source)
 {
@@ -89,6 +90,27 @@ const DocumentSaveReport& DocumentSourceSet::SaveAll()
     for (const DocumentRef& document : ChangedDocuments())
         (void)Save(document);
     return Report;
+}
+
+bool DocumentSourceSet::SaveChanged(std::string& error)
+{
+    const std::vector<DocumentRef> changed = ChangedDocuments();
+    (void)SaveAll();
+    for (const DocumentRef& document : changed)
+    {
+        const DocumentSaveResult* result = Report.Find(document);
+        if (result == nullptr)
+            continue;
+        const std::string label = "'" + document.Source->DocumentLabel(document.Key) + "'";
+        if (result->Status == DocumentSaveStatus::Conflict)
+            error = label + " changed on disk; settle it before going on";
+        else if (result->Status == DocumentSaveStatus::Failed)
+            error = label + " could not be saved" + (result->Error.empty() ? "" : ": " + result->Error);
+        else
+            continue;
+        return false;
+    }
+    return true;
 }
 
 DocumentSaveResult DocumentSourceSet::Save(const DocumentRef& document)

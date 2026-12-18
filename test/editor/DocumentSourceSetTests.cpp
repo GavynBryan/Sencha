@@ -201,3 +201,25 @@ TEST_F(TwoSources, DestroyingASourceThatStillHasChangesIsAnError)
     };
     EXPECT_DEBUG_DEATH(destroyChanged(), "destroyed with changes nobody saved or discarded");
 }
+
+TEST_F(TwoSources, SavingChangesStopsAtAConflictOrAFailureAndNamesTheDocument)
+{
+    Data.Edit("rig");
+    Events.Edit("walk");
+    std::string error;
+    EXPECT_TRUE(Set.SaveChanged(error)) << error;
+
+    Events.Edit("walk");
+    Events.Documents["walk"].SaveAs = DocumentSaveStatus::Conflict;
+    EXPECT_FALSE(Set.SaveChanged(error));
+    EXPECT_NE(error.find("'walk' changed on disk"), std::string::npos) << error;
+
+    error.clear();
+    Events.Documents["walk"].SaveAs = DocumentSaveStatus::Failed;
+    EXPECT_FALSE(Set.SaveChanged(error));
+    EXPECT_NE(error.find("'walk' could not be saved: disk full"), std::string::npos) << error;
+
+    error.clear();
+    Events.Documents["walk"].SaveAs = DocumentSaveStatus::SavedWithProblems;
+    EXPECT_TRUE(Set.SaveChanged(error)) << "a document written with problems is still written";
+}

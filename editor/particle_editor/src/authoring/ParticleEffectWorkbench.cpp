@@ -37,10 +37,7 @@ ParticleEffectWorkbench::ParticleEffectWorkbench(DataDocumentStore& store, std::
 
 void ParticleEffectWorkbench::RefreshAssets()
 {
-    EffectFiles.clear();
-    for (ProjectFile& file : ScanProjectFiles(Roots))
-        if (file.Subtype == kParticleEffectType)
-            EffectFiles.push_back(std::move(file));
+    EffectFiles = ScanProjectFilesOfSubtype(Roots, kParticleEffectType);
 }
 
 DataDocument* ParticleEffectWorkbench::Effect()

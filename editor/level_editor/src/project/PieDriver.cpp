@@ -21,64 +21,30 @@ constexpr std::string_view kHostPortCVar = "editor.pie.host_port";
 constexpr std::int64_t kDefaultHostPort = 27500;
 } // namespace
 
-PieDriver::PieDriver(Engine& engine, WorldDocument& world, ProjectDescriptor* project, RuntimeAssets* assets)
+PieDriver::PieDriver(Engine& engine, ProjectDescriptor* project)
     : Engine_(engine)
-    , World_(world)
     , Project_(project)
-    , Assets_(assets)
 {
 }
 
-bool PieDriver::PreparePlay(const std::string& map,
-                            std::vector<std::string>& startupArgs,
-                            std::string& label,
-                            std::string& appPath)
+bool PieDriver::CanLaunch(std::string& error)
 {
-    Logger& log = Engine_.Logging().GetLogger<PieDriver>();
-    if (std::string gateError; SaveGate && !SaveGate(gateError))
-    {
-        log.Error("play: {}", gateError);
-        return false;
-    }
-
     if (Project_ == nullptr)
     {
-        log.Error("play: no project open (set SENCHA_PROJECT)");
+        error = "no project is open";
         return false;
     }
-
-    // An explicit map plays single-zone; otherwise the last cook decides:
-    // a cooked world launches the streaming path from the focus zone.
-    if (!map.empty())
+    if (IsPlaying())
     {
-        startupArgs = { "+map", map };
-        label = map;
-    }
-    else if (!LastCookedWorld_.empty())
-    {
-        startupArgs = { "+world", LastCookedWorld_ };
-        if (!LastCookedZone_.empty())
-            startupArgs.push_back(LastCookedZone_);
-        label = LastCookedWorld_ + " (zone " + LastCookedZone_ + ")";
-    }
-    else
-    {
-        log.Error("play: nothing cooked; cook first or pass a map name");
+        error = "a play session is already running";
         return false;
     }
-
-    appPath = ResolveHostAppPath();
-
-    // Preflight the two paths fork/exec cannot report before it is too late: a
-    // missing host binary and a missing game module both otherwise leave the
-    // child dead at exit 127 with the editor reporting a phantom "session
-    // started". Resolve the module the way the child will (relative to the
-    // project directory it chdir's into).
+    // fork/exec cannot report a missing host binary or game module, only a child
+    // dead at exit 127. The module resolves as the child will, from the project.
     std::error_code ec;
-    if (!std::filesystem::exists(appPath, ec))
+    if (const std::string app = ResolveHostAppPath(); !std::filesystem::exists(app, ec))
     {
-        log.Error("play failed: host app not found at '{}' (build the 'app' "
-                  "target for this build tree)", appPath);
+        error = "the game host was not found at '" + app + "'; build the 'app' target";
         return false;
     }
     const std::filesystem::path modulePath =
@@ -87,49 +53,42 @@ bool PieDriver::PreparePlay(const std::string& map,
             : std::filesystem::path(Project_->Directory) / Project_->GameModulePath;
     if (!std::filesystem::exists(modulePath, ec))
     {
-        log.Error("play failed: game module not found at '{}' (build the "
-                  "project's game module)", modulePath.generic_string());
+        error = "the game module was not found at '" + modulePath.generic_string() + "'; build it";
         return false;
     }
-
     return true;
 }
 
-void PieDriver::Play(const std::string& map)
+bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::string& error)
 {
+    if (!CanLaunch(error))
+        return false;
     Logger& log = Engine_.Logging().GetLogger<PieDriver>();
-
-    std::vector<std::string> startupArgs;
-    std::string label;
-    std::string app;
-    if (!PreparePlay(map, startupArgs, label, app))
-        return;
+    const std::string app = ResolveHostAppPath();
+    const std::vector<std::string> startupArgs = PlayArguments(target);
+    if (topology == PlayTopology::Hosted)
+    {
+        if (!LaunchHosted(app, startupArgs, error))
+            return false;
+        log.Info("play: hosted session started ({})", PlayTargetLabel(target));
+        return true;
+    }
 
     // CWD is the project directory: the game resolves its content roots
     // ("assets", "assets/.cooked") relative to it, exactly as a shipped game.
     std::string commandLine;
     for (const std::string& arg : startupArgs)
         commandLine += " " + arg;
-    log.Info("play: {} --game {}{} (cwd {})",
-             app, Project_->GameModulePath, commandLine, Project_->Directory);
-
-    std::string error;
+    log.Info("play: {} --game {}{} (cwd {})", app, Project_->GameModulePath, commandLine, Project_->Directory);
     if (!Pie.Launch(app, Project_->GameModulePath, Project_->Directory, startupArgs, &error))
-        log.Error("play failed: " + error);
-    else
-        log.Info("play: session started (" + label + ")");
+        return false;
+    log.Info("play: session started ({})", PlayTargetLabel(target));
+    return true;
 }
 
-void PieDriver::PlayHosted(const std::string& map)
+bool PieDriver::LaunchHosted(const std::string& app, const std::vector<std::string>& startupArgs,
+                             std::string& error)
 {
-    Logger& log = Engine_.Logging().GetLogger<PieDriver>();
-
-    std::vector<std::string> startupArgs;
-    std::string label;
-    std::string app;
-    if (!PreparePlay(map, startupArgs, label, app))
-        return;
-
     const std::string port =
         std::to_string(ReadCVarInt(&Engine_.Console().Registry(), kHostPortCVar, kDefaultHostPort));
 
@@ -140,12 +99,10 @@ void PieDriver::PlayHosted(const std::string& map)
     hostArgs.push_back("--headless");
     hostArgs.push_back("+host");
     hostArgs.push_back(port);
-
-    std::string error;
     if (!HostPie.Launch(app, Project_->GameModulePath, Project_->Directory, hostArgs, &error))
     {
-        log.Error("play failed: host " + error);
-        return;
+        error = "host " + error;
+        return false;
     }
 
     // The player: no map of its own. It is told which world to load by the
@@ -155,11 +112,10 @@ void PieDriver::PlayHosted(const std::string& map)
     if (!Pie.Launch(app, Project_->GameModulePath, Project_->Directory, clientArgs, &error))
     {
         HostPie.Stop();
-        log.Error("play failed: client " + error);
-        return;
+        error = "client " + error;
+        return false;
     }
-
-    log.Info("play: hosted session started (" + label + " on port " + port + ")");
+    return true;
 }
 
 void PieDriver::Stop()
@@ -216,29 +172,6 @@ std::string PieDriver::ResolveHostAppPath() const
 
 void PieDriver::RegisterCommands(ConsoleRegistry& registry, std::string_view commandOwner)
 {
-    ConsoleCommandMetadata play;
-    play.Name = "play";
-    play.Owner = std::string(commandOwner);
-    play.Usage = "play [map]";
-    play.Help = "Launch the project in the app host (PIE); map defaults to the last cooked level.";
-    play.Callback = [this](ConsoleExecutionContext&, std::span<const std::string> args) {
-        Play(args.empty() ? LastCookedMap_ : args.front());
-        return ConsoleResult{};
-    };
-    registry.RegisterCommand(std::move(play));
-
-    ConsoleCommandMetadata playHosted;
-    playHosted.Name = "playserver";
-    playHosted.Owner = std::string(commandOwner);
-    playHosted.Usage = "playserver [map]";
-    playHosted.Help = "Launch the project as a dedicated host plus a client joined "
-                      "to it; map defaults to the last cooked level.";
-    playHosted.Callback = [this](ConsoleExecutionContext&, std::span<const std::string> args) {
-        PlayHosted(args.empty() ? LastCookedMap_ : args.front());
-        return ConsoleResult{};
-    };
-    registry.RegisterCommand(std::move(playHosted));
-
     registry.RegisterCVar({
         .Name = std::string(kHostPortCVar),
         .Owner = "editor",
