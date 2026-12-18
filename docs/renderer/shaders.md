@@ -88,9 +88,10 @@ sees those bindings, and shipping layouts stop at binding 2.
 
 Every vertex shader whose depth is tested against the scene projects a position measured
 from the eye: `WorldClipPosition(M, eye, world)` in `eye_relative_position.glsli` is
-`M * vec4(world - eye, 1)`, where `M` is `MakeEyeRelativeViewProjection(viewProjection, eye)`
-(`render/EyeRelativeViewProjection.h`), the view-projection with its translation column replaced by
-`viewProjection * (eye, 1)`.
+`M * vec4(world - eye, 1)`. `MakeEyeRelativeViewProjection(camera)`
+(`render/EyeRelativeViewProjection.h`) returns `M` transposed for upload, which is the camera's
+view-projection with its translation column replaced by `viewProjection * (eye, 1)`, and the
+eye as a `Vec4`, both from the one `CameraRenderData`.
 
 **Why.** The product `ViewProjection * vec4(world, 1)` sums terms as large as the world
 coordinates that cancel down to the distance from the eye. In 32 bits each clip component is
@@ -100,19 +101,22 @@ coplanar primitives with different vertices land on different depths. At 212 m t
 eye the terms are as small as the distance to what is drawn. What rounding is left in `M` is
 the same for every vertex of every pass given the same view, so it moves them all together
 (`EyeRelativeViewProjection.CoplanarTrianglesKeepOneDepthAtEveryDistanceFromTheOrigin`,
-under 2 steps at 0, 50, 212 and 1000 m over its eyes).
+under 2 steps at 0, 50, 212 and 1000 m over its eyes; measured at 1.5 to 1.7).
 
-**Agreement.** Passes of one view must derive `M` from the same `CameraRenderData`: its
-`ViewProjection` and its `Position`. The position only has to be near what is drawn, since it
-cancels out; a shaken camera's is not where its view matrix stands, and that is harmless. The
-include makes `gl_Position` invariant, which a pass testing for equal depth over the same
+**Agreement.** Every pass takes `M` and the eye it subtracts from one
+`MakeEyeRelativeViewProjection(camera)` call, so they cannot disagree. The eye only has to be
+near what is drawn, since it cancels out. `CameraRenderData::Position` is where the view matrix
+stands, shake included.
+
+The include makes `gl_Position` invariant, which a pass testing for equal depth over the same
 vertices (the outline mask) needs, and the subtraction `precise`, so a compiler cannot
 distribute the matrix over it.
 
 **What still limits it.** The world position itself is a 32-bit float before the eye is
 subtracted: the sum in a model matrix, or in an aperture's corner, rounds to the nearest
-8 micrometres between 128 and 256 m from the origin and 30 between 512 and 1024. A vertex on
-a plane floats hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing.
+float. Floats are 15 micrometres apart between 128 and 256 m from the origin, so the worst error
+there is 8 micrometres, and 61 apart between 512 and 1024 m, so 30. A vertex on a plane floats
+hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing.
 
 **Who uses it.** `mesh_forward` and `outline_mask` (through `mesh_position.glsli`),
 `linked_view_surface`, `particle_billboard`, `particle_mesh`, `colored`, `colored_instanced`,
@@ -221,7 +225,7 @@ There is no reflection step. Three mechanisms hold the contract:
    `ShadowPad1`, `ProbePad0`, `DebugViewPad0`, and so on.
 
 The matrix convention: `Mat4` is row-major on the CPU and every upload
-transposes (`MakeEyeRelativeViewProjection(...).Transposed()`, `item.WorldMatrix.Transposed()`),
+transposes (`MakeEyeRelativeViewProjection(camera)` does, `item.WorldMatrix.Transposed()`),
 so GLSL sees column-major matrices and `M * v` works as written.
 
 ## Hot reload

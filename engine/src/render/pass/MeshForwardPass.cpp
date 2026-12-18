@@ -593,10 +593,10 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
     const CameraRenderData& camera, const RenderLightSet& lights)
 {
     MeshViewUniforms uniforms{};
-    uniforms.EyeRelativeViewProjection =
-        MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed();
-    uniforms.ViewPositionTime = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z,
-                                     static_cast<float>(camera.TimeSeconds));
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    uniforms.EyeRelativeViewProjection = eyeView.Matrix;
+    uniforms.ViewPositionTime = eyeView.Eye;
+    uniforms.ViewPositionTime.W = static_cast<float>(camera.TimeSeconds);
     uniforms.AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f);
     uniforms.AmbientGround = Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z, 0.0f);
     uniforms.DiffuseWrap = lights.DiffuseWrap;

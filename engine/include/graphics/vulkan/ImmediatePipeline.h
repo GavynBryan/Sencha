@@ -163,12 +163,7 @@ public:
         };
         scissor.extent = { static_cast<uint32_t>(vpWidth), static_cast<uint32_t>(vpHeight) };
 
-        const PushConstants push{
-            .EyeRelativeViewProjection =
-                MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed(),
-            .Eye = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z, 0.0f),
-            .ViewportPixels = Vec2d{ vpWidth, vpHeight },
-        };
+        const PushConstants push = MakePushConstants(camera, vpWidth, vpHeight);
 
         VkBuffer vertexBuffer = Buffers->GetBuffer(allocation.Buffer);
         VkDeviceSize vertexOffset = allocation.Offset;
@@ -250,12 +245,7 @@ public:
                            static_cast<int32_t>(region.Min().Y) };
         scissor.extent = { static_cast<uint32_t>(vpWidth), static_cast<uint32_t>(vpHeight) };
 
-        const PushConstants push{
-            .EyeRelativeViewProjection =
-                MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed(),
-            .Eye = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z, 0.0f),
-            .ViewportPixels = Vec2d{ vpWidth, vpHeight },
-        };
+        const PushConstants push = MakePushConstants(camera, vpWidth, vpHeight);
 
         const VkBuffer buffers[2] = { Buffers->GetBuffer(vertexAllocation.Buffer),
                                       Buffers->GetBuffer(instanceAllocation.Buffer) };
@@ -310,6 +300,12 @@ private:
         Vec4  Eye;
         Vec2d ViewportPixels; // viewport size in pixels, for screen-space shaders
     };
+
+    static PushConstants MakePushConstants(const CameraRenderData& camera, float vpWidth, float vpHeight)
+    {
+        const EyeRelativeView view = MakeEyeRelativeViewProjection(camera);
+        return { view.Matrix, view.Eye, Vec2d{ vpWidth, vpHeight } };
+    }
 
     VkPipeline EnsurePipeline(const FrameContext& frame, bool onTop)
     {

@@ -172,9 +172,10 @@ void GpuGridRenderer::DrawViewport(VkCommandBuffer cmd,
     }
 
     GridPushConstants push{};
-    push.EyeRelativeViewProj =
-        MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed();
-    push.CenterFromEye = gridCenter - camera.Position;
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    const Vec3d eye{ eyeView.Eye.X, eyeView.Eye.Y, eyeView.Eye.Z };
+    push.EyeRelativeViewProj = eyeView.Matrix;
+    push.CenterFromEye = gridCenter - eye;
     push.HalfExtent    = viewport.Camera.Far;
     push.AxisU         = grid.AxisU;
     push.Spacing       = grid.Spacing;
@@ -182,7 +183,7 @@ void GpuGridRenderer::DrawViewport(VkCommandBuffer cmd,
     push.SubdivSpacing = subdivSpacing;
     push.GridForward   = gridForward;
     push.FadeEnd       = fadeEnd;
-    push.OriginFromEye = grid.Origin - camera.Position;
+    push.OriginFromEye = grid.Origin - eye;
     push.Style         = Vec4{ style.CellPx, style.Opacity, style.Brightness, style.FadeStart };
 
     // --- record draw ----------------------------------------------------------

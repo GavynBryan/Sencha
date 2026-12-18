@@ -389,7 +389,7 @@ editor frame spends around 80 KiB of its slice here. Layout is asserted field by
 
 | Offset | Field | Notes |
 |---|---|---|
-| 0 | `EyeRelativeViewProjection` | `MakeEyeRelativeViewProjection` of the view, transposed on upload; takes a world position less the camera position ([shaders.md](shaders.md#projecting-from-the-eye)) |
+| 0 | `EyeRelativeViewProjection` | `MakeEyeRelativeViewProjection(camera).Matrix`, already transposed; takes a world position less the camera position ([shaders.md](shaders.md#projecting-from-the-eye)) |
 | 64 | `ViewPositionTime` | xyz camera position, w `CameraRenderData::TimeSeconds` |
 | 80 | `AmbientSky` |  |
 | 96 | `AmbientGround` |  |

@@ -144,9 +144,10 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const C
     viewport.maxDepth = 1.0f;
     const VkRect2D scissor = ScissorOf(frame);
 
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
     const ParticleMeshPushConstants push{
-        .EyeRelativeViewProjection = MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed(),
-        .Eye = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z, 0.0f),
+        .EyeRelativeViewProjection = eyeView.Matrix,
+        .Eye = eyeView.Eye,
         .AmbientSky = ambient.Sky,
         .AmbientGround = ambient.Ground,
     };

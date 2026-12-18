@@ -157,11 +157,11 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRen
     const VkRect2D scissor = ScissorOf(frame);
 
     ParticlePushConstants push{};
-    push.EyeRelativeViewProjection =
-        MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed();
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    push.EyeRelativeViewProjection = eyeView.Matrix;
     push.CameraRight = Vec4(particles.CameraRight.X, particles.CameraRight.Y, particles.CameraRight.Z, 0.0f);
     push.CameraUp = Vec4(particles.CameraUp.X, particles.CameraUp.Y, particles.CameraUp.Z, 0.0f);
-    push.CameraPosition = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z, 1.0f);
+    push.CameraPosition = eyeView.Eye;
 
     const VkBuffer buffer = Buffers->GetBuffer(grant.Grant.Buffer);
     const VkBuffer buffers[] = { buffer, buffer };

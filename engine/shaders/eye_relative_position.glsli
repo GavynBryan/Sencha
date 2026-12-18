@@ -1,6 +1,7 @@
 // The projection of every pass that depth tests against the scene:
 // docs/renderer/shaders.md, "Projecting from the eye".
 
+// Invariant so shaders given the same vertices tie on depth (the outline mask).
 invariant gl_Position;
 
 vec4 ClipPositionFromEye(mat4 eyeRelativeViewProjection, vec3 fromEye)

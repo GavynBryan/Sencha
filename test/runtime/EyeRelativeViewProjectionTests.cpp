@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <graphics/vulkan/LinkedViewSurfacePass.h>
 #include <math/Angle.h>
 #include <render/CameraProjection.h>
 #include <render/EyeRelativeViewProjection.h>
+#include <render/extract/Camera.h>
 
 #include <algorithm>
 #include <array>
@@ -15,8 +17,11 @@ namespace
 // world-space product it replaced.
 Vec4 ClipFromEye(const Mat4& viewProjection, const Vec3d& eye, const Vec3d& world)
 {
+    CameraRenderData camera;
+    camera.ViewProjection = viewProjection;
+    camera.Position = eye;
     const Vec3d fromEye = world - eye;
-    return MakeEyeRelativeViewProjection(viewProjection, eye) * Vec4{ fromEye.X, fromEye.Y, fromEye.Z, 1.0f };
+    return MakeEyeRelativeViewProjection(camera).Matrix.Transposed() * Vec4{ fromEye.X, fromEye.Y, fromEye.Z, 1.0f };
 }
 
 Vec4 ClipFromWorld(const Mat4& viewProjection, const Vec3d&, const Vec3d& world)
@@ -107,18 +112,11 @@ TEST(EyeRelativeViewProjection, GivesTheClipPositionTheViewProjectionGives)
 
 TEST(EyeRelativeViewProjection, CoplanarTrianglesKeepOneDepthAtEveryDistanceFromTheOrigin)
 {
-    // The steps a surface on a wall is moved toward the eye to win its tie.
-    constexpr double kTieMargin = 8.0;
+    constexpr double kEyeRelativeSteps = 2.0;
+    constexpr double kTieMargin = -LinkedViewSurfaceDepthBias::Constant;
 
-    struct Case
-    {
-        float Distance;
-        bool WorldPositionsLoseTheTie;
-    };
-    for (const Case& c : { Case{ 0.0f, false }, Case{ 50.0f, true }, Case{ 212.0f, true }, Case{ 1000.0f, true } })
-    {
-        EXPECT_LT(WorstCoplanarDepthError(c.Distance, ClipFromEye), kTieMargin) << c.Distance << " m";
-        EXPECT_EQ(WorstCoplanarDepthError(c.Distance, ClipFromWorld) > kTieMargin, c.WorldPositionsLoseTheTie)
-            << c.Distance << " m";
-    }
+    for (const float distance : { 0.0f, 50.0f, 212.0f, 1000.0f })
+        EXPECT_LT(WorstCoplanarDepthError(distance, ClipFromEye), kEyeRelativeSteps) << distance << " m";
+    for (const float distance : { 212.0f, 1000.0f })
+        EXPECT_GT(WorstCoplanarDepthError(distance, ClipFromWorld), kTieMargin) << distance << " m";
 }

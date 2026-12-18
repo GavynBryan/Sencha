@@ -151,9 +151,9 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
     const VkRect2D scissor = ScissorOf(frame);
 
     LinkedViewSurfacePushConstants push{};
-    push.EyeRelativeViewProjection =
-        MakeEyeRelativeViewProjection(camera.ViewProjection, camera.Position).Transposed();
-    push.Eye = Vec4(camera.Position.X, camera.Position.Y, camera.Position.Z, 0.0f);
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    push.EyeRelativeViewProjection = eyeView.Matrix;
+    push.Eye = eyeView.Eye;
     push.InverseExtent = Vec2d(1.0f / static_cast<float>(frame.TargetExtent.width),
                                1.0f / static_cast<float>(frame.TargetExtent.height));
     push.DepthBias = LinkedViewSurfaceDepthBias::Constant * kDepthBiasStep;
