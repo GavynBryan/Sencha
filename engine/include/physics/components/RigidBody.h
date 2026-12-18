@@ -49,6 +49,11 @@ RigidBody
     SENCHA_FIELD("motion_quality")
     SENCHA_TOOLTIP("Swept stops a small, fast dynamic body at a thin wall it would otherwise pass through, at a cost.")
     BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
+
+    SENCHA_FIELD("max_speed")
+    SENCHA_LABEL("Speed limit")
+    SENCHA_TOOLTIP("Metres per second: the fastest a dynamic body goes, however it is thrown or falls.")
+    float MaxSpeed = kDefaultBodyMaxSpeed;
 };
 
 template <>

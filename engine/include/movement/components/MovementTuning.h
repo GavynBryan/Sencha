@@ -4,6 +4,7 @@
 #include <ecs/ComponentTraits.h>
 #include <ecs/ComponentTypeId.h>
 #include <movement/MovementProfileData.h>
+#include <physics/PhysicsTypes.h>
 #include <world/ComponentAssetOwnership.h>
 
 #include <cstddef>
@@ -67,6 +68,8 @@ struct SENCHA_COMPONENT("sencha.resolved_movement_tuning") ResolvedMovementTunin
     // Metres of ground one stride covers, a step with each foot; zero counts no
     // strides (StrideCycle).
     float StrideLength = 0.0f;
+    // Metres per second, every contribution together: what it runs, falls and is thrown at.
+    float SpeedLimit = kDefaultCharacterSpeedLimit;
 };
 
 #if !defined(SENCHA_CODEGEN)

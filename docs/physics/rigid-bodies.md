@@ -13,6 +13,7 @@ body that moves:
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
 | `motion_quality` | `discrete` (the default) or `swept`; see "Motion quality" |
+| `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. Read when the body is made, as the damping is |
 
 Every field has a default, so a level authors only what it changes:
 `"RigidBody": {"motion": "dynamic"}` is a crate that falls. Kyusu offers the

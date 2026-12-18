@@ -57,6 +57,12 @@ struct EnumSchema<BodyMotionQuality>
 inline constexpr float kDefaultBodyFriction = 0.2f;
 inline constexpr float kDefaultBodyRestitution = 0.0f;
 
+// Metres per second a dynamic body stops at unless it is authored otherwise.
+inline constexpr float kDefaultBodyMaxSpeed = 500.0f;
+// The same for a character. Local collision sets reach far enough for one tick at this
+// speed (docs/physics/local-collision.md, "Limits").
+inline constexpr float kDefaultCharacterSpeedLimit = 50.0f;
+
 // Coarse collision category. Drives broadphase pairing: Static never pairs with
 // Static, everything solid pairs with Static and Moving, Trigger reports overlap
 // without resolving it. A fixed, mechanical set; gameplay collision rules layer

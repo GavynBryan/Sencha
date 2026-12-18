@@ -181,6 +181,25 @@ TEST(MotionCompositionTest, ComposesRelativeChannelsSupportAndImpulse)
     EXPECT_FLOAT_EQ(request.GravityScale, 0.5f);
 }
 
+// The limit is on the total, whatever added to it, and keeps its direction.
+TEST(MotionCompositionTest, TheTotalIsHeldToTheSpeedLimitInItsOwnDirection)
+{
+    LocomotionOutput locomotion{ .Velocity = Vec3d(10.0f, -20.0f, 0.0f), .SpeedLimit = 10.0f };
+    SupportState support;
+    support.Kind = SupportKind::Stable;
+    support.SurfaceVelocity = Vec3d(10.0f, 0.0f, 0.0f);
+    const MotionImpulse thrown{ .DeltaVelocity = Vec3d(10.0f, -20.0f, 0.0f) };
+
+    const MotionRequest held = ComposeMotion(locomotion, &support, MotionAxisOverride{}, thrown);
+    EXPECT_NEAR(held.Velocity.X, 6.0f, 1e-4f);
+    EXPECT_NEAR(held.Velocity.Y, -8.0f, 1e-4f);
+    EXPECT_FLOAT_EQ(held.SpeedLimit, 10.0f);
+
+    locomotion.SpeedLimit = 50.0f;
+    EXPECT_EQ(ComposeMotion(locomotion, &support, MotionAxisOverride{}, thrown).Velocity, Vec3d(30.0f, -40.0f, 0.0f))
+        << "at the limit exactly, nothing is taken away";
+}
+
 TEST(MotionCompositionTest, RecordsWhetherAnActionReplacedThePlanarChannel)
 {
     const LocomotionOutput locomotion{ .Velocity = Vec3d(3.0f, 0.0f, 0.0f) };

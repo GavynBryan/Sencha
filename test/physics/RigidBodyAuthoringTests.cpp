@@ -110,7 +110,7 @@ TEST_F(RigidBodyAuthoring, TheMotionIsWrittenByNameAndABodyIsSaved)
     ASSERT_NE(record.Find("motion"), nullptr);
     EXPECT_EQ(record.Find("motion")->AsString(), "kinematic");
     for (const char* field : { "mass", "gravity_scale", "linear_damping", "angular_damping", "linear_velocity",
-                               "angular_velocity", "asleep", "motion_quality" })
+                               "angular_velocity", "asleep", "motion_quality", "max_speed" })
         EXPECT_NE(record.Find(field), nullptr) << field;
 }
 
@@ -136,6 +136,22 @@ TEST_F(RigidBodyAuthoring, AnAuthoredVelocityIsTheBodysFirst)
     Tick();
     EXPECT_NEAR(Local(crate).Position.X, 3.0f * kDt, 1e-3f) << "the authored velocity did not move it on its first step";
     EXPECT_NEAR(Body(crate).LinearVelocity.X, 3.0f, 1e-3f);
+}
+
+TEST_F(RigidBodyAuthoring, AnAuthoredSpeedLimitHoldsTheBodyAndOneWithoutItKeepsTheDefault)
+{
+    const EntityId old = Authored(R"({"Transform": {"local": {"position": [0, 4, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
+                                      "collider": {"shape": {"type": "sphere", "radius": 0.25}},
+                                      "RigidBody": {"motion": "dynamic", "gravity_scale": 0,
+                                                    "linear_velocity": [90, 0, 0], "linear_damping": 0}})");
+    const EntityId limited = Authored(R"({"Transform": {"local": {"position": [0, 8, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
+                                          "collider": {"shape": {"type": "sphere", "radius": 0.25}},
+                                          "RigidBody": {"motion": "dynamic", "gravity_scale": 0, "max_speed": 12,
+                                                        "linear_velocity": [90, 0, 0], "linear_damping": 0}})");
+    EXPECT_FLOAT_EQ(Body(old).MaxSpeed, kDefaultBodyMaxSpeed);
+    Tick(2);
+    EXPECT_NEAR(Body(old).LinearVelocity.X, 90.0f, 1e-2f);
+    EXPECT_NEAR(Body(limited).LinearVelocity.X, 12.0f, 1e-2f);
 }
 
 TEST_F(RigidBodyAuthoring, ABodyAuthoredAsleepDoesNotMoveUntilTouched)
