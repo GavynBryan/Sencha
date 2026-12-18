@@ -258,7 +258,7 @@ TEST_F(LinkEditorCommandTest, MakingAPairIsOneStepAcrossThreeDocuments)
     ASSERT_NE(ApertureIn(Room, placed.ApertureA), nullptr);
     ASSERT_NE(ApertureIn(Hall, placed.ApertureB), nullptr);
     EXPECT_TRUE(LinkRules(link->Id).empty()) << "a fresh pair validates";
-    EXPECT_EQ(StateOfLink(*link, World.ValidationRecords()), LinkState::Linked);
+    EXPECT_EQ(StateOfLink(*link, World.ValidationRecords()), AuthoredLinkState::Linked);
     ASSERT_EQ(Selection.GetSelection().size(), 1u);
     EXPECT_EQ(Selection.GetPrimarySelection().Entity, WorldScene().GetScene().EntityWithPersistentId(placed.Link));
     EXPECT_TRUE(World.IsWorldSceneFocused());
@@ -595,7 +595,7 @@ TEST_F(LinkEditorCommandTest, DeletingAnApertureLeavesTheLinkInvalidAndRepairabl
     Stack.Execute(MakeDeleteEntitiesCommand(std::span(&doomed, 1), Zone(Room).GetScene(), Zone(Room), Selection));
     const LinkId id = LinkKnownBy(placed.Link)->Id;
     EXPECT_TRUE(Has(LinkRules(id), "partition.link.endpoint_not_aperture"));
-    EXPECT_EQ(StateOfLink(*LinkKnownBy(placed.Link), World.ValidationRecords()), LinkState::Invalid);
+    EXPECT_EQ(StateOfLink(*LinkKnownBy(placed.Link), World.ValidationRecords()), AuthoredLinkState::Invalid);
 
     const PersistentEntityId spare = Zone(Room).GetScene().PersistentIdOf(AddLooseAperture(Room, { -12, 2, 0 }));
     const std::unique_ptr<IEditorComponentAdapter> adapter = MakeWorldLinkEditorAdapter();

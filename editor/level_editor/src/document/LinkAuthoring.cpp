@@ -89,13 +89,13 @@ void ShiftLinkedApertures(Transform3f& edited, Transform3f& partner, Vec2d offse
     AffordanceHandleMath::ShiftRectangleCentre(partner, Vec2d{ -offset.X, offset.Y });
 }
 
-LinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> records)
+AuthoredLinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> records)
 {
     for (const ContentRiskRecord& record : records)
         if (record.Kind == ContentRiskSourceKind::Link && record.SourceId == link.Id.Value
             && record.Severity == ContentRiskSeverity::Error)
-            return LinkState::Invalid;
-    return NamesApertures(link) ? LinkState::Linked : LinkState::DemandOnly;
+            return AuthoredLinkState::Invalid;
+    return NamesApertures(link) ? AuthoredLinkState::Linked : AuthoredLinkState::DemandOnly;
 }
 
 ApertureState StateOfAperture(std::span<const ApertureClaim> claims, std::span<const ContentRiskRecord> records)
@@ -106,9 +106,9 @@ ApertureState StateOfAperture(std::span<const ApertureClaim> claims, std::span<c
         return ApertureState::Invalid;
     switch (StateOfLink(claims.front().Value, records))
     {
-    case LinkState::Linked: return ApertureState::Linked;
-    case LinkState::DemandOnly:
-    case LinkState::Invalid: return ApertureState::Invalid;
+    case AuthoredLinkState::Linked: return ApertureState::Linked;
+    case AuthoredLinkState::DemandOnly:
+    case AuthoredLinkState::Invalid: return ApertureState::Invalid;
     }
     return ApertureState::Invalid;
 }

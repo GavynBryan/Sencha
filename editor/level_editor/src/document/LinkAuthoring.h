@@ -79,7 +79,7 @@ inline constexpr float kLinkFaceLean = 0.17f;
 // two apertures does not change.
 void ShiftLinkedApertures(Transform3f& edited, Transform3f& partner, Vec2d offset);
 
-enum class LinkState : std::uint8_t
+enum class AuthoredLinkState : std::uint8_t
 {
     DemandOnly,
     Linked,
@@ -87,7 +87,7 @@ enum class LinkState : std::uint8_t
 };
 
 // What the world's validation records say of `link`.
-[[nodiscard]] LinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> records);
+[[nodiscard]] AuthoredLinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> records);
 
 enum class ApertureState : std::uint8_t
 {

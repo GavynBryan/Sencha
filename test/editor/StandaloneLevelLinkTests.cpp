@@ -228,7 +228,7 @@ TEST_F(StandaloneLevelLinkTest, TheEndPickerListsTheLevelsAperturesAndPickingOne
     EXPECT_EQ(link->ZoneA, kSceneLevelZone);
     EXPECT_EQ(link->ZoneB, kSceneLevelZone);
     EXPECT_TRUE(LinkRules(link->Id).empty());
-    EXPECT_EQ(StateOfLink(*link, World.ValidationRecords()), LinkState::Linked);
+    EXPECT_EQ(StateOfLink(*link, World.ValidationRecords()), AuthoredLinkState::Linked);
     EXPECT_EQ(FindProperty(adapter->InspectorNodes(context), "zone_a"), nullptr) << "one zone has no zone rows";
 }
 

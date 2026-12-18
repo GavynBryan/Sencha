@@ -193,15 +193,15 @@ TEST(LinkAuthoring, StatesReadFromTheValidationRecords)
 {
     WorldLink link;
     link.Id = LinkId{ 7 };
-    EXPECT_EQ(StateOfLink(link, {}), LinkState::DemandOnly);
+    EXPECT_EQ(StateOfLink(link, {}), AuthoredLinkState::DemandOnly);
     link.EndpointA.Target = PersistentEntityId{ 10 };
     link.EndpointB.Target = PersistentEntityId{ 20 };
-    EXPECT_EQ(StateOfLink(link, {}), LinkState::Linked);
+    EXPECT_EQ(StateOfLink(link, {}), AuthoredLinkState::Linked);
     const std::vector<ContentRiskRecord> warned{ Record(link.Id, ContentRiskSeverity::Warning, "other") };
-    EXPECT_EQ(StateOfLink(link, warned), LinkState::Linked);
+    EXPECT_EQ(StateOfLink(link, warned), AuthoredLinkState::Linked);
     const std::vector<ContentRiskRecord> broken{ Record(link.Id, ContentRiskSeverity::Error, "partition.link.extents_differ"),
                                                  Record(LinkId{ 8 }, ContentRiskSeverity::Warning, "other") };
-    EXPECT_EQ(StateOfLink(link, broken), LinkState::Invalid);
+    EXPECT_EQ(StateOfLink(link, broken), AuthoredLinkState::Invalid);
 
     EXPECT_EQ(StateOfAperture({}, {}), ApertureState::Unlinked);
     const std::vector<ApertureClaim> one{ { .Link = PersistentEntityId{ 1 }, .Value = link, .IsEndB = false } };
