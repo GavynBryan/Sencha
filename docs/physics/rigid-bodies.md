@@ -460,7 +460,7 @@ the simulation, so no query, contact, sensor, body count or capacity meets it, a
 constraint. It is set on the follower as each step begins and moved as the target does. Locked axes
 are velocity motors: the constraint's own position correction closes only part of an error a step.
 Driven poses are solved after every joint, in the order they were made or `OrderConstraints` gives.
-`OrderConstraints` orders joints among joints and poses among poses, so listing both together cannot move a pose before a joint.
+`OrderConstraints` orders each kind among itself, so listing both together cannot move a pose before a joint.
 
 **A far target.** `PhysicsWorldConfig::MaxDriveClosingSpeed` and `MaxDriveClosingAngularSpeed`
 (50 m/s and 30 rad/s) cap how fast a driven pose closes on its target, past the target's own motion,
@@ -742,7 +742,8 @@ trace hash is the same with it as without.
 
 `PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
 every body's pose and velocities by their exact bits against one constant for every
-platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint, and
+platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint and
+`VehicleTrace.HashIsStable` for one of cars (`docs/physics/vehicles.md`), and
 `JointedDevice` stops a door, a lever, a pendulum, a pulley and a chain half way, by a save and by their
 zone leaving, and finds each on its course again. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
 i7-13620H, one pinned CPU), the switch costs nothing measurable here: the summed

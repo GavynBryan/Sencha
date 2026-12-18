@@ -192,4 +192,17 @@ check_except "a PhysicsWorld is constructed outside PhysicsStepSystem" \
       'physics/PhysicsStepSystem\.h:[0-9]+:|physics/PhysicsWorld\.(h|cpp):[0-9]+:|authoring/AnimationPreviewSession\.(h|cpp):[0-9]+:|authoring/ParticlePreviewSession\.(h|cpp):[0-9]+:' \
       "$ENGINE" "$ROOT/app" "$ROOT/editor" "$ROOT/example" "$ROOT/templates"
 
+# L. A vehicle is a body that something drives, so what handles every body, and
+# what replays every pawn, knows of none: a special case there would be met by
+# each crate and character too. The second rule lists where vehicles are known;
+# the directories that gain their components, seats and prediction join it.
+check "code for every body or pawn names a vehicle" \
+      'Vehicle' \
+      "$ENGINE/include/physics/RigidBodyBinding.h" "$ENGINE/src/physics/RigidBodyBinding.cpp" \
+      "$ENGINE/include/prediction/PawnStateReplay.h" "$ENGINE/src/prediction/PawnStateReplay.cpp"
+check_except "a vehicle is named outside the code that is about vehicles" \
+      '(^|[^A-Za-z_])((Saved|Wheeled|Tracked|Driven)?Vehicle(Controls|State|Reading|Desc)?)([^A-Za-z_]|$)' \
+      'engine/(include|src)/physics/' \
+      "$ENGINE/include" "$ENGINE/src"
+
 exit $status

@@ -3091,3 +3091,8 @@ under an entity that snaps snaps with it.
 `kDefaultBodyMotionQuality` is `Swept`, where `BodyDesc` and `RigidBody` defaulted to `Discrete`. A
 level that says nothing of it gets the new default; one that says `discrete` keeps it. The scene format
 is unchanged.
+
+`PhysicsWorld` gains vehicles: `AddWheeledVehicle`, `CanCarryVehicle`, `ApplyVehicleControls`,
+`SaveVehicleState`, `RestoreVehicleState` and `ReadVehicle`, with their types in
+`physics/VehicleTypes.h` and `physics/VehicleFaults.h`. `OrderConstraints` orders vehicles among
+vehicles, which are solved before every joint. Existing bodies and joints behave as before.

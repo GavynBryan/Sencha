@@ -24,7 +24,7 @@
 #include <cmath>
 #include <utility>
 
-PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(std::variant<std::monostate, DrivenPose, Joint> constraint)
+PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(HeldConstraint constraint)
 {
     uint32_t index = static_cast<uint32_t>(Constraints.size());
     if (FreeConstraintSlots.empty())
@@ -56,6 +56,12 @@ void PhysicsWorldImpl::ReleaseConstraint(uint32_t index)
         Breaker.Forget(*joint->Backend);
         System.RemoveConstraint(joint->Backend);
         WakePair(joint->A, joint->B);
+    }
+    if (const JPH::Ref<DrivenVehicle>* vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held))
+    {
+        System.RemoveStepListener(*vehicle);
+        System.RemoveConstraint(*vehicle);
+        System.GetBodyInterface().ActivateBody((*vehicle)->GetVehicleBody()->GetID());
     }
     slot.Held = std::monostate{};
     ++slot.Generation;
@@ -223,8 +229,19 @@ bool Constrains(const ConstraintSlot& slot, PhysicsBodyId body)
 {
     if (const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held))
         return driven->Follower == body;
+    if (const JPH::Ref<DrivenVehicle>* vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held))
+        return ChassisOf(**vehicle) == body;
     const Joint* joint = std::get_if<Joint>(&slot.Held);
     return joint != nullptr && (joint->A == body || joint->B == body);
+}
+
+// The chassis of a vehicle may be well clear of what holds its wheels up.
+void AddChassisStandingOn(const PhysicsWorldImpl& impl, PhysicsBodyId body, std::vector<PhysicsBodyId>& standing)
+{
+    for (const ConstraintSlot& slot : impl.Constraints)
+        if (const auto* const vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held))
+            if ((*vehicle)->StandsOn(ToJph(body)))
+                standing.push_back(ChassisOf(**vehicle));
 }
 
 // A negative friction or speed limit is meaningless to the backend.
@@ -311,7 +328,8 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     for (uint32_t i = 0; i < Impl->Constraints.size(); ++i)
         if (Constrains(Impl->Constraints[i], id))
             Impl->ReleaseConstraint(i);
-    const std::vector<PhysicsBodyId> stoodOnIt = Impl->PairFilters.Forget(id);
+    std::vector<PhysicsBodyId> stoodOnIt = Impl->PairFilters.Forget(id);
+    AddChassisStandingOn(*Impl, id, stoodOnIt);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);
@@ -596,9 +614,6 @@ CollisionFilter PhysicsWorld::GetCollisionFilter(PhysicsBodyId id) const
 
 namespace
 {
-// Past every joint, so that what is held has the last word over what it is joined to.
-constexpr uint32_t kFirstPosePriority = 1u << 31;
-
 template <typename Drive>
 bool IsUsable(const Drive& drive, float most)
 {
