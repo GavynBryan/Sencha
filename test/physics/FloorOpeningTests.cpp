@@ -515,7 +515,7 @@ namespace
             (void)AddMovingBox(Physics, Vec3d(1.5f, 0.2f, 1.5f), Vec3d(40.0f, kCeiling - 0.4f, 0.0f));
         }
 
-        std::size_t Logged() { return Lines.Warnings.size() + Lines.Errors.size(); }
+        std::size_t Logged() { return Lines.Warnings().size() + Lines.Errors().size(); }
 
         std::uint64_t Refused() { return Stats().Refusals[static_cast<std::size_t>(CrossingRefusal::ExitBlocked)]; }
     };
