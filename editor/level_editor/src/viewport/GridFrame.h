@@ -3,6 +3,7 @@
 #include "GridSettings.h"
 
 #include <math/Angle.h>
+#include <math/geometry/3d/Plane.h>
 #include <math/Quat.h>
 #include <math/spatial/GridPlane.h>
 #include <math/Vec.h>
@@ -46,7 +47,7 @@ inline void Basis(const GridSettings& settings, Vec3d& u, Vec3d& n, Vec3d& v)
 
     const Vec3d n = normal.Normalized();
     // Project the edge into the face plane so U lies exactly in it.
-    Vec3d u = referenceEdgeDir - n * referenceEdgeDir.Dot(n);
+    Vec3d u = ProjectOntoPlane(referenceEdgeDir, n);
     if (u.SqrMagnitude() < kEpsilon)
         return false;
     u = u.Normalized();
