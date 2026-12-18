@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <shaders/kMeshForwardFragLightImagesSpv.h>
 #include <shaders/kMeshForwardFragSpv.h>
 #include <shaders/kMeshForwardVertSpv.h>
 #include <shaders/kOutlineMaskFragSpv.h>
@@ -26,6 +27,15 @@ TEST(MeshShaderInterface, ForwardVertexWritesOnlyWhatItsFragmentReads)
 {
     const SpirvInterface vertex = ReadInterface(kMeshForwardVertSpv, kMeshForwardVertSpvWordCount);
     const SpirvInterface fragment = ReadInterface(kMeshForwardFragSpv, kMeshForwardFragSpvWordCount);
+    EXPECT_FALSE(vertex.Outputs.empty());
+    EXPECT_EQ(vertex.Outputs, fragment.Inputs);
+}
+
+TEST(MeshShaderInterface, ForwardVertexWritesOnlyWhatItsLightImageFragmentReads)
+{
+    const SpirvInterface vertex = ReadInterface(kMeshForwardVertSpv, kMeshForwardVertSpvWordCount);
+    const SpirvInterface fragment =
+        ReadInterface(kMeshForwardFragLightImagesSpv, kMeshForwardFragLightImagesSpvWordCount);
     EXPECT_FALSE(vertex.Outputs.empty());
     EXPECT_EQ(vertex.Outputs, fragment.Inputs);
 }

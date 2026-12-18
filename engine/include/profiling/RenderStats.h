@@ -142,6 +142,11 @@ struct RenderStats
     // Particles in a linked view past what the main view left of the budget.
     std::uint32_t ParticlesDroppedFromLinkedViews = 0;
 
+    // Lights carried through links, over every view: docs/renderer/linked-lights.md, "Counters".
+    std::uint32_t LightImageCandidates = 0;
+    std::uint32_t LightImagesPacked = 0;
+    std::uint32_t LightImagesDropped = 0;
+
     // Baked lighting residency: probe volumes holding GPU 3D textures.
     // Zone streaming drives this up and down; a stale nonzero count after
     // an unload is a leak.

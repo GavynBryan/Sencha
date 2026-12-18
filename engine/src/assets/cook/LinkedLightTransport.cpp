@@ -2,6 +2,7 @@
 
 #include <core/hash/ContentHash.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ConeReach.h>
 
 #include <algorithm>
 #include <cmath>
@@ -70,17 +71,11 @@ namespace
         return light.ConeScale > 0.0f ? -light.ConeOffset / light.ConeScale : -1.0f;
     }
 
-    bool SpotConeReachesSphere(const BakeDirectLight& light, const Vec3d& centre, float radius)
+    bool SpotReachesSphere(const BakeDirectLight& light, const Vec3d& centre, float radius)
     {
         if (light.ConeScale <= 0.0f)
             return light.ConeOffset > 0.0f;
-        const Vec3d toCentre = centre - light.Position;
-        const float distance = toCentre.Magnitude();
-        if (distance <= radius)
-            return true;
-        const float axisAngle = std::acos(std::clamp(toCentre.Dot(light.Direction) / distance, -1.0f, 1.0f));
-        const float outerAngle = std::acos(std::clamp(SpotOuterCosine(light), -1.0f, 1.0f));
-        return axisAngle < outerAngle + std::asin(radius / distance);
+        return ConeReachesSphere(light.Position, light.Direction, SpotOuterCosine(light), centre, radius);
     }
 
     BakeDirectLight CarryLight(const BakeDirectLight& light, const Transform3f& mapping)
@@ -117,17 +112,9 @@ LinkedTransportCounters& LinkedTransportCounters::operator+=(const LinkedTranspo
 
 bool LightReachesAperture(const BakeDirectLight& light, const ApertureFrame& aperture)
 {
-    if (ApertureSignedDistance(aperture, light.Position) <= ApertureTolerance::PlaneSide)
-        return false;
-    const Vec2d coordinates = ApertureCoordinates(aperture, light.Position);
-    const Vec3d nearest = aperture.Origin
-        + aperture.Right * std::clamp(coordinates.X, -aperture.HalfExtents.X, aperture.HalfExtents.X)
-        + aperture.Up * std::clamp(coordinates.Y, -aperture.HalfExtents.Y, aperture.HalfExtents.Y);
-    if ((nearest - light.Position).SqrMagnitude() >= light.Range * light.Range)
-        return false;
-    if (light.Kind != BakeLightKind::Spot)
-        return true;
-    return SpotConeReachesSphere(light, aperture.Origin, aperture.HalfExtents.Magnitude());
+    return SphereReachesApertureFromFront(aperture, light.Position, light.Range)
+        && (light.Kind != BakeLightKind::Spot
+            || SpotReachesSphere(light, aperture.Origin, aperture.HalfExtents.Magnitude()));
 }
 
 LinkedBakeHalo BuildLinkedBakeHalo(LinkId link,

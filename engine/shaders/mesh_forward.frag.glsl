@@ -50,24 +50,8 @@ void main()
     for (uint i = 0u; i < count; ++i)
     {
         GpuLight light = frame.Lights[i];
-        // A charted receiver's copy of a baked light is already in its
-        // lightmap; skipping the live light here is what keeps the term
-        // single-counted. Everything else receives baked lights live.
-        if ((light.Type & LIGHT_BAKED_BIT) != 0u && chartedReceiver)
-            continue;
-        light.Type &= LIGHT_TYPE_MASK;
-        if (light.Type > 1u)
-            continue;
-
-        // Past its range a light contributes exactly zero: the r^4 window
-        // clamps to 0, which zeroes Radiance and so both the diffuse and the
-        // specular term. Cull here so an unreachable light never pays for the
-        // shadow filter's texture taps. The epsilon matches the window's own
-        // denominator so a sub-epsilon range is not culled early.
-        vec3 toLight = light.PositionRange.xyz - inWorldPos;
-        float lightRange = max(light.PositionRange.w, 1e-4);
-        if (dot(toLight, toLight) >= lightRange * lightRange)
-            continue;
+        CONTINUE_UNLESS_LIGHT_LIVE(light, chartedReceiver);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(light, inWorldPos)
 
         float shadowVisibility = ResolveFilteredShadowVisibility(
             light, inWorldPos, geometricNormal);
@@ -78,6 +62,24 @@ void main()
         lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
         lit += specularTint * terms.Specular * terms.Radiance;
     }
+
+#ifdef MESH_LIGHT_IMAGES
+    uint imageCount = min(frame.LightImageCount, MAX_LIGHT_IMAGES);
+    for (uint i = 0u; i < imageCount; ++i)
+    {
+        GpuLightImage image = frame.LightImages[i];
+        CONTINUE_UNLESS_LIGHT_LIVE(image.Light, chartedReceiver);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(image.Light, inWorldPos)
+        if (!LightImageReaches(image, inWorldPos))
+            continue;
+
+        DirectLightTerms terms = EvaluateDirectLight(
+            image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
+            specularExponent, 1.0);
+        lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
+        lit += specularTint * terms.Specular * terms.Radiance;
+    }
+#endif
 
     // Baked static direct diffuse (diffuse only, no specular). The lights
     // that fed this term are skipped by the loop above on charted receivers,
