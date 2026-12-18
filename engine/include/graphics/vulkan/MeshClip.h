@@ -1,5 +1,6 @@
 #pragma once
 
+#include <graphics/vulkan/PipelineVariantSet.h>
 #include <math/Mat.h>
 #include <math/geometry/3d/Plane.h>
 
@@ -26,19 +27,11 @@ inline constexpr std::size_t kClipVariantCount = 2;
     return plane.has_value() ? 1u : 0u;
 }
 
-// Whether a pass has the clipped pipeline family. Failed is final until the pass is torn down:
-// a build that failed once is not retried every frame, and clipped draws are drawn whole.
-enum class ClippedFamilyState : std::uint8_t
+// The plane a draw is clipped by: its own while the pass has the clipped family, else none. Without
+// the family clipped draws are drawn whole.
+[[nodiscard]] inline std::optional<Plane> DrawnClipPlane(OnDemandFamilyState family, const std::optional<Plane>& plane)
 {
-    NotBuilt,
-    Ready,
-    Failed,
-};
-
-// The plane a draw is clipped by: its own while the pass has the clipped family, else none.
-[[nodiscard]] inline std::optional<Plane> DrawnClipPlane(ClippedFamilyState family, const std::optional<Plane>& plane)
-{
-    return family == ClippedFamilyState::Ready ? plane : std::nullopt;
+    return family == OnDemandFamilyState::Ready ? plane : std::nullopt;
 }
 
 // An affine `world` with `plane` in its bottom row: the matrix a clipped variant reads.

@@ -2889,6 +2889,29 @@ its `Acceleration` no longer includes gravity; `ParticleEnvironment` gains `Grav
 `kParticleStandardGravity` is gone. No component changes. Save, scene, cooked and wire
 formats are unchanged.
 
+## v126
+
+Live lights shine through the links set to carry them. `render/LightGpuTypes.h` gains `GpuLightImage`,
+`kMaxLightImages`, `MakeGpuLightImage` and `LightImageReaches`; `GpuLight` is unchanged.
+`RenderLightSet` gains `LightImageCount` and `LightImages`, so it and `RenderViewFrame`
+grow. The view uniform block (`MeshViewUniforms`, `mesh_view.glsli`) names its second
+count `LightImageCount` and ends in `LightImages`: every earlier offset stands, and a
+material shader built against the old block still reads what it read.
+`RenderViewExtraction::EndWithoutLinkedViews` is no longer static, `LinkedViewExtractInputs`
+gains `Visible` and `MaxLightImages`, and `DefaultRenderPipeline::ExtractLinkedViews` takes
+the visible partitions. `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 28 KiB.
+`RenderStats` gains three counters (capture schema 16). New headers:
+`math/geometry/3d/ConeReach.h`, `render/LightImageSelection.h` and
+`render/extract/LightImageExtraction.h`, which also declares `AnyLinkCarriesLiveLight`.
+
+`WorldLink` (`zone/WorldConnectionComponents.h`) gains `bool CarriesLiveLight`, schema field
+`carries_live_light`, default false, after `EndpointB`: the component grows and its layout
+changes. `ResolvedLink` gains `CarriesLiveLight` after `Upright`, which moves every later
+member. A scene or saved game written without the field loads with it off. The `World Link`
+schema fingerprint changes, so a level cooked before this version is refused at load with
+"recook the level" until it is cooked again. The wire format is unchanged: `WorldLink` is
+not replicated.
+
 ## v127
 
 What collides with what is data. `physics/PhysicsTypes.h` gains `CollisionFilter`,

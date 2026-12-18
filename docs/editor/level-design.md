@@ -74,7 +74,98 @@ Cook, Play and Stop sit in the rail's transport with a state lamp (idle,
 cooking, playing, failed). Play saves every document, cooks if needed and
 launches; a save conflict is a question to settle, and a failed save a
 problem, instead of launching.
-The transport popover holds the cook profile, lighting bake and hosted play.
+The transport popover holds the cook profile and lighting bake; hosted play is
+the `playserver` command.
+
+### Play
+
+Play, and the `play [map]` and `playserver [map]` commands, do three things in
+order, each by its owner: save every changed document (`DocumentSourceSet`),
+cook what is out of date (`CookSession`), and launch the game (`PieDriver`).
+`PlayLoop` decides what each is given, and tests without a window or a game
+process. Anything that stops a play is a problem in the problem list and the
+lamp's readout, and nothing launches:
+
+- a save that conflicts with its file or fails, naming the document;
+- no level or world to launch, a host app or game module not built, or a cook
+  already running;
+- a cook that fails for the level or world, or for a scene content names (see
+  below);
+- a cook that is cancelled. That one is a warning, and the lamp stays idle.
+
+While a play waits on its cook, another `play` is refused and leaves the waiting
+one as it was. A play that launches clears what the last one reported.
+
+**When a scene fails to cook.** The cook goes on past a scene that fails, so one
+run reports every scene that failed, each as its own problem with the cook's
+reason: the parse or load error, an instance that did not resolve or has no
+recorded id, an abstract scene asked for by name. A failure of the level or
+world, or of a scene some content document names, stops the play, since the
+game would load what failed. A failure of a scene under `prefabs/` that nothing
+names is a warning, and the play still launches: nothing the game is known to
+load reads it.
+
+**What it launches.** A level or a world, never a prefab: the level or world
+open; with a prefab open, the one open or played most recently this session; or
+the level a command names. A scene does not say it is a prefab, so Play goes by
+where it lies and what names it: one under `levels/` is a level, whatever names
+it; any other that lies under `prefabs/` or that content names (an `asset://`
+reference in a scene, data asset, material or world) is a prefab, since the game
+loads it through that reference; any other is a level, which is opened rather
+than named. A world is always a level.
+
+**What it cooks.** The level or world, and every scene it could load at run
+time: every scene under `prefabs/` and every scene any content document names,
+found through the project's `ReferenceIndex`. That covers a prefab placed or
+nested in the level and one only an ability, effect, presentation or game
+settings asset names. A scene a world holds as a zone is cooked by the world;
+an abstract one (only extended or included) has nothing to cook. Each runs as a
+unit of one cook in the session, collected on the owner thread one at a time
+and cooked on a worker; the readout counts the units. Cancel stops between
+units, or inside the one running.
+
+A scene cooks after every scene it names, directly or through documents that
+are not scenes (an enemy prefab names an ability, which names a projectile's
+cooked scene), since its own cook can read what that one cooked; the level or
+world cooks last. Scenes that name nothing of each other cook in path order, and
+scenes that name each other in a ring cook after the rest, in path order.
+
+**A save during the cook.** A document saved, or changed on disk, while the
+cook ran would launch stale. When the cook ends, Play asks the project's files
+again; if any was added, changed or removed since the play began, it runs the
+cook list once more before it launches. The second run finds every scene the
+first one cooked up to date, so it costs one fingerprint check per scene. It
+runs once: a save during the second run is cooked by the next play.
+
+**What it costs.** Whether a scene is out of date is the cook's own fingerprint
+check: an up-to-date scene is found so and writes nothing. That check still
+loads and composes each scene on the owner thread and hashes it on a worker, so
+an up-to-date project costs one load and one fingerprint per loadable scene, and
+a world rewrites its cooked manifest. The world open in the editor is cooked as
+it is held when it has nothing unsaved and its files have not changed under it;
+otherwise the cook reads it from disk. Finding the scenes reads each content
+document once a session, and after that only documents changed on disk.
+
+**Not covered.** A level the game opens only by a name in code, or a scene that
+only game code names outside `prefabs/`, is not found; play it by name, or cook
+it with Cook. Content roots other than the project's `assets/` are not cooked,
+as with Cook.
+
+**The Cook button** cooks the focused document or world, as before; cooking a
+prefab does not change what Play launches.
+
+**A prefab that can never spawn.** The game spawns a prefab carrying
+`Projectile` or `ContactLine` whole, as one entity and its children
+(`SpawnedPrefabComponents` in `app/SpawnedPrefabComponents.h`). A prefab
+carrying one with anything else at its top is reported in the problem list
+when it is saved or cooked, naming the prefab and each entity standing beside
+the root, with the fix: parent it under the root. A brush whose faces cook
+stands at the top whatever its parent, since its cells do, so its fix is to turn
+it into a mesh or move it out of the prefab; a sensor volume is an entity and
+cooks its faces as well, so its fix is to turn off Visible in game. A save
+checks every open document it wrote, not only the one in focus, so fixing a
+prefab and saving it clears its problems; a prefab deleted or renamed is let go
+at the next save or cook. Scenes under `levels/` are never held to this.
 
 ## Selection and context
 

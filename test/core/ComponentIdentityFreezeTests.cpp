@@ -157,7 +157,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x020F54FC4D6291C6ull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x4AA48FB24FD32794ull },
     { "World Dock",          0xBC443581184484CEull, MakeFourCC('W','D','C','K'), 0xB1FD184554231B63ull },
-    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xE5C61C85BA80D05Eull },
+    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xB5D31AE2A5B526EFull },
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0xE904F5176FE758FBull },
     { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0x3BB4469E11FF0CBDull },
     { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x29077D04099615BEull },

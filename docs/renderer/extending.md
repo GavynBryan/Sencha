@@ -394,7 +394,7 @@ is no frame-scoped uniform block to put it in.
 5. **Source**: usually `RenderLightSet`, filled from a cvar in
    `DefaultRenderPipeline::ApplyRendererCVars`.
 6. Check the size against the 8 KiB soft budget in
-   [constraints.md](constraints.md#performance-budgets). The block is 5712 bytes
+   [constraints.md](constraints.md#performance-budgets). The block is 6608 bytes
    today. Nothing enforces it at runtime beyond a warning, because clamping the
    descriptor range would hand the shader less than the block it declares --
    `FrameUniformRangeTests` is what fails when the block crosses the line.

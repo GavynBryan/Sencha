@@ -8,9 +8,11 @@
 #include <assets/cook/ProbeBake.h>
 #include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
+#include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <project/CookProfile.h>
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <memory>
@@ -182,10 +184,21 @@ private:
                                         const LightingCookParams& lightmapParams = {},
                                         const DocumentCookOptions& options = {});
 
+// What a cook of `document` sets at the top of its scene.
+struct CookedTop
+{
+    std::vector<EntityId> Entities; // each one it passes through without its parent
+    std::vector<EntityId> Cells;    // each brush whose faces it cooks into cells, apart from every entity
+
+    [[nodiscard]] std::size_t Count() const { return Entities.size() + Cells.size(); }
+};
+[[nodiscard]] CookedTop CookedTopEntities(const EditorDocument& document);
+
 // Loads a saved scene the way every cook reads one: the scenes it places
 // resolve under assetsRoot, and asset-handle components through `assets` when
-// given. False when the file does not load.
+// given. False, with `error` saying why, when the file does not load.
 [[nodiscard]] bool LoadDocumentForCook(EditorDocument& document,
                                        const std::filesystem::path& authoredScenePath,
                                        const std::filesystem::path& assetsRoot,
-                                       RuntimeAssets* assets);
+                                       RuntimeAssets* assets,
+                                       std::string* error = nullptr);

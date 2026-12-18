@@ -16,6 +16,15 @@
 #include <vector>
 
 class EditorDocument;
+class World;
+struct BrushCookSettings;
+
+// The settings `entity` cooks with: its own, or the defaults a brush without
+// any cooks with.
+[[nodiscard]] BrushCookSettings CookSettingsOf(const World& world, EntityId entity);
+// Whether a brush with `settings` cooks to anything: drawn in the game, or
+// colliding.
+[[nodiscard]] bool CooksToAnything(const BrushCookSettings& settings);
 
 //=============================================================================
 // CollectCookBrushes — the single bridge from authored brushes to the cook.

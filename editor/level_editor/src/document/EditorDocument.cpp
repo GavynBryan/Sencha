@@ -738,16 +738,20 @@ bool EditorDocument::SaveAs(std::string_view path)
     return Save();
 }
 
-bool EditorDocument::Load(std::string_view path)
+bool EditorDocument::Load(std::string_view path, std::string* error)
 {
     std::ifstream file{ std::string(path), std::ios::binary };
     if (!file.is_open())
+    {
+        if (error != nullptr)
+            *error = "the file could not be opened";
         return false;
+    }
 
     std::ostringstream buffer;
     buffer << file.rdbuf();
 
-    if (!LoadFromSceneText(buffer.str()))
+    if (!LoadFromSceneText(buffer.str(), error))
         return false;
 
     FilePath.assign(path);

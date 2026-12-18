@@ -549,6 +549,36 @@ if(SENCHA_ENABLE_VULKAN)
         endforeach()
     endforeach()
 
+    # The variants a view that draws light images selects: docs/renderer/linked-lights.md, "Cost".
+    set(_light_image_shaders "mesh_forward.frag.glsl|kMeshForwardFrag")
+    if(SENCHA_ENABLE_RENDER_PROFILING)
+        list(APPEND _light_image_shaders "mesh_debug_view.frag.glsl|kMeshDebugViewFrag")
+    endif()
+    foreach(_image_entry IN LISTS _light_image_shaders)
+        string(REPLACE "|" ";" _image_parts "${_image_entry}")
+        list(GET _image_parts 0 _image_source)
+        list(GET _image_parts 1 _image_var)
+        foreach(_image_variant IN ITEMS LightImages LightImagesClipDiscard)
+            set(_image_defines MESH_LIGHT_IMAGES)
+            if(_image_variant STREQUAL "LightImagesClipDiscard")
+                list(APPEND _image_defines MESH_CLIP_DISCARD)
+            endif()
+            sencha_compile_shader(
+                SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_image_source}"
+                STAGE frag
+                VARIANT ${_image_variant}
+                DEFINES ${_image_defines}
+                OUTPUT_SPV _image_spv
+            )
+            sencha_embed_spirv(
+                SOURCE_SPV "${_image_spv}"
+                VAR_NAME ${_image_var}${_image_variant}Spv
+                OUT_HEADER _image_header
+            )
+            list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_image_header}")
+        endforeach()
+    endforeach()
+
     list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
         "${_colored_vert_header}"
         "${_colored_instanced_vert_header}"

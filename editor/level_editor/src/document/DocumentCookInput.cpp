@@ -366,6 +366,25 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
 }
 } // namespace
 
+CookedTop CookedTopEntities(const EditorDocument& document)
+{
+    const EditorScene& scene = document.GetScene();
+    const World& world = document.GetRegistry().Components;
+    CookedTop top;
+    for (const EntityId entity : world.GetAliveEntities())
+    {
+        const EntityId parent = scene.GetParent(entity);
+        if (PassesThrough(document, entity) && (!parent.IsValid() || !PassesThrough(document, parent)))
+            top.Entities.push_back(entity);
+        // A sensor volume passes through as an entity and cooks its faces as well.
+        // Only the Render stream makes cells, so a brush not visible in game has none.
+        if (scene.TryGetBrush(entity) != nullptr && scene.IsEntityEffectivelyVisible(entity)
+            && scene.RoleOf(entity) == BrushRole::Solid && CookSettingsOf(world, entity).VisibleInGame)
+            top.Cells.push_back(entity);
+    }
+    return top;
+}
+
 DocumentCookInput::DocumentCookInput(std::unique_ptr<Data> data)
     : Input(std::move(data))
 {
@@ -624,12 +643,13 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
 bool LoadDocumentForCook(EditorDocument& document,
                          const std::filesystem::path& authoredScenePath,
                          const std::filesystem::path& assetsRoot,
-                         RuntimeAssets* assets)
+                         RuntimeAssets* assets,
+                         std::string* error)
 {
     document.SetContentRoots({ assetsRoot });
     if (assets != nullptr)
         document.SetAssetEnvironment(*assets);
-    return document.Load(authoredScenePath.generic_string());
+    return document.Load(authoredScenePath.generic_string(), error);
 }
 
 ProbeHaloZone CollectBakeHalo(const EditorDocument& document,

@@ -203,7 +203,10 @@ For each chosen request, into the next record:
    (`NarrowFrustumToBounds` over `ScissorScreenBounds`), so what lies beside the
    aperture on screen is not extracted. No outlines: they are a main-view effect.
 4. **Lights.** The main view's light set copied whole for its tunables, then
-   `LightExtractionSystem::Extract` and the far zone's probe volumes into it.
+   `LightExtractionSystem::Extract` and the far zone's probe volumes into it, then
+   the light images the view draws: lights carried into the far zone through any of
+   its links that carry live light ([linked-lights.md](linked-lights.md)). The main
+   view takes its own before the first linked view is extracted.
 5. **Particles.** Extracted and sorted for the carried camera, with what the
    main view and the views before it left of the drawn-particle budget
    (`ParticleBudgetLeft`). The oblique near plane clips particles behind the
@@ -441,7 +444,7 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1; each side to 16..4096 |
 | Target bytes | extent x (8 + depth texel) per view drawn | derived | a view whose target cannot be made draws flat; counted |
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat; counted in `linked_views_below_area_count` |
-| Main view-uniform floor | 24 KiB | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
+| Main view-uniform floor | 28 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
 `render.linked_views.max_depth 1` chooses exactly the views the one-hop selection
 chose at the same `render.linked_views.max`; it does not restore the old cost by
@@ -501,7 +504,7 @@ is proportional to total resident content.
 
 ## Counters
 
-`RenderStats`, capture schema 15: `linked_views_requested_count`, `_drawn_count`,
+`RenderStats`, capture schema 16: `linked_views_requested_count`, `_drawn_count`,
 `_dropped_count`, `_depth_limited_count`, `_below_area_count`,
 `linked_view_target_pixels_count`, `_drawn_pixels_count` (the scissor pixels the
 drawn views cover, the work they cost), `_target_bytes`,
@@ -615,6 +618,14 @@ if the figure's claim were broken.
   floor, the pillar and its shadow from room B's light. Only the linked view asks for
   that light's shadow; if its grant did not reach the view's lights the shadow is
   missing, and with another light's slot it falls the wrong way.
+- `linked_light_through`: head_on with the link set to carry live light
+  ([linked-lights.md](linked-lights.md)). Room A's light at (0, 4.5, 7.5) stands 3.3 m
+  in front of the opening, so its image stands 3.3 m behind the far end and lights, through
+  that end's rectangle only, a widening patch of room B's floor from z 5.3 back to about
+  z -2, the green block, the beam's top and the foot of the pillar. Room A is head_on's.
+  An opening identical to linked_head_on means the link's choice never reached the
+  extraction or the shader; light on room B's back wall or outside the patch's straight
+  edges means the aperture test is not applied.
 - `linked_cap_zero`: No view to spare: the opening shows the flat surface, a uniform
   dark colour. Room B in the opening means the cap is not applied.
 - `linked_half_scale`: head_on drawn into a half-size target: the same room B, softer. A
@@ -667,6 +678,13 @@ The `linked_oblique`, `linked_grazing` and `linked_through_link` references move
 when the recess box behind the aperture was removed. The first two lose the strip
 where the box's side faces drew the far side over the opening's reveal;
 `linked_through_link` moves one column at the flat surface's edge.
+
+The references were drawn before lights shone through links
+([linked-lights.md](linked-lights.md)). A link carries live light only when set to, and
+only `light_through` sets it, so every other figure draws no light image and is
+unchanged. Each room's light stands in front of its end of the link in most figures: set
+on any of them, the far room would gain a patch of light in front of the opening only,
+sharp at the opening's outline and unshadowed.
 
 ## Demo
 

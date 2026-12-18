@@ -2,6 +2,7 @@
 
 #include "CookProfile.h"
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,9 @@ struct ProjectDescriptor
     std::string GameModulePath;             // absolute path to the built game module
     std::vector<std::string> ContentRoots;  // absolute content roots
     std::vector<CookProfile> CookProfiles;  // project-defined profiles; built-ins are implicit
+
+    // The project's own content root, `assets/` beside the descriptor.
+    [[nodiscard]] std::filesystem::path AssetsRoot() const { return std::filesystem::path(Directory) / "assets"; }
 
     // Loads and resolves a descriptor. Returns false and sets *error on a missing
     // file, malformed JSON, or a missing required field.

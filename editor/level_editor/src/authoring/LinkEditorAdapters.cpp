@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 #include "authoring/AffordanceStrokes.h"
 #include "authoring/EntityReferences.h"
+#include "authoring/RuntimeFieldText.h"
 #include "authoring/WorldConnectionRows.h"
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
@@ -14,14 +15,17 @@
 #include "properties/SettingProperties.h"
 #include "selection/SelectionService.h"
 
+#include <core/metadata/RuntimeSchema.h>
 #include <core/text/ValueText.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace
 {
@@ -29,6 +33,7 @@ constexpr std::string_view kDuplicatePair = "duplicate_pair";
 constexpr std::string_view kDeletePair = "delete_pair";
 constexpr std::string_view kEndA = "endpoint_a";
 constexpr std::string_view kEndB = "endpoint_b";
+constexpr std::string_view kCarriesLiveLight = "carries_live_light";
 constexpr float kSmallestHalfExtent = 0.025f;
 // Metres the front arrow reaches out of an aperture.
 constexpr float kFrontArrow = 1.0f;
@@ -382,6 +387,7 @@ public:
         id.Descriptor.Verbs.push_back({ .Id = "generate", .Label = "Generate" });
         group.Children.push_back(std::move(id));
         group.Children.push_back(DirectionsRow(link->Directions));
+        group.Children.push_back(CarriesLiveLightRow(link->CarriesLiveLight));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
         if (!HoldsOneZone(manifest))
@@ -419,21 +425,9 @@ public:
         WorldLink after = *link;
         if (key == kEndA || key == kEndB)
         {
-            PersistableRef& end = key == kEndA ? after.EndpointA : after.EndpointB;
-            const PersistentEntityId current = end.Target;
-            end = {};
-            if (!value.empty())
-            {
-                const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
-                const std::optional<EntityReferenceSubject> aperture =
-                    target.has_value() ? AdmittedEntityReference(context.World, Unclaimed(context.World, current), *target)
-                                       : std::nullopt;
-                const ZoneId zone = aperture.has_value() ? aperture->Document.GetRegistry().Zone : ZoneId{};
-                if (!zone.IsValid())
-                    return PropertyEditResult::Refused;
-                end.Target = *target;
-                (key == kEndA ? after.ZoneA : after.ZoneB) = zone;
-            }
+            const bool isA = key == kEndA;
+            if (!PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB))
+                return PropertyEditResult::Refused;
         }
         else if (key == "directions")
         {
@@ -441,6 +435,13 @@ public:
             if (!directions.has_value())
                 return PropertyEditResult::Refused;
             after.Directions = *directions;
+        }
+        else if (key == kCarriesLiveLight)
+        {
+            const std::optional<bool> on = ParseToggle(value);
+            if (!on.has_value())
+                return PropertyEditResult::Refused;
+            after.CarriesLiveLight = *on;
         }
         else if (key == "zone_a" || key == "zone_b")
         {
@@ -492,6 +493,37 @@ private:
                 return id == current || world.ApertureClaims(id).empty();
             },
         };
+    }
+
+    // False when `value` names no aperture this end may hold. An empty value clears the end and keeps its zone.
+    static bool PointEndAt(EditorComponentInspectorContext& context, std::string_view value, PersistableRef& end,
+                           ZoneId& zone)
+    {
+        const PersistentEntityId current = end.Target;
+        end = {};
+        if (value.empty())
+            return true;
+        const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
+        if (!target.has_value())
+            return false;
+        const std::optional<EntityReferenceSubject> aperture =
+            AdmittedEntityReference(context.World, Unclaimed(context.World, current), *target);
+        const ZoneId held = aperture.has_value() ? aperture->Document.GetRegistry().Zone : ZoneId{};
+        if (!held.IsValid())
+            return false;
+        end.Target = *target;
+        zone = held;
+        return true;
+    }
+
+    // Labelled and explained as the schema field is.
+    static PropertyNode CarriesLiveLightRow(bool on)
+    {
+        const std::vector<RuntimeField>& fields = RuntimeFieldsOf<WorldLink>();
+        const auto field = std::ranges::find(fields, kCarriesLiveLight, &RuntimeField::Name);
+        assert(field != fields.end());
+        return ToggleProperty(std::string(kCarriesLiveLight), RuntimeFieldLabel(*field), on,
+                              std::string(field->Tooltip));
     }
 
     static PropertyNode EndRow(const EditorComponentInspectorContext& context, std::string_view key,

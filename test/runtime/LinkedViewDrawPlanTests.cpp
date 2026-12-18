@@ -1,5 +1,6 @@
 #include "LinkedViewTestScene.h"
 
+#include <core/config/GraphicsConfig.h>
 #include <graphics/FrameScratchRing.h>
 #include <graphics/GpuFrameScratch.h>
 #include <render/FrameComposition.h>
@@ -22,8 +23,8 @@ using namespace LinkedViewTestScene;
 // then declares the drawn ones into a FrameComposition.
 namespace
 {
-// The view uniform block as the forward pass takes it: 5712 bytes on a 256-byte boundary.
-constexpr std::uint64_t kBlock = 5888;
+// The view uniform block as the forward pass takes it: 6608 bytes on a 256-byte boundary.
+constexpr std::uint64_t kBlock = 6656;
 
 ScratchPoolBudgets MainViewFloor(std::uint64_t floor)
 {
@@ -249,6 +250,26 @@ TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
     frame.Decide(room, Need(kBlock, 0, 0), views);
     EXPECT_EQ(frame.AdmissionOf(0), LinkedViewAdmission::Dropped);
     EXPECT_EQ(frame.Frame.Views()[0].Outcome, LinkedViewOutcome::NoScratch);
+}
+
+// The floor is a number of views: growing the view block without raising it would take a
+// guaranteed view away.
+TEST(LinkedViewScratch, TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    const RenderViewFrame empty;
+    const LinkedViewScratchNeeds needs = ScratchNeedsOf(empty, 0, uniformAlignment);
+    const std::uint64_t floor = EngineGraphicsConfig{}.ScratchViewFloorBytes;
+    EXPECT_EQ(floor / needs.Essential[static_cast<std::size_t>(ScratchPool::MainView)], 4u);
+
+    ScratchRoom room;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = floor;
+    const std::array<LinkedViewScratchNeeds, 4> views{ needs, needs, needs, needs };
+    PlannedFrame frame{ kMainRenderView, kMainRenderView, kMainRenderView, kMainRenderView };
+    frame.Decide(room, needs.Essential, views);
+    for (std::size_t view = 0; view < 3; ++view)
+        EXPECT_EQ(frame.AdmissionOf(view), LinkedViewAdmission::Whole) << view;
+    EXPECT_EQ(frame.AdmissionOf(3), LinkedViewAdmission::Dropped);
 }
 
 // The ring pads a uniform block up to its alignment from wherever the streams

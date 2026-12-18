@@ -153,9 +153,9 @@ std::optional<WorldCookInput> CollectWorldCookInput(
                 + "' has no saved scene; save the world first");
 
         auto document = std::make_unique<EditorDocument>(logging);
-        if (!LoadDocumentForCook(*document, scenePath, assetsRoot, assets))
+        if (std::string loadError; !LoadDocumentForCook(*document, scenePath, assetsRoot, assets, &loadError))
             return fail("CookWorld: zone '" + zone.Name
-                + "': could not load '" + scenePath.generic_string() + "'");
+                + "': could not load '" + scenePath.generic_string() + "': " + loadError);
         halos.push_back(CollectBakeHalo(*document, assetsRoot, logging, assets));
         scenePaths.push_back(scenePath);
         documents.push_back(std::move(document));
@@ -223,9 +223,9 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             return fail("CookWorld: world scene '" + data->Manifest.WorldSceneRef
                 + "' has no saved file; save the world first");
         EditorDocument document(logging);
-        if (!LoadDocumentForCook(document, scenePath, assetsRoot, assets))
+        if (std::string loadError; !LoadDocumentForCook(document, scenePath, assetsRoot, assets, &loadError))
             return fail("CookWorld: could not load world scene '"
-                + scenePath.generic_string() + "'");
+                + scenePath.generic_string() + "': " + loadError);
         if (!document.GetPresentation().IsEmpty())
             logging.GetLogger<WorldDocument>().Warn(
                 "CookWorld: world scene '{}' sets presentation settings, which a world scene does not "

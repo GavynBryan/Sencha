@@ -120,6 +120,29 @@ do the work and delete the entry.
 - **Trigger:** the first rig whose upper layer visibly pops in or out, or the
   UX polish pass.
 
+## Game components a prefab must be spawned whole for
+
+- **What:** Kyusu reports a prefab that can never spawn because it carries a
+  component the game spawns whole (`Projectile`, `ContactLine`) and has more than
+  one entity at its top. The rule is the engine's `SpawnedPrefabComponents` set;
+  a game module's own components cannot join it, because the module boundary
+  carries no such classification.
+- **Where:** `engine/include/app/SpawnedPrefabComponents.h`;
+  `editor/level_editor/src/workspace/SpawnedPrefabChecks.cpp`.
+- **Trigger:** a game module component whose prefabs are spawned through
+  `NetPrefabSpawner` or a root-owned `SceneSpawnService` request; it needs a
+  module ABI change to declare the classification.
+
+## Levels the game opens only by name
+
+- **What:** Play cooks the scenes content names by `asset://` reference and
+  every scene under `prefabs/`; a level that game code opens by a name in code is
+  not found, so it is played stale unless it is cooked or played by name.
+- **Where:** `editor/level_editor/src/project/LoadableScenes.cpp`;
+  `docs/editor/level-design.md`, "Play".
+- **Trigger:** a level change reached by name at run time (a level transition or
+  a level list) in a template or game.
+
 ## Picking up another program's edits before save
 
 - **What:** material and data documents take a file changed on disk while
@@ -2609,7 +2632,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Linked views in Kyusu viewports
 
 - **What:** a Kyusu viewport draws an aperture as its outline and an arrow, not
-  the view through it. Linked views are drawn by `DefaultRenderPipeline`'s
+  the view through it, and no light a link carries. Linked views and light images
+  (`docs/renderer/linked-lights.md`) are extracted and drawn by `DefaultRenderPipeline`'s
   features; `EditorRenderFeature` composes its viewports itself.
 - **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`;
   `docs/renderer/linked-views.md`.
@@ -2619,6 +2643,25 @@ described in `docs/navigation/runtime.md`, "Agents".
   overlay and play in editor. Declare each viewport's linked views as views of
   the editor's composition, waiting on its shadow work, with the selection,
   carried camera and surface pass the runtime uses.
+
+## Cheaper light images
+
+- **What:** every fragment a view shades runs the range test for each of the view's
+  light images, at most 8, whether or not the image's lit space comes near the
+  fragment's object; an image near the edge of its range shades to nothing yet is still
+  drawn and ranked. Three optimizations: cull images per object against each image's
+  `Reach` box, so a draw carries only the images that can reach it; reject cheaper in
+  the shader loop (the aperture's plane before the range, or a coarser bound first);
+  fade out an image whose contribution at the view is weak, and drop it before it takes
+  a slot.
+- **Where:** `LightImageSelection::Select` (`render/LightImageSelection.h`) and the
+  image loop in `engine/shaders/lighting.glsli`, `mesh_forward.frag.glsl`;
+  costs in `docs/renderer/linked-lights.md`, "Cost".
+- **Consumer:** levels whose links carry live light (`WorldLink::CarriesLiveLight`).
+  When every link carried it, play cost frame time enough that it became opt-in.
+- **Trigger:** a Release measurement of such a level by the owner showing the image
+  loop (the forward pass's fragment time with images against without) dominates the
+  cost of light through links.
 
 ## Previous-frame image on the last nested aperture
 

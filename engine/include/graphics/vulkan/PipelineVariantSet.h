@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <utility>
 
@@ -39,6 +40,15 @@ struct AttachmentFormatKey
     VkFormat Stencil = VK_FORMAT_UNDEFINED;
 
     friend bool operator==(AttachmentFormatKey, AttachmentFormatKey) = default;
+};
+
+// Whether a pass has a family it builds on first need. Failed is final until the pass is torn
+// down: a build that failed once is not retried every frame.
+enum class OnDemandFamilyState : std::uint8_t
+{
+    NotBuilt,
+    Ready,
+    Failed,
 };
 
 template <std::size_t Count, typename Key>

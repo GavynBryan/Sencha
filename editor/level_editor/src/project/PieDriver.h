@@ -1,86 +1,44 @@
 #pragma once
 
 #include "PieSession.h"
+#include "PlayTarget.h"
 
-#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 class Engine;
-class WorldDocument;
 class ConsoleRegistry;
 struct ProjectDescriptor;
-struct RuntimeAssets;
 
-// Launches and stops an out-of-process play session against the most recently
-// published cook. Cooking is owned independently by CookSession.
+// Launches and stops an out-of-process play session against what is already
+// cooked. What to cook and launch is PlayLoop's to decide.
 class PieDriver
 {
 public:
-    PieDriver(Engine& engine, WorldDocument& world, ProjectDescriptor* project, RuntimeAssets* assets);
+    PieDriver(Engine& engine, ProjectDescriptor* project);
 
-    // Launches a PIE session for `map`; an empty map errors (cook a level first).
-    void Play(const std::string& map);
-
-    // The same session as a dedicated host plus a client joined to it: a
-    // headless authority process and a windowed player process, which is the
-    // topology a shipped session actually runs and the only way to see one
-    // machine's view of another's simulation. Testing multiplayer through a
-    // listen server hides everything that only a separate authority does, and
-    // makes the host's rendering compete with the client's.
-    void PlayHosted(const std::string& map);
-
+    // Whether a session could start now; false says why.
+    [[nodiscard]] bool CanLaunch(std::string& error);
+    [[nodiscard]] bool Launch(const PlayTarget& target, PlayTopology topology, std::string& error);
     void Stop();
     [[nodiscard]] bool IsPlaying();
-    [[nodiscard]] const std::string& LastCookedMap() const { return LastCookedMap_; }
-    void UseCookedLevel(std::string map) {
-        LastCookedMap_ = std::move(map);
-        LastCookedWorld_.clear();
-        LastCookedZone_.clear();
-    }
-    void UseCookedWorld(std::string world, std::string zone) {
-        LastCookedMap_.clear();
-        LastCookedWorld_ = std::move(world);
-        LastCookedZone_ = std::move(zone);
-    }
 
-    // Registers play/stop/project. CookSession owns cook commands and settings.
+    // Registers stop/project and the host port. Play commands are PlayLoop's.
     void RegisterCommands(ConsoleRegistry& registry, std::string_view commandOwner);
 
-    // Runs before a session is launched from what is on disk; false stops it.
-    void SetSaveGate(std::function<bool(std::string& error)> gate) { SaveGate = std::move(gate); }
-
 private:
-    std::function<bool(std::string& error)> SaveGate;
     // Resolves the prebuilt `app` host: beside the editor (installed SDK layout),
     // else build/app/app (the build tree, where editor and app sit in sibling dirs).
     [[nodiscard]] std::string ResolveHostAppPath() const;
-
-    // What both play paths need before spawning anything: a project, a cooked
-    // level to open, and the two binaries that have to exist for fork/exec to
-    // report anything useful. Fills the startup arguments naming the level and
-    // a label for the log. False means it already said why.
-    [[nodiscard]] bool PreparePlay(const std::string& map,
-                                   std::vector<std::string>& startupArgs,
-                                   std::string& label,
-                                   std::string& appPath);
+    [[nodiscard]] bool LaunchHosted(const std::string& app, const std::vector<std::string>& startupArgs,
+                                    std::string& error);
 
     Engine&            Engine_;
-    WorldDocument&     World_;
     ProjectDescriptor* Project_ = nullptr;
-    RuntimeAssets*     Assets_ = nullptr;
     PieSession         Pie;
     // The authority process of a hosted session. Separate from Pie because the
     // two have different lifetimes to manage and different arguments; a session
     // stops client first so the host sees it leave.
     PieSession         HostPie;
-    // Last successfully cooked map ("levels/<name>"); `play` with no arg uses it,
-    // closing the author -> cook -> play loop.
-    std::string        LastCookedMap_;
-    // World-mode cook result: the world file stem plus the focus zone's hex id.
-    // Play launches `+world <stem> <hex>` against the cooked world
-    // manifest; the map fields and these are mutually exclusive.
-    std::string        LastCookedWorld_;
-    std::string        LastCookedZone_;
 };

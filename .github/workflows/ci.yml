@@ -57,10 +57,24 @@ jobs:
           version: 3.4.12
           install-linux-dependencies: true
 
+      # Pinned, because the complexity baseline records lizard's counts and
+      # another version may count differently. A venv, because the runner's
+      # Python refuses system-wide pip installs.
+      - name: Install lizard
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lizard"
+          "$RUNNER_TEMP/lizard/bin/pip" install --quiet lizard==1.26.1
+
+      # Run directly as well as through ctest: if the executable never reaches
+      # CMake, complexity_ratchet is skipped and the job would still pass.
+      - name: Complexity ratchet
+        run: python3 scripts/check_complexity.py check --lizard "$RUNNER_TEMP/lizard/bin/lizard"
+
       - name: Configure
         run: >-
           cmake --preset ci
           -DCMAKE_PREFIX_PATH="${{ steps.sdl.outputs.prefix }}"
+          -DSENCHA_LIZARD_EXECUTABLE="$RUNNER_TEMP/lizard/bin/lizard"
           -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang
           -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm
 

@@ -313,10 +313,10 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
     LoggingProvider silent;
     LoggingProvider& log = logging != nullptr ? *logging : silent;
     EditorDocument doc(log);
-    if (!LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets))
+    if (std::string loadError; !LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets, &loadError))
     {
         DocumentCookResult result;
-        result.Error = "CookDocument: could not load '" + authoredLevelPath.generic_string() + "'";
+        result.Error = "CookDocument: could not load '" + authoredLevelPath.generic_string() + "': " + loadError;
         return result;
     }
 

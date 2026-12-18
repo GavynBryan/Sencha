@@ -1,5 +1,7 @@
 #pragma once
 
+#include <assets/cook/LightingCookParams.h>
+
 #include <filesystem>
 #include <span>
 #include <string>
@@ -13,4 +15,5 @@ struct RuntimeAssets;
                                                                 const std::filesystem::path& assetsRoot,
                                                                 double cellSize,
                                                                 LoggingProvider& logging,
-                                                                RuntimeAssets* assets = nullptr);
+                                                                RuntimeAssets* assets = nullptr,
+                                                                const LightingCookParams& lighting = {});

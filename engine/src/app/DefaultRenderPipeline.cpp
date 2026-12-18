@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -56,6 +57,13 @@ namespace
         };
         return ParticleBudgets{ read("render.particles.max_instances", kDefaultParticleInstanceBudget),
                                 read("render.particles.max_mesh_instances", kDefaultParticleMeshInstanceBudget) };
+    }
+
+    [[nodiscard]] std::uint32_t ReadMaxLightImages(const ConsoleRegistry* console)
+    {
+        constexpr double kMost = kMaxLightImages;
+        const double value = ReadCVarDouble(console, "render.light_images.max", kMost);
+        return static_cast<std::uint32_t>(std::isnan(value) ? kMost : std::round(std::clamp(value, 0.0, kMost)));
     }
 
     [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
@@ -338,7 +346,8 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     stats.ParticleMeshesVisible = particles.MeshParticlesVisible;
 }
 
-void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interpolationAlpha, RenderExtent extent)
+void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const StoragePartitionSet& visible,
+                                               double interpolationAlpha, RenderExtent extent)
 {
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
     const std::span<const ResolvedLink> active = links != nullptr ? links->Active() : std::span<const ResolvedLink>{};
@@ -367,12 +376,18 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, double interp
                 .Jobs = Jobs,
                 .Probes = &ProbeVolumes,
                 .Straddling = &Straddling,
+                .Visible = &visible,
+                .MaxLightImages = ReadMaxLightImages(Console),
             },
             Views, LinkedViews, SkinnedPoses.get());
     }
 
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
+    const LightImageCounts& images = Extraction.LightImagesExtracted();
+    Instrumentation->Stats->LightImageCandidates = images.Candidates;
+    Instrumentation->Stats->LightImagesPacked = images.Packed;
+    Instrumentation->Stats->LightImagesDropped = images.Dropped();
     for (const RenderViewFrame& view : Views.Linked())
         Instrumentation->Stats->ParticlesDroppedFromLinkedViews +=
             view.Particles.ParticlesOverBudget + view.Particles.MeshParticlesOverBudget;
@@ -456,7 +471,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::LinkedViewExtraction);
-        ExtractLinkedViews(world, ctx.Presentation.Alpha, extent);
+        ExtractLinkedViews(world, ctx.Partitions, ctx.Presentation.Alpha, extent);
     }
 
     {

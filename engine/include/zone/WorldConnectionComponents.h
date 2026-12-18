@@ -84,6 +84,13 @@ WorldLink
     SENCHA_FIELD("endpoint_b")
     SENCHA_LABEL("Endpoint B")
     PersistableRef EndpointB{};
+
+    SENCHA_FIELD("carries_live_light")
+    SENCHA_LABEL("Carries Live Light")
+    SENCHA_TOOLTIP("Live lights near one end, moving ones included, shine through to the other. Costs frame time "
+                   "for each light that reaches the opening. Baked light passes through an authored link whatever "
+                   "this says.")
+    bool CarriesLiveLight = false;
 };
 
 // One end of a link: the entity's transform is the frame, its forward the front.
