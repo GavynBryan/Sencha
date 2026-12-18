@@ -40,7 +40,7 @@ private:
 
     void ReadLoads();
 
-    std::vector<Breakable> Breakables; // in the order made
+    std::vector<Breakable> Breakables;
     std::vector<BrokenConstraint> BrokenInStep;
     float CollisionStepSeconds = 0.0f;
     bool Listening = false;

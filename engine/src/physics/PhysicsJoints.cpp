@@ -20,6 +20,7 @@
 #include <cassert>
 #include <cfloat>
 #include <cmath>
+#include <vector>
 
 namespace
 {
@@ -307,6 +308,27 @@ PhysicsConstraintId PhysicsWorld::AddPulleyConstraint(const PulleyConstraintDesc
 bool PhysicsWorld::CanJoin(const JointEnd& a, const JointEnd& b) const
 {
     return LockedEnds(*Impl, a, b).MayBeJoined();
+}
+
+void PhysicsWorld::OrderConstraints(std::span<const PhysicsConstraintId> joints)
+{
+    std::vector<JPH::TwoBodyConstraint*> listed;
+    std::vector<bool> taken(Impl->Constraints.size(), false);
+    for (const PhysicsConstraintId id : joints)
+    {
+        Joint* const joint = IsConstraintValid(id) ? std::get_if<Joint>(&Impl->Constraints[id.Index].Held) : nullptr;
+        if (joint == nullptr || taken[id.Index])
+            continue;
+        taken[id.Index] = true;
+        listed.push_back(joint->Backend);
+    }
+    std::vector<uint32_t> places;
+    places.reserve(listed.size());
+    for (const JPH::TwoBodyConstraint* joint : listed)
+        places.push_back(joint->GetConstraintPriority());
+    std::ranges::sort(places);
+    for (std::size_t index = 0; index < listed.size(); ++index)
+        listed[index]->SetConstraintPriority(places[index]);
 }
 
 void PhysicsWorld::SetJointMotor(PhysicsConstraintId id, const JointMotor& motor)

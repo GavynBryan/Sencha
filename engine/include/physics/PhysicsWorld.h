@@ -236,7 +236,10 @@ public:
     // A hinge's angle, within half a turn either way, or how far a slider has moved. Zero
     // for any other constraint.
     [[nodiscard]] float GetJointPosition(PhysicsConstraintId id) const;
-    // The joints the last step broke, in the order they were made. Valid until the next step.
+    // Solves the joints listed, among themselves, in the order listed. Each takes a place one of them held,
+    // so the joints not listed keep theirs. An id that is not a live joint is skipped. Wakes nothing.
+    void OrderConstraints(std::span<const PhysicsConstraintId> joints);
+    // The joints the last step broke, in the order they are solved. Valid until the next step.
     [[nodiscard]] std::span<const BrokenConstraint> BrokenConstraints() const;
 
     // Targets are refreshed for every live driven pose constraint before each step. An

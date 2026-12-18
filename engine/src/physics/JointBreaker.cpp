@@ -9,6 +9,7 @@
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -101,9 +102,13 @@ void JointBreaker::EndStep(JPH::PhysicsSystem& system)
         return;
     system.RemoveStepListener(this);
     ReadLoads();
+    std::vector<const Breakable*> over;
     for (const Breakable& breakable : Breakables)
         if (breakable.Over)
-            BrokenInStep.push_back(breakable.Report);
+            over.push_back(&breakable);
+    std::ranges::sort(over, {}, [](const Breakable* breakable) { return breakable->Joint->GetConstraintPriority(); });
+    for (const Breakable* breakable : over)
+        BrokenInStep.push_back(breakable->Report);
 }
 
 void JointBreaker::ReadLoads()

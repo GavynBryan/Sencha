@@ -342,3 +342,88 @@ TEST(JointBreaking, WhatHungFromABrokenJointFallsWithTheRestOfItsChain)
     EXPECT_NEAR(Height(world, upper.Crate) - Height(world, lower), 2.0f, 0.01f);
     EXPECT_LT(Height(world, upper.Crate), kLoadHeight - 0.5f);
 }
+
+TEST(JointEnds, CanJoinSaysWhatAddingWouldRefuse)
+{
+    PhysicsWorld world(Weightless());
+    const End floor{ world.AddBody(Post({})) };
+    const End lift{ world.AddBody(Post({}, BodyMotion::Kinematic)) };
+    const End crate{ world.AddBody(Crate({})) };
+    const End other{ world.AddBody(Crate({})) };
+    const End gone{ world.AddBody(Crate({})) };
+    world.RemoveBody(gone.Body);
+    const JointEnd sky = JointEnd::World();
+
+    EXPECT_TRUE(world.CanJoin(crate.Joined(), other.Joined()));
+    EXPECT_TRUE(world.CanJoin(crate.Joined(), floor.Joined())) << "a dynamic end and a static one";
+    EXPECT_TRUE(world.CanJoin(lift.Joined(), crate.Joined())) << "in either place";
+    EXPECT_TRUE(world.CanJoin(sky, crate.Joined()));
+    EXPECT_TRUE(world.CanJoin(crate.Joined(), sky));
+
+    EXPECT_FALSE(world.CanJoin(floor.Joined(), lift.Joined())) << "neither end can move";
+    EXPECT_FALSE(world.CanJoin(crate.Joined(), crate.Joined())) << "the same end twice";
+    EXPECT_FALSE(world.CanJoin(crate.Joined(), gone.Joined())) << "a body that is gone";
+    EXPECT_FALSE(world.CanJoin(sky, gone.Joined()));
+    EXPECT_FALSE(world.CanJoin(sky, lift.Joined()));
+    EXPECT_FALSE(world.CanJoin(sky, sky));
+    EXPECT_FALSE(world.CanJoin(JointEnd(PhysicsBodyId{}), crate.Joined())) << "what a failed AddBody returns";
+    EXPECT_EQ(world.ConstraintCount(), 0u);
+}
+
+namespace
+{
+std::vector<PhysicsConstraintId> BrokenIds(const PhysicsWorld& world)
+{
+    std::vector<PhysicsConstraintId> broken;
+    for (const BrokenConstraint& joint : world.BrokenConstraints())
+        broken.push_back(joint.Constraint);
+    return broken;
+}
+} // namespace
+
+TEST(JointOrdering, ListedJointsAreSolvedInTheOrderListedAndTheRestKeepTheirPlaces)
+{
+    PhysicsWorld world(Heavy());
+    const JointBreakLimits weak{ .Force = 0.5f * kWeight };
+    std::vector<PhysicsConstraintId> made;
+    for (int link = 0; link < 4; ++link)
+        made.push_back(HangCrate(world, kJointKinds[1], { .Break = weak }, 10.0f * static_cast<float>(link)).Joint);
+    const HungCrate removed = HangCrate(world, kJointKinds[1], { .Break = weak }, 50.0f);
+    world.RemoveConstraint(removed.Joint);
+
+    // The last, the second and the first, with what is not a live joint among them.
+    const PhysicsConstraintId order[] = { made[3], removed.Joint, PhysicsConstraintId{}, made[1], made[0] };
+    world.OrderConstraints(order);
+    world.Step(kDt);
+    EXPECT_EQ(BrokenIds(world), (std::vector{ made[3], made[1], made[2], made[0] }))
+        << "the third was not listed and keeps the third place";
+}
+
+TEST(JointOrdering, AJointListedTwiceTakesTheFirstPlace)
+{
+    PhysicsWorld world(Heavy());
+    const JointBreakLimits weak{ .Force = 0.5f * kWeight };
+    const PhysicsConstraintId first = HangCrate(world, kJointKinds[1], { .Break = weak }).Joint;
+    const PhysicsConstraintId second = HangCrate(world, kJointKinds[1], { .Break = weak }, 10.0f).Joint;
+    const PhysicsConstraintId order[] = { second, first, second };
+    world.OrderConstraints(order);
+    world.Step(kDt);
+    EXPECT_EQ(BrokenIds(world), (std::vector{ second, first }));
+}
+
+TEST(JointOrdering, WakesNothing)
+{
+    PhysicsWorld world(Heavy());
+    const HungCrate a = HangCrate(world, kJointKinds[1]);
+    const HungCrate b = HangCrate(world, kJointKinds[1], {}, 10.0f);
+    StepTimes(world, 120);
+    ASSERT_FALSE(world.IsBodyActive(a.Crate));
+    ASSERT_FALSE(world.IsBodyActive(b.Crate));
+
+    const PhysicsConstraintId order[] = { b.Joint, a.Joint };
+    world.OrderConstraints(order);
+    EXPECT_FALSE(world.IsBodyActive(a.Crate));
+    EXPECT_FALSE(world.IsBodyActive(b.Crate));
+    world.OrderConstraints({});
+    EXPECT_FALSE(world.IsBodyActive(a.Crate));
+}
