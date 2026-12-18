@@ -57,10 +57,16 @@ enum class CharacterSupportKind : uint8_t
 // composed velocity, not a planar intent.
 struct CharacterMoveRequest
 {
+    CharacterMoveRequest(const Vec3d& gravity, const Vec3d& upAxis)
+        : Gravity(gravity)
+        , UpAxis(upAxis)
+    {
+    }
+
     // The full composed velocity for this tick, gravity already integrated.
     Vec3d Velocity = Vec3d::Zero();
-    Vec3d Gravity = Vec3d(0.0f, -9.81f, 0.0f);
-    Vec3d UpAxis = Vec3d(0.0f, 1.0f, 0.0f);
+    Vec3d Gravity;
+    Vec3d UpAxis;
     float GravityScale = 1.0f;
     float DeltaSeconds = 0.0f;
 

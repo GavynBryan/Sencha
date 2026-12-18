@@ -344,6 +344,8 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
         Impl->Contacts.SetReports(FromJph(id), true);
     if (!id.IsInvalid() && desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
         ++Impl->SensorCount;
+    if (!id.IsInvalid() && desc.Layer == CollisionLayer::LocalCollision)
+        Impl->PairFilters.AddLocalSet(FromJph(id));
     if (!id.IsInvalid() && desc.Motion != BodyMotion::Static && !desc.IsTrigger)
         Impl->SensorActivators.push_back({ FromJph(id), desc.Position });
     if (!id.IsInvalid() && !desc.TriangleSources.empty())
@@ -369,7 +371,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     for (uint32_t i = 0; i < Impl->Constraints.size(); ++i)
         if (Constrains(Impl->Constraints[i], id))
             ReleaseConstraint(*Impl, i);
-    Impl->Exclusions.Forget(id);
+    const std::vector<PhysicsBodyId> stoodOnIt = Impl->PairFilters.Forget(id);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);
@@ -385,7 +387,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
                 && lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Trigger)
                 --Impl->SensorCount;
             bounds = lock.GetBody().GetWorldSpaceBounds();
-            // Nothing rests on a local collision set, so removing one frees nothing to fall.
+            // Only the bodies that named a local collision set can rest on it.
             wakesNeighbours = lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision;
             solidStatic = lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor();
         }
@@ -398,6 +400,8 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     bodies.DestroyBody(bid);
     Impl->TriangleSources.erase(id.Value);
     Impl->Contacts.SetReports(id, false);
+    for (const PhysicsBodyId body : stoodOnIt)
+        WakeBody(body);
 
     if (wakesNeighbours)
     {
@@ -468,9 +472,15 @@ void PhysicsWorld::SetAngularVelocity(PhysicsBodyId id, const Vec3d& velocity)
     bodies.SetAngularVelocity(ToJph(id), ToJph(velocity));
 }
 
-Vec3d PhysicsWorld::GetGravity() const
+void PhysicsWorld::SetGravity(const Vec3d& acceleration)
 {
-    return FromJph(Impl->System.GetGravity());
+    const JPH::Vec3 gravity = ToJph(acceleration);
+    if (Impl->System.GetGravity() == gravity)
+        return;
+    Impl->System.SetGravity(gravity);
+    JPH::BodyIDVector bodies;
+    Impl->System.GetBodies(bodies);
+    Impl->System.GetBodyInterface().ActivateBodies(bodies.data(), static_cast<int>(bodies.size()));
 }
 
 float PhysicsWorld::GetGravityScale(PhysicsBodyId id) const
@@ -581,19 +591,30 @@ void PhysicsWorld::SetContactPredicate(ContactPredicate predicate)
 
 void PhysicsWorld::ExcludePair(PhysicsBodyId a, PhysicsBodyId b)
 {
-    if (Impl->Exclusions.Exclude(a, b))
+    if (Impl->PairFilters.Exclude(a, b))
         WakePair(*Impl, a, b);
 }
 
 void PhysicsWorld::IncludePair(PhysicsBodyId a, PhysicsBodyId b)
 {
-    if (Impl->Exclusions.Include(a, b))
+    if (Impl->PairFilters.Include(a, b))
         WakePair(*Impl, a, b);
 }
 
 bool PhysicsWorld::IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const
 {
-    return Impl->Exclusions.Excludes(a, b);
+    return Impl->PairFilters.Excludes(a, b);
+}
+
+void PhysicsWorld::SetBodyStaticCollision(PhysicsBodyId id, StaticCollisionSource source)
+{
+    if (Impl->PairFilters.SetStaticCollision(id, source))
+        WakeBody(id);
+}
+
+StaticCollisionSource PhysicsWorld::GetBodyStaticCollision(PhysicsBodyId id) const
+{
+    return Impl->PairFilters.StaticCollisionOf(id);
 }
 
 PhysicsConstraintId PhysicsWorld::AddFixedConstraint(PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA)

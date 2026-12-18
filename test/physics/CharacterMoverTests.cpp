@@ -42,9 +42,8 @@ CharacterMoveResult Advance(CharacterMover& mover,
         up = 0.0f;
     up += static_cast<float>(kGravity.Y) * kFixedDt;
 
-    CharacterMoveRequest request;
+    CharacterMoveRequest request(kGravity, Vec3d::Up());
     request.Velocity = Vec3d(planar.X, up, planar.Z);
-    request.Gravity = kGravity;
     request.DeltaSeconds = kFixedDt;
 
     const CharacterMoveResult result = mover.Move(request);
@@ -103,9 +102,8 @@ TEST(CharacterMover, UpwardVelocityLeavesGroundAndFallsBack)
 
     // A jump is an ordinary up-axis velocity in the request, with snapping
     // disabled for the tick that leaves the ground.
-    CharacterMoveRequest launch;
+    CharacterMoveRequest launch(kGravity, Vec3d::Up());
     launch.Velocity = Vec3d(0.0f, 5.0f, 0.0f);
-    launch.Gravity = kGravity;
     launch.DeltaSeconds = kFixedDt;
     launch.AllowGroundSnap = false;
     result = mover.Move(launch);

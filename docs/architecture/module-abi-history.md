@@ -2867,7 +2867,29 @@ Groundwork for links made during play. `zone/RuntimeLinkId.h` is new:
 `HoldsBodiesOf`. No component changes. Save, scene, cooked and wire formats are
 unchanged.
 
-## v123
+## v124
+
+A moving body can meet a local collision set in place of the level's static geometry.
+`PhysicsWorld` gains `SetBodyStaticCollision` and `GetBodyStaticCollision`. No component or
+struct layout changes. Save, scene, cooked and wire formats are unchanged.
+
+## v125
+
+Gravity has one owner. `world/WorldGravity.h` is new and fingerprinted: the World
+resource `WorldGravity`, `Gravity` and `GravityOf`. What carried gravity no longer does:
+`FreeLocomotionSystem` loses its constructor arguments, `GetGravity` and `GetUpAxis`;
+`DilatedCharacterStepSystem`'s constructor takes only the physics step;
+`StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive` and
+`CharacterMoverPool::Step` lose their gravity and up arguments; `PawnReplayRequest` loses
+`Gravity` and `UpAxis`. `CharacterMoveRequest` is constructed from a gravity and an up
+axis. `PhysicsWorld` gains `SetGravity` and loses `GetGravity`: ask
+`GravityOf(world).Acceleration()`. `ParticleEmitterDefinition` gains `GravityScale`, and
+its `Acceleration` no longer includes gravity; `ParticleEnvironment` gains `Gravity`;
+`ParticlePullTurned`, `ParticleTravelBound` and `ParticleStepReach` take it;
+`kParticleStandardGravity` is gone. No component changes. Save, scene, cooked and wire
+formats are unchanged.
+
+## v126
 
 Live lights shine through the links set to carry them. `render/LightGpuTypes.h` gains `GpuLightImage`,
 `kMaxLightImages`, `MakeGpuLightImage` and `LightImageReaches`; `GpuLight` is unchanged.
@@ -2888,4 +2910,4 @@ changes. `ResolvedLink` gains `CarriesLiveLight` after `Upright`, which moves ev
 member. A scene or saved game written without the field loads with it off. The `World Link`
 schema fingerprint changes, so a level cooked before this version is refused at load with
 "recook the level" until it is cooked again. The wire format is unchanged: `WorldLink` is
-not replicated. Version 122 is another change's.
+not replicated.

@@ -3,7 +3,6 @@
 #include <ecs/ComponentTypeId.h>
 #include <ecs/EntityId.h>
 #include <movement/components/MotionChannels.h>
-#include <math/Vec.h>
 
 #include <cstdint>
 
@@ -57,9 +56,7 @@ void StepCharacterTick(World& world,
                        EntityId entity,
                        const MovementIntent& intent,
                        std::uint64_t authorityTick,
-                       float fixedDeltaSeconds,
-                       Vec3d gravity,
-                       Vec3d upAxis);
+                       float fixedDeltaSeconds);
 
 // What action producers wrote into a character's motion mailboxes for this tick.
 struct CharacterTickContributions
@@ -80,8 +77,6 @@ void StepScaledCharacterTick(World& world,
                              std::uint64_t authorityTick,
                              float fixedDeltaSeconds,
                              std::int64_t scaleQ16,
-                             Vec3d gravity,
-                             Vec3d upAxis,
                              const CharacterTickContributions* contributions = nullptr);
 
 // Whether re-running a tick puts this component back in step: either the tick

@@ -11,9 +11,9 @@
 
 #include <physics/PhysicsTypes.h>
 
-// Object layers: one per CollisionLayer, same ordinal so conversion is a cast,
-// then CharacterBody: the body a character carries so queries can strike it.
-// It pairs with nothing, so it changes no contact and no character's motion.
+// Object layers: one per CollisionLayer, same ordinal so conversion is a cast, then
+// CharacterBody, which a character carries for queries to strike and pairs with nothing,
+// and MovingAtLocalCollision, a Moving body that meets sets in place of Static.
 namespace PhysicsObjectLayers
 {
     static constexpr JPH::ObjectLayer Static = 0;
@@ -22,7 +22,13 @@ namespace PhysicsObjectLayers
     static constexpr JPH::ObjectLayer Trigger = 3;
     static constexpr JPH::ObjectLayer LocalCollision = 4;
     static constexpr JPH::ObjectLayer CharacterBody = 5;
-    static constexpr JPH::ObjectLayer Count = 6;
+    static constexpr JPH::ObjectLayer MovingAtLocalCollision = 6;
+    static constexpr JPH::ObjectLayer Count = 7;
+}
+
+inline bool IsMovingLayer(JPH::ObjectLayer layer)
+{
+    return layer == PhysicsObjectLayers::Moving || layer == PhysicsObjectLayers::MovingAtLocalCollision;
 }
 
 // Broadphase layers: the two coarse buckets the trees are split into.
@@ -52,10 +58,13 @@ public:
         case PhysicsObjectLayers::Moving:
             return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::LocalCollision;
         case PhysicsObjectLayers::Character:
-            return b == PhysicsObjectLayers::Static || b == PhysicsObjectLayers::Moving
-                || b == PhysicsObjectLayers::Trigger;
+            return b == PhysicsObjectLayers::Static || IsMovingLayer(b) || b == PhysicsObjectLayers::Trigger;
         case PhysicsObjectLayers::Trigger:
-            return b == PhysicsObjectLayers::Moving || b == PhysicsObjectLayers::Character;
+            return IsMovingLayer(b) || b == PhysicsObjectLayers::Character;
+        case PhysicsObjectLayers::LocalCollision:
+            return b == PhysicsObjectLayers::MovingAtLocalCollision;
+        case PhysicsObjectLayers::MovingAtLocalCollision:
+            return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::Static;
         default:
             return false;
         }
@@ -74,6 +83,7 @@ public:
         switch (layer)
         {
         case PhysicsObjectLayers::Moving:
+        case PhysicsObjectLayers::MovingAtLocalCollision:
         case PhysicsObjectLayers::Character:
         case PhysicsObjectLayers::CharacterBody:
             return PhysicsBroadPhaseLayers::Moving;
@@ -100,8 +110,10 @@ public:
         {
         case PhysicsObjectLayers::Static:
         case PhysicsObjectLayers::Trigger:
+        case PhysicsObjectLayers::LocalCollision:
             return bp == PhysicsBroadPhaseLayers::Moving;
         case PhysicsObjectLayers::Moving:
+        case PhysicsObjectLayers::MovingAtLocalCollision:
         case PhysicsObjectLayers::Character:
             return true;
         default:

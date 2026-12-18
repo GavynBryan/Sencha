@@ -8,7 +8,7 @@ body that moves:
 |---|---|
 | `motion` | `static`, `kinematic` (moved by setting its transform, at the velocity that covers the move; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
 | `mass` | kilograms; zero or less takes the mass from the shape |
-| `gravity_scale` | how much of the world's gravity a dynamic body falls with |
+| `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity") |
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
@@ -37,6 +37,37 @@ moves none.
 
 A lip is still a lip: brushes about 0.15 mm or more out of line bump what rolls
 over them, and so does the seam between two zones, which are two bodies.
+
+## The world's gravity
+
+A World has one gravity, and everything that falls asks it: rigid bodies,
+characters, replayed ticks, projectiles and particles. The World resource
+`WorldGravity` (`world/WorldGravity.h`) holds its strength in metres per second
+squared, and a World without the resource has the default, so a test, a tool or a
+preview that installs nothing falls as a game does.
+
+`GravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
+acceleration made from the two. Up is a field of its own because a world at zero
+strength still has one, which a character floating in it steers by. A loop asks
+once, before it starts. Content never states an acceleration: `gravity_scale` on a
+body, a movement profile or a projectile, and `gravity` on an emitter, are
+multiples of what the World answers.
+
+The default strength is written in that header and nowhere else in engine, editor,
+template or host code (`gravity_single_owner`, `cmake/CheckGravityOwner.cmake`).
+
+**The physics world is told.** `PhysicsStepSystem` gives the answer to
+`PhysicsWorld::SetGravity` before each step. The backend keeps the one copy there
+is, and nothing reads it back. An acceleration that differs wakes every sleeping
+body, one a level authored asleep included, since a crate at rest under one gravity
+may not be under another. That costs one pass over the bodies; the same acceleration
+does nothing. The step sets it before it creates bodies, so a level whose world
+has its own strength still starts with what it authored asleep asleep.
+`PhysicsWorldConfig::Gravity` is what a physics world falls with until it is told,
+for one used with no World.
+
+No level authors a strength yet (`docs/deferred.md`, "A level's own gravity
+strength").
 
 ## The component is the round-trip state
 
@@ -312,6 +343,39 @@ costs a search of them per candidate pair. There is no limit on pairs but memory
 `BodyContactBench`, whose 600 crates are excluded from nothing, steps in the same time as
 before exclusions existed: 0.754 ms then and 0.753 ms now still, 1.358 and 1.357 ms
 sliding (medians of six alternating runs, measured as in "Cost" above).
+
+## Static collision
+
+`PhysicsWorld::SetBodyStaticCollision(body, source)` chooses the static geometry a moving
+body meets: the level's static bodies, which is the default, or one local collision set in
+their place (`docs/physics/local-collision.md`). `GetBodyStaticCollision` reads it back. It is
+the same `StaticCollisionSource` a character's move and a query name.
+
+- **At a set** a body meets that set, and neither the level's static bodies nor any other
+  set. A source that names no set, or a body that is not one, meets no static geometry at
+  all. Moving bodies, characters, queries and sensors meet the body as before.
+- **At once.** A change acts in the next step, whether the body is moving, at rest or
+  asleep, because it wakes the body. Asking for what already holds wakes nothing. The
+  contact with what it stood on ends and one with what it now stands on begins.
+- **A set's removal**, which every rebuild of a link's sets includes, wakes the bodies that
+  named it and leaves them meeting no static geometry, rather than the level's, which may
+  be solid where they stand. Whoever chose the set chooses again before the next step.
+- **Which bodies.** Those of the Moving layer. Static bodies, triggers and bodies no longer
+  in the world are ignored. Removing a body ends its choice, and a returning zone does not
+  make it again.
+- **Surface.** A set is one body with the default friction and restitution, whatever the
+  level's surfaces it was cut from carry.
+
+**Where it is decided.** A body at a set has an object layer of its own, which pairs with
+sets and not with the level's static bodies. Which set it meets is its `BodyPairFilter`'s
+to say, as exclusions are. The backend asks both every step before it reads kept contacts, so
+an answer is never stale. A body that meets the level is told apart from sets by its layer
+alone.
+
+`BodyContactBench` steps 600 crates that meet the level, the level with a set they do not
+name lying in it, and that set. The fastest of six runs' medians, on a machine busy with
+other work: 0.815, 0.827 and 0.876 ms still, and 1.555, 1.551 and 1.551 ms sliding. Runs
+differed by more than any of these do, so they show no large cost and no more than that.
 
 ## Joints
 

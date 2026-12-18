@@ -1,7 +1,7 @@
 #pragma once
 
-// Internal Jolt-side header. Which static geometry a character's sweep or a
-// query meets: the level's static bodies, or one local collision set in their
+// Internal Jolt-side header. Which static geometry a body, a character's sweep or
+// a query meets: the level's static bodies, or one local collision set in their
 // place (docs/physics/local-collision.md, "Who meets a set").
 
 #include <Jolt/Jolt.h>
@@ -38,10 +38,15 @@ private:
     StaticCollisionSource Source;
 };
 
+[[nodiscard]] inline bool MeetsLocalSet(PhysicsBodyId localSet, StaticCollisionSource source)
+{
+    return source.UsesLocalSet && localSet == source.LocalSet;
+}
+
 // Every local collision set but the source's is passed through.
 [[nodiscard]] inline bool MeetsStaticCollision(const JPH::Body& body, StaticCollisionSource source)
 {
-    return body.GetObjectLayer() != PhysicsObjectLayers::LocalCollision || FromJph(body.GetID()) == source.LocalSet;
+    return body.GetObjectLayer() != PhysicsObjectLayers::LocalCollision || MeetsLocalSet(FromJph(body.GetID()), source);
 }
 
 class StaticCollisionBodyFilter final : public JPH::BodyFilter

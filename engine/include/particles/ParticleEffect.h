@@ -20,7 +20,6 @@ inline constexpr std::size_t kMaxParticleBursts = 16;
 inline constexpr std::size_t kMaxParticleCurveKeys = 16;
 inline constexpr std::uint32_t kMaxParticlesPerEmitter = 16384;
 inline constexpr std::uint32_t kMaxParticleFlipbookCells = 16;
-inline constexpr float kParticleStandardGravity = 9.81f;
 // The shortest loop, so one step of at most a second crosses at most twenty cycles.
 inline constexpr float kMinParticleLoopSeconds = 0.05f;
 inline constexpr std::uint32_t kMaxParticleBouncesPerStep = 4;
@@ -150,7 +149,9 @@ struct ParticleEmitterDefinition
     ParticleRange Size{ 0.1f, 0.1f };
     ParticleRange Rotation;
     ParticleRange Spin;
-    // World space, standard gravity included.
+    // How much of the world's gravity it falls with.
+    float GravityScale = 0.0f;
+    // World space, added to gravity.
     Vec3d Acceleration = Vec3d::Zero();
     float Drag = 0.0f;
     // Scales how far drag pulls the particle toward the wind's velocity.

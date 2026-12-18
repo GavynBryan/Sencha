@@ -622,10 +622,9 @@ bool Motion(const FieldReader& reader, ParticleEmitterDefinition& out)
 {
     ParticleRange rotation;
     ParticleRange spin;
-    float gravity = 0.0f;
     if (!reader.Range("lifetime", out.Lifetime, 0.001f, kMaxSeconds) || !reader.Range("speed", out.Speed, 0.0f, 10000.0f)
         || !reader.Range("size", out.Size, 0.0f, 1000.0f) || !reader.Range("rotation", rotation, -3600.0f, 3600.0f)
-        || !reader.Range("spin", spin, -36000.0f, 36000.0f) || !reader.Number("gravity", gravity, -100.0f, 100.0f)
+        || !reader.Range("spin", spin, -36000.0f, 36000.0f) || !reader.Number("gravity", out.GravityScale, -100.0f, 100.0f)
         || !reader.Vector("acceleration", out.Acceleration) || !reader.Number("drag", out.Drag, 0.0f, kMaxDrag)
         || !reader.Number("wind", out.WindResponse, 0.0f, kMaxWindResponse)
         || !reader.Number("turbulence", out.Turbulence, 0.0f, kMaxTurbulence)
@@ -637,7 +636,6 @@ bool Motion(const FieldReader& reader, ParticleEmitterDefinition& out)
         return reader.Fail("size", "a largest size above zero; this emitter would draw nothing");
     out.Rotation = { ToRadians(rotation.Min), ToRadians(rotation.Max) };
     out.Spin = { ToRadians(spin.Min), ToRadians(spin.Max) };
-    out.Acceleration += Vec3d(0.0f, -kParticleStandardGravity * gravity, 0.0f);
     return true;
 }
 
@@ -939,7 +937,7 @@ DataFieldSchema EmitterSchema()
         Range("size", "Size", "How wide it is drawn, least and most.", "m", false),
         Range("rotation", "Rotation", "Its starting turn, least and most.", "deg", false),
         Range("spin", "Spin", "How fast it turns, least and most.", "deg/s", false),
-        Number("gravity", "Gravity", "Multiplies standard gravity.", 0.0, -100.0, 100.0),
+        Number("gravity", "Gravity", "Multiplies the world's gravity.", 0.0, -100.0, 100.0),
         DataField::Vector("acceleration", "Acceleration", "Added to gravity, in world space.", 3, false),
         Number("drag", "Drag", "How quickly it slows, per second.", 0.0, 0.0, kMaxDrag, "1/s"),
         Number("wind", "Wind", "How strongly the wind carries it, through its drag: 1 drifts with the wind.", 0.0, 0.0,

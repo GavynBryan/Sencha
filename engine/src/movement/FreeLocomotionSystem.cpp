@@ -7,6 +7,7 @@
 #include <ecs/Query.h>
 #include <time/ActorTime.h>
 #include <ecs/StoragePartitionSet.h>
+#include <world/WorldGravity.h>
 
 #include <algorithm>
 #include <cmath>
@@ -123,6 +124,8 @@ void FreeLocomotionSystem::StepImpl(World& world,
         return;
 
     const LocomotionModeId freeMode = modes->FreeMode();
+    const Gravity gravity = GravityOf(world);
+    const Vec3d acceleration = gravity.Acceleration();
 
     Query<Write<LocomotionOutput>,
           Read<CharacterMovement>,
@@ -148,7 +151,7 @@ void FreeLocomotionSystem::StepImpl(World& world,
                 continue;
 
             outputs[i] = StepFreeLocomotion(
-                kinematics[i], supports[i], intents[i], tunings[i], Gravity, UpAxis, dt);
+                kinematics[i], supports[i], intents[i], tunings[i], acceleration, gravity.Up, dt);
         }
     };
 

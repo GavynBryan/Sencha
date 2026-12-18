@@ -705,6 +705,8 @@ file(GLOB SENCHA_ABI_FINGERPRINT_HEADERS CONFIGURE_DEPENDS
     "${SENCHA_ENGINE_INCLUDE_DIR}/participant/*.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/participant_spawn/*.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/runtime/spawn/*.h"
+    # A module sets the world's gravity by value.
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/WorldGravity.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/scene/SceneInstanceGroup.h"
     # A spawn's root transform is built by the module and read by the engine.
     "${SENCHA_ENGINE_INCLUDE_DIR}/math/geometry/3d/Transform3d.h"

@@ -1156,7 +1156,9 @@ the validator (directive 3).
 
 Scope: the local player's pawn and its directly-driven state (movement stack,
 character controller, ability cooldown and cost bookkeeping needed for responsive
-activation). Not rigid bodies, not other entities, not zone content. Mechanism:
+activation). Not rigid bodies, not other entities, not zone content. One exception is
+planned, not built: the vehicle a client drives (`docs/plans/physics-overhaul.md`,
+Stage 8). Mechanism:
 
 *What shipped is narrower than this line, deliberately: the replay steps character
 movement, and the ability bookkeeping named here is the deferred item at the end of
@@ -1298,12 +1300,10 @@ an ability. Where prediction later covers abilities or weapons, the growth belon
 that composition and in the rollback contract below -- not in a `net/`-side pile of
 `Step*Tick` calls, and not in a second scheduler.
 
-Gravity and the up axis are read off the scheduled `FreeLocomotionSystem` at the call
-site rather than restated, so a replayed tick cannot integrate under different physics
-than the tick it corrects. Before this they existed as three unowned copies
-(`FreeLocomotionSystem`, `CharacterControllerSystem`, and the replay request's own
-defaults, which nothing ever set); giving gravity a single owner is still open, and
-these getters are the interim.
+Gravity and the up axis belong to the World (`GravityOf`, `docs/physics/rigid-bodies.md`,
+"The world's gravity"), and the replay request carries neither: the re-run tick asks the
+World the live tick asked, so it cannot integrate under different physics than the tick
+it corrects.
 
 Two things had to move to make the state closed under replay. Jump left the ability
 framework and became `StepJump` plus a `JumpState` component inside the movement

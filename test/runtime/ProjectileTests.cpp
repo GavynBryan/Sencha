@@ -55,6 +55,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
+#include <world/WorldGravity.h>
 
 #include <cmath>
 #include <functional>
@@ -403,6 +404,15 @@ TEST_F(ProjectileFixture, AProjectileWithGravityFallsAlongAnArc)
     EXPECT_NEAR(Position(bolt).Y, -0.5f * 9.81f, 0.01f);
     const Quatf facing = WorldState.TryGet<LocalTransform>(bolt)->Value.Rotation;
     EXPECT_LT(facing.RotateVector(Vec3d::Forward()).Y, -0.5f) << "it faces the way it is falling";
+}
+
+TEST_F(ProjectileFixture, AProjectileFallsByItsWorldsGravityNotThePhysicsWorlds)
+{
+    WorldState.SetResource(WorldGravity{ .Strength = 3.0f });
+    Bolt([](Projectile& p) { p.GravityScale = 1.0f; });
+    const EntityId bolt = Launch();
+    Ticks(10);
+    EXPECT_NEAR(Position(bolt).Y, -0.5f * 3.0f, 0.01f);
 }
 
 TEST_F(ProjectileFixture, ItStrikesWhatItMeetsOnceAppliesItsEffectsAndStops)

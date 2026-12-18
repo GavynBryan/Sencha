@@ -182,7 +182,7 @@ TEST(LocalCollisionSets, ALinkWithoutSetsRefusesTheCrossingByName)
         fx.Movers.Reconcile(fx.Runtime.Entities(), fx.Partitions);
         if (MotionRequest* request = fx.Runtime.Entities().TryGet<MotionRequest>(walker))
             request->Velocity = Vec3d(0.0f, -2.0f, 3.0f);
-        fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt, kGravity);
+        fx.Movers.Drive(fx.Runtime.Entities(), fx.Partitions, kDt);
         fx.Traversal.CrossRecordedSweeps();
         fx.Traversal.Drain();
     }

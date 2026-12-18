@@ -74,7 +74,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 | `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, plus `Jump` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by `OrderMovementAfterInput<T>`. |
 | `CharacterMovement` | transition system (Mode), spawn (Profile) | everything | The authored profile handle plus the current `LocomotionModeId`. |
 | `ResolvedMovementTuning` | `MovementTuningResolutionSystem` only | locomotion, action producers | This tick's coefficients. Nothing else writes it. |
-| `LocomotionOutput` | the active mode's locomotion system | composition | Velocity plus up axis plus gravity scale. Exactly one writer per entity per tick. |
+| `LocomotionOutput` | the active mode's locomotion system | composition | Velocity plus up axis plus gravity scale, a multiple of the world's gravity. Exactly one writer per entity per tick. |
 | `MotionAxisOverride` | action producers via `MotionComposition.h` helpers | composition | One-tick mailbox; planar/up channels, first-write-wins, forced variants replace. |
 | `MotionImpulse` | `AddMotionImpulse` | composition | One-tick additive velocity (knockback, explosions). |
 | `StrideCycle` | `StrideCycleSystem` only | camera bob, rigs, anything keyed to footfalls | How far through its stride a character is (0 to 1, a step with each foot, then wraps), counted by distance over the ground it stands on at the tick's resolved `stride_length`, and the speed across that ground. Opt-in: a character carries one only when its content says so (`"StrideCycle": {}` in a prefab), so a crowd of characters nobody watches from inside pays nothing. A neutral component (`components/StrideCycle.h`) so cameras and animation read it without depending on movement. In the air, or with a stride length of zero (the default), it holds its place and reports no ground speed. Never replicated: each machine counts what it sees, so a client's replay does not count a stride twice. |
@@ -202,6 +202,13 @@ entities currently in that mode and skips everyone else (compare
 `FreeLocomotionSystem` is the reference: support-relative velocity, friction /
 accelerate / drag / gravity through the pure kernels in `MovementStep.h`, all
 coefficients from `ResolvedMovementTuning`.
+
+Gravity and the up axis are the World's (`GravityOf`,
+`docs/physics/rigid-bodies.md`, "The world's gravity"). No movement system holds
+or is handed either: the bulk systems, the dilated step, the mover pool and a
+replayed tick each ask the World they step, so a tick run again falls as it did
+live. The pure kernel `StepFreeLocomotion` takes both as values, and a mode's own
+locomotion system that wants them asks the same way.
 
 `LocomotionOutput::UpAxis` is the seam that makes non-walking modes cheap: the
 motor treats "planar" as the plane perpendicular to whatever up axis the output
@@ -349,8 +356,8 @@ the transform alone, since the mover's upright capsule has no heading.
 `CharacterMover` (`engine/include/physics/CharacterMover.h`, Jolt
 `CharacterVirtual` behind the physics PIMPL firewall) is deliberately dumb: it
 collides, slides, applies step and ground-snap policy, and reports what it
-achieved. It owns no velocity and no gravity — the movement pipeline composes
-those — so the same motor serves any up axis and any mode.
+achieved. It owns no velocity and integrates no gravity — the movement pipeline
+composes those — so the same motor serves any up axis and any mode.
 `CharacterMoverPool::Drive` feeds it each character's `MotionRequest` and
 writes back position, achieved velocity, and support.
 
@@ -421,7 +428,8 @@ leave it to `DilatedCharacterStepSystem`, which steps it whole through
   (bounded by the hard maximum of four).
 - **Carried:** the ground's carry is divided by the scale, so a dilated character on
   a moving platform rides it at the platform's speed.
-- **Gravity** applies in the character's time: a slowed character falls slower.
+- **Gravity** is the world's, applied in the character's time: a slowed character
+  falls slower.
 - **Root motion** is sampled once a tick at the simulation's tick length; its
   velocity is per second of the character's time and each substep takes its share
   of the tick's turn (`docs/gameplay/animation.md`, "Playback time").

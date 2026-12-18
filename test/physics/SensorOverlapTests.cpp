@@ -155,7 +155,7 @@ TEST(SensorPhysics, CharacterVirtualEntersStaysAndLeavesWithoutSensorBlocking)
     mover.ObserveSensors(kActor, overlaps);
     ASSERT_TRUE(overlaps.Commit(0));
     EXPECT_TRUE(overlaps.Occurrences().empty());
-    CharacterMoveRequest move;
+    CharacterMoveRequest move(Gravity{}.Acceleration(), Vec3d::Up());
     move.DeltaSeconds = 0.1f;
     move.Velocity = Vec3d(20, 0, 0);
     (void)mover.Move(move);
@@ -180,7 +180,7 @@ TEST(SensorPhysics, FastCharacterCrossingIsObserved)
     PhysicsWorld world;
     ASSERT_TRUE(AddSensor(world).IsValid());
     CharacterMover mover(world, CharacterMoverConfig{}, Vec3d(-5, 0, 0));
-    CharacterMoveRequest move;
+    CharacterMoveRequest move(Gravity{}.Acceleration(), Vec3d::Up());
     move.DeltaSeconds = 0.1f;
     move.Velocity = Vec3d(100, 0, 0);
     (void)mover.Move(move);
@@ -663,7 +663,7 @@ TEST(SensorPhysics, EmptySensorSceneSkipsQueriesButAdvancesBodyAndCharacterHisto
     PhysicsWorld world;
     const auto actor = AddActor(world, Vec3d(-5, 0, 0), BodyMotion::Kinematic);
     CharacterMover mover(world, CharacterMoverConfig{}, Vec3d(-5, 0, 1.5f));
-    CharacterMoveRequest move;
+    CharacterMoveRequest move(Gravity{}.Acceleration(), Vec3d::Up());
     move.DeltaSeconds = 0.1f;
     move.Velocity = Vec3d(100, 0, 0);
     (void)mover.Move(move);
