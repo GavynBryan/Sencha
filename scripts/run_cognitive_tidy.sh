@@ -36,7 +36,7 @@ fi
 if [ $# -gt 0 ]; then
     files=("$@")
 else
-    mapfile -t files < <(git diff --name-only --diff-filter=AM origin/main...HEAD -- '*.cpp')
+    mapfile -t files < <(git diff --src-prefix=a/ --dst-prefix=b/ --name-only --diff-filter=AM origin/main...HEAD -- '*.cpp')
 fi
 if [ ${#files[@]} -eq 0 ]; then
     echo "no files to report on"

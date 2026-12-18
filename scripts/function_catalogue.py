@@ -336,17 +336,31 @@ class Grouper:
                     yield similarity, a, b
 
 
-def changed_lines(root, base, paths=TREES):
-    diff = subprocess.run(["git", "diff", "-U0", "--no-color", base, "--", *paths],
+def git_diff(root, *args):
+    # Prefixes are forced because diff.noprefix and diff.mnemonicPrefix change them.
+    return subprocess.run(["git", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/",
+                           "--dst-prefix=b/", *args],
                           cwd=root, check=True, capture_output=True, text=True).stdout
-    touched, path = collections.defaultdict(set), None
+
+
+def changed_lines(root, base, paths=TREES):
+    diff = git_diff(root, "-U0", base, "--", *paths)
+    touched, path, headers = collections.defaultdict(set), None, 0
     for line in diff.splitlines():
         if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
+            headers += 1
+            if line.startswith("+++ b/"):
+                path = line[6:]
+            elif line == "+++ /dev/null":
+                path = None
+            else:
+                sys.exit(f"cannot parse the diff header '{line}'")
         elif line.startswith("@@") and path:
             start, _, count = re.match(r"@@ -\S+ \+(\d+)(,(\d+))?", line).groups()
             start, count = int(start), int(count) if count is not None else 1
             touched[path].update(range(start, start + count) if count else (start,))
+    if re.search(r"^@@", diff, re.M) and not headers:
+        sys.exit("git reports changes against " + base + " but no file paths could be read from the diff")
     untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "--", *paths],
                                cwd=root, check=True, capture_output=True, text=True).stdout
     for path in untracked.splitlines():
