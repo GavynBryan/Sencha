@@ -53,7 +53,6 @@
 19	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
 20	editor/common/src/data/DataProperties.cpp	Parse
 20	editor/common/src/data/DataProperties.cpp	Text
-63	editor/common/src/icons/IconNames.cpp	IconName
 17	editor/common/src/operations/OperationArguments.cpp	SplitPairs
 19	editor/common/src/operations/OperationReference.cpp	TypeOf
 40	editor/common/src/presenters/PropertySheet.cpp	PropertySheet::Append
