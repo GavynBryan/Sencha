@@ -3044,12 +3044,12 @@ table hash moves. No save, scene or cooked format changes.
 ## v134
 
 A view rights itself after a tilted crossing. `camera/CameraRightingState.h` is new: a World
-resource beside `CameraTiltState`, with `ViewLean`, `RigCrossing`, `LeanAfterCrossing` and
-`EaseLean`. `FrameRelocation` gains `PoseMapping` and `TicksBefore`, and `FrameRelocations`
-`FinishTick` and `TicksSince`; a host that drives its own ticks calls `FinishFrameRelocationsTick`
-after each.
-`TransformHistory.h` gains `ShiftNotYetDrawn` and `TurnNotYetDrawn`; a camera system that writes
-its own pitch from a `LookOrientation` holds it while the latter tilts. `MeasuredFrom` is in
-`CameraViewOffset.h` and `SmoothStep` in `math/Smoothing.h`. `AdmitsStraddleThrough` is gone from
-`StraddlingMeshes.h` for `ShowsWayThroughTo` in `RecentLinkExits.h`. No component, save, scene,
-cooked or wire format changes.
+resource beside `CameraTiltState`, with `ViewLean`, `RigCrossing`, `LeanAfterCrossing`, `EaseLean`
+and `LeanedPose`; `PresentCameraView` takes the camera's rig. `FrameRelocation` gains `PoseMapping`
+and `Tick`, and `FrameRelocations` `SetTicksRun`; a host that drives its own ticks calls
+`SetFrameRelocationsTicksRun` after each with the ticks the clock has run. `TransformHistory.h`
+gains `ShiftNotYetDrawn`, `IsDrawnBeforeTiltingCrossing` and `RequestTransformHistorySnapForSerial`;
+a camera system that writes its own pitch from a `LookOrientation` holds it while the second is
+true. `TurnAt` is in `RelocationTurns.h`. `MeasuredFrom` is in `CameraViewOffset.h` and
+`SmoothStep` in `math/Smoothing.h`. `AdmitsStraddleThrough` is gone from `StraddlingMeshes.h` for
+`ShowsWayThroughTo` in `RecentLinkExits.h`. No component, save, scene, cooked or wire format changes.

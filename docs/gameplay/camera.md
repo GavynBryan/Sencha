@@ -236,9 +236,10 @@ at the end.
   (the top of its chain of parents) with the last it followed. A crossing recorded in
   `FrameRelocations` is read from its record, and counted from the moment in the tick it
   happened, so the curve is the same at any frame rate. One a client had not predicted has
-  no record: the turn comes from the owner's `RelocationTurns` and the count starts when it
-  is learnt of. A link that keeps world up starts nothing; one crossed while a view is
-  still righting carries what is left across.
+  no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`) and the count starts
+  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial.
+  A link that keeps world up starts nothing; one crossed while a view is still righting
+  carries what is left across, whether it was recorded or told of.
 - **Where it ends up** is wherever the game's camera system places the camera, so nothing
   here knows of an aim or its limits. The difference is taken off the first place drawn
   past the plane. For a camera that looks along a turned aim the view only rolls about what
@@ -254,24 +255,32 @@ at the end.
 - **A second tilted crossing** starts over from what is drawn.
 
 `camera.righting.seconds` (0.3, from 0 to 2, a player setting) is how long it takes. Zero
-turns the view at the plane, for someone who would rather not see it roll. The eye passes
-the exit inside the opening for a body meeting the entry at 3 m/s or more with the default
-time, an eye 0.7 m over the centre and a radius of 0.3 m: one that fell in from standing on
-the rim does, at any gravity near the world's. A slower one at the very edge can pass it
-beside the opening for a few frames (`docs/deferred.md`, "An eye righted through an opening
-at a crawl").
+turns the view at the plane, for someone who would rather not see it roll.
+
+The eye starts behind the exit by up to its height `h` over the rig's root, and comes past the
+plane as the body moves on. Taking `T` for the righting time and `s` for the smoothstep, that
+is at the time `t` when `speed * t = h * (1 - s(t / T))`. By then the lean has moved the eye
+sideways, towards the edge nearest the body, by `h * s(t / T)`. The eye passes the plane
+inside the opening while that is less than the body's radius, so the slowest speed that keeps
+it inside grows with `h`: 3 m/s for `h` of 0.7 m, a radius of 0.3 m and the default time.
+A body that fell in from standing on the rim is faster than that at any gravity near the
+world's. A slower one at the very edge can pass the plane beside the opening for a few frames
+(`docs/deferred.md`, "An eye righted through an opening at a crawl").
 
 A world with no link costs one resource lookup a frame. Otherwise the cost is a few pose
-reads for the active camera alone.
+reads and component lookups for the active camera alone.
 
 Only a camera that hangs on what crosses is righted. An orbit camera its own system places
 is not, nor is the body of a character someone else sees (`docs/deferred.md`, "Righting an
 orbit camera at a tilt" and "Righting a drawn body").
 
-A camera system that writes its own pitch from a `LookOrientation` must hold it while
-`TurnNotYetDrawn` (`world/transform/TransformHistory.h`) tilts: the crossing turns the look
-on the tick, and the body is drawn on the near side until the moment in that tick it
-crossed. The first-person templates do.
+A camera system that writes its own pitch from a `LookOrientation` should hold it while
+`IsDrawnBeforeTiltingCrossing` (`world/transform/TransformHistory.h`) is true: the crossing
+turns the look on the tick, and the body is drawn on the near side until the moment in that
+tick it crossed. The first-person templates do, at the cost of a lookup a frame. A game
+camera that leaves the hold out has its pitch pop for a frame or two around the crossing,
+and nothing worse: the lean is taken off wherever the camera is placed once the body is
+drawn past.
 
 ### Where they apply
 
@@ -281,9 +290,10 @@ frame's presentation time and sums them for the camera about to be drawn
 window presents. `CameraRenderDataSystem::Build` then composes the shake, bob and
 tilt into the pose it draws from, in the camera's own space (each is a
 `CameraViewOffset`, and they add), on top of what is left of a righting, and
-scales the field of view it projects with. The camera's transform is never written, so aiming, traces and anything
-else that reads it see the camera where the simulation put it. The frustum is
-built from the moved view, so culling agrees with what is drawn.
+scales the field of view it projects with. The camera's transform is never written,
+so aiming, traces and anything else that reads it see the camera where the
+simulation put it. The frustum is built from the moved view, so culling agrees
+with what is drawn.
 
 That view is `PresentCameraView` (`camera/PresentedView.h`): the moved pose, the
 offset that moved it, and the scaled, clamped field of view, which `Build` draws
