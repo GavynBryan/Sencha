@@ -93,6 +93,16 @@ TEST(Plane, SignedDistanceValue)
 	EXPECT_FLOAT_EQ(plane.SignedDistanceTo(Vec3d(0.0f, -3.0f, 0.0f)), -3.0f);
 }
 
+TEST(Plane, ProjectOntoPlaneLeavesTheDirectionAlongIt)
+{
+	const Vec3d normal = Vec3d(1.0f, 1.0f, 0.0f).Normalized();
+	const Vec3d along = ProjectOntoPlane(Vec3d(0.0f, 2.0f, 3.0f), normal);
+	EXPECT_NEAR(along.X, -1.0f, 1e-6f);
+	EXPECT_NEAR(along.Y, 1.0f, 1e-6f);
+	EXPECT_NEAR(along.Z, 3.0f, 1e-6f);
+	EXPECT_NEAR(ProjectOntoPlane(normal * 5.0f, normal).Magnitude(), 0.0f, 1e-6f);
+}
+
 // --- Closest Point ---
 
 TEST(Plane, ClosestPointProjectsOntoPlane)

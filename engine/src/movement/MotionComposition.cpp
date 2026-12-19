@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/Plane.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/CharacterTickStep.h>
 #include <movement/components/MotionChannels.h>
@@ -21,11 +22,6 @@ namespace
         if (candidate.SqrMagnitude() <= kMinimumAxisLengthSquared)
             return Vec3d(0.0f, 1.0f, 0.0f);
         return candidate.Normalized();
-    }
-
-    Vec3d ProjectOntoPlane(const Vec3d& value, const Vec3d& unitNormal)
-    {
-        return value - unitNormal * value.Dot(unitNormal);
     }
 
     Vec3d HeldToSpeed(const Vec3d& velocity, float limit)

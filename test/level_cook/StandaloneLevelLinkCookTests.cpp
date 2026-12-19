@@ -2,6 +2,8 @@
 // they validate, give its navigation and bake what crosses them, and the
 // cooked level loads into kSceneLevelZone with every link Active.
 
+#include "CookedScenePackage.h"
+
 #include "../support/CapturedLog.h"
 
 #include "../physics/LinkCrossingHost.h"
@@ -22,12 +24,7 @@
 #include <render/extract/LightImageExtraction.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/identity/PersistentIdMint.h>
-#include <world/ComponentRegistrar.h>
-#include <world/RuntimeComponentSchema.h>
-#include <world/build/EntityBuildPackage.h>
 #include <world/relocation/RelocationSerial.h>
-#include <world/scene/SmapFormat.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/CrossingRefusal.h>
 #include <zone/ResolvedLinks.h>
@@ -107,20 +104,8 @@ protected:
         AddDoor(settings);
         const DocumentCookResult cooked = CookDocument(Save(), Root, 16.0);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
-
-        ComponentSerializerRegistry serializers;
-        ComponentRegistrar registrar(nullptr, &serializers, nullptr);
-        RegisterEngineComponents(registrar);
-        SmapContents contents;
-        SmapError error;
-        ASSERT_TRUE(ReadSmapFile(cooked.CookedScenePath, serializers, contents, &error)) << error.Message;
-        // The cell meshes the cook generated need an asset system to decode; the links do not.
-        std::erase_if(contents.Entities, [](const SmapEntityRecord& record) { return !record.Persistent.IsValid(); });
-        for (const SmapEntityRecord& record : contents.Entities)
-            ASSERT_EQ(record.Parent, UINT32_MAX);
-        EntityBuildPackage package;
-        ASSERT_TRUE(BuildEntityPackageFromSmap(contents, serializers, package, &error)) << error.Message;
-        host.Import(kSceneLevelZone, package, serializers);
+        const CookedScenePackage level(cooked.CookedScenePath);
+        host.Import(kSceneLevelZone, level.Package, level.Serializers);
     }
 
     fs::path Save()
