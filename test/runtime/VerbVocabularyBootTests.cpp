@@ -1,3 +1,5 @@
+#include "StillModeStep.h"
+
 #include <app/ShellVerbs.h>
 #include <gtest/gtest.h>
 
@@ -138,7 +140,7 @@ public:
         InstallMovementVocabulary(world);
         LocomotionModeRegistry& modes = world.GetResource<LocomotionModeRegistry>();
         if (modes.Find("test.mode.hover") == nullptr)
-            ModeDeclared = modes.Register<BootHoverMode>("test.mode.hover").IsValid();
+            ModeDeclared = modes.Register<BootHoverMode>("test.mode.hover", &StillModeStep).IsValid();
 
         VerbRegistrationScope scope(*verbs, "test");
         VerbDefinition ping;

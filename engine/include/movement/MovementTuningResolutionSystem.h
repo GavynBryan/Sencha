@@ -1,7 +1,12 @@
 #pragma once
 
 #include <assets/data/DataAssetCache.h>
+#include <ecs/Query.h>
 #include <ecs/World.h>
+#include <movement/components/CharacterMovement.h>
+#include <movement/components/MovementTuning.h>
+
+#include <optional>
 
 class LoggingProvider;
 struct FixedLogicContext;
@@ -31,4 +36,6 @@ private:
 
     DataAssetCache* DataAssets = nullptr;
     LoggingProvider* Logging = nullptr;
+    const World* QueriedWorld = nullptr;
+    std::optional<Query<Write<ResolvedMovementTuning>, With<CharacterMovement>>> Characters;
 };

@@ -17,7 +17,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/CharacterMovementSerializer.h>
 #include <movement/CrouchStep.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <anim/AnimContentSystem.h>
 #include <movement/RootMotionSource.h>
@@ -111,7 +111,7 @@ void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAsset
     schedule.Register<ModeTagProjectionSystem>();
     schedule.Register<MovementTuningResolutionSystem>(dataAssets, logging);
     schedule.Register<CharacterCrouchSystem>(schedule.Get<PhysicsStepSystem>());
-    schedule.Register<FreeLocomotionSystem>();
+    schedule.Register<LocomotionSystem>();
     schedule.Register<JumpExecutionSystem>();
     schedule.Register<RootMotionSystem>();
     schedule.Register<HeldMotionSystem>();
@@ -137,11 +137,11 @@ void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAsset
     schedule.After<MovementTuningResolutionSystem, AttributeResolveSystem>();
 
     schedule.After<CharacterCrouchSystem, MovementTuningResolutionSystem>();
-    schedule.After<FreeLocomotionSystem, CharacterCrouchSystem>();
+    schedule.After<LocomotionSystem, CharacterCrouchSystem>();
 
     // Jump contributes over locomotion's base output, before composition folds
     // the channels together.
-    schedule.After<JumpExecutionSystem, FreeLocomotionSystem>();
+    schedule.After<JumpExecutionSystem, LocomotionSystem>();
     // A source carrying the character replaces what locomotion and actions
     // asked for across the ground, so it writes after them.
     schedule.After<RootMotionSystem, JumpExecutionSystem>();

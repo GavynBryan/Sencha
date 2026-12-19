@@ -3,7 +3,7 @@
 #include <abilities/AbilitySystem.h>
 #include <components/StrideCycle.h>
 #include <app/EngineSchedule.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpState.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementModeSystems.h>
@@ -101,6 +101,6 @@ template <typename TInputSystem>
 void OrderMovementAfterInput(EngineSchedule& schedule)
 {
     schedule.After<AbilitySystem, TInputSystem>();
-    schedule.After<FreeLocomotionSystem, TInputSystem>();
+    schedule.After<LocomotionSystem, TInputSystem>();
     schedule.After<ModeRequestCollectionSystem, TInputSystem>();
 }

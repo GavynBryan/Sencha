@@ -1,7 +1,7 @@
 # Fluid Volumes
 
-Status: execution plan, revision 1 (2026-12-19), read at `5ad91f97f`. Approved by the
-owner on 2026-12-19. Nothing is built. Each stage lands as its own branch and pull
+Status: execution plan, revision 2 (2026-12-19), read at `5ad91f97f`. Approved by the
+owner on 2026-12-19. Stage 0 is built. Each stage lands as its own branch and pull
 request.
 
 This plan gives Sencha water a character can wade and swim in, that floats and sinks
@@ -22,10 +22,9 @@ Seven stages:
 5. The surface shader, with depth fade.
 6. Refraction.
 
-Order of work: 0, 1, 2, 3, 4, 5, 6. Stage 3 must wait for the joints branch
-(`docs/plans/physics-overhaul.md`, Stage 6) to merge, because both change
-`PhysicsStepSystem`. Stages 4 to 6 depend only on Stage 1 and may move ahead of 2 and
-3 if the joints branch is late.
+Order of work: 0, 1, 2, 3, 4, 5, 6. Stage 3 meets the joints branch
+(`docs/plans/physics-overhaul.md`, Stage 6) in `PhysicsStepSystem`, so whichever merges
+second reconciles the two.  Stages 4 to 6 depend only on Stage 1.
 
 Words used here: a **stage** is one of the seven above. A **fluid volume** is a box of
 water, oil or anything else a body can be in. Its **surface** is the top face of that
@@ -147,57 +146,36 @@ These restate repository rules where this work is most likely to break them.
 ## 5. Stage 0: refactors
 
 No fluid code. Each item is a seam the later stages use instead of a special case.
-They may land as one pull request or several.
+Built 2026-12-19; this section says what was built and where that differs from
+revision 1.
 
-**0a. One function resolves a character's tuning.** Extract the per-entity body of
-`MovementTuningResolutionSystem` into a function that takes the World and an entity
-and writes `ResolvedMovementTuning`. The system calls it. `MovementStatePanel.cpp`,
-which builds the same context by hand, calls it. `StepOnce` calls it at the head of
-every step, so a replayed tick resolves from the facts it has now. Remove
-`ResolvedMovementTuning` from the "read rather than advanced" half of
-`CharacterTickResumedComponents`' comment, since it is now advanced.
+**0a. One function resolves a character's tuning.** `ResolveCharacterTuning`
+(`movement/CharacterTuning.h`). The tuning system, the debug panel and `StepOnce` call
+it. The panel had its own copy, which had already drifted: it never saw a held jump.
 
-Behaviour change: a replay that crosses a change of support or tags now uses the right
-tuning for each tick. That is a fix; add a regression test that fails without it.
+Behaviour change: a replay that crosses a change of support, or a tick that asks for a
+jump, now uses that tick's tuning. It used the tuning of the tick the replay started
+from.
 
-**0b. A mode registers its step.** Add an optional step function to
-`LocomotionModeEntry`, with the same inputs `StepFreeLocomotion` takes and the same
-`LocomotionOutput` back. Free registers `StepFreeLocomotion`. `StepOnce` looks the
-character's mode up and calls its step. `CharacterTickModeSupported` becomes "this
-mode has a step". A mode without one behaves as today: unsupported, snapped.
+**0b. A mode registers its step.** `LocomotionStepFn` on `LocomotionModeEntry`.
+Revision 1 kept one scheduled system per mode and asked, as a rule, that it and the
+registered step be the same function. Instead one `LocomotionSystem` runs every mode's
+registered step, live, and `StepOnce` runs the same one in a replay, so the two cannot
+differ. `FreeLocomotionSystem` is gone. The step is required: a
+mode without one could not be predicted, and nothing moved its character while its time
+was dilated. This also resolves
+"Dilating a character in a game-defined locomotion mode" in `docs/deferred.md`.
 
-The mode's scheduled system and its registered step must be the same kernel. Free
-already works that way (`FreeLocomotionSystem` calls `StepFreeLocomotion`); the rule is
-written into `LocomotionMode.h` so the next mode follows it.
+**0c. A motion request says whether to snap.** `AllowGroundSnap` on `LocomotionOutput`
+and `MotionRequest`. Stair stepping stays always on: a swimmer pushing at a ledge lower
+than a step is helped out of the water by it.
 
-Amend D17 in `movement-architecture.md` to say so. This plan's pull request adds the
-pointer; 0b rewrites the paragraph.
+**Not needed.** Revision 1 had `PhysicsStepSystem` split around the step, to make a place
+for buoyancy. The joints branch shows the place exists: joints are a binding the step
+system owns and calls between the body sync and the step. Buoyancy (Stage 3) is another.
 
-**0c. A motion request says whether to snap.** Add `AllowGroundSnap` and
-`AllowStairStep` to `MotionRequest`, default true, composed from the mode's
-`LocomotionOutput`, and have `CharacterMoverPool` pass them to the mover, which already
-supports both. The pool's own rule for a floor opening still applies: a move snaps when
-the request allows it and no opening is met. This closes the open item in `movement.md`.
-
-**0d. A slot between the sync and the step.** Split `PhysicsStepSystem::Physics` into
-its two halves around `Simulation.Step`, and give the schedule a place between them
-for systems that apply forces to bodies that exist this tick, at this tick's poses.
-Agree the shape with whoever holds the joints branch before writing it: carrying
-(`BodyCarry`) and vehicles want the same slot. If joints has already made one, use it
-and delete this item.
-
-**0e. A volume sensor keeps its profile.** `BuildPassthroughScene` merges into an
-authored `Collider` instead of appending a bare one, so a sensor may name a collision
-profile. Existing trigger volumes author none and cook as before.
-
-**0f. A point overlap.** `PhysicsQueries::OverlapPoint`, over Jolt's `CollidePoint`,
-with the same filter and the same ordering by entity id that `OverlapShape` has. It
-avoids building a throwaway shape per call (`docs/deferred.md` already records that
-cost for `OverlapShape`).
-
-Checks: the existing movement, replay and physics tests pass unchanged; the new
-replay-tuning regression; `physics_isolation`, `engine_layering_directions`, the
-complexity ratchet. Benchmarks: section 12, "Stage 0".
+**Moved to Stage 1**, where their first caller is: a volume sensor keeping an authored
+collision profile, and the point overlap.
 
 ## 6. Stage 1: fluid volumes
 
@@ -221,6 +199,12 @@ The surface plane is not a field. It is the top face of the entity's box collide
 found from the collider and the entity's transform by one function,
 `FluidSurfaceOf`. The cook refuses a fluid volume whose top face is not level with the
 world's up, by name, as it refuses a non-box sensor.
+
+**What it needs first.** `BuildPassthroughScene` writes a sensor's cooked collider with
+no profile, so every sensor is on World. It takes the authored `Collider`'s profile
+instead when the entity has one; existing trigger volumes author none and cook as before.
+`PhysicsQueries` gains a point overlap over Jolt's `CollidePoint`, with the filter and the
+ordering `OverlapShape` has, which avoids building a throwaway shape per call.
 
 **The query.** `QueryFluidAt(world, point)` answers which fluid volume holds a point,
 its surface plane, and how far under the surface the point is. It uses `OverlapPoint`
@@ -303,7 +287,7 @@ layer conditioned on `movement.submerged` would lag there; `movement.md` says so
 - At the surface, held jump with a ledge in front leaves the water at the profile's
   exit speed, so a character can climb out of a pool.
 - The fluid's `flow` is added as a carry, the way a platform's surface velocity is.
-- `AllowGroundSnap` and `AllowStairStep` are false (Stage 0c).
+- `AllowGroundSnap` is false (Stage 0c).
 
 **Templates.** The first-person steering systems (`fps`, `arena`) pass a wish
 direction along the look direction, pitch included, while the pawn is in the swim
@@ -332,7 +316,8 @@ over `Body::ApplyBuoyancyImpulse`. The types are backend-free. It does nothing t
 static or kinematic body, as the impulse functions do. It takes gravity from what the
 physics world was told, times the body's gravity scale, so there is one gravity.
 
-**The system.** `FluidBuoyancySystem` runs in the Stage 0d slot. It walks the pairs in
+**The binding.** `FluidBuoyancy` is owned by `PhysicsStepSystem` and called between the
+body sync and the step, as joints are. It walks the pairs in
 `SensorOverlaps` whose sensor carries `FluidVolume`, in the order they are published,
 which is sorted by entity id. For each awake dynamic body it calls `ApplyBuoyancy`
 with the volume's surface, `density_scale` times the body's `buoyancy`, and the
@@ -534,9 +519,6 @@ after each, and the scheduled movement systems over a few hundred characters wit
 `Immersion` on none of them and on all of them. Characters without the component must
 cost what they cost on main.
 
-**Stage 0.** No new numbers are expected. Run the existing sensor and collision-channel
-benches before and after the physics step is split, to show the split is free.
-
 **Correctness that benchmarks do not cover.** The swim feel, the float depth, the
 default `buoyancy`, the band's size and the look of the water are tuned with the owner
 in a playtest room, once all stages are built.
@@ -563,7 +545,8 @@ in a playtest room, once all stages are built.
 ## 14. Risks
 
 - **The joints and vehicles branches** change `PhysicsStepSystem`, `RigidBody` and
-  `PhysicsWorld`. Stage 0d and Stage 3 follow whatever they merged.
+  `PhysicsWorld`. Stage 3 follows whatever they merged. The joints branch also adds a
+  crouch to `StepOnce`, which Stage 0 restructured.
 - **The iGPU budget.** Bloom, the underwater effect, the surface and the grab together
   are the worst frame this engine will have drawn. If path 4 does not fit, refraction
   drops to a smaller grab before anything else is cut.

@@ -12,7 +12,7 @@
 void RegisterNavigationAgents(EngineSchedule& schedule, RuntimeWorld& runtime, JobSystem* jobs,
                               const DataAssetCache* dataAssets, ConsoleRegistry* console)
 {
-    assert(schedule.Get<FreeLocomotionSystem>() != nullptr
+    assert(schedule.Get<LocomotionSystem>() != nullptr
            && "RegisterNavigationAgents needs RegisterMovementSystems first");
     schedule.Register<NavAgentSystem>(NavAgentSystem::Services{ runtime, jobs, dataAssets, console });
     // The engine emits world-link navigation links, and walking through is the only

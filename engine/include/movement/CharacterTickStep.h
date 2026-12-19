@@ -37,10 +37,10 @@ struct MovementIntent;
 // never going to be moved by a character tick has not diverged at all.
 [[nodiscard]] bool CharacterTickSubject(const World& world, EntityId entity);
 
-// Whether this entity's current locomotion mode is one StepCharacterTick
-// implements. A caller that cannot step an unsupported mode has to be able to
-// ask without stepping, because the answer decides what to do even when there
-// is no tick to run. An entity with no CharacterMovement, or a world with no
+// Whether this entity's locomotion mode is one this machine registered. A
+// caller that cannot step an unknown mode has to be able to ask without
+// stepping, because the answer decides what to do even when there is no tick
+// to run. An entity with no CharacterMovement, or a world with no
 // LocomotionModeRegistry, is not supported.
 [[nodiscard]] bool CharacterTickModeSupported(const World& world, EntityId entity);
 
@@ -48,7 +48,7 @@ struct MovementIntent;
 // are read and written in place, so consecutive calls compose exactly as
 // consecutive scheduled ticks do.
 //
-// Does nothing for a mode this does not implement, or for a character missing
+// Does nothing for a mode nothing registered, or for a character missing
 // the state a step is derived from. Callers that must react to either ask
 // CharacterTickModeSupported first.
 void StepCharacterTick(World& world,

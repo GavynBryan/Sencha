@@ -14,7 +14,7 @@
 #include <core/json/JsonStringify.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MotionComposition.h>
@@ -153,7 +153,7 @@ struct AnimationPreviewSession::WorldSystems
     EngineConfig Config;
     RuntimeFrameLoop Runtime;
     EngineSchedule Animation;
-    FreeLocomotionSystem Locomotion;
+    LocomotionSystem Locomotion;
     JumpExecutionSystem Jump;
     RootMotionSystem Root;
     MotionCompositionSystem Composition;

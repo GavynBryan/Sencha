@@ -37,6 +37,8 @@
 #include <world/serialization/TypedComponentSerializer.h>
 #include <zone/ZonePackageImporter.h>
 
+#include "StillModeStep.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -544,7 +546,7 @@ protected:
         : Modes(Entities.AddResource<LocomotionModeRegistry>(Entities.AddResource<GameplayTagRegistry>()))
     {
         Free = Modes.RegisterFree();
-        Climbing = Modes.Register<OverlayStance>("movement.mode.climbing");
+        Climbing = Modes.Register<OverlayStance>("movement.mode.climbing", &StillModeStep);
         Entities.RegisterComponent<OverlayStance>();
         Entities.RegisterComponent<CharacterMovement>();
         Entities.RegisterComponent<LocomotionModeLease>();

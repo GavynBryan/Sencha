@@ -51,7 +51,7 @@ All movement systems run in the `FixedLogic` phase; the motor runs in the
 | 4a | `ModeTagProjectionSystem` | Sets the active mode's `movement.mode.*` tag to one stack and every other mode's to none. |
 | 5 | `AttributeResolveSystem`, then `MovementTuningResolutionSystem` | Resolves this tick's `ResolvedMovementTuning` from the profile layers against the current facts, mode, and tags. |
 | 5a | `CharacterCrouchSystem` | Makes each character that can crouch shorter or taller; see "Crouching". |
-| 6 | `FreeLocomotionSystem` (and any mode-owned locomotion system) | Writes `LocomotionOutput` for characters in its mode. |
+| 6 | `LocomotionSystem` | Writes `LocomotionOutput` for each character, by the step its mode registered. |
 | 7 | `JumpExecutionSystem` (and any action producer) | Contributes to the override/impulse channels. |
 | 8 | `RootMotionSystem` | Asks the World's `RootMotionSource` how each character is carried this tick; force-writes the planar channel and the turn. |
 | 9 | `MotionCompositionSystem` | Composes the single `MotionRequest`; clears the channel mailboxes. |
@@ -110,13 +110,17 @@ built-in.
 ```cpp
 LocomotionModeRegistry& modes = world.GetResource<LocomotionModeRegistry>();
 
-// Stateless-entry mode with session state:
-const LocomotionModeId flight = modes.Register<FlightSession>("movement.mode.flight");
+// Mode with session state:
+const LocomotionModeId flight = modes.Register<FlightSession>("movement.mode.flight", &StepFlight);
+
+// Mode that keeps nothing of its own between ticks:
+const LocomotionModeId glide = modes.Register("movement.mode.glide", &StepGlide);
 
 // Mode that must capture a surface before entering:
 const LocomotionModeId cling = modes.RegisterWithCandidate<ClingSession, ClingCandidate>(
     "movement.mode.cling",
-    [](const ClingCandidate& c) { return ClingSession{ c.Surface, c.Normal, c.Anchor }; });
+    [](const ClingCandidate& c) { return ClingSession{ c.Surface, c.Normal, c.Anchor }; },
+    &StepCling);
 ```
 
 Mode ids are registration order, stable within a run and meaningless across
@@ -198,10 +202,14 @@ a rail), the shape is:
 
 ### Mode-owned locomotion
 
-Each mode owns one locomotion system that writes `LocomotionOutput` for
-entities currently in that mode and skips everyone else (compare
-`CharacterMovement::Mode`, or query `With<Session>`).
-`FreeLocomotionSystem` is the reference: support-relative velocity, friction /
+A mode registers its step (`LocomotionStepFn`, `movement/LocomotionStep.h`): one
+character, one tick, facts and intent and tuning in, `LocomotionOutput` out.
+`LocomotionSystem` runs it for every character in the mode, and
+`StepScaledCharacterTick` runs the same function for a replayed tick and for a
+dilated character, so every mode is predicted by the client that owns the
+character and slowed or hastened with it. Its session, if it has one, must be a
+component a replay resumes (`CharacterTickResumes`), or a correction loses it.
+`StepFreeLocomotion` is the reference: support-relative velocity, friction /
 accelerate / drag / gravity through the pure kernels in `MovementStep.h`, all
 coefficients from `ResolvedMovementTuning`.
 
@@ -209,8 +217,10 @@ Gravity and the up axis are the World's (`GravityOf`,
 `docs/physics/rigid-bodies.md`, "The world's gravity"). No movement system holds
 or is handed either: the bulk systems, the dilated step, the mover pool and a
 replayed tick each ask the World they step, so a tick run again falls as it did
-live. The pure kernel `StepFreeLocomotion` takes both as values, and a mode's own
-locomotion system that wants them asks the same way.
+live. A mode's step is handed the answer.
+
+`LocomotionOutput::AllowGroundSnap` is whether the motor may pull the character down
+onto ground just below it. A mode that leaves the floor without jumping sets it false.
 
 `LocomotionOutput::UpAxis` is the seam that makes non-walking modes cheap: the
 motor treats "planar" as the plane perpendicular to whatever up axis the output
@@ -261,6 +271,13 @@ Resolution order (`ResolveMovementTuning`):
    (`any` / `none` / `stable` / `steep`), `immersion_at_least`, and a tag query
    (`all` / `any` / `none` against the character's tags).
 3. Apply the active mode's `layers` from the matching `modes` entry, if any.
+
+`ResolveCharacterTuning` (`movement/CharacterTuning.h`) does this for one character
+from the facts it stands in now. The tuning system asks it for every live character,
+and a replayed or dilated step asks it again before it moves, so a tick run after a
+correction has the tuning of where the correction put the character. The character's
+tags are not projected again inside a replay: a layer that must hold there conditions
+on `support`, `mode` or `immersion_at_least` rather than on the tag that mirrors it.
 
 Within a layer each coefficient applies `set`, then `scale`, then `add`.
 Authored order is the conflict-resolution rule — later layers win. Neutral
@@ -470,7 +487,7 @@ components replay resumes.
 A character owns a clock (`ActorTime`, derived from `CharacterMovement`); its
 scale comes from the leases on it (`docs/core-systems-map.md`, frame contract).
 While the scale is not one the clock marks the character `ActorTimeDilated`, and
-the bulk systems -- free locomotion, jump, root motion and the motor's drive --
+the bulk systems -- locomotion, jump, root motion and the motor's drive --
 leave it to `DilatedCharacterStepSystem`, which steps it whole through
 `StepScaledCharacterTick`, the kernel replay runs:
 
@@ -497,9 +514,6 @@ mailboxes this tick -- a launch, a knockback -- joins its first step, as
 composition folds them into a live tick: composition leaves those mailboxes to
 the dilated step, which takes and empties them.
 
-Only modes `StepCharacterTick` implements are stepped dilated; a character in a
-game-defined mode runs at simulation speed (`docs/deferred.md`).
-
 ## Extension recipes
 
 ### Adding a locomotion mode
@@ -513,11 +527,9 @@ No engine edits required. In the game module:
 3. **Entry** — a detection system that stages the candidate and files an
    `Automatic` request, an ability whose effect grants
    `movement.request.<name>`, or a direct `RequestLocomotionMode` call.
-4. **Locomotion system** — one file, one system; writes `LocomotionOutput` for
-   entities in the mode. Schedule it after `MovementTuningResolutionSystem` and
-   before `MotionCompositionSystem`:
-   `schedule.After<MyModeSystem, MovementTuningResolutionSystem>();`
-   `schedule.After<MotionCompositionSystem, MyModeSystem>();`
+4. **Step** — a `LocomotionStepFn` passed at registration: one character, one
+   tick, no schedule. It reads what is the mode's own (its session) off the entity
+   and everything else from its input, because a replayed tick brings its own.
 5. **Exit** — the mode's own system requests `Free` (`Automatic`) when its
    conditions fail. Sustain tag queries can be authored in the profile today,
    but see the open items below before relying on them.
@@ -575,7 +587,7 @@ fact.
 ## Rules and traps
 
 - One writer per invariant: only the tuning system writes
-  `ResolvedMovementTuning`, only the active mode writes `LocomotionOutput`,
+  `ResolvedMovementTuning`, only the active mode's step writes `LocomotionOutput`,
   only composition writes `MotionRequest`.
 - Mode ids and tag ids are registration-order runtime values. Serialize names,
   never ids.
@@ -605,11 +617,6 @@ fact.
   entry check; `LocomotionModeTransitionSystem` evaluates `CanEnter`
   unconditionally, and no test pins the bypass. Treat forced as "wins
   arbitration" only until this is reconciled.
-- **`CharacterMoveRequest::AllowGroundSnap` is not driven by the pipeline.**
-  The mover supports disabling ground snap for deliberate ground exits, but
-  `CharacterMoverPool::Drive` always leaves it on; jumps currently escape snap
-  on velocity alone. A mode that needs a guaranteed clean ground exit (mantle,
-  launch pads) will need this plumbed through `MotionRequest`.
 - **`PhysicsQueries`' first gameplay consumer is candidate evaluation**
   (`docs/spatial/candidates.md`), which reads it from FixedLogic through the
   filtered `Raycast` overload. A detection system follows the same

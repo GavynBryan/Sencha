@@ -1,10 +1,12 @@
+#include "StillModeStep.h"
+
 #include <gtest/gtest.h>
 
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/FreeLocomotion.h>
 #include <movement/MotionComposition.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/MovementTuning.h>
@@ -50,7 +52,7 @@ namespace
             Tags = &WorldState.AddResource<GameplayTagRegistry>();
             Modes = &WorldState.AddResource<LocomotionModeRegistry>(*Tags);
             Free = Modes->RegisterFree();
-            Flight = Modes->Register<FlightSession>("movement.mode.flight");
+            Flight = Modes->Register<FlightSession>("movement.mode.flight", &StillModeStep);
             Cling = Modes->RegisterWithCandidate<ClingSession, TestClingCandidate>(
                 "movement.mode.cling",
                 [](const TestClingCandidate& candidate)
@@ -60,7 +62,8 @@ namespace
                         .SurfaceNormal = candidate.Normal,
                         .Anchor = candidate.Anchor,
                     };
-                });
+                },
+                &StillModeStep);
         }
 
         EntityId Spawn()
@@ -234,6 +237,15 @@ TEST(MotionCompositionTest, RecordsWhetherAnActionReplacedThePlanarChannel)
     EXPECT_TRUE(ComposeMotion(locomotion, nullptr, carried, MotionImpulse{}).PlanarOverridden);
 }
 
+TEST(MotionCompositionTest, AModeSaysWhetherTheMotorMaySnapToTheGround)
+{
+    const auto snaps = [](const LocomotionOutput& locomotion) {
+        return ComposeMotion(locomotion, nullptr, MotionAxisOverride{}, MotionImpulse{}).AllowGroundSnap;
+    };
+    EXPECT_TRUE(snaps(LocomotionOutput{}));
+    EXPECT_FALSE(snaps(LocomotionOutput{ .AllowGroundSnap = false }));
+}
+
 TEST(MotionCompositionTest, SystemConsumesTransientContributionsOnce)
 {
     World world;
@@ -271,9 +283,9 @@ TEST(FreeLocomotionTest, UsesSupportRelativeAchievedVelocity)
     tuning.StopSpeed = 0.0f;
     tuning.Drag = 0.0f;
 
-    const LocomotionOutput output = StepFreeLocomotion(
-        kinematic, support, intent, tuning,
-        Vec3d(0.0f, -10.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), 0.5f);
+    const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
+        .Motion = kinematic, .Support = support, .Intent = intent, .Tuning = tuning,
+        .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 0.5f });
     EXPECT_NEAR(output.Velocity.X, 1.5f, 1.0e-5f);
     EXPECT_FLOAT_EQ(output.Velocity.Y, 0.0f);
 }
@@ -291,9 +303,9 @@ TEST(FreeLocomotionTest, WishSpeedCapLimitsAirAccelerationTerm)
     tuning.WishSpeedCap = 1.0f;
     tuning.GravityScale = 0.0f;
 
-    const LocomotionOutput output = StepFreeLocomotion(
-        kinematic, support, intent, tuning,
-        Vec3d(0.0f, -10.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), 1.0f);
+    const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
+        .Motion = kinematic, .Support = support, .Intent = intent, .Tuning = tuning,
+        .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 1.0f });
     EXPECT_NEAR(output.Velocity.X, 1.0f, 1.0e-5f);
 }
 
@@ -307,16 +319,16 @@ TEST(FreeLocomotionTest, GravityIntegratesOnlyWhenUnsupported)
 
     SupportState unsupported;
     unsupported.Kind = SupportKind::None;
-    const LocomotionOutput falling = StepFreeLocomotion(
-        kinematic, unsupported, intent, tuning,
-        Vec3d(0.0f, -10.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), 1.0f);
+    const LocomotionOutput falling = StepFreeLocomotion(LocomotionStepInput{
+        .Motion = kinematic, .Support = unsupported, .Intent = intent, .Tuning = tuning,
+        .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 1.0f });
     EXPECT_NEAR(falling.Velocity.Y, -5.0f, 1.0e-5f);
 
     SupportState stable;
     stable.Kind = SupportKind::Stable;
-    const LocomotionOutput planted = StepFreeLocomotion(
-        kinematic, stable, intent, tuning,
-        Vec3d(0.0f, -10.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), 1.0f);
+    const LocomotionOutput planted = StepFreeLocomotion(LocomotionStepInput{
+        .Motion = kinematic, .Support = stable, .Intent = intent, .Tuning = tuning,
+        .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 1.0f });
     EXPECT_FLOAT_EQ(planted.Velocity.Y, 0.0f);
 }
 

@@ -1,15 +1,14 @@
 #include <debug/MovementStatePanel.h>
 
 #include <assets/data/DataAssetCache.h>
-#include <attributes/AttributeSet.h>
 #include <debug/DebugOverlayColors.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <movement/CharacterTuning.h>
 #include <movement/LocomotionMode.h>
-#include <movement/MovementDefs.h>
+#include <movement/MovementIntent.h>
 #include <movement/MovementProfileBindingCache.h>
-#include <movement/MovementProfileRuntime.h>
 
 #include <imgui.h>
 
@@ -19,8 +18,6 @@
 
 namespace
 {
-    constexpr float kFallbackMoveSpeed = 7.0f;
-
     const char* SupportText(SupportKind kind)
     {
         switch (kind)
@@ -30,34 +27,6 @@ namespace
         case SupportKind::Steep: return "on steep ground";
         }
         return "unknown";
-    }
-
-    float ReadMoveSpeed(const World& world, EntityId entity)
-    {
-        if (!world.IsRegistered<AttributeSet>())
-            return kFallbackMoveSpeed;
-        const AttributeSet* attributes = world.TryGet<AttributeSet>(entity);
-        const MovementDefs* defs = world.TryGetResource<MovementDefs>();
-        if (attributes == nullptr || defs == nullptr || !defs->MoveSpeed.IsValid())
-            return kFallbackMoveSpeed;
-        return attributes->GetCurrent(defs->MoveSpeed, kFallbackMoveSpeed);
-    }
-
-    // Assembled the same way the tuning resolution system does. The shared part
-    // is ResolveMovementTuning itself; only the read of each fact differs,
-    // because a panel looks at one entity and the system walks chunks.
-    MovementResolveContext MakeContext(const World& world,
-                                       EntityId entity,
-                                       const CharacterMovement& movement)
-    {
-        MovementResolveContext context;
-        context.Mode = movement.Mode;
-        if (const SupportState* support = world.TryGet<SupportState>(entity))
-            context.Support = support->Kind;
-        if (const Immersion* immersion = world.TryGet<Immersion>(entity))
-            context.Immersion = immersion->Fraction;
-        context.Tags = world.TryGet<GameplayTagContainer>(entity);
-        return context;
     }
 }
 
@@ -254,21 +223,15 @@ void MovementStatePanel::DrawResolvedTuning(EntityId entity)
     if (bindings == nullptr)
         return;
 
-    const MovementTuningSource* source = world.TryGet<MovementTuningSource>(entity);
-
-    std::string error;
-    const BoundMovementProfile* profile = bindings->Get(
-        source != nullptr ? source->Profile : MovementProfileHandle{}, &error);
-    if (!error.empty())
-        LastBindError = error;
-    if (profile == nullptr)
-        return;
-
     // Collected here and only here: the fixed tick keeps resolving without a
     // trace, so an open panel costs one extra resolve for one entity.
-    const MovementResolveResult resolved = ResolveMovementTuning(
-        *profile, MakeContext(world, entity, *movement),
-        ReadMoveSpeed(world, entity), /*collectTrace*/ true);
+    std::string error;
+    const MovementResolveResult resolved = ResolveCharacterTuning(
+        world, entity, world.TryGet<MovementIntent>(entity), *bindings, &error, /*collectTrace*/ true);
+    if (!error.empty())
+        LastBindError = error;
+    if (resolved.Trace.empty())
+        return;
 
     ImGui::Separator();
     ImGui::TextUnformatted("Rules");

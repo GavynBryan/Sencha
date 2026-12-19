@@ -12,20 +12,12 @@
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 
 #include <math/Angle.h>
+#include <math/geometry/3d/UnitOr.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 
 namespace
 {
-constexpr float kMinimumAxisLengthSquared = 1.0e-8f;
-
-Vec3d SafeUpAxis(const Vec3d& candidate)
-{
-    if (candidate.SqrMagnitude() <= kMinimumAxisLengthSquared)
-        return Vec3d(0.0f, 1.0f, 0.0f);
-    return candidate.Normalized();
-}
-
 CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
 {
     switch (character.GetGroundState())
@@ -143,7 +135,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
 {
     JPH::CharacterVirtual& character = *Impl->Character;
 
-    const Vec3d up = SafeUpAxis(request.UpAxis);
+    const Vec3d up = UnitOr(request.UpAxis, Vec3d::Up());
 
     // Gravity reaches the backend as a direction for its stair and floor-stick
     // passes only. Integrating it is locomotion's job: doing it here as well

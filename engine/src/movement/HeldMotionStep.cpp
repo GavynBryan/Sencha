@@ -3,6 +3,7 @@
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/UnitOr.h>
 #include <movement/LocomotionMode.h>
 #include <world/transform/TransformComponents.h>
 
@@ -101,7 +102,7 @@ bool HoldsMotion(const MotionBursts& bursts, const TetherSession& tether)
 
 void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides, float dt, Vec3d upAxis)
 {
-    const Vec3d up = upAxis.SqrMagnitude() > 0.0f ? upAxis.Normalized() : Vec3d(0.0f, 1.0f, 0.0f);
+    const Vec3d up = UnitOr(upAxis, Vec3d::Up());
     if (MotionBursts* bursts = world.TryGet<MotionBursts>(entity))
         StepBursts(world, *bursts, overrides, dt, up);
     if (TetherSession* tether = world.TryGet<TetherSession>(entity))

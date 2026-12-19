@@ -3188,3 +3188,16 @@ an arrival leaves out `CharacterCrouch` as it does `KinematicState`.
 
 `JointMotor` has an `Acceleration`, without end unless set, and `PhysicsJoint` a `motor_acceleration`, 5 unless
 set. `math/StoppingSpeed.h` is new.
+
+## v142
+
+A locomotion mode registers the step it moves by, so a client can predict any mode and an actor's
+own time reaches it. `LocomotionModeEntry` gains `Step`, a `LocomotionStepFn`
+(`movement/LocomotionStep.h`, new); `LocomotionModeRegistry` gains `StepOf` and a `Register` for a
+mode with no session, and `Register<Session>` and `RegisterWithCandidate` take a step last. It
+is required: a mode that wrote `LocomotionOutput` from a system of its own moves that into a step. `FreeLocomotionSystem` is gone for `LocomotionSystem`, which
+runs every registered step, so a game that ordered a system against the first names the second.
+`StepFreeLocomotion` takes a `LocomotionStepInput` and moves to `movement/FreeLocomotion.h`.
+`LocomotionOutput` and `MotionRequest` gain `AllowGroundSnap`, true by default. A replayed or
+dilated step resolves its own tuning (`movement/CharacterTuning.h`, new). Also new:
+`math/geometry/3d/UnitOr.h`. No save, scene, cooked or wire format changes.

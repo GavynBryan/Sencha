@@ -327,7 +327,7 @@ CharacterSweep CharacterMoverPool::Sweep(
     const LocalCollisionChoice met = ChooseStaticCollision(world, entity, slot, request, dt);
     move.StaticCollision = met.Source;
     // The far lip of an opening, or its rim, would catch what is falling into it.
-    move.AllowGroundSnap = met.FloorOpening == nullptr;
+    move.AllowGroundSnap = request.AllowGroundSnap && met.FloorOpening == nullptr;
     move.AllowStairStep = met.FloorOpening == nullptr;
 
     const Vec3d from = mover.GetPosition();

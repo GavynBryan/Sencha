@@ -50,9 +50,11 @@ static_assert(offsetof(MotionRequest, GravityScale) == 24, "MotionRequest layout
 static_assert(offsetof(MotionRequest, TurnRadians) == 28, "MotionRequest layout changed");
 static_assert(offsetof(MotionRequest, PlanarOverridden) == 32, "MotionRequest layout changed");
 static_assert(offsetof(MotionRequest, SpeedLimit) == 36, "MotionRequest layout changed");
-static_assert(sizeof(MotionRequest) == 40, "MotionRequest size changed");
+static_assert(offsetof(MotionRequest, AllowGroundSnap) == 40, "MotionRequest layout changed");
+static_assert(sizeof(MotionRequest) == 44, "MotionRequest size changed");
 static_assert(offsetof(LocomotionOutput, SpeedLimit) == 28, "LocomotionOutput layout changed");
-static_assert(sizeof(LocomotionOutput) == 32, "LocomotionOutput size changed");
+static_assert(offsetof(LocomotionOutput, AllowGroundSnap) == 32, "LocomotionOutput layout changed");
+static_assert(sizeof(LocomotionOutput) == 36, "LocomotionOutput size changed");
 
 static_assert(sizeof(WorldGravity) == 4, "WorldGravity size changed");
 static_assert(offsetof(Gravity, Up) == 0, "Gravity layout changed");

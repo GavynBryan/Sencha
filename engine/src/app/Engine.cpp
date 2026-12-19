@@ -14,7 +14,7 @@
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
 #include <logic/VerbRelaySystem.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
@@ -1636,8 +1636,8 @@ int Engine::Run(Game& game)
     // and composition read, so a launch lands on the step after the sample that
     // saw the activator, and a jump, root motion or held burst that tick acts on
     // it as on any earlier write.
-    if (EngineSystems.Has<FreeLocomotionSystem>())
-        EngineSystems.After<FreeLocomotionSystem, ResponsesSystem>();
+    if (EngineSystems.Has<LocomotionSystem>())
+        EngineSystems.After<LocomotionSystem, ResponsesSystem>();
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
