@@ -1,4 +1,4 @@
-// Where a mesh vertex lands, for every shader that must agree on its depth. The
+// Where a mesh vertex lands and which way it faces, for every shader that must agree on its depth. The
 // outline mask draws forward's triangles again and tests against forward's depth,
 // so one expression and an invariant position are what keep them equal.
 
@@ -8,4 +8,15 @@
 vec4 MeshClipPosition(vec4 worldPosition)
 {
     return WorldClipPosition(frame.EyeRelativeViewProjection, frame.ViewPositionTime.xyz, worldPosition.xyz);
+}
+
+float Handedness(mat3 linear)
+{
+    return dot(linear[0], cross(linear[1], linear[2])) < 0.0 ? -1.0 : 1.0;
+}
+
+vec3 MeshWorldNormal(mat3 linear, vec3 normal)
+{
+    mat3 cofactors = mat3(cross(linear[1], linear[2]), cross(linear[2], linear[0]), cross(linear[0], linear[1]));
+    return normalize(cofactors * Handedness(linear) * normal);
 }
