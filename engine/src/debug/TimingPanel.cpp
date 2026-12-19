@@ -25,10 +25,10 @@ namespace
         double StdDev = 0.0;
     };
 
+    // Of the raw dt of the newest samples that make up `seconds`.
     WindowStats RawStats(const TimingHistory& history, double seconds)
     {
         WindowStats stats{};
-        double covered = 0.0;
         double sum = 0.0;
         double sumSq = 0.0;
         std::size_t count = 0;
@@ -44,9 +44,8 @@ namespace
             stats.Max = std::max(stats.Max, sample.RawDtSeconds);
             sum += sample.RawDtSeconds;
             sumSq += sample.RawDtSeconds * sample.RawDtSeconds;
-            covered += sample.RawDtSeconds;
             ++count;
-            if (covered >= seconds)
+            if (sum >= seconds)
                 break;
         }
 
@@ -115,14 +114,23 @@ namespace
         EndNamedValueTable();
     }
 
+    // Negative while there is no estimate.
+    void DrawEstimate(const char* name, double seconds)
+    {
+        if (seconds < 0.0)
+            DrawNamedValue(name, "%s", "none");
+        else
+            DrawNamedValue(name, "%.2f", Ms(seconds));
+    }
+
     void DrawFrameTimes(const TimingFrameSample& latest)
     {
         ImGui::SeparatorText("This frame (ms)");
         if (!BeginNamedValueTable("frame", 3))
             return;
+        // Raw is the measurement. Locked is raw without the scheduler's noise, and is what
+        // advances the simulation, in steps of tick dt.
         DrawNamedValue("raw dt", "%.3f", Ms(latest.RawDtSeconds));
-        // Raw is the measurement; Locked is what the simulation consumed. The gap
-        // between them is the scheduler noise the cadence lock removed this frame.
         DrawNamedValue("locked dt", "%.3f", Ms(latest.LockedDtSeconds));
         DrawNamedValue("raw - locked", "%+.3f", Ms(latest.RawDtSeconds - latest.LockedDtSeconds));
         DrawNamedValue("tick dt", "%.3f", Ms(latest.TickDtSeconds));
@@ -132,9 +140,8 @@ namespace
         DrawNamedValue("acquire wait", "%.3f", Ms(latest.AcquireWaitSeconds));
         DrawNamedValue("submit", "%.3f", Ms(latest.SubmitSeconds));
         DrawNamedValue("present", "%.3f", Ms(latest.PresentSeconds));
-        const auto estimateMs = [](double seconds) { return seconds < 0.0 ? -1.0f : Ms(seconds); };
-        DrawNamedValue("present latency", "%.2f", estimateMs(latest.PresentLatencyEstimateSeconds));
-        DrawNamedValue("frame latency", "%.2f", estimateMs(latest.FrameLatencyEstimateSeconds));
+        DrawEstimate("present latency", latest.PresentLatencyEstimateSeconds);
+        DrawEstimate("frame latency", latest.FrameLatencyEstimateSeconds);
         EndNamedValueTable();
     }
 
@@ -163,7 +170,7 @@ namespace
             DrawNamedValue("generation", "%llu", static_cast<unsigned long long>(latest.SwapchainGeneration));
             DrawNamedValue("recreates", "%llu", static_cast<unsigned long long>(latest.SwapchainRecreateCount));
             DrawNamedValue("render result", "%d", latest.RenderResult);
-            DrawNamedValue("outstanding", "<= %d", latest.PresentsOutstandingMax);
+            DrawNamedValue("presents waiting", "<= %d", latest.PresentsOutstandingMax);
             DrawNamedValue("late waits", "%u", latest.PresentWaitLate);
             DrawNamedValue("presented", "%s", YesOrNo(latest.Presented));
             DrawNamedValue("lifecycle only", "%s", YesOrNo(latest.LifecycleOnly));
@@ -183,7 +190,17 @@ namespace
             ImGui::TextColored(DebugColors::Warning, "Presentation reset this frame");
     }
 
-    // A graph of the samples kept, as many lines of text high as `lines`.
+    constexpr float kFrameGraphTopMs = 40.0f;
+    constexpr float kWaitGraphTopMs = 20.0f;
+    constexpr float kTickGraphTop = 5.0f;
+    // For what is between 0 and 1, or did or did not happen.
+    constexpr float kUnitGraphTop = 1.0f;
+
+    // Heights, in lines of text.
+    constexpr float kTallGraph = 5.0f;
+    constexpr float kMediumGraph = 4.0f;
+    constexpr float kShortGraph = 2.0f;
+
     void DrawLineGraph(const char* name, const std::array<float, 512>& values, int count, float highest, float lines)
     {
         ImGui::PlotLines(name, values.data(), count, 0, nullptr, 0.0f, highest,
@@ -228,16 +245,16 @@ void TimingPanel::DrawGraphs() const
 {
     ImGui::SeparatorText("History");
     const int count = static_cast<int>(std::min<std::size_t>(History.Size(), RawDt.size()));
-    DrawLineGraph("Raw DT", RawDt, count, 40.0f, 5.0f);
-    DrawLineGraph("Tick DT", TickDt, count, 40.0f, 5.0f);
-    DrawLineGraph("Presentation DT", PresentationDt, count, 40.0f, 5.0f);
-    DrawLineGraph("Alpha", Alpha, count, 1.0f, 5.0f);
-    DrawBarGraph("Fixed Ticks", FixedTicks, count, 5.0f, 5.0f);
-    DrawBarGraph("Swapchain Events", SwapchainEvents, count, 1.0f, 2.0f);
-    DrawBarGraph("Presentation Resets", PresentationResetEvents, count, 1.0f, 2.0f);
-    DrawBarGraph("Lifecycle-only Frames", LifecycleEvents, count, 1.0f, 2.0f);
-    DrawLineGraph("Acquire", Acquire, count, 20.0f, 4.0f);
-    DrawLineGraph("Present", Present, count, 20.0f, 4.0f);
+    DrawLineGraph("Raw DT", RawDt, count, kFrameGraphTopMs, kTallGraph);
+    DrawLineGraph("Tick DT", TickDt, count, kFrameGraphTopMs, kTallGraph);
+    DrawLineGraph("Presentation DT", PresentationDt, count, kFrameGraphTopMs, kTallGraph);
+    DrawLineGraph("Alpha", Alpha, count, kUnitGraphTop, kTallGraph);
+    DrawBarGraph("Fixed Ticks", FixedTicks, count, kTickGraphTop, kTallGraph);
+    DrawBarGraph("Swapchain Events", SwapchainEvents, count, kUnitGraphTop, kShortGraph);
+    DrawBarGraph("Presentation Resets", PresentationResetEvents, count, kUnitGraphTop, kShortGraph);
+    DrawBarGraph("Lifecycle-only Frames", LifecycleEvents, count, kUnitGraphTop, kShortGraph);
+    DrawLineGraph("Acquire", Acquire, count, kWaitGraphTopMs, kMediumGraph);
+    DrawLineGraph("Present", Present, count, kWaitGraphTopMs, kMediumGraph);
 }
 
 void TimingPanel::FillSeries()

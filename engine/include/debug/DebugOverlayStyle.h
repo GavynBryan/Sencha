@@ -4,5 +4,5 @@
 // it once, before the font atlas is built. `scale` is from ChooseDebugUiScale.
 void ApplyDebugOverlayStyle(int scale);
 
-// How many ImGui units one unit of a size written for scale 1 takes.
+// What a size written for scale 1 has to be multiplied by: the scale in use.
 [[nodiscard]] float DebugUiUnit();

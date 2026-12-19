@@ -8,8 +8,6 @@
 
 #include <imgui.h>
 
-#include <algorithm>
-
 #include <cinttypes>
 
 namespace
@@ -59,18 +57,24 @@ void DrawAuthoredUi(const RenderStats& stats)
 		return;
 	DrawNamedValue("draws", "%u", stats.UiDrawCalls);
 	DrawNamedValue("triangles", "%u", stats.UiTriangles);
+	// Uploads go on a row of their own.
 	ImGui::TableNextRow();
-	// Steady state is zero uploads. A number that stays nonzero frame after
-	// frame is a document re-minting an atlas it already had.
+	// Normally zero. A number that stays above it is a document making again an atlas
+	// it already had.
 	DrawNamedValue("texture uploads", "%u", stats.UiTextureUploads);
 	DrawNamedValue("uploaded", "%.1f KiB", KiB(stats.UiTextureUploadBytes));
 	EndNamedValueTable();
 }
 
+std::uint32_t VisibleButNotDrawn(std::uint32_t visible, std::uint32_t drawn)
+{
+	return visible > drawn ? visible - drawn : 0;
+}
+
 std::uint32_t ParticlesNotDrawn(const RenderStats& stats)
 {
-	return stats.ParticlesVisible - std::min(stats.ParticlesDrawn, stats.ParticlesVisible)
-	     + stats.ParticleMeshesVisible - std::min(stats.ParticleMeshesDrawn, stats.ParticleMeshesVisible);
+	return VisibleButNotDrawn(stats.ParticlesVisible, stats.ParticlesDrawn)
+	     + VisibleButNotDrawn(stats.ParticleMeshesVisible, stats.ParticleMeshesDrawn);
 }
 
 void DrawParticles(const RenderStats& stats)
@@ -114,10 +118,10 @@ void DrawParticleRays(const RenderStats& stats)
 		return;
 	DrawNamedValue("rays", "%u", stats.ParticleRaysCast);
 	DrawNamedValue("out of rays", "%u", stats.ParticleRaysRefused);
-	DrawNamedValue("gone for want", "%u", stats.ParticlesDestroyedOutOfRays);
+	DrawNamedValue("lost to no rays", "%u", stats.ParticlesDestroyedOutOfRays);
 	DrawNamedValue("contacts", "%u", stats.ParticleCollisions);
 	DrawNamedValue("contact effects", "%u", stats.ParticleContactEffects);
-	DrawNamedValue("effects refused", "%u", stats.ParticleContactEffectsRefused);
+	DrawNamedValue("contacts refused", "%u", stats.ParticleContactEffectsRefused);
 	EndNamedValueTable();
 }
 
@@ -167,8 +171,8 @@ void DrawSkinning(const RenderStats& stats)
 	EndNamedValueTable();
 }
 
-// Per consumer, so an exhausted slice names who filled it rather than only
-// who happened to ask last.
+// One line for each consumer, so that when scratch runs out this shows who filled it,
+// and not only who asked last.
 void DrawScratchByConsumer(const RenderStats& stats)
 {
 	for (std::size_t i = 0; i < ScratchTagCounters::kTagCount; ++i)
@@ -190,9 +194,9 @@ void DrawFrameServices(const RenderStats& stats)
 	ImGui::SeparatorText("Frame services");
 	if (BeginNamedValueTable("frame_services", kValuesPerRow))
 	{
-		DrawNamedValue("scratch", "%.1f KiB", KiB(stats.ScratchUsedBytes));
-		DrawNamedValue("of", "%.1f KiB", KiB(stats.ScratchBytesPerFrame));
-		DrawNamedValue("high water", "%.1f KiB", KiB(stats.ScratchHighWaterBytes));
+		DrawNamedValue("scratch used", "%.1f KiB", KiB(stats.ScratchUsedBytes));
+		DrawNamedValue("scratch size", "%.1f KiB", KiB(stats.ScratchBytesPerFrame));
+		DrawNamedValue("most used", "%.1f KiB", KiB(stats.ScratchHighWaterBytes));
 		DrawFailureCount("scratch failures", stats.ScratchAllocFailures);
 		DrawFailureCount("passes skipped", stats.PassesSkipped);
 		EndNamedValueTable();

@@ -9,18 +9,19 @@ ImVec2 ToImVec2(const Vec2d& point)
 	return ImVec2(point.X, point.Y);
 }
 
+// Where two edges meet, the one below or right covers the other.
 void DrawEdges(const Rect2d& rect, float width, const ImVec4& aboveAndLeft, const ImVec4& belowAndRight)
 {
 	const Vec2d min = rect.Min();
 	const Vec2d max = rect.Max();
-	FillRect(Rect2d(min.X, min.Y, rect.Width(), width), aboveAndLeft);
-	FillRect(Rect2d(min.X, min.Y, width, rect.Height()), aboveAndLeft);
-	FillRect(Rect2d(min.X, max.Y - width, rect.Width(), width), belowAndRight);
-	FillRect(Rect2d(max.X - width, min.Y, width, rect.Height()), belowAndRight);
+	DrawSolidRect(Rect2d(min.X, min.Y, rect.Width(), width), aboveAndLeft);
+	DrawSolidRect(Rect2d(min.X, min.Y, width, rect.Height()), aboveAndLeft);
+	DrawSolidRect(Rect2d(min.X, max.Y - width, rect.Width(), width), belowAndRight);
+	DrawSolidRect(Rect2d(max.X - width, min.Y, width, rect.Height()), belowAndRight);
 }
 }
 
-void FillRect(const Rect2d& rect, const ImVec4& color)
+void DrawSolidRect(const Rect2d& rect, const ImVec4& color)
 {
 	ImGui::GetWindowDrawList()->AddRectFilled(ToImVec2(rect.Min()), ToImVec2(rect.Max()), ImGui::GetColorU32(color));
 }
@@ -45,31 +46,50 @@ void DrawSheen(const Rect2d& rect)
 
 void DrawScanlines(const Rect2d& rect, float spacing)
 {
+	if (spacing <= 0.0f)
+		return;
 	const float thickness = spacing / 3.0f;
 	const ImVec4 color = DebugColors::WithAlpha(DebugColors::DarkEdge, 0.30f);
 	for (float y = rect.Min().Y; y + thickness <= rect.Max().Y; y += spacing)
-		FillRect(Rect2d(rect.Min().X, y, rect.Width(), thickness), color);
+		DrawSolidRect(Rect2d(rect.Min().X, y, rect.Width(), thickness), color);
 }
 
 void DrawCornerBrackets(const Rect2d& rect, float length, float width, const ImVec4& color)
 {
 	const Rect2d outer(rect.Position - Vec2d(width, width), rect.Size + Vec2d(width, width) * 2.0f);
-	for (const float x : { outer.Min().X, outer.Max().X - length })
-		for (const float y : { outer.Min().Y, outer.Max().Y - width })
-			FillRect(Rect2d(x, y, length, width), color);
-	for (const float x : { outer.Min().X, outer.Max().X - width })
-		for (const float y : { outer.Min().Y, outer.Max().Y - length })
-			FillRect(Rect2d(x, y, width, length), color);
+	const Vec2d min = outer.Min();
+	const Vec2d max = outer.Max();
+	// Each corner has one arm that lies and one that stands.
+	for (const float y : { min.Y, max.Y - width })
+	{
+		DrawSolidRect(Rect2d(min.X, y, length, width), color);
+		DrawSolidRect(Rect2d(max.X - length, y, length, width), color);
+	}
+	for (const float x : { min.X, max.X - width })
+	{
+		DrawSolidRect(Rect2d(x, min.Y, width, length), color);
+		DrawSolidRect(Rect2d(x, max.Y - length, width, length), color);
+	}
 }
 
 void DrawSlantedBars(const Rect2d& rect, const ImVec4& color)
 {
-	const float slant = rect.Height() * 0.5f;
+	// How far the top of a bar stands right of its bottom.
+	const float lean = rect.Height() * 0.5f;
 	const float barWidth = rect.Height() / 3.0f;
+	const float barAndGap = 2.0f * barWidth;
+	if (barAndGap <= 0.0f)
+		return;
+
 	const ImU32 barColor = ImGui::GetColorU32(color);
 	const float top = rect.Min().Y;
 	const float bottom = rect.Max().Y;
-	for (float left = rect.Min().X; left + slant + barWidth <= rect.Max().X; left += 2.0f * barWidth)
-		ImGui::GetWindowDrawList()->AddQuadFilled({ left + slant, top }, { left + slant + barWidth, top },
-		                                          { left + barWidth, bottom }, { left, bottom }, barColor);
+	for (float left = rect.Min().X; left + barWidth + lean <= rect.Max().X; left += barAndGap)
+	{
+		const ImVec2 topLeft(left + lean, top);
+		const ImVec2 topRight(left + lean + barWidth, top);
+		const ImVec2 bottomRight(left + barWidth, bottom);
+		const ImVec2 bottomLeft(left, bottom);
+		ImGui::GetWindowDrawList()->AddQuadFilled(topLeft, topRight, bottomRight, bottomLeft, barColor);
+	}
 }

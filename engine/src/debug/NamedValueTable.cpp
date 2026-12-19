@@ -27,17 +27,17 @@ void DrawValue(const char* value, const ImVec4& color)
 }
 }
 
-bool BeginNamedValueTable(const char* id, int perRow)
+bool BeginNamedValueTable(const char* id, int pairsPerRow)
 {
 	// NoClip keeps the whole table in one draw call.
 	constexpr ImGuiTableFlags flags = ImGuiTableFlags_NoClip | ImGuiTableFlags_NoSavedSettings;
 	const float letterWidth = ImGui::CalcTextSize("0").x;
 	ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, { letterWidth, ImGui::GetStyle().CellPadding.y });
-	const bool visible = ImGui::BeginTable(id, perRow * 2, flags);
+	const bool visible = ImGui::BeginTable(id, pairsPerRow * 2, flags);
 	ImGui::PopStyleVar();
 	if (!visible)
 		return false;
-	for (int pair = 0; pair < perRow; ++pair)
+	for (int pair = 0; pair < pairsPerRow; ++pair)
 	{
 		ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
 		ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthFixed, letterWidth * kValueColumnLetters);

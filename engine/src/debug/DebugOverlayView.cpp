@@ -25,19 +25,24 @@ std::string ImGuiLabel(const std::string& title, const std::string& id)
 	return title + "###" + id;
 }
 
+// Between windows, and between them and the edge of the display.
+float WindowGap()
+{
+	return 8.0f * DebugUiUnit();
+}
+
 // The display below the toolbar, less a margin.
 Rect2d AreaForWindows(float toolbarHeight)
 {
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
-	const float margin = 8.0f * DebugUiUnit();
+	const float margin = WindowGap();
 	const float top = toolbarHeight + margin;
 	return Rect2d(margin, top, display.x - 2.0f * margin, display.y - top - margin);
 }
 
-// How far apart windows have to stand for the title strip of each to show.
-float CascadeStep()
+DebugWindowSpacing SpacingOfWindows()
 {
-	return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y;
+	return { .Gap = WindowGap(), .CascadeStep = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y };
 }
 
 void SetNextWindowRect(const Rect2d& rect, ImGuiCond when)
@@ -65,7 +70,6 @@ void DrawContentsWithoutInput(IDebugPanel& panel)
 	ImGui::EndDisabled();
 	ImGui::PopStyleVar();
 }
-
 }
 
 DebugOverlayView::DebugOverlayView(const DebugService& debug, const Logger& log)
@@ -96,8 +100,8 @@ void DebugOverlayView::Draw(const DebugOverlayFrame& frame)
 		TellPanelsOfOpening();
 		DrawToolbar(frame.GamePaused);
 	}
-	// The toolbar's height is left free while playing too, so that a pinned window
-	// does not jump when the overlay opens.
+	// The toolbar's height is left free while playing too, so that a pinned window does
+	// not jump when the overlay opens. Until it is drawn once, that is taken as one row.
 	const Rect2d area = AreaForWindows(Toolbar.Height());
 	for (PanelWindow& window : PanelWindows)
 		if (WindowSet.Shows(window.Id, frame.Mode))
@@ -182,7 +186,7 @@ void DebugOverlayView::SetNextWindowPlacement(const PanelWindow& window, Vec2d d
                                               const Rect2d& area) const
 {
 	const auto findPlaceNear = [&](const Rect2d& home) {
-		return FindDebugWindowRect(home, RectsOfOthers(window, mode), area, CascadeStep());
+		return FindDebugWindowRect(home, RectsOfOthers(window, mode), area, SpacingOfWindows());
 	};
 	if (!window.Rect.has_value())
 		SetNextWindowRect(findPlaceNear(Rect2d(area.Position, defaultSize)), ImGuiCond_FirstUseEver);

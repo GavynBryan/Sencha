@@ -5,10 +5,20 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <vector>
 
 namespace
 {
 constexpr float kSearchStep = 16.0f;
+
+std::vector<Rect2d> WithGapAround(std::span<const Rect2d> rects, float gap)
+{
+	std::vector<Rect2d> grown;
+	grown.reserve(rects.size());
+	for (const Rect2d& rect : rects)
+		grown.push_back(Rect2d(rect.Position - Vec2d(gap, gap), rect.Size + Vec2d(gap, gap) * 2.0f));
+	return grown;
+}
 
 bool IsNearACornerOf(const Rect2d& window, std::span<const Rect2d> taken, float cascadeStep)
 {
@@ -36,11 +46,12 @@ Rect2d Cascade(const Rect2d& start, std::span<const Rect2d> taken, const Rect2d&
 }
 }
 
-Rect2d FindDebugWindowRect(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d& area, float cascadeStep)
+Rect2d FindDebugWindowRect(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d& area,
+                           const DebugWindowSpacing& spacing)
 {
 	const Rect2d fitted = FitInside(home, area);
-	const Rect2d freeOrFitted = FindFreePlace(fitted, taken, area, kSearchStep);
-	return Cascade(freeOrFitted, taken, area, cascadeStep);
+	const Rect2d freeOrFitted = FindFreePlace(fitted, WithGapAround(taken, spacing.Gap), area, kSearchStep);
+	return Cascade(freeOrFitted, taken, area, spacing.CascadeStep);
 }
 
 Rect2d FitInside(const Rect2d& window, const Rect2d& area)

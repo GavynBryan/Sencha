@@ -58,7 +58,7 @@ const ImVec4& ToggleTextColor(bool open, bool hovered)
 void DrawToggleFace(const Rect2d& toggle, const DebugWindowFlags& window, bool hovered)
 {
 	const float unit = DebugUiUnit();
-	FillRect(toggle, ToggleFaceColor(window.Open, hovered));
+	DrawSolidRect(toggle, ToggleFaceColor(window.Open, hovered));
 	if (!window.Open)
 	{
 		DrawRaisedEdges(toggle, unit);
@@ -66,7 +66,7 @@ void DrawToggleFace(const Rect2d& toggle, const DebugWindowFlags& window, bool h
 	}
 	DrawSunkenEdges(toggle, unit);
 	const float lampHeight = 2.0f * unit;
-	FillRect(Rect2d(toggle.Min().X + unit, toggle.Max().Y - unit - lampHeight, toggle.Width() - 2.0f * unit, lampHeight),
+	DrawSolidRect(Rect2d(toggle.Min().X + unit, toggle.Max().Y - unit - lampHeight, toggle.Width() - 2.0f * unit, lampHeight),
 	         window.Pinned ? DebugColors::Good : DebugColors::Live);
 }
 
@@ -93,7 +93,7 @@ void DrawReadout(const Rect2d& well, bool gamePaused)
 {
 	const float unit = DebugUiUnit();
 	const ImVec2 padding = ImGui::GetStyle().FramePadding;
-	FillRect(well, DebugColors::Glass);
+	DrawSolidRect(well, DebugColors::Glass);
 	DrawSunkenEdges(well, unit);
 
 	const Vec2d inside = well.Position + Vec2d(padding.x, padding.y);
@@ -102,11 +102,12 @@ void DrawReadout(const Rect2d& well, bool gamePaused)
 	if (gamePaused)
 		DrawSlantedBars(emblem, color);
 	else
-		FillRect(Rect2d::FromCenterSize(emblem.Center(), Vec2d(7.0f, 7.0f) * unit), color);
+		DrawSolidRect(Rect2d::FromCenterSize(emblem.Center(), Vec2d(7.0f, 7.0f) * unit), color);
 	const float textLeft = EmblemWidth() + ImGui::GetStyle().ItemInnerSpacing.x;
 	DrawLabelText(inside + Vec2d(textLeft, 0.0f), gamePaused ? kPaused : kLive, color);
 }
 
+// "DEBUG", with slanted bars engraved behind it.
 void DrawNameplate()
 {
 	ImGui::AlignTextToFramePadding();
@@ -152,6 +153,7 @@ bool DebugOverlayToolbar::DrawToggle(const char* label, const DebugWindowFlags& 
 	const float markGap = ImGui::GetStyle().ItemSpacing.x;
 	const float markWidth = window.Pinned ? markGap + LabelWidth(kPinnedMark) : 0.0f;
 	const ImVec2 size(LabelWidth(label) + markWidth + 2.0f * padding.x, ImGui::GetFrameHeight());
+	// ImGui puts an item on a new row unless told otherwise.
 	if (FitsInRow(size.x, RowRight))
 		ImGui::SameLine();
 

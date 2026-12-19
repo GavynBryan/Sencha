@@ -40,7 +40,7 @@ WindowParts CurrentWindowParts()
 	};
 }
 
-// The metal strips round the glass, each edge lit from above and left.
+// The metal strips around the glass, each edge lit from above and left.
 void DrawMetalFrame(const WindowParts& window)
 {
 	const float unit = DebugUiUnit();
@@ -50,18 +50,19 @@ void DrawMetalFrame(const WindowParts& window)
 	const Rect2d body(window.Whole.Position + top, window.Whole.Size - top);
 	const Vec2d min = body.Min();
 	const Vec2d max = body.Max();
-	FillRect(Rect2d(min.X, min.Y, thickness, body.Height()), DebugColors::Metal);
-	FillRect(Rect2d(max.X - thickness, min.Y, thickness, body.Height()), DebugColors::Metal);
-	FillRect(Rect2d(min.X, max.Y - thickness, body.Width(), thickness), DebugColors::Metal);
+	DrawSolidRect(Rect2d(min.X, min.Y, thickness, body.Height()), DebugColors::Metal);
+	DrawSolidRect(Rect2d(max.X - thickness, min.Y, thickness, body.Height()), DebugColors::Metal);
+	DrawSolidRect(Rect2d(min.X, max.Y - thickness, body.Width(), thickness), DebugColors::Metal);
 
-	const Rect2d glass(min.X + thickness - unit, min.Y - unit, body.Width() - 2.0f * (thickness - unit),
-	                   body.Height() - thickness + 2.0f * unit);
-	DrawSunkenEdges(glass, unit);
+	// The sunken edges are the innermost pixels of the metal, not the outermost of the glass.
+	const float outsideEdges = thickness - unit;
+	const Vec2d opening(min.X + outsideEdges, min.Y - unit);
+	DrawSunkenEdges(Rect2d::FromMinMax(opening, max - Vec2d(outsideEdges, outsideEdges)), unit);
 	DrawRaisedEdges(window.Whole, unit);
 }
 
-// The window's number, at the right of its title strip beside `buttons` buttons. Left
-// out where the title, which is the visible part of `label`, leaves no room for it.
+// The window's number, at the right of its title strip, left of as many `buttons`.
+// Left out if it would touch the title. Follows ImGui's own title bar layout.
 void DrawWindowNumber(const WindowParts& window, const char* label, int number, int buttons, const ImVec4& color)
 {
 	const ImGuiStyle& style = ImGui::GetStyle();
@@ -103,7 +104,7 @@ void DecoratePassiveWindow(const char* label, int number)
 	const float unit = DebugUiUnit();
 	const WindowParts window = CurrentWindowParts();
 	const Vec2d underTitle(window.TitleStrip.Min().X, window.TitleStrip.Max().Y - unit);
-	FillRect(Rect2d(underTitle, Vec2d(window.TitleStrip.Width(), unit)), DebugColors::Dim);
+	DrawSolidRect(Rect2d(underTitle, Vec2d(window.TitleStrip.Width(), unit)), DebugColors::Dim);
 	DrawWindowNumber(window, label, number, 0, DebugColors::Dim);
 }
 
@@ -133,7 +134,8 @@ void PushPassiveColors()
 		ImGui::PushStyleColor(surface, DebugColors::WithAlpha(DebugColors::Glass, 0.0f));
 }
 
-// Draws in the window's whole rectangle. ImGui otherwise clips to the inside.
+// Lets the decoration draw on and past the window's edge. ImGui otherwise clips to the
+// inside.
 class UnclippedDrawing
 {
 public:

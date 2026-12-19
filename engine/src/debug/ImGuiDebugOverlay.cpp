@@ -45,7 +45,7 @@ bool ImGuiDebugOverlay::Setup(const RenderFeatureServices& services)
 {
 	Valid = InitImGui(*services.Backend);
 	if (Valid)
-		Log.Info("ImGui debug overlay ready - press ` to toggle");
+		Log.Info("ImGui debug overlay ready at scale {} - press ` to toggle", UiScale);
 	// Nothing this feature does works without an ImGui context, so a failed
 	// init leaves nothing worth registering.
 	return Valid;

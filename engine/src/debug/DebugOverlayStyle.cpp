@@ -45,7 +45,7 @@ void SetBorderSizes(ImGuiStyle& style, float unit)
 	// the window's edge, so half of this is inside it.
 	style.WindowBorderSize = 10.0f * unit;
 	style.SeparatorTextBorderSize = unit;
-	// ImGui draws these as lines, which are sharp only one unit wide.
+	// ImGui draws these as lines, which are sharp only one pixel wide.
 	style.ChildBorderSize = 1.0f;
 	style.PopupBorderSize = 1.0f;
 	style.FrameBorderSize = 1.0f;
@@ -61,7 +61,7 @@ void SetSurfaceColors(ImGuiStyle& style)
 	style.Colors[ImGuiCol_TitleBg] = DebugColors::Metal;
 	style.Colors[ImGuiCol_TitleBgActive] = DebugColors::MetalFocused;
 	style.Colors[ImGuiCol_TitleBgCollapsed] = DebugColors::Metal;
-	// ImGui draws the shadow one unit below and right of the border, so inside a frame it
+	// ImGui draws the shadow one pixel below and right of the border, so inside a frame it
 	// falls above and left: a metal lip round something sunken.
 	style.Colors[ImGuiCol_Border] = DebugColors::MetalHovered;
 	style.Colors[ImGuiCol_BorderShadow] = DebugColors::DarkEdge;

@@ -33,14 +33,15 @@ inline const ImVec4 Critical = FromHex(0xFF6BE6); // the process cannot go on as
 inline const ImVec4 Live     = FromHex(0x45DDF5);
 inline const ImVec4 LiveFill = FromHex(0x0F4653); // behind a selected row
 
-// The dark surfaces text stands on, set into the metal. ImGui keeps eight linear bits a
-// channel, so the only dark steps there are: 00, 0D, 16, 1C, 22, 26, 2A, 2D and 31.
+// The dark surfaces text stands on, set into the metal. ImGui stores a channel as a
+// linear byte, so dark values are far apart: 00, 0D, 16, 1C, 22, 26, 2A, 2D and 31 in
+// this hex are the bytes 0 to 8. Anything between is drawn as its nearest one.
 inline const ImVec4 Glass       = FromHex(0x000D0D); // the inside of a window
 inline const ImVec4 Well        = FromHex(0x0D1616); // a field, a plot, a tick box
 inline const ImVec4 WellHovered = FromHex(0x1C2A2A);
-inline const ImVec4 WellPressed = FromHex(0x0F4653);
+inline const ImVec4 WellPressed = LiveFill;
 
-// The metal round them: frames, title strips, the toolbar and buttons.
+// The metal around them: frames, title strips, the toolbar and buttons.
 inline const ImVec4 Metal         = FromHex(0x2A3035);
 inline const ImVec4 MetalFocused  = FromHex(0x384249); // the focused window's title strip
 inline const ImVec4 MetalHovered  = FromHex(0x4A555D);

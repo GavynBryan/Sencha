@@ -1,5 +1,7 @@
 #include <debug/ConsoleView.h>
 
+#include "DebugMetalShapes.h"
+
 #include <core/console/ConsoleCompletion.h>
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
@@ -20,8 +22,11 @@
 
 namespace
 {
+    // One for each LogLevel, in its order.
     constexpr std::array kLevelNames{ "Debug", "Info", "Warn", "Error", "Crit" };
-    constexpr int kMostSuggestionsShown = 8;
+    static_assert(kLevelNames.size() == static_cast<std::size_t>(LogLevel::Critical) + 1);
+    // The rest are reached by scrolling.
+    constexpr int kSuggestionRowsVisible = 8;
     // With room for fewer, the category filter goes on a line of its own.
     constexpr float kNarrowestCategoryLetters = 12.0f;
 
@@ -42,8 +47,7 @@ namespace
         const float width = ImGui::GetFontSize() * 0.25f;
         const ImVec2 textMin = ImGui::GetItemRectMin();
         const float left = textMin.x - 2.0f * width;
-        ImGui::GetWindowDrawList()->AddRectFilled({ left, textMin.y }, { left + width, ImGui::GetItemRectMax().y },
-                                                  ImGui::GetColorU32(color));
+        DrawSolidRect(Rect2d(left, textMin.y, width, ImGui::GetItemRectSize().y), color);
     }
 
     void DrawLine(const ConsoleFeed::Line& line)
@@ -84,7 +88,7 @@ namespace
     {
         ImGui::BeginChild("##console_output", ImVec2(0.0f, -heightBelow), ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNavInputs);
-        const bool stick = state.ScrollToBottom || ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+        const bool followNewest = state.ScrollToBottom || ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
         state.ScrollToBottom = false;
 
         state.Feed.ForEach([&](const ConsoleFeed::Line& line) {
@@ -92,7 +96,7 @@ namespace
                 DrawLine(line);
         });
 
-        if (stick)
+        if (followNewest)
             ImGui::SetScrollHereY(1.0f);
         ImGui::EndChild();
     }
@@ -103,8 +107,7 @@ namespace
         const ConsoleRegistry* Registry;
     };
 
-    // Start index of the token under the cursor (the run after the last space).
-    std::size_t LastTokenStart(std::string_view text)
+    std::size_t LastWordStart(std::string_view text)
     {
         const std::size_t ws = text.find_last_of(" \t");
         return ws == std::string_view::npos ? 0 : ws + 1;
@@ -120,23 +123,21 @@ namespace
         state.SelectedSuggestion = -1;
     }
 
-    // Buffer-side accept (click path): replace the token under the cursor with the
-    // chosen suggestion plus a trailing space, then recompute the next level. The
-    // Tab path edits the active widget instead (see AcceptInCallback).
+    // For a click: puts the suggestion and a space in place of the line's last word.
+    // Tab does the same from within ImGui's input (AcceptInCallback).
     void AcceptSuggestion(ConsoleViewState& state, const ConsoleRegistry& registry, int index)
     {
         if (index < 0 || index >= static_cast<int>(state.Suggestions.size()))
             return;
         std::string text(state.Input);
-        const std::size_t start = LastTokenStart(text);
+        const std::size_t start = LastWordStart(text);
         text.replace(start, std::string::npos, state.Suggestions[static_cast<std::size_t>(index)]);
         text.push_back(' ');
         std::snprintf(state.Input, sizeof(state.Input), "%s", text.c_str());
         RecomputeSuggestions(state, registry, state.Input);
     }
 
-    // Tab acceptance: replace the current token with the chosen suggestion, in
-    // place, so the cursor and focus stay put.
+    // For Tab: edits through ImGui, which keeps the cursor and the focus.
     void AcceptInCallback(ImGuiInputTextCallbackData* data,
                           ConsoleViewState& state,
                           const ConsoleRegistry& registry)
@@ -149,7 +150,7 @@ namespace
         const std::string& pick = state.Suggestions[static_cast<std::size_t>(index)];
 
         const std::string_view current(data->Buf, static_cast<std::size_t>(data->BufTextLen));
-        const int start = static_cast<int>(LastTokenStart(current));
+        const int start = static_cast<int>(LastWordStart(current));
         data->DeleteChars(start, data->BufTextLen - start);
         data->InsertChars(start, pick.c_str());
         data->InsertChars(data->CursorPos, " ");
@@ -254,12 +255,11 @@ namespace
         state.RefocusInput = true;
     }
 
-    // Over the output and just above the input, which must be the last item: it takes
-    // no room in the layout. The keyboard stays with the input, whose callback moves
-    // the highlight.
+    // Call right after DrawInput: the list is placed by the input's rectangle, over the
+    // output. The keyboard stays with the input, whose callback moves the highlight.
     void DrawSuggestions(const ConsoleRegistry& registry, ConsoleViewState& state)
     {
-        const int shown = std::min<int>(static_cast<int>(state.Suggestions.size()), kMostSuggestionsShown);
+        const int shown = std::min<int>(static_cast<int>(state.Suggestions.size()), kSuggestionRowsVisible);
         if (shown == 0)
             return;
         const ImGuiStyle& style = ImGui::GetStyle();

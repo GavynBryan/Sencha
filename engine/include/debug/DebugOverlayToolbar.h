@@ -15,7 +15,7 @@ public:
 	[[nodiscard]] bool DrawToggle(const char* label, const DebugWindowFlags& window);
 	void End();
 
-	// As last drawn, or with one row if it has not been.
+	// As last drawn, so a frame late when the rows change. One row if not drawn yet.
 	[[nodiscard]] float Height() const;
 
 private:
