@@ -2,6 +2,7 @@
 
 #include <assets/data/DataAssetCache.h>
 #include <attributes/AttributeSet.h>
+#include <debug/DebugOverlayColors.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
@@ -166,7 +167,7 @@ void MovementStatePanel::DrawFacts(EntityId entity)
 
         ImGui::PlotLines("##planar", PlanarSpeed.data(),
                          static_cast<int>(PlanarSpeed.size()), static_cast<int>(SampleCursor),
-                         "planar speed", 0.0f, FLT_MAX, ImVec2(-1.0f, 50.0f));
+                         "planar speed", 0.0f, FLT_MAX, ImVec2(-1.0f, 4.0f * ImGui::GetTextLineHeight()));
         ImGui::SetItemTooltip("Sampled once per drawn frame, not per fixed tick.");
     }
 
@@ -222,7 +223,7 @@ void MovementStatePanel::DrawReloadStatus()
         ImGui::Text("Bindings rebuilt: %llu", static_cast<unsigned long long>(bindings->RebuildCount()));
 
     if (!LastBindError.empty())
-        ImGui::TextColored(ImVec4(0.93f, 0.62f, 0.15f, 1.0f), "%s", LastBindError.c_str());
+        ImGui::TextColored(DebugColors::Warning, "%s", LastBindError.c_str());
 }
 
 void MovementStatePanel::DrawResolvedTuning(EntityId entity)
