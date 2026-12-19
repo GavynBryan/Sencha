@@ -33,6 +33,7 @@ namespace
 {
 constexpr std::string_view kDuplicatePair = "duplicate_pair";
 constexpr std::string_view kDeletePair = "delete_pair";
+constexpr std::string_view kQuarterTurn = "quarter_turn";
 constexpr std::string_view kEndA = "endpoint_a";
 constexpr std::string_view kEndB = "endpoint_b";
 constexpr std::string_view kCarriesLiveLight = "carries_live_light";
@@ -42,13 +43,13 @@ constexpr float kSmallestHalfExtent = 0.025f;
 constexpr float kFrontArrow = 1.0f;
 constexpr float kLabelClearance = 0.35f;
 
-ApertureState ShownAs(LinkState state)
+ApertureState ShownAs(AuthoredLinkState state)
 {
     switch (state)
     {
-    case LinkState::Linked: return ApertureState::Linked;
-    case LinkState::DemandOnly: return ApertureState::Unlinked;
-    case LinkState::Invalid: return ApertureState::Invalid;
+    case AuthoredLinkState::Linked: return ApertureState::Linked;
+    case AuthoredLinkState::DemandOnly: return ApertureState::Unlinked;
+    case AuthoredLinkState::Invalid: return ApertureState::Invalid;
     }
     return ApertureState::Invalid;
 }
@@ -262,8 +263,10 @@ public:
         const std::span<const ContentRiskRecord> records = context.World.ValidationRecords();
 
         PropertyNode group = GroupProperty("aperture", "Aperture");
+        group.Descriptor.Verbs.push_back({ .Id = std::string(kQuarterTurn), .Label = "Turn 90\xC2\xB0" });
         if (claims.size() == 1)
-            group.Descriptor.Verbs = PairVerbs();
+            for (PropertyVerb& verb : PairVerbs())
+                group.Descriptor.Verbs.push_back(std::move(verb));
         const std::array<double, 2> half{ aperture->HalfExtents.X, aperture->HalfExtents.Y };
         group.Children.push_back(VectorProperty(
             "half_extents", "Half Extents", half,
@@ -320,7 +323,10 @@ public:
     {
         if (key != "aperture")
             return PropertyEditResult::Gone;
-        const std::span<const ApertureClaim> claims = context.World.ApertureClaims(context.Scene.PersistentIdOf(context.Entity));
+        const PersistentEntityId id = context.Scene.PersistentIdOf(context.Entity);
+        if (verb == kQuarterTurn)
+            return Run(context.Commands, MakeQuarterTurnApertureCommand(context.Document, id));
+        const std::span<const ApertureClaim> claims = context.World.ApertureClaims(id);
         if (claims.size() != 1)
             return PropertyEditResult::Refused;
         return ActOnPair(context, claims.front().Link, verb);
@@ -397,9 +403,9 @@ public:
             group.Children.push_back(spatial ? NoteProperty("zone_b", "Zone B", ZoneDisplayName(manifest, link->ZoneB))
                                              : ZoneChoiceRow("zone_b", "Zone B", manifest, link->ZoneB));
         }
-        const LinkState state = StateOfLink(*link, context.World.ValidationRecords());
+        const AuthoredLinkState state = StateOfLink(*link, context.World.ValidationRecords());
         group.Children.push_back(NoteProperty("state", "State",
-                                              state == LinkState::DemandOnly
+                                              state == AuthoredLinkState::DemandOnly
                                                   ? std::string("Demand only: zone B streams in beside zone A")
                                                   : StateSentence(ShownAs(state))));
         AppendValidationNotes(group.Children, context.World.ValidationRecords(), ContentRiskSourceKind::Link,

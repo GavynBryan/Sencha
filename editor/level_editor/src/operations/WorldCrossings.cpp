@@ -15,6 +15,7 @@
 #include "document/commands/RenameEntityCommand.h"
 
 #include <core/metadata/DataSchemaFields.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <navigation/tooling/NavMeshSnapshot.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
@@ -274,10 +275,16 @@ namespace
     std::optional<DockFrame> DockFrameOnFace(WorldDocument& world, std::string_view subject, std::string_view facing,
                                              EditorOperationOutcome& refusal)
     {
-        const std::optional<ZoneFace> face = FaceInOpenZones(world, subject, facing, refusal);
+        const std::optional<ZoneFace> face = FaceInOpenZones(world, subject, facing, std::nullopt, refusal);
         if (!face)
             return std::nullopt;
         const LinkFace& shape = face->Shape;
+        if (!KeepsWorldUp(shape.Frame.Rotation))
+        {
+            refusal = EditorOperationOutcome::Refused("dock.face_not_upright",
+                                                      "that face does not stand upright; a dock stands on an upright face");
+            return std::nullopt;
+        }
         return DockFrame{ shape.Frame.Position, shape.Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }), shape.Width,
                           shape.Height };
     }

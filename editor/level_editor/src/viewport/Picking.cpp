@@ -13,6 +13,8 @@
 
 #include "brush/CarveSurround.h"
 
+#include <math/geometry/3d/Plane.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -54,7 +56,7 @@ bool IntersectRayFacePolygon(const Ray3d& ray, std::span<const Vec3d> corners, f
     for (std::size_t i = 1; i < axes.size(); ++i)
         if (std::abs(normal.Dot(axes[i])) < std::abs(normal.Dot(axes[seed])))
             seed = i;
-    Vec3d axisU = axes[seed] - normal * axes[seed].Dot(normal);
+    Vec3d axisU = ProjectOntoPlane(axes[seed], normal);
     const float axisLength = axisU.Magnitude();
     if (axisLength < 1e-6f)
         return false;

@@ -1,6 +1,7 @@
 #include <movement/FreeLocomotionSystem.h>
 
 #include <app/GameContexts.h>
+#include <math/geometry/3d/Plane.h>
 #include <movement/MovementIntent.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementStep.h>
@@ -22,11 +23,6 @@ namespace
         if (candidate.SqrMagnitude() <= kMinimumAxisLengthSquared)
             return Vec3d(0.0f, 1.0f, 0.0f);
         return candidate.Normalized();
-    }
-
-    Vec3d ProjectOntoPlane(const Vec3d& value, const Vec3d& unitNormal)
-    {
-        return value - unitNormal * value.Dot(unitNormal);
     }
 }
 

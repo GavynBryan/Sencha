@@ -40,6 +40,7 @@
 #include <zone/WorldConnectionComponents.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -179,14 +180,24 @@ protected:
         return entity;
     }
 
-    // The face of `entity`'s brush looking along +X or -X.
-    LinkFace FaceAlongX(ZoneId zone, EntityId entity, float sign)
+    // A slab whose top is `width` along X and `depth` along Z, at the height of `middle`.
+    EntityId AddFloor(ZoneId zone, Vec3d middle, float width, float depth)
+    {
+        EditorScene& scene = Zone(zone).GetScene();
+        const EntityId entity =
+            scene.CreateBrush(middle - Vec3d{ 0, 0.25f, 0 }, { 0.5f * width, 0.25f, 0.5f * depth });
+        scene.RefreshDerivedTransforms();
+        return entity;
+    }
+
+    // The face of `entity`'s brush looking along `direction`, an axis of the brush.
+    LinkFace FaceLooking(ZoneId zone, EntityId entity, Vec3d direction)
     {
         const EditorScene& scene = Zone(zone).GetScene();
         const BrushMesh& mesh = *scene.TryGetBrushMesh(entity);
         for (std::uint32_t f = 0; f < mesh.Faces.size(); ++f)
-            if (BrushComputeFaceNormal(mesh, mesh.Faces[f]).X * sign > 0.9f)
-                return *LinkFaceOf(scene, entity, f).Face;
+            if (BrushComputeFaceNormal(mesh, mesh.Faces[f]).Dot(direction) > 0.9f)
+                return *LinkFaceOf(scene, entity, f, {});
         ADD_FAILURE() << "no face looks that way";
         return {};
     }
@@ -260,7 +271,7 @@ TEST_F(LinkEditorCommandTest, MakingAPairIsOneStepAcrossThreeDocuments)
     ASSERT_NE(ApertureIn(Room, placed.ApertureA), nullptr);
     ASSERT_NE(ApertureIn(Hall, placed.ApertureB), nullptr);
     EXPECT_TRUE(LinkRules(link->Id).empty()) << "a fresh pair validates";
-    EXPECT_EQ(StateOfLink(*link, World.ValidationRecords()), LinkState::Linked);
+    EXPECT_EQ(StateOfLink(*link, World.ValidationRecords()), AuthoredLinkState::Linked);
     ASSERT_EQ(Selection.GetSelection().size(), 1u);
     EXPECT_EQ(Selection.GetPrimarySelection().Entity, WorldScene().GetScene().EntityWithPersistentId(placed.Link));
     EXPECT_TRUE(World.IsWorldSceneFocused());
@@ -597,7 +608,7 @@ TEST_F(LinkEditorCommandTest, DeletingAnApertureLeavesTheLinkInvalidAndRepairabl
     Stack.Execute(MakeDeleteEntitiesCommand(std::span(&doomed, 1), Zone(Room).GetScene(), Zone(Room), Selection));
     const LinkId id = LinkKnownBy(placed.Link)->Id;
     EXPECT_TRUE(Has(LinkRules(id), "partition.link.endpoint_not_aperture"));
-    EXPECT_EQ(StateOfLink(*LinkKnownBy(placed.Link), World.ValidationRecords()), LinkState::Invalid);
+    EXPECT_EQ(StateOfLink(*LinkKnownBy(placed.Link), World.ValidationRecords()), AuthoredLinkState::Invalid);
 
     const PersistentEntityId spare = Zone(Room).GetScene().PersistentIdOf(AddLooseAperture(Room, { -12, 2, 0 }));
     const std::unique_ptr<IEditorComponentAdapter> adapter = MakeWorldLinkEditorAdapter();
@@ -764,8 +775,8 @@ TEST_F(LinkEditorCommandTest, ALinkBetweenFacesMakesThePairWithTheZoneFocused)
     Focus(Room);
     const EntityId door = AddWall(Room, -10, 1.0f, 2.2f);
     const EntityId arch = AddWall(Hall, 10, 1.6f, 2.0f);
-    PlacedLink placed = MakeLinkBetweenFaces(World, { Room, FaceAlongX(Room, door, 1.0f) },
-                                             { Hall, FaceAlongX(Hall, arch, -1.0f) }, WorldLink{}, &Selection);
+    PlacedLink placed = MakeLinkBetweenFaces(World, { Room, FaceLooking(Room, door, { 1, 0, 0 }) },
+                                             { Hall, FaceLooking(Hall, arch, { -1, 0, 0 }) }, WorldLink{}, &Selection);
     ASSERT_NE(placed.Command, nullptr);
     Stack.Execute(std::move(placed.Command));
     EXPECT_EQ(World.FocusZone(), Room) << "the focus does not move";
@@ -830,9 +841,6 @@ TEST_F(LinkEditorCommandTest, PlaceAtFitsAnApertureToEachFace)
     Stack.Undo();
     EXPECT_FALSE(Stack.CanUndo());
 
-    const std::string upward = R"({"brush_a": ")" + near + R"(", "face_a": "up", "brush_b": ")" + farId
-        + R"(", "face_b": "west"})";
-    EXPECT_EQ(operations.Invoke("link.place_at", *JsonParse(upward)).Find("code")->AsString(), "link.face_not_upright");
     const std::string twice = R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")" + near
         + R"(", "face_b": "east"})";
     EXPECT_EQ(operations.Invoke("link.place_at", *JsonParse(twice)).Find("code")->AsString(), "link.same_face");
@@ -914,5 +922,136 @@ TEST_F(LinkEditorCommandTest, ALinkOrDockAddedFromTheSheetHasAnIdOfItsOwn)
     EXPECT_NE(dock->Id.Value, 0u);
     EXPECT_NE(secondDock->Id.Value, 0u);
     EXPECT_NE(dock->Id, secondDock->Id) << "docks added together share an id";
+}
+TEST_F(LinkEditorCommandTest, AFloorLinkedToAWallIsOneStepThatDirtiesBothZonesAndRestoresThem)
+{
+    const EntityId floor = AddFloor(Room, { -10, 0, 0 }, 3.0f, 4.0f);
+    const EntityId wall = AddWall(Hall, 10, 2.0f, 2.4f);
+    for (const ZoneId zone : { Room, Hall })
+        Zone(zone).MarkDirty(false);
+    const std::size_t inRoom = Zone(Room).GetScene().GetEntityCount();
+    const std::size_t inHall = Zone(Hall).GetScene().GetEntityCount();
+
+    PlacedLink placed = MakeLinkBetweenFaces(World, { Room, FaceLooking(Room, floor, { 0, 1, 0 }) },
+                                             { Hall, FaceLooking(Hall, wall, { -1, 0, 0 }) }, WorldLink{}, nullptr);
+    Stack.Execute(std::move(placed.Command));
+    EXPECT_TRUE(Zone(Room).IsDirty());
+    EXPECT_TRUE(Zone(Hall).IsDirty());
+    EXPECT_TRUE(LinkRules(LinkKnownBy(placed.Link)->Id).empty()) << "a link at a tilt is a valid one";
+    EXPECT_EQ(ApertureIn(Room, placed.ApertureA)->HalfExtents, (Vec2d{ 1.0f, 1.2f }));
+    const Transform3f opening = FrameIn(Room, placed.ApertureA);
+    EXPECT_NEAR((opening.Position - Vec3d{ -10, 0, 0 }).Magnitude(), 0.0f, kNear) << "in the middle of the floor";
+    EXPECT_NEAR(opening.Forward().Y, 1.0f, kNear) << "fallen into from above";
+    EXPECT_NEAR(FrameIn(Hall, placed.ApertureB).Position.Y, 1.2f, kNear) << "standing on the wall's bottom edge";
+
+    Stack.Undo();
+    EXPECT_FALSE(Stack.CanUndo());
+    EXPECT_TRUE(Links().empty());
+    EXPECT_EQ(Zone(Room).GetScene().GetEntityCount(), inRoom);
+    EXPECT_EQ(Zone(Hall).GetScene().GetEntityCount(), inHall);
+}
+
+TEST_F(LinkEditorCommandTest, EndsThatDoNotMatchOrHaveNoSizeAreRefusedAtATilt)
+{
+    const EntityId floor = AddFloor(Room, { -10, 0, 0 }, 3.0f, 4.0f);
+    const EntityId wall = AddWall(Hall, 10, 2.0f, 2.4f);
+    PlacedLink placed = MakeLinkBetweenFaces(World, { Room, FaceLooking(Room, floor, { 0, 1, 0 }) },
+                                             { Hall, FaceLooking(Hall, wall, { -1, 0, 0 }) }, WorldLink{}, nullptr);
+    Stack.Execute(std::move(placed.Command));
+    const LinkId link = LinkKnownBy(placed.Link)->Id;
+    const auto rulesWithFloorOpening = [&](Vec2d halfExtents) {
+        Zone(Room).GetScene().SetComponent(EntityIn(Room, placed.ApertureA), LinkAperture{ halfExtents });
+        World.Revalidate();
+        return LinkRules(link);
+    };
+    EXPECT_TRUE(Has(rulesWithFloorOpening({ 1.0f, 1.0f }), "partition.link.extents_differ"));
+    EXPECT_TRUE(Has(rulesWithFloorOpening({ 1.0f, 0.0f }), "partition.link.aperture_invalid"));
+    EXPECT_TRUE(rulesWithFloorOpening({ 1.0f, 1.2f }).empty());
+}
+
+TEST_F(LinkEditorCommandTest, PlaceAtTakesTheWayTheTopOfAFloorOpeningPoints)
+{
+    const std::string floor = PersistentEntityIdToString(
+        Zone(Room).GetScene().PersistentIdOf(AddFloor(Room, { -10, 0, 0 }, 3.0f, 4.0f)));
+    const std::string wall =
+        PersistentEntityIdToString(Zone(Hall).GetScene().PersistentIdOf(AddWall(Hall, 10, 2.0f, 2.4f)));
+    LevelTarget level{ World, Stack };
+    EditorOperations operations;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
+    const auto topOfFloorOpening = [&](const std::string& tops) {
+        const JsonValue answer = operations.Invoke(
+            "link.place_at", *JsonParse(R"({"brush_a": ")" + floor + R"(", "face_a": "up", "brush_b": ")" + wall
+                                        + R"(", "face_b": "west")" + tops + "}"));
+        EXPECT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
+        const Vec3d top = FrameIn(Room, Links().front()->EndpointA.Target).Up();
+        EXPECT_NEAR(FrameIn(Hall, Links().front()->EndpointB.Target).Up().Y, 1.0f, kNear) << "a wall has its own up";
+        Stack.Undo();
+        return top;
+    };
+    EXPECT_NEAR(topOfFloorOpening(R"(, "up_a": "east", "up_b": "south")").X, 1.0f, kNear);
+    EXPECT_NEAR(topOfFloorOpening(R"(, "up_a": "north")").Z, -1.0f, kNear);
+    EXPECT_NEAR(std::abs(topOfFloorOpening("").Z), 1.0f, kNear) << "along the floor's longest edge";
+}
+
+TEST_F(LinkEditorCommandTest, AQuarterTurnTurnsOneApertureClockwiseAndLeavesItsPartner)
+{
+    const PlacedLink placed = PlacePair();
+    const Transform3f before = FrameIn(Room, placed.ApertureA);
+    const Transform3f partner = FrameIn(Hall, placed.ApertureB);
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeLinkApertureEditorAdapter();
+    EditorComponentInspectorContext context = Inspect(Zone(Room), EntityIn(Room, placed.ApertureA));
+    const auto turn = [&] { return adapter->ActInspector(context, "aperture", "quarter_turn", {}); };
+    ASSERT_EQ(turn(), PropertyEditResult::Applied);
+
+    const Transform3f after = FrameIn(Room, placed.ApertureA);
+    EXPECT_EQ(after.Position, before.Position);
+    EXPECT_NEAR(after.Forward().Dot(before.Forward()), 1.0f, kNear) << "about the normal";
+    const Vec3d rightOfAViewerInFront = (-before.Forward()).Cross(before.Up());
+    EXPECT_NEAR(after.Up().Dot(rightOfAViewerInFront), 1.0f, kNear);
+    EXPECT_EQ(FrameIn(Hall, placed.ApertureB), partner);
+    EXPECT_TRUE(LinkRules(LinkKnownBy(placed.Link)->Id).empty());
+
+    Stack.Undo();
+    EXPECT_EQ(FrameIn(Room, placed.ApertureA), before);
+    for (int quarter = 0; quarter < 4; ++quarter)
+        ASSERT_EQ(turn(), PropertyEditResult::Applied);
+    EXPECT_NEAR(FrameIn(Room, placed.ApertureA).Up().Dot(before.Up()), 1.0f, kNear) << "four make a whole turn";
+
+    EditorComponentInspectorContext loose = Inspect(Zone(Cellar), AddLooseAperture(Cellar, { 0, -20, 0 }));
+    EXPECT_EQ(adapter->ActInspector(loose, "aperture", "quarter_turn", {}), PropertyEditResult::Applied)
+        << "an aperture no link names turns too";
+}
+
+TEST_F(LinkEditorCommandTest, PlaceAtSaysWhenItIgnoresATopHint)
+{
+    const std::string floor = PersistentEntityIdToString(
+        Zone(Room).GetScene().PersistentIdOf(AddFloor(Room, { -10, 0, 0 }, 3.0f, 4.0f)));
+    const std::string wall =
+        PersistentEntityIdToString(Zone(Hall).GetScene().PersistentIdOf(AddWall(Hall, 10, 2.0f, 2.4f)));
+    LevelTarget level{ World, Stack };
+    EditorOperations operations;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
+    const auto ignoredBy = [&](const std::string& faces, const std::string& tops) {
+        const JsonValue answer = operations.Invoke(
+            "link.place_at", *JsonParse(R"({"brush_a": ")" + floor + R"(", "brush_b": ")" + wall + R"(", )" + faces
+                                        + R"(, )" + tops + "}"));
+        EXPECT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
+        std::vector<std::string> messages;
+        for (const JsonValue& problem : answer.Find("data")->Find("problems")->AsArray())
+            if (problem.Find("rule")->AsString() == "link.top_hint_ignored")
+                messages.push_back(problem.Find("message")->AsString());
+        Stack.Undo();
+        return messages;
+    };
+    const std::string floorToWall = R"("face_a": "up", "face_b": "west")";
+    EXPECT_TRUE(ignoredBy(floorToWall, R"("up_a": "east")").empty()) << "a floor takes it";
+    EXPECT_EQ(ignoredBy(floorToWall, R"("up_a": "east", "up_b": "up")").size(), 1u) << "a wall does not";
+    EXPECT_EQ(ignoredBy(floorToWall, R"("up_b": "east")").size(), 1u);
+    const std::vector<std::string> alongTheNormal = ignoredBy(floorToWall, R"("up_a": "up")");
+    ASSERT_EQ(alongTheNormal.size(), 1u) << "straight through the floor";
+    EXPECT_TRUE(alongTheNormal.front().starts_with("up_a")) << alongTheNormal.front();
+    EXPECT_TRUE(ignoredBy(floorToWall, "\"directions\": \"both\"").empty()) << "none asked, none ignored";
 }
 } // namespace
