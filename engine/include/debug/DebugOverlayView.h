@@ -1,6 +1,7 @@
 #pragma once
 
 #include <debug/DebugOverlayMode.h>
+#include <debug/DebugOverlayToolbar.h>
 #include <debug/DebugWindowSet.h>
 #include <debug/IDebugPanel.h>
 #include <math/geometry/2d/Rect2d.h>
@@ -41,6 +42,8 @@ private:
 	{
 		std::unique_ptr<IDebugPanel> Panel;
 		std::string Id;
+		// Its place in the toolbar, from 1. Shown on the title strip.
+		int Number = 0;
 		// Where it was last drawn. None until it has been.
 		std::optional<Rect2d> Rect;
 		// The area windows could use then.
@@ -58,6 +61,8 @@ private:
 	void DrawToggle(PanelWindow& window);
 
 	void DrawWindow(PanelWindow& window, DebugOverlayMode mode, const Rect2d& area);
+	void DrawInteractiveWindow(PanelWindow& window, const char* label, const Rect2d& area);
+	void DrawPassiveWindow(PanelWindow& window, const char* label, const Rect2d& area);
 	void SetNextWindowPlacement(const PanelWindow& window, Vec2d defaultSize, DebugOverlayMode mode, const Rect2d& area) const;
 	void DrawWindowMenu(const PanelWindow& window);
 	static void RememberRect(PanelWindow& window, const Rect2d& drawn, const Rect2d& area);
@@ -67,5 +72,6 @@ private:
 	const Logger& Log;
 	DebugWindowSet WindowSet;
 	std::vector<PanelWindow> PanelWindows;
+	DebugOverlayToolbar Toolbar;
 	std::uint64_t OpeningsSeen = 0;
 };

@@ -17,6 +17,13 @@ choosing it again undoes that. The toolbar marks a kept window with a star.
 | `debug/DebugOverlayMode.h` | The three ways the overlay can be on screen, and which takes input. |
 | `debug/DebugOverlayInput.h` | Which of the window's events the overlay takes, and when it lets go. |
 | `debug/DebugOverlayView.h` | Drawing the toolbar and the windows. |
+| `debug/DebugOverlayToolbar.h` | The bar across the top: its toggles, and the paused or live readout. |
+| `debug/DebugOverlayColors.h` | The palette: every colour the overlay uses, by what it is for. |
+| `debug/DebugOverlayStyle.h` | ImGui's font, sizes and colours. |
+| `debug/DebugUiScale.h` | How large it is all drawn. |
+| `src/debug/DebugWindowFrame.h` | The metal frame and title strip of a window. |
+| `src/debug/DebugMetalShapes.h` | The edges, lines and brackets the metal is drawn with. |
+| `src/debug/NamedValueTable.h` | Names and numbers in lined-up columns, for a panel's contents. |
 | `debug/DebugWindowSet.h` | Which windows are open and which are pinned. |
 | `debug/DebugWindowPlacement.h` | Where a window opens. |
 | `debug/IDebugPanel.h` | What a panel says about its window, and what it draws inside. |
@@ -42,11 +49,11 @@ by id too.
 
 **Windows open in free space.** `FindDebugWindowRect` looks for the nearest free
 place to the top left corner the first time, and to where the window last was after
-that. With nothing free it steps down and right, so that no title bar is covered.
+that, and leaves a gap between neighbours. With nothing free it steps down and right,
+so that no title bar is covered.
 An open window is then left where the person puts it. A screen too small for it moves
 it over and makes it smaller, and when the screen has room again it goes back. The
-default sizes of the
-of the console and the Timing window leave room for both at 1280 by 720.
+default sizes of the console and the Timing window leave room for both at 1280 by 720.
 
 **Opening tells every panel.** The view calls `IDebugPanel::OnOverlayOpened` when
 `DebugService::TimesOpened` has changed since it last drew. A count catches every way
@@ -58,6 +65,45 @@ console.
 **While playing, a window's contents are drawn disabled.** ImGui's `NoInputs` stops
 the pointer, but a panel could still give the keyboard to one of its own fields. A
 disabled field refuses it. The contents are not greyed out.
+
+## Look
+
+A terminal in a metal case: frames, title strips and the toolbar are gunmetal with a
+light edge above and left and a dark one below and right; text stands on near-black
+glass set into them. Square corners throughout.
+
+**Colours are named for what they mean** (`DebugColors`), written as sRGB hex and kept
+linear, because the swapchain encodes to sRGB as it is written. A panel, a game's
+included, takes a name from there and never writes a colour of its own;
+`scripts/check_ui_colors.sh` fails on a literal in the engine's panels or CubeDemo's.
+
+| Colour | Means |
+|---|---|
+| `Text` (phosphor green) | Ordinary text and numbers |
+| `Dim` | Names beside numbers, hints, what is off, debug log lines |
+| `Good` | Something went right; the star of a window kept on screen |
+| `Warning` (amber) | Look at this. Also the paused readout |
+| `Error` (red), `Critical` (magenta) | Something failed; the process cannot go on |
+| `Live` (cyan) | Focus, selection, an open window's toggle, the live readout |
+| `Glass`, `Well` | What text and input stand on |
+| `Metal`, `LightEdge`, `DarkEdge`, `Engraving` | The case, and the lettering on it |
+
+**One font, in whole multiples.** The text is ImGui's built-in bitmap font, 13 pixels
+high times a whole number, so it is never blurred. `debug.ui.scale` is that number,
+from 1 to 4; 0, the default, takes the nearest whole number to the display's scale.
+Sizes and the windows' default rectangles scale with it. The font is uploaded once, so
+a change takes effect at the next start. A size in drawing code is multiplied by
+`DebugUiUnit()`.
+
+**A window kept on screen while playing has no metal.** Its background lets the game
+through, its title strip is one thin line, and it has no buttons.
+
+**Decoration is cheap.** A window's frame, title strip and brackets are flat rectangles
+in the window's own draw list, so they add vertices and no draw calls: 80 vertices a
+window, 116 for the focused one, and 12 for one kept on screen while playing. Text in
+the same windows takes thousands. Scanlines are on the title strip alone, one
+rectangle every three pixels of its height; over a whole window they would cost
+hundreds.
 
 ## Who hears an event
 

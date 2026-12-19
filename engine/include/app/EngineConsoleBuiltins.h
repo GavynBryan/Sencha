@@ -31,6 +31,9 @@ namespace EngineConsoleBuiltins
                               DebugService& debug,
                               EngineConsoleConfig& config);
 
+    // debug.ui.scale as it stands, for ChooseDebugUiScale.
+    [[nodiscard]] int ReadDebugUiScale(const ConsoleRegistry& registry);
+
     void RegisterRuntimeCVars(ConsoleRegistry& registry,
                               RuntimeFrameLoop& runtimeLoop,
                               EngineRuntimeConfig& runtimeConfig);

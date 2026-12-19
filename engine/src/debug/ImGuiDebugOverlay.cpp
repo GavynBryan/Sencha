@@ -1,5 +1,7 @@
 #include <debug/ImGuiDebugOverlay.h>
 
+#include <debug/DebugOverlayStyle.h>
+
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanFrameService.h>
 #include <graphics/vulkan/VulkanInstanceService.h>
@@ -20,6 +22,7 @@ ImGuiDebugOverlay::ImGuiDebugOverlay(DebugService& debug,
                                      WindowTextInput& textInput,
                                      VulkanInstanceService& instance,
                                      VulkanFrameService& frames,
+                                     int uiScale,
                                      const Logger& log)
 	: Debug(debug)
 	, FrameLoop(frameLoop)
@@ -27,6 +30,7 @@ ImGuiDebugOverlay::ImGuiDebugOverlay(DebugService& debug,
 	, TextInput(textInput)
 	, Instance(instance)
 	, Frames(frames)
+	, UiScale(uiScale)
 	, Log(log)
 	, View(debug, log)
 {
@@ -41,7 +45,7 @@ bool ImGuiDebugOverlay::Setup(const RenderFeatureServices& services)
 {
 	Valid = InitImGui(*services.Backend);
 	if (Valid)
-		Log.Info("ImGui debug overlay ready - press ` to toggle");
+		Log.Info("ImGui debug overlay ready at scale {} - press ` to toggle", UiScale);
 	// Nothing this feature does works without an ImGui context, so a failed
 	// init leaves nothing worth registering.
 	return Valid;
@@ -99,7 +103,7 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 	// No layout persistence: the overlay ships in every game build and must
 	// not shed an imgui.ini into the game's working directory.
 	io.IniFilename = nullptr;
-	ImGui::StyleColorsDark();
+	ApplyDebugOverlayStyle(UiScale);
 
 	const std::array<VkDescriptorPoolSize, 11> poolSizes{{
 		{ VK_DESCRIPTOR_TYPE_SAMPLER, 32 },

@@ -81,6 +81,7 @@
 #include <core/logging/FileLogSink.h>
 #include <core/logging/LogHistory.h>
 #include <debug/DebugService.h>
+#include <debug/DebugUiScale.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
 #include <prediction/PawnStateReplay.h>
@@ -2011,9 +2012,11 @@ void Engine::CreateDebugOverlay()
     if (window == nullptr)
         return;
 
+    const int uiScale =
+        ChooseDebugUiScale(EngineConsoleBuiltins::ReadDebugUiScale(ConsoleState->Registry()), window->GetDisplayScale());
     auto overlay = std::make_unique<ImGuiDebugOverlay>(
         *DebugState, RuntimeLoop, *window, PlatformState->TextInput, GraphicsState->Instance,
-        GraphicsState->Frames, LoggingState.GetLogger<ImGuiDebugOverlay>());
+        GraphicsState->Frames, uiScale, LoggingState.GetLogger<ImGuiDebugOverlay>());
     overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState,
                                     LoggingState.GetLogger(kConsoleLogCategory));
     overlay->AddPanel<TimingPanel>(TimingData);

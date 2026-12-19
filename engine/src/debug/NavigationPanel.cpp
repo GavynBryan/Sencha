@@ -1,5 +1,6 @@
 #include <debug/NavigationPanel.h>
 
+#include <debug/DebugOverlayColors.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <navigation/NavTileMesh.h>
 #include <navigation/NavigationSystem.h>
@@ -59,7 +60,7 @@ void NavigationPanel::DrawContents()
                                   link.Revision);
             }
             for (const std::string& diagnostic : navigation->Diagnostics())
-                ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.2f, 1.0f), "%s", diagnostic.c_str());
+                ImGui::TextColored(DebugColors::Warning, "%s", diagnostic.c_str());
         }
         ImGui::PopID();
     }

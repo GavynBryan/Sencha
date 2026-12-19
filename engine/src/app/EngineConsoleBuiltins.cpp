@@ -15,6 +15,7 @@
 #include <core/console/ConsoleService.h>
 #include <core/logging/LoggingProvider.h>
 #include <debug/DebugService.h>
+#include <debug/DebugUiScale.h>
 #include <runtime/FrameDriver.h>
 #include <runtime/RuntimeFrameLoop.h>
 
@@ -113,6 +114,20 @@ namespace EngineConsoleBuiltins
         });
 
         registry.RegisterCVar({
+            .Name = "debug.ui.scale",
+            .Owner = "engine",
+            .Type = CVarType::Int,
+            .DefaultValue = std::int64_t{ 0 },
+            .CurrentValue = std::int64_t{ 0 },
+            .Flags = CVarFlags::Archive,
+            .Help = "How many times its own size the debug overlay is drawn, in whole numbers. "
+                    "0 follows the display's scale. Takes effect at the next start.",
+            .Source = { "engine" },
+            .Min = 0.0,
+            .Max = static_cast<double>(kLargestDebugUiScale),
+        });
+
+        registry.RegisterCVar({
             .Name = "console.history_capacity",
             .Owner = "engine",
             .Type = CVarType::Int,
@@ -123,6 +138,12 @@ namespace EngineConsoleBuiltins
             .Source = { "engine config" },
             .Min = 1.0,
         });
+    }
+
+    int ReadDebugUiScale(const ConsoleRegistry& registry)
+    {
+        const CVarMetadata* scale = registry.FindCVar("debug.ui.scale");
+        return scale != nullptr ? static_cast<int>(std::get<std::int64_t>(scale->CurrentValue)) : 0;
     }
 
     void RegisterRuntimeCVars(ConsoleRegistry& registry,

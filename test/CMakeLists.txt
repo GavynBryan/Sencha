@@ -738,6 +738,10 @@ if(NOT WIN32)
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_ui_colors.sh ${CMAKE_SOURCE_DIR}
     )
     add_test(
+        NAME ui_color_discipline_catches_literals
+        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_check_ui_colors.sh ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
         NAME editor_layering_directions
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_editor_layering.sh ${CMAKE_SOURCE_DIR}
     )

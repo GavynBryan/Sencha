@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Fitness function: editor UI colors come from the palette (EditorUiStyle), not
-# scattered literals. Keeps the theme a single source of truth so the whole
-# editor can be retuned in one place. Forbids, in every editor tree that draws
-# UI (outside EditorUiStyle): raw IM_COL32(...) draw-list colors, and
-# PushStyleColor calls with an inline ImVec4(...) literal.
-# (10-editor-ui-look-and-feel.md.)
+# Fitness function: UI colors come from a palette, not scattered literals, so a
+# theme can be retuned in one place.
+#
+# The editor's palette is EditorUiStyle. Forbids, in every editor tree that draws
+# UI: raw IM_COL32(...) draw-list colors, and PushStyleColor calls with an inline
+# ImVec4(...) literal. (10-editor-ui-look-and-feel.md.)
+#
+# The debug overlay's palette is debug/DebugOverlayColors.h. Forbids, in the rest of
+# engine/*/debug and in CubeDemo's panel, any ImVec4, ImColor or IM_COL32 literal.
 #
 # Usage: check_ui_colors.sh <source-root>
 
@@ -40,7 +43,19 @@ if [ -n "$inline_style" ]; then
     status=1
 fi
 
+OVERLAY_DIRS=("$ROOT/engine/include/debug" "$ROOT/engine/src/debug" "$ROOT/example/CubeDemo")
+overlay_literals="$(grep -rnE '(IM_COL32|ImColor|ImVec4([[:space:]]+[A-Za-z_]+[[:space:]]*=?)?)[[:space:]]*([({])' \
+                        "${OVERLAY_DIRS[@]}" 2>/dev/null \
+    | grep -vE '/DebugOverlayColors\.h:' \
+    | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)')"
+if [ -n "$overlay_literals" ]; then
+    echo "VIOLATION: color literal in the debug overlay (use a DebugColors:: color)"
+    echo "$overlay_literals"
+    echo
+    status=1
+fi
+
 if [ "$status" -eq 0 ]; then
-    echo "editor UI color discipline: OK"
+    echo "UI color discipline: OK"
 fi
 exit "$status"

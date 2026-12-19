@@ -3,6 +3,7 @@
 #include <core/logging/LogHistory.h>
 #include <core/logging/LoggingProvider.h>
 #include <debug/DebugOverlayInput.h>
+#include <debug/DebugOverlayStyle.h>
 #include <debug/DebugOverlayView.h>
 #include <debug/DebugService.h>
 #include <debug/ImGuiSdlInput.h>
@@ -24,11 +25,12 @@ struct ScopedImGuiContext
 // The debug overlay over a real ImGui context, with no renderer.
 struct HeadlessDebugOverlay
 {
-    explicit HeadlessDebugOverlay(SDL_Window* window = nullptr)
+    explicit HeadlessDebugOverlay(SDL_Window* window = nullptr, int uiScale = 1)
         : ImGuiInput(window, TextInput)
     {
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
+        ApplyDebugOverlayStyle(uiScale);
         // ImGui will not begin a frame before its font atlas is built.
         unsigned char* pixels = nullptr;
         int width = 0;
@@ -89,6 +91,16 @@ inline SDL_Event MouseButtonEvent(std::uint32_t type, std::uint32_t window, std:
     event.button.button = button;
     event.button.x = at.x;
     event.button.y = at.y;
+    return event;
+}
+
+inline SDL_Event MouseMotionEvent(std::uint32_t window, ImVec2 to)
+{
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.windowID = window;
+    event.motion.x = to.x;
+    event.motion.y = to.y;
     return event;
 }
 

@@ -24,12 +24,15 @@ class WindowTextInput;
 class ImGuiDebugOverlay : public IRenderFeature
 {
 public:
+	// `uiScale` is from ChooseDebugUiScale. It holds for the overlay's whole life: the
+	// font is uploaded once, at setup.
 	ImGuiDebugOverlay(DebugService& debug,
 	                  const RuntimeFrameLoop& frameLoop,
 	                  SdlWindow& window,
 	                  WindowTextInput& textInput,
 	                  VulkanInstanceService& instance,
 	                  VulkanFrameService& frames,
+	                  int uiScale,
 	                  const Logger& log);
 	~ImGuiDebugOverlay() override;
 
@@ -71,6 +74,7 @@ private:
 	WindowTextInput& TextInput;
 	VulkanInstanceService& Instance;
 	VulkanFrameService& Frames;
+	int UiScale;
 	const Logger& Log;
 
 	VkDescriptorPool DescriptorPool = VK_NULL_HANDLE;

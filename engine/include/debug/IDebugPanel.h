@@ -11,7 +11,7 @@ struct DebugWindowDesc
 	std::string Id;
 	// Shown to the person. May change from frame to frame.
 	std::string Title;
-	// In ImGui coordinates. Used the first time the window opens.
+	// In ImGui coordinates at debug.ui.scale 1. Used the first time the window opens.
 	Vec2d DefaultSize;
 	bool OpenByDefault = false;
 };

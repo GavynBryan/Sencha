@@ -270,6 +270,26 @@ TEST(EngineConsoleBuiltins, PauseOnOpenStartsAtTheHostsChoiceAndIsArchivedOnceCh
     EXPECT_TRUE(debug.Config.PauseOnOpen);
 }
 
+TEST(EngineConsoleBuiltins, DebugUiScaleFollowsTheDisplayUnlessAWholeNumberInRangeIsAskedFor)
+{
+    ConsoleService console;
+    DebugFixture debug;
+    ConsoleRegistry& registry = console.Registry();
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 0) << "a host without the cvar";
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
+
+    const auto set = [&](std::int64_t scale) {
+        return registry.SetCVar("debug.ui.scale", scale, { "test" }, ConsolePhase::EngineReady).Succeeded();
+    };
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 0);
+    EXPECT_TRUE(HasFlag(registry.FindCVar("debug.ui.scale")->Flags, CVarFlags::Archive));
+    EXPECT_TRUE(set(2));
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 2);
+    EXPECT_FALSE(set(-1));
+    EXPECT_FALSE(set(99));
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 2);
+}
+
 TEST(EngineConsoleBuiltins, RuntimeCVarsUpdateRuntimeLoopAndRespectInitOnly)
 {
     ConsoleRegistry registry;
