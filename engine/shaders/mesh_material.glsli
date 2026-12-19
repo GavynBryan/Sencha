@@ -111,17 +111,28 @@ vec3 ResolveEmission()
 // A face whose normal is within 60 degrees of the opening's normal lies along its plane.
 const float kAlongPlaneMinCosine = 0.5;
 
+// Where the eye sees a fragment on the opening's plane, which is where the surface covers it. An eye
+// as near the plane as the cut is thick takes the fragment where it is.
+vec3 SeenOnPlane(OpeningCut opening, float fragmentInFront)
+{
+    vec3 eye = frame.ViewPositionTime.xyz;
+    float eyeInFront = dot(eye - opening.Origin.xyz, opening.NormalAndHalfThickness.xyz);
+    if (eyeInFront <= opening.NormalAndHalfThickness.w)
+        return inWorldPos;
+    return inWorldPos + (inWorldPos - eye) * (fragmentInFront / (eyeInFront - fragmentInFront));
+}
+
 bool LiesInOpening(OpeningCut opening)
 {
-    vec3 fromOrigin = inWorldPos - opening.Origin.xyz;
-    float alongNormal = dot(fromOrigin, opening.NormalAndHalfThickness.xyz);
-    float alongRight = dot(fromOrigin, opening.RightAndHalfExtent.xyz);
-    float alongUp = dot(fromOrigin, opening.UpAndHalfExtent.xyz);
-    bool withinThickness = abs(alongNormal) <= opening.NormalAndHalfThickness.w;
-    bool withinWidth = abs(alongRight) <= opening.RightAndHalfExtent.w;
-    bool withinHeight = abs(alongUp) <= opening.UpAndHalfExtent.w;
+    float inFront = dot(inWorldPos - opening.Origin.xyz, opening.NormalAndHalfThickness.xyz);
+    bool withinThickness = abs(inFront) <= opening.NormalAndHalfThickness.w;
     bool liesAlongPlane = abs(dot(inWorldNormal, opening.NormalAndHalfThickness.xyz)) > kAlongPlaneMinCosine;
-    return withinThickness && withinWidth && withinHeight && liesAlongPlane;
+    if (!withinThickness || !liesAlongPlane)
+        return false;
+    vec3 seen = SeenOnPlane(opening, inFront) - opening.Origin.xyz;
+    bool withinWidth = abs(dot(seen, opening.RightAndHalfExtent.xyz)) <= opening.RightAndHalfExtent.w;
+    bool withinHeight = abs(dot(seen, opening.UpAndHalfExtent.xyz)) <= opening.UpAndHalfExtent.w;
+    return withinWidth && withinHeight;
 }
 
 void DiscardInsideOpenings()

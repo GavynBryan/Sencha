@@ -386,9 +386,9 @@ inactive has neither in that frame
 and a frame with no link makes no test.
 
 **What is cut.** The drawn-in-part shader variant ([straddling-meshes.md](straddling-meshes.md#clip-plane))
-discards a fragment that is inside the rectangle, within a millimetre of its plane (the rectangle's
-half thickness), and on a face lying along the plane (`LiesInOpening` in `mesh_material.glsli`; its normal is within 60 degrees of the
-opening's). The back of a recess, a frame around the opening, a body, a bolt and a decal a centimetre
+discards a fragment seen inside the rectangle, within a millimetre of its plane, and on a face lying
+along the plane, its normal within 60 degrees of the opening's (`LiesInOpening` in
+`mesh_material.glsli`). The back of a recess, a frame around the opening, a body, a bolt and a decal a centimetre
 in front are not in that slab, whatever their bounds touch. A floor, a jamb or the inside of an arch
 that ends on the plane faces another way and is whole to its last pixel, though it be one mesh with the
 wall. What does lie there and is meant to show is lost with the wall: a decal less than a millimetre in
@@ -413,14 +413,13 @@ In that rim the surface lies over wall that is still there and either may win a 
 rectangle nothing is left to tie. An opening with its foot on the floor has no line of wall between
 the floor and the picture, and the surface's rim below is behind the floor.
 
-**How far the cut sees.** A fragment is cut by where it is, not where the eye's ray meets the plane.
-The two differ by the fragment's distance from the plane over the tangent of the angle the ray makes with
-it, and on screen that is that distance over the fragment's distance from the eye, since a ray along the plane
-foreshortens it. A wall half a millimetre in front of or behind its opening, seen at 5 degrees from
-3 m, is off by about a tenth of a pixel, inside the eighth the surface grows by; the two pictures
-(`linked_rim_proud`, `linked_rim_sunk`) show no pixel of the clear colour between surface and wall. The
-cut's depth is a millimetre plus rounding, so a wall further off than that is drawn whole and ties
-with nothing.
+**A wall a little off the plane.** A wall half a millimetre from its opening is still cut, but the eye
+sees it and the surface in different places: at a shallow angle the ray through a point of the wall
+meets the plane well past it. The rectangle is therefore tested where that ray meets the plane
+(`SeenOnPlane`), which is where the surface covers the pixel. Tested at the wall's own point, the clear
+colour showed along the rim from about a metre away, and more the nearer the eye (`linked_rim_proud`
+and `linked_rim_sunk`, half a metre away at 5 degrees). A wall further off than the cut's half
+thickness, a millimetre plus rounding, is drawn whole and ties with nothing.
 
 **Rounding.** The wall's positions come from its corners, the cut from the opening's frame and
 the surface from the opening's corners, each rounded to a float. `PositionRoundingMetres` is:
