@@ -209,6 +209,22 @@ namespace
             AddLogFile(logging, config);
         return history;
     }
+
+#ifdef SENCHA_ENABLE_UI
+    std::unique_ptr<UiService> CreateUiServiceForPrimaryWindow(LoggingProvider& logging, RuntimeAssets& assets,
+                                                               PlatformServices* platform)
+    {
+        SDL_Window* window = nullptr;
+        WindowTextInput* textInput = nullptr;
+        if (platform != nullptr)
+        {
+            window = platform->Windows.GetNativeHandle(platform->Windows.GetPrimaryWindowId());
+            textInput = &platform->TextInput;
+        }
+        return std::make_unique<UiService>(logging, assets.Assets, assets.UiPackages, assets.Fonts,
+                                           assets.Textures.get(), window, textInput);
+    }
+#endif
 }
 
 Engine::Engine(EngineConfig engineConfig)
@@ -862,17 +878,23 @@ void Engine::SetPointerCaptured(bool captured)
     ApplyPointerCapture();
 }
 
+bool Engine::DebugOverlayTakesInput() const
+{
+#ifdef SENCHA_ENABLE_DEBUG_UI
+    return DebugOverlayFeature != nullptr
+        && DebugOverlayFeature->Input().Mode() == DebugOverlayMode::Interactive;
+#else
+    return false;
+#endif
+}
+
 void Engine::ApplyPointerCapture()
 {
-    bool overlayCapturing = false;
-#ifdef SENCHA_ENABLE_DEBUG_UI
-    overlayCapturing = DebugOverlayFeature != nullptr && DebugOverlayFeature->IsCapturingInput();
-#endif
     // The game's standing intent, and the two facts that can override it. The
     // request itself is never written here: a game that never asked for capture
     // must not acquire it when a menu closes, and one that did gets exactly
     // what it asked for back.
-    const bool desired = PointerCaptureRequested && PrimaryWindowFocused && !overlayCapturing
+    const bool desired = PointerCaptureRequested && PrimaryWindowFocused && !DebugOverlayTakesInput()
                       && !PauseStateInstance.SuppressesPointerCapture();
     if (desired == PointerCaptureApplied)
         return;
@@ -1346,15 +1368,7 @@ int Engine::Run(Game& game)
 #ifdef SENCHA_ENABLE_UI
     // After the content stack, because a screen leases out of it, and before
     // OnStart, so a game can open one from its startup hook.
-    {
-        RuntimeAssets& assets = ContentState->Assets();
-        SDL_Window* const window = PlatformState != nullptr
-            ? PlatformState->Windows.GetNativeHandle(
-                  PlatformState->Windows.GetPrimaryWindowId())
-            : nullptr;
-        UiState = std::make_unique<UiService>(LoggingState, assets.Assets, assets.UiPackages,
-                                              assets.Fonts, assets.Textures.get(), window);
-    }
+    UiState = CreateUiServiceForPrimaryWindow(LoggingState, ContentState->Assets(), PlatformState.get());
     PublishWindowView();
 
     // The application shell, composed here rather than by the game.
@@ -1985,7 +1999,8 @@ void Engine::CreateDebugOverlay()
         return;
 
     auto overlay = std::make_unique<ImGuiDebugOverlay>(
-        *DebugState, *window, GraphicsState->Instance, GraphicsState->Frames);
+        *DebugState, RuntimeLoop, *window, PlatformState->TextInput, GraphicsState->Instance,
+        GraphicsState->Frames);
     overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState,
                                     LoggingState.GetLogger(kConsoleLogCategory));
     overlay->AddPanel<TimingPanel>(TimingData);

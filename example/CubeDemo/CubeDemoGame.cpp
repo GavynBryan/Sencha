@@ -41,10 +41,13 @@
 #include <assets/cook/TextureCook.h>
 #endif
 
-#include <debug/IDebugPanel.h>
 #include <graphics/vulkan/VulkanFrameService.h>
 #include <graphics/vulkan/VulkanInstanceService.h>
+
+#ifdef SENCHA_ENABLE_DEBUG_UI
+#include <debug/IDebugPanel.h>
 #include <imgui.h>
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -59,6 +62,7 @@ namespace
 {
 constexpr ZoneId kDemoZone{ 1 };
 
+#ifdef SENCHA_ENABLE_DEBUG_UI
 class CubeDemoPanel : public IDebugPanel
 {
 public:
@@ -123,6 +127,7 @@ private:
     World& Entities;
     DemoScene& Scene;
 };
+#endif
 
 #ifdef SENCHA_ENABLE_COOK
 struct HotReloadPollSystem

@@ -120,25 +120,23 @@ include("${CMAKE_SOURCE_DIR}/cmake/SenchaComponentCodegen.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/SenchaExportTable.cmake")
 
 if(NOT SENCHA_ENABLE_VULKAN)
-    # Only the Vulkan graphics subtree here. The ImGui debug panels are gated
-    # below by SENCHA_ENABLE_DEBUG_UI, which the guard above forces OFF whenever
-    # Vulkan is OFF -- so listing them here too would be dead duplication.
     foreach(_pattern
         "[/\\\\]src[/\\\\]graphics[/\\\\]vulkan[/\\\\]"
         "[/\\\\]include[/\\\\]graphics[/\\\\]vulkan[/\\\\]"
-        "[/\\\\]src[/\\\\]debug[/\\\\]ConsolePanel\\.cpp$"
-        "[/\\\\]src[/\\\\]debug[/\\\\]ConsoleView\\.cpp$"
-        "[/\\\\]src[/\\\\]debug[/\\\\]ImGuiDebugOverlay\\.cpp$"
-        "[/\\\\]src[/\\\\]debug[/\\\\]NavAgentPanel\\.cpp$"
-        "[/\\\\]src[/\\\\]debug[/\\\\]PerceptionPanel\\.cpp$"
-        "[/\\\\]src[/\\\\]debug[/\\\\]TimingPanel\\.cpp$"
-        "[/\\\\]include[/\\\\]debug[/\\\\]ConsolePanel\\.h$"
-        "[/\\\\]include[/\\\\]debug[/\\\\]ConsoleView\\.h$"
-        "[/\\\\]include[/\\\\]debug[/\\\\]IDebugPanel\\.h$"
-        "[/\\\\]include[/\\\\]debug[/\\\\]ImGuiDebugOverlay\\.h$"
-        "[/\\\\]include[/\\\\]debug[/\\\\]NavAgentPanel\\.h$"
-        "[/\\\\]include[/\\\\]debug[/\\\\]PerceptionPanel\\.h$"
-        "[/\\\\]include[/\\\\]debug[/\\\\]TimingPanel\\.h$"
+    )
+        list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")
+        list(FILTER SENCHA_ENGINE_HEADERS EXCLUDE REGEX "${_pattern}")
+    endforeach()
+endif()
+
+# The overlay and its panels, which are the engine's only use of ImGui. What
+# stays in debug/ (DebugService, DebugLines, ConsoleFeed) is in every build.
+if(NOT SENCHA_ENABLE_DEBUG_UI)
+    foreach(_pattern
+        "[/\\\\]debug[/\\\\][A-Za-z]*Panel\\.(h|cpp)$"
+        "[/\\\\]debug[/\\\\]ConsoleView\\.(h|cpp)$"
+        "[/\\\\]debug[/\\\\]DebugOverlayInput\\.(h|cpp)$"
+        "[/\\\\]debug[/\\\\]ImGui[A-Za-z]*\\.(h|cpp)$"
     )
         list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")
         list(FILTER SENCHA_ENGINE_HEADERS EXCLUDE REGEX "${_pattern}")
@@ -1010,7 +1008,9 @@ if(SENCHA_ENABLE_VULKAN)
                 glslang-default-resource-limits
         )
     endif()
+endif()
 
+if(SENCHA_ENABLE_DEBUG_UI)
     if(NOT IMGUI_DIR)
         FetchContent_Declare(
             imgui
@@ -1028,7 +1028,6 @@ if(SENCHA_ENABLE_VULKAN)
         "${IMGUI_DIR}/imgui_draw.cpp"
         "${IMGUI_DIR}/imgui_tables.cpp"
         "${IMGUI_DIR}/imgui_widgets.cpp"
-        "${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp"
         "${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp"
     )
     add_library(sencha::imgui_support ALIAS sencha_imgui_support)
@@ -1040,11 +1039,7 @@ if(SENCHA_ENABLE_VULKAN)
             "${IMGUI_DIR}"
             "${IMGUI_DIR}/backends"
     )
-    target_link_libraries(sencha_imgui_support
-        PUBLIC
-            SDL3::SDL3
-            Vulkan::Vulkan
-    )
+    target_link_libraries(sencha_imgui_support PUBLIC Vulkan::Vulkan)
     target_compile_features(sencha_imgui_support PUBLIC cxx_std_20)
 
     # An OBJECT library, so ImGui's symbols reach the engine's export table for a
@@ -1077,9 +1072,7 @@ if(SENCHA_ENABLE_VULKAN)
         endif()
     endif()
 
-    if(SENCHA_ENABLE_DEBUG_UI)
-        target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_DEBUG_UI)
-    endif()
+    target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_DEBUG_UI)
 endif()
 
 if(SENCHA_ENABLE_RENDER_PROFILING)
@@ -1149,13 +1142,15 @@ install(FILES "${_engine_component_index}"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Sencha"
     RENAME SenchaComponents.index)
 
-# Vendored headers re-exposed by public engine headers (Vulkan builds only).
+# Vendored headers re-exposed by public engine headers.
 set(_engine_vendored_headers)
 if(SENCHA_ENABLE_VULKAN)
-    set(_engine_vendored_headers
-        "${vulkanmemoryallocator_SOURCE_DIR}/include/vk_mem_alloc.h"
-        "${IMGUI_DIR}/imgui.h"
-        "${IMGUI_DIR}/imconfig.h")
+    list(APPEND _engine_vendored_headers "${vulkanmemoryallocator_SOURCE_DIR}/include/vk_mem_alloc.h")
+endif()
+if(SENCHA_ENABLE_DEBUG_UI)
+    list(APPEND _engine_vendored_headers "${IMGUI_DIR}/imgui.h" "${IMGUI_DIR}/imconfig.h")
+endif()
+if(_engine_vendored_headers)
     install(FILES ${_engine_vendored_headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 endif()
 

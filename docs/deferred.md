@@ -3192,3 +3192,20 @@ described in `docs/navigation/runtime.md`, "Agents".
   set the resource when the level loads. Changing it during play also needs the three
   above.
 - **Consumer:** that level; none is planned yet.
+
+## One owner for pointer capture across windows
+
+- **What:** two things put a window into relative mouse mode. `Engine::ApplyPointerCapture`
+  does it for the primary window, from the game's request, focus, the pause state and the
+  debug overlay. Kyusu does it itself, for whichever window a viewport being flown is in.
+  Neither knows of the other.
+- **Where:** `Engine::ApplyPointerCapture` (`engine/src/app/Engine.cpp`); `SetRelativeMouseMode`
+  (`editor/common/src/input/SdlEventTranslation.cpp`), called from the workspaces' viewport
+  navigation.
+- **Impact:** none today. Kyusu never asks the engine for capture, and it ends live navigation
+  when the console opens (`KyusuApp::EndMainWindowInputWhenConsoleOpens`). A host that used
+  both on its primary window would have them undo each other.
+- **Trigger:** the next change to Kyusu viewport pointer capture or to
+  `Engine::ApplyPointerCapture`. One owner needs a capture request per window, with the
+  overlay's claim applied to the primary one.
+- **Consumer:** Kyusu's viewport navigation.

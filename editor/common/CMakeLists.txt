@@ -55,7 +55,6 @@ target_include_directories(editor_common PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ge
 
 target_compile_definitions(editor_common PUBLIC
     SENCHA_ENABLE_VULKAN
-    SENCHA_ENABLE_DEBUG_UI
     # Dev-time UI asset roots shared by every editor application. Packaging will
     # replace these with resolved install paths.
     SENCHA_EDITOR_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui"
