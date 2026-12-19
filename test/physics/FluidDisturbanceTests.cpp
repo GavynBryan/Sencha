@@ -69,3 +69,13 @@ TEST(FluidDisturbance, WhatStirsDisturbsItWithoutMoving)
     swimmer.To.X = 3.0f * kTick;
     EXPECT_GT(StrengthOf(swimmer), still);
 }
+
+TEST(FluidDisturbance, GoingInAtASlantIsAsHardAsGoingStraightIn)
+{
+    constexpr float kMetresATick = 8.0f * kTick;
+    FluidMover straight{ .To = Vec3d(0.0f, -kMetresATick, 0.0f), .HalfHeight = 0.05f, .Radius = 0.05f,
+                         .Mass = FluidMassDisplaced(0.05f) };
+    FluidMover slanting = straight;
+    slanting.To = Vec3d(0.8f * kMetresATick, -0.6f * kMetresATick, 0.0f);
+    EXPECT_NEAR(StrengthOf(slanting), StrengthOf(straight), 1e-5f);
+}

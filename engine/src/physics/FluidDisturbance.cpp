@@ -7,8 +7,8 @@
 namespace
 {
 constexpr float kWaterDensity = 1000.0f;
-// The root of mass times speed that is half as hard as a disturbance gets: 75 kg at 1.7 m/s.
-constexpr float kHalfHard = 15.0f;
+// The root of mass times speed that is half as hard as a disturbance gets: 75 kg at 1.2 m/s.
+constexpr float kHalfHard = 10.0f;
 // Moving about in the surface pushes it aside, where going through it makes a hole.
 constexpr float kStirred = 0.35f;
 
@@ -42,7 +42,7 @@ std::optional<FluidDisturbance> DisturbanceOf(const Plane& surface, const FluidM
     // A small fast thing is over the surface at one tick and well under it by the next.
     const float through = ChangesSides(before, after) ? before / (before - after) : 1.0f;
     const Vec3d at = mover.From + moved * through;
-    const float speed = crossed ? std::abs(after - before) / seconds : std::max(moved.Magnitude() / seconds, mover.Stir);
+    const float speed = std::max(moved.Magnitude() / seconds, mover.Stir);
     return FluidDisturbance{ .Point = at - surface.Normal * surface.SignedDistanceTo(at),
                              .Strength = HardnessOf(mover.Mass, speed) * (crossed ? 1.0f : kStirred),
                              .Crossed = crossed };
